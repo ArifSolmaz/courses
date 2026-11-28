@@ -2490,7 +2490,9 @@ PQC.hash = (str) => {
       ] },
   ];
 })();
-
+</script>
+<script src="./curriculum-expansion.js"></script>
+<script>
 // Arena content: problem templates for duels (each seed gives a different but equivalent
 // problem), the practice bots, BugBot's broken functions and the professor's slow ones.
 (() => {
@@ -4025,6 +4027,7 @@ kook..kook..kook
   // This function is turned into the worker's source text. It must not use anything from outside itself.
   function workerMain() {
     let dispatch = null;
+    let pyRuntime = null;
     self.onmessage = async (ev) => {
       const { id, cmd, payload, bases, harness } = ev.data;
       try {
@@ -4044,6 +4047,7 @@ kook..kook..kook
                 opts.stdLibURL = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
               }
               py = await self.loadPyodide(opts);
+              pyRuntime = py;
               break;
             } catch (e) { lastErr = e; py = null; }
           }
@@ -4052,6 +4056,17 @@ kook..kook..kook
           dispatch = py.globals.get("pq_dispatch");
           self.postMessage({ id, ok: true, result: JSON.stringify({ version: py.version }) });
           return;
+        }
+        if (pyRuntime && payload) {
+          try {
+            const spec = JSON.parse(payload);
+            const source = [spec.code || "", spec.solution || ""].join("\n");
+            if (/\b(?:import|from)\s+(?:numpy|matplotlib)\b/.test(source)) {
+              await pyRuntime.loadPackagesFromImports(source);
+            }
+          } catch (e) {
+            // The Python harness will report a real import error if loading fails.
+          }
         }
         self.postMessage({ id, ok: true, result: dispatch(cmd, payload) });
       } catch (e) {
@@ -4130,11 +4145,17 @@ kook..kook..kook
 
   const SLOW = { type: "TimeLimit", msg: "The program took too long and was stopped.", line: null, tb: "Stopped: the program ran for too long. Is there a loop that never ends?" };
   Py.run = async (spec) => {
-    try { return await Py.call("run", spec, 10000); }
+    try {
+      const scientific = /\b(?:numpy|matplotlib)\b/.test((spec && spec.code) || "");
+      return await Py.call("run", spec, scientific ? 60000 : 10000);
+    }
     catch (e) { if (!e.timeout) throw e; return { stdout: "", shown: "", error: SLOW, lines: 0, ops: 0, need_input: false }; }
   };
   Py.tests = async (spec) => {
-    try { return await Py.call("tests", spec, 25000); }
+    try {
+      const scientific = /\b(?:numpy|matplotlib)\b/.test(((spec && spec.code) || "") + "\n" + ((spec && spec.solution) || ""));
+      return await Py.call("tests", spec, scientific ? 90000 : 25000);
+    }
     catch (e) {
       if (!e.timeout) throw e;
       return { results: spec.tests.map((t) => ({ name: t.name, hidden: !!t.hidden, mis: t.mis, expr: t.expr, stdin: t.stdin, ok: false, kind: "error", error: SLOW })),
