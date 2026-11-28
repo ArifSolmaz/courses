@@ -130,6 +130,54 @@
     return res.data || [];
   }
 
+  async function getAnswerKey(itemId) {
+    if (!client || !session || !session.user || !isTeacher()) {
+      throw new Error("Teacher access required.");
+    }
+    const res = await client
+      .from("teacher_answer_keys")
+      .select("item_id,kind,solution,answer,explanation")
+      .eq("item_id", itemId)
+      .maybeSingle();
+    if (res.error) throw res.error;
+    return res.data || null;
+  }
+
+  async function upsertAnswerKeys(rows) {
+    if (!client || !session || !session.user || !isTeacher()) {
+      throw new Error("Teacher access required.");
+    }
+    if (!Array.isArray(rows) || !rows.length) return 0;
+    const res = await client
+      .from("teacher_answer_keys")
+      .upsert(rows, { onConflict: "item_id" });
+    if (res.error) throw res.error;
+    return rows.length;
+  }
+
+  async function upsertGraderCases(rows) {
+    if (!client || !session || !session.user || !isTeacher()) {
+      throw new Error("Teacher access required.");
+    }
+    if (!Array.isArray(rows) || !rows.length) return 0;
+    const res = await client
+      .from("grader_cases")
+      .upsert(rows, { onConflict: "item_id" });
+    if (res.error) throw res.error;
+    return rows.length;
+  }
+
+  async function getGraderCase(itemId) {
+    if (!client || !session || !session.user) return null;
+    const res = await client
+      .from("grader_cases")
+      .select("item_id,payload")
+      .eq("item_id", itemId)
+      .maybeSingle();
+    if (res.error) throw res.error;
+    return res.data || null;
+  }
+
   function setStatus(text, kind) {
     statusText = text;
     statusKind = kind || "local";
@@ -447,6 +495,10 @@
       roleReady,
       isTeacher,
       getClassProgress,
+      getAnswerKey,
+      upsertAnswerKeys,
+      upsertGraderCases,
+      getGraderCase,
       getSession: () => session,
       syncNow: () => pushCloud(snapshot())
     };
