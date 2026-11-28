@@ -1,13 +1,22 @@
--- PyQuest Arena: secure teacher/student authorization for Supabase
--- Run this once in Supabase -> SQL Editor for the pyquest-arena project.
--- Safe to run again: policies and the teacher role are recreated idempotently.
+-- PyQuest Arena: secure teacher/student authorization + 99-user signup cap
+-- Run this in Supabase -> SQL Editor for the pyquest-arena project.
+-- Safe to run again. No teacher email address is stored in this public file.
+--
+-- IMPORTANT:
+-- After running this SQL, enable the Postgres "Before User Created" Auth Hook
+-- in Supabase Authentication -> Hooks and choose:
+--   public.hook_limit_pyquest_users
+--
+-- The hook rejects the 100th account, so auth.users can never grow past 99
+-- through normal signup flows once the hook is enabled.
 
 begin;
 
 -- ---------------------------------------------------------------------------
 -- 1) Privileged roles
--- Absence of a row means "student". Authenticated users can read only their
--- own role row and can never create or promote roles from the browser.
+-- Absence of a row means "student".
+-- Authenticated users can read only their own role row.
+-- Browser clients receive no INSERT / UPDATE / DELETE permission here.
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.user_roles (
@@ -43,7 +52,6 @@ using ((select auth.uid()) = user_id);
 
 -- ---------------------------------------------------------------------------
 -- 2) Private helper used by RLS
--- It lives outside the exposed public schema and has a pinned search_path.
 -- ---------------------------------------------------------------------------
 
 create schema if not exists private;
@@ -120,24 +128,57 @@ using ((select auth.uid()) = user_id)
 with check ((select auth.uid()) = user_id);
 
 -- ---------------------------------------------------------------------------
--- 4) Mark the instructor account as teacher.
--- This is executed server-side in the SQL editor; students cannot run it
--- through the browser because user_roles has no INSERT/UPDATE grants.
+-- 4) Hard signup cap: maximum 99 registered Supabase users total
+--
+-- This is a Before User Created Auth Hook.
+-- It runs before auth.users receives the new account.
+-- A transaction-level advisory lock serializes concurrent signup attempts so
+-- two simultaneous signups cannot both slip through when the count is 98.
 -- ---------------------------------------------------------------------------
 
-insert into public.user_roles (user_id, role)
-select id, 'teacher'
-from auth.users
-where lower(email) = lower('arif.solmaz@gmail.com')
-on conflict (user_id) do update set role = excluded.role;
+create or replace function public.hook_limit_pyquest_users(event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_count integer;
+begin
+  -- A fixed project-local lock key. Held only for this signup transaction.
+  perform pg_catalog.pg_advisory_xact_lock(79493521);
+
+  select count(*)
+  into current_user_count
+  from auth.users;
+
+  if current_user_count >= 99 then
+    return jsonb_build_object(
+      'error', jsonb_build_object(
+        'http_code', 403,
+        'message', 'PyQuest registration is full. The course account limit is 99 users.'
+      )
+    );
+  end if;
+
+  return '{}'::jsonb;
+end;
+$$;
+
+revoke all on function public.hook_limit_pyquest_users(jsonb)
+from public, anon, authenticated;
+
+grant execute on function public.hook_limit_pyquest_users(jsonb)
+to supabase_auth_admin;
 
 commit;
 
 -- ---------------------------------------------------------------------------
--- Verification queries. Expected:
---   teacher_role_count = 1
---   RLS enabled for both tables
+-- Verification queries
 -- ---------------------------------------------------------------------------
+
+select count(*) as registered_users, 99 as maximum_users
+from auth.users;
 
 select count(*) as teacher_role_count
 from public.user_roles
@@ -149,3 +190,19 @@ join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public'
   and c.relname in ('player_progress', 'user_roles')
 order by c.relname;
+
+-- ---------------------------------------------------------------------------
+-- PRIVATE ONE-TIME TEACHER SETUP -- DO NOT COMMIT YOUR REAL EMAIL
+--
+-- Run the following separately in Supabase SQL Editor after replacing the
+-- placeholder with your teacher Google account. Do not save the edited query
+-- in the public GitHub repository.
+--
+-- insert into public.user_roles (user_id, role)
+-- select id, 'teacher'
+-- from auth.users
+-- where lower(email) = lower('YOUR_TEACHER_EMAIL_HERE')
+-- on conflict (user_id) do update set role = excluded.role;
+--
+-- Then sign out of PyQuest and sign back in. The Teacher tab will appear only
+-- for that authenticated Google account.
