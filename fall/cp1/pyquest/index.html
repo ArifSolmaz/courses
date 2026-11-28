@@ -4163,6 +4163,20 @@ kook..kook..kook
         passed: 0, total: spec.tests.length, ops: 0, ref_ops: 0, lines: 0 };
     }
   };
+  Py.expect = async (spec) => {
+    const scientific = /\b(?:numpy|matplotlib)\b/.test((spec && spec.solution) || "");
+    return Py.call("expect", spec, scientific ? 90000 : 25000);
+  };
+  Py.testsExpected = async (spec) => {
+    try {
+      const scientific = /\b(?:numpy|matplotlib)\b/.test((spec && spec.code) || "");
+      return await Py.call("tests_expected", spec, scientific ? 90000 : 25000);
+    } catch (e) {
+      if (!e.timeout) throw e;
+      return { results: spec.tests.map((t) => ({ name: t.name, hidden: !!t.hidden, mis: t.mis, expr: t.expr, stdin: t.stdin, ok: false, kind: "error", error: SLOW })),
+        passed: 0, total: spec.tests.length, ops: 0, ref_ops: 0, lines: 0 };
+    }
+  };
   Py.bot = async (spec) => {
     try { return await Py.call("bot", spec, 12000); }
     catch (e) {
