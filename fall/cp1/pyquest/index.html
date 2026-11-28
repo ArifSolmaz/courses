@@ -4905,18 +4905,44 @@ kook..kook..kook
         quizTeacherBox.replaceChildren(h("div.note.ok", h("b", "Answer: "), key.answer, key.explanation ? h("div.small", { style: { marginTop: "6px" } }, key.explanation) : null));
       } catch (e) { quizTeacherBox.replaceChildren(h("div.note.bad", e.message)); }
     } }, "Teacher: show answer") : null;
-    function choose(oi) {
+    async function choose(oi) {
       if (answered) return;
       answered = true;
       clearInterval(timer);
       document.removeEventListener("keydown", onKey);
-      const correct = oi === 0;
-      btns.forEach((b, k) => { b.disabled = true; if (order[k] === 0) b.classList.add("right"); else if (order[k] === oi) b.classList.add("wrong"); });
-      if (reveal) showWhy(correct, oi);
+
+      let correct = oi === 0;
+      let why = item.why;
+      let correctIndex = 0;
+
+      if (oi >= 0 && globalThis.PQCloud && PQCloud.gradeQuizAnswer && PQCloud.getSession && PQCloud.getSession()) {
+        try {
+          const graded = await PQCloud.gradeQuizAnswer(item.id, item.options[oi]);
+          if (graded && typeof graded.correct === "boolean") {
+            correct = graded.correct;
+            why = graded.explanation || why;
+            if (correct) correctIndex = oi;
+            else if (PQ.isTeacher && PQ.isTeacher() && PQCloud.getAnswerKey) {
+              const key = await PQCloud.getAnswerKey(item.id);
+              const idx = key && key.answer ? item.options.indexOf(key.answer) : -1;
+              if (idx >= 0) correctIndex = idx;
+            }
+          }
+        } catch (e) {
+          console.warn("Secure quiz grading unavailable; using migration fallback.", e);
+        }
+      }
+
+      btns.forEach((b, k) => {
+        b.disabled = true;
+        if (order[k] === correctIndex) b.classList.add("right");
+        else if (order[k] === oi) b.classList.add("wrong");
+      });
+      if (reveal) showWhy(correct, oi, why);
       if (onAnswer) onAnswer({ correct, choice: oi, ms: performance.now() - started, timedOut: oi === -1 });
     }
-    function showWhy(correct, oi) {
-      after.append(h("div.note." + (correct ? "ok" : "bad"), h("b", correct ? "Correct. " : oi === -1 ? "Time is up. " : "Not this time. "), item.why));
+    function showWhy(correct, oi, whyText = item.why) {
+      after.append(h("div.note." + (correct ? "ok" : "bad"), h("b", correct ? "Correct. " : oi === -1 ? "Time is up. " : "Not this time. "), whyText));
       const tr = C.pre.trace[item.id];
       if (tr && tr.steps.length > 1) {
         const demo = C.pre.demo[item.id];
@@ -6593,19 +6619,31 @@ kook..kook..kook
         h("div.row", h("button.btn.big", { type: "button", onclick: reveal }, "Reveal answer")));
       paintCount();
     }
-    function reveal() {
+    async function reveal() {
       open = false; push();
       const ord = order(), got = answers(), n = got.length;
       const counts = [0, 1, 2, 3].map((oi) => got.filter((a) => a === oi).length);
-      const right = n ? counts[0] / n : 0;
-      const wrongTop = [1, 2, 3].sort((a, b) => counts[b] - counts[a])[0];
+      let correctIndex = 0;
+      let explanation = item.why;
+      if (globalThis.PQCloud && PQCloud.getAnswerKey) {
+        try {
+          const key = await PQCloud.getAnswerKey(item.id);
+          const idx = key && key.answer ? item.options.indexOf(key.answer) : -1;
+          if (idx >= 0) correctIndex = idx;
+          if (key && key.explanation) explanation = key.explanation;
+        } catch (e) {
+          console.warn("Private class-battle answer unavailable; using migration fallback.", e);
+        }
+      }
+      const right = n ? counts[correctIndex] / n : 0;
+      const wrongTop = [0, 1, 2, 3].filter((x) => x !== correctIndex).sort((a, b) => counts[b] - counts[a])[0];
       const tr = C.pre.trace[item.id];
       if (tr) tp = PQ.TracePlayer({ code: item.code, steps: tr.steps, err: tr.err });
       stageEl.replaceChildren(h("div.eyebrow", "Round " + round + " · answer"), PQ.CodeView(item.code).el,
-        h("div.opts", ord.map((oi, k) => h("div.opt" + (oi === 0 ? ".right" : ""), h("kbd", "ABCD"[k]), h("span.grow", item.options[oi]), live ? h("b.num", n ? Math.round((counts[oi] / n) * 100) + "%" : "0%") : null))),
+        h("div.opts", ord.map((oi, k) => h("div.opt" + (oi === correctIndex ? ".right" : ""), h("kbd", "ABCD"[k]), h("span.grow", item.options[oi]), live ? h("b.num", n ? Math.round((counts[oi] / n) * 100) + "%" : "0%") : null))),
         live && n ? h("h2", "Correct: " + Math.round(right * 100) + "% of " + n) : null,
-        live && n && counts[wrongTop] > 0 ? h("div.note.warn", { style: { textAlign: "left" } }, Math.round((counts[wrongTop] / n) * 100) + "% chose " + item.options[wrongTop] + ". " + (item.mis[wrongTop] ? C.mis[item.mis[wrongTop]].fix : "")) : null,
-        h("div.note", { style: { textAlign: "left" } }, item.why), tp ? h("div", { style: { width: "100%", textAlign: "left" } }, tp.el) : null,
+        live && n && wrongTop !== undefined && counts[wrongTop] > 0 ? h("div.note.warn", { style: { textAlign: "left" } }, Math.round((counts[wrongTop] / n) * 100) + "% chose " + item.options[wrongTop] + ". " + (item.mis[wrongTop] ? C.mis[item.mis[wrongTop]].fix : "")) : null,
+        h("div.note", { style: { textAlign: "left" } }, explanation), tp ? h("div", { style: { width: "100%", textAlign: "left" } }, tp.el) : null,
         h("div.row", h("button.btn.big", { type: "button", onclick: next }, "Next question")));
     }
     (async () => {
@@ -6659,7 +6697,7 @@ kook..kook..kook
           } });
           box.replaceChildren(h("div.eyebrow", "Round " + round), quiz.el);
         }
-        if (!open && quiz && !quiz._revealed) { quiz._revealed = true; quiz.el.append(h("div.note", h("b", "The answer: "), item.options[0] + ". " + item.why)); }
+        if (!open && quiz && !quiz._revealed) { quiz._revealed = true; quiz.el.append(h("div.note", "The teacher has revealed the answer on the projector.")); }
       });
     };
     return { el: h("div.bench.one", h("div.stack", h("div.eyebrow", "Puzzle Lab"), h("h1", "Join a class battle"), h("p", "Enter the four-letter code on your teacher's screen."),
