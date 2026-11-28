@@ -4741,8 +4741,25 @@ kook..kook..kook
       ed.clearMarks();
       const code = ed.get();
       let res;
-      try { res = await Py.tests({ code, solution: opt.solution, tests, files: opt.files, ops: !!opt.ops, budget: opt.budget }); }
-      catch (e) { con.clear(); con.sys("Python is not available: " + e.message); setBusy(false); return; }
+      try {
+        let graded = false;
+        if (answerKeyId && globalThis.PQCloud && PQCloud.getGraderCase) {
+          try {
+            const row = await PQCloud.getGraderCase(answerKeyId);
+            if (row && row.payload && Array.isArray(row.payload.expected)) {
+              res = await Py.testsExpected({ code, tests, expected: row.payload.expected, files: opt.files, ops: !!opt.ops, budget: opt.budget });
+              graded = true;
+            }
+          } catch (graderErr) {
+            console.warn("Secure grader manifest unavailable; using local reference during migration.", graderErr);
+          }
+        }
+        if (!graded) {
+          if (!opt.solution) throw new Error("Secure grader data is not ready for this task.");
+          res = await Py.tests({ code, solution: opt.solution, tests, files: opt.files, ops: !!opt.ops, budget: opt.budget });
+        }
+      }
+      catch (e) { con.clear(); con.sys("Tests are not available: " + e.message); setBusy(false); return; }
       tries++;
       foes.show(res, tries, (line) => { ed.onlyMark(line, "err"); ed.el.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
       for (const r of res.results) {
