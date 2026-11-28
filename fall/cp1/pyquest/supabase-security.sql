@@ -221,6 +221,99 @@ create policy "teacher deletes answer vault"
 on public.teacher_answer_keys for delete to authenticated
 using ((select private.is_teacher()));
 
+-- Student quiz attempts are written only by the protected RPC below.
+create table if not exists public.quiz_attempts (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  item_id text not null,
+  submitted_answer text not null,
+  correct boolean not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, item_id)
+);
+
+alter table public.quiz_attempts enable row level security;
+revoke all on table public.quiz_attempts from anon, authenticated;
+grant select on table public.quiz_attempts to authenticated;
+
+do $
+declare p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname='public' and tablename='quiz_attempts'
+  loop
+    execute format('drop policy %I on public.quiz_attempts', p.policyname);
+  end loop;
+end
+$;
+
+create policy "students read own quiz attempts"
+on public.quiz_attempts for select to authenticated
+using ((select auth.uid()) = user_id);
+
+create or replace function public.grade_quiz_answer(p_item_id text, p_answer text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  uid uuid;
+  key_answer text;
+  key_explanation text;
+  prior public.quiz_attempts%rowtype;
+  is_correct boolean;
+begin
+  uid := auth.uid();
+  if uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  select *
+  into prior
+  from public.quiz_attempts
+  where user_id = uid and item_id = p_item_id;
+
+  if found then
+    select explanation into key_explanation
+    from public.teacher_answer_keys
+    where item_id = p_item_id;
+
+    return jsonb_build_object(
+      'correct', prior.correct,
+      'already_answered', true,
+      'explanation', key_explanation
+    );
+  end if;
+
+  select answer, explanation
+  into key_answer, key_explanation
+  from public.teacher_answer_keys
+  where item_id = p_item_id;
+
+  if key_answer is null then
+    raise exception 'Quiz answer key is not ready for this item';
+  end if;
+
+  is_correct := (p_answer = key_answer);
+
+  insert into public.quiz_attempts(user_id, item_id, submitted_answer, correct)
+  values (uid, p_item_id, p_answer, is_correct);
+
+  return jsonb_build_object(
+    'correct', is_correct,
+    'already_answered', false,
+    'explanation', key_explanation
+  );
+end;
+$;
+
+revoke all on function public.grade_quiz_answer(text, text)
+from public, anon;
+
+grant execute on function public.grade_quiz_answer(text, text)
+to authenticated;
+
 create table if not exists public.grader_cases (
   item_id text primary key,
   payload jsonb not null,
