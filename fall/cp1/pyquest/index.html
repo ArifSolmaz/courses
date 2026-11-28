@@ -6411,6 +6411,21 @@ kook..kook..kook
       return [...map.values()].filter((r) => r.solution || r.answer);
     }
 
+    function collectStaticGraderSpecs() {
+      const rows = [];
+      const add = (id, solution, tests, files, ops, budget) => {
+        if (!id || !solution || !Array.isArray(tests) || !tests.length) return;
+        rows.push({ id, solution, tests, files: files || null, ops: !!ops, budget: budget || null });
+      };
+      for (const b of C.bugs || []) add(b.id, b.solution, b.tests, b.files);
+      for (const w of C.worlds || []) for (const m of w.missions || []) {
+        if (m.type === "code") add(m.id, m.solution, m.tests, m.files, m.ops, m.budget);
+      }
+      for (const g of C.golf || []) add(g.id, g.solution, g.tests, g.files, g.ops, g.budget);
+      for (const p of C.professor || []) add(p.id, p.professor, p.tests, p.files, true, p.budget);
+      return rows;
+    }
+
     async function migrateAnswerVault(statusEl, button) {
       button.disabled = true;
       statusEl.textContent = "Collecting answer keys…";
@@ -6424,8 +6439,28 @@ kook..kook..kook
           done += part.length;
           statusEl.textContent = "Uploaded " + done + " of " + rows.length + " private answer keys…";
         }
-        statusEl.textContent = "Secure answer vault ready: " + rows.length + " items uploaded.";
+
+        const specs = collectStaticGraderSpecs();
+        const graderRows = [];
+        for (let i = 0; i < specs.length; i++) {
+          const s = specs[i];
+          statusEl.textContent = "Building secure grader " + (i + 1) + " of " + specs.length + ": " + s.id;
+          const expected = await Py.expect({
+            solution: s.solution,
+            tests: s.tests,
+            files: s.files || undefined,
+            ops: s.ops,
+            budget: s.budget || undefined
+          });
+          if (!expected || !Array.isArray(expected.expected)) throw new Error("Could not build grader for " + s.id);
+          graderRows.push({ item_id: s.id, payload: { expected: expected.expected } });
+          if (graderRows.length >= 25 || i === specs.length - 1) {
+            await PQCloud.upsertGraderCases(graderRows.splice(0, graderRows.length));
+          }
+        }
+        statusEl.textContent = "Migration complete: " + rows.length + " private answers and " + specs.length + " reference-free graders are ready.";
       } catch (e) {
+        console.error(e);
         statusEl.textContent = "Migration failed: " + e.message;
       }
       button.disabled = false;
@@ -6498,7 +6533,7 @@ kook..kook..kook
           ) : h("div.note", "No signed-in student progress is available yet."),
           (() => {
             const vaultStatus = h("div.small.dim", "Run once after the answer-vault SQL is installed. This copies the current reference answers into the teacher-only Supabase table.");
-            const vaultBtn = h("button.btn", { type: "button", onclick: () => migrateAnswerVault(vaultStatus, vaultBtn) }, "Migrate answers to secure vault");
+            const vaultBtn = h("button.btn", { type: "button", onclick: () => migrateAnswerVault(vaultStatus, vaultBtn) }, "Migrate answers + graders");
             return h("div.card.stack", h("div.eyebrow", "Secure answer vault"), h("p.small", "Teacher solutions are stored behind Supabase RLS. Students cannot select rows from this table."), h("div", vaultBtn), vaultStatus);
           })(),
           h("div.card.stack", h("div.eyebrow", "Security"),
