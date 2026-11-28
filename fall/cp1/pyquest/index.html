@@ -6293,6 +6293,47 @@ kook..kook..kook
       return last;
     };
 
+    function collectAnswerKeys() {
+      const map = new Map();
+      const put = (row) => {
+        if (!row || !row.item_id) return;
+        const prev = map.get(row.item_id) || { item_id: row.item_id, kind: row.kind || "code", solution: null, answer: null, explanation: null };
+        for (const k of ["kind", "solution", "answer", "explanation"]) if (row[k]) prev[k] = row[k];
+        map.set(row.item_id, prev);
+      };
+      for (const q of C.bank || []) put({ item_id: q.id, kind: "quiz", answer: q.options && q.options[0], explanation: q.why });
+      for (const b of C.bugs || []) put({ item_id: b.id, kind: "bug", solution: b.solution, explanation: b.why });
+      for (const l of C.botLevels || []) put({ item_id: l.id, kind: "bot", solution: l.solution, explanation: l.hints && l.hints[l.hints.length - 1] });
+      for (const w of C.worlds || []) for (const m of w.missions || []) {
+        if (m.solution) put({ item_id: m.id, kind: "code", solution: m.solution, explanation: m.hints && m.hints[m.hints.length - 1] });
+        if (m.type === "parsons" && m.lines) put({ item_id: m.id, kind: "parsons", solution: m.lines.join("\n") });
+      }
+      for (const g of C.golf || []) put({ item_id: g.id, kind: "golf", solution: g.solution });
+      for (const b of C.bugbot || []) put({ item_id: b.id, kind: "bugbot", solution: b.solution, explanation: b.why });
+      for (const p of C.professor || []) put({ item_id: p.id, kind: "professor", solution: p.professor, explanation: p.insight });
+      return [...map.values()].filter((r) => r.solution || r.answer);
+    }
+
+    async function migrateAnswerVault(statusEl, button) {
+      button.disabled = true;
+      statusEl.textContent = "Collecting answer keys…";
+      try {
+        const rows = collectAnswerKeys();
+        const batch = 40;
+        let done = 0;
+        for (let i = 0; i < rows.length; i += batch) {
+          const part = rows.slice(i, i + batch);
+          await PQCloud.upsertAnswerKeys(part);
+          done += part.length;
+          statusEl.textContent = "Uploaded " + done + " of " + rows.length + " private answer keys…";
+        }
+        statusEl.textContent = "Secure answer vault ready: " + rows.length + " items uploaded.";
+      } catch (e) {
+        statusEl.textContent = "Migration failed: " + e.message;
+      }
+      button.disabled = false;
+    }
+
     async function load() {
       host.replaceChildren(head, h("div.note", "Loading class progress…"));
       try {
@@ -6358,6 +6399,11 @@ kook..kook..kook
                 : h("p.small.dim", "No repeated misconception is recorded yet."))),
             h("div.card.stack", h("div.eyebrow", "Students"), roster)
           ) : h("div.note", "No signed-in student progress is available yet."),
+          (() => {
+            const vaultStatus = h("div.small.dim", "Run once after the answer-vault SQL is installed. This copies the current reference answers into the teacher-only Supabase table.");
+            const vaultBtn = h("button.btn", { type: "button", onclick: () => migrateAnswerVault(vaultStatus, vaultBtn) }, "Migrate answers to secure vault");
+            return h("div.card.stack", h("div.eyebrow", "Secure answer vault"), h("p.small", "Teacher solutions are stored behind Supabase RLS. Students cannot select rows from this table."), h("div", vaultBtn), vaultStatus);
+          })(),
           h("div.card.stack", h("div.eyebrow", "Security"),
             h("p.small", "Teacher access is checked by Supabase role authorization. Student accounts cannot read the class roster, even if they manually open the teacher URL."))
         );
