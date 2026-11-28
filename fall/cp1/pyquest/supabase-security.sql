@@ -132,16 +132,18 @@ with check ((select auth.uid()) = user_id);
 --
 -- This is a Before User Created Auth Hook.
 -- It runs before auth.users receives the new account.
--- A transaction-level advisory lock serializes concurrent signup attempts so
--- two simultaneous signups cannot both slip through when the count is 98.
+-- It is SECURITY INVOKER, per Supabase's Auth Hook guidance, and executes
+-- only as supabase_auth_admin. A transaction-level advisory lock serializes
+-- concurrent signup attempts so two simultaneous signups cannot both slip
+-- through when the count is 98.
 -- ---------------------------------------------------------------------------
 
 create or replace function public.hook_limit_pyquest_users(event jsonb)
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
-as $$
+as $
 declare
   current_user_count integer;
 begin
@@ -167,6 +169,8 @@ $$;
 
 revoke all on function public.hook_limit_pyquest_users(jsonb)
 from public, anon, authenticated;
+
+grant usage on schema public to supabase_auth_admin;
 
 grant execute on function public.hook_limit_pyquest_users(jsonb)
 to supabase_auth_admin;
