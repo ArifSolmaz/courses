@@ -4215,7 +4215,7 @@ kook..kook..kook
   const isDone = (m) => !!S.done[keyOf(m)];
   const progress = (w) => ({ n: w.missions.filter(isDone).length, total: w.missions.length });
   const unlocked = (w) => {
-    if (w.n === 1 || S.settings.unlockAll) return true;
+    if (w.n === 1 || (S.settings.unlockAll && PQ.isTeacher && PQ.isTeacher())) return true;
     const p = progress(C.worlds[w.n - 2]);
     return p.n >= Math.ceil(p.total / 2);
   };
@@ -5221,6 +5221,7 @@ kook..kook..kook
   PQ.link = (hash, attrs, ...kids) => h("a", { href: "#" + hash, ...(attrs || {}) }, ...kids);
   const worldOf = (n) => C.worlds[n - 1];
   const S = () => St.s;
+  PQ.isTeacher = () => !!(globalThis.PQCloud && PQCloud.isTeacher && PQCloud.isTeacher());
 
   // ------------------------------------------------------------ shell
   const NAV = [
@@ -5230,7 +5231,11 @@ kook..kook..kook
   ];
   let main, hud, pyStat, current = null;
   PQ.buildShell = (root) => {
-    const nav = h("nav.nav", { "aria-label": "Places" }, NAV.map((n) => (n ? h("a.nav-i", { href: "#" + n[0], data: { sec: n[0] } }, Sprites.icon(n[1], 18), n[2]) : h("div.nav-sep"))));
+    const nav = h("nav.nav", { "aria-label": "Places" }, NAV.map((n, i) => {
+      if (!n) return h("div.nav-sep" + (i === NAV.length - 2 ? ".teacher-only.hide" : ""));
+      const teacherOnly = n[0] === "teacher";
+      return h("a.nav-i" + (teacherOnly ? ".teacher-only.hide" : ""), { href: "#" + n[0], data: { sec: n[0] } }, Sprites.icon(n[1], 18), n[2]);
+    }));
     pyStat = h("div.pystat", { role: "status" }, h("span.dot"), h("span", "Python is starting…"));
     const rail = h("aside.rail", PQ.link("home", { class: "brand", "aria-label": "PyQuest Arena home" }, Sprites.img("snake", 34), h("span.brand-name", "PyQuest", h("b", "Arena"))),
       nav, h("div.rail-foot", pyStat, h("span", "Computational Programming I")));
@@ -5239,6 +5244,14 @@ kook..kook..kook
     root.replaceChildren(h("div.shell", rail, h("div.stage", hud, main)), h("div", { id: "toasts" }));
     PQ.on("py", paintPy); paintPy();
     PQ.on("change", paintHud);
+    const paintTeacherAccess = () => {
+      const allowed = PQ.isTeacher();
+      document.querySelectorAll(".teacher-only").forEach((el) => el.classList.toggle("hide", !allowed));
+      const hash = decodeURIComponent(location.hash.slice(1));
+      if (hash === "profile" || hash === "teacher" || hash === "class-battle") PQ.render();
+    };
+    PQ.on("auth-role", paintTeacherAccess);
+    paintTeacherAccess();
   };
   function paintPy() {
     pyStat.dataset.s = Py.status;
@@ -5261,8 +5274,16 @@ kook..kook..kook
     if (!found) { found = routes[0]; m = ["home"]; }
     if (current && current.destroy) { try { current.destroy(); } catch (e) { console.error(e); } }
     let v;
-    try { v = found.fn(...m.slice(1)) || {}; }
-    catch (e) { console.error(e); v = { el: h("div.note.bad", "This page could not be drawn: " + e.message), crumbs: [["Error"]] }; }
+    if (found.section === "teacher" && !PQ.isTeacher()) {
+      v = { el: h("div.stack",
+        h("div", h("div.eyebrow", "Protected area"), h("h1", "Teacher access only")),
+        h("div.note.warn", "This page is available only to the teacher account. Student accounts cannot open or use teacher tools."),
+        h("div", h("button.btn", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign"))
+      ), crumbs: [["Teacher"]] };
+    } else {
+      try { v = found.fn(...m.slice(1)) || {}; }
+      catch (e) { console.error(e); v = { el: h("div.note.bad", "This page could not be drawn: " + e.message), crumbs: [["Error"]] }; }
+    }
     current = v;
     crumbs = v.crumbs || [];
     main.replaceChildren(v.el);
@@ -5368,7 +5389,7 @@ kook..kook..kook
 
   // The daily bite: one short question a day.
   PQ.dailyItem = () => {
-    const maxW = S().settings.unlockAll ? 9 : Math.max(...C.worlds.filter(St.unlocked).map((w) => w.n));
+    const maxW = (S().settings.unlockAll && PQ.isTeacher && PQ.isTeacher()) ? C.worlds.length : Math.max(...C.worlds.filter(St.unlocked).map((w) => w.n));
     const pool = C.bank.filter((q) => q.w <= maxW && (q.kind === "predict" || q.kind === "exception"));
     return C.rng(C.hash("daily" + PQ.dayKey())).pick(pool);
   };
@@ -5605,7 +5626,6 @@ kook..kook..kook
       return h("button.skin" + (s.skin === k.id ? ".on" : ""), { type: "button", disabled: !open || null, onclick: () => { s.skin = k.id; St.save(); PQ.render(); } },
         Sprites.img("bot", 40, Sprites.skinSwap(k)), h("span", k.name), h("span.dim", open ? (s.skin === k.id ? "In use" : "Use") : k.badge ? "Badge: " + C.badges.find((b) => b.id === k.badge).name : "Level " + k.level));
     }));
-    const report = St.report();
     const restoreIn = h("textarea.input.mono", { id: "p-restore", rows: "2", placeholder: "Paste a backup code (PQB.…)" });
     const restoreMsg = h("div.small", { role: "status" });
     let resetArm = false;
@@ -5613,19 +5633,22 @@ kook..kook..kook
       if (!resetArm) { resetArm = true; resetBtn.textContent = "Press again to erase everything"; setTimeout(() => { resetArm = false; resetBtn.textContent = "Start over"; }, 4000); return; }
       St.reset(); PQ.go("home");
     } }, "Start over");
-    const unlock = h("input", { type: "checkbox", id: "p-unlock", checked: s.settings.unlockAll || null, onchange: () => { s.settings.unlockAll = unlock.checked; St.save(); } });
+    const canTeacher = PQ.isTeacher && PQ.isTeacher();
+    const unlock = canTeacher ? h("input", { type: "checkbox", id: "p-unlock", checked: s.settings.unlockAll || null, onchange: () => { s.settings.unlockAll = unlock.checked; St.save(); } }) : null;
     return { el: h("div.stack", head,
       h("div.grid2", h("div.card.stack", h("div.eyebrow", "Skill tree"), h("p", summary), tree), misCard),
       h("div.card.stack", h("div.eyebrow", "Badges · " + Object.keys(s.badges).length + " of " + C.badges.length), badges),
       h("div.card.stack", h("div.eyebrow", "CodeBot paint jobs"), skins),
       h("div.grid2",
-        h("div.card.stack", h("div.eyebrow", "Report code for your teacher"), h("p.small", "Send this code to your teacher (by e-mail or your course page). It holds your name, XP, mission progress, skill scores and slips, and nothing else."),
-          h("div.codebox", report), h("div.row", PQ.copyBtn(() => report, "Copy report code"))),
-        h("div.card.stack", h("div.eyebrow", "Your progress on another device"), h("p.small", "Progress is kept in this browser. Copy the backup code, then paste it into PyQuest on the other device."),
+        h("div.card.stack", h("div.eyebrow", "Cloud progress"),
+          h("p.small", globalThis.PQCloud && PQCloud.getSession && PQCloud.getSession()
+            ? "Your progress is linked to your Google account and syncs automatically. Your teacher can see course progress through the protected Teacher dashboard."
+            : "Sign in with Google to keep the same progress on school and home devices.")),
+        h("div.card.stack", h("div.eyebrow", "Manual backup"), h("p.small", "Cloud sync is the normal method. This backup code is only an extra safety copy."),
           h("div.row", PQ.copyBtn(() => St.backup(), "Copy backup code")),
           h("label.field", { for: "p-restore" }, "Restore from a backup code", restoreIn),
           h("div.row", h("button.btn.sm.blue", { type: "button", onclick: () => { try { St.restore(restoreIn.value.trim()); PQ.toast("Progress restored", "Welcome back."); PQ.render(); } catch (e) { restoreMsg.textContent = e.message; } } }, "Restore"), resetBtn), restoreMsg)),
-      h("div.card.row", unlock, h("label", { for: "p-unlock" }, h("b", "Open every world"), h("span.small.dim", " · for revision, or for teachers trying the game out. Missions are still recorded normally.")))),
+      canTeacher ? h("div.card.row", unlock, h("label", { for: "p-unlock" }, h("b", "Open every world"), h("span.small.dim", " · teacher testing only. Student accounts cannot use this option."))) : null,
     crumbs: [["Profile"]] };
   });
 })();
@@ -6169,44 +6192,104 @@ kook..kook..kook
 
   // ================================================================ TEACHER
   PQ.route(/^teacher$/, "teacher", () => {
-    const s = S(), cls = s.cls;
-    const inp = h("textarea.input.mono", { id: "t-codes", rows: "4", placeholder: "Paste report codes here (PQR.…). One or many at once, in any layout." });
-    const msg = h("div.small", { role: "status" });
-    const add = () => {
-      const found = inp.value.match(/PQR\.[A-Za-z0-9_-]+/g) || [];
-      let n = 0, bad = 0;
-      for (const code of found) {
-        try { const r = PQ.unpack(code.slice(4)); if (r.v !== 1 || !r.id) throw 0; if (!cls[r.id] || cls[r.id].t <= r.t) { cls[r.id] = r; n++; } } catch { bad++; }
-      }
-      St.save();
-      msg.textContent = found.length ? n + " report" + (n === 1 ? "" : "s") + " added or updated." + (bad ? " " + bad + " could not be read." : "") : "No report codes found. They start with PQR.";
-      if (n) PQ.render();
+    const host = h("div.stack");
+    const head = h("div", h("div.eyebrow", "Teacher"), h("h1", "Class view"),
+      h("p", "Student progress is read from Supabase. Students can only access their own progress."));
+
+    const levelOfXp = (xp) => {
+      let level = 1;
+      const at = (n) => 25 * n * (n - 1);
+      while (at(level + 1) <= xp) level++;
+      return level;
     };
-    const students = Object.values(cls).sort((a, b) => b.xp - a.xp);
-    const N = students.length;
-    const avg = (k) => (N ? students.reduce((a, r) => a + (r.s[k] || 0), 0) / N : 0);
-    const mastery = h("div.stack", C.skills.map((k) => h("div.hbar", h("span", k.group ? k.group + ": " + k.name : k.name), PQ.bar(avg(k.id) / 100, "blue"), h("span.num", Math.round(avg(k.id)) + "%"))));
-    const misRows = Object.keys(C.mis).map((t) => ({ t, share: N ? students.filter((r) => (r.m[t] || 0) >= 2).length / N : 0 })).filter((x) => x.share > 0).sort((a, b) => b.share - a.share).slice(0, 6);
-    const classDmg = (b) => students.reduce((a, r) => a + ((r.bd || {})[b.id] || 0), 0);
-    const roster = h("div.scroll-x", h("table.tbl", h("thead", h("tr", h("th", "Student"), h("th.r", "Level"), h("th.r", "XP"), h("th.r", "This week"), h("th.r", "Missions"), h("th", "World"), h("th.r", "Updated"), h("th", ""))),
-      h("tbody", students.map((r) => h("tr", h("td", r.n), h("td.r.num", r.lv), h("td.r.num", PQ.fmtNum(r.xp)), h("td.r.num", r.wk === PQ.weekInfo().key ? PQ.fmtNum(r.wx) : 0), h("td.r.num", r.d),
-        h("td", (r.w.findIndex((x, i) => x < C.worlds[i].missions.length) + 1 || 9) + ""), h("td.r.small", new Date(r.t).toLocaleDateString()),
-        h("td", h("button.linkish", { type: "button", onclick: () => { delete cls[r.id]; St.save(); PQ.render(); } }, "remove")))))));
-    return { el: h("div.stack",
-      h("div", h("div.eyebrow", "Teacher"), h("h1", "Class view"), h("p", "Students copy a report code from their Profile and send it to you. Paste the codes here to see the whole class. The codes stay in this browser.")),
-      h("div.card.stack", h("label.field", { for: "t-codes" }, "Report codes", inp), h("div.row", h("button.btn.sm.blue", { type: "button", onclick: add }, "Add to class"), N ? h("button.btn.sm.plain", { type: "button", onclick: () => { s.cls = {}; St.save(); PQ.render(); } }, "Clear class") : null), msg),
-      h("div.card.row", Sprites.img("computer", 48), h("div.grow", h("h3", "Class battle"), h("p.small", "Project questions and reveal the class split. On this GitHub Pages build, use show-of-hands unless a live room provider is configured.")), h("button.btn", { type: "button", onclick: () => PQ.go("class-battle") }, "Start class battle")),
-      N ? h("div.stack",
-        h("div.statgrid", [[N, "Students"], [Math.round(students.reduce((a, r) => a + r.xp, 0) / N), "Average XP"], [students.filter((r) => r.wk === PQ.weekInfo().key && r.wx > 0).length, "Active this week"], [Math.round(students.reduce((a, r) => a + r.d, 0) / N), "Missions each (avg)"]]
-          .map(([n, t]) => h("div.statbox", h("b", PQ.fmtNum(n)), h("span", t)))),
-        h("div.grid2", h("div.card.stack", h("div.eyebrow", "Mastery"), mastery),
-          h("div.card.stack", h("div.eyebrow", "Misconceptions to address"), misRows.length ? misRows.map((x) => h("div.stack", { style: { gap: "2px" } }, h("div.row", h("span.pill.warn", Math.round(x.share * 100) + "%"), h("b", C.mis[x.t].name)), h("div.small.dim", C.mis[x.t].fix)))
-            : h("p.small.dim", "No slip is repeated by any student yet."), h("p.small.dim", "Share of students who made the same kind of slip at least twice."))),
-        h("div.card.stack", h("div.eyebrow", "Class boss raids · everyone's damage against 50,000 HP"), h("div.grid2", C.bosses.map((b) => { const d = classDmg(b); return h("div.row", Sprites.img(b.id, 36), h("div.grow", h("b", b.name), PQ.bar(1 - Math.min(1, d / b.classHp), "bad"), h("div.small.num", PQ.fmtNum(Math.max(0, b.classHp - d)) + " HP left"))); }))),
-        h("div.card.stack", h("div.eyebrow", "Students"), roster))
-        : h("div.note", "No reports yet. Ask students to open Profile, copy their report code and send it to you."),
-      h("div.card.stack", h("div.eyebrow", "Trying the game yourself"), h("p.small", "Profile → \"Open every world\" unlocks the whole campaign in your own copy without changing anything for students.")),
-    ), crumbs: [["Teacher"]] };
+    const missionKey = (m) => m.type === "bot" ? m.level : m.type === "bug" ? m.bug : m.id;
+    const studentWorld = (state) => {
+      const done = state.done || {};
+      let last = 1;
+      for (const w of C.worlds) {
+        if (w.missions.some((m) => done[missionKey(m)])) last = w.n;
+      }
+      return last;
+    };
+
+    async function load() {
+      host.replaceChildren(head, h("div.note", "Loading class progress…"));
+      try {
+        if (!globalThis.PQCloud || !PQCloud.getClassProgress || !PQ.isTeacher()) throw new Error("Teacher access required.");
+        const rows = await PQCloud.getClassProgress();
+        const students = rows.map((row) => {
+          const state = row.state || {};
+          return {
+            id: row.user_id,
+            name: state.name || "Student",
+            xp: Number(state.xp) || 0,
+            level: levelOfXp(Number(state.xp) || 0),
+            missions: Object.keys(state.done || {}).length,
+            world: studentWorld(state),
+            skills: state.skills || {},
+            mis: state.mis || {},
+            updated: row.updated_at
+          };
+        }).sort((a, b) => b.xp - a.xp);
+
+        const N = students.length;
+        const avgSkill = (id) => N ? students.reduce((sum, s) => sum + (Number(s.skills[id]) || 0), 0) / N : 0;
+        const mastery = h("div.stack", C.skills.map((k) =>
+          h("div.hbar", h("span", k.group ? k.group + ": " + k.name : k.name),
+            PQ.bar(Math.max(0, Math.min(1, avgSkill(k.id) / 100)), "blue"),
+            h("span.num", Math.round(avgSkill(k.id)) + "%"))
+        ));
+        const misRows = Object.keys(C.mis).map((tag) => ({
+          tag,
+          share: N ? students.filter((s) => (Number(s.mis[tag]) || 0) >= 2).length / N : 0
+        })).filter((x) => x.share > 0).sort((a, b) => b.share - a.share).slice(0, 6);
+
+        const roster = h("div.scroll-x", h("table.tbl",
+          h("thead", h("tr", h("th", "Student"), h("th.r", "Level"), h("th.r", "XP"),
+            h("th.r", "Missions"), h("th.r", "World"), h("th.r", "Last sync"))),
+          h("tbody", students.map((s) => h("tr",
+            h("td", s.name),
+            h("td.r.num", s.level),
+            h("td.r.num", PQ.fmtNum(s.xp)),
+            h("td.r.num", s.missions),
+            h("td.r.num", s.world),
+            h("td.r.small", s.updated ? new Date(s.updated).toLocaleString() : "—")
+          )))
+        ));
+
+        host.replaceChildren(
+          head,
+          h("div.card.row", Sprites.img("computer", 48),
+            h("div.grow", h("h3", "Class battle"), h("p.small", "Project a question for the class. Only a teacher account can start this page.")),
+            h("button.btn", { type: "button", onclick: () => PQ.go("class-battle") }, "Start class battle")),
+          N ? h("div.stack",
+            h("div.statgrid",
+              h("div.statbox", h("b", PQ.fmtNum(N)), h("span", "Students")),
+              h("div.statbox", h("b", PQ.fmtNum(Math.round(students.reduce((a, s) => a + s.xp, 0) / N))), h("span", "Average XP")),
+              h("div.statbox", h("b", PQ.fmtNum(Math.round(students.reduce((a, s) => a + s.missions, 0) / N))), h("span", "Average missions"))),
+            h("div.grid2",
+              h("div.card.stack", h("div.eyebrow", "Class mastery"), mastery),
+              h("div.card.stack", h("div.eyebrow", "Topics to review"),
+                misRows.length ? misRows.map((x) =>
+                  h("div.stack", { style: { gap: "2px" } },
+                    h("div.row", h("span.pill.warn", Math.round(x.share * 100) + "%"), h("b", C.mis[x.tag].name)),
+                    h("div.small.dim", C.mis[x.tag].fix)))
+                : h("p.small.dim", "No repeated misconception is recorded yet."))),
+            h("div.card.stack", h("div.eyebrow", "Students"), roster)
+          ) : h("div.note", "No signed-in student progress is available yet."),
+          h("div.card.stack", h("div.eyebrow", "Security"),
+            h("p.small", "Teacher access is checked by Supabase role authorization. Student accounts cannot read the class roster, even if they manually open the teacher URL."))
+        );
+      } catch (e) {
+        console.error(e);
+        host.replaceChildren(head,
+          h("div.note.bad", "Teacher data is locked. The Supabase security setup may not be installed yet, or this account is not marked as teacher."),
+          h("p.small.dim", "The app fails closed: it will not show class data when authorization cannot be verified."));
+      }
+    }
+
+    setTimeout(load, 0);
+    return { el: host, crumbs: [["Teacher"]] };
   });
 
   // ---------------------------------------------------------------- live class battle
