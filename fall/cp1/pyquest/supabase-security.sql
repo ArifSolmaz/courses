@@ -175,6 +175,93 @@ grant usage on schema public to supabase_auth_admin;
 grant execute on function public.hook_limit_pyquest_users(jsonb)
 to supabase_auth_admin;
 
+-- ---------------------------------------------------------------------------
+-- 5) Teacher-only answer vault + public grader manifest
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.teacher_answer_keys (
+  item_id text primary key,
+  kind text not null default 'code',
+  solution text,
+  answer text,
+  explanation text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.teacher_answer_keys enable row level security;
+revoke all on table public.teacher_answer_keys from anon, authenticated;
+grant select, insert, update, delete on table public.teacher_answer_keys to authenticated;
+
+do $
+declare p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname='public' and tablename='teacher_answer_keys'
+  loop
+    execute format('drop policy %I on public.teacher_answer_keys', p.policyname);
+  end loop;
+end
+$;
+
+create policy "teacher reads answer vault"
+on public.teacher_answer_keys for select to authenticated
+using ((select private.is_teacher()));
+
+create policy "teacher inserts answer vault"
+on public.teacher_answer_keys for insert to authenticated
+with check ((select private.is_teacher()));
+
+create policy "teacher updates answer vault"
+on public.teacher_answer_keys for update to authenticated
+using ((select private.is_teacher()))
+with check ((select private.is_teacher()));
+
+create policy "teacher deletes answer vault"
+on public.teacher_answer_keys for delete to authenticated
+using ((select private.is_teacher()));
+
+create table if not exists public.grader_cases (
+  item_id text primary key,
+  payload jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.grader_cases enable row level security;
+revoke all on table public.grader_cases from anon, authenticated;
+grant select on table public.grader_cases to authenticated;
+grant insert, update, delete on table public.grader_cases to authenticated;
+
+do $
+declare p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname='public' and tablename='grader_cases'
+  loop
+    execute format('drop policy %I on public.grader_cases', p.policyname);
+  end loop;
+end
+$;
+
+create policy "signed in users read grader cases"
+on public.grader_cases for select to authenticated
+using (true);
+
+create policy "teacher writes grader cases"
+on public.grader_cases for insert to authenticated
+with check ((select private.is_teacher()));
+
+create policy "teacher updates grader cases"
+on public.grader_cases for update to authenticated
+using ((select private.is_teacher()))
+with check ((select private.is_teacher()));
+
+create policy "teacher deletes grader cases"
+on public.grader_cases for delete to authenticated
+using ((select private.is_teacher()));
+
+
 commit;
 
 -- ---------------------------------------------------------------------------
