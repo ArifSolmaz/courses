@@ -4854,6 +4854,26 @@ kook..kook..kook
     const label = item.kind === "exception" ? (o) => (/Error$/.test(o) ? "It stops with " + o : /^(It|Nothing)/.test(o) ? o : "It prints " + o) : (o) => o;
     const btns = order.map((oi, k) => h("button.opt" + (textual ? ".text" : ""), { type: "button", onclick: () => choose(oi) }, h("kbd", "ABCD"[k]), h("span", label(item.options[oi]))));
     const bar = timeLimit ? h("div.timer", h("i")) : null;
+    const quizCoachBox = h("div.stack");
+    let quizCoachStep = 0;
+    const quizTopics = (item.skills || []).map((id) => C.coach && C.coach[id]).filter(Boolean);
+    const quizCoachBtn = quizTopics.length ? h("button.btn.plain.sm", { type: "button", onclick: () => {
+      const topic = quizTopics[Math.min(quizCoachStep, quizTopics.length - 1)] || quizTopics[0];
+      const parts = [["Quick refresh", topic.refresh], ["Small example", topic.example], ["How to think", topic.strategy]];
+      const p = parts[Math.min(quizCoachStep, parts.length - 1)];
+      quizCoachBox.append(h("div.card.flat.stack", h("div.eyebrow", "Learning Coach · " + topic.title), h("b", p[0]), h("p.small", p[1])));
+      quizCoachStep = (quizCoachStep + 1) % parts.length;
+      quizCoachBtn.textContent = quizCoachStep === 0 ? "Review again" : "Teach me · step " + (quizCoachStep + 1);
+    } }, "Teach me · step 1") : null;
+    const quizTeacherBox = h("div.stack");
+    const quizTeacherBtn = (PQ.isTeacher && PQ.isTeacher() && globalThis.PQCloud && PQCloud.getAnswerKey) ? h("button.btn.plain.sm", { type: "button", onclick: async () => {
+      quizTeacherBox.replaceChildren(h("div.small.dim", "Loading private answer key…"));
+      try {
+        const key = await PQCloud.getAnswerKey(item.id);
+        if (!key || !key.answer) throw new Error("No private answer is stored for this item yet.");
+        quizTeacherBox.replaceChildren(h("div.note.ok", h("b", "Answer: "), key.answer, key.explanation ? h("div.small", { style: { marginTop: "6px" } }, key.explanation) : null));
+      } catch (e) { quizTeacherBox.replaceChildren(h("div.note.bad", e.message)); }
+    } }, "Teacher: show answer") : null;
     function choose(oi) {
       if (answered) return;
       answered = true;
@@ -4892,7 +4912,10 @@ kook..kook..kook
       }, 100);
     }
     const question = item.q || (item.kind === "predict" ? "What does this program print?" : "What happens when this runs?");
-    const el = h("div.stack", bar, h(big ? "h2" : "h3", question), view.el, h("div.opts", btns), after);
+    const el = h("div.stack", bar, h(big ? "h2" : "h3", question), view.el, h("div.opts", btns),
+      quizCoachBtn ? h("div.stack", quizCoachBox, h("div", quizCoachBtn)) : null,
+      quizTeacherBtn ? h("div.card.flat.stack", h("div.eyebrow", "Teaching mode · private answer key"), h("div", quizTeacherBtn), quizTeacherBox) : null,
+      after);
     const api = { el, cleanup: [], reveal: (correct, oi) => showWhy(correct, oi), destroy: () => { clearInterval(timer); document.removeEventListener("keydown", onKey); api.cleanup.forEach((f) => f()); } };
     return api;
   };
