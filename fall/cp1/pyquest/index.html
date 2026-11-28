@@ -5866,25 +5866,104 @@ kook..kook..kook
   // ================================================================ ARENA
   let duelSetup = null;
   const catName = (id) => (C.duelCats.find((c) => c.id === id) || { name: "Random" }).name;
+  const duelSkillMap = {
+    loops: ["for", "while"],
+    functions: ["func"],
+    lists: ["list"],
+    strings: ["str"],
+    dicts: ["dict"]
+  };
+
+  function arenaMissionPool(cat, tier) {
+    const all = [];
+    for (const w of C.worlds || []) for (const m of w.missions || []) {
+      if (m.type !== "code" || !Array.isArray(m.tests) || !m.tests.length) continue;
+      if ((m.diff || 1) > tier) continue;
+      const skills = m.skills || [];
+      if (cat !== "random" && cat !== "debugging") {
+        const wanted = duelSkillMap[cat] || [];
+        if (!wanted.some((s) => skills.includes(s))) continue;
+      }
+      all.push({ mission: m, world: w });
+    }
+    return all;
+  }
+
+  function missionProblem(entry, cat) {
+    const m = entry.mission;
+    return {
+      cat,
+      title: m.title,
+      prompt: m.task,
+      starter: m.starter,
+      solution: m.solution,
+      tests: m.tests,
+      files: m.files,
+      mode: m.mode || "function",
+      skills: m.skills || [],
+      tpl: "mission:" + m.id,
+      answerKeyId: m.id
+    };
+  }
+
   function makeProblem(cat, tier, seed) {
     const r = C.rng(seed);
-    if (cat === "random") cat = r.pick(C.duelCats).id;
+    if (cat === "random") cat = r.pick(C.duelCats.filter((x) => x.id !== "debugging")).id;
     if (cat === "debugging") {
       const pool = C.bugs.filter((b) => b.diff <= Math.min(3, tier));
-      const b = r.pick(pool.filter((x) => x.diff === Math.max(...pool.map((y) => y.diff))).concat(pool));
-      return { cat, title: b.title, prompt: b.story + " Repair the program so every test passes.", starter: b.code, solution: b.solution, tests: b.tests, files: b.files, mode: b.tests[0].expr ? "function" : "program", tpl: "bug:" + b.id };
+      const best = Math.max(...pool.map((b) => b.diff));
+      const b = r.pick(pool.filter((x) => x.diff === best));
+      return {
+        cat,
+        title: b.title,
+        prompt: b.story + " Repair the program so every test passes.",
+        starter: b.code,
+        solution: b.solution,
+        tests: b.tests,
+        files: b.files,
+        mode: b.tests[0].expr ? "function" : "program",
+        skills: b.skills || [],
+        tpl: "bug:" + b.id,
+        answerKeyId: b.id
+      };
     }
-    const all = C.templates.filter((t) => t.cat === cat);
-    let fits = all.filter((t) => t.tier <= tier);
-    if (!fits.length) fits = all.filter((t) => t.tier === Math.min(...all.map((x) => x.tier)));
-    const best = Math.max(...fits.map((t) => t.tier));
-    const t = r.pick(fits.filter((x) => x.tier === best));
-    return { cat, ...t.make(r), mode: "function", tpl: t.id };
+    let pool = arenaMissionPool(cat, tier);
+    if (!pool.length) pool = arenaMissionPool("random", tier);
+    if (!pool.length) pool = arenaMissionPool("random", 4);
+    const best = Math.max(...pool.map((x) => x.mission.diff || 1));
+    const entry = r.pick(pool.filter((x) => (x.mission.diff || 1) === best));
+    return missionProblem(entry, cat);
   }
+
   function problemFromTpl(tpl, seed) {
-    if (tpl.startsWith("bug:")) { const b = St.bugById[tpl.slice(4)]; return { cat: "debugging", title: b.title, prompt: b.story + " Repair the program so every test passes.", starter: b.code, solution: b.solution, tests: b.tests, files: b.files, mode: b.tests[0].expr ? "function" : "program", tpl }; }
-    const t = C.templates.find((x) => x.id === tpl);
-    return { cat: t.cat, ...t.make(C.rng(seed)), mode: "function", tpl };
+    if (tpl.startsWith("bug:")) {
+      const b = St.bugById[tpl.slice(4)];
+      return {
+        cat: "debugging",
+        title: b.title,
+        prompt: b.story + " Repair the program so every test passes.",
+        starter: b.code,
+        solution: b.solution,
+        tests: b.tests,
+        files: b.files,
+        mode: b.tests[0].expr ? "function" : "program",
+        skills: b.skills || [],
+        tpl,
+        answerKeyId: b.id
+      };
+    }
+    if (tpl.startsWith("mission:")) {
+      const id = tpl.slice(8);
+      const m = St.missionById[id];
+      if (!m || m.type !== "code") throw new Error("Challenge problem is no longer available.");
+      const entry = { mission: m, world: C.worlds.find((w) => w.missions.includes(m)) };
+      const cat = Object.entries(duelSkillMap).find(([, skills]) => skills.some((s) => (m.skills || []).includes(s)))?.[0] || "functions";
+      return missionProblem(entry, cat);
+    }
+    // Compatibility for older challenge codes created before secure Arena migration.
+    const legacy = C.templates.find((x) => x.id === tpl);
+    if (legacy) return { cat: legacy.cat, ...legacy.make(C.rng(seed)), mode: "function", tpl };
+    throw new Error("Unknown challenge template.");
   }
   // Correctness first (share of tests, then fewer attempts), then efficiency, then time.
   function compare(a, b) {
@@ -6010,7 +6089,7 @@ kook..kook..kook
       bot ? h("div.stack", { style: { gap: "4px" } }, h("div.small", h("b", "Opponent: " + bot.name + " (practice bot)")), oppBar, oppTxt) : h("div.small", oppTxt),
       h("div.small.dim", "Submit as often as you like; every submit counts as an attempt. The duel ends when all tests pass or when you end it."), h("div", giveUp));
     const task = PQ.CodeTask({
-      eyebrow: "Duel", title: p.title, task: p.prompt, starter: p.starter, solution: p.solution, tests: p.tests, files: p.files, mode: p.mode, ops: true, hints: [], briefExtra: side, submitLabel: "Submit",
+      eyebrow: "Duel", title: p.title, task: p.prompt, starter: p.starter, solution: p.solution, tests: p.tests, files: p.files, mode: p.mode, ops: true, skills: p.skills || [], answerKeyId: p.answerKeyId, hints: [], briefExtra: side, submitLabel: "Submit",
       onSubmit: ({ res, passed }) => { attempts++; last = res; if (passed) finish(); },
     });
     function finish() {
