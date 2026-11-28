@@ -11,6 +11,8 @@
 
   let client = null;
   let session = null;
+  let role = "student";
+  let roleReady = false;
   let applyingRemote = false;
   let syncTimer = null;
   let syncInFlight = false;
@@ -84,6 +86,48 @@
   function googleName(user) {
     const m = (user && user.user_metadata) || {};
     return m.full_name || m.name || (user && user.email ? user.email.split("@")[0] : "");
+  }
+
+  function publishRole(nextRole, ready = true) {
+    role = nextRole === "teacher" ? "teacher" : "student";
+    roleReady = !!ready;
+    if (globalThis.PQCloud) {
+      PQCloud.role = role;
+      PQCloud.roleReady = roleReady;
+    }
+    if (globalThis.PQ && PQ.emit) PQ.emit("auth-role", { role, ready: roleReady });
+  }
+
+  async function fetchRole(uid) {
+    // Fail closed: no row, missing table, network error, or denied access => student.
+    try {
+      const res = await client
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", uid)
+        .maybeSingle();
+      if (res.error) throw res.error;
+      return res.data && res.data.role === "teacher" ? "teacher" : "student";
+    } catch (err) {
+      console.warn("PyQuest role lookup failed; using student access.", err);
+      return "student";
+    }
+  }
+
+  function isTeacher() {
+    return roleReady && role === "teacher";
+  }
+
+  async function getClassProgress() {
+    if (!client || !session || !session.user || !isTeacher()) {
+      throw new Error("Teacher access required.");
+    }
+    const res = await client
+      .from("player_progress")
+      .select("user_id,state,updated_at")
+      .order("updated_at", { ascending: false });
+    if (res.error) throw res.error;
+    return res.data || [];
   }
 
   function setStatus(text, kind) {
@@ -246,12 +290,16 @@
     renderUi();
 
     if (!session || !session.user) {
+      publishRole("student", false);
       setStatus("Local save only", "local");
       return;
     }
 
     const uid = session.user.id;
     const user = session.user;
+    publishRole("student", false);
+    const resolvedRole = await fetchRole(uid);
+    publishRole(resolvedRole, true);
     setStatus("Checking cloud save…", "local");
 
     let cloudRow = null;
@@ -360,6 +408,7 @@
 
     try { localStorage.removeItem(ACTIVE_USER_KEY); } catch {}
     session = null;
+    publishRole("student", false);
     resetState();
     setStatus("Signed out · local save only", "local");
     renderUi();
@@ -394,6 +443,11 @@
       client,
       signIn,
       signOut,
+      role,
+      roleReady,
+      isTeacher,
+      getClassProgress,
+      getSession: () => session,
       syncNow: () => pushCloud(snapshot())
     };
 
@@ -418,6 +472,7 @@
       setTimeout(() => {
         if (event === "SIGNED_OUT") {
           session = null;
+          publishRole("student", false);
           setStatus("Signed out · local save only", "local");
           renderUi();
           return;
