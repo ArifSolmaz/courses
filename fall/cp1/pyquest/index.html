@@ -4681,7 +4681,8 @@ kook..kook..kook
     const S = St.s;
     const draft = opt.draftKey ? S.drafts[opt.draftKey] : null;
     const tests = opt.tests;
-    let tries = 0, hintsUsed = 0, busy = false;
+    let tries = 0, hintsUsed = 0, busy = false, teacherPreview = false;
+    const answerKeyId = opt.answerKeyId || opt.draftKey || opt.id || null;
     const noted = new Set();
     const note = (tag) => { if (tag && !noted.has(tag)) { noted.add(tag); St.mis(tag); } };
 
@@ -4741,9 +4742,11 @@ kook..kook..kook
       const passed = res.passed === res.total;
       status.textContent = "";
       setBusy(false, passed ? "All " + res.total + " tests passed." : res.passed + " of " + res.total + " tests passed.");
-      if (opt.onSubmit) {
+      if (opt.onSubmit && !(PQ.isTeacher && PQ.isTeacher() && teacherPreview)) {
         const mystery = tries === 1 ? res.results.filter((r) => r.hidden && r.ok).length : 0;
         await opt.onSubmit({ res, passed, tries, hints: hintsUsed, code, mystery }, api);
+      } else if (PQ.isTeacher && PQ.isTeacher() && teacherPreview && passed) {
+        panel.replaceChildren(h("div.note.ok", "Teaching preview: the reference solution passes. No XP, streak, badge or mission progress was changed."));
       }
     }
     runBtn.addEventListener("click", run);
@@ -4763,6 +4766,58 @@ kook..kook..kook
     } }) : null;
     const hintLabel = () => { if (!hintBtn) return; hintBtn.textContent = hintsUsed >= hints.length ? "No more hints" : "Hint " + (hintsUsed + 1) + " of " + hints.length + (opt.hintCost === false ? "" : " (−10% XP)"); hintBtn.disabled = hintsUsed >= hints.length; };
     hintLabel();
+    const coachBox = h("div.stack");
+    let coachStep = 0;
+    const coachSkills = (opt.skills || []).map((id) => C.coach && C.coach[id]).filter(Boolean);
+    const coachBtn = coachSkills.length ? h("button.btn.plain.sm", { type: "button", onclick: () => {
+      const topic = coachSkills[Math.min(coachStep, coachSkills.length - 1)] || coachSkills[0];
+      const parts = [
+        ["Quick refresh", topic.refresh],
+        ["Small example", topic.example],
+        ["How to start", topic.strategy],
+        ["Task clue", (opt.hints && opt.hints.length ? opt.hints[Math.min(coachStep, opt.hints.length - 1)] : "Break the task into small steps. Test one small case first.")]
+      ];
+      const p = parts[Math.min(coachStep, parts.length - 1)];
+      coachBox.append(h("div.card.flat.stack", h("div.eyebrow", "Learning Coach · " + topic.title), h("b", p[0]), h("p.small", p[1])));
+      coachStep++;
+      coachBtn.textContent = coachStep >= 4 ? "Review again" : "Teach me · step " + (coachStep + 1);
+      if (coachStep >= 4) coachStep = 0;
+    } }, "Teach me · step 1") : null;
+
+    const teacherBox = h("div.stack");
+    const teacherControls = (PQ.isTeacher && PQ.isTeacher() && answerKeyId && globalThis.PQCloud && PQCloud.getAnswerKey) ? h("div.card.flat.stack",
+      h("div.eyebrow", "Teaching mode · private answer key"),
+      h("div.row",
+        h("button.btn.plain.sm", { type: "button", onclick: async () => {
+          teacherBox.replaceChildren(h("div.small.dim", "Loading private answer key…"));
+          try {
+            const key = await PQCloud.getAnswerKey(answerKeyId);
+            if (!key || !key.solution) throw new Error("No private solution is stored for this item yet.");
+            teacherBox.replaceChildren(h("div.stack", key.explanation ? h("p.small", key.explanation) : null, PQ.CodeView(key.solution).el));
+          } catch (e) { teacherBox.replaceChildren(h("div.note.bad", e.message)); }
+        } }, "Show solution"),
+        h("button.btn.plain.sm", { type: "button", onclick: async () => {
+          try {
+            const key = await PQCloud.getAnswerKey(answerKeyId);
+            if (!key || !key.solution) throw new Error("No private solution is stored for this item yet.");
+            teacherPreview = true;
+            ed.set(key.solution);
+            status.textContent = "Teaching preview loaded. Submit will not change progress.";
+          } catch (e) { teacherBox.replaceChildren(h("div.note.bad", e.message)); }
+        } }, "Use solution"),
+        h("button.btn.plain.sm", { type: "button", onclick: async () => {
+          try {
+            const key = await PQCloud.getAnswerKey(answerKeyId);
+            if (!key || !key.solution) throw new Error("No private solution is stored for this item yet.");
+            teacherPreview = true;
+            ed.set(key.solution);
+            await run();
+          } catch (e) { teacherBox.replaceChildren(h("div.note.bad", e.message)); }
+        } }, "Run solution")),
+      teacherBox,
+      h("p.small.dim", "Teacher preview never awards XP or changes student progress.")
+    ) : null;
+
     const examples = (opt.examples || []).map((ex) => h("div.ex", ex.call ? [h("b", "Example"), ex.call + "  →  " + ex.out] : [h("b", "Input"), ex.stdin.replace(/\n$/, "") || "(none)", h("b", { style: { marginTop: "6px" } }, "Output"), ex.out]));
     const files = opt.files ? h("details.card.flat", h("summary", h("b", "Files in this room: "), Object.keys(opt.files).join(", ")),
       Object.entries(opt.files).map(([n, t]) => h("div.ex", { style: { marginTop: "8px" } }, h("b", n), t === "" ? "(empty file)" : t.replace(/\n$/, "")))) : null;
@@ -4772,7 +4827,9 @@ kook..kook..kook
       opt.story ? h("p.story", opt.story) : null,
       opt.task ? PQ.md(opt.task) : null,
       examples, files, opt.briefExtra || null,
-      hintBtn ? h("div.stack", hintBox, h("div", hintBtn)) : null);
+      coachBtn ? h("div.stack", coachBox, h("div", coachBtn)) : null,
+      hintBtn ? h("div.stack", hintBox, h("div", hintBtn)) : null,
+      teacherControls);
     const work = h("div.work",
       ed.el,
       h("div.toolbar", runBtn, subBtn, h("button.btn.plain.sm", { type: "button", onclick: () => { ed.set(opt.starter); if (opt.draftKey) { delete S.drafts[opt.draftKey]; St.save(); } } }, "Reset code"), status),
