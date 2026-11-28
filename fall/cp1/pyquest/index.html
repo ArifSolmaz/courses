@@ -4997,6 +4997,7 @@ kook..kook..kook
       task = PQ.CodeTask({
         eyebrow: eyebrow + " · stage 2 of 2", title: bug.title, story: "Repair the program so that every test passes.",
         mode: bug.tests[0].expr ? "function" : "program", starter: bug.code, solution: bug.solution, tests: bug.tests, files: bug.files,
+        skills: bug.skills, answerKeyId: bug.id,
         hints: [C.mis[bug.mis].fix, bug.why], minLines: 8,
         onSubmit: ({ passed, tries, hints }, api) => {
           if (!passed) return;
@@ -5133,7 +5134,7 @@ kook..kook..kook
   PQ.BotGame = ({ level, onDone, eyebrow = "CodeBots" }) => {
     const S = St.s;
     const swap = Sprites.skinSwap(St.skin());
-    let mapIdx = 0, speed = 1, runs = 0, hintsUsed = 0, busy = false;
+    let mapIdx = 0, speed = 1, runs = 0, hintsUsed = 0, busy = false, teacherPreview = false;
     const views = level.maps.map((m) => PQ.BotView(m, swap));
     const stageBox = h("div");
     const tabs = level.maps.length > 1 ? h("div.seg", level.maps.map((_, i) => h("button", { type: "button", onclick: () => showMap(i) }, "Map " + "ABC"[i]))) : null;
@@ -5196,6 +5197,11 @@ kook..kook..kook
       if (allOk) {
         const energy = Math.max(...res.runs.map((r) => r.energyUsed));
         const stars = 1 + (res.statements <= level.par.statements ? 1 : 0) + (energy <= level.par.energy ? 1 : 0);
+        if (teacherPreview && PQ.isTeacher && PQ.isTeacher()) {
+          result.replaceChildren(h("div.note.ok", "Teaching preview: the reference bot program reached the goal. No XP, badge or progress was changed."));
+          setBusy(false);
+          return;
+        }
         const prev = S.bots[level.id];
         S.bots[level.id] = { statements: Math.min(res.statements, prev ? prev.statements : 1e9), energy: Math.min(energy, prev ? prev.energy : 1e9) };
         const firstTime = !S.done[level.id];
@@ -5215,10 +5221,40 @@ kook..kook..kook
     runBtn.addEventListener("click", run);
     ed.ta.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); } });
     const api = h("div.api", level.api.map((a) => [h("code", a), h("span", C.botApi[a])]));
+    const botCoachBox = h("div.stack");
+    let botCoachStep = 0;
+    const botTopics = (level.skills || []).map((id) => C.coach && C.coach[id]).filter(Boolean);
+    const botCoachBtn = botTopics.length ? h("button.btn.plain.sm", { type: "button", onclick: () => {
+      const topic = botTopics[Math.min(botCoachStep, botTopics.length - 1)] || botTopics[0];
+      const parts = [["Quick refresh", topic.refresh], ["Small example", topic.example], ["How to start", topic.strategy], ["Task clue", level.hints[Math.min(botCoachStep, level.hints.length - 1)]]];
+      const p = parts[Math.min(botCoachStep, parts.length - 1)];
+      botCoachBox.append(h("div.card.flat.stack", h("div.eyebrow", "Learning Coach · " + topic.title), h("b", p[0]), h("p.small", p[1])));
+      botCoachStep = (botCoachStep + 1) % parts.length;
+      botCoachBtn.textContent = botCoachStep === 0 ? "Review again" : "Teach me · step " + (botCoachStep + 1);
+    } }, "Teach me · step 1") : null;
+    const botTeacherBox = h("div.stack");
+    const botTeacherControls = (PQ.isTeacher && PQ.isTeacher() && globalThis.PQCloud && PQCloud.getAnswerKey) ? h("div.card.flat.stack",
+      h("div.eyebrow", "Teaching mode · private answer key"),
+      h("div.row",
+        h("button.btn.plain.sm", { type: "button", onclick: async () => {
+          try { const key = await PQCloud.getAnswerKey(level.id); if (!key || !key.solution) throw new Error("No private solution is stored yet."); botTeacherBox.replaceChildren(PQ.CodeView(key.solution).el); }
+          catch (e) { botTeacherBox.replaceChildren(h("div.note.bad", e.message)); }
+        } }, "Show solution"),
+        h("button.btn.plain.sm", { type: "button", onclick: async () => {
+          try { const key = await PQCloud.getAnswerKey(level.id); if (!key || !key.solution) throw new Error("No private solution is stored yet."); teacherPreview = true; ed.set(key.solution); status.textContent = "Teaching preview loaded."; }
+          catch (e) { botTeacherBox.replaceChildren(h("div.note.bad", e.message)); }
+        } }, "Use solution"),
+        h("button.btn.plain.sm", { type: "button", onclick: async () => {
+          try { const key = await PQCloud.getAnswerKey(level.id); if (!key || !key.solution) throw new Error("No private solution is stored yet."); teacherPreview = true; ed.set(key.solution); await run(); }
+          catch (e) { botTeacherBox.replaceChildren(h("div.note.bad", e.message)); }
+        } }, "Run solution")),
+      botTeacherBox) : null;
     const brief = h("div.brief", h("div.eyebrow", eyebrow), h("h1", level.title), h("p.story", level.story), PQ.md(level.task),
       h("div.card.flat.stack", h("div.eyebrow", "Stars"), goalBox),
       h("div.card.flat.stack", h("div.eyebrow", "Orders your bot understands"), api),
-      h("div.stack", hintBox, h("div", hintBtn)));
+      botCoachBtn ? h("div.stack", botCoachBox, h("div", botCoachBtn)) : null,
+      h("div.stack", hintBox, h("div", hintBtn)),
+      botTeacherControls);
     const stage = h("div.botstage", tabs, stageBox,
       h("div.botbar", h("span.row", Sprites.icon("bolt", 16), "Energy ", energyEl), level.coins ? h("span.row", Sprites.img("coin", 18), "Coins left ", coinEl) : null, speedBtn),
       ed.el,
@@ -5237,7 +5273,7 @@ kook..kook..kook
   // Strips of a program in random order, with decoys. Judged by running what was built.
   PQ.Parsons = ({ item, onDone, eyebrow = "Guess the code" }) => {
     const all = C.rng(C.hash(item.id)).shuffle([...item.lines.map((t) => ({ t })), ...item.distractors.map((t) => ({ t }))]);
-    let bank = all.slice(), sol = [], tries = 0, busy = false;
+    let bank = all.slice(), sol = [], tries = 0, busy = false, teacherPreview = false;
     const bankEl = h("div.strips", { "aria-label": "Unused strips" }), solEl = h("div.strips.sol", { "aria-label": "Your program" });
     const result = h("div.stack");
     const checkBtn = h("button.btn", { type: "button" }, "Check");
@@ -5265,6 +5301,11 @@ kook..kook..kook
       catch (e) { result.replaceChildren(h("div.note.bad", "Python is not available: " + e.message)); setBusy(false); return; }
       tries++;
       if (res.passed === res.total) {
+        if (teacherPreview && PQ.isTeacher && PQ.isTeacher()) {
+          result.replaceChildren(h("div.note.ok", "Teaching preview: the correct order runs successfully. No XP or progress was changed."));
+          setBusy(false);
+          return;
+        }
         const xp = [40, 55, 70][item.diff - 1] * (tries === 1 ? 1.1 : 1);
         const stars = tries === 1 ? 3 : tries <= 3 ? 2 : 1;
         St.skill(item.skills, tries === 1 ? 1 : 0.6);
@@ -5279,6 +5320,29 @@ kook..kook..kook
       }
       setBusy(false);
     });
+    const parCoachBox = h("div.stack");
+    let parCoachStep = 0;
+    const parTopics = (item.skills || []).map((id) => C.coach && C.coach[id]).filter(Boolean);
+    const parCoachBtn = parTopics.length ? h("button.btn.plain.sm", { type: "button", onclick: () => {
+      const topic = parTopics[Math.min(parCoachStep, parTopics.length - 1)] || parTopics[0];
+      const p = [["Quick refresh", topic.refresh], ["Small example", topic.example], ["How to start", topic.strategy]][Math.min(parCoachStep, 2)];
+      parCoachBox.append(h("div.card.flat.stack", h("div.eyebrow", "Learning Coach · " + topic.title), h("b", p[0]), h("p.small", p[1])));
+      parCoachStep = (parCoachStep + 1) % 3;
+    } }, "Teach me") : null;
+    const parTeacherBox = h("div.stack");
+    const parTeacherBtn = (PQ.isTeacher && PQ.isTeacher() && globalThis.PQCloud && PQCloud.getAnswerKey) ? h("button.btn.plain.sm", { type: "button", onclick: async () => {
+      try {
+        const key = await PQCloud.getAnswerKey(item.id);
+        if (!key || !key.solution) throw new Error("No private solution is stored yet.");
+        teacherPreview = true;
+        const lines = key.solution.split("\n").filter((x) => x.length);
+        sol = lines.map((t) => ({ t }));
+        const used = new Set(lines);
+        bank = all.filter((x) => !used.has(x.t));
+        paint();
+        parTeacherBox.replaceChildren(h("div.note.ok", "Correct order loaded for teaching. Check will not change progress."));
+      } catch (e) { parTeacherBox.replaceChildren(h("div.note.bad", e.message)); }
+    } }, "Teacher: show correct order") : null;
     paint();
     setBusy(false);
     const el = h("div.bench.one", h("div.stack",
@@ -5286,7 +5350,9 @@ kook..kook..kook
       h("p", "Rebuild the program that turns this input into this output. Some strips are decoys."),
       h("div.grid2", h("div.ex", h("b", "Input"), item.goal.input), h("div.ex", h("b", "Output"), item.goal.output)),
       h("div.grid2", h("div.stack", h("div.eyebrow", "Strips"), bankEl), h("div.stack", h("div.eyebrow", "Your program"), solEl)),
-      h("div.row", checkBtn, h("button.btn.plain.sm", { type: "button", onclick: () => { bank = all.slice(); sol = []; paint(); result.textContent = ""; } }, "Start over")),
+      parCoachBtn ? h("div.stack", parCoachBox, h("div", parCoachBtn)) : null,
+      parTeacherBtn ? h("div.card.flat.stack", h("div.eyebrow", "Teaching mode · private answer key"), h("div", parTeacherBtn), parTeacherBox) : null,
+      h("div.row", checkBtn, h("button.btn.plain.sm", { type: "button", onclick: () => { teacherPreview = false; bank = all.slice(); sol = []; paint(); result.textContent = ""; } }, "Start over")),
       result));
     return { el, destroy: offPy };
   };
