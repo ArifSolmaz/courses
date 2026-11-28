@@ -178,6 +178,16 @@
     return res.data || null;
   }
 
+  async function gradeQuizAnswer(itemId, answer) {
+    if (!client || !session || !session.user) throw new Error("Sign in is required to submit this quiz.");
+    const res = await client.rpc("grade_quiz_answer", {
+      p_item_id: itemId,
+      p_answer: String(answer)
+    });
+    if (res.error) throw res.error;
+    return res.data || null;
+  }
+
   function setStatus(text, kind) {
     statusText = text;
     statusKind = kind || "local";
@@ -499,6 +509,7 @@
       upsertAnswerKeys,
       upsertGraderCases,
       getGraderCase,
+      gradeQuizAnswer,
       getSession: () => session,
       syncNow: () => pushCloud(snapshot())
     };
