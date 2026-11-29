@@ -7,6 +7,7 @@
   const ACTIVE_USER_KEY = "pyquest-cloud-active-user-v1";
   const USER_STATE_PREFIX = "pyquest-cloud-state-v1:";
   const USER_TS_PREFIX = "pyquest-cloud-ts-v1:";
+  const USER_DIRTY_PREFIX = "pyquest-cloud-dirty-v1:";
   const REDIRECT_URL = location.origin + location.pathname;
 
   // Private closure state — never writable from console/globals.
@@ -14,8 +15,12 @@
   let session = null;
   let role = "student";
   let roleReady = false;
+  let classStatus = null;
+  let classReady = false;
   let applyingRemote = false;
   let syncTimer = null;
+  let retryTimer = null;
+  let retryBackoffMs = 8000;
   let syncInFlight = false;
   let pendingSync = false;
   let reconcileGen = 0;
@@ -40,6 +45,27 @@
 
   function userTsKey(uid) {
     return USER_TS_PREFIX + uid;
+  }
+
+  function userDirtyKey(uid) {
+    return USER_DIRTY_PREFIX + uid;
+  }
+
+  function markDirty(uid, dirty) {
+    if (!uid || isTeacher()) return;
+    try {
+      if (dirty) localStorage.setItem(userDirtyKey(uid), "1");
+      else localStorage.removeItem(userDirtyKey(uid));
+    } catch {}
+  }
+
+  function isDirty(uid) {
+    if (!uid) return false;
+    try {
+      return localStorage.getItem(userDirtyKey(uid)) === "1";
+    } catch {
+      return false;
+    }
   }
 
   function readJson(key) {
@@ -67,6 +93,7 @@
       if (uid) {
         localStorage.removeItem(userStateKey(uid));
         localStorage.removeItem(userTsKey(uid));
+        localStorage.removeItem(userDirtyKey(uid));
       }
     } catch {}
   }
@@ -116,12 +143,96 @@
     return roleReady;
   }
 
+  function isEnrolled() {
+    if (isTeacher()) return true;
+    return !!(classReady && classStatus && classStatus.enrolled === true);
+  }
+
+  function isClassReady() {
+    return classReady;
+  }
+
+  function getClassStatus() {
+    return classStatus ? cloneState(classStatus) : null;
+  }
+
+  function isBrowserOffline() {
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  }
+
+  function isNetworkError(err) {
+    if (isBrowserOffline()) return true;
+    if (!err) return false;
+    const msg = String(err.message || err.details || err.hint || err);
+    const status = Number(err.status || err.statusCode || 0);
+    if (status === 0 && (err.name === "TypeError" || /fetch|network|offline|timeout|abort|load failed|connection/i.test(msg))) {
+      return true;
+    }
+    if (status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 524)) {
+      return true;
+    }
+    return /failed to fetch|networkerror|network request failed|load failed|fetch failed|err_internet_disconnected|err_network|timeout|aborted/i.test(msg);
+  }
+
+  function makeOfflineError(customMsg) {
+    const err = new Error(
+      customMsg ||
+      "Offline — could not reach the PyQuest grader right now. Your progress is saved locally; try again when you're back online."
+    );
+    err.code = "NETWORK_OFFLINE";
+    err.offline = true;
+    return err;
+  }
+
+  function scheduleRetry() {
+    clearTimeout(retryTimer);
+    if (!session || !session.user || isTeacher() || !roleReady) return;
+    const delay = retryBackoffMs;
+    retryBackoffMs = Math.min(60000, Math.round(retryBackoffMs * 1.8));
+    retryTimer = setTimeout(() => {
+      if (!session || !session.user || isTeacher() || !roleReady || isBrowserOffline()) return;
+      if (!classReady) {
+        refreshClassStatus().catch(() => {});
+      }
+      if (isDirty(session.user.id)) {
+        pushCloud(snapshot());
+      }
+    }, delay);
+  }
+
+  function noteOfflineFailure() {
+    if (session && session.user && !isTeacher()) {
+      const uid = session.user.id;
+      writeUserLocal(uid, snapshot(), Date.now());
+      markDirty(uid, true);
+      setStatus("Offline — local changes saved, will retry", "warn");
+      scheduleRetry();
+    } else if (isTeacher()) {
+      setStatus("Offline — Supabase unreachable", "warn");
+    }
+  }
+
   function publishRole(nextRole, ready = true) {
     role = nextRole === "teacher" ? "teacher" : "student";
     roleReady = !!ready;
     renderUi();
     if (globalThis.PQ && PQ.emit) {
       PQ.emit("auth-role", { role, ready: roleReady, isTeacher: isTeacher() });
+    }
+  }
+
+  function publishClassStatus(nextStatus, ready = true) {
+    classStatus = nextStatus ? cloneState(nextStatus) : null;
+    classReady = !!ready;
+    renderUi();
+    if (globalThis.PQ && PQ.emit) {
+      PQ.emit("auth-class", {
+        ready: classReady,
+        enrolled: isEnrolled(),
+        enrollmentRequired: !!(classReady && !isTeacher() && classStatus && classStatus.enrollment_required === true),
+        isTeacher: isTeacher(),
+        status: getClassStatus()
+      });
     }
   }
 
@@ -142,6 +253,83 @@
     }
   }
 
+  async function fetchClassStatus(resolvedRole) {
+    const teacherAccount = resolvedRole === "teacher" || isTeacher();
+    if (!client || !session || !session.user) {
+      return { ok: false, offline: false, data: null };
+    }
+    try {
+      const res = await client.rpc("get_my_class_status");
+      if (res.error) throw res.error;
+      const data = res.data;
+      if (data && data.ok) {
+        if (teacherAccount) {
+          return {
+            ok: true,
+            offline: false,
+            data: {
+              ...data,
+              is_teacher: true,
+              enrolled: true,
+              enrollment_required: false,
+              classes: Array.isArray(data.classes) ? data.classes : []
+            }
+          };
+        }
+        return {
+          ok: true,
+          offline: false,
+          data: {
+            ...data,
+            is_teacher: false,
+            enrolled: data.enrolled === true,
+            enrollment_required: data.enrollment_required === true,
+            classes: Array.isArray(data.classes) ? data.classes : []
+          }
+        };
+      }
+      throw new Error("Invalid class status response");
+    } catch (err) {
+      if (teacherAccount) {
+        return {
+          ok: true,
+          offline: isNetworkError(err),
+          data: {
+            ok: true,
+            is_teacher: true,
+            enrolled: true,
+            enrollment_required: false,
+            classes: []
+          }
+        };
+      }
+      const offline = isNetworkError(err);
+      console.warn("PyQuest class status lookup failed.", err);
+      return {
+        ok: false,
+        offline,
+        data: {
+          ok: false,
+          is_teacher: false,
+          enrolled: false,
+          enrollment_required: false,
+          offline,
+          classes: []
+        }
+      };
+    }
+  }
+
+  async function refreshClassStatus() {
+    if (!client || !session || !session.user) {
+      publishClassStatus(null, false);
+      return null;
+    }
+    const res = await fetchClassStatus(role);
+    publishClassStatus(res.data, res.ok);
+    return getClassStatus();
+  }
+
   function requireSignedIn(msg) {
     if (!client || !session || !session.user) {
       const err = new Error(msg || "Sign in with Google to continue.");
@@ -158,75 +346,203 @@
     }
   }
 
+  async function callProtectedRpc(fnName, params, offlineMsg) {
+    if (isBrowserOffline()) {
+      noteOfflineFailure();
+      throw makeOfflineError(offlineMsg);
+    }
+    try {
+      const res = await client.rpc(fnName, params || {});
+      if (res.error) {
+        if (isNetworkError(res.error)) {
+          noteOfflineFailure();
+          throw makeOfflineError(offlineMsg);
+        }
+        throw res.error;
+      }
+      const data = res.data || null;
+      if (data && data.ok === false && data.code === "CLASS_REQUIRED") {
+        refreshClassStatus().catch(() => {});
+      }
+      return data;
+    } catch (err) {
+      if (err && err.code === "NETWORK_OFFLINE") throw err;
+      if (isNetworkError(err)) {
+        noteOfflineFailure();
+        throw makeOfflineError(offlineMsg);
+      }
+      throw err;
+    }
+  }
+
   // -------------------------------------------------------------------------
-  // Protected Student & Shared Grading RPC Wrappers
+  // Protected Student, Class Access & Shared Grading RPC Wrappers
   // -------------------------------------------------------------------------
+
+  async function joinClassWithCode(code) {
+    requireSignedIn("Sign in with Google to join your class.");
+    const data = await callProtectedRpc(
+      "join_class_with_code",
+      { p_code: String(code == null ? "" : code) },
+      "Offline — could not verify your class code right now. Try again when you're back online."
+    );
+    if (data && data.ok && data.enrolled) {
+      const existingClasses = (classStatus && Array.isArray(classStatus.classes)) ? classStatus.classes.slice() : [];
+      const joinedEntry = {
+        class_id: data.class_id,
+        course_key: data.course_key,
+        display_name: data.display_name,
+        academic_year: data.academic_year,
+        role: isTeacher() ? "teacher" : "student",
+        joined_at: new Date().toISOString()
+      };
+      const filtered = existingClasses.filter((c) => c && c.class_id !== data.class_id);
+      filtered.push(joinedEntry);
+      publishClassStatus({
+        ok: true,
+        is_teacher: isTeacher(),
+        enrolled: true,
+        enrollment_required: false,
+        classes: filtered
+      }, true);
+
+      // Re-fetch authoritative server class status asynchronously
+      fetchClassStatus(role).then((fresh) => {
+        if (fresh && fresh.ok && fresh.data) {
+          publishClassStatus(fresh.data, true);
+        }
+      }).catch(() => {});
+
+      if (!isTeacher() && session && session.user) {
+        if (isDirty(session.user.id)) {
+          pushCloud(snapshot());
+        } else {
+          setStatus("✓ Joined " + (data.display_name || "class"), "ok");
+        }
+      }
+    }
+    return data || { ok: false, error: "Could not verify class code." };
+  }
+
+  async function getClassLeaderboard(classId) {
+    requireSignedIn("Sign in with Google to view the class leaderboard.");
+    return callProtectedRpc(
+      "get_class_leaderboard",
+      { p_class_id: classId ? String(classId) : null },
+      "Offline — class leaderboard is temporarily unavailable."
+    );
+  }
 
   async function getActivityTestHarness(itemId) {
     requireSignedIn("Sign in with Google to run graded tests.");
-    const res = await client.rpc("get_activity_test_harness", {
+    return callProtectedRpc("get_activity_test_harness", {
       p_item_id: String(itemId)
     });
-    if (res.error) throw res.error;
-    return res.data || null;
   }
 
   async function gradeCodeSubmission(itemId, results, ops, opts) {
     requireSignedIn("Sign in with Google to submit your code.");
     const demo = !!(isTeacher() || (opts && opts.demo));
-    const res = await client.rpc("grade_code_submission", {
+    return callProtectedRpc("grade_code_submission", {
       p_item_id: String(itemId),
       p_results: Array.isArray(results) ? results : [],
       p_ops: Math.max(0, Math.round(Number(ops) || 0)),
       p_demo: demo
     });
-    if (res.error) throw res.error;
-    return res.data || null;
   }
 
   async function gradeQuizAnswer(itemId, answer, opts) {
     requireSignedIn("Sign in with Google to submit your answer.");
     const mode = opts && opts.mode ? String(opts.mode) : "quiz";
     const demo = !!(isTeacher() || (opts && opts.demo));
-    const res = await client.rpc("grade_quiz_answer", {
+    return callProtectedRpc("grade_quiz_answer", {
       p_item_id: String(itemId),
       p_answer: String(answer),
       p_mode: mode,
       p_demo: demo
     });
-    if (res.error) throw res.error;
-    return res.data || null;
   }
 
   async function gradeBugLine(itemId, line, opts) {
     requireSignedIn("Sign in with Google to check this line.");
     const demo = !!(isTeacher() || (opts && opts.demo));
-    const res = await client.rpc("grade_bug_line", {
+    return callProtectedRpc("grade_bug_line", {
       p_item_id: String(itemId),
       p_line: Math.round(Number(line) || 0),
       p_demo: demo
     });
-    if (res.error) throw res.error;
-    return res.data || null;
   }
 
   async function gradeBugbotInput(itemId, argsText, buggyOut, buggyErr, opts) {
     requireSignedIn("Sign in with Google to test BugBot.");
     const demo = !!(isTeacher() || (opts && opts.demo));
-    const res = await client.rpc("grade_bugbot_input", {
+    return callProtectedRpc("grade_bugbot_input", {
       p_item_id: String(itemId),
       p_args: String(argsText == null ? "" : argsText),
       p_buggy_out: String(buggyOut == null ? "" : buggyOut),
       p_buggy_err: buggyErr == null || buggyErr === "" ? null : String(buggyErr),
       p_demo: demo
     });
-    if (res.error) throw res.error;
-    return res.data || null;
+  }
+
+  async function gradeDecomposition(itemId, steps, opts) {
+    requireSignedIn("Sign in with Google to check your algorithm plan.");
+    const demo = !!(isTeacher() || (opts && opts.demo));
+    return callProtectedRpc("grade_decomposition", {
+      p_item_id: String(itemId),
+      p_steps: Array.isArray(steps) ? steps.map((s) => String(s)) : [],
+      p_demo: demo
+    });
   }
 
   // -------------------------------------------------------------------------
-  // Teacher-Only Vault & Dashboard Methods (RLS-enforced on Supabase)
+  // Teacher-Only Class Management, Vault & Dashboard Methods (RLS-enforced)
   // -------------------------------------------------------------------------
+
+  async function teacherGetClassOverview() {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_get_class_overview",
+      {},
+      "Offline — could not load class overview right now."
+    );
+  }
+
+  async function teacherRotateClassCode(classId, newCode, expiresAt) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_rotate_class_code",
+      {
+        p_class_id: String(classId),
+        p_new_code: String(newCode == null ? "" : newCode),
+        p_expires_at: expiresAt ? String(expiresAt) : null
+      },
+      "Offline — could not update the class code right now."
+    );
+  }
+
+  async function teacherSetEnrollmentOpen(classId, open) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_set_enrollment_open",
+      {
+        p_class_id: String(classId),
+        p_open: !!open
+      },
+      "Offline — could not update enrollment status right now."
+    );
+  }
+
+  async function teacherDeactivateClassCodes(classId) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_deactivate_class_codes",
+      {
+        p_class_id: String(classId)
+      },
+      "Offline — could not deactivate class codes right now."
+    );
+  }
 
   async function getClassProgress() {
     requireTeacher();
@@ -307,44 +623,72 @@
     renderUi();
   }
 
-  function makeUi() {
-    if (ui) return ui;
+  function mountUiIntoSlot(el) {
+    if (!el) return;
+    const slot = document.getElementById("pq-cloud-slot");
+    if (slot) {
+      if (el.parentNode !== slot) slot.appendChild(el);
+      return;
+    }
+    const railFoot = document.querySelector(".rail-foot");
+    if (railFoot) {
+      if (el.parentNode !== railFoot) railFoot.prepend(el);
+      return;
+    }
+    if (!el.parentNode && document.body) {
+      document.body.appendChild(el);
+    }
+  }
 
-    const style = document.createElement("style");
-    style.textContent = [
-      "#pq-cloud{position:fixed;right:16px;bottom:16px;z-index:10000;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}",
-      "#pq-cloud .pq-cloud-box{display:flex;align-items:center;gap:10px;max-width:min(92vw,430px);padding:8px 12px;border:1px solid rgba(148,163,184,.32);border-radius:14px;background:rgba(20,23,30,.95);color:#f8fafc;box-shadow:0 10px 30px rgba(0,0,0,.28);backdrop-filter:blur(10px)}",
-      "#pq-cloud .pq-cloud-main{min-width:0;flex:1}",
-      "#pq-cloud .pq-cloud-head{display:flex;align-items:center;gap:6px;min-width:0}",
-      "#pq-cloud .pq-cloud-title{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-      "#pq-cloud .pq-cloud-badge{flex:none;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:#f6c63c;color:#141a33}",
-      "#pq-cloud .pq-cloud-status{font-size:11px;color:rgba(241,245,249,.84);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-      "#pq-cloud button{border:0;border-radius:9px;min-height:38px;padding:7px 12px;font:600 12px system-ui;cursor:pointer;flex:none;transition:opacity .15s}",
-      "#pq-cloud button:focus-visible{outline:2px solid #8fd3ff;outline-offset:2px}",
-      "#pq-cloud .pq-signin{background:#fff;color:#111827}",
-      "#pq-cloud .pq-signout{background:rgba(255,255,255,.14);color:#fff}",
-      "#pq-cloud[data-kind='ok'] .pq-cloud-status{color:#9ff0b1}",
-      "#pq-cloud[data-kind='warn'] .pq-cloud-status{color:#ffd479}",
-      "#pq-cloud[data-kind='error'] .pq-cloud-status{color:#ff9c9c}",
-      "@media(max-width:560px){#pq-cloud{right:8px;bottom:8px;left:8px}#pq-cloud .pq-cloud-box{max-width:none;padding:8px 10px}#pq-cloud button{min-height:44px;padding:8px 14px}}",
-      "@media print{#pq-cloud{display:none!important}}"
-    ].join("\n");
-    document.head.appendChild(style);
+  function makeUi() {
+    if (ui) {
+      mountUiIntoSlot(ui);
+      return ui;
+    }
+
+    if (!document.getElementById("pq-cloud-style")) {
+      const style = document.createElement("style");
+      style.id = "pq-cloud-style";
+      style.textContent = [
+        "#pq-cloud{position:static;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}",
+        "#pq-cloud .pq-cloud-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:9px 11px;border:1px solid rgba(148,163,184,.32);border-radius:12px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 4px 12px rgba(0,0,0,.14)}",
+        "#pq-cloud .pq-cloud-main{min-width:0;flex:1 1 140px}",
+        "#pq-cloud .pq-cloud-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}",
+        "#pq-cloud .pq-cloud-title{font-size:12.5px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}",
+        "#pq-cloud .pq-cloud-badge{flex:none;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:#f6c63c;color:#141a33}",
+        "#pq-cloud .pq-cloud-status{font-size:11px;line-height:1.3;color:rgba(241,245,249,.86);margin-top:2px;overflow-wrap:anywhere}",
+        "#pq-cloud button{border:0;border-radius:8px;min-height:36px;padding:6px 11px;font:600 12px system-ui;cursor:pointer;flex:0 0 auto;max-width:100%;transition:opacity .15s}",
+        "#pq-cloud button:focus-visible{outline:2px solid #8fd3ff;outline-offset:2px}",
+        "#pq-cloud .pq-signin{background:#fff;color:#111827}",
+        "#pq-cloud .pq-signout{background:rgba(255,255,255,.14);color:#fff}",
+        "#pq-cloud[data-kind='ok'] .pq-cloud-status{color:#9ff0b1}",
+        "#pq-cloud[data-kind='warn'] .pq-cloud-status{color:#ffd479}",
+        "#pq-cloud[data-kind='error'] .pq-cloud-status{color:#ff9c9c}",
+        "@media(min-width:821px){.rail #pq-cloud button{width:100%}}",
+        "@media(max-width:560px){#pq-cloud .pq-cloud-box{padding:8px 10px}#pq-cloud button{min-height:40px;padding:7px 12px}}",
+        "@media print{#pq-cloud{display:none!important}}"
+      ].join("\n");
+      const firstSheet = document.head.querySelector("link[rel='stylesheet'], style");
+      if (firstSheet) document.head.insertBefore(style, firstSheet);
+      else document.head.appendChild(style);
+    }
 
     ui = document.createElement("div");
     ui.id = "pq-cloud";
     ui.className = "pq-cloud-bar";
     ui.setAttribute("role", "region");
     ui.setAttribute("aria-label", "Account and sync status");
-    document.body.appendChild(ui);
+    mountUiIntoSlot(ui);
     renderUi();
     return ui;
   }
 
   function renderUi() {
     if (!ui) return;
+    mountUiIntoSlot(ui);
     ui.dataset.kind = statusKind;
     ui.dataset.role = isTeacher() ? "teacher" : (session && session.user ? "student" : "guest");
+    ui.dataset.enrolled = isEnrolled() ? "true" : "false";
     ui.replaceChildren();
 
     const box = document.createElement("div");
@@ -436,6 +780,15 @@
     // Teacher Demo Cloud Isolation: never write teacher state to player_progress.
     if (!session || !session.user || !client || isTeacher() || !roleReady) return;
     const uid = session.user.id;
+    const payload = cloneState(state || snapshot());
+
+    writeUserLocal(uid, payload, Date.now());
+    markDirty(uid, true);
+
+    if (isBrowserOffline()) {
+      setStatus("Offline — local changes saved, will retry", "warn");
+      return;
+    }
 
     if (syncInFlight) {
       pendingSync = true;
@@ -446,7 +799,6 @@
     setStatus("Syncing…", "local");
 
     try {
-      const payload = cloneState(state || snapshot());
       const res = await client
         .from("player_progress")
         .upsert({ user_id: uid, state: payload }, { onConflict: "user_id" });
@@ -455,15 +807,24 @@
 
       const now = Date.now();
       writeUserLocal(uid, payload, now);
+      markDirty(uid, false);
+      clearTimeout(retryTimer);
+      retryBackoffMs = 8000;
       try { localStorage.setItem(ACTIVE_USER_KEY, uid); } catch {}
-      setStatus("✓ Synced", "ok");
+      setStatus(
+        classReady && classStatus && classStatus.enrollment_required && !isEnrolled()
+          ? "Class code required"
+          : "✓ Synced",
+        classReady && classStatus && classStatus.enrollment_required && !isEnrolled()
+          ? "warn"
+          : "ok"
+      );
     } catch (err) {
       console.error("PyQuest cloud save failed", err);
-      writeUserLocal(uid, state || snapshot(), Date.now());
-      setStatus(
-        navigator.onLine ? "Cloud save failed — kept on this device" : "Offline — saved on this device",
-        "warn"
-      );
+      writeUserLocal(uid, payload, Date.now());
+      markDirty(uid, true);
+      setStatus("Offline — local changes saved, will retry", "warn");
+      scheduleRetry();
     } finally {
       syncInFlight = false;
       if (pendingSync) {
@@ -478,13 +839,15 @@
     const uid = session.user.id;
     const state = snapshot();
     writeUserLocal(uid, state, Date.now());
+    markDirty(uid, true);
 
     clearTimeout(syncTimer);
+    if (isBrowserOffline()) {
+      setStatus("Offline — local changes saved, will retry", "warn");
+      return;
+    }
     syncTimer = setTimeout(() => pushCloud(snapshot()), delay == null ? 1200 : delay);
-    setStatus(
-      navigator.onLine ? "Saved locally · syncing soon" : "Offline — saved on this device",
-      navigator.onLine ? "local" : "warn"
-    );
+    setStatus("Saved locally · syncing soon", "local");
   }
 
   // -------------------------------------------------------------------------
@@ -500,7 +863,10 @@
     if (!session || !session.user) {
       reconciledUid = null;
       activeReconcileUid = null;
+      clearTimeout(syncTimer);
+      clearTimeout(retryTimer);
       publishRole("student", false);
+      publishClassStatus(null, false);
       setStatus("Local save only", "local");
       return;
     }
@@ -510,6 +876,7 @@
     activeReconcileUid = uid;
 
     publishRole("student", false);
+    publishClassStatus(null, false);
     setStatus("Checking account role…", "local");
 
     const resolvedRole = await fetchRole(uid);
@@ -519,9 +886,15 @@
     reconciledUid = uid;
     activeReconcileUid = null;
 
+    const classRes = await fetchClassStatus(resolvedRole);
+    if (gen !== reconcileGen) return;
+
+    publishClassStatus(classRes.data, classRes.ok);
+
     // Teacher accounts run strictly in demo-safe mode — never sync to player_progress.
     if (resolvedRole === "teacher") {
       clearTimeout(syncTimer);
+      clearTimeout(retryTimer);
       pendingSync = false;
       setStatus("✓ Teacher mode · demo-safe", "ok");
       return;
@@ -538,16 +911,16 @@
       const local = readUserLocal(uid);
       if (local && local.state) {
         restoreState(local.state);
-        setStatus("Cloud unavailable — using this device's save", "warn");
-      } else {
-        setStatus("Cloud unavailable — progress remains local", "warn");
       }
+      setStatus("Offline — local changes saved, will retry", "warn");
+      scheduleRetry();
       return;
     }
 
     if (gen !== reconcileGen) return;
 
     const specific = readUserLocal(uid);
+    const hasDirtyLocal = isDirty(uid);
     const activeUser = (() => {
       try { return localStorage.getItem(ACTIVE_USER_KEY); } catch { return null; }
     })();
@@ -555,7 +928,10 @@
     let chosen = null;
     let shouldUpload = false;
 
-    if (cloudRow && cloudRow.state) {
+    if (hasDirtyLocal && specific && specific.state) {
+      chosen = specific.state;
+      shouldUpload = true;
+    } else if (cloudRow && cloudRow.state) {
       const cloudTs = Date.parse(cloudRow.updated_at || "") || 0;
 
       if (specific && specific.state && specific.timestamp > cloudTs + 1500) {
@@ -599,6 +975,8 @@
 
     if (shouldUpload) {
       await pushCloud(chosen);
+    } else if (classReady && classStatus && classStatus.enrollment_required && !isEnrolled()) {
+      setStatus("Class code required", "warn");
     } else {
       setStatus("✓ Cloud save loaded", "ok");
     }
@@ -653,9 +1031,10 @@
     const wasTeacher = isTeacher();
 
     clearTimeout(syncTimer);
+    clearTimeout(retryTimer);
     pendingSync = false;
 
-    if (!wasTeacher && roleReady) {
+    if (!wasTeacher && roleReady && !isBrowserOffline()) {
       writeUserLocal(uid, snapshot(), Date.now());
       await pushCloud(snapshot());
     }
@@ -676,6 +1055,7 @@
     clearUserLocal(uid);
     session = null;
     publishRole("student", false);
+    publishClassStatus(null, false);
     resetState();
     setStatus("Signed out · local save only", "local");
     renderUi();
@@ -688,6 +1068,11 @@
       isTeacher,
       getRole,
       isRoleReady,
+      isEnrolled,
+      isClassReady,
+      getClassStatus,
+      refreshClassStatus,
+      joinClassWithCode,
       getSession: () => session,
       syncNow: () => pushCloud(snapshot()),
       // Student & shared grading RPC wrappers
@@ -696,7 +1081,13 @@
       gradeQuizAnswer,
       gradeBugLine,
       gradeBugbotInput,
-      // Teacher-only answer vault & dashboard wrappers
+      gradeDecomposition,
+      getClassLeaderboard,
+      // Teacher-only class management, answer vault & dashboard wrappers
+      teacherGetClassOverview,
+      teacherRotateClassCode,
+      teacherSetEnrollmentOpen,
+      teacherDeactivateClassCodes,
       getTeacherAnswerKey,
       getAnswerKey: getTeacherAnswerKey,
       getTeacherGraderCase,
@@ -714,6 +1105,16 @@
       },
       roleReady: {
         get: isRoleReady,
+        enumerable: true,
+        configurable: false
+      },
+      enrolled: {
+        get: isEnrolled,
+        enumerable: true,
+        configurable: false
+      },
+      classReady: {
+        get: isClassReady,
         enumerable: true,
         configurable: false
       }
@@ -769,17 +1170,31 @@
     });
 
     window.addEventListener("online", () => {
-      if (session && session.user && !isTeacher() && roleReady) scheduleSync(100);
+      clearTimeout(retryTimer);
+      retryBackoffMs = 8000;
+      if (session && session.user) {
+        if (!classReady) {
+          refreshClassStatus().catch(() => {});
+        }
+        if (!isTeacher() && roleReady) {
+          scheduleSync(150);
+        } else if (isTeacher()) {
+          setStatus("✓ Teacher mode · demo-safe", "ok");
+        }
+      }
     });
     window.addEventListener("offline", () => {
       if (session && session.user && !isTeacher()) {
-        setStatus("Offline — saved on this device", "warn");
+        setStatus("Offline — local changes saved, will retry", "warn");
+      } else if (isTeacher()) {
+        setStatus("Offline — Supabase unreachable", "warn");
       }
     });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden" && session && session.user && !isTeacher() && roleReady) {
         writeUserLocal(session.user.id, snapshot(), Date.now());
-        scheduleSync(0);
+        markDirty(session.user.id, true);
+        if (!isBrowserOffline()) scheduleSync(0);
       }
     });
 
@@ -791,10 +1206,12 @@
           activeReconcileUid = null;
           reconciledUid = null;
           clearTimeout(syncTimer);
+          clearTimeout(retryTimer);
           pendingSync = false;
           clearUserLocal(prevUid);
           session = null;
           publishRole("student", false);
+          publishClassStatus(null, false);
           setStatus("Signed out · local save only", "local");
           renderUi();
           return;

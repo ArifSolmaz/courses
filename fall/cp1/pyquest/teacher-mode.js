@@ -441,6 +441,10 @@
   function getSolutionPayload(kind, key) {
     if (!key) return null;
     const meta = (key.step_meta && typeof key.step_meta === "object") ? key.step_meta : {};
+    if (kind === "decompose") {
+      if (Array.isArray(meta.correct_order) && meta.correct_order.length) return meta.correct_order.slice();
+      return key.runnable_code || key.solution || null;
+    }
     if (kind === "bugbot") {
       return meta.counterexample || key.correct_option || key.answer || key.runnable_code || key.solution || null;
     }
@@ -451,6 +455,12 @@
       return key.correct_option || key.answer || key.runnable_code || null;
     }
     return key.runnable_code || key.solution || null;
+  }
+
+  function getRunnablePayload(kind, key) {
+    if (!key) return null;
+    if (kind === "decompose") return key.runnable_code || key.solution || null;
+    return getSolutionPayload(kind, key);
   }
 
   function renderTalkingPoints(key) {
@@ -501,7 +511,7 @@
     );
   }
 
-  function renderAdaptivePanel({ kind, key, showSolution, showExplain, onTraceDemo }) {
+  function renderAdaptivePanel({ kind, key, showSolution, showExplain, onRunDemo, onTraceDemo }) {
     if (!key || (!showSolution && !showExplain)) return null;
     const meta = (key.step_meta && typeof key.step_meta === "object") ? key.step_meta : {};
     const panel = el("div", { class: "pq-teacher-panel" });
@@ -600,6 +610,63 @@
           renderCodeListing(key.solution)
         );
       }
+    } else if (kind === "decompose") {
+      const orderSteps = Array.isArray(meta.correct_order)
+        ? meta.correct_order
+        : (key.solution ? String(key.solution).split("\n").map((s) => s.trim()).filter(Boolean) : []);
+      if (orderSteps.length) {
+        panel.append(
+          el("div", { class: "eyebrow" }, "Canonical algorithm order"),
+          el("ol", { class: "pq-teacher-list" }, orderSteps.map((st) => el("li", null, st)))
+        );
+      }
+      if (key.explanation) {
+        panel.append(el("div", { class: "note" }, el("strong", null, "Why this sequence works: "), key.explanation));
+      }
+      const decoyNotes = Array.isArray(meta.decoy_notes)
+        ? meta.decoy_notes
+        : Array.isArray(meta.decoys)
+          ? meta.decoys
+          : null;
+      if (decoyNotes && decoyNotes.length) {
+        panel.append(
+          el("div", { class: "stack", style: { gap: "4px" } },
+            el("div", { class: "eyebrow" }, "Decoy steps (why excluded)"),
+            el("ul", { class: "pq-teacher-list small" }, decoyNotes.map((d) => {
+              if (typeof d === "string") return el("li", null, d);
+              const label = (d && (d.step || d.text || d.option)) || "";
+              const why = (d && (d.reason || d.note || d.explanation)) || "";
+              return el("li", null, el("strong", null, label), why ? " — " + why : "");
+            }))
+          )
+        );
+      } else {
+        const dist = renderDistractors(meta);
+        if (dist) panel.append(dist);
+      }
+      const pyCode = key.runnable_code || (Array.isArray(meta.correct_order) ? key.solution : null);
+      if (pyCode) {
+        panel.append(
+          el("div", { class: "eyebrow" }, "Connected Python implementation"),
+          renderCodeListing(pyCode)
+        );
+        const pyActions = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } });
+        if (typeof onRunDemo === "function") {
+          pyActions.append(el("button", {
+            type: "button",
+            class: "btn blue sm",
+            onclick: () => onRunDemo(pyCode, key)
+          }, "Run solution"));
+        }
+        if (typeof onTraceDemo === "function") {
+          pyActions.append(el("button", {
+            type: "button",
+            class: "btn plain sm",
+            onclick: () => onTraceDemo(pyCode, key)
+          }, "Step through"));
+        }
+        if (pyActions.childNodes.length) panel.append(pyActions);
+      }
     } else if (kind === "escape") {
       const ans = key.correct_option || key.answer || "";
       if (ans) {
@@ -660,8 +727,8 @@
     const defaults = {
       showSolution: hasKey && kind !== "sandbox" && kind !== "class-battle",
       explain: hasKey && kind !== "sandbox" && kind !== "class-battle",
-      useSolution: hasKey && hasUse && ["code", "bug", "bot", "parsons", "golf", "professor", "bugbot", "escape"].includes(kind),
-      runSolution: hasRun && ["code", "bug", "bot", "parsons", "golf", "professor", "bugbot"].includes(kind),
+      useSolution: hasKey && hasUse && ["code", "bug", "bot", "parsons", "decompose", "golf", "professor", "bugbot", "escape"].includes(kind),
+      runSolution: hasRun && ["code", "bug", "bot", "parsons", "decompose", "golf", "professor", "bugbot"].includes(kind),
       stepThrough: hasStep,
       resetDemo: hasReset,
       projectView: true
@@ -739,6 +806,21 @@
         key: loadedKey,
         showSolution,
         showExplain,
+        onRunDemo: caps.runSolution ? async (code, key) => {
+          if (busy || typeof config.onRunSolution !== "function") return;
+          busy = true;
+          syncButtons();
+          try {
+            setStatus("Running teacher demo (not graded)…", "info");
+            await config.onRunSolution(code, key);
+            setStatus("Demo run complete — no XP or progress recorded", "ok");
+          } catch (e) {
+            setStatus(e && e.message ? e.message : "Could not run demo solution.", "error");
+          } finally {
+            busy = false;
+            syncButtons();
+          }
+        } : null,
         onTraceDemo: caps.stepThrough ? (code, key) => runStep(code, key) : null
       });
       if (rendered) panelHost.replaceChildren(rendered);
@@ -828,7 +910,7 @@
         let code = explicitCode;
         if (!code && config.itemId) {
           key = await loadKey();
-          code = getSolutionPayload(kind, key);
+          code = getRunnablePayload(kind, key);
         }
         if (!code && typeof config.getEditorCode === "function") {
           code = config.getEditorCode();
@@ -919,14 +1001,15 @@
         syncButtons();
         try {
           const key = config.itemId ? await loadKey() : null;
-          const payload = key ? getSolutionPayload(kind, key) : (typeof config.getEditorCode === "function" ? config.getEditorCode() : "");
-          if (key && !payload) throw new Error("No runnable demo solution is stored for this item.");
-          if (typeof config.onUseSolution === "function" && payload) {
-            await config.onUseSolution(payload, key);
-            lastLoadedSolution = payload;
+          const usePayload = key ? getSolutionPayload(kind, key) : (typeof config.getEditorCode === "function" ? config.getEditorCode() : "");
+          const runPayload = key ? getRunnablePayload(kind, key) : usePayload;
+          if (key && !runPayload) throw new Error("No runnable demo solution is stored for this item.");
+          if (typeof config.onUseSolution === "function" && usePayload) {
+            await config.onUseSolution(usePayload, key);
+            lastLoadedSolution = usePayload;
           }
           setStatus("Running teacher demo (not graded)…", "info");
-          await config.onRunSolution(payload, key);
+          await config.onRunSolution(runPayload, key);
           setStatus("Demo run complete — no XP or progress recorded", "ok");
         } catch (e) {
           setStatus(e && e.message ? e.message : "Could not run demo solution.", "error");
@@ -1003,7 +1086,513 @@
   }
 
   // ------------------------------------------------------------------
-  // 7. Frozen Public Export: window.PQTeacher
+  // 7. Teacher-Only Class Access Management Panel (Part V)
+  // ------------------------------------------------------------------
+  function generateReadableCode() {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = new Uint8Array(6);
+    if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === "function") {
+      globalThis.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    let body = "";
+    for (let i = 0; i < bytes.length; i++) {
+      body += alphabet[bytes[i] % alphabet.length];
+    }
+    return "PYQ-" + body.slice(0, 3) + "-" + body.slice(3, 6);
+  }
+
+  function renderClassManager(container) {
+    ensureRoleHook();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to manage class enrollment and access codes.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        refresh: () => Promise.resolve(),
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    const root = el("section", {
+      class: "card stack",
+      "aria-label": "Class access management"
+    });
+    const statusBox = el("div", { class: "small", role: "status", "aria-live": "polite" });
+    const listHost = el("div", { class: "stack" });
+
+    function setMsg(text, tone = "info") {
+      if (!text) {
+        statusBox.className = "small hide";
+        statusBox.textContent = "";
+        return;
+      }
+      statusBox.className = (tone === "error" ? "note bad" : tone === "ok" ? "note ok" : "note") + " small";
+      statusBox.textContent = text;
+    }
+
+    function renderClassCard(cls) {
+      const classId = cls.class_id || cls.id;
+      const open = !!cls.enrollment_open;
+      const activeCode = cls.active_code && String(cls.active_code).trim() ? String(cls.active_code).trim() : null;
+      const expired = !!cls.code_expired;
+      const enrolledCount = Number(cls.enrolled_count) || 0;
+      const ps = (cls.progress_summary && typeof cls.progress_summary === "object") ? cls.progress_summary : null;
+
+      const copyBtn = activeCode
+        ? el("button", {
+            type: "button",
+            class: "btn plain sm",
+            onclick: async () => {
+              try {
+                await navigator.clipboard.writeText(activeCode);
+                copyBtn.textContent = "Copied!";
+              } catch {
+                copyBtn.textContent = "Select & copy";
+              }
+              setTimeout(() => { copyBtn.textContent = "Copy code"; }, 1800);
+            }
+          }, "Copy code")
+        : null;
+
+      const toggleBtn = el("button", {
+        type: "button",
+        class: open ? "btn plain sm" : "btn blue sm",
+        onclick: async () => {
+          toggleBtn.disabled = true;
+          setMsg((open ? "Closing" : "Opening") + " enrollment…", "info");
+          try {
+            const res = await PQCloud.teacherSetEnrollmentOpen(classId, !open);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not update enrollment setting.");
+            setMsg(open
+              ? "Enrollment closed. Existing enrolled students keep full access."
+              : "Enrollment reopened for new students with the active code.", "ok");
+            await loadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to update enrollment status.", "error");
+            toggleBtn.disabled = false;
+          }
+        }
+      }, open ? "Close enrollment" : "Open enrollment");
+
+      const deactivateBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        disabled: !activeCode,
+        onclick: async () => {
+          if (typeof window !== "undefined" && typeof window.confirm === "function") {
+            const ok = window.confirm("Deactivate the current access code? Existing enrolled students will stay enrolled, and new students will not be able to join until you set a new code.");
+            if (!ok) return;
+          }
+          deactivateBtn.disabled = true;
+          setMsg("Deactivating current access code…", "info");
+          try {
+            const res = await PQCloud.teacherDeactivateClassCodes(classId);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not deactivate access code.");
+            setMsg("Access code deactivated. Existing student memberships were preserved.", "ok");
+            await loadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to deactivate code.", "error");
+            deactivateBtn.disabled = false;
+          }
+        }
+      }, "Deactivate current code");
+
+      const codeInput = el("input", {
+        type: "text",
+        class: "input mono grow",
+        minlength: "4",
+        maxlength: "40",
+        autocomplete: "off",
+        placeholder: "New code (4–40 chars, no spaces)",
+        "aria-label": "New class access code"
+      });
+      const expiryInput = el("input", {
+        type: "date",
+        class: "input",
+        "aria-label": "Optional expiration date"
+      });
+      const genBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => { codeInput.value = generateReadableCode(); }
+      }, "Generate");
+      const rotateSubmit = el("button", {
+        type: "submit",
+        class: "btn blue sm"
+      }, "Rotate / Replace code");
+
+      const rotateForm = el("form", {
+        class: "stack",
+        style: { gap: "8px", padding: "10px 12px", background: "var(--sunk)", borderRadius: "6px" },
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          const newCode = codeInput.value.trim();
+          if (newCode.length < 4 || newCode.length > 40 || /\s/.test(newCode)) {
+            setMsg("Enter a code between 4 and 40 characters with no spaces.", "error");
+            return;
+          }
+          const expRaw = expiryInput.value ? expiryInput.value.trim() : "";
+          const expiresAt = expRaw ? new Date(expRaw + "T23:59:59Z").toISOString() : null;
+          rotateSubmit.disabled = true;
+          setMsg("Rotating class access code…", "info");
+          try {
+            const res = await PQCloud.teacherRotateClassCode(classId, newCode, expiresAt);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not rotate class code.");
+            codeInput.value = "";
+            expiryInput.value = "";
+            setMsg("Access code rotated! Old code is deactivated and existing enrolled students remain enrolled.", "ok");
+            await loadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to rotate access code.", "error");
+            rotateSubmit.disabled = false;
+          }
+        }
+      },
+        el("div", { class: "eyebrow" }, "Rotate / Replace Access Code"),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } }, codeInput, genBtn),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("label", { class: "small dim" }, "Optional expiration: ", expiryInput),
+          rotateSubmit
+        ),
+        el("div", { class: "small dim" }, "Rotating replaces the active code cleanly without removing already-enrolled students.")
+      );
+
+      const codeBanner = el("div", { class: "note row", style: { flexWrap: "wrap", gap: "10px", alignItems: "center" } },
+        el("div", { class: "grow" },
+          el("div", { class: "eyebrow" }, "Active Access Code"),
+          activeCode
+            ? el("div", { class: "row", style: { gap: "8px", alignItems: "center", marginTop: "4px" } },
+                el("code", { style: { fontSize: "18px", fontWeight: "700", letterSpacing: "0.04em" } }, activeCode),
+                expired ? el("span", { class: "pill bad" }, "Expired") : el("span", { class: "pill ok" }, "Active")
+              )
+            : el("div", { class: "small dim", style: { marginTop: "4px" } }, "No active access code — rotate to set a new code."),
+          cls.code_expires_at
+            ? el("div", { class: "small dim", style: { marginTop: "2px" } }, "Expires: " + new Date(cls.code_expires_at).toLocaleDateString())
+            : null
+        ),
+        copyBtn,
+        deactivateBtn
+      );
+
+      const stats = el("div", { class: "statgrid" },
+        el("div", { class: "statbox" }, el("b", null, String(enrolledCount)), el("span", null, "Enrolled students")),
+        ps ? el("div", { class: "statbox" }, el("b", null, String(ps.recent_active_7d || 0)), el("span", null, "Active (7 days)")) : null,
+        ps ? el("div", { class: "statbox" }, el("b", null, String(Math.round(Number(ps.avg_solved) || 0))), el("span", null, "Avg items solved")) : null
+      );
+
+      return el("div", { class: "card stack", style: { gap: "12px" } },
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, (cls.course_key || "CP1") + (cls.academic_year ? " · " + cls.academic_year : "")),
+            el("h3", null, cls.display_name || "CP1 — Computer Programming I")
+          ),
+          el("span", { class: open ? "pill ok" : "pill warn" }, open ? "Enrollment Open" : "Enrollment Closed"),
+          toggleBtn
+        ),
+        stats,
+        codeBanner,
+        rotateForm
+      );
+    }
+
+    async function loadOverview() {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        listHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+        return;
+      }
+      if (!globalThis.PQCloud || typeof PQCloud.teacherGetClassOverview !== "function") {
+        listHost.replaceChildren(el("div", { class: "note warn" }, "Class management RPC client is not available yet."));
+        return;
+      }
+      listHost.replaceChildren(el("div", { class: "small dim" }, "Loading class overview…"));
+      try {
+        const res = await PQCloud.teacherGetClassOverview();
+        if (destroyed) return;
+        if (!res || !res.ok) throw new Error((res && res.error) || "Could not load class overview.");
+        const classes = Array.isArray(res.classes) ? res.classes : [];
+        if (!classes.length) {
+          listHost.replaceChildren(el("div", { class: "note warn" }, "No active classes configured yet. Run the private Supabase migration to seed the CP1 class."));
+          return;
+        }
+        listHost.replaceChildren(...classes.map(renderClassCard));
+      } catch (e) {
+        if (destroyed) return;
+        listHost.replaceChildren(el("div", { class: "note bad" }, "Class overview error: " + ((e && e.message) || e)));
+      }
+    }
+
+    const header = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+      el("div", { class: "grow" },
+        el("div", { class: "eyebrow" }, "Teacher Class Access Management"),
+        el("h2", null, "Class Enrollment & Access Codes")
+      ),
+      el("button", { type: "button", class: "btn plain sm", onclick: () => loadOverview() }, "Refresh")
+    );
+
+    root.append(header, statusBox, listHost);
+    container.replaceChildren(root);
+    loadOverview();
+
+    return Object.freeze({
+      el: root,
+      refresh: loadOverview,
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 8. Teacher-Only 14-Week Curriculum & Readiness Dashboard (Parts BK–BL)
+  // ------------------------------------------------------------------
+  function getAllBossDefs() {
+    const out = [];
+    const seen = new Set();
+    const add = (b) => {
+      if (!b || !b.id || seen.has(b.id)) return;
+      seen.add(b.id);
+      out.push(b);
+    };
+    if (globalThis.PQC && Array.isArray(PQC.bosses)) PQC.bosses.forEach(add);
+    if (globalThis.PQC_BANKS && typeof PQC_BANKS === "object") {
+      for (const chunk of Object.values(PQC_BANKS)) {
+        if (chunk && Array.isArray(chunk.bosses)) chunk.bosses.forEach(add);
+      }
+    }
+    return out;
+  }
+
+  function bossMatchesWeek(boss, weekNum) {
+    if (!boss) return false;
+    if (Array.isArray(boss.weeks) && boss.weeks.includes(weekNum)) return true;
+    if (typeof boss.week === "number" && boss.week === weekNum) return true;
+    if (typeof boss.w === "number" && boss.w === weekNum) return true;
+    const id = String(boss.id || "").toLowerCase();
+    if (id === "boss-midterm" && weekNum >= 1 && weekNum <= 7) return true;
+    if (id === "boss-loops" && weekNum >= 4 && weekNum <= 6) return true;
+    if (id === "boss-data" && (weekNum >= 6 && weekNum <= 8 || weekNum === 13)) return true;
+    if (id === "boss-funcs" && (weekNum === 9 || weekNum === 10)) return true;
+    if (id === "boss-errors" && (weekNum === 11 || weekNum === 12)) return true;
+    if (id === "boss-sensor" && weekNum === 14) return true;
+    return false;
+  }
+
+  function renderCurriculumDashboard(container, allItems, classProgress) {
+    ensureRoleHook();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, update: () => {}, destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to view the CP1 curriculum & readiness matrix.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        update: () => {},
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    const root = el("section", {
+      class: "card stack",
+      "aria-label": "CP1 14-week curriculum and class readiness dashboard"
+    });
+
+    function paint(nextItems, nextProgress) {
+      if (destroyed) return;
+      const M = globalThis.PQMastery;
+      const items = Array.isArray(nextItems) && nextItems.length
+        ? nextItems
+        : (M && typeof M.collectAllItems === "function" ? M.collectAllItems() : []);
+      const studentRows = Array.isArray(nextProgress) ? nextProgress : [];
+      const weeks = (globalThis.PQC_MATRIX && Array.isArray(PQC_MATRIX.WEEKS) && PQC_MATRIX.WEEKS.length)
+        ? PQC_MATRIX.WEEKS
+        : (M && typeof M.getWeeks === "function" ? M.getWeeks() : []);
+      const bosses = getAllBossDefs();
+
+      const totalDiff = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      const rowsData = weeks.map((wk) => {
+        const wkItems = items.filter((it) => {
+          const w = M ? M.resolveItemWeek(it) : (it.week || 0);
+          return w === wk.week;
+        });
+
+        const diffSplit = { 1: 0, 2: 0, 3: 0, 4: 0 };
+        const typeSplit = { quiz: 0, bug: 0, code: 0, decompose: 0, other: 0 };
+        let examTagged = 0;
+
+        for (const it of wkItems) {
+          const d = M ? M.resolveItemDiff(it) : (it.diff || 1);
+          diffSplit[d] = (diffSplit[d] || 0) + 1;
+          totalDiff[d] = (totalDiff[d] || 0) + 1;
+
+          const fmt = M ? M.resolveItemFormat(it) : (it.kind || "code");
+          if (fmt === "predict" || fmt === "concept") typeSplit.quiz++;
+          else if (fmt === "bug") typeSplit.bug++;
+          else if (fmt === "code") typeSplit.code++;
+          else if (fmt === "decompose") typeSplit.decompose++;
+          else typeSplit.other++;
+
+          if (it.examTag || wk.finalExam) examTagged++;
+        }
+
+        const weekBosses = bosses.filter((b) => bossMatchesWeek(b, wk.week));
+        const hasCoreFormats = typeSplit.quiz > 0 && typeSplit.bug > 0 && typeSplit.code > 0 && typeSplit.decompose > 0;
+        const gapStatus = wkItems.length >= 10 && hasCoreFormats
+          ? "Healthy"
+          : (wkItems.length >= 4 && (typeSplit.code > 0 || typeSplit.bug > 0))
+            ? "Partial"
+            : "Gap";
+
+        // Aggregate class mastery per CP1 week (Instructional indicator only!)
+        let avgReadiness = 0;
+        let strongCount = 0;
+        if (studentRows.length && M && typeof M.computeTopicMastery === "function") {
+          let sum = 0;
+          for (const row of studentRows) {
+            const st = row && row.state ? row.state : row;
+            const m = M.computeTopicMastery(wk.topicId, st, items);
+            sum += m.readinessScore;
+            if (m.state === "Strong" || m.state === "Mastered") strongCount++;
+          }
+          avgReadiness = Math.round(sum / studentRows.length);
+        }
+
+        return {
+          wk,
+          total: wkItems.length,
+          diffSplit,
+          typeSplit,
+          bossCount: weekBosses.length,
+          examLabel: wk.midterm ? "Midterm + Final" : "Final",
+          examTagged,
+          gapStatus,
+          avgReadiness,
+          strongCount
+        };
+      });
+
+      const totalCount = rowsData.reduce((s, r) => s + r.total, 0);
+      const healthyWeeks = rowsData.filter((r) => r.gapStatus === "Healthy").length;
+      const gapWeeks = rowsData.filter((r) => r.gapStatus === "Gap");
+      const pctOf = (n) => (totalCount ? Math.round((n / totalCount) * 100) : 0);
+
+      const summaryGrid = el("div", { class: "statgrid" },
+        el("div", { class: "statbox" }, el("b", null, String(totalCount)), el("span", null, "Total CP1 activities")),
+        el("div", { class: "statbox" }, el("b", null, healthyWeeks + " / " + rowsData.length), el("span", null, "Healthy syllabus weeks")),
+        el("div", { class: "statbox" }, el("b", null, String(bosses.length)), el("span", null, "Boss challenges")),
+        el("div", { class: "statbox" }, el("b", null, String(studentRows.length)), el("span", null, "Students in class summary"))
+      );
+
+      const diffSummary = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
+        el("span", { class: "pill ok" }, "Basic: " + pctOf(totalDiff[1]) + "% (" + totalDiff[1] + ")"),
+        el("span", { class: "pill blue" }, "Intermediate: " + pctOf(totalDiff[2]) + "% (" + totalDiff[2] + ")"),
+        el("span", { class: "pill warn" }, "Challenging: " + pctOf(totalDiff[3]) + "% (" + totalDiff[3] + ")"),
+        el("span", { class: "pill" }, "Stretch: " + pctOf(totalDiff[4]) + "% (" + totalDiff[4] + ")")
+      );
+
+      const tableRows = rowsData.map((r) => {
+        const gapCls = r.gapStatus === "Healthy" ? "pill ok" : r.gapStatus === "Partial" ? "pill warn" : "pill bad";
+        const masteryCell = studentRows.length
+          ? el("div", { class: "stack", style: { gap: "3px", minWidth: "130px" } },
+              el("div", { class: "row", style: { justifyContent: "space-between", fontSize: "12.5px" } },
+                el("strong", null, r.avgReadiness + "%"),
+                el("span", { class: "dim" }, r.strongCount + "/" + studentRows.length + " strong")
+              ),
+              globalThis.PQ && PQ.bar ? PQ.bar(r.avgReadiness / 100, "blue", "Week " + r.wk.week + " class mastery") : null
+            )
+          : el("span", { class: "small dim" }, "No student data");
+
+        return el("tr", null,
+          el("td", null,
+            el("strong", null, "W" + String(r.wk.week).padStart(2, "0") + " · " + (r.wk.shortTitle || r.wk.title)),
+            el("div", { class: "small dim" }, "Weight " + (r.wk.examWeight || 0) + "%")
+          ),
+          el("td", { class: "r num" }, String(r.total)),
+          el("td", { class: "small mono" }, r.diffSplit[1] + "/" + r.diffSplit[2] + "/" + r.diffSplit[3] + "/" + r.diffSplit[4]),
+          el("td", { class: "small mono" }, "Q:" + r.typeSplit.quiz + " B:" + r.typeSplit.bug + " C:" + r.typeSplit.code + " D:" + r.typeSplit.decompose + (r.typeSplit.other ? " +" + r.typeSplit.other : "")),
+          el("td", { class: "small" },
+            el("div", null, r.examLabel),
+            r.bossCount ? el("span", { class: "pill blue", style: { marginTop: "2px" } }, r.bossCount + " boss") : null
+          ),
+          el("td", null, el("span", { class: gapCls }, r.gapStatus)),
+          el("td", null, masteryCell)
+        );
+      });
+
+      const tableWrap = el("div", { class: "scroll-x" },
+        el("table", { class: "tbl" },
+          el("thead", null,
+            el("tr", null,
+              el("th", null, "CP1 Week"),
+              el("th", { class: "r" }, "Items"),
+              el("th", null, "Diff (B/I/C/S)"),
+              el("th", null, "Types (Q/B/C/D)"),
+              el("th", null, "Exam / Boss"),
+              el("th", null, "Coverage"),
+              el("th", null, "Class Mastery (Instructional)")
+            )
+          ),
+          el("tbody", null, ...tableRows)
+        )
+      );
+
+      const lowestClassWeeks = studentRows.length
+        ? rowsData.slice().sort((a, b) => a.avgReadiness - b.avgReadiness).slice(0, 3)
+        : [];
+
+      const insightBox = gapWeeks.length
+        ? el("div", { class: "note warn small" },
+            el("strong", null, "Curriculum coverage gaps detected: "),
+            gapWeeks.map((g) => "Week " + g.wk.week + " (" + g.wk.shortTitle + ")").join(", ") + "."
+          )
+        : lowestClassWeeks.length
+          ? el("div", { class: "note small" },
+              el("strong", null, "Suggested classroom review focus (lowest aggregate class readiness): "),
+              lowestClassWeeks.map((w) => "Week " + w.wk.week + " " + w.wk.shortTitle + " (" + w.avgReadiness + "%)").join(" · ")
+            )
+          : el("div", { class: "note ok small" }, "All 14 official CP1 syllabus weeks have balanced multi-format curriculum coverage.");
+
+      root.replaceChildren(
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, "CP1 14-Week Curriculum & Readiness Matrix"),
+            el("h2", null, "Curriculum Coverage & Class Readiness")
+          ),
+          el("span", { class: "pill warn" }, "Instructional indicator — not a formal grade")
+        ),
+        summaryGrid,
+        diffSummary,
+        insightBox,
+        tableWrap
+      );
+    }
+
+    container.replaceChildren(root);
+    paint(allItems, classProgress);
+
+    return Object.freeze({
+      el: root,
+      update(nextItems, nextProgress) {
+        paint(nextItems, nextProgress);
+      },
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 9. Frozen Public Export: window.PQTeacher
   // ------------------------------------------------------------------
   const PQTeacher = Object.freeze({
     isTeacher: isVerifiedTeacher,
@@ -1012,6 +1601,8 @@
     guardMutation,
     renderBanner,
     mountBar,
+    renderClassManager,
+    renderCurriculumDashboard,
     fetchAnswerKey,
     clearCache: clearPrivateCache,
     Projector

@@ -1,6 +1,8 @@
-/* PyQuest Arena — Structural UI, Responsive Layout, Projector & Accessibility Styles
+/* PyQuest Arena — Structural UI, Zero-Overflow Hardening, Responsive Layout,
+   Class Enrollment, Predict-Run-Compare, Projector & Accessibility Styles.
    Loaded after the inline stylesheet in index.html. Preserves the PyQuest visual palette
-   and typography while resolving layout, touch-target, contrast, and responsive defects. */
+   and typography while guaranteeing zero horizontal page overflow, zero clipped/ellipsized
+   code, and zero occluded controls across 320px–1920px and 80%–200% zoom. */
 
 /* ---------------------------------------------------------------- tokens & a11y */
 :root {
@@ -53,24 +55,270 @@
   outline: none;
 }
 
-/* Prevent fixed #pq-cloud bottom bar from obscuring page controls or footer */
-.view {
-  padding-bottom: 92px;
-}
-body > footer {
-  padding: 18px 24px 92px !important;
+/* ---------------------------------------------------------------- Zero-Overflow Ancestor Containment (Parts BP–CM) */
+html,
+body,
+#app,
+.app,
+.shell,
+.stage,
+#main,
+.view,
+.home,
+.map,
+.side,
+.bench,
+.brief,
+.work,
+.sandbox-grid,
+.sandbox-editor-pane,
+.sandbox-output-pane,
+.grid2,
+.grid3,
+.grid-auto,
+.card,
+.stack,
+.row,
+.opt,
+.opts,
+.foe,
+.foe-b,
+.kv,
+.kv dd,
+.trace,
+.trace-side,
+.vars,
+.botwrap,
+.botstage,
+.strips,
+.strip,
+.versus,
+.side-card,
+.bossbox,
+.boss-strip,
+.stagebig,
+.pq-teacher-bar,
+.pq-teacher-panel,
+.pq-teacher-section,
+.pq-coach-wrap,
+.pq-coach-bar,
+.pq-coach-card,
+.pq-fe-wrap,
+.pq-fe-decomp,
+.pq-fe-decomp-grid,
+.pq-fe-step-box,
+.pq-fe-sensor-layout,
+.pq-prc-card,
+.pq-prc-grid,
+.pq-prc-col,
+.pq-enroll-card,
+.pq-demo-banner-host,
+.scroll-x,
+dialog,
+.modal,
+.tp {
+  min-width: 0;
 }
 
-/* Keep toasts clear of #pq-cloud (bottom-right on desktop, full bottom bar on mobile) */
+.shell,
+.stage,
+#main,
+.view,
+.card,
+.bench,
+.stagebig,
+.scroll-x,
+.pq-fe-wrap,
+.pq-teacher-bar,
+.pq-teacher-panel,
+.pq-coach-wrap,
+.pq-coach-bar {
+  max-width: 100%;
+}
+
+img,
+svg,
+canvas {
+  max-width: 100%;
+}
+
+select.input,
+input.input,
+textarea.input {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.scroll-x {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Safe auto-fill grids that NEVER exceed 100% at 320px or 200% zoom */
+.grid-auto {
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+}
+.badges {
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+}
+.tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+}
+.statgrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr));
+}
+.pq-fe-badge-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+}
+
+.pq-demo-banner-host {
+  padding: 0 22px;
+}
+
+/* STRICTLY ZERO text-overflow: ellipsis on ANY code, pre, output, option, or traceback */
+code,
+pre,
+.cv,
+.cv-l,
+.cv-c,
+.cv-code,
+.ed,
+.ed-hl,
+.ed-ta,
+.console,
+.opt,
+.pq-teacher-code,
+.pq-coach-code,
+.pq-coach-card pre,
+.strip,
+.strip-btn,
+.kv dd {
+  text-overflow: clip !important;
+}
+
+/* Comfortable bottom breathing room (account card is now docked in-flow, never fixed) */
+.view,
+#main {
+  padding-bottom: 40px;
+}
+body > footer {
+  padding: 18px 24px 28px !important;
+}
+
+/* Keep inline code in italic story paragraphs crisp and upright */
+.story code,
+.mrow-s code {
+  font-style: normal;
+  font-family: var(--f-mono);
+  font-size: 0.92em;
+  background: var(--sunk);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+/* Docked in-flow account & sync widget inside .rail (#pq-cloud-slot) — NEVER floats over content */
+.pq-cloud-slot {
+  margin-top: auto;
+  padding: 8px 0 4px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.rail-foot {
+  margin-top: 6px;
+}
+#pq-cloud-slot #pq-cloud,
+.pq-cloud-bar {
+  position: static !important;
+  inset: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+  top: auto !important;
+  z-index: auto !important;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+#pq-cloud-slot #pq-cloud .pq-cloud-box {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#pq-cloud-slot #pq-cloud .pq-cloud-main {
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 100%;
+}
+#pq-cloud-slot #pq-cloud .pq-cloud-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+#pq-cloud-slot #pq-cloud .pq-cloud-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
+#pq-cloud-slot #pq-cloud .pq-cloud-status {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+#pq-cloud-slot #pq-cloud button {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  white-space: normal;
+  line-height: 1.2;
+}
+
+/* Compact auto-dismissing toasts that never block clicks over underlying code */
 #toasts {
-  bottom: 88px;
+  bottom: 16px;
   right: 16px;
   z-index: 10050;
+  pointer-events: none;
+  max-width: min(340px, calc(100vw - 32px));
+}
+#toasts .toast {
+  pointer-events: auto;
+}
+
+/* Subtle prefers-reduced-motion-safe micro-celebration */
+@keyframes pq-celebrate-pop {
+  0% { transform: scale(0.985); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent); }
+  55% { transform: scale(1.008); box-shadow: 0 0 0 8px color-mix(in srgb, var(--ok) 0%, transparent); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+.pq-celebrate {
+  animation: pq-celebrate-pop 0.38s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pq-celebrate {
+    animation: none !important;
+  }
 }
 
 /* ---------------------------------------------------------------- buttons & touch targets */
 .btn {
   min-height: 44px;
+  max-width: 100%;
 }
 .btn.sm {
   min-height: 38px;
@@ -117,9 +365,54 @@ body > footer {
   border-color: var(--blue);
 }
 
+/* ---------------------------------------------------------------- Class Enrollment Card & Predict-Run-Compare */
+.pq-enroll-card {
+  border: 2px solid var(--blue);
+  background: var(--card);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.pq-enroll-card.inline {
+  background: var(--blue-soft);
+  box-shadow: none;
+}
+.pq-enroll-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.pq-enroll-form .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.pq-enroll-form button[type="submit"] {
+  flex: none;
+}
+
+.pq-prc-card {
+  border: 2px solid var(--blue);
+  background: var(--card);
+}
+.pq-prc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.pq-prc-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pq-prc-col .console {
+  min-height: 54px;
+  max-height: 280px;
+}
+
 /* ---------------------------------------------------------------- shell & HUD responsiveness */
 .hud {
   min-width: 0;
+  max-width: 100%;
 }
 .hud-me {
   min-width: 0;
@@ -175,7 +468,7 @@ body > footer {
   animation: blink 0.9s steps(2) infinite;
 }
 
-/* ---------------------------------------------------------------- Bug Hunt & CodeView fix */
+/* ---------------------------------------------------------------- Exact Source-Line Views (.cv & .ed) */
 /* CodeView is always a single-column block container, never a multi-column flex row */
 .cv,
 .cv.cv-pick {
@@ -189,6 +482,7 @@ body > footer {
   font: 14.5px/22px var(--f-mono);
   padding: 6px 0;
   overflow-x: auto;
+  overflow-y: visible;
   max-width: 100%;
   width: 100%;
   -webkit-overflow-scrolling: touch;
@@ -200,6 +494,7 @@ body > footer {
   white-space: pre;
   min-width: max-content;
   width: 100%;
+  min-height: 22px;
   padding: 2px 14px 2px 0;
   border: 0;
   background: transparent;
@@ -211,11 +506,12 @@ body > footer {
 
 .cv-l > i,
 .cv-l > .cv-n {
-  flex: 0 0 44px;
-  width: 44px;
+  flex: 0 0 auto;
+  min-width: 3.2ch;
+  width: auto;
   font-style: normal;
   text-align: right;
-  padding-right: 12px;
+  padding: 0 12px 0 10px;
   color: var(--code-dim);
   user-select: none;
   border-right: 1px solid var(--code-line);
@@ -223,9 +519,11 @@ body > footer {
 }
 
 .cv-l > .cv-code,
+.cv-l > .cv-c,
 .cv-l > span:not(.cv-n):not(.cv-tag) {
   flex: 1 0 auto;
   white-space: pre;
+  overflow: visible;
 }
 
 .cv.cv-pick .cv-l {
@@ -311,10 +609,61 @@ body > footer {
   color: var(--yolk-ink);
 }
 
+/* Custom .ed Python Editor hardening */
+.ed {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  font: 14.5px/22px var(--f-mono);
+}
+.ed-gutter {
+  min-width: 3.2ch;
+}
+.ed-body {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.ed-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ed-hl {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: pre;
+}
+.ed-ta {
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: pre;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Output Consoles & Tracebacks: clean wrapping + bounded vertical scroll */
+.console {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-y: auto;
+  overflow-x: auto;
+  max-height: 420px;
+  max-width: 100%;
+  width: 100%;
+  font: 14px/1.5 var(--f-mono);
+}
+.foe-b pre.console {
+  max-height: 300px;
+}
+
 /* Arena opponent picker (renamed from .pick to prevent CodeView collision) */
 .opp-pick {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
   gap: 10px;
 }
 .opp-pick button {
@@ -328,6 +677,7 @@ body > footer {
   display: flex;
   gap: 12px;
   align-items: center;
+  min-width: 0;
 }
 .opp-pick button:hover:not(.on) {
   border-color: var(--blue);
@@ -379,7 +729,7 @@ body > footer {
 .sandbox-output-pane .console {
   flex: 1 1 200px;
   min-height: 180px;
-  max-height: 460px;
+  max-height: 420px;
 }
 
 .sandbox-status {
@@ -463,6 +813,7 @@ body > footer {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-width: 100%;
 }
 .pq-plot-wrap img {
   display: block;
@@ -479,7 +830,9 @@ body > footer {
   gap: 6px;
   padding: 2px 6px 2px 2px;
   cursor: default;
-  overflow-x: auto;
+  max-width: 100%;
+  width: 100%;
+  overflow: hidden;
 }
 .strip-btn {
   appearance: none;
@@ -491,8 +844,10 @@ body > footer {
   white-space: pre;
   padding: 8px 10px;
   min-height: 44px;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -532,10 +887,26 @@ body > footer {
   cursor: not-allowed;
 }
 
-/* ---------------------------------------------------------------- Quiz non-color indicators */
+/* ---------------------------------------------------------------- Quiz non-color indicators & wrapping */
 .opt {
   min-height: 48px;
-  align-items: center;
+  align-items: flex-start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.opt.text {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.opt > span:not(.opt-mark) {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .opt-mark {
   margin-left: auto;
@@ -641,6 +1012,7 @@ body > footer {
   border-left: 4px solid var(--blue);
   border-radius: 0 6px 6px 0;
   padding: 12px 14px;
+  max-width: 100%;
 }
 
 .pq-coach-card pre,
@@ -650,10 +1022,14 @@ body > footer {
   border-radius: 6px;
   background: var(--code-bg);
   color: var(--code-ink);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-family: var(--f-mono);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre;
   overflow-x: auto;
   max-width: 100%;
+  width: 100%;
+  -webkit-overflow-scrolling: touch;
 }
 
 .pq-coach-levels button {
@@ -778,7 +1154,9 @@ body > footer {
   font: 14px/21px var(--f-mono);
   overflow-x: auto;
   max-width: 100%;
+  width: 100%;
   white-space: pre;
+  -webkit-overflow-scrolling: touch;
 }
 
 .pq-teacher-list {
@@ -790,12 +1168,13 @@ body > footer {
   font-size: 14.5px;
 }
 
-/* ---------------------------------------------------------------- Classroom Projector Mode */
+/* ---------------------------------------------------------------- Classroom Projector Mode (Zero Occlusion) */
 .pq-proj-toolbar {
-  position: fixed;
+  position: sticky;
   top: 0;
   left: 0;
   right: 0;
+  width: 100%;
   z-index: 15000;
   background: var(--card);
   color: var(--ink);
@@ -817,6 +1196,7 @@ body > footer {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex-wrap: wrap;
 }
 
 .pq-proj-controls {
@@ -837,6 +1217,7 @@ body.pq-projector {
 body.pq-projector .rail,
 body.pq-projector .hud,
 body.pq-projector #pq-cloud,
+body.pq-projector #pq-cloud-slot,
 body.pq-projector > footer,
 body.pq-projector .skip-link {
   display: none !important;
@@ -849,7 +1230,7 @@ body.pq-projector .shell {
 body.pq-projector .view,
 body.pq-projector #main {
   max-width: 1440px;
-  padding: 80px 28px 40px !important;
+  padding: 24px 28px 40px !important;
 }
 
 body.pq-projector .bench.one {
@@ -880,6 +1261,7 @@ body.pq-projector .cv,
 body.pq-projector .ed,
 body.pq-projector .console,
 body.pq-projector .pq-teacher-code,
+body.pq-projector .pq-coach-code,
 body.pq-projector .vars,
 body.pq-projector .strip {
   font-size: calc(15px * var(--pq-proj-scale, 1.25));
@@ -898,8 +1280,24 @@ body.pq-projector .opt {
   max-width: 100%;
   width: min(100%, 860px);
 }
+.bigcode {
+  font-size: clamp(32px, 10vw, 54px);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 
-/* ---------------------------------------------------------------- Responsive Breakpoints */
+/* Short viewport (200% zoom) non-occlusion guard */
+@media (max-height: 520px) {
+  .hud {
+    position: static;
+  }
+  .rail {
+    position: static;
+    height: auto;
+  }
+}
+
+/* ---------------------------------------------------------------- Responsive Breakpoints (320px–1920px) */
 @media (max-width: 1020px) {
   .bench,
   .botwrap {
@@ -920,17 +1318,60 @@ body.pq-projector .opt {
   }
   .sandbox-output-pane .console {
     min-height: 120px;
-    max-height: 280px;
+    max-height: 320px;
   }
 }
 
 @media (max-width: 820px) {
+  .rail {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .rail > .brand {
+    flex: none;
+  }
+  .rail > .nav {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .pq-cloud-slot {
+    flex: 1 0 100%;
+    width: 100%;
+    max-width: 100%;
+    margin-top: 0;
+    padding: 6px 0 0;
+    border-top: 1px solid var(--line);
+  }
+  #pq-cloud-slot #pq-cloud .pq-cloud-box {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
+  #pq-cloud-slot #pq-cloud .pq-cloud-main {
+    flex: 1 1 150px;
+    width: auto;
+    min-width: 0;
+  }
+  #pq-cloud-slot #pq-cloud button {
+    width: auto;
+    max-width: 100%;
+    flex: none;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
   #main,
   .view {
-    padding-bottom: 108px;
+    padding-bottom: 36px;
   }
   body > footer {
-    padding: 18px 16px 108px !important;
+    padding: 18px 16px 28px !important;
   }
   .hud-py {
     display: inline-flex;
@@ -948,6 +1389,9 @@ body.pq-projector .opt {
   .grid2 {
     grid-template-columns: minmax(0, 1fr);
   }
+  .tree {
+    max-width: 100%;
+  }
   .tree-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -959,20 +1403,32 @@ body.pq-projector .opt {
   }
 }
 
+@media (max-width: 640px) {
+  .pq-prc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 560px) {
   #main,
   .view {
-    padding: 14px 12px 108px;
+    padding: 14px 12px 32px;
     gap: 14px;
   }
+  .pq-demo-banner-host {
+    padding: 0 12px;
+  }
   body > footer {
-    padding: 16px 12px 108px !important;
+    padding: 16px 12px 24px !important;
   }
   #toasts {
-    bottom: 84px;
+    bottom: 12px;
     right: 8px;
     left: 8px;
     max-width: none;
+  }
+  #pq-cloud-slot #pq-cloud button {
+    min-height: 40px;
   }
   .rail {
     padding: 6px 10px;
@@ -981,6 +1437,7 @@ body.pq-projector .opt {
   .hud {
     padding: 8px 10px;
     gap: 6px;
+    flex-wrap: wrap;
   }
   .hud-chip {
     font-size: 14px;
@@ -997,28 +1454,66 @@ body.pq-projector .opt {
     padding: 3px 7px;
     font-size: 11px;
   }
+  /* Preserve readable minimum code font size (>= 13px) on small mobile screens */
+  .cv,
+  .cv.cv-pick,
+  .ed,
+  .console,
+  .pq-teacher-code,
+  .pq-coach-code,
+  .pq-coach-card pre,
+  .strip {
+    font-size: 13.5px;
+    line-height: 21px;
+  }
   .room {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .console-in-row {
     flex-direction: column;
   }
-  .console-in button {
+  .console-in button,
+  .pq-enroll-form button[type="submit"] {
     width: 100%;
   }
   .opp-pick {
     grid-template-columns: minmax(0, 1fr);
   }
   .stagebig .cv {
-    font-size: 15px;
-    line-height: 23px;
+    font-size: 14px;
+    line-height: 22px;
   }
   .stagebig .opt {
-    font-size: 16px;
+    font-size: 15px;
   }
   body.pq-projector .view,
   body.pq-projector #main {
-    padding: 104px 14px 32px !important;
+    padding: 18px 14px 32px !important;
+  }
+  .pq-proj-toolbar {
+    padding: 8px 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .api {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .api code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 420px) {
+  .kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .hbar .bar {
+    grid-column: 1 / -1;
   }
 }
 

@@ -180,8 +180,49 @@
       example: "# Clean-data pipeline:\n# 1) Split a line and verify field count\n# 2) Convert numbers inside try / except\n# 3) Check valid physical bounds before stats",
       mistake: "Crashing on empty files or zero valid rows, or checking value ranges before verifying the fields can convert to floats.",
       strategy: "Handle validation in strict order (format → number conversion → range), and test clean, mixed-error, and empty inputs."
+    },
+    decomposition: {
+      title: "Problem Decomposition & Algorithm Planning",
+      week: "Weeks 1–14",
+      concept: "Before writing Python syntax, break the problem into ordered plain-English stages: (1) gather inputs, (2) initialize state/accumulators, (3) validate and process items step by step, and (4) produce the final output or return value.",
+      example: "# Plan before coding:\n# 1. Start total = 0 and count = 0\n# 2. Loop through each reading\n# 3. Skip invalid entries\n# 4. Update total and count\n# 5. Guard count == 0, then compute total / count",
+      mistake: "Jumping straight into syntax before deciding step order, computing an average inside the loop instead of after, or keeping unnecessary decoy steps that do not affect the goal.",
+      strategy: "For every step you place, ask: what data must already exist before this step can run, and does this step directly advance the required result?"
+    },
+    pattern: {
+      title: "Core Algorithmic Patterns",
+      week: "Weeks 4–14",
+      concept: "Most CP1 problems combine a small set of reusable patterns: Accumulator (running sum), Counter (matching count), Filter (keep valid items), Search (stop early on match), Min/Max tracking (start from first item), Frequency Dict (count per key), and Validate-then-Process.",
+      example: "# Pattern checklist:\n# Total/Average -> Accumulator + Counter\n# Keep matching -> Filter into a new list\n# Best item     -> Running Min/Max from items[0]\n# Per-category  -> Dictionary .get(key, 0) + 1",
+      mistake: "Forcing the wrong pattern (such as sorting when a single pass finds the max, or initializing running max to 0 when values can be negative).",
+      strategy: "Read the problem's output shape first: a single number points to accumulator/counter/min-max, a list points to filter/transform, a mapping points to a dictionary."
     }
   };
+
+  // Canonical mapping from all 14 official CP1 syllabus weeks (w01_vars..w14_capstone)
+  // to crisp primary + supporting Learning Coach micro-lessons.
+  const WEEK_TOPIC_MAP = Object.freeze({
+    w01_vars: Object.freeze(["vars", "notebooks", "io"]),
+    w02_ops: Object.freeze(["types_ops", "io", "vars"]),
+    w03_cond: Object.freeze(["cond", "types_ops"]),
+    w04_for: Object.freeze(["for", "loops_control", "pattern"]),
+    w05_while: Object.freeze(["while", "loops_control"]),
+    w06_lists: Object.freeze(["list", "pattern", "for"]),
+    w07_dicts: Object.freeze(["dict", "tuple", "set"]),
+    w08_strings: Object.freeze(["str", "list"]),
+    w09_funcs: Object.freeze(["func", "decomposition"]),
+    w10_scope: Object.freeze(["scope", "func"]),
+    w11_errors: Object.freeze(["exceptions", "debug"]),
+    w12_files: Object.freeze(["file", "str", "exceptions"]),
+    w13_numpy: Object.freeze(["numpy", "plot", "list"]),
+    w14_capstone: Object.freeze(["sensors", "decomposition", "file", "exceptions"])
+  });
+
+  const WEEK_NUM_TO_TOPIC_ID = Object.freeze([
+    "",
+    "w01_vars", "w02_ops", "w03_cond", "w04_for", "w05_while", "w06_lists", "w07_dicts",
+    "w08_strings", "w09_funcs", "w10_scope", "w11_errors", "w12_files", "w13_numpy", "w14_capstone"
+  ]);
 
   // Freeze every topic entry and the TOPICS dictionary
   const TOPICS = Object.freeze(
@@ -189,6 +230,35 @@
       Object.entries(RAW_TOPICS).map(([k, v]) => [k, Object.freeze({ id: k, ...v })])
     )
   );
+
+  function resolveSingleTopicKey(idOrWeek) {
+    if (typeof idOrWeek === "number" && idOrWeek >= 1 && idOrWeek <= 14) {
+      const wt = WEEK_NUM_TO_TOPIC_ID[Math.round(idOrWeek)];
+      return wt && WEEK_TOPIC_MAP[wt] ? WEEK_TOPIC_MAP[wt][0] : "vars";
+    }
+    if (!idOrWeek || typeof idOrWeek !== "string") return null;
+    const clean = idOrWeek.trim();
+    if (TOPICS[clean]) return clean;
+    if (WEEK_TOPIC_MAP[clean]) return WEEK_TOPIC_MAP[clean][0];
+    const m = /^w0?(\d+)$/i.exec(clean);
+    if (m) {
+      const n = Number(m[1]);
+      if (n >= 1 && n <= 14) {
+        const wt = WEEK_NUM_TO_TOPIC_ID[n];
+        return wt && WEEK_TOPIC_MAP[wt] ? WEEK_TOPIC_MAP[wt][0] : null;
+      }
+    }
+    return null;
+  }
+
+  function getTopic(idOrWeek) {
+    const key = resolveSingleTopicKey(idOrWeek);
+    return key ? TOPICS[key] : null;
+  }
+
+  function getTopicForWeek(weekOrTopicId) {
+    return getTopic(weekOrTopicId);
+  }
 
   // ------------------------------------------------------------------
   // 2. Beginner-Friendly Error Diagnostic Guides (zero answer leakage)
@@ -288,8 +358,88 @@
       title: "Not quite that option",
       guide: "Trace the snippet line by line with a small variable table instead of guessing. Pay close attention to types, loop bounds, and whether values change in place.",
       topic: "debug"
+    }),
+    wrong_order: Object.freeze({
+      title: "Algorithm step sequence needs adjustment",
+      guide: "Check data dependencies between steps: inputs and initial values come before loops, validation happens before math, and final outputs/returns happen after the loop finishes.",
+      topic: "decomposition"
+    }),
+    decoy_step: Object.freeze({
+      title: "Extra decoy step in your plan",
+      guide: "One or more placed steps are unnecessary or distract from the goal. Ask whether each step is truly required to produce the requested result.",
+      topic: "decomposition"
     })
   });
+
+  // Safe conceptual misconception explanations for the WHY? button (ZERO answer disclosure!)
+  const WHY_MISCONCEPTIONS = Object.freeze({
+    decomposition_order: Object.freeze({
+      title: "Why did the algorithm order fail?",
+      explanation: "Each step depends on data produced by earlier steps. Initializing accumulators after a loop, computing averages before counting, or converting text before splitting changes the behavior.",
+      tip: "Walk through a tiny sample input by hand and check whether every variable exists before each step uses it.",
+      topic: "decomposition"
+    }),
+    decomposition_decoy: Object.freeze({
+      title: "Why was a step flagged as unnecessary?",
+      explanation: "Plausible-sounding extra steps (like sorting when you only need a sum, or mutating unrelated data) add bugs or wasted work.",
+      tip: "Re-read the problem goal and keep only the minimal logical steps required to get from input to output.",
+      topic: "decomposition"
+    }),
+    pattern_mismatch: Object.freeze({
+      title: "Why did that algorithmic pattern not fit?",
+      explanation: "Different output shapes call for different patterns: totals need an accumulator, matching subsets need a filter, per-key counts need a dictionary, and stopping on first hit needs a search with break.",
+      tip: "Match the output type (single value, list, boolean, or dict) to the core pattern before choosing.",
+      topic: "pattern"
+    })
+  });
+
+  function explainWhy(errorType, misconception, topicId) {
+    const topicObj = getTopic(topicId) || (errorType && ERROR_GUIDES[errorType] ? getTopic(ERROR_GUIDES[errorType].topic) : null) || TOPICS.debug;
+    const pqcMis = misconception && globalThis.PQC && PQC.mis && PQC.mis[misconception] ? PQC.mis[misconception] : null;
+    const builtInMis = misconception && WHY_MISCONCEPTIONS[misconception] ? WHY_MISCONCEPTIONS[misconception] : null;
+    const errGuide = errorType && ERROR_GUIDES[errorType] ? ERROR_GUIDES[errorType] : null;
+
+    if (pqcMis) {
+      return Object.freeze({
+        title: "Why? " + pqcMis.name,
+        explanation: pqcMis.fix,
+        tip: topicObj ? topicObj.strategy : "Trace one small concrete input step by step.",
+        topicId: topicObj ? topicObj.id : "debug",
+        topicTitle: topicObj ? topicObj.title : "Debugging",
+        example: topicObj ? topicObj.example : ""
+      });
+    }
+    if (builtInMis) {
+      const t = getTopic(builtInMis.topic) || topicObj;
+      return Object.freeze({
+        title: builtInMis.title,
+        explanation: builtInMis.explanation,
+        tip: builtInMis.tip,
+        topicId: t ? t.id : "decomposition",
+        topicTitle: t ? t.title : "Problem Decomposition",
+        example: t ? t.example : ""
+      });
+    }
+    if (errGuide) {
+      const t = getTopic(topicId) || getTopic(errGuide.topic) || topicObj;
+      return Object.freeze({
+        title: "Why? " + errGuide.title,
+        explanation: errGuide.guide,
+        tip: t ? t.strategy : "Isolate the first line where actual values differ from expected values.",
+        topicId: t ? t.id : "debug",
+        topicTitle: t ? t.title : "Debugging",
+        example: t ? t.example : ""
+      });
+    }
+    return Object.freeze({
+      title: "Why? Focus on " + topicObj.title,
+      explanation: topicObj.mistake,
+      tip: topicObj.strategy,
+      topicId: topicObj.id,
+      topicTitle: topicObj.title,
+      example: topicObj.example
+    });
+  }
 
   // ------------------------------------------------------------------
   // 3. Helpers: DOM, escaping, syntax highlight, topic resolution, hint safety
@@ -336,24 +486,40 @@
     return pre;
   }
 
-  function resolveTopics(skills, kind, prompt, itemId) {
+  function resolveTopics(skills, kind, prompt, itemId, topicId) {
     const out = [];
     const add = (id) => {
-      if (id && TOPICS[id] && !out.includes(id)) out.push(id);
+      if (!id) return;
+      if (TOPICS[id]) {
+        if (!out.includes(id)) out.push(id);
+        return;
+      }
+      if (WEEK_TOPIC_MAP[id]) {
+        for (const mapped of WEEK_TOPIC_MAP[id]) {
+          if (TOPICS[mapped] && !out.includes(mapped)) out.push(mapped);
+        }
+        return;
+      }
+      const single = resolveSingleTopicKey(id);
+      if (single && TOPICS[single] && !out.includes(single)) out.push(single);
     };
+
+    if (topicId) add(topicId);
     for (const s of Array.isArray(skills) ? skills : []) {
       add(s);
     }
     const text = String(prompt || "").toLowerCase();
     const idStr = String(itemId || "").toLowerCase();
 
+    if (kind === "decompose" || kind === "decomposition" || idStr.startsWith("dec-")) add("decomposition");
+    if (kind === "pattern" || text.includes("pattern") || text.includes("accumulator")) add("pattern");
     if (idStr.includes("notebook") || text.includes("notebook") || text.includes("cell 1")) add("notebooks");
     if (text.includes("f-string") || text.includes("remainder") || text.includes("float") || text.includes("//")) add("types_ops");
     if (text.includes("break") || text.includes("continue") || text.includes("nested")) add("loops_control");
     if (text.includes("global") || text.includes("scope") || text.includes("local")) add("scope");
     if (text.includes("set(") || text.includes("unique") || text.includes("duplicate")) add("set");
     if (text.includes("try") || text.includes("except") || text.includes("crash") || text.includes("error")) add("exceptions");
-    if (idStr.startsWith("w11-") || text.includes("sensor") || text.includes("csv")) add("sensors");
+    if (idStr.startsWith("w11-") || idStr.startsWith("sp-") || text.includes("sensor") || text.includes("csv")) add("sensors");
     if (text.includes("numpy") || text.includes("array") || text.includes(".shape")) add("numpy");
     if (text.includes("matplotlib") || text.includes("plot") || text.includes("axes")) add("plot");
     if (kind === "bug" || kind === "bugbot") add("debug");
@@ -393,6 +559,11 @@
       case "quiz":
       case "explain":
         return "Read the code one line at a time from top to bottom. Keep a small scratchpad of variable names and their current values after each line, and watch for type changes or skipped branches.";
+      case "pattern":
+        return "Look at the input and desired output shape first: a single total/count points to an accumulator or counter, keeping matching elements points to a filter, and per-key tallies point to a dictionary.";
+      case "decompose":
+      case "decomposition":
+        return "Order the plain-English steps by data dependency: gather inputs and initialize state first, validate and update inside loops next, produce the final summary or return last, and leave out any decoy steps that do not serve the goal.";
       case "bug":
         return "Compare the reported symptom against each line of the program. Trace a concrete input step by step until you spot the exact line where a value, type, or condition goes wrong.";
       case "bot":
@@ -423,6 +594,15 @@
       steps.push("Step 1: List every variable created in the snippet and its starting type.");
       steps.push("Step 2: Execute each line in order, updating values and noting any printed output or errors.");
       steps.push("Step 3: Eliminate options that contradict the final variable values, type, or branch taken.");
+    } else if (kind === "pattern") {
+      steps.push("Step 1: Identify what kind of answer the problem asks for (a total/count, a filtered list, a min/max, a first match, or a frequency dictionary).");
+      steps.push("Step 2: Check whether you need to inspect every item or stop early as soon as a condition holds.");
+      steps.push("Step 3: Match that behavior to the cleanest CP1 algorithmic pattern without extra unnecessary steps.");
+    } else if (kind === "decompose" || kind === "decomposition") {
+      steps.push("Step 1: Place setup steps first (inputs, opening files, or initializing counters/collections).");
+      steps.push("Step 2: Order per-item processing logically (parse → validate/filter → accumulate or update).");
+      steps.push("Step 3: Place final calculations (averages, summaries, printing, or returning) after the loop completes.");
+      steps.push("Step 4: Double-check every step in your plan and remove any decoy step that is not required.");
     } else if (kind === "bug") {
       steps.push("Step 1: Identify what the program is supposed to do versus the symptom it currently produces.");
       steps.push("Step 2: Inspect the line where Python stops (or where the wrong value first appears).");
@@ -471,6 +651,73 @@
     return null;
   }
 
+  // Find weakest unmastered prerequisite from PQC_MATRIX / PQMastery (if available)
+  function findWeakPrerequisite(syllabusTopicId, state) {
+    if (!syllabusTopicId) return null;
+    const matrix = globalThis.PQC_MATRIX;
+    const mastery = globalThis.PQMastery;
+    const weeks = (matrix && Array.isArray(matrix.WEEKS) && matrix.WEEKS.length)
+      ? matrix.WEEKS
+      : (mastery && typeof mastery.getWeeks === "function" ? mastery.getWeeks() : null);
+    if (!weeks || !weeks.length) return null;
+
+    const currentMeta = weeks.find((w) => w.topicId === syllabusTopicId || w.week === syllabusTopicId);
+    if (!currentMeta || !Array.isArray(currentMeta.prereqs) || !currentMeta.prereqs.length) return null;
+
+    const weakStates = new Set(["Not started", "Learning", "Practicing"]);
+    const st = state || (globalThis.PQ && PQ.State ? PQ.State.s : null);
+
+    let weakest = null;
+    for (const preId of currentMeta.prereqs) {
+      const preMeta = weeks.find((w) => w.topicId === preId);
+      if (!preMeta) continue;
+      const coachKey = resolveSingleTopicKey(preId);
+      if (!coachKey || !TOPICS[coachKey]) continue;
+
+      let stateName = "Not started";
+      let score = 0;
+      if (mastery && typeof mastery.computeTopicMastery === "function") {
+        const m = mastery.computeTopicMastery(preId, st);
+        stateName = m.state;
+        score = m.readinessScore;
+      }
+      if (weakStates.has(stateName)) {
+        if (!weakest || score < weakest.score) {
+          weakest = {
+            topicId: preId,
+            coachKey,
+            shortTitle: preMeta.shortTitle || preMeta.title || TOPICS[coachKey].title,
+            state: stateName,
+            score
+          };
+        }
+      }
+    }
+    return weakest;
+  }
+
+  function inferSyllabusTopicId(config, coachTopics) {
+    if (config.topicId && WEEK_TOPIC_MAP[config.topicId]) return config.topicId;
+    if (typeof config.week === "number" && config.week >= 1 && config.week <= 14) {
+      return WEEK_NUM_TO_TOPIC_ID[Math.round(config.week)];
+    }
+    if (globalThis.PQMastery && typeof PQMastery.resolveItemTopicId === "function") {
+      return PQMastery.resolveItemTopicId({
+        id: config.itemId,
+        skills: config.skills,
+        topicId: config.topicId,
+        week: config.week
+      });
+    }
+    const first = coachTopics && coachTopics[0];
+    if (first) {
+      for (const [wt, arr] of Object.entries(WEEK_TOPIC_MAP)) {
+        if (arr[0] === first) return wt;
+      }
+    }
+    return null;
+  }
+
   // ------------------------------------------------------------------
   // 4. Mountable Student Learning Coach Widget: PQCoach.mount(container, config)
   // ------------------------------------------------------------------
@@ -478,15 +725,17 @@
     if (!container || !(container instanceof Node)) {
       return Object.freeze({
         notifyAttempt: () => {},
+        openTopic: () => {},
         reset: () => {},
         destroy: () => {}
       });
     }
 
     const kind = String(config.kind || "code");
-    const topicIds = resolveTopics(config.skills, kind, config.prompt, config.itemId);
+    const topicIds = resolveTopics(config.skills, kind, config.prompt, config.itemId, config.topicId || config.week);
+    const syllabusTopicId = inferSyllabusTopicId(config, topicIds);
     const safeHints = sanitizeHints(config.hints);
-    const allTopicIds = kind === "sandbox" ? Object.keys(TOPICS) : topicIds;
+    const allTopicIds = kind === "sandbox" ? Object.keys(TOPICS) : topicIds.slice();
 
     let activeView = null; // null | "coach" | "topics"
     let level = 0;         // 0..5
@@ -726,11 +975,18 @@
     }
 
     function openTopics(preferredId) {
-      if (preferredId && TOPICS[preferredId]) selectedTopicId = preferredId;
+      const resolved = resolveSingleTopicKey(preferredId);
+      if (resolved && TOPICS[resolved]) {
+        selectedTopicId = resolved;
+        if (!allTopicIds.includes(resolved)) allTopicIds.push(resolved);
+      }
       renderTopicsCard();
     }
 
     function advanceHint() {
+      if (typeof config.onHintUsed === "function") {
+        try { config.onHintUsed(level + 1); } catch {}
+      }
       if (level === 0) {
         level = 1;
         renderCoachCard(1);
@@ -762,6 +1018,22 @@
       root.classList.add("pq-coach-stuck");
       const topic = primaryTopic();
       const errGuide = lastErrorType ? ERROR_GUIDES[lastErrorType] : null;
+      const weakPrereq = findWeakPrerequisite(syllabusTopicId, config.state);
+
+      const prereqNudge = weakPrereq
+        ? el("div", { class: "note row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+            el("span", { class: "grow small" },
+              el("strong", null, "Quick refresh: "),
+              weakPrereq.shortTitle + " — strengthens this topic"
+            ),
+            el("button", {
+              type: "button",
+              class: "btn blue sm",
+              onclick: () => openTopics(weakPrereq.coachKey)
+            }, "Refresh " + weakPrereq.shortTitle)
+          )
+        : null;
+
       nudgeEl.classList.remove("hide");
       nudgeEl.replaceChildren(
         el("div", { class: "stack", style: { gap: "6px" } },
@@ -773,6 +1045,7 @@
           ),
           errGuide ? el("div", { class: "pq-coach-diag" }, el("strong", null, errGuide.title + ": "), errGuide.guide) : null,
           lastErrorDetail ? el("div", { class: "small dim" }, lastErrorDetail) : null,
+          prereqNudge,
           el("div", { class: "row" },
             el("button", { type: "button", class: "btn plain sm", onclick: () => advanceHint() }, level === 0 ? "Get guided hint" : "Next hint"),
             el("button", { type: "button", class: "btn plain sm", onclick: () => openTopics(errGuide && TOPICS[errGuide.topic] ? errGuide.topic : topic.id) }, "Refresh " + (errGuide && TOPICS[errGuide.topic] ? TOPICS[errGuide.topic].title : topic.title))
@@ -835,6 +1108,10 @@
           renderCoachCard(level);
         }
       },
+      openTopic(idOrWeek) {
+        if (destroyed) return;
+        openTopics(idOrWeek);
+      },
       reset() {
         if (destroyed) return;
         activeView = null;
@@ -877,9 +1154,12 @@
   const PQCoach = Object.freeze({
     TOPICS,
     ERROR_GUIDES,
+    WEEK_TOPIC_MAP,
     mount,
     resolveTopics,
-    getTopic: (id) => TOPICS[id] || null,
+    explainWhy,
+    getTopic,
+    getTopicForWeek,
     getErrorGuide: (type) => ERROR_GUIDES[type] || null
   });
 

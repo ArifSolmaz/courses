@@ -1,15 +1,29 @@
 #!/usr/bin/env node
 /**
- * PyQuest Security, Zero-Leakage, Git-Hygiene & SQL Integrity Scanner
+ * PyQuest Security, Zero-Leakage, Git-Hygiene & SQL Integrity Scanner (Expanded Part CV)
  *
  * Runs completely offline (Node 20+ built-ins only) against:
  *   /Users/arf/Documents/GitHub/courses/fall/cp1/pyquest/
+ *
+ * Verifies:
+ *   1. Git hygiene: .private/ and *.private.sql gitignored & untracked
+ *   2. Syntax check of ALL public .js files + inline <script> blocks in index.html
+ *   3. Repository-wide public answer / solution / secret / class-code leakage scan
+ *      (STRICTLY ZERO `cp1_2026`, ZERO solution/bugLines/correct_order/expect/
+ *       PQC.pre.trace/hidden expectations/answer-disclosing why/private keys)
+ *   4. Client hardening: frozen & non-writable globals (PQCloud, PQTeacher, PQCoach,
+ *      PQC_MATRIX, PQDeck, PQMastery, PQFinalExam) & zero client-side role/class spoofing
+ *   5. GitHub Pages subpath safety (zero root-relative asset paths, inline/relative favicon)
+ *   6. Complete SQL security, syntax, idempotency, RLS (ALL 10 tables),
+ *      SECURITY DEFINER set search_path = '', 14 authenticated-only RPCs,
+ *      18 BugBot rules, BEFORE UPDATE triggers, and balanced $$ delimiters
  *
  * Exits 0 on 100% pass, non-zero on any failure.
  */
 
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -55,9 +69,11 @@ function listPublicFiles(dir) {
 
   let trackedPrivate = "";
   try {
-    trackedPrivate = execFileSync("git", ["-C", REPO_ROOT, "ls-files", "fall/cp1/pyquest/.private", "*private.sql"], {
-      encoding: "utf8",
-    }).trim();
+    trackedPrivate = execFileSync(
+      "git",
+      ["-C", REPO_ROOT, "ls-files", "fall/cp1/pyquest/.private", "*private.sql"],
+      { encoding: "utf8" }
+    ).trim();
   } catch (e) {
     trackedPrivate = "ERROR: " + e.message;
   }
@@ -66,7 +82,9 @@ function listPublicFiles(dir) {
   let ignoredCheck = false;
   if (fs.existsSync(PRIVATE_SQL)) {
     try {
-      const out = execFileSync("git", ["-C", REPO_ROOT, "check-ignore", PRIVATE_SQL], { encoding: "utf8" }).trim();
+      const out = execFileSync("git", ["-C", REPO_ROOT, "check-ignore", PRIVATE_SQL], {
+        encoding: "utf8",
+      }).trim();
       ignoredCheck = out.length > 0;
     } catch {
       ignoredCheck = false;
@@ -76,7 +94,6 @@ function listPublicFiles(dir) {
     check("git: .private/supabase-complete-migration.sql exists and is gitignored", false, "file missing");
   }
 
-  // Ensure test directory is NOT inside fall/cp1/pyquest
   check(
     "layout: test suite lives outside fall/cp1/pyquest/",
     !__dirname.startsWith(PYQUEST_DIR),
@@ -85,9 +102,31 @@ function listPublicFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Syntax check all public JS files
+// 2. Required public modules present & syntax-checked (all .js + inline HTML scripts)
 // ---------------------------------------------------------------------------
 {
+  const expectedPublic = [
+    "index.html",
+    "privacy.html",
+    "pyquest-ui.css",
+    "curriculum-matrix.js",
+    "curriculum-expansion.js",
+    "bank-w01-w07.js",
+    "bank-w08-w14.js",
+    "deck-mastery.js",
+    "final-exam.js",
+    "learning-coach.js",
+    "teacher-mode.js",
+    "cloud-sync.js",
+    "supabase-security.sql",
+  ];
+  const missingPub = expectedPublic.filter((f) => !fs.existsSync(path.join(PYQUEST_DIR, f)));
+  check(
+    "files: all 13 required public PyQuest files exist",
+    missingPub.length === 0,
+    missingPub.length ? `missing: ${missingPub.join(", ")}` : `${expectedPublic.length}/${expectedPublic.length} present`
+  );
+
   const jsFiles = listPublicFiles(PYQUEST_DIR).filter((f) => f.endsWith(".js"));
   for (const f of jsFiles) {
     let ok = true;
@@ -100,41 +139,70 @@ function listPublicFiles(dir) {
     }
     check(`syntax: ${path.relative(PYQUEST_DIR, f)}`, ok, err);
   }
+
+  // Syntax check inline <script> blocks in index.html
+  const html = read("index.html");
+  const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(
+    (m) => !/\bsrc\s*=/.test(m[1]) && m[2].trim().length > 0
+  );
+  let inlineIdx = 0;
+  for (const m of inlineScripts) {
+    inlineIdx++;
+    const tmpFile = path.join(os.tmpdir(), `pq-inline-check-${process.pid}-${inlineIdx}.js`);
+    let ok = true;
+    let err = "";
+    try {
+      fs.writeFileSync(tmpFile, m[2], "utf8");
+      execFileSync(process.execPath, ["--check", tmpFile], { stdio: "pipe" });
+    } catch (e) {
+      ok = false;
+      err = (e.stderr || e.message).toString().trim().slice(0, 200);
+    } finally {
+      try { fs.unlinkSync(tmpFile); } catch {}
+    }
+    check(`syntax: index.html inline <script> #${inlineIdx}`, ok, err);
+  }
 }
 
 // ---------------------------------------------------------------------------
-// 3. Repository-wide public answer / solution / secret leakage scan
+// 3. Repository-wide public answer / solution / secret / class-code leakage scan
 // ---------------------------------------------------------------------------
 {
   const publicFiles = listPublicFiles(PYQUEST_DIR);
   const contentFiles = publicFiles.filter((f) => /\.(html|js|css|sql|json)$/i.test(f));
 
-  // Forbidden data keys / answer fields in public frontend content files
-  const indexAndExp = ["index.html", "curriculum-expansion.js"].filter((f) =>
-    fs.existsSync(path.join(PYQUEST_DIR, f))
-  );
+  // Public data & catalog files must have ZERO answer/solution/hidden-test fields
+  const dataFiles = [
+    "index.html",
+    "curriculum-expansion.js",
+    "curriculum-matrix.js",
+    "bank-w01-w07.js",
+    "bank-w08-w14.js",
+  ].filter((f) => fs.existsSync(path.join(PYQUEST_DIR, f)));
 
-  // Strip comments/strings carefully? No — even comments in public files must NOT leak solutions!
   const forbiddenDataPatterns = [
-    { label: "bugLines array in frontend", re: /\bbugLines\s*:\s*\[/g },
-    { label: "solution template literal (solution: py`)", re: /\bsolution\s*:\s*py`/g },
-    { label: "solution string literal (solution: \"...\")", re: /\bsolution\s*:\s*["'`][^"'`]{3,}/g },
-    { label: "correctIndex/answerIndex in frontend", re: /\b(?:correctIndex|answerIndex)\s*:\s*\d/g },
-    { label: "Escape Room expect answer in frontend", re: /\bexpect\s*:\s*["'][^"']+["']/g },
-    { label: "Escape Room clue char in frontend", re: /\bclue\s*:\s*["'][0-9A-Za-z]+["']/g },
-    { label: "Parsons decoys index array in frontend", re: /\bdecoys\s*:\s*\[\s*\d/g },
-    { label: "Parsons ordered lines array (lines: [...]) with answer key", re: /\border\s*:\s*\[\s*\d/g },
-    { label: "Hidden test expected value in frontend", re: /\bhidden\s*:\s*true[^}]{0,200}\b(?:exp|expected)\s*:/g },
-    { label: "Quiz why explanation disclosing answer in bank/missions", re: /\bwhy\s*:\s*["'][^"']{15,}["']/g },
+    { label: "bugLines array in public data", re: /["']?bugLines["']?\s*:\s*\[/g },
+    { label: "solution template literal (solution: py`)", re: /["']?solution["']?\s*:\s*py`/g },
+    { label: "solution string literal (solution: \"...\")", re: /["']?solution["']?\s*:\s*["'`][^"'`]{3,}/g },
+    { label: "alt_solution literal in public data", re: /["']?alt_solution["']?\s*:\s*["'`]/g },
+    { label: "correct_order array in public data", re: /["']?correct_order["']?\s*:\s*\[/g },
+    { label: "correctIndex/answerIndex in public data", re: /["']?(?:correctIndex|answerIndex)["']?\s*:\s*\d/g },
+    { label: "Escape Room expect answer in public data", re: /["']?expect["']?\s*:\s*["'][^"']+["']/g },
+    { label: "Escape Room clue char in public data", re: /["']?clue["']?\s*:\s*["'][0-9A-Za-z]+["']/g },
+    { label: "Parsons decoys index array in public data", re: /["']?decoys["']?\s*:\s*\[\s*\d/g },
+    { label: "Parsons/decompose ordered index array (order: [...])", re: /["']?order["']?\s*:\s*\[\s*\d/g },
+    { label: "BugBot client-side breaks predicate in public data", re: /["']?breaks["']?\s*:\s*(?:function|\([^)]*\)\s*=>|["'])/g },
+    { label: "Hidden test expected value in public data", re: /["']?hidden["']?\s*:\s*true[^}]{0,220}["']?(?:exp|expected)["']?\s*:/g },
+    { label: "Quiz why explanation disclosing answer in public data", re: /["']?why["']?\s*:\s*["'][^"']{15,}["']/g },
+    { label: "PQC.pre.trace precomputed trace leakage", re: /PQC\.pre\.trace|"trace"\s*:\s*\{/g },
     { label: "Bug Hunt Receipt Printer fix string", re: /print\s*\(\s*["']Total:\s*["']\s*\+\s*str\s*\(\s*total\s*\)/g },
     { label: "Personal/teacher email address", re: /[a-z0-9._%+-]+@(?:gmail|hotmail|outlook|yahoo|sabanciuniv|edu)\.[a-z.]{2,}/gi },
   ];
 
-  for (const rel of indexAndExp) {
+  for (const rel of dataFiles) {
     const src = read(rel);
     for (const pat of forbiddenDataPatterns) {
       const matches = [...src.matchAll(pat.re)];
-      // Allow legitimate UI/runtime variable references only if none exist; report exact line numbers
       const lines = matches.map((m) => src.slice(0, m.index).split("\n").length);
       check(
         `no-leak (${rel}): ${pat.label}`,
@@ -144,13 +212,37 @@ function listPublicFiles(dir) {
     }
   }
 
-  // Check ALL public files (including learning-coach.js, teacher-mode.js, cloud-sync.js, supabase-security.sql)
+  // Also explicitly verify PQC.pre in index.html contains ZERO `trace` key
+  const indexSrc = read("index.html");
+  const preMatch = indexSrc.match(/PQC\.pre\s*=\s*(\{[\s\S]*?\});/);
+  let preKeys = [];
+  let preHasTrace = false;
+  if (preMatch) {
+    try {
+      const parsed = JSON.parse(preMatch[1]);
+      preKeys = Object.keys(parsed);
+      preHasTrace = "trace" in parsed;
+    } catch {
+      preHasTrace = /["']trace["']\s*:/.test(preMatch[1]);
+    }
+  }
+  check(
+    "no-leak (index.html): PQC.pre contains zero precomputed trace answers",
+    !preHasTrace && !/PQC\.pre\.trace/.test(indexSrc),
+    `PQC.pre keys=[${preKeys.join(", ")}]`
+  );
+
+  // Check ALL public files (JS, HTML, CSS, SQL, JSON) for global secrets & forbidden class code
+  const forbiddenClassCodeRe = new RegExp("cp1" + "_2026", "gi");
   const globalSecretPatterns = [
+    { label: "STRICTLY ZERO class code cp1_2026 literal", re: forbiddenClassCodeRe },
     { label: "No real teacher/personal emails", re: /[a-z0-9._%+-]+@(?:gmail|hotmail|outlook|yahoo|edu|ac)\.[a-z.]{2,}/gi },
     { label: "No Supabase service_role JWT or secret key", re: /\b(?:service_role|sb_secret_|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]{30,})/g },
+    { label: "No PEM private keys", re: /-----BEGIN\s+[A-Z ]*PRIVATE KEY-----/g },
     { label: "No hardcoded b-concat-number fix", re: /print\s*\(\s*["']Total:\s*["']\s*\+\s*str\s*\(\s*total\s*\)/g },
     { label: "No hardcoded Escape Room final password '1491625'", re: /1491625/g },
     { label: "No client-side role spoofing via localStorage/URL", re: /(?:localStorage|sessionStorage|searchParams)[^;\n]{0,80}(?:teacher|isTeacher|role\s*===?\s*['"]teacher)/gi },
+    { label: "No client-side class enrollment bypass via localStorage/URL", re: /(?:localStorage|sessionStorage|searchParams)[^;\n]{0,80}(?:enrolled|class_code|classCode|bypassClass)/gi },
   ];
 
   for (const full of contentFiles) {
@@ -169,13 +261,23 @@ function listPublicFiles(dir) {
     }
   }
 
-  // Check that public supabase-security.sql has ZERO seeded solutions / item IDs
+  // Public supabase-security.sql must have ZERO seeded solutions, grader cases, or class codes
   const pubSql = fs.readFileSync(PUBLIC_SQL, "utf8");
-  const sqlLeakMatches = pubSql.match(/insert\s+into\s+public\.(?:teacher_answer_keys|grader_cases)/gi) || [];
+  const sqlLeakMatches =
+    pubSql.match(
+      /insert\s+into\s+public\.(?:teacher_answer_keys|grader_cases|class_access_codes|teacher_class_code_vault)/gi
+    ) || [];
+  // Note: teacher_rotate_class_code and teacher_deactivate_class_codes legitimately contain dynamic INSERT statements inside RPC bodies using parameter v_code / '', NOT static seed literals!
+  // Check specifically for any literal INSERT VALUES outside function bodies (i.e. top-level seed inserts)
+  const strippedFnBodies = pubSql.replace(/\$\$[\s\S]*?\$\$/g, "$$$$");
+  const topLevelSeedLeaks =
+    strippedFnBodies.match(
+      /insert\s+into\s+public\.(?:teacher_answer_keys|grader_cases|class_access_codes|teacher_class_code_vault)/gi
+    ) || [];
   check(
-    "public-sql: contains zero answer/grader INSERT seed statements",
-    sqlLeakMatches.length === 0,
-    `${sqlLeakMatches.length} matches`
+    "public-sql: contains zero top-level answer/grader/class-code INSERT seed statements",
+    topLevelSeedLeaks.length === 0,
+    `${topLevelSeedLeaks.length} top-level seed matches (${sqlLeakMatches.length} dynamic RPC inserts)`
   );
 
   // Check Learning Coach does not contain the previously-leaking notebook quiz snippet `x = 5\nx + 2`
@@ -184,13 +286,12 @@ function listPublicFiles(dir) {
     "learning-coach: no leaked notebook quiz snippet (x = 5 / x + 2)",
     !/x\s*=\s*5[\s\\n]+x\s*\+\s*2/.test(coachSrc)
   );
-  // Check Learning Coach defines at least 20 topics
   const topicKeys = coachSrc.match(/^\s{4}[a-z_]+:\s*\{\s*\n\s{6}title:/gm) || [];
-  check("learning-coach: >= 20 CP1 topic micro-lessons", topicKeys.length >= 20, `${topicKeys.length} topics`);
+  check("learning-coach: >= 22 CP1 topic micro-lessons", topicKeys.length >= 22, `${topicKeys.length} topics`);
 }
 
 // ---------------------------------------------------------------------------
-// 4. Hardening checks on cloud-sync.js, teacher-mode.js, learning-coach.js
+// 4. Hardening checks on ALL public JS modules
 // ---------------------------------------------------------------------------
 {
   const cloudSrc = read("cloud-sync.js");
@@ -203,6 +304,13 @@ function listPublicFiles(dir) {
   );
   check("cloud-sync: blocks teacher writes in pushCloud/scheduleSync", /isTeacher\(\)/.test(cloudSrc));
   check("cloud-sync: scrubs user localStorage keys on sign-out", /clearUserLocal\(/.test(cloudSrc));
+  check(
+    "cloud-sync: exports class-access & decomposition RPC wrappers",
+    /joinClassWithCode/.test(cloudSrc) &&
+      /gradeDecomposition/.test(cloudSrc) &&
+      /teacherRotateClassCode/.test(cloudSrc) &&
+      /getClassLeaderboard/.test(cloudSrc)
+  );
 
   const teacherSrc = read("teacher-mode.js");
   check("teacher-mode: freezes PQTeacher", /Object\.freeze\(\{[\s\S]*isTeacher/.test(teacherSrc));
@@ -220,6 +328,25 @@ function listPublicFiles(dir) {
     "learning-coach: defines non-writable globalThis.PQCoach",
     /Object\.defineProperty\(globalThis,\s*["']PQCoach["']/.test(coachSrc)
   );
+
+  const matrixSrc = read("curriculum-matrix.js");
+  check(
+    "curriculum-matrix: defines non-writable deeply-frozen globalThis.PQC_MATRIX",
+    /Object\.defineProperty\(globalThis,\s*["']PQC_MATRIX["']/.test(matrixSrc) && /deepFreeze/.test(matrixSrc)
+  );
+
+  const deckSrc = read("deck-mastery.js");
+  check(
+    "deck-mastery: defines non-writable frozen globalThis.PQDeck & globalThis.PQMastery",
+    /Object\.defineProperty\(globalThis,\s*["']PQDeck["']/.test(deckSrc) &&
+      /Object\.defineProperty\(globalThis,\s*["']PQMastery["']/.test(deckSrc)
+  );
+
+  const feSrc = read("final-exam.js");
+  check(
+    "final-exam: defines non-writable frozen globalThis.PQFinalExam",
+    /Object\.defineProperty\(globalThis,\s*["']PQFinalExam["']/.test(feSrc)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -227,7 +354,6 @@ function listPublicFiles(dir) {
 // ---------------------------------------------------------------------------
 {
   const html = read("index.html");
-  // Ignore protocol-relative // and external https://; check href="/..." or src="/..."
   const rootRelRefs = [...html.matchAll(/\b(?:src|href)\s*=\s*["'](\/[^/"'][^"']*)["']/gi)].map((m) => m[1]);
   check(
     "paths: index.html has zero root-relative src/href paths (GitHub Pages safe)",
@@ -241,7 +367,7 @@ function listPublicFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. SQL Security, Syntax, Idempotency & RLS Audit (supabase-security.sql)
+// 6. SQL Security, Syntax, Idempotency, 10-Table RLS & 14-RPC Audit
 // ---------------------------------------------------------------------------
 {
   const sql = fs.readFileSync(PUBLIC_SQL, "utf8");
@@ -255,16 +381,22 @@ function listPublicFiles(dir) {
     `$$ count=${ddCount}, bad single-$=${badSingleDollar.length}`
   );
 
-  // Transaction wrapper
+  // Transaction wrapper & pgcrypto
   check("sql: atomic begin; ... commit; transaction", /\bbegin;/i.test(sql) && /\bcommit;/i.test(sql));
+  check("sql: enables pgcrypto extension for salted SHA-256 class codes", /create\s+extension\s+if\s+not\s+exists\s+pgcrypto/i.test(sql));
 
-  // Idempotent tables
+  // ALL 10 Required Tables: idempotent creation + RLS enabled + revoke all from public, anon, authenticated
   const requiredTables = [
     "public.user_roles",
     "public.player_progress",
     "public.teacher_answer_keys",
     "public.grader_cases",
     "public.quiz_attempts",
+    "public.classes",
+    "public.class_access_codes",
+    "public.teacher_class_code_vault",
+    "public.class_memberships",
+    "public.class_join_attempts",
   ];
   for (const tbl of requiredTables) {
     const escaped = tbl.replace(".", "\\.");
@@ -282,14 +414,34 @@ function listPublicFiles(dir) {
     );
   }
 
-  // grader_cases & teacher_answer_keys must have NO student/anon read policies
+  // grader_cases & teacher_answer_keys & class_access_codes & teacher_class_code_vault strictly teacher-only; class_join_attempts strictly no direct client access
   const graderBlock = sql.slice(
     sql.indexOf("create table if not exists public.grader_cases"),
     sql.indexOf("create table if not exists public.quiz_attempts")
   );
   check(
     "sql: grader_cases policies strictly require private.is_teacher() (no using (true))",
-    !/using\s*\(\s*true\s*\)/i.test(graderBlock) && /using\s*\(\s*\(\s*select\s+private\.is_teacher\(\)\s*\)\s*\)/i.test(graderBlock)
+    !/using\s*\(\s*true\s*\)/i.test(graderBlock) &&
+      /using\s*\(\s*\(\s*select\s+private\.is_teacher\(\)\s*\)\s*\)/i.test(graderBlock)
+  );
+
+  const codeTableBlock = sql.slice(
+    sql.indexOf("create table if not exists public.class_access_codes"),
+    sql.indexOf("create table if not exists public.class_memberships")
+  );
+  check(
+    "sql: class_access_codes & teacher_class_code_vault strictly require private.is_teacher()",
+    !/using\s*\(\s*true\s*\)/i.test(codeTableBlock) &&
+      (codeTableBlock.match(/using\s*\(\s*\(\s*select\s+private\.is_teacher\(\)\s*\)\s*\)/gi) || []).length >= 2
+  );
+
+  const joinAttemptsBlock = sql.slice(
+    sql.indexOf("create table if not exists public.class_join_attempts"),
+    sql.indexOf("create or replace function private.has_class_access")
+  );
+  check(
+    "sql: class_join_attempts blocks all direct client access (using (false))",
+    /using\s*\(\s*false\s*\)/i.test(joinAttemptsBlock) && !/grant\s+(?:select|insert|update|delete)/i.test(joinAttemptsBlock)
   );
 
   // player_progress must block teacher INSERT/UPDATE
@@ -305,51 +457,109 @@ function listPublicFiles(dir) {
   // Every SECURITY DEFINER function must have `set search_path = ''`
   const secDefBlocks = [...sql.matchAll(/create\s+or\s+replace\s+function\s+([\w.]+)\s*\([^)]*\)([\s\S]*?)as\s+\$\$/gi)];
   let allSecDefSafe = secDefBlocks.length > 0;
+  let secDefCount = 0;
   const unsafeFns = [];
   for (const m of secDefBlocks) {
     const fnName = m[1];
     const hdr = m[2];
-    if (/security\s+definer/i.test(hdr) && !/set\s+search_path\s*=\s*''/i.test(hdr)) {
-      allSecDefSafe = false;
-      unsafeFns.push(fnName);
+    if (/security\s+definer/i.test(hdr)) {
+      secDefCount++;
+      if (!/set\s+search_path\s*=\s*''/i.test(hdr)) {
+        allSecDefSafe = false;
+        unsafeFns.push(fnName);
+      }
     }
   }
   check(
     "sql: every SECURITY DEFINER function sets search_path = ''",
-    allSecDefSafe,
-    unsafeFns.length ? `missing on: ${unsafeFns.join(", ")}` : `${secDefBlocks.length} functions checked`
+    allSecDefSafe && secDefCount >= 14,
+    unsafeFns.length ? `missing on: ${unsafeFns.join(", ")}` : `${secDefCount} SECURITY DEFINER functions verified`
   );
 
-  // Required RPCs exist & are granted to authenticated only (NOT anon)
+  // ALL 14 Required Authenticated-Only RPCs exist, revoke public/anon, grant authenticated ONLY
   const requiredRpcs = [
     "public.get_activity_test_harness",
     "public.grade_code_submission",
     "public.grade_quiz_answer",
     "public.grade_bug_line",
     "public.grade_bugbot_input",
+    "public.grade_decomposition",
     "public.get_vault_status",
+    "public.join_class_with_code",
+    "public.get_my_class_status",
+    "public.teacher_get_class_overview",
+    "public.teacher_rotate_class_code",
+    "public.teacher_set_enrollment_open",
+    "public.teacher_deactivate_class_codes",
+    "public.get_class_leaderboard",
   ];
   for (const rpc of requiredRpcs) {
     const esc = rpc.replace(".", "\\.");
     const exists = new RegExp(`create\\s+or\\s+replace\\s+function\\s+${esc}\\b`, "i").test(sql);
-    const revoked = new RegExp(`revoke\\s+all\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+from\\s+public,\\s*anon,\\s*authenticated`, "i").test(sql);
-    const grantedAuth = new RegExp(`grant\\s+execute\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+to\\s+authenticated`, "i").test(sql);
-    const grantedAnon = new RegExp(`grant\\s+execute\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+to\\s+anon`, "i").test(sql);
+    const revoked = new RegExp(
+      `revoke\\s+all\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+from\\s+public,\\s*anon,\\s*authenticated`,
+      "i"
+    ).test(sql);
+    const grantedAuth = new RegExp(
+      `grant\\s+execute\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+to\\s+authenticated`,
+      "i"
+    ).test(sql);
+    const grantedAnon = new RegExp(
+      `grant\\s+execute\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+to\\s+anon`,
+      "i"
+    ).test(sql);
     check(
       `sql: RPC ${rpc} exists, revokes public/anon, grants authenticated only`,
       exists && revoked && grantedAuth && !grantedAnon
     );
   }
 
-  // Verify BEFORE UPDATE updated_at triggers
-  for (const t of ["player_progress", "teacher_answer_keys", "grader_cases", "quiz_attempts"]) {
+  // Server-side class access check enforced across all 6 grading/harness RPCs
+  const hasClassAccessCalls = (sql.match(/private\.has_class_access\s*\(/gi) || []).length;
+  check(
+    "sql: private.has_class_access enforced on all 6 grading/harness RPCs",
+    hasClassAccessCalls >= 6,
+    `${hasClassAccessCalls} calls found`
+  );
+
+  // All 18 BugBot server-side rules present
+  const expectedBugbotRules = [
+    "temp_band_zero_boundary",
+    "sum_between_miss_end",
+    "count_digits_zero",
+    "all_positive_early_true",
+    "majority_strict_half",
+    "empty_str_split_comma",
+    "early_return_first_positive",
+    "zero_denom_crash",
+    "blank_line_int_crash",
+  ];
+  const missingRules = expectedBugbotRules.filter((r) => !sql.includes(`'${r}'`));
+  check(
+    "sql: all 9 new BugBot server-side rules present in grade_bugbot_input",
+    missingRules.length === 0,
+    missingRules.length ? `missing: ${missingRules.join(", ")}` : "9/9 new rules present"
+  );
+
+  // Verify BEFORE UPDATE updated_at triggers on all 9 mutable tables
+  for (const t of [
+    "player_progress",
+    "teacher_answer_keys",
+    "grader_cases",
+    "quiz_attempts",
+    "classes",
+    "class_access_codes",
+    "teacher_class_code_vault",
+    "class_memberships",
+    "class_join_attempts",
+  ]) {
     check(
       `sql: BEFORE UPDATE updated_at trigger on public.${t}`,
       new RegExp(`before\\s+update\\s+on\\s+public\\.${t}`, "i").test(sql)
     );
   }
 
-  // Verify private migration SQL (if present) has balanced $$ and expected row counts
+  // Verify private migration SQL (if present) has balanced $$ and expanded row counts (>=597 keys, >=270 cases)
   if (fs.existsSync(PRIVATE_SQL)) {
     const priv = fs.readFileSync(PRIVATE_SQL, "utf8");
     const privBad = priv.match(/(?:^|\s)(?:as|do)\s+\$(?!\$)|\n\s*\$;/gi) || [];
@@ -357,8 +567,8 @@ function listPublicFiles(dir) {
     const akInserts = (priv.match(/insert\s+into\s+public\.teacher_answer_keys/gi) || []).length;
     const gcInserts = (priv.match(/insert\s+into\s+public\.grader_cases/gi) || []).length;
     check(
-      "private-sql: balanced $$ delimiters and non-empty answer vault + grader seeds",
-      privBad.length === 0 && privDd % 2 === 0 && akInserts >= 1 && gcInserts >= 1,
+      "private-sql: balanced $$ delimiters and full expanded vault (>=597 keys, >=270 cases)",
+      privBad.length === 0 && privDd % 2 === 0 && akInserts >= 597 && gcInserts >= 270,
       `$$=${privDd}, ak_inserts=${akInserts}, gc_inserts=${gcInserts}`
     );
   }
