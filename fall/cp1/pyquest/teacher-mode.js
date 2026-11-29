@@ -1142,6 +1142,7 @@
       const activeCode = cls.active_code && String(cls.active_code).trim() ? String(cls.active_code).trim() : null;
       const expired = !!cls.code_expired;
       const enrolledCount = Number(cls.enrolled_count) || 0;
+      const activeGuestGrants = Number(cls.active_guest_grants) || 0;
       const ps = (cls.progress_summary && typeof cls.progress_summary === "object") ? cls.progress_summary : null;
 
       const copyBtn = activeCode
@@ -1165,13 +1166,13 @@
         class: open ? "btn plain sm" : "btn blue sm",
         onclick: async () => {
           toggleBtn.disabled = true;
-          setMsg((open ? "Closing" : "Opening") + " enrollment…", "info");
+          setMsg((open ? "Closing" : "Opening") + " class entry…", "info");
           try {
             const res = await PQCloud.teacherSetEnrollmentOpen(classId, !open);
             if (!res || !res.ok) throw new Error((res && res.error) || "Could not update enrollment setting.");
             setMsg(open
-              ? "Enrollment closed. Existing enrolled students keep full access."
-              : "Enrollment reopened for new students with the active code.", "ok");
+              ? "Class entry closed. Existing signed-in students keep full access."
+              : "Class entry reopened for students with the active code.", "ok");
             await loadOverview();
           } catch (e) {
             setMsg((e && e.message) || "Failed to update enrollment status.", "error");
@@ -1180,13 +1181,44 @@
         }
       }, open ? "Close enrollment" : "Open enrollment");
 
+      const revokeGuestsBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        disabled: !(globalThis.PQCloud && typeof PQCloud.teacherRevokeGuestGrants === "function"),
+        onclick: async () => {
+          if (typeof window !== "undefined" && typeof window.confirm === "function") {
+            const ok = window.confirm(
+              "Revoke all active guest passes for this class? Guest browsers will be asked to re-enter the current class code, while signed-in enrolled students stay enrolled."
+            );
+            if (!ok) return;
+          }
+          revokeGuestsBtn.disabled = true;
+          setMsg("Revoking active guest passes…", "info");
+          try {
+            const res = await PQCloud.teacherRevokeGuestGrants(classId);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not revoke active guest passes.");
+            const count = Number(res.revoked_count) || 0;
+            setMsg(
+              count > 0
+                ? "Revoked " + count + " active guest pass" + (count === 1 ? "" : "es") + ". Signed-in students remain enrolled."
+                : "No active guest passes needed revocation. Signed-in students remain enrolled.",
+              "ok"
+            );
+            await loadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to revoke guest passes.", "error");
+            revokeGuestsBtn.disabled = false;
+          }
+        }
+      }, "Revoke active guest passes");
+
       const deactivateBtn = el("button", {
         type: "button",
         class: "btn plain sm",
         disabled: !activeCode,
         onclick: async () => {
           if (typeof window !== "undefined" && typeof window.confirm === "function") {
-            const ok = window.confirm("Deactivate the current access code? Existing enrolled students will stay enrolled, and new students will not be able to join until you set a new code.");
+            const ok = window.confirm("Deactivate the current access code? Existing signed-in students stay enrolled, and new guest passes or enrollments with the old code will stop until you set a new code.");
             if (!ok) return;
           }
           deactivateBtn.disabled = true;
@@ -1194,7 +1226,7 @@
           try {
             const res = await PQCloud.teacherDeactivateClassCodes(classId);
             if (!res || !res.ok) throw new Error((res && res.error) || "Could not deactivate access code.");
-            setMsg("Access code deactivated. Existing student memberships were preserved.", "ok");
+            setMsg("Access code deactivated. Existing signed-in student memberships were preserved.", "ok");
             await loadOverview();
           } catch (e) {
             setMsg((e && e.message) || "Failed to deactivate code.", "error");
@@ -1246,7 +1278,7 @@
             if (!res || !res.ok) throw new Error((res && res.error) || "Could not rotate class code.");
             codeInput.value = "";
             expiryInput.value = "";
-            setMsg("Access code rotated! Old code is deactivated and existing enrolled students remain enrolled.", "ok");
+            setMsg("Access code rotated! Old code stops new guest passes and new enrollments while existing signed-in students remain enrolled.", "ok");
             await loadOverview();
           } catch (e) {
             setMsg((e && e.message) || "Failed to rotate access code.", "error");
@@ -1260,7 +1292,7 @@
           el("label", { class: "small dim" }, "Optional expiration: ", expiryInput),
           rotateSubmit
         ),
-        el("div", { class: "small dim" }, "Rotating replaces the active code cleanly without removing already-enrolled students.")
+        el("div", { class: "small dim" }, "Rotating the code stops new guest passes and new enrollments with the old code while keeping existing signed-in students enrolled.")
       );
 
       const codeBanner = el("div", { class: "note row", style: { flexWrap: "wrap", gap: "10px", alignItems: "center" } },
@@ -1277,11 +1309,13 @@
             : null
         ),
         copyBtn,
-        deactivateBtn
+        deactivateBtn,
+        revokeGuestsBtn
       );
 
       const stats = el("div", { class: "statgrid" },
         el("div", { class: "statbox" }, el("b", null, String(enrolledCount)), el("span", null, "Enrolled students")),
+        el("div", { class: "statbox" }, el("b", null, String(activeGuestGrants)), el("span", null, "Active guest passes")),
         ps ? el("div", { class: "statbox" }, el("b", null, String(ps.recent_active_7d || 0)), el("span", null, "Active (7 days)")) : null,
         ps ? el("div", { class: "statbox" }, el("b", null, String(Math.round(Number(ps.avg_solved) || 0))), el("span", null, "Avg items solved")) : null
       );

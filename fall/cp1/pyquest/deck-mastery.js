@@ -520,6 +520,38 @@
     return true;
   }
 
+  // Pure deduplicating recent-history merger for Guest -> Google account upgrades.
+  // Keeps most-recent ordering per bucket bounded to MAX_RECENT without mutating inputs.
+  function mergeRecentStores(storeA, storeB) {
+    const a = storeA && typeof storeA === "object" && !Array.isArray(storeA) ? storeA : {};
+    const b = storeB && typeof storeB === "object" && !Array.isArray(storeB) ? storeB : {};
+    const out = {};
+    const buckets = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const bucket of buckets) {
+      const la = Array.isArray(a[bucket]) ? a[bucket] : [];
+      const lb = Array.isArray(b[bucket]) ? b[bucket] : [];
+      const joined = [...la, ...lb];
+      const dedup = [];
+      const seen = new Set();
+      for (let i = joined.length - 1; i >= 0; i--) {
+        const id = typeof joined[i] === "string" ? joined[i].trim() : "";
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        dedup.push(id);
+      }
+      dedup.reverse();
+      out[bucket] = dedup.length > MAX_RECENT ? dedup.slice(dedup.length - MAX_RECENT) : dedup;
+    }
+    return out;
+  }
+
+  function mergeIntoLocalRecent(otherStore) {
+    const current = readRecentStore();
+    const merged = mergeRecentStores(current, otherStore);
+    writeRecentStore(merged);
+    return merged;
+  }
+
   // Safe MCQ option shuffling strictly tied to option text (NEVER assumes options[0] is correct!)
   function shuffleOptions(options, seed) {
     const list = Array.isArray(options) ? options.slice() : [];
@@ -1843,7 +1875,9 @@
     recordSeen,
     getRecent,
     resetDeck,
-    pickSpacedReview
+    pickSpacedReview,
+    mergeRecentStores,
+    mergeIntoLocalRecent
   });
 
   const PQMastery = Object.freeze({

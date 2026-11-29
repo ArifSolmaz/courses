@@ -44,18 +44,16 @@ function read(rel) {
   return fs.readFileSync(path.join(PYQUEST_DIR, rel), "utf8");
 }
 
-function createBrowserSandbox({ teacherDemo = false } = {}) {
-  const html = read("index.html");
-  const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
-    .filter((m) => !/\bsrc\s*=/.test(m[1]))
-    .map((m) => m[2]);
-
-  const basePqcScript = inlineScripts.find((s) => /\bPQC\b/.test(s) && /worlds/.test(s));
-  const appScript = inlineScripts.find((s) => /PQC\.duelCats/.test(s));
-  const harnessCut = appScript.indexOf("const PQ_HARNESS");
-  const pqcExtScript = harnessCut > 0 ? appScript.slice(0, harnessCut) : "";
+function createBrowserSandbox({ teacherDemo = false, withCloud = false } = {}) {
+  const coreSrc = read("pyquest-core.js");
+  const harnessCut = coreSrc.indexOf("const PQ_HARNESS");
+  if (harnessCut <= 0) {
+    throw new Error("Could not locate base PQC / const PQ_HARNESS boundary inside pyquest-core.js");
+  }
+  const basePqcScript = coreSrc.slice(0, harnessCut);
 
   const storage = new Map();
+  const sessStorage = new Map();
   let storageWrites = 0;
 
   const sandbox = {
@@ -81,6 +79,9 @@ function createBrowserSandbox({ teacherDemo = false } = {}) {
     isFinite,
     setTimeout,
     clearTimeout,
+    addEventListener() {},
+    removeEventListener() {},
+    navigator: { onLine: true },
     location: {
       origin: "https://example.test",
       pathname: "/courses/fall/cp1/pyquest/",
@@ -88,6 +89,8 @@ function createBrowserSandbox({ teacherDemo = false } = {}) {
       hash: "",
     },
     localStorage: {
+      get length() { return storage.size; },
+      key: (i) => Array.from(storage.keys())[i] ?? null,
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => {
         storageWrites++;
@@ -102,12 +105,21 @@ function createBrowserSandbox({ teacherDemo = false } = {}) {
         storage.clear();
       },
     },
+    sessionStorage: {
+      getItem: (k) => (sessStorage.has(k) ? sessStorage.get(k) : null),
+      setItem: (k, v) => sessStorage.set(k, String(v)),
+      removeItem: (k) => sessStorage.delete(k),
+      clear: () => sessStorage.clear(),
+    },
     Node: function FakeNode() {},
     document: {
-      head: { appendChild() {} },
+      visibilityState: "visible",
+      head: { appendChild() {}, insertBefore() {}, querySelector: () => null },
       body: { classList: { contains: () => false } },
       getElementById: () => null,
-      createElement: () => ({ style: {}, setAttribute() {}, append() {}, replaceChildren() {}, addEventListener() {} }),
+      querySelector: () => null,
+      addEventListener() {},
+      createElement: () => ({ style: {}, dataset: {}, setAttribute() {}, append() {}, appendChild() {}, replaceChildren() {}, addEventListener() {} }),
       createTextNode: (t) => String(t),
     },
   };
@@ -115,6 +127,22 @@ function createBrowserSandbox({ teacherDemo = false } = {}) {
   if (teacherDemo) {
     sandbox.PQTeacher = Object.freeze({ isTeacher: () => true, isDemoMode: () => true });
     sandbox.PQCloud = Object.freeze({ isTeacher: () => true });
+  } else if (withCloud) {
+    sandbox.supabase = {
+      createClient: () => ({
+        auth: {
+          onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+          getSession: async () => ({ data: { session: null }, error: null }),
+          signOut: async () => ({ error: null }),
+          signInWithOAuth: async () => ({ error: null }),
+        },
+        rpc: async () => ({ data: { ok: false }, error: null }),
+        from: () => ({
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+          upsert: async () => ({ error: null }),
+        }),
+      }),
+    };
   }
 
   sandbox.window = sandbox;
@@ -125,8 +153,7 @@ function createBrowserSandbox({ teacherDemo = false } = {}) {
   const run = (rel) => vm.runInContext(read(rel), ctx, { filename: rel });
 
   run("curriculum-matrix.js");
-  vm.runInContext(basePqcScript, ctx, { filename: "index.html#pqc-base" });
-  if (pqcExtScript) vm.runInContext(pqcExtScript, ctx, { filename: "index.html#pqc-ext" });
+  vm.runInContext(basePqcScript, ctx, { filename: "pyquest-core.js#pqc-base" });
   run("curriculum-expansion.js");
   run("bank-w01-w07.js");
   run("bank-w08-w14.js");
@@ -134,11 +161,15 @@ function createBrowserSandbox({ teacherDemo = false } = {}) {
     sandbox.PQC.mergeExpandedBanks();
   }
   run("deck-mastery.js");
+  if (withCloud && !teacherDemo) {
+    run("cloud-sync.js");
+  }
 
   return {
     sb: sandbox,
     PQDeck: sandbox.PQDeck,
     PQMastery: sandbox.PQMastery,
+    PQCloud: sandbox.PQCloud || null,
     PQC: sandbox.PQC,
     MATRIX: sandbox.PQC_MATRIX,
     storage,
@@ -666,6 +697,117 @@ const allItems = PQMastery.collectAllItems();
     "badges: Sensor Engineer badge unlocks ONLY after all 9 Guided Sensor Project stages are completed",
     b8 && b8.earned === false && b8.progress === 8 && b9 && b9.earned === true && b9.progress === 9,
     `8/9 earned=${b8?.earned}, 9/9 earned=${b9?.earned}`
+  );
+}
+
+// ===========================================================================
+// 12. PQCloud.mergeGuestIntoCloud Anti-Duplication & Deck History Merge
+// ===========================================================================
+{
+  const cloudBrowser = createBrowserSandbox({ withCloud: true });
+  const cloudApi = cloudBrowser.PQCloud;
+  const deckApi = cloudBrowser.PQDeck;
+
+  assertCheck(
+    "guest-merge: PQCloud.mergeGuestIntoCloud & PQDeck.mergeRecentStores exported",
+    typeof cloudApi?.mergeGuestIntoCloud === "function" &&
+      typeof deckApi?.mergeRecentStores === "function"
+  );
+
+  // 12a. Merging guest state with overlapping + new activity IDs adds ONLY new XP & unions done/evidence/badges/mockFinals
+  const cloudState = {
+    v: 1,
+    name: "Cloud Student",
+    xp: 150,
+    creditedIds: { "w1-greeting": 100, "b-concat-number": 50 },
+    done: {
+      "w1-greeting": { t: 1000, stars: 3, hints: 0, tries: 1, n: 1 },
+      "b-concat-number": { t: 2000, stars: 2, hints: 1, tries: 2, n: 1 },
+    },
+    evidence: {
+      "w1-greeting": { week: 1, topicId: "w01_vars", kind: "code", diff: 1, solvedAt: 1000, independent: true, attempts: 1, correctCount: 1, hintsUsed: 0 },
+    },
+    badges: { "first-solve": 1000 },
+    meaningfulBadges: { "bug-fixer": 2000 },
+    mockFinals: [{ id: "mf-1", pct: 78, completedAt: 2500 }],
+    week: { key: "2026-W48", xp: 150, solved: 2, bugs: 1, wins: 0 },
+  };
+
+  const guestState = {
+    v: 1,
+    name: "",
+    xp: 120,
+    creditedIds: { "b-concat-number": 50, "dec-w01-wheel-travel": 70 },
+    done: {
+      "b-concat-number": { t: 3000, stars: 3, hints: 0, tries: 1, n: 1 },
+      "dec-w01-wheel-travel": { t: 3100, stars: 3, hints: 0, tries: 1, n: 1 },
+    },
+    evidence: {
+      "dec-w01-wheel-travel": { week: 1, topicId: "w01_vars", kind: "decompose", diff: 2, solvedAt: 3100, independent: true, attempts: 1, correctCount: 1, hintsUsed: 0 },
+    },
+    badges: { "first-solve": 3000, "decomp-starter": 3100 },
+    meaningfulBadges: { "bug-fixer": 3000, "algo-planner": 3100 },
+    mockFinals: [
+      { id: "mf-1", pct: 78, completedAt: 2500 },
+      { id: "mf-2", pct: 86, completedAt: 3200 },
+    ],
+    week: { key: "2026-W48", xp: 120, solved: 2, bugs: 1, wins: 1 },
+  };
+
+  const mergedOnce = cloudApi.mergeGuestIntoCloud(cloudState, guestState);
+  assertCheck(
+    "guest-merge: overlapping activity IDs are NOT double-credited; only new guest activity XP is added",
+    mergedOnce.xp === 220 &&
+      mergedOnce.name === "Cloud Student" &&
+      Object.keys(mergedOnce.done).length === 3 &&
+      mergedOnce.done["b-concat-number"].stars === 3 &&
+      Object.keys(mergedOnce.badges).length === 2 &&
+      mergedOnce.badges["first-solve"] === 1000 &&
+      Object.keys(mergedOnce.meaningfulBadges).length === 2 &&
+      mergedOnce.mockFinals.length === 2 &&
+      mergedOnce.week.xp === 220,
+    `xp=${mergedOnce.xp}, done=${Object.keys(mergedOnce.done).length}, badges=${Object.keys(mergedOnce.badges).length}, mf=${mergedOnce.mockFinals.length}`
+  );
+
+  // 12b. Repeated merges (simulating sign-out / sign-in / retry loops) NEVER double-credit XP, badges, or mockFinals!
+  const mergedTwice = cloudApi.mergeGuestIntoCloud(mergedOnce, guestState);
+  const mergedThrice = cloudApi.mergeGuestIntoCloud(mergedTwice, guestState);
+  const mergedCross = cloudApi.mergeGuestIntoCloud(mergedThrice, mergedOnce);
+  assertCheck(
+    "guest-merge anti-duplication: 3x repeated merges produce IDENTICAL XP, badges, done, evidence & mockFinals",
+    mergedTwice.xp === 220 &&
+      mergedThrice.xp === 220 &&
+      mergedCross.xp === 220 &&
+      mergedThrice.week.xp === 220 &&
+      Object.keys(mergedThrice.badges).length === 2 &&
+      Object.keys(mergedThrice.meaningfulBadges).length === 2 &&
+      Object.keys(mergedThrice.done).length === 3 &&
+      mergedThrice.mockFinals.length === 2,
+    `once=${mergedOnce.xp}, twice=${mergedTwice.xp}, thrice=${mergedThrice.xp}, cross=${mergedCross.xp}`
+  );
+
+  // 12c. Legacy saves without creditedIds fall back safely to Math.max(cloud.xp, guest.xp) and stay idempotent
+  const legacyCloud = { v: 1, xp: 180, done: { "q-a": { t: 100 } }, badges: { b1: 100 } };
+  const legacyGuest = { v: 1, xp: 90, done: { "q-b": { t: 200 } }, badges: { b2: 200 } };
+  const leg1 = cloudApi.mergeGuestIntoCloud(legacyCloud, legacyGuest);
+  const leg2 = cloudApi.mergeGuestIntoCloud(leg1, legacyGuest);
+  assertCheck(
+    "guest-merge legacy fallback: saves without creditedIds use Math.max XP & remain 100% idempotent",
+    leg1.xp === 180 && leg2.xp === 180 && Object.keys(leg2.done).length === 2 && Object.keys(leg2.badges).length === 2,
+    `leg1.xp=${leg1.xp}, leg2.xp=${leg2.xp}`
+  );
+
+  // 12d. PQDeck.mergeRecentStores deduplicates and stays bounded to MAX_RECENT (40)
+  const storeA = { quiz: Array.from({ length: 30 }, (_, i) => `item-${i + 1}`) };
+  const storeB = { quiz: ["item-10", "item-20", ...Array.from({ length: 25 }, (_, i) => `item-${i + 26}`)] };
+  const mergedRecent = deckApi.mergeRecentStores(storeA, storeB);
+  const quizRec = mergedRecent.quiz || [];
+  assertCheck(
+    "guest-merge deck history: PQDeck.mergeRecentStores deduplicates cleanly & caps at MAX_RECENT (40)",
+    quizRec.length === deckApi.MAX_RECENT &&
+      new Set(quizRec).size === quizRec.length &&
+      quizRec[quizRec.length - 1] === "item-50",
+    `len=${quizRec.length}, unique=${new Set(quizRec).size}, last=${quizRec[quizRec.length - 1]}`
   );
 }
 

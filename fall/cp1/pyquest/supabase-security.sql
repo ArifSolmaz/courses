@@ -1,6 +1,6 @@
--- PyQuest Arena: hardened teacher/student authorization, secure class access
--- & membership, server-side grading RPCs, teacher-only answer vault, and
--- 99-user signup cap.
+-- PyQuest Arena: hardened teacher/student authorization, class-code-first
+-- guest-grant access & membership, server-side grading RPCs, teacher-only
+-- answer vault, and 99-user signup cap.
 --
 -- PUBLIC REPOSITORY FILE: contains ZERO solutions, ZERO answers, ZERO hidden test
 -- expectations, ZERO class access codes, and ZERO teacher email addresses.
@@ -1011,9 +1011,248 @@ to authenticated
 using (false)
 with check (false);
 
--- Internal authorization helper: teachers always bypass; students require active
--- membership once at least one active class exists.
-create or replace function private.has_class_access(p_uid uuid default null)
+-- Server-issued guest class passes (256-bit random token; ONLY SHA-256 hash stored)
+create table if not exists public.class_guest_grants (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes(id) on delete cascade,
+  access_code_id uuid references public.class_access_codes(id) on delete set null,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  revoked boolean not null default false,
+  claimed_by_user_id uuid,
+  claimed_at timestamptz,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now()
+);
+
+create index if not exists idx_class_guest_grants_lookup
+  on public.class_guest_grants (class_id, revoked, expires_at);
+
+create index if not exists idx_class_guest_grants_access_code_id
+  on public.class_guest_grants (access_code_id);
+
+alter table public.class_guest_grants enable row level security;
+revoke all on table public.class_guest_grants from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'class_guest_grants'
+  loop
+    execute format('drop policy %I on public.class_guest_grants', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to class guest grants"
+on public.class_guest_grants
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Dual-bucket rate limits (IP/header bucket + user/client bucket) for class-code entry
+create table if not exists public.class_code_rate_limits (
+  bucket_key text primary key,
+  failed_count integer not null default 0,
+  window_started_at timestamptz not null default now(),
+  locked_until timestamptz
+);
+
+alter table public.class_code_rate_limits enable row level security;
+revoke all on table public.class_code_rate_limits from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'class_code_rate_limits'
+  loop
+    execute format('drop policy %I on public.class_code_rate_limits', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to class code rate limits"
+on public.class_code_rate_limits
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Derive a privacy-preserving hashed IP/header bucket from PostgREST request.headers
+create or replace function private.derive_request_ip_bucket()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_raw text;
+  v_hdrs jsonb;
+  v_ip text := '';
+begin
+  v_raw := current_setting('request.headers', true);
+  if v_raw is not null and length(btrim(v_raw)) > 0 then
+    begin
+      v_hdrs := v_raw::jsonb;
+      v_ip := coalesce(
+        nullif(btrim(coalesce(v_hdrs ->> 'cf-connecting-ip', '')), ''),
+        nullif(btrim(split_part(coalesce(v_hdrs ->> 'x-forwarded-for', ''), ',', 1)), ''),
+        nullif(btrim(coalesce(v_hdrs ->> 'x-real-ip', '')), ''),
+        nullif(btrim(coalesce(v_hdrs ->> 'x-client-ip', '')), ''),
+        ''
+      );
+    exception when others then
+      v_ip := '';
+    end;
+  end if;
+
+  if length(v_ip) > 0 then
+    return 'ip:' || pg_catalog.encode(extensions.digest(lower(left(v_ip, 128)), 'sha256'), 'hex');
+  end if;
+
+  return 'ip:direct';
+end;
+$$;
+
+revoke all on function private.derive_request_ip_bucket() from public, anon, authenticated;
+
+-- Check class-code rate limit for a bucket (8 failures in 15 min -> 5-minute lock)
+create or replace function private.check_class_code_rate_limit(p_bucket text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_row public.class_code_rate_limits%rowtype;
+  v_retry integer;
+begin
+  if p_bucket is null or length(btrim(p_bucket)) = 0 then
+    return jsonb_build_object(
+      'allowed', true,
+      'rate_limited', false,
+      'retry_after_seconds', 0,
+      'failed_count', 0
+    );
+  end if;
+
+  select *
+  into v_row
+  from public.class_code_rate_limits
+  where bucket_key = p_bucket;
+
+  if found and v_row.locked_until is not null and v_row.locked_until > now() then
+    v_retry := greatest(1, ceil(extract(epoch from (v_row.locked_until - now())))::integer);
+    return jsonb_build_object(
+      'allowed', false,
+      'rate_limited', true,
+      'retry_after_seconds', v_retry,
+      'failed_count', v_row.failed_count
+    );
+  end if;
+
+  return jsonb_build_object(
+    'allowed', true,
+    'rate_limited', false,
+    'retry_after_seconds', 0,
+    'failed_count', coalesce(v_row.failed_count, 0)
+  );
+end;
+$$;
+
+revoke all on function private.check_class_code_rate_limit(text) from public, anon, authenticated;
+
+-- Record a failed class-code attempt in the bucket (8 failures in 15 min -> 5-minute lock)
+create or replace function private.record_class_code_failure(p_bucket text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row public.class_code_rate_limits%rowtype;
+  v_failed integer;
+  v_window_start timestamptz;
+  v_locked_until timestamptz;
+begin
+  if p_bucket is null or length(btrim(p_bucket)) = 0 then
+    return;
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('ccrl:' || p_bucket, 0)
+  );
+
+  select *
+  into v_row
+  from public.class_code_rate_limits
+  where bucket_key = p_bucket;
+
+  if not found
+     or v_row.window_started_at < now() - interval '15 minutes'
+     or (v_row.locked_until is not null and v_row.locked_until <= now()) then
+    v_failed := 1;
+    v_window_start := now();
+    v_locked_until := null;
+  else
+    v_failed := v_row.failed_count + 1;
+    v_window_start := v_row.window_started_at;
+    if v_failed >= 8 then
+      v_locked_until := now() + interval '5 minutes';
+    else
+      v_locked_until := null;
+    end if;
+  end if;
+
+  insert into public.class_code_rate_limits (bucket_key, failed_count, window_started_at, locked_until)
+  values (p_bucket, v_failed, v_window_start, v_locked_until)
+  on conflict (bucket_key) do update set
+    failed_count = excluded.failed_count,
+    window_started_at = excluded.window_started_at,
+    locked_until = excluded.locked_until;
+end;
+$$;
+
+revoke all on function private.record_class_code_failure(text) from public, anon, authenticated;
+
+-- Clear failed class-code attempts for a bucket after a valid entry
+create or replace function private.clear_class_code_failures(p_bucket text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_bucket is null or length(btrim(p_bucket)) = 0 then
+    return;
+  end if;
+
+  delete from public.class_code_rate_limits
+  where bucket_key = p_bucket;
+end;
+$$;
+
+revoke all on function private.clear_class_code_failures(text) from public, anon, authenticated;
+
+-- Internal authorization helper (fail-closed):
+-- Grants access ONLY if caller is:
+--   1) verified teacher, OR
+--   2) authenticated student with an active class_memberships row in an active class, OR
+--   3) holder of a valid, non-revoked, non-expired server-issued guest token in an active class.
+drop function if exists private.has_class_access(uuid);
+drop function if exists private.has_class_access();
+drop function if exists private.has_class_access(text);
+
+create or replace function private.has_class_access(p_guest_token text)
 returns boolean
 language sql
 stable
@@ -1021,23 +1260,51 @@ security definer
 set search_path = ''
 as $$
   select
-    private.is_teacher()
-    or not exists (
-      select 1
-      from public.classes
-      where active = true
+    (
+      (select auth.uid()) is not null
+      and private.is_teacher()
     )
-    or exists (
-      select 1
-      from public.class_memberships cm
-      join public.classes c on c.id = cm.class_id
-      where cm.user_id = coalesce(p_uid, (select auth.uid()))
-        and cm.active = true
-        and c.active = true
+    or (
+      (select auth.uid()) is not null
+      and exists (
+        select 1
+        from public.class_memberships cm
+        join public.classes c on c.id = cm.class_id
+        where cm.user_id = (select auth.uid())
+          and cm.active = true
+          and c.active = true
+      )
+    )
+    or (
+      p_guest_token is not null
+      and length(btrim(p_guest_token)) between 16 and 256
+      and exists (
+        select 1
+        from public.class_guest_grants g
+        join public.classes c on c.id = g.class_id
+        where g.token_hash = pg_catalog.encode(
+                extensions.digest(btrim(p_guest_token), 'sha256'),
+                'hex'
+              )
+          and g.revoked = false
+          and g.expires_at > now()
+          and c.active = true
+      )
     );
 $$;
 
-revoke all on function private.has_class_access(uuid) from public, anon, authenticated;
+create or replace function private.has_class_access()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.has_class_access(null::text);
+$$;
+
+revoke all on function private.has_class_access(text) from public, anon, authenticated;
+revoke all on function private.has_class_access() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 8) Protected Server-Side Grading RPCs
@@ -1045,7 +1312,12 @@ revoke all on function private.has_class_access(uuid) from public, anon, authent
 -- ---------------------------------------------------------------------------
 
 -- 8a) get_activity_test_harness: returns ONLY test inputs (NEVER exp, solution, ref_ops)
-create or replace function public.get_activity_test_harness(p_item_id text)
+drop function if exists public.get_activity_test_harness(text);
+
+create or replace function public.get_activity_test_harness(
+  p_item_id text,
+  p_guest_token text default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -1061,12 +1333,8 @@ declare
   v_hidden boolean;
 begin
   v_uid := auth.uid();
-  if v_uid is null then
-    raise exception 'Authentication required';
-  end if;
-
-  if not private.has_class_access(v_uid) then
-    return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  if not private.has_class_access(p_guest_token) then
+    return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -1113,15 +1381,18 @@ begin
 end;
 $$;
 
-revoke all on function public.get_activity_test_harness(text) from public, anon, authenticated;
-grant execute on function public.get_activity_test_harness(text) to authenticated;
+revoke all on function public.get_activity_test_harness(text, text) from public, anon, authenticated;
+grant execute on function public.get_activity_test_harness(text, text) to anon, authenticated;
 
--- 8b) grade_code_submission: grades student Pyodide outputs against private grader_cases
+-- 8b) grade_code_submission: grades student/guest Pyodide outputs against private grader_cases
+drop function if exists public.grade_code_submission(text, jsonb, integer, boolean);
+
 create or replace function public.grade_code_submission(
   p_item_id text,
   p_results jsonb,
   p_ops integer default 0,
-  p_demo boolean default false
+  p_demo boolean default false,
+  p_guest_token text default null
 )
 returns jsonb
 language plpgsql
@@ -1163,12 +1434,8 @@ declare
   v_ops_clean integer;
 begin
   v_uid := auth.uid();
-  if v_uid is null then
-    raise exception 'Authentication required';
-  end if;
-
-  if not private.has_class_access(v_uid) then
-    return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  if not private.has_class_access(p_guest_token) then
+    return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -1181,7 +1448,8 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Results payload exceeds size limits');
   end if;
 
-  v_is_teacher := private.is_teacher();
+  -- Never trust p_demo or treat guests as teachers
+  v_is_teacher := case when v_uid is not null then private.is_teacher() else false end;
   v_ops_clean := greatest(0, coalesce(p_ops, 0));
 
   select *
@@ -1336,8 +1604,8 @@ begin
     end if;
   end if;
 
-  -- Teachers NEVER write attempts; students always have attempts tracked atomically
-  if not v_is_teacher then
+  -- Teachers and Guests NEVER write quiz_attempts; authenticated students track atomically
+  if v_uid is not null and not v_is_teacher then
     perform pg_catalog.pg_advisory_xact_lock(
       pg_catalog.hashtextextended(v_uid::text || ':code:' || p_item_id, 0)
     );
@@ -1369,6 +1637,9 @@ begin
       solved_at = coalesce(public.quiz_attempts.solved_at, excluded.solved_at),
       updated_at = now()
     returning attempt_count into v_attempt_count;
+  elsif v_uid is null then
+    v_attempt_count := 1;
+    v_first_solve := v_all_passed;
   end if;
 
   return jsonb_strip_nulls(
@@ -1392,17 +1663,19 @@ begin
 end;
 $$;
 
-revoke all on function public.grade_code_submission(text, jsonb, integer, boolean) from public, anon, authenticated;
-grant execute on function public.grade_code_submission(text, jsonb, integer, boolean) to authenticated;
+revoke all on function public.grade_code_submission(text, jsonb, integer, boolean, text) from public, anon, authenticated;
+grant execute on function public.grade_code_submission(text, jsonb, integer, boolean, text) to anon, authenticated;
 
 -- 8c) grade_quiz_answer: supports quiz, explain, and escape; allows retries; never leaks on wrong guess
 drop function if exists public.grade_quiz_answer(text, text);
+drop function if exists public.grade_quiz_answer(text, text, text, boolean);
 
 create or replace function public.grade_quiz_answer(
   p_item_id text,
   p_answer text,
   p_mode text default 'quiz',
-  p_demo boolean default false
+  p_demo boolean default false,
+  p_guest_token text default null
 )
 returns jsonb
 language plpgsql
@@ -1423,12 +1696,8 @@ declare
   v_mode_clean text;
 begin
   v_uid := auth.uid();
-  if v_uid is null then
-    raise exception 'Authentication required';
-  end if;
-
-  if not private.has_class_access(v_uid) then
-    return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  if not private.has_class_access(p_guest_token) then
+    return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -1438,7 +1707,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Invalid answer length');
   end if;
 
-  v_is_teacher := private.is_teacher();
+  v_is_teacher := case when v_uid is not null then private.is_teacher() else false end;
   v_mode_clean := left(coalesce(nullif(btrim(p_mode), ''), 'quiz'), 32);
 
   select *
@@ -1467,8 +1736,8 @@ begin
     v_mis := v_key.step_meta -> 'option_mis' ->> v_submitted;
   end if;
 
-  -- Teachers NEVER write attempts; students track retries atomically with first_solve
-  if not v_is_teacher then
+  -- Teachers and Guests NEVER write quiz_attempts; authenticated students track retries atomically
+  if v_uid is not null and not v_is_teacher then
     perform pg_catalog.pg_advisory_xact_lock(
       pg_catalog.hashtextextended(v_uid::text || ':quiz:' || p_item_id, 0)
     );
@@ -1499,9 +1768,12 @@ begin
       solved_at = coalesce(public.quiz_attempts.solved_at, excluded.solved_at),
       updated_at = now()
     returning attempt_count into v_attempt_count;
+  elsif v_uid is null then
+    v_attempt_count := 1;
+    v_first_solve := v_is_correct;
   end if;
 
-  -- Strict anti-leak: NEVER return explanation, clue, or correct_option on wrong student guess
+  -- Strict anti-leak: NEVER return explanation, clue, or correct_option on wrong student/guest guess
   if not v_is_correct and not v_is_teacher then
     return jsonb_build_object(
       'ok', true,
@@ -1528,14 +1800,17 @@ begin
 end;
 $$;
 
-revoke all on function public.grade_quiz_answer(text, text, text, boolean) from public, anon, authenticated;
-grant execute on function public.grade_quiz_answer(text, text, text, boolean) to authenticated;
+revoke all on function public.grade_quiz_answer(text, text, text, boolean, text) from public, anon, authenticated;
+grant execute on function public.grade_quiz_answer(text, text, text, boolean, text) to anon, authenticated;
 
 -- 8d) grade_bug_line: Stage 1 Bug Hunt & Boss Raid bug-line check; never leaks bug_lines on miss
+drop function if exists public.grade_bug_line(text, integer, boolean);
+
 create or replace function public.grade_bug_line(
   p_item_id text,
   p_line integer,
-  p_demo boolean default false
+  p_demo boolean default false,
+  p_guest_token text default null
 )
 returns jsonb
 language plpgsql
@@ -1553,12 +1828,8 @@ declare
   v_attempt_count integer := 0;
 begin
   v_uid := auth.uid();
-  if v_uid is null then
-    raise exception 'Authentication required';
-  end if;
-
-  if not private.has_class_access(v_uid) then
-    return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  if not private.has_class_access(p_guest_token) then
+    return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -1568,7 +1839,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Invalid line number');
   end if;
 
-  v_is_teacher := private.is_teacher();
+  v_is_teacher := case when v_uid is not null then private.is_teacher() else false end;
 
   select *
   into v_key
@@ -1583,7 +1854,7 @@ begin
   v_is_correct := (p_line = any(v_key.bug_lines));
   v_attempt_key := p_item_id || ':line';
 
-  if not v_is_teacher then
+  if v_uid is not null and not v_is_teacher then
     perform pg_catalog.pg_advisory_xact_lock(
       pg_catalog.hashtextextended(v_uid::text || ':bugline:' || v_attempt_key, 0)
     );
@@ -1613,6 +1884,9 @@ begin
       solved_at = coalesce(public.quiz_attempts.solved_at, excluded.solved_at),
       updated_at = now()
     returning attempt_count into v_attempt_count;
+  elsif v_uid is null then
+    v_attempt_count := 1;
+    v_first_solve := v_is_correct;
   end if;
 
   if not v_is_correct then
@@ -1641,16 +1915,19 @@ begin
 end;
 $$;
 
-revoke all on function public.grade_bug_line(text, integer, boolean) from public, anon, authenticated;
-grant execute on function public.grade_bug_line(text, integer, boolean) to authenticated;
+revoke all on function public.grade_bug_line(text, integer, boolean, text) from public, anon, authenticated;
+grant execute on function public.grade_bug_line(text, integer, boolean, text) to anon, authenticated;
 
 -- 8e) grade_bugbot_input: server-side counterexample validation without exposing solution
+drop function if exists public.grade_bugbot_input(text, text, text, text, boolean);
+
 create or replace function public.grade_bugbot_input(
   p_item_id text,
   p_args text,
   p_buggy_out text,
   p_buggy_err text default null,
-  p_demo boolean default false
+  p_demo boolean default false,
+  p_guest_token text default null
 )
 returns jsonb
 language plpgsql
@@ -1694,17 +1971,13 @@ declare
   v_attempt_count integer := 0;
 begin
   v_uid := auth.uid();
-  if v_uid is null then
-    raise exception 'Authentication required';
-  end if;
-
-  if not private.has_class_access(v_uid) then
+  if not private.has_class_access(p_guest_token) then
     return jsonb_build_object(
       'ok', false,
-      'error', 'Class enrollment required',
+      'error', 'Class access required',
       'code', 'CLASS_REQUIRED',
       'reason', 'class_required',
-      'message', 'Class enrollment required'
+      'message', 'Class access required'
     );
   end if;
 
@@ -1715,7 +1988,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'parse', 'message', 'Enter valid Python arguments.');
   end if;
 
-  v_is_teacher := private.is_teacher();
+  v_is_teacher := case when v_uid is not null then private.is_teacher() else false end;
 
   select *
   into v_gc
@@ -1945,7 +2218,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'invalid', 'message', 'Unsupported BugBot validation rule.');
   end if;
 
-  if not v_is_teacher then
+  if v_uid is not null and not v_is_teacher then
     perform pg_catalog.pg_advisory_xact_lock(
       pg_catalog.hashtextextended(v_uid::text || ':bugbot:' || p_item_id, 0)
     );
@@ -1975,6 +2248,9 @@ begin
       solved_at = coalesce(public.quiz_attempts.solved_at, excluded.solved_at),
       updated_at = now()
     returning attempt_count into v_attempt_count;
+  elsif v_uid is null then
+    v_attempt_count := 1;
+    v_first_solve := v_broke;
   end if;
 
   if not v_broke then
@@ -2005,8 +2281,8 @@ begin
 end;
 $$;
 
-revoke all on function public.grade_bugbot_input(text, text, text, text, boolean) from public, anon, authenticated;
-grant execute on function public.grade_bugbot_input(text, text, text, text, boolean) to authenticated;
+revoke all on function public.grade_bugbot_input(text, text, text, text, boolean, text) from public, anon, authenticated;
+grant execute on function public.grade_bugbot_input(text, text, text, text, boolean, text) to anon, authenticated;
 
 -- 8f) get_vault_status: teacher-only diagnostic count of answer vault & grader cases
 -- Uses SECURITY INVOKER so RLS on teacher_answer_keys and grader_cases is enforced natively.
@@ -2051,10 +2327,13 @@ revoke all on function public.get_vault_status() from public, anon, authenticate
 grant execute on function public.get_vault_status() to authenticated;
 
 -- 8g) grade_decomposition: grades ordered algorithmic steps without leaking correct_order on miss
+drop function if exists public.grade_decomposition(text, jsonb, boolean);
+
 create or replace function public.grade_decomposition(
   p_item_id text,
   p_steps jsonb,
-  p_demo boolean default false
+  p_demo boolean default false,
+  p_guest_token text default null
 )
 returns jsonb
 language plpgsql
@@ -2084,12 +2363,8 @@ declare
   v_attempt_count integer := 0;
 begin
   v_uid := auth.uid();
-  if v_uid is null then
-    raise exception 'Authentication required';
-  end if;
-
-  if not private.has_class_access(v_uid) then
-    return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  if not private.has_class_access(p_guest_token) then
+    return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -2102,7 +2377,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Steps payload exceeds size limits');
   end if;
 
-  v_is_teacher := private.is_teacher();
+  v_is_teacher := case when v_uid is not null then private.is_teacher() else false end;
 
   select *
   into v_key
@@ -2155,7 +2430,7 @@ begin
 
   v_is_correct := (v_submitted_count = v_expected_count and v_matched_prefix = v_expected_count and v_expected_count > 0);
 
-  if not v_is_teacher then
+  if v_uid is not null and not v_is_teacher then
     perform pg_catalog.pg_advisory_xact_lock(
       pg_catalog.hashtextextended(v_uid::text || ':decompose:' || p_item_id, 0)
     );
@@ -2187,9 +2462,12 @@ begin
       solved_at = coalesce(public.quiz_attempts.solved_at, excluded.solved_at),
       updated_at = now()
     returning attempt_count into v_attempt_count;
+  elsif v_uid is null then
+    v_attempt_count := 1;
+    v_first_solve := v_is_correct;
   end if;
 
-  -- Strict anti-leak: NEVER return correct_order, explanation, or runnable_code on wrong student guess
+  -- Strict anti-leak: NEVER return correct_order, explanation, or runnable_code on wrong student/guest guess
   if not v_is_correct and not v_is_teacher then
     return jsonb_build_object(
       'ok', true,
@@ -2222,16 +2500,21 @@ begin
 end;
 $$;
 
-revoke all on function public.grade_decomposition(text, jsonb, boolean) from public, anon, authenticated;
-grant execute on function public.grade_decomposition(text, jsonb, boolean) to authenticated;
+revoke all on function public.grade_decomposition(text, jsonb, boolean, text) from public, anon, authenticated;
+grant execute on function public.grade_decomposition(text, jsonb, boolean, text) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 9) Secure Class Access, Teacher Class Management & Leaderboard RPCs
+-- 9) Secure Class-Code-First Guest Access, Membership, Teacher Class Management
+--    & Leaderboard RPCs
 -- All SECURITY DEFINER with search_path = '', deriving uid := auth.uid().
 -- ---------------------------------------------------------------------------
 
--- 9a) join_class_with_code: salted SHA-256 verification + rate limiting (8 tries / 15 min -> 5-min lock)
-create or replace function public.join_class_with_code(p_code text)
+-- 9a) enter_class_with_code: primary class-code entry for BOTH anon (issues guest token)
+--     and authenticated users (enrolls student membership). Dual-bucket rate limited.
+create or replace function public.enter_class_with_code(
+  p_code text,
+  p_client_id text default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -2239,38 +2522,51 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
+  v_ip_bucket text;
+  v_actor_bucket text := null;
+  v_rl_ip jsonb;
+  v_rl_actor jsonb;
+  v_retry integer := 0;
   v_code text;
-  v_attempt public.class_join_attempts%rowtype;
-  v_has_attempt boolean := false;
-  v_failed integer := 0;
-  v_window_start timestamptz;
-  v_locked_until timestamptz := null;
-  v_retry integer;
-  v_class record;
+  v_match record;
+  v_token text;
+  v_token_hash text;
+  v_expires_at timestamptz;
+  v_is_teacher boolean := false;
 begin
   v_uid := auth.uid();
-  if v_uid is null then
-    raise exception 'Authentication required';
+  v_ip_bucket := private.derive_request_ip_bucket();
+
+  if v_uid is not null then
+    v_actor_bucket := 'uid:' || v_uid::text;
+  elsif p_client_id is not null and length(btrim(p_client_id)) > 0 then
+    v_actor_bucket := 'cid:' || pg_catalog.encode(
+      extensions.digest(left(btrim(p_client_id), 128), 'sha256'),
+      'hex'
+    );
   end if;
 
-  perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(v_uid::text || ':class_join', 0)
-  );
-
-  select *
-  into v_attempt
-  from public.class_join_attempts
-  where user_id = v_uid;
-  v_has_attempt := found;
-
-  if v_has_attempt and v_attempt.locked_until is not null and v_attempt.locked_until > now() then
-    v_retry := greatest(1, ceil(extract(epoch from (v_attempt.locked_until - now())))::integer);
+  -- Check dual-bucket rate limits BEFORE validating code
+  v_rl_ip := private.check_class_code_rate_limit(v_ip_bucket);
+  if not coalesce((v_rl_ip ->> 'allowed')::boolean, true) then
     return jsonb_build_object(
       'ok', false,
       'rate_limited', true,
-      'retry_after_seconds', v_retry,
+      'retry_after_seconds', coalesce((v_rl_ip ->> 'retry_after_seconds')::integer, 300),
       'error', 'Too many incorrect class code attempts. Please wait a few minutes and try again.'
     );
+  end if;
+
+  if v_actor_bucket is not null then
+    v_rl_actor := private.check_class_code_rate_limit(v_actor_bucket);
+    if not coalesce((v_rl_actor ->> 'allowed')::boolean, true) then
+      return jsonb_build_object(
+        'ok', false,
+        'rate_limited', true,
+        'retry_after_seconds', coalesce((v_rl_actor ->> 'retry_after_seconds')::integer, 300),
+        'error', 'Too many incorrect class code attempts. Please wait a few minutes and try again.'
+      );
+    end if;
   end if;
 
   v_code := btrim(coalesce(p_code, ''));
@@ -2280,15 +2576,41 @@ begin
       'error', 'Please enter the class code your teacher gave you.'
     );
   end if;
+
   if length(v_code) > 64 then
+    perform private.record_class_code_failure(v_ip_bucket);
+    if v_actor_bucket is not null then
+      perform private.record_class_code_failure(v_actor_bucket);
+    end if;
+    v_rl_ip := private.check_class_code_rate_limit(v_ip_bucket);
+    v_rl_actor := case when v_actor_bucket is not null then private.check_class_code_rate_limit(v_actor_bucket) else null end;
+    if not coalesce((v_rl_ip ->> 'allowed')::boolean, true)
+       or (v_rl_actor is not null and not coalesce((v_rl_actor ->> 'allowed')::boolean, true)) then
+      v_retry := greatest(
+        coalesce((v_rl_ip ->> 'retry_after_seconds')::integer, 0),
+        coalesce((v_rl_actor ->> 'retry_after_seconds')::integer, 0),
+        1
+      );
+      return jsonb_build_object(
+        'ok', false,
+        'rate_limited', true,
+        'retry_after_seconds', v_retry,
+        'error', 'Too many incorrect class code attempts. Please wait a few minutes and try again.'
+      );
+    end if;
     return jsonb_build_object(
       'ok', false,
       'error', 'That class code is not valid. Check the code your teacher gave you and try again.'
     );
   end if;
 
-  select c.id, c.course_key, c.display_name, c.academic_year
-  into v_class
+  select
+    cac.id as access_code_id,
+    c.id as class_id,
+    c.course_key,
+    c.display_name,
+    c.academic_year
+  into v_match
   from public.class_access_codes cac
   join public.classes c on c.id = cac.class_id
   where cac.active = true
@@ -2302,32 +2624,20 @@ begin
   limit 1;
 
   if not found then
-    if not v_has_attempt
-       or v_attempt.window_started_at < now() - interval '15 minutes'
-       or (v_attempt.locked_until is not null and v_attempt.locked_until <= now()) then
-      v_failed := 1;
-      v_window_start := now();
-      v_locked_until := null;
-    else
-      v_failed := v_attempt.failed_count + 1;
-      v_window_start := v_attempt.window_started_at;
-      if v_failed >= 8 then
-        v_locked_until := now() + interval '5 minutes';
-      else
-        v_locked_until := null;
-      end if;
+    perform private.record_class_code_failure(v_ip_bucket);
+    if v_actor_bucket is not null then
+      perform private.record_class_code_failure(v_actor_bucket);
     end if;
 
-    insert into public.class_join_attempts (user_id, failed_count, window_started_at, locked_until)
-    values (v_uid, v_failed, v_window_start, v_locked_until)
-    on conflict (user_id) do update set
-      failed_count = excluded.failed_count,
-      window_started_at = excluded.window_started_at,
-      locked_until = excluded.locked_until,
-      updated_at = now();
-
-    if v_locked_until is not null and v_locked_until > now() then
-      v_retry := greatest(1, ceil(extract(epoch from (v_locked_until - now())))::integer);
+    v_rl_ip := private.check_class_code_rate_limit(v_ip_bucket);
+    v_rl_actor := case when v_actor_bucket is not null then private.check_class_code_rate_limit(v_actor_bucket) else null end;
+    if not coalesce((v_rl_ip ->> 'allowed')::boolean, true)
+       or (v_rl_actor is not null and not coalesce((v_rl_actor ->> 'allowed')::boolean, true)) then
+      v_retry := greatest(
+        coalesce((v_rl_ip ->> 'retry_after_seconds')::integer, 0),
+        coalesce((v_rl_actor ->> 'retry_after_seconds')::integer, 0),
+        1
+      );
       return jsonb_build_object(
         'ok', false,
         'rate_limited', true,
@@ -2342,23 +2652,220 @@ begin
     );
   end if;
 
-  -- Enroll as student only; NEVER grants teacher role and NEVER touches public.user_roles
-  insert into public.class_memberships (user_id, class_id, role, active, joined_at)
-  values (v_uid, v_class.id, 'student', true, now())
-  on conflict (user_id, class_id) do update set
-    active = true,
-    updated_at = now();
+  -- Valid class code: clear failures on both buckets
+  perform private.clear_class_code_failures(v_ip_bucket);
+  if v_actor_bucket is not null then
+    perform private.clear_class_code_failures(v_actor_bucket);
+  end if;
 
-  delete from public.class_join_attempts where user_id = v_uid;
+  if v_uid is not null then
+    v_is_teacher := private.is_teacher();
+    -- Enroll non-teacher as student only; NEVER touches public.user_roles
+    if not v_is_teacher then
+      insert into public.class_memberships (user_id, class_id, role, active, joined_at)
+      values (v_uid, v_match.class_id, 'student', true, now())
+      on conflict (user_id, class_id) do update set
+        active = true,
+        updated_at = now();
+    end if;
+
+    delete from public.class_join_attempts where user_id = v_uid;
+
+    return jsonb_build_object(
+      'ok', true,
+      'mode', 'member',
+      'enrolled', true,
+      'class_id', v_match.class_id,
+      'course_key', v_match.course_key,
+      'display_name', v_match.display_name,
+      'academic_year', v_match.academic_year
+    );
+  end if;
+
+  -- Anonymous Guest path: issue 256-bit random hex token, store ONLY its SHA-256 hash
+  v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
+  v_token_hash := pg_catalog.encode(extensions.digest(v_token, 'sha256'), 'hex');
+  v_expires_at := now() + interval '14 days';
+
+  insert into public.class_guest_grants (
+    class_id, access_code_id, token_hash, expires_at
+  )
+  values (
+    v_match.class_id, v_match.access_code_id, v_token_hash, v_expires_at
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'mode', 'guest',
+    'guest_token', v_token,
+    'expires_at', v_expires_at,
+    'class_id', v_match.class_id,
+    'course_key', v_match.course_key,
+    'display_name', v_match.display_name,
+    'academic_year', v_match.academic_year
+  );
+end;
+$$;
+
+revoke all on function public.enter_class_with_code(text, text) from public, anon, authenticated;
+grant execute on function public.enter_class_with_code(text, text) to anon, authenticated;
+
+-- 9a-2) verify_guest_grant: validates a server-issued guest token hash and refreshes last_seen_at
+create or replace function public.verify_guest_grant(p_guest_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tok text;
+  v_hash text;
+  v_row record;
+begin
+  v_tok := btrim(coalesce(p_guest_token, ''));
+  if length(v_tok) < 16 or length(v_tok) > 256 then
+    return jsonb_build_object('ok', true, 'valid', false, 'reason', 'expired_or_invalid');
+  end if;
+
+  v_hash := pg_catalog.encode(extensions.digest(v_tok, 'sha256'), 'hex');
+
+  select
+    g.id,
+    g.class_id,
+    g.expires_at,
+    c.course_key,
+    c.display_name,
+    c.academic_year
+  into v_row
+  from public.class_guest_grants g
+  join public.classes c on c.id = g.class_id
+  where g.token_hash = v_hash
+    and g.revoked = false
+    and g.expires_at > now()
+    and c.active = true
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('ok', true, 'valid', false, 'reason', 'expired_or_invalid');
+  end if;
+
+  update public.class_guest_grants
+  set last_seen_at = now()
+  where id = v_row.id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'valid', true,
+    'class_id', v_row.class_id,
+    'course_key', v_row.course_key,
+    'display_name', v_row.display_name,
+    'academic_year', v_row.academic_year,
+    'expires_at', v_row.expires_at
+  );
+end;
+$$;
+
+revoke all on function public.verify_guest_grant(text) from public, anon, authenticated;
+grant execute on function public.verify_guest_grant(text) to anon, authenticated;
+
+-- 9a-3) claim_guest_grant: upgrades a verified guest pass into a persistent student class membership
+create or replace function public.claim_guest_grant(p_guest_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_tok text;
+  v_hash text;
+  v_row record;
+  v_is_teacher boolean := false;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  v_tok := btrim(coalesce(p_guest_token, ''));
+  if length(v_tok) < 16 or length(v_tok) > 256 then
+    return jsonb_build_object('ok', false, 'error', 'Guest class pass is invalid or expired.');
+  end if;
+
+  v_hash := pg_catalog.encode(extensions.digest(v_tok, 'sha256'), 'hex');
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('claim_gg:' || v_hash, 0)
+  );
+
+  select
+    g.id,
+    g.class_id,
+    g.claimed_by_user_id,
+    c.course_key,
+    c.display_name,
+    c.academic_year
+  into v_row
+  from public.class_guest_grants g
+  join public.classes c on c.id = g.class_id
+  where g.token_hash = v_hash
+    and g.revoked = false
+    and g.expires_at > now()
+    and (g.claimed_by_user_id is null or g.claimed_by_user_id = v_uid)
+    and c.active = true
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Guest class pass is invalid or expired.');
+  end if;
+
+  v_is_teacher := private.is_teacher();
+
+  -- Enroll non-teacher as student only; NEVER touches public.user_roles
+  if not v_is_teacher then
+    insert into public.class_memberships (user_id, class_id, role, active, joined_at)
+    values (v_uid, v_row.class_id, 'student', true, now())
+    on conflict (user_id, class_id) do update set
+      active = true,
+      updated_at = now();
+
+    update public.class_guest_grants
+    set claimed_by_user_id = v_uid,
+        claimed_at = coalesce(claimed_at, now()),
+        last_seen_at = now()
+    where id = v_row.id;
+  end if;
 
   return jsonb_build_object(
     'ok', true,
     'enrolled', true,
-    'class_id', v_class.id,
-    'course_key', v_class.course_key,
-    'display_name', v_class.display_name,
-    'academic_year', v_class.academic_year
+    'class_id', v_row.class_id,
+    'course_key', v_row.course_key,
+    'display_name', v_row.display_name,
+    'academic_year', v_row.academic_year
   );
+end;
+$$;
+
+revoke all on function public.claim_guest_grant(text) from public, anon, authenticated;
+grant execute on function public.claim_guest_grant(text) to authenticated;
+
+-- 9a-4) join_class_with_code: backward-compatible authenticated wrapper delegating to enter_class_with_code
+create or replace function public.join_class_with_code(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  return public.enter_class_with_code(p_code, null);
 end;
 $$;
 
@@ -2483,6 +2990,7 @@ begin
         'code_expires_at', row_data.code_expires_at,
         'code_created_at', row_data.code_created_at,
         'enrolled_count', row_data.enrolled_count,
+        'active_guest_grants', row_data.active_guest_grants,
         'progress_summary', jsonb_build_object(
           'students_with_progress', row_data.students_with_progress,
           'avg_xp', row_data.avg_xp,
@@ -2517,6 +3025,7 @@ begin
       lc.expires_at as code_expires_at,
       lc.created_at as code_created_at,
       coalesce(st.enrolled_count, 0) as enrolled_count,
+      coalesce(gg_stats.active_guest_grants, 0) as active_guest_grants,
       coalesce(st.students_with_progress, 0) as students_with_progress,
       coalesce(st.avg_xp, 0) as avg_xp,
       coalesce(st.total_solved, 0) as total_solved,
@@ -2572,6 +3081,13 @@ begin
           where ur.user_id = cm.user_id and ur.role = 'teacher'
         )
     ) st on true
+    left join lateral (
+      select count(*)::integer as active_guest_grants
+      from public.class_guest_grants gg
+      where gg.class_id = c.id
+        and gg.revoked = false
+        and gg.expires_at > now()
+    ) gg_stats on true
     where c.active = true
   ) as row_data;
 
@@ -2764,6 +3280,42 @@ $$;
 revoke all on function public.teacher_deactivate_class_codes(uuid) from public, anon, authenticated;
 grant execute on function public.teacher_deactivate_class_codes(uuid) to authenticated;
 
+-- 9f-2) teacher_revoke_guest_grants: revokes active guest passes for a class (preserves enrolled members)
+create or replace function public.teacher_revoke_guest_grants(p_class_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_revoked integer := 0;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  if p_class_id is null or not exists (select 1 from public.classes where id = p_class_id) then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  update public.class_guest_grants
+  set revoked = true
+  where class_id = p_class_id
+    and revoked = false
+    and expires_at > now();
+  get diagnostics v_revoked = row_count;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'revoked_count', v_revoked
+  );
+end;
+$$;
+
+revoke all on function public.teacher_revoke_guest_grants(uuid) from public, anon, authenticated;
+grant execute on function public.teacher_revoke_guest_grants(uuid) to authenticated;
+
 -- 9g) get_class_leaderboard: privacy-preserving leaderboard scoped strictly to caller's class
 create or replace function public.get_class_leaderboard(p_class_id uuid default null)
 returns jsonb
@@ -2946,7 +3498,9 @@ where n.nspname = 'public'
     'class_access_codes',
     'teacher_class_code_vault',
     'class_memberships',
-    'class_join_attempts'
+    'class_join_attempts',
+    'class_guest_grants',
+    'class_code_rate_limits'
   )
 order by c.relname;
 
@@ -2969,12 +3523,16 @@ where n.nspname = 'public'
     'grade_bugbot_input',
     'grade_decomposition',
     'get_vault_status',
+    'enter_class_with_code',
+    'verify_guest_grant',
+    'claim_guest_grant',
     'join_class_with_code',
     'get_my_class_status',
     'teacher_get_class_overview',
     'teacher_rotate_class_code',
     'teacher_set_enrollment_open',
     'teacher_deactivate_class_codes',
+    'teacher_revoke_guest_grants',
     'get_class_leaderboard'
   )
 order by p.proname;

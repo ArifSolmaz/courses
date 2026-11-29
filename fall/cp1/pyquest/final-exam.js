@@ -120,17 +120,31 @@
     return el("p", null, String(text || ""));
   }
 
+  function hasAppAccess() {
+    try {
+      if (globalThis.PQ && typeof PQ.hasAppAccess === "function") return PQ.hasAppAccess() === true;
+      const cl = globalThis.PQCloud;
+      if (!cl) return false;
+      if (typeof cl.hasAppAccess === "function") return cl.hasAppAccess() === true;
+      if (typeof cl.isTeacher === "function" && cl.isTeacher() === true) return true;
+      if (typeof cl.isGuest === "function" && cl.isGuest() === true) return true;
+      if (typeof cl.getSession === "function" && cl.getSession()) return true;
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  function renderAccessNotice(msg) {
+    if (globalThis.PQ && typeof PQ.classAccessNotice === "function") return PQ.classAccessNotice(msg);
+    if (globalThis.PQ && typeof PQ.classEnrollmentCard === "function") {
+      return PQ.classEnrollmentCard({ inline: true, title: "Class access required", reason: msg });
+    }
+    return el("div", { class: "note warn" }, msg || "Re-enter your class code to continue — your device progress is saved.");
+  }
+
   function renderSignInBox(msg) {
-    if (globalThis.PQ && typeof PQ.signInNotice === "function") return PQ.signInNotice(msg);
-    return el("div", { class: "pq-signin-gate" },
-      el("strong", null, "Sign in required"),
-      el("div", { class: "small" }, msg || "Sign in with Google to verify your answer and save progress."),
-      el("div", null, el("button", {
-        type: "button",
-        class: "btn blue sm",
-        onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn()
-      }, "Sign in with Google"))
-    );
+    return renderAccessNotice(msg);
   }
 
   function renderStars(n, max = 5) {
@@ -248,7 +262,7 @@
         n: (prev ? prev.n : 0) + 1
       };
       if (typeof PQ.State.addXp === "function") {
-        PQ.State.addXp(xpInfo.total);
+        PQ.State.addXp(xpInfo.total, item.id);
       }
       if (typeof PQ.State.checkBadges === "function") PQ.State.checkBadges();
       if (typeof PQ.State.save === "function") PQ.State.save();
@@ -749,11 +763,11 @@
       const steps = getSelectedTexts();
       if (!steps.length) return;
 
-      if (!globalThis.PQCloud || !PQCloud.getSession || !PQCloud.getSession()) {
-        feedbackHost.replaceChildren(renderSignInBox("Sign in with Google to check your algorithm plan and save progress."));
+      if (!hasAppAccess()) {
+        feedbackHost.replaceChildren(renderAccessNotice("Enter your class code to check your algorithm plan. Your plan is still saved on this device."));
         return;
       }
-      if (typeof PQCloud.gradeDecomposition !== "function") {
+      if (!globalThis.PQCloud || typeof PQCloud.gradeDecomposition !== "function") {
         feedbackHost.replaceChildren(el("div", { class: "note warn" }, "Decomposition grading service is loading. Please refresh and try again."));
         return;
       }
@@ -766,6 +780,13 @@
       try {
         graded = await PQCloud.gradeDecomposition(item.id, steps, { demo: isDemo() });
         if (!graded || !graded.ok) {
+          if (graded && graded.code === "CLASS_REQUIRED" && globalThis.PQ && typeof PQ.handleGradingError === "function") {
+            busy = false;
+            statusEl.textContent = "";
+            renderLists();
+            PQ.handleGradingError(graded, feedbackHost);
+            return;
+          }
           const errMsg = (graded && graded.error) || "Could not verify algorithm plan.";
           throw Object.assign(new Error(errMsg), { code: graded && graded.code });
         }
@@ -773,8 +794,8 @@
         busy = false;
         statusEl.textContent = "";
         renderLists();
-        if (e && e.code === "AUTH_REQUIRED") {
-          feedbackHost.replaceChildren(renderSignInBox("Sign in with Google to verify your algorithm plan."));
+        if (globalThis.PQ && typeof PQ.handleGradingError === "function") {
+          PQ.handleGradingError(e, feedbackHost, "Could not reach grading server right now. Your plan is still intact — try again in a moment.");
         } else {
           feedbackHost.replaceChildren(el("div", { class: "note warn" },
             (e && e.message) || "Could not reach grading server right now. Your plan is still intact — try again in a moment."
@@ -1127,8 +1148,8 @@
       }
 
       if (answered || busy) return;
-      if (!globalThis.PQCloud || !PQCloud.getSession || !PQCloud.getSession()) {
-        feedbackHost.replaceChildren(renderSignInBox("Sign in with Google to submit quiz answers."));
+      if (!hasAppAccess()) {
+        feedbackHost.replaceChildren(renderAccessNotice("Enter your class code to submit quiz answers."));
         return;
       }
 
@@ -1139,13 +1160,23 @@
       let graded;
       try {
         graded = await PQCloud.gradeQuizAnswer(item.id, optText, { mode: opts.mode || "practice", demo: isDemo() });
-        if (!graded || !graded.ok) throw Object.assign(new Error((graded && graded.error) || "Could not grade answer."), { code: graded && graded.code });
+        if (!graded || !graded.ok) {
+          if (graded && graded.code === "CLASS_REQUIRED" && globalThis.PQ && typeof PQ.handleGradingError === "function") {
+            busy = false;
+            btns.forEach((b) => (b.disabled = false));
+            PQ.handleGradingError(graded, feedbackHost);
+            return;
+          }
+          throw Object.assign(new Error((graded && graded.error) || "Could not grade answer."), { code: graded && graded.code });
+        }
       } catch (e) {
         busy = false;
         btns.forEach((b) => (b.disabled = false));
-        feedbackHost.replaceChildren(e && e.code === "AUTH_REQUIRED"
-          ? renderSignInBox("Sign in with Google to submit quiz answers.")
-          : el("div", { class: "note warn" }, (e && e.message) || "Grading service unavailable right now. Please retry."));
+        if (globalThis.PQ && typeof PQ.handleGradingError === "function") {
+          PQ.handleGradingError(e, feedbackHost, "Grading service unavailable right now. Please retry.");
+        } else {
+          feedbackHost.replaceChildren(el("div", { class: "note warn" }, (e && e.message) || "Grading service unavailable right now. Please retry."));
+        }
         return;
       }
 
@@ -1956,8 +1987,8 @@
 
     async function submitExam(timedOut) {
       if (submitted || destroyed) return;
-      if (!globalThis.PQCloud || !PQCloud.getSession || !PQCloud.getSession()) {
-        statusHost.replaceChildren(renderSignInBox("Sign in with Google to grade your Mock Final and view your full readiness review. Your answers are preserved."));
+      if (!hasAppAccess()) {
+        statusHost.replaceChildren(renderAccessNotice("Enter your class code to grade your Mock Final and view your full readiness review. Your answers are preserved."));
         return;
       }
 

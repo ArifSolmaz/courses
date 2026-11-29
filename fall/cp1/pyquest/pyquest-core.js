@@ -1,0 +1,7326 @@
+// PyQuest Arena — Core Application Engine & Base Catalog
+// Loaded dynamically ONLY after server-verified class access (Guest, Student, or Teacher).
+
+globalThis.__PQ_PY_BASES = ["https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"];
+// PyQuest Arena content: shared vocabulary. Plain scripts that fill globalThis.PQC,
+// so the same files load in the page and in the Node verifier.
+globalThis.PQC = globalThis.PQC || {};
+
+// py`...` keeps Python exactly as typed (backslashes included) and removes the indentation
+// it has inside this file.
+PQC.py = (strings, ...values) => {
+  let s = String.raw({ raw: strings.raw }, ...values).replace(/^\n/, "").replace(/\s+$/, "");
+  const lines = s.split("\n");
+  const pad = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
+  return lines.map((l) => l.slice(pad)).join("\n") + "\n";
+};
+
+PQC.skills = [
+  { id: "vars", name: "Variables", group: null },
+  { id: "io", name: "Input / Output", group: null },
+  { id: "cond", name: "Conditionals", group: null },
+  { id: "for", name: "for", group: "Loops" },
+  { id: "while", name: "while", group: "Loops" },
+  { id: "func", name: "Functions", group: null },
+  { id: "str", name: "Strings", group: null },
+  { id: "list", name: "Lists", group: null },
+  { id: "dict", name: "Dictionaries", group: null },
+  { id: "file", name: "Files & errors", group: null },
+];
+
+// Misconceptions the game listens for. `fix` is the one-line reminder shown to the player.
+PQC.mis = {
+  offbyone: { name: "Off-by-one ranges", fix: "range(a, b) stops just before b, and the last index of a list is len(list) - 1." },
+  index: { name: "Index out of range", fix: "Valid indexes run from 0 to len(seq) - 1. Print the index right before the crash to see it." },
+  printreturn: { name: "print versus return", fix: "print shows a value to a person; return hands it back to the code that called the function." },
+  alias: { name: "Two names, one list", fix: "b = a does not copy a list. Both names point at the same list; use a[:] or list(a) for a copy." },
+  intdiv: { name: "/ versus //", fix: "/ always gives a float; // drops the fraction; % gives the remainder." },
+  strnum: { name: "Text versus numbers", fix: "input() always gives text. Convert with int() or float() before doing arithmetic." },
+  assigncompare: { name: "= versus ==", fix: "= stores a value in a name. == asks whether two values are equal." },
+  scope: { name: "Local and global names", fix: "A name assigned inside a function is a new local name; the one outside is untouched." },
+  truthy: { name: "Truthiness", fix: "In an if, 0, empty text and empty lists count as False; everything else counts as True." },
+  initacc: { name: "Starting values", fix: "Start a running maximum or minimum from the first element, never from a guessed number like 0." },
+  nested: { name: "Nested loops", fix: "The inner loop runs completely for every single pass of the outer loop." },
+  keyerr: { name: "Missing dictionary keys", fix: "Reading d[key] crashes when the key is absent. Use d.get(key, default) or test with `in`." },
+  infinite: { name: "Loops that never end", fix: "Something inside a while loop must change the condition, or the loop cannot stop." },
+  elif: { name: "if / elif / else flow", fix: "In one if/elif/else chain only the first true branch runs. Separate ifs are checked separately." },
+  precedence: { name: "Operator order", fix: "** binds first, then * / // %, then + -; `and` binds tighter than `or`. Brackets make it explicit." },
+  immutable: { name: "Strings cannot be edited in place", fix: "Build a new string instead of assigning to text[i]." },
+  boundary: { name: "Boundary values", fix: "Test the exact edge: is it > or >=? Try the boundary number itself." },
+  dup: { name: "Duplicate values", fix: "Ask what should happen when the same value appears more than once." },
+  empty: { name: "Empty inputs", fix: "Try an empty list or empty text. Does your code still give a sensible answer?" },
+  case: { name: "Upper and lower case", fix: "'A' and 'a' are different characters. Normalise with .lower() before comparing." },
+  exceptions: { name: "Which errors get caught", fix: "An except clause only catches the error types it names." },
+  name: { name: "Misspelled or missing names", fix: "A NameError means Python has never seen that name: check spelling and that it is defined first." },
+  type: { name: "Mixing types", fix: "Check what type each value really is with type(x) before combining them." },
+  syntax: { name: "Syntax slips", fix: "Look at the line the arrow points at and the line above: a missing colon, bracket or quote is the usual cause." },
+  indent: { name: "Indentation", fix: "Everything inside a block must be indented by the same amount, normally four spaces." },
+  zerodiv: { name: "Dividing by zero", fix: "Guard the division: decide what the answer should be when the divisor is 0." },
+  value: { name: "Converting values", fix: "int('12a') fails. Check or clean text before converting it." },
+};
+
+// Which misconception a runtime error points at.
+PQC.errorMis = {
+  IndexError: "index", KeyError: "keyerr", NameError: "name", TypeError: "type", SyntaxError: "syntax",
+  IndentationError: "indent", TabError: "indent", ZeroDivisionError: "zerodiv", StepLimit: "infinite",
+  ValueError: "value", UnboundLocalError: "scope", TimeLimit: "infinite",
+};
+
+// Plain-language help shown under a traceback.
+PQC.errorHelp = {
+  SyntaxError: "Python could not read this line. Check for a missing colon, bracket or quote, or = where == was meant.",
+  IndentationError: "The indentation does not line up. Lines inside a block need the same number of leading spaces.",
+  TabError: "Tabs and spaces are mixed in the indentation. Use spaces only.",
+  NameError: "Python does not know this name. Is it spelled the same everywhere, and defined before this line runs?",
+  TypeError: "Two values of the wrong kinds were combined, or something was called that is not a function.",
+  ValueError: "The value has the right type but cannot be used here, for example int('abc').",
+  IndexError: "The index is past the end. The last valid index is len(...) - 1.",
+  KeyError: "That key is not in the dictionary. Use .get() or check with `in` first.",
+  ZeroDivisionError: "Something was divided by zero. Decide what should happen in that case.",
+  AttributeError: "This kind of value does not have that method or attribute. Check the type and the spelling.",
+  UnboundLocalError: "The function assigns to this name, so Python treats it as local, but it was read before being set.",
+  RecursionError: "A function kept calling itself and never reached its stopping case.",
+  FileNotFoundError: "There is no file with that name here. Check the spelling, or handle the error with try/except.",
+  EOFError: "The program asked for more input than was given. Does it call input() too many times?",
+  ModuleNotFoundError: "That module is not available in PyQuest.",
+  StepLimit: "The program ran far longer than this task needs, so it was stopped. Look for a loop whose condition never changes.",
+  OutputLimit: "The program printed a huge amount of text, so it was stopped. Is a loop printing forever?",
+  TimeLimit: "The program took too long and was stopped. Look for a loop that never ends.",
+};
+
+// Small seeded random generator, so that a duel code or a date always produces the same problem.
+PQC.rng = (seed) => {
+  let a = (seed >>> 0) || 1;
+  const next = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const r = {
+    next,
+    int: (lo, hi) => lo + Math.floor(next() * (hi - lo + 1)),
+    pick: (arr) => arr[Math.floor(next() * arr.length)],
+    list: (n, lo, hi) => Array.from({ length: n }, () => r.int(lo, hi)),
+    distinct: (n, lo, hi) => { const s = new Set(); while (s.size < n) s.add(r.int(lo, hi)); return [...s]; },
+    shuffle: (arr) => {
+      const b = arr.slice();
+      for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+      return b;
+    },
+  };
+  return r;
+};
+PQC.hash = (str) => {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+};
+
+// Public activity catalog. All answer keys, explanations, bug line targets, hidden tests,
+// and reference solutions are protected server-side behind Supabase RLS and RPCs.
+(() => {
+  PQC.bank = [{"id":"q-copy-int","kind":"predict","w":1,"skills":["vars"],"diff":1,"code":"a = 5\nb = a\na = 7\nprint(a, b)\n","options":["5 7","7 7","7 5","5 5"]},{"id":"q-div-mod","kind":"predict","w":1,"skills":["vars"],"diff":1,"code":"print(17 // 5, 17 % 5, 17 / 5)\n","options":["3 3 3.4","3 2 3.4","3.4 2 3","3 2 3"]},{"id":"q-str-times","kind":"predict","w":1,"skills":["vars","str"],"diff":1,"code":"a = \"3\"\nb = 4\nprint(a * b)\n","options":["7","34","3333","12"]},{"id":"q-input-type","kind":"exception","w":1,"skills":["io","vars"],"diff":1,"q":"The user types 20. What happens?","code":"age = input()\nprint(age + 1)\n","options":["201","ValueError","21","TypeError"],"stdin":"20\n"},{"id":"q-order-ops","kind":"predict","w":1,"skills":["vars"],"diff":2,"code":"x = 2 + 3 * 4 ** 2 // 5\nprint(x)\n","options":["80","11.6","16","11"]},{"id":"q-reassign","kind":"predict","w":1,"skills":["vars"],"diff":1,"code":"x = 10\ny = x + 5\nx = x * 2\nprint(x, y)\n","options":["20 20","10 15","20 15","20 25"]},{"id":"q-convert","kind":"predict","w":1,"skills":["vars"],"diff":2,"code":"print(int(7.9), round(7.6), int(\"12\") + 1)\n","options":["7 8 121","7 7 13","8 8 13","7 8 13"]},{"id":"q-fstring","kind":"predict","w":1,"skills":["io","str"],"diff":1,"code":"name = \"Ada\"\nn = 3\nprint(f\"{name} has {n * 2} bugs\")\n","options":["{name} has {n * 2} bugs","Ada has 6 bugs","Ada has n * 2 bugs","Ada has 33 bugs"]},{"id":"q-print-sep","kind":"predict","w":1,"skills":["io"],"diff":2,"code":"print(\"a\", \"b\", sep=\"-\", end=\"!\")\nprint(\"c\")\n","options":["a-b-c!","a b!c","a-b!c","a-b!\nc"]},{"id":"q-elif-chain","kind":"predict","w":2,"skills":["cond"],"diff":1,"code":"x = 7\nif x > 5:\n    print(\"A\")\nelif x > 3:\n    print(\"B\")\nelse:\n    print(\"C\")\nprint(\"D\")\n","options":["A\nD","A\nB\nC\nD","A\nB\nD","A"]},{"id":"q-two-ifs","kind":"predict","w":2,"skills":["cond"],"diff":1,"code":"x = 7\nif x > 5:\n    print(\"A\")\nif x > 3:\n    print(\"B\")\nelse:\n    print(\"C\")\n","options":["A\nB","B","A\nC","A"]},{"id":"q-bool-ops","kind":"predict","w":2,"skills":["cond"],"diff":2,"code":"a = True\nb = False\nprint(a and not b, a or b and False, not (a or b))\n","options":["True False False","False True False","True True True","True True False"]},{"id":"q-truthy-odd","kind":"detective","w":2,"skills":["cond","for"],"diff":2,"q":"What is this programmer calculating?","code":"total = 0\nfor number in numbers:\n    if number % 2:\n        total += number\n","options":["The sum of the odd numbers","How many odd numbers there are","The largest number","The sum of the even numbers"],"demo":{"pre":"numbers = [1, 2, 3, 4, 5]\n","post":"print(total)\n"}},{"id":"q-chain-compare","kind":"predict","w":2,"skills":["cond"],"diff":2,"code":"n = 15\nprint(10 < n < 20, n % 3 == 0 and n % 5 == 0, n != 15)\n","options":["True False False","True True False","True True True","False True False"]},{"id":"q-nested-if","kind":"predict","w":2,"skills":["cond"],"diff":1,"code":"t = 85\nif t >= 50:\n    if t >= 90:\n        grade = \"A\"\n    else:\n        grade = \"B\"\nelse:\n    grade = \"F\"\nprint(grade)\n","options":["B","A","F","A\nB"]},{"id":"q-assign-in-if","kind":"exception","w":2,"skills":["cond"],"diff":1,"q":"What happens when this runs?","code":"x = 5\nif x = 5:\n    print(\"five\")\n","options":["Nothing is printed","NameError","SyntaxError","five"]},{"id":"q-boundary","kind":"predict","w":2,"skills":["cond"],"diff":2,"code":"speed = 50\nif speed > 50:\n    print(\"fine\")\nelif speed >= 50:\n    print(\"limit\")\nelse:\n    print(\"ok\")\n","options":["limit","fine","fine\nlimit","ok"]},{"id":"q-loop-acc","kind":"predict","w":3,"skills":["for"],"diff":2,"code":"x = 2\n\nfor i in range(3):\n    x = x * 2 + i\n\nprint(x)\n","options":["9","27","16","20"]},{"id":"q-range-step","kind":"predict","w":3,"skills":["for"],"diff":1,"code":"for i in range(2, 8, 2):\n    print(i, end=\" \")\n","options":["2 3 4 5 6 7","4 6 8","2 4 6","2 4 6 8"]},{"id":"q-while-halve","kind":"predict","w":3,"skills":["while"],"diff":2,"code":"n = 20\nsteps = 0\nwhile n > 1:\n    n = n // 2\n    steps += 1\nprint(steps)\n","options":["5","4","10","3"]},{"id":"q-break","kind":"predict","w":3,"skills":["for","cond"],"diff":2,"code":"for i in range(1, 10):\n    if i % 4 == 0:\n        break\n    print(i, end=\" \")\nprint(\"done\")\n","options":["done","1 2 3 4 done","1 2 3 done","1 2 3 5 6 7 9 done"]},{"id":"q-continue","kind":"predict","w":3,"skills":["for","cond"],"diff":2,"code":"total = 0\nfor i in range(6):\n    if i % 2 == 0:\n        continue\n    total += i\nprint(total)\n","options":["15","9","0","6"]},{"id":"q-nested-count","kind":"predict","w":3,"skills":["for"],"diff":3,"code":"count = 0\nfor i in range(3):\n    for j in range(i):\n        count += 1\nprint(count)\n","options":["6","3","9","2"]},{"id":"q-stars","kind":"predict","w":3,"skills":["for","str"],"diff":1,"code":"for i in range(1, 4):\n    print(i * \"*\")\n","options":["*\n**\n***\n****","1*\n2*\n3*","***\n***\n***","*\n**\n***"]},{"id":"q-sum-range","kind":"predict","w":3,"skills":["for"],"diff":1,"code":"print(sum(range(1, 5)))\n","options":["15","4","10","5"]},{"id":"q-while-never","kind":"predict","w":3,"skills":["while"],"diff":2,"code":"n = 5\nwhile n < 5:\n    print(\"loop\")\n    n += 1\nprint(\"after\", n)\n","options":["after 6","after 5","loop\nafter 5","loop\nafter 6"]},{"id":"q-print-return","kind":"predict","w":4,"skills":["func"],"diff":2,"code":"def double(x):\n    print(x * 2)\n\ny = double(3)\nprint(y)\n","options":["6","None","6\nNone","6\n6"]},{"id":"q-scope","kind":"predict","w":4,"skills":["func"],"diff":2,"code":"x = 10\n\ndef change():\n    x = 5\n    return x\n\nchange()\nprint(x)\n","options":["None","5","15","10"]},{"id":"q-return-stops","kind":"predict","w":4,"skills":["func","for"],"diff":2,"code":"def first_even(nums):\n    for n in nums:\n        if n % 2 == 0:\n            return n\n    return -1\n\nprint(first_even([3, 8, 5, 4]), first_even([1, 3]))\n","options":["8 -1","8 4","-1 -1","4 -1"]},{"id":"q-default-args","kind":"predict","w":4,"skills":["func"],"diff":2,"code":"def power(base, exp=2):\n    return base ** exp\n\nprint(power(3), power(2, 3), power(exp=3, base=1))\n","options":["9 8 1","6 6 3","9 8 3","9 9 1"]},{"id":"q-compose","kind":"predict","w":4,"skills":["func"],"diff":1,"code":"def f(n):\n    return n + 1\n\ndef g(n):\n    return n * 2\n\nprint(f(g(3)), g(f(3)))\n","options":["12 12","8 7","7 8","7 7"]},{"id":"q-forgot-return","kind":"exception","w":4,"skills":["func"],"diff":2,"q":"What happens when this runs?","code":"def add(a, b):\n    total = a + b\n\nresult = add(2, 3)\nprint(result + 1)\n","options":["6","None","TypeError","NameError"]},{"id":"q-slicing","kind":"predict","w":5,"skills":["str"],"diff":2,"code":"s = \"PYTHON\"\nprint(s[1:4], s[-1], s[::2])\n","options":["YTH N PTO","YTHO N PTO","PYT N PTO","YTH O PTO"]},{"id":"q-str-methods","kind":"predict","w":5,"skills":["str"],"diff":2,"code":"s = \"  Hello, World  \"\nt = s.strip().lower().replace(\"l\", \"L\")\nprint(t, len(t))\n","options":["heLLo, worLd 16","hello, world 12","heLLo, worLd 12","HeLLo, WorLd 12"]},{"id":"q-str-immutable","kind":"exception","w":5,"skills":["str"],"diff":1,"q":"What happens when this runs?","code":"word = \"cat\"\nword[0] = \"b\"\nprint(word)\n","options":["cat","bat","IndexError","TypeError"]},{"id":"q-split-join","kind":"predict","w":5,"skills":["str","list"],"diff":2,"code":"words = \"to be or not\".split()\nprint(len(words), \"-\".join(words[::-1]))\n","options":["3 not-or-be","12 not-or-be-to","4 to-be-or-not","4 not-or-be-to"]},{"id":"q-capitals","kind":"detective","w":5,"skills":["str","for"],"diff":2,"q":"What ends up in result?","code":"result = \"\"\nfor ch in text:\n    if ch.isalpha() and ch.upper() == ch:\n        result += ch\n","options":["Only the first capital letter","All of text in capital letters","The capital letters of text, in order","How many capital letters text has"],"demo":{"pre":"text = \"Loop Canyon Trail\"\n","post":"print(result)\n"}},{"id":"q-reverse-build","kind":"predict","w":5,"skills":["str","for"],"diff":2,"code":"s = \"abc\"\nout = \"\"\nfor i in range(len(s)):\n    out = s[i] + out\nprint(out)\n","options":["c","abc","cba","aabbcc"]},{"id":"q-find-in","kind":"predict","w":5,"skills":["str"],"diff":2,"code":"s = \"banana\"\nprint(s.count(\"an\"), s.find(\"n\"), \"nan\" in s, s[2:].upper())\n","options":["2 3 True NANA","3 2 True NANA","2 2 True NANA","2 2 False NANA"]},{"id":"q-alias-list","kind":"predict","w":6,"skills":["list"],"diff":2,"code":"a = [1, 2, 3]\nb = a\nb.append(4)\n\nprint(a)\n","options":["[4]","[1, 2, 3, [4]]","[1, 2, 3]","[1, 2, 3, 4]"]},{"id":"q-copy-list","kind":"predict","w":6,"skills":["list"],"diff":2,"code":"a = [1, 2, 3]\nb = a[:]\nb[0] = 99\nprint(a[0], b[0])\n","options":["1 99","1 1","99 99","99 1"]},{"id":"q-nested-index","kind":"predict","w":6,"skills":["list"],"diff":2,"code":"m = [[1, 2], [3, 4], [5, 6]]\nprint(m[1][0], len(m), sum(m[2]))\n","options":["2 3 11","3 6 11","3 3 11","1 3 9"]},{"id":"q-list-methods","kind":"predict","w":6,"skills":["list"],"diff":2,"code":"nums = [4, 1, 3]\nnums.append(2)\nnums.sort()\nlast = nums.pop()\nprint(nums, last)\n","options":["[4, 1, 3] 2","[1, 2, 3] 2","[1, 2, 3] 4","[1, 2, 3, 4] 4"]},{"id":"q-sort-none","kind":"predict","w":6,"skills":["list","func"],"diff":2,"code":"nums = [3, 1, 2]\nresult = nums.sort()\nprint(result)\n","options":["[1, 2, 3]","3","[3, 1, 2]","None"]},{"id":"q-range-len-crash","kind":"exception","w":6,"skills":["list","for"],"diff":1,"q":"What happens when this runs?","code":"numbers = [3, 7, 2, 9]\n\nfor i in range(len(numbers) + 1):\n    print(numbers[i])\n","options":["It prints 3 7 2 9 and ends normally","IndexError","TypeError","KeyError"]},{"id":"q-filter-squares","kind":"predict","w":6,"skills":["list","for"],"diff":2,"code":"squares = []\nfor n in range(1, 5):\n    if n % 2 == 0:\n        squares.append(n * n)\nprint(squares)\n","options":["[4, 16]","[2, 4]","[1, 4, 9, 16]","[4, 16, 36]"]},{"id":"q-swap","kind":"predict","w":6,"skills":["vars","list"],"diff":2,"code":"a, b = 3, 8\na, b = b, a + b\nprint(a, b)\n","options":["11 8","8 11","8 16","8 3"]},{"id":"q-max-init","kind":"concept","w":6,"skills":["list","for"],"diff":3,"q":"For which list does this function return the wrong answer?","code":"def maximum(numbers):\n    result = 0\n    for n in numbers:\n        if n > result:\n            result = n\n    return result\n","options":["[0, 0, 0]","[5]","[3, 9, 2]","[-4, -1, -7]"]},{"id":"q-dict-update","kind":"predict","w":7,"skills":["dict"],"diff":2,"code":"d = {\"a\": 1}\nd[\"b\"] = d.get(\"b\", 0) + 2\nd[\"a\"] += 1\nprint(d)\n","options":["{'a': 1, 'b': 2}","{'a': 2}","{'a': 2, 'b': 0}","{'a': 2, 'b': 2}"]},{"id":"q-dict-count","kind":"predict","w":7,"skills":["dict","for"],"diff":2,"code":"counts = {}\nfor ch in \"banana\":\n    counts[ch] = counts.get(ch, 0) + 1\nprint(counts[\"a\"], len(counts))\n","options":["1 3","2 3","3 6","3 3"]},{"id":"q-key-error","kind":"exception","w":7,"skills":["dict"],"diff":1,"q":"What happens when this runs?","code":"stock = {\"apple\": 3}\nprint(stock[\"pear\"])\n","options":["None","KeyError","0","IndexError"]},{"id":"q-sets","kind":"predict","w":7,"skills":["dict"],"diff":2,"code":"a = {1, 2, 3, 3, 2}\nb = {3, 4}\nprint(len(a), a & b, sorted(a | b))\n","options":["3 {3} [1, 2, 3, 4]","5 {3} [1, 2, 3, 4]","3 {3} [1, 2, 3, 3, 4]","3 {3, 4} [1, 2, 3, 4]"]},{"id":"q-dict-items","kind":"predict","w":7,"skills":["dict","for"],"diff":2,"code":"prices = {\"tea\": 30, \"simit\": 15, \"ayran\": 20}\ncheap = []\nfor name, price in prices.items():\n    if price < 25:\n        cheap.append(name)\nprint(cheap)\n","options":["['tea']","['simit', 'ayran']","['ayran', 'simit']","[15, 20]"]},{"id":"q-dict-in","kind":"predict","w":7,"skills":["dict"],"diff":2,"code":"ages = {\"Ece\": 19, \"Can\": 21}\nprint(\"Ece\" in ages, 19 in ages, len(ages))\n","options":["True False 2","True False 4","False False 2","True True 2"]},{"id":"q-try-flow","kind":"predict","w":8,"skills":["file"],"diff":2,"code":"try:\n    x = int(\"12a\")\n    print(\"A\")\nexcept ValueError:\n    print(\"B\")\nfinally:\n    print(\"C\")\n","options":["A\nC","B\nC","A\nB\nC","B"]},{"id":"q-safe-divide","kind":"predict","w":8,"skills":["file","func"],"diff":2,"code":"def safe(a, b):\n    try:\n        return a / b\n    except ZeroDivisionError:\n        return 0\n\nprint(safe(6, 3), safe(1, 0))\n","options":["2.0 0","2 0","2.0 ZeroDivisionError","2.0 None"]},{"id":"q-file-lines","kind":"predict","w":8,"skills":["file"],"diff":2,"q":"log.txt holds three lines: start, run, stop. What does this print?","code":"with open(\"log.txt\") as f:\n    lines = f.readlines()\nprint(len(lines), lines[0].strip())\n","options":["1 start run stop","4 start","3 start","14 s"],"files":{"log.txt":"start\nrun\nstop\n"}},{"id":"q-wrong-except","kind":"exception","w":8,"skills":["file","dict"],"diff":3,"q":"What happens when this runs?","code":"data = {\"a\": 1}\ntry:\n    print(data[\"b\"])\nexcept IndexError:\n    print(\"missing\")\n","options":["None","KeyError","IndexError","missing"]},{"id":"q-skip-bad","kind":"predict","w":8,"skills":["file","for"],"diff":2,"code":"total = 0\nfor item in [\"4\", \"x\", \"6\"]:\n    try:\n        total += int(item)\n    except ValueError:\n        total -= 1\nprint(total)\n","options":["10","3","4","9"]},{"id":"q-raise","kind":"predict","w":8,"skills":["file","func"],"diff":3,"code":"def check(age):\n    if age < 0:\n        raise ValueError(\"negative age\")\n    return age\n\ntry:\n    print(check(5))\n    print(check(-1))\n    print(check(7))\nexcept ValueError as e:\n    print(\"error:\", e)\n","options":["error: negative age","5\nerror: negative age","5\nerror: negative age\n7","5\n-1\n7"]},{"id":"q-file-skip-blank","kind":"predict","w":8,"skills":["file","for"],"diff":2,"q":"names.txt holds Ada, then an empty line, then Can. What does this print?","code":"count = 0\nwith open(\"names.txt\") as f:\n    for line in f:\n        if line.strip() == \"\":\n            continue\n        count += 1\nprint(count)\n","options":["3","1","2","0"],"files":{"names.txt":"Ada\n\nCan\n"}},{"id":"q-file-write","kind":"predict","w":8,"skills":["file"],"diff":3,"code":"with open(\"out.txt\", \"w\") as f:\n    f.write(\"a\\n\")\n    f.write(\"b\")\n\nwith open(\"out.txt\") as f:\n    print(f.read().split(\"\\n\"))\n","options":["['a', 'b']","['a\\n', 'b']","['a', 'b', '']","['ab']"]},{"id":"q-mystery-index","kind":"detective","w":9,"skills":["list","func"],"diff":3,"q":"What does mystery return?","code":"def mystery(nums):\n    best = nums[0]\n    for n in nums[1:]:\n        if n < best:\n            best = n\n    return nums.index(best)\n","options":["The smallest value","How many values are smaller than the first","The position of the smallest value","The position of the largest value"],"demo":{"pre":"","post":"print(mystery([7, 3, 9, 1, 4]))\n"}},{"id":"q-rising-run","kind":"predict","w":9,"skills":["list","for"],"diff":3,"code":"nums = [1, 2, 5, 3, 4, 6, 9]\nbest = 0\nrun = 0\nfor i in range(1, len(nums)):\n    if nums[i] > nums[i - 1]:\n        run += 1\n        best = max(best, run)\n    else:\n        run = 0\nprint(best)\n","options":["6","3","2","4"]},{"id":"q-dict-of-lists","kind":"predict","w":9,"skills":["dict","list"],"diff":3,"code":"groups = {}\nfor word in [\"kedi\", \"kule\", \"ada\", \"kapi\", \"ay\"]:\n    first = word[0]\n    if first not in groups:\n        groups[first] = []\n    groups[first].append(len(word))\nprint(groups)\n","options":["{'k': ['kedi', 'kule', 'kapi'], 'a': ['ada', 'ay']}","{'k': 3, 'a': 2}","{'k': [4, 4, 4], 'a': [3, 2]}","{'k': [4], 'a': [3]}"]}];
+  PQC.bugs = [{"id":"b-input-add","w":1,"skills":["io","vars"],"diff":1,"title":"The Broken Scale","story":"The village scale adds one to your age and crashes every time.","symptom":"TypeError","code":"age = input(\"Age: \")\nnext_year = age + 1\nprint(\"Next year you will be\", next_year)\n","tests":[{"name":"Age 20","stdin":"20\n"},{"name":"Age 0","stdin":"0\n"}]},{"id":"b-concat-number","w":1,"skills":["io","str"],"diff":1,"title":"The Receipt Printer","story":"The simit stand's receipt printer jams on the last line.","symptom":"TypeError","code":"price = 40\nquantity = 3\ntotal = price * quantity\nprint(\"Total: \" + total + \" TL\")\n","tests":[{"name":"Prints the receipt"}]},{"id":"b-assign-compare","w":2,"skills":["cond"],"diff":1,"title":"The Kettle Sensor","story":"The kettle sensor will not even start.","symptom":"SyntaxError","code":"temp = int(input())\nif temp = 100:\n    print(\"boiling\")\nelse:\n    print(\"not boiling\")\n","tests":[{"name":"Exactly 100","stdin":"100\n"},{"name":"Below","stdin":"99\n"}]},{"id":"b-elif-order","w":2,"skills":["cond"],"diff":2,"title":"The Grade Stamp","story":"No student has ever received a distinction from this stamp. Suspicious.","symptom":"wrong output","code":"score = int(input())\nif score >= 50:\n    print(\"pass\")\nelif score >= 85:\n    print(\"distinction\")\nelse:\n    print(\"fail\")\n","tests":[{"name":"High score","stdin":"90\n"},{"name":"Middle score","stdin":"60\n"},{"name":"Low score","stdin":"30\n"},{"name":"Boundary 85","stdin":"85\n"}]},{"id":"b-or-and","w":2,"skills":["cond","func"],"diff":2,"title":"The Teen Ticket","story":"The cinema gives teen tickets to grandparents.","symptom":"wrong output","code":"def is_teen(age):\n    return age >= 13 or age <= 19\n","tests":[{"name":"Fifteen","expr":"is_teen(15)"},{"name":"Sixty","expr":"is_teen(60)"},{"name":"Five","expr":"is_teen(5)"},{"name":"Boundary 13","expr":"is_teen(13)"}],"demoTest":1},{"id":"b-infinite","w":3,"skills":["while"],"diff":1,"title":"The Infinite Echo","story":"Shout into Loop Canyon and the echo never stops.","symptom":"never ends","code":"n = int(input())\ni = 1\ntotal = 0\nwhile i <= n:\n    total += i\nprint(total)\n","tests":[{"name":"n = 5","stdin":"5\n"},{"name":"n = 1","stdin":"1\n"}]},{"id":"b-range-short","w":3,"skills":["for"],"diff":1,"title":"The Short Bridge","story":"The bridge counter should add 1 up to n, but always stops one plank early.","symptom":"wrong output","code":"n = int(input())\ntotal = 0\nfor i in range(1, n):\n    total += i\nprint(total)\n","tests":[{"name":"n = 5","stdin":"5\n"},{"name":"n = 1","stdin":"1\n"}]},{"id":"b-reset-in-loop","w":3,"skills":["for"],"diff":2,"title":"The Forgetful Multiplier","story":"This factorial machine forgets its work on every turn.","symptom":"wrong output","code":"n = int(input())\nfor i in range(1, n + 1):\n    product = 1\n    product = product * i\nprint(product)\n","tests":[{"name":"5!","stdin":"5\n"},{"name":"1!","stdin":"1\n"},{"name":"3!","stdin":"3\n"}]},{"id":"b-print-return","w":4,"skills":["func"],"diff":2,"title":"The Leaky Pipe","story":"area() shows the right number on screen, yet volume() explodes.","symptom":"TypeError","code":"def area(width, height):\n    print(width * height)\n\ndef volume(width, height, depth):\n    return area(width, height) * depth\n","tests":[{"name":"area","expr":"area(5, 5)"},{"name":"volume","expr":"volume(2, 3, 4)"}],"demoTest":1},{"id":"b-string-index","w":5,"skills":["str"],"diff":1,"title":"The Last Letter","story":"The island's sign painter falls off the end of every word.","symptom":"IndexError","code":"def last_char(text):\n    return text[len(text)]\n","tests":[{"name":"python","expr":"last_char('python')"},{"name":"One letter","expr":"last_char('a')"}]},{"id":"b-range-len","w":6,"skills":["list","for"],"diff":1,"title":"The Navigation Computer","story":"The navigation computer crashed. Find the fault before the ship drifts.","symptom":"IndexError","code":"numbers = [3, 7, 2, 9]\n\nfor i in range(len(numbers) + 1):\n    print(numbers[i])\n","tests":[{"name":"Prints all four readings"}]},{"id":"b-max-init","w":6,"skills":["list","for"],"diff":2,"title":"The Frozen Thermometer","story":"On winter nights this maximum-temperature finder reports 0 degrees. It was never 0.","symptom":"wrong output","code":"def maximum(numbers):\n    result = 0\n    for n in numbers:\n        if n > result:\n            result = n\n    return result\n","tests":[{"name":"Normal input","expr":"maximum([3, 9, 2])"},{"name":"All negative","expr":"maximum([-4, -1, -7])"}],"demoTest":1},{"id":"b-list-alias","w":6,"skills":["list","func"],"diff":3,"title":"The Bonus Ledger","story":"with_bonus should return new scores and leave the original ledger alone. It does not.","symptom":"wrong output","code":"def with_bonus(scores):\n    result = scores\n    for i in range(len(result)):\n        result[i] += 5\n    return result\n","tests":[{"name":"Returns the new scores","expr":"with_bonus([10, 20])"},{"name":"Original untouched","expr":"(lambda s: (with_bonus(s), s))([10, 20])"}],"demoTest":1},{"id":"b-key-error","w":7,"skills":["dict","for"],"diff":2,"title":"The Letter Counter","story":"The dungeon scribe crashes on the very first letter.","symptom":"KeyError","code":"def count_letters(text):\n    counts = {}\n    for ch in text:\n        counts[ch] += 1\n    return counts\n","tests":[{"name":"banana","expr":"count_letters('banana')"},{"name":"Empty text","expr":"count_letters('')"}]},{"id":"b-file-sum","w":8,"skills":["file"],"diff":2,"title":"The Ledger File","story":"The fortress ledger refuses to add up.","symptom":"TypeError","code":"def total_from_file(name):\n    total = 0\n    with open(name) as f:\n        for line in f:\n            total += line\n    return total\n","tests":[{"name":"Three numbers","expr":"total_from_file('nums.txt')"}],"files":{"nums.txt":"10\n20\n30\n","one.txt":"7\n"}},{"id":"b-two-bugs","w":9,"skills":["list","func"],"diff":3,"title":"The Double Fault","story":"The arena scoreboard should average the non-negative scores, or give 0.0 when there are none. Two faults hide in it.","symptom":"wrong output","code":"def average_valid(nums):\n    total = 0\n    count = 0\n    for n in nums:\n        if n >= 0:\n            total += n\n        count += 1\n    return total / count\n","tests":[{"name":"All valid","expr":"average_valid([4, 6])"},{"name":"Some negative","expr":"average_valid([4, -1, 6])"},{"name":"None valid","expr":"average_valid([-3, -8])"}],"demoTest":1}];
+  PQC.botApi = {"move()":"Drive one square forward. Costs 1 energy. Hitting a wall or a guard bug ends the run.","turn_left()":"Turn 90° to the left on the spot.","turn_right()":"Turn 90° to the right on the spot.","attack()":"Zap the guard bug directly ahead. Costs 1 energy.","at_goal()":"True when the bot is standing on the goal.","wall_ahead()":"True when the next square is a wall.","enemy_ahead()":"True when a guard bug is on the next square.","path_ahead()":"True when the next square is free to drive on.","path_left()":"True when the square to the bot's left is free.","path_right()":"True when the square to the bot's right is free.","energy()":"How much energy is left, as a number.","coins_left()":"How many coins are still on the map.","say(text)":"Show a speech bubble. Handy for checking a value."};
+  PQC.botLevels = [{"id":"bot-first-steps","title":"First Steps","w":1,"skills":["vars"],"diff":1,"story":"Your CodeBot just rolled out of its crate. Every line you write is one order, carried out from top to bottom.","task":"Drive the bot to the goal flag. It starts facing east.","api":["move()","turn_left()","turn_right()"],"par":{"statements":5,"energy":4},"maps":[{"grid":["######","#>..##","###.##","###G##","######"],"energy":10}],"starter":"# One order per line. The bot starts facing east (right).\nmove()\n","hints":["Count the squares: two forward, then the corridor bends.","After the second move the bot faces a wall. It has to turn towards the goal before driving on.","Order: move, move, turn right, move, move.","Write one order per line: drive forward to the bend, rotate 90 degrees clockwise toward the goal, then drive onto the flag."]},{"id":"bot-coin-trail","title":"Coin Trail","w":1,"skills":["vars"],"diff":1,"story":"Someone dropped coins along the service tunnel.","task":"Collect both coins and stop on the goal. Driving over a coin picks it up.","api":["move()","turn_left()","turn_right()"],"par":{"statements":8,"energy":10},"maps":[{"grid":["#######","#>.c..#","#####.#","#G.c..#","#######"],"energy":14}],"starter":"move()\nmove()\n","hints":["Trace the tunnel with your finger first: east, down, then back west.","Four squares east, two south, four west. Turning right twice turns the bot around the bend.","Once you know loops, a counted for-loop lets you repeat a move command cleanly instead of duplicating lines.","Break the U-turn into three legs: repeat forward steps along the top tunnel, turn right around the corner, then repeat forward steps along the bottom tunnel."],"coins":true},{"id":"bot-fork","title":"Fork in the Path","w":2,"skills":["cond"],"diff":2,"story":"The corridor ends in a wall. Sometimes the exit is on the left, sometimes on the right, and your program does not know which map it will get.","task":"Write one program that reaches the goal on both maps. Ask the bot's sensors which side is open.","api":["move()","turn_left()","turn_right()","path_left()","path_right()"],"par":{"statements":7,"energy":4},"maps":[{"grid":["######","####G#","#>...#","######"],"energy":8},{"grid":["######","#>...#","####G#","######"],"energy":8}],"starter":"move()\nmove()\nmove()\n# Which way now? path_left() and path_right() answer True or False.\n","hints":["The first three moves are the same on both maps. Only the turn differs.","A sensor such as path_left() gives True or False. That is exactly what an if needs.","if the left is open: turn left; otherwise: turn right. Then one more move.","Drive up to the junction first, then use an if/else branch with a side sensor to pick the open turn before moving onto the goal."]},{"id":"bot-corridor","title":"The Long Corridor","w":3,"skills":["for"],"diff":1,"story":"Nine squares of corridor. You could write move() nine times. Loop Canyon has a better idea.","task":"Reach the goal. For two stars, use at most 2 statements.","api":["move()"],"par":{"statements":2,"energy":9},"maps":[{"grid":["############","#>........G#","############"],"energy":12}],"starter":"move()\nmove()\nmove()\n","hints":["How many squares lie between the bot and the flag? Count the dots, then add one for the flag.","A for loop repeats its indented block a fixed number of times.","Count how many steps lie between the bot and the goal, then drive a counted for-loop for that exact number of steps.","Count the exact number of forward steps needed and put a single movement command inside a counting for loop."]},{"id":"bot-square","title":"Square Dance","w":3,"skills":["for"],"diff":2,"story":"Three coins sit in the corners of the courtyard.","task":"Go round the courtyard, collect all three coins and finish on the goal. For two stars, use at most 6 statements.","api":["move()","turn_right()"],"par":{"statements":6,"energy":15},"maps":[{"grid":["#######","#G>..c#","#.###.#","#.###.#","#.###.#","#c...c#","#######"],"energy":18}],"starter":"for i in range(3):\n    move()\n","hints":["The first side is 3 squares; the other three sides are 4 squares each.","\"Turn right, then drive 4\" happens three times. Something that repeats belongs in a loop.","Put a loop inside a loop: for each of 3 sides, turn right, then move 4 times.","Handle the shorter opening leg first, then use an outer loop for the remaining three sides with a turn and an inner loop for each side's steps."],"coins":true},{"id":"bot-canyon-run","title":"Canyon Run","w":3,"skills":["while"],"diff":2,"story":"The canyon floor shifts every night. Nobody can tell you how long the run is today.","task":"Reach the goal on both maps with the same program. You cannot count squares this time.","api":["move()","at_goal()"],"par":{"statements":2,"energy":6},"maps":[{"grid":["#########","#>.....G#","#########"],"energy":10},{"grid":["#########","#>..G####","#########"],"energy":10}],"starter":"# at_goal() is True once the bot stands on the flag.\n","hints":["A for loop needs a number. Here the number changes from map to map.","A while loop keeps going as long as its condition is True.","Keep moving while the bot is not at the goal.","Use a while loop that keeps stepping forward as long as the goal sensor reports False."]},{"id":"bot-guards","title":"Guard Bugs","w":3,"skills":["while","cond"],"diff":2,"story":"Guard bugs patrol the tunnel, and they stand somewhere else on every map. Driving into one ends the run.","task":"Reach the goal on both maps. Check for a bug before every step, and zap it with attack().","api":["move()","attack()","enemy_ahead()","at_goal()"],"par":{"statements":4,"energy":9},"maps":[{"grid":["##########","#>.E..E.G#","##########"],"energy":12},{"grid":["##########","#>E....EG#","##########"],"energy":12}],"starter":"while not at_goal():\n    move()\n","hints":["The starter crashes into the first bug. What should the bot ask before each move?","enemy_ahead() is True when a bug blocks the next square.","Inside the loop: if there is an enemy ahead, attack; then move.","Inside a loop that runs until the goal, check the enemy sensor before every step so you clear any guard right before moving forward."]},{"id":"bot-stairs","title":"Zigzag Stairs","w":4,"skills":["func","for"],"diff":2,"story":"Four identical steps lead up to the factory roof.","task":"Climb to the goal. Teach the bot one new word, stair(), and use it. For two stars, use at most 8 statements.","api":["move()","turn_left()","turn_right()"],"par":{"statements":8,"energy":9},"maps":[{"grid":["########","#####.G#","####..##","###..###","##..####","#>.#####","########"],"energy":12}],"starter":"def stair():\n    move()\n    turn_left()\n    # finish one step of the staircase\n\nstair()\n","hints":["One step of the staircase is: forward, turn left, forward, turn right. After that the bot faces east again.","Put those four orders inside def stair(): and you can use stair() like any other command.","Call stair() four times with a loop, then make one last move onto the flag.","Define a helper function for one zig-zag step (forward, left, forward, right), call that helper in a loop for all four stairs, then step onto the flag."]},{"id":"bot-harvest","title":"Coin Harvest","w":6,"skills":["for","func"],"diff":3,"story":"The royal treasury spilled across three rows of the courtyard.","task":"Collect every coin and finish on the goal. For two stars, use at most 12 statements.","api":["move()","turn_left()","turn_right()","coins_left()"],"par":{"statements":12,"energy":14},"maps":[{"grid":["#######","#>ccc.#","#.ccc.#","#.cccG#","#######"],"energy":16}],"starter":"def row():\n    for i in range(4):\n        move()\n\nrow()\n","hints":["Sweep the rows like a snake: east along the top, down one, west along the middle, down one, east along the bottom.","row() drives 4 squares. Between two rows the bot turns, moves one square down, and turns again.","After the top row turn right twice with a move in between. After the middle row it is left, move, left.","Reuse the provided row helper three times, connecting the first pair of rows with right turns and the second pair with left turns so the bot snakes across all three rows."],"coins":true},{"id":"bot-maze","title":"The Maze","w":9,"skills":["while","cond"],"diff":3,"story":"The last gate of the Arena is a maze. Nobody hands you a map, but there is an old trick: keep your right hand on the wall and never let go.","task":"Reach the goal. Your program should decide at every square: is the right side open? Is the way ahead open?","api":["move()","turn_left()","turn_right()","path_right()","path_ahead()","at_goal()"],"par":{"statements":7,"energy":56},"maps":[{"grid":["#############","#>..#.....#.#","#.#.#.###.#.#","#.#...#...#.#","#.#####.###.#","#.....#.....#","#####.#####.#","#.....#G....#","#############"],"energy":70}],"starter":"while not at_goal():\n    if path_ahead():\n        move()\n    else:\n        turn_left()\n","hints":["The starter only turns left when blocked, so it ends up driving back and forth between two walls.","Right-hand rule: whenever the square on your right is open, turn right and step into it.","Three cases, in this order: right is open → turn right and move; ahead is open → move; otherwise → turn left.","Loop until the goal using an if/elif/else chain: prioritize turning into an open right passage, otherwise go straight if clear, otherwise turn left."]}];
+  PQC.worlds = [{"id":"w1","n":1,"name":"Python Village","topic":"Variables, types, input and output","sprite":"house","boss":"slime","intro":"Every quest starts somewhere small. Learn to name values, read what a traveller types, and answer back.","missions":[{"id":"w1-signpost","type":"quiz","item":"q-copy-int","title":"The Signpost","story":"Two signs at the village gate show the same number. Then someone repaints one of them."},{"id":"w1-first-steps","type":"bot","level":"bot-first-steps"},{"id":"w1-greeting","type":"code","mode":"program","title":"The Greeting Machine","diff":1,"skills":["io","vars"],"story":"The village wants a machine at the gate that greets every traveller by name.","task":"Read a name with `input()` and print `Hello, <name>!`\n\nThe greeting has to match exactly, comma and exclamation mark included.","starter":"name = input()\n# print the greeting here\n","tests":[{"name":"A short name","stdin":"Ada\n"},{"name":"A name with a space","stdin":"Mehmet Can\n"}],"hints":["You need two things: the name the user typed, and print().","Build the whole greeting as one piece of text. With print(\"Hello,\", name, \"!\") Python adds spaces you do not want.","Join the three parts: \"Hello, \" then the name then \"!\".","Store the user's text from input(), then combine the prefix, the variable, and the exclamation mark into a single string (with + or an f-string) inside print()."]},{"id":"w1-scale","type":"bug","bug":"b-input-add"},{"id":"w1-thermo","type":"code","mode":"program","title":"The Village Thermometer","diff":1,"skills":["io","vars"],"story":"A trader from far away reads temperatures in Fahrenheit. The village thermometer shows Celsius.","task":"Read a temperature in Celsius (it may have a decimal point) and print it in Fahrenheit.\n\nF = C × 9 / 5 + 32","starter":"celsius = input()\n# convert, then print the result\n","tests":[{"name":"Boiling water","stdin":"100\n"},{"name":"Freezing point","stdin":"0\n"},{"name":"Where the scales meet","stdin":"-40\n"}],"hints":["input() gives text. Arithmetic needs a number.","A temperature can have a decimal point, so int() is not enough here.","Convert with float(), apply the formula, print the result.","Read the input text, convert it to a floating-point number, compute the Celsius-to-Fahrenheit formula, and print that numeric result."]},{"id":"w1-market","type":"quiz","item":"q-div-mod","title":"Market Arithmetic","story":"Three ways to divide 17 by 5 hang on the market wall."},{"id":"w1-simit","type":"code","mode":"program","title":"The Simit Stand","diff":2,"skills":["vars","io"],"story":"At the simit stand by the ferry you want as many simits as your money buys, and your change back.","task":"Read the price of one simit, then the money you have (two whole numbers, one per line).\n\nPrint how many simits you can buy, and on the next line how much money is left over.","starter":"price = int(input())\nmoney = int(input())\n","tests":[{"name":"100 TL, 15 each","stdin":"15\n100\n"},{"name":"Exactly enough","stdin":"15\n45\n"},{"name":"Not enough for one","stdin":"15\n10\n"}],"hints":["You cannot buy half a simit. Which operator divides and throws the fraction away?","// gives the whole number of simits. % gives what is left over.","Print money // price, then print money % price.","Convert both inputs to integers, then print the integer-division quotient on the first line and the remainder on the second line."]}]},{"id":"w2","n":2,"name":"Logic Forest","topic":"Boolean expressions and conditionals","sprite":"tree","boss":"dragon","intro":"The paths fork here. Teach your programs to ask questions and choose.","missions":[{"id":"w2-crossroads","type":"quiz","item":"q-elif-chain","title":"The Crossroads","story":"Three signposts, one traveller. Which paths does the program actually walk?"},{"id":"w2-gate","type":"code","mode":"program","title":"The Gatekeeper","diff":1,"skills":["cond","io"],"story":"The forest gate sells three kinds of ticket, and the gatekeeper is tired of doing it by hand.","task":"Read an age (a whole number). Print `child` if it is under 13, `teen` from 13 to 19, and `adult` from 20 up.","starter":"age = int(input())\n","tests":[{"name":"A child","stdin":"8\n"},{"name":"A teenager","stdin":"15\n"},{"name":"An adult","stdin":"34\n"},{"name":"Boundary: exactly 13","stdin":"13\n"},{"name":"Boundary: exactly 19","stdin":"19\n"}],"hints":["Three outcomes need a chain: if, elif, else.","Check the smallest group first. If the age is not under 13, the next test only has to ask whether it is under 20.","if age < 13 → child; elif age < 20 → teen; else → adult.","Write a three-branch if / elif / else chain testing the lower threshold first, then the teen upper bound, and handling adults in the else branch."]},{"id":"w2-fork","type":"bot","level":"bot-fork"},{"id":"w2-odd-even","type":"quiz","item":"q-truthy-odd","title":"The Sorting Stones","story":"A forest hermit sorts numbered stones with a single short test."},{"id":"w2-kettle","type":"bug","bug":"b-assign-compare"},{"id":"w2-reactor","type":"code","mode":"program","title":"The Reactor Alarm","diff":2,"skills":["cond"],"story":"Deep in the forest hums an old reactor. Its alarm panel is blank and waiting for your logic.","task":"Read the core temperature and then the pressure (two whole numbers, one per line).\n\n- Print `DANGER` if the temperature is above 120, or if it is above 100 while the pressure is above 30.\n- Otherwise print `WARNING` if the temperature is above 100.\n- Otherwise print `OK`.","starter":"temp = int(input())\npressure = int(input())\n","tests":[{"name":"Very hot","stdin":"130\n10\n"},{"name":"Hot and under pressure","stdin":"110\n35\n"},{"name":"Hot, low pressure","stdin":"110\n20\n"},{"name":"Cool, high pressure","stdin":"90\n50\n"},{"name":"Boundary: 120 and 30","stdin":"120\n30\n"}],"hints":["Translate the three bullet points one by one into if, elif, else.","The DANGER rule has two ways to be true. Join them with `or`; the second way needs both of its parts, so join those with `and`.","if temp > 120 or (temp > 100 and pressure > 30): DANGER; elif temp > 100: WARNING; else: OK.","Put the two-part danger condition in the first if (grouping the combined threshold with parentheses), check the warning threshold in elif, and print OK in else."],"explain":{"q":"Why are the brackets in `temp > 120 or (temp > 100 and pressure > 30)` harmless but helpful?","options":["Without them Python would evaluate `or` first and give a different answer","`and` already binds tighter than `or`; the brackets only make that visible to the reader","Brackets make the condition run faster","Python requires brackets around every `and`"]}},{"id":"w2-grades","type":"bug","bug":"b-elif-order"}]},{"id":"w3","n":3,"name":"Loop Canyon","topic":"for, while and range","sprite":"canyon","boss":"loop","intro":"Shout once and the canyon repeats it. Here you make the computer do the repeating.","missions":[{"id":"w3-echo","type":"quiz","item":"q-loop-acc","title":"The First Echo","story":"A number bounces three times between the canyon walls, changing on every bounce."},{"id":"w3-corridor","type":"bot","level":"bot-corridor"},{"id":"w3-countdown","type":"code","mode":"program","title":"Launch Countdown","diff":1,"skills":["for"],"story":"The canyon's signal rocket needs a countdown.","task":"Read a whole number n. Print n, n - 1, ... down to 1, each on its own line, and then print `Liftoff!`","starter":"n = int(input())\n","tests":[{"name":"n = 3","stdin":"3\n"},{"name":"n = 1","stdin":"1\n"},{"name":"n = 5","stdin":"5\n"}],"hints":["range() can count backwards if you give it a negative step.","range(start, stop, step) stops before `stop`. To end at 1 the stop value must be 0.","Loop i over range(n, 0, -1) and print i. After the loop, print Liftoff!","Use a for loop with a three-argument range counting down to 1, printing the loop variable each pass, and print the launch word after the loop finishes."]},{"id":"w3-steps","type":"quiz","item":"q-range-step","title":"Stepping Stones","story":"The stones across the river are numbered, and the bot only lands on some of them."},{"id":"w3-canyon-run","type":"bot","level":"bot-canyon-run"},{"id":"w3-stuck","type":"bug","bug":"b-infinite"},{"id":"w3-staircase","type":"parsons","title":"The Star Staircase","diff":1,"skills":["for","str"],"story":"Somebody tore the staircase program into strips. Three of the strips rebuild it; the others are decoys.","goal":{"input":"5","output":"*****\n****\n***\n**\n*"},"pool":["for i in range(n):","    print(\"*\" * i)","for i in range(n, 0, -1):","    print(\"*\" * n)","n = int(input())"],"tests":[{"name":"n = 5","stdin":"5\n"},{"name":"n = 3","stdin":"3\n"}]},{"id":"w3-toll","type":"code","mode":"program","title":"The Canyon Toll","diff":2,"skills":["for"],"story":"The toll keeper charges only for the even-numbered planks of the bridge.","task":"Read a whole number n. Print the sum of all even numbers from 1 to n (n itself included when it is even).","starter":"n = int(input())\ntotal = 0\n","tests":[{"name":"n = 10","stdin":"10\n"},{"name":"n = 7","stdin":"7\n"},{"name":"n = 2","stdin":"2\n"},{"name":"n = 1","stdin":"1\n"}],"hints":["Keep a running total and add to it inside a loop.","Either visit every number and test it with % 2, or let range() jump in steps of 2.","Remember that range stops before its end value. To include n the end must be n + 1.","Initialize an accumulator to 0 before the loop, iterate through the even numbers up to and including n, add each to the accumulator, and print the final total."]},{"id":"w3-guards","type":"bot","level":"bot-guards"}]},{"id":"w4","n":4,"name":"Function Factory","topic":"Functions, parameters and return values","sprite":"factory","boss":"wizard","intro":"Build a machine once, then use it everywhere. Values go in through parameters and come out through return.","missions":[{"id":"w4-press","type":"quiz","item":"q-print-return","title":"The Printing Press","story":"This machine shows you its answer but hands you nothing."},{"id":"w4-stamper","type":"code","mode":"function","title":"The Unit Stamper","diff":1,"skills":["func"],"story":"Your first machine on the factory floor: a temperature converter that other machines can plug into.","task":"Write a function `to_fahrenheit(c)` that **returns** the temperature in Fahrenheit.\n\nF = C × 9 / 5 + 32","starter":"def to_fahrenheit(c):\n    # work out the answer and return it\n    pass\n","tests":[{"name":"Boiling water","expr":"to_fahrenheit(100)"},{"name":"Freezing point","expr":"to_fahrenheit(0)"},{"name":"Where the scales meet","expr":"to_fahrenheit(-40)"}],"hints":["A function receives its input through the parameter c. No input() is needed.","The caller wants the number back, so the function must return it, not print it.","One line is enough: return the formula.","Write the function header with parameter c and return the converted temperature expression directly instead of printing it."],"fn":"to_fahrenheit"},{"id":"w4-leaky","type":"bug","bug":"b-print-return"},{"id":"w4-digits","type":"code","mode":"function","title":"The Digit Grinder","diff":2,"skills":["func","while"],"story":"The grinder takes a number apart digit by digit and weighs the pieces.","task":"Write `digit_sum(n)` that returns the sum of the digits of a whole number n ≥ 0.\n\n`digit_sum(1234)` is `10`.","starter":"def digit_sum(n):\n    total = 0\n    # take the digits off one at a time\n    return total\n","tests":[{"name":"Several digits","expr":"digit_sum(1234)"},{"name":"One digit","expr":"digit_sum(7)"},{"name":"Zero","expr":"digit_sum(0)"},{"name":"All nines","expr":"digit_sum(9999)"}],"hints":["n % 10 is the last digit of n. n // 10 is n with the last digit removed.","Repeat: add the last digit to the total, then remove it. Stop when nothing is left.","while n > 0: add n % 10 to total, then set n to n // 10.","Initialize total to 0, then loop while n stays positive: extract the last digit with modulo 10, add it to total, and drop that digit using integer division by 10 before returning total."],"fn":"digit_sum"},{"id":"w4-assembly","type":"parsons","title":"The Assembly Line","diff":2,"skills":["func","cond"],"story":"The parts of largest_of_three() are scattered across the conveyor belt, with two faulty parts mixed in.","goal":{"input":"largest_of_three(4, 9, 2)","output":"9"},"pool":["        biggest = c","    if b > biggest:","    if c > biggest:","    print(biggest)","    elif c > biggest:","    return biggest","        biggest = b","    biggest = a","def largest_of_three(a, b, c):"],"tests":[{"name":"Largest last","expr":"largest_of_three(1, 2, 3)"},{"name":"Largest first","expr":"largest_of_three(3, 2, 1)"},{"name":"Largest in the middle","expr":"largest_of_three(4, 9, 2)"},{"name":"All equal","expr":"largest_of_three(5, 5, 5)"}]},{"id":"w4-scope","type":"quiz","item":"q-scope","title":"The Sealed Room","story":"What happens inside the function's room stays inside it."},{"id":"w4-collatz","type":"code","mode":"function","title":"The Hailstone Machine","diff":3,"skills":["func","while","cond"],"story":"Feed the machine any number and it bounces up and down like a hailstone, yet it always seems to land on 1.","task":"Start with a whole number n ≥ 1. If n is even, halve it; if it is odd, replace it by 3n + 1. Repeat until n is 1.\n\nWrite `collatz_steps(n)` that returns how many steps that takes. `collatz_steps(6)` is `8`, because 6 → 3 → 10 → 5 → 16 → 8 → 4 → 2 → 1.","starter":"def collatz_steps(n):\n    steps = 0\n    return steps\n","tests":[{"name":"Starting at 6","expr":"collatz_steps(6)"},{"name":"Already at 1","expr":"collatz_steps(1)"},{"name":"Starting at 2","expr":"collatz_steps(2)"},{"name":"A long journey","expr":"collatz_steps(27)"}],"hints":["Nobody knows the number of steps in advance, so this is a job for while, not for.","Keep going while n is not 1. Each pass changes n in one of two ways and counts one step.","while n != 1: if n is even, n = n // 2, else n = 3 * n + 1; then steps += 1.","Start a step counter at 0 and loop while n is not 1; update n using the even or odd branch on each pass, increment the counter each pass, and return the counter."],"fn":"collatz_steps","explain":{"q":"Why does this need a while loop and not a for loop?","options":["while loops run faster than for loops","The number of passes is not known before the loop starts; it depends on what happens to n","for loops cannot contain an if","range() does not accept numbers above 100"]}},{"id":"w4-teen","type":"bug","bug":"b-or-and"},{"id":"w4-stairs","type":"bot","level":"bot-stairs"}]},{"id":"w5","n":5,"name":"String Island","topic":"Indexing, slicing and string methods","sprite":"palm","boss":"kraken","intro":"Text is a row of characters you can count, cut and rebuild.","missions":[{"id":"w5-slices","type":"quiz","item":"q-slicing","title":"Slicing the Coconut","story":"One word, three cuts."},{"id":"w5-vowels","type":"code","mode":"function","title":"The Vowel Diver","diff":1,"skills":["str","for"],"story":"Pearl divers on the island are paid by the vowel.","task":"Write `count_vowels(text)` that returns how many vowels (a, e, i, o, u) the text contains. Capital letters count too.","starter":"def count_vowels(text):\n    count = 0\n    return count\n","tests":[{"name":"banana","expr":"count_vowels('banana')"},{"name":"Capital letters","expr":"count_vowels('AEIOU')"},{"name":"Empty text","expr":"count_vowels('')"},{"name":"No vowels","expr":"count_vowels('rhythm')"}],"hints":["A for loop can walk through a string one character at a time.","`ch in \"aeiou\"` is True when ch is one of those five letters.","Lower-case the text first so that A and a are treated alike, then count the characters that are in \"aeiou\".","Initialize a counter at 0, iterate through a lowercased version of the string, increment the counter whenever the character is one of the five vowels, and return the count."],"fn":"count_vowels"},{"id":"w5-last","type":"bug","bug":"b-string-index"},{"id":"w5-mirror","type":"code","mode":"function","title":"The Mirror Lagoon","diff":2,"skills":["str","list"],"story":"Long words that fall into the lagoon come back out reversed. Short ones float through untouched.","task":"Write `mirror_long_words(text)`: reverse every word that is longer than four characters and leave the other words as they are. Words are separated by single spaces.\n\n`mirror_long_words(\"the quick brown fox\")` is `\"the kciuq nworb fox\"`.","starter":"def mirror_long_words(text):\n    words = text.split(\" \")\n    return text\n","tests":[{"name":"A sentence","expr":"mirror_long_words('the quick brown fox')"},{"name":"Exactly four letters","expr":"mirror_long_words('four five sixes')"},{"name":"One long word","expr":"mirror_long_words('python')"},{"name":"Empty text","expr":"mirror_long_words('')"}],"hints":["Three steps: split the text into words, treat each word, join the words again.","word[::-1] is the word backwards. \" \".join(list_of_words) glues words together with spaces.","Make an empty list. For each word: reverse it if it is longer than 4, then append it. Join the list at the end.","Split on single spaces, build a new list where words longer than four characters are reversed with slicing while shorter words stay unchanged, and join with a single space."],"fn":"mirror_long_words"},{"id":"w5-capitals","type":"quiz","item":"q-capitals","title":"Message in a Bottle","story":"A bottle washes ashore with a short program inside."},{"id":"w5-palindrome","type":"code","mode":"function","title":"The Tide Pool","diff":2,"skills":["str","func"],"story":"Some words look the same in the tide pool's reflection.","task":"Write `is_palindrome(text)` that returns `True` when the text reads the same forwards and backwards, and `False` otherwise. Ignore spaces, and treat capital and small letters as the same.","starter":"def is_palindrome(text):\n    return False\n","tests":[{"name":"level","expr":"is_palindrome('level')"},{"name":"python","expr":"is_palindrome('python')"},{"name":"Mixed case","expr":"is_palindrome('Level')"},{"name":"With spaces","expr":"is_palindrome('never odd or even')"},{"name":"Empty text","expr":"is_palindrome('')"}],"hints":["Clean the text first, compare second.",".replace(\" \", \"\") removes the spaces and .lower() removes the difference between capitals and small letters.","A palindrome is equal to its own reverse, and [::-1] gives the reverse.","Create a normalized string by stripping spaces and converting to lowercase, then return whether that normalized string equals its reversed slice."],"fn":"is_palindrome","explain":{"q":"Why does comparing `clean` with `clean[::-1]` answer the question?","options":["It compares only the first and the last letter, which is enough","[::-1] removes the spaces","clean[::-1] is the text backwards, and a palindrome is exactly a text equal to its own reverse","[::-1] sorts the letters, and sorted palindromes are equal"]}},{"id":"w5-search","type":"quiz","item":"q-find-in","title":"The Banana Grove","story":"Count, find and slice your way through one word."}]},{"id":"w6","n":6,"name":"List Kingdom","topic":"Lists and nested lists","sprite":"castle","boss":"hydra","intro":"One name, many values. Lists keep things in order and let you change them in place, for better and for worse.","missions":[{"id":"w6-twins","type":"quiz","item":"q-alias-list","title":"The Royal Twins","story":"The king gives his list a second name. Then the trouble starts."},{"id":"w6-navigation","type":"bug","bug":"b-range-len"},{"id":"w6-reactor","type":"code","mode":"function","title":"Reactor Failure","diff":2,"skills":["list","for","cond"],"story":"Alarm in the royal power plant. The cooling system has 12 sensors and some of the readings are garbage. Find the dangerous sensors before the reactor overheats.","task":"Write `dangerous_sensors(readings)`. It returns a list with the **positions** (indexes) of all readings above 100.\n\nA reading below 0 or above 1000 comes from a broken sensor and must be ignored.","starter":"def dangerous_sensors(readings):\n    danger = []\n    return danger\n","tests":[{"name":"The twelve sensors","expr":"dangerous_sensors([88, 92, 101, -3, 97, 140, 2000, 99, 100, 250, 64, 1000])"},{"name":"Nothing dangerous","expr":"dangerous_sensors([10, 20, 30])"},{"name":"Broken sensor: negative","expr":"dangerous_sensors([-5, 150, -80])"},{"name":"Broken sensor: spike","expr":"dangerous_sensors([5000, 101, 99])"},{"name":"Exactly 100 is safe","expr":"dangerous_sensors([100, 100.5])"}],"hints":["The answer holds positions, not readings, so the loop needs the index of each reading.","for i in range(len(readings)) gives every index; readings[i] is the value at that position.","A reading is dangerous when it is above 100 and not above 1000. Append i when that holds.","Loop over list indexes from 0 to len(readings) - 1, test whether the reading is strictly above 100 and at most 1000, append the index (not the value), and return the list."],"fn":"dangerous_sensors"},{"id":"w6-second","type":"code","mode":"function","title":"The Second Throne","diff":3,"skills":["list","for"],"story":"Everyone knows who sits on the highest throne. The court wants to know who comes next.","task":"Write `second_largest(nums)` that returns the second largest **different** value in a list. The list always holds at least two different values.\n\n`second_largest([11, 4, 17, 9, 3])` is `11`.","starter":"def second_largest(nums):\n    pass\n","tests":[{"name":"Normal input","expr":"second_largest([11, 4, 17, 9, 3])"},{"name":"Duplicate values","expr":"second_largest([5, 5, 3])"},{"name":"Negative numbers","expr":"second_largest([-5, -2, -9])"},{"name":"Two values","expr":"second_largest([1, 2])"}],"hints":["What should the answer be for [5, 5, 3]? Decide that before writing any code.","One way: find the largest value first, then look for the largest among the values that are different from it.","Another way: remove duplicates with set(), sort what is left, and take the one before the last.","Deduplicate the values first (for instance via a set or filtering out the maximum), then find and return the second largest distinct number."],"fn":"second_largest","explain":{"q":"For [5, 5, 3] the answer is 3. Why not 5?","options":["Lists cannot contain the same value twice","Both 5s are the largest value; the second largest different value is 3","The first 5 is larger than the second 5","sorted() silently removes duplicates"]}},{"id":"w6-grid","type":"quiz","item":"q-nested-index","title":"The Castle Floor Plan","story":"The castle is stored as a list of rows. Find your way with two indexes."},{"id":"w6-columns","type":"code","mode":"function","title":"The Tax Ledger","diff":3,"skills":["list","for"],"story":"The royal ledger has one row per village and one column per month. The treasurer wants the total of each month.","task":"A grid is a list of rows, and every row has the same length. Write `column_sums(grid)` that returns a list with the sum of each column.\n\n`column_sums([[1, 2, 3], [4, 5, 6]])` is `[5, 7, 9]`.","starter":"def column_sums(grid):\n    sums = [0] * len(grid[0])\n    return sums\n","tests":[{"name":"Two rows","expr":"column_sums([[1, 2, 3], [4, 5, 6]])"},{"name":"One row","expr":"column_sums([[4, 5]])"},{"name":"One column","expr":"column_sums([[1], [2], [3]])"},{"name":"Negative numbers","expr":"column_sums([[1, -1], [-1, 1]])"}],"hints":["The starter already makes one zero per column. Each number in the grid must be added to the zero of its column.","Two loops: the outer one over the rows, the inner one over the positions inside a row.","for each row: for each column index c: sums[c] += row[c].","Keep the provided zero-filled sums list, nest a column-index loop inside a row loop to accumulate each cell into its column slot, and return sums."],"fn":"column_sums"},{"id":"w6-bonus","type":"bug","bug":"b-list-alias"},{"id":"w6-harvest","type":"bot","level":"bot-harvest"}]},{"id":"w7","n":7,"name":"Dictionary Dungeon","topic":"Dictionaries and sets","sprite":"cave","boss":"keeper","intro":"Down here every value hides behind a key. Know the key and you find it at once.","missions":[{"id":"w7-ledger","type":"quiz","item":"q-dict-update","title":"The Keeper's Ledger","story":"Two lines change the ledger. One of them touches a key that is not there yet."},{"id":"w7-tally","type":"code","mode":"function","title":"The Echo Tally","diff":2,"skills":["dict","for","str"],"story":"Words echo through the dungeon. The keeper wants to know how often each one was said.","task":"Write `word_count(text)` that returns a dictionary with every different word, in lower case, and the number of times it appears. Words are separated by spaces.","starter":"def word_count(text):\n    counts = {}\n    return counts\n","tests":[{"name":"A sentence","expr":"word_count('the cat and the hat')"},{"name":"Capital letters","expr":"word_count('The the THE')"},{"name":"Empty text","expr":"word_count('')"},{"name":"One word","expr":"word_count('python')"}],"hints":["The words are the keys and the counts are the values.","The first time a word shows up it has no count yet. counts.get(word, 0) gives 0 in that case.","Lower-case the text, split it, and for each word set counts[word] to its old count plus 1.","Normalize the text to lowercase, split into words, update each word's count in a dictionary using a safe default of 0, and return the dictionary."],"fn":"word_count"},{"id":"w7-missing-key","type":"bug","bug":"b-key-error"},{"id":"w7-common","type":"code","mode":"function","title":"The Two Keyrings","diff":2,"skills":["dict","list"],"story":"Two guards compare keyrings to find the keys they both carry.","task":"Write `common_items(a, b)` that returns a **sorted** list of the values that appear in both lists. Each value appears only once in the result.","starter":"def common_items(a, b):\n    pass\n","tests":[{"name":"Normal input","expr":"common_items([1, 2, 3, 4], [3, 4, 5])"},{"name":"Duplicate values","expr":"common_items([1, 1, 2], [1, 1])"},{"name":"Nothing in common","expr":"common_items([1, 2], [3])"},{"name":"Unsorted input","expr":"common_items([9, 3, 7], [7, 9])"}],"hints":["A set holds each value once and is very quick at answering \"is this in here?\"","set(a) & set(b) is the set of values that are in both.","Turn both lists into sets, take what they share, and sort it.","Convert both input lists to sets, take their intersection so duplicates vanish, convert back into a sorted list, and return it."],"fn":"common_items"},{"id":"w7-sets","type":"quiz","item":"q-sets","title":"The Sorting Chamber","story":"Two piles of numbered keys, three questions."},{"id":"w7-champion","type":"code","mode":"function","title":"The Champion's Name","diff":3,"skills":["dict","for"],"story":"The dungeon scoreboard is a dictionary. Carve the champion's name above the door.","task":"`scores` maps player names to points. Write `top_scorer(scores)` that returns the name with the most points. If several players share the top score, return the one that comes first in alphabetical order. There is always at least one player.","starter":"def top_scorer(scores):\n    pass\n","tests":[{"name":"Three players","expr":"top_scorer({'Ece': 40, 'Can': 55, 'Ada': 31})"},{"name":"A tie","expr":"top_scorer({'Zeynep': 9, 'Ali': 9})"},{"name":"One player","expr":"top_scorer({'Deniz': 0})"},{"name":"Negative scores","expr":"top_scorer({'a': -5, 'b': -2})"}],"hints":["Looping over a dictionary gives its keys; scores[name] gives that player's points.","Remember the best name seen so far. Do not start from a made-up score such as 0: the scores may all be negative.","Visit the names in alphabetical order (sorted(scores)) and only replace the best when a score is strictly greater. Then ties keep the earlier name.","Track the best name seen so far starting from None, iterate over the keys in sorted alphabetical order, update best only on a strictly higher score, and return best."],"fn":"top_scorer"},{"id":"w7-membership","type":"quiz","item":"q-dict-in","title":"The Guest List","story":"The word `in` looks somewhere specific when you ask it about a dictionary."}]},{"id":"w8","n":8,"name":"File Fortress","topic":"Files and exceptions","sprite":"tower","boss":"guardian","intro":"Real data lives in files, and real data is messy. Read it, and survive what goes wrong.","missions":[{"id":"w8-gate","type":"quiz","item":"q-try-flow","title":"The Drawbridge","story":"The drawbridge has a plan for when things go wrong, and one thing it always does."},{"id":"w8-safe","type":"code","mode":"function","title":"The Careful Scribe","diff":2,"skills":["file","func"],"story":"Visitors write their age in the fortress book. Some write nonsense. The scribe must never crash.","task":"Write `to_number(text, default)` that returns `int(text)`, or `default` when the text is not a whole number. It must never crash.","starter":"def to_number(text, default):\n    return int(text)\n","tests":[{"name":"A number","expr":"to_number('42', 0)"},{"name":"Not a number","expr":"to_number('4x', -1)"},{"name":"Spaces around it","expr":"to_number(' 7 ', 0)"},{"name":"Empty text","expr":"to_number('', 5)"}],"hints":["int() raises a ValueError when the text is not a number. That error can be caught.","Put the risky line inside try: and the rescue plan inside except ValueError:.","Attempt the integer conversion inside the try block, and return the fallback value inside the ValueError handler.","Wrap the integer conversion and return inside a try block, and catch ValueError in an except block that returns the fallback default."],"fn":"to_number"},{"id":"w8-ledger","type":"bug","bug":"b-file-sum"},{"id":"w8-count","type":"code","mode":"function","title":"The Watch Log","diff":2,"skills":["file","for"],"story":"The night watch keeps a log file. The captain wants to know how many real entries it holds.","task":"Write `count_lines(filename)` that returns how many lines of the file contain something other than spaces. If the file does not exist, return `-1`.","starter":"def count_lines(filename):\n    with open(filename) as f:\n        count = 0\n        return count\n","tests":[{"name":"Three entries","expr":"count_lines('log.txt')"},{"name":"Blank lines","expr":"count_lines('gaps.txt')"},{"name":"Empty file","expr":"count_lines('empty.txt')"},{"name":"Missing file","expr":"count_lines('nope.txt')"}],"hints":["`for line in f:` walks through a file one line at a time.","line.strip() removes spaces and the newline. What is left is empty text for a blank line, and empty text counts as False.","Opening a missing file raises FileNotFoundError. Wrap the whole reading part in try / except.","Wrap opening and looping through the file in try / except FileNotFoundError (returning -1 if missing), and count only lines that remain non-empty after stripping whitespace."],"fn":"count_lines","files":{"log.txt":"boot\ncheck\nlaunch\n","gaps.txt":"one\n\n\ntwo\n   \nthree\n","empty.txt":""}},{"id":"w8-average","type":"code","mode":"function","title":"The Messy Scroll","diff":4,"skills":["file","str"],"story":"The fortress exam results are on a scroll. Rain got to it. Rescue what can be rescued.","task":"Each line of the file should look like `name,score`. Write `average_score(filename)` that returns the average of the scores as a float.\n\nSkip every line that does not fit the pattern. Return `0.0` when no line is usable or the file does not exist.","starter":"def average_score(filename):\n    total = 0\n    count = 0\n    return 0.0\n","tests":[{"name":"Clean file","expr":"average_score('scores.txt')"},{"name":"Messy file","expr":"average_score('messy.txt')"},{"name":"Only junk","expr":"average_score('junk.txt')"},{"name":"Missing file","expr":"average_score('ghost.txt')"}],"hints":["Three things can go wrong: the file is missing, a line has the wrong shape, or the score is not a number. Deal with them one at a time.","line.strip().split(\",\") should give exactly two parts. int(parts[1]) raises ValueError if the score is not a number.","Count only the lines that survive both checks. Before dividing, make sure the count is not 0.","Catch missing files first; for each line split on comma, skip malformed rows or non-integer scores with try/except ValueError, accumulate valid totals and counts, and guard against zero valid rows before dividing."],"fn":"average_score","files":{"scores.txt":"Ada,90\nCan,70\nEce,80\n","messy.txt":"Ada,90\n\nCan,seventy\nEce,80\nbroken line\n","junk.txt":"hello\n,\n"}}]},{"id":"w9","n":9,"name":"Algorithm Arena","topic":"Problems that combine everything","sprite":"arena","boss":null,"intro":"No new tools from here on. Only harder problems, and the question of how well you can combine what you have.","missions":[{"id":"w9-streak","type":"code","mode":"function","title":"The Winning Streak","diff":3,"skills":["list","for"],"story":"The arena records every bout. The crowd wants the longest streak in history.","task":"Write `longest_run(nums)` that returns the length of the longest stretch of equal neighbouring values.\n\n`longest_run([1, 1, 2, 2, 2, 3])` is `3`. An empty list gives `0`.","starter":"def longest_run(nums):\n    best = 0\n    return best\n","tests":[{"name":"Normal input","expr":"longest_run([1, 1, 2, 2, 2, 3])"},{"name":"Streak at the very end","expr":"longest_run([1, 2, 2])"},{"name":"All different","expr":"longest_run([4, 5, 6])"},{"name":"One value","expr":"longest_run([5])"},{"name":"Empty list","expr":"longest_run([])"}],"hints":["Keep two numbers: the length of the streak you are in right now, and the best length seen so far.","Compare each value with the one before it. Equal: the current streak grows. Different: a new streak of length 1 begins.","Update the best inside the loop on every pass, so that a streak that ends at the last element is not forgotten.","Track current run length and best run length as you walk index by index; grow the run when consecutive items match, reset to 1 otherwise, and update best every iteration."],"fn":"longest_run"},{"id":"w9-encode","type":"code","mode":"function","title":"The Herald's Shorthand","diff":4,"skills":["str","while"],"story":"The herald is tired of shouting \"aaaa\". He wants shorthand.","task":"Write `compress(text)` that replaces each stretch of the same character by that character followed by the length of the stretch.\n\n`compress(\"aaabcc\")` is `\"a3b1c2\"`. Empty text gives empty text.","starter":"def compress(text):\n    result = \"\"\n    return result\n","tests":[{"name":"Normal input","expr":"compress('aaabcc')"},{"name":"No repeats","expr":"compress('abc')"},{"name":"One character","expr":"compress('a')"},{"name":"Empty text","expr":"compress('')"},{"name":"A letter comes back","expr":"compress('aabaa')"}],"hints":["Counting each letter with a dictionary will not work: \"aabaa\" must become a2b1a2, not a4b1. Position matters.","Stand at the start of a stretch and walk forward while the character stays the same.","i marks the start of a stretch, j runs to its end. Add text[i] and the length j - i to the result, then jump i to j.","Use an outer index at the start of each run and an inner while loop advancing while characters match; append the character and run length to your result, then jump the outer index forward."],"fn":"compress"},{"id":"w9-average","type":"bug","bug":"b-two-bugs"},{"id":"w9-pairs","type":"code","mode":"function","title":"The Tag-Team Draw","diff":3,"skills":["list","for"],"story":"Fighters are paired so that their strengths add up to exactly the target.","task":"Write `count_pairs(nums, target)` that returns how many pairs of positions `i < j` have `nums[i] + nums[j] == target`.\n\n`count_pairs([1, 2, 3, 4, 5], 6)` is `2` (1 + 5 and 2 + 4).","starter":"def count_pairs(nums, target):\n    count = 0\n    return count\n","tests":[{"name":"Normal input","expr":"count_pairs([1, 2, 3, 4, 5], 6)"},{"name":"Duplicate values","expr":"count_pairs([3, 3, 3], 6)"},{"name":"No pairs","expr":"count_pairs([1, 2], 10)"},{"name":"No pairing with yourself","expr":"count_pairs([3, 1], 6)"},{"name":"Empty list","expr":"count_pairs([], 4)"}],"hints":["A pair needs two positions, so two loops are the direct way.","Let i be the first position and j a later one. Starting j at i + 1 means no fighter is paired with itself and no pair is counted twice.","for i in range(len(nums)): for j in range(i + 1, len(nums)): count when the two values add up to the target.","Use an outer index i and an inner index j starting at i + 1 so each pair is checked once without self-pairing; increment a counter whenever the two elements sum to target."],"fn":"count_pairs","explain":{"q":"Why does the inner loop start at i + 1 and not at 0?","options":["Because nums[0] is always the smallest value","So that each pair is counted once, and no position is paired with itself","Because range() cannot start at 0 twice","To make the function return faster for sorted lists"]}},{"id":"w9-maze","type":"bot","level":"bot-maze"},{"id":"w9-mystery","type":"quiz","item":"q-mystery-index","title":"The Masked Function","story":"A masked function enters the arena. Read it and say what it really does."}]}];
+})();
+// Arena, Puzzle Lab, bosses, badges and cosmetics (public catalog only).
+(() => {
+  PQC.duelCats = [{"id":"loops","name":"Loops"},{"id":"functions","name":"Functions"},{"id":"lists","name":"Lists"},{"id":"strings","name":"Strings"},{"id":"dicts","name":"Dictionaries"},{"id":"debugging","name":"Debugging"}];
+  PQC.duelTiers = [{"id":1,"name":"Casual","par":180,"xp":30},{"id":2,"name":"Normal","par":270,"xp":45},{"id":3,"name":"Hard","par":400,"xp":65},{"id":4,"name":"Nightmare","par":600,"xp":90}];
+  PQC.templates = [];
+  PQC.arenaBots = [{"id":"rookie","name":"RookieBot","rating":800,"blurb":"Compiled for the first time last week. Forgets the edge cases.","acc":[0.55,0.85],"attempts":[2,4],"eff":[1.2,2.2],"speed":[0.9,1.5]},{"id":"loop","name":"LoopBot","rating":1000,"blurb":"Solves everything with a loop inside a loop. It works. Slowly.","acc":[0.8,1],"attempts":[1,3],"eff":[1.6,3.2],"speed":[0.6,1]},{"id":"bug","name":"BugBot","rating":1100,"special":"break","blurb":"Fast, confident and wrong. Beat it by finding the input that breaks its code."},{"id":"algo","name":"AlgoBot","rating":1400,"blurb":"Never misses a test and never wastes an operation.","acc":[1,1],"attempts":[1,1],"eff":[0.97,1.03],"speed":[0.35,0.6]}];
+  PQC.bugbot = [{"id":"bb-distance","fn":"distance","skills":["func","cond"],"promise":"Returns how far apart two whole numbers are. The answer is never negative.","buggy":"def distance(a, b):\n    return a - b\n","sample":"9, 4","hint":"The sample has the larger number first."},{"id":"bb-max","fn":"maximum","skills":["list","for"],"promise":"Returns the largest number in a non-empty list of whole numbers.","buggy":"def maximum(numbers):\n    result = 0\n    for n in numbers:\n        if n > result:\n            result = n\n    return result\n","sample":"[3, 9, 2]","hint":"Look at the starting value of result. Is every possible list above it?"},{"id":"bb-average","fn":"average","skills":["list","vars"],"promise":"Returns the average of a non-empty list of whole numbers.","buggy":"def average(numbers):\n    return sum(numbers) // len(numbers)\n","sample":"[2, 4, 6]","hint":"The sample divides evenly. What if the sum does not?"},{"id":"bb-vowels","fn":"count_vowels","skills":["str","for"],"promise":"Returns how many vowels (a, e, i, o, u) a text contains. Capital letters count too.","buggy":"def count_vowels(text):\n    count = 0\n    for ch in text:\n        if ch in \"aeiou\":\n            count += 1\n    return count\n","sample":"\"banana\"","hint":"Read the promise again, word by word."},{"id":"bb-leap","fn":"is_leap","skills":["cond","func"],"promise":"Returns True for a leap year: divisible by 4, except century years, which must be divisible by 400.","buggy":"def is_leap(year):\n    return year % 4 == 0\n","sample":"2024","hint":"Which years does the second half of the promise talk about?"},{"id":"bb-sorted","fn":"is_sorted","skills":["list","for"],"promise":"Returns True when a non-empty list of numbers is in ascending order.","buggy":"def is_sorted(nums):\n    return nums[0] <= nums[-1]\n","sample":"[1, 2, 3]","hint":"It looks at two positions only. Hide the disorder somewhere else."},{"id":"bb-second","fn":"second_largest","skills":["list","set"],"promise":"Returns the second largest different value of a list that holds at least two different whole numbers.","buggy":"def second_largest(nums):\n    return sorted(nums)[-2]\n","sample":"[11, 4, 17, 9, 3]","hint":"The promise says \"different\". What could appear twice?"},{"id":"bb-palindrome","fn":"is_palindrome","skills":["str"],"promise":"Returns True when a text reads the same in both directions, treating capital and small letters as equal.","buggy":"def is_palindrome(text):\n    return text == text[::-1]\n","sample":"\"level\"","hint":"The promise mentions capitals. The code does not."},{"id":"bb-last-word","fn":"last_word","skills":["str"],"promise":"Returns the last word of a text that contains at least one word. The text may have extra spaces anywhere.","buggy":"def last_word(text):\n    return text.split(\" \")[-1]\n","sample":"\"to be or not\"","hint":"\"Extra spaces anywhere\" includes the end."}];
+  PQC.professor = [{"id":"prof-sum","title":"The Long Addition","fn":"sum_to","diff":1,"skills":["for","vars"],"task":"`sum_to(n)` returns 1 + 2 + ... + n. The professor's version visits every number on the way. Rewrite it so that it does less work, and still passes every test.","professor":"def sum_to(n):\n    total = 0\n    for i in range(1, n + 1):\n        total += i\n    return total\n","tests":[{"name":"n = 10","expr":"sum_to(10)"},{"name":"n = 100","expr":"sum_to(100)"},{"name":"n = 1000","expr":"sum_to(1000)"},{"name":"n = 0","expr":"sum_to(0)"}]},{"id":"prof-dupes","title":"The Duplicate Detector","fn":"has_duplicate","diff":2,"skills":["list","set"],"task":"`has_duplicate(nums)` returns True when some value appears more than once. The professor compares every value with every other value.","professor":"def has_duplicate(nums):\n    found = False\n    for i in range(len(nums)):\n        for j in range(len(nums)):\n            if i != j and nums[i] == nums[j]:\n                found = True\n    return found\n","tests":[{"name":"No duplicates","expr":"has_duplicate(list(range(60)))"},{"name":"One duplicate at the end","expr":"has_duplicate(list(range(60)) + [59])"},{"name":"Small list","expr":"has_duplicate([3, 1, 3])"},{"name":"Empty list","expr":"has_duplicate([])"},{"name":"One value","expr":"has_duplicate([7])"}]},{"id":"prof-pairs","title":"The Pair Finder","fn":"count_pairs","diff":3,"skills":["list","dict"],"task":"`count_pairs(nums, target)` counts the pairs of positions i < j whose values add up to target. The professor tries every pair.","professor":"def count_pairs(nums, target):\n    count = 0\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                count += 1\n    return count\n","tests":[{"name":"A long list","expr":"count_pairs(list(range(70)), 69)"},{"name":"Duplicate values","expr":"count_pairs([3, 3, 3, 3], 6)"},{"name":"Mixed values","expr":"count_pairs([5, 1, 9, 5, 5, 0, 10], 10)"},{"name":"Empty list","expr":"count_pairs([], 4)"}]},{"id":"prof-primes","title":"The Prime Counter","fn":"count_primes","diff":3,"skills":["for","while","cond"],"task":"`count_primes(n)` returns how many primes there are from 2 to n. The professor tests every possible divisor of every number and never stops early.","professor":"def count_primes(n):\n    count = 0\n    for k in range(2, n + 1):\n        divisors = 0\n        for d in range(2, k):\n            if k % d == 0:\n                divisors += 1\n        if divisors == 0:\n            count += 1\n    return count\n","tests":[{"name":"n = 10","expr":"count_primes(10)"},{"name":"n = 100","expr":"count_primes(100)"},{"name":"n = 250","expr":"count_primes(250)"},{"name":"n = 1","expr":"count_primes(1)"}]}];
+  PQC.parsons = [{"id":"p-countdown","title":"Three, Two, One","diff":1,"skills":["while"],"goal":{"input":"(none)","output":"3\n2\n1\nGo!"},"pool":["    n -= 1","while n >= 0:","n = 3","print(\"Go!\")","    print(\"Go!\")","while n > 0:","    print(n)"],"tests":[{"name":"Prints the countdown"}]},{"id":"p-total","title":"The Shopping Total","diff":1,"skills":["for","list"],"goal":{"input":"(none)","output":"Total: 65"},"pool":["prices = [30, 15, 20]","for price in prices:","for price in range(prices):","    total = price","total = 0","    total += price","print(\"Total:\", total)"],"tests":[{"name":"Adds the prices"}]},{"id":"p-evens","title":"Even Numbers Only","diff":2,"skills":["func","list"],"goal":{"input":"evens([4, 7, 10, 3])","output":"[4, 10]"},"pool":["        if n % 2 == 0:","        if n % 2:","    return result","            result.append(n)","    for n in nums:","    result = []","def evens(nums):","            return result"],"tests":[{"name":"Mixed list","expr":"evens([4, 7, 10, 3])"},{"name":"No even numbers","expr":"evens([1, 3])"},{"name":"Empty list","expr":"evens([])"}]},{"id":"p-initials","title":"Initials","diff":2,"skills":["str","for"],"goal":{"input":"ada lovelace","output":"A.L."},"pool":["for word in name:","    result = word[0].upper() + \".\"","print(result)","name = input()","for word in name.split():","    result += word[0].upper() + \".\"","result = \"\""],"tests":[{"name":"Two names","stdin":"ada lovelace\n"},{"name":"Three names","stdin":"mustafa kemal ataturk\n"}]}];
+  PQC.golf = [{"id":"golf-mirror","title":"Mirror Words","fn":"mirror_long_words","short":2,"skills":["str","list"],"task":"Reverse all words longer than four characters. Words are separated by single spaces.\n\n`mirror_long_words(\"the quick brown fox\")` is `\"the kciuq nworb fox\"`.","starter":"def mirror_long_words(text):\n    pass\n","tests":[{"name":"A sentence","expr":"mirror_long_words('the quick brown fox')"},{"name":"Exactly four letters","expr":"mirror_long_words('four five sixes')"},{"name":"Empty text","expr":"mirror_long_words('')"},{"name":"One long word","expr":"mirror_long_words('python')"}]},{"id":"golf-odd-squares","title":"Odd Squares","fn":"odd_square_sum","short":2,"skills":["list","for","cond"],"task":"Return the sum of the squares of the odd numbers in a list.\n\n`odd_square_sum([1, 2, 3])` is `10`.","starter":"def odd_square_sum(nums):\n    pass\n","tests":[{"name":"Normal input","expr":"odd_square_sum([1, 2, 3])"},{"name":"No odd numbers","expr":"odd_square_sum([2, 4])"},{"name":"Negative odd numbers","expr":"odd_square_sum([-3, 4, 5])"},{"name":"Empty list","expr":"odd_square_sum([])"}]},{"id":"golf-longest","title":"Longest Word","fn":"longest_word","short":2,"skills":["str","for","list"],"task":"Return the longest word of a text. If several words share the greatest length, return the first of them. Empty text gives empty text.","starter":"def longest_word(text):\n    pass\n","tests":[{"name":"A sentence","expr":"longest_word('tea tastes better at sunset')"},{"name":"A tie","expr":"longest_word('cat dog emu')"},{"name":"One word","expr":"longest_word('python')"},{"name":"Empty text","expr":"longest_word('')"}]}];
+  PQC.rooms = [{"id":"loop-lab","title":"Escape the Loop Lab","w":3,"xp":120,"skills":["for","while","str"],"intro":"The lab door has slammed shut and the keypad wants a four-character code. Everything you need is somewhere in this room.","objects":[{"id":"note","name":"Note","sprite":"note","ask":"A note is pinned to the wall. What does its program print?","code":"code = \"\"\nfor ch in \"LOOP\":\n    code = ch + code\nprint(code)\n"},{"id":"computer","name":"Computer","sprite":"computer","ask":"The screen shows a login program. What password does it build?","code":"password = \"\"\n\nfor i in range(1, 6):\n    password += str(i * i)\n\nprint(password)\n"},{"id":"box","name":"Box","sprite":"box","ask":"A box with a number lock, and a program scratched into its lid. What number opens it?","code":"n = 0\nfor i in range(1, 10):\n    if i % 3 == 0:\n        n = n * 10 + i\nprint(n)\n"},{"id":"dial","name":"Dial","sprite":"dial","ask":"The safe dial stops at two numbers. What does this print?","code":"total = 0\nk = 1\nwhile total < 20:\n    total += k\n    k += 2\nprint(k, total)\n"}],"door":{"name":"Door","sprite":"door","ask":"The keypad runs this program on your four answers. What code opens the door?","template":"keys = [{note}, {computer}, {box}, {dial}]\ndoor = \"\"\nfor key in keys:\n    door += key[-1]\nprint(door)\n"}}];
+  PQC.bosses = [{"id":"slime","name":"Variable Slime","world":"w1","hp":7000,"classHp":50000,"line":"It swallows every value you forget to store."},{"id":"dragon","name":"Conditional Dragon","world":"w2","hp":7000,"classHp":50000,"line":"Three heads: if, elif and else. Only one of them ever bites."},{"id":"loop","name":"Loop Monster","world":"w3","hp":8500,"classHp":50000,"line":"It has been chasing its own tail since the semester began."},{"id":"wizard","name":"Function Wizard","world":"w4","hp":8500,"classHp":50000,"line":"He prints everything and returns nothing."},{"id":"kraken","name":"String Kraken","world":"w5","hp":7000,"classHp":50000,"line":"Eight arms, each one indexed from zero."},{"id":"hydra","name":"List Hydra","world":"w6","hp":8000,"classHp":50000,"line":"Cut off one head and two names still point at it."},{"id":"keeper","name":"Dictionary Keeper","world":"w7","hp":7000,"classHp":50000,"line":"Knows every key. Shares none."},{"id":"guardian","name":"File-System Guardian","world":"w8","hp":5500,"classHp":50000,"line":"Raises an exception at everyone who enters unprepared."}];
+  PQC.bossRules = {"solve":500,"noHints":150,"firstTry":1.5,"raidHit":300,"raidQuick":100,"raidRepeat":80};
+  PQC.badges = [{"id":"first-mission","name":"First Steps","desc":"Complete your first mission."},{"id":"world-1","name":"Villager","desc":"Complete every mission in Python Village."},{"id":"world-2","name":"Pathfinder","desc":"Complete every mission in Logic Forest.","title":"Pathfinder"},{"id":"world-3","name":"Loop Tamer","desc":"Complete every mission in Loop Canyon.","title":"Loop Tamer"},{"id":"world-4","name":"Machine Builder","desc":"Complete every mission in Function Factory.","title":"Machine Builder"},{"id":"world-5","name":"Wordsmith","desc":"Complete every mission on String Island.","title":"Wordsmith"},{"id":"world-6","name":"List Lord","desc":"Complete every mission in List Kingdom.","title":"List Lord"},{"id":"world-7","name":"Key Master","desc":"Complete every mission in Dictionary Dungeon.","title":"Key Master"},{"id":"world-8","name":"Archivist","desc":"Complete every mission in File Fortress.","title":"Archivist"},{"id":"world-9","name":"Arena Champion","desc":"Complete every mission in Algorithm Arena.","title":"Arena Champion"},{"id":"world-10","name":"Data Analyst","desc":"Complete every mission in Data Lab.","title":"Data Analyst"},{"id":"world-11","name":"Sensor Engineer","desc":"Complete every mission in Sensor Control.","title":"Sensor Engineer"},{"id":"algo-apprentice","name":"Algorithm Apprentice","desc":"Solve your first mission in Algorithm Arena.","title":"Algorithm Apprentice"},{"id":"bug-hunter","name":"Bug Hunter","desc":"Squash 8 different bugs.","title":"Bug Hunter"},{"id":"own-hands","name":"Own Two Hands","desc":"Solve 5 coding missions in a row without a hint."},{"id":"edge-finder","name":"Edge Finder","desc":"Beat 8 Mystery tests on the first submit.","title":"Edge Finder"},{"id":"boss-1","name":"Boss Slayer","desc":"Defeat your first boss."},{"id":"boss-all","name":"Monster Hunter","desc":"Defeat all eight bosses.","title":"Monster Hunter"},{"id":"duel-1","name":"First Blood","desc":"Win your first duel."},{"id":"speed-coder","name":"Speed Coder","desc":"Win a duel in under half the par time.","title":"Speed Coder"},{"id":"giant-killer","name":"Giant Killer","desc":"Beat AlgoBot in a duel.","title":"Giant Killer"},{"id":"bot-breaker","name":"Bot Breaker","desc":"Break 5 of BugBot's functions.","title":"Bot Breaker"},{"id":"professor","name":"Professor Defeated","desc":"Solve a problem in fewer operations than the professor.","title":"Professor's Rival"},{"id":"clean-code","name":"Clean Code Award","desc":"Earn the Readable medal in Code Golf.","title":"Clean Coder"},{"id":"golfer","name":"Hole in One","desc":"Earn the Shortest medal in Code Golf."},{"id":"escape","name":"Escape Artist","desc":"Escape the Loop Lab."},{"id":"bot-stars","name":"Efficient Engineer","desc":"Earn three stars on 5 CodeBots levels.","title":"Efficient Engineer"},{"id":"streak-3","name":"Warm Streak","desc":"Play on 3 days in a row."},{"id":"streak-7","name":"On Fire","desc":"Play on 7 days in a row."},{"id":"daily-10","name":"Daily Dozen","desc":"Answer 10 daily bites correctly."},{"id":"level-10","name":"Double Digits","desc":"Reach level 10."}];
+  PQC.skins = [{"id":"classic","name":"Factory Blue","level":1,"body":"#3f7fd0","trim":"#f6c63c","dark":"#1f3f78"},{"id":"sunny","name":"Ferry Yellow","level":3,"body":"#f2b632","trim":"#2b4a8c","dark":"#9a6a0c"},{"id":"mint","name":"Bosphorus Teal","level":5,"body":"#2fa89b","trim":"#ffe9a6","dark":"#136158"},{"id":"coral","name":"Tram Red","level":8,"body":"#e0584c","trim":"#fff1d6","dark":"#8c2a22"},{"id":"night","name":"Night Shift","level":12,"body":"#3b3f6b","trim":"#8fe3ff","dark":"#1c1e3a"},{"id":"gold","name":"Champion Gold","badge":"boss-all","body":"#e9b949","trim":"#ffffff","dark":"#8f6a10"}];
+})();
+
+PQC.pre = {"examples":{"w1-greeting":[{"stdin":"Ada\n","out":"Hello, Ada!"},{"stdin":"Mehmet Can\n","out":"Hello, Mehmet Can!"}],"w1-thermo":[{"stdin":"100\n","out":"212.0"},{"stdin":"0\n","out":"32.0"}],"w1-simit":[{"stdin":"15\n100\n","out":"6\n10"},{"stdin":"15\n45\n","out":"3\n0"}],"w2-gate":[{"stdin":"8\n","out":"child"},{"stdin":"15\n","out":"teen"}],"w2-reactor":[{"stdin":"130\n10\n","out":"DANGER"},{"stdin":"110\n35\n","out":"DANGER"}],"w3-countdown":[{"stdin":"3\n","out":"3\n2\n1\nLiftoff!"},{"stdin":"1\n","out":"1\nLiftoff!"}],"w3-toll":[{"stdin":"10\n","out":"30"},{"stdin":"7\n","out":"12"}],"w4-stamper":[{"call":"to_fahrenheit(100)","out":"212.0"},{"call":"to_fahrenheit(0)","out":"32.0"}],"w4-digits":[{"call":"digit_sum(1234)","out":"10"},{"call":"digit_sum(7)","out":"7"}],"w4-collatz":[{"call":"collatz_steps(6)","out":"8"},{"call":"collatz_steps(1)","out":"0"}],"w5-vowels":[{"call":"count_vowels('banana')","out":"3"},{"call":"count_vowels('AEIOU')","out":"5"}],"w5-mirror":[{"call":"mirror_long_words('the quick brown fox')","out":"'the kciuq nworb fox'"},{"call":"mirror_long_words('four five sixes')","out":"'four five sexis'"}],"w5-palindrome":[{"call":"is_palindrome('level')","out":"True"},{"call":"is_palindrome('python')","out":"False"}],"w6-reactor":[{"call":"dangerous_sensors([88, 92, 101, -3, 97, 140, 2000, 99, 100, 250, 64, 1000])","out":"[2, 5, 9, 11]"},{"call":"dangerous_sensors([10, 20, 30])","out":"[]"}],"w6-second":[{"call":"second_largest([11, 4, 17, 9, 3])","out":"11"},{"call":"second_largest([5, 5, 3])","out":"3"}],"w6-columns":[{"call":"column_sums([[1, 2, 3], [4, 5, 6]])","out":"[5, 7, 9]"},{"call":"column_sums([[4, 5]])","out":"[4, 5]"}],"w7-tally":[{"call":"word_count('the cat and the hat')","out":"{'the': 2, 'cat': 1, 'and': 1, 'hat': 1}"},{"call":"word_count('The the THE')","out":"{'the': 3}"}],"w7-common":[{"call":"common_items([1, 2, 3, 4], [3, 4, 5])","out":"[3, 4]"},{"call":"common_items([1, 1, 2], [1, 1])","out":"[1]"}],"w7-champion":[{"call":"top_scorer({'Ece': 40, 'Can': 55, 'Ada': 31})","out":"'Can'"},{"call":"top_scorer({'Zeynep': 9, 'Ali': 9})","out":"'Ali'"}],"w8-safe":[{"call":"to_number('42', 0)","out":"42"},{"call":"to_number('4x', -1)","out":"-1"}],"w8-count":[{"call":"count_lines('log.txt')","out":"3"},{"call":"count_lines('gaps.txt')","out":"3"}],"w8-average":[{"call":"average_score('scores.txt')","out":"80.0"},{"call":"average_score('messy.txt')","out":"85.0"}],"w9-streak":[{"call":"longest_run([1, 1, 2, 2, 2, 3])","out":"3"},{"call":"longest_run([1, 2, 2])","out":"2"}],"w9-encode":[{"call":"compress('aaabcc')","out":"'a3b1c2'"},{"call":"compress('abc')","out":"'a1b1c1'"}],"w9-pairs":[{"call":"count_pairs([1, 2, 3, 4, 5], 6)","out":"2"},{"call":"count_pairs([3, 3, 3], 6)","out":"3"}]}};
+
+// Expanded 14-week CP1 curriculum banks are merged in window.PQBootApp() after all bank scripts load.
+const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once into Pyodide.\n# Everything a student writes is run from here, so that it can be measured,\n# traced, fed input, plot-captured, and stopped when it runs away.\nimport ast\nimport base64\nimport builtins\nimport copy\nimport io\nimport json\nimport math\nimport os\nimport random\nimport re\nimport shutil\nimport sys\nimport time\nimport traceback\nimport types\n\nos.environ[\"MPLBACKEND\"] = \"Agg\"\n\nSTUDENT = \"\u003cstudent>\"\nRUN_DIR = \"/pq_run\"\nBLOCKED = {\"js\", \"pyodide\", \"pyodide_js\", \"_pyodide\", \"micropip\", \"pyodide_kernel\"}\n\n_real_import = builtins.__import__\n_real_monotonic = time.monotonic\ntime.sleep = lambda seconds=0: None  # waiting is instant here\n\n\ndef _prime_opcode_tracing():\n    # CPython only delivers per-operation events to sys.settrace() once some\n    # frame has asked for them; ask once now so the first measured run counts.\n    sys._getframe().f_trace_opcodes = True\n\n\n_prime_opcode_tracing()\n\n\nclass PQStop(BaseException):\n    \"\"\"Control flow the student's `except Exception:` cannot swallow.\"\"\"\n\n\nclass StepLimit(PQStop):\n    pass\n\n\nclass TimeBudgetExceeded(PQStop):\n    pass\n\n\nclass OutputLimit(PQStop):\n    pass\n\n\nclass NeedInput(PQStop):\n    pass\n\n\nclass BotHalt(PQStop):\n    def __init__(self, reason):\n        super().__init__(reason)\n        self.reason = reason\n\n\nclass Console:\n    \"\"\"`out` is stdout (graded). `err` is stderr (warnings/errors). `log` is combined stdout+prompts.\"\"\"\n\n    def __init__(self, cap=30000):\n        self.out = []\n        self.err = []\n        self.log = []\n        self.chunks = []\n        self.size = 0\n        self.cap = cap\n\n    def _add_chunk(self, kind, s):\n        if not s:\n            return\n        if self.chunks and self.chunks[-1][0] == kind:\n            self.chunks[-1][1] += s\n        else:\n            self.chunks.append([kind, s])\n\n    def write(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.out.append(s)\n        self.log.append(s)\n        self._add_chunk(\"out\", s)\n        return len(s)\n\n    def write_err(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.err.append(s)\n        self._add_chunk(\"err\", s)\n        return len(s)\n\n    def echo(self, s):\n        self.log.append(s)\n        self._add_chunk(\"echo\", s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n    @property\n    def text(self):\n        return \"\".join(self.out)\n\n    @property\n    def err_text(self):\n        return \"\".join(self.err)\n\n    @property\n    def shown(self):\n        return \"\".join(self.log)\n\n\nclass ErrStream:\n    def __init__(self, console):\n        self.console = console\n\n    def write(self, s):\n        return self.console.write_err(s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n\ndef short_repr(value, limit=80):\n    try:\n        r = repr(value)\n    except BaseException:  # a broken __repr__ must not break the game\n        r = \"\u003c\" + type(value).__name__ + \">\"\n    if len(r) > limit:\n        r = r[: limit - 1] + \"…\"\n    return r\n\n\ndef _to_json_value(value, depth=0):\n    \"\"\"Convert common Python & NumPy values to JSON-safe form for server grading.\"\"\"\n    if depth > 12:\n        return False, None\n    # Handle NumPy scalars cleanly if present without importing numpy eagerly\n    if hasattr(value, \"item\") and callable(value.item) and type(value).__module__.startswith(\"numpy\"):\n        try:\n            value = value.item()\n        except Exception:\n            return False, None\n    if value is None or isinstance(value, (bool, int, str)):\n        return True, value\n    if isinstance(value, float):\n        if math.isfinite(value):\n            return True, value\n        return False, None\n    if isinstance(value, (list, tuple)):\n        if len(value) > 500:\n            return False, None\n        out = []\n        for item in value:\n            ok, conv = _to_json_value(item, depth + 1)\n            if not ok:\n                return False, None\n            out.append(conv)\n        return True, out\n    if isinstance(value, dict):\n        if len(value) > 200:\n            return False, None\n        out = {}\n        for k, v in value.items():\n            if not isinstance(k, str):\n                return False, None\n            ok, conv = _to_json_value(v, depth + 1)\n            if not ok:\n                return False, None\n            out[k] = conv\n        return True, out\n    return False, None\n\n\ndef _value_type_name(value):\n    if hasattr(value, \"item\") and callable(value.item) and type(value).__module__.startswith(\"numpy\"):\n        try:\n            return type(value.item()).__name__\n        except Exception:\n            pass\n    return type(value).__name__\n\n\n_HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)\n\n\nclass Snap:\n    \"\"\"Records what changed before each line runs, for the step-through view.\"\"\"\n\n    def __init__(self, console, cap=400):\n        self.console = console\n        self.cap = cap\n        self.steps = []\n        self.truncated = False\n        self.stack = []\n        self.seen = {}\n        self.global_seen = {}\n        self.out_pos = 0\n\n    def _vars_from(self, src):\n        res = {}\n        for k, v in list(src.items()):\n            if k.startswith(\"__\") or isinstance(v, _HIDDEN_TYPES):\n                continue\n            res[k] = short_repr(v, 60)\n        return res\n\n    def _emit(self, frame, extra=None):\n        if len(self.steps) >= self.cap:\n            self.truncated = True\n            return\n        fid = id(frame)\n        is_mod = frame.f_code.co_name == \"\u003cmodule>\"\n        cur = self._vars_from(frame.f_globals if is_mod else frame.f_locals)\n        prev = self.seen.get(fid, {})\n        changed = {k: v for k, v in cur.items() if prev.get(k) != v}\n        removed = [k for k in prev if k not in cur]\n        self.seen[fid] = cur\n\n        # Track global variable mutations even while inside a function\n        g_cur = cur if is_mod else self._vars_from(frame.f_globals)\n        g_changed = {}\n        g_removed = []\n        if not is_mod:\n            g_changed = {k: v for k, v in g_cur.items() if self.global_seen.get(k) != v}\n            g_removed = [k for k in self.global_seen if k not in g_cur]\n        self.global_seen = g_cur\n\n        shown = self.console.shown\n        step = {\n            \"l\": frame.f_lineno,\n            \"d\": max(0, len(self.stack) - 1),\n            \"f\": frame.f_code.co_name,\n            \"v\": changed,\n            \"o\": shown[self.out_pos:],\n        }\n        if removed:\n            step[\"del\"] = removed\n        if g_changed:\n            step[\"gv\"] = g_changed\n        if g_removed:\n            step[\"gdel\"] = g_removed\n        self.out_pos = len(shown)\n        if extra:\n            step.update(extra)\n        self.steps.append(step)\n\n    def enter(self, frame):\n        self.stack.append(id(frame))\n\n    def line(self, frame):\n        self._emit(frame)\n\n    def leave(self, frame, value):\n        extra = {\"end\": 1}\n        if frame.f_code.co_name != \"\u003cmodule>\":\n            extra[\"r\"] = short_repr(value, 60)\n        self._emit(frame, extra)\n        self.seen.pop(id(frame), None)\n        if self.stack:\n            self.stack.pop()\n\n\nclass Meter:\n    \"\"\"Counts executed lines, ops, and wall-clock time to halt runaway student code cleanly.\"\"\"\n\n    def __init__(self, line_budget=200000, count_ops=False, op_budget=1500000, snap=None, time_budget=4.5):\n        self.lines = 0\n        self.ops = 0\n        self.line_budget = line_budget\n        self.op_budget = op_budget\n        self.count_ops = count_ops\n        self.snap = snap\n        self.time_budget = time_budget\n        self.start_time = _real_monotonic()\n\n    def start(self):\n        self.start_time = _real_monotonic()\n        sys.settrace(self._global)\n\n    @staticmethod\n    def stop():\n        sys.settrace(None)\n\n    def _global(self, frame, event, arg):\n        if frame.f_code.co_filename != STUDENT:\n            return None\n        if self.count_ops:\n            frame.f_trace_opcodes = True\n        if self.snap is not None:\n            self.snap.enter(frame)\n        return self._local\n\n    def _local(self, frame, event, arg):\n        if event == \"line\":\n            self.lines += 1\n            if self.lines > self.line_budget:\n                raise StepLimit()\n            if self.time_budget is not None and (self.lines & 511) == 0:\n                if _real_monotonic() - self.start_time > self.time_budget:\n                    raise TimeBudgetExceeded()\n            if self.snap is not None:\n                self.snap.line(frame)\n        elif event == \"opcode\":\n            self.ops += 1\n            if self.ops > self.op_budget:\n                raise StepLimit()\n        elif event == \"return\":\n            if self.snap is not None:\n                self.snap.leave(frame, arg)\n        return self._local\n\n\ndef _prepare_fs(files):\n    try:\n        os.chdir(\"/\")\n        shutil.rmtree(RUN_DIR, ignore_errors=True)\n        os.makedirs(RUN_DIR, exist_ok=True)\n        for name, text in (files or {}).items():\n            path = os.path.join(RUN_DIR, name)\n            os.makedirs(os.path.dirname(path), exist_ok=True)\n            with open(path, \"w\", encoding=\"utf-8\") as fh:\n                fh.write(text)\n        os.chdir(RUN_DIR)\n    except OSError:\n        pass\n\n\ndef _stdin_lines(stdin):\n    if stdin is None:\n        return []\n    if isinstance(stdin, str):\n        text = stdin[:-1] if stdin.endswith(\"\\n\") else stdin\n        return text.split(\"\\n\") if text != \"\" or stdin == \"\\n\" else []\n    return [str(x) for x in stdin]\n\n\ndef _close_plots():\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is not None:\n        try:\n            plt.close(\"all\")\n        except Exception:\n            pass\n\n\ndef _capture_plots(limit=4):\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is None:\n        return []\n    plots = []\n    try:\n        figs = list(plt.get_fignums())[:limit]\n        for num in figs:\n            fig = plt.figure(num)\n            buf = io.BytesIO()\n            fig.savefig(buf, format=\"png\", dpi=110, bbox_inches=\"tight\")\n            b64 = base64.b64encode(buf.getvalue()).decode(\"ascii\")\n            plots.append(\"data:image/png;base64,\" + b64)\n    except Exception:\n        pass\n    finally:\n        _close_plots()\n    return plots\n\n\ndef _namespace(console, stdin, interactive, extra):\n    b = dict(builtins.__dict__)\n    queue = _stdin_lines(stdin)\n    last_prompt = [\"\"]\n\n    def _input(prompt=\"\"):\n        p = str(prompt)\n        last_prompt[0] = p\n        console.echo(p)\n        if not queue:\n            if interactive:\n                raise NeedInput()\n            raise EOFError(\"EOF when reading a line\")\n        line = queue.pop(0)\n        console.echo(line + \"\\n\")\n        return line\n\n    def _import(name, globals=None, locals=None, fromlist=(), level=0):\n        if name.split(\".\")[0] in BLOCKED:\n            raise ModuleNotFoundError(\"No module named '\" + name + \"'\")\n        return _real_import(name, globals, locals, fromlist, level)\n\n    def _help(*args, **kwargs):\n        print(\"help() is not available here. Use the Learning Coach instead.\")\n\n    b[\"input\"] = _input\n    b[\"__import__\"] = _import\n    b[\"help\"] = _help\n    b.pop(\"breakpoint\", None)\n    ns = {\"__name__\": \"__main__\", \"__builtins__\": b}\n    if extra:\n        ns.update(extra)\n    return ns, last_prompt\n\n\ndef _syntax_error(e):\n    text = (e.text or \"\").rstrip(\"\\n\")\n    lines = [\"  line %s\" % e.lineno]\n    if text:\n        stripped = text.lstrip()\n        pad = len(text) - len(stripped)\n        lines.append(\"    \" + stripped)\n        if e.offset:\n            lines.append(\"    \" + \" \" * max(0, e.offset - 1 - pad) + \"^\")\n    lines.append(\"%s: %s\" % (type(e).__name__, e.msg))\n    return {\n        \"type\": type(e).__name__,\n        \"msg\": e.msg,\n        \"line\": e.lineno,\n        \"col\": e.offset,\n        \"tb\": \"\\n\".join(lines),\n        \"syntax\": True,\n    }\n\n\ndef _runtime_error(e):\n    frames = []\n    tb = e.__traceback__\n    while tb is not None:\n        code = tb.tb_frame.f_code\n        if code.co_filename == STUDENT:\n            frames.append((tb.tb_lineno, code.co_name))\n        tb = tb.tb_next\n    if isinstance(e, SyntaxError):\n        return _syntax_error(e)\n    msg = str(e)\n    name = type(e).__name__\n    lines = [\"Traceback (most recent call last):\"]\n    lines += [\"  line %d, in %s\" % (ln, fn) for ln, fn in frames]\n    lines.append(name + (\": \" + msg if msg else \"\"))\n    return {\"type\": name, \"msg\": msg, \"line\": frames[-1][0] if frames else None, \"tb\": \"\\n\".join(lines)}\n\n\nclass Result:\n    __slots__ = (\"stdout\", \"stderr\", \"shown\", \"chunks\", \"error\", \"lines\", \"ops\", \"need_input\",\n                 \"input_prompt\", \"value\", \"has_value\", \"expr_printed\", \"halt\", \"steps\",\n                 \"truncated\", \"plots\")\n\n    def __init__(self):\n        self.stdout = \"\"\n        self.stderr = \"\"\n        self.shown = \"\"\n        self.chunks = []\n        self.error = None\n        self.lines = 0\n        self.ops = 0\n        self.need_input = False\n        self.input_prompt = \"\"\n        self.value = None\n        self.has_value = False\n        self.expr_printed = \"\"\n        self.halt = None\n        self.steps = None\n        self.truncated = False\n        self.plots = []\n\n\ndef _execute(code, stdin=None, files=None, expr=None, interactive=False, line_budget=200000,\n             count_ops=False, want_trace=False, extra=None, seed=0, time_budget=4.5,\n             capture_plots=False):\n    res = Result()\n    console = Console()\n    err_stream = ErrStream(console)\n    _prepare_fs(files)\n    _close_plots()\n    if seed is not None:\n        random.seed(seed)\n    snap = Snap(console) if want_trace else None\n    meter = Meter(line_budget, count_ops, snap=snap, time_budget=time_budget)\n    ns, last_prompt = _namespace(console, stdin, interactive, extra)\n    try:\n        compiled = compile(code, STUDENT, \"exec\")\n    except SyntaxError as e:\n        res.error = _syntax_error(e)\n        return res\n    except (ValueError, OverflowError) as e:\n        res.error = {\"type\": type(e).__name__, \"msg\": str(e), \"line\": None, \"tb\": str(e)}\n        return res\n    expr_code = compile(expr, \"\u003ctest>\", \"eval\") if expr is not None else None\n    old_out, old_err = sys.stdout, sys.stderr\n    sys.stdout = console\n    sys.stderr = err_stream\n    try:\n        meter.start()\n        try:\n            exec(compiled, ns)\n            if expr_code is not None:\n                mark = len(console.out)\n                res.value = eval(expr_code, ns)\n                res.has_value = True\n                res.expr_printed = \"\".join(console.out[mark:])\n        finally:\n            meter.stop()\n    except SystemExit:\n        pass\n    except NeedInput:\n        res.need_input = True\n        res.input_prompt = last_prompt[0]\n    except StepLimit:\n        res.error = {\"type\": \"StepLimit\", \"msg\": \"The program ran for too many steps.\", \"line\": None,\n                     \"tb\": \"Stopped: too many steps. Is there a loop that never ends?\"}\n    except TimeBudgetExceeded:\n        res.error = {\"type\": \"TimeLimit\", \"msg\": \"The program took too long and was stopped.\", \"line\": None,\n                     \"tb\": \"Stopped: the program ran for too long. Is there a loop that never ends?\"}\n    except OutputLimit:\n        res.error = {\"type\": \"OutputLimit\", \"msg\": \"The program printed too much.\", \"line\": None,\n                     \"tb\": \"Stopped: too much output. Is a loop printing forever?\"}\n    except BotHalt as h:\n        res.halt = h.reason\n    except BaseException as e:\n        res.error = _runtime_error(e)\n    finally:\n        sys.stdout, sys.stderr = old_out, old_err\n        if capture_plots and not res.need_input:\n            res.plots = _capture_plots()\n        else:\n            _close_plots()\n    res.stdout = console.text\n    res.stderr = console.err_text\n    res.shown = console.shown\n    res.chunks = console.chunks\n    res.lines = meter.lines\n    res.ops = meter.ops\n    if snap is not None:\n        res.steps = snap.steps\n        res.truncated = snap.truncated\n    return res\n\n\n# ---------------------------------------------------------------- commands\n\ndef cmd_run(spec):\n    r = _execute(\n        spec[\"code\"],\n        stdin=spec.get(\"stdin\"),\n        files=spec.get(\"files\"),\n        interactive=bool(spec.get(\"interactive\")),\n        line_budget=spec.get(\"budget\", 200000),\n        count_ops=bool(spec.get(\"ops\")),\n        want_trace=bool(spec.get(\"trace\")),\n        seed=spec.get(\"seed\", 0),\n        time_budget=spec.get(\"time_budget\", 4.5),\n        capture_plots=bool(spec.get(\"plots\")),\n    )\n    out = {\n        \"stdout\": r.stdout,\n        \"stderr\": r.stderr,\n        \"shown\": r.shown,\n        \"chunks\": r.chunks,\n        \"error\": r.error,\n        \"lines\": r.lines,\n        \"ops\": r.ops,\n        \"need_input\": r.need_input,\n        \"input_prompt\": r.input_prompt,\n    }\n    if r.plots:\n        out[\"plots\"] = r.plots\n    if r.steps is not None:\n        out[\"steps\"] = r.steps\n        out[\"truncated\"] = r.truncated\n    return out\n\n\ndef cmd_run_harness(spec):\n    \"\"\"Run ONLY student code against public/harness test inputs; server grades outputs.\"\"\"\n    results = []\n    ops = 0\n    lines = 0\n    tests = spec.get(\"tests\") or []\n    budget = spec.get(\"budget\", 200000)\n    count_ops = bool(spec.get(\"ops\"))\n    time_budget = spec.get(\"time_budget\", 6.0)\n    for i, t in enumerate(tests):\n        idx = t.get(\"idx\", i)\n        got = _execute(\n            spec[\"code\"],\n            stdin=t.get(\"stdin\"),\n            files=t.get(\"files\", spec.get(\"files\")),\n            expr=t.get(\"expr\"),\n            line_budget=budget,\n            count_ops=count_ops,\n            time_budget=time_budget,\n        )\n        ops += got.ops\n        lines += got.lines\n        row = {\"idx\": idx}\n        if got.error:\n            row[\"err\"] = got.error[\"type\"] + (\": \" + got.error[\"msg\"] if got.error.get(\"msg\") else \"\")\n            row[\"error\"] = got.error\n            row[\"out\"] = got.shown[-600:]\n        elif t.get(\"expr\") is not None:\n            row[\"val\"] = short_repr(got.value, 500)\n            row[\"val_type\"] = _value_type_name(got.value)\n            ok_json, jval = _to_json_value(got.value)\n            if ok_json:\n                row[\"val_json\"] = jval\n            if got.value is None and got.expr_printed.strip():\n                row[\"printed\"] = True\n        else:\n            row[\"out\"] = got.stdout[:3000]\n        results.append(row)\n    return {\"results\": results, \"ops\": ops, \"lines\": lines}\n\n\ndef cmd_run_buggy(spec):\n    \"\"\"Run ONLY public BugBot buggy function on student's arguments; server verifies counterexample.\"\"\"\n    try:\n        args = ast.literal_eval(\"(\" + spec[\"args\"].strip() + \",)\")\n    except Exception as e:\n        return {\"ok\": False, \"reason\": \"parse\", \"msg\": type(e).__name__}\n    call = spec[\"fn\"] + \"(*__args)\"\n    bug = _execute(spec[\"buggy\"], expr=call, extra={\"__args\": copy.deepcopy(args)}, line_budget=50000, time_budget=3.0)\n    err_txt = (bug.error[\"type\"] + (\": \" + bug.error[\"msg\"] if bug.error.get(\"msg\") else \"\")) if bug.error else None\n    return {\n        \"ok\": True,\n        \"args\": short_repr(args, 120)[1:-1].rstrip(\",\"),\n        \"got\": err_txt if err_txt else short_repr(bug.value, 180),\n        \"err\": err_txt,\n    }\n\n\nDIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # north, east, south, west\n\n\nclass Bot:\n    def __init__(self, level):\n        self.grid = [list(row) for row in level[\"grid\"]]\n        self.h = len(self.grid)\n        self.w = max(len(r) for r in self.grid)\n        self.x = self.y = 0\n        self.d = 1\n        for y, row in enumerate(self.grid):\n            for x, c in enumerate(row):\n                if c in \"^>v\u003c\":\n                    self.x, self.y, self.d = x, y, \"^>v\u003c\".index(c)\n                    row[x] = \".\"\n        self.energy = int(level.get(\"energy\", 60))\n        self.max_actions = int(level.get(\"maxActions\", 400))\n        self.actions = 0\n        self.got = 0\n        self.events = []\n\n    def cell(self, x, y):\n        if y \u003c 0 or y >= self.h or x \u003c 0 or x >= len(self.grid[y]):\n            return \"#\"\n        return self.grid[y][x]\n\n    def _ahead(self, turn=0):\n        dx, dy = DIRS[(self.d + turn) % 4]\n        return self.x + dx, self.y + dy\n\n    @staticmethod\n    def _line():\n        f = sys._getframe(1)\n        while f is not None and f.f_code.co_filename != STUDENT:\n            f = f.f_back\n        return f.f_lineno if f is not None else 0\n\n    def _ev(self, kind, extra=None):\n        self.events.append([kind, self.x, self.y, self.d, self.energy, self._line(), extra])\n\n    def _act(self):\n        self.actions += 1\n        if self.actions > self.max_actions:\n            raise BotHalt(\"actions\")\n\n    def move(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        c = self.cell(nx, ny)\n        if c == \"#\":\n            self._ev(\"bump\")\n            raise BotHalt(\"wall\")\n        if c == \"E\":\n            self._ev(\"bump\")\n            raise BotHalt(\"enemy\")\n        self.x, self.y = nx, ny\n        self.energy -= 1\n        if c == \"c\":\n            self.grid[ny][nx] = \".\"\n            self.got += 1\n            self._ev(\"move\", \"coin\")\n        else:\n            self._ev(\"move\")\n\n    def turn_left(self):\n        self._act()\n        self.d = (self.d + 3) % 4\n        self._ev(\"turn\")\n\n    def turn_right(self):\n        self._act()\n        self.d = (self.d + 1) % 4\n        self._ev(\"turn\")\n\n    def attack(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        self.energy -= 1\n        if self.cell(nx, ny) == \"E\":\n            self.grid[ny][nx] = \".\"\n            self._ev(\"attack\", \"hit\")\n        else:\n            self._ev(\"attack\", \"miss\")\n\n    def say(self, *things):\n        self._ev(\"say\", \" \".join(str(t) for t in things)[:60])\n\n    def wall_ahead(self):\n        return self.cell(*self._ahead()) == \"#\"\n\n    def enemy_ahead(self):\n        return self.cell(*self._ahead()) == \"E\"\n\n    def path_ahead(self):\n        return self.cell(*self._ahead()) not in \"#E\"\n\n    def path_left(self):\n        return self.cell(*self._ahead(3)) not in \"#E\"\n\n    def path_right(self):\n        return self.cell(*self._ahead(1)) not in \"#E\"\n\n    def coin_ahead(self):\n        return self.cell(*self._ahead()) == \"c\"\n\n    def at_goal(self):\n        return self.cell(self.x, self.y) == \"G\"\n\n    def get_energy(self):\n        return self.energy\n\n    def coins_left(self):\n        return sum(row.count(\"c\") for row in self.grid)\n\n    def enemies_left(self):\n        return sum(row.count(\"E\") for row in self.grid)\n\n    def api(self):\n        return {\n            \"move\": self.move,\n            \"turn_left\": self.turn_left,\n            \"turn_right\": self.turn_right,\n            \"attack\": self.attack,\n            \"say\": self.say,\n            \"wall_ahead\": self.wall_ahead,\n            \"enemy_ahead\": self.enemy_ahead,\n            \"path_ahead\": self.path_ahead,\n            \"path_left\": self.path_left,\n            \"path_right\": self.path_right,\n            \"coin_ahead\": self.coin_ahead,\n            \"at_goal\": self.at_goal,\n            \"energy\": self.get_energy,\n            \"coins_left\": self.coins_left,\n            \"enemies_left\": self.enemies_left,\n        }\n\n\ndef _count_statements(tree):\n    n = 0\n    for node in ast.walk(tree):\n        if isinstance(node, ast.stmt):\n            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):\n                continue\n            if isinstance(node, ast.Pass):\n                continue\n            n += 1\n    return n\n\n\ndef cmd_bot(spec):\n    runs = []\n    statements = None\n    try:\n        statements = _count_statements(ast.parse(spec[\"code\"]))\n    except SyntaxError:\n        pass\n    for level in spec[\"maps\"]:\n        bot = Bot(level)\n        r = _execute(spec[\"code\"], extra=bot.api(), line_budget=spec.get(\"budget\", 60000), time_budget=4.0)\n        reason = \"goal\"\n        if r.error:\n            reason = \"error\"\n        elif r.halt:\n            reason = r.halt\n        elif not bot.at_goal():\n            reason = \"nogoal\"\n        elif spec.get(\"coins\") and bot.coins_left():\n            reason = \"coins\"\n        elif spec.get(\"clear\") and bot.enemies_left():\n            reason = \"enemies\"\n        runs.append({\n            \"events\": bot.events,\n            \"win\": reason == \"goal\",\n            \"reason\": reason,\n            \"error\": r.error,\n            \"energyUsed\": int(level.get(\"energy\", 60)) - bot.energy,\n            \"actions\": bot.actions,\n            \"coins\": bot.got,\n            \"shown\": r.shown[-400:],\n        })\n    return {\"runs\": runs, \"win\": all(x[\"win\"] for x in runs), \"statements\": statements}\n\n\ndef cmd_analyze(spec):\n    code = spec[\"code\"]\n    try:\n        tree = ast.parse(code)\n    except SyntaxError as e:\n        return {\"ok\": False, \"error\": _syntax_error(e)}\n\n    def depth_of(node, d=0):\n        best = d\n        for child in ast.iter_child_nodes(node):\n            nd = d + 1 if isinstance(child, (ast.For, ast.While, ast.If, ast.With, ast.Try)) else d\n            best = max(best, depth_of(child, nd))\n        return best\n\n    names = set()\n    for node in ast.walk(tree):\n        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):\n            names.add(node.id)\n        elif isinstance(node, ast.arg):\n            names.add(node.arg)\n    code_lines = [ln for ln in code.split(\"\\n\") if ln.strip() and not ln.strip().startswith(\"#\")]\n    loop_vars = set(\"ijknxy_\")\n    return {\n        \"ok\": True,\n        \"statements\": _count_statements(tree),\n        \"chars\": len(\"\".join(ln.strip() for ln in code_lines)),\n        \"lines\": len(code_lines),\n        \"maxLine\": max((len(ln) for ln in code.split(\"\\n\")), default=0),\n        \"depth\": depth_of(tree),\n        \"shortNames\": sorted(n for n in names if len(n) == 1 and n not in loop_vars),\n        \"semicolons\": any(\";\" in ln.split(\"#\")[0] and \"'\" not in ln and '\"' not in ln for ln in code_lines),\n        \"functions\": [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)],\n    }\n\n\n_COMMANDS = {\n    \"run\": cmd_run,\n    \"run_harness\": cmd_run_harness,\n    \"run_buggy\": cmd_run_buggy,\n    \"bot\": cmd_bot,\n    \"analyze\": cmd_analyze,\n}\n\n\ndef pq_dispatch(cmd, payload):\n    try:\n        return json.dumps(_COMMANDS[cmd](json.loads(payload)))\n    except BaseException as e:  # a bug in the harness itself, never the student's fault\n        sys.settrace(None)\n        return json.dumps({\"harness_error\": type(e).__name__ + \": \" + str(e), \"tb\": traceback.format_exc()[-1500:]})\n";
+// Small helpers shared by the whole page.
+(() => {
+  const PQ = {};
+  try {
+    Object.defineProperty(globalThis, "PQ", { value: PQ, writable: false, configurable: false, enumerable: true });
+  } catch {
+    globalThis.PQ = PQ;
+  }
+
+  // h("div.card.big", {onclick: fn, title: "x"}, child, "text", [more])
+  PQ.h = function h(spec, attrs, ...kids) {
+    const [tag, ...cls] = spec.split(".");
+    const el = document.createElement(tag || "div");
+    if (cls.length) el.className = cls.join(" ");
+    if (attrs && (typeof attrs !== "object" || attrs instanceof Node || Array.isArray(attrs))) { kids.unshift(attrs); attrs = null; }
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else if (k === "class") el.className += (el.className ? " " : "") + v;
+      else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      else if (k === "data") Object.assign(el.dataset, v);
+      else if (k === "value") el.value = v;
+      else if (v === true) el.setAttribute(k, "");
+      else el.setAttribute(k, v);
+    }
+    const add = (c) => {
+      if (c === null || c === undefined || c === false) return;
+      if (Array.isArray(c)) c.forEach(add);
+      else el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    };
+    kids.forEach(add);
+    return el;
+  };
+  const h = PQ.h;
+
+  PQ.esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+  // Tiny inline rich text: renders `code` as <code> and **bold** as <strong> using DOM nodes (never innerHTML).
+  PQ.rich = function rich(text) {
+    const out = [];
+    const s = String(text == null ? "" : text);
+    const re = /`([^`]+)`|\*\*([^*]+)\*\*/g;
+    let last = 0, m;
+    while ((m = re.exec(s))) {
+      if (m.index > last) out.push(s.slice(last, m.index));
+      out.push(m[1] !== undefined ? h("code", m[1]) : h("strong", m[2]));
+      last = re.lastIndex;
+    }
+    if (last < s.length) out.push(s.slice(last));
+    return out;
+  };
+
+  // Tiny markdown: paragraphs, "- " lists, `code` and **bold**. Built as DOM nodes, never as HTML text.
+  PQ.md = function md(text) {
+    const root = h("div.md");
+    for (const block of String(text).split(/\n\s*\n/)) {
+      const lines = block.split("\n");
+      if (lines.every((l) => l.startsWith("- "))) {
+        const ul = h("ul");
+        for (const l of lines) { ul.append(h("li", PQ.rich(l.slice(2)))); }
+        root.append(ul);
+      } else { root.append(h("p", PQ.rich(lines.join(" ")))); }
+    }
+    return root;
+  };
+
+  PQ.clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  PQ.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  PQ.fmtTime = (secs) => { secs = Math.max(0, Math.round(secs)); return Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"); };
+  PQ.fmtNum = (n) => Math.round(n).toLocaleString("en-US");
+  PQ.dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  PQ.dayNumber = (key) => { const [y, m, d] = key.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+  // ISO week key such as 2026-W48, plus how far through that week we are (0..1).
+  PQ.weekInfo = (d = new Date()) => {
+    const t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const dow = (t.getDay() + 6) % 7; // Monday = 0
+    const monday = new Date(t); monday.setDate(t.getDate() - dow);
+    const thu = new Date(monday); thu.setDate(monday.getDate() + 3);
+    const jan4 = new Date(thu.getFullYear(), 0, 4);
+    const week = 1 + Math.round(((thu - jan4) / 864e5 - 3 + ((jan4.getDay() + 6) % 7)) / 7);
+    const progress = (d - monday) / (7 * 864e5);
+    const end = new Date(monday); end.setDate(monday.getDate() + 7);
+    return { key: thu.getFullYear() + "-W" + String(week).padStart(2, "0"), progress: PQ.clamp(progress, 0, 1), end, week };
+  };
+
+  // events
+  const subs = {};
+  PQ.on = (ev, fn) => { (subs[ev] = subs[ev] || []).push(fn); return () => { subs[ev] = subs[ev].filter((f) => f !== fn); }; };
+  PQ.emit = (ev, data) => { for (const fn of subs[ev] || []) { try { fn(data); } catch (e) { console.error(e); } } };
+
+  PQ.toast = (title, text, sprite) => {
+    const host = document.getElementById("toasts");
+    if (!host) return;
+    const el = h("div.toast", { role: "status" }, sprite || null, h("div", h("b", title), text ? h("div.small", text) : null));
+    host.append(el);
+    setTimeout(() => el.remove(), 4200);
+    while (host.children.length > 4) host.firstChild.remove();
+  };
+
+  PQ.stars = (n, max = 3, cls = "") => h("span.stars" + (cls ? "." + cls : ""), { title: n + " of " + max + " stars", role: "img", "aria-label": n + " of " + max + " stars" },
+    Array.from({ length: max }, (_, i) => { const s = Sprites.icon("star"); if (i < n) s.classList.add("on"); return s; }));
+  PQ.bar = (frac, cls = "", label = "Progress") => {
+    const pct = Math.round(PQ.clamp(frac, 0, 1) * 100);
+    const b = h("div.bar" + (cls ? "." + cls : ""), {
+      role: "progressbar",
+      "aria-label": label,
+      "aria-valuemin": "0",
+      "aria-valuemax": "100",
+      "aria-valuenow": String(pct)
+    }, h("i"));
+    b.firstChild.style.width = pct + "%";
+    return b;
+  };
+  PQ.hasAppAccess = () => {
+    const cl = globalThis.PQCloud;
+    if (!cl) return false;
+    if (typeof cl.hasAppAccess === "function") return cl.hasAppAccess() === true;
+    if (typeof cl.isTeacher === "function" && cl.isTeacher() === true) return true;
+    if (typeof cl.isGuest === "function" && cl.isGuest() === true) return true;
+    if (typeof cl.getSession === "function" && cl.getSession()) return true;
+    return false;
+  };
+  PQ.isGuest = () => !!(globalThis.PQCloud && typeof PQCloud.isGuest === "function" && PQCloud.isGuest() === true);
+  PQ.signInNotice = (msg) => h("div.pq-signin-gate",
+    h("div", h("b", "Sign in with Google"), h("div.small", msg || "Sign in with Google to sync progress across devices and appear on the class leaderboard.")),
+    h("div", h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, "Save Progress with Google"))
+  );
+  PQ.guestUpgradeCard = ({ title, message, compact = false, extra } = {}) => h("div.card.pq-guest-card" + (compact ? ".compact" : ""),
+    { role: "region", "aria-label": title || "Guest mode status" },
+    h("div.pq-guest-card-copy",
+      h("div.eyebrow", "Guest Mode"),
+      h("b", title || "Playing as Guest · Progress saved on this device"),
+      h("div.small.dim", message || "Sign in with Google anytime to save your XP, mastery map, and progress across devices.")
+    ),
+    h("div.row.pq-guest-card-actions",
+      h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, "Save Progress with Google"),
+      extra || null
+    )
+  );
+  PQ.classAccessNotice = (msg) => h("div.pq-signin-gate",
+    h("div", h("b", "Class access required"), h("div.small", msg || "Your guest class pass has expired or could not be verified. Your code and device progress are saved — re-enter your class code to continue.")),
+    h("div", h("button.btn.sm.blue", {
+      type: "button",
+      onclick: () => {
+        if (PQ.State && typeof PQ.State.persistNow === "function") PQ.State.persistNow();
+        if (globalThis.PQCloud && typeof PQCloud.verifyGuestGrant === "function") {
+          PQCloud.verifyGuestGrant().catch(() => {});
+        }
+        if (typeof globalThis.PQShowGate === "function") globalThis.PQShowGate("expired");
+      }
+    }, "Re-enter Class Code"))
+  );
+  PQ.offlineNotice = (msg) => h("div.note.warn", { role: "status" },
+    h("b", "Offline · "),
+    msg || "Could not reach the grader right now. Your code and local progress are preserved — try submitting again when you're back online."
+  );
+  PQ.classEnrollmentCard = ({ inline = false, reason, title } = {}) => {
+    const inputId = "pq-class-code-" + Math.random().toString(36).slice(2, 7);
+    const inp = h("input.input.mono.grow", {
+      id: inputId,
+      type: "text",
+      autocomplete: "off",
+      autocapitalize: "off",
+      spellcheck: "false",
+      maxlength: "64",
+      placeholder: "Enter class code",
+      "aria-label": "CP1 class code"
+    });
+    const submitBtn = h("button.btn.blue" + (inline ? ".sm" : ""), { type: "submit" }, "Enter class code");
+    const status = h("div.small", { role: "status", "aria-live": "polite" });
+
+    const onSubmit = async (e) => {
+      e.preventDefault();
+      const raw = inp.value.trim();
+      if (!raw) {
+        status.className = "note warn small";
+        status.textContent = "Please enter the class code your teacher gave you.";
+        inp.focus();
+        return;
+      }
+      const submitFn = globalThis.PQCloud && (PQCloud.enterClassWithCode || PQCloud.joinClassWithCode);
+      if (!submitFn) {
+        status.className = "note bad small";
+        status.textContent = "Class access service is still loading. Please try again in a moment.";
+        return;
+      }
+      submitBtn.disabled = true;
+      inp.disabled = true;
+      status.className = "small dim";
+      status.textContent = "Verifying class code…";
+      try {
+        const res = await submitFn(raw);
+        if (res && res.ok) {
+          status.className = "note ok small";
+          status.textContent = "Access restored for " + (res.display_name || "CP1") + "! You can submit your work now.";
+          PQ.toast("Class access active", "Welcome back to " + (res.display_name || "CP1") + ".");
+          return;
+        }
+        if (res && res.rate_limited) {
+          const secs = Number(res.retry_after_seconds) || 0;
+          const waitTxt = secs > 60 ? " Please wait about " + Math.ceil(secs / 60) + " minute(s)." : secs > 0 ? " Please wait " + secs + " seconds." : "";
+          status.className = "note warn small";
+          status.textContent = (res.error || "Too many incorrect attempts.") + waitTxt;
+        } else {
+          status.className = "note bad small";
+          status.textContent = (res && res.error) || "That class code is not valid. Check the code your teacher gave you and try again.";
+        }
+      } catch (err) {
+        if (err && (err.code === "NETWORK_OFFLINE" || err.offline)) {
+          status.className = "note warn small";
+          status.textContent = err.message || "Offline — could not verify your class code right now. Try again when back online.";
+        } else {
+          status.className = "note bad small";
+          status.textContent = (err && err.message) || "Could not verify class code right now. Please try again.";
+        }
+      }
+      submitBtn.disabled = false;
+      inp.disabled = false;
+      inp.focus();
+    };
+
+    const form = h("form.pq-enroll-form", { onsubmit: onSubmit },
+      h("label.field.grow", { for: inputId }, "Class code", inp),
+      submitBtn
+    );
+
+    return h("section.card.stack.pq-enroll-card" + (inline ? ".inline" : ""), {
+      role: "region",
+      "aria-label": "Re-enter your CP1 class code"
+    },
+      h("div.eyebrow", "Class Access · CP1"),
+      h(inline ? "h3" : "h2", title || "Re-enter your class code"),
+      h("p.small", reason || "Your guest class pass has expired. Re-enter your class code to continue — your typed code and device progress are still saved."),
+      form,
+      status
+    );
+  };
+  PQ.handleGradingError = (errOrRes, host, fallbackMsg) => {
+    if (!host) return;
+    const code = errOrRes && errOrRes.code;
+    if (code === "CLASS_REQUIRED") {
+      if (PQ.State && typeof PQ.State.persistNow === "function") PQ.State.persistNow();
+      host.replaceChildren(PQ.classEnrollmentCard({
+        inline: true,
+        title: "Class pass expired",
+        reason: "Your guest class pass has expired. Re-enter your class code to continue — your typed code and device progress are still saved."
+      }));
+      return;
+    }
+    if (code === "AUTH_REQUIRED") {
+      host.replaceChildren(PQ.signInNotice("Sign in with Google to access this account feature."));
+      return;
+    }
+    if (code === "NETWORK_OFFLINE" || (errOrRes && errOrRes.offline)) {
+      host.replaceChildren(PQ.offlineNotice(errOrRes && errOrRes.message));
+      return;
+    }
+    const msg = (errOrRes && (errOrRes.message || errOrRes.error)) || fallbackMsg || "Could not verify right now. Please try again.";
+    host.replaceChildren(h("div.note.bad", String(msg)));
+  };
+  PQ.bossSprite = (boss) => {
+    const candidate = boss && (boss.sprite || boss.id);
+    if (candidate && globalThis.Sprites && typeof Sprites.has === "function" && Sprites.has(candidate)) {
+      return candidate;
+    }
+    return "guardian";
+  };
+  PQ.openItemRoute = (item) => {
+    if (!item || !item.id) return;
+    const fmt = (globalThis.PQMastery && PQMastery.resolveItemFormat)
+      ? PQMastery.resolveItemFormat(item)
+      : (item.kind || item.type || "code");
+    if (fmt === "decompose") PQ.go("play-dec-" + item.id);
+    else if (fmt === "bug") PQ.go("play-bug-" + item.id);
+    else if (fmt === "parsons") PQ.go("play-parsons-" + item.id);
+    else if (fmt === "bot") PQ.go("play-" + item.id);
+    else if (fmt === "predict" || fmt === "concept" || fmt === "exception" || fmt === "explain" || fmt === "detective") PQ.go("play-quiz-" + item.id);
+    else PQ.go("play-code-" + item.id);
+  };
+  PQ.launchPracticeRoute = (opts = {}) => {
+    PQ._pendingFinalPrep = {
+      tab: "topic-review",
+      topicId: opts.topicId || null,
+      week: opts.week || null,
+      length: opts.length || 5,
+      autoStart: true
+    };
+    PQ.go("final-prep");
+  };
+  PQ.demoNotice = (msg) => h("div.note.warn", h("b", "Teacher Demo · "), msg);
+  PQ.copyBtn = (getText, label = "Copy") => {
+    const b = h("button.btn.plain.sm", { type: "button", onclick: async () => {
+      const text = getText();
+      try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; }
+      catch { b.textContent = "Select and copy by hand"; }
+      setTimeout(() => (b.textContent = label), 1800);
+    } }, label);
+    return b;
+  };
+  // base64 that survives non-ASCII names and is safe to paste anywhere
+  PQ.pack = (obj) => btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  PQ.unpack = (str) => JSON.parse(decodeURIComponent(escape(atob(str.replace(/-/g, "+").replace(/_/g, "/")))));
+})();
+
+// Pixel art, stored as text. One character is one pixel; "." is transparent.
+// Colour sprites use the palette below; icons use "#" and are painted in the text colour.
+(() => {
+  const PAL = {
+    k: "#141a33", w: "#ffffff", g: "#c9d2ea", G: "#8a95b8", s: "#56628f", S: "#2a3358",
+    b: "#3f7fd0", B: "#1f3f78", c: "#8fd3ff", y: "#f6c63c", Y: "#c8891a",
+    r: "#e0584c", R: "#8c2a22", n: "#3fb27f", N: "#1d6b4a", p: "#8b6fd6", P: "#4b3a8c",
+    o: "#f08c3c", O: "#b85f1f", t: "#e8c88a", T: "#8a5a2b", e: "#2fa89b", E: "#136158", m: "#e87fb0",
+  };
+  const ART = {
+    // ---------- CodeBots tiles (12 x 12). The bot is drawn facing north.
+    bot: `
+....kkkk....
+...kyyyyk...
+..kbbbbbbk..
+.kkbccccbkk.
+kGkbcwwcbkGk
+kGkbbbbbbkGk
+kGkbbbbbbkGk
+kGkbBBBBbkGk
+.kkbBBBBbkk.
+..kbbbbbbk..
+...kkkkkk...
+............`,
+    coin: `
+............
+....kkkk....
+...kyyyyk...
+..kyywwyyk..
+..kywyyyYk..
+..kywyyyYk..
+..kyyyyyYk..
+..kyyyyYYk..
+...kyYYYk...
+....kkkk....
+............
+............`,
+    flag: `
+...kk.......
+...kGkkkkk..
+...kGyyyyyk.
+...kGyyyyyk.
+...kGyyyyk..
+...kGyyyk...
+...kGkkk....
+...kGk......
+...kGk......
+...kGk......
+..kkGkk.....
+..kkkkk.....`,
+    guard: `
+..k......k..
+...k....k...
+...kkkkkk...
+..krrrrrrk..
+kkrwkrrkwrkk
+..krrrrrrk..
+kkrRrrrrRrkk
+..krrRRrrk..
+kkrrrrrrrrkk
+..krrrrrrk..
+...kkkkkk...
+............`,
+    wall: `
+SSSSSSSSSSSS
+SsssssSsssss
+SsssssSsssss
+SSSSSSSSSSSS
+sssSsssssSss
+sssSsssssSss
+SSSSSSSSSSSS
+SsssssSsssss
+SsssssSsssss
+SSSSSSSSSSSS
+sssSsssssSss
+sssSsssssSss`,
+    // ---------- faces and small things (12 x 12)
+    avatar: `
+.....yy.....
+.....kk.....
+..kkkkkkkk..
+.kbbbbbbbbk.
+.kbwwbbwwbk.
+.kbwkbbwkbk.
+.kbbbbbbbbk.
+.kbBkkkkBbk.
+.kbbbbbbbbk.
+..kkkkkkkk..
+.kGkbyybkGk.
+..k.kkkk.k..`,
+    snake: `
+............
+......kkkk..
+.....kbbbbk.
+.....kbwkbkr
+.....kbbbbk.
+..kkkkkbbk..
+.kbbbbbbbk..
+.kbykkkkk...
+.kbbbbbbbk..
+..kkkkkbybk.
+.....kbbbbk.
+......kkkk..`,
+    medal: `
+..rr....rr..
+..rrr..rrr..
+...rr..rr...
+....rrrr....
+...kkkkkk...
+..kyyyyyyk..
+.kyyywwyyyk.
+.kyywyyyyyk.
+.kyyyyyyYyk.
+.kyyyyyYYyk.
+..kyyyyyyk..
+...kkkkkk...`,
+    critter: `
+.k....k.
+..kkkk..
+.krrrrk.
+krwrrwrk
+krrrrrrk
+krkrrkrk
+.kkkkkk.
+.k....k.`,
+    heart: `
+.kk..kk.
+krrkkrrk
+krwrrrrk
+krrrrrrk
+.krrrrk.
+..krrk..
+...kk...
+........`,
+    // ---------- world landmarks (16 x 16)
+    house: `
+................
+.......kk.......
+......krrk......
+.....krrrrk.....
+....krrrrrrk....
+...krrrrrrrrk...
+..krrrrrrrrrrk..
+..kkkkkkkkkkkk..
+...kttttttttk...
+...ktcckttttk...
+...ktcckttttk...
+...kttttkTTtk...
+...kttttkTTtk...
+...kkkkkkkkkk...
+..nnnnnnnnnnnn..
+................`,
+    tree: `
+................
+.....kkkkkk.....
+...kknnnnnnkk...
+..knnnnNnnnnnk..
+.knnNnnnnnnNnnk.
+.knnnnnnNnnnnnk.
+.knNnnnnnnnnNnk.
+..knnnnNnnnnnk..
+...kknnnnnnkk...
+.....kkTTkk.....
+......kTTk......
+......kTTk......
+......kTTk......
+.....kkTTkk.....
+...nnnnnnnnnn...
+................`,
+    canyon: `
+................
+...........yy...
+..........yyyy..
+...........yy...
+.kkkk...........
+.koook....kkkk..
+.koooOk...koook.
+.kooOok...kOook.
+.koooOk...kooOk.
+.kOoook..kkoook.
+.kooOok.kkooOok.
+.koooOkkkoooook.
+.kooooooooOoook.
+.kkkkkkkkkkkkkk.
+................
+................`,
+    factory: `
+..........gg....
+...........gg...
+..........kkk...
+..........kGk...
+..........kGk...
+.k....k...kGk...
+.kk...kk..kGk...
+.kGk..kGk.kGk...
+.kGGk.kGGkkGkk..
+.kkkkkkkkkkkkk..
+.kbbbbbbbbbbbk..
+.kbyybyybyybbk..
+.kbyybyybyybbk..
+.kbbbbbbbbkTTk..
+.kkkkkkkkkkkkk..
+................`,
+    palm: `
+................
+...nnn...nnn....
+..nNnnn.nnnNn...
+.nn..nnknn..nn..
+.n....kTk....n..
+......kTk.......
+.......kTk......
+.......kTk......
+........kTk.....
+........kTk.....
+...kkkkkkTkkkk..
+..kttttttttttk..
+.kttttttttttttk.
+ccckkkkkkkkkkccc
+cccccccccccccccc
+.cc..ccc..cc.cc.`,
+    castle: `
+................
+.k.k.k....k.k.k.
+.kkkkk....kkkkk.
+.kgggk....kgggk.
+.kgkgk.kk.kgkgk.
+.kgggkkggkkgggk.
+.kggggggggggggk.
+.kggggggggggggk.
+.kgggggkkgggggk.
+.kggggkTTkggggk.
+.kggggkTTkggggk.
+.kggggkTTkggggk.
+.kkkkkkkkkkkkkk.
+................
+................
+................`,
+    cave: `
+................
+................
+.....kkkkkk.....
+...kkGGGGGGkk...
+..kGGGGGGGGGGk..
+.kGGGGkkkkGGGGk.
+.kGGGkSSSSkGGGk.
+kGGGkSSSSSSkGGGk
+kGGGkSSyySSkGGGk
+kGGGkSSSSSSkGGGk
+kGGGkSSSSSSkGGGk
+kGGGkSSSSSSkGGGk
+kkkkkkkkkkkkkkkk
+................
+................
+................`,
+    tower: `
+.......kr.......
+.......krr......
+.......kr.......
+.......k........
+....k.k.k.k.....
+....kkkkkkk.....
+....kgggggk.....
+....kggkggk.....
+....kggkggk.....
+....kgggggk.....
+...kkgggggkk....
+...kgggggggk....
+...kggkkkggk....
+...kggkTkggk....
+...kkkkkkkkk....
+................`,
+    arena: `
+................
+................
+....kkkkkkkk....
+..kkttttttttkk..
+.kttttttttttttk.
+.ktkTktkTktkTtk.
+.ktkTktkTktkTtk.
+.kttttttttttttk.
+.ktkTktkTktkTtk.
+.ktkTktkTktkTtk.
+.kttttttttttttk.
+.kkkkkkkkkkkkkk.
+................
+................
+................
+................`,
+    // ---------- bosses (16 x 16)
+    slime: `
+................
+................
+................
+......kkkk......
+....kknnnnkk....
+...knnnnnnnnk...
+..knnwnnnnnnnk..
+..knnnnnnnnnnk..
+.knnkknnnnkknnk.
+.knnkwnnnnkwnnk.
+.knnnnnnnnnnnnk.
+.knnnnkkkknnnnk.
+.kNnnnnnnnnnnNk.
+..kkNNnnnnNNkk..
+....kkkkkkkk....
+................`,
+    dragon: `
+..k..........k..
+..kk........kk..
+..krk.kkkk.krk..
+...krkrrrrkrk...
+...krrrrrrrrk...
+..krrykrrkyrrk..
+..krrrrrrrrrrk..
+..krrRrrrrRrrk..
+...krrrrrrrrk...
+...kwkwkkwkwk...
+....krrrrrrk....
+..kkkrRRRRrkkk..
+.kRRRRk..kRRRRk.
+.kRRRk....kRRRk.
+..kkk......kkk..
+................`,
+    loop: `
+................
+.....kkkkkk.....
+...kkppppppkk...
+..kppppppppppk..
+.kpppkkkkkkpppk.
+.kppk......kppk.
+kpppk......kpppk
+kppk........kppk
+kppk........kppk
+kpppk......kpppk
+.kppk......kppk.
+.kpppkkkkkkwypk.
+..kpppppppkkppk.
+...kkppppk..kk..
+.....kkkk.......
+................`,
+    wizard: `
+.......kk.......
+......kppk......
+......kppk......
+.....kppypk.....
+.....kppppk.....
+....kppppppk....
+..kkkkkkkkkkkk..
+....kttttttk....
+....ktkttktk....
+....kttttttk....
+....kwwwwwwk....
+...kpwwwwwwpk...
+..kpppwwwwpppk..
+..kppppwwppppk..
+..kkkkkkkkkkkk..
+................`,
+    kraken: `
+................
+.....kkkkkk.....
+....keeeeeek....
+...keeeeeeeek...
+...kewkeekwek...
+...keeeeeeeek...
+...keeeeeeeek...
+..kkeekeekeekk..
+.kekekekkekekek.
+.kekekekkekekek.
+kek.kek..kek.kek
+kek.kek..kek.kek
+.kk..kk..kk..kk.
+................
+................
+................`,
+    hydra: `
+.kk....kk....kk.
+kook..kook..kook
+kowk..kowk..kowk
+kook..kook..kook
+.kok..kook..kok.
+.kok..kook..kok.
+.kookkkookkkook.
+..koooooooooook.
+..kooooooooook..
+..koOooooooOok..
+..kooooooooook..
+..koOooooooOok..
+...kooooooook...
+...kkok..kokk...
+....kkk..kkk....
+................`,
+    keeper: `
+................
+.....kkkkkk.....
+....kPPPPPPk....
+...kPPkkkkPPk...
+...kPkSSSSkPk...
+...kPkySSykPk...
+...kPkSSSSkPk...
+...kPPkkkkPPk...
+..kPPPPPPPPPPk..
+.kPPPPPPPPPPPPk.
+.kPPkPPPPPPyyPk.
+.kPPkPPPPPPyPPk.
+.kPPkPPPPPyyyPk.
+.kPPPPPPPPPPPPk.
+.kkkkkkkkkkkkkk.
+................`,
+    guardian: `
+................
+..kkkkkk........
+..kyyyykkkkkkk..
+..kyyyyyyyyyyk..
+..kkkkkkkkkkkk..
+..kYYYYYYYYYYk..
+..kYYkwkkwkYYk..
+..kYYkkkkkkYYk..
+..kYYYYYYYYYYk..
+..kYkwkwkwkwYk..
+..kYYYYYYYYYYk..
+..kkkkkkkkkkkk..
+...kk......kk...
+..kkk......kkk..
+................
+................`,
+    // ---------- escape room objects (16 x 16)
+    note: `
+................
+..kkkkkkkkkkk...
+..kwwwwwwwwwkk..
+..kwkkkkkkwwwk..
+..kwwwwwwwwwwk..
+..kwkkkkkkkkwk..
+..kwwwwwwwwwwk..
+..kwkkkkkwwwwk..
+..kwwwwwwwwwwk..
+..kwkkkkkkkwwk..
+..kwwwwwwwwwwk..
+..kwwwwwwwwwwk..
+..kkkkkkkkkkkk..
+................
+................
+................`,
+    computer: `
+................
+.kkkkkkkkkkkkkk.
+.kBBBBBBBBBBBBk.
+.kBnnBBBBBBBBBk.
+.kBBBBBBBBBBBBk.
+.kBnnnnnBBBBBBk.
+.kBBBBBBBBBBBBk.
+.kBnnnBBBBBBBBk.
+.kBBBBBBBBBBBBk.
+.kkkkkkkkkkkkkk.
+......kggk......
+....kkkkkkkk....
+...kggggggggk...
+...kkkkkkkkkk...
+................
+................`,
+    box: `
+................
+................
+..kkkkkkkkkkkk..
+.kTTTTTTTTTTTTk.
+.kTttttttttttTk.
+.kTttttttttttTk.
+.kkkkkkyykkkkkk.
+.kTttttyyttttTk.
+.kTttttkkttttTk.
+.kTttttttttttTk.
+.kTttttttttttTk.
+.kTTTTTTTTTTTTk.
+.kkkkkkkkkkkkkk.
+................
+................
+................`,
+    dial: `
+................
+.kkkkkkkkkkkkkk.
+.kGGGGGGGGGGGGk.
+.kGGGkkkkkkGGGk.
+.kGGkggggggkGGk.
+.kGkggggkgggkGk.
+.kGkgggkggggkGk.
+.kGkggkkggggkGk.
+.kGkggggggggkGk.
+.kGGkggggggkGGk.
+.kGGGkkkkkkGGGk.
+.kGGGGGGGGGyGGk.
+.kGGGGGGGGGGGGk.
+.kkkkkkkkkkkkkk.
+................
+................`,
+    door: `
+................
+...kkkkkkkkkk...
+...kTTTTTTTTk...
+...kTttttttTk...
+...kTttttttTk...
+...kTttttttTk...
+...kTttttttTk...
+...kTtttttyTk...
+...kTtttttyTk...
+...kTttttttTk...
+...kTttttttTk...
+...kTttttttTk...
+...kTttttttTk...
+...kTTTTTTTTk...
+...kkkkkkkkkk...
+................`,
+  };
+  // ---------- one-colour icons (12 x 12)
+  const ICONS = {
+    campaign: `
+............
+...#######..
+...#.....#..
+...#.....#..
+...#######..
+...#........
+...#........
+...#........
+...#........
+..###.......
+.#####......
+............`,
+    arena: `
+#.........#.
+##.......##.
+.##.....##..
+..##...##...
+...##.##....
+....###.....
+...##.##....
+..##...##...
+.###...###..
+##.#...#.##.
+#.........#.
+............`,
+    puzzles: `
+.##########.
+#..........#
+#...####...#
+#..##..##..#
+#......##..#
+#.....##...#
+#....##....#
+#....##....#
+#..........#
+#....##....#
+#..........#
+.##########.`,
+    bughunt: `
+..#......#..
+...#....#...
+....####....
+...######...
+.##########.
+...######...
+.##########.
+...######...
+.##########.
+....####....
+............
+............`,
+    codebots: `
+.....##.....
+.....##.....
+..########..
+.#........#.
+.#.##..##.#.
+.#.##..##.#.
+.#........#.
+.#..####..#.
+.#........#.
+..########..
+............
+............`,
+    boss: `
+............
+............
+.#...##...#.
+.#...##...#.
+.##.####.##.
+.##########.
+.##########.
+.##########.
+.##########.
+............
+.##########.
+............`,
+    league: `
+............
+.##########.
+.#.######.#.
+.#.######.#.
+..########..
+...######...
+....####....
+.....##.....
+.....##.....
+...######...
+..########..
+............`,
+    sandbox: `
+............
+.##########.
+.#........#.
+.#.#......#.
+.#..#.....#.
+.#...#....#.
+.#..#.....#.
+.#.#..###.#.
+.#........#.
+.##########.
+............
+............`,
+    profile: `
+............
+....####....
+...######...
+...######...
+...######...
+....####....
+............
+..########..
+.##########.
+.##########.
+.##########.
+............`,
+    teacher: `
+............
+.....##.....
+...######...
+.##########.
+############
+.##########.
+...######.#.
+...######.#.
+...######.#.
+....####..#.
+..........#.
+............`,
+    star: `
+.....##.....
+.....##.....
+....####....
+############
+.##########.
+..########..
+...######...
+..########..
+..###..###..
+.###....###.
+.#........#.
+............`,
+    flame: `
+.....#......
+....##......
+....###.....
+...####..#..
+..#####.##..
+..#########.
+.##########.
+.####..####.
+.###....###.
+.###....###.
+..###..###..
+...######...`,
+    bolt: `
+......###...
+.....###....
+....###.....
+...###......
+..########..
+.....###....
+....###.....
+...###......
+..###.......
+..##........
+..#.........
+............`,
+    lock: `
+............
+....####....
+...#....#...
+...#....#...
+...#....#...
+..########..
+..########..
+..###..###..
+..###..###..
+..########..
+..########..
+............`,
+    check: `
+............
+..........#.
+.........##.
+........##..
+.......##...
+.#....##....
+.##..##.....
+..####......
+...##.......
+............
+............
+............`,
+    bulb: `
+....####....
+...#....#...
+..#......#..
+..#......#..
+..#......#..
+...#....#...
+....#..#....
+....####....
+....####....
+.....##.....
+............
+............`,
+    clock: `
+...######...
+..#......#..
+.#...#....#.
+.#...#....#.
+.#...#....#.
+.#...###..#.
+.#........#.
+.#........#.
+..#......#..
+...######...
+............
+............`,
+    home: `
+.....##.....
+....####....
+...######...
+..########..
+.##########.
+..########..
+..##.##.##..
+..##.##.##..
+..##.#####..
+..##.#####..
+..########..
+............`,
+  };
+
+  const rowsOf = (art) => art.replace(/^\n/, "").split("\n");
+  const cache = new Map();
+  function render(name, swap, mono) {
+    const key = (mono ? "i:" : "s:") + name + (swap ? JSON.stringify(swap) : "");
+    if (cache.has(key)) return cache.get(key);
+    const src = mono ? ICONS[name] : ART[name];
+    const rows = rowsOf(src || ICONS.star);
+    const cv = document.createElement("canvas");
+    cv.width = rows[0].length;
+    cv.height = rows.length;
+    const ctx = cv.getContext("2d");
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        if (ch === ".") continue;
+        ctx.fillStyle = mono ? "#000" : (swap && swap[ch]) || PAL[ch] || "#f0f";
+        ctx.fillRect(x, y, 1, 1);
+      }
+    });
+    cache.set(key, cv);
+    return cv;
+  }
+  const urlCache = new Map();
+  function url(name, swap, mono) {
+    const key = (mono ? "i:" : "s:") + name + (swap ? JSON.stringify(swap) : "");
+    if (!urlCache.has(key)) urlCache.set(key, render(name, swap, mono).toDataURL());
+    return urlCache.get(key);
+  }
+  // A colour sprite as an <img>, scaled up with hard pixel edges.
+  function img(name, size, swap, alt) {
+    const el = document.createElement("img");
+    el.className = "px";
+    el.src = url(name, swap);
+    el.width = el.height = size;
+    el.alt = alt || "";
+    el.draggable = false;
+    return el;
+  }
+  // A one-colour icon that takes the current text colour.
+  function icon(name, size) {
+    const el = document.createElement("span");
+    el.className = "ico";
+    el.style.setProperty("--i", `url(${url(name, null, true)})`);
+    if (size) el.style.width = el.style.height = size + "px";
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  }
+  const skinSwap = (skin) => (skin ? { b: skin.body, B: skin.dark, y: skin.trim } : null);
+  const tint = (body, dark, trim) => ({ b: body, B: dark, y: trim });
+  const check = () => {
+    const out = [];
+    for (const [n, a] of Object.entries({ ...ART, ...ICONS })) {
+      const rows = rowsOf(a);
+      if (rows.some((r) => r.length !== rows[0].length)) out.push(n + ": rows " + rows.map((r) => r.length).join(","));
+    }
+    return out;
+  };
+  globalThis.Sprites = { render, url, img, icon, skinSwap, tint, check, has: (name) => !!ART[name], names: () => [Object.keys(ART), Object.keys(ICONS)], PAL };
+})();
+
+// The Python engine: Pyodide in a Web Worker, so a runaway program can be stopped
+// without freezing the page. Python never falls back to the main thread.
+(() => {
+  const BASES = (globalThis.__PQ_PY_BASES || ["https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"]).map((b) => ({
+    url: new URL(b, location.href).href,
+    local: !/^https?:/.test(b)
+  }));
+
+  function stripPyComments(src) {
+    return String(src || "").replace(/#[^\n]*/g, "");
+  }
+  function needsScientific(src) {
+    return /\b(?:import|from)\s+(?:numpy|matplotlib)\b/.test(stripPyComments(src));
+  }
+
+  // Serialized into a Blob Web Worker; must remain completely self-contained.
+  function workerMain() {
+    let dispatch = null;
+    let pyRuntime = null;
+    self.onmessage = async (ev) => {
+      const { id, cmd, payload, bases, harness } = ev.data;
+      try {
+        if (cmd === "init") {
+          let py = null, lastErr = null;
+          for (const { url: base, local } of bases) {
+            let stdUrl = null;
+            try {
+              importScripts(base + "pyodide.js");
+              const opts = { indexURL: base };
+              if (local) {
+                const res = await fetch(base + "python_stdlib.b64.txt");
+                if (!res.ok) throw new Error("no local standard library");
+                const bin = atob(await res.text());
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                stdUrl = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+                opts.stdLibURL = stdUrl;
+              }
+              py = await self.loadPyodide(opts);
+              if (stdUrl) { try { URL.revokeObjectURL(stdUrl); } catch {} }
+              pyRuntime = py;
+              break;
+            } catch (e) {
+              if (stdUrl) { try { URL.revokeObjectURL(stdUrl); } catch {} }
+              lastErr = e;
+              py = null;
+            }
+          }
+          if (!py) throw lastErr || new Error("Python could not be loaded");
+          py.runPython(harness);
+          dispatch = py.globals.get("pq_dispatch");
+          self.postMessage({ id, ok: true, result: JSON.stringify({ version: py.version }) });
+          return;
+        }
+        if (pyRuntime && payload) {
+          try {
+            const spec = JSON.parse(payload);
+            const code = String(spec.code || spec.buggy || "").replace(/#[^\n]*/g, "");
+            if (/\b(?:import|from)\s+(?:numpy|matplotlib)\b/.test(code)) {
+              self.postMessage({ id, progress: "Loading NumPy / Matplotlib…" });
+              await pyRuntime.loadPackagesFromImports(code);
+            }
+          } catch {
+            // The Python harness will report any real import error cleanly.
+          }
+        }
+        self.postMessage({ id, ok: true, result: dispatch(cmd, payload) });
+      } catch (e) {
+        self.postMessage({ id, ok: false, error: String((e && e.message) || e) });
+      }
+    };
+  }
+
+  const Py = (PQ.Py = { status: "idle", detail: "", error: null, mode: null });
+  let worker = null, seq = 0, ready = null;
+  const pending = new Map();
+  const setStatus = (s, err, detail = "") => {
+    Py.status = s;
+    Py.error = err || null;
+    Py.detail = detail || "";
+    PQ.emit("py", s);
+  };
+  const timeoutError = () => { const e = new Error("timeout"); e.timeout = true; return e; };
+  const cancelError = () => { const e = new Error("cancelled"); e.cancelled = true; return e; };
+
+  function spawn() {
+    const url = URL.createObjectURL(new Blob(["(" + workerMain.toString() + ")()"], { type: "text/javascript" }));
+    const w = new Worker(url);
+    try { URL.revokeObjectURL(url); } catch {}
+    w.onmessage = (ev) => {
+      if (ev.data && ev.data.progress) {
+        Py.detail = String(ev.data.progress);
+        PQ.emit("py", Py.status);
+        return;
+      }
+      const p = pending.get(ev.data.id);
+      if (!p) return;
+      pending.delete(ev.data.id);
+      clearTimeout(p.timer);
+      const hadDetail = !!Py.detail;
+      Py.detail = "";
+      if (hadDetail) PQ.emit("py", Py.status);
+      if (ev.data.ok) p.resolve(ev.data.result);
+      else p.reject(new Error(ev.data.error));
+    };
+    w.onerror = (ev) => {
+      const msg = (ev && ev.message) || "The Python worker stopped unexpectedly.";
+      for (const p of pending.values()) {
+        clearTimeout(p.timer);
+        p.reject(new Error(msg));
+      }
+      pending.clear();
+      restart();
+    };
+    return w;
+  }
+
+  function post(cmd, extra, timeout) {
+    return new Promise((resolve, reject) => {
+      if (!worker) { reject(new Error("Python worker is restarting.")); return; }
+      const id = ++seq;
+      const timer = setTimeout(() => { pending.delete(id); reject(timeoutError()); }, timeout);
+      pending.set(id, { resolve, reject, timer });
+      worker.postMessage({ id, cmd, ...extra });
+    });
+  }
+
+  async function bootWorker() {
+    worker = spawn();
+    await post("init", { bases: BASES, harness: PQ_HARNESS }, 120000);
+    Py.mode = "worker";
+  }
+
+  Py.ensure = () => {
+    if (ready) return ready;
+    setStatus("loading", null, "Starting Python 3.12…");
+    ready = (async () => {
+      try {
+        await bootWorker();
+      } catch (e) {
+        try { worker && worker.terminate(); } catch {}
+        worker = null;
+        throw new Error("Python could not start in its isolated worker. " + ((e && e.message) || e));
+      }
+      setStatus("ready");
+    })().catch((e) => {
+      ready = null;
+      setStatus("error", e);
+      throw e;
+    });
+    return ready;
+  };
+
+  function restart(reasonErr) {
+    try { worker && worker.terminate(); } catch {}
+    for (const p of pending.values()) {
+      clearTimeout(p.timer);
+      p.reject(reasonErr || timeoutError());
+    }
+    pending.clear();
+    worker = null;
+    ready = null;
+    Py.ensure().catch(() => {});
+  }
+
+  Py.cancel = () => {
+    restart(cancelError());
+  };
+
+  Py.call = async (cmd, spec, timeout = 12000) => {
+    await Py.ensure();
+    const payload = JSON.stringify(spec);
+    let raw;
+    try {
+      raw = await post(cmd, { payload }, timeout);
+    } catch (e) {
+      if (e && e.timeout) restart();
+      throw e;
+    }
+    const out = JSON.parse(raw);
+    if (out.harness_error) throw new Error(out.harness_error);
+    return out;
+  };
+
+  const SLOW = {
+    type: "TimeLimit",
+    msg: "The program took too long and was stopped.",
+    line: null,
+    tb: "Stopped: the program ran for too long. Is there a loop that never ends?"
+  };
+  const CANCELLED = {
+    type: "Stopped",
+    msg: "Execution was stopped.",
+    line: null,
+    tb: "Stopped by user. Python is restarting cleanly…"
+  };
+
+  Py.run = async (spec) => {
+    try {
+      const scientific = needsScientific(spec && spec.code);
+      const timeBudget = spec && spec.time_budget !== undefined ? spec.time_budget : (scientific ? 15.0 : 4.0);
+      return await Py.call("run", { ...spec, time_budget: timeBudget }, scientific ? 65000 : 10000);
+    } catch (e) {
+      if (e && e.cancelled) return { stdout: "", stderr: "", shown: "", chunks: [], error: CANCELLED, lines: 0, ops: 0, need_input: false };
+      if (!e || !e.timeout) throw e;
+      return { stdout: "", stderr: "", shown: "", chunks: [], error: SLOW, lines: 0, ops: 0, need_input: false };
+    }
+  };
+
+  Py.runHarness = async (spec) => {
+    try {
+      const scientific = needsScientific(spec && spec.code);
+      return await Py.call("run_harness", { ...spec, time_budget: scientific ? 15.0 : 6.0 }, scientific ? 90000 : 25000);
+    } catch (e) {
+      if (!e || !e.timeout) throw e;
+      return {
+        results: (spec.tests || []).map((t, i) => ({
+          idx: t.idx !== undefined ? t.idx : i,
+          err: "TimeLimit: " + SLOW.msg,
+          error: SLOW
+        })),
+        ops: 0,
+        lines: 0
+      };
+    }
+  };
+
+  Py.runBuggy = async (spec) => {
+    try {
+      return await Py.call("run_buggy", spec, 8000);
+    } catch (e) {
+      if (!e || !e.timeout) throw e;
+      return { ok: true, args: spec.args, got: "TimeLimit: " + SLOW.msg, err: "TimeLimit: " + SLOW.msg };
+    }
+  };
+
+  Py.bot = async (spec) => {
+    try {
+      return await Py.call("bot", spec, 12000);
+    } catch (e) {
+      if (!e || !e.timeout) throw e;
+      return {
+        win: false,
+        statements: null,
+        runs: spec.maps.map(() => ({
+          events: [], win: false, reason: "error", error: SLOW,
+          energyUsed: 0, actions: 0, coins: 0, shown: ""
+        }))
+      };
+    }
+  };
+
+  Py.analyze = (code) => Py.call("analyze", { code }, 8000);
+  Py.warm = () => Py.ensure().catch(() => {});
+})();
+
+// The player's progress and the rules that change it: XP, levels, streaks, skills,
+// misconceptions, badges, bosses. Strictly read-only in Teacher Mode (zero side effects).
+(() => {
+  const C = PQC;
+  const KEY = "pyquest-arena-v1";
+  const GUEST_KEY = "pyquest-guest-state-v1";
+  const isTeacherDemo = () => !!(
+    (globalThis.PQTeacher && typeof PQTeacher.guardMutation === "function" && PQTeacher.guardMutation("state")) ||
+    (globalThis.PQCloud && typeof PQCloud.isTeacher === "function" && PQCloud.isTeacher())
+  );
+
+  const fresh = () => ({
+    v: 1, pid: Math.random().toString(36).slice(2, 10), name: "", skin: "classic", title: "", created: Date.now(),
+    xp: 0, creditedIds: {}, week: { key: PQ.weekInfo().key, xp: 0, solved: 0, bugs: 0, wins: 0 }, lastWeek: null,
+    streak: { last: null, count: 0, best: 0, freezeWeek: null },
+    done: {}, evidence: {}, skills: {}, mis: {}, badges: {}, meaningfulBadges: {}, daily: {}, bosses: {},
+    arena: { rating: 1000, wins: 0, losses: 0, log: [], broke: {}, fast: false, beatAlgo: false },
+    bots: {}, golf: {}, prof: {}, rooms: {},
+    counters: { noHintRun: 0, noHintBest: 0, mystery: 0 },
+    bests: { bestAccuracy: 0, fastestSolveSec: null, bestMockPct: 0, totalDecompose: 0 },
+    drafts: {}, lab: {}, cls: {}, duels: {},
+    settings: { unlockAll: false, onboarded: false },
+  });
+
+  const migrate = (s) => {
+    const f = fresh();
+    for (const k of Object.keys(f)) {
+      if (s[k] === undefined || s[k] === null) s[k] = f[k];
+      else if (typeof f[k] === "object" && !Array.isArray(f[k])) {
+        for (const j of Object.keys(f[k])) if (s[k][j] === undefined) s[k][j] = f[k][j];
+      }
+    }
+    return s;
+  };
+
+  let S = fresh();
+  let saveTimer = null;
+  const persist = () => {
+    if (isTeacherDemo()) return;
+    try {
+      const raw = JSON.stringify(S);
+      localStorage.setItem(KEY, raw);
+      const guestActive = !!(globalThis.PQCloud && typeof PQCloud.isGuest === "function" && PQCloud.isGuest());
+      if (guestActive) {
+        localStorage.setItem(GUEST_KEY, raw);
+      }
+    } catch {}
+  };
+  const persistNow = () => {
+    clearTimeout(saveTimer);
+    persist();
+  };
+  const save = () => {
+    if (isTeacherDemo()) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(persist, 120);
+    PQ.emit("change");
+  };
+
+  // ------------------------------------------------------------ lookups
+  const worldOfMission = {}, missionById = {}, bankById = {}, bugById = {}, levelById = {};
+  const decomposeById = {}, codeById = {}, parsonsById = {}, itemById = {};
+  let syncWorldBadges = null;
+
+  function rebuildLookups() {
+    for (const map of [worldOfMission, missionById, bankById, bugById, levelById, decomposeById, codeById, parsonsById, itemById]) {
+      for (const k of Object.keys(map)) delete map[k];
+    }
+    for (const q of C.bank || []) { bankById[q.id] = q; itemById[q.id] = q; }
+    for (const ex of C.explain || []) { bankById[ex.id] = ex; itemById[ex.id] = ex; }
+    for (const b of C.bugs || []) { bugById[b.id] = b; itemById[b.id] = b; }
+    for (const l of C.botLevels || []) { levelById[l.id] = l; itemById[l.id] = l; }
+    for (const d of C.decompose || []) { decomposeById[d.id] = d; itemById[d.id] = d; }
+    for (const c of C.codeBank || []) { codeById[c.id] = c; itemById[c.id] = c; }
+    for (const p of C.parsons || []) { parsonsById[p.id] = p; itemById[p.id] = p; }
+    for (const w of C.worlds || []) {
+      for (const m of w.missions || []) {
+        missionById[m.id] = m;
+        worldOfMission[m.id] = w;
+        if ((m.type === "code" || !m.type) && !codeById[m.id]) codeById[m.id] = m;
+        if (m.type === "parsons" && !parsonsById[m.id]) parsonsById[m.id] = m;
+        if (!itemById[m.id]) itemById[m.id] = m;
+      }
+    }
+    if (typeof syncWorldBadges === "function") syncWorldBadges();
+  }
+  rebuildLookups();
+
+  const keyOf = (m) => (m.type === "bot" ? m.level : m.type === "bug" ? m.bug : m.type === "decompose" ? (m.decompose || m.id) : m.id);
+  const isDone = (m) => !!S.done[keyOf(m)] || !!(S.evidence && S.evidence[keyOf(m)] && S.evidence[keyOf(m)].solvedAt);
+  const progress = (w) => ({ n: w.missions.filter(isDone).length, total: w.missions.length });
+  const unlocked = (w) => {
+    if (!w || w.n === 1 || isTeacherDemo() || (S.settings && S.settings.unlockAll)) return true;
+    if (progress(w).n > 0) return true;
+    // Preserve access for returning students who already progressed into later worlds
+    for (let idx = w.n; idx < C.worlds.length; idx++) {
+      if (C.worlds[idx] && progress(C.worlds[idx]).n > 0) return true;
+    }
+    const prev = C.worlds[w.n - 2];
+    if (!prev) return true;
+    const p = progress(prev);
+    return p.n >= Math.ceil(p.total / 2);
+  };
+  const currentWorld = () => {
+    let cur = C.worlds[0];
+    for (const w of C.worlds) if (unlocked(w)) { cur = w; const p = progress(w); if (p.n < p.total) break; }
+    return cur;
+  };
+  const nextMission = () => {
+    for (const w of C.worlds) {
+      if (!unlocked(w)) break;
+      const m = w.missions.find((x) => !isDone(x));
+      if (m) return { mission: m, world: w };
+    }
+    return null;
+  };
+  const missionMeta = (m) => {
+    if (m.type === "quiz") {
+      const q = bankById[m.item] || { diff: 1, skills: [], kind: "predict" };
+      return { title: m.title || q.title || "Quiz Challenge", diff: q.diff || 1, skills: q.skills || [], kind: q.kind === "predict" || q.kind === "exception" ? "Predict" : "Detective", icon: "puzzles", xp: 30 };
+    }
+    if (m.type === "bug") {
+      const b = bugById[m.bug] || { title: "Bug Hunt", diff: 1, skills: [] };
+      return { title: b.title, diff: b.diff || 1, skills: b.skills || [], kind: "Bug hunt", icon: "bughunt", xp: [50, 70, 90, 110][(b.diff || 1) - 1] || 70 };
+    }
+    if (m.type === "bot") {
+      const l = levelById[m.level] || { title: "CodeBot", diff: 1, skills: [] };
+      return { title: l.title, diff: l.diff || 1, skills: l.skills || [], kind: "CodeBot", icon: "codebots", xp: [40, 60, 80, 100][(l.diff || 1) - 1] || 60 };
+    }
+    if (m.type === "decompose") {
+      const d = decomposeById[m.decompose || m.id] || m;
+      const diff = d.diff || 1;
+      return { title: d.title || m.title || "Plan the Algorithm", diff, skills: d.skills || m.skills || [], kind: "Plan & Build", icon: "bulb", xp: [45, 65, 85, 110][diff - 1] || 65 };
+    }
+    if (m.type === "parsons") {
+      const diff = m.diff || 1;
+      return { title: m.title, diff, skills: m.skills || [], kind: "Guess the code", icon: "puzzles", xp: [40, 55, 70, 90][diff - 1] || 55 };
+    }
+    const diff = m.diff || 1;
+    return { title: m.title, diff, skills: m.skills || [], kind: "Code", icon: "sandbox", xp: [40, 70, 100, 140][diff - 1] || 70 };
+  };
+
+  // ------------------------------------------------------------ xp, levels, streak
+  const xpAt = (L) => 25 * L * (L - 1);
+  const levelOf = (xp) => { let L = 1; while (xpAt(L + 1) <= xp) L++; return L; };
+  const levelInfo = () => {
+    const L = levelOf(S.xp);
+    return { level: L, into: S.xp - xpAt(L), need: xpAt(L + 1) - xpAt(L), frac: (S.xp - xpAt(L)) / (xpAt(L + 1) - xpAt(L)) };
+  };
+  const PACE = { rookie: 55, loop: 95, bug: 80, algo: 150 };
+  function leagueRows(now = new Date()) {
+    const wi = PQ.weekInfo(now);
+    const day = wi.progress * 7;
+    const rows = C.arenaBots.map((b) => {
+      const r = C.rng(C.hash(wi.key + b.id));
+      const pace = PACE[b.id] * (0.8 + r.next() * 0.4), phase = r.next() * 6;
+      const xp = Math.max(0, Math.round(pace * (day + 0.4 * Math.sin(2 * day + phase) - 0.4 * Math.sin(phase))));
+      return { id: b.id, name: b.name, bot: true, xp, solved: Math.round(xp / 55), bugs: Math.round(xp / 260), wins: Math.round(xp / 190) };
+    });
+    rows.push({ id: "me", name: S.name || "You", me: true, xp: S.week.xp, solved: S.week.solved, bugs: S.week.bugs, wins: S.week.wins });
+    return rows;
+  }
+  const rankBy = (rows, key) => rows.slice().sort((a, b) => b[key] - a[key] || (a.me ? -1 : 1));
+  function rollWeek() {
+    if (isTeacherDemo()) return;
+    const wi = PQ.weekInfo();
+    if (S.week.key === wi.key) return;
+    if (S.week.xp > 0) {
+      const closing = new Date(wi.end.getTime() - 7 * 864e5 - 1000);
+      const rows = rankBy(leagueRows(closing).map((r) => (r.me ? { ...r, xp: S.week.xp } : r)), "xp");
+      S.lastWeek = { key: S.week.key, xp: S.week.xp, rank: rows.findIndex((r) => r.me) + 1, of: rows.length };
+    }
+    S.week = { key: wi.key, xp: 0, solved: 0, bugs: 0, wins: 0 };
+  }
+  function touchStreak() {
+    if (isTeacherDemo()) return;
+    const today = PQ.dayKey(), st = S.streak, wk = PQ.weekInfo().key;
+    if (st.last === today) return;
+    const gap = st.last ? PQ.dayNumber(today) - PQ.dayNumber(st.last) : null;
+    if (gap === 1) st.count++;
+    else if (gap === 2 && st.count >= 2 && st.freezeWeek !== wk) {
+      st.count++; st.freezeWeek = wk;
+      PQ.toast("Streak kept", "You missed a day. One free pass a week is on the house.", Sprites.icon("flame", 26));
+    } else st.count = 1;
+    st.last = today;
+    st.best = Math.max(st.best, st.count);
+  }
+  function addXp(n, creditId = null) {
+    if (isTeacherDemo()) return 0;
+    n = Math.round(n);
+    if (!(n > 0)) return 0;
+    const before = levelOf(S.xp);
+    rollWeek();
+    S.xp += n;
+    S.week.xp += n;
+    if (creditId) {
+      const cid = String(creditId);
+      S.creditedIds = S.creditedIds || {};
+      S.creditedIds[cid] = (Number(S.creditedIds[cid]) || 0) + n;
+    }
+    touchStreak();
+    const after = levelOf(S.xp);
+    if (after > before) {
+      const skin = C.skins.find((k) => k.level > before && k.level <= after);
+      PQ.toast("Level " + after, skin ? "New CodeBot paint job: " + skin.name : "Keep going.", Sprites.img("avatar", 36, Sprites.skinSwap(C.skins.find((k) => k.id === S.skin))));
+    }
+    save();
+    return n;
+  }
+
+  // ------------------------------------------------------------ skills and misconceptions
+  function skill(ids, score) {
+    if (isTeacherDemo()) return;
+    for (const id of ids || []) {
+      const k = S.skills[id] || (S.skills[id] = { m: 0, n: 0 });
+      k.m = k.n === 0 ? score : k.m + (score - k.m) * 0.3;
+      k.n++;
+    }
+  }
+  const skillStars = (id) => {
+    const k = S.skills[id];
+    if (!k || !k.n) return 0;
+    if (k.n >= 6 && k.m >= 0.8) return 3;
+    if (k.n >= 3 && k.m >= 0.6) return 2;
+    return k.m >= 0.25 ? 1 : 0;
+  };
+  const skillPct = (id) => {
+    const k = S.skills[id];
+    return k ? Math.round(k.m * Math.min(1, k.n / 5) * 100) : 0;
+  };
+  function mis(tag, weight = 1) {
+    if (isTeacherDemo()) return;
+    if (!tag || !C.mis[tag]) return;
+    const m = S.mis[tag] || (S.mis[tag] = { n: 0, t: 0 });
+    m.n = Math.min(9, m.n + weight);
+    m.t = Date.now();
+  }
+  const ease = (tag) => {
+    if (isTeacherDemo()) return;
+    const m = S.mis[tag];
+    if (m) m.n = Math.max(0, m.n - 1);
+  };
+  const topMis = () => Object.entries(S.mis).filter(([, v]) => v.n >= 2).sort((a, b) => b[1].n - a[1].n || b[1].t - a[1].t).map(([k]) => k);
+  const misFromError = (err) => { if (err) mis(C.errorMis[err.type]); };
+
+  const MIS_SKILLS = {
+    strnum: ["io", "str"], assigncompare: ["cond"], elif: ["cond"], precedence: ["cond"],
+    infinite: ["while"], offbyone: ["for", "list"], initacc: ["for", "list"], printreturn: ["func"],
+    index: ["str", "list"], alias: ["list"], keyerr: ["dict"], zerodiv: ["cond"], scope: ["func"],
+    truthy: ["cond"], boundary: ["cond"], empty: ["list", "str"], value: ["io", "file"],
+    exceptions: ["file"], immutable: ["str"], intdiv: ["vars"], nested: ["for"]
+  };
+  function recommend() {
+    for (const tag of topMis()) {
+      const sks = MIS_SKILLS[tag] || [];
+      const items = C.bank.filter((q) => (q.skills || []).some((s) => sks.includes(s))).map((q) => q.id);
+      const bug = C.bugs.find((b) => (b.skills || []).some((s) => sks.includes(s)) && !S.done[b.id]);
+      if (items.length >= 2) return { tag, items: C.rng(C.hash(tag + PQ.dayKey())).shuffle(items).slice(0, 3), bug: bug ? bug.id : null };
+      if (bug) return { tag, items: [], bug: bug.id };
+      return { tag, items: [], bug: null };
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------ completing things
+  function checkMeaningfulBadges() {
+    if (isTeacherDemo() || !globalThis.PQMastery || typeof PQMastery.evaluateMeaningfulBadges !== "function") return;
+    const allItems = PQMastery.collectAllItems ? PQMastery.collectAllItems() : [];
+    const list = PQMastery.evaluateMeaningfulBadges(S, allItems);
+    S.meaningfulBadges = S.meaningfulBadges || {};
+    for (const b of list) {
+      if (b.earned && !S.meaningfulBadges[b.id]) {
+        S.meaningfulBadges[b.id] = Date.now();
+        PQ.toast("Mastery Badge: " + b.name, b.description, Sprites.img("medal", 36));
+      }
+    }
+  }
+
+  function recordLearningOutcome(item, {
+    solved = false,
+    attempts = 1,
+    hintsUsed = 0,
+    baseXp,
+    errorType = null,
+    misconception = null,
+    firstSolve,
+    elapsedSec = null,
+    doneKey = null
+  } = {}) {
+    if (isTeacherDemo() || !item) return { gain: 0, xpInfo: null, first: false };
+    const id = doneKey || item.id;
+    const prev = S.done[id];
+    const isFirst = firstSolve !== undefined ? !!firstSolve : !prev;
+
+    if (globalThis.PQMastery && typeof PQMastery.recordEvidence === "function") {
+      PQMastery.recordEvidence(S, {
+        itemId: item.id || id,
+        week: item.week || item.w,
+        topicId: item.topicId,
+        kind: item.kind || item.type || "code",
+        diff: item.diff || 1,
+        solved: !!solved,
+        attemptsDelta: 1,
+        hintsUsed: Math.max(0, Math.round(Number(hintsUsed) || 0)),
+        independent: solved ? (Number(hintsUsed) || 0) === 0 : false,
+        errorType: errorType || misconception || null,
+        cognitive: item.cognitive || null,
+        coreSyllabus: item.coreSyllabus !== false
+      });
+    }
+
+    let gain = 0;
+    let xpInfo = null;
+    if (solved) {
+      if (globalThis.PQMastery && typeof PQMastery.computeLearningXp === "function") {
+        xpInfo = PQMastery.computeLearningXp({
+          baseXp,
+          diff: item.diff || 1,
+          hintsUsed: Math.max(0, Math.round(Number(hintsUsed) || 0)),
+          attempts: Math.max(1, Math.round(Number(attempts) || 1)),
+          firstSolve: isFirst,
+          independent: (Number(hintsUsed) || 0) === 0,
+          corrected: (Number(attempts) || 1) > 1
+        });
+        gain = xpInfo.total;
+      } else {
+        gain = Math.round((baseXp || 40) * (isFirst ? 1 : 0.2));
+      }
+
+      if (elapsedSec != null && elapsedSec > 0 && isFinite(elapsedSec)) {
+        S.bests = S.bests || {};
+        if (!S.bests.fastestSolveSec || elapsedSec < S.bests.fastestSolveSec) {
+          S.bests.fastestSolveSec = Math.round(elapsedSec * 10) / 10;
+        }
+      }
+      if ((item.kind === "decompose" || item.type === "decompose") && isFirst) {
+        S.bests = S.bests || {};
+        S.bests.totalDecompose = (S.bests.totalDecompose || 0) + 1;
+      }
+      checkMeaningfulBadges();
+    }
+    save();
+    return { gain, xpInfo, first: isFirst };
+  }
+
+  function complete(id, { xp, stars = 1, hints = 0, tries = 1, exactXp = false }) {
+    if (isTeacherDemo()) return { gain: 0, first: false };
+    const prev = S.done[id];
+    S.done[id] = { t: Date.now(), stars: Math.max(stars, prev ? prev.stars : 0), hints, tries, n: (prev ? prev.n : 0) + 1 };
+    rollWeek();
+    if (!prev) S.week.solved++;
+    const gain = addXp(exactXp ? xp : (prev ? Math.max(5, xp * 0.2) : xp), id);
+    checkBadges();
+    checkMeaningfulBadges();
+    save();
+    return { gain, first: !prev };
+  }
+  function hitBoss(id, dmg) {
+    if (isTeacherDemo()) return 0;
+    const boss = C.bosses.find((b) => b.id === id);
+    if (!boss) return 0;
+    const b = S.bosses[id] || (S.bosses[id] = { dmg: 0, raids: 0, seen: {} });
+    const was = b.dmg >= boss.hp;
+    dmg = Math.round(dmg);
+    b.dmg += dmg;
+    if (!was && b.dmg >= boss.hp) {
+      b.down = Date.now();
+      PQ.toast(boss.name + " defeated", "+300 XP", Sprites.img(PQ.bossSprite(boss), 40));
+      addXp(300, "boss:" + id);
+    }
+    checkBadges();
+    save();
+    return dmg;
+  }
+  const bossState = (boss) => {
+    const b = S.bosses[boss.id] || { dmg: 0, raids: 0, seen: {} };
+    return { ...b, left: Math.max(0, boss.hp - b.dmg), frac: Math.max(0, 1 - b.dmg / boss.hp), down: b.dmg >= boss.hp };
+  };
+  function missionDamage(worldId, { hints = 0, firstTry = false }) {
+    if (isTeacherDemo()) return 0;
+    const w = C.worlds.find((x) => x.id === worldId);
+    if (!w || !w.boss) return 0;
+    const R = C.bossRules;
+    let dmg = R.solve + (hints === 0 ? R.noHints : 0);
+    if (firstTry) dmg *= R.firstTry;
+    return hitBoss(w.boss, dmg);
+  }
+
+  const BADGE = {
+    "first-mission": () => Object.keys(S.done).filter((k) => !k.includes(":")).length >= 1,
+    "algo-apprentice": () => ["w9-streak", "w9-encode", "w9-pairs", "w9-maze", "w9-mystery"].some((id) => !!S.done[id]) || (C.worlds[13] && C.worlds[13].missions.some(isDone)),
+    "bug-hunter": () => C.bugs.filter((b) => S.done[b.id]).length >= 8,
+    "own-hands": () => S.counters.noHintBest >= 5,
+    "edge-finder": () => S.counters.mystery >= 8,
+    "boss-1": () => C.bosses.some((b) => bossState(b).down),
+    "boss-all": () => C.bosses.filter((b) => !b.milestone).every((b) => bossState(b).down),
+    "duel-1": () => S.arena.wins >= 1,
+    "speed-coder": () => S.arena.fast,
+    "giant-killer": () => S.arena.beatAlgo,
+    "bot-breaker": () => Object.keys(S.arena.broke).length >= 5,
+    professor: () => Object.values(S.prof).some((p) => p.beat),
+    "clean-code": () => Object.values(S.golf).some((g) => g.readable),
+    golfer: () => Object.values(S.golf).some((g) => g.shortest),
+    escape: () => Object.values(S.rooms).some((r) => r.out),
+    "bot-stars": () => C.botLevels.filter((l) => (S.done[l.id] || {}).stars >= 3).length >= 5,
+    "streak-3": () => S.streak.best >= 3,
+    "streak-7": () => S.streak.best >= 7,
+    "daily-10": () => Object.values(S.daily).filter((v) => v === 1).length >= 10,
+    "level-10": () => levelOf(S.xp) >= 10,
+  };
+  syncWorldBadges = () => {
+    (C.worlds || []).forEach((w) => {
+      BADGE["world-" + w.n] = () => w.missions.length > 0 && w.missions.every(isDone);
+    });
+  };
+  syncWorldBadges();
+  function checkBadges() {
+    if (isTeacherDemo()) return;
+    for (const b of C.badges) {
+      if (S.badges[b.id] || !BADGE[b.id]) continue;
+      let ok = false;
+      try { ok = BADGE[b.id](); } catch { ok = false; }
+      if (ok) {
+        S.badges[b.id] = Date.now();
+        PQ.toast("Badge: " + b.name, b.desc + (b.title ? " New title unlocked." : ""), Sprites.img("medal", 36));
+      }
+    }
+  }
+  const skinOpen = (k) => (isTeacherDemo() ? true : k.badge ? !!S.badges[k.badge] : levelOf(S.xp) >= k.level);
+  const skin = () => C.skins.find((k) => k.id === S.skin) || C.skins[0];
+
+  const backup = () => "PQB." + PQ.pack(S);
+  function restore(code) {
+    if (isTeacherDemo()) return;
+    const m = /PQB\.([A-Za-z0-9_-]+)/.exec(code || "");
+    if (!m) throw new Error("That is not a backup code. Backup codes start with PQB.");
+    let s;
+    try { s = PQ.unpack(m[1]); } catch { throw new Error("The code is damaged. Copy the whole code and try again."); }
+    if (!s || s.v !== 1 || typeof s.xp !== "number") throw new Error("The code is not from this version of PyQuest Arena.");
+    S = migrate(s);
+    persist();
+    PQ.emit("change");
+  }
+  function reset() {
+    S = fresh();
+    if (!isTeacherDemo()) persist();
+    PQ.emit("change");
+  }
+  function resetInMemory() {
+    clearTimeout(saveTimer);
+    S = fresh();
+  }
+
+  function boot() {
+    let loaded = null;
+    try {
+      const guestActive = !!(globalThis.PQCloud && typeof PQCloud.isGuest === "function" && PQCloud.isGuest());
+      const primaryRaw = guestActive
+        ? (localStorage.getItem(GUEST_KEY) || localStorage.getItem(KEY))
+        : localStorage.getItem(KEY);
+      if (primaryRaw) loaded = JSON.parse(primaryRaw);
+    } catch { loaded = null; }
+    S = loaded && loaded.v === 1 ? migrate(loaded) : fresh();
+    rollWeek();
+    if (!isTeacherDemo() && loaded && loaded.v === 1) {
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+    }
+  }
+
+  PQ.State = {
+    get s() { return S; },
+    boot, save, persistNow, complete, addXp, recordLearningOutcome, checkMeaningfulBadges,
+    skill, skillStars, skillPct, mis, ease, topMis, misFromError, recommend,
+    levelOf, levelInfo, xpAt, leagueRows, rankBy, rollWeek, hitBoss, bossState, missionDamage, checkBadges, skinOpen, skin,
+    backup, restore, reset, resetInMemory, rebuildLookups,
+    isDone, keyOf, progress, unlocked, currentWorld, nextMission, missionMeta,
+    missionById, worldOfMission, bankById, bugById, levelById, decomposeById, codeById, parsonsById, itemById,
+  };
+})();
+
+// Code on screen: editor, accessible read-only/selectable listings, output console, and step-through player.
+(() => {
+  const h = PQ.h, esc = PQ.esc;
+  const KW = new Set("and as assert break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split(" "));
+  const CN = new Set(["True", "False", "None"]);
+  const BI = new Set(("print input len range int float str bool list dict set tuple sum min max abs round sorted reversed enumerate zip open type isinstance any all map filter chr ord " +
+    "move turn_left turn_right attack say wall_ahead enemy_ahead path_ahead path_left path_right coin_ahead at_goal energy coins_left enemies_left").split(" "));
+  const TOKEN = /(#[^\n]*)|((?:[fFrRbB]{1,2})?(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?))|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|([\s\S])/g;
+
+  PQ.highlight = (code) => {
+    let out = "", prev = "", m;
+    TOKEN.lastIndex = 0;
+    while ((m = TOKEN.exec(String(code == null ? "" : code)))) {
+      if (m[1] !== undefined) out += `<span class="t-com">${esc(m[1])}</span>`;
+      else if (m[2] !== undefined) out += `<span class="t-str">${esc(m[2])}</span>`;
+      else if (m[3] !== undefined) out += `<span class="t-num">${esc(m[3])}</span>`;
+      else if (m[4] !== undefined) {
+        const w = m[4];
+        const cls = prev === "def" || prev === "class" ? "t-fn" : KW.has(w) ? "t-kw" : CN.has(w) ? "t-cn" : BI.has(w) ? "t-bi" : "";
+        out += cls ? `<span class="${cls}">${esc(w)}</span>` : esc(w);
+        prev = w;
+        continue;
+      } else out += esc(m[5]);
+      if (m[5] === undefined || /\S/.test(m[5])) prev = "";
+    }
+    return out;
+  };
+  PQ.hl = PQ.highlight;
+
+  const LINE = 22, PAD = 10;
+  let edSeq = 0;
+  PQ.Editor = ({ value = "", onChange, minLines = 9, label = "Code editor" } = {}) => {
+    const hintId = "ed-hint-" + (++edSeq);
+    const gutter = h("div.ed-gutter", { "aria-hidden": "true" });
+    const code = h("code");
+    const pre = h("pre.ed-hl", { "aria-hidden": "true" }, code);
+    const ta = h("textarea.ed-ta", {
+      spellcheck: "false", autocapitalize: "off", autocomplete: "off", autocorrect: "off",
+      "aria-label": label, "aria-describedby": hintId, wrap: "off"
+    });
+    const marks = h("div.ed-marks", { "aria-hidden": "true" });
+    const body = h("div.ed-body", marks, pre, ta);
+    const frame = h("div.ed", gutter, body);
+    const hint = h("div.ed-kbd-hint", { id: hintId }, "Tab indents · Esc leaves editor · Ctrl/⌘+Enter runs");
+    const el = h("div.stack", { style: { gap: "6px" } }, frame, hint);
+    const activeMarks = [];
+
+    const measureMetrics = () => {
+      try {
+        const cs = getComputedStyle(pre);
+        const lh = parseFloat(cs.lineHeight);
+        const pt = parseFloat(cs.paddingTop);
+        return {
+          lh: Number.isFinite(lh) && lh > 8 ? lh : LINE,
+          pt: Number.isFinite(pt) && pt >= 0 ? pt : PAD
+        };
+      } catch {
+        return { lh: LINE, pt: PAD };
+      }
+    };
+
+    const renderMarks = () => {
+      marks.textContent = "";
+      const maxLines = ta.value.split("\n").length;
+      const { lh, pt } = measureMetrics();
+      for (const m of activeMarks) {
+        if (m.line > 0 && m.line <= maxLines) {
+          marks.append(h("div.ed-mark." + m.cls, {
+            style: { top: (pt + (m.line - 1) * lh) + "px", height: lh + "px" }
+          }));
+        }
+      }
+    };
+
+    const syncScroll = () => {
+      pre.scrollLeft = ta.scrollLeft;
+      pre.scrollTop = ta.scrollTop;
+      gutter.scrollTop = ta.scrollTop;
+      marks.style.transform = ta.scrollTop ? "translateY(" + (-ta.scrollTop) + "px)" : "";
+    };
+
+    const refreshLayout = () => {
+      const { lh, pt } = measureMetrics();
+      pre.style.minHeight = (minLines * lh + pt * 2) + "px";
+      syncScroll();
+      renderMarks();
+    };
+
+    const paint = () => {
+      const v = ta.value;
+      code.innerHTML = PQ.highlight(v) + "\n";
+      const n = v.split("\n").length;
+      gutter.textContent = Array.from({ length: Math.max(n, minLines) }, (_, i) => (i < n ? i + 1 : "")).join("\n");
+      syncScroll();
+    };
+    const changed = () => { paint(); api.clearMarks(); if (onChange) onChange(ta.value); };
+    ta.addEventListener("input", changed);
+    ta.addEventListener("scroll", syncScroll);
+    ta.addEventListener("keydown", (e) => {
+      const { selectionStart: a, selectionEnd: b, value: v } = ta;
+      const put = (text, from, to, caretA, caretB) => {
+        ta.setRangeText(text, from, to, "end");
+        if (caretA !== undefined) ta.setSelectionRange(caretA, caretB ?? caretA);
+        changed();
+      };
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const ls = v.lastIndexOf("\n", a - 1) + 1;
+        if (a === b && !e.shiftKey) { put("    ".slice(0, 4 - ((a - ls) % 4)), a, b); return; }
+        const block = v.slice(ls, b);
+        const next = e.shiftKey ? block.replace(/^ {1,4}/gm, "") : block.replace(/^/gm, "    ");
+        put(next, ls, b, ls, ls + next.length);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const ls = v.lastIndexOf("\n", a - 1) + 1;
+        const line = v.slice(ls, a);
+        let indent = line.match(/^ */)[0];
+        if (/:\s*(#.*)?$/.test(line)) indent += "    ";
+        put("\n" + indent, a, b);
+      } else if (e.key === "Backspace" && a === b) {
+        const ls = v.lastIndexOf("\n", a - 1) + 1;
+        const before = v.slice(ls, a);
+        if (before.length && /^ +$/.test(before)) {
+          e.preventDefault();
+          const cut = (before.length - 1) % 4 + 1;
+          put("", a - cut, a);
+        }
+      } else if (e.key === "Escape") {
+        ta.blur();
+      }
+    });
+
+    let ro = null;
+    if (typeof ResizeObserver === "function") {
+      ro = new ResizeObserver(() => refreshLayout());
+      ro.observe(frame);
+    }
+    const onWinResize = () => refreshLayout();
+    window.addEventListener("resize", onWinResize);
+    const offLayout = PQ.on("layout-change", refreshLayout);
+    const offProj = PQ.on("projector", refreshLayout);
+
+    const api = {
+      el, frame, ta,
+      get: () => ta.value,
+      set: (v) => { ta.value = v; paint(); api.clearMarks(); },
+      focus: () => ta.focus(),
+      refresh: refreshLayout,
+      clearMarks: () => { activeMarks.length = 0; marks.textContent = ""; },
+      mark: (line, cls = "err") => {
+        activeMarks.push({ line: Number(line), cls });
+        renderMarks();
+      },
+      onlyMark: (line, cls = "run") => {
+        activeMarks.length = 0;
+        activeMarks.push({ line: Number(line), cls });
+        renderMarks();
+      },
+      destroy: () => {
+        if (ro) { try { ro.disconnect(); } catch {} ro = null; }
+        window.removeEventListener("resize", onWinResize);
+        offLayout();
+        offProj();
+      }
+    };
+    ta.value = value;
+    pre.style.minHeight = minLines * LINE + PAD * 2 + "px";
+    paint();
+    requestAnimationFrame(refreshLayout);
+    return api;
+  };
+
+  // Accessible code listing. Uses .cv-pick (never colliding .pick) and semantic <button> rows when selectable.
+  PQ.CodeView = (code, { onPick, label = "Program lines" } = {}) => {
+    const lines = String(code || "").replace(/\n$/, "").split("\n");
+    const html = lines.map((l) => PQ.highlight(l));
+    const el = h("div.cv" + (onPick ? ".cv-pick" : ""), {
+      role: onPick ? "group" : null,
+      "aria-label": onPick ? label : null
+    });
+    const tags = [];
+    const rows = lines.map((rawLine, i) => {
+      const body = h("span.cv-code");
+      body.innerHTML = html[i] || "\u00A0";
+      const num = h("i.cv-n", { "aria-hidden": "true" }, i + 1);
+      const tag = h("span.cv-tag.hide", { "aria-hidden": "true" });
+      tags.push(tag);
+      const row = onPick
+        ? h("button.cv-l", {
+            type: "button",
+            "aria-label": "Line " + (i + 1) + ": " + (rawLine.trim() || "blank line"),
+            "aria-pressed": "false",
+            data: { line: String(i + 1) }
+          }, num, body, tag)
+        : h("div.cv-l", { data: { line: String(i + 1) } }, num, body, tag);
+
+      if (onPick) {
+        row.addEventListener("click", () => onPick(i + 1, row));
+        row.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowDown" && rows[i + 1]) { e.preventDefault(); rows[i + 1].focus(); }
+          else if (e.key === "ArrowUp" && rows[i - 1]) { e.preventDefault(); rows[i - 1].focus(); }
+          else if (e.key === "Home" && rows[0]) { e.preventDefault(); rows[0].focus(); }
+          else if (e.key === "End" && rows[rows.length - 1]) { e.preventDefault(); rows[rows.length - 1].focus(); }
+        });
+      }
+      el.append(row);
+      return row;
+    });
+
+    const setTag = (idx, text) => {
+      const t = tags[idx];
+      if (!t) return;
+      if (text) { t.textContent = text; t.classList.remove("hide"); }
+      else { t.textContent = ""; t.classList.add("hide"); }
+    };
+
+    const clear = (cls) => {
+      rows.forEach((r, idx) => {
+        if (!cls) {
+          r.classList.remove("run", "err", "hit", "miss", "wrong", "good", "correct", "bug-reveal", "selected");
+          if (onPick) r.setAttribute("aria-pressed", "false");
+          setTag(idx, "");
+        } else if (r.classList.contains(cls)) {
+          r.classList.remove(cls);
+          if (cls === "selected" && onPick) r.setAttribute("aria-pressed", "false");
+          if (!r.classList.contains("good") && !r.classList.contains("bug-reveal") && !r.classList.contains("miss") && !r.classList.contains("wrong") && !r.classList.contains("hit")) {
+            setTag(idx, "");
+          }
+        }
+      });
+    };
+
+    const mark = (line, cls, tagText) => {
+      clear(cls);
+      const r = rows[line - 1];
+      if (!r) return;
+      r.classList.add(cls);
+      if (cls === "selected" && onPick) r.setAttribute("aria-pressed", "true");
+      if (tagText !== undefined) setTag(line - 1, tagText);
+    };
+
+    const markMany = (lineNums, cls, tagText) => {
+      clear(cls);
+      const set = new Set((Array.isArray(lineNums) ? lineNums : [lineNums]).map(Number));
+      set.forEach((ln) => {
+        const r = rows[ln - 1];
+        if (!r) return;
+        r.classList.add(cls);
+        if (tagText !== undefined) setTag(ln - 1, tagText);
+      });
+    };
+
+    const addMark = (line, cls, tagText) => {
+      const r = rows[line - 1];
+      if (!r) return;
+      r.classList.add(cls);
+      if (tagText !== undefined) setTag(line - 1, tagText);
+    };
+
+    return { el, rows, mark, markMany, addMark, clear, setTag };
+  };
+
+  // Output panel with auto-scroll, separate stderr styling, and plain-language error hints.
+  PQ.Console = () => {
+    const el = h("div.console", { role: "log", "aria-live": "polite", "aria-label": "Program output" });
+    const scrollBottom = () => { el.scrollTop = el.scrollHeight; };
+    const api = {
+      el,
+      clear: () => { el.textContent = ""; },
+      sys: (t) => { el.append(h("span.sys", t + "\n")); scrollBottom(); },
+      out: (t) => { if (t) { el.append(document.createTextNode(t)); scrollBottom(); } },
+      stderr: (t) => { if (t) { el.append(h("span.stderr", t)); scrollBottom(); } },
+      chunks: (list) => {
+        for (const [kind, text] of list || []) {
+          if (!text) continue;
+          if (kind === "err") el.append(h("span.stderr", text));
+          else el.append(document.createTextNode(text));
+        }
+        scrollBottom();
+      },
+      error: (err) => {
+        if (!err) return;
+        el.append(h("span.err", (el.textContent && !el.textContent.endsWith("\n") ? "\n" : "") + err.tb + "\n"));
+        const help = PQC.errorHelp[err.type];
+        if (help) el.append(h("span.sys", "↳ " + help + "\n"));
+        scrollBottom();
+      },
+      result: (r) => {
+        api.clear();
+        if (r.chunks && r.chunks.length) api.chunks(r.chunks);
+        else { api.out(r.shown); api.stderr(r.stderr); }
+        api.error(r.error);
+        if (!r.shown && !r.stderr && !r.error && !(r.plots && r.plots.length)) {
+          api.sys("(the program printed nothing)");
+        }
+      },
+    };
+    api.sys("Output appears here.");
+    return api;
+  };
+
+  // Step through a recorded run: clears exited call frames accurately, tracks del & globals, auto-scrolls output.
+  PQ.TracePlayer = ({ code, steps, err, offset = 0, truncated = false }) => {
+    const norm = (steps || []).map((s) => ({
+      l: s.l,
+      v: s.v || {},
+      del: s.del || [],
+      gv: s.gv || {},
+      gdel: s.gdel || [],
+      d: s.d || 0,
+      f: s.f || "<module>",
+      o: s.o || "",
+      r: s.r,
+      e: !!(s.e || s.end)
+    }));
+    const view = PQ.CodeView(code);
+    const varsEl = h("div.vars");
+    const outEl = h("div.console", { role: "log", "aria-label": "Traced output" });
+    const label = h("span.small.dim", { role: "status", "aria-live": "polite" });
+    const truncNote = truncated
+      ? h("div.note.warn.small", "Showing the first " + norm.length + " steps of a longer run (trace limit reached).")
+      : null;
+    const range = h("input", {
+      type: "range", min: "0", max: String(Math.max(0, norm.length - 1)), value: "0", "aria-label": "Execution step"
+    });
+    let i = 0, timer = null;
+    const stop = () => { clearInterval(timer); timer = null; playBtn.textContent = "Play"; };
+
+    const show = (k) => {
+      if (!norm.length) return;
+      i = PQ.clamp(k, 0, norm.length - 1);
+      range.value = String(i);
+      const frames = [];
+      let out = "";
+      for (let j = 0; j <= i; j++) {
+        const s = norm[j];
+        frames.length = Math.max(frames.length, s.d + 1);
+        const f = frames[s.d] || (frames[s.d] = { name: s.f, vars: {} });
+        f.name = s.f;
+        Object.assign(f.vars, s.v);
+        for (const dk of s.del) delete f.vars[dk];
+        if (s.d > 0 && frames[0]) {
+          Object.assign(frames[0].vars, s.gv);
+          for (const gdk of s.gdel) delete frames[0].vars[gdk];
+        }
+        out += s.o;
+        // Pop finished frames strictly BEFORE subsequent steps so sequential calls at same depth start fresh!
+        if (j < i && s.e) {
+          frames.length = s.d;
+        }
+      }
+      const s = norm[i];
+      view.clear("run");
+      view.clear("err");
+      const last = i === norm.length - 1;
+      const displayLine = Math.max(1, (s.l || 1) - offset);
+      if (last && err && err.line) {
+        view.mark(Math.max(1, err.line - offset), "err", err.type);
+      } else if (!s.e) {
+        view.mark(displayLine, "run", "Next");
+      }
+
+      varsEl.textContent = "";
+      frames.forEach((f, depth) => {
+        if (!f) return;
+        varsEl.append(h("h4", f.name === "<module>" ? "Variables (global)" : "Inside " + f.name + "()"));
+        const names = Object.keys(f.vars);
+        if (!names.length) varsEl.append(h("div.dim.small", "nothing yet"));
+        for (const n of names) {
+          const isNew = (depth === s.d && n in s.v) || (depth === 0 && n in s.gv);
+          varsEl.append(h("div.var" + (isNew ? ".new" : ""), h("span", n), h("span", f.vars[n])));
+        }
+      });
+
+      outEl.textContent = out;
+      if (last && err) {
+        outEl.append(h("span.err", (out && !out.endsWith("\n") ? "\n" : "") + err.type + (err.msg ? ": " + err.msg : "")));
+      }
+      if (!outEl.textContent) outEl.append(h("span.sys", "(nothing printed yet)"));
+      outEl.scrollTop = outEl.scrollHeight;
+
+      label.textContent = last
+        ? (err ? "Stopped with " + err.type : s.r !== undefined ? "Returns " + s.r : "Finished") + (truncated ? " (trace cut short)" : "")
+        : s.e
+          ? (s.r !== undefined ? "Returns " + s.r : "Frame finished")
+          : "Step " + (i + 1) + " of " + norm.length + ": about to run line " + displayLine;
+    };
+
+    const playBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        if (timer) return stop();
+        if (i >= norm.length - 1) show(0);
+        playBtn.textContent = "Pause";
+        timer = setInterval(() => { if (i >= norm.length - 1) stop(); else show(i + 1); }, 650);
+      }
+    }, "Play");
+    range.addEventListener("input", () => { stop(); show(Number(range.value)); });
+    const ctl = h("div.trace-ctl",
+      h("button.btn.plain.sm", { type: "button", "aria-label": "First step", onclick: () => { stop(); show(0); } }, "⏮"),
+      h("button.btn.plain.sm", { type: "button", "aria-label": "Previous step", onclick: () => { stop(); show(i - 1); } }, "◀"),
+      playBtn,
+      h("button.btn.plain.sm", { type: "button", "aria-label": "Next step", onclick: () => { stop(); show(i + 1); } }, "▶"),
+      range
+    );
+    const el = h("div.stack",
+      truncNote,
+      h("div.trace", h("div.stack", view.el, ctl, label), h("div.trace-side", varsEl, outEl))
+    );
+    if (norm.length) {
+      show(0);
+    } else if (err) {
+      label.textContent = "Stopped with " + err.type + (err.msg ? ": " + err.msg : "");
+      outEl.append(h("span.err", err.tb || (err.type + ": " + (err.msg || ""))));
+    } else {
+      label.textContent = "Nothing executable to step through.";
+      outEl.append(h("span.sys", "(no traced lines)"));
+    }
+    return { el, destroy: stop, show };
+  };
+})();
+
+// Core activity builders: CodeTask, Quiz, clearPanel, explainCard, BugGame, BotGame, Parsons.
+// All grading uses protected Supabase RPCs (zero public answers/solutions/hidden expectations).
+(() => {
+  const h = PQ.h, C = PQC, St = PQ.State, Py = PQ.Py;
+
+  function renderPlots(box, plots) {
+    if (!box) return;
+    if (!plots || !plots.length) {
+      box.classList.add("hide");
+      box.textContent = "";
+      return;
+    }
+    box.classList.remove("hide");
+    box.replaceChildren(
+      h("div.eyebrow", plots.length > 1 ? "Matplotlib plots" : "Matplotlib plot"),
+      ...plots.map((src, idx) => h("img", { src, alt: "Matplotlib plot " + (idx + 1) }))
+    );
+  }
+
+  function Foes(initialTests) {
+    const el = h("div.foes", { "aria-label": "Tests" });
+    const kv = (pairs) => h("dl.kv", pairs.filter(Boolean).map(([k, v]) => [h("dt", k), h("dd", v === "" ? "(nothing)" : String(v))]));
+    let rows = [];
+
+    function buildRows(tests) {
+      el.textContent = "";
+      rows = (tests || []).map((t) => {
+        const state = h("span.pill", "waiting");
+        const name = h("b", t.hidden ? "Mystery test" : (t.name || "Test"));
+        const head = h("button.foe-h", { type: "button", "aria-expanded": "false" }, Sprites.img("critter", 24), name, state);
+        const body = h("div.foe-b.hide");
+        const row = h("div.foe.wait", head, body);
+        head.addEventListener("click", () => {
+          if (!body.childNodes.length) return;
+          const closed = body.classList.toggle("hide");
+          head.setAttribute("aria-expanded", String(!closed));
+        });
+        el.append(row);
+        return { row, state, body, head, name };
+      });
+    }
+    buildRows(initialTests || []);
+
+    function show(results, tries, onLine) {
+      if (results.length !== rows.length) buildRows(results);
+      let opened = false;
+      results.forEach((r, i) => {
+        const { row, state, body, head, name } = rows[i];
+        name.textContent = r.hidden ? "Mystery test" : (r.name || "Test " + (i + 1));
+        setTimeout(() => {
+          row.className = "foe pop " + (r.ok ? "ok" : "bad");
+          state.className = "pill " + (r.ok ? "ok" : "bad");
+          state.textContent = r.ok ? "✓ passed" : "✗ failed";
+        }, Math.min(i * 70, 500));
+        body.textContent = "";
+        body.classList.add("hide");
+        head.setAttribute("aria-expanded", "false");
+        if (r.ok) return;
+        if (r.hidden) {
+          const clue = tries >= 2 && r.mis && C.mis[r.mis]
+            ? " Clue: this test checks " + C.mis[r.mis].name.toLowerCase() + "."
+            : (tries >= 2 ? " Clue: test an edge case such as empty, zero, negative, or boundary input." : "");
+          body.append(h("div", (r.message || "A mystery test failed. Think about edge cases your code has not handled yet.") + clue));
+        } else if (r.error) {
+          body.append(
+            kv([r.expr ? ["Call", r.expr] : r.stdin ? ["Input", String(r.stdin).replace(/\n$/, "")] : null]),
+            h("pre.console", h("span.err", r.error.tb || (r.error.type + ": " + (r.error.msg || "")))),
+            C.errorHelp[r.error.type] ? h("div.small.dim", C.errorHelp[r.error.type]) : null
+          );
+          if (r.error.line && onLine) {
+            body.append(h("button.linkish", { type: "button", onclick: () => onLine(r.error.line) }, "Highlight line " + r.error.line));
+          }
+        } else if (r.kind === "value") {
+          body.append(kv([
+            r.expr ? ["Call", r.expr] : null,
+            r.expected !== undefined ? ["Expected", r.expected] : null,
+            r.got !== undefined ? ["Your result", r.got] : null
+          ]));
+          if (r.printed) body.append(h("div.note.warn", "Your function printed the answer but returned None. Use return to hand the value back."));
+        } else if (r.kind === "output") {
+          body.append(kv([
+            r.stdin ? ["Input", String(r.stdin).replace(/\n$/, "")] : null,
+            r.expected !== undefined ? ["Expected", String(r.expected).replace(/\n$/, "")] : null,
+            r.got !== undefined ? ["Your output", String(r.got).replace(/\n$/, "")] : null
+          ]));
+        } else {
+          body.append(h("div", r.message || "This test did not pass."));
+        }
+        if (!opened && !r.hidden) {
+          opened = true;
+          body.classList.remove("hide");
+          head.setAttribute("aria-expanded", "true");
+        }
+      });
+    }
+    return { el, show, reset: () => buildRows(initialTests || []) };
+  }
+
+  PQ.CodeTask = (opt) => {
+    const mode = opt.mode || "function";
+    const kind = opt.kind || "code";
+    const S = St.s;
+    const itemId = opt.answerKeyId || opt.draftKey || opt.id || null;
+    const initialVal = (!PQ.isTeacherDemo() && opt.draftKey && S.drafts[opt.draftKey] && S.drafts[opt.draftKey].trim())
+      ? S.drafts[opt.draftKey]
+      : (opt.initialCode || opt.starter || "");
+    const visibleTests = opt.tests || [];
+    let tries = 0, hintsUsed = 0, busy = false, tp = null, nextActHandle = null;
+    const startedAt = performance.now();
+    const noted = new Set();
+    const note = (tag) => { if (!PQ.isTeacherDemo() && tag && !noted.has(tag)) { noted.add(tag); St.mis(tag); } };
+
+    const ed = PQ.Editor({
+      value: initialVal,
+      minLines: opt.minLines || 10,
+      onChange: (v) => {
+        if (PQ.isTeacherDemo() || !opt.draftKey) return;
+        if (v.length < 4000) S.drafts[opt.draftKey] = v;
+        clearTimeout(ed._t);
+        ed._t = setTimeout(() => St.save(), 800);
+      }
+    });
+    const con = PQ.Console();
+    const plotBox = h("div.pq-plot-wrap.hide");
+    const traceHost = h("div.stack");
+    const foes = Foes(visibleTests);
+    const first = visibleTests.find((t) => !t.hidden) || visibleTests[0] || {};
+    const tryId = "try-" + (opt.draftKey || itemId || "x");
+    const tryBox = mode === "function"
+      ? h("input.input.mono.grow", { type: "text", id: tryId, value: first.expr || "", "aria-label": "Expression to try when you press Run" })
+      : h("textarea.input.mono.grow", { rows: "2", id: tryId, "aria-label": "Input for the program when you press Run" }, (first.stdin || "").replace(/\n$/, ""));
+    const status = h("span.small.dim", { role: "status", "aria-live": "polite" });
+    const runBtn = h("button.btn.plain", { type: "button" }, "Run");
+    const subBtn = h("button.btn", { type: "button" }, opt.submitLabel || "Submit");
+    const panel = h("div.stack");
+    const nextActionsHost = h("div.stack");
+    const coachHost = h("div.stack");
+    const teacherHost = h("div.stack");
+
+    const setBusy = (b, text) => {
+      busy = b;
+      const pyReady = Py.status === "ready";
+      runBtn.disabled = subBtn.disabled = b || !pyReady;
+      status.textContent = text || (pyReady ? (Py.detail || "") : Py.status === "error" ? "Python could not start." : (Py.detail || "Python is starting…"));
+    };
+    const offPy = PQ.on("py", () => setBusy(busy));
+
+    const coach = globalThis.PQCoach && PQCoach.mount
+      ? PQCoach.mount(coachHost, {
+          itemId,
+          kind,
+          week: opt.week || opt.w,
+          topicId: opt.topicId,
+          skills: opt.skills || [],
+          hints: opt.hints || [],
+          prompt: opt.task || opt.story || "",
+          starterCode: opt.starter || "",
+          state: S,
+          onHintUsed: () => { hintsUsed++; },
+          getContext: () => ({ code: ed.get() })
+        })
+      : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
+
+    async function runCode(codeOverride) {
+      if (busy) return;
+      setBusy(true, "Running…");
+      ed.clearMarks();
+      renderPlots(plotBox, []);
+      const code = codeOverride !== undefined ? codeOverride : ed.get();
+      let r;
+      try {
+        if (mode === "function") {
+          const expr = tryBox.value.trim();
+          r = await Py.run({ code: code + (expr ? "\nprint(repr(" + expr + "))\n" : ""), files: opt.files, plots: true });
+          if (expr && !r.error && r.shown) r.shown = r.shown.replace(/([^\n]*)\n$/, ">>> " + expr + "\n$1\n");
+        } else {
+          r = await Py.run({ code, stdin: tryBox.value, files: opt.files, plots: true });
+        }
+        con.result(r);
+        renderPlots(plotBox, r.plots);
+        if (r.error) {
+          note(C.errorMis[r.error.type]);
+          if (r.error.line) ed.mark(r.error.line);
+          coach.notifyAttempt({ ok: false, error: r.error, errorType: r.error.type, detail: r.error.msg });
+        }
+      } catch (e) {
+        con.clear();
+        con.sys("Python is not available: " + e.message);
+      }
+      setBusy(false);
+    }
+
+    async function runStepThrough(codeOverride) {
+      if (busy) return;
+      setBusy(true, "Tracing execution…");
+      const code = codeOverride !== undefined ? codeOverride : ed.get();
+      try {
+        const expr = mode === "function" ? tryBox.value.trim() : "";
+        const traceCode = mode === "function" && expr ? code + "\nprint(repr(" + expr + "))\n" : code;
+        const r = await Py.run({ code: traceCode, stdin: mode === "function" ? undefined : tryBox.value, files: opt.files, trace: true });
+        if (tp) { tp.destroy(); tp = null; }
+        if (r.error && r.error.syntax) {
+          con.clear();
+          con.error(r.error);
+          traceHost.textContent = "";
+        } else {
+          tp = PQ.TracePlayer({ code: traceCode, steps: r.steps || [], err: r.error, truncated: r.truncated });
+          traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Step through"), tp.el));
+        }
+      } catch (e) {
+        con.clear();
+        con.sys("Step through unavailable: " + e.message);
+      }
+      setBusy(false);
+    }
+
+    async function submit() {
+      if (busy) return;
+      if (!PQ.hasAppAccess()) {
+        panel.replaceChildren(PQ.classAccessNotice("Enter your class code to submit code against protected tests."));
+        return;
+      }
+      setBusy(true, "Loading protected test harness…");
+      ed.clearMarks();
+      const code = ed.get();
+      const isDemo = PQ.isTeacherDemo();
+      let harness, runRes, graded;
+      try {
+        harness = await PQCloud.getActivityTestHarness(itemId);
+        if (!harness || !harness.ok || !Array.isArray(harness.tests)) {
+          if (harness && harness.code === "CLASS_REQUIRED") {
+            PQ.handleGradingError(harness, panel);
+            setBusy(false);
+            return;
+          }
+          throw new Error((harness && harness.error) || "Protected test harness is not ready for this task.");
+        }
+        setBusy(true, "Running tests in Python…");
+        runRes = await Py.runHarness({
+          code,
+          tests: harness.tests,
+          files: harness.files || opt.files,
+          ops: !!(opt.ops || kind === "golf" || kind === "professor" || kind === "duel"),
+          budget: opt.budget
+        });
+        const subPayload = runRes.results.map((r) => {
+          const item = { idx: r.idx };
+          if (r.out !== undefined) item.out = r.out;
+          if (r.val !== undefined) item.val = r.val;
+          if (r.val_json !== undefined) item.val_json = r.val_json;
+          if (r.val_type !== undefined) item.val_type = r.val_type;
+          if (r.printed) item.printed = true;
+          if (r.err) item.err = r.err;
+          return item;
+        });
+        setBusy(true, "Verifying results…");
+        graded = await PQCloud.gradeCodeSubmission(itemId, subPayload, runRes.ops, { demo: isDemo });
+        if (!graded || !graded.ok) {
+          if (graded && graded.code === "CLASS_REQUIRED") {
+            PQ.handleGradingError(graded, panel);
+            setBusy(false);
+            return;
+          }
+          throw new Error((graded && graded.error) || "Server grading failed.");
+        }
+      } catch (e) {
+        PQ.handleGradingError(e, panel, "Tests could not be graded right now. Your code is still safe in the editor.");
+        setBusy(false);
+        return;
+      }
+
+      tries++;
+      const runByIdx = new Map(runRes.results.map((r) => [r.idx, r]));
+      const hByIdx = new Map(harness.tests.map((t, i) => [t.idx !== undefined ? t.idx : i, t]));
+      const combined = (graded.results || []).map((gr) => {
+        const local = runByIdx.get(gr.idx) || {};
+        const ht = hByIdx.get(gr.idx) || {};
+        return {
+          ...gr,
+          expr: gr.hidden ? undefined : ht.expr,
+          stdin: gr.hidden ? undefined : ht.stdin,
+          got: gr.hidden ? undefined : (local.val !== undefined ? local.val : local.out),
+          error: gr.hidden ? null : (local.error || null)
+        };
+      });
+
+      foes.show(combined, tries, (line) => {
+        ed.onlyMark(line, "err");
+        ed.el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+
+      let firstErrType = null;
+      for (const r of combined) {
+        if (r.ok) continue;
+        note(r.mis);
+        if (r.error) { note(C.errorMis[r.error.type]); if (!firstErrType) firstErrType = r.error.type; }
+        if (r.printed) note("printreturn");
+      }
+      const firstErr = combined.find((r) => r.error && !r.hidden);
+      if (firstErr && firstErr.error.line) ed.mark(firstErr.error.line);
+
+      const passed = !!graded.all_passed;
+      coach.notifyAttempt({
+        ok: passed,
+        errorType: passed ? null : (firstErrType || "wrong_output"),
+        detail: passed ? "" : (graded.passed + " of " + graded.total + " tests passed")
+      });
+
+      setBusy(false, passed ? "All " + graded.total + " tests passed." : graded.passed + " of " + graded.total + " tests passed.");
+
+      const resCompat = {
+        results: combined,
+        passed: graded.passed,
+        total: graded.total,
+        ops: runRes.ops,
+        ref_ops_met: !!graded.ref_ops_met,
+        ops_ratio: graded.ops_ratio || null,
+        professor_ops: graded.professor_ops || 0,
+        short_par: graded.short_par || null,
+        first_solve: !!graded.first_solve,
+        demo: isDemo
+      };
+
+      const elapsedSec = (performance.now() - startedAt) / 1000;
+      const itemMetaObj = {
+        id: itemId,
+        kind,
+        type: kind,
+        week: opt.week || opt.w,
+        topicId: opt.topicId,
+        diff: opt.diff || 1,
+        skills: opt.skills || [],
+        title: opt.title,
+        cognitive: opt.cognitive
+      };
+
+      if (!isDemo && !passed) {
+        St.recordLearningOutcome(itemMetaObj, {
+          solved: false,
+          attempts: tries,
+          hintsUsed,
+          errorType: firstErrType || "wrong_output"
+        });
+      }
+
+      if (isDemo) {
+        if (opt.onSubmit) {
+          await opt.onSubmit({ res: resCompat, passed, tries, hints: hintsUsed, code, mystery: 0, demo: true, elapsedSec }, api);
+        }
+        if (!panel.childNodes.length) {
+          panel.replaceChildren(PQ.demoNotice("Teaching demo: " + graded.passed + " of " + graded.total + " tests passed. No XP, streak, badge, or mission progress was changed."));
+        }
+      } else if (opt.onSubmit) {
+        const mystery = tries === 1 ? combined.filter((r) => r.hidden && r.ok).length : 0;
+        await opt.onSubmit({ res: resCompat, passed, tries, hints: hintsUsed, code, mystery, demo: false, elapsedSec }, api);
+      }
+
+      if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
+      nextActionsHost.textContent = "";
+      const alreadyHasNext = Boolean(
+        panel.querySelector(".pq-fe-next-actions") ||
+        (el.parentElement && el.parentElement.querySelector(".pq-fe-next-actions"))
+      );
+      if (!opt.disableNextActions && !alreadyHasNext && kind !== "duel" && globalThis.PQFinalExam && typeof PQFinalExam.renderNextActions === "function") {
+        nextActHandle = PQFinalExam.renderNextActions(nextActionsHost, {
+          item: itemMetaObj,
+          correct: passed,
+          lastError: passed ? null : (firstErrType || "wrong_output"),
+          state: S,
+          onOpenItem: PQ.openItemRoute,
+          onLaunchPractice: PQ.launchPracticeRoute,
+          onOpenCoach: () => coach.openTopic && coach.openTopic(opt.topicId || (opt.skills && opt.skills[0]))
+        });
+      }
+    }
+
+    runBtn.addEventListener("click", () => runCode());
+    subBtn.addEventListener("click", submit);
+    ed.ta.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        (e.shiftKey ? submit : runCode)();
+      }
+    });
+
+    const examples = (opt.examples || []).map((ex) => h("div.ex",
+      ex.call
+        ? [h("b", "Example"), ex.call + "  →  " + ex.out]
+        : [h("b", "Input"), (ex.stdin || "").replace(/\n$/, "") || "(none)", h("b", { style: { marginTop: "6px" } }, "Output"), ex.out]
+    ));
+    const filesEl = opt.files ? h("details.card.flat",
+      h("summary", h("b", "Files in this room: "), Object.keys(opt.files).join(", ")),
+      Object.entries(opt.files).map(([n, t]) => h("div.ex", { style: { marginTop: "8px" } }, h("b", n), t === "" ? "(empty file)" : t.replace(/\n$/, "")))
+    ) : null;
+
+    const brief = h("div.brief",
+      opt.eyebrow ? h("div.eyebrow", opt.eyebrow) : null,
+      h("h1", opt.title),
+      opt.story ? h("p.story", PQ.rich(opt.story)) : null,
+      opt.task ? PQ.md(opt.task) : null,
+      examples,
+      filesEl,
+      opt.briefExtra || null,
+      coachHost,
+      teacherHost
+    );
+
+    const resetBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        ed.set(opt.starter || "");
+        if (!PQ.isTeacherDemo() && opt.draftKey) {
+          delete S.drafts[opt.draftKey];
+          St.save();
+        }
+        renderPlots(plotBox, []);
+        if (tp) { tp.destroy(); tp = null; traceHost.textContent = ""; }
+      }
+    }, "Reset code");
+
+    const work = h("div.work",
+      ed.el,
+      h("div.toolbar", runBtn, subBtn, resetBtn, status),
+      h("label.field", { for: tryId }, mode === "function" ? "Run tries this call" : "Run feeds the program this input (one line per input() call)", h("div.row", tryBox)),
+      con.el,
+      plotBox,
+      traceHost,
+      panel,
+      nextActionsHost,
+      h("div.stack",
+        h("div.row", h("div.eyebrow", "Tests to beat"), h("span.small.dim", "Submit checks all tests including hidden edge cases.")),
+        foes.el
+      )
+    );
+    const el = h("div.bench", brief, work);
+
+    const teacherBar = globalThis.PQTeacher && PQTeacher.mountBar
+      ? PQTeacher.mountBar(teacherHost, {
+          itemId,
+          kind,
+          title: opt.title,
+          prompt: opt.task || opt.story || "",
+          starterCode: opt.starter || "",
+          getEditorCode: () => ed.get(),
+          onUseSolution: (sol) => { ed.set(sol); },
+          onRunSolution: async (sol) => { await runCode(sol); },
+          onStepThrough: async (sol) => { await runStepThrough(sol); },
+          onResetDemo: () => {
+            ed.set(opt.starter || "");
+            ed.clearMarks();
+            con.clear();
+            con.sys("Output appears here.");
+            renderPlots(plotBox, []);
+            panel.textContent = "";
+            nextActionsHost.textContent = "";
+            if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
+            foes.reset();
+            if (tp) { tp.destroy(); tp = null; traceHost.textContent = ""; }
+            coach.reset();
+          },
+          projectRoot: el
+        })
+      : { destroy: () => {} };
+
+    setBusy(false);
+    const api = {
+      el, ed, con, panel, brief, work,
+      tries: () => tries,
+      hints: () => hintsUsed,
+      destroy: () => {
+        offPy();
+        clearTimeout(ed._t);
+        if (ed.destroy) ed.destroy();
+        if (tp) tp.destroy();
+        if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+        coach.destroy();
+        teacherBar.destroy();
+      }
+    };
+    return api;
+  };
+
+  // Protected multiple-choice question. ZERO client-side options[0] knowledge!
+  // Uses PQDeck.shuffleOptions, Predict-Run-Compare (RUN IT), and PQFinalExam.renderNextActions.
+  PQ.Quiz = ({ item, onAnswer, seed = 0, timeLimit = 0, big = false, reveal = true, mode = "quiz", disableNextActions = false }) => {
+    const shuf = globalThis.PQDeck && typeof PQDeck.shuffleOptions === "function"
+      ? PQDeck.shuffleOptions(item.options || [], item.id + ":" + seed)
+      : null;
+    const order = shuf ? shuf.map : C.rng(C.hash(item.id) + seed * 101).shuffle((item.options || []).map((_, i) => i));
+    const textual = item.kind === "detective" || item.kind === "concept" || item.kind === "explain" || (item.kind !== "predict" && (item.options || []).some((o) => o.length > 22));
+    const started = performance.now();
+    let answered = false, hintsUsed = 0, timer = null, tp = null, nextActHandle = null;
+    const after = h("div.stack");
+    const runCompareHost = h("div.stack");
+    const traceHost = h("div.stack");
+    const nextActionsHost = h("div.stack");
+    const coachHost = h("div.stack");
+    const teacherHost = h("div.stack");
+    const view = item.code ? PQ.CodeView(item.code) : null;
+    const labelOf = item.kind === "exception"
+      ? (o) => (/Error$/.test(o) ? "It stops with " + o : /^(It|Nothing)/.test(o) ? o : "It prints " + o)
+      : (o) => o;
+
+    const marks = [];
+    const btns = order.map((oi, k) => {
+      const m = h("span.opt-mark.hide", { "aria-hidden": "true" });
+      marks.push(m);
+      return h("button.opt" + (textual ? ".text" : ""), {
+        type: "button",
+        onclick: () => choose(oi, k)
+      }, h("kbd", "ABCD"[k]), h("span", labelOf(item.options[oi])), m);
+    });
+    const bar = timeLimit ? h("div.timer", { role: "progressbar", "aria-label": "Time remaining", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "100" }, h("i")) : null;
+
+    const coach = globalThis.PQCoach && PQCoach.mount
+      ? PQCoach.mount(coachHost, {
+          itemId: item.id,
+          kind: "quiz",
+          week: item.week || item.w,
+          topicId: item.topicId,
+          skills: item.skills || [],
+          hints: item.hints || [],
+          prompt: item.q || "",
+          starterCode: item.code || "",
+          state: St.s,
+          onHintUsed: () => { hintsUsed++; }
+        })
+      : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
+
+    function buildTraceSpec(explicitCode) {
+      if (explicitCode) return { code: explicitCode, offset: 0, stdin: item.stdin, files: item.files };
+      if (item.demo) {
+        const pre = item.demo.pre || "";
+        const post = item.demo.post || "";
+        const offset = pre ? pre.replace(/\n$/, "").split("\n").length : 0;
+        return { code: pre + item.code + (item.code.endsWith("\n") ? "" : "\n") + post, offset, stdin: item.stdin, files: item.files };
+      }
+      return { code: item.code || "", offset: 0, stdin: item.stdin, files: item.files };
+    }
+
+    async function openLiveTrace(explicitCode) {
+      if (!explicitCode && !item.code) return;
+      traceHost.replaceChildren(h("div.small.dim", "Running live step-through trace in Python…"));
+      try {
+        const spec = buildTraceSpec(explicitCode);
+        const r = await Py.run({ code: spec.code, stdin: spec.stdin, files: spec.files, trace: true });
+        if (tp) { tp.destroy(); tp = null; }
+        tp = PQ.TracePlayer({ code: spec.code, steps: r.steps || [], err: r.error, offset: 0, truncated: r.truncated });
+        traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Live step-through"), tp.el));
+      } catch (e) {
+        traceHost.replaceChildren(h("div.note.warn", "Step-through requires Python runtime: " + e.message));
+      }
+    }
+
+    async function runAndCompare(predictedRaw, explanation) {
+      if (!item.code) return;
+      runCompareHost.replaceChildren(h("div.small.dim", "Running this exact snippet in Python 3.12…"));
+      try {
+        const spec = buildTraceSpec();
+        const r = await Py.run({ code: spec.code, stdin: spec.stdin, files: spec.files, plots: true });
+        const actualText = r.error
+          ? (r.error.type + (r.error.msg ? ": " + r.error.msg : ""))
+          : ((r.stdout || r.shown || "").replace(/\n$/, "") || "(nothing printed)");
+        const predNorm = String(predictedRaw == null ? "" : predictedRaw).trim();
+        const actCompare = r.error ? r.error.type : String(r.stdout || r.shown || "").trim();
+        const matched = predNorm === actCompare || predNorm === actualText.trim();
+        const plotEl = h("div.pq-plot-wrap.hide");
+        if (r.plots && r.plots.length) renderPlots(plotEl, r.plots);
+
+        runCompareHost.replaceChildren(
+          h("div.card.stack.pq-prc-card", { role: "region", "aria-label": "Predict, Run, Compare result" },
+            h("div.row",
+              h("div.eyebrow.grow", "Predict → Run → Compare"),
+              h("span.pill." + (matched ? "ok" : "warn"), matched ? "✓ Matches your prediction" : "≠ Different from your prediction")
+            ),
+            h("div.pq-prc-grid",
+              h("div.pq-prc-col",
+                h("div.eyebrow", "Your prediction"),
+                h("pre.console", labelOf(predictedRaw))
+              ),
+              h("div.pq-prc-col",
+                h("div.eyebrow", "Actual Python output"),
+                h("pre.console", r.error ? h("span.err", actualText) : actualText)
+              )
+            ),
+            plotEl,
+            explanation ? h("div.small.dim", h("strong", "Why: "), explanation) : null
+          )
+        );
+      } catch (e) {
+        runCompareHost.replaceChildren(h("div.note.warn", "Live Python run unavailable right now: " + ((e && e.message) || e)));
+      }
+    }
+
+    async function choose(oi, btnIdx) {
+      if (answered) return;
+      if (oi === -1) {
+        answered = true;
+        clearInterval(timer);
+        document.removeEventListener("keydown", onKey);
+        btns.forEach((b) => (b.disabled = true));
+        if (reveal) after.replaceChildren(h("div.note.bad", h("b", "Time is up. "), "Review the code and try again when ready."));
+        if (onAnswer) onAnswer({ correct: false, choice: -1, ms: performance.now() - started, timedOut: true, misconception: null, firstSolve: false, hintsUsed, demo: PQ.isTeacherDemo() });
+        return;
+      }
+      if (!PQ.hasAppAccess()) {
+        after.replaceChildren(PQ.classAccessNotice("Enter your class code to submit quiz answers."));
+        return;
+      }
+
+      answered = true;
+      clearInterval(timer);
+      document.removeEventListener("keydown", onKey);
+      btns.forEach((b) => (b.disabled = true));
+      after.replaceChildren(h("div.small.dim", "Checking answer…"));
+
+      let graded;
+      try {
+        graded = await PQCloud.gradeQuizAnswer(item.id, item.options[oi], { mode, demo: PQ.isTeacherDemo() });
+        if (!graded || !graded.ok) {
+          if (graded && graded.code === "CLASS_REQUIRED") {
+            answered = false;
+            btns.forEach((b) => (b.disabled = false));
+            document.addEventListener("keydown", onKey);
+            PQ.handleGradingError(graded, after);
+            return;
+          }
+          throw new Error((graded && graded.error) || "Could not grade answer.");
+        }
+      } catch (e) {
+        answered = false;
+        btns.forEach((b) => (b.disabled = false));
+        document.addEventListener("keydown", onKey);
+        PQ.handleGradingError(e, after, "Could not verify answer right now.");
+        return;
+      }
+
+      const correct = !!graded.correct;
+      const k = btnIdx !== undefined ? btnIdx : order.indexOf(oi);
+      if (reveal && k >= 0 && btns[k]) {
+        btns[k].classList.add(correct ? "right" : "wrong");
+        marks[k].textContent = correct ? "✓ Correct" : "✗ Incorrect";
+        marks[k].classList.remove("hide");
+      } else if (!reveal && k >= 0 && btns[k]) {
+        marks[k].textContent = "Selected";
+        marks[k].classList.remove("hide");
+      }
+
+      coach.notifyAttempt({ ok: correct, errorType: correct ? null : "wrong_choice" });
+
+      if (reveal) {
+        after.textContent = "";
+        runCompareHost.textContent = "";
+        const canRunPredict = !!(item.code && (item.kind === "predict" || item.kind === "exception" || item.kind === "trace"));
+        const actionRow = h("div.row");
+
+        if (correct) {
+          after.append(h("div.note.ok", h("b", "Correct. "), graded.explanation || ""));
+          if (PQ.isTeacherDemo()) after.append(PQ.demoNotice("Teaching demo: no XP or attempt was recorded."));
+        } else {
+          const misObj = graded.misconception && C.mis[graded.misconception];
+          after.append(h("div.note.bad", h("b", "Not this time. "), "Check the values line by line, run it in Python, or open WHY? below."));
+          if (misObj) after.append(h("div.note.warn", h("b", misObj.name + ": "), misObj.fix));
+          if (PQ.isTeacherDemo()) after.append(PQ.demoNotice("Teaching demo: no attempt was recorded."));
+        }
+
+        if (canRunPredict) {
+          actionRow.append(h("button.btn.blue.sm", {
+            type: "button",
+            onclick: () => runAndCompare(item.options[oi], correct ? (graded.explanation || "") : "")
+          }, "RUN IT"));
+        }
+        if (item.code) {
+          actionRow.append(h("button.btn.plain.sm", { type: "button", onclick: () => openLiveTrace() }, "Step through"));
+        }
+        if (actionRow.childNodes.length) {
+          after.append(actionRow, runCompareHost, traceHost);
+        }
+
+        if (!disableNextActions && globalThis.PQFinalExam && typeof PQFinalExam.renderNextActions === "function") {
+          if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+          nextActHandle = PQFinalExam.renderNextActions(nextActionsHost, {
+            item,
+            correct,
+            lastError: correct ? null : "wrong_choice",
+            misconception: graded.misconception || null,
+            state: St.s,
+            onOpenItem: PQ.openItemRoute,
+            onLaunchPractice: PQ.launchPracticeRoute,
+            onOpenCoach: () => coach.openTopic && coach.openTopic(item.topicId || (item.skills && item.skills[0]))
+          });
+          after.append(nextActionsHost);
+        }
+      } else {
+        after.textContent = "";
+      }
+
+      if (onAnswer) {
+        onAnswer({
+          correct,
+          choice: oi,
+          ms: performance.now() - started,
+          timedOut: false,
+          misconception: graded.misconception || null,
+          firstSolve: !!graded.first_solve,
+          hintsUsed,
+          demo: PQ.isTeacherDemo()
+        });
+      }
+    }
+
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName) || t.isContentEditable)) return;
+      const k = "abcd".indexOf(e.key.toLowerCase());
+      const n = k >= 0 ? k : "1234".indexOf(e.key);
+      if (n >= 0 && n < order.length) choose(order[n], n);
+    };
+    document.addEventListener("keydown", onKey);
+
+    if (timeLimit) {
+      timer = setInterval(() => {
+        const left = 1 - (performance.now() - started) / (timeLimit * 1000);
+        const pct = Math.max(0, left) * 100;
+        bar.firstChild.style.width = pct + "%";
+        bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+        bar.classList.toggle("low", left < 0.25);
+        if (left <= 0) choose(-1);
+      }, 100);
+    }
+
+    const question = item.q || (item.kind === "predict" ? "What does this program print?" : "What happens when this runs?");
+    const el = h("div.stack", bar, h(big ? "h2" : "h3", question), view ? view.el : null, h("div.opts", btns), coachHost, teacherHost, after);
+
+    const teacherBar = globalThis.PQTeacher && PQTeacher.mountBar
+      ? PQTeacher.mountBar(teacherHost, {
+          itemId: item.id,
+          kind: "quiz",
+          title: question,
+          prompt: item.code || item.q || "",
+          onRevealHighlight: (key, shown) => {
+            const ans = key && (key.correct_option || key.answer);
+            btns.forEach((b, k) => {
+              const isAns = ans && item.options[order[k]] === ans;
+              if (shown && isAns) {
+                b.classList.add("right");
+                marks[k].textContent = "✓ Answer";
+                marks[k].classList.remove("hide");
+              } else if (!answered) {
+                b.classList.remove("right", "wrong");
+                marks[k].classList.add("hide");
+              }
+            });
+          },
+          onStepThrough: async (code) => {
+            after.append(traceHost);
+            await openLiveTrace(code);
+          },
+          onResetDemo: () => {
+            answered = false;
+            btns.forEach((b, k) => { b.disabled = false; b.classList.remove("right", "wrong"); marks[k].classList.add("hide"); });
+            after.textContent = "";
+            runCompareHost.textContent = "";
+            traceHost.textContent = "";
+            nextActionsHost.textContent = "";
+            if (tp) { tp.destroy(); tp = null; }
+            if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
+            coach.reset();
+          },
+          projectRoot: el
+        })
+      : { destroy: () => {} };
+
+    const api = {
+      el,
+      destroy: () => {
+        clearInterval(timer);
+        document.removeEventListener("keydown", onKey);
+        if (tp) tp.destroy();
+        if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+        coach.destroy();
+        teacherBar.destroy();
+      }
+    };
+    return api;
+  };
+
+  PQ.clearPanel = ({ title = "Mission clear", stars, gain, xpLabel, dmg, bossName, lines = [], actions = [] }) => h("div.card.clear.pq-celebrate", { role: "status" },
+    h("div.row", h("h2", title), stars ? PQ.stars(stars, 3, "lg") : null),
+    h("div.gain",
+      xpLabel ? h("span", xpLabel) : gain ? h("span", "+" + gain + " XP") : h("span.dim", PQ.isTeacherDemo() ? "Teacher demo (0 XP)" : "Practice run"),
+      dmg ? h("span", "−" + PQ.fmtNum(dmg) + " HP " + bossName) : null
+    ),
+    lines.map((l) => (typeof l === "string" ? h("div", l) : l)),
+    actions.length ? h("div.row", actions) : null
+  );
+
+  // Follow-up explanation question (server-graded via gradeQuizAnswer, zero options[0] hardcoding).
+  PQ.explainCard = (ex, id, skills = []) => {
+    const itemId = id + ":why";
+    const order = C.rng(C.hash(itemId)).shuffle(ex.options.map((_, i) => i));
+    const out = h("div.stack");
+    const coachHost = h("div.stack");
+    const teacherHost = h("div.stack");
+    const S = St.s;
+    let answered = false;
+
+    const marks = [];
+    const btns = order.map((oi, k) => {
+      const m = h("span.opt-mark.hide", { "aria-hidden": "true" });
+      marks.push(m);
+      return h("button.opt.text", {
+        type: "button",
+        onclick: async () => {
+          if (answered) return;
+          if (!PQ.hasAppAccess()) {
+            out.replaceChildren(PQ.classAccessNotice("Enter your class code to check your explanation."));
+            return;
+          }
+          answered = true;
+          btns.forEach((b) => (b.disabled = true));
+          try {
+            const graded = await PQCloud.gradeQuizAnswer(itemId, ex.options[oi], { mode: "explain", demo: PQ.isTeacherDemo() });
+            if (!graded || !graded.ok) {
+              if (graded && graded.code === "CLASS_REQUIRED") {
+                answered = false;
+                btns.forEach((b) => (b.disabled = false));
+                PQ.handleGradingError(graded, out);
+                return;
+              }
+              throw new Error((graded && graded.error) || "Could not grade explanation.");
+            }
+            btns[k].classList.add(graded.correct ? "right" : "wrong");
+            marks[k].textContent = graded.correct ? "✓ Correct" : "✗ Incorrect";
+            marks[k].classList.remove("hide");
+            if (graded.correct) {
+              let gain = 0;
+              if (!PQ.isTeacherDemo() && !S.done[itemId]) {
+                S.done[itemId] = { t: Date.now(), stars: 0, n: 1 };
+                gain = St.addXp(15, itemId);
+              }
+              out.replaceChildren(h("div.note.ok", h("b", "Exactly. " + (gain ? "+" + gain + " XP. " : "")), graded.explanation || ""));
+              if (PQ.isTeacherDemo()) out.append(PQ.demoNotice("Teaching demo: no XP or progress recorded."));
+            } else {
+              out.replaceChildren(
+                h("div.note.bad", h("b", "Not quite. "), "Think carefully about what Python actually evaluates here."),
+                h("div", h("button.btn.plain.sm", {
+                  type: "button",
+                  onclick: () => {
+                    answered = false;
+                    btns.forEach((b, idx) => { b.disabled = false; b.classList.remove("right", "wrong"); marks[idx].classList.add("hide"); });
+                    out.textContent = "";
+                  }
+                }, "Try again"))
+              );
+            }
+          } catch (e) {
+            answered = false;
+            btns.forEach((b) => (b.disabled = false));
+            PQ.handleGradingError(e, out, "Could not verify explanation right now.");
+          }
+        }
+      }, h("span", ex.options[oi]), m);
+    });
+
+    const card = h("div.card.stack",
+      h("div.eyebrow", "Explain your solution"),
+      h("h3", ex.q),
+      h("div.opts", { style: { gridTemplateColumns: "minmax(0, 1fr)" } }, btns),
+      coachHost,
+      teacherHost,
+      out
+    );
+
+    if (globalThis.PQCoach && PQCoach.mount) {
+      PQCoach.mount(coachHost, { itemId, kind: "explain", skills, prompt: ex.q });
+    }
+    if (globalThis.PQTeacher && PQTeacher.mountBar) {
+      PQTeacher.mountBar(teacherHost, {
+        itemId,
+        kind: "explain",
+        title: ex.q,
+        onRevealHighlight: (key, shown) => {
+          const ans = key && (key.correct_option || key.answer);
+          btns.forEach((b, k) => {
+            if (shown && ans && ex.options[order[k]] === ans) {
+              b.classList.add("right");
+              marks[k].textContent = "✓ Answer";
+              marks[k].classList.remove("hide");
+            } else if (!answered) {
+              b.classList.remove("right", "wrong");
+              marks[k].classList.add("hide");
+            }
+          });
+        },
+        onResetDemo: () => {
+          answered = false;
+          btns.forEach((b, k) => { b.disabled = false; b.classList.remove("right", "wrong"); marks[k].classList.add("hide"); });
+          out.textContent = "";
+        },
+        projectRoot: card
+      });
+    }
+    return card;
+  };
+})();
+
+// Bug Hunt, CodeBots, and Guess the Code (Parsons).
+(() => {
+  const h = PQ.h, C = PQC, St = PQ.State, Py = PQ.Py;
+
+  // ---------------------------------------------------------------- Bug Hunt
+  PQ.BugGame = ({ bug, onDone, seconds = 45, eyebrow = "Bug hunt" }) => {
+    const host = h("div.stack");
+    let misses = 0, timer = null, task = null, found = false, inTime = true, destroyed = false;
+    let offPy1 = null, coach1 = null, teacher1 = null, tp1 = null;
+    const t0 = performance.now();
+
+    function cleanupStage1() {
+      clearInterval(timer); timer = null;
+      if (offPy1) { offPy1(); offPy1 = null; }
+      if (coach1) { coach1.destroy(); coach1 = null; }
+      if (teacher1) { teacher1.destroy(); teacher1 = null; }
+      if (tp1) { tp1.destroy(); tp1 = null; }
+    }
+
+    function stage1() {
+      cleanupStage1();
+      if (task) { task.destroy(); task = null; }
+      misses = 0; found = false; inTime = true;
+      const triedLines = new Set();
+      let busyPick = false;
+
+      const con = PQ.Console();
+      con.clear();
+      con.sys("Press Run it to observe the bug in action.");
+      const traceHost = h("div.stack");
+      const coachHost = h("div.stack");
+      const teacherHost = h("div.stack");
+      const nextHost = h("div.row");
+      const bar = h("div.timer", { role: "progressbar", "aria-label": "Speed bonus timer", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "100" }, h("i"));
+      const msg = h("div.note", { role: "status", "aria-live": "polite" }, "Select the line that causes the bug (use click or Arrow keys + Enter).");
+
+      const demoIdx = typeof bug.demoTest === "number" ? bug.demoTest : 0;
+      const demoTest = (bug.tests && bug.tests[demoIdx]) || (bug.tests && bug.tests[0]) || {};
+
+      const runBtn = h("button.btn.plain.sm", {
+        type: "button",
+        onclick: async () => {
+          if (Py.status !== "ready") return;
+          runBtn.disabled = true;
+          con.clear();
+          con.sys("Running…");
+          try {
+            const r = demoTest.expr
+              ? await Py.run({ code: bug.code + "\nprint(repr(" + demoTest.expr + "))\n", files: bug.files })
+              : await Py.run({ code: bug.code, stdin: demoTest.stdin, files: bug.files });
+            con.result(r);
+            if (!r.error && bug.symptom === "wrong output") {
+              con.sys("No crash, but that result does not match what the program should produce.");
+            }
+          } catch (e) {
+            con.clear();
+            con.sys("Python is not available: " + e.message);
+          }
+          runBtn.disabled = Py.status !== "ready";
+        }
+      }, "Run it");
+      const pyHint = h("span.small.dim");
+      const syncPy1 = () => {
+        runBtn.disabled = Py.status !== "ready";
+        pyHint.textContent = Py.status === "ready" ? "" : Py.status === "error" ? "Python could not load." : "Python is starting…";
+      };
+      offPy1 = PQ.on("py", syncPy1);
+      syncPy1();
+
+      const view = PQ.CodeView(bug.code, {
+        label: "Buggy program lines",
+        onPick: async (line) => {
+          if (found || busyPick) return;
+          if (triedLines.has(line)) {
+            msg.className = "note warn";
+            msg.textContent = "Line " + line + " was already checked. Inspect a different line.";
+            return;
+          }
+          if (!PQ.hasAppAccess()) {
+            nextHost.replaceChildren(PQ.classAccessNotice("Enter your class code to check buggy lines and continue to repair."));
+            return;
+          }
+          busyPick = true;
+          view.mark(line, "selected", "Checking…");
+          try {
+            const res = await PQCloud.gradeBugLine(bug.id, line, { demo: PQ.isTeacherDemo() });
+            if (destroyed) return;
+            if (!res || !res.ok) {
+              view.clear("selected");
+              if (res && res.code === "CLASS_REQUIRED") {
+                PQ.handleGradingError(res, nextHost);
+                return;
+              }
+              throw new Error((res && res.error) || "Could not check line.");
+            }
+            view.clear("selected");
+            if (res.correct) {
+              found = true;
+              clearInterval(timer);
+              view.clear("miss");
+              const targets = Array.isArray(res.bug_lines) && res.bug_lines.length ? res.bug_lines : [line];
+              view.markMany(targets, "good", "✓ Faulty line");
+              inTime = (performance.now() - t0) / 1000 <= seconds;
+              msg.className = "note ok";
+              msg.textContent = "Found it! Line " + line + " triggers the " + (res.error_type || bug.symptom) + (inTime ? " (within the speed bonus!)" : "") + ". Continue to Stage 2 to fix it.";
+              coach1 && coach1.notifyAttempt({ ok: true });
+              const goStage2 = h("button.btn", { type: "button", onclick: () => stage2() }, "Continue to Repair (Stage 2) →");
+              nextHost.replaceChildren(goStage2);
+              goStage2.focus();
+            } else {
+              triedLines.add(line);
+              misses++;
+              view.addMark(line, "miss", "Not this line");
+              msg.className = "note warn";
+              msg.textContent = "Line " + line + " is doing its job. Look closely at what causes the " + bug.symptom + ".";
+              coach1 && coach1.notifyAttempt({ ok: false, errorType: "wrong_line", detail: "Line " + line + " was not the faulty line." });
+              if (misses >= 3) {
+                nextHost.replaceChildren(h("button.btn.plain", { type: "button", onclick: () => stage2() }, "Skip to Repair (Stage 2) →"));
+              }
+            }
+          } catch (e) {
+            view.clear("selected");
+            PQ.handleGradingError(e, nextHost, "Could not check line right now.");
+          } finally {
+            busyPick = false;
+          }
+        }
+      });
+
+      timer = setInterval(() => {
+        const left = 1 - (performance.now() - t0) / (seconds * 1000);
+        const pct = Math.max(0, left) * 100;
+        bar.firstChild.style.width = pct + "%";
+        bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+        bar.classList.toggle("low", left < 0.25);
+        if (left <= 0) {
+          clearInterval(timer);
+          if (!found) {
+            msg.className = "note";
+            msg.textContent = "The speed timer ended (no speed bonus). Take your time and select the faulty line.";
+          }
+        }
+      }, 100);
+
+      coach1 = globalThis.PQCoach && PQCoach.mount
+        ? PQCoach.mount(coachHost, {
+            itemId: bug.id,
+            kind: "bug",
+            week: bug.week || bug.w,
+            topicId: bug.topicId,
+            skills: bug.skills || [],
+            hints: bug.hints || [],
+            prompt: (bug.story || "") + " Symptom: " + bug.symptom,
+            starterCode: bug.code,
+            state: St.s
+          })
+        : null;
+
+      const stage1El = h("div.bench.one", h("div.stack",
+        h("div.eyebrow", eyebrow + " · stage 1 of 2"),
+        h("h1", bug.title),
+        h("p.story", PQ.rich(bug.story)),
+        h("div.row", h("span.pill.bad", "Symptom: " + bug.symptom), h("span.small.dim", "Select the faulty line (" + seconds + "s speed bonus).")),
+        bar,
+        view.el,
+        msg,
+        nextHost,
+        h("div.row", runBtn, pyHint),
+        con.el,
+        traceHost,
+        coachHost,
+        teacherHost
+      ));
+
+      teacher1 = globalThis.PQTeacher && PQTeacher.mountBar
+        ? PQTeacher.mountBar(teacherHost, {
+            itemId: bug.id,
+            kind: "bug",
+            title: bug.title,
+            prompt: bug.story,
+            starterCode: bug.code,
+            onRevealHighlight: (key, shown) => {
+              if (shown && key && Array.isArray(key.bug_lines)) {
+                view.markMany(key.bug_lines, "bug-reveal", "Faulty line");
+              } else {
+                view.clear("bug-reveal");
+              }
+            },
+            onUseSolution: (sol) => { stage2(sol); },
+            onRunSolution: async (sol) => {
+              con.clear();
+              con.sys("Running corrected demo solution…");
+              const r = demoTest.expr
+                ? await Py.run({ code: sol + "\nprint(repr(" + demoTest.expr + "))\n", files: bug.files })
+                : await Py.run({ code: sol, stdin: demoTest.stdin, files: bug.files });
+              con.result(r);
+            },
+            onStepThrough: async (sol) => {
+              const codeToTrace = sol || bug.code;
+              const r = await Py.run({ code: codeToTrace, stdin: demoTest.stdin, files: bug.files, trace: true });
+              if (tp1) tp1.destroy();
+              tp1 = PQ.TracePlayer({ code: codeToTrace, steps: r.steps || [], err: r.error, truncated: r.truncated });
+              traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Step through"), tp1.el));
+            },
+            onResetDemo: () => stage1(),
+            projectRoot: stage1El
+          })
+        : null;
+
+      host.replaceChildren(stage1El);
+    }
+
+    function stage2(prefillCode) {
+      cleanupStage1();
+      const firstT = (bug.tests && bug.tests[0]) || {};
+      task = PQ.CodeTask({
+        eyebrow: eyebrow + " · stage 2 of 2",
+        title: bug.title,
+        story: bug.story + " Repair the program so every test passes.",
+        kind: "bug",
+        week: bug.week || bug.w,
+        topicId: bug.topicId,
+        diff: bug.diff || 1,
+        cognitive: bug.cognitive,
+        mode: firstT.expr ? "function" : "program",
+        starter: bug.code,
+        initialCode: prefillCode || bug.code,
+        tests: bug.tests,
+        files: bug.files,
+        skills: bug.skills,
+        answerKeyId: bug.id,
+        hints: (Array.isArray(bug.hints) && bug.hints.length) ? bug.hints : [
+          "Focus on the reported symptom (" + bug.symptom + ") and trace a small concrete input line by line.",
+          "Make the smallest targeted fix on the faulty line, then verify both normal and boundary cases."
+        ],
+        minLines: 8,
+        onSubmit: ({ passed, tries, hints, demo, elapsedSec }, api) => {
+          if (!passed) return;
+          if (demo || PQ.isTeacherDemo()) {
+            api.panel.replaceChildren(PQ.demoNotice("Teaching demo: the repaired program passes all tests. No XP, stars, or progress was changed."));
+            return;
+          }
+          const base = [50, 70, 90, 110][(bug.diff || 1) - 1] || 70;
+          const stars = misses === 0 && tries === 1 ? 3 : misses <= 1 ? 2 : 1;
+          const S = St.s;
+          const firstTime = !S.done[bug.id];
+          const outcome = St.recordLearningOutcome(
+            { ...bug, kind: "bug" },
+            { solved: true, attempts: tries + misses, hintsUsed: hints || 0, baseXp: base, firstSolve: firstTime, elapsedSec, doneKey: bug.id }
+          );
+          if (globalThis.PQDeck) PQDeck.recordSeen("bughunt", bug.id);
+          St.skill(bug.skills, stars === 3 ? 1 : stars === 2 ? 0.75 : 0.5);
+          if (firstTime) { St.rollWeek(); S.week.bugs++; }
+          const totalXp = Math.round((outcome.gain || base) * (inTime && firstTime ? 1.1 : 1));
+          const { gain } = St.complete(bug.id, { xp: totalXp, exactXp: true, stars, hints: hints || 0, tries });
+          const wk = bug.week || bug.w || 1;
+          const dmg = firstTime ? St.missionDamage("w" + wk, { hints: hints || 0, firstTry: tries === 1 && misses === 0 }) : 0;
+          const world = C.worlds.find((w) => w.n === wk);
+          const boss = world && C.bosses.find((b) => b.id === world.boss);
+          api.panel.replaceChildren(PQ.clearPanel({
+            title: "Bug squashed",
+            stars, gain,
+            xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
+            dmg,
+            bossName: boss ? boss.name : "",
+            actions: onDone ? onDone({ stars, gain }) : []
+          }));
+          api.panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      });
+      host.replaceChildren(task.el);
+    }
+
+    stage1();
+    return {
+      el: host,
+      destroy: () => {
+        destroyed = true;
+        cleanupStage1();
+        if (task) task.destroy();
+      }
+    };
+  };
+
+  // ---------------------------------------------------------------- CodeBots
+  const TILE = 12;
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  PQ.BotView = (map, swap) => {
+    const rows = map.grid.length, cols = map.grid[0].length;
+    const k = Math.max(2, Math.min(5, Math.floor(600 / (cols * TILE))));
+    const cv = h("canvas.botcanvas", { width: cols * TILE * k, height: rows * TILE * k, role: "img", "aria-label": "CodeBot map, " + cols + " by " + rows + " squares" });
+    cv.style.maxWidth = cols * TILE * k + "px";
+    const ctx = cv.getContext("2d");
+    let st, runId = 0;
+    const reset = () => {
+      st = { x: 0, y: 0, d: 1, energy: map.energy, coins: new Set(), guards: new Set(), say: null, flash: null, shake: 0 };
+      map.grid.forEach((row, y) => [...row].forEach((c, x) => {
+        if ("^>v<".includes(c)) { st.x = x; st.y = y; st.d = "^>v<".indexOf(c); }
+        if (c === "c") st.coins.add(x + "," + y);
+        if (c === "E") st.guards.add(x + "," + y);
+      }));
+      st.fx = st.x; st.fy = st.y; st.fa = st.d * 90;
+      draw();
+    };
+    function draw() {
+      const u = TILE * k;
+      ctx.imageSmoothingEnabled = false;
+      const a = css("--card") || "#fff", b = css("--sunk") || "#e2e7f4";
+      ctx.fillStyle = b; ctx.fillRect(0, 0, cv.width, cv.height);
+      const sx = st.shake ? (Math.random() - 0.5) * 6 : 0;
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        const c = map.grid[y][x];
+        if (c === "#") { ctx.drawImage(Sprites.render("wall"), x * u, y * u, u, u); continue; }
+        ctx.fillStyle = (x + y) % 2 ? a : b; ctx.fillRect(x * u, y * u, u, u);
+        if (c === "G") ctx.drawImage(Sprites.render("flag"), x * u, y * u, u, u);
+        if (st.coins.has(x + "," + y)) ctx.drawImage(Sprites.render("coin"), x * u, y * u, u, u);
+        if (st.guards.has(x + "," + y)) ctx.drawImage(Sprites.render("guard"), x * u, y * u, u, u);
+      }
+      if (st.flash) { ctx.fillStyle = "rgba(246,198,60,0.7)"; ctx.fillRect(st.flash[0] * u, st.flash[1] * u, u, u); }
+      ctx.save();
+      ctx.translate(st.fx * u + u / 2 + sx, st.fy * u + u / 2);
+      ctx.rotate((st.fa * Math.PI) / 180);
+      ctx.drawImage(Sprites.render("bot", swap), -u / 2, -u / 2, u, u);
+      ctx.restore();
+      if (st.say) {
+        ctx.font = "600 " + Math.max(12, k * 5) + "px " + (css("--f-body") || "sans-serif");
+        const w = Math.min(cv.width - 8, ctx.measureText(st.say).width + 14), bh = k * 8 + 4;
+        const bx = PQ.clamp(st.fx * u + u / 2 - w / 2, 4, cv.width - w - 4), by = Math.max(2, st.fy * u - bh - 2);
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "#141a33"; ctx.lineWidth = 2;
+        ctx.fillRect(bx, by, w, bh); ctx.strokeRect(bx, by, w, bh);
+        ctx.fillStyle = "#141a33"; ctx.textBaseline = "middle"; ctx.fillText(st.say, bx + 7, by + bh / 2, w - 12);
+      }
+    }
+    const tween = (ms, step) => new Promise((res) => {
+      const id = runId, t0 = performance.now();
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 0;
+      const tick = (now) => {
+        if (id !== runId) return res(false);
+        const p = ms <= 0 ? 1 : Math.min(1, (now - t0) / ms);
+        step(p); draw();
+        if (p < 1) requestAnimationFrame(tick); else res(true);
+      };
+      requestAnimationFrame(tick);
+    });
+    async function play(events, { speed = 1, onStep } = {}) {
+      const id = ++runId;
+      reset();
+      for (const [kind, x, y, d, energy, line, extra] of events) {
+        if (id !== runId) return false;
+        if (onStep) onStep({ line, energy, coins: st.coins.size });
+        const fromX = st.fx, fromY = st.fy, fromA = st.fa;
+        st.say = null;
+        if (kind === "move") {
+          await tween(170 / speed, (p) => { st.fx = fromX + (x - fromX) * p; st.fy = fromY + (y - fromY) * p; });
+          if (extra === "coin") st.coins.delete(x + "," + y);
+        } else if (kind === "turn") {
+          let to = d * 90, diff = ((to - fromA + 540) % 360) - 180;
+          await tween(130 / speed, (p) => { st.fa = fromA + diff * p; });
+          st.fa = to;
+        } else if (kind === "attack") {
+          const dx = [0, 1, 0, -1][d], dy = [-1, 0, 1, 0][d];
+          st.flash = [x + dx, y + dy];
+          await tween(160 / speed, () => {});
+          if (extra === "hit") st.guards.delete(x + dx + "," + (y + dy));
+          st.flash = null;
+        } else if (kind === "bump" || kind === "tired") {
+          st.shake = 1; await tween(260 / speed, () => {}); st.shake = 0;
+        } else if (kind === "say") {
+          st.say = String(extra); await tween(700 / speed, () => {});
+        }
+        st.x = x; st.y = y; st.d = d; st.energy = energy; st.fx = x; st.fy = y;
+        if (onStep) onStep({ line, energy, coins: st.coins.size });
+        draw();
+      }
+      return id === runId;
+    }
+    reset();
+    return { el: cv, reset: () => { runId++; reset(); }, play, stop: () => { runId++; }, redraw: draw };
+  };
+
+  const WHY = {
+    wall: (r) => "The bot drove into a wall" + lineOf(r) + ".",
+    enemy: (r) => "The bot drove into a guard bug" + lineOf(r) + ". Zap it first with attack().",
+    energy: () => "The bot ran out of energy before it was done.",
+    actions: () => "The bot was still going after 400 orders, so it was stopped. Is a loop stuck?",
+    nogoal: () => "The program ended, but the bot is not standing on the goal.",
+    coins: () => "The bot reached the goal but left coins behind.",
+    enemies: () => "The bot reached the goal but guard bugs are still about.",
+  };
+  const lineOf = (r) => { const e = r.events[r.events.length - 1]; return e && e[5] ? " on line " + e[5] : ""; };
+
+  PQ.BotGame = ({ level, onDone, eyebrow = "CodeBots" }) => {
+    const S = St.s;
+    const swap = Sprites.skinSwap(St.skin());
+    let mapIdx = 0, speed = 1, runs = 0, hintsUsed = 0, busy = false;
+    const views = level.maps.map((m) => PQ.BotView(m, swap));
+    const stageBox = h("div");
+    const tabs = level.maps.length > 1
+      ? h("div.seg", { role: "group", "aria-label": "Maps" }, level.maps.map((_, i) => h("button", { type: "button", "aria-pressed": i === 0 ? "true" : "false", onclick: () => showMap(i) }, "Map " + "ABC"[i])))
+      : null;
+    const energyEl = h("span.num"), coinEl = h("span.num");
+    const showMap = (i) => {
+      mapIdx = i;
+      stageBox.replaceChildren(views[i].el);
+      if (tabs) [...tabs.children].forEach((b, j) => { b.classList.toggle("on", j === i); b.setAttribute("aria-pressed", String(j === i)); });
+      energyEl.textContent = level.maps[i].energy;
+      coinEl.textContent = (level.maps[i].grid.join("").match(/c/g) || []).length;
+      views[i].redraw();
+    };
+    const ed = PQ.Editor({
+      value: (!PQ.isTeacherDemo() && S.drafts[level.id]) || level.starter,
+      minLines: 9,
+      label: "CodeBot program",
+      onChange: (v) => {
+        if (PQ.isTeacherDemo()) return;
+        if (v.length < 3000) S.drafts[level.id] = v;
+        clearTimeout(ed._t);
+        ed._t = setTimeout(() => St.save(), 800);
+      }
+    });
+    const con = PQ.Console();
+    con.clear(); con.sys("Write orders for the bot, then press Run.");
+    const result = h("div.stack");
+    const status = h("span.small.dim", { role: "status" });
+    const runBtn = h("button.btn", { type: "button" }, "Run");
+    const setBusy = (b) => {
+      busy = b;
+      runBtn.disabled = b || Py.status !== "ready";
+      status.textContent = Py.status === "ready" ? "" : Py.status === "error" ? "Python could not start." : "Python is starting…";
+    };
+    const offPy = PQ.on("py", () => setBusy(busy));
+    const speedBtn = h("button.btn.plain.sm", {
+      type: "button",
+      "aria-pressed": "false",
+      onclick: () => {
+        speed = speed === 1 ? 3 : 1;
+        speedBtn.textContent = speed === 1 ? "Speed ×1" : "Speed ×3";
+        speedBtn.setAttribute("aria-pressed", String(speed === 3));
+      }
+    }, "Speed ×1");
+
+    const goals = () => {
+      const d = S.done[level.id], b = S.bots[level.id];
+      const line = (ok, text) => h("div.row", h("span.stars", (() => { const s = Sprites.icon("star"); if (ok) s.classList.add("on"); return s; })()), h("span", text));
+      return h("div.stack", { style: { gap: "4px" } },
+        line(!!d, "Finish on the goal" + (level.coins ? " with every coin" : "") + (level.maps.length > 1 ? " on both maps" : "")),
+        line(d && d.stars >= 2 && b && b.statements <= level.par.statements, "Use at most " + level.par.statements + " statements" + (b ? " (your best: " + b.statements + ")" : "")),
+        line(b && b.energy <= level.par.energy && !!d, "Use at most " + level.par.energy + " energy" + (b ? " (your best: " + b.energy + ")" : ""))
+      );
+    };
+    const goalBox = h("div", goals());
+    const coachHost = h("div.stack");
+    const teacherHost = h("div.stack");
+
+    const coach = globalThis.PQCoach && PQCoach.mount
+      ? PQCoach.mount(coachHost, {
+          itemId: level.id,
+          kind: "bot",
+          week: level.week || level.w,
+          topicId: level.topicId,
+          skills: level.skills || [],
+          hints: level.hints || [],
+          prompt: level.task,
+          starterCode: level.starter,
+          state: S,
+          onHintUsed: () => { hintsUsed++; }
+        })
+      : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
+
+    async function run(codeOverride) {
+      if (busy) return;
+      setBusy(true);
+      ed.clearMarks(); result.textContent = ""; con.clear(); con.sys("Running…");
+      const code = codeOverride !== undefined ? codeOverride : ed.get();
+      let res;
+      try { res = await Py.bot({ code, maps: level.maps, coins: !!level.coins, clear: !!level.clear }); }
+      catch (e) { con.clear(); con.sys("Python is not available: " + e.message); setBusy(false); return; }
+      runs++;
+      con.clear();
+      const errRun = res.runs.find((r) => r.error);
+      if (errRun) {
+        con.error(errRun.error);
+        if (!PQ.isTeacherDemo()) St.mis(C.errorMis[errRun.error.type]);
+        if (errRun.error.line) ed.mark(errRun.error.line);
+        coach.notifyAttempt({ ok: false, error: errRun.error, errorType: errRun.error.type, detail: errRun.error.msg });
+      } else {
+        con.sys("Program accepted. Watch the bot.");
+      }
+      let allOk = true;
+      for (let i = 0; i < res.runs.length; i++) {
+        const r = res.runs[i];
+        showMap(i);
+        const done = await views[i].play(r.events, { speed, onStep: ({ line, energy, coins }) => { if (line) ed.onlyMark(line, "run"); energyEl.textContent = energy; coinEl.textContent = coins; } });
+        if (!done) { setBusy(false); return; }
+        if (!r.win) {
+          allOk = false;
+          const why = r.reason === "error" ? "The program stopped with an error. Read the message below the editor." : (WHY[r.reason] || (() => "The run did not succeed."))(r);
+          result.replaceChildren(h("div.note.bad", h("b", level.maps.length > 1 ? "Map " + "ABC"[i] + ": " : ""), why));
+          if (!errRun) coach.notifyAttempt({ ok: false, errorType: "wrong_output", detail: why });
+          break;
+        }
+      }
+      ed.clearMarks();
+      if (allOk) {
+        coach.notifyAttempt({ ok: true });
+        const energy = Math.max(...res.runs.map((r) => r.energyUsed));
+        const stars = 1 + (res.statements <= level.par.statements ? 1 : 0) + (energy <= level.par.energy ? 1 : 0);
+        if (PQ.isTeacherDemo()) {
+          result.replaceChildren(PQ.demoNotice("Teaching demo: goal reached (" + res.statements + " statements, " + energy + " energy). No XP, badge, or progress was changed."));
+          setBusy(false);
+          return;
+        }
+        const prev = S.bots[level.id];
+        S.bots[level.id] = { statements: Math.min(res.statements, prev ? prev.statements : 1e9), energy: Math.min(energy, prev ? prev.energy : 1e9) };
+        const firstTime = !S.done[level.id];
+        const better = !firstTime && stars > S.done[level.id].stars;
+        const base = ([40, 60, 80, 100][(level.diff || 1) - 1] || 60) * (0.6 + 0.2 * stars);
+        const outcome = St.recordLearningOutcome(
+          { ...level, kind: "bot" },
+          { solved: true, attempts: runs, hintsUsed, baseXp: base, firstSolve: firstTime, doneKey: level.id }
+        );
+        St.skill(level.skills, 0.4 + 0.2 * stars);
+        const finalXp = better ? Math.max(outcome.gain || base, Math.round(base * 0.6)) : (outcome.gain || base);
+        const { gain } = St.complete(level.id, { xp: finalXp, exactXp: true, stars, hints: hintsUsed, tries: runs });
+        const wk = level.week || level.w || 1;
+        const dmg = firstTime ? St.missionDamage("w" + wk, { hints: hintsUsed, firstTry: runs === 1 }) : 0;
+        const boss = C.bosses.find((b) => b.world === "w" + wk);
+        result.replaceChildren(PQ.clearPanel({
+          title: "Goal reached",
+          stars, gain,
+          xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
+          dmg,
+          bossName: boss ? boss.name : "",
+          lines: [res.statements + " statements, " + energy + " energy." + (stars < 3 ? " Fewer statements or less energy earns more stars." : "")],
+          actions: onDone ? onDone({ stars, gain }) : []
+        }));
+        goalBox.replaceChildren(goals());
+      }
+      setBusy(false);
+    }
+
+    runBtn.addEventListener("click", () => run());
+    ed.ta.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); } });
+    const apiList = h("div.api", level.api.map((a) => [h("code", a), h("span", C.botApi[a])]));
+    const brief = h("div.brief",
+      h("div.eyebrow", eyebrow), h("h1", level.title), h("p.story", PQ.rich(level.story)), PQ.md(level.task),
+      h("div.card.flat.stack", h("div.eyebrow", "Stars"), goalBox),
+      h("div.card.flat.stack", h("div.eyebrow", "Orders your bot understands"), apiList),
+      coachHost,
+      teacherHost
+    );
+    const stage = h("div.botstage",
+      tabs, stageBox,
+      h("div.botbar", h("span.row", Sprites.icon("bolt", 16), "Energy ", energyEl), level.coins ? h("span.row", Sprites.img("coin", 18), "Coins left ", coinEl) : null, speedBtn),
+      ed.el,
+      h("div.toolbar",
+        runBtn,
+        h("button.btn.plain.sm", { type: "button", onclick: () => { views[mapIdx].reset(); ed.clearMarks(); } }, "Reset bot"),
+        h("button.btn.plain.sm", {
+          type: "button",
+          onclick: () => {
+            ed.set(level.starter);
+            if (!PQ.isTeacherDemo()) { delete S.drafts[level.id]; St.save(); }
+          }
+        }, "Reset code"),
+        status
+      ),
+      con.el, result
+    );
+    const el = h("div.botwrap", brief, stage);
+
+    const teacherBar = globalThis.PQTeacher && PQTeacher.mountBar
+      ? PQTeacher.mountBar(teacherHost, {
+          itemId: level.id,
+          kind: "bot",
+          title: level.title,
+          prompt: level.task,
+          starterCode: level.starter,
+          getEditorCode: () => ed.get(),
+          onUseSolution: (sol) => { ed.set(sol); },
+          onRunSolution: async (sol) => { await run(sol); },
+          onResetDemo: () => {
+            ed.set(level.starter);
+            views.forEach((v) => v.reset());
+            result.textContent = "";
+            con.clear(); con.sys("Write orders for the bot, then press Run.");
+            coach.reset();
+          },
+          projectRoot: el
+        })
+      : { destroy: () => {} };
+
+    showMap(0);
+    setBusy(false);
+    return {
+      el,
+      destroy: () => {
+        offPy();
+        views.forEach((v) => v.stop());
+        clearTimeout(ed._t);
+        if (ed.destroy) ed.destroy();
+        coach.destroy();
+        teacherBar.destroy();
+      }
+    };
+  };
+
+  PQ.botThumb = (level) => PQ.BotView(level.maps[0], Sprites.skinSwap(St.skin())).el;
+
+  // ---------------------------------------------------------------- Guess the Code (Parsons)
+  // Uses deterministically shuffled `item.pool`, non-nested accessible buttons, and protected server grading.
+  PQ.Parsons = ({ item, onDone, eyebrow = "Guess the code" }) => {
+    const rawPool = item.pool || [];
+    const all = globalThis.PQDeck && typeof PQDeck.shuffle === "function"
+      ? PQDeck.shuffle(rawPool.map((t, idx) => ({ t, k: idx })), item.id + ":ui")
+      : C.rng(C.hash(item.id + ":ui")).shuffle(rawPool.map((t, idx) => ({ t, k: idx })));
+    let bank = all.slice(), sol = [], tries = 0, hintsUsed = 0, busy = false, nextActHandle = null;
+    const startedAt = performance.now();
+    const bankEl = h("div.strips", { "aria-label": "Available code strips" });
+    const solEl = h("div.strips.sol", { "aria-label": "Your assembled program" });
+    const result = h("div.stack");
+    const nextActionsHost = h("div.stack");
+    const coachHost = h("div.stack");
+    const teacherHost = h("div.stack");
+    const checkBtn = h("button.btn", { type: "button" }, "Check");
+    const status = h("span.small.dim", { role: "status" });
+
+    const strip = (s, inSol, i) => {
+      const code = h("span");
+      code.innerHTML = PQ.highlight(s.t);
+      const move = (d) => () => {
+        const j = i + d;
+        if (j < 0 || j >= sol.length) return;
+        [sol[i], sol[j]] = [sol[j], sol[i]];
+        paint();
+      };
+      const mainBtn = h("button.strip-btn", {
+        type: "button",
+        "aria-label": (inSol ? "Remove from program: " : "Add to program: ") + s.t.trim(),
+        onclick: () => {
+          if (inSol) { sol.splice(i, 1); bank.push(s); }
+          else { bank.splice(bank.indexOf(s), 1); sol.push(s); }
+          paint();
+        }
+      }, code);
+      const controls = inSol ? h("span.mv",
+        h("button", { type: "button", "aria-label": "Move line up: " + s.t.trim(), disabled: i === 0 || null, onclick: move(-1) }, "▲"),
+        h("button", { type: "button", "aria-label": "Move line down: " + s.t.trim(), disabled: i === sol.length - 1 || null, onclick: move(1) }, "▼")
+      ) : null;
+      return h("div.strip", mainBtn, controls);
+    };
+
+    const paint = () => {
+      bankEl.replaceChildren(...(bank.length ? bank.map((s) => strip(s, false)) : [h("div.small.dim", "All strips are in use.")]));
+      solEl.replaceChildren(...(sol.length ? sol.map((s, i) => strip(s, true, i)) : [h("div.small", { style: { color: "var(--code-dim)" } }, "Select strips on the left to build the program here, top to bottom.")]));
+    };
+
+    const setBusy = (b, txt) => {
+      busy = b;
+      checkBtn.disabled = b || Py.status !== "ready";
+      status.textContent = txt || (Py.status === "ready" ? "" : Py.status === "error" ? "Python could not start." : "Python is starting…");
+    };
+    const offPy = PQ.on("py", () => setBusy(busy));
+
+    const coach = globalThis.PQCoach && PQCoach.mount
+      ? PQCoach.mount(coachHost, {
+          itemId: item.id,
+          kind: "parsons",
+          week: item.week || item.w,
+          topicId: item.topicId,
+          skills: item.skills || [],
+          hints: item.hints || [],
+          prompt: item.story || item.prompt || item.task || item.title,
+          state: St.s,
+          onHintUsed: () => { hintsUsed++; }
+        })
+      : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
+
+    function mountNext(correct, lastError) {
+      if (!globalThis.PQFinalExam || typeof PQFinalExam.renderNextActions !== "function") return;
+      if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+      nextActHandle = PQFinalExam.renderNextActions(nextActionsHost, {
+        item: { ...item, kind: "parsons" },
+        correct,
+        lastError,
+        state: St.s,
+        onOpenItem: PQ.openItemRoute,
+        onLaunchPractice: PQ.launchPracticeRoute,
+        onOpenCoach: () => coach.openTopic && coach.openTopic(item.topicId || (item.skills && item.skills[0]))
+      });
+    }
+
+    async function checkProgram() {
+      if (busy) return;
+      if (!sol.length) { result.replaceChildren(h("div.note.warn", "Build a program first.")); return; }
+      if (!PQ.hasAppAccess()) {
+        result.replaceChildren(PQ.classAccessNotice("Enter your class code to check your rebuilt program."));
+        return;
+      }
+      setBusy(true, "Checking program…");
+      const code = sol.map((s) => s.t).join("\n") + "\n";
+      try {
+        const harness = await PQCloud.getActivityTestHarness(item.id);
+        if (!harness || !harness.ok || !Array.isArray(harness.tests)) {
+          if (harness && harness.code === "CLASS_REQUIRED") {
+            PQ.handleGradingError(harness, result);
+            setBusy(false);
+            return;
+          }
+          throw new Error((harness && harness.error) || "Protected grader is not ready for this puzzle.");
+        }
+        const runRes = await Py.runHarness({ code, tests: harness.tests, files: harness.files });
+        const subPayload = runRes.results.map((r) => {
+          const o = { idx: r.idx };
+          if (r.out !== undefined) o.out = r.out;
+          if (r.val !== undefined) o.val = r.val;
+          if (r.val_json !== undefined) o.val_json = r.val_json;
+          if (r.val_type !== undefined) o.val_type = r.val_type;
+          if (r.printed) o.printed = true;
+          if (r.err) o.err = r.err;
+          return o;
+        });
+        const graded = await PQCloud.gradeCodeSubmission(item.id, subPayload, runRes.ops, { demo: PQ.isTeacherDemo() });
+        if (!graded || !graded.ok) {
+          if (graded && graded.code === "CLASS_REQUIRED") {
+            PQ.handleGradingError(graded, result);
+            setBusy(false);
+            return;
+          }
+          throw new Error((graded && graded.error) || "Could not grade puzzle.");
+        }
+        tries++;
+        if (graded.all_passed) {
+          coach.notifyAttempt({ ok: true });
+          if (PQ.isTeacherDemo()) {
+            result.replaceChildren(PQ.demoNotice("Teaching demo: the assembled program passes every test. No XP or progress was changed."));
+            mountNext(true, null);
+            setBusy(false);
+            return;
+          }
+          const base = [40, 55, 70, 90][(item.diff || 1) - 1] || 55;
+          const firstTime = !St.s.done[item.id];
+          const outcome = St.recordLearningOutcome(
+            { ...item, kind: "parsons" },
+            { solved: true, attempts: tries, hintsUsed, baseXp: base, firstSolve: firstTime, elapsedSec: (performance.now() - startedAt) / 1000, doneKey: item.id }
+          );
+          if (globalThis.PQDeck) PQDeck.recordSeen("parsons", item.id);
+          const stars = tries === 1 ? 3 : tries <= 3 ? 2 : 1;
+          St.skill(item.skills, tries === 1 ? 1 : 0.7);
+          const { gain } = St.complete(item.id, { xp: outcome.gain || base, exactXp: true, stars, hints: hintsUsed, tries });
+          result.replaceChildren(PQ.clearPanel({
+            title: "It runs",
+            stars, gain,
+            xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
+            actions: onDone ? onDone({ stars, gain, first: firstTime }) : []
+          }));
+          mountNext(true, null);
+        } else {
+          const badIdx = (graded.results || []).findIndex((r) => !r.ok);
+          const bad = graded.results[badIdx] || {};
+          const local = runRes.results.find((r) => r.idx === bad.idx) || {};
+          let why, errKind = "wrong_output";
+          if (local.error) {
+            errKind = local.error.type;
+            why = local.error.type + ": " + local.error.msg + ". " + (C.errorHelp[local.error.type] || "");
+            if (!PQ.isTeacherDemo()) St.mis(C.errorMis[local.error.type]);
+            coach.notifyAttempt({ ok: false, error: local.error, errorType: local.error.type, detail: local.error.msg });
+          } else {
+            why = bad.message || "The program runs, but its output does not match yet.";
+            if (!bad.hidden && local.out !== undefined) why += "\nIt printed:\n" + (local.out.replace(/\n$/, "") || "(nothing)");
+            coach.notifyAttempt({ ok: false, errorType: "wrong_output", detail: why });
+          }
+          if (!PQ.isTeacherDemo()) {
+            St.recordLearningOutcome({ ...item, kind: "parsons" }, { solved: false, attempts: tries, hintsUsed, errorType: errKind });
+          }
+          result.replaceChildren(h("div.note.bad", { style: { whiteSpace: "pre-wrap" } }, why));
+          mountNext(false, errKind);
+        }
+      } catch (e) {
+        PQ.handleGradingError(e, result, "Could not check puzzle right now.");
+      }
+      setBusy(false);
+    }
+
+    checkBtn.addEventListener("click", checkProgram);
+
+    const el = h("div.bench.one", h("div.stack",
+      h("div.eyebrow", eyebrow), h("h1", item.title), item.story ? h("p.story", PQ.rich(item.story)) : null,
+      h("p", "Rebuild the program that turns this input into this output. Some strips are decoys."),
+      h("div.grid2", h("div.ex", h("b", "Input"), item.goal ? item.goal.input : "(none)"), h("div.ex", h("b", "Output"), item.goal ? item.goal.output : "")),
+      h("div.grid2", h("div.stack", h("div.eyebrow", "Available strips"), bankEl), h("div.stack", h("div.eyebrow", "Your program"), solEl)),
+      coachHost,
+      teacherHost,
+      h("div.row", checkBtn, h("button.btn.plain.sm", {
+        type: "button",
+        onclick: () => { bank = all.slice(); sol = []; paint(); result.textContent = ""; nextActionsHost.textContent = ""; }
+      }, "Start over"), status),
+      result,
+      nextActionsHost
+    ));
+
+    const teacherBar = globalThis.PQTeacher && PQTeacher.mountBar
+      ? PQTeacher.mountBar(teacherHost, {
+          itemId: item.id,
+          kind: "parsons",
+          title: item.title,
+          onUseSolution: (orderedCode) => {
+            const targetLines = String(orderedCode || "").replace(/\n$/, "").split("\n");
+            const remaining = all.slice();
+            sol = [];
+            for (const line of targetLines) {
+              const idx = remaining.findIndex((x) => x.t === line);
+              if (idx >= 0) sol.push(remaining.splice(idx, 1)[0]);
+              else sol.push({ t: line, k: -1 });
+            }
+            bank = remaining;
+            paint();
+          },
+          onRunSolution: async () => { await checkProgram(); },
+          onResetDemo: () => {
+            bank = all.slice();
+            sol = [];
+            paint();
+            result.textContent = "";
+            nextActionsHost.textContent = "";
+            if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
+            coach.reset();
+          },
+          projectRoot: el
+        })
+      : { destroy: () => {} };
+
+    paint();
+    setBusy(false);
+    return {
+      el,
+      destroy: () => {
+        offPy();
+        if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+        coach.destroy();
+        teacherBar.destroy();
+      }
+    };
+  };
+})();
+
+// Shell, router, Campaign, Bug Hunt, CodeBots, League, Sandbox, Profile.
+(() => {
+  const h = PQ.h, C = PQC, St = PQ.State, Py = PQ.Py;
+  const routes = (PQ.routes = []);
+  PQ.route = (re, section, fn) => routes.push({ re, section, fn });
+  PQ.go = (hash) => { if (location.hash === "#" + hash) PQ.render(); else location.hash = hash; };
+  PQ.link = (hash, attrs, ...kids) => h("a", { href: "#" + hash, ...(attrs || {}) }, ...kids);
+  const worldOf = (n) => C.worlds[n - 1];
+  const S = () => St.s;
+
+  // Non-writable, server-backed teacher role checks (blocks DevTools PQ.isTeacher spoofing).
+  const checkTeacher = () => !!(globalThis.PQCloud && typeof PQCloud.isTeacher === "function" && PQCloud.isTeacher() === true);
+  const checkTeacherDemo = () => !!(
+    (globalThis.PQTeacher && typeof PQTeacher.isDemoMode === "function" && PQTeacher.isDemoMode()) ||
+    checkTeacher()
+  );
+  Object.defineProperty(PQ, "isTeacher", { value: checkTeacher, writable: false, configurable: false, enumerable: true });
+  Object.defineProperty(PQ, "isTeacherDemo", { value: checkTeacherDemo, writable: false, configurable: false, enumerable: true });
+
+  // ------------------------------------------------------------ shell
+  const NAV = [
+    ["home", "campaign", "Campaign"],
+    ["final-prep", "star", "Final Exam Prep"],
+    ["decompose", "bulb", "Plan & Build"],
+    ["sensor-project", "bolt", "Sensor Project"],
+    ["arena", "arena", "Arena"],
+    ["lab", "puzzles", "Puzzle Lab"],
+    ["bugs", "bughunt", "Bug Hunt"],
+    ["bots", "codebots", "CodeBots"],
+    ["boss", "boss", "Boss Raid"],
+    ["league", "league", "League"],
+    ["sandbox", "sandbox", "Sandbox"],
+    ["profile", "profile", "Profile"],
+    null,
+    ["teacher", "teacher", "Teacher"],
+  ];
+  let main, hud, pyStat, hudPy, demoBannerHost, current = null, lastTeacherState = null, lastAccessState = null, hasRenderedOnce = false;
+  let shellUnsubs = [];
+
+  PQ.buildShell = (root) => {
+    for (const off of shellUnsubs) { try { off(); } catch {} }
+    shellUnsubs = [];
+    lastTeacherState = null;
+    lastAccessState = globalThis.PQCloud && typeof PQCloud.getAccessState === "function" ? PQCloud.getAccessState() : null;
+    hasRenderedOnce = false;
+    const skip = h("a.skip-link", { href: "#main" }, "Skip to main content");
+    const nav = h("nav.nav", { "aria-label": "Places" }, NAV.map((n, i) => {
+      if (!n) return h("div.nav-sep" + (i === NAV.length - 2 ? ".teacher-only.hide" : ""));
+      const teacherOnly = n[0] === "teacher";
+      return h("a.nav-i" + (teacherOnly ? ".teacher-only.hide" : ""), { href: "#" + n[0], data: { sec: n[0] } }, Sprites.icon(n[1], 18), n[2]);
+    }));
+    pyStat = h("div.pystat", { role: "status", "aria-live": "polite" }, h("span.dot", { "aria-hidden": "true" }), h("span", "Python is starting…"));
+    hudPy = h("span.hud-py", { role: "status", "aria-live": "polite" }, h("span.dot", { "aria-hidden": "true" }), h("span", "Py…"));
+    const cloudSlot = h("div", { id: "pq-cloud-slot", class: "pq-cloud-slot" });
+    const rail = h("aside.rail",
+      PQ.link("home", { class: "brand", "aria-label": "PyQuest Arena home" }, Sprites.img("snake", 34), h("span.brand-name", "PyQuest", h("b", "Arena"))),
+      nav,
+      cloudSlot,
+      h("div.rail-foot", pyStat, h("span", "14 weeks · Official CP1 Curriculum"))
+    );
+    hud = h("header.hud");
+    demoBannerHost = h("div.pq-demo-banner-host");
+    main = h("main.view", { id: "main", tabindex: "-1" });
+    root.replaceChildren(skip, h("div.shell", rail, h("div.stage", hud, demoBannerHost, main)), h("div", { id: "toasts", "aria-live": "polite" }));
+    shellUnsubs.push(PQ.on("py", paintPy));
+    paintPy();
+    shellUnsubs.push(PQ.on("change", paintHud));
+
+    const paintTeacherAccess = () => {
+      if (!main || !main.isConnected) return;
+      const allowed = PQ.isTeacher();
+      document.querySelectorAll(".teacher-only").forEach((el) => el.classList.toggle("hide", !allowed));
+      if (allowed && globalThis.PQTeacher && PQTeacher.renderBanner) {
+        const b = PQTeacher.renderBanner({ projectRoot: main });
+        if (b) { demoBannerHost.replaceChildren(b); demoBannerHost.style.paddingTop = "12px"; }
+      } else {
+        demoBannerHost.textContent = "";
+        demoBannerHost.style.paddingTop = "0";
+      }
+      if (lastTeacherState !== null && lastTeacherState !== allowed) {
+        PQ.render();
+      }
+      lastTeacherState = allowed;
+    };
+    const paintAccessState = (info) => {
+      if (!main || !main.isConnected) return;
+      const nextState = info && info.state;
+      if (!nextState) return;
+      const prevState = lastAccessState;
+      lastAccessState = nextState;
+      if (prevState === "guest" && nextState === "student") {
+        St.boot();
+        paintTeacherAccess();
+        PQ.render();
+      } else if (prevState !== null && prevState !== nextState && (nextState === "guest" || nextState === "student" || nextState === "teacher")) {
+        paintTeacherAccess();
+        PQ.render();
+      }
+    };
+    shellUnsubs.push(PQ.on("auth-role", paintTeacherAccess));
+    shellUnsubs.push(PQ.on("auth-access", paintAccessState));
+    paintTeacherAccess();
+  };
+
+  function paintPy() {
+    if (!pyStat || !pyStat.isConnected) return;
+    const s = Py.status;
+    pyStat.dataset.s = s;
+    pyStat.lastChild.textContent = s === "ready"
+      ? (Py.detail || "Python 3.12 ready")
+      : s === "error" ? "Python could not load" : (Py.detail || "Python is starting…");
+    if (hudPy) {
+      hudPy.dataset.s = s;
+      hudPy.lastChild.textContent = s === "ready" ? "Py ready" : s === "error" ? "Py error" : "Py loading…";
+    }
+  }
+
+  let crumbs = [];
+  function paintHud() {
+    if (!hud || !hud.isConnected) return;
+    const s = S(), L = St.levelInfo(), sk = St.skin();
+    const title = h("div.hud-title", crumbs.map((c, i) => [i ? h("span.sep", "/") : null, c[1] && i < crumbs.length - 1 ? PQ.link(c[1], null, c[0]) : h("span", c[0])]));
+    hud.replaceChildren(
+      title,
+      hudPy,
+      h("span.hud-chip.fire", { title: "Days in a row", "aria-label": s.streak.count + " day streak" }, Sprites.icon("flame", 18), h("span", s.streak.count)),
+      h("span.hud-chip", { title: "Total XP", "aria-label": PQ.fmtNum(s.xp) + " total XP" }, Sprites.icon("bolt", 18), h("span", PQ.fmtNum(s.xp))),
+      PQ.link("profile", { class: "hud-me", "aria-label": "Your profile, Level " + L.level },
+        Sprites.img("avatar", 34, Sprites.skinSwap(sk)),
+        h("div.hud-me-t", h("div.hud-me-n", h("span", s.name || (PQ.isTeacher() ? "Teacher" : PQ.isGuest() ? "Guest" : "Player")), h("span.dim", "Lv " + L.level)), PQ.bar(L.frac, "thin", "XP progress to next level"))
+      )
+    );
+  }
+
+  PQ.render = () => {
+    if (!main || !main.isConnected) return;
+    const hash = decodeURIComponent(location.hash.slice(1)) || "home";
+    let found = null, m = null;
+    for (const r of routes) { m = r.re.exec(hash); if (m) { found = r; break; } }
+    if (!found) { found = routes[0]; m = ["home"]; }
+    if (current && current.destroy) { try { current.destroy(); } catch (e) { console.error(e); } }
+    let v;
+    if (found.section === "teacher" && !PQ.isTeacher()) {
+      v = {
+        el: h("div.stack",
+          h("div", h("div.eyebrow", "Protected area"), h("h1", "Teacher access only")),
+          h("div.note.warn", "This page is available only to verified teacher accounts. Guest and student sessions cannot open or use teacher tools."),
+          h("div", h("button.btn", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign"))
+        ),
+        crumbs: [["Teacher"]]
+      };
+    } else {
+      try { v = found.fn(...m.slice(1)) || {}; }
+      catch (e) { console.error(e); v = { el: h("div.note.bad", "This page could not be drawn: " + e.message), crumbs: [["Error"]] }; }
+    }
+    current = v;
+    crumbs = v.crumbs || [];
+    main.replaceChildren(v.el);
+    document.title = (crumbs.length ? crumbs[crumbs.length - 1][0] + " · " : "") + "PyQuest Arena";
+    const activeSec = v.section || found.section;
+    document.querySelectorAll(".nav-i").forEach((a) => {
+      const on = a.dataset.sec === activeSec;
+      a.classList.toggle("on", on);
+      if (on) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    paintHud();
+    window.scrollTo(0, 0);
+    if (hasRenderedOnce) {
+      try { main.focus({ preventScroll: true }); } catch {}
+    }
+    hasRenderedOnce = true;
+    if (v.after) requestAnimationFrame(v.after);
+  };
+
+  // ------------------------------------------------------------ helpers
+  const missionIcon = { quiz: "puzzles", code: "sandbox", bug: "bughunt", bot: "codebots", parsons: "puzzles", decompose: "bulb" };
+  function nextAfter(id) {
+    const w = St.worldOfMission[id];
+    if (!w) return null;
+    const i = w.missions.findIndex((m) => m.id === id);
+    const later = [...w.missions.slice(i + 1), ...w.missions.slice(0, i)].find((m) => !St.isDone(m));
+    if (later) return later;
+    const nw = C.worlds[w.n];
+    return nw && St.unlocked(nw) ? nw.missions.find((m) => !St.isDone(m)) || null : null;
+  }
+  PQ.nextButtons = (id) => {
+    const n = nextAfter(id), w = St.worldOfMission[id];
+    return [
+      n ? h("button.btn", { type: "button", onclick: () => PQ.go("mission-" + n.id) }, "Next mission") : null,
+      w ? h("button.btn.plain", { type: "button", onclick: () => PQ.go("world-" + w.id) }, "Back to " + w.name) : h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")
+    ];
+  };
+  const diffDots = (d) => {
+    const v = Math.max(1, Math.min(4, Number(d) || 1));
+    return h("span.small.dim", { title: "Difficulty " + v + " of 4", "aria-label": "Difficulty " + v + " of 4" }, h("span", { "aria-hidden": "true" }, "●".repeat(v) + "○".repeat(4 - v)));
+  };
+  PQ.missionRow = (m, w) => {
+    const meta = St.missionMeta(m), d = S().done[St.keyOf(m)];
+    const solvedEv = S().evidence && S().evidence[St.keyOf(m)] && S().evidence[St.keyOf(m)].solvedAt;
+    const isSolved = !!(d || solvedEv);
+    const locked = !St.unlocked(w);
+    const tag = locked ? "div.mrow.locked" : ("a.mrow" + (isSolved ? ".done" : ""));
+    return h(tag, { href: locked ? null : "#mission-" + m.id, "aria-disabled": locked ? "true" : null },
+      h("span.mrow-k", Sprites.icon(isSolved ? "check" : (missionIcon[m.type] || "sandbox"), 20)),
+      h("span", h("div.mrow-t", meta.title), h("div.mrow-s", h("span.pill", meta.kind), diffDots(meta.diff), meta.skills.map((k) => { const sk = C.skills.find((x) => x.id === k); return sk ? sk.name : k; }).join(", "))),
+      h("span.mrow-r", d ? PQ.stars(d.stars) : isSolved ? h("span.pill.ok", "Done") : locked ? [Sprites.icon("lock", 14), "Locked"] : h("span", "+" + meta.xp + " XP"))
+    );
+  };
+
+  // ------------------------------------------------------------ home: campaign map
+  PQ.route(/^home$/, "home", () => {
+    const cur = St.currentWorld();
+    const grid = h("div.map-grid");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "map-path"); svg.setAttribute("aria-hidden", "true");
+    const nodes = C.worlds.map((w) => {
+      const p = St.progress(w), open = St.unlocked(w), done = p.n === p.total;
+      const boss = w.boss ? C.bosses.find((b) => b.id === w.boss) : null;
+      const bs = boss ? St.bossState(boss) : null;
+      const spot = h("span.node-spot", Sprites.img(w.sprite, 56, null, ""), h("span.node-n", w.n), w === cur ? h("span.node-bot", Sprites.img("avatar", 30, Sprites.skinSwap(St.skin()))) : null);
+      const el = h(open ? "a.node" : "button.node", {
+        href: open ? "#world-" + w.id : null,
+        type: open ? null : "button",
+        class: (done ? "done " : "") + (w === cur ? "here " : "") + (open ? "" : "locked"),
+        onclick: open ? null : () => PQ.toast(w.name + " is locked", "Finish half of " + worldOf(w.n - 1).name + " to open it.", Sprites.icon("lock", 24))
+      },
+        spot, h("span.node-name", w.name), h("span.node-sub", w.topic),
+        h("span.node-prog", open ? [p.n + " / " + p.total, bs ? (bs.down ? h("span.pill.ok", "boss down") : h("span.pill", boss.name.split(" ")[0] + " " + Math.round(bs.frac * 100) + "%")) : null] : [Sprites.icon("lock", 14), "Locked"])
+      );
+      grid.append(el);
+      return el;
+    });
+    grid.prepend(svg);
+    const layout = () => {
+      if (!grid.isConnected) return;
+      const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+      nodes.forEach((n, i) => { const r = Math.floor(i / cols), c = i % cols; n.style.order = r * cols + (r % 2 ? cols - 1 - c : c) + 1; });
+      const g = grid.getBoundingClientRect();
+      const pts = nodes.map((n) => { const b = n.querySelector(".node-spot").getBoundingClientRect(); return [b.left - g.left + b.width / 2, b.top - g.top + b.height / 2]; });
+      svg.setAttribute("viewBox", `0 0 ${g.width} ${g.height}`);
+      svg.replaceChildren();
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        const my = (y0 + y1) / 2;
+        path.setAttribute("d", y0 === y1 ? `M${x0} ${y0} L${x1} ${y1}` : `M${x0} ${y0} C${x0} ${my} ${x1} ${my} ${x1} ${y1}`);
+        if (St.unlocked(C.worlds[i])) path.setAttribute("class", "walked");
+        svg.append(path);
+      }
+    };
+    const ro = new ResizeObserver(() => layout());
+    ro.observe(grid);
+    const total = C.worlds.reduce((a, w) => a + w.missions.length, 0);
+    const doneN = C.worlds.reduce((a, w) => a + St.progress(w).n, 0);
+    const worldWord = C.worlds.length === 14 ? "Fourteen" : C.worlds.length === 11 ? "Eleven" : String(C.worlds.length);
+    const totalCatalog = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems().length : total;
+    const map = h("section.map",
+      h("div.map-head",
+        h("div", h("div.eyebrow", "14 weeks · Official CP1 Curriculum"), h("h1", worldWord + " worlds, one course")),
+        h("div.small.dim", doneN + " of " + total + " campaign missions · " + totalCatalog + " total activities")
+      ),
+      grid
+    );
+    return { el: h("div.home", map, homeSide()), crumbs: [["Campaign"]], destroy: () => ro.disconnect(), after: layout };
+  });
+
+  function homeSide() {
+    const s = S(), L = St.levelInfo();
+    const nameIn = h("input.input", { id: "hero-name", maxlength: "24", placeholder: "Your name or a nickname", value: s.name });
+    const me = h("div.card.me-card",
+      h("div.me-top", Sprites.img("avatar", 56, Sprites.skinSwap(St.skin())), h("div.grow", h("div.me-lv", "Level " + L.level + (s.title ? " · " + s.title : "")), h("div.me-name", s.name || (PQ.isTeacher() ? "Teacher" : "New player")))),
+      h("div", PQ.bar(L.frac, "", "Level XP progress"), h("div.small.dim", { style: { marginTop: "4px" } }, PQ.fmtNum(L.into) + " / " + PQ.fmtNum(L.need) + " XP to level " + (L.level + 1))),
+      h("div.row.small", h("span.hud-chip.fire", Sprites.icon("flame", 16), s.streak.count + "-day streak"), h("span.dim", "Arena rating " + Math.round(s.arena.rating))),
+      (s.name || PQ.isTeacherDemo()) ? null : h("form.stack", { onsubmit: (e) => { e.preventDefault(); s.name = nameIn.value.trim().slice(0, 24); St.save(); PQ.render(); } },
+        h("label.field", { for: "hero-name" }, "What should the league call you?", nameIn), h("button.btn.sm.blue", { type: "submit" }, "Save name"))
+    );
+    const nx = St.nextMission();
+    const today = nx ? h("div.card.today",
+      h("div.eyebrow", "Today's mission · Week " + nx.world.n), h("h2", St.missionMeta(nx.mission).title),
+      h("div.small.dim", nx.world.name + " · " + St.missionMeta(nx.mission).kind), h("div.row", diffDots(St.missionMeta(nx.mission).diff), h("span.small", "Reward " + St.missionMeta(nx.mission).xp + " XP")),
+      h("button.btn.big", { type: "button", onclick: () => PQ.go("mission-" + nx.mission.id) }, "Start mission"))
+      : h("div.card.today", h("div.eyebrow", "Campaign complete"), h("h2", "Every open mission is done"), h("p", "Try Final Exam Prep, the Sensor Project, or a boss raid."));
+    const rec = St.recommend();
+    const recCard = rec ? h("div.card.stack", h("div.eyebrow", "Your next practice"), h("h3", C.mis[rec.tag].name), h("p.small", C.mis[rec.tag].fix),
+      h("div.row", rec.items.length ? h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("drill") }, "3-question drill") : null,
+        rec.bug ? h("button.btn.sm.plain", { type: "button", onclick: () => PQ.go("play-bug-" + rec.bug) }, "Bug hunt on it") : null)) : null;
+    return h("div.side", me, today, PQ.dailyCard(), recCard,
+      h("div.tiles", [
+        ["final-prep", "star", "Final Prep", "14-week readiness"],
+        ["decompose", "bulb", "Plan & Build", "42 decompositions"],
+        ["sensor-project", "bolt", "Sensor Project", "9 guided stages"],
+        ["arena", "arena", "Arena", "Duel a rival"],
+        ["lab", "puzzles", "Puzzle Lab", "Quick puzzles"],
+        ["boss", "boss", "Boss Raid", "Hit the boss"],
+        ["league", "league", "League", "Class & bots"]
+      ].map(([hash, ic, t, sub]) => PQ.link(hash, { class: "tile" }, Sprites.icon(ic, 24), h("span", t, h("small", sub))))));
+  }
+
+  PQ.dailyItem = () => {
+    const maxW = PQ.isTeacher() ? C.worlds.length : Math.max(1, ...C.worlds.filter(St.unlocked).map((w) => w.n));
+    const pool = C.bank.filter((q) => (q.week || q.w || 1) <= maxW && (q.kind === "predict" || q.kind === "exception"));
+    if (globalThis.PQDeck && typeof PQDeck.draw === "function" && pool.length) {
+      const drawn = PQDeck.draw(pool, { bucket: "daily", count: 1, seed: "daily:" + PQ.dayKey(), record: false });
+      if (drawn && drawn[0]) return drawn[0];
+    }
+    return C.rng(C.hash("daily" + PQ.dayKey())).pick(pool);
+  };
+  PQ.dailyCard = () => {
+    const s = S(), key = PQ.dayKey();
+    const box = h("div.card.stack", h("div.row", h("div.eyebrow.grow", "Today's Python bite"), h("span.small.dim", Sprites.icon("flame", 14), " " + s.streak.count)));
+    if (s.daily[key] !== undefined) {
+      box.append(h("p", s.daily[key] === 1 ? "Solved. Come back tomorrow for the next bite." : "Answered. A new bite arrives tomorrow."), PQ.link("lab-daily", null, "See today's bite again"));
+      return box;
+    }
+    box.append(h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("lab-daily") }, "Take today's bite (1 minute)"));
+    return box;
+  };
+
+  // ------------------------------------------------------------ a world (14 official CP1 weeks: w1..w14)
+  PQ.route(/^world-(w\d+)$/, "home", (id) => {
+    const w = C.worlds.find((x) => x.id === id);
+    if (!w) return { el: h("p", "No such world."), crumbs: [["Campaign", "home"]] };
+    const p = St.progress(w), open = St.unlocked(w);
+    const boss = w.boss ? C.bosses.find((b) => b.id === w.boss) : null;
+    const bs = boss ? St.bossState(boss) : null;
+    const cat = C.getWeekCatalog ? C.getWeekCatalog(w.n) : { campaign: w.missions, code: [], bugs: [], decompose: [], quiz: [], parsons: [], bots: [], all: [] };
+    const mastery = globalThis.PQMastery && PQMastery.computeTopicMastery
+      ? PQMastery.computeTopicMastery(w.topicId || w.n, S())
+      : null;
+
+    let activeTab = "campaign";
+    let practiceFilter = "all";
+    const tabHost = h("div.stack");
+
+    const head = h("div.world-head", Sprites.img(w.sprite, 96), h("div.grow.stack", { style: { gap: "4px" } },
+      h("div.eyebrow", "Week " + w.n + " · " + w.topic),
+      h("h1", w.name),
+      h("p", w.intro),
+      w.engineeringFocus ? h("div.small.dim", h("strong", "Engineering focus: "), w.engineeringFocus) : null,
+      h("div.row",
+        h("div", { style: { width: "220px", maxWidth: "100%" } }, PQ.bar(p.n / Math.max(1, p.total), "ok", "World progress")),
+        h("span.small", p.n + " of " + p.total + " campaign · " + cat.all.length + " total activities"),
+        mastery ? h("span.pill." + (mastery.state === "Mastered" || mastery.state === "Strong" ? "ok" : mastery.state === "Not started" ? "" : "blue"), mastery.state) : null
+      )
+    ));
+    const bossEl = boss ? h("div.card.boss-strip", Sprites.img(PQ.bossSprite(boss), 72), h("div.stack", { style: { gap: "4px" } },
+      h("div.eyebrow", "World boss"), h("h3", boss.name), h("p.small.dim", boss.line), PQ.bar(bs.frac, "bad", "Boss health"),
+      h("div.small", bs.down ? "Defeated." : PQ.fmtNum(bs.left) + " of " + PQ.fmtNum(boss.hp) + " HP left. Every mission you clear in this world hits it.")),
+      h("button.btn", { type: "button", onclick: () => PQ.go("raid-" + boss.id), disabled: !open || null }, bs.down ? "Raid again" : "Raid")) : null;
+
+    const tabs = [
+      ["campaign", "Campaign (" + w.missions.length + ")"],
+      ["practice", "Practice (" + cat.all.length + ")"],
+      ["review", "Topic Review"]
+    ];
+    const tabBar = h("div.seg", { role: "tablist", "aria-label": "World views" }, tabs.map(([tid, label]) => h("button", {
+      type: "button",
+      role: "tab",
+      class: tid === activeTab ? "on" : "",
+      "aria-selected": String(tid === activeTab),
+      onclick: () => {
+        activeTab = tid;
+        [...tabBar.children].forEach((b, idx) => {
+          const on = tabs[idx][0] === activeTab;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+        paintTab();
+      }
+    }, label)));
+
+    function itemDone(it) {
+      const s = S();
+      return !!(s.done[it.id] || (s.evidence && s.evidence[it.id] && s.evidence[it.id].solvedAt));
+    }
+
+    function practiceRow(it, kindLabel, iconName, hash) {
+      const done = itemDone(it);
+      const title = it.title || (it.q ? (it.q.length > 76 ? it.q.slice(0, 75) + "…" : it.q) : it.id);
+      const skillsTxt = (it.skills || []).map((k) => { const sk = C.skills.find((x) => x.id === k); return sk ? sk.name : k; }).join(", ");
+      return h("a.mrow" + (done ? ".done" : ""), { href: "#" + hash },
+        h("span.mrow-k", Sprites.icon(done ? "check" : iconName, 20)),
+        h("span", h("div.mrow-t", title), h("div.mrow-s", h("span.pill", kindLabel), diffDots(it.diff || 1), skillsTxt)),
+        h("span.mrow-r", done ? h("span.pill.ok", "Solved") : h("span.small", "Open →"))
+      );
+    }
+
+    function paintTab() {
+      if (activeTab === "campaign") {
+        tabHost.replaceChildren(
+          open ? null : h("div.note.warn", "Locked. Finish half of " + (worldOf(w.n - 1) ? worldOf(w.n - 1).name : "the previous world") + " to open campaign progression — or explore Topic Review & Practice below."),
+          h("div.mlist", w.missions.map((m) => PQ.missionRow(m, w)))
+        );
+        return;
+      }
+      if (activeTab === "practice") {
+        const groups = [
+          ["all", "All (" + cat.all.length + ")"],
+          ["code", "Code (" + cat.code.length + ")"],
+          ["bug", "Bug Hunt (" + cat.bugs.length + ")"],
+          ["decompose", "Plan & Build (" + cat.decompose.length + ")"],
+          ["quiz", "Predict & Quiz (" + cat.quiz.length + ")"],
+          ["parsons", "Parsons (" + cat.parsons.length + ")"],
+          ["bot", "CodeBot (" + cat.bots.length + ")"]
+        ].filter(([k]) => k === "all" || (k === "code" ? cat.code.length : k === "bug" ? cat.bugs.length : k === "decompose" ? cat.decompose.length : k === "quiz" ? cat.quiz.length : k === "parsons" ? cat.parsons.length : cat.bots.length));
+
+        const filterBar = h("div.seg", { role: "group", "aria-label": "Filter practice by activity type" }, groups.map(([k, lbl]) => h("button", {
+          type: "button",
+          class: k === practiceFilter ? "on" : "",
+          "aria-pressed": String(k === practiceFilter),
+          onclick: () => { practiceFilter = k; paintTab(); }
+        }, lbl)));
+
+        const rows = [];
+        if (practiceFilter === "all" || practiceFilter === "code") {
+          for (const it of cat.code) rows.push(practiceRow(it, "Code", "sandbox", "play-code-" + it.id));
+        }
+        if (practiceFilter === "all" || practiceFilter === "bug") {
+          for (const it of cat.bugs) rows.push(practiceRow(it, "Bug Hunt", "bughunt", "play-bug-" + it.id));
+        }
+        if (practiceFilter === "all" || practiceFilter === "decompose") {
+          for (const it of cat.decompose) rows.push(practiceRow(it, "Plan & Build", "bulb", "play-dec-" + it.id));
+        }
+        if (practiceFilter === "all" || practiceFilter === "quiz") {
+          for (const it of cat.quiz) rows.push(practiceRow(it, it.kind === "exception" ? "Error Trace" : it.kind === "explain" ? "Explain" : "Predict / Quiz", "puzzles", "play-quiz-" + it.id));
+        }
+        if (practiceFilter === "all" || practiceFilter === "parsons") {
+          for (const it of cat.parsons) rows.push(practiceRow(it, "Parsons", "puzzles", "play-parsons-" + it.id));
+        }
+        if (practiceFilter === "all" || practiceFilter === "bot") {
+          for (const it of cat.bots) rows.push(practiceRow(it, "CodeBot", "codebots", "play-" + it.id));
+        }
+
+        const quickBtn = h("button.btn.blue.sm", {
+          type: "button",
+          onclick: () => {
+            const pool = cat.all;
+            const drawn = globalThis.PQDeck && PQDeck.draw
+              ? PQDeck.draw(pool, { bucket: "world:" + w.id, count: 1, prioritizeWeak: true, state: S() })
+              : [pool[0]];
+            if (drawn && drawn[0]) PQ.openItemRoute(drawn[0]);
+          }
+        }, "Draw random Week " + w.n + " activity");
+
+        tabHost.replaceChildren(
+          h("div.row", filterBar, quickBtn),
+          rows.length ? h("div.mlist", rows) : h("div.note", "No activities in this filter for Week " + w.n + ".")
+        );
+        return;
+      }
+
+      // Topic Review tab
+      const outcomesEl = (w.outcomes && w.outcomes.length)
+        ? h("ul.pq-teacher-list", w.outcomes.map((o) => h("li", o)))
+        : null;
+      tabHost.replaceChildren(
+        h("div.card.stack",
+          h("div.row",
+            h("div.eyebrow.grow", "Week " + w.n + " · Transfer Mastery & Topic Review"),
+            mastery ? h("span.pill." + (mastery.state === "Mastered" || mastery.state === "Strong" ? "ok" : "blue"), mastery.state + " (" + mastery.distinctSolved + " distinct)") : null
+          ),
+          mastery ? h("div.statgrid",
+            h("div.statbox", h("b", mastery.distinctSolved), h("span", "Distinct solved")),
+            h("div.statbox", h("b", (mastery.formatsSolved || []).length), h("span", "Formats mastered")),
+            h("div.statbox", h("b", mastery.substantiveSolved || 0), h("span", "Coding / Bug / Plan")),
+            h("div.statbox", h("b", mastery.accuracy + "%"), h("span", "Accuracy"))
+          ) : null,
+          outcomesEl ? h("div.stack", h("div.eyebrow", "Official CP1 Learning Outcomes"), outcomesEl) : null,
+          h("div.row",
+            h("button.btn.blue", { type: "button", onclick: () => PQ.launchPracticeRoute({ topicId: w.topicId, week: w.n, length: 5 }) }, "Start 5-item Topic Review"),
+            h("button.btn.plain", { type: "button", onclick: () => PQ.launchPracticeRoute({ topicId: w.topicId, week: w.n, length: 10 }) }, "Start 10-item Deep Review"),
+            w.n === 14 ? h("button.btn.plain", { type: "button", onclick: () => PQ.go("sensor-project") }, "Open 9-Stage Sensor Project") : null
+          )
+        )
+      );
+    }
+
+    paintTab();
+    return {
+      el: h("div.stack", head, bossEl, tabBar, tabHost),
+      crumbs: [["Campaign", "home"], ["Week " + w.n + " · " + w.name]]
+    };
+  });
+
+  // ------------------------------------------------------------ playing a mission
+  function rewardCode(m, w, { passed, tries, hints, mystery, demo, elapsedSec }, api) {
+    if (!passed) return;
+    if (demo || PQ.isTeacherDemo()) {
+      api.panel.replaceChildren(PQ.demoNotice("Teaching demo: every test passed! No XP, streak, badge, or mission progress was changed."));
+      if (m.explain) api.panel.append(PQ.explainCard(m.explain, m.id, m.skills));
+      return;
+    }
+    const s = S();
+    if (hints === 0) { s.counters.noHintRun++; s.counters.noHintBest = Math.max(s.counters.noHintBest, s.counters.noHintRun); }
+    s.counters.mystery += mystery;
+    const meta = St.missionMeta(m);
+    const stars = tries === 1 && hints === 0 ? 3 : tries <= 3 && hints <= 1 ? 2 : 1;
+    const first = !s.done[m.id];
+    const outcome = St.recordLearningOutcome(
+      { ...m, kind: "code", week: m.week || (w ? w.n : 1), topicId: m.topicId || (w ? w.topicId : undefined) },
+      { solved: true, attempts: tries, hintsUsed: hints || 0, baseXp: meta.xp, firstSolve: first, elapsedSec, doneKey: m.id }
+    );
+    if (globalThis.PQDeck) PQDeck.recordSeen("code", m.id);
+    St.skill(m.skills, stars === 3 ? 1 : stars === 2 ? 0.75 : 0.5);
+    const { gain } = St.complete(m.id, { xp: outcome.gain || meta.xp, exactXp: true, stars, hints, tries });
+    const dmg = first && w ? St.missionDamage(w.id, { hints, firstTry: tries === 1 }) : 0;
+    const boss = w && C.bosses.find((b) => b.id === w.boss);
+    api.panel.replaceChildren(PQ.clearPanel({
+      stars, gain,
+      xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
+      dmg,
+      bossName: boss ? boss.name : "",
+      lines: [tries === 1 ? "Every test passed on the first submit." : "Solved after " + tries + " submits."],
+      actions: w ? PQ.nextButtons(m.id) : [h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")]
+    }));
+    if (m.explain) api.panel.append(PQ.explainCard(m.explain, m.id, m.skills));
+    api.panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  PQ.playQuiz = (item, { id, xp = 30, onDone, eyebrow, title, story, worldId } = {}) => {
+    const host = h("div.stack");
+    let attempt = 0, quiz = null;
+    const draw = () => {
+      if (quiz) quiz.destroy();
+      quiz = PQ.Quiz({
+        item,
+        seed: attempt,
+        mode: "campaign",
+        onAnswer: ({ correct, misconception, hintsUsed, ms, demo }) => {
+          if (demo || PQ.isTeacherDemo()) {
+            if (!correct) {
+              quiz.el.append(h("div", h("button.btn.plain", { type: "button", onclick: () => { attempt++; draw(); } }, "Try again (demo)")));
+            }
+            return;
+          }
+          const s = S(), doneId = id || item.id, first = !s.done[doneId];
+          St.skill(item.skills, correct ? (attempt === 0 ? 1 : 0.6) : 0);
+          if (!correct && misconception) St.mis(misconception);
+          const outcome = St.recordLearningOutcome(
+            item,
+            {
+              solved: correct,
+              attempts: attempt + 1,
+              hintsUsed: hintsUsed || 0,
+              baseXp: xp,
+              misconception,
+              firstSolve: first,
+              elapsedSec: ms ? ms / 1000 : null,
+              doneKey: doneId
+            }
+          );
+          if (globalThis.PQDeck) PQDeck.recordSeen("quiz", item.id);
+          if (correct) {
+            const stars = attempt === 0 ? 3 : 2;
+            const { gain } = St.complete(doneId, { xp: outcome.gain || xp, exactXp: true, stars, hints: hintsUsed || 0, tries: attempt + 1 });
+            const dmg = first && worldId ? St.missionDamage(worldId, { hints: hintsUsed || 0, firstTry: attempt === 0 }) : 0;
+            const w = C.worlds.find((x) => x.id === worldId);
+            const boss = w && C.bosses.find((b) => b.id === w.boss);
+            quiz.el.append(PQ.clearPanel({
+              title: "Correct",
+              stars, gain,
+              xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
+              dmg,
+              bossName: boss ? boss.name : "",
+              actions: onDone ? onDone() : []
+            }));
+          } else {
+            quiz.el.append(h("div", h("button.btn.plain", { type: "button", onclick: () => { attempt++; draw(); } }, "Try again with the answers reshuffled")));
+          }
+        }
+      });
+      host.replaceChildren(h("div.bench.one", h("div.stack", eyebrow ? h("div.eyebrow", eyebrow) : null, title ? h("h1", title) : null, story ? h("p.story", PQ.rich(story)) : null, quiz.el)));
+    };
+    draw();
+    return { el: host, destroy: () => quiz && quiz.destroy() };
+  };
+
+  PQ.route(/^mission-([a-z0-9_-]+)$/, "home", (id) => {
+    const m = St.missionById[id];
+    if (!m) return { el: h("p", "No such mission."), crumbs: [["Campaign", "home"]] };
+    const w = St.worldOfMission[id];
+    const crumbs = [["Campaign", "home"], [w.name, "world-" + w.id], [St.missionMeta(m).title]];
+    if (!St.unlocked(w)) return { el: h("div.note.warn", "This world is locked. Finish half of " + (worldOf(w.n - 1) ? worldOf(w.n - 1).name : "the previous world") + " first."), crumbs };
+    const eyebrow = "Week " + w.n + " · " + w.name;
+    let v;
+    if (m.type === "quiz") v = PQ.playQuiz(St.bankById[m.item], { id: m.id, eyebrow, title: m.title, story: m.story, worldId: w.id, onDone: () => PQ.nextButtons(m.id) });
+    else if (m.type === "bug") v = PQ.BugGame({ bug: St.bugById[m.bug], eyebrow, onDone: () => PQ.nextButtons(m.id) });
+    else if (m.type === "bot") v = PQ.BotGame({ level: St.levelById[m.level], eyebrow, onDone: () => PQ.nextButtons(m.id) });
+    else if (m.type === "decompose" && globalThis.PQFinalExam && PQFinalExam.mountDecomposeGame) {
+      const decItem = St.decomposeById[m.decompose || m.id] || m;
+      const g = PQFinalExam.mountDecomposeGame(decItem, {
+        state: S(),
+        onOpenItem: PQ.openItemRoute,
+        onLaunchPractice: PQ.launchPracticeRoute,
+        onDone: ({ correct, demo }) => {
+          if (correct && !demo && !PQ.isTeacherDemo()) {
+            const key = St.keyOf(m);
+            const first = !S().done[key];
+            if (first) St.missionDamage(w.id, {});
+            St.complete(key, { xp: 0, exactXp: true, stars: 3, tries: 1 });
+          }
+        }
+      });
+      v = {
+        el: h("div.bench.one", h("div.stack", g.el, h("div.row", PQ.nextButtons(m.id)))),
+        destroy: g.destroy
+      };
+    }
+    else if (m.type === "parsons") v = PQ.Parsons({ item: m, eyebrow, onDone: ({ first }) => { if (first && !PQ.isTeacherDemo()) St.missionDamage(w.id, {}); return PQ.nextButtons(m.id); } });
+    else v = PQ.CodeTask({ ...m, kind: "code", answerKeyId: m.id, eyebrow, draftKey: m.id, examples: m.examples || (C.pre && C.pre.examples && C.pre.examples[m.id]), onSubmit: (r, api) => rewardCode(m, w, r, api) });
+    return { el: v.el, destroy: v.destroy, crumbs };
+  });
+
+  // ------------------------------------------------------------ Final Exam Prep, Decomposition & Sensor Project
+  PQ.route(/^final-prep$/, "final-prep", () => {
+    const pending = PQ._pendingFinalPrep || {};
+    PQ._pendingFinalPrep = null;
+    if (!globalThis.PQFinalExam || typeof PQFinalExam.renderHub !== "function") {
+      return { el: h("div.note.warn", "Final Exam Prep module is not loaded."), crumbs: [["Final Exam Prep"]] };
+    }
+    const allItems = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems() : [];
+    const hub = PQFinalExam.renderHub({
+      ...pending,
+      allItems,
+      state: S()
+    });
+    return { el: hub.el, destroy: hub.destroy, crumbs: hub.crumbs || [["Final Exam Prep"]] };
+  });
+
+  PQ.route(/^decompose$/, "decompose", () => {
+    const s = S();
+    const list = C.decompose || [];
+    let weekFilter = 0, diffFilter = 0;
+    const listHost = h("div.stack");
+
+    const weekSel = h("select.input", {
+      id: "dec-week-filter",
+      "aria-label": "Filter by CP1 week",
+      onchange: () => { weekFilter = Number(weekSel.value) || 0; paint(); }
+    },
+      h("option", { value: "0" }, "All 14 Weeks (" + list.length + ")"),
+      C.worlds.map((w) => {
+        const cnt = list.filter((d) => (d.week || d.w) === w.n).length;
+        return h("option", { value: String(w.n) }, "Week " + w.n + ": " + w.shortTitle + " (" + cnt + ")");
+      })
+    );
+    const diffSeg = h("div.seg", { role: "group", "aria-label": "Filter by difficulty" }, [
+      [0, "All"], [1, "Basic"], [2, "Intermediate"], [3, "Challenging"], [4, "Stretch"]
+    ].map(([dv, lbl]) => h("button", {
+      type: "button",
+      class: dv === diffFilter ? "on" : "",
+      "aria-pressed": String(dv === diffFilter),
+      onclick: (e) => {
+        diffFilter = dv;
+        [...diffSeg.children].forEach((b) => { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+        paint();
+      }
+    }, lbl)));
+
+    const isSolved = (d) => !!(s.done[d.id] || (s.evidence && s.evidence[d.id] && s.evidence[d.id].solvedAt));
+    const solvedTotal = list.filter(isSolved).length;
+
+    const quickBtn = h("button.btn.blue.sm", {
+      type: "button",
+      onclick: () => {
+        const filtered = list.filter((d) => (!weekFilter || (d.week || d.w) === weekFilter) && (!diffFilter || (d.diff || 1) === diffFilter));
+        const pool = filtered.length ? filtered : list;
+        const drawn = globalThis.PQDeck && PQDeck.draw
+          ? PQDeck.draw(pool, { bucket: "decompose", count: 1, prioritizeWeak: true, state: S() })
+          : [pool[0]];
+        if (drawn && drawn[0]) PQ.go("play-dec-" + drawn[0].id);
+      }
+    }, "Quick Play Random Plan");
+
+    function paint() {
+      const filtered = list.filter((d) => (!weekFilter || (d.week || d.w) === weekFilter) && (!diffFilter || (d.diff || 1) === diffFilter));
+      if (!filtered.length) {
+        listHost.replaceChildren(h("div.note", "No decomposition activities match those filters."));
+        return;
+      }
+      const byWeek = new Map();
+      for (const d of filtered) {
+        const wk = d.week || d.w || 1;
+        if (!byWeek.has(wk)) byWeek.set(wk, []);
+        byWeek.get(wk).push(d);
+      }
+      const blocks = [...byWeek.entries()].sort((a, b) => a[0] - b[0]).map(([wk, items]) => {
+        const w = C.worlds.find((x) => x.n === wk);
+        return h("div.stack",
+          h("h3", "Week " + wk + (w ? " · " + w.shortTitle : "")),
+          h("div.mlist", items.map((d) => {
+            const done = isSolved(d);
+            return h("a.mrow" + (done ? ".done" : ""), { href: "#play-dec-" + d.id },
+              h("span.mrow-k", Sprites.icon(done ? "check" : "bulb", 20)),
+              h("span", h("div.mrow-t", d.title || d.id), h("div.mrow-s", h("span.pill.blue", "Plan & Build"), diffDots(d.diff || 1), d.expectedCount ? d.expectedCount + " steps" : "")),
+              h("span.mrow-r", done ? h("span.pill.ok", "Planned") : h("span", "+" + ([45, 65, 85, 110][(d.diff || 1) - 1] || 65) + " XP"))
+            );
+          }))
+        );
+      });
+      listHost.replaceChildren(...blocks);
+    }
+    paint();
+
+    return {
+      el: h("div.stack",
+        h("div",
+          h("div.eyebrow", "Problem Decomposition · Weeks 1–14"),
+          h("h1", "Plan & Build"),
+          h("p", "Decompose real CP1 engineering problems into clean algorithmic steps before translating to Python. " + solvedTotal + " of " + list.length + " plans completed.")
+        ),
+        h("div.row", weekSel, diffSeg, quickBtn),
+        listHost
+      ),
+      crumbs: [["Plan & Build"]]
+    };
+  });
+
+  PQ.route(/^sensor-project$/, "sensor-project", () => {
+    if (!globalThis.PQFinalExam || typeof PQFinalExam.renderSensorProject !== "function") {
+      return { el: h("div.note.warn", "Sensor Project module is not loaded."), crumbs: [["Sensor Project"]] };
+    }
+    const allItems = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems() : [];
+    const proj = PQFinalExam.renderSensorProject({ allItems, state: S() });
+    return { el: proj.el, destroy: proj.destroy, crumbs: proj.crumbs || [["Sensor Project"]] };
+  });
+
+  // ------------------------------------------------------------ Unified direct activity routes (#play-code-*, #play-quiz-*, #play-bug-*, #play-dec-*, #play-parsons-*)
+  const findCatalogItem = (id) => {
+    if (St.itemById[id]) return St.itemById[id];
+    if (globalThis.PQMastery && PQMastery.collectAllItems) {
+      return PQMastery.collectAllItems().find((x) => x && x.id === id) || null;
+    }
+    return null;
+  };
+
+  PQ.route(/^play-dec-([a-z0-9_-]+)$/, "decompose", (id) => {
+    const item = St.decomposeById[id] || findCatalogItem(id);
+    if (!item) return { el: h("div.note.warn", "Decomposition activity not found."), crumbs: [["Plan & Build", "decompose"]] };
+    if (!globalThis.PQFinalExam || !PQFinalExam.mountDecomposeGame) {
+      return { el: h("div.note.warn", "Decomposition game module not loaded."), crumbs: [["Plan & Build", "decompose"]] };
+    }
+    const allItems = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems() : [];
+    const g = PQFinalExam.mountDecomposeGame(item, {
+      allItems,
+      state: S(),
+      onOpenItem: PQ.openItemRoute,
+      onLaunchPractice: PQ.launchPracticeRoute,
+      onDone: ({ correct, demo }) => {
+        if (correct && !demo && !PQ.isTeacherDemo()) {
+          if (!S().done[item.id]) S().done[item.id] = { t: Date.now(), stars: 3, n: 1 };
+          St.checkMeaningfulBadges();
+          St.save();
+        }
+      }
+    });
+    const wk = item.week || item.w || 1;
+    return {
+      el: h("div.bench.one", h("div.stack", g.el, h("div.row", h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("decompose") }, "All Plan & Build"), h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("world-w" + wk) }, "Back to Week " + wk)))),
+      destroy: g.destroy,
+      crumbs: [["Plan & Build", "decompose"], [item.title || item.id]]
+    };
+  });
+
+  PQ.route(/^play-code-([a-z0-9_-]+)$/, "home", (id) => {
+    const item = St.codeById[id] || St.missionById[id] || findCatalogItem(id);
+    if (!item) return { el: h("div.note.warn", "Coding activity not found."), crumbs: [["Campaign", "home"]] };
+    const wk = item.week || item.w || 1;
+    const w = C.worlds.find((x) => x.n === wk) || null;
+    const task = PQ.CodeTask({
+      ...item,
+      kind: "code",
+      answerKeyId: item.id,
+      draftKey: item.id,
+      eyebrow: "Week " + wk + (w ? " · " + w.name : "") + " · Code Practice",
+      task: item.task || item.prompt || "",
+      examples: item.examples || (C.pre && C.pre.examples && C.pre.examples[item.id]) || (item.visibleExample ? [item.visibleExample] : []),
+      onSubmit: (r, api) => rewardCode(item, w, r, api)
+    });
+    return {
+      el: task.el,
+      destroy: task.destroy,
+      crumbs: [["Campaign", "home"], w ? ["Week " + w.n + " · " + w.name, "world-" + w.id] : ["Practice"], [item.title || item.id]]
+    };
+  });
+
+  PQ.route(/^play-quiz-([a-z0-9_-]+)$/, "home", (id) => {
+    const item = St.bankById[id] || findCatalogItem(id);
+    if (!item) return { el: h("div.note.warn", "Quiz item not found."), crumbs: [["Campaign", "home"]] };
+    const wk = item.week || item.w || 1;
+    const w = C.worlds.find((x) => x.n === wk) || null;
+    const v = PQ.playQuiz(item, {
+      id: item.id,
+      eyebrow: "Week " + wk + (w ? " · " + w.name : "") + " · Quiz Practice",
+      title: item.title || null,
+      worldId: w ? w.id : null,
+      onDone: () => [
+        w ? h("button.btn.plain", { type: "button", onclick: () => PQ.go("world-" + w.id) }, "Back to Week " + wk) : null,
+        h("button.btn.plain", { type: "button", onclick: () => PQ.go("final-prep") }, "Final Exam Prep")
+      ]
+    });
+    return {
+      el: v.el,
+      destroy: v.destroy,
+      crumbs: [["Campaign", "home"], w ? ["Week " + w.n + " · " + w.name, "world-" + w.id] : ["Quiz"], [item.title || item.id]]
+    };
+  });
+
+  PQ.route(/^play-bug-([a-z0-9_-]+)$/, "bugs", (id) => {
+    const bug = St.bugById[id] || findCatalogItem(id);
+    if (!bug) return { el: h("div.note.warn", "Bug Hunt item not found."), crumbs: [["Bug Hunt", "bugs"]] };
+    const v = PQ.BugGame({
+      bug,
+      eyebrow: "Bug Hunt · Week " + (bug.week || bug.w || 1),
+      onDone: () => [h("button.btn", { type: "button", onclick: () => PQ.go("bugs") }, "More bugs")]
+    });
+    return { el: v.el, destroy: v.destroy, crumbs: [["Bug Hunt", "bugs"], [bug.title || bug.id]] };
+  });
+
+  PQ.route(/^play-parsons-([a-z0-9_-]+)$/, "lab", (id) => {
+    const item = St.parsonsById[id] || findCatalogItem(id);
+    if (!item) return { el: h("div.note.warn", "Parsons puzzle not found."), crumbs: [["Puzzle Lab", "lab"]] };
+    const v = PQ.Parsons({
+      item,
+      eyebrow: "Week " + (item.week || item.w || 1) + " · Guess the Code",
+      onDone: () => [h("button.btn.plain", { type: "button", onclick: () => PQ.go("lab") }, "Back to Puzzle Lab")]
+    });
+    return { el: v.el, destroy: v.destroy, crumbs: [["Puzzle Lab", "lab"], [item.title || item.id]] };
+  });
+
+  // Bug Hunt, CodeBots, and universal standalone fallback route
+  PQ.route(/^play-([a-z0-9_-]+)$/, "bugs", (id) => {
+    const bug = St.bugById[id], lvl = St.levelById[id];
+    if (bug) { const v = PQ.BugGame({ bug, onDone: () => [h("button.btn", { type: "button", onclick: () => PQ.go("bugs") }, "More bugs")] }); return { el: v.el, destroy: v.destroy, crumbs: [["Bug Hunt", "bugs"], [bug.title]], section: "bugs" }; }
+    if (lvl) { const v = PQ.BotGame({ level: lvl, onDone: () => [h("button.btn", { type: "button", onclick: () => PQ.go("bots") }, "More levels")] }); return { el: v.el, destroy: v.destroy, crumbs: [["CodeBots", "bots"], [lvl.title]], section: "bots" }; }
+    const any = findCatalogItem(id);
+    if (any) {
+      setTimeout(() => PQ.openItemRoute(any), 0);
+      return { el: h("div.small.dim", "Opening activity…"), crumbs: [["Activity"]] };
+    }
+    return { el: h("p", "Nothing here."), crumbs: [["Bug Hunt", "bugs"]] };
+  });
+
+  PQ.route(/^bugs$/, "bugs", () => {
+    const s = S(), n = C.bugs.filter((b) => s.done[b.id]).length;
+    let weekFilter = 0;
+    const listHost = h("div.stack");
+
+    const weekSel = h("select.input", {
+      id: "bugs-week-filter",
+      "aria-label": "Filter bugs by CP1 week",
+      onchange: () => { weekFilter = Number(weekSel.value) || 0; paint(); }
+    },
+      h("option", { value: "0" }, "All 14 Weeks (" + C.bugs.length + " bugs)"),
+      C.worlds.map((w) => {
+        const cnt = C.bugs.filter((b) => (b.week || b.w) === w.n).length;
+        return h("option", { value: String(w.n) }, "Week " + w.n + ": " + w.name + " (" + cnt + ")");
+      })
+    );
+
+    const quickPlayBtn = h("button.btn.blue", {
+      type: "button",
+      onclick: () => {
+        const pool = C.bugs.filter((b) => !weekFilter || (b.week || b.w) === weekFilter);
+        const drawn = globalThis.PQDeck && PQDeck.draw
+          ? PQDeck.draw(pool, { bucket: "bughunt", count: 1, prioritizeWeak: true, state: S() })
+          : [pool[0]];
+        if (drawn && drawn[0]) PQ.go("play-bug-" + drawn[0].id);
+      }
+    }, "Quick Play Random Bug");
+
+    function paint() {
+      const sections = C.worlds
+        .filter((w) => !weekFilter || w.n === weekFilter)
+        .map((w) => {
+          const bugs = C.bugs.filter((b) => (b.week || b.w) === w.n);
+          if (!bugs.length) return null;
+          return h("div.stack", h("h3", "Week " + w.n + " · " + w.name), h("div.mlist", bugs.map((b) => {
+            const d = s.done[b.id];
+            return h("a.mrow" + (d ? ".done" : ""), { href: "#play-bug-" + b.id },
+              h("span.mrow-k", Sprites.icon(d ? "check" : "bughunt", 20)),
+              h("span", h("div.mrow-t", b.title), h("div.mrow-s", h("span.pill.bad", b.symptom), diffDots(b.diff || 1), h("span", PQ.rich(b.story)))),
+              h("span.mrow-r", d ? PQ.stars(d.stars) : "+" + ([50, 70, 90, 110][(b.diff || 1) - 1] || 70) + " XP")
+            );
+          })));
+        }).filter(Boolean);
+      listHost.replaceChildren(...sections);
+    }
+    paint();
+
+    return {
+      el: h("div.stack",
+        h("div", h("div.eyebrow", "Bug Hunt · All 14 Weeks"), h("h1", "Find it. Fix it."), h("p", "Each program is broken. First select the faulty line, then repair it until every test passes. " + n + " of " + C.bugs.length + " squashed.")),
+        h("div.row", quickPlayBtn, weekSel),
+        listHost
+      ),
+      crumbs: [["Bug Hunt"]]
+    };
+  });
+
+  PQ.route(/^bots$/, "bots", () => {
+    const s = S();
+    const cards = C.botLevels.map((l) => {
+      const wk = l.week || l.w || 1;
+      const w = worldOf(wk) || C.worlds[0], open = St.unlocked(w), d = s.done[l.id];
+      return h(open ? "a.card.lvl" : "div.card.lvl", { href: open ? "#play-" + l.id : null, style: open ? null : { opacity: 0.55 } },
+        PQ.botThumb(l), h("div.row", h("b.grow", l.title), d ? PQ.stars(d.stars) : open ? diffDots(l.diff || 1) : h("span.small", Sprites.icon("lock", 14), " " + w.name)),
+        h("div.small.dim", "Week " + wk + " · " + l.api.length + " commands" + (l.maps.length > 1 ? " · " + l.maps.length + " maps" : "")));
+    });
+    return {
+      el: h("div.stack",
+        h("div", h("div.eyebrow", "CodeBots"), h("h1", "Program the robot"), h("p", "Write Python, press Run, and watch the bot carry it out on the grid. Three stars need the fewest statements and the least energy.")),
+        h("div.grid-auto", cards)
+      ),
+      crumbs: [["CodeBots"]]
+    };
+  });
+
+  // ------------------------------------------------------------ league (Class Leaderboard + Practice Bots)
+  PQ.route(/^league$/, "league", () => {
+    St.rollWeek();
+    const s = S(), wi = PQ.weekInfo();
+    const isGuestUser = PQ.isGuest();
+    const isEnrolledOrTeacher = !isGuestUser && (PQ.isTeacher() || !!(globalThis.PQCloud && PQCloud.isEnrolled && PQCloud.isEnrolled()));
+    let mode = isEnrolledOrTeacher ? "class" : "bots";
+    const boards = [["xp", "XP this week"], ["solved", "Problems solved"], ["bugs", "Bugs fixed"], ["wins", "Duel wins"]];
+    let key = "xp";
+    const modeHost = h("div.stack");
+
+    const modeSeg = h("div.seg", { role: "tablist", "aria-label": "Leaderboard view" }, [
+      ["class", "Class Leaderboard"],
+      ["bots", "Practice Bots"]
+    ].map(([mKey, label]) => h("button", {
+      type: "button",
+      role: "tab",
+      class: mKey === mode ? "on" : "",
+      "aria-selected": String(mKey === mode),
+      onclick: () => {
+        mode = mKey;
+        [...modeSeg.children].forEach((b, idx) => {
+          const on = (idx === 0 ? "class" : "bots") === mode;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+        paintMode();
+      }
+    }, label)));
+
+    async function loadClassBoard(target) {
+      if (PQ.isGuest() || !globalThis.PQCloud || !PQCloud.getSession || !PQCloud.getSession()) {
+        target.replaceChildren(PQ.guestUpgradeCard({
+          title: "Playing as Guest",
+          message: "Playing as Guest — Sign in with Google to appear on the class leaderboard and sync progress across devices.",
+          extra: h("button.btn.sm.plain", {
+            type: "button",
+            onclick: () => {
+              mode = "bots";
+              [...modeSeg.children].forEach((b, idx) => {
+                const on = idx === 1;
+                b.classList.toggle("on", on);
+                b.setAttribute("aria-selected", String(on));
+              });
+              paintMode();
+            }
+          }, "View Practice League")
+        }));
+        return;
+      }
+      if (!PQ.isTeacher() && PQCloud.isClassReady && PQCloud.isClassReady() && !PQCloud.isEnrolled()) {
+        target.replaceChildren(PQ.classEnrollmentCard({ inline: true, reason: "Join your CP1 class to see your class leaderboard." }));
+        return;
+      }
+      target.replaceChildren(h("div.note", "Loading class leaderboard…"));
+      try {
+        const res = await PQCloud.getClassLeaderboard();
+        if (!res || !res.ok) {
+          PQ.handleGradingError(res || { error: "Could not load class leaderboard." }, target);
+          return;
+        }
+        const entries = Array.isArray(res.entries) ? res.entries : [];
+        const refreshBtn = h("button.btn.plain.sm", { type: "button", onclick: () => loadClassBoard(target) }, "Refresh");
+        if (!entries.length) {
+          target.replaceChildren(
+            h("div.card.stack",
+              h("div.row", h("div.eyebrow.grow", (res.display_name || "CP1 Class") + (res.academic_year ? " · " + res.academic_year : "")), refreshBtn),
+              h("p.small.dim", "No enrolled classmates have synced XP yet. Complete a mission to appear first on the board!")
+            )
+          );
+          return;
+        }
+        target.replaceChildren(
+          h("div.card.stack",
+            h("div.row",
+              h("div.stack", { style: { gap: "2px", flex: "1 1 auto" } },
+                h("div.eyebrow", (res.display_name || "CP1 Class") + (res.academic_year ? " · " + res.academic_year : "")),
+                h("div.small.dim", entries.length + " enrolled student" + (entries.length === 1 ? "" : "s"))
+              ),
+              refreshBtn
+            ),
+            h("div.scroll-x", h("table.tbl",
+              h("thead", h("tr", h("th", "#"), h("th", "Student"), h("th.r", "Level"), h("th.r", "Solved"), h("th.r", "Streak"), h("th.r", "XP"))),
+              h("tbody", entries.map((r) => h("tr" + (r.is_me ? ".me" : ""),
+                h("td.num", r.rank),
+                h("td", h("span.row", r.is_me ? Sprites.img("avatar", 22, Sprites.skinSwap(St.skin())) : Sprites.icon("profile", 18), h("span", r.name || "Student"), r.is_me ? h("span.pill.blue", "You") : null)),
+                h("td.r.num", r.level || 1),
+                h("td.r.num", PQ.fmtNum(r.solved_count || 0)),
+                h("td.r.num", (r.streak || 0) + "d"),
+                h("td.r.num", PQ.fmtNum(r.xp || 0))
+              )))
+            ))
+          )
+        );
+      } catch (e) {
+        PQ.handleGradingError(e, target, "Class leaderboard is temporarily unavailable.");
+      }
+    }
+
+    function paintMode() {
+      if (mode === "class") {
+        const box = h("div.stack");
+        modeHost.replaceChildren(box);
+        loadClassBoard(box);
+        return;
+      }
+      const table = h("div.scroll-x");
+      const seg = h("div.seg", { role: "group", "aria-label": "League boards" }, boards.map(([k, t]) => h("button", {
+        type: "button",
+        class: k === key ? "on" : "",
+        "aria-pressed": String(k === key),
+        onclick: (e) => {
+          key = k;
+          [...seg.children].forEach((b) => { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+          paintBots();
+        }
+      }, t)));
+      const paintBots = () => {
+        const rows = St.rankBy(St.leagueRows(), key);
+        table.replaceChildren(h("table.tbl",
+          h("thead", h("tr", h("th", "#"), h("th", "Player"), h("th.r", boards.find((b) => b[0] === key)[1]))),
+          h("tbody", rows.map((r, i) => h("tr" + (r.me ? ".me" : ""),
+            h("td.num", i + 1),
+            h("td", h("span.row", r.me ? Sprites.img("avatar", 22, Sprites.skinSwap(St.skin())) : Sprites.icon("codebots", 18), r.name, r.bot ? h("span.pill", "practice bot") : null)),
+            h("td.r.num", PQ.fmtNum(r[key]))
+          )))
+        ));
+      };
+      paintBots();
+      modeHost.replaceChildren(...[
+        PQ.isGuest() ? PQ.guestUpgradeCard({
+          compact: true,
+          title: "Playing as Guest",
+          message: "Playing as Guest — Sign in with Google to appear on the class leaderboard and sync progress across devices."
+        }) : null,
+        seg,
+        h("div.card", table),
+        h("div.note", "Practice bots earn XP at a steady pace so you always have someone to chase, alongside your live CP1 Class Leaderboard.")
+      ].filter(Boolean));
+    }
+    paintMode();
+
+    const days = Math.ceil((wi.end - new Date()) / 864e5);
+    return {
+      el: h("div.stack",
+        h("div", h("div.eyebrow", "CP1 League · Week " + wi.week), h("h1", "Class & weekly standings"), h("p", "Weekly bot tables reset in " + days + " day" + (days === 1 ? "" : "s") + ". Switch between your live CP1 Class Leaderboard and Practice Bots.")),
+        s.lastWeek ? h("div.note", "Last week you finished #" + s.lastWeek.rank + " of " + s.lastWeek.of + " with " + PQ.fmtNum(s.lastWeek.xp) + " XP.") : null,
+        modeSeg,
+        modeHost
+      ),
+      crumbs: [["League"]]
+    };
+  });
+
+  // ------------------------------------------------------------ sandbox (redesigned responsive workspace)
+  const TEACHER_SANDBOX_EXAMPLES = [
+    ["Default: Input + Loop", "# Anything goes here. Try input(), loops, functions.\nname = input(\"What is your name? \")\nfor i in range(3):\n    print(\"Hello\", name, \"#\" + str(i + 1))\n"],
+    ["Variables & Types", "price = 25\nqty = 4\ntotal = price * qty\nprint(f\"{qty} items at {price} TL = {total} TL\")\n"],
+    ["Conditionals & Loop", "scores = [45, 72, 91, 58]\nfor s in scores:\n    label = \"distinction\" if s >= 85 else \"pass\" if s >= 50 else \"fail\"\n    print(s, \"->\", label)\n"],
+    ["Function + Trace", "def square_sum(nums):\n    total = 0\n    for n in nums:\n        total += n * n\n    return total\n\nprint(square_sum([2, 3, 4]))\n"],
+    ["NumPy Array Demo", "import numpy as np\ndata = np.array([[10, 20, 30], [15, 25, 35]], dtype=float)\nprint(\"Shape:\", data.shape)\nprint(\"Column means:\", data.mean(axis=0).tolist())\n"],
+    ["Matplotlib Line Plot", "import matplotlib.pyplot as plt\ntimes = [0, 1, 2, 3, 4]\ntemps = [21.0, 22.5, 24.0, 23.2, 25.1]\nfig, ax = plt.subplots()\nax.plot(times, temps, marker='o')\nax.set_xlabel(\"time (s)\")\nax.set_ylabel(\"temperature (C)\")\nax.set_title(\"Live Sensor Reading\")\nprint(\"Plotted\", len(temps), \"points\")\n"]
+  ];
+
+  PQ.route(/^sandbox$/, "sandbox", () => {
+    const s = S();
+    const START = TEACHER_SANDBOX_EXAMPLES[0][1];
+    const initialCode = (!PQ.isTeacherDemo() && s.drafts.sandbox) ? s.drafts.sandbox : START;
+    const isNarrow = window.innerWidth < 960;
+    let lines = [], busy = false, tp = null, runSeed = (Math.random() * 1e9) >>> 0;
+
+    const con = PQ.Console();
+    const plotBox = h("div.pq-plot-wrap.hide");
+    const traceBox = h("div.stack");
+    const coachHost = h("div.stack");
+    const teacherHost = h("div.stack");
+    const statusEl = h("span.sandbox-status", { role: "status", "aria-live": "polite" });
+
+    const inLabel = h("label.console-in-label", { for: "sb-input" }, "Program input:");
+    const inp = h("input", {
+      id: "sb-input",
+      type: "text",
+      autocomplete: "off",
+      placeholder: "Type input and press Enter",
+      "aria-label": "Type the answer to input() and press Enter"
+    });
+    const inBtn = h("button.btn.sm", { type: "submit" }, "Enter");
+    const inRow = h("form.console-in.hide", {
+      onsubmit: (e) => {
+        e.preventDefault();
+        if (busy) return;
+        lines.push(inp.value);
+        inp.value = "";
+        go();
+      }
+    }, inLabel, h("div.console-in-row", inp, inBtn));
+
+    const ed = PQ.Editor({
+      value: initialCode,
+      minLines: isNarrow ? 8 : 14,
+      label: "Python sandbox editor",
+      onChange: (v) => {
+        lines = [];
+        inRow.classList.add("hide");
+        if (PQ.isTeacherDemo()) return;
+        if (v.length < 8000) s.drafts.sandbox = v;
+        clearTimeout(ed._t);
+        ed._t = setTimeout(() => St.save(), 800);
+      }
+    });
+
+    const runBtn = h("button.btn", {
+      type: "button",
+      onclick: () => { lines = []; runSeed = (Math.random() * 1e9) >>> 0; go(); }
+    }, "Run");
+    const stopBtn = h("button.btn.danger.sm", {
+      type: "button",
+      disabled: true,
+      onclick: () => { if (busy) Py.cancel(); }
+    }, "Stop");
+    const stepBtn = h("button.btn.plain", { type: "button", onclick: () => trace() }, "Step through");
+
+    const coach = globalThis.PQCoach && PQCoach.mount
+      ? PQCoach.mount(coachHost, { itemId: "sandbox", kind: "sandbox", skills: [] })
+      : { notifyAttempt: () => {}, reset: () => {}, destroy: () => {} };
+
+    const setBusy = (b, labelText) => {
+      busy = b;
+      const pyReady = Py.status === "ready";
+      runBtn.disabled = stepBtn.disabled = b || !pyReady;
+      stopBtn.disabled = !b;
+      inp.disabled = inBtn.disabled = b;
+      if (labelText) {
+        statusEl.textContent = labelText;
+      } else if (!pyReady) {
+        statusEl.textContent = Py.status === "error" ? "Python could not load" : (Py.detail || "Starting Python 3.12…");
+      } else if (b) {
+        statusEl.textContent = Py.detail || "Running…";
+      } else {
+        statusEl.textContent = "Python 3.12 ready";
+      }
+    };
+    const off = PQ.on("py", () => setBusy(busy));
+
+    function resetAll() {
+      if (busy) Py.cancel();
+      lines = [];
+      runSeed = (Math.random() * 1e9) >>> 0;
+      inRow.classList.add("hide");
+      inp.value = "";
+      ed.set(START);
+      if (!PQ.isTeacherDemo()) {
+        delete s.drafts.sandbox;
+        St.save();
+      }
+      con.clear();
+      con.sys("Output appears here.");
+      plotBox.classList.add("hide");
+      plotBox.textContent = "";
+      if (tp) { tp.destroy(); tp = null; }
+      traceBox.textContent = "";
+      coach.reset();
+      setBusy(false, Py.status === "ready" ? "Reset complete" : undefined);
+    }
+
+    const resetBtn = h("button.btn.plain.sm", { type: "button", onclick: resetAll }, "Reset");
+
+    async function go() {
+      if (busy) return;
+      setBusy(true, "Running…");
+      ed.clearMarks();
+      plotBox.classList.add("hide");
+      plotBox.textContent = "";
+      try {
+        const r = await Py.run({
+          code: ed.get(),
+          stdin: lines,
+          interactive: true,
+          budget: 350000,
+          time_budget: 3.5,
+          seed: runSeed,
+          plots: true
+        });
+        con.result(r);
+        if (r.plots && r.plots.length) {
+          plotBox.classList.remove("hide");
+          plotBox.replaceChildren(
+            h("div.eyebrow", r.plots.length > 1 ? "Plots" : "Plot"),
+            ...r.plots.map((src, idx) => h("img", { src, alt: "Matplotlib plot " + (idx + 1) }))
+          );
+        }
+        if (r.error) {
+          if (r.error.line) ed.mark(r.error.line);
+          coach.notifyAttempt({ ok: false, error: r.error, errorType: r.error.type, detail: r.error.msg });
+        } else if (!r.need_input) {
+          coach.notifyAttempt({ ok: true });
+        }
+        inRow.classList.toggle("hide", !r.need_input);
+        if (r.need_input) {
+          const promptTxt = (r.input_prompt || "").trim();
+          inLabel.textContent = promptTxt ? "Input requested — " + promptTxt : "Program is waiting for input():";
+          setBusy(false, "Waiting for input…");
+          inp.focus();
+          inRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          return;
+        }
+      } catch (e) {
+        con.clear();
+        con.sys("Python is not available: " + e.message);
+      }
+      setBusy(false);
+    }
+
+    async function trace() {
+      if (busy) return;
+      const code = ed.get();
+      const stripped = code.replace(/#[^\n]*/g, "");
+      if (/\binput\s*\(/.test(stripped) && lines.length === 0) {
+        con.clear();
+        con.sys("This program calls input(). Answer the prompt below first, then press Step through to trace with those inputs.");
+        await go();
+        return;
+      }
+      setBusy(true, "Tracing steps…");
+      ed.clearMarks();
+      try {
+        const r = await Py.run({ code, stdin: lines, trace: true, budget: 250000, time_budget: 3.5, seed: runSeed, plots: true });
+        if (tp) { tp.destroy(); tp = null; }
+        if (r.error && (r.error.syntax || (!r.steps || !r.steps.length))) {
+          con.result(r);
+          if (r.error.line) ed.mark(r.error.line);
+          traceBox.textContent = "";
+        } else {
+          tp = PQ.TracePlayer({ code, steps: r.steps || [], err: r.error, truncated: r.truncated });
+          traceBox.replaceChildren(h("div.card.stack",
+            h("div.eyebrow", "Step through" + (lines.length ? " (replaying " + lines.length + " typed input" + (lines.length === 1 ? "" : "s") + ")" : "")),
+            tp.el
+          ));
+          if (r.error && r.error.type === "EOFError") {
+            con.clear();
+            con.sys("Step through needed more input() answers than were entered so far. Run the program to enter all inputs, then press Step through again.");
+          }
+          traceBox.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      } catch (e) {
+        con.clear();
+        con.sys("Python is not available: " + e.message);
+      }
+      setBusy(false);
+    }
+
+    ed.ta.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        lines = [];
+        runSeed = (Math.random() * 1e9) >>> 0;
+        go();
+      }
+    });
+
+    const teacherExampleBar = PQ.isTeacher() ? (() => {
+      const sel = h("select.input", {
+        id: "sb-teacher-ex",
+        "aria-label": "Load teaching example",
+        onchange: () => {
+          const idx = Number(sel.value);
+          if (!isNaN(idx) && TEACHER_SANDBOX_EXAMPLES[idx]) {
+            lines = [];
+            inRow.classList.add("hide");
+            ed.set(TEACHER_SANDBOX_EXAMPLES[idx][1]);
+            con.clear(); con.sys("Loaded teaching example: " + TEACHER_SANDBOX_EXAMPLES[idx][0]);
+            if (tp) { tp.destroy(); tp = null; traceBox.textContent = ""; }
+            plotBox.classList.add("hide"); plotBox.textContent = "";
+          }
+        }
+      }, TEACHER_SANDBOX_EXAMPLES.map(([label], i) => h("option", { value: String(i) }, label)));
+      return h("div.row", h("label.small.dim", { for: "sb-teacher-ex" }, "Teaching example:"), sel);
+    })() : null;
+
+    const sandboxRoot = h("div.stack",
+      h("div", h("div.eyebrow", "Sandbox"), h("h1", "Experiment freely"), h("p", "Nothing is graded here. Run real Python 3.12, NumPy, or Matplotlib in your browser; when code asks for input(), the input box appears right below the output.")),
+      teacherExampleBar,
+      h("div.sandbox-grid",
+        h("div.sandbox-editor-pane", ed.el, h("div.toolbar", runBtn, stopBtn, stepBtn, resetBtn)),
+        h("div.sandbox-output-pane",
+          h("div.sandbox-output-head", h("div.eyebrow", "Output"), statusEl),
+          con.el,
+          plotBox,
+          inRow
+        )
+      ),
+      traceBox,
+      coachHost,
+      teacherHost
+    );
+
+    const teacherBar = globalThis.PQTeacher && PQTeacher.mountBar
+      ? PQTeacher.mountBar(teacherHost, {
+          kind: "sandbox",
+          title: "Python Sandbox",
+          capabilities: { showSolution: false, explain: false, useSolution: false, runSolution: true, stepThrough: true, resetDemo: true, projectView: true },
+          getEditorCode: () => ed.get(),
+          onRunSolution: async () => { lines = []; runSeed = (Math.random() * 1e9) >>> 0; await go(); },
+          onStepThrough: async () => { await trace(); },
+          onResetDemo: () => resetAll(),
+          projectRoot: sandboxRoot
+        })
+      : { destroy: () => {} };
+
+    setBusy(false);
+    return {
+      el: sandboxRoot,
+      crumbs: [["Sandbox"]],
+      destroy: () => {
+        off();
+        clearTimeout(ed._t);
+        if (ed.destroy) ed.destroy();
+        if (tp) tp.destroy();
+        coach.destroy();
+        teacherBar.destroy();
+      }
+    };
+  });
+
+  // ------------------------------------------------------------ profile
+  PQ.route(/^profile$/, "profile", () => {
+    const s = S(), L = St.levelInfo();
+    const isT = PQ.isTeacher();
+    const nameIn = h("input.input", { id: "p-name", maxlength: "24", value: s.name, placeholder: "Name or nickname", disabled: isT || null });
+    const titles = C.badges.filter((b) => b.title && s.badges[b.id]);
+    const titleSel = h("select.input", {
+      id: "p-title",
+      disabled: isT || null,
+      onchange: () => { if (PQ.isTeacherDemo()) return; s.title = titleSel.value; St.save(); PQ.render(); }
+    }, h("option", { value: "" }, "No title"), titles.map((b) => h("option", { value: b.title, selected: s.title === b.title || null }, b.title)));
+    const stat = (n, t) => h("div.statbox", h("b", n), h("span", t));
+    const solved = Object.keys(s.done).filter((k) => !k.includes(":")).length;
+    const head = h("div.card.stack",
+      isT ? PQ.demoNotice("Teacher account active: all 14 worlds are unlocked for classroom demonstration and your demos never alter XP, streaks, or cloud progress.") : null,
+      h("div.row", Sprites.img("avatar", 72, Sprites.skinSwap(St.skin())), h("div.grow", h("div.me-lv", "Level " + L.level + (s.title ? " · " + s.title : "")), h("h1", s.name || (isT ? "Teacher" : "New player")), h("div", { style: { maxWidth: "360px" } }, PQ.bar(L.frac, "", "Level XP progress")), h("div.small.dim", PQ.fmtNum(L.into) + " / " + PQ.fmtNum(L.need) + " XP to the next level"))),
+      h("div.statgrid", stat(PQ.fmtNum(s.xp), "XP"), stat(L.level, "Level"), stat(solved, "Problems solved"), stat(s.streak.count, "Current streak"), stat(s.streak.best, "Best streak"), stat(Math.round(s.arena.rating), "Arena rating")),
+      isT ? null : h("form.row", { onsubmit: (e) => { e.preventDefault(); s.name = nameIn.value.trim().slice(0, 24); St.save(); PQ.render(); } },
+        h("label.field.grow", { for: "p-name" }, "Name in the league", nameIn), h("label.field", { for: "p-title" }, "Title", titleSel), h("button.btn.sm.blue", { type: "submit", style: { alignSelf: "flex-end" } }, "Save"))
+    );
+
+    const readiness = globalThis.PQMastery && PQMastery.computeReadiness
+      ? PQMastery.computeReadiness(s)
+      : null;
+    const meaningfulBadges = globalThis.PQMastery && PQMastery.evaluateMeaningfulBadges
+      ? PQMastery.evaluateMeaningfulBadges(s)
+      : [];
+    const bests = s.bests || {};
+    const personalBestsCard = h("div.card.stack",
+      h("div.row",
+        h("div.eyebrow.grow", "Personal Bests & 14-Week Readiness"),
+        readiness ? h("span.pill." + (readiness.overallPct >= 70 ? "ok" : readiness.overallPct >= 40 ? "blue" : "warn"), readiness.band + " · " + readiness.overallPct + "%") : null
+      ),
+      h("div.statgrid",
+        stat(s.lab && s.lab.raceBest ? PQ.fmtNum(s.lab.raceBest) : "—", "Output Race best"),
+        stat(s.lab && s.lab.detBest ? PQ.fmtNum(s.lab.detBest) : "—", "Detective best"),
+        stat(s.streak.best + "d", "Longest streak"),
+        stat(s.counters.noHintBest || 0, "Hint-free run"),
+        stat(bests.fastestSolveSec ? bests.fastestSolveSec + "s" : "—", "Fastest solve"),
+        stat(Object.values(s.evidence || {}).filter((e) => e && e.solvedAt).length, "Distinct mastery items")
+      ),
+      h("div.row",
+        h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("final-prep") }, "Open Final Exam Prep"),
+        h("button.btn.sm.plain", { type: "button", onclick: () => PQ.go("sensor-project") }, "Sensor Project")
+      )
+    );
+
+    const masteryBadgesCard = meaningfulBadges.length ? h("div.card.stack",
+      h("div.eyebrow", "CP1 Mastery Achievements · " + meaningfulBadges.filter((b) => b.earned).length + " of " + meaningfulBadges.length),
+      h("div.pq-fe-badge-grid", meaningfulBadges.map((b) => h("div.pq-fe-badge" + (b.earned ? ".earned" : ""),
+        h("div.row", h("span", { "aria-hidden": "true" }, b.icon || "🏅"), h("b.grow", b.name), h("span.pill." + (b.earned ? "ok" : ""), b.earned ? "Earned" : b.pct + "%")),
+        h("div.small.dim", b.description),
+        PQ.bar((b.pct || 0) / 100, b.earned ? "ok" : "blue", b.name + " progress")
+      )))
+    ) : null;
+
+    const classStatusObj = globalThis.PQCloud && PQCloud.getClassStatus ? PQCloud.getClassStatus() : null;
+    const classNames = (classStatusObj && Array.isArray(classStatusObj.classes)) ? classStatusObj.classes.map((c) => c.display_name || c.course_key).filter(Boolean) : [];
+    const guestGrant = globalThis.PQCloud && PQCloud.getGuestGrant ? PQCloud.getGuestGrant() : null;
+    const classCard = isT
+      ? null
+      : PQ.isGuest()
+        ? PQ.guestUpgradeCard({
+            title: "Playing as Guest · Progress saved on this device",
+            message: "Class access active" + (guestGrant && guestGrant.displayName ? " (" + guestGrant.displayName + ")" : "") + ". Your XP, level, mastery map, badges, and personal bests are saved on this device. Sign in with Google anytime to back up and sync across devices."
+          })
+        : (globalThis.PQCloud && PQCloud.getSession && PQCloud.getSession() && PQCloud.isEnrolled && PQCloud.isEnrolled())
+          ? h("div.note.ok", h("b", "Enrolled in class: "), classNames.length ? classNames.join(", ") : "CP1 — Computer Programming I")
+          : null;
+
+    const tree = h("div.stack", { style: { gap: "6px" } });
+    let group = null;
+    tree.append(h("div.tree", "Python Foundations"));
+    C.skills.forEach((k, i) => {
+      const last = i === C.skills.length - 1;
+      if (k.group && k.group !== group) { group = k.group; tree.append(h("div.tree", "├── " + group)); }
+      if (!k.group) group = null;
+      const nextIsSub = C.skills[i + 1] && C.skills[i + 1].group === k.group && k.group;
+      const prefix = k.group ? "│   " + (nextIsSub ? "├── " : "└── ") : last ? "└── " : "├── ";
+      tree.append(h("div.tree-row", h("span.tree", prefix + k.name), PQ.stars(St.skillStars(k.id)), h("div", { style: { maxWidth: "260px" } }, PQ.bar(St.skillPct(k.id) / 100, "blue", k.name + " mastery"))));
+    });
+    const weak = C.skills.filter((k) => s.skills[k.id] && s.skills[k.id].n >= 2).sort((a, b) => St.skillPct(a.id) - St.skillPct(b.id))[0];
+    const strong = C.skills.filter((k) => St.skillStars(k.id) >= 2).map((k) => k.name);
+    const summary = weak ? "You " + (strong.length ? "are solid on " + strong.slice(0, 2).join(" and ") + ", but " : "") + weak.name.toLowerCase() + " needs the most work." : "Solve a few missions and your skill tree fills in.";
+
+    const top = St.topMis();
+    const misCard = h("div.card.stack", h("div.eyebrow", "Slips the game has noticed"),
+      top.length ? top.slice(0, 5).map((t) => h("div.row", h("span.pill.warn", "×" + s.mis[t].n), h("div.grow", h("b", C.mis[t].name), h("div.small", C.mis[t].fix)))) : h("p.small.dim", "Nothing repeated yet. When you make the same kind of slip twice it shows up here, with a drill to fix it."),
+      top.length ? h("div", h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("drill") }, "Practise the top one")) : null);
+    const badges = h("div.badges", C.badges.map((b) => h("div.badge" + (s.badges[b.id] ? "" : ".off"), Sprites.img("medal", 34), h("div", h("b", b.name), b.desc, b.title ? h("div.dim", "Title: " + b.title) : null))));
+    const skins = h("div.skins", C.skins.map((k) => {
+      const open = St.skinOpen(k);
+      const on = s.skin === k.id;
+      return h("button.skin" + (on ? ".on" : ""), {
+        type: "button",
+        disabled: !open || isT || null,
+        "aria-pressed": String(on),
+        onclick: () => { if (PQ.isTeacherDemo()) return; s.skin = k.id; St.save(); PQ.render(); }
+      }, Sprites.img("bot", 40, Sprites.skinSwap(k)), h("span", k.name), h("span.dim", open ? (on ? "In use" : "Use") : k.badge ? "Badge: " + (C.badges.find((b) => b.id === k.badge) || { name: k.badge }).name : "Level " + k.level));
+    }));
+
+    const restoreIn = h("textarea.input.mono", { id: "p-restore", rows: "2", placeholder: "Paste a backup code (PQB.…)" });
+    const restoreMsg = h("div.small", { role: "status" });
+    let resetArm = false;
+    const resetBtn = h("button.btn.sm.plain", {
+      type: "button",
+      onclick: () => {
+        if (PQ.isTeacherDemo()) return;
+        if (!resetArm) { resetArm = true; resetBtn.textContent = "Press again to erase everything"; setTimeout(() => { resetArm = false; resetBtn.textContent = "Start over"; }, 4000); return; }
+        St.reset(); PQ.go("home");
+      }
+    }, "Start over");
+
+    return {
+      el: h("div.stack", head, classCard, personalBestsCard, masteryBadgesCard,
+        h("div.grid2", h("div.card.stack", h("div.eyebrow", "Skill tree"), h("p", summary), tree), misCard),
+        h("div.card.stack", h("div.eyebrow", "Badges · " + Object.keys(s.badges).length + " of " + C.badges.length), badges),
+        h("div.card.stack", h("div.eyebrow", "CodeBot paint jobs"), skins),
+        h("div.grid2",
+          h("div.card.stack", h("div.eyebrow", "Cloud progress"),
+            h("p.small", isT
+              ? "Signed in as verified Teacher. Demo runs never overwrite student or cloud progress."
+              : PQ.isGuest()
+                ? "Playing as Guest · Progress saved on this device. Sign in with Google anytime to keep your XP and mastery synced across school and home devices."
+                : "Your progress is linked to your Google account and syncs automatically across your devices."),
+            PQ.isGuest() ? h("div", h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, "Save Progress with Google")) : null),
+          isT ? null : h("div.card.stack", h("div.eyebrow", "Manual backup"), h("p.small", "Cloud sync is the normal method. This backup code is only an extra safety copy."),
+            h("div.row", PQ.copyBtn(() => St.backup(), "Copy backup code")),
+            h("label.field", { for: "p-restore" }, "Restore from a backup code", restoreIn),
+            h("div.row", h("button.btn.sm.blue", { type: "button", onclick: () => { try { St.restore(restoreIn.value.trim()); PQ.toast("Progress restored", "Welcome back."); PQ.render(); } catch (e) { restoreMsg.textContent = e.message; } } }, "Restore"), resetBtn), restoreMsg)
+        )
+      ),
+      crumbs: [["Profile"]]
+    };
+  });
+})();
+
+// Arena, Puzzle Lab, Boss Raids, Drills, Teacher Class View, and Class Battle.
+(() => {
+  const h = PQ.h, C = PQC, St = PQ.State, Py = PQ.Py;
+  const S = () => St.s;
+  const backBtn = (hash, label) => h("button.btn.plain", { type: "button", onclick: () => PQ.go(hash) }, label);
+
+  // ================================================================ ARENA
+  let duelSetup = null;
+  const catName = (id) => (C.duelCats.find((c) => c.id === id) || { name: "Random" }).name;
+  const duelSkillMap = { loops: ["for", "while"], functions: ["func"], lists: ["list"], strings: ["str"], dicts: ["dict"] };
+
+  function arenaMissionPool(cat, tier) {
+    const all = [];
+    const seen = new Set();
+    const consider = (m, world) => {
+      if (!m || !m.id || seen.has(m.id)) return;
+      if ((m.type && m.type !== "code") || !Array.isArray(m.tests) || !m.tests.length) return;
+      if ((m.diff || 1) > tier) return;
+      const skills = m.skills || [];
+      if (cat !== "random" && cat !== "debugging") {
+        const wanted = duelSkillMap[cat] || [];
+        if (!wanted.some((s) => skills.includes(s))) return;
+      }
+      seen.add(m.id);
+      all.push({ id: m.id, mission: m, world });
+    };
+    for (const w of C.worlds || []) for (const m of w.missions || []) consider(m, w);
+    for (const c of C.codeBank || []) consider(c, C.worlds.find((w) => w.n === (c.week || c.w)) || null);
+    return all;
+  }
+
+  function missionProblem(entry, cat) {
+    const m = entry.mission;
+    return {
+      cat, title: m.title, prompt: m.task || m.prompt || "", starter: m.starter, tests: m.tests, files: m.files,
+      mode: m.mode || "function", skills: m.skills || [], tpl: "mission:" + m.id, answerKeyId: m.id
+    };
+  }
+
+  function makeProblem(cat, tier, seed, isSharedFriend = false) {
+    const r = C.rng(seed);
+    if (cat === "random") cat = r.pick(C.duelCats.filter((x) => x.id !== "debugging")).id;
+    if (cat === "debugging") {
+      const pool = C.bugs.filter((b) => (b.diff || 1) <= Math.min(3, tier));
+      const best = Math.max(...pool.map((b) => b.diff || 1));
+      const topPool = pool.filter((x) => (x.diff || 1) === best);
+      let b;
+      if (globalThis.PQDeck && typeof PQDeck.draw === "function" && topPool.length) {
+        b = PQDeck.draw(topPool, isSharedFriend
+          ? { bucket: "arena-friend-bug", count: 1, seed, record: false }
+          : { bucket: "arena:debugging", count: 1, state: S() }
+        )[0];
+      }
+      if (!b) b = r.pick(topPool);
+      return {
+        cat, title: b.title, prompt: b.story + " Repair the program so every test passes.",
+        starter: b.code, tests: b.tests, files: b.files,
+        mode: b.tests[0] && b.tests[0].expr ? "function" : "program",
+        skills: b.skills || [], tpl: "bug:" + b.id, answerKeyId: b.id
+      };
+    }
+    let pool = arenaMissionPool(cat, tier);
+    if (!pool.length) pool = arenaMissionPool("random", tier);
+    if (!pool.length) pool = arenaMissionPool("random", 4);
+    const best = Math.max(...pool.map((x) => x.mission.diff || 1));
+    const topPool = pool.filter((x) => (x.mission.diff || 1) === best);
+    let entry;
+    if (globalThis.PQDeck && typeof PQDeck.draw === "function" && topPool.length) {
+      entry = PQDeck.draw(topPool, isSharedFriend
+        ? { bucket: "arena-friend-" + cat, count: 1, seed, record: false }
+        : { bucket: "arena:" + cat, count: 1, state: S() }
+      )[0];
+    }
+    if (!entry) entry = r.pick(topPool);
+    return missionProblem(entry, cat);
+  }
+
+  function problemFromTpl(tpl) {
+    if (tpl.startsWith("bug:")) {
+      const b = St.bugById[tpl.slice(4)];
+      return {
+        cat: "debugging", title: b.title, prompt: b.story + " Repair the program so every test passes.",
+        starter: b.code, tests: b.tests, files: b.files,
+        mode: b.tests[0] && b.tests[0].expr ? "function" : "program",
+        skills: b.skills || [], tpl, answerKeyId: b.id
+      };
+    }
+    if (tpl.startsWith("mission:")) {
+      const id = tpl.slice(8);
+      const m = St.missionById[id] || St.codeById[id];
+      if (!m || (m.type && m.type !== "code")) throw new Error("Challenge problem is no longer available.");
+      const entry = { mission: m, world: C.worlds.find((w) => w.missions.includes(m)) || null };
+      const cat = Object.entries(duelSkillMap).find(([, skills]) => skills.some((s) => (m.skills || []).includes(s)))?.[0] || "functions";
+      return missionProblem(entry, cat);
+    }
+    throw new Error("Unknown or old challenge template.");
+  }
+
+  function compare(a, b) {
+    const ca = a.passed / Math.max(1, a.total), cb = b.passed / Math.max(1, b.total);
+    if (Math.abs(ca - cb) > 1e-9) return ca - cb;
+    if (a.attempts !== b.attempts) return b.attempts - a.attempts;
+    if (Math.abs(a.ratio - b.ratio) > 0.05 * Math.min(a.ratio, b.ratio)) return b.ratio - a.ratio;
+    return b.time - a.time;
+  }
+
+  function simulateBot(bot, seed, total, par) {
+    const r = C.rng(seed ^ C.hash(bot.id));
+    const lerp = ([a, b]) => a + (b - a) * r.next();
+    const passed = Math.max(1, Math.min(total, Math.round(lerp(bot.acc) * total)));
+    return { name: bot.name, passed, total, attempts: Math.round(lerp(bot.attempts)), ratio: lerp(bot.eff), time: par * lerp(bot.speed) };
+  }
+
+  const statsCard = (p, win, label) => h("div.card.side-card" + (win ? ".win" : ""),
+    h("div.opp", p.me ? Sprites.img("avatar", 40, Sprites.skinSwap(St.skin())) : Sprites.img("bot", 40, Sprites.tint("#8a95b8", "#56628f", "#e0584c")), h("div", h("b", p.name), h("div.small.dim", label))),
+    PQ.bar(p.passed / Math.max(1, p.total), p.passed === p.total ? "ok" : "bad", "Tests passed"),
+    h("div.stat", h("span", "Tests"), h("b", p.passed + "/" + p.total)),
+    h("div.stat", h("span", "Attempts"), h("b", p.attempts || "–")),
+    h("div.stat", h("span", "Work vs. reference"), h("b", isFinite(p.ratio) ? "×" + p.ratio.toFixed(2) : "–")),
+    h("div.stat", h("span", "Time"), h("b", PQ.fmtTime(p.time)))
+  );
+
+  PQ.route(/^arena$/, "arena", () => {
+    const s = S();
+    let opp = "rookie", cat = "random", tier = 1;
+    const mark = (host, target) => [...host.children].forEach((b) => { const on = b === target; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+
+    const oppSel = h("div.opp-pick", { role: "group", "aria-label": "Choose opponent" }, C.arenaBots.filter((b) => !b.special).map((b, idx) => h("button", {
+      type: "button",
+      class: idx === 0 ? "on" : "",
+      "aria-pressed": String(idx === 0),
+      data: { id: b.id },
+      onclick: (e) => { opp = b.id; mark(oppSel, e.currentTarget); }
+    }, Sprites.img("bot", 40, Sprites.tint(["#8a95b8", "#3fb27f", "#e0584c", "#8b6fd6"][C.arenaBots.indexOf(b)], "#2a3358", "#f6c63c")),
+      h("span", h("b", b.name), h("div.small.dim", "Rating " + b.rating + ". " + b.blurb)))));
+
+    const catSeg = h("div.seg", { role: "group", "aria-label": "Choose category" }, [{ id: "random", name: "Random" }, ...C.duelCats].map((c) => h("button", {
+      type: "button",
+      class: c.id === cat ? "on" : "",
+      "aria-pressed": String(c.id === cat),
+      onclick: (e) => { cat = c.id; mark(catSeg, e.currentTarget); }
+    }, c.name)));
+
+    const tierSeg = h("div.seg", { role: "group", "aria-label": "Choose difficulty" }, C.duelTiers.map((t) => h("button", {
+      type: "button",
+      class: t.id === tier ? "on" : "",
+      "aria-pressed": String(t.id === tier),
+      onclick: (e) => { tier = t.id; mark(tierSeg, e.currentTarget); }
+    }, t.name)));
+
+    const start = (friend) => {
+      const seed = (Math.random() * 2 ** 31) >>> 0;
+      duelSetup = friend || { kind: "bot", bot: opp, cat, tier, seed, problem: makeProblem(cat, tier, seed) };
+      PQ.go("duel");
+    };
+
+    const chMsg = h("div.small", { role: "status" });
+    const chIn = h("textarea.input.mono", { id: "ch-in", rows: "2", placeholder: "Paste a challenge code (PQD.…) or a result code (PQX.…)" });
+    const chOut = h("div");
+    const makeCh = () => {
+      const seed = (Math.random() * 2 ** 31) >>> 0;
+      const p = makeProblem(cat, tier, seed, true);
+      const ch = { k: "d", id: Math.random().toString(36).slice(2, 8), tpl: p.tpl, seed, cat: p.cat, tier, from: s.name || "A classmate" };
+      const code = "PQD." + PQ.pack(ch);
+      if (!PQ.isTeacherDemo()) { s.duels[ch.id] = { ch, mine: null, theirs: null, made: Date.now() }; St.save(); }
+      chOut.replaceChildren(h("div.stack",
+        h("p.small", "Send this code to a classmate, then play your side:"),
+        h("div.codebox", code),
+        h("div.row", PQ.copyBtn(() => code, "Copy challenge"), h("button.btn.sm", { type: "button", onclick: () => start({ kind: "friend", ch, problem: problemFromTpl(ch.tpl) }) }, "Play my side"))
+      ));
+    };
+    const useCode = () => {
+      const txt = chIn.value.trim();
+      try {
+        const m = /PQ([DX])\.([A-Za-z0-9_-]+)/.exec(txt);
+        if (!m) throw new Error("Paste a code that starts with PQD. or PQX.");
+        const data = PQ.unpack(m[2]);
+        if (m[1] === "D") {
+          if (!data.tpl) throw new Error("This challenge is from another version of PyQuest.");
+          const prob = problemFromTpl(data.tpl);
+          if (!PQ.isTeacherDemo()) { s.duels[data.id] = s.duels[data.id] || { ch: data, mine: null, theirs: null, made: Date.now() }; St.save(); }
+          start({ kind: "friend", ch: data, problem: prob });
+        } else {
+          const d = s.duels[data.ch];
+          if (!d) throw new Error("This result belongs to a challenge you have not played on this device.");
+          if (data.pid === s.pid) throw new Error("That is your own result. Paste your classmate's.");
+          if (!PQ.isTeacherDemo()) { d.theirs = data; St.save(); PQ.render(); }
+        }
+      } catch (e) { chMsg.textContent = e.message || "That code could not be read."; }
+    };
+
+    const duels = Object.values(s.duels).sort((a, b) => b.made - a.made).slice(0, 6);
+    const duelRows = duels.map((d) => {
+      const name = d.theirs ? d.theirs.name : d.ch.from === (s.name || "A classmate") ? "waiting for a result" : d.ch.from;
+      let verdict = "Not played yet";
+      if (d.mine && d.theirs) { const c = compare(d.mine, d.theirs); verdict = c > 0 ? "You won" : c < 0 ? "You lost" : "Draw"; }
+      else if (d.mine) verdict = "Played; paste their result code";
+      return h("div.row.small", h("span.pill", catName(d.ch.cat) + " · " + C.duelTiers.find((t) => t.id === d.ch.tier).name), h("span.grow", "vs " + name), h("b", verdict),
+        d.mine ? PQ.copyBtn(() => "PQX." + PQ.pack(d.mine), "Copy my result") : null);
+    });
+    const log = s.arena.log.slice(-6).reverse();
+    const brokeN = Object.keys(s.arena.broke).length;
+    return {
+      el: h("div.stack",
+        h("div", h("div.eyebrow", "Arena · rating " + Math.round(s.arena.rating) + " · " + s.arena.wins + " wins, " + s.arena.losses + " losses"), h("h1", "Code duels"),
+          h("p", "Both sides get an equivalent problem. The winner is decided by correctness first, then by how much work the code does, and only then by time.")),
+        h("div.card.stack", h("h3", "1. Choose an opponent"), oppSel, h("h3", "2. Choose a category"), catSeg, h("h3", "3. Choose a difficulty"), tierSeg,
+          h("div", h("button.btn.big", { type: "button", onclick: () => start() }, "Start duel"))),
+        h("div.grid2",
+          h("div.card.stack", h("div.eyebrow", "Challenge a classmate"), h("p.small", "Uses the category and difficulty chosen above."), h("div", h("button.btn.sm.blue", { type: "button", onclick: makeCh }, "Create a challenge code")), chOut,
+            h("label.field", { for: "ch-in" }, "Got a code from a classmate?", chIn), h("div.row", h("button.btn.sm", { type: "button", onclick: useCode }, "Use code")), chMsg, duelRows.length ? h("div.stack", h("div.eyebrow", "Your challenges"), duelRows) : null),
+          h("div.stack",
+            h("div.card.stack", h("div.row", Sprites.img("bot", 48, Sprites.tint("#e0584c", "#8c2a22", "#f6c63c")), h("div.grow", h("h3", "Defeat BugBot"), h("p.small", "BugBot writes confident code with a hole in it. Win by finding an input that breaks it. " + brokeN + " of " + C.bugbot.length + " broken."))),
+              h("div", h("button.btn.sm", { type: "button", onclick: () => PQ.go("bugbot") }, "Face BugBot"))),
+            h("div.card.stack", h("div.row", Sprites.img("wizard", 48), h("div.grow", h("h3", "Beat the Professor"), h("p.small", "The professor's code is correct but wasteful. Solve the same problem with fewer operations."))),
+              h("div.mlist", C.professor.map((p) => h("a.mrow" + (s.prof[p.id] && s.prof[p.id].beat ? ".done" : ""), { href: "#professor-" + p.id },
+                h("span.mrow-k", Sprites.icon(s.prof[p.id] && s.prof[p.id].beat ? "check" : "teacher", 20)),
+                h("span", h("div.mrow-t", p.title), h("div.mrow-s", "Difficulty " + p.diff)),
+                h("span.mrow-r", s.prof[p.id] && s.prof[p.id].beat ? "Defeated" : "+80 XP")
+              )))))
+        ),
+        log.length ? h("div.card.stack", h("div.eyebrow", "Recent duels"), log.map((l) => h("div.row.small", h("span.pill." + (l.r === "win" ? "ok" : l.r === "loss" ? "bad" : "blue"), l.r), h("span.grow", "vs " + l.o + " · " + l.t), h("span.num", (l.d >= 0 ? "+" : "") + l.d)))) : null
+      ),
+      crumbs: [["Arena"]]
+    };
+  });
+
+  PQ.route(/^duel$/, "arena", () => {
+    if (!duelSetup) { setTimeout(() => PQ.go("arena")); return { el: h("p", "Back to the Arena…"), crumbs: [["Arena", "arena"]] }; }
+    const setup = duelSetup, p = setup.problem, s = S();
+    const tierInfo = C.duelTiers.find((t) => t.id === (setup.tier || setup.ch.tier));
+    const par = tierInfo.par;
+    const bot = setup.kind === "bot" ? C.arenaBots.find((b) => b.id === setup.bot) : null;
+    let t0 = performance.now(), last = null, attempts = 0, over = false;
+    const clock = h("span.num", "0:00");
+    const oppBar = PQ.bar(0, "bad", "Opponent progress"), oppTxt = h("div.small.dim", bot ? bot.name + " is reading the problem…" : "Your classmate plays on their own device.");
+    const botRun = bot ? simulateBot(bot, setup.seed, Math.max(1, p.tests.length), par) : null;
+    const tick = setInterval(() => {
+      const el = (performance.now() - t0) / 1000;
+      clock.textContent = PQ.fmtTime(el) + " / par " + PQ.fmtTime(par);
+      if (botRun) {
+        const f = Math.min(1, el / botRun.time);
+        oppBar.firstChild.style.width = f * 100 + "%";
+        oppBar.setAttribute("aria-valuenow", String(Math.round(f * 100)));
+        oppTxt.textContent = f >= 1 ? bot.name + " has submitted its final answer." : bot.name + " is typing… attempt " + Math.min(botRun.attempts, 1 + Math.floor(f * botRun.attempts));
+      }
+    }, 500);
+    const giveUp = h("button.btn.plain.sm", { type: "button", onclick: () => finish() }, "End duel now");
+    const side = h("div.card.stack",
+      h("div.row", h("span.pill.yolk", tierInfo.name), h("span.pill", catName(p.cat)), h("span.grow"), Sprites.icon("clock", 16), clock),
+      bot ? h("div.stack", { style: { gap: "4px" } }, h("div.small", h("b", "Opponent: " + bot.name + " (practice bot)")), oppBar, oppTxt) : h("div.small", oppTxt),
+      h("div.small.dim", "Submit as often as you like; every submit counts as an attempt. The duel ends when all tests pass or when you end it."),
+      h("div", giveUp)
+    );
+    const task = PQ.CodeTask({
+      eyebrow: "Duel", kind: "duel", title: p.title, task: p.prompt, starter: p.starter, tests: p.tests, files: p.files, mode: p.mode,
+      ops: true, skills: p.skills || [], answerKeyId: p.answerKeyId, hints: [], briefExtra: side, submitLabel: "Submit",
+      onSubmit: ({ res, passed }) => { attempts++; last = res; if (passed) finish(); },
+    });
+
+    function finish() {
+      if (over) return;
+      over = true;
+      clearInterval(tick);
+      const time = (performance.now() - t0) / 1000;
+      const totalT = last ? last.total : Math.max(1, p.tests.length);
+      const ratio = last && last.passed === totalT && last.ops_ratio ? Number(last.ops_ratio) : Infinity;
+      const me = { me: true, name: s.name || "You", passed: last ? last.passed : 0, total: totalT, attempts, ratio, time };
+      task.work.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      giveUp.disabled = true;
+      const isDemo = PQ.isTeacherDemo();
+      let panel;
+      if (bot) {
+        const them = { ...botRun, total: totalT, passed: Math.min(totalT, botRun.passed), name: bot.name };
+        const c = compare(me, them);
+        const result = c > 0 ? "win" : c < 0 ? "loss" : "draw";
+        let delta = 0, gain = 0;
+        if (!isDemo) {
+          const exp = 1 / (1 + 10 ** ((bot.rating - s.arena.rating) / 400));
+          delta = Math.round(32 * ((result === "win" ? 1 : result === "draw" ? 0.5 : 0) - exp));
+          s.arena.rating += delta;
+          St.rollWeek();
+          if (result === "win") { s.arena.wins++; s.week.wins++; if (time < par / 2) s.arena.fast = true; if (bot.id === "algo") s.arena.beatAlgo = true; } else if (result === "loss") s.arena.losses++;
+          s.arena.log.push({ r: result, o: bot.name, t: p.title, d: delta, at: Date.now() });
+          if (s.arena.log.length > 30) s.arena.log.shift();
+          St.skill(C.duelCats.some((x) => x.id === p.cat) ? { loops: ["for", "while"], functions: ["func"], lists: ["list"], strings: ["str"], dicts: ["dict"], debugging: [] }[p.cat] : [], me.passed / me.total);
+          gain = St.addXp(result === "win" ? tierInfo.xp : result === "draw" ? tierInfo.xp / 2 : tierInfo.xp * 0.3 * (me.passed / me.total), "duel:" + setup.seed);
+          St.checkBadges(); St.save();
+        }
+        const why = c === 0 ? "Dead even." : Math.abs(me.passed / me.total - them.passed / them.total) > 1e-9 ? "Decided by correctness: tests passed." : me.attempts !== them.attempts ? "Same tests passed; decided by attempts." : Math.abs(me.ratio - them.ratio) > 0.05 * Math.min(me.ratio, them.ratio) ? "Same correctness; decided by efficiency." : "Same correctness and efficiency; decided by time.";
+        panel = h("div.stack",
+          isDemo ? PQ.demoNotice("Teaching demo duel ended: no rating, XP, win/loss log, or student progress was changed.") : null,
+          h("div.banner" + (result === "win" ? "" : ".lose"), (result === "win" ? "Victory" : result === "draw" ? "Draw" : "Defeat") + (gain ? "  +" + gain + " XP" : "")),
+          h("div.versus", statsCard(me, c > 0, isDemo ? "Demo run (rating unchanged)" : "Rating " + Math.round(s.arena.rating) + " (" + (delta >= 0 ? "+" : "") + delta + ")"), h("div.vs", "VS"), statsCard(them, c < 0, "Practice bot · rating " + bot.rating)),
+          h("p.small", why),
+          h("div.row", h("button.btn", { type: "button", onclick: () => { const seed = (Math.random() * 2 ** 31) >>> 0; duelSetup = { ...setup, seed, problem: makeProblem(setup.cat, setup.tier, seed) }; PQ.render(); } }, "Rematch"), backBtn("arena", "Back to the Arena"))
+        );
+      } else {
+        const d = s.duels[setup.ch.id];
+        const mine = { ch: setup.ch.id, pid: s.pid, name: s.name || "Classmate", passed: me.passed, total: me.total, attempts, ratio: isFinite(me.ratio) ? +me.ratio.toFixed(3) : 99, time: Math.round(time) };
+        if (!isDemo && d && !d.mine) { d.mine = mine; St.addXp(tierInfo.xp * 0.5 * (me.passed / me.total), "duel-friend:" + setup.ch.id); St.save(); }
+        const code = "PQX." + PQ.pack(d && d.mine ? d.mine : mine);
+        panel = h("div.stack",
+          isDemo ? PQ.demoNotice("Teaching demo duel ended: no progress saved.") : null,
+          h("div.banner", me.passed === me.total ? "All tests passed" : me.passed + " of " + me.total + " tests"),
+          h("p", "Send your result code to your opponent and paste theirs in the Arena to see who won."), h("div.codebox", code),
+          h("div.row", PQ.copyBtn(() => code, "Copy my result"), backBtn("arena", "Back to the Arena"))
+        );
+      }
+      task.panel.replaceChildren(panel);
+      task.panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    return { el: task.el, crumbs: [["Arena", "arena"], ["Duel"]], destroy: () => { clearInterval(tick); task.destroy(); } };
+  });
+
+  // ---------------------------------------------------------------- BugBot (server-graded counterexamples)
+  PQ.route(/^bugbot$/, "arena", () => {
+    const s = S();
+    const cleanups = [];
+    const cards = C.bugbot.map((b) => {
+      const won = !!s.arena.broke[b.id];
+      const args = h("input.input.mono.grow", { id: "bb-" + b.id, value: b.sample, "aria-label": "Arguments for " + b.fn });
+      const out = h("div.stack");
+      const coachHost = h("div.stack");
+      const teacherHost = h("div.stack");
+      let tries = 0;
+
+      const coach = globalThis.PQCoach && PQCoach.mount
+        ? PQCoach.mount(coachHost, { itemId: b.id, kind: "bugbot", skills: b.skills || ["func"], hints: b.hint ? [b.hint] : [], prompt: b.promise, starterCode: b.buggy })
+        : { notifyAttempt: () => {}, reset: () => {}, destroy: () => {} };
+      cleanups.push(() => coach.destroy());
+
+      async function runTest() {
+        if (!PQ.hasAppAccess()) {
+          out.replaceChildren(PQ.classAccessNotice("Enter your class code to test BugBot counterexamples."));
+          return;
+        }
+        testBtn.disabled = true;
+        try {
+          const local = await Py.runBuggy({ buggy: b.buggy, fn: b.fn, args: args.value });
+          if (!local.ok) {
+            out.replaceChildren(h("div.note.warn", "Python could not read those arguments. Write them as inside a call, e.g. " + b.sample));
+            coach.notifyAttempt({ ok: false, errorType: "SyntaxError" });
+            testBtn.disabled = false;
+            return;
+          }
+          const r = await PQCloud.gradeBugbotInput(b.id, args.value, local.got, local.err, { demo: PQ.isTeacherDemo() });
+          if (r && r.code === "CLASS_REQUIRED") {
+            PQ.handleGradingError(r, out);
+            testBtn.disabled = false;
+            return;
+          }
+          tries++;
+          if (!r || !r.ok) {
+            out.replaceChildren(h("div.note.warn", (r && r.message) || "That input is outside BugBot's promise. Read the promise carefully."));
+            coach.notifyAttempt({ ok: false, errorType: "wrong_output", detail: r && r.message });
+          } else if (!r.broke) {
+            out.replaceChildren(h("div.note", b.fn + "(" + r.args + ") gave " + r.got + ", which matches the promise. BugBot smirks!" + (tries >= 2 && b.hint ? " Hint: " + b.hint : "")));
+            coach.notifyAttempt({ ok: false, errorType: "wrong_output", detail: "BugBot returned the right value on this input." });
+          } else {
+            coach.notifyAttempt({ ok: true });
+            if (PQ.isTeacherDemo()) {
+              out.replaceChildren(
+                h("div.note.ok", h("b", "BugBot broken! "), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". " + (r.explanation || "")),
+                PQ.demoNotice("Teaching demo: no XP or BugBot badge was changed.")
+              );
+            } else {
+              const first = !s.arena.broke[b.id];
+              s.arena.broke[b.id] = Date.now();
+              const outcome = St.recordLearningOutcome({ ...b, kind: "bugbot" }, { solved: true, attempts: tries, baseXp: 40, firstSolve: first, doneKey: b.id });
+              const gain = first ? St.addXp(outcome.gain || 40, "bugbot:" + b.id) : 0;
+              St.checkBadges(); St.save();
+              card.classList.add("clear");
+              out.replaceChildren(h("div.note.ok", h("b", "BugBot is defeated. " + (gain ? "+" + gain + " XP. " : "")), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". " + (r.explanation || "")));
+            }
+          }
+        } catch (e) {
+          PQ.handleGradingError(e, out, "Could not test input right now.");
+        }
+        testBtn.disabled = false;
+      }
+
+      const testBtn = h("button.btn.sm", { type: "button", onclick: runTest }, "Test it");
+      const card = h("div.card.stack" + (won ? ".clear" : ""),
+        h("div.row", h("h3.grow", b.fn + "()"), won ? h("span.pill.ok", "broken") : null),
+        h("p", h("b", "BugBot promises: "), b.promise),
+        PQ.CodeView(b.buggy).el,
+        h("label.field", { for: "bb-" + b.id }, "Call " + b.fn + "( … ) with", h("div.row", args, testBtn)),
+        out,
+        coachHost,
+        teacherHost
+      );
+
+      if (globalThis.PQTeacher && PQTeacher.mountBar) {
+        const tb = PQTeacher.mountBar(teacherHost, {
+          itemId: b.id,
+          kind: "bugbot",
+          title: "Defeat BugBot: " + b.fn + "()",
+          prompt: b.promise,
+          onUseSolution: (counterexample) => { args.value = String(counterexample || ""); },
+          onRunSolution: async (counterexample) => { if (counterexample) args.value = String(counterexample); await runTest(); },
+          onResetDemo: () => { args.value = b.sample; out.textContent = ""; coach.reset(); },
+          projectRoot: card
+        });
+        cleanups.push(() => tb.destroy());
+      }
+      return card;
+    });
+
+    return {
+      el: h("div.stack",
+        h("div.row", Sprites.img("bot", 72, Sprites.tint("#e0584c", "#8c2a22", "#f6c63c")),
+          h("div.grow", h("div.eyebrow", "Arena"), h("h1", "Defeat BugBot"),
+            h("p", "Each function passes BugBot's own sample. Find an input that obeys the promise but gets the wrong answer."))),
+        h("div.grid2", cards)
+      ),
+      crumbs: [["Arena", "arena"], ["BugBot"]],
+      destroy: () => cleanups.forEach((f) => f())
+    };
+  });
+
+  // ---------------------------------------------------------------- Beat the Professor
+  PQ.route(/^professor-([a-z0-9-]+)$/, "arena", (id) => {
+    const p = C.professor.find((x) => x.id === id);
+    if (!p) return { el: h("p", "No such problem."), crumbs: [["Arena", "arena"]] };
+    const s = S();
+    const profView = h("div.stack", h("div.eyebrow", "The professor's baseline solution"), PQ.CodeView(p.professor).el);
+    const task = PQ.CodeTask({
+      eyebrow: "Beat the Professor", kind: "professor", title: p.title, task: p.task, starter: p.professor, tests: p.tests,
+      mode: "function", ops: true, skills: p.skills || ["func"], draftKey: p.id, answerKeyId: p.id, briefExtra: profView,
+      hints: ["Look at what the professor repeats inside loops. Can you cache seen values, stop early, or compute directly?"],
+      submitLabel: "Challenge",
+      onSubmit: ({ res, passed, demo }, api) => {
+        if (!passed) { api.panel.replaceChildren(h("div.note.bad", "A wrong answer cannot beat anyone. Pass every test first.")); return; }
+        const profOps = res.professor_ops || 0;
+        const beat = !!res.ref_ops_met;
+        let gain = 0;
+        if (!demo && !PQ.isTeacherDemo()) {
+          const rec = s.prof[p.id] || (s.prof[p.id] = { best: Infinity });
+          rec.best = Math.min(rec.best, res.ops);
+          if (beat && !rec.beat) { rec.beat = Date.now(); gain = St.addXp(80, "prof:" + p.id); St.skill(["func"], 1); }
+          St.checkBadges(); St.save();
+        }
+        const pct = profOps ? Math.round((1 - res.ops / profOps) * 100) : 0;
+        api.panel.replaceChildren(h("div.card.stack" + (beat ? ".clear" : ""),
+          (demo || PQ.isTeacherDemo()) ? PQ.demoNotice("Teaching demo: no XP or professor record was modified.") : null,
+          h("div.banner" + (beat ? "" : ".lose"), beat ? "Professor defeated" + (gain ? "  +" + gain + " XP" : "") : "The professor holds on"),
+          h("div.grid2",
+            h("div.statbox", h("b", profOps ? PQ.fmtNum(profOps) : "—"), h("span", "Professor's operations")),
+            h("div.statbox", h("b", PQ.fmtNum(res.ops)), h("span", "Your operations"))
+          ),
+          h("p", beat ? "Your code did " + pct + "% less work on the same tests." : "Your code is correct, but it did not use fewer operations than the professor yet. Try removing repeated work."),
+          h("div.small.dim", "Operations are Python bytecode steps counted deterministically across all tests."),
+          h("div.row", backBtn("arena", "Back to the Arena"))
+        ));
+      }
+    });
+    return { el: task.el, destroy: task.destroy, crumbs: [["Arena", "arena"], [p.title]] };
+  });
+
+  // ================================================================ PUZZLE LAB
+  const poolPredict = () => {
+    const maxW = PQ.isTeacher() ? C.worlds.length : Math.max(1, ...C.worlds.filter(St.unlocked).map((w) => w.n));
+    return C.bank.filter((q) => (q.kind === "predict" || q.kind === "exception") && (q.week || q.w || 1) <= maxW);
+  };
+  const poolDetective = () => [...C.bank.filter((q) => q.kind === "detective" || q.kind === "concept"), ...(C.explain || [])];
+
+  PQ.route(/^lab$/, "lab", () => {
+    const s = S(), lab = s.lab;
+    const card = (sprite, title, text, hash, extra) => h("a.card.stack.tile", { href: "#" + hash, style: { alignItems: "flex-start", flexDirection: "column" } },
+      h("div.row", Sprites.img(sprite, 40), h("h3", title)), h("p.small", { style: { fontWeight: 400 } }, text), extra || null);
+    const roomCards = (C.rooms || []).map((room) =>
+      card("door", room.title, room.intro || "A locked lab, four clues in code, one door code.", "lab-escape-" + room.id, s.rooms[room.id] && s.rooms[room.id].out ? h("span.pill.ok", "escaped") : h("span.pill", "+" + (room.xp || 120) + " XP"))
+    );
+    return {
+      el: h("div.stack",
+        h("div", h("div.eyebrow", "Puzzle Lab"), h("h1", "Short puzzles, many angles"), h("p", "Not everything is writing a full program. Read code, predict it, rebuild it, shorten it.")),
+        h("div.grid-auto",
+          card("computer", "Output Race", "Ten programs, twenty seconds each: what do they print? After solving, run or step through.", "lab-race", lab.raceBest ? h("span.pill.yolk", "Best " + lab.raceBest) : null),
+          card("keeper", "Code Detective", "Code by a mystery programmer. Work out what it is really for.", "lab-detective", lab.detBest ? h("span.pill.yolk", "Best " + lab.detBest) : null),
+          card("snake", "Today's Python Bite", "One question a day keeps your streak alive.", "lab-daily", s.daily[PQ.dayKey()] !== undefined ? h("span.pill.ok", "done today") : h("span.pill", "new")),
+          ...roomCards,
+          card("arena", "Join a class battle", "Your teacher shows a question on the projector; answer it here.", "class-join")
+        ),
+        h("h2", "Guess the Code (" + C.parsons.length + ")"), h("p", "Input and output are given. Rebuild the program from strips, watching out for decoys."),
+        h("div.mlist", C.parsons.map((p) => h("a.mrow" + (s.done[p.id] ? ".done" : ""), { href: "#lab-guess-" + p.id },
+          h("span.mrow-k", Sprites.icon(s.done[p.id] ? "check" : "puzzles", 20)),
+          h("span", h("div.mrow-t", p.title), h("div.mrow-s", "Week " + (p.week || p.w || 1) + " · Difficulty " + (p.diff || 1))),
+          h("span.mrow-r", s.done[p.id] ? PQ.stars(s.done[p.id].stars) : "+" + ([40, 55, 70, 90][(p.diff || 1) - 1] || 55) + " XP")))),
+        h("h2", "Code Golf (" + C.golf.length + ")"), h("p", "Four medals, not one: Shortest, Readable, Fastest and Elegant."),
+        h("div.mlist", C.golf.map((g) => {
+          const r = s.golf[g.id] || {};
+          return h("a.mrow" + (r.any ? ".done" : ""), { href: "#lab-golf-" + g.id },
+            h("span.mrow-k", Sprites.icon("league", 20)),
+            h("span", h("div.mrow-t", g.title), h("div.mrow-s", ["shortest", "readable", "fastest", "elegant"].map((k) => h("span.pill" + (r[k] ? ".yolk" : ""), k)))),
+            h("span.mrow-r", r.any ? "Played" : "+40 XP per medal"));
+        }))
+      ),
+      crumbs: [["Puzzle Lab"]]
+    };
+  });
+
+  function Race({ items, perQ = 20, onEnd, title, eyebrow, mode = "race" }) {
+    const host = h("div.stack");
+    let i = 0, score = 0, right = 0, totalXp = 0, quiz = null;
+    const tStart = performance.now();
+    const touchedTopics = new Set();
+    const head = h("div.row", h("div.eyebrow.grow", eyebrow), h("span.num", ""));
+    const next = () => {
+      if (quiz) quiz.destroy();
+      if (i >= items.length) return end();
+      head.lastChild.textContent = "Question " + (i + 1) + " / " + items.length + " · score " + score;
+      const item = items[i];
+      if (item && item.topicId) touchedTopics.add(item.topicId);
+      const nextBtn = h("button.btn", { type: "button", onclick: () => { i++; next(); } }, i + 1 < items.length ? "Next question" : "See results");
+      quiz = PQ.Quiz({
+        item, seed: i, timeLimit: perQ, mode, disableNextActions: true,
+        onAnswer: ({ correct, misconception, ms, hintsUsed, demo }) => {
+          if (!demo && !PQ.isTeacherDemo()) {
+            St.skill(item.skills, correct ? 1 : 0);
+            if (!correct && misconception) St.mis(misconception);
+            const outcome = St.recordLearningOutcome(item, {
+              solved: correct,
+              attempts: 1,
+              hintsUsed: hintsUsed || 0,
+              baseXp: 15,
+              misconception,
+              elapsedSec: ms ? ms / 1000 : null
+            });
+            if (correct) totalXp += outcome.gain || 10;
+            if (globalThis.PQDeck) PQDeck.recordSeen("lab-" + mode, item.id);
+          }
+          if (correct) { right++; score += 100 + Math.round(Math.max(0, perQ - ms / 1000) * 5); }
+          head.lastChild.textContent = "Question " + (i + 1) + " / " + items.length + " · score " + score;
+          quiz.el.append(h("div", nextBtn));
+          nextBtn.focus();
+        }
+      });
+      host.replaceChildren(head, h("h1", title), quiz.el);
+    };
+    const end = () => {
+      const elapsedSec = Math.round((performance.now() - tStart) / 1000);
+      const extra = onEnd({ score, right, total: items.length, elapsedSec, totalXp, touchedTopics: [...touchedTopics] });
+      if (globalThis.PQMastery && typeof PQMastery.renderSessionSummary === "function") {
+        const readiness = PQMastery.computeReadiness(S());
+        const topicsTouched = [...touchedTopics].map((tid) => PQMastery.computeTopicMastery(tid, S())).filter(Boolean);
+        const summaryCard = PQMastery.renderSessionSummary({
+          eyebrow: eyebrow + " · Score " + score,
+          title: right + " of " + items.length + " correct",
+          solved: right,
+          total: items.length,
+          xpEarned: PQ.isTeacherDemo() ? 0 : Math.max(totalXp, right * 6),
+          elapsedSec,
+          demo: PQ.isTeacherDemo(),
+          topicsTouched,
+          nextRecommendation: readiness.weakRecommendations && readiness.weakRecommendations[0],
+          onRetry: () => PQ.render(),
+          onBack: () => PQ.go("lab"),
+          backLabel: "Back to Puzzle Lab"
+        }, (rec) => PQ.launchPracticeRoute({ topicId: rec.topicId, week: rec.week, length: 5 }));
+        host.replaceChildren(summaryCard, h("div.stack", extra));
+      } else {
+        host.replaceChildren(h("div.card.clear.stack", h("h2", right + " of " + items.length + " correct"), h("div.gain", "Score " + score), extra));
+      }
+    };
+    next();
+    return { el: host, destroy: () => quiz && quiz.destroy() };
+  }
+
+  const raceRoute = (key, best, title, poolFn, n, perQ) => () => {
+    const pool = poolFn();
+    const count = Math.min(n, pool.length);
+    const maxW = PQ.isTeacher() ? C.worlds.length : Math.max(1, ...C.worlds.filter(St.unlocked).map((w) => w.n));
+    const items = globalThis.PQDeck && typeof PQDeck.draw === "function"
+      ? PQDeck.draw(pool, { bucket: "lab-" + key, count, prioritizeWeak: true, spacedReviewRatio: 0.25, currentWeek: maxW, state: S() })
+      : C.rng((Math.random() * 1e9) >>> 0).shuffle(pool).slice(0, count);
+    const v = Race({
+      items, perQ, title, eyebrow: "Puzzle Lab · " + title, mode: key,
+      onEnd: ({ score, right }) => {
+        if (PQ.isTeacherDemo()) {
+          return [PQ.demoNotice("Teaching demo complete: no best score or XP was recorded.")];
+        }
+        const lab = S().lab, rec = score > (lab[best] || 0);
+        lab[best] = Math.max(lab[best] || 0, score);
+        const gain = St.addXp(right * 8, "lab-" + key + ":" + PQ.dayKey() + ":" + Date.now());
+        St.checkBadges(); St.save();
+        return [h("div.note.ok", (rec ? "New personal best: " + score + "! " : "Best so far: " + lab[best] + ". ") + "+" + gain + " XP earned.")];
+      }
+    });
+    return { el: v.el, destroy: v.destroy, crumbs: [["Puzzle Lab", "lab"], [title]] };
+  };
+  PQ.route(/^lab-race$/, "lab", raceRoute("race", "raceBest", "Output Race", poolPredict, 10, 20));
+  PQ.route(/^lab-detective$/, "lab", raceRoute("det", "detBest", "Code Detective", poolDetective, 6, 45));
+
+  PQ.route(/^lab-daily$/, "lab", () => {
+    const s = S(), key = PQ.dayKey(), item = PQ.dailyItem();
+    const done = s.daily[key];
+    const q = PQ.Quiz({
+      item, seed: PQ.dayNumber(key), mode: "daily",
+      onAnswer: ({ correct, misconception, hintsUsed, ms, demo }) => {
+        if (demo || PQ.isTeacherDemo()) return;
+        if (s.daily[key] !== undefined) return;
+        s.daily[key] = correct ? 1 : 0;
+        St.skill(item.skills, correct ? 1 : 0);
+        if (!correct && misconception) St.mis(misconception);
+        const outcome = St.recordLearningOutcome(item, {
+          solved: correct,
+          attempts: 1,
+          hintsUsed: hintsUsed || 0,
+          baseXp: 25,
+          misconception,
+          elapsedSec: ms ? ms / 1000 : null
+        });
+        const gain = St.addXp(correct ? (outcome.gain || 25) : 10, "daily:" + key);
+        St.checkBadges(); St.save();
+        q.el.append(h("div.card.clear.pq-celebrate.stack", h("h3", (correct ? "Bite solved" : "Bite completed") + ". +" + gain + " XP"), h("p", "Streak: " + s.streak.count + " day" + (s.streak.count === 1 ? "" : "s") + "."), h("div", backBtn("home", "Back to the map"))));
+      }
+    });
+    const el = h("div.bench.one", h("div.stack", h("div.eyebrow", "Today's Python Bite · " + key), done !== undefined && !PQ.isTeacherDemo() ? h("div.note", "You already answered today's bite. You can look at it again; it will not change your score.") : null, q.el));
+    return { el, destroy: q.destroy, crumbs: [["Puzzle Lab", "lab"], ["Today's bite"]] };
+  });
+
+  PQ.route(/^drill$/, "home", () => {
+    const rec = St.recommend();
+    if (!rec || !rec.items.length) return { el: h("div.stack", h("h1", "Nothing to drill"), h("p", "When you repeat the same kind of slip, a short drill on it appears here."), h("div", backBtn("home", "Back to the map"))), crumbs: [["Drill"]] };
+    const items = rec.items.map((id) => St.bankById[id]).filter(Boolean);
+    const v = Race({
+      items, perQ: 60, title: C.mis[rec.tag].name, eyebrow: "Practice drill", mode: "drill",
+      onEnd: ({ right, total }) => {
+        if (PQ.isTeacherDemo()) {
+          return [PQ.demoNotice("Teaching demo drill complete: no XP or misconception stats changed."), h("div.row", backBtn("home", "Back to the map"))];
+        }
+        for (let k = 0; k < right; k++) St.ease(rec.tag);
+        const gain = St.addXp(right * 10, "drill:" + rec.tag + ":" + PQ.dayKey());
+        St.save();
+        return [h("div.note", h("b", "Remember: "), C.mis[rec.tag].fix), h("p", "+" + gain + " XP." + (right === total ? " This slip is fading." : "")), h("div.row", backBtn("home", "Back to the map"))];
+      }
+    });
+    return { el: h("div.stack", h("div.note.warn", h("b", "Why this drill: "), "the game noticed " + C.mis[rec.tag].name.toLowerCase() + " more than once in your answers."), v.el), destroy: v.destroy, crumbs: [["Campaign", "home"], ["Drill"]] };
+  });
+
+  PQ.route(/^lab-guess-([a-z0-9-]+)$/, "lab", (id) => {
+    const item = C.parsons.find((p) => p.id === id);
+    if (!item) return { el: h("p", "No such puzzle."), crumbs: [["Puzzle Lab", "lab"]] };
+    const v = PQ.Parsons({ item, eyebrow: "Puzzle Lab · Guess the Code", onDone: () => [backBtn("lab", "Back to the Lab")] });
+    return { el: v.el, destroy: v.destroy, crumbs: [["Puzzle Lab", "lab"], [item.title]] };
+  });
+
+  PQ.route(/^lab-golf-([a-z0-9-]+)$/, "lab", (id) => {
+    const g = C.golf.find((x) => x.id === id);
+    if (!g) return { el: h("p", "No such hole."), crumbs: [["Puzzle Lab", "lab"]] };
+    const s = S();
+    const rules = h("div.card.flat.stack", h("div.eyebrow", "Medals"), PQ.md(
+      "- **Shortest**: at most " + g.short + " statements (the `def` line counts).\n- **Readable**: no line over 79 characters, no nesting deeper than 3, no `;`, and no one-letter names except loop counters such as i, j, n, x.\n- **Fastest**: no more operations than the reference solution.\n- **Elegant**: Readable and at most " + (g.short + 2) + " statements."
+    ));
+    const task = PQ.CodeTask({
+      eyebrow: "Puzzle Lab · Code Golf", kind: "golf", title: g.title, task: g.task, starter: g.starter, tests: g.tests,
+      mode: "function", ops: true, skills: g.skills || ["func"], draftKey: g.id, answerKeyId: g.id, briefExtra: rules, hints: [], submitLabel: "Putt",
+      onSubmit: async ({ res, passed, code, demo }, api) => {
+        if (!passed) { api.panel.replaceChildren(h("div.note.bad", "Only a correct solution earns medals.")); return; }
+        let a;
+        try { a = await Py.analyze(code); } catch { return; }
+        const par = res.short_par || g.short;
+        const readable = a.maxLine <= 79 && a.depth <= 3 && !a.semicolons && a.shortNames.length === 0;
+        const got = { shortest: a.statements <= par, readable, fastest: !!res.ref_ops_met, elegant: readable && a.statements <= par + 2 };
+        let gain = 0;
+        if (!demo && !PQ.isTeacherDemo()) {
+          const rec = s.golf[g.id] || (s.golf[g.id] = {});
+          for (const k of Object.keys(got)) {
+            if (got[k] && !rec[k]) {
+              rec[k] = Date.now();
+              gain += St.addXp(40, "golf:" + g.id + ":" + k);
+            }
+          }
+          rec.any = true;
+          St.checkBadges(); St.save();
+        }
+        const why = {
+          shortest: a.statements + " statements (need " + par + " or fewer)",
+          readable: readable ? "clear to read" : [a.maxLine > 79 ? "a line of " + a.maxLine + " characters" : null, a.depth > 3 ? "nesting depth " + a.depth : null, a.semicolons ? "semicolons" : null, a.shortNames.length ? "one-letter names: " + a.shortNames.join(", ") : null].filter(Boolean).join("; "),
+          fastest: PQ.fmtNum(res.ops) + " operations" + (got.fastest ? " (at or under reference)" : " (above reference)"),
+          elegant: got.elegant ? "readable and compact" : "needs Readable and at most " + (par + 2) + " statements"
+        };
+        api.panel.replaceChildren(h("div.card.stack",
+          (demo || PQ.isTeacherDemo()) ? PQ.demoNotice("Teaching demo scorecard: no medals or XP recorded.") : null,
+          h("h2", "Scorecard" + (gain ? "  +" + gain + " XP" : "")),
+          ["shortest", "readable", "fastest", "elegant"].map((k) => h("div.row", h("span.pill." + (got[k] ? "yolk" : "bad"), got[k] ? "✓ medal" : "no medal"), h("b", k[0].toUpperCase() + k.slice(1)), h("span.small.dim", why[k]))),
+          h("p.small", "Try more than one solution: the shortest and the most readable are rarely the same code."),
+          h("div", backBtn("lab", "Back to the Lab"))
+        ));
+      }
+    });
+    return { el: task.el, destroy: task.destroy, crumbs: [["Puzzle Lab", "lab"], [g.title]] };
+  });
+
+  PQ.route(/^lab-escape(?:-([a-z0-9_-]+))?$/, "lab", (roomId) => {
+    const room = (roomId ? C.rooms.find((r) => r.id === roomId) : null) || C.rooms[0];
+    const s = S();
+    const isDemo = PQ.isTeacherDemo();
+    const rec = isDemo
+      ? { found: {}, wrong: {}, out: null }
+      : (s.rooms[room.id] || (s.rooms[room.id] = { found: {}, wrong: {} }));
+    const detail = h("div.stack");
+    const things = [...room.objects, { ...room.door, id: "door" }];
+    const row = h("div.room");
+    let tp = null, curCoach = null, curTeacher = null;
+
+    function clearDetailHooks() {
+      if (tp) { tp.destroy(); tp = null; }
+      if (curCoach) { curCoach.destroy(); curCoach = null; }
+      if (curTeacher) { curTeacher.destroy(); curTeacher = null; }
+    }
+
+    const paint = () => row.replaceChildren(...things.map((o) => {
+      const open = o.id === "door" ? rec.out : rec.found[o.id];
+      const locked = o.id === "door" && room.objects.some((x) => !rec.found[x.id]);
+      return h("button.thing" + (open ? ".open" : ""), {
+        type: "button",
+        "aria-pressed": "false",
+        data: { key: open ? (o.id === "door" ? "OPEN" : rec.found[o.id]) : "" },
+        onclick: () => show(o)
+      }, Sprites.img(o.sprite, 56), o.name, locked && !open ? h("span.small.dim", Sprites.icon("lock", 12), " locked") : null);
+    }));
+
+    function buildDoorCode() {
+      let code = room.door.template;
+      for (const o of room.objects) {
+        const val = rec.found[o.id] || "???";
+        code = code.replace("{" + o.id + "}", JSON.stringify(val));
+      }
+      return code;
+    }
+
+    function show(o) {
+      clearDetailHooks();
+      const isDoor = o.id === "door";
+      if (isDoor && room.objects.some((x) => !rec.found[x.id])) {
+        const lockedNotice = h("div.note.warn", "The keypad stays dark. Solve the other four objects first; their clues feed the door's program.");
+        if (isDemo && globalThis.PQTeacher && PQTeacher.mountBar) {
+          const doorTeacherHost = h("div.stack");
+          const lockedCard = h("div.card.stack", h("h3", o.name), lockedNotice, doorTeacherHost);
+          curTeacher = PQTeacher.mountBar(doorTeacherHost, {
+            itemId: room.id + ":door",
+            kind: "escape",
+            title: room.title + " · " + o.name,
+            prompt: o.ask,
+            capabilities: { solution: true, explain: true, use: false, run: false, step: false, reset: true, project: true },
+            projectRoot: lockedCard
+          });
+          detail.replaceChildren(lockedCard);
+        } else {
+          detail.replaceChildren(lockedNotice);
+        }
+        return;
+      }
+      const stepKey = room.id + ":" + o.id;
+      const code = isDoor ? buildDoorCode() : o.code;
+      const inp = h("input.input.mono", { id: "esc-" + o.id, autocomplete: "off", "aria-label": "Your answer" });
+      const msg = h("div.stack", { role: "status" });
+      const traceHost = h("div.stack");
+      const coachHost = h("div.stack");
+      const teacherHost = h("div.stack");
+
+      async function openTrace() {
+        try {
+          const r = await Py.run({ code, trace: true });
+          if (tp) tp.destroy();
+          tp = PQ.TracePlayer({ code, steps: r.steps || [], err: r.error, truncated: r.truncated });
+          traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Step through"), tp.el));
+        } catch (e) {
+          traceHost.replaceChildren(h("div.note.warn", "Step through unavailable: " + e.message));
+        }
+      }
+
+      const check = async (e) => {
+        if (e) e.preventDefault();
+        const v = inp.value.trim();
+        if (!v) return;
+        if (!PQ.hasAppAccess()) {
+          msg.replaceChildren(PQ.classAccessNotice("Enter your class code to unlock Escape Room clues."));
+          return;
+        }
+        try {
+          const graded = await PQCloud.gradeQuizAnswer(stepKey, v, { mode: "escape", demo: isDemo });
+          if (!graded || !graded.ok) {
+            if (graded && graded.code === "CLASS_REQUIRED") {
+              PQ.handleGradingError(graded, msg);
+              return;
+            }
+            throw new Error((graded && graded.error) || "Could not verify clue.");
+          }
+          if (graded.correct) {
+            curCoach && curCoach.notifyAttempt({ ok: true });
+            const resolvedVal = graded.clue || v;
+            if (isDoor) {
+              const firstOut = !rec.out;
+              rec.out = Date.now();
+              const gain = (!isDemo && firstOut) ? St.addXp(room.xp || 120, "escape:" + room.id + ":door") : 0;
+              if (!isDemo) { St.checkBadges(); St.save(); }
+              msg.replaceChildren(...[
+                isDemo ? PQ.demoNotice("Teaching demo: escaped " + room.title + "! No XP or badge recorded.") : null,
+                h("div.card.clear.pq-celebrate.stack", h("h2", "You escaped: " + room.title), h("div.gain", gain ? "+" + gain + " XP" : "Demo complete"), h("div", backBtn("lab", "Back to the Lab")))
+              ].filter(Boolean));
+            } else {
+              const firstClue = !rec.found[o.id];
+              rec.found[o.id] = resolvedVal;
+              if (!isDemo && firstClue) { St.addXp(15, "escape:" + room.id + ":" + o.id); St.save(); }
+              msg.replaceChildren(...[
+                h("div.note.ok", "Correct! The " + o.name.toLowerCase() + " opens and reveals clue: " + resolvedVal + "."),
+                isDemo ? PQ.demoNotice("Teaching demo: clue unlocked in-memory only (0 XP).") : null
+              ].filter(Boolean));
+            }
+            paint();
+          } else {
+            rec.wrong[o.id] = (rec.wrong[o.id] || 0) + 1;
+            if (!isDemo) St.save();
+            curCoach && curCoach.notifyAttempt({ ok: false, errorType: "wrong_output", detail: "Entered " + v });
+            msg.replaceChildren(h("div.note.bad", "Nothing happens. " + (rec.wrong[o.id] >= 2 ? "Step through the program below to watch every value." : "Trace it line by line.")));
+            if (rec.wrong[o.id] >= 2 && !tp) openTrace();
+          }
+        } catch (err) {
+          PQ.handleGradingError(err, msg, "Could not verify answer right now.");
+        }
+      };
+
+      const card = h("div.card.stack",
+        h("h3", o.name), h("p", o.ask), PQ.CodeView(code).el,
+        (isDoor ? rec.out : rec.found[o.id])
+          ? h("div.note.ok", "Solved: " + (isDoor ? "OPEN" : rec.found[o.id]))
+          : h("form.row", { onsubmit: check }, h("label.field.grow", { for: "esc-" + o.id }, "Answer", inp), h("button.btn", { type: "submit", style: { alignSelf: "flex-end" } }, "Try it")),
+        msg, traceHost, coachHost, teacherHost
+      );
+
+      if (globalThis.PQCoach && PQCoach.mount) {
+        curCoach = PQCoach.mount(coachHost, { itemId: stepKey, kind: "escape", skills: room.skills || ["for", "while", "str"], prompt: o.ask, starterCode: code });
+      }
+      if (globalThis.PQTeacher && PQTeacher.mountBar) {
+        curTeacher = PQTeacher.mountBar(teacherHost, {
+          itemId: stepKey,
+          kind: "escape",
+          title: room.title + " · " + o.name,
+          prompt: o.ask,
+          onUseSolution: (ans) => { inp.value = String(ans || ""); },
+          onStepThrough: async () => { await openTrace(); },
+          onResetDemo: () => { inp.value = ""; msg.textContent = ""; traceHost.textContent = ""; if (tp) { tp.destroy(); tp = null; } },
+          projectRoot: card
+        });
+      }
+
+      detail.replaceChildren(card);
+      if (inp.isConnected) inp.focus();
+    }
+
+    paint();
+    return {
+      el: h("div.stack", h("div", h("div.eyebrow", "Puzzle Lab · Escape room"), h("h1", room.title), h("p", room.intro)), row, detail),
+      crumbs: [["Puzzle Lab", "lab"], [room.title]],
+      destroy: () => clearDetailHooks()
+    };
+  });
+
+  // ================================================================ BOSS RAID
+  PQ.route(/^boss$/, "boss", () => {
+    const R = C.bossRules;
+    return {
+      el: h("div.stack",
+        h("div", h("div.eyebrow", "Boss Raid"), h("h1", C.bosses.length + " course bosses"), h("p", "Every mission you clear in a boss's world hits that boss. A raid is a quick round of shuffled questions across that boss's weeks: right answers deal damage, wrong ones cost a heart.")),
+        h("div.card.scroll-x", h("table.tbl", h("thead", h("tr", h("th", "How damage is dealt"), h("th.r", "Damage"))), h("tbody",
+          h("tr", h("td", "Clear a mission in the boss's world"), h("td.r.num", "+" + R.solve)),
+          h("tr", h("td", "… without using a hint"), h("td.r.num", "+" + R.noHints)),
+          h("tr", h("td", "… with every test passing on the first submit"), h("td.r.num", "×" + R.firstTry)),
+          h("tr", h("td", "Right answer in a raid"), h("td.r.num", "+" + R.raidHit)),
+          h("tr", h("td", "… answered within 10 seconds"), h("td.r.num", "+" + R.raidQuick)),
+          h("tr", h("td", "Right answer to a question you have already seen in a raid"), h("td.r.num", "+" + R.raidRepeat))
+        ))),
+        h("div.grid2", C.bosses.map((b) => {
+          const st = St.bossState(b);
+          const w = C.worlds.find((x) => x.id === b.world) || C.worlds.find((x) => x.n === (b.week || b.w)) || C.worlds[0];
+          const open = b.milestone ? true : St.unlocked(w);
+          const wkLabel = Array.isArray(b.weeks) && b.weeks.length > 1
+            ? "Weeks " + Math.min(...b.weeks) + "–" + Math.max(...b.weeks)
+            : "Week " + w.n + " · " + w.name;
+          return h(open ? "a.card.bosscard" : "div.card.bosscard", { href: open ? "#raid-" + b.id : null, class: st.down ? "down" : "", style: open ? null : { opacity: 0.55 } }, Sprites.img(PQ.bossSprite(b), 72),
+            h("div.stack", { style: { gap: "4px" } }, h("div.row", h("h3.grow", b.name), st.down ? h("span.pill.ok", "defeated") : b.milestone ? h("span.pill.blue", "milestone") : open ? null : h("span.pill", Sprites.icon("lock", 12), " locked")),
+              h("div.small.dim", wkLabel), PQ.bar(st.frac, "bad", b.name + " health"), h("div.small.num", PQ.fmtNum(st.left) + " / " + PQ.fmtNum(b.hp) + " HP")));
+        })),
+        h("div.note", "Progress syncs automatically when you sign in with Google so your instructor can track class mastery in the Teacher dashboard.")
+      ),
+      crumbs: [["Boss Raid"]]
+    };
+  });
+
+  PQ.route(/^raid-([a-z0-9_-]+)$/, "boss", (id) => {
+    const boss = C.bosses.find((b) => b.id === id);
+    if (!boss) return { el: h("p", "No such boss."), crumbs: [["Boss Raid", "boss"]] };
+    const w = C.worlds.find((x) => x.id === boss.world) || C.worlds.find((x) => x.n === (boss.week || boss.w)) || C.worlds[0];
+    const s = S();
+    if (!boss.milestone && !St.unlocked(w)) return { el: h("div.note.warn", "Open " + w.name + " first."), crumbs: [["Boss Raid", "boss"], [boss.name]] };
+    const isDemo = PQ.isTeacherDemo();
+    const R = C.bossRules;
+    const rec = isDemo ? { dmg: 0, raids: 0, seen: {} } : (s.bosses[id] || (s.bosses[id] = { dmg: 0, raids: 0, seen: {} }));
+    const bossWeeks = Array.isArray(boss.weeks) && boss.weeks.length ? boss.weeks : [boss.week || w.n];
+    const weekSet = new Set(bossWeeks);
+    const rawPool = [
+      ...C.bank.filter((q) => weekSet.has(q.week || q.w) && q.kind !== "concept").map((q) => ({ id: q.id, q, week: q.week || q.w, topicId: q.topicId, diff: q.diff })),
+      ...C.bugs.filter((b) => weekSet.has(b.week || b.w)).map((b) => ({ id: b.id, b, week: b.week || b.w, topicId: b.topicId, diff: b.diff }))
+    ];
+    const rounds = globalThis.PQDeck && typeof PQDeck.draw === "function"
+      ? PQDeck.draw(rawPool, { bucket: "boss:" + boss.id, count: Math.min(8, rawPool.length), prioritizeWeak: true, state: S() })
+      : C.rng((Math.random() * 1e9) >>> 0).shuffle(rawPool).slice(0, 8);
+    let i = 0, hearts = 3, dealt = 0, cur = null, curCoach = null, curTeacher = null;
+    const img = h("div.boss-img", Sprites.img(PQ.bossSprite(boss), 128));
+    const hpBar = PQ.bar(St.bossState(boss).frac, "bad", boss.name + " HP"), hpTxt = h("div.small.num");
+    const heartsEl = h("div.hearts", { role: "img", "aria-label": "3 of 3 hearts remaining" });
+    const stage = h("div.stack");
+
+    function clearRoundHooks() {
+      if (cur && cur.destroy) { cur.destroy(); cur = null; }
+      if (curCoach) { curCoach.destroy(); curCoach = null; }
+      if (curTeacher) { curTeacher.destroy(); curTeacher = null; }
+    }
+
+    const paintTop = () => {
+      const st = St.bossState(boss);
+      const frac = isDemo ? Math.max(0, 1 - dealt / boss.hp) : st.frac;
+      hpBar.firstChild.style.width = frac * 100 + "%";
+      hpBar.setAttribute("aria-valuenow", String(Math.round(frac * 100)));
+      hpTxt.textContent = PQ.fmtNum(isDemo ? Math.max(0, boss.hp - dealt) : st.left) + " / " + PQ.fmtNum(boss.hp) + " HP · round " + Math.min(i + 1, rounds.length) + " of " + rounds.length + " · damage dealt " + PQ.fmtNum(dealt);
+      heartsEl.setAttribute("aria-label", Math.max(0, hearts) + " of 3 hearts remaining");
+      heartsEl.replaceChildren(...[0, 1, 2].map((k) => { const im = Sprites.img("heart", 26); if (k >= hearts) im.classList.add("off"); return im; }));
+    };
+
+    const hit = (dmg) => {
+      dealt += isDemo ? Math.round(dmg) : St.hitBoss(id, dmg);
+      img.classList.remove("hit"); void img.offsetWidth; img.classList.add("hit");
+      img.append(h("span.dmg", "−" + Math.round(dmg)));
+      setTimeout(() => img.querySelector(".dmg") && img.querySelector(".dmg").remove(), 900);
+    };
+
+    const after = (correct, ms, key, tag) => {
+      const seen = rec.seen[key];
+      rec.seen[key] = 1;
+      if (correct) hit(seen ? R.raidRepeat : R.raidHit + (ms < 10000 ? R.raidQuick : 0));
+      else { hearts--; if (!isDemo && tag) St.mis(tag); }
+      if (!isDemo) St.save();
+      paintTop();
+      const last = hearts <= 0 || i + 1 >= rounds.length;
+      stage.append(h("div", h("button.btn", { type: "button", onclick: () => { i++; last ? end() : round(); } }, last ? "End raid" : "Next round")));
+    };
+
+    function round() {
+      clearRoundHooks();
+      paintTop();
+      const r = rounds[i];
+      if (!r) return end();
+      if (r.q) {
+        cur = PQ.Quiz({
+          item: r.q, seed: i + 7, timeLimit: 30, mode: "raid", disableNextActions: true,
+          onAnswer: ({ correct, misconception, hintsUsed, ms }) => {
+            if (!isDemo) {
+              St.skill(r.q.skills, correct ? 1 : 0);
+              St.recordLearningOutcome(r.q, { solved: correct, attempts: 1, hintsUsed: hintsUsed || 0, misconception });
+            }
+            after(correct, ms, r.q.id, misconception);
+          }
+        });
+        stage.replaceChildren(cur.el);
+      } else {
+        const b = r.b, t0 = performance.now();
+        let done = false;
+        const msg = h("div.stack");
+        const coachHost = h("div.stack");
+        const teacherHost = h("div.stack");
+        const view = PQ.CodeView(b.code, {
+          label: "Buggy program lines",
+          onPick: async (line) => {
+            if (done) return;
+            if (!PQ.hasAppAccess()) {
+              msg.replaceChildren(PQ.classAccessNotice("Enter your class code to check lines during a Boss Raid."));
+              return;
+            }
+            done = true;
+            try {
+              const res = await PQCloud.gradeBugLine(b.id, line, { demo: isDemo });
+              if (!res || !res.ok) {
+                done = false;
+                if (res && res.code === "CLASS_REQUIRED") {
+                  PQ.handleGradingError(res, msg);
+                  return;
+                }
+                throw new Error((res && res.error) || "Could not verify line.");
+              }
+              const ok = !!res.correct;
+              if (ok) {
+                view.markMany(res.bug_lines || [line], "good", "✓ Faulty line");
+                msg.replaceChildren(h("div.note.ok", h("b", "Direct hit! "), "Line " + line + " triggers the " + (res.error_type || b.symptom) + "."));
+              } else {
+                view.addMark(line, "wrong", "Not this line");
+                msg.replaceChildren(h("div.note.bad", h("b", "Not line " + line + ". "), "Review what causes the " + b.symptom + "."));
+              }
+              if (!isDemo) St.recordLearningOutcome({ ...b, kind: "bug" }, { solved: ok, attempts: 1, errorType: ok ? null : "wrong_line" });
+              curCoach && curCoach.notifyAttempt({ ok, errorType: ok ? null : "wrong_line" });
+              after(ok, performance.now() - t0, b.id, null);
+            } catch (e) {
+              done = false;
+              PQ.handleGradingError(e, msg, "Could not check line right now.");
+            }
+          }
+        });
+        if (globalThis.PQCoach && PQCoach.mount) {
+          curCoach = PQCoach.mount(coachHost, { itemId: b.id, kind: "bug", week: b.week || b.w, topicId: b.topicId, skills: b.skills || [], hints: b.hints || [], prompt: b.story + " Symptom: " + b.symptom, starterCode: b.code, state: S() });
+        }
+        if (globalThis.PQTeacher && PQTeacher.mountBar) {
+          curTeacher = PQTeacher.mountBar(teacherHost, {
+            itemId: b.id, kind: "bug", title: "Boss Raid · " + b.title, prompt: b.story,
+            onRevealHighlight: (key, shown) => shown && key && Array.isArray(key.bug_lines) ? view.markMany(key.bug_lines, "bug-reveal", "Faulty line") : view.clear("bug-reveal"),
+            onResetDemo: () => { done = false; view.clear(); msg.textContent = ""; },
+            projectRoot: stage
+          });
+        }
+        stage.replaceChildren(h("h3", "Which line holds the bug?"), h("p.small", PQ.rich(b.story + " Symptom: " + b.symptom + ".")), view.el, msg, coachHost, teacherHost);
+      }
+    }
+
+    function end() {
+      clearRoundHooks();
+      let gain = 0;
+      if (!isDemo) {
+        rec.raids++;
+        gain = St.addXp(dealt / 20, "raid:" + id + ":" + rec.raids);
+        St.save();
+      }
+      paintTop();
+      const st = St.bossState(boss);
+      stage.replaceChildren(h("div.card.stack" + (st.down ? ".clear.pq-celebrate" : ""),
+        isDemo ? PQ.demoNotice("Teaching demo raid finished: no boss HP, XP, or badges were changed.") : null,
+        h("h2", st.down ? boss.name + " is defeated" : hearts <= 0 ? "Out of hearts" : "Raid over"),
+        h("div.gain", h("span", "−" + PQ.fmtNum(dealt) + " HP"), gain ? h("span", "+" + gain + " XP") : h("span.dim", "Demo raid")),
+        h("p", st.down ? "The boss falls. Its domain is safe." : PQ.fmtNum(st.left) + " HP left. Clearing missions keeps hurting it between raids."),
+        h("div.row", st.down ? null : h("button.btn", { type: "button", onclick: () => PQ.render() }, "Raid again"), backBtn("boss", "All bosses"))
+      ));
+    }
+
+    const wkSpanTxt = bossWeeks.length > 1 ? "Weeks " + Math.min(...bossWeeks) + "–" + Math.max(...bossWeeks) : w.name;
+    stage.append(h("div.stack", h("p", boss.line), h("p", rounds.length + " shuffled rounds, 3 hearts, 30 seconds per question. Questions come from " + wkSpanTxt + "."), h("div", h("button.btn.big", { type: "button", onclick: round }, "Begin raid"))));
+    paintTop();
+    return {
+      el: h("div.stack", h("div.card.bossbox", img, h("div.stack", h("div.eyebrow", "Boss raid · " + wkSpanTxt), h("h1", boss.name), hpBar, hpTxt, heartsEl)), stage),
+      crumbs: [["Boss Raid", "boss"], [boss.name]],
+      destroy: () => clearRoundHooks()
+    };
+  });
+
+  // ================================================================ TEACHER DASHBOARD
+  PQ.route(/^teacher$/, "teacher", () => {
+    const host = h("div.stack");
+    const head = h("div", h("div.eyebrow", "Teacher"), h("h1", "CP1 Instructor Hub"),
+      h("p", "Manage class enrollment codes, inspect 14-week curriculum & readiness coverage, monitor student progress, and check the protected answer vault."));
+
+    let activeTab = "progress";
+    let classMgrHandle = null;
+    let currDashHandle = null;
+    let cachedRows = [];
+    let cachedVault = null;
+    let loaded = false;
+
+    const cleanupHandles = () => {
+      if (classMgrHandle && classMgrHandle.destroy) { classMgrHandle.destroy(); classMgrHandle = null; }
+      if (currDashHandle && currDashHandle.destroy) { currDashHandle.destroy(); currDashHandle = null; }
+    };
+
+    const levelOfXp = (xp) => { let level = 1; const at = (n) => 25 * n * (n - 1); while (at(level + 1) <= xp) level++; return level; };
+    const missionKey = (m) => m.type === "bot" ? m.level : m.type === "bug" ? m.bug : m.type === "decompose" ? (m.decompose || m.id) : m.id;
+    const studentWorld = (state) => {
+      const done = state.done || {};
+      let last = 1;
+      for (const w of C.worlds) if (w.missions.some((m) => done[missionKey(m)])) last = w.n;
+      return last;
+    };
+    const skillScoreOf = (raw) => {
+      if (typeof raw === "number") return raw;
+      if (raw && typeof raw === "object" && Number(raw.n) > 0) return Math.round((Number(raw.m) || 0) * Math.min(1, Number(raw.n) / 5) * 100);
+      return 0;
+    };
+    const misCountOf = (raw) => {
+      if (typeof raw === "number") return raw;
+      if (raw && typeof raw === "object") return Number(raw.n) || 0;
+      return 0;
+    };
+
+    const tabsDef = [
+      ["progress", "Class Progress"],
+      ["access", "Class Access"],
+      ["curriculum", "14-Week Curriculum"],
+      ["vault", "Vault & Backup"]
+    ];
+    const tabBar = h("div.seg", { role: "tablist", "aria-label": "Teacher dashboard sections" }, tabsDef.map(([tid, lbl]) => h("button", {
+      type: "button",
+      role: "tab",
+      class: tid === activeTab ? "on" : "",
+      "aria-selected": String(tid === activeTab),
+      onclick: () => {
+        activeTab = tid;
+        [...tabBar.children].forEach((b, idx) => {
+          const on = tabsDef[idx][0] === activeTab;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+        paintTab();
+      }
+    }, lbl)));
+    const tabPanel = h("div.stack");
+
+    function buildProgressTab(rows) {
+      const students = rows.map((row) => {
+        const state = row.state || {};
+        const doneKeys = Object.keys(state.done || {}).filter((k) => !k.includes(":"));
+        return {
+          id: row.user_id,
+          name: state.name || "Student",
+          xp: Number(state.xp) || 0,
+          level: levelOfXp(Number(state.xp) || 0),
+          missions: doneKeys.length,
+          world: studentWorld(state),
+          skills: state.skills || {},
+          mis: state.mis || {},
+          updated: row.updated_at
+        };
+      }).sort((a, b) => b.xp - a.xp);
+
+      const N = students.length;
+      const avgSkill = (id) => N ? students.reduce((sum, s) => sum + skillScoreOf(s.skills[id]), 0) / N : 0;
+      const mastery = h("div.stack", C.skills.map((k) =>
+        h("div.hbar",
+          h("span", k.group ? k.group + ": " + k.name : k.name),
+          PQ.bar(Math.max(0, Math.min(1, avgSkill(k.id) / 100)), "blue", k.name + " class mastery"),
+          h("span.num", Math.round(avgSkill(k.id)) + "%")
+        )
+      ));
+      const misRows = Object.keys(C.mis).map((tag) => ({
+        tag,
+        share: N ? students.filter((s) => misCountOf(s.mis[tag]) >= 2).length / N : 0
+      })).filter((x) => x.share > 0).sort((a, b) => b.share - a.share).slice(0, 6);
+
+      const roster = h("div.scroll-x", h("table.tbl",
+        h("thead", h("tr", h("th", "Student"), h("th.r", "Level"), h("th.r", "XP"), h("th.r", "Missions"), h("th.r", "Week"), h("th.r", "Last sync"))),
+        h("tbody", students.map((s) => h("tr",
+          h("td", s.name), h("td.r.num", s.level), h("td.r.num", PQ.fmtNum(s.xp)),
+          h("td.r.num", s.missions), h("td.r.num", s.world),
+          h("td.r.small", s.updated ? new Date(s.updated).toLocaleString() : "—")
+        )))
+      ));
+
+      return h("div.stack",
+        h("div.card.row", Sprites.img("computer", 48),
+          h("div.grow", h("h3", "Class battle & live games"), h("p.small", "Project Class Battle, Predict First, or Bug Hunt Race questions across all 14 CP1 weeks.")),
+          h("button.btn", { type: "button", onclick: () => PQ.go("class-battle") }, "Start class battle")),
+        N ? h("div.stack",
+          h("div.statgrid",
+            h("div.statbox", h("b", PQ.fmtNum(N)), h("span", "Students")),
+            h("div.statbox", h("b", PQ.fmtNum(Math.round(students.reduce((a, s) => a + s.xp, 0) / N))), h("span", "Average XP")),
+            h("div.statbox", h("b", PQ.fmtNum(Math.round(students.reduce((a, s) => a + s.missions, 0) / N))), h("span", "Average missions"))),
+          h("div.grid2",
+            h("div.card.stack", h("div.eyebrow", "Class mastery"), mastery),
+            h("div.card.stack", h("div.eyebrow", "Topics to review"),
+              misRows.length ? misRows.map((x) =>
+                h("div.stack", { style: { gap: "2px" } },
+                  h("div.row", h("span.pill.warn", Math.round(x.share * 100) + "%"), h("b", C.mis[x.tag].name)),
+                  h("div.small.dim", C.mis[x.tag].fix)))
+              : h("p.small.dim", "No repeated misconception is recorded yet."))),
+          h("div.card.stack", h("div.eyebrow", "Students"), roster)
+        ) : h("div.note", "No signed-in student progress is available yet.")
+      );
+    }
+
+    function buildVaultTab(vaultStatus) {
+      const importStatus = h("div.small.dim", { role: "status" });
+      const fileIn = h("input", {
+        type: "file",
+        accept: "application/json",
+        class: "hide",
+        onchange: async () => {
+          const f = fileIn.files && fileIn.files[0];
+          if (!f) return;
+          importStatus.textContent = "Importing private JSON backup…";
+          try {
+            const data = JSON.parse(await f.text());
+            let kCount = 0, gCount = 0;
+            if (Array.isArray(data.answer_keys) && data.answer_keys.length) {
+              for (let i = 0; i < data.answer_keys.length; i += 40) {
+                kCount += await PQCloud.upsertAnswerKeys(data.answer_keys.slice(i, i + 40));
+              }
+            }
+            if (Array.isArray(data.grader_cases) && data.grader_cases.length) {
+              for (let i = 0; i < data.grader_cases.length; i += 25) {
+                gCount += await PQCloud.upsertGraderCases(data.grader_cases.slice(i, i + 25));
+              }
+            }
+            importStatus.textContent = "Imported " + kCount + " answer keys and " + gCount + " grader cases.";
+          } catch (err) {
+            importStatus.textContent = "Import failed: " + ((err && err.message) || err);
+          }
+          fileIn.value = "";
+        }
+      });
+      return h("div.card.stack",
+        h("div.eyebrow", "Protected Answer Vault & Graders"),
+        vaultStatus && vaultStatus.ok
+          ? h("div.statgrid",
+              h("div.statbox", h("b", PQ.fmtNum(vaultStatus.answer_keys_count || 0)), h("span", "Private answer keys")),
+              h("div.statbox", h("b", PQ.fmtNum(vaultStatus.grader_cases_count || 0)), h("span", "Protected grader cases"))
+            )
+          : h("div.note.warn", "Vault status could not be loaded yet. Run the private Supabase migration SQL in your Supabase SQL Editor."),
+        h("p.small.dim", "All reference solutions, quiz keys, bug line targets, decomposition orders, and hidden test expectations live exclusively inside Supabase behind teacher-only RLS and SECURITY DEFINER RPCs."),
+        h("div.row",
+          h("button.btn.plain.sm", { type: "button", onclick: () => load() }, "Refresh status"),
+          h("button.btn.plain.sm", { type: "button", onclick: () => fileIn.click() }, "Import private JSON backup"),
+          fileIn
+        ),
+        importStatus
+      );
+    }
+
+    function paintTab() {
+      cleanupHandles();
+      if (!loaded) {
+        tabPanel.replaceChildren(h("div.note", "Loading class progress & vault status…"));
+        return;
+      }
+      if (activeTab === "access") {
+        const box = h("div.stack");
+        tabPanel.replaceChildren(box);
+        if (globalThis.PQTeacher && typeof PQTeacher.renderClassManager === "function") {
+          classMgrHandle = PQTeacher.renderClassManager(box);
+        } else {
+          box.replaceChildren(h("div.note.warn", "Class Access Manager module is unavailable."));
+        }
+        return;
+      }
+      if (activeTab === "curriculum") {
+        const box = h("div.stack");
+        tabPanel.replaceChildren(box);
+        if (globalThis.PQTeacher && typeof PQTeacher.renderCurriculumDashboard === "function") {
+          const allItems = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems() : [];
+          currDashHandle = PQTeacher.renderCurriculumDashboard(box, allItems, cachedRows);
+        } else {
+          box.replaceChildren(h("div.note.warn", "Curriculum Dashboard module is unavailable."));
+        }
+        return;
+      }
+      if (activeTab === "vault") {
+        tabPanel.replaceChildren(buildVaultTab(cachedVault));
+        return;
+      }
+      tabPanel.replaceChildren(buildProgressTab(cachedRows));
+    }
+
+    async function load() {
+      loaded = false;
+      host.replaceChildren(head, tabBar, tabPanel);
+      paintTab();
+      try {
+        if (!globalThis.PQCloud || !PQCloud.getClassProgress || !PQ.isTeacher()) throw new Error("Teacher access required.");
+        const [rows, vaultStatus] = await Promise.all([
+          PQCloud.getClassProgress(),
+          PQCloud.getVaultStatus ? PQCloud.getVaultStatus().catch(() => null) : Promise.resolve(null)
+        ]);
+        cachedRows = Array.isArray(rows) ? rows : [];
+        cachedVault = vaultStatus;
+        loaded = true;
+        paintTab();
+      } catch (e) {
+        console.error(e);
+        cleanupHandles();
+        host.replaceChildren(head,
+          h("div.note.bad", "Teacher data is locked. Verify your Supabase migration and teacher role assignment."),
+          h("p.small.dim", "PyQuest fails closed whenever teacher authorization cannot be verified.")
+        );
+      }
+    }
+
+    setTimeout(load, 0);
+    return { el: host, crumbs: [["Teacher"]], destroy: cleanupHandles };
+  });
+
+  // ---------------------------------------------------------------- Class Battle (3 Modes + 14 Weeks + Seeded Deck)
+  const roomName = (code) => "pq-battle-" + code.toLowerCase();
+  async function getRoom() {
+    try {
+      const provider = globalThis.PYQUEST_ROOM_PROVIDER;
+      if (provider) return typeof provider === "function" ? await provider() : provider;
+      return null;
+    } catch { return null; }
+  }
+  const battlePoolFor = (gameMode, weekNum) => {
+    const matchWeek = (it) => !weekNum || (it.week || it.w || 1) === weekNum;
+    if (gameMode === "bug-race") {
+      return C.bugs.filter(matchWeek);
+    }
+    if (gameMode === "predict-first") {
+      return C.bank.filter((q) => (q.kind === "predict" || q.kind === "exception" || q.kind === "trace") && q.code && matchWeek(q));
+    }
+    return [...C.bank, ...(C.explain || [])].filter((q) => Array.isArray(q.options) && q.options.length >= 2 && matchWeek(q));
+  };
+
+  PQ.route(/^class-battle$/, "teacher", () => {
+    const code = Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random() * 24)]).join("");
+    let gameMode = "class-battle"; // "class-battle" | "predict-first" | "bug-race"
+    let world = 0, round = 0, item = null, open = false, revealed = false, room = null, live = null, offPeers = null, tp = null, closed = false;
+    let cachedKey = null;
+    const usedIds = [];
+    const seed = (Math.random() * 1e6) | 0;
+    const status = h("div.small.dim", { role: "status" }, "Connecting…");
+    const stageEl = h("div.stagebig");
+    const answered = h("div.num", { style: { fontSize: "22px" } });
+
+    const modeDefs = [
+      ["class-battle", "Class Battle"],
+      ["predict-first", "Predict First"],
+      ["bug-race", "Bug Hunt Race"]
+    ];
+    const modeLabel = () => (modeDefs.find((m) => m[0] === gameMode) || modeDefs[0])[1];
+
+    const worldSel = h("select.input", { id: "cb-world", onchange: () => { world = +worldSel.value; } });
+    function syncWorldOptions() {
+      const all = battlePoolFor(gameMode, 0);
+      worldSel.replaceChildren(
+        h("option", { value: "0" }, "All 14 CP1 Weeks (" + all.length + " items)"),
+        ...C.worlds.map((w) => {
+          const count = battlePoolFor(gameMode, w.n).length;
+          return h("option", { value: String(w.n), disabled: count === 0 }, "Week " + w.n + ": " + w.name + " (" + count + ")");
+        })
+      );
+      worldSel.value = String(world);
+    }
+    syncWorldOptions();
+
+    const modeSeg = h("div.seg", { role: "group", "aria-label": "Classroom game mode" }, modeDefs.map(([mk, lbl]) => h("button", {
+      type: "button",
+      class: mk === gameMode ? "on" : "",
+      "aria-pressed": String(mk === gameMode),
+      onclick: (e) => {
+        gameMode = mk;
+        [...modeSeg.children].forEach((b) => { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+        syncWorldOptions();
+      }
+    }, lbl)));
+
+    const order = () => {
+      if (!item || !Array.isArray(item.options)) return [];
+      if (globalThis.PQDeck && typeof PQDeck.shuffleOptions === "function") {
+        return PQDeck.shuffleOptions(item.options, item.id + ":" + round).map;
+      }
+      return C.rng(C.hash(item.id) + round * 101).shuffle(item.options.map((_, i) => i));
+    };
+    const answers = () => {
+      if (!live) return [];
+      return live.peers().filter((p) => !p.isMe && p.presence && p.presence.role === "player" && p.presence.round === round && typeof p.presence.ans === "number").map((p) => p.presence.ans);
+    };
+    const push = () => { if (live) live.presence({ role: "host", code, gameMode, round, qid: item ? item.id : null, open, seed }).catch(() => {}); };
+    const paintCount = () => { if (item && open) { const n = answers().length; answered.textContent = live ? n + " answer" + (n === 1 ? "" : "s") + " in" : ""; } };
+
+    const projBtn = () => (globalThis.PQTeacher && PQTeacher.Projector)
+      ? h("button.btn.plain", { type: "button", onclick: () => PQTeacher.Projector.toggle(stageEl, { title: modeLabel() + " · Round " + (round || 1) }) }, PQTeacher.Projector.isActive() ? "Exit projector" : "Project view")
+      : null;
+
+    function renderQuestion(showAnswer) {
+      if (tp) { tp.destroy(); tp = null; }
+      revealed = showAnswer;
+      const got = answers(), n = got.length;
+      const explanation = (cachedKey && cachedKey.explanation) || "";
+
+      if (gameMode === "bug-race") {
+        const view = PQ.CodeView(item.code);
+        const bugLines = Array.isArray(cachedKey && cachedKey.bug_lines) ? cachedKey.bug_lines : [];
+        if (showAnswer && bugLines.length) {
+          view.markMany(bugLines, "good", "✓ Faulty line");
+        }
+        const codeBox = h("div", { style: { width: "100%", display: "flex", justifyContent: "center" } }, view.el);
+        const solBox = showAnswer && cachedKey && cachedKey.solution
+          ? h("div.stack", { style: { width: "100%", textAlign: "left" } }, h("div.eyebrow", "Fixed code"), PQ.CodeView(cachedKey.solution).el)
+          : null;
+        stageEl.replaceChildren(...[
+          h("div.eyebrow", "Bug Hunt Race · Round " + round + " · Week " + (item.week || item.w || 1) + (showAnswer ? " · answer revealed" : "")),
+          h("h1", item.title || "Spot the faulty line!"),
+          h("p", PQ.rich((item.story || "") + " Symptom: " + (item.symptom || "bug"))),
+          codeBox,
+          !showAnswer ? answered : null,
+          showAnswer && bugLines.length ? h("h2", "Faulty line" + (bugLines.length > 1 ? "s" : "") + ": " + bugLines.join(", ")) : null,
+          showAnswer && explanation ? h("div.note", { style: { textAlign: "left", width: "100%" } }, explanation) : null,
+          solBox,
+          h("div.row",
+            showAnswer
+              ? h("button.btn.plain", { type: "button", onclick: () => { open = true; push(); renderQuestion(false); } }, "Hide answer")
+              : h("button.btn.big", { type: "button", onclick: reveal }, "Reveal faulty line"),
+            showAnswer ? h("button.btn.big", { type: "button", onclick: next }, "Next bug") : null,
+            projBtn()
+          )
+        ].filter(Boolean));
+        paintCount();
+        return;
+      }
+
+      const ord = order();
+      const counts = item.options.map((_, oi) => got.filter((a) => a === oi).length);
+      const ansText = cachedKey && (cachedKey.correct_option || cachedKey.answer);
+      const correctIndex = ansText ? item.options.indexOf(ansText) : -1;
+
+      const codeBox = item.code ? h("div", { style: { width: "100%", display: "flex", justifyContent: "center" } }, PQ.CodeView(item.code).el) : null;
+      const runOutHost = h("div", { style: { width: "100%", textAlign: "left" } });
+      const traceHost = h("div", { style: { width: "100%", textAlign: "left" } });
+      let traceOpen = false;
+
+      const runLiveBtn = showAnswer && item.code ? h("button.btn.blue", {
+        type: "button",
+        onclick: async () => {
+          runOutHost.replaceChildren(h("div.small.dim", "Running live in Python 3.12…"));
+          try {
+            const demo = item.demo;
+            const runCode = demo ? (demo.pre || "") + item.code + (item.code.endsWith("\n") ? "" : "\n") + (demo.post || "") : item.code;
+            const r = await Py.run({ code: runCode, stdin: item.stdin, files: item.files, plots: true });
+            const outTxt = r.error ? (r.error.type + ": " + r.error.msg) : ((r.stdout || r.shown || "").replace(/\n$/, "") || "(nothing printed)");
+            runOutHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Live Python Output"), h("pre.console", r.error ? h("span.err", outTxt) : outTxt)));
+          } catch (e) {
+            runOutHost.replaceChildren(h("div.note.warn", "Python run unavailable: " + e.message));
+          }
+        }
+      }, "Run Live in Python") : null;
+
+      const traceBtn = showAnswer && item.code ? h("button.btn.plain", {
+        type: "button",
+        onclick: async () => {
+          if (traceOpen) {
+            traceOpen = false;
+            if (tp) { tp.destroy(); tp = null; }
+            traceHost.textContent = "";
+            if (codeBox) codeBox.classList.remove("hide");
+            traceBtn.textContent = "Step through trace";
+            return;
+          }
+          traceBtn.disabled = true;
+          traceBtn.textContent = "Tracing…";
+          try {
+            const demo = item.demo;
+            const traceCode = demo ? (demo.pre || "") + item.code + (item.code.endsWith("\n") ? "" : "\n") + (demo.post || "") : item.code;
+            const r = await Py.run({ code: traceCode, stdin: item.stdin, files: item.files, trace: true });
+            tp = PQ.TracePlayer({ code: traceCode, steps: r.steps || [], err: r.error, truncated: r.truncated });
+            traceHost.replaceChildren(tp.el);
+            if (codeBox) codeBox.classList.add("hide");
+            traceOpen = true;
+            traceBtn.textContent = "Hide trace";
+          } catch (e) {
+            traceHost.replaceChildren(h("div.note.warn", "Trace unavailable: " + e.message));
+            traceBtn.textContent = "Step through trace";
+          }
+          traceBtn.disabled = false;
+        }
+      }, "Step through trace") : null;
+
+      stageEl.replaceChildren(...[
+        h("div.eyebrow", modeLabel() + " · Round " + round + " · Week " + (item.week || item.w || 1) + (showAnswer ? " · answer revealed" : "")),
+        h("h1", item.q || (item.kind === "predict" ? "What does this program print?" : "What happens when this runs?")),
+        codeBox,
+        runOutHost,
+        traceHost,
+        h("div.opts", ord.map((oi, k) => h("div.opt" + (showAnswer && oi === correctIndex ? ".right" : ""),
+          h("kbd", "ABCD"[k]),
+          h("span.grow", item.options[oi]),
+          showAnswer && oi === correctIndex ? h("span.opt-mark", "✓ Correct") : null,
+          showAnswer && live ? h("b.num", n ? Math.round((counts[oi] / n) * 100) + "%" : "0%") : null
+        ))),
+        !showAnswer ? answered : null,
+        showAnswer && live && n && correctIndex >= 0 ? h("h2", "Correct: " + Math.round((counts[correctIndex] / n) * 100) + "% of " + n) : null,
+        showAnswer && explanation ? h("div.note", { style: { textAlign: "left", width: "100%" } }, explanation) : null,
+        h("div.row",
+          showAnswer
+            ? h("button.btn.plain", { type: "button", onclick: () => { open = true; push(); renderQuestion(false); } }, "Hide answer")
+            : h("button.btn.big", { type: "button", onclick: reveal }, "Reveal answer"),
+          runLiveBtn,
+          traceBtn,
+          showAnswer ? h("button.btn.big", { type: "button", onclick: next }, "Next question") : null,
+          projBtn()
+        )
+      ].filter(Boolean));
+      paintCount();
+    }
+
+    function next() {
+      if (tp) { tp.destroy(); tp = null; }
+      const pool = battlePoolFor(gameMode, world);
+      if (!pool.length) {
+        stageEl.replaceChildren(h("div.note.warn", "No items available for this selection. Choose another mode or week."), h("div.row", modeSeg, worldSel, h("button.btn", { type: "button", onclick: next }, "Start")));
+        return;
+      }
+      if (usedIds.length >= pool.length) usedIds.length = 0;
+      const drawn = globalThis.PQDeck && typeof PQDeck.draw === "function"
+        ? PQDeck.draw(pool, { bucket: "class-battle:" + gameMode + ":" + world, count: 1, seed: seed + ":" + round, excludeIds: usedIds, record: false })
+        : [C.rng(seed + round * 977).pick(pool)];
+      item = (drawn && drawn[0]) || pool[0];
+      usedIds.push(item.id);
+      cachedKey = null;
+      round++; open = true;
+      push();
+      renderQuestion(false);
+    }
+
+    async function reveal() {
+      open = false; push();
+      try {
+        if (!cachedKey && globalThis.PQCloud && PQCloud.getTeacherAnswerKey) {
+          cachedKey = await PQCloud.getTeacherAnswerKey(item.id);
+        }
+      } catch (e) {
+        stageEl.append(h("div.note.bad", "Could not fetch private answer key: " + ((e && e.message) || e)));
+        return;
+      }
+      renderQuestion(true);
+    }
+
+    (async () => {
+      const r = await getRoom();
+      if (closed) return;
+      if (!r || !r.join) { status.textContent = "Projector mode: run the game with a show of hands or click Project view."; return; }
+      try {
+        room = r; live = await r.join(roomName(code));
+        if (closed) { live.leave(); return; }
+        offPeers = live.onPeers(() => paintCount());
+        status.textContent = "Live. Students open Puzzle Lab → Join a class battle and enter the code.";
+        push();
+      } catch { status.textContent = "Live answers are not available here, so this runs in projector mode."; }
+    })();
+
+    stageEl.append(
+      h("div.eyebrow", "Join code"),
+      h("div.bigcode", code),
+      status,
+      h("div.stack", { style: { alignItems: "center" } }, h("div.eyebrow", "Classroom game mode"), modeSeg),
+      h("label.field", { for: "cb-world", style: { textAlign: "left" } }, "Questions from (Weeks 1–14)", worldSel),
+      h("div.row", h("button.btn.big", { type: "button", onclick: next }, "Start round 1"), projBtn())
+    );
+    return {
+      el: h("div.stack", stageEl),
+      crumbs: [["Teacher", "teacher"], ["Class battle"]],
+      destroy: () => { closed = true; if (tp) tp.destroy(); if (offPeers) offPeers(); if (live) live.leave().catch(() => {}); }
+    };
+  });
+
+  PQ.route(/^class-join$/, "lab", () => {
+    const inp = h("input.input.mono", { id: "cj-code", maxlength: "4", autocomplete: "off", style: { textTransform: "uppercase", fontSize: "28px", width: "8ch", letterSpacing: "0.2em" }, "aria-label": "Join code" });
+    const box = h("div.stack");
+    let live = null, off = null, closed = false, shown = null, quiz = null;
+    const join = async (e) => {
+      e.preventDefault();
+      const code = inp.value.trim().toUpperCase();
+      if (!/^[A-Z]{4}$/.test(code)) { box.replaceChildren(h("div.note.warn", "The code has four letters.")); return; }
+      const r = await getRoom();
+      if (!r || !r.join) { box.replaceChildren(h("div.note.warn", "Live room joining is not configured on this site. Answer along with the projected question for now.")); return; }
+      try { live = await r.join(roomName(code)); } catch { box.replaceChildren(h("div.note.bad", "Could not join. Check the code with your teacher.")); return; }
+      if (closed) { live.leave(); return; }
+      box.replaceChildren(h("div.note", "Joined. Waiting for the teacher's question…"));
+      live.presence({ role: "player", round: 0, ans: null }).catch(() => {});
+      off = live.onPeers(({ peers }) => {
+        const host = peers.find((p) => !p.isMe && p.presence && p.presence.role === "host" && p.presence.code === code);
+        if (!host) return;
+        const { round, qid, open, gameMode } = host.presence;
+        const key = round + ":" + qid;
+        if (gameMode === "bug-race") {
+          const bug = typeof qid === "string" && St.bugById[qid];
+          if (!bug) return;
+          if (shown !== key) {
+            shown = key;
+            if (quiz) { quiz.destroy(); quiz = null; }
+            const msg = h("div.stack");
+            let picked = false;
+            const view = PQ.CodeView(bug.code, {
+              label: "Buggy program lines",
+              onPick: async (line) => {
+                if (picked) return;
+                picked = true;
+                live.presence({ role: "player", round, ans: line }).catch(() => {});
+                view.mark(line, "selected", "Locked in");
+                msg.replaceChildren(h("div.note", "Line " + line + " locked in. Watch the projector."));
+              }
+            });
+            box.replaceChildren(h("div.eyebrow", "Bug Hunt Race · Round " + round), h("h3", bug.title), h("p.small", PQ.rich(bug.story + " Symptom: " + bug.symptom)), view.el, msg);
+          }
+          return;
+        }
+        const item = typeof qid === "string" && St.bankById[qid];
+        if (!item) return;
+        if (shown !== key) {
+          shown = key;
+          if (quiz) quiz.destroy();
+          quiz = PQ.Quiz({
+            item, seed: round, reveal: false, mode: "class-battle", disableNextActions: true,
+            onAnswer: ({ choice, correct, misconception, demo }) => {
+              live.presence({ role: "player", round, ans: choice }).catch(() => {});
+              if (!demo && !PQ.isTeacherDemo()) {
+                St.skill(item.skills, correct ? 1 : 0);
+                if (!correct && misconception) St.mis(misconception);
+                St.recordLearningOutcome(item, { solved: correct, attempts: 1, misconception });
+                St.addXp(correct ? 15 : 5, "battle:" + code + ":" + round);
+              }
+              quiz.el.append(h("div.note", "Answer locked in. Watch the projector."));
+            }
+          });
+          box.replaceChildren(h("div.eyebrow", "Round " + round), quiz.el);
+        }
+        if (!open && quiz && !quiz._revealed) { quiz._revealed = true; quiz.el.append(h("div.note", "The teacher has revealed the answer on the projector.")); }
+      });
+    };
+    return {
+      el: h("div.bench.one", h("div.stack", h("div.eyebrow", "Puzzle Lab"), h("h1", "Join a class battle"), h("p", "Enter the four-letter code on your teacher's screen."),
+        h("form.row", { onsubmit: join }, inp, h("button.btn", { type: "submit" }, "Join")), box)),
+      crumbs: [["Puzzle Lab", "lab"], ["Class battle"]],
+      destroy: () => { closed = true; if (off) off(); if (quiz) quiz.destroy(); if (live) live.leave().catch(() => {}); }
+    };
+  });
+})();
+
+// Idempotent application boot — invoked by index.html ONLY after server-verified class access
+// and after all 9 dynamic scripts (pyquest-core.js .. final-exam.js) have loaded.
+(() => {
+  let pqBooted = false;
+  let pqShellMount = null;
+  let pqHashBound = false;
+
+  globalThis.PQBootApp = function PQBootApp(opts = {}) {
+    const mountEl = (opts && opts.mountEl) || document.getElementById("pq-app-root") || document.getElementById("app");
+    if (!pqBooted) {
+      if (globalThis.PQC && typeof PQC.mergeExpandedBanks === "function") {
+        PQC.mergeExpandedBanks();
+      }
+      PQ.State.rebuildLookups();
+      PQ.State.boot();
+      pqBooted = true;
+    } else if (opts && opts.reloadState) {
+      PQ.State.boot();
+    }
+
+    if (mountEl && (pqShellMount !== mountEl || !mountEl.querySelector(".shell"))) {
+      PQ.buildShell(mountEl);
+      pqShellMount = mountEl;
+    }
+
+    if (!pqHashBound) {
+      window.addEventListener("hashchange", PQ.render);
+      pqHashBound = true;
+    }
+
+    if (opts && opts.returnHash) {
+      const cleanHash = String(opts.returnHash).replace(/^#/, "").trim();
+      if (cleanHash && (PQ.isTeacher() || (cleanHash !== "teacher" && cleanHash !== "class-battle"))) {
+        if (location.hash !== "#" + cleanHash) {
+          try { history.replaceState(null, "", "#" + cleanHash); } catch { location.hash = cleanHash; }
+        }
+      }
+    }
+
+    if (globalThis.PQCloud && typeof PQCloud.attachApp === "function") {
+      PQCloud.attachApp();
+    } else if (globalThis.PQCloud && typeof PQCloud.mountUi === "function") {
+      PQCloud.mountUi();
+    }
+
+    PQ.render();
+    PQ.Py.warm();
+    return PQ;
+  };
+})();
+

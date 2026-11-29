@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 /**
- * PyQuest Security, Zero-Leakage, Git-Hygiene & SQL Integrity Scanner (Expanded Part CV)
+ * PyQuest Security, Zero-Leakage, Minimal-Shell, Git-Hygiene & SQL Integrity Scanner (Expanded Part CV)
  *
  * Runs completely offline (Node 20+ built-ins only) against:
  *   /Users/arf/Documents/GitHub/courses/fall/cp1/pyquest/
  *
  * Verifies:
  *   1. Git hygiene: .private/ and *.private.sql gitignored & untracked
- *   2. Syntax check of ALL public .js files + inline <script> blocks in index.html
- *   3. Repository-wide public answer / solution / secret / class-code leakage scan
- *      (STRICTLY ZERO `cp1_2026`, ZERO solution/bugLines/correct_order/expect/
- *       PQC.pre.trace/hidden expectations/answer-disclosing why/private keys)
- *   4. Client hardening: frozen & non-writable globals (PQCloud, PQTeacher, PQCoach,
- *      PQC_MATRIX, PQDeck, PQMastery, PQFinalExam) & zero client-side role/class spoofing
- *   5. GitHub Pages subpath safety (zero root-relative asset paths, inline/relative favicon)
- *   6. Complete SQL security, syntax, idempotency, RLS (ALL 10 tables),
- *      SECURITY DEFINER set search_path = '', 14 authenticated-only RPCs,
- *      18 BugBot rules, BEFORE UPDATE triggers, and balanced $$ delimiters
+ *   2. All 14 public files present & syntax-checked (all .js files + inline <script> blocks)
+ *   3. Minimal Public Entrance Shell (`index.html`): ZERO eager curriculum/app <script src> tags,
+ *      ZERO PQC/PQ_HARNESS/Pyodide inline payloads
+ *   4. Repository-wide public answer / solution / secret / class-code leakage scan
+ *      (STRICTLY ZERO `cp1_2026` across ALL 14 public files, ZERO solution/bugLines/
+ *       correct_order/expect/PQC.pre.trace/hidden expectations/answer-disclosing why/private keys)
+ *   5. Client hardening: frozen & non-writable globals (PQCloud, PQTeacher, PQCoach,
+ *      PQC_MATRIX, PQDeck, PQMastery, PQFinalExam), guest-grant & anti-duplication APIs
+ *   6. GitHub Pages subpath safety (zero root-relative asset paths, inline/relative favicon)
+ *   7. Complete SQL security, syntax, idempotency, 12-table RLS (incl. class_guest_grants &
+ *      class_code_rate_limits, ALL 12 locked against anon), dual-bucket rate-limit helpers,
+ *      SECURITY DEFINER set search_path = '', exact 8 anon+auth & 10 auth-only RPC permissions,
+ *      9 new BugBot rules, BEFORE UPDATE triggers, and balanced $$ delimiters
  *
  * Exits 0 on 100% pass, non-zero on any failure.
  */
@@ -102,13 +105,14 @@ function listPublicFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Required public modules present & syntax-checked (all .js + inline HTML scripts)
+// 2. Required public modules (all 14) present & syntax-checked
 // ---------------------------------------------------------------------------
 {
   const expectedPublic = [
     "index.html",
     "privacy.html",
     "pyquest-ui.css",
+    "pyquest-core.js",
     "curriculum-matrix.js",
     "curriculum-expansion.js",
     "bank-w01-w07.js",
@@ -122,7 +126,7 @@ function listPublicFiles(dir) {
   ];
   const missingPub = expectedPublic.filter((f) => !fs.existsSync(path.join(PYQUEST_DIR, f)));
   check(
-    "files: all 13 required public PyQuest files exist",
+    "files: all 14 required public PyQuest files exist",
     missingPub.length === 0,
     missingPub.length ? `missing: ${missingPub.join(", ")}` : `${expectedPublic.length}/${expectedPublic.length} present`
   );
@@ -165,7 +169,60 @@ function listPublicFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Repository-wide public answer / solution / secret / class-code leakage scan
+// 3. Minimal Public Entrance Shell Verification (`index.html`)
+// ---------------------------------------------------------------------------
+{
+  const html = read("index.html");
+  const staticScriptSrcs = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].map((m) => m[1]);
+  const forbiddenEagerScripts = [
+    "pyquest-core.js",
+    "bank-w01-w07.js",
+    "bank-w08-w14.js",
+    "curriculum-matrix.js",
+    "curriculum-expansion.js",
+    "learning-coach.js",
+    "teacher-mode.js",
+    "deck-mastery.js",
+    "final-exam.js",
+  ];
+
+  const eagerlyLoaded = forbiddenEagerScripts.filter((name) =>
+    staticScriptSrcs.some((src) => src.includes(name))
+  );
+  check(
+    "minimal-shell: index.html does NOT eagerly load any of the 9 app/curriculum scripts in static <script src>",
+    eagerlyLoaded.length === 0,
+    eagerlyLoaded.length ? `eagerly loaded: ${eagerlyLoaded.join(", ")}` : `static scripts=[${staticScriptSrcs.join(", ")}]`
+  );
+
+  const onlyAllowedStatic =
+    staticScriptSrcs.length === 2 &&
+    staticScriptSrcs.some((s) => s.includes("@supabase/supabase-js@2")) &&
+    staticScriptSrcs.some((s) => s === "./cloud-sync.js");
+  check(
+    "minimal-shell: index.html static <script src> tags load ONLY supabase-js@2 and ./cloud-sync.js",
+    onlyAllowedStatic,
+    staticScriptSrcs.join(", ")
+  );
+
+  check(
+    "minimal-shell: index.html contains ZERO inline PQC catalog, PQ_HARNESS, or Pyodide payloads",
+    !/\bPQC\.(?:bank|worlds|bugs|pre)\b/.test(html) &&
+      !/\bPQ_HARNESS\b/.test(html) &&
+      !/pyodide/i.test(html),
+    "clean entrance shell"
+  );
+
+  check(
+    "minimal-shell: index.html mounts #pq-gate-root & hidden #pq-app-root and subscribes to PQCloud.onAccessChange",
+    /id=["']pq-gate-root["']/.test(html) &&
+      /id=["']pq-app-root["'][^>]*class=["'][^"']*hide/.test(html) &&
+      /PQCloud\.onAccessChange/.test(html)
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 4. Repository-wide public answer / solution / secret / class-code leakage scan
 // ---------------------------------------------------------------------------
 {
   const publicFiles = listPublicFiles(PYQUEST_DIR);
@@ -174,6 +231,7 @@ function listPublicFiles(dir) {
   // Public data & catalog files must have ZERO answer/solution/hidden-test fields
   const dataFiles = [
     "index.html",
+    "pyquest-core.js",
     "curriculum-expansion.js",
     "curriculum-matrix.js",
     "bank-w01-w07.js",
@@ -212,9 +270,9 @@ function listPublicFiles(dir) {
     }
   }
 
-  // Also explicitly verify PQC.pre in index.html contains ZERO `trace` key
-  const indexSrc = read("index.html");
-  const preMatch = indexSrc.match(/PQC\.pre\s*=\s*(\{[\s\S]*?\});/);
+  // Explicitly verify PQC.pre in pyquest-core.js contains ZERO `trace` key
+  const coreSrc = read("pyquest-core.js");
+  const preMatch = coreSrc.match(/PQC\.pre\s*=\s*(\{[\s\S]*?\});/);
   let preKeys = [];
   let preHasTrace = false;
   if (preMatch) {
@@ -227,12 +285,12 @@ function listPublicFiles(dir) {
     }
   }
   check(
-    "no-leak (index.html): PQC.pre contains zero precomputed trace answers",
-    !preHasTrace && !/PQC\.pre\.trace/.test(indexSrc),
+    "no-leak (pyquest-core.js): PQC.pre contains zero precomputed trace answers",
+    !preHasTrace && !/PQC\.pre\.trace/.test(coreSrc),
     `PQC.pre keys=[${preKeys.join(", ")}]`
   );
 
-  // Check ALL public files (JS, HTML, CSS, SQL, JSON) for global secrets & forbidden class code
+  // Check ALL 14 public files (JS, HTML, CSS, SQL, JSON) for global secrets & forbidden class code
   const forbiddenClassCodeRe = new RegExp("cp1" + "_2026", "gi");
   const globalSecretPatterns = [
     { label: "STRICTLY ZERO class code cp1_2026 literal", re: forbiddenClassCodeRe },
@@ -261,14 +319,12 @@ function listPublicFiles(dir) {
     }
   }
 
-  // Public supabase-security.sql must have ZERO seeded solutions, grader cases, or class codes
+  // Public supabase-security.sql must have ZERO top-level seeded solutions, grader cases, or class codes
   const pubSql = fs.readFileSync(PUBLIC_SQL, "utf8");
   const sqlLeakMatches =
     pubSql.match(
       /insert\s+into\s+public\.(?:teacher_answer_keys|grader_cases|class_access_codes|teacher_class_code_vault)/gi
     ) || [];
-  // Note: teacher_rotate_class_code and teacher_deactivate_class_codes legitimately contain dynamic INSERT statements inside RPC bodies using parameter v_code / '', NOT static seed literals!
-  // Check specifically for any literal INSERT VALUES outside function bodies (i.e. top-level seed inserts)
   const strippedFnBodies = pubSql.replace(/\$\$[\s\S]*?\$\$/g, "$$$$");
   const topLevelSeedLeaks =
     strippedFnBodies.match(
@@ -291,7 +347,7 @@ function listPublicFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Hardening checks on ALL public JS modules
+// 5. Hardening checks on ALL public JS modules
 // ---------------------------------------------------------------------------
 {
   const cloudSrc = read("cloud-sync.js");
@@ -303,10 +359,22 @@ function listPublicFiles(dir) {
       /configurable:\s*false/.test(cloudSrc)
   );
   check("cloud-sync: blocks teacher writes in pushCloud/scheduleSync", /isTeacher\(\)/.test(cloudSrc));
-  check("cloud-sync: scrubs user localStorage keys on sign-out", /clearUserLocal\(/.test(cloudSrc));
   check(
-    "cloud-sync: exports class-access & decomposition RPC wrappers",
-    /joinClassWithCode/.test(cloudSrc) &&
+    "cloud-sync: scrubs all personal cloud & guest localStorage/sessionStorage keys on sign-out",
+    /scrubAllPersonalAndGuestStorage\(/.test(cloudSrc) &&
+      /GUEST_GRANT_KEY/.test(cloudSrc) &&
+      /GUEST_STATE_KEY/.test(cloudSrc) &&
+      /OAUTH_RETURN_KEY/.test(cloudSrc)
+  );
+  check(
+    "cloud-sync: exports class-code-first guest-grant, anti-duplication & teacher RPC wrappers",
+    /enterClassWithCode/.test(cloudSrc) &&
+      /verifyGuestGrant/.test(cloudSrc) &&
+      /claimGuestGrant/.test(cloudSrc) &&
+      /teacherRevokeGuestGrants/.test(cloudSrc) &&
+      /mergeGuestIntoCloud/.test(cloudSrc) &&
+      /onAccessChange/.test(cloudSrc) &&
+      /hasAppAccess/.test(cloudSrc) &&
       /gradeDecomposition/.test(cloudSrc) &&
       /teacherRotateClassCode/.test(cloudSrc) &&
       /getClassLeaderboard/.test(cloudSrc)
@@ -321,6 +389,10 @@ function listPublicFiles(dir) {
   check(
     "teacher-mode: defines non-writable globalThis.PQTeacher",
     /Object\.defineProperty\(globalThis,\s*["']PQTeacher["']/.test(teacherSrc)
+  );
+  check(
+    "teacher-mode: Class Manager displays active_guest_grants & calls teacherRevokeGuestGrants",
+    /active_guest_grants/.test(teacherSrc) && /teacherRevokeGuestGrants/.test(teacherSrc)
   );
 
   const coachSrc = read("learning-coach.js");
@@ -337,9 +409,10 @@ function listPublicFiles(dir) {
 
   const deckSrc = read("deck-mastery.js");
   check(
-    "deck-mastery: defines non-writable frozen globalThis.PQDeck & globalThis.PQMastery",
+    "deck-mastery: defines non-writable frozen globalThis.PQDeck & globalThis.PQMastery + mergeRecentStores",
     /Object\.defineProperty\(globalThis,\s*["']PQDeck["']/.test(deckSrc) &&
-      /Object\.defineProperty\(globalThis,\s*["']PQMastery["']/.test(deckSrc)
+      /Object\.defineProperty\(globalThis,\s*["']PQMastery["']/.test(deckSrc) &&
+      /mergeRecentStores/.test(deckSrc)
   );
 
   const feSrc = read("final-exam.js");
@@ -350,7 +423,7 @@ function listPublicFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. GitHub Pages relative path check (no broken root-relative asset URLs)
+// 6. GitHub Pages relative path check (no broken root-relative asset URLs)
 // ---------------------------------------------------------------------------
 {
   const html = read("index.html");
@@ -367,7 +440,7 @@ function listPublicFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. SQL Security, Syntax, Idempotency, 10-Table RLS & 14-RPC Audit
+// 7. SQL Security, Syntax, Idempotency, 12-Table RLS & 18-RPC Permission Matrix
 // ---------------------------------------------------------------------------
 {
   const sql = fs.readFileSync(PUBLIC_SQL, "utf8");
@@ -383,9 +456,9 @@ function listPublicFiles(dir) {
 
   // Transaction wrapper & pgcrypto
   check("sql: atomic begin; ... commit; transaction", /\bbegin;/i.test(sql) && /\bcommit;/i.test(sql));
-  check("sql: enables pgcrypto extension for salted SHA-256 class codes", /create\s+extension\s+if\s+not\s+exists\s+pgcrypto/i.test(sql));
+  check("sql: enables pgcrypto extension for salted SHA-256 class codes & guest tokens", /create\s+extension\s+if\s+not\s+exists\s+pgcrypto/i.test(sql));
 
-  // ALL 10 Required Tables: idempotent creation + RLS enabled + revoke all from public, anon, authenticated
+  // ALL 12 Required Tables: idempotent creation + RLS enabled + revoke all from public, anon, authenticated + ZERO anon table grants
   const requiredTables = [
     "public.user_roles",
     "public.player_progress",
@@ -397,6 +470,8 @@ function listPublicFiles(dir) {
     "public.teacher_class_code_vault",
     "public.class_memberships",
     "public.class_join_attempts",
+    "public.class_guest_grants",
+    "public.class_code_rate_limits",
   ];
   for (const tbl of requiredTables) {
     const escaped = tbl.replace(".", "\\.");
@@ -409,12 +484,13 @@ function listPublicFiles(dir) {
       new RegExp(`alter\\s+table\\s+${escaped}\\s+enable\\s+row\\s+level\\s+security`, "i").test(sql)
     );
     check(
-      `sql: revoke all from public, anon, authenticated on ${tbl}`,
-      new RegExp(`revoke\\s+all\\s+on\\s+table\\s+${escaped}\\s+from\\s+public,\\s*anon,\\s*authenticated`, "i").test(sql)
+      `sql: revoke all from public, anon, authenticated on ${tbl} (0 anon grants)`,
+      new RegExp(`revoke\\s+all\\s+on\\s+table\\s+${escaped}\\s+from\\s+public,\\s*anon,\\s*authenticated`, "i").test(sql) &&
+        !new RegExp(`grant\\s+[^;]+\\s+on\\s+table\\s+${escaped}\\s+to\\s+[^;]*\\banon\\b`, "i").test(sql)
     );
   }
 
-  // grader_cases & teacher_answer_keys & class_access_codes & teacher_class_code_vault strictly teacher-only; class_join_attempts strictly no direct client access
+  // Verify teacher-only & deny-all RLS policies
   const graderBlock = sql.slice(
     sql.indexOf("create table if not exists public.grader_cases"),
     sql.indexOf("create table if not exists public.quiz_attempts")
@@ -435,13 +511,22 @@ function listPublicFiles(dir) {
       (codeTableBlock.match(/using\s*\(\s*\(\s*select\s+private\.is_teacher\(\)\s*\)\s*\)/gi) || []).length >= 2
   );
 
-  const joinAttemptsBlock = sql.slice(
-    sql.indexOf("create table if not exists public.class_join_attempts"),
-    sql.indexOf("create or replace function private.has_class_access")
-  );
+  const lockedInternalStart = sql.indexOf("create table if not exists public.class_join_attempts");
+  const lockedInternalEnd = sql.indexOf("create or replace function private.derive_request_ip_bucket");
+  const lockedInternalBlock = sql.slice(lockedInternalStart, lockedInternalEnd);
   check(
-    "sql: class_join_attempts blocks all direct client access (using (false))",
-    /using\s*\(\s*false\s*\)/i.test(joinAttemptsBlock) && !/grant\s+(?:select|insert|update|delete)/i.test(joinAttemptsBlock)
+    "sql: class_join_attempts, class_guest_grants & class_code_rate_limits block ALL direct client access (using (false))",
+    (lockedInternalBlock.match(/using\s*\(\s*false\s*\)/gi) || []).length >= 3 &&
+      !/grant\s+(?:select|insert|update|delete)/i.test(lockedInternalBlock)
+  );
+
+  // Dual-bucket rate limit helpers & has_class_access(p_guest_token text)
+  check(
+    "sql: dual-bucket rate-limit helpers present (derive_request_ip_bucket, check/record/clear)",
+    /create\s+or\s+replace\s+function\s+private\.derive_request_ip_bucket/i.test(sql) &&
+      /create\s+or\s+replace\s+function\s+private\.check_class_code_rate_limit/i.test(sql) &&
+      /create\s+or\s+replace\s+function\s+private\.record_class_code_failure/i.test(sql) &&
+      /create\s+or\s+replace\s+function\s+private\.clear_class_code_failures/i.test(sql)
   );
 
   // player_progress must block teacher INSERT/UPDATE
@@ -472,28 +557,52 @@ function listPublicFiles(dir) {
   }
   check(
     "sql: every SECURITY DEFINER function sets search_path = ''",
-    allSecDefSafe && secDefCount >= 14,
+    allSecDefSafe && secDefCount >= 20,
     unsafeFns.length ? `missing on: ${unsafeFns.join(", ")}` : `${secDefCount} SECURITY DEFINER functions verified`
   );
 
-  // ALL 14 Required Authenticated-Only RPCs exist, revoke public/anon, grant authenticated ONLY
-  const requiredRpcs = [
+  // 8 Guest+Auth RPCs (6 grading/harness RPCs + enter_class_with_code + verify_guest_grant)
+  const guestAndAuthRpcs = [
     "public.get_activity_test_harness",
     "public.grade_code_submission",
     "public.grade_quiz_answer",
     "public.grade_bug_line",
     "public.grade_bugbot_input",
     "public.grade_decomposition",
-    "public.get_vault_status",
+    "public.enter_class_with_code",
+    "public.verify_guest_grant",
+  ];
+  for (const rpc of guestAndAuthRpcs) {
+    const esc = rpc.replace(".", "\\.");
+    const exists = new RegExp(`create\\s+or\\s+replace\\s+function\\s+${esc}\\b`, "i").test(sql);
+    const revoked = new RegExp(
+      `revoke\\s+all\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+from\\s+public,\\s*anon,\\s*authenticated`,
+      "i"
+    ).test(sql);
+    const grantedBoth = new RegExp(
+      `grant\\s+execute\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+to\\s+anon,\\s*authenticated`,
+      "i"
+    ).test(sql);
+    check(
+      `sql: Guest+Auth RPC ${rpc} exists, revokes public/anon/auth, grants anon + authenticated`,
+      exists && revoked && grantedBoth
+    );
+  }
+
+  // 10 Strictly Authenticated-Only RPCs (NEVER granted to anon!)
+  const authOnlyRpcs = [
+    "public.claim_guest_grant",
     "public.join_class_with_code",
     "public.get_my_class_status",
+    "public.get_vault_status",
     "public.teacher_get_class_overview",
     "public.teacher_rotate_class_code",
     "public.teacher_set_enrollment_open",
     "public.teacher_deactivate_class_codes",
+    "public.teacher_revoke_guest_grants",
     "public.get_class_leaderboard",
   ];
-  for (const rpc of requiredRpcs) {
+  for (const rpc of authOnlyRpcs) {
     const esc = rpc.replace(".", "\\.");
     const exists = new RegExp(`create\\s+or\\s+replace\\s+function\\s+${esc}\\b`, "i").test(sql);
     const revoked = new RegExp(
@@ -505,24 +614,24 @@ function listPublicFiles(dir) {
       "i"
     ).test(sql);
     const grantedAnon = new RegExp(
-      `grant\\s+execute\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+to\\s+anon`,
+      `grant\\s+execute\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+to\\s+[^;]*\\banon\\b`,
       "i"
     ).test(sql);
     check(
-      `sql: RPC ${rpc} exists, revokes public/anon, grants authenticated only`,
+      `sql: Auth-Only RPC ${rpc} exists, revokes public/anon, grants authenticated ONLY`,
       exists && revoked && grantedAuth && !grantedAnon
     );
   }
 
-  // Server-side class access check enforced across all 6 grading/harness RPCs
-  const hasClassAccessCalls = (sql.match(/private\.has_class_access\s*\(/gi) || []).length;
+  // Server-side class access check enforced across all 6 grading/harness RPCs (accepting p_guest_token)
+  const hasClassAccessCalls = (sql.match(/private\.has_class_access\s*\(\s*p_guest_token\s*\)/gi) || []).length;
   check(
-    "sql: private.has_class_access enforced on all 6 grading/harness RPCs",
+    "sql: private.has_class_access(p_guest_token) enforced on all 6 grading/harness RPCs",
     hasClassAccessCalls >= 6,
     `${hasClassAccessCalls} calls found`
   );
 
-  // All 18 BugBot server-side rules present
+  // All 9 new BugBot server-side rules present
   const expectedBugbotRules = [
     "temp_band_zero_boundary",
     "sum_between_miss_end",

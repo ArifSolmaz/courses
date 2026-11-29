@@ -3,7 +3,7 @@
  * PyQuest CP1 14-Week Curriculum Coverage & Referential Integrity Validator (Part CS)
  *
  * Loads official CP1 syllabus (CP1_Syllabus.html + course_manifest.json),
- * all public PyQuest data files (curriculum-matrix.js, index.html,
+ * all public PyQuest data files (curriculum-matrix.js, pyquest-core.js,
  * curriculum-expansion.js, bank-w01-w07.js, bank-w08-w14.js, learning-coach.js,
  * deck-mastery.js), and cross-checks IDs against .private/supabase-complete-migration.sql
  * WITHOUT ever printing secret answers, solutions, or hidden test expectations.
@@ -62,20 +62,12 @@ const syllabusWeekRows = [
 // 2. Load All Public PyQuest Data Modules in an Isolated Node VM Sandbox
 // ---------------------------------------------------------------------------
 function loadPyQuestSandbox() {
-  const html = readText(path.join(PYQUEST_DIR, "index.html"));
-  const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
-    .filter((m) => !/\bsrc\s*=/.test(m[1]))
-    .map((m) => m[2]);
-
-  const basePqcScript = inlineScripts.find((s) => /\bPQC\b/.test(s) && /worlds/.test(s));
-  const appScript = inlineScripts.find((s) => /PQC\.duelCats/.test(s));
-  if (!basePqcScript || !appScript) {
-    throw new Error("Could not locate base PQC script or PQC catalog extension inside index.html");
+  const coreSrc = readText(path.join(PYQUEST_DIR, "pyquest-core.js"));
+  const harnessCut = coreSrc.indexOf("const PQ_HARNESS");
+  if (harnessCut <= 0) {
+    throw new Error("Could not locate base PQC / const PQ_HARNESS boundary inside pyquest-core.js");
   }
-
-  // Extract ONLY the public catalog extension before PQ_HARNESS / DOM UI code
-  const harnessCut = appScript.indexOf("const PQ_HARNESS");
-  const pqcExtScript = harnessCut > 0 ? appScript.slice(0, harnessCut) : "";
+  const basePqcScript = coreSrc.slice(0, harnessCut);
 
   const memStorage = new Map();
   const sandbox = {
@@ -133,10 +125,7 @@ function loadPyQuestSandbox() {
   };
 
   runFile("curriculum-matrix.js");
-  vm.runInContext(basePqcScript, ctx, { filename: "index.html#pqc-base" });
-  if (pqcExtScript) {
-    vm.runInContext(pqcExtScript, ctx, { filename: "index.html#pqc-ext" });
-  }
+  vm.runInContext(basePqcScript, ctx, { filename: "pyquest-core.js#pqc-base" });
   runFile("curriculum-expansion.js");
   runFile("bank-w01-w07.js");
   runFile("bank-w08-w14.js");
