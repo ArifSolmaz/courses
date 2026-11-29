@@ -1725,7 +1725,9 @@ kook..kook..kook
       if (!p) return;
       pending.delete(ev.data.id);
       clearTimeout(p.timer);
+      const hadDetail = !!Py.detail;
       Py.detail = "";
+      if (hadDetail) PQ.emit("py", Py.status);
       if (ev.data.ok) p.resolve(ev.data.result);
       else p.reject(new Error(ev.data.error));
     };
@@ -3111,10 +3113,8 @@ kook..kook..kook
           after.append(h("div", traceBtn), traceHost);
         } else {
           const misObj = graded.misconception && C.mis[graded.misconception];
-          after.append(
-            h("div.note.bad", h("b", "Not this time. "), "Check the values line by line or use the Learning Coach for a hint."),
-            misObj ? h("div.note.warn", h("b", misObj.name + ": "), misObj.fix) : null
-          );
+          after.append(h("div.note.bad", h("b", "Not this time. "), "Check the values line by line or use the Learning Coach for a hint."));
+          if (misObj) after.append(h("div.note.warn", h("b", misObj.name + ": "), misObj.fix));
           if (PQ.isTeacherDemo()) after.append(PQ.demoNotice("Teaching demo: no attempt was recorded."));
         }
       } else {
@@ -5537,7 +5537,22 @@ kook..kook..kook
       clearDetailHooks();
       const isDoor = o.id === "door";
       if (isDoor && room.objects.some((x) => !rec.found[x.id])) {
-        detail.replaceChildren(h("div.note.warn", "The keypad stays dark. Solve the other four objects first; their clues feed the door's program."));
+        const lockedNotice = h("div.note.warn", "The keypad stays dark. Solve the other four objects first; their clues feed the door's program.");
+        if (isDemo && globalThis.PQTeacher && PQTeacher.mountBar) {
+          const doorTeacherHost = h("div.stack");
+          const lockedCard = h("div.card.stack", h("h3", o.name), lockedNotice, doorTeacherHost);
+          curTeacher = PQTeacher.mountBar(doorTeacherHost, {
+            itemId: room.id + ":door",
+            kind: "escape",
+            title: room.title + " · " + o.name,
+            prompt: o.ask,
+            capabilities: { solution: true, explain: true, use: false, run: false, step: false, reset: true, project: true },
+            projectRoot: lockedCard
+          });
+          detail.replaceChildren(lockedCard);
+        } else {
+          detail.replaceChildren(lockedNotice);
+        }
         return;
       }
       const stepKey = room.id + ":" + o.id;
@@ -5578,17 +5593,17 @@ kook..kook..kook
               rec.out = Date.now();
               const gain = (!isDemo && firstOut) ? St.addXp(room.xp) : 0;
               if (!isDemo) { St.checkBadges(); St.save(); }
-              msg.replaceChildren(
+              msg.replaceChildren(...[
                 isDemo ? PQ.demoNotice("Teaching demo: escaped the Loop Lab! No XP or badge recorded.") : null,
                 h("div.card.clear.stack", h("h2", "You escaped the Loop Lab"), h("div.gain", gain ? "+" + gain + " XP" : "Demo complete"), h("div", backBtn("lab", "Back to the Lab")))
-              );
+              ].filter(Boolean));
             } else {
               rec.found[o.id] = resolvedVal;
               if (!isDemo) { St.addXp(15); St.save(); }
-              msg.replaceChildren(
+              msg.replaceChildren(...[
                 h("div.note.ok", "Correct! The " + o.name.toLowerCase() + " opens and reveals clue: " + resolvedVal + "."),
                 isDemo ? PQ.demoNotice("Teaching demo: clue unlocked in-memory only (0 XP).") : null
-              );
+              ].filter(Boolean));
             }
             paint();
           } else {
@@ -5984,10 +5999,12 @@ kook..kook..kook
     const answered = h("div.num", { style: { fontSize: "22px" } });
 
     const allBattle = battleItems();
-    const validWorlds = C.worlds.filter((w) => allBattle.some((q) => q.w === w.n));
     const worldSel = h("select.input", { id: "cb-world", onchange: () => { world = +worldSel.value; } },
       h("option", { value: "0" }, "Any world (" + allBattle.length + " questions)"),
-      validWorlds.map((w) => h("option", { value: w.n }, "World " + w.n + ": " + w.name))
+      C.worlds.map((w) => {
+        const count = allBattle.filter((q) => q.w === w.n).length;
+        return h("option", { value: w.n, disabled: count === 0 }, "World " + w.n + ": " + w.name + (count === 0 ? " (coding only)" : " (" + count + ")"));
+      })
     );
 
     const order = () => C.rng(C.hash(item.id) + round * 101).shuffle(item.options.map((_, i) => i));
@@ -6045,7 +6062,7 @@ kook..kook..kook
         }
       }, "Step through trace") : null;
 
-      stageEl.replaceChildren(
+      stageEl.replaceChildren(...[
         h("div.eyebrow", "Round " + round + (showAnswer ? " · answer revealed" : "")),
         h("h1", item.q || (item.kind === "predict" ? "What does this program print?" : "What happens when this runs?")),
         codeBox,
@@ -6067,7 +6084,7 @@ kook..kook..kook
           showAnswer ? h("button.btn.big", { type: "button", onclick: next }, "Next question") : null,
           projBtn()
         )
-      );
+      ].filter(Boolean));
       paintCount();
     }
 
