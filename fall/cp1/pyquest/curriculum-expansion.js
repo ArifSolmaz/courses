@@ -1,4 +1,5 @@
 (() => {
+  "use strict";
   const py = PQC.py;
 
   const haveSkill = (id) => PQC.skills.some((s) => s.id === id);
@@ -6,7 +7,7 @@
   if (!haveSkill("numpy")) PQC.skills.push({ id: "numpy", name: "NumPy", group: "Data" });
   if (!haveSkill("plot")) PQC.skills.push({ id: "plot", name: "Plotting", group: "Data" });
 
-  // Week 1: notebook cell order.
+  // Week 1: notebook cell order (options deterministically shuffled; graded server-side).
   if (!PQC.bank.some((q) => q.id === "q-notebook-cells")) {
     PQC.bank.push({
       id: "q-notebook-cells", kind: "predict", w: 1, skills: ["vars"], diff: 1,
@@ -18,9 +19,7 @@
         # Cell 2
         print(x + 2)
       `,
-      options: ["7", "5", "x + 2", "NameError"],
-      mis: [null, null, null, "name"],
-      why: "Cell 1 creates x. Cell 2 can use x because Cell 1 was run first."
+      options: ["5", "x + 2", "7", "NameError"]
     });
     PQC.worlds[0].missions.unshift({
       id: "w1-notebook", type: "quiz", item: "q-notebook-cells",
@@ -34,27 +33,26 @@
     w7.missions.push({
       id: "w7-tuple-bounds", type: "code", mode: "function", fn: "bounds",
       title: "Return Two Values", diff: 2, skills: ["tuple", "list"],
-      story: "Practice tuples with a small function.",
+      story: "Practice returning multiple related values as a tuple.",
       task: "Write `bounds(nums)`. Return a tuple with the smallest value first and the largest value second.\n\nExample: `bounds([4, 1, 9])` returns `(1, 9)`.",
       starter: py`
         def bounds(nums):
             # return (smallest, largest)
             pass
       `,
-      solution: py`
-        def bounds(nums):
-            return (min(nums), max(nums))
-      `,
       tests: [
         { name: "Normal list", expr: "bounds([4, 1, 9])" },
         { name: "Negative values", expr: "bounds([-5, -2, -9])" },
-        { name: "One value", expr: "bounds([7])" },
-        { name: "Tuple, not list", expr: "type(bounds([2, 8])) is tuple", hidden: true }
+        { name: "One value", expr: "bounds([7])" }
+      ],
+      examples: [
+        { call: "bounds([4, 1, 9])", out: "(1, 9)" },
+        { call: "bounds([-5, -2, -9])", out: "(-9, -2)" }
       ],
       hints: [
-        "A tuple uses parentheses, for example (1, 9).",
-        "Python already has min() and max().",
-        "Return both values together: (min(nums), max(nums))."
+        "A tuple groups fixed values in parentheses, for example (smallest, largest).",
+        "Python provides built-in functions to find the minimum and maximum of a sequence.",
+        "Return both results together inside parentheses so the return type is a tuple, not a list."
       ]
     });
   }
@@ -74,23 +72,19 @@
             counter += 1
             return counter
       `,
-      solution: py`
-        counter = 0
-
-        def add_visit():
-            global counter
-            counter += 1
-            return counter
-      `,
       tests: [
         { name: "First call", expr: "add_visit()" },
         { name: "Two calls", expr: "[add_visit(), add_visit()]" },
         { name: "Three calls", expr: "[add_visit(), add_visit(), add_visit()]" }
       ],
+      examples: [
+        { call: "add_visit()", out: "1" },
+        { call: "[add_visit(), add_visit()]", out: "[1, 2]" }
+      ],
       hints: [
-        "Without global, Python treats counter as a local variable because the function assigns to it.",
-        "Put `global counter` at the start of the function.",
-        "Use global only when you really need shared state."
+        "Without a scope declaration, assigning to a name inside a function makes Python treat it as a local variable.",
+        "Declare the outer variable with the global keyword at the top of the function body before updating it.",
+        "Use shared global state sparingly; normally pass values as parameters and return the updated result."
       ]
     });
   }
@@ -107,21 +101,18 @@
         def write_report(filename, lines):
             pass
       `,
-      solution: py`
-        def write_report(filename, lines):
-            with open(filename, "w") as f:
-                f.writelines(str(item) + "\\n" for item in lines)
-            return len(lines)
-      `,
       tests: [
         { name: "Two lines", expr: "(write_report('out.txt', ['A', 'B']), open('out.txt').read())" },
         { name: "Numbers", expr: "(write_report('nums.txt', [2, 5, 8]), open('nums.txt').read())" },
         { name: "Empty list", expr: "(write_report('empty.txt', []), open('empty.txt').read())" }
       ],
+      examples: [
+        { call: "write_report('out.txt', ['A', 'B'])", out: "2 (file contains 'A\\nB\\n')" }
+      ],
       hints: [
-        "Open the file with mode 'w'.",
-        "writelines() does not add new-line characters for you.",
-        "Add \\n to each item before writing it."
+        "Open the target file in write mode ('w') using a with block so it closes automatically.",
+        "writelines() writes strings directly without adding newline characters for you.",
+        "Convert each item to text and append a newline before passing the sequence to writelines(), then return how many items were written."
       ]
     });
   }
@@ -137,21 +128,23 @@
           id: "w10-table-cell", type: "code", mode: "function", fn: "table_cell",
           title: "One Cell in a Table", diff: 1, skills: ["list"],
           story: "A table can be stored as a list of lists.",
-          task: "Write `table_cell(grid, row, col)`. Return the value at `grid[row][col]`.",
+          task: "Write `table_cell(grid, row, col)`. Return the value located at the given `row` and `col` of `grid`.",
           starter: py`
             def table_cell(grid, row, col):
                 pass
-          `,
-          solution: py`
-            def table_cell(grid, row, col):
-                return grid[row][col]
           `,
           tests: [
             { name: "Top left", expr: "table_cell([[10, 11], [20, 21]], 0, 0)" },
             { name: "Second row", expr: "table_cell([[10, 11], [20, 21]], 1, 0)" },
             { name: "Last column", expr: "table_cell([[1, 2, 3], [4, 5, 6]], 0, 2)" }
           ],
-          hints: ["First choose the row: grid[row].", "Then choose the value: grid[row][col]."]
+          examples: [
+            { call: "table_cell([[10, 11], [20, 21]], 1, 0)", out: "20" }
+          ],
+          hints: [
+            "A 2D table is a list of rows, where each row is itself a list.",
+            "Index the outer list with the row number first, then index the resulting row with the column number."
+          ]
         },
         {
           id: "w10-array-info", type: "code", mode: "function", fn: "array_info",
@@ -165,19 +158,19 @@
                 a = np.array(rows)
                 pass
           `,
-          solution: py`
-            import numpy as np
-
-            def array_info(rows):
-                a = np.array(rows)
-                return (a.shape[0], a.shape[1], a.dtype.kind)
-          `,
           tests: [
             { name: "2 by 3 integers", expr: "array_info([[1,2,3],[4,5,6]])" },
             { name: "3 by 1 floats", expr: "array_info([[1.5],[2.5],[3.5]])" },
             { name: "One row", expr: "array_info([[7,8]])" }
           ],
-          hints: ["np.array(rows) creates the array.", "a.shape gives the table size.", "a.dtype.kind gives a short data-type code."]
+          examples: [
+            { call: "array_info([[1, 2, 3], [4, 5, 6]])", out: "(2, 3, 'i')" }
+          ],
+          hints: [
+            "np.array(rows) converts nested Python lists into a 2D NumPy array.",
+            "The .shape attribute is a tuple holding (row_count, column_count).",
+            "The .dtype.kind attribute gives a one-character code such as 'i' or 'f'."
+          ]
         },
         {
           id: "w10-column-mean", type: "code", mode: "function", fn: "column_mean",
@@ -191,19 +184,19 @@
                 a = np.array(rows, dtype=float)
                 pass
           `,
-          solution: py`
-            import numpy as np
-
-            def column_mean(rows, col):
-                a = np.array(rows, dtype=float)
-                return float(a[:, col].mean())
-          `,
           tests: [
             { name: "First column", expr: "column_mean([[1,10],[3,20],[5,30]], 0)" },
             { name: "Second column", expr: "column_mean([[1,10],[3,20],[5,30]], 1)" },
             { name: "Decimal values", expr: "column_mean([[1.5,2.5],[2.5,3.5]], 0)" }
           ],
-          hints: ["The colon means all rows: a[:, col].", "Use .mean().", "Use float(...) for a normal Python float."]
+          examples: [
+            { call: "column_mean([[1, 10], [3, 20], [5, 30]], 1)", out: "20.0" }
+          ],
+          hints: [
+            "In 2D NumPy indexing, a colon in the row position selects every row.",
+            "Once you slice the target column, compute its average with the .mean() method.",
+            "Wrap the NumPy scalar with float(...) so you return a standard Python float."
+          ]
         },
         {
           id: "w10-block-sum", type: "code", mode: "function", fn: "block_sum",
@@ -217,19 +210,19 @@
                 a = np.array(rows, dtype=float)
                 pass
           `,
-          solution: py`
-            import numpy as np
-
-            def block_sum(rows):
-                a = np.array(rows, dtype=float)
-                return float(a[1:, 1:].sum())
-          `,
           tests: [
             { name: "3 by 3 table", expr: "block_sum([[1,2,3],[4,5,6],[7,8,9]])" },
             { name: "2 by 2 table", expr: "block_sum([[1,2],[3,4]])" },
             { name: "Decimal table", expr: "block_sum([[0,0,0],[0,1.5,2.5]])" }
           ],
-          hints: ["1: means start at index 1.", "Use a[row_slice, column_slice].", "The block is a[1:, 1:]."]
+          examples: [
+            { call: "block_sum([[1, 2, 3], [4, 5, 6], [7, 8, 9]])", out: "28.0" }
+          ],
+          hints: [
+            "A slice starting at index 1 skips index 0 and keeps the rest of that axis.",
+            "Apply row and column slices together separated by a comma inside brackets.",
+            "Call .sum() on the sliced sub-array and convert the result to float."
+          ]
         },
         {
           id: "w10-plot", type: "code", mode: "function", fn: "sensor_plot",
@@ -242,25 +235,21 @@
             def sensor_plot(values):
                 pass
           `,
-          solution: py`
-            import matplotlib.pyplot as plt
-
-            def sensor_plot(values):
-                fig, ax = plt.subplots()
-                ax.plot(range(len(values)), values)
-                ax.set_xlabel("time")
-                ax.set_ylabel("value")
-                ax.set_title("Sensor data")
-                return ax
-          `,
           tests: [
             { name: "One line", expr: "len(sensor_plot([2,5,4]).lines)" },
-            { name: "Y values", expr: "list(sensor_plot([2,5,4]).lines[0].get_ydata())" },
+            { name: "Y values", expr: "[float(v) for v in sensor_plot([2,5,4]).lines[0].get_ydata()]" },
             { name: "X label", expr: "sensor_plot([1,2]).get_xlabel()" },
             { name: "Y label", expr: "sensor_plot([1,2]).get_ylabel()" },
             { name: "Title", expr: "sensor_plot([1,2]).get_title()" }
           ],
-          hints: ["Use fig, ax = plt.subplots().", "Use ax.plot(x, y).", "Set labels and title with ax.set_... methods."]
+          examples: [
+            { call: "sensor_plot([2, 5, 4]).get_title()", out: "'Sensor data'" }
+          ],
+          hints: [
+            "Start by creating a figure and axes pair with plt.subplots().",
+            "Plot x positions 0..len(values)-1 against values on the axes object.",
+            "Use the axes set_xlabel, set_ylabel, and set_title methods, then return the axes object."
+          ]
         }
       ]
     });
@@ -282,20 +271,6 @@
             def parse_sensor_row(text):
                 pass
           `,
-          solution: py`
-            def parse_sensor_row(text):
-                parts = text.strip().split(",")
-                if len(parts) != 2:
-                    return None
-                try:
-                    time = float(parts[0])
-                    temperature = float(parts[1])
-                except ValueError:
-                    return None
-                if temperature < -50 or temperature > 80:
-                    return None
-                return (time, temperature)
-          `,
           tests: [
             { name: "Valid row", expr: "parse_sensor_row('0,21.5')" },
             { name: "Bad format", expr: "parse_sensor_row('0,21.5,extra')" },
@@ -303,7 +278,16 @@
             { name: "Too hot", expr: "parse_sensor_row('2,100')" },
             { name: "Boundary", expr: "parse_sensor_row('3,-50')" }
           ],
-          hints: ["Split with comma.", "Check exactly two parts.", "Use try/except around float().", "Then check the temperature range."]
+          examples: [
+            { call: "parse_sensor_row('0,21.5')", out: "(0.0, 21.5)" },
+            { call: "parse_sensor_row('2,100')", out: "None" }
+          ],
+          hints: [
+            "Strip whitespace and split the row on the comma character.",
+            "Verify that splitting produced exactly two pieces before converting.",
+            "Use try / except ValueError around float() conversions.",
+            "Finally check that temperature is between -50 and 80 inclusive before returning the tuple."
+          ]
         },
         {
           id: "w11-clean-rows", type: "code", mode: "function", fn: "clean_sensor_lines",
@@ -316,33 +300,19 @@
                 bad = []
                 return (good, bad)
           `,
-          solution: py`
-            def clean_sensor_lines(lines):
-                good = []
-                bad = []
-                for original in lines:
-                    parts = original.strip().split(",")
-                    if len(parts) != 2:
-                        bad.append((original, "format"))
-                        continue
-                    try:
-                        time = float(parts[0])
-                        temperature = float(parts[1])
-                    except ValueError:
-                        bad.append((original, "number"))
-                        continue
-                    if temperature < -50 or temperature > 80:
-                        bad.append((original, "range"))
-                        continue
-                    good.append((time, temperature))
-                return (good, bad)
-          `,
           tests: [
             { name: "All valid", expr: "clean_sensor_lines(['0,20','1,21'])" },
             { name: "Three errors", expr: "clean_sensor_lines(['bad','x,20','2,100','3,22'])" },
             { name: "Empty", expr: "clean_sensor_lines([])" }
           ],
-          hints: ["Check format, then numbers, then range.", "Use continue after recording a bad row.", "Keep the original bad line and a short reason."]
+          examples: [
+            { call: "clean_sensor_lines(['0,20', 'bad'])", out: "([(0.0, 20.0)], [('bad', 'format')])" }
+          ],
+          hints: [
+            "Check each line in order: first comma-separated format, then float conversion, then temperature range.",
+            "When a check fails, append (original_line, reason) to bad and continue to the next line.",
+            "Only lines that pass all three checks should be appended to good as float tuples."
+          ]
         },
         {
           id: "w11-summary", type: "code", mode: "function", fn: "sensor_summary",
@@ -355,22 +325,19 @@
             def sensor_summary(rows):
                 pass
           `,
-          solution: py`
-            import numpy as np
-
-            def sensor_summary(rows):
-                if not rows:
-                    return (0, None, None, None)
-                a = np.array(rows, dtype=float)
-                temp = a[:, 1]
-                return (len(rows), float(temp.mean()), float(temp.min()), float(temp.max()))
-          `,
           tests: [
             { name: "Three rows", expr: "sensor_summary([(0,20),(1,22),(2,24)])" },
             { name: "Negative temperature", expr: "sensor_summary([(0,-5),(1,5)])" },
             { name: "Empty", expr: "sensor_summary([])" }
           ],
-          hints: ["Check the empty case first.", "Temperature is column 1: a[:, 1].", "Use mean(), min() and max()."]
+          examples: [
+            { call: "sensor_summary([(0, 20), (1, 22), (2, 24)])", out: "(3, 22.0, 20.0, 24.0)" }
+          ],
+          hints: [
+            "Handle the empty-list case first before creating a 2D array.",
+            "Convert rows to a 2D float array and slice the temperature column (second column, index 1).",
+            "Compute mean, minimum, and maximum on that column and return Python float values in a 4-tuple."
+          ]
         },
         {
           id: "w11-plot", type: "code", mode: "function", fn: "plot_sensor_rows",
@@ -384,26 +351,20 @@
             def plot_sensor_rows(rows):
                 pass
           `,
-          solution: py`
-            import numpy as np
-            import matplotlib.pyplot as plt
-
-            def plot_sensor_rows(rows):
-                a = np.array(rows, dtype=float)
-                fig, ax = plt.subplots()
-                ax.plot(a[:, 0], a[:, 1])
-                ax.set_xlabel("time")
-                ax.set_ylabel("temperature")
-                ax.set_title("Sensor log")
-                return ax
-          `,
           tests: [
             { name: "One line", expr: "len(plot_sensor_rows([(0,20),(1,21)]).lines)" },
-            { name: "X data", expr: "list(plot_sensor_rows([(0,20),(2,25)]).lines[0].get_xdata())" },
-            { name: "Y data", expr: "list(plot_sensor_rows([(0,20),(2,25)]).lines[0].get_ydata())" },
+            { name: "X data", expr: "[float(v) for v in plot_sensor_rows([(0,20),(2,25)]).lines[0].get_xdata()]" },
+            { name: "Y data", expr: "[float(v) for v in plot_sensor_rows([(0,20),(2,25)]).lines[0].get_ydata()]" },
             { name: "Labels", expr: "(plot_sensor_rows([(0,20)]).get_xlabel(), plot_sensor_rows([(0,20)]).get_ylabel())" }
           ],
-          hints: ["Convert rows to a 2D float array.", "Time is a[:, 0]. Temperature is a[:, 1].", "Use ax.plot(time, temperature)."]
+          examples: [
+            { call: "plot_sensor_rows([(0, 20), (2, 25)]).get_title()", out: "'Sensor log'" }
+          ],
+          hints: [
+            "Convert rows to a 2D NumPy float array so columns can be sliced cleanly.",
+            "Column 0 holds time values and column 1 holds temperature values.",
+            "Create a figure and axes with plt.subplots(), plot time vs temperature, set labels and title, and return the axes."
+          ]
         },
         {
           id: "w11-final-report", type: "code", mode: "function", fn: "sensor_report",
@@ -421,54 +382,26 @@
             def sensor_report(filename):
                 pass
           `,
-          solution: py`
-            import numpy as np
-
-            def sensor_report(filename):
-                good = []
-                bad = 0
-                with open(filename) as f:
-                    for line in f:
-                        parts = line.strip().split(",")
-                        if len(parts) != 2:
-                            bad += 1
-                            continue
-                        try:
-                            time = float(parts[0])
-                            temperature = float(parts[1])
-                        except ValueError:
-                            bad += 1
-                            continue
-                        if temperature < -50 or temperature > 80:
-                            bad += 1
-                            continue
-                        good.append((time, temperature))
-
-                if not good:
-                    return {"count": 0, "bad": bad, "mean": None, "min": None, "max": None}
-
-                a = np.array(good, dtype=float)
-                temp = a[:, 1]
-                return {
-                    "count": len(good),
-                    "bad": bad,
-                    "mean": float(temp.mean()),
-                    "min": float(temp.min()),
-                    "max": float(temp.max())
-                }
-          `,
           tests: [
             { name: "Clean file", expr: "sensor_report('clean.csv')" },
             { name: "Mixed file", expr: "sensor_report('mixed.csv')" },
             { name: "Empty file", expr: "sensor_report('empty.csv')" }
           ],
-          hints: ["Read and check each row.", "Count every rejected row.", "Keep valid (time, temperature) rows.", "Use NumPy column 1 for the statistics."]
+          examples: [
+            { call: "sensor_report('clean.csv')", out: "{'count': 3, 'bad': 0, 'mean': 22.0, 'min': 20.0, 'max': 24.0}" }
+          ],
+          hints: [
+            "Open the file with a with block and inspect each line for format, float conversion, and temperature range.",
+            "Count every rejected line in a bad counter and store valid (time, temperature) pairs in a list.",
+            "If no valid rows were found, return the dictionary with count 0 and None for mean, min, and max.",
+            "Otherwise convert valid rows to a NumPy array and compute mean, min, and max on the temperature column."
+          ]
         }
       ]
     });
   }
 
-  // Simple-English pass for international students.
+  // Simple-English terminology pass (preserves original problem and bug stories!).
   const simpleIntros = {
     w1: "Learn variables, data types, input and output.",
     w2: "Learn Boolean values and if / elif / else.",
@@ -503,26 +436,16 @@
   for (const w of PQC.worlds) {
     if (simpleIntros[w.id]) w.intro = simpleIntros[w.id];
     for (const m of w.missions) {
-      if (m.type === "code") m.story = "Solve this Python task. Read the instructions below.";
-      else if (m.type === "quiz") m.story = "Read the code and choose the correct answer.";
-      else if (m.type === "bot") m.story = "Write code to guide the robot.";
-      else if (m.type === "parsons") m.story = "Put the code lines in the correct order.";
       if (m.task) m.task = simplify(m.task);
       if (m.hints) m.hints = m.hints.map(simplify);
-      if (m.explain) {
-        m.explain.q = simplify(m.explain.q);
-        m.explain.why = simplify(m.explain.why);
-      }
+      if (m.explain && m.explain.q) m.explain.q = simplify(m.explain.q);
     }
   }
 
   for (const q of PQC.bank) {
     if (q.q) q.q = simplify(q.q);
-    if (q.why) q.why = simplify(q.why);
   }
   for (const b of PQC.bugs || []) {
-    b.story = "Find and fix the Python error.";
     if (b.symptom) b.symptom = simplify(b.symptom);
-    if (b.why) b.why = simplify(b.why);
   }
 })();
