@@ -26,7 +26,10 @@
   let classReady = false;
   let accessState = "loading"; // 'loading' | 'no_access' | 'expired' | 'signed_in_no_class' | 'guest' | 'student' | 'teacher'
   let activeGuestToken = null;
-  let guestGrantMeta = null; // { classId, courseKey, displayName, academicYear, expiresAt }
+  let guestGrantMeta = null; // { classId, courseKey, displayName, academicYear, expiresAt, studentNo?, fullName? }
+  let rosterSyncTimer = null;
+  let rosterSyncInFlight = false;
+  let rosterSyncPending = false;
   let pendingReturnHash = "";
   let pendingRestoredState = null;
   let appAttached = false;
@@ -217,7 +220,9 @@
       courseKey: raw.courseKey || raw.course_key || null,
       displayName: raw.displayName || raw.display_name || null,
       academicYear: raw.academicYear || raw.academic_year || null,
-      expiresAt: raw.expiresAt || raw.expires_at || null
+      expiresAt: raw.expiresAt || raw.expires_at || null,
+      studentNo: raw.studentNo || raw.student_no || null,
+      fullName: raw.fullName || raw.full_name || null
     };
   }
 
@@ -229,8 +234,15 @@
       courseKey: grant.courseKey || grant.course_key || null,
       displayName: grant.displayName || grant.display_name || null,
       academicYear: grant.academicYear || grant.academic_year || null,
-      expiresAt: grant.expiresAt || grant.expires_at || null
+      expiresAt: grant.expiresAt || grant.expires_at || null,
+      studentNo: grant.studentNo || grant.student_no || null,
+      fullName: grant.fullName || grant.full_name || null
     });
+  }
+
+  // Class-list (student number + PIN) passes are guest passes tied to one student
+  function isRosterGuest() {
+    return accessState === "guest" && !!(guestGrantMeta && guestGrantMeta.studentNo);
   }
 
   function persistGuestProgress(state) {
@@ -718,7 +730,9 @@
         course_key: guestGrantMeta.courseKey,
         display_name: guestGrantMeta.displayName,
         academic_year: guestGrantMeta.academicYear,
-        expires_at: guestGrantMeta.expiresAt
+        expires_at: guestGrantMeta.expiresAt,
+        student_no: guestGrantMeta.studentNo || null,
+        full_name: guestGrantMeta.fullName || null
       };
     }
     if (classStatus && Array.isArray(classStatus.classes) && classStatus.classes.length) {
@@ -1164,7 +1178,9 @@
         courseKey: data.course_key || (stored && stored.courseKey) || null,
         displayName: data.display_name || (stored && stored.displayName) || null,
         academicYear: data.academic_year || (stored && stored.academicYear) || null,
-        expiresAt: data.expires_at || (stored && stored.expiresAt) || null
+        expiresAt: data.expires_at || (stored && stored.expiresAt) || null,
+        studentNo: data.student_no || null,
+        fullName: data.full_name || null
       };
       saveStoredGuestGrant({ token, ...guestGrantMeta });
       if (!session || !session.user) {
@@ -1227,6 +1243,147 @@
     }
 
     return data || { ok: false, error: "Guest class pass is invalid or expired." };
+  }
+
+  // -------------------------------------------------------------------------
+  // Class-List Sign-In (class code + student number + teacher-issued PIN)
+  // Progress for these students is kept on the server per student, so they can
+  // move between lab computers. Local device progress of an earlier guest is NOT
+  // merged in (lab computers are shared).
+  // -------------------------------------------------------------------------
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function enterClassWithRoster(code, studentNo, pin) {
+    requireClient();
+    const wasGoogle = !!(session && session.user);
+    if (wasGoogle && isTeacher()) {
+      return { ok: false, error: "Teachers sign in with Google. Sign out first to test a student account." };
+    }
+
+    // A Google-account student: make sure their latest progress is on the server,
+    // the RPC then copies it onto their class-list record (first time only).
+    if (wasGoogle && roleReady && !isBrowserOffline()) {
+      try { await pushCloud(snapshot()); } catch {}
+    }
+
+    const data = await callProtectedRpc(
+      "enter_class_with_roster",
+      {
+        p_code: String(code == null ? "" : code),
+        p_student_no: String(studentNo == null ? "" : studentNo),
+        p_pin: String(pin == null ? "" : pin),
+        p_client_id: wasGoogle ? null : getOrCreateClientId()
+      },
+      "Offline — could not check your student number right now. Try again when you're back online."
+    );
+
+    if (!data || !data.ok || !data.guest_token) {
+      return data || { ok: false, error: "Could not sign in." };
+    }
+
+    if (wasGoogle) {
+      // Google sign-out scrubs stored passes (in its auth listener), so store the
+      // new class-list pass only after that has run.
+      await signOut();
+      await sleep(60);
+    }
+
+    clearTimeout(syncTimer);
+    clearTimeout(retryTimer);
+    activeGuestToken = String(data.guest_token);
+    guestGrantMeta = {
+      classId: data.class_id || null,
+      courseKey: data.course_key || null,
+      displayName: data.display_name || null,
+      academicYear: data.academic_year || null,
+      expiresAt: data.expires_at || null,
+      studentNo: data.student_no || null,
+      fullName: data.full_name || null
+    };
+    saveStoredGuestGrant({ token: activeGuestToken, ...guestGrantMeta });
+
+    // Start from this student's server copy, never from whatever was on this device.
+    removeKey(GUEST_STATE_KEY);
+    resetState({ memoryOnly: true });
+    await pullRosterProgress();
+    setAccessState("guest", true);
+    return data;
+  }
+
+  async function pullRosterProgress() {
+    if (!activeGuestToken || !guestGrantMeta || !guestGrantMeta.studentNo) return false;
+    try {
+      const res = await callProtectedRpc(
+        "roster_get_progress",
+        { p_guest_token: activeGuestToken },
+        "Offline — showing the progress saved on this device."
+      );
+      if (res && res.ok && res.state && typeof res.state === "object") {
+        writeJson(GUEST_STATE_KEY, res.state);
+        writeJson(CORE_KEY, res.state);
+        restoreState(res.state);
+        setStatus("✓ Saved", "ok");
+        return true;
+      }
+      setStatus("✓ Saved", "ok");
+      return false;
+    } catch (err) {
+      const cached = readGuestProgress();
+      if (cached && meaningful(cached)) restoreState(cached);
+      setStatus("Offline — progress saved on this device, will retry", "warn");
+      return false;
+    }
+  }
+
+  async function pushRosterProgress() {
+    if (!isRosterGuest() || !activeGuestToken || isTeacher()) return;
+    if (isBrowserOffline()) {
+      setStatus("Offline — progress saved on this device, will retry", "warn");
+      return;
+    }
+    if (rosterSyncInFlight) {
+      rosterSyncPending = true;
+      return;
+    }
+    rosterSyncInFlight = true;
+    try {
+      const res = await callProtectedRpc(
+        "roster_save_progress",
+        { p_guest_token: activeGuestToken, p_state: cloneState(snapshot()) },
+        "Offline — progress saved on this device, will retry"
+      );
+      if (res && res.ok) {
+        setStatus("✓ Saved", "ok");
+      } else if (res && res.error) {
+        setStatus(res.error, "warn");
+      }
+    } catch (err) {
+      setStatus("Offline — progress saved on this device, will retry", "warn");
+      clearTimeout(rosterSyncTimer);
+      rosterSyncTimer = setTimeout(pushRosterProgress, 15000);
+    } finally {
+      rosterSyncInFlight = false;
+      if (rosterSyncPending) {
+        rosterSyncPending = false;
+        scheduleRosterSync(400);
+      }
+    }
+  }
+
+  function scheduleRosterSync(delay) {
+    if (!isRosterGuest() || applyingRemote) return;
+    clearTimeout(rosterSyncTimer);
+    rosterSyncTimer = setTimeout(pushRosterProgress, delay == null ? 2000 : delay);
+  }
+
+  function flushRosterSync() {
+    if (!isRosterGuest() || !rosterSyncTimer) return;
+    clearTimeout(rosterSyncTimer);
+    rosterSyncTimer = null;
+    pushRosterProgress();
   }
 
   async function joinClassWithCode(code) {
@@ -1373,6 +1530,45 @@
       },
       "Offline — could not revoke active guest passes right now."
     );
+  }
+
+  async function teacherImportRoster(classId, rows, replace) {
+    requireTeacher();
+    return callProtectedRpc("teacher_import_roster", {
+      p_class_id: classId,
+      p_rows: Array.isArray(rows) ? rows : [],
+      p_replace: !!replace
+    }, "Offline — could not upload the class list.");
+  }
+
+  async function teacherResetRosterPins(classId, studentNos) {
+    requireTeacher();
+    return callProtectedRpc("teacher_reset_roster_pins", {
+      p_class_id: classId,
+      p_student_nos: Array.isArray(studentNos) && studentNos.length ? studentNos : null
+    }, "Offline — could not reset PINs.");
+  }
+
+  async function teacherGetRoster(classId) {
+    requireTeacher();
+    return callProtectedRpc("teacher_get_roster", { p_class_id: classId },
+      "Offline — could not load the class list.");
+  }
+
+  async function teacherSetRosterRequired(classId, required) {
+    requireTeacher();
+    return callProtectedRpc("teacher_set_roster_required", {
+      p_class_id: classId,
+      p_required: !!required
+    }, "Offline — could not change the sign-in setting.");
+  }
+
+  async function teacherDeleteRoster(classId, confirmText) {
+    requireTeacher();
+    return callProtectedRpc("teacher_delete_roster", {
+      p_class_id: classId,
+      p_confirm: String(confirmText || "")
+    }, "Offline — could not delete the class list.");
   }
 
   async function getClassProgress() {
@@ -1551,7 +1747,7 @@
       badge.className = "pq-cloud-badge";
       badge.textContent = "TEACHER";
       head.appendChild(badge);
-    } else if (accessState === "guest") {
+    } else if (accessState === "guest" && !isRosterGuest()) {
       const badge = document.createElement("span");
       badge.className = "pq-cloud-badge pq-cloud-badge-guest";
       badge.textContent = "Guest";
@@ -1563,7 +1759,19 @@
     st.setAttribute("aria-live", "polite");
     st.setAttribute("aria-atomic", "true");
 
-    if (accessState === "guest") {
+    if (isRosterGuest()) {
+      title.textContent = guestGrantMeta.fullName || guestGrantMeta.studentNo;
+      st.textContent = statusText || "✓ Saved";
+      main.append(head, st);
+      box.appendChild(main);
+
+      const out = document.createElement("button");
+      out.className = "pq-signout";
+      out.type = "button";
+      out.textContent = "Sign out";
+      out.addEventListener("click", () => signOut());
+      box.appendChild(out);
+    } else if (accessState === "guest") {
       title.textContent = "Playing as Guest";
       st.textContent = statusText && statusKind === "warn" ? statusText : "Progress saved on this device";
       main.append(head, st);
@@ -1757,8 +1965,16 @@
           scheduleSync();
         } else if (accessState === "guest") {
           persistGuestProgress(snapshot());
+          if (isRosterGuest()) scheduleRosterSync();
         }
       });
+
+      try {
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "hidden") flushRosterSync();
+        });
+        window.addEventListener("pagehide", flushRosterSync);
+      } catch {}
     }
 
     renderUi();
@@ -1806,6 +2022,12 @@
       const res = await verifyGuestGrant(stored.token);
       if (gen !== reconcileGen) return;
       if (res && res.ok && res.valid === true) {
+        if (guestGrantMeta && guestGrantMeta.studentNo) {
+          await pullRosterProgress();
+          if (gen !== reconcileGen) return;
+          setAccessState("guest", true);
+          return;
+        }
         const savedGuest = readGuestProgress();
         if (savedGuest && meaningful(savedGuest)) {
           writeJson(CORE_KEY, savedGuest);
@@ -2095,6 +2317,12 @@
     const uid = session && session.user ? session.user.id : reconciledUid;
     const wasTeacher = isTeacher();
 
+    if (isRosterGuest()) {
+      clearTimeout(rosterSyncTimer);
+      rosterSyncTimer = null;
+      try { await pushRosterProgress(); } catch {}
+    }
+
     clearTimeout(syncTimer);
     clearTimeout(retryTimer);
     pendingSync = false;
@@ -2163,6 +2391,8 @@
       mountUi: attachApp,
       // Auth & Class-Code flows
       enterClassWithCode,
+      enterClassWithRoster,
+      isRosterGuest,
       verifyGuestGrant,
       claimGuestGrant,
       joinClassWithCode,
@@ -2185,6 +2415,11 @@
       teacherSetEnrollmentOpen,
       teacherDeactivateClassCodes,
       teacherRevokeGuestGrants,
+      teacherImportRoster,
+      teacherResetRosterPins,
+      teacherGetRoster,
+      teacherSetRosterRequired,
+      teacherDeleteRoster,
       getTeacherAnswerKey,
       getAnswerKey: getTeacherAnswerKey,
       getTeacherGraderCase,

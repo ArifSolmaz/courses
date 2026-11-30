@@ -17,7 +17,7 @@
  *      PQC_MATRIX, PQDeck, PQMastery, PQFinalExam), guest-grant & anti-duplication APIs
  *   6. GitHub Pages subpath safety (zero root-relative asset paths, inline/relative favicon)
  *   7. Complete SQL security, syntax, idempotency, 12-table RLS (incl. class_guest_grants &
- *      class_code_rate_limits, ALL 12 locked against anon), dual-bucket rate-limit helpers,
+ *      class_code_rate_limits, class_roster, roster_progress, roster_attempts, ALL 15 locked against anon), dual-bucket rate-limit helpers,
  *      SECURITY DEFINER set search_path = '', exact 8 anon+auth & 10 auth-only RPC permissions,
  *      9 new BugBot rules, BEFORE UPDATE triggers, and balanced $$ delimiters
  *
@@ -458,7 +458,7 @@ function listPublicFiles(dir) {
   check("sql: atomic begin; ... commit; transaction", /\bbegin;/i.test(sql) && /\bcommit;/i.test(sql));
   check("sql: enables pgcrypto extension for salted SHA-256 class codes & guest tokens", /create\s+extension\s+if\s+not\s+exists\s+pgcrypto/i.test(sql));
 
-  // ALL 12 Required Tables: idempotent creation + RLS enabled + revoke all from public, anon, authenticated + ZERO anon table grants
+  // ALL 15 Required Tables (12 core + 3 class-list): idempotent creation + RLS enabled + revoke all from public, anon, authenticated + ZERO anon table grants
   const requiredTables = [
     "public.user_roles",
     "public.player_progress",
@@ -472,6 +472,9 @@ function listPublicFiles(dir) {
     "public.class_join_attempts",
     "public.class_guest_grants",
     "public.class_code_rate_limits",
+    "public.class_roster",
+    "public.roster_progress",
+    "public.roster_attempts",
   ];
   for (const tbl of requiredTables) {
     const escaped = tbl.replace(".", "\\.");
@@ -561,7 +564,8 @@ function listPublicFiles(dir) {
     unsafeFns.length ? `missing on: ${unsafeFns.join(", ")}` : `${secDefCount} SECURITY DEFINER functions verified`
   );
 
-  // 8 Guest+Auth RPCs (6 grading/harness RPCs + enter_class_with_code + verify_guest_grant)
+  // 11 Guest+Auth RPCs (6 grading/harness RPCs + enter_class_with_code + verify_guest_grant
+  // + class-list sign-in and progress RPCs, which require a valid class-list pass)
   const guestAndAuthRpcs = [
     "public.get_activity_test_harness",
     "public.grade_code_submission",
@@ -571,6 +575,9 @@ function listPublicFiles(dir) {
     "public.grade_decomposition",
     "public.enter_class_with_code",
     "public.verify_guest_grant",
+    "public.enter_class_with_roster",
+    "public.roster_get_progress",
+    "public.roster_save_progress",
   ];
   for (const rpc of guestAndAuthRpcs) {
     const esc = rpc.replace(".", "\\.");
@@ -589,7 +596,7 @@ function listPublicFiles(dir) {
     );
   }
 
-  // 10 Strictly Authenticated-Only RPCs (NEVER granted to anon!)
+  // 15 Strictly Authenticated-Only RPCs (NEVER granted to anon!)
   const authOnlyRpcs = [
     "public.claim_guest_grant",
     "public.join_class_with_code",
@@ -601,6 +608,11 @@ function listPublicFiles(dir) {
     "public.teacher_deactivate_class_codes",
     "public.teacher_revoke_guest_grants",
     "public.get_class_leaderboard",
+    "public.teacher_import_roster",
+    "public.teacher_reset_roster_pins",
+    "public.teacher_get_roster",
+    "public.teacher_set_roster_required",
+    "public.teacher_delete_roster",
   ];
   for (const rpc of authOnlyRpcs) {
     const esc = rpc.replace(".", "\\.");
@@ -622,6 +634,40 @@ function listPublicFiles(dir) {
       exists && revoked && grantedAuth && !grantedAnon
     );
   }
+
+  // Class-list sign-in: PINs only ever stored as bcrypt hashes, teacher RPCs check
+  // private.is_teacher(), helpers are private, and the class list has no client access
+  const rosterRpcBlock = sql.slice(
+    sql.indexOf("create or replace function private.roster_id_for_token"),
+    sql.indexOf("-- Harden Supabase's pre-installed event trigger helper")
+  );
+  check(
+    "sql: class_roster stores PINs only as bcrypt hashes (crypt + gen_salt('bf'))",
+    !/\bpin\s+text\b/i.test(sql.slice(sql.indexOf("create table if not exists public.class_roster"), sql.indexOf("create table if not exists public.roster_progress"))) &&
+      (rosterRpcBlock.match(/extensions\.crypt\(\s*v_pin\s*,\s*extensions\.gen_salt\('bf'/gi) || []).length >= 3
+  );
+  check(
+    "sql: all 5 class-list teacher RPCs require private.is_teacher()",
+    ["teacher_import_roster", "teacher_reset_roster_pins", "teacher_get_roster", "teacher_set_roster_required", "teacher_delete_roster"].every((fn) => {
+      const start = rosterRpcBlock.indexOf("create or replace function public." + fn);
+      const body = rosterRpcBlock.slice(start, rosterRpcBlock.indexOf("$$;", start));
+      return start >= 0 && /if\s+auth\.uid\(\)\s+is\s+null\s+or\s+not\s+private\.is_teacher\(\)\s+then\s+raise\s+exception/i.test(body);
+    })
+  );
+  check(
+    "sql: class-list helper functions are private and revoked from public/anon/authenticated",
+    ["roster_id_for_token(text)", "record_roster_attempt(text, text, text, text, boolean)", "new_roster_pin()"].every((sig) =>
+      rosterRpcBlock.includes("revoke all on function private." + sig + " from public, anon, authenticated;")
+    )
+  );
+  check(
+    "sql: wrong PINs lock the student number (per-student lockout)",
+    /failed_count\s*\+\s*1\s*>=\s*5/i.test(rosterRpcBlock) && /interval\s+'15 minutes'/i.test(rosterRpcBlock)
+  );
+  check(
+    "sql: claim_guest_grant never converts a class-list pass into a Google membership",
+    /and\s+g\.roster_id\s+is\s+null/i.test(sql.slice(sql.indexOf("create or replace function public.claim_guest_grant"), sql.indexOf("create or replace function public.join_class_with_code")))
+  );
 
   // Server-side class access check enforced across all 6 grading/harness RPCs (accepting p_guest_token)
   const hasClassAccessCalls = (sql.match(/private\.has_class_access\s*\(\s*p_guest_token\s*\)/gi) || []).length;

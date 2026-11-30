@@ -31,3 +31,10 @@ Located outside `fall/cp1/pyquest/` so no test scripts or network mocks are ever
    node tools/pyquest-tests/e2e-pyquest.mjs --screenshots-dir /tmp/pyquest-shots
    ```
    Serves strictly under `/courses/fall/cp1/pyquest/` with real Chromium + real Pyodide v0.27.7 Web Worker + contract-faithful Supabase mock covering all Section 28 Access Matrix scenarios (unknown visitor minimal gate with 0 lazy module requests, wrong code + rate-limit cooldown, valid code → ACCESS GRANTED welcome → Guest play WITHOUT Google across Sandbox/Quiz/Bug Hunt/Coding/Decomposition/Coach/Final Exam Prep/Sensor Project, guest refresh preservation, State E expiry preserving `pyquest-guest-state-v1`, DevTools `localStorage` forgery denial, guest Teacher Mode & teacher-table 401/403 denial, Guest → Google OAuth upgrade via `claim_guest_grant` with zero XP/badge duplication on sign-out/sign-in, returning CP1 student + offline resilience, Google user without CP1 membership staying on gate with 0 lazy scripts, Teacher Mode demo-safe zero-mutation + active guest passes + revocation + code rotation, shared-computer logout scrub) and the release-blocking 13-width (`320..1920px`) × 6-zoom (`80%..200%`) + large-text (`20px`) + zero-occlusion visual audit.
+
+5. **Class-list sign-in (student number + PIN) SQL scenarios** — needs a local PostgreSQL 15+ (`initdb`, `pg_ctl`, `psql`):
+   ```bash
+   bash tools/pyquest-tests/roster-sql/run.sh
+   ```
+   Creates a throwaway cluster with a minimal Supabase stand-in, applies `supabase-security.sql` twice (fresh install + re-run), then checks class-list upload and PIN generation, class-code-only entry being refused once the list is required, wrong-PIN lockout (5 tries / 15 min) without locking a whole classroom behind one IP, per-student progress and graded attempts, the one-time move of a Google student's progress, PIN reset ending old sessions, teacher-only access, and end-of-term deletion. `UPDATE_EXPECTED=1` rewrites `expected.txt`.
+

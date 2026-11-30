@@ -1,6 +1,7 @@
 -- PyQuest Arena: hardened teacher/student authorization, class-code-first
 -- guest-grant access & membership, server-side grading RPCs, teacher-only
--- answer vault, and 99-user signup cap.
+-- answer vault, class-list (student number + PIN) sign-in, and 150-user
+-- Google signup cap.
 --
 -- PUBLIC REPOSITORY FILE: contains ZERO solutions, ZERO answers, ZERO hidden test
 -- expectations, ZERO class access codes, and ZERO teacher email addresses.
@@ -528,7 +529,8 @@ with check (
 );
 
 -- ---------------------------------------------------------------------------
--- 4) Hard signup cap: maximum 99 registered Supabase users total
+-- 4) Hard signup cap: maximum 150 registered Supabase users total
+--    (class-list students sign in without a Supabase account and do not count)
 --
 -- Before User Created Auth Hook (SECURITY INVOKER, executed only by
 -- supabase_auth_admin). Advisory transaction lock serializes concurrent signups.
@@ -549,11 +551,11 @@ begin
   into v_current_user_count
   from auth.users;
 
-  if v_current_user_count >= 99 then
+  if v_current_user_count >= 150 then
     return jsonb_build_object(
       'error', jsonb_build_object(
         'http_code', 403,
-        'message', 'PyQuest registration is full. The course account limit is 99 users.'
+        'message', 'PyQuest registration is full. The course account limit is 150 users.'
       )
     );
   end if;
@@ -1085,6 +1087,189 @@ to authenticated
 using (false)
 with check (false);
 
+-- ---------------------------------------------------------------------------
+-- 6b) Class list (roster): student number + teacher-issued PIN sign-in
+--
+-- The teacher uploads the class list (student number + full name). Each student
+-- gets a 6-digit PIN that the teacher hands out. Signing in with class code +
+-- student number + PIN issues the same kind of server-side class pass as guest
+-- access (class_guest_grants), tied to the student's class-list row, so every
+-- grading RPC works unchanged and attempts/progress are kept per student.
+-- Class-list students do NOT create Supabase Auth accounts.
+--
+-- Personal data kept: student number, full name, PIN hash (bcrypt), progress.
+-- teacher_delete_roster() removes all of it for a class at the end of term.
+-- ---------------------------------------------------------------------------
+
+alter table public.classes add column if not exists roster_required boolean not null default false;
+
+create table if not exists public.class_roster (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes(id) on delete cascade,
+  student_no text not null,
+  full_name text not null,
+  pin_hash text,
+  active boolean not null default true,
+  failed_count integer not null default 0,
+  locked_until timestamptz,
+  last_login_at timestamptz,
+  migrated_from_user_id uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (class_id, student_no)
+);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'class_roster_student_no_chk'
+      and conrelid = 'public.class_roster'::regclass
+  ) then
+    alter table public.class_roster
+      add constraint class_roster_student_no_chk
+      check (student_no ~ '^[0-9A-Za-z][0-9A-Za-z-]{1,23}$');
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'class_roster_full_name_chk'
+      and conrelid = 'public.class_roster'::regclass
+  ) then
+    alter table public.class_roster
+      add constraint class_roster_full_name_chk
+      check (length(btrim(full_name)) between 1 and 120);
+  end if;
+end
+$$;
+
+drop trigger if exists trg_class_roster_updated_at on public.class_roster;
+create trigger trg_class_roster_updated_at
+before update on public.class_roster
+for each row execute function public.set_updated_at();
+
+alter table public.class_roster enable row level security;
+revoke all on table public.class_roster from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'class_roster'
+  loop
+    execute format('drop policy %I on public.class_roster', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to class roster"
+on public.class_roster
+for all
+to authenticated
+using (false)
+with check (false);
+
+alter table public.class_guest_grants
+  add column if not exists roster_id uuid references public.class_roster(id) on delete cascade;
+
+create index if not exists idx_class_guest_grants_roster_id
+  on public.class_guest_grants (roster_id)
+  where roster_id is not null;
+
+-- Saved game state for class-list students (same shape as player_progress.state)
+create table if not exists public.roster_progress (
+  roster_id uuid primary key references public.class_roster(id) on delete cascade,
+  state jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'roster_progress_state_size_chk'
+      and conrelid = 'public.roster_progress'::regclass
+  ) then
+    alter table public.roster_progress
+      add constraint roster_progress_state_size_chk
+      check (pg_catalog.pg_column_size(state) <= 524288);
+  end if;
+end
+$$;
+
+drop trigger if exists trg_roster_progress_updated_at on public.roster_progress;
+create trigger trg_roster_progress_updated_at
+before update on public.roster_progress
+for each row execute function public.set_updated_at();
+
+alter table public.roster_progress enable row level security;
+revoke all on table public.roster_progress from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'roster_progress'
+  loop
+    execute format('drop policy %I on public.roster_progress', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to roster progress"
+on public.roster_progress
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Server-graded attempts for class-list students (mirrors quiz_attempts)
+create table if not exists public.roster_attempts (
+  roster_id uuid not null references public.class_roster(id) on delete cascade,
+  item_id text not null,
+  mode text not null default 'quiz',
+  submitted_answer text not null default '',
+  correct boolean not null default false,
+  attempt_count integer not null default 1,
+  first_correct boolean not null default false,
+  latest_correct boolean not null default false,
+  solved_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (roster_id, item_id)
+);
+
+drop trigger if exists trg_roster_attempts_updated_at on public.roster_attempts;
+create trigger trg_roster_attempts_updated_at
+before update on public.roster_attempts
+for each row execute function public.set_updated_at();
+
+alter table public.roster_attempts enable row level security;
+revoke all on table public.roster_attempts from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'roster_attempts'
+  loop
+    execute format('drop policy %I on public.roster_attempts', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to roster attempts"
+on public.roster_attempts
+for all
+to authenticated
+using (false)
+with check (false);
+
 -- Derive a privacy-preserving hashed IP/header bucket from PostgREST request.headers
 create or replace function private.derive_request_ip_bucket()
 returns text
@@ -1289,6 +1474,13 @@ as $$
           and g.revoked = false
           and g.expires_at > now()
           and c.active = true
+          and (
+            g.roster_id is null
+            or exists (
+              select 1 from public.class_roster r
+              where r.id = g.roster_id and r.active = true
+            )
+          )
       )
     );
 $$;
@@ -1400,6 +1592,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_roster_rec jsonb;
   v_uid uuid;
   v_is_teacher boolean;
   v_gc public.grader_cases%rowtype;
@@ -1638,8 +1831,10 @@ begin
       updated_at = now()
     returning attempt_count into v_attempt_count;
   elsif v_uid is null then
-    v_attempt_count := 1;
-    v_first_solve := v_all_passed;
+    -- Class-list students: the guest pass is tied to a class_roster row
+    v_roster_rec := private.record_roster_attempt(p_guest_token, p_item_id, v_gc.kind, format('passed:%s/%s;ops:%s', v_passed, v_total, v_ops_clean), v_all_passed);
+    v_attempt_count := coalesce((v_roster_rec ->> 'attempt_count')::integer, 1);
+    v_first_solve := coalesce((v_roster_rec ->> 'first_solve')::boolean, v_all_passed);
   end if;
 
   return jsonb_strip_nulls(
@@ -1683,6 +1878,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_roster_rec jsonb;
   v_uid uuid;
   v_is_teacher boolean;
   v_key public.teacher_answer_keys%rowtype;
@@ -1769,8 +1965,10 @@ begin
       updated_at = now()
     returning attempt_count into v_attempt_count;
   elsif v_uid is null then
-    v_attempt_count := 1;
-    v_first_solve := v_is_correct;
+    -- Class-list students: the guest pass is tied to a class_roster row
+    v_roster_rec := private.record_roster_attempt(p_guest_token, p_item_id, v_mode_clean, v_submitted, v_is_correct);
+    v_attempt_count := coalesce((v_roster_rec ->> 'attempt_count')::integer, 1);
+    v_first_solve := coalesce((v_roster_rec ->> 'first_solve')::boolean, v_is_correct);
   end if;
 
   -- Strict anti-leak: NEVER return explanation, clue, or correct_option on wrong student/guest guess
@@ -1818,6 +2016,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_roster_rec jsonb;
   v_uid uuid;
   v_is_teacher boolean;
   v_key public.teacher_answer_keys%rowtype;
@@ -1885,8 +2084,10 @@ begin
       updated_at = now()
     returning attempt_count into v_attempt_count;
   elsif v_uid is null then
-    v_attempt_count := 1;
-    v_first_solve := v_is_correct;
+    -- Class-list students: the guest pass is tied to a class_roster row
+    v_roster_rec := private.record_roster_attempt(p_guest_token, v_attempt_key, 'bug_line', p_line::text, v_is_correct);
+    v_attempt_count := coalesce((v_roster_rec ->> 'attempt_count')::integer, 1);
+    v_first_solve := coalesce((v_roster_rec ->> 'first_solve')::boolean, v_is_correct);
   end if;
 
   if not v_is_correct then
@@ -1935,6 +2136,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_roster_rec jsonb;
   v_uid uuid;
   v_is_teacher boolean;
   v_gc public.grader_cases%rowtype;
@@ -2249,8 +2451,10 @@ begin
       updated_at = now()
     returning attempt_count into v_attempt_count;
   elsif v_uid is null then
-    v_attempt_count := 1;
-    v_first_solve := v_broke;
+    -- Class-list students: the guest pass is tied to a class_roster row
+    v_roster_rec := private.record_roster_attempt(p_guest_token, p_item_id, 'bugbot', btrim(p_args), v_broke);
+    v_attempt_count := coalesce((v_roster_rec ->> 'attempt_count')::integer, 1);
+    v_first_solve := coalesce((v_roster_rec ->> 'first_solve')::boolean, v_broke);
   end if;
 
   if not v_broke then
@@ -2341,6 +2545,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_roster_rec jsonb;
   v_uid uuid;
   v_is_teacher boolean;
   v_key public.teacher_answer_keys%rowtype;
@@ -2463,8 +2668,10 @@ begin
       updated_at = now()
     returning attempt_count into v_attempt_count;
   elsif v_uid is null then
-    v_attempt_count := 1;
-    v_first_solve := v_is_correct;
+    -- Class-list students: the guest pass is tied to a class_roster row
+    v_roster_rec := private.record_roster_attempt(p_guest_token, p_item_id, 'decompose', format('prefix:%s/%s;wrong:%s;decoy:%s', v_matched_prefix, v_expected_count, v_wrong_count, v_has_decoy), v_is_correct);
+    v_attempt_count := coalesce((v_roster_rec ->> 'attempt_count')::integer, 1);
+    v_first_solve := coalesce((v_roster_rec ->> 'first_solve')::boolean, v_is_correct);
   end if;
 
   -- Strict anti-leak: NEVER return correct_order, explanation, or runnable_code on wrong student/guest guess
@@ -2609,7 +2816,8 @@ begin
     c.id as class_id,
     c.course_key,
     c.display_name,
-    c.academic_year
+    c.academic_year,
+    c.roster_required
   into v_match
   from public.class_access_codes cac
   join public.classes c on c.id = cac.class_id
@@ -2656,6 +2864,17 @@ begin
   perform private.clear_class_code_failures(v_ip_bucket);
   if v_actor_bucket is not null then
     perform private.clear_class_code_failures(v_actor_bucket);
+  end if;
+
+  -- Class-list classes: everyone except the teacher signs in with student number + PIN
+  if v_match.roster_required and not (v_uid is not null and private.is_teacher()) then
+    return jsonb_build_object(
+      'ok', false,
+      'needs_roster', true,
+      'display_name', v_match.display_name,
+      'course_key', v_match.course_key,
+      'error', 'This class uses student number and PIN sign-in.'
+    );
   end if;
 
   if v_uid is not null then
@@ -2735,14 +2954,18 @@ begin
     g.expires_at,
     c.course_key,
     c.display_name,
-    c.academic_year
+    c.academic_year,
+    r.student_no,
+    r.full_name
   into v_row
   from public.class_guest_grants g
   join public.classes c on c.id = g.class_id
+  left join public.class_roster r on r.id = g.roster_id
   where g.token_hash = v_hash
     and g.revoked = false
     and g.expires_at > now()
     and c.active = true
+    and (g.roster_id is null or r.active = true)
   limit 1;
 
   if not found then
@@ -2760,7 +2983,9 @@ begin
     'course_key', v_row.course_key,
     'display_name', v_row.display_name,
     'academic_year', v_row.academic_year,
-    'expires_at', v_row.expires_at
+    'expires_at', v_row.expires_at,
+    'student_no', v_row.student_no,
+    'full_name', v_row.full_name
   );
 end;
 $$;
@@ -2812,6 +3037,7 @@ begin
     and g.revoked = false
     and g.expires_at > now()
     and (g.claimed_by_user_id is null or g.claimed_by_user_id = v_uid)
+    and g.roster_id is null
     and c.active = true
   limit 1;
 
@@ -2991,6 +3217,8 @@ begin
         'code_created_at', row_data.code_created_at,
         'enrolled_count', row_data.enrolled_count,
         'active_guest_grants', row_data.active_guest_grants,
+        'roster_required', row_data.roster_required,
+        'roster_count', row_data.roster_count,
         'progress_summary', jsonb_build_object(
           'students_with_progress', row_data.students_with_progress,
           'avg_xp', row_data.avg_xp,
@@ -3026,6 +3254,8 @@ begin
       lc.created_at as code_created_at,
       coalesce(st.enrolled_count, 0) as enrolled_count,
       coalesce(gg_stats.active_guest_grants, 0) as active_guest_grants,
+      c.roster_required,
+      (select count(*)::integer from public.class_roster r where r.class_id = c.id and r.active = true) as roster_count,
       coalesce(st.students_with_progress, 0) as students_with_progress,
       coalesce(st.avg_xp, 0) as avg_xp,
       coalesce(st.total_solved, 0) as total_solved,
@@ -3455,6 +3685,655 @@ $$;
 revoke all on function public.get_class_leaderboard(uuid) from public, anon, authenticated;
 grant execute on function public.get_class_leaderboard(uuid) to authenticated;
 
+-- ---------------------------------------------------------------------------
+-- 10) Class-list sign-in RPCs (student number + teacher-issued PIN)
+-- ---------------------------------------------------------------------------
+
+-- 10a) Resolve a class-list pass to its class_roster row (null for plain guests)
+create or replace function private.roster_id_for_token(p_guest_token text)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select g.roster_id
+  from public.class_guest_grants g
+  join public.classes c on c.id = g.class_id
+  join public.class_roster r on r.id = g.roster_id
+  where p_guest_token is not null
+    and length(btrim(p_guest_token)) between 16 and 256
+    and g.token_hash = pg_catalog.encode(
+          extensions.digest(btrim(p_guest_token), 'sha256'),
+          'hex'
+        )
+    and g.revoked = false
+    and g.expires_at > now()
+    and c.active = true
+    and r.active = true
+  limit 1;
+$$;
+
+revoke all on function private.roster_id_for_token(text) from public, anon, authenticated;
+
+-- 10b) Record one graded attempt for a class-list student; null for plain guests
+create or replace function private.record_roster_attempt(
+  p_guest_token text,
+  p_item_id text,
+  p_mode text,
+  p_answer text,
+  p_correct boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rid uuid;
+  v_was_solved boolean;
+  v_count integer;
+begin
+  v_rid := private.roster_id_for_token(p_guest_token);
+  if v_rid is null or p_item_id is null then
+    return null;
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_rid::text || ':roster:' || p_item_id, 0)
+  );
+
+  select (solved_at is not null)
+  into v_was_solved
+  from public.roster_attempts
+  where roster_id = v_rid and item_id = p_item_id;
+  v_was_solved := coalesce(v_was_solved, false);
+
+  insert into public.roster_attempts (
+    roster_id, item_id, mode, submitted_answer, correct,
+    attempt_count, first_correct, latest_correct, solved_at
+  )
+  values (
+    v_rid, p_item_id, coalesce(p_mode, 'quiz'), left(coalesce(p_answer, ''), 500),
+    coalesce(p_correct, false), 1, coalesce(p_correct, false), coalesce(p_correct, false),
+    case when p_correct then now() else null end
+  )
+  on conflict (roster_id, item_id) do update set
+    mode = excluded.mode,
+    submitted_answer = excluded.submitted_answer,
+    correct = (public.roster_attempts.correct or excluded.correct),
+    attempt_count = public.roster_attempts.attempt_count + 1,
+    latest_correct = excluded.latest_correct,
+    solved_at = coalesce(public.roster_attempts.solved_at, excluded.solved_at)
+  returning attempt_count into v_count;
+
+  return jsonb_build_object(
+    'attempt_count', v_count,
+    'first_solve', (coalesce(p_correct, false) and not v_was_solved)
+  );
+end;
+$$;
+
+revoke all on function private.record_roster_attempt(text, text, text, text, boolean) from public, anon, authenticated;
+
+-- 10c) Fresh 6-digit PIN (CSPRNG; modulo bias is negligible at 2^32)
+create or replace function private.new_roster_pin()
+returns text
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select pg_catalog.lpad(
+    (('x' || pg_catalog.encode(extensions.gen_random_bytes(4), 'hex'))::bit(32)::bigint % 1000000)::text,
+    6, '0'
+  );
+$$;
+
+revoke all on function private.new_roster_pin() from public, anon, authenticated;
+
+-- 10d) enter_class_with_roster: class code + student number + PIN -> class-list pass
+create or replace function public.enter_class_with_roster(
+  p_code text,
+  p_student_no text,
+  p_pin text,
+  p_client_id text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_ip_bucket text;
+  v_actor_bucket text := null;
+  v_rl jsonb;
+  v_code text;
+  v_no text;
+  v_pin text;
+  v_class record;
+  v_row public.class_roster%rowtype;
+  v_ok boolean := false;
+  v_have boolean := false;
+  v_token text;
+  v_expires_at timestamptz;
+  v_bad_msg constant text := 'Student number or PIN is not correct. Check the slip your teacher gave you.';
+begin
+  v_uid := auth.uid();
+  v_ip_bucket := private.derive_request_ip_bucket();
+  if v_uid is not null then
+    v_actor_bucket := 'uid:' || v_uid::text;
+  elsif p_client_id is not null and length(btrim(p_client_id)) > 0 then
+    v_actor_bucket := 'cid:' || pg_catalog.encode(
+      extensions.digest(left(btrim(p_client_id), 128), 'sha256'),
+      'hex'
+    );
+  end if;
+
+  v_rl := private.check_class_code_rate_limit(v_ip_bucket);
+  if not coalesce((v_rl ->> 'allowed')::boolean, true) then
+    return jsonb_build_object('ok', false, 'rate_limited', true,
+      'retry_after_seconds', coalesce((v_rl ->> 'retry_after_seconds')::integer, 300),
+      'error', 'Too many incorrect attempts. Please wait a few minutes and try again.');
+  end if;
+  if v_actor_bucket is not null then
+    v_rl := private.check_class_code_rate_limit(v_actor_bucket);
+    if not coalesce((v_rl ->> 'allowed')::boolean, true) then
+      return jsonb_build_object('ok', false, 'rate_limited', true,
+        'retry_after_seconds', coalesce((v_rl ->> 'retry_after_seconds')::integer, 300),
+        'error', 'Too many incorrect attempts. Please wait a few minutes and try again.');
+    end if;
+  end if;
+
+  v_code := btrim(coalesce(p_code, ''));
+  v_no := pg_catalog.upper(pg_catalog.regexp_replace(coalesce(p_student_no, ''), '\s', '', 'g'));
+  v_pin := pg_catalog.regexp_replace(coalesce(p_pin, ''), '\s', '', 'g');
+
+  if v_code = '' or v_no = '' or v_pin = '' then
+    return jsonb_build_object('ok', false,
+      'error', 'Enter the class code, your student number and your PIN.');
+  end if;
+
+  select c.id, c.course_key, c.display_name, c.academic_year
+  into v_class
+  from public.class_access_codes cac
+  join public.classes c on c.id = cac.class_id
+  where length(v_code) <= 64
+    and cac.active = true
+    and (cac.expires_at is null or cac.expires_at > now())
+    and c.active = true
+    and c.enrollment_open = true
+    and pg_catalog.encode(
+          extensions.digest(cac.code_salt || ':' || v_code, 'sha256'),
+          'hex'
+        ) = cac.code_hash
+  limit 1;
+
+  if not found then
+    perform private.record_class_code_failure(v_ip_bucket);
+    if v_actor_bucket is not null then
+      perform private.record_class_code_failure(v_actor_bucket);
+    end if;
+    return jsonb_build_object('ok', false,
+      'error', 'That class code is not valid. Check the code your teacher gave you and try again.');
+  end if;
+
+  -- Row lock: serializes PIN checks for one student
+  select * into v_row
+  from public.class_roster
+  where class_id = v_class.id
+    and student_no = v_no
+  for update;
+  v_have := found;
+
+  if v_have and v_row.locked_until is not null and v_row.locked_until > now() then
+    return jsonb_build_object('ok', false, 'locked', true,
+      'retry_after_seconds', greatest(1, ceil(extract(epoch from (v_row.locked_until - now())))::integer),
+      'error', 'Too many wrong PINs for this student number. Wait 15 minutes or ask your teacher for a new PIN.');
+  end if;
+
+  if v_have and v_row.active and v_row.pin_hash is not null and length(v_pin) between 4 and 12 then
+    v_ok := (extensions.crypt(v_pin, v_row.pin_hash) = v_row.pin_hash);
+  end if;
+
+  if not v_ok then
+    -- Wrong PINs do not count against the shared IP bucket: a classroom sits behind
+    -- one address. Guessing is stopped by the per-student lockout (5 tries / 15 min).
+    if v_actor_bucket is not null then
+      perform private.record_class_code_failure(v_actor_bucket);
+    end if;
+    if v_have and v_row.active then
+      update public.class_roster
+      set failed_count = case when failed_count + 1 >= 5 then 0 else failed_count + 1 end,
+          locked_until = case when failed_count + 1 >= 5 then now() + interval '15 minutes' else locked_until end
+      where id = v_row.id;
+    end if;
+    return jsonb_build_object('ok', false, 'error', v_bad_msg);
+  end if;
+
+  perform private.clear_class_code_failures(v_ip_bucket);
+  if v_actor_bucket is not null then
+    perform private.clear_class_code_failures(v_actor_bucket);
+  end if;
+
+  update public.class_roster
+  set failed_count = 0,
+      locked_until = null,
+      last_login_at = now()
+  where id = v_row.id;
+
+  -- One-time move of a Google-account student's progress onto the class list
+  if v_uid is not null and not private.is_teacher() then
+    insert into public.roster_progress (roster_id, state)
+    select v_row.id, pp.state
+    from public.player_progress pp
+    where pp.user_id = v_uid
+    on conflict (roster_id) do nothing;
+
+    insert into public.roster_attempts (
+      roster_id, item_id, mode, submitted_answer, correct, attempt_count,
+      first_correct, latest_correct, solved_at, created_at
+    )
+    select v_row.id, qa.item_id, qa.mode, qa.submitted_answer, qa.correct, qa.attempt_count,
+           qa.first_correct, qa.latest_correct, qa.solved_at, qa.created_at
+    from public.quiz_attempts qa
+    where qa.user_id = v_uid
+    on conflict (roster_id, item_id) do nothing;
+
+    update public.class_roster
+    set migrated_from_user_id = coalesce(migrated_from_user_id, v_uid)
+    where id = v_row.id;
+  end if;
+
+  v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
+  v_expires_at := now() + interval '30 days';
+
+  insert into public.class_guest_grants (class_id, access_code_id, token_hash, expires_at, roster_id)
+  select v_class.id, cac.id, pg_catalog.encode(extensions.digest(v_token, 'sha256'), 'hex'), v_expires_at, v_row.id
+  from public.class_access_codes cac
+  where cac.class_id = v_class.id and cac.active = true
+  order by cac.created_at desc
+  limit 1;
+
+  return jsonb_build_object(
+    'ok', true,
+    'mode', 'guest',
+    'roster', true,
+    'guest_token', v_token,
+    'expires_at', v_expires_at,
+    'class_id', v_class.id,
+    'course_key', v_class.course_key,
+    'display_name', v_class.display_name,
+    'academic_year', v_class.academic_year,
+    'student_no', v_row.student_no,
+    'full_name', v_row.full_name
+  );
+end;
+$$;
+
+revoke all on function public.enter_class_with_roster(text, text, text, text) from public, anon, authenticated;
+grant execute on function public.enter_class_with_roster(text, text, text, text) to anon, authenticated;
+
+-- 10e) roster_get_progress / roster_save_progress: class-list students' saved game
+create or replace function public.roster_get_progress(p_guest_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rid uuid;
+  v_row record;
+begin
+  v_rid := private.roster_id_for_token(p_guest_token);
+  if v_rid is null then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_REQUIRED', 'error', 'Class pass is invalid or expired.');
+  end if;
+
+  update public.class_guest_grants
+  set last_seen_at = now()
+  where token_hash = pg_catalog.encode(extensions.digest(btrim(p_guest_token), 'sha256'), 'hex');
+
+  select state, updated_at into v_row
+  from public.roster_progress
+  where roster_id = v_rid;
+
+  return jsonb_build_object(
+    'ok', true,
+    'state', case when found then v_row.state else null end,
+    'updated_at', case when found then v_row.updated_at else null end
+  );
+end;
+$$;
+
+revoke all on function public.roster_get_progress(text) from public, anon, authenticated;
+grant execute on function public.roster_get_progress(text) to anon, authenticated;
+
+create or replace function public.roster_save_progress(p_guest_token text, p_state jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rid uuid;
+  v_at timestamptz;
+begin
+  v_rid := private.roster_id_for_token(p_guest_token);
+  if v_rid is null then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_REQUIRED', 'error', 'Class pass is invalid or expired.');
+  end if;
+  if p_state is null or jsonb_typeof(p_state) <> 'object' then
+    return jsonb_build_object('ok', false, 'error', 'Progress must be a JSON object.');
+  end if;
+  if pg_catalog.pg_column_size(p_state) > 524288 then
+    return jsonb_build_object('ok', false, 'error', 'Progress is too large to save.');
+  end if;
+
+  insert into public.roster_progress (roster_id, state)
+  values (v_rid, p_state)
+  on conflict (roster_id) do update set state = excluded.state
+  returning updated_at into v_at;
+
+  return jsonb_build_object('ok', true, 'updated_at', v_at);
+end;
+$$;
+
+revoke all on function public.roster_save_progress(text, jsonb) from public, anon, authenticated;
+grant execute on function public.roster_save_progress(text, jsonb) to anon, authenticated;
+
+-- 10f) teacher_import_roster: add/update students from the class list; new
+--      students get a PIN, returned ONCE in plain text so the teacher can print slips.
+--      p_rows: [{"student_no": "...", "full_name": "..."}, ...]
+--      p_replace = true deactivates students missing from the list (keeps their data).
+create or replace function public.teacher_import_roster(
+  p_class_id uuid,
+  p_rows jsonb,
+  p_replace boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_elem jsonb;
+  v_no text;
+  v_name text;
+  v_pin text;
+  v_existing public.class_roster%rowtype;
+  v_inserted integer := 0;
+  v_updated integer := 0;
+  v_deactivated integer := 0;
+  v_seen text[] := array[]::text[];
+  v_bad jsonb := '[]'::jsonb;
+  v_pins jsonb := '[]'::jsonb;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+  if p_class_id is null or not exists (select 1 from public.classes where id = p_class_id) then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then
+    return jsonb_build_object('ok', false, 'error', 'The class list is empty.');
+  end if;
+  if jsonb_array_length(p_rows) > 400 then
+    return jsonb_build_object('ok', false, 'error', 'The class list is limited to 400 students.');
+  end if;
+
+  for v_elem in select * from jsonb_array_elements(p_rows)
+  loop
+    v_no := pg_catalog.upper(pg_catalog.regexp_replace(coalesce(v_elem ->> 'student_no', ''), '\s', '', 'g'));
+    v_name := pg_catalog.regexp_replace(btrim(coalesce(v_elem ->> 'full_name', '')), '\s+', ' ', 'g');
+
+    if v_no !~ '^[0-9A-Za-z][0-9A-Za-z-]{1,23}$' or length(v_name) not between 1 and 120 then
+      v_bad := v_bad || jsonb_build_array(jsonb_build_object('student_no', v_elem ->> 'student_no', 'full_name', v_elem ->> 'full_name'));
+      continue;
+    end if;
+    if v_no = any(v_seen) then
+      continue;
+    end if;
+    v_seen := v_seen || v_no;
+
+    select * into v_existing
+    from public.class_roster
+    where class_id = p_class_id and student_no = v_no;
+
+    if found then
+      v_pin := null;
+      if v_existing.pin_hash is null then
+        v_pin := private.new_roster_pin();
+      end if;
+      update public.class_roster
+      set full_name = v_name,
+          active = true,
+          pin_hash = case when v_pin is not null then extensions.crypt(v_pin, extensions.gen_salt('bf', 8)) else pin_hash end
+      where id = v_existing.id;
+      v_updated := v_updated + 1;
+    else
+      v_pin := private.new_roster_pin();
+      insert into public.class_roster (class_id, student_no, full_name, pin_hash)
+      values (p_class_id, v_no, v_name, extensions.crypt(v_pin, extensions.gen_salt('bf', 8)));
+      v_inserted := v_inserted + 1;
+    end if;
+
+    if v_pin is not null then
+      v_pins := v_pins || jsonb_build_array(jsonb_build_object('student_no', v_no, 'full_name', v_name, 'pin', v_pin));
+    end if;
+  end loop;
+
+  if p_replace and cardinality(v_seen) > 0 then
+    update public.class_roster
+    set active = false
+    where class_id = p_class_id
+      and active = true
+      and not (student_no = any(v_seen));
+    get diagnostics v_deactivated = row_count;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'inserted', v_inserted,
+    'updated', v_updated,
+    'deactivated', v_deactivated,
+    'rejected', v_bad,
+    'new_pins', v_pins
+  );
+end;
+$$;
+
+revoke all on function public.teacher_import_roster(uuid, jsonb, boolean) from public, anon, authenticated;
+grant execute on function public.teacher_import_roster(uuid, jsonb, boolean) to authenticated;
+
+-- 10g) teacher_reset_roster_pins: new PINs for the listed students (or the whole
+--      class when p_student_nos is null). Signs those students out everywhere.
+create or replace function public.teacher_reset_roster_pins(
+  p_class_id uuid,
+  p_student_nos text[] default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_r record;
+  v_pin text;
+  v_pins jsonb := '[]'::jsonb;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+  if p_class_id is null or not exists (select 1 from public.classes where id = p_class_id) then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  for v_r in
+    select id, student_no, full_name
+    from public.class_roster
+    where class_id = p_class_id
+      and active = true
+      and (p_student_nos is null or student_no = any(p_student_nos))
+    order by full_name
+  loop
+    v_pin := private.new_roster_pin();
+    update public.class_roster
+    set pin_hash = extensions.crypt(v_pin, extensions.gen_salt('bf', 8)),
+        failed_count = 0,
+        locked_until = null
+    where id = v_r.id;
+    update public.class_guest_grants
+    set revoked = true
+    where roster_id = v_r.id and revoked = false;
+    v_pins := v_pins || jsonb_build_array(jsonb_build_object('student_no', v_r.student_no, 'full_name', v_r.full_name, 'pin', v_pin));
+  end loop;
+
+  return jsonb_build_object('ok', true, 'new_pins', v_pins);
+end;
+$$;
+
+revoke all on function public.teacher_reset_roster_pins(uuid, text[]) from public, anon, authenticated;
+grant execute on function public.teacher_reset_roster_pins(uuid, text[]) to authenticated;
+
+-- 10h) teacher_get_roster: class list with per-student activity (never PINs)
+create or replace function public.teacher_get_roster(p_class_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_students jsonb;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_key, display_name, academic_year, roster_required
+  into v_class
+  from public.classes
+  where id = p_class_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  select coalesce(jsonb_agg(row_to_json(x)::jsonb order by x.active desc, x.full_name), '[]'::jsonb)
+  into v_students
+  from (
+    select
+      r.student_no,
+      r.full_name,
+      r.active,
+      (r.pin_hash is not null) as has_pin,
+      (r.locked_until is not null and r.locked_until > now()) as locked,
+      r.last_login_at,
+      (r.migrated_from_user_id is not null) as moved_from_google,
+      rp.updated_at as progress_updated_at,
+      case when coalesce(rp.state ->> 'xp', '') ~ '^\d+$' then (rp.state ->> 'xp')::integer else 0 end as xp,
+      case when jsonb_typeof(rp.state -> 'done') = 'object'
+           then (select count(*)::integer from jsonb_object_keys(rp.state -> 'done'))
+           else 0 end as solved,
+      (select count(*)::integer from public.roster_attempts ra
+        where ra.roster_id = r.id and ra.solved_at is not null) as graded_solved,
+      (select coalesce(sum(ra.attempt_count), 0)::integer from public.roster_attempts ra
+        where ra.roster_id = r.id) as graded_attempts
+    from public.class_roster r
+    left join public.roster_progress rp on rp.roster_id = r.id
+    where r.class_id = p_class_id
+  ) x;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', v_class.id,
+    'course_key', v_class.course_key,
+    'display_name', v_class.display_name,
+    'academic_year', v_class.academic_year,
+    'roster_required', v_class.roster_required,
+    'students', v_students
+  );
+end;
+$$;
+
+revoke all on function public.teacher_get_roster(uuid) from public, anon, authenticated;
+grant execute on function public.teacher_get_roster(uuid) to authenticated;
+
+-- 10i) teacher_set_roster_required: switch a class to student number + PIN sign-in
+create or replace function public.teacher_set_roster_required(p_class_id uuid, p_required boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_revoked integer := 0;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+  if p_class_id is null or not exists (select 1 from public.classes where id = p_class_id) then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+  if coalesce(p_required, false)
+     and not exists (select 1 from public.class_roster where class_id = p_class_id and active = true) then
+    return jsonb_build_object('ok', false, 'error', 'Upload the class list before requiring it.');
+  end if;
+
+  update public.classes
+  set roster_required = coalesce(p_required, false)
+  where id = p_class_id;
+
+  -- Anonymous guest passes (not tied to a student) stop working once the list is required
+  if coalesce(p_required, false) then
+    update public.class_guest_grants
+    set revoked = true
+    where class_id = p_class_id
+      and roster_id is null
+      and revoked = false;
+    get diagnostics v_revoked = row_count;
+  end if;
+
+  return jsonb_build_object('ok', true, 'roster_required', coalesce(p_required, false), 'revoked_guest_passes', v_revoked);
+end;
+$$;
+
+revoke all on function public.teacher_set_roster_required(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.teacher_set_roster_required(uuid, boolean) to authenticated;
+
+-- 10j) teacher_delete_roster: end-of-term removal of the class list, its passes,
+--      saved progress and attempts. Turns class-list sign-in off for the class.
+create or replace function public.teacher_delete_roster(p_class_id uuid, p_confirm text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_deleted integer := 0;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+  if p_class_id is null or not exists (select 1 from public.classes where id = p_class_id) then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+  if coalesce(p_confirm, '') <> 'DELETE' then
+    return jsonb_build_object('ok', false, 'error', 'Type DELETE to confirm.');
+  end if;
+
+  update public.classes set roster_required = false where id = p_class_id;
+  delete from public.class_roster where class_id = p_class_id;
+  get diagnostics v_deleted = row_count;
+
+  return jsonb_build_object('ok', true, 'deleted', v_deleted);
+end;
+$$;
+
+revoke all on function public.teacher_delete_roster(uuid, text) from public, anon, authenticated;
+grant execute on function public.teacher_delete_roster(uuid, text) to authenticated;
+
 -- Harden Supabase's pre-installed event trigger helper if present so anon/authenticated cannot invoke it via RPC
 do $$
 begin
@@ -3477,7 +4356,7 @@ commit;
 -- Verification queries
 -- ---------------------------------------------------------------------------
 
-select count(*) as registered_users, 99 as maximum_users
+select count(*) as registered_users, 150 as maximum_users
 from auth.users;
 
 select count(*) as teacher_role_count
@@ -3500,7 +4379,10 @@ where n.nspname = 'public'
     'class_memberships',
     'class_join_attempts',
     'class_guest_grants',
-    'class_code_rate_limits'
+    'class_code_rate_limits',
+    'class_roster',
+    'roster_progress',
+    'roster_attempts'
   )
 order by c.relname;
 
@@ -3533,7 +4415,15 @@ where n.nspname = 'public'
     'teacher_set_enrollment_open',
     'teacher_deactivate_class_codes',
     'teacher_revoke_guest_grants',
-    'get_class_leaderboard'
+    'get_class_leaderboard',
+    'enter_class_with_roster',
+    'roster_get_progress',
+    'roster_save_progress',
+    'teacher_import_roster',
+    'teacher_reset_roster_pins',
+    'teacher_get_roster',
+    'teacher_set_roster_required',
+    'teacher_delete_roster'
   )
 order by p.proname;
 

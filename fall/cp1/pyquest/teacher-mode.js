@@ -1103,6 +1103,257 @@
     return "PYQ-" + body.slice(0, 3) + "-" + body.slice(3, 6);
   }
 
+  // ------------------------------------------------------------------
+  // 7b. Class list (student number + PIN sign-in) for one class
+  // ------------------------------------------------------------------
+
+  // Accepts pasted CSV/TSV/semicolon lines: "number, full name" or
+  // "number; first name; last name". A first row without digits is a header.
+  function parseRosterText(text) {
+    const rows = [];
+    const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    lines.forEach((line, i) => {
+      const cells = line.split(/\t|;|,/).map((c) => c.trim().replace(/^"|"$/g, "")).filter((c) => c !== "");
+      if (cells.length < 2) return;
+      if (i === 0 && !/\d/.test(cells[0])) return; // header row
+      rows.push({ student_no: cells[0].replace(/\s+/g, ""), full_name: cells.slice(1).join(" ").replace(/\s+/g, " ") });
+    });
+    return rows;
+  }
+
+  function csvCell(v) {
+    const s = v === null || v === undefined ? "" : String(v);
+    return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function downloadCsv(filename, header, rows) {
+    const body = [header].concat(rows).map((r) => r.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["﻿" + body], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  function printPinSlips(cls, activeCode, pins) {
+    const w = window.open("", "_blank");
+    if (!w) return false;
+    const url = location.origin + location.pathname;
+    const slips = pins.map((p) =>
+      '<div class="slip"><div class="cls">' + escHtml(cls.display_name || cls.course_key || "") + '</div>' +
+      '<div class="name">' + escHtml(p.full_name) + '</div>' +
+      '<table><tr><td>Address</td><td>' + escHtml(url) + '</td></tr>' +
+      (activeCode ? '<tr><td>Class code</td><td><b>' + escHtml(activeCode) + '</b></td></tr>' : '') +
+      '<tr><td>Student number</td><td><b>' + escHtml(p.student_no) + '</b></td></tr>' +
+      '<tr><td>PIN</td><td><b class="pin">' + escHtml(p.pin) + '</b></td></tr></table>' +
+      '<div class="note">Keep your PIN private. Ask your teacher for a new one if you lose it.</div></div>'
+    ).join("");
+    w.document.write(
+      '<!doctype html><html><head><meta charset="utf-8"><title>PIN slips · ' + escHtml(cls.course_key || "") + '</title><style>' +
+      'body{font-family:system-ui,sans-serif;margin:12mm;color:#111}' +
+      '.grid{display:grid;grid-template-columns:1fr 1fr;gap:0}' +
+      '.slip{border:1px dashed #999;padding:5mm;break-inside:avoid;font-size:11pt}' +
+      '.cls{font-size:9pt;color:#555}.name{font-weight:700;font-size:12pt;margin:2mm 0}' +
+      'td{padding:1mm 3mm 1mm 0;vertical-align:top}td:first-child{color:#555;white-space:nowrap}' +
+      '.pin{font-family:monospace;font-size:14pt;letter-spacing:.12em}.note{font-size:8pt;color:#555;margin-top:2mm}' +
+      '@media print{.noprint{display:none}body{margin:8mm}}' +
+      '</style></head><body><p class="noprint"><button onclick="print()">Print</button> Cut along the dashed lines.</p>' +
+      '<div class="grid">' + slips + '</div></body></html>'
+    );
+    w.document.close();
+    return true;
+  }
+
+  function renderRosterSection(cls, activeCode, setMsg, reloadOverview) {
+    const classId = cls.class_id || cls.id;
+    const required = !!cls.roster_required;
+    const count = Number(cls.roster_count) || 0;
+    const wrap = el("div", { class: "stack", style: { gap: "8px", padding: "10px 12px", background: "var(--sunk)", borderRadius: "6px" } });
+    const pinHost = el("div", { class: "stack", style: { gap: "6px" } });
+    const tableHost = el("div", { class: "stack", style: { gap: "6px" } });
+    let lastRoster = null;
+
+    function showPins(pins, title) {
+      if (!pins || !pins.length) { pinHost.replaceChildren(); return; }
+      const printBtn = el("button", { type: "button", class: "btn blue sm", onclick: () => {
+        if (!printPinSlips(cls, activeCode, pins)) setMsg("Allow pop-ups for this page to print the slips.", "error");
+      } }, "Print PIN slips");
+      const csvBtn = el("button", { type: "button", class: "btn plain sm", onclick: () => {
+        downloadCsv((cls.course_key || "class") + "-pins.csv", ["student_no", "full_name", "pin"], pins.map((p) => [p.student_no, p.full_name, p.pin]));
+      } }, "Download PINs (CSV)");
+      pinHost.replaceChildren(
+        el("div", { class: "note warn small" },
+          el("b", null, title + ": "),
+          pins.length + " PIN" + (pins.length === 1 ? "" : "s") + ". They are shown only now; the server keeps only a hash. Print or download them before leaving this page."),
+        el("div", { class: "row", style: { gap: "8px", flexWrap: "wrap" } }, printBtn, csvBtn)
+      );
+    }
+
+    async function loadRoster() {
+      tableHost.replaceChildren(el("div", { class: "small dim" }, "Loading class list…"));
+      try {
+        const res = await PQCloud.teacherGetRoster(classId);
+        if (!res || !res.ok) throw new Error((res && res.error) || "Could not load the class list.");
+        lastRoster = res;
+        const students = Array.isArray(res.students) ? res.students : [];
+        if (!students.length) {
+          tableHost.replaceChildren(el("div", { class: "small dim" }, "No students on the class list yet."));
+          return;
+        }
+        const fmt = (t) => t ? new Date(t).toLocaleString() : "—";
+        const rows = students.map((s) => {
+          const resetBtn = el("button", { type: "button", class: "btn plain sm", disabled: !s.active, onclick: async () => {
+            if (!window.confirm("Give " + s.full_name + " a new PIN? Their old PIN stops working and they are signed out everywhere.")) return;
+            resetBtn.disabled = true;
+            try {
+              const r = await PQCloud.teacherResetRosterPins(classId, [s.student_no]);
+              if (!r || !r.ok) throw new Error((r && r.error) || "Could not reset the PIN.");
+              showPins(r.new_pins || [], "New PIN for " + s.full_name);
+              setMsg("New PIN created for " + s.full_name + ".", "ok");
+              loadRoster();
+            } catch (e) {
+              setMsg((e && e.message) || "Could not reset the PIN.", "error");
+              resetBtn.disabled = false;
+            }
+          } }, "New PIN");
+          const status = !s.active ? "Removed" : s.locked ? "Locked (wrong PINs)" : s.last_login_at ? "Active" : "Not signed in yet";
+          return el("tr", { style: s.active ? null : { opacity: "0.55" } },
+            el("td", { class: "mono" }, s.student_no),
+            el("td", null, s.full_name),
+            el("td", { class: "small" }, status),
+            el("td", { class: "small" }, fmt(s.last_login_at)),
+            el("td", { class: "mono" }, String(s.graded_solved || 0)),
+            el("td", { class: "mono" }, String(s.xp || 0)),
+            el("td", null, resetBtn)
+          );
+        });
+        tableHost.replaceChildren(
+          el("div", { style: { overflowX: "auto" } },
+            el("table", { class: "small", style: { width: "100%", borderCollapse: "collapse" } },
+              el("thead", null, el("tr", null,
+                ["No", "Name", "Status", "Last sign-in", "Solved", "XP", ""].map((h) => el("th", { style: { textAlign: "left", padding: "4px 6px" } }, h))
+              )),
+              el("tbody", null, rows)
+            )
+          )
+        );
+      } catch (e) {
+        tableHost.replaceChildren(el("div", { class: "note bad small" }, (e && e.message) || "Could not load the class list."));
+      }
+    }
+
+    const listInput = el("textarea", {
+      class: "input mono",
+      rows: "5",
+      spellcheck: "false",
+      placeholder: "Paste from the class list (Excel or CSV), one student per line:\n2025001, Ada Yılmaz\n2025002; Can; Demir",
+      "aria-label": "Class list to upload",
+      style: { width: "100%", minHeight: "90px" }
+    });
+    const replaceBox = el("input", { type: "checkbox", id: "pq-roster-replace-" + classId });
+    const uploadBtn = el("button", { type: "button", class: "btn blue sm", onclick: async () => {
+      const rows = parseRosterText(listInput.value);
+      if (!rows.length) { setMsg("No students found. Use one line per student: number, full name.", "error"); return; }
+      uploadBtn.disabled = true;
+      setMsg("Uploading " + rows.length + " students…", "info");
+      try {
+        const res = await PQCloud.teacherImportRoster(classId, rows, replaceBox.checked);
+        if (!res || !res.ok) throw new Error((res && res.error) || "Could not upload the class list.");
+        const rejected = Array.isArray(res.rejected) ? res.rejected : [];
+        setMsg(
+          "Class list saved: " + res.inserted + " new, " + res.updated + " updated" +
+          (res.deactivated ? ", " + res.deactivated + " removed" : "") +
+          (rejected.length ? ". Skipped " + rejected.length + " line(s) with an invalid number or name: " + rejected.map((r) => r.student_no || "?").join(", ") : "") + ".",
+          rejected.length ? "error" : "ok"
+        );
+        listInput.value = "";
+        showPins(res.new_pins || [], "New students");
+        await loadRoster();
+        // Update counts in place: a full refresh would hide the PINs shown above.
+        const active = ((lastRoster && lastRoster.students) || []).filter((x) => x.active).length;
+        countText.textContent = active + " student" + (active === 1 ? "" : "s") + " on the list";
+        requireBtn.disabled = !required && active === 0;
+        deleteBtn.disabled = showBtn.disabled = (lastRoster && lastRoster.students && lastRoster.students.length) ? false : true;
+      } catch (e) {
+        setMsg((e && e.message) || "Could not upload the class list.", "error");
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    } }, "Upload class list");
+
+    const requireBtn = el("button", { type: "button", class: required ? "btn plain sm" : "btn blue sm", disabled: !required && count === 0, onclick: async () => {
+      const msg = required
+        ? "Turn off student number + PIN sign-in? Students could then enter with the class code alone as guests."
+        : "Require student number + PIN for this class? Anonymous guest passes for this class stop working; students on the class list sign in with their PIN.";
+      if (!window.confirm(msg)) return;
+      requireBtn.disabled = true;
+      try {
+        const res = await PQCloud.teacherSetRosterRequired(classId, !required);
+        if (!res || !res.ok) throw new Error((res && res.error) || "Could not change the sign-in setting.");
+        setMsg(!required ? "Student number + PIN sign-in is now required." : "Class-code-only entry is allowed again.", "ok");
+        reloadOverview();
+      } catch (e) {
+        setMsg((e && e.message) || "Could not change the sign-in setting.", "error");
+        requireBtn.disabled = false;
+      }
+    } }, required ? "Allow class code only" : "Require student number + PIN");
+
+    const countText = el("div", { class: "small dim" }, count + " student" + (count === 1 ? "" : "s") + " on the list");
+    const showBtn = el("button", { type: "button", class: "btn plain sm", disabled: count === 0, onclick: () => loadRoster() }, "Show class list");
+
+    const exportBtn = el("button", { type: "button", class: "btn plain sm", onclick: async () => {
+      if (!lastRoster) await loadRoster();
+      const students = (lastRoster && lastRoster.students) || [];
+      downloadCsv((cls.course_key || "class") + "-results.csv",
+        ["student_no", "full_name", "active", "last_sign_in", "graded_solved", "graded_attempts", "items_done", "xp"],
+        students.map((s) => [s.student_no, s.full_name, s.active ? "yes" : "no", s.last_login_at || "", s.graded_solved || 0, s.graded_attempts || 0, s.solved || 0, s.xp || 0]));
+    } }, "Download results (CSV)");
+
+    const deleteBtn = el("button", { type: "button", class: "btn plain sm", disabled: count === 0, onclick: async () => {
+      const typed = window.prompt("End of term: this deletes the class list, PIN hashes, saved progress and graded attempts of every student in this class. Type DELETE to confirm.");
+      if (typed === null) return;
+      deleteBtn.disabled = true;
+      try {
+        const res = await PQCloud.teacherDeleteRoster(classId, typed.trim());
+        if (!res || !res.ok) throw new Error((res && res.error) || "Could not delete the class list.");
+        setMsg("Deleted " + res.deleted + " students and their data. Class-code entry is allowed again.", "ok");
+        pinHost.replaceChildren();
+        tableHost.replaceChildren();
+        reloadOverview();
+      } catch (e) {
+        setMsg((e && e.message) || "Could not delete the class list.", "error");
+        deleteBtn.disabled = false;
+      }
+    } }, "Delete class list…");
+
+    wrap.append(
+      el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+        el("div", { class: "grow" },
+          el("div", { class: "eyebrow" }, "Class list · student number + PIN"),
+          countText
+        ),
+        el("span", { class: required ? "pill ok" : "pill warn" }, required ? "PIN sign-in required" : "Class code only"),
+        requireBtn
+      ),
+      listInput,
+      el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+        uploadBtn,
+        el("label", { class: "small dim", for: "pq-roster-replace-" + classId }, replaceBox, " Remove students who are not in this list")
+      ),
+      el("div", { class: "small dim" }, "New students get a 6-digit PIN. Existing students keep theirs; use New PIN if one is lost."),
+      pinHost,
+      el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
+        showBtn,
+        exportBtn,
+        deleteBtn
+      ),
+      tableHost
+    );
+    return wrap;
+  }
+
   function renderClassManager(container) {
     ensureRoleHook();
     if (!container || !(container instanceof Node)) {
@@ -1316,6 +1567,7 @@
       const stats = el("div", { class: "statgrid" },
         el("div", { class: "statbox" }, el("b", null, String(enrolledCount)), el("span", null, "Enrolled students")),
         el("div", { class: "statbox" }, el("b", null, String(activeGuestGrants)), el("span", null, "Active guest passes")),
+        el("div", { class: "statbox" }, el("b", null, String(Number(cls.roster_count) || 0)), el("span", null, "On class list")),
         ps ? el("div", { class: "statbox" }, el("b", null, String(ps.recent_active_7d || 0)), el("span", null, "Active (7 days)")) : null,
         ps ? el("div", { class: "statbox" }, el("b", null, String(Math.round(Number(ps.avg_solved) || 0))), el("span", null, "Avg items solved")) : null
       );
@@ -1331,7 +1583,10 @@
         ),
         stats,
         codeBanner,
-        rotateForm
+        rotateForm,
+        (globalThis.PQCloud && typeof PQCloud.teacherGetRoster === "function")
+          ? renderRosterSection(cls, activeCode, setMsg, loadOverview)
+          : null
       );
     }
 
