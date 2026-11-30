@@ -102,7 +102,8 @@ $$;
 revoke all on function private.is_teacher() from public, anon, authenticated;
 grant execute on function private.is_teacher() to authenticated;
 
--- Normalize and compare stdout text with numeric float tolerance (1e-5)
+-- Normalize and compare stdout text with numeric float tolerance (1e-5),
+-- including unit-prefixed/suffixed floats (e.g. 85.0%, V=12.00, BAT1=12.40V, -0.00 vs 0.00)
 create or replace function private.same_text(p_exp text, p_got text)
 returns boolean
 language plpgsql
@@ -116,12 +117,16 @@ declare
   v_lb integer;
   v_i integer;
   v_j integer;
+  v_k integer;
   v_ta text[];
   v_tb text[];
+  v_sa text[];
+  v_sb text[];
   v_na numeric;
   v_nb numeric;
   v_x text;
   v_y text;
+  v_tok_ok boolean;
 begin
   if p_exp is null and p_got is null then
     return true;
@@ -166,15 +171,65 @@ begin
       if v_ta[v_j] = v_tb[v_j] then
         continue;
       end if;
+
+      -- Direct standalone numeric token comparison (handles -0.00 vs 0.00 cleanly)
+      v_tok_ok := false;
       begin
         v_na := v_ta[v_j]::numeric;
         v_nb := v_tb[v_j]::numeric;
+        if abs(v_na - v_nb) <= greatest(1e-5::numeric, 1e-5::numeric * greatest(abs(v_na), abs(v_nb))) then
+          v_tok_ok := true;
+        else
+          return false;
+        end if;
       exception when others then
-        return false;
+        v_tok_ok := false;
       end;
-      if abs(v_na - v_nb) > greatest(1e-5::numeric, 1e-5::numeric * greatest(abs(v_na), abs(v_nb))) then
+
+      if v_tok_ok then
+        continue;
+      end if;
+
+      -- Sub-tokenize glued unit-prefixed/suffixed floats (e.g. 85.0%, V=-0.00, BAT1=12.40V, (4.70)
+      v_sa := array(
+        select m[1]
+        from regexp_matches(
+          v_ta[v_j],
+          '[+-]?(?:\d+\.\d+|\.\d+|\d+)(?:[eE][+-]?\d+)?|[^0-9.+-]+|[.+-]',
+          'g'
+        ) as m
+      );
+      v_sb := array(
+        select m[1]
+        from regexp_matches(
+          v_tb[v_j],
+          '[+-]?(?:\d+\.\d+|\.\d+|\d+)(?:[eE][+-]?\d+)?|[^0-9.+-]+|[.+-]',
+          'g'
+        ) as m
+      );
+
+      if coalesce(cardinality(v_sa), 0) <> coalesce(cardinality(v_sb), 0) then
         return false;
       end if;
+
+      for v_k in 1..coalesce(cardinality(v_sa), 0) loop
+        if v_sa[v_k] = v_sb[v_k] then
+          continue;
+        end if;
+        -- Protect identifier suffixes like BAT1 or hyphenated labels like node-0
+        if v_k > 1 and v_sa[v_k - 1] ~ '[A-Za-z_]$' then
+          return false;
+        end if;
+        begin
+          v_na := v_sa[v_k]::numeric;
+          v_nb := v_sb[v_k]::numeric;
+        exception when others then
+          return false;
+        end;
+        if abs(v_na - v_nb) > greatest(1e-5::numeric, 1e-5::numeric * greatest(abs(v_na), abs(v_nb))) then
+          return false;
+        end if;
+      end loop;
     end loop;
   end loop;
 
@@ -183,6 +238,142 @@ end;
 $$;
 
 revoke all on function private.same_text(text, text) from public, anon, authenticated;
+
+-- Canonicalize Python dict repr strings so dict_non_str compares independent of key insertion order
+create or replace function private.canonical_py_dict(p_raw text)
+returns text[]
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_s text;
+  v_inner text;
+  v_len integer;
+  v_i integer := 1;
+  v_ch text;
+  v_quote text := null;
+  v_escape boolean := false;
+  v_depth integer := 0;
+  v_buf text := '';
+  v_parts text[] := array[]::text[];
+  v_entries text[] := array[]::text[];
+  v_part text;
+  v_colon_pos integer;
+  v_j integer;
+  v_k text;
+  v_v text;
+  v_sorted text[];
+begin
+  if p_raw is null then return null; end if;
+  v_s := btrim(p_raw);
+  if length(v_s) < 2 or left(v_s, 1) <> '{' or right(v_s, 1) <> '}' then
+    return null;
+  end if;
+
+  v_inner := btrim(substring(v_s from 2 for length(v_s) - 2));
+  if v_inner = '' then
+    return array[]::text[];
+  end if;
+
+  v_len := length(v_inner);
+  while v_i <= v_len loop
+    v_ch := substr(v_inner, v_i, 1);
+    if v_quote is not null then
+      v_buf := v_buf || v_ch;
+      if v_escape then
+        v_escape := false;
+      elsif v_ch = E'\\' then
+        v_escape := true;
+      elsif v_ch = v_quote then
+        v_quote := null;
+      end if;
+    else
+      if v_ch in ('''', '"') then
+        v_quote := v_ch;
+        v_buf := v_buf || v_ch;
+      elsif v_ch in ('(', '[', '{') then
+        v_depth := v_depth + 1;
+        v_buf := v_buf || v_ch;
+      elsif v_ch in (')', ']', '}') then
+        v_depth := v_depth - 1;
+        if v_depth < 0 then return null; end if;
+        v_buf := v_buf || v_ch;
+      elsif v_ch = ',' and v_depth = 0 then
+        v_parts := array_append(v_parts, btrim(v_buf));
+        v_buf := '';
+      else
+        v_buf := v_buf || v_ch;
+      end if;
+    end if;
+    v_i := v_i + 1;
+  end loop;
+
+  if v_quote is not null or v_depth <> 0 then
+    return null;
+  end if;
+  if btrim(v_buf) <> '' then
+    v_parts := array_append(v_parts, btrim(v_buf));
+  end if;
+
+  if coalesce(cardinality(v_parts), 0) = 0 then
+    return null;
+  end if;
+
+  foreach v_part in array v_parts loop
+    if v_part = '' then
+      return null;
+    end if;
+    -- Find top-level colon separating key and value
+    v_quote := null;
+    v_escape := false;
+    v_depth := 0;
+    v_colon_pos := 0;
+    for v_j in 1..length(v_part) loop
+      v_ch := substr(v_part, v_j, 1);
+      if v_quote is not null then
+        if v_escape then
+          v_escape := false;
+        elsif v_ch = E'\\' then
+          v_escape := true;
+        elsif v_ch = v_quote then
+          v_quote := null;
+        end if;
+      else
+        if v_ch in ('''', '"') then
+          v_quote := v_ch;
+        elsif v_ch in ('(', '[', '{') then
+          v_depth := v_depth + 1;
+        elsif v_ch in (')', ']', '}') then
+          v_depth := v_depth - 1;
+        elsif v_ch = ':' and v_depth = 0 then
+          v_colon_pos := v_j;
+          exit;
+        end if;
+      end if;
+    end loop;
+
+    if v_colon_pos <= 1 or v_colon_pos >= length(v_part) then
+      return null;
+    end if;
+
+    v_k := btrim(substr(v_part, 1, v_colon_pos - 1));
+    v_v := btrim(substr(v_part, v_colon_pos + 1));
+    if v_k = '' or v_v = '' then
+      return null;
+    end if;
+    v_entries := array_append(v_entries, v_k || ': ' || v_v);
+  end loop;
+
+  select array_agg(e order by e)
+  into v_sorted
+  from unnest(v_entries) as e;
+
+  return coalesce(v_sorted, array[]::text[]);
+end;
+$$;
+
+revoke all on function private.canonical_py_dict(text) from public, anon, authenticated;
 
 -- Recursive JSONB structural comparison with numeric float tolerance (1e-5)
 create or replace function private.same_json_value(p_exp jsonb, p_got jsonb, p_depth integer default 0)
@@ -331,9 +522,9 @@ set search_path = ''
 as $$
 declare
   v_s text;
-  v_jb jsonb;
-  v_elem jsonb;
-  v_txt text;
+  v_inner text;
+  v_parts text[];
+  v_tok text;
   v_out bigint[] := array[]::bigint[];
 begin
   if p_raw is null then return null; end if;
@@ -342,30 +533,29 @@ begin
     v_s := btrim(substring(v_s from 2 for length(v_s) - 2));
     v_s := regexp_replace(v_s, ',\s*$', '');
   end if;
-  if left(v_s, 1) <> '[' or right(v_s, 1) <> ']' then
+  if length(v_s) < 2 or left(v_s, 1) <> '[' or right(v_s, 1) <> ']' then
     return null;
   end if;
-  begin
-    v_jb := v_s::jsonb;
-  exception when others then
-    return null;
-  end;
-  if jsonb_typeof(v_jb) <> 'array' then
+  v_inner := btrim(substring(v_s from 2 for length(v_s) - 2));
+  if v_inner = '' then
+    return v_out;
+  end if;
+  -- Tolerate valid Python trailing comma (e.g. [1, 2,]) while rejecting [,]
+  v_inner := btrim(regexp_replace(v_inner, ',\s*$', ''));
+  if v_inner = '' then
     return null;
   end if;
-  if jsonb_array_length(v_jb) > 500 then
+  v_parts := string_to_array(v_inner, ',');
+  if coalesce(cardinality(v_parts), 0) > 500 then
     return null;
   end if;
-  for v_elem in select value from jsonb_array_elements(v_jb) loop
-    if jsonb_typeof(v_elem) <> 'number' then
-      return null;
-    end if;
-    v_txt := v_elem #>> '{}';
-    if v_txt !~ '^-?\d+$' then
+  foreach v_tok in array v_parts loop
+    v_tok := btrim(coalesce(v_tok, ''));
+    if v_tok !~ '^[+-]?\d+$' then
       return null;
     end if;
     begin
-      v_out := array_append(v_out, v_txt::bigint);
+      v_out := array_append(v_out, v_tok::bigint);
     exception when others then
       return null;
     end;
@@ -376,6 +566,58 @@ $$;
 
 revoke all on function private.parse_py_int_list(text) from public, anon, authenticated;
 
+create or replace function private.parse_py_num_list(p_raw text)
+returns numeric[]
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_s text;
+  v_inner text;
+  v_parts text[];
+  v_tok text;
+  v_out numeric[] := array[]::numeric[];
+begin
+  if p_raw is null then return null; end if;
+  v_s := btrim(p_raw);
+  if left(v_s, 1) = '(' and right(v_s, 1) = ')' then
+    v_s := btrim(substring(v_s from 2 for length(v_s) - 2));
+    v_s := regexp_replace(v_s, ',\s*$', '');
+  end if;
+  if length(v_s) < 2 or left(v_s, 1) <> '[' or right(v_s, 1) <> ']' then
+    return null;
+  end if;
+  v_inner := btrim(substring(v_s from 2 for length(v_s) - 2));
+  if v_inner = '' then
+    return v_out;
+  end if;
+  -- Tolerate valid Python trailing comma (e.g. [1.0, 2.5,]) and unary plus ([+1, -2.5])
+  v_inner := btrim(regexp_replace(v_inner, ',\s*$', ''));
+  if v_inner = '' then
+    return null;
+  end if;
+  v_parts := string_to_array(v_inner, ',');
+  if coalesce(cardinality(v_parts), 0) > 500 then
+    return null;
+  end if;
+  foreach v_tok in array v_parts loop
+    v_tok := btrim(coalesce(v_tok, ''));
+    if v_tok !~ '^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$' then
+      return null;
+    end if;
+    begin
+      v_out := array_append(v_out, v_tok::numeric);
+    exception when others then
+      return null;
+    end;
+  end loop;
+  return v_out;
+end;
+$$;
+
+revoke all on function private.parse_py_num_list(text) from public, anon, authenticated;
+
 create or replace function private.parse_py_str(p_raw text)
 returns text
 language plpgsql
@@ -385,6 +627,7 @@ as $$
 declare
   v_s text;
   v_q text;
+  v_is_triple boolean := false;
   v_inner text;
   v_out text := '';
   v_i integer := 1;
@@ -399,11 +642,23 @@ begin
     v_s := regexp_replace(v_s, ',\s*$', '');
   end if;
   if length(v_s) < 2 then return null; end if;
-  v_q := left(v_s, 1);
-  if v_q not in ('''', '"') or right(v_s, 1) <> v_q then
-    return null;
+
+  -- Support triple-quoted Python string literals ("""...""" and '''...''')
+  if length(v_s) >= 6 and (
+    (left(v_s, 3) = '"""' and right(v_s, 3) = '"""')
+    or (left(v_s, 3) = repeat('''', 3) and right(v_s, 3) = repeat('''', 3))
+  ) then
+    v_q := left(v_s, 3);
+    v_is_triple := true;
+    v_inner := substring(v_s from 4 for length(v_s) - 6);
+  else
+    v_q := left(v_s, 1);
+    if v_q not in ('''', '"') or right(v_s, 1) <> v_q then
+      return null;
+    end if;
+    v_inner := substring(v_s from 2 for length(v_s) - 2);
   end if;
-  v_inner := substring(v_s from 2 for length(v_s) - 2);
+
   v_len := length(v_inner);
   while v_i <= v_len loop
     v_ch := substr(v_inner, v_i, 1);
@@ -415,11 +670,14 @@ begin
       if v_nxt = 'n' then v_out := v_out || E'\n';
       elsif v_nxt = 't' then v_out := v_out || E'\t';
       elsif v_nxt = 'r' then v_out := v_out || E'\r';
+      elsif v_nxt = E'\n' then null;
       elsif v_nxt in (E'\\', '''', '"') then v_out := v_out || v_nxt;
       else v_out := v_out || E'\\' || v_nxt;
       end if;
       v_i := v_i + 2;
-    elsif v_ch = v_q then
+    elsif v_is_triple and substr(v_inner, v_i, 3) = v_q then
+      return null;
+    elsif (not v_is_triple) and (v_ch = v_q or v_ch = E'\n') then
       return null;
     else
       v_out := v_out || v_ch;
@@ -433,18 +691,35 @@ $$;
 revoke all on function private.parse_py_str(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 3) Player progress
--- Students: read/write only their own row.
--- Teacher: read student rows only (cannot modify student rows; never writes own
--- demo row into player_progress).
+-- 3) Player progress (Server-Locked Writes via public.save_player_progress)
+-- Students: SELECT only on their own row; ZERO direct client INSERT/UPDATE/DELETE.
+-- Teacher: SELECT student rows only (cannot modify student rows; never writes
+-- demo rows into player_progress).
 -- Anonymous visitors: no database access.
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.player_progress (
   user_id uuid primary key references auth.users(id) on delete cascade,
   state jsonb not null default '{}'::jsonb,
+  legacy_xp_offset integer not null default 0,
+  authoritative_xp integer not null default 0,
+  authoritative_level integer not null default 1,
+  league_score integer not null default 0,
+  explorer_rank text not null default 'Rookie',
+  explorer_tier smallint not null default 1,
+  league_breakdown jsonb not null default '{}'::jsonb,
+  state_version bigint not null default 1,
   updated_at timestamptz not null default now()
 );
+
+alter table public.player_progress add column if not exists legacy_xp_offset integer not null default 0;
+alter table public.player_progress add column if not exists authoritative_xp integer not null default 0;
+alter table public.player_progress add column if not exists authoritative_level integer not null default 1;
+alter table public.player_progress add column if not exists league_score integer not null default 0;
+alter table public.player_progress add column if not exists explorer_rank text not null default 'Rookie';
+alter table public.player_progress add column if not exists explorer_tier smallint not null default 1;
+alter table public.player_progress add column if not exists league_breakdown jsonb not null default '{}'::jsonb;
+alter table public.player_progress add column if not exists state_version bigint not null default 1;
 
 do $$
 begin
@@ -469,7 +744,11 @@ for each row execute function public.set_updated_at();
 alter table public.player_progress enable row level security;
 
 revoke all on table public.player_progress from public, anon, authenticated;
-grant select, insert, update on table public.player_progress to authenticated;
+revoke insert, update, delete on table public.player_progress from authenticated;
+grant select on table public.player_progress to authenticated;
+
+drop policy if exists "students insert own progress" on public.player_progress;
+drop policy if exists "students update own progress" on public.player_progress;
 
 do $$
 declare
@@ -505,26 +784,85 @@ using (
   )
 );
 
-create policy "students insert own progress"
-on public.player_progress
-for insert
-to authenticated
-with check (
-  (select auth.uid()) = user_id
-  and not (select private.is_teacher())
+-- ---------------------------------------------------------------------------
+-- 3b) Authoritative Reward Claims Ledger (`public.reward_claims`)
+-- Written EXCLUSIVELY by SECURITY DEFINER RPCs (zero direct client writes).
+-- Students read only their own claims; teachers read all claims.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.reward_claims (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  activity_id text not null check (length(btrim(activity_id)) between 1 and 120),
+  activity_family text not null check (activity_family in (
+    'code', 'quiz', 'bug', 'codebots', 'decompose', 'parsons', 'explain',
+    'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
+    'output_race', 'detective', 'daily_bite', 'drill',
+    'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle'
+  )),
+  reward_type text not null check (reward_type in (
+    'first_solve', 'first_no_hint', 'first_harder_variant', 'first_transfer',
+    'star_2', 'star_3',
+    'golf_shortest', 'golf_readable', 'golf_fastest', 'golf_elegant',
+    'escape_clue', 'escape_door',
+    'boss_defeat', 'boss_raid_daily',
+    'daily_bite', 'race_daily', 'detective_daily', 'drill_daily',
+    'duel_win_1', 'duel_win_2',
+    'mock_final_run', 'class_battle_round', 'explain_why',
+    'legacy_backfill'
+  )),
+  reward_version integer not null default 1 check (reward_version >= 1),
+  awarded_xp integer not null check (awarded_xp between 0 and 300),
+  week smallint not null default 1 check (week between 1 and 14),
+  topic text not null default 'w01_vars',
+  mode text not null default 'campaign',
+  difficulty smallint not null default 1 check (difficulty between 1 and 4),
+  metadata jsonb not null default '{}'::jsonb check (pg_catalog.pg_column_size(metadata) <= 4096),
+  awarded_at timestamptz not null default now(),
+  constraint reward_claims_unique_claim unique (user_id, activity_id, reward_type, reward_version)
 );
 
-create policy "students update own progress"
-on public.player_progress
-for update
+create index if not exists idx_reward_claims_user_awarded_at
+  on public.reward_claims (user_id, awarded_at desc);
+
+create index if not exists idx_reward_claims_user_week
+  on public.reward_claims (user_id, week);
+
+create index if not exists idx_reward_claims_user_family
+  on public.reward_claims (user_id, activity_family);
+
+create index if not exists idx_reward_claims_user_topic
+  on public.reward_claims (user_id, topic);
+
+alter table public.reward_claims enable row level security;
+
+revoke all on table public.reward_claims from public, anon, authenticated;
+grant select on table public.reward_claims to authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname
+    from pg_policies
+    where schemaname = 'public' and tablename = 'reward_claims'
+  loop
+    execute format('drop policy %I on public.reward_claims', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "students read own reward claims or teacher reads all"
+on public.reward_claims
+for select
 to authenticated
 using (
-  (select auth.uid()) = user_id
-  and not (select private.is_teacher())
-)
-with check (
-  (select auth.uid()) = user_id
-  and not (select private.is_teacher())
+  (
+    (select auth.uid()) = user_id
+    and not (select private.is_teacher())
+  )
+  or (select private.is_teacher())
 );
 
 -- ---------------------------------------------------------------------------
@@ -1523,7 +1861,8 @@ begin
       v_got_type := coalesce(v_res ->> 'val_type', '');
 
       if (v_res ? 'val_json') and (v_exp ? 'exp_json')
-         and not (jsonb_typeof(v_res -> 'val_json') = 'null' and v_got_type <> '' and v_got_type <> 'NoneType') then
+         and not (jsonb_typeof(v_res -> 'val_json') = 'null' and v_got_type <> '' and v_got_type <> 'NoneType')
+         and not (jsonb_typeof(v_exp -> 'exp_json') = 'null' and v_exp_type <> '' and v_exp_type <> 'NoneType') then
         if (v_exp_type = 'bool' and v_got_type <> '' and v_got_type <> 'bool')
            or (v_exp_type <> 'bool' and v_got_type = 'bool')
            or (v_exp_type = 'tuple' and v_got_type = 'list')
@@ -1535,6 +1874,12 @@ begin
       else
         if btrim(v_got_val) = btrim(v_exp_str) then
           v_ok := true;
+        elsif v_exp_type in ('dict_non_str', 'dict')
+              and v_got_type in ('dict_non_str', 'dict', '') then
+          v_ok := (
+            private.canonical_py_dict(v_exp_str) is not null
+            and private.canonical_py_dict(v_exp_str) = private.canonical_py_dict(v_got_val)
+          );
         elsif v_exp_type in ('int', 'float') then
           begin
             v_na := btrim(v_exp_str)::numeric;
@@ -1543,7 +1888,7 @@ begin
           exception when others then
             v_ok := false;
           end;
-        elsif v_exp ? 'exp_json' then
+        elsif (v_exp ? 'exp_json') and jsonb_typeof(v_exp -> 'exp_json') <> 'null' then
           begin
             v_ok := private.same_json_value(v_exp -> 'exp_json', v_got_val::jsonb, 0);
           exception when others then
@@ -1945,6 +2290,7 @@ declare
   v_exp text := null;
   v_pair bigint[];
   v_list bigint[];
+  v_num_list numeric[];
   v_num bigint;
   v_str text;
   v_sum numeric;
@@ -2056,19 +2402,19 @@ begin
     v_exp := case when (v_num % 4 = 0 and (v_num % 100 <> 0 or v_num % 400 = 0)) then 'True' else 'False' end;
 
   elsif v_rule = 'endpoints_ordered_interior_drop' then
-    v_list := private.parse_py_int_list(p_args);
-    if v_list is null or coalesce(cardinality(v_list), 0) = 0 then
-      return jsonb_build_object('ok', false, 'reason', 'invalid', 'message', 'Expected a non-empty list of integers.');
+    v_num_list := private.parse_py_num_list(p_args);
+    if v_num_list is null or coalesce(cardinality(v_num_list), 0) = 0 then
+      return jsonb_build_object('ok', false, 'reason', 'invalid', 'message', 'Expected a non-empty list of numbers.');
     end if;
-    v_cnt := cardinality(v_list);
+    v_cnt := cardinality(v_num_list);
     v_desc := false;
     for v_i in 1..(v_cnt - 1) loop
-      if v_list[v_i] > v_list[v_i + 1] then
+      if v_num_list[v_i] > v_num_list[v_i + 1] then
         v_desc := true;
         exit;
       end if;
     end loop;
-    v_broke := (v_desc and v_list[1] <= v_list[v_cnt]);
+    v_broke := (v_desc and v_num_list[1] <= v_num_list[v_cnt]);
     v_exp := case when v_desc then 'False' else 'True' end;
 
   elsif v_rule = 'duplicate_max_second' then
@@ -2994,6 +3340,7 @@ begin
         'progress_summary', jsonb_build_object(
           'students_with_progress', row_data.students_with_progress,
           'avg_xp', row_data.avg_xp,
+          'avg_league_score', row_data.avg_league_score,
           'total_solved', row_data.total_solved,
           'avg_solved', row_data.avg_solved,
           'recent_active_7d', row_data.recent_active_7d
@@ -3028,6 +3375,7 @@ begin
       coalesce(gg_stats.active_guest_grants, 0) as active_guest_grants,
       coalesce(st.students_with_progress, 0) as students_with_progress,
       coalesce(st.avg_xp, 0) as avg_xp,
+      coalesce(st.avg_league_score, 0) as avg_league_score,
       coalesce(st.total_solved, 0) as total_solved,
       coalesce(st.avg_solved, 0) as avg_solved,
       coalesce(st.recent_active_7d, 0) as recent_active_7d
@@ -3048,21 +3396,29 @@ begin
         count(pp.user_id)::integer as students_with_progress,
         coalesce(round(avg(
           case
-            when pp.user_id is not null and coalesce(pp.state ->> 'xp', '') ~ '^\d+$'
-            then (pp.state ->> 'xp')::numeric
-            when pp.user_id is not null then 0
+            when pp.user_id is not null then greatest(0, coalesce(pp.authoritative_xp, 0))::numeric
             else null
           end
         ))::integer, 0) as avg_xp,
+        coalesce(round(avg(
+          case
+            when pp.user_id is not null then greatest(0, coalesce(pp.league_score, 0))::numeric
+            else null
+          end
+        ))::integer, 0) as avg_league_score,
         coalesce(sum(
           case
+            when pp.user_id is not null and coalesce(pp.league_breakdown ->> 'distinct_claims', '') ~ '^\d+$'
+            then (pp.league_breakdown ->> 'distinct_claims')::integer
             when pp.user_id is not null and jsonb_typeof(pp.state -> 'done') = 'object'
-            then (select count(*) from jsonb_object_keys(pp.state -> 'done'))
+            then (select count(*)::integer from jsonb_object_keys(pp.state -> 'done'))
             else 0
           end
         )::integer, 0) as total_solved,
         coalesce(round(avg(
           case
+            when pp.user_id is not null and coalesce(pp.league_breakdown ->> 'distinct_claims', '') ~ '^\d+$'
+            then (pp.league_breakdown ->> 'distinct_claims')::numeric
             when pp.user_id is not null and jsonb_typeof(pp.state -> 'done') = 'object'
             then (select count(*)::numeric from jsonb_object_keys(pp.state -> 'done'))
             when pp.user_id is not null then 0
@@ -3316,7 +3672,8 @@ $$;
 revoke all on function public.teacher_revoke_guest_grants(uuid) from public, anon, authenticated;
 grant execute on function public.teacher_revoke_guest_grants(uuid) to authenticated;
 
--- 9g) get_class_leaderboard: privacy-preserving leaderboard scoped strictly to caller's class
+-- 9g) get_class_leaderboard: breadth-first Explorer League scoped strictly to caller's class
+-- Ranks by league_score DESC, weeks_covered DESC, strong_topics DESC, authoritative_xp DESC, joined_at ASC.
 create or replace function public.get_class_leaderboard(p_class_id uuid default null)
 returns jsonb
 language plpgsql
@@ -3386,10 +3743,20 @@ begin
       jsonb_build_object(
         'rank', ranked.rn,
         'name', ranked.display_name,
+        'league_score', ranked.league_score,
+        'explorer_rank', ranked.explorer_rank,
+        'explorer_tier', ranked.explorer_tier,
         'xp', ranked.xp,
         'level', ranked.lvl,
+        'weeks_covered', ranked.weeks_covered,
+        'strong_topics', ranked.strong_topics,
+        'mastered_topics', ranked.mastered_topics,
+        'bosses_defeated', ranked.bosses_defeated,
+        'activity_families', ranked.activity_families,
+        'active_days', ranked.active_days,
         'solved_count', ranked.solved_count,
         'streak', ranked.streak,
+        'breakdown', ranked.breakdown,
         'is_me', ranked.is_me
       )
       order by ranked.rn asc
@@ -3399,34 +3766,81 @@ begin
   into v_entries
   from (
     select
-      row_number() over (order by base.xp desc, base.solved_count desc, base.streak desc, base.joined_at asc) as rn,
+      row_number() over (
+        order by
+          base.league_score desc,
+          base.weeks_covered desc,
+          base.strong_topics desc,
+          base.xp desc,
+          base.joined_at asc
+      ) as rn,
       coalesce(nullif(base.clean_name, ''), 'Student ' || row_number() over (order by base.joined_at asc)) as display_name,
+      base.league_score,
+      base.explorer_rank,
+      base.explorer_tier,
       base.xp,
-      greatest(1, floor((1.0 + sqrt(1.0 + (4.0 * greatest(0, base.xp)::numeric) / 25.0)) / 2.0)::integer) as lvl,
+      base.lvl,
+      base.weeks_covered,
+      base.strong_topics,
+      base.mastered_topics,
+      base.bosses_defeated,
+      base.activity_families,
+      base.active_days,
       base.solved_count,
       base.streak,
+      base.breakdown,
       base.is_me
     from (
       select
         cm.joined_at,
         (cm.user_id = v_uid) as is_me,
         left(btrim(split_part(coalesce(pp.state ->> 'name', ''), '@', 1)), 40) as clean_name,
+        greatest(0, coalesce(pp.league_score, 0))::integer as league_score,
+        coalesce(nullif(btrim(pp.explorer_rank), ''), 'Rookie') as explorer_rank,
+        greatest(1, least(7, coalesce(pp.explorer_tier, 1)))::smallint as explorer_tier,
+        greatest(0, coalesce(pp.authoritative_xp, 0))::integer as xp,
+        greatest(1, coalesce(pp.authoritative_level, 1))::integer as lvl,
         case
-          when coalesce(pp.state ->> 'xp', '') ~ '^\d+$' then (pp.state ->> 'xp')::integer
+          when coalesce(pp.league_breakdown ->> 'weeks_covered', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'weeks_covered')::integer
           else 0
-        end as xp,
+        end as weeks_covered,
         case
-          when jsonb_typeof(pp.state -> 'done') = 'object'
-          then (select count(*)::integer from jsonb_object_keys(pp.state -> 'done'))
+          when coalesce(pp.league_breakdown ->> 'strong_topics', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'strong_topics')::integer
+          else 0
+        end as strong_topics,
+        case
+          when coalesce(pp.league_breakdown ->> 'mastered_topics', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'mastered_topics')::integer
+          else 0
+        end as mastered_topics,
+        case
+          when coalesce(pp.league_breakdown ->> 'bosses_defeated', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'bosses_defeated')::integer
+          else 0
+        end as bosses_defeated,
+        case
+          when coalesce(pp.league_breakdown ->> 'activity_families', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'activity_families')::integer
+          else 0
+        end as activity_families,
+        case
+          when coalesce(pp.league_breakdown ->> 'active_days', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'active_days')::integer
+          else 0
+        end as active_days,
+        case
+          when coalesce(pp.league_breakdown ->> 'distinct_claims', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'distinct_claims')::integer
           else 0
         end as solved_count,
         case
-          when jsonb_typeof(pp.state -> 'streak') = 'object' and coalesce(pp.state -> 'streak' ->> 'count', '') ~ '^\d+$'
-          then (pp.state -> 'streak' ->> 'count')::integer
-          when coalesce(pp.state ->> 'streak', '') ~ '^\d+$'
-          then (pp.state ->> 'streak')::integer
+          when coalesce(pp.league_breakdown ->> 'server_streak', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'server_streak')::integer
           else 0
-        end as streak
+        end as streak,
+        coalesce(pp.league_breakdown, '{}'::jsonb) as breakdown
       from public.class_memberships cm
       left join public.player_progress pp
         on pp.user_id = cm.user_id
@@ -3447,6 +3861,7 @@ begin
     'course_key', v_class.course_key,
     'display_name', v_class.display_name,
     'academic_year', v_class.academic_year,
+    'formula_version', 'v1',
     'entries', v_entries
   );
 end;
@@ -3454,6 +3869,2189 @@ $$;
 
 revoke all on function public.get_class_leaderboard(uuid) from public, anon, authenticated;
 grant execute on function public.get_class_leaderboard(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 9h) Authoritative Reward Ledger, Breadth-First League Engine & Locked Progress Save
+-- All SECURITY DEFINER with search_path = '', deriving uid := auth.uid().
+-- ZERO trust in client XP, client clocks, or client League metrics.
+-- ---------------------------------------------------------------------------
+
+-- Map week 1..14 to canonical CP1 topic ID
+create or replace function private.week_to_topic(p_week integer)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case greatest(1, least(14, coalesce(p_week, 1)))
+    when 1 then 'w01_vars'
+    when 2 then 'w02_ops'
+    when 3 then 'w03_cond'
+    when 4 then 'w04_for'
+    when 5 then 'w05_while'
+    when 6 then 'w06_lists'
+    when 7 then 'w07_dicts'
+    when 8 then 'w08_strings'
+    when 9 then 'w09_funcs'
+    when 10 then 'w10_scope'
+    when 11 then 'w11_errors'
+    when 12 then 'w12_files'
+    when 13 then 'w13_numpy'
+    when 14 then 'w14_capstone'
+    else 'w01_vars'
+  end;
+$$;
+
+revoke all on function private.week_to_topic(integer) from public, anon, authenticated;
+
+-- Map canonical CP1 topic ID back to week 1..14
+create or replace function private.topic_to_week(p_topic text)
+returns smallint
+language sql
+immutable
+set search_path = ''
+as $$
+  select case lower(btrim(coalesce(p_topic, '')))
+    when 'w01_vars' then 1::smallint
+    when 'w02_ops' then 2::smallint
+    when 'w03_cond' then 3::smallint
+    when 'w04_for' then 4::smallint
+    when 'w05_while' then 5::smallint
+    when 'w06_lists' then 6::smallint
+    when 'w07_dicts' then 7::smallint
+    when 'w08_strings' then 8::smallint
+    when 'w09_funcs' then 9::smallint
+    when 'w10_scope' then 10::smallint
+    when 'w11_errors' then 11::smallint
+    when 'w12_files' then 12::smallint
+    when 'w13_numpy' then 13::smallint
+    when 'w14_capstone' then 14::smallint
+    else null::smallint
+  end;
+$$;
+
+revoke all on function private.topic_to_week(text) from public, anon, authenticated;
+
+-- Exact level calculation matching PyQuest xpAt(L) = 25 * L * (L - 1)
+create or replace function private.level_from_xp(p_xp integer)
+returns integer
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_xp integer;
+  v_lvl integer;
+begin
+  v_xp := greatest(0, coalesce(p_xp, 0));
+  v_lvl := greatest(1, floor((1.0 + sqrt(1.0 + (4.0 * v_xp::numeric) / 25.0)) / 2.0)::integer);
+  while 25::bigint * (v_lvl + 1)::bigint * v_lvl::bigint <= v_xp::bigint loop
+    v_lvl := v_lvl + 1;
+  end loop;
+  while v_lvl > 1 and 25::bigint * v_lvl::bigint * (v_lvl - 1)::bigint > v_xp::bigint loop
+    v_lvl := v_lvl - 1;
+  end loop;
+  return v_lvl;
+end;
+$$;
+
+revoke all on function private.level_from_xp(integer) from public, anon, authenticated;
+
+-- Canonicalize campaign quiz wrapper IDs & redundant prefixes so dual-ID double claims are impossible
+create or replace function private.canonicalize_activity_id(p_activity_id text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_id text;
+  v_stripped text;
+begin
+  v_id := btrim(coalesce(p_activity_id, ''));
+  if v_id = '' then
+    return '';
+  end if;
+
+  -- Strip redundant mode prefixes when referencing a catalog item
+  if v_id ~ '^(?:golf|bugbot|prof|escape|explain):.+' then
+    v_stripped := regexp_replace(v_id, '^(?:golf|bugbot|prof|escape|explain):', '');
+    if v_stripped <> '' and (
+      exists (select 1 from public.teacher_answer_keys tak where tak.item_id = v_stripped)
+      or exists (select 1 from public.grader_cases gc where gc.item_id = v_stripped)
+      or v_stripped ~ '^(?:loop-lab|sensor-vault):'
+    ) then
+      v_id := v_stripped;
+    end if;
+  end if;
+
+  -- Resolve all 18 legacy campaign quiz wrapper IDs to their canonical quiz bank IDs
+  v_id := case v_id
+    when 'w1-signpost' then 'q-copy-int'
+    when 'w1-market' then 'q-div-mod'
+    when 'w2-crossroads' then 'q-elif-chain'
+    when 'w2-odd-even' then 'q-truthy-odd'
+    when 'w3-echo' then 'q-loop-acc'
+    when 'w3-steps' then 'q-range-step'
+    when 'w4-press' then 'q-print-return'
+    when 'w4-scope' then 'q-scope'
+    when 'w5-slices' then 'q-slicing'
+    when 'w5-capitals' then 'q-capitals'
+    when 'w5-search' then 'q-find-in'
+    when 'w6-twins' then 'q-alias-list'
+    when 'w6-grid' then 'q-nested-index'
+    when 'w7-ledger' then 'q-dict-update'
+    when 'w7-sets' then 'q-sets'
+    when 'w7-membership' then 'q-dict-in'
+    when 'w8-gate' then 'q-try-flow'
+    when 'w9-mystery' then 'q-mystery-index'
+    else v_id
+  end;
+
+  return left(v_id, 120);
+end;
+$$;
+
+revoke all on function private.canonicalize_activity_id(text) from public, anon, authenticated;
+
+-- Infer canonical CP1 week (1..14) from server answer vault & item IDs (prevents week spoofing)
+create or replace function private.infer_item_week(p_item_id text, p_fallback_week smallint default 1)
+returns smallint
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_id text;
+  v_base text;
+  v_key record;
+  v_world integer;
+  v_m text[];
+begin
+  v_id := lower(btrim(coalesce(p_item_id, '')));
+  if v_id = '' then
+    return greatest(1, least(14, coalesce(p_fallback_week, 1)))::smallint;
+  end if;
+
+  v_base := regexp_replace(v_id, ':why$', '');
+
+  -- 1) Authoritative teacher_answer_keys metadata lookup
+  select tak.step_meta, tak.concept
+  into v_key
+  from public.teacher_answer_keys tak
+  where tak.item_id in (v_id, v_base)
+  limit 1;
+
+  if found then
+    if coalesce(v_key.step_meta ->> 'week', '') ~ '^\d+$'
+       and (v_key.step_meta ->> 'week')::integer between 1 and 14 then
+      return (v_key.step_meta ->> 'week')::smallint;
+    end if;
+
+    if coalesce(v_key.step_meta ->> 'world', '') ~ '^\d+$' then
+      v_world := (v_key.step_meta ->> 'world')::integer;
+      if v_world between 1 and 11 then
+        return (case v_world
+          when 1 then 1
+          when 2 then 3
+          when 3 then 4
+          when 4 then 9
+          when 5 then 8
+          when 6 then 6
+          when 7 then 7
+          when 8 then 12
+          when 9 then 14
+          when 10 then 13
+          when 11 then 14
+        end)::smallint;
+      end if;
+    end if;
+
+    if v_key.concept is not null and btrim(v_key.concept) <> '' then
+      case lower(btrim(v_key.concept))
+        when 'sensors' then return 14::smallint;
+        when 'numpy', 'plot' then return 13::smallint;
+        when 'file' then return 12::smallint;
+        when 'exceptions', 'debug' then return 11::smallint;
+        when 'scope' then return 10::smallint;
+        when 'func' then return 9::smallint;
+        when 'str' then return 8::smallint;
+        when 'dict', 'tuple', 'set' then return 7::smallint;
+        when 'list' then return 6::smallint;
+        when 'while' then return 5::smallint;
+        when 'for', 'loops_control' then return 4::smallint;
+        when 'cond' then return 3::smallint;
+        when 'types_ops' then return 2::smallint;
+        when 'vars', 'io', 'notebooks' then return 1::smallint;
+        else null;
+      end case;
+    end if;
+  end if;
+
+  -- 2) Explicit two-digit week tag (e.g. q-w08-*, c-w03-*, dec-w11-*, bot-w06-*, w14-*)
+  v_m := regexp_match(v_base, '(?:^|[-_:])w(0[1-9]|1[0-4])(?=$|[-_:])');
+  if v_m is not null then
+    return v_m[1]::smallint;
+  end if;
+
+  -- 3) Known capstone, escape, bot, boss, bugbot, golf & professor IDs
+  if v_base like 'sp-%' or v_base like 'sensor-vault%' or v_base like 'mock_final%' then
+    return 14::smallint;
+  end if;
+  if v_base like 'loop-lab%' then
+    return 4::smallint;
+  end if;
+
+  case regexp_replace(v_base, '^boss:', '')
+    when 'slime', 'bot-first-steps', 'bot-coin-trail' then return 1::smallint;
+    when 'bb-distance', 'bb-average' then return 2::smallint;
+    when 'dragon', 'bot-fork', 'bb-leap' then return 3::smallint;
+    when 'loop', 'bot-corridor', 'bot-square', 'bb-max', 'prof-sum', 'prof-primes' then return 4::smallint;
+    when 'bot-canyon-run', 'bot-guards' then return 5::smallint;
+    when 'hydra', 'boss-loops', 'bot-harvest', 'bb-sorted', 'bb-second', 'golf-odd-squares' then return 6::smallint;
+    when 'keeper', 'boss-midterm', 'prof-dupes', 'prof-pairs' then return 7::smallint;
+    when 'kraken', 'boss-data', 'bb-vowels', 'bb-palindrome', 'bb-last-word', 'golf-mirror', 'golf-longest' then return 8::smallint;
+    when 'wizard', 'bot-stairs' then return 9::smallint;
+    when 'boss-funcs' then return 10::smallint;
+    when 'guardian', 'boss-errors' then return 12::smallint;
+    when 'boss-sensor', 'bot-maze' then return 14::smallint;
+    else null;
+  end case;
+
+  -- 4) Legacy single-digit world prefix (w1-..w11-)
+  v_m := regexp_match(v_base, '^w(1[01]|[1-9])[-_]');
+  if v_m is not null then
+    v_world := v_m[1]::integer;
+    return (case v_world
+      when 1 then 1
+      when 2 then 3
+      when 3 then 4
+      when 4 then 9
+      when 5 then 8
+      when 6 then 6
+      when 7 then 7
+      when 8 then 12
+      when 9 then 14
+      when 10 then 13
+      when 11 then 14
+      else 1
+    end)::smallint;
+  end if;
+
+  return greatest(1, least(14, coalesce(p_fallback_week, 1)))::smallint;
+end;
+$$;
+
+revoke all on function private.infer_item_week(text, smallint) from public, anon, authenticated;
+
+-- Infer canonical activity_family for backfill & normalization
+create or replace function private.infer_item_family(p_item_id text, p_mode text default null)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_id text;
+  v_kind text;
+  v_mode text;
+begin
+  v_id := lower(btrim(coalesce(p_item_id, '')));
+  v_mode := lower(btrim(coalesce(p_mode, '')));
+
+  if v_id like 'sp-%' then return 'sensor_project'; end if;
+  if v_id like '%:why' then return 'explain'; end if;
+  if v_id like 'boss:%' then return 'boss_defeat'; end if;
+  if v_id like 'raid:%' then return 'boss_raid'; end if;
+  if v_id like 'daily:%' then return 'daily_bite'; end if;
+  if v_id like 'race:%' then return 'output_race'; end if;
+  if v_id like 'det:%' then return 'detective'; end if;
+  if v_id like 'drill:%' then return 'drill'; end if;
+  if v_id like 'duel:%' then return 'arena_duel'; end if;
+  if v_id like 'mock_final:%' then return 'mock_final'; end if;
+  if v_id like 'battle:%' then return 'class_battle'; end if;
+
+  select tak.kind
+  into v_kind
+  from public.teacher_answer_keys tak
+  where tak.item_id = p_item_id
+  limit 1;
+
+  if v_kind is not null then
+    if v_kind = 'bot' then return 'codebots'; end if;
+    if v_kind in ('code','quiz','bug','decompose','parsons','explain','bugbot','professor','golf','escape') then
+      return v_kind;
+    end if;
+  end if;
+
+  if v_mode = 'bot' then return 'codebots'; end if;
+  if v_mode = 'bug_line' then return 'bug'; end if;
+  if v_mode in (
+    'code','quiz','bug','codebots','decompose','parsons','explain',
+    'arena_duel','bugbot','professor','golf','escape',
+    'output_race','detective','daily_bite','drill',
+    'boss_defeat','boss_raid','mock_final','sensor_project','class_battle'
+  ) then
+    return v_mode;
+  end if;
+
+  if v_id like 'bot-%' then return 'codebots'; end if;
+  if v_id like 'bb-%' then return 'bugbot'; end if;
+  if v_id like 'prof-%' then return 'professor'; end if;
+  if v_id like 'golf-%' then return 'golf'; end if;
+  if v_id like 'dec-%' then return 'decompose'; end if;
+  if v_id like 'p-%' or v_id in ('w3-staircase', 'w4-assembly') then return 'parsons'; end if;
+  if v_id like 'b-%' or v_id like '%-bug%' then return 'bug'; end if;
+  if v_id like 'loop-lab%' or v_id like 'sensor-vault%' then return 'escape'; end if;
+  if v_id like 'exp-%' then return 'explain'; end if;
+  if v_id like 'q-%' then return 'quiz'; end if;
+  return 'code';
+end;
+$$;
+
+revoke all on function private.infer_item_family(text, text) from public, anon, authenticated;
+
+-- Authoritative server-side XP schedule (0..300; NEVER trusts client XP)
+create or replace function private.compute_reward_xp(
+  p_activity_id text,
+  p_family text,
+  p_reward_type text,
+  p_difficulty smallint,
+  p_metadata jsonb default '{}'::jsonb
+)
+returns integer
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_d integer;
+  v_xp integer := 0;
+  v_correct_cnt integer;
+  v_correct_flag boolean;
+  v_meta jsonb;
+begin
+  v_d := greatest(1, least(4, coalesce(p_difficulty, 1)));
+  v_meta := case when p_metadata is not null and jsonb_typeof(p_metadata) = 'object' then p_metadata else '{}'::jsonb end;
+
+  if p_reward_type = 'legacy_backfill' then
+    return 0;
+  elsif p_reward_type = 'first_no_hint' then
+    v_xp := 15;
+  elsif p_reward_type in ('first_harder_variant', 'first_transfer') then
+    v_xp := 20;
+  elsif p_reward_type = 'explain_why' then
+    v_xp := 15;
+  elsif p_reward_type in ('star_2', 'star_3') then
+    v_xp := (array[8, 12, 16, 20])[v_d];
+  elsif p_reward_type in ('golf_shortest', 'golf_readable', 'golf_fastest', 'golf_elegant') then
+    v_xp := 40;
+  elsif p_reward_type = 'escape_clue' then
+    v_xp := 15;
+  elsif p_reward_type = 'escape_door' then
+    v_xp := case when lower(coalesce(p_activity_id, '')) like 'sensor-vault%' then 160 else 120 end;
+  elsif p_reward_type = 'boss_defeat' then
+    v_xp := 150;
+  elsif p_reward_type = 'boss_raid_daily' then
+    v_xp := 15;
+  elsif p_reward_type = 'daily_bite' then
+    v_correct_flag := case
+      when coalesce(v_meta ->> 'correct', '') in ('true', 'false') then (v_meta ->> 'correct')::boolean
+      else true
+    end;
+    v_xp := case when v_correct_flag then 25 else 5 end;
+  elsif p_reward_type = 'race_daily' then
+    if coalesce(v_meta ->> 'correct_count', '') ~ '^\d+$' then
+      v_correct_cnt := greatest(0, least(10, (v_meta ->> 'correct_count')::integer));
+      v_xp := least(25, round(v_correct_cnt * 2.5)::integer);
+    else
+      v_xp := 25;
+    end if;
+  elsif p_reward_type = 'detective_daily' then
+    if coalesce(v_meta ->> 'correct_count', '') ~ '^\d+$' then
+      v_correct_cnt := greatest(0, least(6, (v_meta ->> 'correct_count')::integer));
+      v_xp := least(25, round(v_correct_cnt * 4.2)::integer);
+    else
+      v_xp := 25;
+    end if;
+  elsif p_reward_type = 'drill_daily' then
+    if coalesce(v_meta ->> 'correct_count', '') ~ '^\d+$' then
+      v_correct_cnt := greatest(0, least(3, (v_meta ->> 'correct_count')::integer));
+      v_xp := least(20, round(v_correct_cnt * 6.7)::integer);
+    else
+      v_xp := 20;
+    end if;
+  elsif p_reward_type in ('duel_win_1', 'duel_win_2') then
+    v_xp := 25;
+  elsif p_reward_type = 'mock_final_run' then
+    v_xp := 40;
+  elsif p_reward_type = 'class_battle_round' then
+    v_correct_flag := case
+      when coalesce(v_meta ->> 'correct', '') in ('true', 'false') then (v_meta ->> 'correct')::boolean
+      else false
+    end;
+    v_xp := case when v_correct_flag then 10 else 5 end;
+  elsif p_reward_type = 'first_solve' then
+    v_xp := case p_family
+      when 'code' then (array[40, 70, 100, 140])[v_d]
+      when 'sensor_project' then (array[40, 70, 100, 140])[v_d]
+      when 'bug' then (array[50, 70, 90, 110])[v_d]
+      when 'codebots' then (array[32, 48, 64, 80])[v_d]
+      when 'decompose' then (array[30, 50, 75, 100])[v_d]
+      when 'parsons' then (array[40, 55, 70, 90])[v_d]
+      when 'quiz' then 30
+      when 'explain' then 15
+      when 'bugbot' then 40
+      when 'professor' then 80
+      when 'golf' then 40
+      when 'escape' then 15
+      when 'boss_defeat' then 150
+      when 'boss_raid' then 15
+      when 'daily_bite' then 25
+      when 'output_race' then 25
+      when 'detective' then 25
+      when 'drill' then 20
+      when 'arena_duel' then 25
+      when 'mock_final' then 40
+      when 'class_battle' then 10
+      else 0
+    end;
+  else
+    v_xp := 0;
+  end if;
+
+  return least(300, greatest(0, coalesce(v_xp, 0)));
+end;
+$$;
+
+revoke all on function private.compute_reward_xp(text, text, text, smallint, jsonb) from public, anon, authenticated;
+
+-- Exact 5-pillar League Score (0..1000) & 7 Explorer Ranks computed strictly from reward_claims + quiz_attempts
+create or replace function private.compute_user_league_metrics(p_user_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_legacy_xp integer := 0;
+  v_claims_xp integer := 0;
+  v_auth_xp integer := 0;
+  v_auth_level integer := 1;
+  v_active_days_total integer := 0;
+  v_active_days_60d integer := 0;
+  v_active_weeks_2d integer := 0;
+  v_server_streak integer := 0;
+  v_distinct_claims integer := 0;
+  -- Pillar 1: Curriculum Breadth (350 max)
+  v_p1 integer := 0;
+  v_weeks_covered integer := 0;
+  -- Pillar 2: Topic & Mastery Breadth (300 max)
+  v_p2 integer := 0;
+  v_practicing_topics integer := 0;
+  v_strong_topics integer := 0;
+  v_mastered_topics integer := 0;
+  -- Pillar 3: Activity Diversity & Challenges (200 max)
+  v_diversity_buckets integer := 0;
+  v_p3_diversity integer := 0;
+  v_bosses_defeated integer := 0;
+  v_p3_boss integer := 0;
+  v_challenging_weeks integer := 0;
+  v_challenging_solved integer := 0;
+  v_p3_challenging integer := 0;
+  v_sensor_stages integer := 0;
+  v_has_mock_final boolean := false;
+  v_has_mock_final_70 boolean := false;
+  v_has_escape boolean := false;
+  v_has_prof_or_bugbot boolean := false;
+  v_p3_integration integer := 0;
+  v_p3 integer := 0;
+  -- Pillar 4: Consistency (100 max)
+  v_p4_days integer := 0;
+  v_p4_cadence integer := 0;
+  v_p4 integer := 0;
+  -- Pillar 5: Limited Activity Volume (50 max)
+  v_sum_week_capped integer := 0;
+  v_sum_fam_capped integer := 0;
+  v_eff_vol integer := 0;
+  v_p5 integer := 0;
+  -- Transfer gates for Explorer Ranks
+  v_code_or_bug_solved integer := 0;
+  v_substantive_solved integer := 0;
+  v_bug_solved integer := 0;
+  v_bug_weeks integer := 0;
+  -- Final score & rank
+  v_league_score integer := 0;
+  v_rank text := 'Rookie';
+  v_tier smallint := 1;
+  v_next_rank jsonb := null;
+  v_breakdown jsonb;
+begin
+  -- Preserve historical XP offset without copying it into League Score
+  select coalesce(pp.legacy_xp_offset, 0)
+  into v_legacy_xp
+  from public.player_progress pp
+  where pp.user_id = p_user_id;
+  v_legacy_xp := greatest(0, coalesce(v_legacy_xp, 0));
+
+  -- Server-timestamped XP & UTC active days
+  select
+    coalesce(sum(rc.awarded_xp), 0)::integer,
+    count(distinct (rc.awarded_at at time zone 'UTC')::date)::integer,
+    count(distinct (rc.awarded_at at time zone 'UTC')::date)
+      filter (where rc.awarded_at >= now() - interval '60 days')::integer
+  into v_claims_xp, v_active_days_total, v_active_days_60d
+  from public.reward_claims rc
+  where rc.user_id = p_user_id;
+
+  v_auth_xp := v_legacy_xp + coalesce(v_claims_xp, 0);
+  v_auth_level := private.level_from_xp(v_auth_xp);
+
+  -- Pillar 4b: Distinct ISO weeks with >= 2 active UTC days
+  select count(*)::integer
+  into v_active_weeks_2d
+  from (
+    select to_char(rc.awarded_at at time zone 'UTC', 'IYYY-"W"IW') as iso_wk
+    from public.reward_claims rc
+    where rc.user_id = p_user_id
+    group by 1
+    having count(distinct (rc.awarded_at at time zone 'UTC')::date) >= 2
+  ) wk_cad;
+
+  -- Tamper-proof server UTC streak (consecutive UTC active days ending today or yesterday)
+  with days as (
+    select distinct (rc.awarded_at at time zone 'UTC')::date as d
+    from public.reward_claims rc
+    where rc.user_id = p_user_id
+  ),
+  anchor as (
+    select max(d) as last_d from days
+  ),
+  numbered as (
+    select
+      d,
+      row_number() over (order by d desc) - 1 as rn,
+      (select last_d from anchor) as last_d
+    from days
+  )
+  select count(*)::integer
+  into v_server_streak
+  from numbered
+  where last_d >= ((now() at time zone 'UTC')::date - 1)
+    and d = (last_d - rn::integer);
+
+  -- Total distinct solved activities (excluding pure bonus/daily-raid modifiers)
+  select count(distinct rc.activity_id)::integer
+  into v_distinct_claims
+  from public.reward_claims rc
+  where rc.user_id = p_user_id
+    and rc.reward_type not in ('first_no_hint', 'first_harder_variant', 'first_transfer', 'star_2', 'star_3', 'boss_raid_daily');
+
+  -- Pillar 1: Curriculum Breadth across Weeks 1..14 (max 350: 14 * 25)
+  with distinct_items as (
+    select
+      rc.activity_id,
+      min(rc.week)::smallint as week,
+      (array_agg(rc.activity_family order by rc.awarded_at asc))[1] as activity_family,
+      max(rc.difficulty)::smallint as difficulty
+    from public.reward_claims rc
+    where rc.user_id = p_user_id
+      and rc.activity_family not in ('boss_defeat', 'boss_raid', 'mock_final')
+      and rc.reward_type not in ('first_no_hint', 'first_harder_variant', 'first_transfer', 'star_2', 'star_3', 'boss_raid_daily', 'boss_defeat', 'mock_final_run')
+    group by rc.activity_id
+  ),
+  per_week as (
+    select
+      di.week,
+      count(*)::integer as n_w,
+      count(distinct di.activity_family)::integer as fam_w,
+      count(*) filter (where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project'))::integer as sub_w
+    from distinct_items di
+    where di.week between 1 and 14
+    group by di.week
+  )
+  select
+    count(*) filter (where pw.n_w >= 1)::integer,
+    least(350, coalesce(sum(
+      case
+        when pw.n_w >= 3 and (pw.fam_w >= 2 or pw.sub_w >= 1) then 25
+        when pw.n_w >= 1 then 15
+        else 0
+      end
+    ), 0))::integer,
+    coalesce(sum(least(6, pw.n_w)), 0)::integer
+  into v_weeks_covered, v_p1, v_sum_week_capped
+  from per_week pw;
+
+  -- Pillar 2: Topic & Mastery Breadth across W01..W14 (max 300)
+  with distinct_items as (
+    select
+      rc.activity_id,
+      case
+        when private.topic_to_week(min(rc.topic)) is not null then min(rc.topic)
+        else private.week_to_topic(min(rc.week)::integer)
+      end as topic_id,
+      (array_agg(rc.activity_family order by rc.awarded_at asc))[1] as activity_family,
+      max(rc.difficulty)::smallint as difficulty
+    from public.reward_claims rc
+    where rc.user_id = p_user_id
+      and rc.activity_family not in ('boss_defeat', 'boss_raid', 'mock_final')
+      and rc.reward_type not in ('first_no_hint', 'first_harder_variant', 'first_transfer', 'star_2', 'star_3', 'boss_raid_daily', 'boss_defeat', 'mock_final_run')
+    group by rc.activity_id
+  ),
+  item_acc as (
+    select
+      di.activity_id,
+      di.topic_id,
+      di.activity_family,
+      di.difficulty,
+      case
+        when qa.user_id is not null then
+          case
+            when qa.first_correct then 1.0::numeric
+            else greatest(0.2::numeric, least(1.0::numeric, 1.0::numeric / greatest(1, qa.attempt_count)::numeric))
+          end
+        else 0.85::numeric
+      end as acc
+    from distinct_items di
+    left join public.quiz_attempts qa
+      on qa.user_id = p_user_id
+     and qa.item_id = di.activity_id
+     and qa.solved_at is not null
+  ),
+  per_topic as (
+    select
+      ia.topic_id,
+      count(*)::integer as n_t,
+      count(distinct ia.activity_family)::integer as fmt_t,
+      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project'))::integer as sub_t,
+      count(*) filter (where ia.difficulty >= 3)::integer as chal_t,
+      coalesce(avg(ia.acc), 0::numeric) as acc_t
+    from item_acc ia
+    group by ia.topic_id
+  ),
+  scored_topics as (
+    select
+      pt.topic_id,
+      case
+        when pt.n_t >= 5 and pt.fmt_t >= 3 and pt.sub_t >= 2 and pt.chal_t >= 1 and pt.acc_t >= 0.80 then 5
+        when pt.n_t >= 4 and pt.fmt_t >= 2 and pt.sub_t >= 1 and pt.acc_t >= 0.70 then 4
+        when (pt.n_t >= 3 and pt.fmt_t >= 2) or (pt.n_t >= 2 and pt.sub_t >= 1) then 3
+        when pt.n_t >= 2 then 2
+        when pt.n_t >= 1 then 1
+        else 0
+      end as lvl_t
+    from per_topic pt
+  )
+  select
+    least(300, round(coalesce(sum(
+      case st.lvl_t
+        when 5 then 21.5::numeric
+        when 4 then 18.0::numeric
+        when 3 then 13.0::numeric
+        when 2 then 8.0::numeric
+        when 1 then 4.0::numeric
+        else 0::numeric
+      end
+    ), 0))::integer),
+    count(*) filter (where st.lvl_t >= 2)::integer,
+    count(*) filter (where st.lvl_t >= 4)::integer,
+    count(*) filter (where st.lvl_t = 5)::integer
+  into v_p2, v_practicing_topics, v_strong_topics, v_mastered_topics
+  from scored_topics st;
+
+  -- Pillar 3a: Activity-Type Diversity across 8 buckets (max 120: 8 * 15)
+  select count(distinct bucket)::integer
+  into v_diversity_buckets
+  from (
+    select
+      case
+        when rc.activity_family = 'code' then 'code'
+        when rc.activity_family = 'bug' then 'bug'
+        when rc.activity_family in ('quiz', 'daily_bite', 'output_race', 'detective', 'drill', 'explain', 'class_battle') then 'quiz'
+        when rc.activity_family = 'decompose' then 'decompose'
+        when rc.activity_family = 'codebots' then 'codebots'
+        when rc.activity_family = 'parsons' then 'parsons'
+        when rc.activity_family in ('bugbot', 'professor', 'golf', 'arena_duel') then 'arena'
+        when rc.activity_family in ('sensor_project', 'escape', 'mock_final') then 'integration'
+        else null
+      end as bucket
+    from public.reward_claims rc
+    where rc.user_id = p_user_id
+      and rc.activity_family not in ('boss_defeat', 'boss_raid')
+      and rc.reward_type not in ('first_no_hint', 'first_harder_variant', 'first_transfer', 'star_2', 'star_3', 'boss_raid_daily')
+  ) b
+  where bucket is not null;
+
+  v_p3_diversity := least(120, coalesce(v_diversity_buckets, 0) * 15);
+
+  -- Pillar 3b: Boss Defeats (single-boss <= 15, total <= 30; repeat raids = 0)
+  select count(distinct rc.activity_id)::integer
+  into v_bosses_defeated
+  from public.reward_claims rc
+  where rc.user_id = p_user_id
+    and rc.activity_family = 'boss_defeat'
+    and rc.reward_type in ('boss_defeat', 'first_solve', 'legacy_backfill');
+
+  v_p3_boss := case
+    when v_bosses_defeated >= 3 then 30
+    when v_bosses_defeated = 2 then 25
+    when v_bosses_defeated = 1 then 15
+    else 0
+  end;
+
+  -- Pillar 3b + Pillar 5 family cap + Rank transfer gates
+  with distinct_items as (
+    select
+      rc.activity_id,
+      min(rc.week)::smallint as week,
+      (array_agg(rc.activity_family order by rc.awarded_at asc))[1] as activity_family,
+      max(rc.difficulty)::smallint as difficulty
+    from public.reward_claims rc
+    where rc.user_id = p_user_id
+      and rc.activity_family not in ('boss_defeat', 'boss_raid', 'mock_final')
+      and rc.reward_type not in ('first_no_hint', 'first_harder_variant', 'first_transfer', 'star_2', 'star_3', 'boss_raid_daily', 'boss_defeat', 'mock_final_run')
+    group by rc.activity_id
+  ),
+  per_fam as (
+    select di.activity_family, count(*)::integer as n_f
+    from distinct_items di
+    group by di.activity_family
+  )
+  select
+    (select count(distinct di.week)::integer from distinct_items di where di.difficulty >= 3),
+    (select count(*)::integer from distinct_items di where di.difficulty >= 3),
+    (select count(*)::integer from distinct_items di where di.activity_family = 'sensor_project' or di.activity_id like 'sp-%'),
+    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'sensor_project')),
+    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project')),
+    (select count(*)::integer from distinct_items di where di.activity_family = 'bug'),
+    (select count(distinct di.week)::integer from distinct_items di where di.activity_family = 'bug'),
+    coalesce((select sum(least(15, pf.n_f))::integer from per_fam pf), 0)
+  into
+    v_challenging_weeks,
+    v_challenging_solved,
+    v_sensor_stages,
+    v_code_or_bug_solved,
+    v_substantive_solved,
+    v_bug_solved,
+    v_bug_weeks,
+    v_sum_fam_capped;
+
+  v_p3_challenging := least(25, coalesce(v_challenging_weeks, 0) * 5);
+
+  select
+    exists (
+      select 1 from public.reward_claims rc
+      where rc.user_id = p_user_id
+        and rc.activity_family = 'mock_final'
+        and rc.reward_type in ('mock_final_run', 'first_solve', 'legacy_backfill')
+    ),
+    exists (
+      select 1 from public.reward_claims rc
+      where rc.user_id = p_user_id
+        and rc.activity_family = 'mock_final'
+        and (
+          (coalesce(rc.metadata ->> 'pct', '') ~ '^\d+(\.\d+)?$' and (rc.metadata ->> 'pct')::numeric >= 70)
+          or (coalesce(rc.metadata ->> 'score_pct', '') ~ '^\d+(\.\d+)?$' and (rc.metadata ->> 'score_pct')::numeric >= 70)
+        )
+    ),
+    exists (
+      select 1 from public.reward_claims rc
+      where rc.user_id = p_user_id
+        and rc.activity_family = 'escape'
+        and rc.reward_type in ('escape_door', 'escape_clue', 'first_solve', 'legacy_backfill')
+    ),
+    exists (
+      select 1 from public.reward_claims rc
+      where rc.user_id = p_user_id
+        and rc.activity_family in ('professor', 'bugbot')
+        and rc.reward_type in ('first_solve', 'legacy_backfill')
+    )
+  into v_has_mock_final, v_has_mock_final_70, v_has_escape, v_has_prof_or_bugbot;
+
+  v_p3_integration := least(
+    25,
+    (case
+      when v_sensor_stages >= 9 then 15
+      when v_sensor_stages >= 6 then 10
+      when v_sensor_stages >= 3 then 5
+      else 0
+    end)
+    + (case when v_has_mock_final then 5 else 0 end)
+    + (case when v_has_escape then 5 else 0 end)
+    + (case when v_has_prof_or_bugbot then 5 else 0 end)
+  );
+
+  v_p3 := least(200, v_p3_diversity + v_p3_boss + v_p3_challenging + v_p3_integration);
+
+  -- Pillar 4: Consistency & Active UTC Days (max 100: 70 days + 30 cadence)
+  v_p4_days := least(70, coalesce(v_active_days_60d, 0) * 5);
+  v_p4_cadence := least(30, coalesce(v_active_weeks_2d, 0) * 6);
+  v_p4 := least(100, v_p4_days + v_p4_cadence);
+
+  -- Pillar 5: Limited Diminishing Activity Volume (max 50; capped 6/week & 15/family)
+  v_eff_vol := least(coalesce(v_sum_week_capped, 0), coalesce(v_sum_fam_capped, 0));
+  v_p5 := least(
+    50,
+    round(
+      (least(25, v_eff_vol)::numeric * 1.2)
+      + (least(25, greatest(0, v_eff_vol - 25))::numeric * 0.6)
+      + (least(25, greatest(0, v_eff_vol - 50))::numeric * 0.2)
+    )::integer
+  );
+
+  v_league_score := least(1000, greatest(0, v_p1 + v_p2 + v_p3 + v_p4 + v_p5));
+
+  -- 7 Explorer Progression Ranks (ALL gates required; XP alone can NEVER promote!)
+  if v_league_score >= 880
+     and v_weeks_covered >= 14
+     and v_strong_topics >= 12
+     and v_mastered_topics >= 7
+     and v_diversity_buckets >= 7
+     and v_active_days_total >= 12
+     and (v_sensor_stages >= 6 or v_has_mock_final_70) then
+    v_tier := 7;
+    v_rank := 'Master Explorer';
+    v_next_rank := null;
+  elsif v_league_score >= 740
+     and v_weeks_covered >= 12
+     and v_strong_topics >= 9
+     and v_mastered_topics >= 4
+     and v_diversity_buckets >= 6
+     and v_active_days_total >= 10
+     and (v_bosses_defeated >= 1 or v_has_escape or v_has_mock_final) then
+    v_tier := 6;
+    v_rank := 'Code Adventurer';
+    v_next_rank := jsonb_build_object(
+      'rank', 'Master Explorer', 'tier', 7,
+      'min_score', 880, 'min_weeks', 14, 'min_strong_topics', 12, 'min_mastered_topics', 7,
+      'min_families', 7, 'min_active_days', 12,
+      'extra_gate', 'Complete 6+ Sensor Project stages or score 70%+ on a Mock Final',
+      'extra_gate_met', (v_sensor_stages >= 6 or v_has_mock_final_70)
+    );
+  elsif v_league_score >= 580
+     and v_weeks_covered >= 9
+     and v_strong_topics >= 6
+     and v_mastered_topics >= 2
+     and v_diversity_buckets >= 5
+     and v_active_days_total >= 8
+     and v_challenging_solved >= 3 then
+    v_tier := 5;
+    v_rank := 'Pathfinder';
+    v_next_rank := jsonb_build_object(
+      'rank', 'Code Adventurer', 'tier', 6,
+      'min_score', 740, 'min_weeks', 12, 'min_strong_topics', 9, 'min_mastered_topics', 4,
+      'min_families', 6, 'min_active_days', 10,
+      'extra_gate', 'Defeat 1+ Boss, complete an Escape Room, or finish a Mock Final',
+      'extra_gate_met', (v_bosses_defeated >= 1 or v_has_escape or v_has_mock_final)
+    );
+  elsif v_league_score >= 420
+     and v_weeks_covered >= 6
+     and v_strong_topics >= 4
+     and v_diversity_buckets >= 4
+     and v_active_days_total >= 6
+     and v_bug_solved >= 3
+     and v_bug_weeks >= 2 then
+    v_tier := 4;
+    v_rank := 'Investigator';
+    v_next_rank := jsonb_build_object(
+      'rank', 'Pathfinder', 'tier', 5,
+      'min_score', 580, 'min_weeks', 9, 'min_strong_topics', 6, 'min_mastered_topics', 2,
+      'min_families', 5, 'min_active_days', 8,
+      'extra_gate', 'Solve 3+ Challenging (difficulty 3+) activities',
+      'extra_gate_met', (v_challenging_solved >= 3)
+    );
+  elsif v_league_score >= 260
+     and v_weeks_covered >= 4
+     and v_strong_topics >= 2
+     and v_diversity_buckets >= 3
+     and v_active_days_total >= 4
+     and v_substantive_solved >= 2 then
+    v_tier := 3;
+    v_rank := 'Explorer';
+    v_next_rank := jsonb_build_object(
+      'rank', 'Investigator', 'tier', 4,
+      'min_score', 420, 'min_weeks', 6, 'min_strong_topics', 4, 'min_mastered_topics', 0,
+      'min_families', 4, 'min_active_days', 6,
+      'extra_gate', 'Solve 3+ Bug Hunt challenges across 2+ weeks',
+      'extra_gate_met', (v_bug_solved >= 3 and v_bug_weeks >= 2)
+    );
+  elsif v_league_score >= 120
+     and v_weeks_covered >= 2
+     and v_practicing_topics >= 2
+     and v_diversity_buckets >= 2
+     and v_active_days_total >= 2
+     and v_code_or_bug_solved >= 1 then
+    v_tier := 2;
+    v_rank := 'Wanderer';
+    v_next_rank := jsonb_build_object(
+      'rank', 'Explorer', 'tier', 3,
+      'min_score', 260, 'min_weeks', 4, 'min_strong_topics', 2, 'min_mastered_topics', 0,
+      'min_families', 3, 'min_active_days', 4,
+      'extra_gate', 'Solve 2+ substantive (Code, Bug, or Decompose) activities',
+      'extra_gate_met', (v_substantive_solved >= 2)
+    );
+  else
+    v_tier := 1;
+    v_rank := 'Rookie';
+    v_next_rank := jsonb_build_object(
+      'rank', 'Wanderer', 'tier', 2,
+      'min_score', 120, 'min_weeks', 2, 'min_practicing_topics', 2, 'min_strong_topics', 0, 'min_mastered_topics', 0,
+      'min_families', 2, 'min_active_days', 2,
+      'extra_gate', 'Solve 1+ Code or Bug Hunt activity',
+      'extra_gate_met', (v_code_or_bug_solved >= 1)
+    );
+  end if;
+
+  v_breakdown := jsonb_build_object(
+    'formula_version', 'v1',
+    'curriculum_breadth', v_p1,
+    'curriculum_breadth_max', 350,
+    'topic_mastery', v_p2,
+    'topic_mastery_max', 300,
+    'activity_diversity', v_p3,
+    'activity_diversity_max', 200,
+    'diversity_families_pts', v_p3_diversity,
+    'boss_pts', v_p3_boss,
+    'challenging_pts', v_p3_challenging,
+    'integration_pts', v_p3_integration,
+    'consistency', v_p4,
+    'consistency_max', 100,
+    'active_days_pts', v_p4_days,
+    'weekly_cadence_pts', v_p4_cadence,
+    'volume', v_p5,
+    'volume_max', 50,
+    'effective_volume', v_eff_vol,
+    'weeks_covered', coalesce(v_weeks_covered, 0),
+    'practicing_topics', coalesce(v_practicing_topics, 0),
+    'strong_topics', coalesce(v_strong_topics, 0),
+    'mastered_topics', coalesce(v_mastered_topics, 0),
+    'bosses_defeated', coalesce(v_bosses_defeated, 0),
+    'activity_families', coalesce(v_diversity_buckets, 0),
+    'active_days', coalesce(v_active_days_total, 0),
+    'active_days_60d', coalesce(v_active_days_60d, 0),
+    'active_weeks_2d', coalesce(v_active_weeks_2d, 0),
+    'server_streak', coalesce(v_server_streak, 0),
+    'distinct_claims', coalesce(v_distinct_claims, 0),
+    'next_rank', v_next_rank
+  );
+
+  return jsonb_build_object(
+    'formula_version', 'v1',
+    'legacy_xp_offset', v_legacy_xp,
+    'claims_xp', coalesce(v_claims_xp, 0),
+    'authoritative_xp', v_auth_xp,
+    'authoritative_level', v_auth_level,
+    'league_score', v_league_score,
+    'explorer_rank', v_rank,
+    'explorer_tier', v_tier,
+    'weeks_covered', coalesce(v_weeks_covered, 0),
+    'practicing_topics', coalesce(v_practicing_topics, 0),
+    'strong_topics', coalesce(v_strong_topics, 0),
+    'mastered_topics', coalesce(v_mastered_topics, 0),
+    'bosses_defeated', coalesce(v_bosses_defeated, 0),
+    'activity_families', coalesce(v_diversity_buckets, 0),
+    'active_days', coalesce(v_active_days_total, 0),
+    'server_streak', coalesce(v_server_streak, 0),
+    'distinct_claims', coalesce(v_distinct_claims, 0),
+    'breakdown', v_breakdown
+  );
+end;
+$$;
+
+revoke all on function private.compute_user_league_metrics(uuid) from public, anon, authenticated;
+
+-- Materialize authoritative XP, Level, League Score & Explorer Rank onto player_progress
+create or replace function private.refresh_player_league_cache(p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_metrics jsonb;
+  v_auth_xp integer;
+  v_auth_level integer;
+  v_league_score integer;
+  v_rank text;
+  v_tier smallint;
+  v_breakdown jsonb;
+  v_patch jsonb;
+begin
+  if p_user_id is null then
+    return '{}'::jsonb;
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('pyquest_user:' || p_user_id::text, 0)
+  );
+
+  v_metrics := private.compute_user_league_metrics(p_user_id);
+
+  -- Teachers NEVER write rows to player_progress
+  if exists (
+    select 1 from public.user_roles ur
+    where ur.user_id = p_user_id and ur.role = 'teacher'
+  ) then
+    return v_metrics;
+  end if;
+
+  v_auth_xp := coalesce((v_metrics ->> 'authoritative_xp')::integer, 0);
+  v_auth_level := coalesce((v_metrics ->> 'authoritative_level')::integer, 1);
+  v_league_score := coalesce((v_metrics ->> 'league_score')::integer, 0);
+  v_rank := coalesce(v_metrics ->> 'explorer_rank', 'Rookie');
+  v_tier := coalesce((v_metrics ->> 'explorer_tier')::smallint, 1);
+  v_breakdown := coalesce(v_metrics -> 'breakdown', '{}'::jsonb);
+
+  v_patch := jsonb_build_object(
+    'xp', v_auth_xp,
+    'leagueScore', v_league_score,
+    'explorerRank', v_rank,
+    'explorerTier', v_tier,
+    'leagueBreakdown', v_breakdown
+  );
+
+  insert into public.player_progress (
+    user_id, state, authoritative_xp, authoritative_level,
+    league_score, explorer_rank, explorer_tier, league_breakdown
+  )
+  values (
+    p_user_id, v_patch, v_auth_xp, v_auth_level,
+    v_league_score, v_rank, v_tier, v_breakdown
+  )
+  on conflict (user_id) do update set
+    state = case
+      when pg_catalog.pg_column_size(coalesce(public.player_progress.state, '{}'::jsonb) || v_patch) <= 524288
+      then coalesce(public.player_progress.state, '{}'::jsonb) || v_patch
+      else public.player_progress.state
+    end,
+    authoritative_xp = excluded.authoritative_xp,
+    authoritative_level = excluded.authoritative_level,
+    league_score = excluded.league_score,
+    explorer_rank = excluded.explorer_rank,
+    explorer_tier = excluded.explorer_tier,
+    league_breakdown = excluded.league_breakdown,
+    updated_at = now();
+
+  return v_metrics;
+end;
+$$;
+
+revoke all on function private.refresh_player_league_cache(uuid) from public, anon, authenticated;
+
+-- 9h-1) claim_activity_reward: idempotent, server-verified reward ledger claim RPC
+create or replace function public.claim_activity_reward(
+  p_activity_id text,
+  p_activity_family text,
+  p_reward_type text default 'first_solve',
+  p_week smallint default 1,
+  p_topic text default null,
+  p_mode text default 'campaign',
+  p_difficulty smallint default 1,
+  p_metadata jsonb default '{}'::jsonb,
+  p_reward_version integer default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_family text;
+  v_reward_type text;
+  v_version integer;
+  v_diff smallint;
+  v_mode text;
+  v_meta jsonb;
+  v_activity_id text;
+  v_utc_day text;
+  v_iso_week text;
+  v_week smallint;
+  v_topic text;
+  v_tag text;
+  v_boss_slug text;
+  v_daily_cnt integer := 0;
+  v_awarded_xp integer := 0;
+  v_rows integer := 0;
+  v_awarded boolean := false;
+  v_metrics jsonb;
+  v_tak record;
+  v_step_diff text;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  -- Teachers run strictly in zero-mutation demo mode
+  if private.is_teacher() then
+    return jsonb_build_object(
+      'ok', true,
+      'demo', true,
+      'awarded', false,
+      'already_claimed', false,
+      'awarded_xp', 0,
+      'total_xp', 0,
+      'authoritative_xp', 0,
+      'level', 1,
+      'league_score', 0,
+      'explorer_rank', 'Rookie',
+      'explorer_tier', 1,
+      'breakdown', '{}'::jsonb
+    );
+  end if;
+
+  if not private.has_class_access() then
+    return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  v_family := lower(btrim(coalesce(p_activity_family, '')));
+  if v_family not in (
+    'code', 'quiz', 'bug', 'codebots', 'decompose', 'parsons', 'explain',
+    'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
+    'output_race', 'detective', 'daily_bite', 'drill',
+    'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle'
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'Invalid activity family');
+  end if;
+
+  v_reward_type := lower(btrim(coalesce(p_reward_type, 'first_solve')));
+  if v_reward_type = 'legacy_backfill' or v_reward_type not in (
+    'first_solve', 'first_no_hint', 'first_harder_variant', 'first_transfer',
+    'star_2', 'star_3',
+    'golf_shortest', 'golf_readable', 'golf_fastest', 'golf_elegant',
+    'escape_clue', 'escape_door',
+    'boss_defeat', 'boss_raid_daily',
+    'daily_bite', 'race_daily', 'detective_daily', 'drill_daily',
+    'duel_win_1', 'duel_win_2',
+    'mock_final_run', 'class_battle_round', 'explain_why'
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'Invalid reward type');
+  end if;
+
+  v_version := greatest(1, coalesce(p_reward_version, 1));
+  v_diff := greatest(1, least(4, coalesce(p_difficulty, 1)))::smallint;
+  v_mode := left(coalesce(nullif(btrim(p_mode), ''), 'campaign'), 40);
+  v_meta := case when p_metadata is not null and jsonb_typeof(p_metadata) = 'object' then p_metadata else '{}'::jsonb end;
+  -- Strip any client-supplied XP keys
+  v_meta := v_meta - 'xp' - 'awarded_xp' - 'awardedXp' - 'total_xp' - 'authoritative_xp';
+  if pg_catalog.pg_column_size(v_meta) > 4096 then
+    return jsonb_build_object('ok', false, 'error', 'Metadata exceeds 4 KB limit');
+  end if;
+
+  v_activity_id := private.canonicalize_activity_id(p_activity_id);
+  if length(v_activity_id) = 0 or length(v_activity_id) > 120 then
+    return jsonb_build_object('ok', false, 'error', 'Invalid activity id');
+  end if;
+
+  -- Normalize campaign explain cards to canonical <id>:why form
+  if v_family = 'explain' and v_activity_id not like '%:why' and exists (
+    select 1 from public.teacher_answer_keys tak
+    where tak.item_id = v_activity_id || ':why' and tak.kind = 'explain'
+  ) then
+    v_activity_id := left(v_activity_id || ':why', 120);
+  end if;
+
+  -- Serialize concurrent claims & saves per user (zero double-click or deadlock races)
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('pyquest_user:' || v_uid::text, 0)
+  );
+
+  v_utc_day := to_char(now() at time zone 'UTC', 'YYYY-MM-DD');
+  v_iso_week := to_char(now() at time zone 'UTC', 'IYYY-"W"IW');
+
+  -- Enforce canonical UTC-day / ISO-week keys & daily caps for repeatable modes
+  if v_family = 'daily_bite' or v_reward_type = 'daily_bite' then
+    v_family := 'daily_bite';
+    v_reward_type := 'daily_bite';
+    v_activity_id := 'daily:' || v_utc_day;
+  elsif v_family = 'output_race' or v_reward_type = 'race_daily' then
+    v_family := 'output_race';
+    v_reward_type := 'race_daily';
+    v_activity_id := 'race:' || v_utc_day;
+  elsif v_family = 'detective' or v_reward_type = 'detective_daily' then
+    v_family := 'detective';
+    v_reward_type := 'detective_daily';
+    v_activity_id := 'det:' || v_utc_day;
+  elsif v_family = 'drill' or v_reward_type = 'drill_daily' then
+    v_family := 'drill';
+    v_reward_type := 'drill_daily';
+    v_tag := lower(regexp_replace(
+      coalesce(
+        nullif(split_part(regexp_replace(v_activity_id, '^drill:', ''), ':', 1), ''),
+        nullif(btrim(coalesce(p_topic, '')), ''),
+        'general'
+      ),
+      '[^a-z0-9_-]',
+      '',
+      'g'
+    ));
+    v_tag := left(coalesce(nullif(v_tag, ''), 'general'), 40);
+    v_activity_id := 'drill:' || v_tag || ':' || v_utc_day;
+
+    select count(*)::integer
+    into v_daily_cnt
+    from public.reward_claims rc
+    where rc.user_id = v_uid
+      and rc.reward_type = 'drill_daily'
+      and (rc.awarded_at at time zone 'UTC')::date = (now() at time zone 'UTC')::date;
+
+    if v_daily_cnt >= 2 then
+      v_metrics := private.compute_user_league_metrics(v_uid);
+      return jsonb_build_object(
+        'ok', true,
+        'awarded', false,
+        'already_claimed', true,
+        'cap_reached', true,
+        'awarded_xp', 0,
+        'total_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'authoritative_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'legacy_xp_offset', (v_metrics ->> 'legacy_xp_offset')::integer,
+        'level', (v_metrics ->> 'authoritative_level')::integer,
+        'league_score', (v_metrics ->> 'league_score')::integer,
+        'explorer_rank', v_metrics ->> 'explorer_rank',
+        'explorer_tier', (v_metrics ->> 'explorer_tier')::smallint,
+        'breakdown', v_metrics -> 'breakdown'
+      );
+    end if;
+  elsif v_family = 'arena_duel' or v_reward_type in ('duel_win_1', 'duel_win_2') then
+    v_family := 'arena_duel';
+    v_activity_id := 'duel:' || v_utc_day;
+    if not exists (
+      select 1 from public.reward_claims rc
+      where rc.user_id = v_uid
+        and rc.activity_id = v_activity_id
+        and rc.reward_type = 'duel_win_1'
+        and rc.reward_version = v_version
+    ) then
+      v_reward_type := 'duel_win_1';
+    elsif not exists (
+      select 1 from public.reward_claims rc
+      where rc.user_id = v_uid
+        and rc.activity_id = v_activity_id
+        and rc.reward_type = 'duel_win_2'
+        and rc.reward_version = v_version
+    ) then
+      v_reward_type := 'duel_win_2';
+    else
+      v_metrics := private.compute_user_league_metrics(v_uid);
+      return jsonb_build_object(
+        'ok', true,
+        'awarded', false,
+        'already_claimed', true,
+        'cap_reached', true,
+        'awarded_xp', 0,
+        'total_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'authoritative_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'legacy_xp_offset', (v_metrics ->> 'legacy_xp_offset')::integer,
+        'level', (v_metrics ->> 'authoritative_level')::integer,
+        'league_score', (v_metrics ->> 'league_score')::integer,
+        'explorer_rank', v_metrics ->> 'explorer_rank',
+        'explorer_tier', (v_metrics ->> 'explorer_tier')::smallint,
+        'breakdown', v_metrics -> 'breakdown'
+      );
+    end if;
+  elsif v_family = 'boss_defeat' or v_reward_type = 'boss_defeat' then
+    v_family := 'boss_defeat';
+    v_reward_type := 'boss_defeat';
+    v_boss_slug := lower(btrim(regexp_replace(v_activity_id, '^boss:', '')));
+    if v_boss_slug not in (
+      'slime', 'dragon', 'loop', 'wizard', 'kraken', 'hydra', 'keeper', 'guardian',
+      'boss-midterm', 'boss-loops', 'boss-data', 'boss-funcs', 'boss-errors', 'boss-sensor'
+    ) then
+      return jsonb_build_object('ok', false, 'error', 'Unknown boss identifier');
+    end if;
+    v_activity_id := 'boss:' || v_boss_slug;
+  elsif v_family = 'boss_raid' or v_reward_type = 'boss_raid_daily' then
+    v_family := 'boss_raid';
+    v_reward_type := 'boss_raid_daily';
+    v_boss_slug := lower(btrim(coalesce(
+      nullif(v_meta ->> 'boss_id', ''),
+      nullif(split_part(regexp_replace(v_activity_id, '^(?:raid|boss):', ''), ':', 1), ''),
+      ''
+    )));
+    -- Reject raid XP against an already-defeated boss
+    if v_boss_slug <> '' and exists (
+      select 1 from public.reward_claims rc
+      where rc.user_id = v_uid
+        and rc.activity_family = 'boss_defeat'
+        and rc.activity_id in ('boss:' || v_boss_slug, v_boss_slug)
+    ) then
+      v_metrics := private.compute_user_league_metrics(v_uid);
+      return jsonb_build_object(
+        'ok', true,
+        'awarded', false,
+        'already_claimed', true,
+        'reason', 'boss_already_defeated',
+        'awarded_xp', 0,
+        'total_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'authoritative_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'legacy_xp_offset', (v_metrics ->> 'legacy_xp_offset')::integer,
+        'level', (v_metrics ->> 'authoritative_level')::integer,
+        'league_score', (v_metrics ->> 'league_score')::integer,
+        'explorer_rank', v_metrics ->> 'explorer_rank',
+        'explorer_tier', (v_metrics ->> 'explorer_tier')::smallint,
+        'breakdown', v_metrics -> 'breakdown'
+      );
+    end if;
+    v_activity_id := 'raid:' || v_utc_day;
+  elsif v_family = 'mock_final' or v_reward_type = 'mock_final_run' then
+    v_family := 'mock_final';
+    v_reward_type := 'mock_final_run';
+    if coalesce(v_meta ->> 'graded_count', '') ~ '^\d+$'
+       and (v_meta ->> 'graded_count')::integer < 10 then
+      v_metrics := private.compute_user_league_metrics(v_uid);
+      return jsonb_build_object(
+        'ok', true,
+        'awarded', false,
+        'already_claimed', false,
+        'reason', 'min_items_not_met',
+        'awarded_xp', 0,
+        'total_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'authoritative_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'legacy_xp_offset', (v_metrics ->> 'legacy_xp_offset')::integer,
+        'level', (v_metrics ->> 'authoritative_level')::integer,
+        'league_score', (v_metrics ->> 'league_score')::integer,
+        'explorer_rank', v_metrics ->> 'explorer_rank',
+        'explorer_tier', (v_metrics ->> 'explorer_tier')::smallint,
+        'breakdown', v_metrics -> 'breakdown'
+      );
+    end if;
+    v_activity_id := 'mock_final:' || v_iso_week;
+  elsif v_family = 'class_battle' or v_reward_type = 'class_battle_round' then
+    v_family := 'class_battle';
+    v_reward_type := 'class_battle_round';
+    if v_activity_id !~* '^battle:' then
+      v_activity_id := 'battle:' || upper(v_activity_id);
+    else
+      v_activity_id := 'battle:' || upper(substring(v_activity_id from 8));
+    end if;
+    v_activity_id := left(v_activity_id, 120);
+
+    select count(*)::integer
+    into v_daily_cnt
+    from public.reward_claims rc
+    where rc.user_id = v_uid
+      and rc.reward_type = 'class_battle_round'
+      and (rc.awarded_at at time zone 'UTC')::date = (now() at time zone 'UTC')::date;
+
+    if v_daily_cnt >= 10 then
+      v_metrics := private.compute_user_league_metrics(v_uid);
+      return jsonb_build_object(
+        'ok', true,
+        'awarded', false,
+        'already_claimed', true,
+        'cap_reached', true,
+        'awarded_xp', 0,
+        'total_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'authoritative_xp', (v_metrics ->> 'authoritative_xp')::integer,
+        'legacy_xp_offset', (v_metrics ->> 'legacy_xp_offset')::integer,
+        'level', (v_metrics ->> 'authoritative_level')::integer,
+        'league_score', (v_metrics ->> 'league_score')::integer,
+        'explorer_rank', v_metrics ->> 'explorer_rank',
+        'explorer_tier', (v_metrics ->> 'explorer_tier')::smallint,
+        'breakdown', v_metrics -> 'breakdown'
+      );
+    end if;
+  end if;
+
+  -- Server-side proof verification against quiz_attempts for server-graded families
+  if v_family in (
+    'code', 'sensor_project', 'quiz', 'bug', 'decompose', 'parsons',
+    'bugbot', 'professor', 'golf', 'escape', 'explain'
+  ) then
+    if not exists (
+      select 1
+      from public.quiz_attempts qa
+      where qa.user_id = v_uid
+        and qa.solved_at is not null
+        and (
+          qa.item_id = v_activity_id
+          or (v_family = 'explain' and qa.item_id = v_activity_id || ':why')
+        )
+    ) then
+      return jsonb_build_object(
+        'ok', false,
+        'error', 'Verified server-graded completion is required before claiming this reward.',
+        'code', 'NOT_VERIFIED'
+      );
+    end if;
+  elsif v_family = 'codebots' then
+    if not exists (
+      select 1 from public.teacher_answer_keys tak
+      where tak.item_id = v_activity_id and tak.kind = 'bot'
+    ) then
+      return jsonb_build_object('ok', false, 'error', 'Unknown CodeBots level');
+    end if;
+  end if;
+
+  -- Authoritative week, topic & difficulty (prefer vault metadata over client input)
+  v_week := private.infer_item_week(v_activity_id, p_week);
+  v_topic := private.week_to_topic(v_week::integer);
+
+  select tak.step_meta
+  into v_tak
+  from public.teacher_answer_keys tak
+  where tak.item_id in (v_activity_id, regexp_replace(v_activity_id, ':why$', ''))
+  limit 1;
+
+  if found and v_tak.step_meta is not null then
+    v_step_diff := lower(btrim(coalesce(v_tak.step_meta ->> 'diff', v_tak.step_meta ->> 'difficulty', '')));
+    if v_step_diff ~ '^[1-4]$' then
+      v_diff := v_step_diff::smallint;
+    elsif v_step_diff = 'basic' then v_diff := 1;
+    elsif v_step_diff = 'intermediate' then v_diff := 2;
+    elsif v_step_diff = 'challenging' then v_diff := 3;
+    elsif v_step_diff = 'stretch' then v_diff := 4;
+    end if;
+  end if;
+
+  v_awarded_xp := private.compute_reward_xp(v_activity_id, v_family, v_reward_type, v_diff, v_meta);
+
+  insert into public.reward_claims (
+    user_id, activity_id, activity_family, reward_type, reward_version,
+    awarded_xp, week, topic, mode, difficulty, metadata
+  )
+  values (
+    v_uid, v_activity_id, v_family, v_reward_type, v_version,
+    v_awarded_xp, v_week, v_topic, v_mode, v_diff, v_meta
+  )
+  on conflict (user_id, activity_id, reward_type, reward_version) do nothing;
+
+  get diagnostics v_rows = row_count;
+  v_awarded := (v_rows > 0);
+
+  if v_awarded then
+    v_metrics := private.refresh_player_league_cache(v_uid);
+  else
+    v_awarded_xp := 0;
+    v_metrics := private.compute_user_league_metrics(v_uid);
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'awarded', v_awarded,
+    'already_claimed', (not v_awarded),
+    'activity_id', v_activity_id,
+    'activity_family', v_family,
+    'reward_type', v_reward_type,
+    'awarded_xp', v_awarded_xp,
+    'total_xp', (v_metrics ->> 'authoritative_xp')::integer,
+    'authoritative_xp', (v_metrics ->> 'authoritative_xp')::integer,
+    'legacy_xp_offset', (v_metrics ->> 'legacy_xp_offset')::integer,
+    'level', (v_metrics ->> 'authoritative_level')::integer,
+    'league_score', (v_metrics ->> 'league_score')::integer,
+    'explorer_rank', v_metrics ->> 'explorer_rank',
+    'explorer_tier', (v_metrics ->> 'explorer_tier')::smallint,
+    'breakdown', v_metrics -> 'breakdown'
+  );
+end;
+$$;
+
+revoke all on function public.claim_activity_reward(text, text, text, smallint, text, text, smallint, jsonb, integer) from public, anon, authenticated;
+grant execute on function public.claim_activity_reward(text, text, text, smallint, text, text, smallint, jsonb, integer) to authenticated;
+
+-- 9h-2) sync_guest_reward_claims: 100% idempotent Guest -> Google claim migration RPC (<= 200 intents)
+create or replace function public.sync_guest_reward_claims(
+  p_claims jsonb,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_tok text;
+  v_tok_hash text;
+  v_elem jsonb;
+  v_raw_id text;
+  v_activity_id text;
+  v_family text;
+  v_reward_type text;
+  v_version integer;
+  v_week smallint;
+  v_topic text;
+  v_mode text;
+  v_diff smallint;
+  v_meta jsonb;
+  v_utc_day text;
+  v_iso_week text;
+  v_tag text;
+  v_boss_slug text;
+  v_daily_cnt integer;
+  v_xp integer;
+  v_rows integer;
+  v_accepted integer := 0;
+  v_skipped integer := 0;
+  v_added_xp integer := 0;
+  v_metrics jsonb;
+  v_tak record;
+  v_step_diff text;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if private.is_teacher() then
+    return jsonb_build_object(
+      'ok', true,
+      'demo', true,
+      'accepted_count', 0,
+      'skipped_duplicates', 0,
+      'added_xp', 0,
+      'total_xp', 0,
+      'level', 1,
+      'league_score', 0,
+      'explorer_rank', 'Rookie',
+      'explorer_tier', 1,
+      'breakdown', '{}'::jsonb
+    );
+  end if;
+
+  -- If a guest token is provided, reject tokens claimed by another user
+  v_tok := btrim(coalesce(p_guest_token, ''));
+  if v_tok <> '' then
+    if length(v_tok) < 16 or length(v_tok) > 256 then
+      return jsonb_build_object('ok', false, 'error', 'Invalid guest token');
+    end if;
+    v_tok_hash := pg_catalog.encode(extensions.digest(v_tok, 'sha256'), 'hex');
+    if exists (
+      select 1 from public.class_guest_grants g
+      where g.token_hash = v_tok_hash
+        and g.claimed_by_user_id is not null
+        and g.claimed_by_user_id <> v_uid
+    ) then
+      return jsonb_build_object('ok', false, 'error', 'Guest pass belongs to another account');
+    end if;
+  end if;
+
+  if not private.has_class_access(nullif(v_tok, '')) then
+    return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  if p_claims is null or jsonb_typeof(p_claims) <> 'array' then
+    return jsonb_build_object('ok', false, 'error', 'Claims payload must be a JSON array');
+  end if;
+
+  if jsonb_array_length(p_claims) > 200 or octet_length(p_claims::text) > 262144 then
+    return jsonb_build_object('ok', false, 'error', 'Claims payload exceeds limit (max 200 claims)');
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('pyquest_user:' || v_uid::text, 0)
+  );
+
+  v_utc_day := to_char(now() at time zone 'UTC', 'YYYY-MM-DD');
+  v_iso_week := to_char(now() at time zone 'UTC', 'IYYY-"W"IW');
+
+  for v_elem in select value from jsonb_array_elements(p_claims) loop
+    if jsonb_typeof(v_elem) <> 'object' then
+      continue;
+    end if;
+
+    v_raw_id := coalesce(v_elem ->> 'activity_id', v_elem ->> 'activityId', '');
+    v_activity_id := private.canonicalize_activity_id(v_raw_id);
+    if length(v_activity_id) = 0 or length(v_activity_id) > 120 then
+      continue;
+    end if;
+
+    v_family := lower(btrim(coalesce(
+      v_elem ->> 'activity_family',
+      v_elem ->> 'activityFamily',
+      private.infer_item_family(v_activity_id, v_elem ->> 'mode')
+    )));
+    if v_family not in (
+      'code', 'quiz', 'bug', 'codebots', 'decompose', 'parsons', 'explain',
+      'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
+      'output_race', 'detective', 'daily_bite', 'drill',
+      'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle'
+    ) then
+      continue;
+    end if;
+
+    if v_family = 'explain' and v_activity_id not like '%:why' and exists (
+      select 1 from public.teacher_answer_keys tak
+      where tak.item_id = v_activity_id || ':why' and tak.kind = 'explain'
+    ) then
+      v_activity_id := left(v_activity_id || ':why', 120);
+    end if;
+
+    v_reward_type := lower(btrim(coalesce(
+      v_elem ->> 'reward_type',
+      v_elem ->> 'rewardType',
+      'first_solve'
+    )));
+    if v_reward_type = 'legacy_backfill' or v_reward_type not in (
+      'first_solve', 'first_no_hint', 'first_harder_variant', 'first_transfer',
+      'star_2', 'star_3',
+      'golf_shortest', 'golf_readable', 'golf_fastest', 'golf_elegant',
+      'escape_clue', 'escape_door',
+      'boss_defeat', 'boss_raid_daily',
+      'daily_bite', 'race_daily', 'detective_daily', 'drill_daily',
+      'duel_win_1', 'duel_win_2',
+      'mock_final_run', 'class_battle_round', 'explain_why'
+    ) then
+      continue;
+    end if;
+
+    v_version := case
+      when coalesce(v_elem ->> 'reward_version', v_elem ->> 'rewardVersion', '') ~ '^\d+$'
+      then greatest(1, least(100, coalesce(v_elem ->> 'reward_version', v_elem ->> 'rewardVersion')::integer))
+      else 1
+    end;
+
+    v_diff := case
+      when coalesce(v_elem ->> 'difficulty', '') ~ '^[1-4]$' then (v_elem ->> 'difficulty')::smallint
+      else 1::smallint
+    end;
+
+    v_week := case
+      when coalesce(v_elem ->> 'week', '') ~ '^\d+$'
+      then greatest(1, least(14, (v_elem ->> 'week')::integer))::smallint
+      else 1::smallint
+    end;
+
+    v_mode := left(coalesce(nullif(btrim(coalesce(v_elem ->> 'mode', '')), ''), 'guest'), 40);
+    v_meta := case when jsonb_typeof(v_elem -> 'metadata') = 'object' then v_elem -> 'metadata' else '{}'::jsonb end;
+    v_meta := (v_meta - 'xp' - 'awarded_xp' - 'awardedXp' - 'total_xp' - 'authoritative_xp')
+              || jsonb_build_object('source', 'guest_sync');
+    if pg_catalog.pg_column_size(v_meta) > 4096 then
+      v_meta := jsonb_build_object('source', 'guest_sync');
+    end if;
+
+    -- Enforce canonical UTC-day / ISO-week keys & caps identically to claim_activity_reward
+    if v_family = 'daily_bite' or v_reward_type = 'daily_bite' then
+      v_family := 'daily_bite'; v_reward_type := 'daily_bite'; v_activity_id := 'daily:' || v_utc_day;
+    elsif v_family = 'output_race' or v_reward_type = 'race_daily' then
+      v_family := 'output_race'; v_reward_type := 'race_daily'; v_activity_id := 'race:' || v_utc_day;
+    elsif v_family = 'detective' or v_reward_type = 'detective_daily' then
+      v_family := 'detective'; v_reward_type := 'detective_daily'; v_activity_id := 'det:' || v_utc_day;
+    elsif v_family = 'drill' or v_reward_type = 'drill_daily' then
+      v_family := 'drill'; v_reward_type := 'drill_daily';
+      v_tag := lower(regexp_replace(
+        coalesce(nullif(split_part(regexp_replace(v_activity_id, '^drill:', ''), ':', 1), ''), 'general'),
+        '[^a-z0-9_-]', '', 'g'
+      ));
+      v_activity_id := 'drill:' || left(coalesce(nullif(v_tag, ''), 'general'), 40) || ':' || v_utc_day;
+      select count(*)::integer into v_daily_cnt
+      from public.reward_claims rc
+      where rc.user_id = v_uid and rc.reward_type = 'drill_daily'
+        and (rc.awarded_at at time zone 'UTC')::date = (now() at time zone 'UTC')::date;
+      if v_daily_cnt >= 2 then
+        v_skipped := v_skipped + 1;
+        continue;
+      end if;
+    elsif v_family = 'arena_duel' or v_reward_type in ('duel_win_1', 'duel_win_2') then
+      v_family := 'arena_duel';
+      v_activity_id := 'duel:' || v_utc_day;
+      if not exists (
+        select 1 from public.reward_claims rc
+        where rc.user_id = v_uid and rc.activity_id = v_activity_id and rc.reward_type = 'duel_win_1' and rc.reward_version = v_version
+      ) then
+        v_reward_type := 'duel_win_1';
+      elsif not exists (
+        select 1 from public.reward_claims rc
+        where rc.user_id = v_uid and rc.activity_id = v_activity_id and rc.reward_type = 'duel_win_2' and rc.reward_version = v_version
+      ) then
+        v_reward_type := 'duel_win_2';
+      else
+        v_skipped := v_skipped + 1;
+        continue;
+      end if;
+    elsif v_family = 'boss_defeat' or v_reward_type = 'boss_defeat' then
+      v_family := 'boss_defeat'; v_reward_type := 'boss_defeat';
+      v_boss_slug := lower(btrim(regexp_replace(v_activity_id, '^boss:', '')));
+      if v_boss_slug not in (
+        'slime', 'dragon', 'loop', 'wizard', 'kraken', 'hydra', 'keeper', 'guardian',
+        'boss-midterm', 'boss-loops', 'boss-data', 'boss-funcs', 'boss-errors', 'boss-sensor'
+      ) then
+        continue;
+      end if;
+      v_activity_id := 'boss:' || v_boss_slug;
+    elsif v_family = 'boss_raid' or v_reward_type = 'boss_raid_daily' then
+      v_family := 'boss_raid'; v_reward_type := 'boss_raid_daily';
+      v_boss_slug := lower(btrim(coalesce(
+        nullif(v_meta ->> 'boss_id', ''),
+        nullif(split_part(regexp_replace(v_activity_id, '^(?:raid|boss):', ''), ':', 1), ''),
+        ''
+      )));
+      if v_boss_slug <> '' and exists (
+        select 1 from public.reward_claims rc
+        where rc.user_id = v_uid and rc.activity_family = 'boss_defeat'
+          and rc.activity_id in ('boss:' || v_boss_slug, v_boss_slug)
+      ) then
+        v_skipped := v_skipped + 1;
+        continue;
+      end if;
+      v_activity_id := 'raid:' || v_utc_day;
+    elsif v_family = 'mock_final' or v_reward_type = 'mock_final_run' then
+      v_family := 'mock_final'; v_reward_type := 'mock_final_run';
+      if coalesce(v_meta ->> 'graded_count', '') ~ '^\d+$' and (v_meta ->> 'graded_count')::integer < 10 then
+        continue;
+      end if;
+      v_activity_id := 'mock_final:' || v_iso_week;
+    elsif v_family = 'class_battle' or v_reward_type = 'class_battle_round' then
+      v_family := 'class_battle'; v_reward_type := 'class_battle_round';
+      if v_activity_id !~* '^battle:' then
+        v_activity_id := 'battle:' || upper(v_activity_id);
+      else
+        v_activity_id := 'battle:' || upper(substring(v_activity_id from 8));
+      end if;
+      v_activity_id := left(v_activity_id, 120);
+      select count(*)::integer into v_daily_cnt
+      from public.reward_claims rc
+      where rc.user_id = v_uid and rc.reward_type = 'class_battle_round'
+        and (rc.awarded_at at time zone 'UTC')::date = (now() at time zone 'UTC')::date;
+      if v_daily_cnt >= 10 then
+        v_skipped := v_skipped + 1;
+        continue;
+      end if;
+    else
+      -- Catalog-backed families MUST reference an actual PyQuest item in answer vault or grader cases
+      if not exists (
+        select 1 from public.teacher_answer_keys tak
+        where tak.item_id in (v_activity_id, v_activity_id || ':why')
+      ) and not exists (
+        select 1 from public.grader_cases gc
+        where gc.item_id = v_activity_id
+      ) then
+        continue;
+      end if;
+    end if;
+
+    v_week := private.infer_item_week(v_activity_id, v_week);
+    v_topic := private.week_to_topic(v_week::integer);
+
+    select tak.step_meta
+    into v_tak
+    from public.teacher_answer_keys tak
+    where tak.item_id in (v_activity_id, regexp_replace(v_activity_id, ':why$', ''))
+    limit 1;
+
+    if found and v_tak.step_meta is not null then
+      v_step_diff := lower(btrim(coalesce(v_tak.step_meta ->> 'diff', v_tak.step_meta ->> 'difficulty', '')));
+      if v_step_diff ~ '^[1-4]$' then
+        v_diff := v_step_diff::smallint;
+      elsif v_step_diff = 'basic' then v_diff := 1;
+      elsif v_step_diff = 'intermediate' then v_diff := 2;
+      elsif v_step_diff = 'challenging' then v_diff := 3;
+      elsif v_step_diff = 'stretch' then v_diff := 4;
+      end if;
+    end if;
+
+    v_xp := private.compute_reward_xp(v_activity_id, v_family, v_reward_type, v_diff, v_meta);
+
+    insert into public.reward_claims (
+      user_id, activity_id, activity_family, reward_type, reward_version,
+      awarded_xp, week, topic, mode, difficulty, metadata
+    )
+    values (
+      v_uid, v_activity_id, v_family, v_reward_type, v_version,
+      v_xp, v_week, v_topic, v_mode, v_diff, v_meta
+    )
+    on conflict (user_id, activity_id, reward_type, reward_version) do nothing;
+
+    get diagnostics v_rows = row_count;
+    if v_rows > 0 then
+      v_accepted := v_accepted + 1;
+      v_added_xp := v_added_xp + v_xp;
+    else
+      v_skipped := v_skipped + 1;
+    end if;
+  end loop;
+
+  v_metrics := private.refresh_player_league_cache(v_uid);
+
+  return jsonb_build_object(
+    'ok', true,
+    'accepted_count', v_accepted,
+    'skipped_duplicates', v_skipped,
+    'added_xp', v_added_xp,
+    'total_xp', (v_metrics ->> 'authoritative_xp')::integer,
+    'authoritative_xp', (v_metrics ->> 'authoritative_xp')::integer,
+    'legacy_xp_offset', (v_metrics ->> 'legacy_xp_offset')::integer,
+    'level', (v_metrics ->> 'authoritative_level')::integer,
+    'league_score', (v_metrics ->> 'league_score')::integer,
+    'explorer_rank', v_metrics ->> 'explorer_rank',
+    'explorer_tier', (v_metrics ->> 'explorer_tier')::smallint,
+    'breakdown', v_metrics -> 'breakdown'
+  );
+end;
+$$;
+
+revoke all on function public.sync_guest_reward_claims(jsonb, text) from public, anon, authenticated;
+grant execute on function public.sync_guest_reward_claims(jsonb, text) to authenticated;
+
+-- 9h-3) save_player_progress: sole write path to player_progress; strips client XP & prevents version clobber
+create or replace function public.save_player_progress(
+  p_state jsonb,
+  p_expected_version bigint default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_existing public.player_progress%rowtype;
+  v_has_existing boolean := false;
+  v_metrics jsonb;
+  v_auth_xp integer;
+  v_auth_level integer;
+  v_legacy_xp integer;
+  v_league_score integer;
+  v_rank text;
+  v_tier smallint;
+  v_breakdown jsonb;
+  v_week_xp integer := 0;
+  v_clean_state jsonb;
+  v_new_version bigint := 1;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  -- Teachers NEVER write to player_progress
+  if private.is_teacher() then
+    return jsonb_build_object('ok', true, 'demo', true);
+  end if;
+
+  if p_state is null or jsonb_typeof(p_state) <> 'object' then
+    return jsonb_build_object('ok', false, 'error', 'Progress state must be a JSON object');
+  end if;
+
+  if pg_catalog.pg_column_size(p_state) > 524288 then
+    return jsonb_build_object('ok', false, 'error', 'Progress payload exceeds 512 KB size limit', 'code', 'PAYLOAD_TOO_LARGE');
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('pyquest_user:' || v_uid::text, 0)
+  );
+
+  select *
+  into v_existing
+  from public.player_progress pp
+  where pp.user_id = v_uid;
+  v_has_existing := found;
+
+  if v_has_existing and p_expected_version is not null and v_existing.state_version <> p_expected_version then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'VERSION_CONFLICT',
+      'error', 'Progress was updated in another tab or device.',
+      'server_state', v_existing.state,
+      'state_version', v_existing.state_version,
+      'authoritative_xp', v_existing.authoritative_xp,
+      'total_xp', v_existing.authoritative_xp,
+      'authoritative_level', v_existing.authoritative_level,
+      'level', v_existing.authoritative_level,
+      'legacy_xp_offset', v_existing.legacy_xp_offset,
+      'league_score', v_existing.league_score,
+      'explorer_rank', v_existing.explorer_rank,
+      'explorer_tier', v_existing.explorer_tier,
+      'league_breakdown', v_existing.league_breakdown,
+      'breakdown', v_existing.league_breakdown
+    );
+  end if;
+
+  v_metrics := private.compute_user_league_metrics(v_uid);
+  v_auth_xp := coalesce((v_metrics ->> 'authoritative_xp')::integer, 0);
+  v_auth_level := coalesce((v_metrics ->> 'authoritative_level')::integer, 1);
+  v_legacy_xp := coalesce((v_metrics ->> 'legacy_xp_offset')::integer, 0);
+  v_league_score := coalesce((v_metrics ->> 'league_score')::integer, 0);
+  v_rank := coalesce(v_metrics ->> 'explorer_rank', 'Rookie');
+  v_tier := coalesce((v_metrics ->> 'explorer_tier')::smallint, 1);
+  v_breakdown := coalesce(v_metrics -> 'breakdown', '{}'::jsonb);
+
+  select coalesce(sum(rc.awarded_xp), 0)::integer
+  into v_week_xp
+  from public.reward_claims rc
+  where rc.user_id = v_uid
+    and to_char(rc.awarded_at at time zone 'UTC', 'IYYY-"W"IW') = to_char(now() at time zone 'UTC', 'IYYY-"W"IW');
+
+  -- Strip client-writable XP / League / creditedIds fields and inject server truth
+  v_clean_state := p_state
+    - 'xp'
+    - 'creditedIds'
+    - 'leagueScore'
+    - 'explorerRank'
+    - 'explorerTier'
+    - 'leagueBreakdown';
+
+  if jsonb_typeof(v_clean_state -> 'week') = 'object' then
+    v_clean_state := jsonb_set(v_clean_state, '{week,xp}', to_jsonb(v_week_xp), true);
+  end if;
+
+  v_clean_state := v_clean_state || jsonb_build_object(
+    'xp', v_auth_xp,
+    'leagueScore', v_league_score,
+    'explorerRank', v_rank,
+    'explorerTier', v_tier,
+    'leagueBreakdown', v_breakdown
+  );
+
+  if pg_catalog.pg_column_size(v_clean_state) > 524288 then
+    return jsonb_build_object('ok', false, 'error', 'Progress payload exceeds 512 KB size limit', 'code', 'PAYLOAD_TOO_LARGE');
+  end if;
+
+  if not v_has_existing then
+    insert into public.player_progress (
+      user_id, state, legacy_xp_offset, authoritative_xp, authoritative_level,
+      league_score, explorer_rank, explorer_tier, league_breakdown, state_version
+    )
+    values (
+      v_uid, v_clean_state, v_legacy_xp, v_auth_xp, v_auth_level,
+      v_league_score, v_rank, v_tier, v_breakdown, 1
+    )
+    returning state_version into v_new_version;
+  else
+    update public.player_progress
+    set
+      state = v_clean_state,
+      authoritative_xp = v_auth_xp,
+      authoritative_level = v_auth_level,
+      league_score = v_league_score,
+      explorer_rank = v_rank,
+      explorer_tier = v_tier,
+      league_breakdown = v_breakdown,
+      state_version = public.player_progress.state_version + 1,
+      updated_at = now()
+    where user_id = v_uid
+    returning state_version into v_new_version;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'state_version', v_new_version,
+    'authoritative_xp', v_auth_xp,
+    'total_xp', v_auth_xp,
+    'authoritative_level', v_auth_level,
+    'level', v_auth_level,
+    'legacy_xp_offset', v_legacy_xp,
+    'league_score', v_league_score,
+    'explorer_rank', v_rank,
+    'explorer_tier', v_tier,
+    'league_breakdown', v_breakdown,
+    'breakdown', v_breakdown
+  );
+end;
+$$;
+
+revoke all on function public.save_player_progress(jsonb, bigint) from public, anon, authenticated;
+grant execute on function public.save_player_progress(jsonb, bigint) to authenticated;
+
+-- 9h-4) teacher_get_league_analytics: teacher-only League roster, Explorer Rank distribution & anomaly flags
+create or replace function public.teacher_get_league_analytics(p_class_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_class record;
+  v_entries jsonb := '[]'::jsonb;
+  v_rank_dist jsonb;
+  v_summary jsonb;
+begin
+  v_uid := auth.uid();
+  if v_uid is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  if p_class_id is not null then
+    select id, course_key, display_name, academic_year
+    into v_class
+    from public.classes
+    where id = p_class_id and active = true;
+  else
+    select id, course_key, display_name, academic_year
+    into v_class
+    from public.classes
+    where active = true
+    order by created_at asc
+    limit 1;
+  end if;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  with roster as (
+    select
+      cm.user_id,
+      cm.joined_at,
+      coalesce(
+        nullif(left(btrim(split_part(coalesce(pp.state ->> 'name', ''), '@', 1)), 40), ''),
+        'Student ' || row_number() over (order by cm.joined_at asc)
+      ) as display_name,
+      greatest(0, coalesce(pp.league_score, 0))::integer as league_score,
+      coalesce(nullif(btrim(pp.explorer_rank), ''), 'Rookie') as explorer_rank,
+      greatest(1, least(7, coalesce(pp.explorer_tier, 1)))::smallint as explorer_tier,
+      greatest(0, coalesce(pp.authoritative_xp, 0))::integer as xp,
+      greatest(0, coalesce(pp.legacy_xp_offset, 0))::integer as legacy_xp_offset,
+      greatest(1, coalesce(pp.authoritative_level, 1))::integer as lvl,
+      case
+        when coalesce(pp.league_breakdown ->> 'weeks_covered', '') ~ '^\d+$'
+        then (pp.league_breakdown ->> 'weeks_covered')::integer
+        else 0
+      end as weeks_covered,
+      case
+        when coalesce(pp.league_breakdown ->> 'strong_topics', '') ~ '^\d+$'
+        then (pp.league_breakdown ->> 'strong_topics')::integer
+        else 0
+      end as strong_topics,
+      case
+        when coalesce(pp.league_breakdown ->> 'mastered_topics', '') ~ '^\d+$'
+        then (pp.league_breakdown ->> 'mastered_topics')::integer
+        else 0
+      end as mastered_topics,
+      case
+        when coalesce(pp.league_breakdown ->> 'bosses_defeated', '') ~ '^\d+$'
+        then (pp.league_breakdown ->> 'bosses_defeated')::integer
+        else 0
+      end as bosses_defeated,
+      case
+        when coalesce(pp.league_breakdown ->> 'activity_families', '') ~ '^\d+$'
+        then (pp.league_breakdown ->> 'activity_families')::integer
+        else 0
+      end as activity_families,
+      case
+        when coalesce(pp.league_breakdown ->> 'active_days', '') ~ '^\d+$'
+        then (pp.league_breakdown ->> 'active_days')::integer
+        else 0
+      end as active_days,
+      coalesce(
+        rc_stats.distinct_claims,
+        case
+          when coalesce(pp.league_breakdown ->> 'distinct_claims', '') ~ '^\d+$'
+          then (pp.league_breakdown ->> 'distinct_claims')::integer
+          else 0
+        end
+      ) as distinct_claims,
+      case
+        when coalesce(pp.league_breakdown ->> 'server_streak', '') ~ '^\d+$'
+        then (pp.league_breakdown ->> 'server_streak')::integer
+        else 0
+      end as streak,
+      coalesce(pp.league_breakdown, '{}'::jsonb) as breakdown,
+      coalesce(rc_stats.last_claim_at, pp.updated_at) as last_activity_at
+    from public.class_memberships cm
+    left join public.player_progress pp
+      on pp.user_id = cm.user_id
+    left join lateral (
+      select
+        count(distinct rc.activity_id) filter (
+          where rc.reward_type not in ('first_no_hint', 'first_harder_variant', 'first_transfer', 'star_2', 'star_3', 'boss_raid_daily')
+        )::integer as distinct_claims,
+        max(rc.awarded_at) as last_claim_at
+      from public.reward_claims rc
+      where rc.user_id = cm.user_id
+    ) rc_stats on true
+    where cm.class_id = v_class.id
+      and cm.active = true
+      and cm.role = 'student'
+      and not exists (
+        select 1 from public.user_roles ur
+        where ur.user_id = cm.user_id and ur.role = 'teacher'
+      )
+  ),
+  flagged as (
+    select
+      r.*,
+      row_number() over (
+        order by r.league_score desc, r.weeks_covered desc, r.strong_topics desc, r.xp desc, r.joined_at asc
+      ) as rn,
+      (
+        select coalesce(jsonb_agg(fl.flag_name), '[]'::jsonb)
+        from (
+          select 'narrow_weeks'::text as flag_name where r.distinct_claims >= 6 and r.weeks_covered <= 1
+          union all
+          select 'single_mode'::text as flag_name where r.distinct_claims >= 5 and r.activity_families <= 1
+          union all
+          select 'xp_inflation_flag'::text as flag_name where r.xp > greatest(400, r.distinct_claims * 180)
+        ) fl
+      ) as flags
+    from roster r
+  )
+  select
+    coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'rank', f.rn,
+          'user_id', f.user_id,
+          'name', f.display_name,
+          'league_score', f.league_score,
+          'explorer_rank', f.explorer_rank,
+          'explorer_tier', f.explorer_tier,
+          'xp', f.xp,
+          'legacy_xp_offset', f.legacy_xp_offset,
+          'level', f.lvl,
+          'weeks_covered', f.weeks_covered,
+          'strong_topics', f.strong_topics,
+          'mastered_topics', f.mastered_topics,
+          'bosses_defeated', f.bosses_defeated,
+          'distinct_claims', f.distinct_claims,
+          'activity_families', f.activity_families,
+          'active_days', f.active_days,
+          'solved_count', f.distinct_claims,
+          'streak', f.streak,
+          'breakdown', f.breakdown,
+          'flags', f.flags,
+          'last_activity_at', f.last_activity_at
+        )
+        order by f.rn asc
+      ),
+      '[]'::jsonb
+    ),
+    jsonb_build_object(
+      'Rookie', count(*) filter (where f.explorer_rank = 'Rookie'),
+      'Wanderer', count(*) filter (where f.explorer_rank = 'Wanderer'),
+      'Explorer', count(*) filter (where f.explorer_rank = 'Explorer'),
+      'Investigator', count(*) filter (where f.explorer_rank = 'Investigator'),
+      'Pathfinder', count(*) filter (where f.explorer_rank = 'Pathfinder'),
+      'Code Adventurer', count(*) filter (where f.explorer_rank = 'Code Adventurer'),
+      'Master Explorer', count(*) filter (where f.explorer_rank = 'Master Explorer')
+    ),
+    jsonb_build_object(
+      'enrolled_count', count(*)::integer,
+      'active_students', count(*) filter (where f.distinct_claims > 0 or f.xp > 0)::integer,
+      'avg_league_score', coalesce(round(avg(f.league_score), 1), 0),
+      'avg_weeks_covered', coalesce(round(avg(f.weeks_covered), 1), 0),
+      'avg_xp', coalesce(round(avg(f.xp))::integer, 0),
+      'avg_strong_topics', coalesce(round(avg(f.strong_topics), 1), 0),
+      'flagged_count', count(*) filter (where jsonb_array_length(f.flags) > 0)::integer,
+      'inflation_flagged_count', count(*) filter (where f.flags ? 'xp_inflation_flag')::integer
+    )
+  into v_entries, v_rank_dist, v_summary
+  from flagged f;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', v_class.id,
+    'course_key', v_class.course_key,
+    'display_name', v_class.display_name,
+    'academic_year', v_class.academic_year,
+    'formula_version', 'v1',
+    'rank_distribution', coalesce(v_rank_dist, '{}'::jsonb),
+    'summary', coalesce(v_summary, '{}'::jsonb),
+    'entries', coalesce(v_entries, '[]'::jsonb)
+  );
+end;
+$$;
+
+revoke all on function public.teacher_get_league_analytics(uuid) from public, anon, authenticated;
+grant execute on function public.teacher_get_league_analytics(uuid) to authenticated;
 
 -- Harden Supabase's pre-installed event trigger helper if present so anon/authenticated cannot invoke it via RPC
 do $$
@@ -3471,6 +6069,157 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------------------
+-- 9i) Safe Idempotent Historical Backfill & League Cache Initialization
+-- Preserves existing students' historical XP via legacy_xp_offset without wiping,
+-- while populating trustworthy reward_claims (awarded_xp = 0, reward_type = 'legacy_backfill')
+-- from quiz_attempts, distinct catalog done keys, and defeated bosses so League Score
+-- immediately reflects genuine curriculum breadth. Safe to re-run infinitely.
+-- ---------------------------------------------------------------------------
+
+do $$
+declare
+  v_pp record;
+  v_qa record;
+  v_done_key text;
+  v_boss_rec record;
+  v_hist_xp integer;
+  v_cid text;
+  v_fam text;
+  v_wk smallint;
+  v_topic text;
+  v_boss_slug text;
+begin
+  for v_pp in
+    select pp.user_id, pp.state, pp.legacy_xp_offset, pp.updated_at
+    from public.player_progress pp
+    where not exists (
+      select 1 from public.user_roles ur
+      where ur.user_id = pp.user_id and ur.role = 'teacher'
+    )
+  loop
+    v_hist_xp := case
+      when coalesce(v_pp.state ->> 'xp', '') ~ '^\d+(\.\d+)?$'
+      then greatest(0, least(1000000, floor((v_pp.state ->> 'xp')::numeric)::integer))
+      else 0
+    end;
+
+    if v_pp.legacy_xp_offset = 0
+       and not exists (select 1 from public.reward_claims rc where rc.user_id = v_pp.user_id)
+       and (
+         v_hist_xp > 0
+         or exists (select 1 from public.quiz_attempts qa where qa.user_id = v_pp.user_id and qa.solved_at is not null)
+         or (jsonb_typeof(v_pp.state -> 'done') = 'object' and exists (select 1 from jsonb_object_keys(v_pp.state -> 'done')))
+         or (jsonb_typeof(v_pp.state -> 'bosses') = 'object' and exists (select 1 from jsonb_object_keys(v_pp.state -> 'bosses')))
+       ) then
+
+      if v_hist_xp > 0 then
+        update public.player_progress
+        set legacy_xp_offset = v_hist_xp
+        where user_id = v_pp.user_id
+          and legacy_xp_offset = 0;
+      end if;
+
+      -- 1) Server-verified quiz_attempts completions (preserve genuine solved_at UTC timestamps)
+      for v_qa in
+        select qa.item_id, qa.mode, qa.solved_at, qa.updated_at
+        from public.quiz_attempts qa
+        where qa.user_id = v_pp.user_id
+          and qa.solved_at is not null
+          and qa.item_id not like '%:line'
+      loop
+        v_cid := private.canonicalize_activity_id(v_qa.item_id);
+        if length(v_cid) between 1 and 120 then
+          v_fam := private.infer_item_family(v_cid, v_qa.mode);
+          v_wk := private.infer_item_week(v_cid, 1::smallint);
+          v_topic := private.week_to_topic(v_wk::integer);
+          insert into public.reward_claims (
+            user_id, activity_id, activity_family, reward_type, reward_version,
+            awarded_xp, week, topic, mode, difficulty, metadata, awarded_at
+          )
+          values (
+            v_pp.user_id, v_cid, v_fam, 'legacy_backfill', 1,
+            0, v_wk, v_topic, 'legacy_backfill', 1, '{"backfilled":true}'::jsonb,
+            coalesce(v_qa.solved_at, v_qa.updated_at, v_pp.updated_at, now())
+          )
+          on conflict (user_id, activity_id, reward_type, reward_version) do nothing;
+        end if;
+      end loop;
+
+      -- 2) Distinct trustworthy item keys from historical state.done
+      if jsonb_typeof(v_pp.state -> 'done') = 'object' then
+        for v_done_key in select jsonb_object_keys(v_pp.state -> 'done') loop
+          if v_done_key is null
+             or length(btrim(v_done_key)) = 0
+             or length(v_done_key) > 120
+             or v_done_key ~ '^(?:lab-|raid:|duel:|duel-friend:|battle:|boss:|daily:|drill:)'
+             or v_done_key like '%:line' then
+            continue;
+          end if;
+
+          v_cid := private.canonicalize_activity_id(v_done_key);
+          if length(v_cid) = 0 or length(v_cid) > 120 then
+            continue;
+          end if;
+
+          -- Only backfill recognizable curriculum / catalog items (ignore arbitrary keys)
+          if not (
+            exists (select 1 from public.teacher_answer_keys tak where tak.item_id in (v_cid, v_cid || ':why'))
+            or exists (select 1 from public.grader_cases gc where gc.item_id = v_cid)
+            or v_cid ~ '^(?:q-|c-|b-|bot-|dec-|p-|bb-|golf-|prof-|sp-|exp-|loop-lab:|sensor-vault:|w(?:0[1-9]|1[0-4]|[1-9])-)'
+          ) then
+            continue;
+          end if;
+
+          v_fam := private.infer_item_family(v_cid, null);
+          v_wk := private.infer_item_week(v_cid, 1::smallint);
+          v_topic := private.week_to_topic(v_wk::integer);
+          insert into public.reward_claims (
+            user_id, activity_id, activity_family, reward_type, reward_version,
+            awarded_xp, week, topic, mode, difficulty, metadata, awarded_at
+          )
+          values (
+            v_pp.user_id, v_cid, v_fam, 'legacy_backfill', 1,
+            0, v_wk, v_topic, 'legacy_backfill', 1, '{"backfilled":true}'::jsonb,
+            coalesce(v_pp.updated_at, now())
+          )
+          on conflict (user_id, activity_id, reward_type, reward_version) do nothing;
+        end loop;
+      end if;
+
+      -- 3) Defeated bosses from historical state.bosses
+      if jsonb_typeof(v_pp.state -> 'bosses') = 'object' then
+        for v_boss_rec in select key, value from jsonb_each(v_pp.state -> 'bosses') loop
+          if jsonb_typeof(v_boss_rec.value) = 'object'
+             and coalesce(v_boss_rec.value ->> 'down', '') = 'true' then
+            v_boss_slug := lower(btrim(regexp_replace(coalesce(v_boss_rec.key, ''), '^boss:', '')));
+            if v_boss_slug in (
+              'slime', 'dragon', 'loop', 'wizard', 'kraken', 'hydra', 'keeper', 'guardian',
+              'boss-midterm', 'boss-loops', 'boss-data', 'boss-funcs', 'boss-errors', 'boss-sensor'
+            ) then
+              v_wk := private.infer_item_week(v_boss_slug, 1::smallint);
+              v_topic := private.week_to_topic(v_wk::integer);
+              insert into public.reward_claims (
+                user_id, activity_id, activity_family, reward_type, reward_version,
+                awarded_xp, week, topic, mode, difficulty, metadata, awarded_at
+              )
+              values (
+                v_pp.user_id, 'boss:' || v_boss_slug, 'boss_defeat', 'legacy_backfill', 1,
+                0, v_wk, v_topic, 'legacy_backfill', 1, '{"backfilled":true}'::jsonb,
+                coalesce(v_pp.updated_at, now())
+              )
+              on conflict (user_id, activity_id, reward_type, reward_version) do nothing;
+            end if;
+          end if;
+        end loop;
+      end if;
+    end if;
+
+    -- Always refresh materialized League cache for every existing student row
+    perform private.refresh_player_league_cache(v_pp.user_id);
+  end loop;
+end
+$$;
 commit;
 
 -- ---------------------------------------------------------------------------
@@ -3490,6 +6239,7 @@ join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public'
   and c.relname in (
     'player_progress',
+    'reward_claims',
     'user_roles',
     'teacher_answer_keys',
     'quiz_attempts',
@@ -3503,6 +6253,14 @@ where n.nspname = 'public'
     'class_code_rate_limits'
   )
 order by c.relname;
+
+select
+  t.table_name,
+  has_table_privilege('authenticated', 'public.' || t.table_name, 'select') as auth_select,
+  has_table_privilege('authenticated', 'public.' || t.table_name, 'insert') as auth_insert,
+  has_table_privilege('authenticated', 'public.' || t.table_name, 'update') as auth_update,
+  has_table_privilege('authenticated', 'public.' || t.table_name, 'delete') as auth_delete
+from (values ('player_progress'), ('reward_claims')) as t(table_name);
 
 select
   p.proname as rpc_name,
@@ -3533,7 +6291,11 @@ where n.nspname = 'public'
     'teacher_set_enrollment_open',
     'teacher_deactivate_class_codes',
     'teacher_revoke_guest_grants',
-    'get_class_leaderboard'
+    'get_class_leaderboard',
+    'claim_activity_reward',
+    'sync_guest_reward_claims',
+    'save_player_progress',
+    'teacher_get_league_analytics'
   )
 order by p.proname;
 

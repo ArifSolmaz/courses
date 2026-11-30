@@ -84,7 +84,12 @@
     Object.freeze({
       num: 6,
       title: "Earn progress",
-      text: "Earn XP, achievements, mastery, and campaign progress. Learning Python is always more important than XP."
+      parts: Object.freeze([
+        Object.freeze({ strong: "XP" }),
+        " tracks your personal progress and milestones, while ",
+        Object.freeze({ strong: "League Score & Explorer Ranks" }),
+        " reward broad exploration and mastery across CP1 weeks, topics, and modes — not repeating the same easy activity. Learning Python is always more important than XP."
+      ])
     }),
     Object.freeze({
       num: 7,
@@ -1034,7 +1039,13 @@
           body.replaceChildren(
             el("h2", { id: titleId, class: "pq-help-title" }, "Want to keep your progress?"),
             el("p", { class: "pq-help-lead" },
-              "You can play right now as a guest. If you want PyQuest to save your XP, achievements, mastery, weak topics, campaign progress, and final-exam readiness across devices, sign in with Google anytime."
+              "You can play right now as a guest. If you want PyQuest to save your XP, League Score, Explorer Rank, achievements, mastery, weak topics, campaign progress, and final-exam readiness across devices, sign in with Google anytime."
+            ),
+            el("div", { class: "note pq-help-callout small" },
+              el("strong", null, "XP"),
+              " tracks personal progress, while ",
+              el("strong", null, "League Score & Explorer Ranks"),
+              " reward exploring new CP1 weeks, topics, and modes — not repeating the same easy activity."
             )
           );
           const googleBtn = el("button", {
@@ -1054,8 +1065,8 @@
             el("h2", { id: titleId, class: "pq-help-title" }, "You're ready to go"),
             el("p", { class: "pq-help-lead" },
               demo
-                ? "Teacher Mode is active — live classroom demos never alter XP or student progress."
-                : "Your progress saves automatically to your Google account across devices."
+                ? "Teacher Mode is active — live classroom demos never alter XP, League Score, or student progress."
+                : "Your XP, League Score, Explorer Rank, and mastery save automatically to your Google account across devices."
             )
           );
           primaryBtn = el("button", {

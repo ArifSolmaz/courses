@@ -187,6 +187,69 @@
     return { done: {}, evidence: {}, mis: {}, skills: {}, xp: 0 };
   }
 
+  function utcIsoWeekKey(ts) {
+    if (globalThis.PQMastery && typeof PQMastery.utcIsoWeekKey === "function") {
+      return PQMastery.utcIsoWeekKey(ts || Date.now());
+    }
+    const d = new Date(ts || Date.now());
+    const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const dayNum = utc.getUTCDay() || 7;
+    utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+    const isoYear = utc.getUTCFullYear();
+    const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+    const weekNo = Math.ceil(((utc - yearStart) / 86400000 + 1) / 7);
+    return isoYear + "-W" + String(weekNo).padStart(2, "0");
+  }
+
+  function isItemAlreadySolved(st, itemId) {
+    if (!itemId) return false;
+    const id = String(itemId);
+    if (globalThis.PQ && PQ.State && typeof PQ.State.isClaimed === "function") {
+      if (PQ.State.isClaimed(id, "first_solve", 1)) return true;
+    }
+    if (st && st.done && st.done[id]) return true;
+    if (st && st.evidence && st.evidence[id] && st.evidence[id].solvedAt) return true;
+    return false;
+  }
+
+  function mapItemToActivityFamily(item, fmt) {
+    const id = String((item && item.id) || "").toLowerCase();
+    if (/^sp-0?[1-9]-/.test(id) || (item && item.sensorStage >= 1 && item.sensorStage <= 9)) {
+      return "sensor_project";
+    }
+    const f = String(fmt || (item && (item.format || item.kind)) || "code").toLowerCase();
+    if (f === "code") return "code";
+    if (f === "bug") return "bug";
+    if (f === "decompose" || f === "decomposition") return "decompose";
+    if (f === "parsons") return "parsons";
+    if (f === "bot" || f === "codebots") return "codebots";
+    if (f === "golf" || f === "professor" || f === "bugbot") return f;
+    if (f === "predict" || f === "concept" || f === "exception" || f === "pattern" || f === "detective" || f === "quiz") {
+      return "quiz";
+    }
+    return "code";
+  }
+
+  function renderPracticeBadge(label) {
+    return el("span", { class: "pill ok pq-practice-badge" }, label || "COMPLETED · PRACTICE MODE");
+  }
+
+  function renderMockPlots(host, plots) {
+    if (!host) return;
+    host.textContent = "";
+    if (!Array.isArray(plots) || !plots.length) return;
+    for (let i = 0; i < plots.length; i++) {
+      const b64 = plots[i];
+      if (!b64 || typeof b64 !== "string") continue;
+      const img = el("img", {
+        src: b64.startsWith("data:") ? b64 : ("data:image/png;base64," + b64),
+        alt: "Generated plot " + (i + 1),
+        style: { maxWidth: "100%", height: "auto", borderRadius: "6px", border: "1px solid var(--line)" }
+      });
+      host.append(img);
+    }
+  }
+
   function formatLabel(fmt) {
     const map = {
       predict: "Predict Output",
@@ -207,14 +270,38 @@
     return d.charAt(0).toUpperCase() + d.slice(1);
   }
 
-  function awardLearningProgress(item, { correct, attempts = 1, hintsUsed = 0, errorType = null, firstSolve = true }) {
-    if (isDemo()) return { xp: 0, breakdown: null };
+  async function awardLearningProgress(item, {
+    correct,
+    attempts = 1,
+    hintsUsed = 0,
+    errorType = null,
+    firstSolve,
+    mode = "final_prep"
+  } = {}) {
+    if (isDemo()) {
+      return { xp: 0, breakdown: null, alreadyCompleted: false, practiceMode: false, offlineQueued: false };
+    }
     const st = getState();
     const M = globalThis.PQMastery;
     const fmt = M ? M.resolveItemFormat(item) : (item.kind || "code");
     const wk = M ? M.resolveItemWeek(item) : (item.week || 1);
     const tid = M ? M.resolveItemTopicId(item) : (item.topicId || "w01_vars");
     const diff = M ? M.resolveItemDiff(item) : (item.diff || 1);
+    const family = mapItemToActivityFamily(item, fmt);
+
+    // Inspect pre-existing state BEFORE mutating evidence/done so repeats NEVER farm XP
+    const wasAlreadySolved = isItemAlreadySolved(st, item.id);
+    const hadIndependentBefore = !!(st.evidence && st.evidence[item.id] && st.evidence[item.id].independent);
+    const prevTopicFormats = new Set();
+    if (st && st.evidence && typeof st.evidence === "object") {
+      for (const [evId, ev] of Object.entries(st.evidence)) {
+        if (!ev || !ev.solvedAt || evId === item.id) continue;
+        const evTid = ev.topicId || (M ? M.resolveItemTopicId({ id: evId, week: ev.week }) : null);
+        if (evTid === tid) {
+          prevTopicFormats.add(M ? M.resolveItemFormat({ kind: ev.kind, id: evId }) : (ev.kind || "code"));
+        }
+      }
+    }
 
     if (M && typeof M.recordEvidence === "function") {
       M.recordEvidence(st, {
@@ -237,38 +324,168 @@
       PQ.State.skill(item.skills, correct ? 1 : 0);
     }
 
-    if (!correct) return { xp: 0, breakdown: null };
+    if (!correct) {
+      return { xp: 0, breakdown: null, alreadyCompleted: wasAlreadySolved, practiceMode: false, offlineQueued: false };
+    }
 
-    const xpInfo = M && typeof M.computeLearningXp === "function"
-      ? M.computeLearningXp({
-          diff,
-          hintsUsed,
-          attempts,
-          firstSolve,
-          independent: hintsUsed === 0,
-          corrected: attempts > 1
-        })
-      : { total: 35, coreXp: 35, independenceBonus: 0, correctionBonus: 0, label: "+35 XP" };
+    const isFirstSolve = !wasAlreadySolved && firstSolve !== false;
+    const isNewTransferFormat =
+      prevTopicFormats.size >= 1 &&
+      !prevTopicFormats.has(fmt) &&
+      (fmt === "code" || fmt === "bug" || fmt === "decompose");
 
-    if (globalThis.PQ && PQ.State && typeof PQ.State.complete === "function") {
-      // Mark done cleanly; computeLearningXp already handles firstSolve / non-punitive credit
-      if (!st.done) st.done = {};
-      const prev = st.done[item.id];
-      st.done[item.id] = {
-        t: Date.now(),
-        stars: Math.max(hintsUsed === 0 ? 3 : 2, prev ? (prev.stars || 0) : 0),
-        hints: hintsUsed,
-        tries: attempts,
-        n: (prev ? prev.n : 0) + 1
-      };
-      if (typeof PQ.State.addXp === "function") {
-        PQ.State.addXp(xpInfo.total, item.id);
+    // Record completion monotonically in local state.done (never resetting earliest timestamp or stars)
+    if (!st.done) st.done = {};
+    const prev = st.done[item.id];
+    st.done[item.id] = {
+      t: (prev && prev.t) ? prev.t : Date.now(),
+      stars: Math.max(hintsUsed === 0 ? 3 : 2, prev ? (prev.stars || 0) : 0),
+      hints: prev && prev.hints != null ? Math.min(Number(prev.hints), hintsUsed) : hintsUsed,
+      tries: Math.max(attempts, prev ? (prev.tries || 1) : 1),
+      n: (prev ? prev.n : 0) + 1
+    };
+
+    let awardedXp = 0;
+    let offlineQueued = false;
+    const awardedLabels = [];
+    const hasClaimReward = !!(globalThis.PQ && PQ.State && typeof PQ.State.claimReward === "function");
+
+    if (hasClaimReward) {
+      const claimMeta = { format: fmt, hintsUsed, attempts, cognitive: item.cognitive || null };
+
+      // 1) Primary first_solve claim (server/ledger idempotently prevents repeat XP)
+      if (isFirstSolve) {
+        try {
+          const res = await PQ.State.claimReward({
+            activityId: item.id,
+            activityFamily: family,
+            rewardType: "first_solve",
+            week: wk,
+            topic: tid,
+            mode,
+            difficulty: diff,
+            metadata: claimMeta
+          });
+          if (res && res.offline) {
+            offlineQueued = true;
+          } else if (res && res.awarded && Number(res.awarded_xp) > 0) {
+            const amt = Math.round(Number(res.awarded_xp));
+            awardedXp += amt;
+            awardedLabels.push("+" + amt + " learning");
+          }
+        } catch (err) {
+          console.warn("PyQuest final-exam first_solve claim warning", err);
+        }
       }
+
+      // 2) Finite improvement bonus: first_no_hint (at most ONCE per item)
+      const eligibleNoHint = hintsUsed === 0 && (!wasAlreadySolved || !hadIndependentBefore);
+      if (eligibleNoHint && !offlineQueued) {
+        const alreadyClaimedNoHint = typeof PQ.State.isClaimed === "function" && PQ.State.isClaimed(item.id, "first_no_hint", 1);
+        if (!alreadyClaimedNoHint) {
+          try {
+            const impRes = await PQ.State.claimReward({
+              activityId: item.id,
+              activityFamily: family,
+              rewardType: "first_no_hint",
+              week: wk,
+              topic: tid,
+              mode,
+              difficulty: diff,
+              metadata: claimMeta
+            });
+            if (impRes && impRes.offline) {
+              offlineQueued = true;
+            } else if (impRes && impRes.awarded && Number(impRes.awarded_xp) > 0) {
+              const amt = Math.round(Number(impRes.awarded_xp));
+              awardedXp += amt;
+              awardedLabels.push("+" + amt + " independent");
+            }
+          } catch (err) {
+            console.warn("PyQuest final-exam first_no_hint claim warning", err);
+          }
+        }
+      }
+
+      // 3) Finite improvement bonus: first_transfer (solving a new substantive format on this topic, once per item)
+      if (isFirstSolve && isNewTransferFormat && !offlineQueued) {
+        const alreadyClaimedTransfer = typeof PQ.State.isClaimed === "function" && PQ.State.isClaimed(item.id, "first_transfer", 1);
+        if (!alreadyClaimedTransfer) {
+          try {
+            const trRes = await PQ.State.claimReward({
+              activityId: item.id,
+              activityFamily: family,
+              rewardType: "first_transfer",
+              week: wk,
+              topic: tid,
+              mode,
+              difficulty: diff,
+              metadata: claimMeta
+            });
+            if (trRes && trRes.offline) {
+              offlineQueued = true;
+            } else if (trRes && trRes.awarded && Number(trRes.awarded_xp) > 0) {
+              const amt = Math.round(Number(trRes.awarded_xp));
+              awardedXp += amt;
+              awardedLabels.push("+" + amt + " transfer");
+            }
+          } catch (err) {
+            console.warn("PyQuest final-exam first_transfer claim warning", err);
+          }
+        }
+      }
+    } else {
+      // Safe fallback when PQ.State.claimReward is not loaded (e.g. isolated tests):
+      // NEVER awards repeat XP when isFirstSolve === false!
+      const improvements = [];
+      if (wasAlreadySolved && hintsUsed === 0 && !hadIndependentBefore) {
+        improvements.push("first_no_hint");
+      } else if (isFirstSolve && isNewTransferFormat) {
+        improvements.push("first_transfer");
+      }
+      const xpInfo = M && typeof M.computeLearningXp === "function"
+        ? M.computeLearningXp({
+            diff,
+            hintsUsed,
+            attempts,
+            firstSolve: isFirstSolve,
+            independent: hintsUsed === 0,
+            activityFamily: family,
+            improvements
+          })
+        : { total: isFirstSolve ? 35 : 0, repeat: !isFirstSolve, label: isFirstSolve ? "+35 XP" : "+0 XP (already completed · practice mode)" };
+      awardedXp = Math.max(0, Math.round(Number(xpInfo.total) || 0));
+      if (awardedXp > 0) awardedLabels.push(xpInfo.label);
+    }
+
+    if (globalThis.PQ && PQ.State) {
       if (typeof PQ.State.checkBadges === "function") PQ.State.checkBadges();
+      if (typeof PQ.State.checkMeaningfulBadges === "function") PQ.State.checkMeaningfulBadges();
       if (typeof PQ.State.save === "function") PQ.State.save();
     }
 
-    return { xp: xpInfo.total, breakdown: xpInfo };
+    const practiceMode = (wasAlreadySolved || !isFirstSolve) && awardedXp === 0 && !offlineQueued;
+    const label = offlineQueued
+      ? "Saved locally · reward queued (offline — will sync automatically)"
+      : awardedXp > 0
+        ? (awardedLabels.length === 1 && awardedLabels[0].includes("XP")
+            ? awardedLabels[0]
+            : "+" + awardedXp + " XP (" + awardedLabels.join(", ") + ")")
+        : "+0 XP (completed · practice mode)";
+
+    return {
+      xp: awardedXp,
+      alreadyCompleted: wasAlreadySolved,
+      practiceMode,
+      offlineQueued,
+      breakdown: {
+        total: awardedXp,
+        repeat: wasAlreadySolved,
+        practiceOnly: practiceMode,
+        offlineQueued,
+        label
+      }
+    };
   }
 
   // Normalize code items from either legacy PQC.worlds or expanded PQC_BANKS
@@ -534,9 +751,11 @@
       "aria-label": "Problem decomposition builder"
     });
 
+    const alreadySolvedOnMount = !examMode && !isDemo() && isItemAlreadySolved(st, item.id);
     const header = el("div", { class: "stack", style: { gap: "6px" } },
       el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
         el("span", { class: "eyebrow grow" }, "PLAN THE ALGORITHM · Week " + week),
+        alreadySolvedOnMount ? renderPracticeBadge() : null,
         el("span", { class: "pill blue" }, diffLabel(item)),
         item.expectedCount ? el("span", { class: "pill" }, "Target: " + item.expectedCount + " steps") : null
       ),
@@ -703,13 +922,17 @@
         type: "button",
         class: "btn blue sm",
         onclick: async () => {
-          if (!globalThis.PQ || !PQ.Py || PQ.Py.status !== "ready") {
-            if (con) { con.clear(); con.sys("Python runtime is still loading — try again in a moment."); }
+          if (!globalThis.PQ || !PQ.Py) {
+            if (con) { con.clear(); con.sys("Python runtime is unavailable right now."); }
             return;
           }
           runPyBtn.disabled = true;
-          if (con) { con.clear(); con.sys("Running connected Python implementation…"); }
           try {
+            if (PQ.Py.status !== "ready" && typeof PQ.Py.ensure === "function") {
+              if (con) { con.clear(); con.sys("Starting Python runtime…"); }
+              await PQ.Py.ensure();
+            }
+            if (con) { con.clear(); con.sys("Running connected Python implementation…"); }
             const res = await PQ.Py.run({ code: codeStr, files: item.files, plots: true });
             if (con) con.result(res);
           } catch (e) {
@@ -723,13 +946,16 @@
         type: "button",
         class: "btn plain sm",
         onclick: async () => {
-          if (!globalThis.PQ || !PQ.Py || PQ.Py.status !== "ready") {
-            if (con) { con.clear(); con.sys("Python runtime is still loading — try again in a moment."); }
+          if (!globalThis.PQ || !PQ.Py) {
+            if (con) { con.clear(); con.sys("Python runtime is unavailable right now."); }
             return;
           }
           stepPyBtn.disabled = true;
           traceHost.replaceChildren(el("div", { class: "small dim" }, "Building step-through trace…"));
           try {
+            if (PQ.Py.status !== "ready" && typeof PQ.Py.ensure === "function") {
+              await PQ.Py.ensure();
+            }
             const res = await PQ.Py.run({ code: codeStr, files: item.files, trace: true });
             if (tp) { tp.destroy(); tp = null; }
             if (globalThis.PQ && PQ.TracePlayer) {
@@ -826,18 +1052,23 @@
 
       if (graded.correct) {
         solved = true;
-        const progress = awardLearningProgress(item, {
+        const progress = await awardLearningProgress(item, {
           correct: true,
           attempts,
           hintsUsed,
-          firstSolve: graded.first_solve !== false
+          firstSolve: graded.first_solve !== false,
+          mode: opts.mode || "decompose"
         });
+        if (destroyed) return;
         if (coach) coach.notifyAttempt({ ok: true });
 
         const okCard = el("div", { class: "note ok stack", style: { gap: "6px" } },
-          el("div", null,
-            el("strong", null, "Algorithm verified! "),
-            graded.explanation || "Every step is in the right logical sequence."
+          el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+            el("div", { class: "grow" },
+              el("strong", null, "Algorithm verified! "),
+              graded.explanation || "Every step is in the right logical sequence."
+            ),
+            progress.practiceMode ? renderPracticeBadge() : null
           ),
           isDemo()
             ? el("div", { class: "small" }, "Teacher Demo: no XP or student progress was changed.")
@@ -863,12 +1094,14 @@
           opts.onDone({ correct: true, attempts, hintsUsed, xp: progress.xp, item, demo: isDemo() });
         }
       } else {
-        awardLearningProgress(item, {
+        await awardLearningProgress(item, {
           correct: false,
           attempts,
           hintsUsed,
-          errorType: graded.has_decoy ? "decoy_step" : "wrong_order"
+          errorType: graded.has_decoy ? "decoy_step" : "wrong_order",
+          mode: opts.mode || "decompose"
         });
+        if (destroyed) return;
 
         // Helpful non-answer diagnostic feedback — NEVER discloses correct_order!
         const clues = [];
@@ -1108,13 +1341,17 @@
         type: "button",
         class: "btn plain sm",
         onclick: async () => {
-          if (!globalThis.PQ || !PQ.Py || PQ.Py.status !== "ready") {
-            if (con) { con.clear(); con.sys("Python runtime is still loading…"); }
+          if (!globalThis.PQ || !PQ.Py) {
+            if (con) { con.clear(); con.sys("Python runtime is unavailable right now."); }
             return;
           }
           runBtn.disabled = true;
-          if (con) { con.clear(); con.sys("Running snippet…"); }
           try {
+            if (PQ.Py.status !== "ready" && typeof PQ.Py.ensure === "function") {
+              if (con) { con.clear(); con.sys("Starting Python runtime…"); }
+              await PQ.Py.ensure();
+            }
+            if (con) { con.clear(); con.sys("Running snippet…"); }
             const r = await PQ.Py.run({ code: item.code, stdin: item.stdin, files: item.files });
             if (con) con.result(r);
           } catch (e) {
@@ -1128,13 +1365,16 @@
         type: "button",
         class: "btn plain sm",
         onclick: async () => {
-          if (!globalThis.PQ || !PQ.Py || PQ.Py.status !== "ready") {
-            if (con) { con.clear(); con.sys("Python runtime is still loading…"); }
+          if (!globalThis.PQ || !PQ.Py) {
+            if (con) { con.clear(); con.sys("Python runtime is unavailable right now."); }
             return;
           }
           stepBtn.disabled = true;
           traceHost.replaceChildren(el("div", { class: "small dim" }, "Tracing…"));
           try {
+            if (PQ.Py.status !== "ready" && typeof PQ.Py.ensure === "function") {
+              await PQ.Py.ensure();
+            }
             const r = await PQ.Py.run({ code: item.code, stdin: item.stdin, files: item.files, trace: true });
             if (tp) { tp.destroy(); tp = null; }
             if (globalThis.PQ && PQ.TracePlayer) {
@@ -1222,16 +1462,20 @@
         btns[idx].classList.add("right");
         marks[idx].textContent = "✓ Correct";
         marks[idx].classList.remove("hide");
-        const progress = awardLearningProgress(item, {
+        const progress = await awardLearningProgress(item, {
           correct: true,
           attempts,
           hintsUsed,
-          firstSolve: graded.first_solve !== false
+          firstSolve: graded.first_solve !== false,
+          mode: opts.mode || "practice"
         });
         if (coach) coach.notifyAttempt({ ok: true });
         feedbackHost.replaceChildren(
           el("div", { class: "note ok stack", style: { gap: "4px" } },
-            el("div", null, el("strong", null, "Correct! "), graded.explanation || ""),
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+              el("div", { class: "grow" }, el("strong", null, "Correct! "), graded.explanation || ""),
+              progress.practiceMode ? renderPracticeBadge() : null
+            ),
             isDemo()
               ? el("div", { class: "small" }, "Teacher Demo: no XP or student progress recorded.")
               : (progress.breakdown ? el("div", { class: "small" }, el("strong", null, progress.breakdown.label)) : null)
@@ -1258,11 +1502,12 @@
         btns.forEach((b, i) => {
           if (!b.classList.contains("wrong")) b.disabled = false;
         });
-        awardLearningProgress(item, {
+        await awardLearningProgress(item, {
           correct: false,
           attempts,
           hintsUsed,
-          errorType: graded.misconception || "wrong_choice"
+          errorType: graded.misconception || "wrong_choice",
+          mode: opts.mode || "practice"
         });
         if (coach) coach.notifyAttempt({ ok: false, errorType: "wrong_choice", misconception: graded.misconception || null });
         feedbackHost.replaceChildren(
@@ -1321,9 +1566,11 @@
       }
     }
 
+    const quizAlreadySolved = !examMode && !isDemo() && isItemAlreadySolved(st, item.id);
     root.append(
       el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
         el("span", { class: "eyebrow grow" }, formatLabel(item.kind || "predict") + " · Week " + week),
+        quizAlreadySolved ? renderPracticeBadge() : null,
         el("span", { class: "pill blue" }, diffLabel(item))
       ),
       el("h3", null, globalThis.PQ && PQ.rich ? PQ.rich(item.q || item.prompt || "What does this Python code produce?") : (item.q || item.prompt || "What does this Python code produce?")),
@@ -1368,12 +1615,14 @@
       const wrap = el("div", { class: "stack" });
       const nextHost = el("div", { class: "stack" });
       let nextHandle = null;
+      let bugDoneNotified = false;
       const normBug = normalizeBugSpec(item);
       const game = PQ.BugGame({
         bug: normBug,
         eyebrow: "Bug Hunt · Week " + (M ? M.resolveItemWeek(item) : (item.week || 1)),
-        onDone: () => {
-          const progress = awardLearningProgress(item, { correct: true, attempts: 1, hintsUsed: 0, firstSolve: true });
+        onDone: (bugRes) => {
+          // PQ.BugGame already records evidence & claims completion/XP via PQ.State —
+          // NEVER call awardLearningProgress again here (fixes BugGame double-XP farming!).
           if (globalThis.PQDeck) PQDeck.recordSeen("bug", item.id);
           nextHandle = renderNextActions(nextHost, {
             item,
@@ -1383,8 +1632,12 @@
             onOpenItem: opts.onOpenItem,
             onLaunchPractice: opts.onLaunchPractice
           });
-          if (typeof opts.onDone === "function") {
-            opts.onDone({ correct: true, attempts: 1, hintsUsed: 0, xp: progress.xp, item, demo: isDemo() });
+          if (!bugDoneNotified && typeof opts.onDone === "function") {
+            bugDoneNotified = true;
+            const reportedXp = bugRes && typeof bugRes === "object"
+              ? Math.max(0, Math.round(Number(bugRes.gain ?? bugRes.xp) || 0))
+              : 0;
+            opts.onDone({ correct: true, attempts: 1, hintsUsed: 0, xp: reportedXp, item, demo: isDemo() });
           }
           return nextHost;
         }
@@ -1404,19 +1657,60 @@
       const wrap = el("div", { class: "stack" });
       const nextHost = el("div", { class: "stack" });
       let nextHandle = null;
+      let doneNotified = false;
+      let alreadySolvedCode = !isDemo() && isItemAlreadySolved(st, item.id);
       const spec = normalizeCodeTaskSpec(item);
       const task = PQ.CodeTask({
         ...spec,
-        onSubmit: async ({ res, passed, tries, hints, demo }) => {
+        briefExtra: alreadySolvedCode
+          ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+              renderPracticeBadge(),
+              el("span", { class: "small dim" }, "Already completed — practice runs still track your personal bests (+0 XP).")
+            )
+          : null,
+        onSubmit: async ({ res, passed, tries, hints, demo }, taskApi) => {
           const firstErr = (res && Array.isArray(res.results) ? res.results.find((r) => !r.ok && r.error) : null);
-          const progress = awardLearningProgress(item, {
+          const progress = await awardLearningProgress(item, {
             correct: passed,
             attempts: tries || 1,
             hintsUsed: hints || 0,
-            firstSolve: res ? res.first_solve !== false : true,
-            errorType: passed ? null : (firstErr && firstErr.error ? firstErr.error.type : "wrong_output")
+            firstSolve: !alreadySolvedCode && (res ? res.first_solve !== false : true),
+            errorType: passed ? null : (firstErr && firstErr.error ? firstErr.error.type : "wrong_output"),
+            mode: opts.mode || "final_prep"
           });
           if (globalThis.PQDeck) PQDeck.recordSeen("code", item.id);
+
+          if (!demo && passed && taskApi && taskApi.panel) {
+            if (progress.offlineQueued) {
+              taskApi.panel.replaceChildren(
+                el("div", { class: "note warn stack", style: { gap: "4px" } },
+                  el("strong", null, "All tests passed!"),
+                  el("span", { class: "small" }, "You're currently offline — your reward claim is queued and will sync automatically when you reconnect.")
+                )
+              );
+            } else if (progress.practiceMode || progress.xp === 0) {
+              taskApi.panel.replaceChildren(
+                el("div", { class: "note ok stack", style: { gap: "6px" } },
+                  el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+                    el("strong", { class: "grow" }, "All tests passed!"),
+                    renderPracticeBadge()
+                  ),
+                  el("span", { class: "small" }, "+0 XP — already completed. Practice runs keep sharpening mastery & personal bests.")
+                )
+              );
+            } else {
+              taskApi.panel.replaceChildren(
+                el("div", { class: "note ok stack", style: { gap: "4px" } },
+                  el("strong", null, "All tests passed!"),
+                  progress.breakdown ? el("span", { class: "small" }, el("strong", null, progress.breakdown.label)) : null
+                )
+              );
+            }
+          }
+
+          if (passed) {
+            alreadySolvedCode = true;
+          }
 
           nextHandle = renderNextActions(nextHost, {
             item,
@@ -1428,7 +1722,8 @@
             onLaunchPractice: opts.onLaunchPractice
           });
 
-          if (passed && typeof opts.onDone === "function") {
+          if (passed && !doneNotified && typeof opts.onDone === "function") {
+            doneNotified = true;
             opts.onDone({ correct: true, attempts: tries || 1, hintsUsed: hints || 0, xp: progress.xp, item, demo: !!demo });
           }
         }
@@ -1743,7 +2038,9 @@
     let activeEditor = null;
     let activeDecomp = null;
     let activeQuiz = null;
+    let cleanupActiveWidget = null;
     let destroyed = false;
+    const customStdins = new Map();
 
     const root = el("div", { class: "stack", "aria-label": "Mock Final simulation" });
     const timerBadge = el("span", { class: "pill blue" }, timerMinutes > 0 ? "Time left: " + timerMinutes + ":00" : "Untimed simulation");
@@ -1752,8 +2049,15 @@
     const statusHost = el("div", { class: "stack" });
 
     function cleanupCurrentWidget() {
+      if (typeof cleanupActiveWidget === "function") {
+        try { cleanupActiveWidget(); } catch {}
+        cleanupActiveWidget = null;
+      }
       if (activeQuiz && activeQuiz.destroy) { activeQuiz.destroy(); activeQuiz = null; }
       if (activeDecomp && activeDecomp.destroy) { activeDecomp.destroy(); activeDecomp = null; }
+      if (activeEditor && typeof activeEditor.destroy === "function") {
+        try { activeEditor.destroy(); } catch {}
+      }
       activeEditor = null;
     }
 
@@ -1852,16 +2156,25 @@
           lineStatus
         );
       } else {
-        // Coding task inside strict simulation (editor + local Run scratch check, graded on Submit!)
+        // Coding task inside strict simulation (editor + locked Test run + Stop + Reset + Clear output + stdin + plots!)
         const spec = normalizeCodeTaskSpec(item);
-        const savedCode = typeof answers.get(currentIdx) === "string" ? answers.get(currentIdx) : (spec.starter || "");
+        const qIdx = currentIdx;
+        const firstTest = spec.tests[0] || {};
+        const defaultStdin = (firstTest.stdin || "").replace(/\n$/, "");
+        const savedCode = typeof answers.get(qIdx) === "string" ? answers.get(qIdx) : (spec.starter || "");
         const con = globalThis.PQ && PQ.Console ? PQ.Console() : null;
+        const plotBox = el("div", { class: "plots" });
+        const runStatusEl = el("span", { class: "small dim", role: "status", "aria-live": "polite" });
+
+        let runBusy = false;
+        let widgetAlive = true;
+
         if (globalThis.PQ && PQ.Editor) {
           activeEditor = PQ.Editor({
             value: savedCode,
             minLines: 9,
             onChange: (val) => {
-              answers.set(currentIdx, val);
+              answers.set(qIdx, val);
               renderNav();
             }
           });
@@ -1872,33 +2185,175 @@
               rows: "10",
               value: savedCode,
               oninput: (e) => {
-                answers.set(currentIdx, e.target.value);
+                answers.set(qIdx, e.target.value);
                 renderNav();
               }
             })
           : null;
 
-        const runBtn = el("button", {
+        const stdinId = "pq-mock-stdin-" + qIdx + "-" + String(spec.id || "code").replace(/[^a-z0-9_-]/gi, "");
+        const stdinBox = spec.mode !== "function"
+          ? el("textarea", {
+              class: "input mono",
+              id: stdinId,
+              rows: "2",
+              "aria-label": "Custom stdin input for local Test run (one line per input() call)",
+              oninput: (e) => {
+                customStdins.set(qIdx, e.target.value);
+              }
+            }, customStdins.has(qIdx) ? customStdins.get(qIdx) : defaultStdin)
+          : null;
+
+        const runBtn = el("button", { type: "button", class: "btn plain sm" }, "Test run (not graded yet)");
+        const stopBtn = el("button", {
           type: "button",
-          class: "btn plain sm",
-          onclick: async () => {
-            if (!globalThis.PQ || !PQ.Py || PQ.Py.status !== "ready") {
-              if (con) { con.clear(); con.sys("Python is still loading…"); }
-              return;
-            }
-            const code = activeEditor ? activeEditor.get() : (fallbackTa ? fallbackTa.value : "");
-            const firstTest = spec.tests[0] || {};
-            if (con) { con.clear(); con.sys("Running local scratch test…"); }
-            try {
-              const r = spec.mode === "function" && firstTest.expr
-                ? await PQ.Py.run({ code: code + "\nprint(repr(" + firstTest.expr + "))\n", files: spec.files })
-                : await PQ.Py.run({ code, stdin: firstTest.stdin || "", files: spec.files });
-              if (con) con.result(r);
-            } catch (e) {
-              if (con) { con.clear(); con.sys("Run error: " + ((e && e.message) || e)); }
+          class: "btn plain sm hide",
+          disabled: true,
+          onclick: () => {
+            if (!runBusy) return;
+            runStatusEl.textContent = "Stopping execution…";
+            if (globalThis.PQ && PQ.Py && typeof PQ.Py.cancel === "function") {
+              PQ.Py.cancel();
             }
           }
-        }, "Test run (not graded yet)");
+        }, "Stop");
+        const resetBtn = el("button", {
+          type: "button",
+          class: "btn plain sm",
+          onclick: () => {
+            if (runBusy) return;
+            const starter = spec.starter || "";
+            if (activeEditor) {
+              activeEditor.set(starter);
+              activeEditor.clearMarks();
+            } else if (fallbackTa) {
+              fallbackTa.value = starter;
+            }
+            answers.delete(qIdx);
+            if (stdinBox) {
+              stdinBox.value = defaultStdin;
+              customStdins.delete(qIdx);
+            }
+            if (con) {
+              con.clear();
+              con.sys("Code reset to starter. Progress was not changed.");
+            }
+            renderMockPlots(plotBox, []);
+            runStatusEl.textContent = "";
+            renderNav();
+          }
+        }, "Reset code");
+        const clearOutBtn = el("button", {
+          type: "button",
+          class: "btn plain sm",
+          onclick: () => {
+            if (activeEditor) activeEditor.clearMarks();
+            if (con) {
+              con.clear();
+              con.sys("Output cleared.");
+            }
+            renderMockPlots(plotBox, []);
+            if (!runBusy) runStatusEl.textContent = "";
+          }
+        }, "Clear output");
+
+        function syncMockPyState(b, msg) {
+          runBusy = !!b;
+          const py = globalThis.PQ && PQ.Py;
+          const pyError = py && py.status === "error";
+          runBtn.disabled = runBusy;
+          resetBtn.disabled = runBusy;
+          stopBtn.disabled = !runBusy;
+          stopBtn.classList.toggle("hide", !runBusy);
+          if (msg !== undefined) {
+            runStatusEl.textContent = msg;
+          } else if (!runBusy) {
+            runStatusEl.textContent = pyError
+              ? "Python failed to start — click Test run to retry."
+              : (py && py.status !== "ready" ? (py.detail || "Python will start on Test run…") : "");
+          }
+        }
+
+        async function runLocalTest() {
+          if (runBusy || !widgetAlive || destroyed) return;
+          if (!globalThis.PQ || !PQ.Py) {
+            if (con) { con.clear(); con.sys("Python runtime is unavailable right now. Your code is preserved."); }
+            return;
+          }
+          syncMockPyState(true, "Running local scratch test…");
+          if (activeEditor) activeEditor.clearMarks();
+          renderMockPlots(plotBox, []);
+          const code = activeEditor ? activeEditor.get() : (fallbackTa ? fallbackTa.value : "");
+          if (con) { con.clear(); con.sys("Running local scratch test…"); }
+          try {
+            if (PQ.Py.status !== "ready" && typeof PQ.Py.ensure === "function") {
+              syncMockPyState(true, "Starting Python runtime…");
+              await PQ.Py.ensure();
+              if (!widgetAlive || destroyed) return;
+              syncMockPyState(true, "Running local scratch test…");
+            }
+            let r;
+            if (spec.mode === "function" && firstTest.expr) {
+              const expr = String(firstTest.expr).trim();
+              r = await PQ.Py.run({
+                code: code + "\nprint(repr(" + expr + "))\n",
+                files: spec.files,
+                plots: true
+              });
+              if (r && !r.error) {
+                if (Array.isArray(r.chunks) && r.chunks.length) {
+                  r.chunks = [["echo", ">>> " + expr + "\n"], ...r.chunks];
+                } else if (r.shown) {
+                  r.shown = r.shown.replace(/([^\n]*)\n$/, ">>> " + expr + "\n$1\n");
+                }
+              }
+            } else {
+              const stdinVal = stdinBox ? stdinBox.value : defaultStdin;
+              r = await PQ.Py.run({
+                code,
+                stdin: stdinVal,
+                files: spec.files,
+                plots: true
+              });
+            }
+            if (!widgetAlive || destroyed) return;
+            if (con) con.result(r);
+            renderMockPlots(plotBox, r && r.plots);
+            if (r && r.error && r.error.line && activeEditor) {
+              activeEditor.mark(r.error.line, "err");
+            }
+          } catch (e) {
+            if (!widgetAlive || destroyed) return;
+            if (con) {
+              con.clear();
+              con.sys("Run error: " + ((e && e.message) || e) + " (Your code is safely preserved.)");
+            }
+          } finally {
+            if (widgetAlive && !destroyed) {
+              syncMockPyState(false, "");
+            }
+          }
+        }
+
+        runBtn.addEventListener("click", runLocalTest);
+        const keyTarget = activeEditor ? activeEditor.ta : fallbackTa;
+        if (keyTarget) {
+          keyTarget.addEventListener("keydown", (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              runLocalTest();
+            }
+          });
+        }
+
+        const offPy = globalThis.PQ && typeof PQ.on === "function"
+          ? PQ.on("py", () => { if (widgetAlive) syncMockPyState(runBusy); })
+          : () => {};
+        cleanupActiveWidget = () => {
+          widgetAlive = false;
+          offPy();
+        };
+        syncMockPyState(false);
 
         widgetEl = el("div", { class: "card stack" },
           el("h3", null, spec.title),
@@ -1908,8 +2363,22 @@
             ? el("div", { class: "ex" }, el("b", null, "Example"), spec.examples[0].call ? (spec.examples[0].call + " → " + spec.examples[0].out) : (spec.examples[0].stdin + " → " + spec.examples[0].out))
             : null,
           activeEditor ? activeEditor.el : fallbackTa,
-          el("div", { class: "row" }, runBtn, el("span", { class: "small dim" }, "Submitted & graded against protected tests when you finish the Mock Final.")),
-          con ? con.el : null
+          el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+            runBtn,
+            stopBtn,
+            resetBtn,
+            clearOutBtn,
+            runStatusEl
+          ),
+          stdinBox
+            ? el("label", { class: "field", for: stdinId },
+                "Test run input (one line per input() call)",
+                stdinBox
+              )
+            : null,
+          el("span", { class: "small dim" }, "Submitted & graded against protected tests when you finish the Mock Final. Press Ctrl/⌘+Enter for Test run."),
+          con ? con.el : null,
+          plotBox
         );
       }
 
@@ -1941,6 +2410,14 @@
       );
     }
 
+    function isLikelyNetworkError(err) {
+      if (!err) return false;
+      if (err.offline === true || err.code === "NETWORK_OFFLINE") return true;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+      const msg = String(err.message || err);
+      return /offline|failed to fetch|networkerror|network request failed|load failed|timeout|503|502|504/i.test(msg);
+    }
+
     async function gradeSingleExamItem(item, ans) {
       const fmt = M ? M.resolveItemFormat(item) : (item.kind || "predict");
       const demoFlag = isDemo();
@@ -1952,42 +2429,63 @@
       try {
         if (fmt === "predict" || fmt === "concept") {
           const g = await PQCloud.gradeQuizAnswer(item.id, String(ans), { mode: "mock-final", demo: demoFlag });
+          if (g && g.code === "CLASS_REQUIRED") {
+            return { item, fmt, answered: true, correct: false, classRequired: true, explanation: g.error || "Class access required." };
+          }
           return {
             item,
             fmt,
             answered: true,
             correct: !!(g && g.ok && g.correct),
+            firstSolve: g ? g.first_solve !== false : undefined,
             explanation: (g && g.explanation) || "",
             misconception: (g && g.misconception) || null
           };
         }
         if (fmt === "bug") {
           const g = await PQCloud.gradeBugLine(item.id, Number(ans), { demo: demoFlag });
+          if (g && g.code === "CLASS_REQUIRED") {
+            return { item, fmt, answered: true, correct: false, classRequired: true, explanation: g.error || "Class access required." };
+          }
           return {
             item,
             fmt,
             answered: true,
             correct: !!(g && g.ok && g.correct),
+            firstSolve: g ? g.first_solve !== false : undefined,
             explanation: g && g.correct ? ("Faulty line confirmed (" + (g.error_type || "bug") + ").") : "Selected line did not match the faulty line."
           };
         }
         if (fmt === "decompose") {
           const g = await PQCloud.gradeDecomposition(item.id, ans, { demo: demoFlag });
+          if (g && g.code === "CLASS_REQUIRED") {
+            return { item, fmt, answered: true, correct: false, classRequired: true, explanation: g.error || "Class access required." };
+          }
           return {
             item,
             fmt,
             answered: true,
             correct: !!(g && g.ok && g.correct),
+            firstSolve: g ? g.first_solve !== false : undefined,
             explanation: (g && g.explanation) || (g && g.correct ? "Algorithm sequence verified." : "Algorithm order needs adjustment.")
           };
         }
-        // Code task
+        // Code task: auto-recover Pyodide via PQ.Py.ensure() if worker restarted after a timeout/Stop!
         const harness = await PQCloud.getActivityTestHarness(item.id);
+        if (harness && harness.code === "CLASS_REQUIRED") {
+          return { item, fmt, answered: true, correct: false, classRequired: true, explanation: harness.error || "Class access required." };
+        }
         if (!harness || !harness.ok || !Array.isArray(harness.tests)) {
           return { item, fmt, answered: true, correct: false, explanation: "Protected test harness unavailable." };
         }
-        if (!globalThis.PQ || !PQ.Py || PQ.Py.status !== "ready") {
-          return { item, fmt, answered: true, correct: false, explanation: "Python runtime was not ready to evaluate code." };
+        if (!globalThis.PQ || !PQ.Py) {
+          return { item, fmt, answered: true, correct: false, explanation: "Python runtime was not available to evaluate code." };
+        }
+        if (PQ.Py.status !== "ready" && typeof PQ.Py.ensure === "function") {
+          await PQ.Py.ensure();
+        }
+        if (PQ.Py.status !== "ready") {
+          return { item, fmt, answered: true, correct: false, explanation: "Python runtime could not start to evaluate code." };
         }
         const runRes = await PQ.Py.runHarness({ code: String(ans), tests: harness.tests, files: harness.files || item.files });
         const payload = (runRes.results || []).map((r) => {
@@ -2001,14 +2499,29 @@
           return row;
         });
         const graded = await PQCloud.gradeCodeSubmission(item.id, payload, runRes.ops, { demo: demoFlag });
+        if (graded && graded.code === "CLASS_REQUIRED") {
+          return { item, fmt, answered: true, correct: false, classRequired: true, explanation: graded.error || "Class access required." };
+        }
         return {
           item,
           fmt,
           answered: true,
           correct: !!(graded && graded.ok && graded.all_passed),
+          firstSolve: graded ? graded.first_solve !== false : undefined,
           explanation: graded && graded.ok ? (graded.passed + " of " + graded.total + " tests passed.") : "Could not grade code submission."
         };
       } catch (e) {
+        if (isLikelyNetworkError(e)) {
+          return {
+            item,
+            fmt,
+            answered: true,
+            correct: false,
+            networkError: true,
+            errorObj: e,
+            explanation: "Network interrupted while grading — your code is preserved."
+          };
+        }
         return { item, fmt, answered: true, correct: false, explanation: "Grading error: " + ((e && e.message) || e) };
       }
     }
@@ -2035,25 +2548,85 @@
       statusHost.replaceChildren(el("div", { class: "note" }, "Grading your Mock Final against protected tests…"));
       stageHost.textContent = "";
 
+      // Snapshot pre-existing completion status BEFORE grading so previously solved items earn +0 XP
+      const st = getState(state);
+      const alreadySolvedBefore = items.map((it) => isItemAlreadySolved(st, it.id));
+
       const results = [];
       for (let i = 0; i < items.length; i++) {
+        if (destroyed) return;
         const res = await gradeSingleExamItem(items[i], answers.get(i));
         results.push(res);
+      }
+
+      if (destroyed) return;
+
+      // Offline / network error preservation: NEVER lose student code or grade as wrong on offline drop!
+      const networkErrCount = results.filter((r) => r.networkError).length;
+      const classReqCount = results.filter((r) => r.classRequired).length;
+      if (classReqCount > 0) {
+        submitted = false;
+        statusHost.replaceChildren(
+          renderAccessNotice("Your class pass needs to be refreshed before grading. All of your Mock Final code and answers are preserved.")
+        );
+        showQuestion(currentIdx);
+        return;
+      }
+      if (networkErrCount > 0) {
+        submitted = false;
+        statusHost.replaceChildren(
+          el("div", { class: "note warn stack", style: { gap: "8px" }, role: "alert" },
+            el("div", null,
+              el("strong", null, "Network interrupted while grading (" + networkErrCount + " item" + (networkErrCount === 1 ? "" : "s") + " unreachable). "),
+              "All of your code and answers are safely preserved — reconnect and retry grading."
+            ),
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
+              el("button", {
+                type: "button",
+                class: "btn blue sm",
+                onclick: () => submitExam(true)
+              }, "Retry grading"),
+              el("button", {
+                type: "button",
+                class: "btn plain sm",
+                onclick: () => {
+                  statusHost.textContent = "";
+                  showQuestion(currentIdx);
+                }
+              }, "Return to questions")
+            )
+          )
+        );
+        return;
+      }
+
+      let mockXpEarned = 0;
+      let anyOfflineQueued = false;
+
+      for (let i = 0; i < items.length; i++) {
+        const res = results[i];
         if (globalThis.PQDeck && typeof PQDeck.recordSeen === "function") {
           PQDeck.recordSeen("mock-final", items[i].id);
         }
         if (res.answered) {
-          awardLearningProgress(items[i], {
+          // NEVER hardcode firstSolve: true! Only unclaimed items can earn first_solve via PQ.State.claimReward.
+          const prog = await awardLearningProgress(items[i], {
             correct: res.correct,
             attempts: 1,
             hintsUsed: 0,
-            firstSolve: true,
-            errorType: res.correct ? null : (res.misconception || "mock_miss")
+            firstSolve: !alreadySolvedBefore[i] && res.firstSolve !== false,
+            errorType: res.correct ? null : (res.misconception || "mock_miss"),
+            mode: "mock_final"
           });
+          if (prog && prog.xp > 0) mockXpEarned += prog.xp;
+          if (prog && prog.offlineQueued) anyOfflineQueued = true;
         }
       }
 
+      if (destroyed) return;
+
       const totalCorrect = results.filter((r) => r.correct).length;
+      const gradedCount = results.filter((r) => r.answered).length;
       const pct = items.length ? Math.round((totalCorrect / items.length) * 100) : 0;
       const simBand = pct >= 88
         ? "Exam Ready"
@@ -2064,6 +2637,61 @@
             : pct >= 20
               ? "Building Foundations"
               : "Early Stage";
+
+      // Weekly mock_final_run claim (strictly 1/ISO-week when >= 10 items graded) + persist state.mockFinals & bestMockPct
+      let weeklyBonusAwarded = 0;
+      if (!isDemo()) {
+        if (!Array.isArray(st.mockFinals)) st.mockFinals = [];
+        st.mockFinals.push({
+          id: "mf-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+          completedAt: Date.now(),
+          count: items.length,
+          answered: gradedCount,
+          correct: totalCorrect,
+          pct,
+          band: simBand,
+          elapsedSec,
+          timed: timerMinutes > 0,
+          timerMinutes
+        });
+        if (st.mockFinals.length > 30) {
+          st.mockFinals = st.mockFinals.slice(st.mockFinals.length - 30);
+        }
+        st.bests = st.bests || {};
+        st.bests.bestMockPct = Math.max(Number(st.bests.bestMockPct) || 0, pct);
+
+        if (gradedCount >= 10 && globalThis.PQ && PQ.State && typeof PQ.State.claimReward === "function") {
+          try {
+            const isoWeek = utcIsoWeekKey(Date.now());
+            const runClaim = await PQ.State.claimReward({
+              activityId: "mock_final:" + isoWeek,
+              activityFamily: "mock_final",
+              rewardType: "mock_final_run",
+              week: 14,
+              topic: "w14_capstone",
+              mode: "mock_final",
+              difficulty: 3,
+              metadata: { pct, totalCorrect, totalItems: items.length, gradedCount, elapsedSec }
+            });
+            if (runClaim && runClaim.offline) {
+              anyOfflineQueued = true;
+            } else if (runClaim && runClaim.awarded && Number(runClaim.awarded_xp) > 0) {
+              weeklyBonusAwarded = Math.round(Number(runClaim.awarded_xp));
+              mockXpEarned += weeklyBonusAwarded;
+            }
+          } catch (err) {
+            console.warn("PyQuest mock_final_run claim warning", err);
+          }
+        }
+
+        if (globalThis.PQ && PQ.State) {
+          if (typeof PQ.State.checkBadges === "function") PQ.State.checkBadges();
+          if (typeof PQ.State.checkMeaningfulBadges === "function") PQ.State.checkMeaningfulBadges();
+          if (typeof PQ.State.save === "function") PQ.State.save();
+        }
+      }
+
+      if (destroyed) return;
 
       // Per-week breakdown
       const byWeek = new Map();
@@ -2123,7 +2751,11 @@
           el("div", { class: "statgrid" },
             el("div", { class: "statbox" }, el("b", null, totalCorrect + " / " + items.length), el("span", null, "Score")),
             el("div", { class: "statbox" }, el("b", null, pct + "%"), el("span", null, "Readiness Score")),
-            el("div", { class: "statbox" }, el("b", null, Math.floor(elapsedSec / 60) + ":" + String(elapsedSec % 60).padStart(2, "0")), el("span", null, "Elapsed Time"))
+            el("div", { class: "statbox" }, el("b", null, Math.floor(elapsedSec / 60) + ":" + String(elapsedSec % 60).padStart(2, "0")), el("span", null, "Elapsed Time")),
+            el("div", { class: "statbox" },
+              el("b", null, isDemo() ? "Demo" : anyOfflineQueued ? "Queued" : "+" + mockXpEarned + " XP"),
+              el("span", null, isDemo() ? "Zero writes" : anyOfflineQueued ? "Syncs when online" : (weeklyBonusAwarded > 0 ? "Incl. weekly run bonus" : (mockXpEarned === 0 ? "Practice mode" : "New items claimed")))
+            )
           ),
           el("div", { class: "stack", style: { gap: "4px" } },
             el("div", { class: "eyebrow" }, "Per-Topic Indicators (Weeks 1–14)"),

@@ -6,6 +6,8 @@
   const CORE_KEY = "pyquest-arena-v1";
   const GUEST_GRANT_KEY = "pyquest-guest-grant-v1";
   const GUEST_STATE_KEY = "pyquest-guest-state-v1";
+  const GUEST_CLAIMS_KEY = "pyquest-guest-claims-v1";
+  const PENDING_CLAIMS_KEY = "pyquest-pending-claims-v1";
   const CLIENT_ID_KEY = "pyquest-client-id-v1";
   const OAUTH_RETURN_KEY = "pyquest-oauth-return-v1";
   const RECENT_KEY = "pyquest-recent-v1";
@@ -16,6 +18,8 @@
   const USER_DIRTY_PREFIX = "pyquest-cloud-dirty-v1:";
   const REDIRECT_URL = location.origin + location.pathname;
   const MAX_RECENT_ITEMS = 40;
+  const MAX_STORED_CLAIMS = 500;
+  const MAX_SYNC_CLAIMS_BATCH = 150;
   const OAUTH_RETURN_TTL_MS = 30 * 60 * 1000;
 
   // Private closure state — never writable from console/globals.
@@ -37,6 +41,10 @@
   let retryBackoffMs = 8000;
   let syncInFlight = false;
   let pendingSync = false;
+  let lastKnownVersion = null;
+  let syncStatus = "idle"; // 'idle' | 'syncing' | 'synced' | 'offline-retry' | 'conflict-retry' | 'error'
+  const inFlightClaims = new Map();
+  let flushPendingPromise = null;
   let reconcileGen = 0;
   let reconcileQueue = Promise.resolve();
   let activeReconcileUid = null;
@@ -166,6 +174,8 @@
         CORE_KEY,
         GUEST_GRANT_KEY,
         GUEST_STATE_KEY,
+        GUEST_CLAIMS_KEY,
+        PENDING_CLAIMS_KEY,
         RECENT_KEY,
         ONBOARDING_KEY
       ];
@@ -188,6 +198,211 @@
       }
     } catch {}
     removeSessionKey(OAUTH_RETURN_KEY);
+  }
+
+  // -------------------------------------------------------------------------
+  // Guest Claim Ledger (pyquest-guest-claims-v1) & Offline Retry Queue
+  // -------------------------------------------------------------------------
+
+  function normalizeClaimIntent(claim, { stripXp = false } = {}) {
+    if (!claim || typeof claim !== "object") return null;
+    const activityId = String(claim.activity_id || claim.activityId || "").trim().slice(0, 120);
+    if (!activityId) return null;
+    const activityFamily = String(claim.activity_family || claim.activityFamily || "code").trim().toLowerCase() || "code";
+    const rewardType = String(claim.reward_type || claim.rewardType || "first_solve").trim().toLowerCase() || "first_solve";
+    const rewardVersion = Math.max(1, Math.round(Number(claim.reward_version ?? claim.rewardVersion) || 1));
+    const rawWk = Number(claim.week);
+    const week = Number.isFinite(rawWk) && rawWk >= 1 && rawWk <= 14 ? Math.round(rawWk) : 1;
+    const rawTopic = claim.topic || claim.topicId || null;
+    const topic = rawTopic ? String(rawTopic).trim().slice(0, 48) : null;
+    const mode = String(claim.mode || "campaign").trim().slice(0, 48) || "campaign";
+    const rawDiff = Number(claim.difficulty ?? claim.diff);
+    const difficulty = Number.isFinite(rawDiff) && rawDiff >= 1 && rawDiff <= 4 ? Math.round(rawDiff) : 1;
+    const metadata = claim.metadata && typeof claim.metadata === "object" && !Array.isArray(claim.metadata)
+      ? cloneState(claim.metadata)
+      : {};
+    const out = {
+      activity_id: activityId,
+      activity_family: activityFamily,
+      reward_type: rewardType,
+      reward_version: rewardVersion,
+      week,
+      topic,
+      mode,
+      difficulty,
+      metadata,
+      awarded_at: claim.awarded_at || claim.awardedAt || new Date().toISOString()
+    };
+    if (!stripXp && (claim.awarded_xp != null || claim.awardedXp != null)) {
+      out.awarded_xp = Math.max(0, Math.min(300, Math.round(Number(claim.awarded_xp ?? claim.awardedXp) || 0)));
+    }
+    return out;
+  }
+
+  function claimKeyOf(claim) {
+    return String(claim.activity_id) + "|" + String(claim.reward_type) + "|" + String(claim.reward_version || 1);
+  }
+
+  function readClaimsList(storageKey, { stripXp = false } = {}) {
+    const raw = readJson(storageKey);
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of raw) {
+      const norm = normalizeClaimIntent(item, { stripXp });
+      if (!norm) continue;
+      const key = claimKeyOf(norm);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(norm);
+    }
+    return out;
+  }
+
+  function getGuestClaims() {
+    return readClaimsList(GUEST_CLAIMS_KEY);
+  }
+
+  function recordGuestClaim(claim) {
+    if (isTeacher()) {
+      return { ok: true, demo: true, recorded: false, duplicate: false, count: 0 };
+    }
+    const norm = normalizeClaimIntent(claim);
+    if (!norm) {
+      return { ok: false, recorded: false, duplicate: false, error: "Invalid reward claim." };
+    }
+    const list = getGuestClaims();
+    const key = claimKeyOf(norm);
+    if (list.some((c) => claimKeyOf(c) === key)) {
+      return { ok: true, recorded: false, duplicate: true, claim: norm, count: list.length };
+    }
+    list.push(norm);
+    const bounded = list.length > MAX_STORED_CLAIMS ? list.slice(list.length - MAX_STORED_CLAIMS) : list;
+    writeJson(GUEST_CLAIMS_KEY, bounded);
+    return { ok: true, recorded: true, duplicate: false, claim: norm, count: bounded.length };
+  }
+
+  function clearGuestClaims() {
+    removeKey(GUEST_CLAIMS_KEY);
+  }
+
+  function readPendingClaims() {
+    return readClaimsList(PENDING_CLAIMS_KEY, { stripXp: true });
+  }
+
+  function enqueuePendingClaim(claim) {
+    if (isTeacher()) return false;
+    const norm = normalizeClaimIntent(claim, { stripXp: true });
+    if (!norm) return false;
+    const list = readPendingClaims();
+    const key = claimKeyOf(norm);
+    if (list.some((c) => claimKeyOf(c) === key)) return true;
+    list.push(norm);
+    const bounded = list.length > MAX_STORED_CLAIMS ? list.slice(list.length - MAX_STORED_CLAIMS) : list;
+    return writeJson(PENDING_CLAIMS_KEY, bounded);
+  }
+
+  function removePendingClaimByKey(key) {
+    const list = readPendingClaims();
+    const next = list.filter((c) => claimKeyOf(c) !== key);
+    if (!next.length) {
+      removeKey(PENDING_CLAIMS_KEY);
+    } else if (next.length !== list.length) {
+      writeJson(PENDING_CLAIMS_KEY, next);
+    }
+  }
+
+  function clearPendingClaims() {
+    removeKey(PENDING_CLAIMS_KEY);
+  }
+
+  function inferLegacyClaimFamily(id, ev) {
+    const raw = String((ev && ev.kind) || "").toLowerCase();
+    const low = String(id || "").toLowerCase();
+    if (/^sp-0?[1-9]-/.test(low)) return "sensor_project";
+    if (raw === "bot" || raw === "codebots" || low.startsWith("bot-")) return "codebots";
+    if (raw === "bug" || low.startsWith("b-")) return "bug";
+    if (raw === "decompose" || low.startsWith("dec-")) return "decompose";
+    if (raw === "parsons" || low.startsWith("p-")) return "parsons";
+    if (raw === "golf" || low.startsWith("golf-")) return "golf";
+    if (raw === "professor" || low.startsWith("prof-")) return "professor";
+    if (raw === "bugbot" || low.startsWith("bb-")) return "bugbot";
+    if (raw === "explain" || low.endsWith(":why")) return "explain";
+    if (raw === "predict" || raw === "concept" || raw === "quiz" || raw === "exception" || raw === "pattern" || raw === "detective" || low.startsWith("q-")) {
+      return "quiz";
+    }
+    return "code";
+  }
+
+  function extractLegacyGuestClaims(guestState, existingClaims) {
+    const out = [];
+    if (!guestState || typeof guestState !== "object") return out;
+    const seen = new Set((existingClaims || []).map((c) => claimKeyOf(c)));
+    const evMap = guestState.evidence && typeof guestState.evidence === "object" ? guestState.evidence : {};
+    const M = globalThis.PQMastery;
+
+    const add = (raw) => {
+      const norm = normalizeClaimIntent(raw, { stripXp: true });
+      if (!norm) return;
+      const key = claimKeyOf(norm);
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(norm);
+    };
+
+    for (const [id, doneRec] of Object.entries(guestState.done || {})) {
+      if (!doneRec || typeof id !== "string" || !id.trim()) continue;
+      const cleanId = id.trim();
+      // Skip legacy timestamp/random-seed/counter farming keys
+      if (/^(?:lab-race:|lab-det:|duel:|duel-friend:|raid:|battle:)/i.test(cleanId)) continue;
+      if (cleanId.endsWith(":why")) {
+        add({
+          activity_id: cleanId,
+          activity_family: "explain",
+          reward_type: "explain_why",
+          week: M ? M.resolveItemWeek({ id: cleanId.slice(0, -4) }) : 1,
+          topic: M ? M.resolveItemTopicId({ id: cleanId.slice(0, -4) }) : null,
+          mode: "guest",
+          difficulty: 1,
+          awarded_at: doneRec.t ? new Date(doneRec.t).toISOString() : undefined,
+          metadata: { from_legacy_guest_done: true }
+        });
+        continue;
+      }
+      const ev = evMap[cleanId] || null;
+      const family = inferLegacyClaimFamily(cleanId, ev);
+      const week = (ev && Number(ev.week)) || (M ? M.resolveItemWeek({ id: cleanId }) : 1);
+      const topic = (ev && ev.topicId) || (M ? M.resolveItemTopicId({ id: cleanId, week }) : null);
+      const diff = (ev && Number(ev.diff)) || 1;
+      add({
+        activity_id: cleanId,
+        activity_family: family,
+        reward_type: "first_solve",
+        week,
+        topic,
+        mode: "guest",
+        difficulty: diff,
+        awarded_at: doneRec.t ? new Date(doneRec.t).toISOString() : undefined,
+        metadata: { from_legacy_guest_done: true }
+      });
+    }
+
+    for (const [bossId, b] of Object.entries(guestState.bosses || {})) {
+      if (!b || !b.down || !bossId) continue;
+      add({
+        activity_id: bossId.startsWith("boss:") ? bossId : ("boss:" + bossId),
+        activity_family: "boss_defeat",
+        reward_type: "boss_defeat",
+        week: 1,
+        topic: null,
+        mode: "campaign",
+        difficulty: 3,
+        awarded_at: typeof b.down === "number" ? new Date(b.down).toISOString() : undefined,
+        metadata: { from_legacy_guest_done: true }
+      });
+    }
+
+    return out;
   }
 
   function writeUserLocal(uid, state, timestamp) {
@@ -614,75 +829,49 @@
         : {})
     };
 
-    // 8) XP Anti-Duplication via stable creditedIds
-    const cloudCredited = c.creditedIds && typeof c.creditedIds === "object" && !Array.isArray(c.creditedIds) ? c.creditedIds : {};
-    const guestCredited = g.creditedIds && typeof g.creditedIds === "object" && !Array.isArray(g.creditedIds) ? g.creditedIds : {};
-    const mergedCredited = { ...cloudCredited };
-
-    const cloudDone = c.done && typeof c.done === "object" ? c.done : {};
-    const cloudEvidence = c.evidence && typeof c.evidence === "object" ? c.evidence : {};
-
-    let addedXp = 0;
-    let newlyAddedDone = 0;
-
-    for (const [id, rawVal] of Object.entries(guestCredited)) {
-      const amt = typeof rawVal === "number" && Number.isFinite(rawVal)
-        ? Math.max(0, Math.round(rawVal))
-        : 0;
-      const alreadyInCloudCredited = Object.prototype.hasOwnProperty.call(cloudCredited, id);
-      const alreadyInCloudDone = Object.prototype.hasOwnProperty.call(cloudDone, id);
-      const alreadyInCloudEvidence = !!(cloudEvidence[id] && cloudEvidence[id].solvedAt);
-
-      if (!alreadyInCloudCredited && !alreadyInCloudDone && !alreadyInCloudEvidence) {
-        addedXp += amt;
-        mergedCredited[id] = amt;
-      } else if (!alreadyInCloudCredited) {
-        mergedCredited[id] = amt;
-      }
-    }
-
-    for (const id of Object.keys(g.done || {})) {
-      if (!Object.prototype.hasOwnProperty.call(cloudDone, id)) {
-        newlyAddedDone++;
-      }
-    }
-
+    // 8) Server-Authoritative XP & League Preservation (ZERO client XP addition!)
+    //    Guest reward claims are synced idempotently via `sync_guest_reward_claims` RPC
+    //    so Postgres deduplicates and computes authoritative total_xp & league_score.
     const cloudXp = Math.max(0, Math.round(Number(c.xp) || 0));
-    const guestXp = Math.max(0, Math.round(Number(g.xp) || 0));
-    const hasGuestCredited = Object.keys(guestCredited).length > 0;
+    merged.xp = cloudXp;
+    merged.creditedIds = c.creditedIds && typeof c.creditedIds === "object" && !Array.isArray(c.creditedIds)
+      ? cloneState(c.creditedIds)
+      : {};
+    merged.rewardClaims = mergePlainMap(c.rewardClaims, g.rewardClaims, (cv, gv) => cloneState(cv || gv));
 
-    if (hasGuestCredited) {
-      if (cloudXp === 0) {
-        merged.xp = Math.max(guestXp, addedXp);
-      } else {
-        merged.xp = cloudXp + addedXp;
-      }
+    // Preserve server-owned League metrics from cloud state only (never fabricated from guest state)
+    if (c.leagueScore !== undefined) merged.leagueScore = Number(c.leagueScore) || 0;
+    else delete merged.leagueScore;
+    if (c.explorerRank !== undefined) merged.explorerRank = String(c.explorerRank || "Rookie");
+    else delete merged.explorerRank;
+    if (c.explorerTier !== undefined) merged.explorerTier = Number(c.explorerTier) || 1;
+    else delete merged.explorerTier;
+    if (c.leagueBreakdown && typeof c.leagueBreakdown === "object") {
+      merged.leagueBreakdown = cloneState(c.leagueBreakdown);
     } else {
-      // Legacy fallback when saves predate creditedIds tracking
-      merged.xp = Math.max(cloudXp, guestXp);
+      delete merged.leagueBreakdown;
     }
+    if (c.legacyXpOffset !== undefined) merged.legacyXpOffset = Math.max(0, Math.round(Number(c.legacyXpOffset) || 0));
 
-    merged.creditedIds = mergedCredited;
-
-    // 9) Weekly XP/counters merge (idempotent)
+    // 9) Weekly counters merge (monotonic non-XP counters; week.xp stays server-authoritative)
     const cw = c.week && typeof c.week === "object" ? c.week : null;
     const gw = g.week && typeof g.week === "object" ? g.week : null;
     if (cw && gw && cw.key && gw.key && cw.key === gw.key) {
       merged.week = {
         key: cw.key,
-        xp: hasGuestCredited
-          ? (cloudXp === 0 ? Math.max(Number(gw.xp) || 0, addedXp) : (Number(cw.xp) || 0) + addedXp)
-          : Math.max(Number(cw.xp) || 0, Number(gw.xp) || 0),
-        solved: Math.max(
-          Number(cw.solved) || 0,
-          Number(gw.solved) || 0,
-          (Number(cw.solved) || 0) + (newlyAddedDone > 0 && cloudXp > 0 ? newlyAddedDone : 0)
-        ),
+        xp: Math.max(0, Math.round(Number(cw.xp) || 0)),
+        solved: Math.max(Number(cw.solved) || 0, Number(gw.solved) || 0),
         bugs: Math.max(Number(cw.bugs) || 0, Number(gw.bugs) || 0),
         wins: Math.max(Number(cw.wins) || 0, Number(gw.wins) || 0)
       };
     } else if (gw && (!cw || String(gw.key || "") > String(cw.key || ""))) {
-      merged.week = cloneState(gw);
+      merged.week = {
+        key: gw.key,
+        xp: 0,
+        solved: Math.max(0, Number(gw.solved) || 0),
+        bugs: Math.max(0, Number(gw.bugs) || 0),
+        wins: Math.max(0, Number(gw.wins) || 0)
+      };
     } else if (cw) {
       merged.week = cloneState(cw);
     }
@@ -692,6 +881,18 @@
       merged.recentHistory = mergeRecentStores(c.recentHistory, g.recentHistory);
     }
 
+    return merged;
+  }
+
+  // Multi-tab VERSION_CONFLICT merger: merges monotonic maps from server & local
+  // while explicitly preserving active editor drafts from the current tab.
+  function mergeConflictState(serverState, localState) {
+    const s = serverState && typeof serverState === "object" ? serverState : {};
+    const l = localState && typeof localState === "object" ? localState : {};
+    const merged = mergeGuestIntoCloud(s, l);
+    const sDrafts = s.drafts && typeof s.drafts === "object" && !Array.isArray(s.drafts) ? s.drafts : {};
+    const lDrafts = l.drafts && typeof l.drafts === "object" && !Array.isArray(l.drafts) ? l.drafts : {};
+    merged.drafts = mergePlainMap(sDrafts, lDrafts, (sv, lv) => (lv && String(lv).trim() ? lv : sv));
     return merged;
   }
 
@@ -849,6 +1050,29 @@
     return err;
   }
 
+  function getSyncStatus() {
+    return syncStatus;
+  }
+
+  function setSyncState(nextSyncStatus, text, kind) {
+    if (nextSyncStatus) syncStatus = nextSyncStatus;
+    if (text !== undefined) {
+      statusText = text;
+      if (kind !== undefined) statusKind = kind;
+    }
+    renderUi();
+    if (globalThis.PQ && typeof PQ.emit === "function") {
+      try {
+        PQ.emit("sync-status", {
+          syncStatus,
+          statusText,
+          statusKind,
+          pendingClaims: readPendingClaims().length
+        });
+      } catch {}
+    }
+  }
+
   function scheduleRetry() {
     clearTimeout(retryTimer);
     if (!session || !session.user || isTeacher() || !roleReady) return;
@@ -858,6 +1082,9 @@
       if (!session || !session.user || isTeacher() || !roleReady || isBrowserOffline()) return;
       if (!classReady) {
         refreshClassStatus().catch(() => {});
+      }
+      if (readPendingClaims().length > 0) {
+        flushPendingClaims().catch(() => {});
       }
       if (isDirty(session.user.id)) {
         pushCloud(snapshot());
@@ -870,7 +1097,7 @@
       const uid = session.user.id;
       writeUserLocal(uid, snapshot(), Date.now());
       markDirty(uid, true);
-      setStatus("Offline — local changes saved, will retry", "warn");
+      setSyncState("offline-retry", "Offline — local changes saved, will retry", "warn");
       scheduleRetry();
     } else if (isTeacher()) {
       setStatus("Offline — Supabase unreachable", "warn");
@@ -1157,10 +1384,13 @@
       }).catch(() => {});
 
       if (!isTeacher() && session && session.user) {
+        if (readPendingClaims().length > 0) {
+          flushPendingClaims().catch(() => {});
+        }
         if (isDirty(session.user.id)) {
           pushCloud(snapshot());
         } else {
-          setStatus("✓ Synced", "ok");
+          setSyncState("synced", "✓ Synced", "ok");
         }
       }
     }
@@ -1349,6 +1579,240 @@
   }
 
   // -------------------------------------------------------------------------
+  // Authoritative Reward Claim & Guest Sync RPC Wrappers
+  // -------------------------------------------------------------------------
+
+  async function claimActivityReward(payload) {
+    if (isTeacher()) {
+      return { ok: true, demo: true, awarded: false, already_claimed: false, awarded_xp: 0 };
+    }
+    const norm = normalizeClaimIntent(payload, { stripXp: true });
+    if (!norm) {
+      return { ok: false, awarded: false, awarded_xp: 0, error: "Invalid reward claim payload." };
+    }
+    if (!client || !session || !session.user) {
+      return { ok: false, guest: true, code: "GUEST_LOCAL", awarded: false, awarded_xp: 0 };
+    }
+
+    const dedupKey = claimKeyOf(norm);
+    if (inFlightClaims.has(dedupKey)) {
+      return inFlightClaims.get(dedupKey);
+    }
+
+    const runPromise = (async () => {
+      if (isBrowserOffline()) {
+        enqueuePendingClaim(norm);
+        noteOfflineFailure();
+        return {
+          ok: false,
+          offline: true,
+          queued: true,
+          awarded: false,
+          awarded_xp: 0,
+          error: "Offline — reward claim saved locally and will sync when you're back online."
+        };
+      }
+
+      try {
+        const res = await client.rpc("claim_activity_reward", {
+          p_activity_id: norm.activity_id,
+          p_activity_family: norm.activity_family,
+          p_reward_type: norm.reward_type,
+          p_week: norm.week,
+          p_topic: norm.topic,
+          p_mode: norm.mode,
+          p_difficulty: norm.difficulty,
+          p_metadata: norm.metadata,
+          p_reward_version: norm.reward_version
+        });
+
+        if (res.error) {
+          if (isNetworkError(res.error)) {
+            enqueuePendingClaim(norm);
+            noteOfflineFailure();
+            return {
+              ok: false,
+              offline: true,
+              queued: true,
+              awarded: false,
+              awarded_xp: 0,
+              error: "Offline — reward claim saved locally and will sync when you're back online."
+            };
+          }
+          throw res.error;
+        }
+
+        const data = res.data || { ok: false };
+        if (data && data.ok === false && data.code === "CLASS_REQUIRED") {
+          handleMidSessionClassRequired();
+          return data;
+        }
+        if (data && data.ok) {
+          removePendingClaimByKey(dedupKey);
+          syncServerMetricsIntoState(data);
+        }
+        return data;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueuePendingClaim(norm);
+          noteOfflineFailure();
+          return {
+            ok: false,
+            offline: true,
+            queued: true,
+            awarded: false,
+            awarded_xp: 0,
+            error: "Offline — reward claim saved locally and will sync when you're back online."
+          };
+        }
+        throw err;
+      }
+    })();
+
+    inFlightClaims.set(dedupKey, runPromise);
+    try {
+      return await runPromise;
+    } finally {
+      if (inFlightClaims.get(dedupKey) === runPromise) {
+        inFlightClaims.delete(dedupKey);
+      }
+    }
+  }
+
+  async function syncGuestRewardClaims(claims, guestToken) {
+    if (isTeacher()) {
+      return { ok: true, demo: true, accepted_count: 0, skipped_duplicates: 0, added_xp: 0 };
+    }
+    requireSignedIn("Sign in with Google to sync guest rewards.");
+    const list = Array.isArray(claims) ? claims : [];
+    const seen = new Set();
+    const sanitized = [];
+    for (const c of list) {
+      const norm = normalizeClaimIntent(c, { stripXp: true });
+      if (!norm) continue;
+      const key = claimKeyOf(norm);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      sanitized.push({
+        activity_id: norm.activity_id,
+        activity_family: norm.activity_family,
+        reward_type: norm.reward_type,
+        reward_version: norm.reward_version,
+        week: norm.week,
+        topic: norm.topic,
+        mode: norm.mode,
+        difficulty: norm.difficulty,
+        metadata: norm.metadata,
+        awarded_at: norm.awarded_at
+      });
+    }
+
+    if (!sanitized.length) {
+      return { ok: true, accepted_count: 0, skipped_duplicates: 0, added_xp: 0 };
+    }
+
+    let acceptedTotal = 0;
+    let skippedTotal = 0;
+    let addedXpTotal = 0;
+    let lastData = null;
+
+    for (let i = 0; i < sanitized.length; i += MAX_SYNC_CLAIMS_BATCH) {
+      const batch = sanitized.slice(i, i + MAX_SYNC_CLAIMS_BATCH);
+      const data = await callProtectedRpc(
+        "sync_guest_reward_claims",
+        {
+          p_claims: batch,
+          p_guest_token: guestToken ? String(guestToken) : null
+        },
+        "Offline — could not sync guest reward claims right now."
+      );
+      if (!data || !data.ok) {
+        return data || { ok: false, error: "Could not sync guest reward claims." };
+      }
+      lastData = data;
+      acceptedTotal += Number(data.accepted_count) || 0;
+      skippedTotal += Number(data.skipped_duplicates) || 0;
+      addedXpTotal += Number(data.added_xp) || 0;
+    }
+
+    if (lastData) {
+      syncServerMetricsIntoState(lastData);
+      return {
+        ...lastData,
+        accepted_count: acceptedTotal,
+        skipped_duplicates: skippedTotal,
+        added_xp: addedXpTotal
+      };
+    }
+    return { ok: true, accepted_count: 0, skipped_duplicates: 0, added_xp: 0 };
+  }
+
+  async function flushPendingClaims() {
+    if (!client || !session || !session.user || isTeacher() || !roleReady || isBrowserOffline()) {
+      return { ok: false, skipped: true, flushed: 0 };
+    }
+    const queue = readPendingClaims();
+    if (!queue.length) {
+      return { ok: true, flushed: 0, remaining: 0 };
+    }
+    if (flushPendingPromise) {
+      return flushPendingPromise;
+    }
+
+    flushPendingPromise = (async () => {
+      let flushed = 0;
+      let offlineHit = false;
+      for (const item of queue) {
+        const key = claimKeyOf(item);
+        try {
+          const res = await claimActivityReward(item);
+          if (res && res.offline) {
+            offlineHit = true;
+            break;
+          }
+          if (res && (res.ok || res.code === "ALREADY_CLAIMED" || res.code === "CAP_REACHED" || res.code === "BOSS_ALREADY_DEFEATED" || res.demo)) {
+            removePendingClaimByKey(key);
+            flushed++;
+          } else if (res && res.code === "PROOF_REQUIRED") {
+            // Try batch sync fallback once for guest-originated claims that lacked server quiz_attempts proof
+            try {
+              const syncRes = await syncGuestRewardClaims([item], null);
+              if (syncRes && syncRes.ok) {
+                removePendingClaimByKey(key);
+                flushed++;
+              }
+            } catch (syncErr) {
+              if (isNetworkError(syncErr) || (syncErr && syncErr.offline)) {
+                offlineHit = true;
+                break;
+              }
+            }
+          }
+        } catch (err) {
+          if (isNetworkError(err) || (err && err.offline)) {
+            offlineHit = true;
+            break;
+          }
+          // Non-network permanent rejection -> drop corrupt item so queue never blocks forever
+          console.warn("PyQuest pending claim dropped after non-network error:", key, err);
+          removePendingClaimByKey(key);
+        }
+      }
+      const remaining = readPendingClaims().length;
+      if (offlineHit && remaining > 0) {
+        scheduleRetry();
+      }
+      return { ok: !offlineHit, flushed, remaining };
+    })();
+
+    try {
+      return await flushPendingPromise;
+    } finally {
+      flushPendingPromise = null;
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // Teacher-Only Class Management, Vault & Dashboard Methods (RLS-enforced)
   // -------------------------------------------------------------------------
 
@@ -1358,6 +1822,15 @@
       "teacher_get_class_overview",
       {},
       "Offline — could not load class overview right now."
+    );
+  }
+
+  async function teacherGetLeagueAnalytics(classId) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_get_league_analytics",
+      { p_class_id: classId ? String(classId) : null },
+      "Offline — could not load class league analytics right now."
     );
   }
 
@@ -1641,8 +2114,89 @@
   // Student Cloud Progress Sync (Strictly Disabled for Teachers & Guests)
   // -------------------------------------------------------------------------
 
-  function restoreState(state) {
+  function extractAuthoritativeMetrics(data) {
+    if (!data || typeof data !== "object") return null;
+    const xpRaw = data.authoritative_xp !== undefined ? data.authoritative_xp : data.total_xp;
+    const levelRaw = data.authoritative_level !== undefined ? data.authoritative_level : data.level;
+    const scoreRaw = data.league_score !== undefined ? data.league_score : data.leagueScore;
+    const rankRaw = data.explorer_rank !== undefined ? data.explorer_rank : data.explorerRank;
+    const tierRaw = data.explorer_tier !== undefined ? data.explorer_tier : data.explorerTier;
+    const breakdownRaw = data.league_breakdown !== undefined
+      ? data.league_breakdown
+      : (data.breakdown !== undefined ? data.breakdown : data.leagueBreakdown);
+    const legacyRaw = data.legacy_xp_offset !== undefined ? data.legacy_xp_offset : data.legacyXpOffset;
+
+    if (
+      xpRaw === undefined &&
+      levelRaw === undefined &&
+      scoreRaw === undefined &&
+      rankRaw === undefined &&
+      tierRaw === undefined &&
+      breakdownRaw === undefined
+    ) {
+      return null;
+    }
+
+    return {
+      authoritative_xp: xpRaw !== undefined ? Math.max(0, Math.round(Number(xpRaw) || 0)) : undefined,
+      total_xp: xpRaw !== undefined ? Math.max(0, Math.round(Number(xpRaw) || 0)) : undefined,
+      authoritative_level: levelRaw !== undefined ? Math.max(1, Math.round(Number(levelRaw) || 1)) : undefined,
+      level: levelRaw !== undefined ? Math.max(1, Math.round(Number(levelRaw) || 1)) : undefined,
+      league_score: scoreRaw !== undefined ? Math.max(0, Math.min(1000, Math.round(Number(scoreRaw) || 0))) : undefined,
+      explorer_rank: rankRaw !== undefined && rankRaw !== null ? String(rankRaw) : undefined,
+      explorer_tier: tierRaw !== undefined ? Math.max(1, Math.min(7, Math.round(Number(tierRaw) || 1))) : undefined,
+      league_breakdown: breakdownRaw && typeof breakdownRaw === "object" ? cloneState(breakdownRaw) : undefined,
+      breakdown: breakdownRaw && typeof breakdownRaw === "object" ? cloneState(breakdownRaw) : undefined,
+      legacy_xp_offset: legacyRaw !== undefined ? Math.max(0, Math.round(Number(legacyRaw) || 0)) : undefined
+    };
+  }
+
+  function applyAuthoritativeMetricsToStateObj(targetState, metrics) {
+    if (!targetState || typeof targetState !== "object" || !metrics) return targetState;
+    if (metrics.authoritative_xp !== undefined) targetState.xp = metrics.authoritative_xp;
+    if (metrics.authoritative_level !== undefined) targetState.level = metrics.authoritative_level;
+    if (metrics.league_score !== undefined) targetState.leagueScore = metrics.league_score;
+    if (metrics.explorer_rank !== undefined) targetState.explorerRank = metrics.explorer_rank;
+    if (metrics.explorer_tier !== undefined) targetState.explorerTier = metrics.explorer_tier;
+    if (metrics.league_breakdown !== undefined) targetState.leagueBreakdown = cloneState(metrics.league_breakdown);
+    if (metrics.legacy_xp_offset !== undefined) targetState.legacyXpOffset = metrics.legacy_xp_offset;
+    return targetState;
+  }
+
+  function syncServerMetricsIntoState(data) {
+    const metrics = extractAuthoritativeMetrics(data);
+    if (!metrics || isTeacher()) return null;
+    applyingRemote = true;
+    try {
+      if (globalThis.PQ && PQ.State) {
+        if (typeof PQ.State.applyAuthoritativeMetrics === "function") {
+          PQ.State.applyAuthoritativeMetrics(metrics);
+        } else if (PQ.State.s && typeof PQ.State.s === "object") {
+          applyAuthoritativeMetricsToStateObj(PQ.State.s, metrics);
+          if (typeof PQ.State.persistNow === "function") PQ.State.persistNow();
+        }
+      } else {
+        const stored = readJson(CORE_KEY);
+        if (stored && typeof stored === "object") {
+          applyAuthoritativeMetricsToStateObj(stored, metrics);
+          writeJson(CORE_KEY, stored);
+        }
+      }
+      if (session && session.user) {
+        writeUserLocal(session.user.id, snapshot(), Date.now());
+      }
+      if (globalThis.PQ && typeof PQ.emit === "function") {
+        try { PQ.emit("metrics-synced", metrics); } catch {}
+      }
+    } finally {
+      applyingRemote = false;
+    }
+    return metrics;
+  }
+
+  function restoreState(state, opts) {
     if (!state || typeof state !== "object") return;
+    const trustedRemote = !opts || opts.trustedRemote !== false;
     writeJson(CORE_KEY, state);
     if (!globalThis.PQ || !PQ.State || typeof PQ.State.restore !== "function" || typeof PQ.pack !== "function") {
       pendingRestoredState = cloneState(state);
@@ -1650,7 +2204,7 @@
     }
     applyingRemote = true;
     try {
-      PQ.State.restore("PQB." + PQ.pack(state));
+      PQ.State.restore("PQB." + PQ.pack(state), { trustedRemote });
       pendingRestoredState = null;
     } catch (err) {
       console.warn("PyQuest state restore warning", err);
@@ -1679,14 +2233,34 @@
   }
 
   async function fetchCloud(uid) {
-    const res = await client
+    let res = await client
       .from("player_progress")
-      .select("state,updated_at")
+      .select("state,updated_at,state_version,authoritative_xp,authoritative_level,league_score,explorer_rank,explorer_tier,league_breakdown,legacy_xp_offset")
       .eq("user_id", uid)
       .maybeSingle();
 
+    if (res.error && /column|does not exist/i.test(String(res.error.message || ""))) {
+      res = await client
+        .from("player_progress")
+        .select("state,updated_at")
+        .eq("user_id", uid)
+        .maybeSingle();
+    }
+
     if (res.error) throw res.error;
-    return res.data || null;
+    const row = res.data || null;
+    if (row && row.state_version != null) {
+      lastKnownVersion = Number(row.state_version);
+    } else if (!row) {
+      lastKnownVersion = null;
+    }
+    if (row && row.state && typeof row.state === "object") {
+      const metrics = extractAuthoritativeMetrics(row);
+      if (metrics) {
+        row.state = applyAuthoritativeMetricsToStateObj(cloneState(row.state), metrics);
+      }
+    }
+    return row;
   }
 
   async function pushCloud(state) {
@@ -1694,13 +2268,14 @@
     // never write teacher or guest state to player_progress.
     if (!session || !session.user || !client || isTeacher() || !roleReady) return;
     const uid = session.user.id;
-    const payload = cloneState(state || snapshot());
+    let payload = cloneState(state || snapshot());
 
     writeUserLocal(uid, payload, Date.now());
     markDirty(uid, true);
 
     if (isBrowserOffline()) {
-      setStatus("Offline — local changes saved, will retry", "warn");
+      setSyncState("offline-retry", "Offline — local changes saved, will retry", "warn");
+      scheduleRetry();
       return;
     }
 
@@ -1710,14 +2285,69 @@
     }
 
     syncInFlight = true;
-    setStatus("Syncing…", "local");
+    setSyncState("syncing", "Syncing…", "local");
 
     try {
-      const res = await client
-        .from("player_progress")
-        .upsert({ user_id: uid, state: payload }, { onConflict: "user_id" });
+      let res = await client.rpc("save_player_progress", {
+        p_state: payload,
+        p_expected_version: lastKnownVersion
+      });
 
       if (res.error) throw res.error;
+
+      let data = res.data || null;
+      if (data && data.demo === true) {
+        return;
+      }
+
+      // Optimistic concurrency conflict resolution (anti multi-tab clobber!):
+      // merge monotonic maps + preserve active local editor drafts and retry ONCE cleanly.
+      if (data && data.ok === false && data.code === "VERSION_CONFLICT") {
+        setSyncState("conflict-retry", "Syncing changes from another tab…", "local");
+        if (data.state_version != null) {
+          lastKnownVersion = Number(data.state_version);
+        }
+        const serverState = data.server_state && typeof data.server_state === "object" ? data.server_state : {};
+        payload = mergeConflictState(serverState, payload);
+
+        res = await client.rpc("save_player_progress", {
+          p_state: payload,
+          p_expected_version: lastKnownVersion
+        });
+        if (res.error) throw res.error;
+        data = res.data || null;
+
+        if (!data || data.ok === false) {
+          throw Object.assign(
+            new Error((data && data.error) || "Progress version conflict after retry."),
+            { code: (data && data.code) || "VERSION_CONFLICT" }
+          );
+        }
+
+        // Apply merged monotonic maps (including other tab's completions + our drafts) locally
+        const mergedMetrics = extractAuthoritativeMetrics(data);
+        if (mergedMetrics) {
+          applyAuthoritativeMetricsToStateObj(payload, mergedMetrics);
+        }
+        restoreState(payload, { trustedRemote: true });
+      } else if (!data || data.ok === false) {
+        if (data && data.code === "CLASS_REQUIRED") {
+          handleMidSessionClassRequired();
+        }
+        throw Object.assign(
+          new Error((data && data.error) || "Could not save progress."),
+          { code: (data && data.code) || "SAVE_FAILED" }
+        );
+      }
+
+      if (data.state_version != null) {
+        lastKnownVersion = Number(data.state_version);
+      }
+
+      const syncedMetrics = syncServerMetricsIntoState(data);
+      if (syncedMetrics) {
+        applyAuthoritativeMetricsToStateObj(payload, syncedMetrics);
+      }
 
       const now = Date.now();
       writeUserLocal(uid, payload, now);
@@ -1725,19 +2355,22 @@
       clearTimeout(retryTimer);
       retryBackoffMs = 8000;
       try { localStorage.setItem(ACTIVE_USER_KEY, uid); } catch {}
-      setStatus(
-        classReady && classStatus && classStatus.enrollment_required && !isEnrolled()
-          ? "Class code required"
-          : "✓ Synced",
-        classReady && classStatus && classStatus.enrollment_required && !isEnrolled()
-          ? "warn"
-          : "ok"
+
+      const needsClass = !!(classReady && classStatus && classStatus.enrollment_required && !isEnrolled());
+      setSyncState(
+        "synced",
+        needsClass ? "Class code required" : "✓ Synced",
+        needsClass ? "warn" : "ok"
       );
+
+      if (readPendingClaims().length > 0) {
+        flushPendingClaims().catch(() => {});
+      }
     } catch (err) {
       console.error("PyQuest cloud save failed", err);
       writeUserLocal(uid, payload, Date.now());
       markDirty(uid, true);
-      setStatus("Offline — local changes saved, will retry", "warn");
+      setSyncState("offline-retry", "Offline — local changes saved, will retry", "warn");
       scheduleRetry();
     } finally {
       syncInFlight = false;
@@ -1757,7 +2390,8 @@
 
     clearTimeout(syncTimer);
     if (isBrowserOffline()) {
-      setStatus("Offline — local changes saved, will retry", "warn");
+      setSyncState("offline-retry", "Offline — local changes saved, will retry", "warn");
+      scheduleRetry();
       return;
     }
     syncTimer = setTimeout(() => pushCloud(snapshot()), delay == null ? 1200 : delay);
@@ -1821,6 +2455,9 @@
     session = null;
     reconciledUid = null;
     activeReconcileUid = null;
+    lastKnownVersion = null;
+    inFlightClaims.clear();
+    syncStatus = "idle";
     clearTimeout(syncTimer);
     clearTimeout(retryTimer);
     publishRole("student", false);
@@ -1877,6 +2514,7 @@
     const uid = session.user.id;
     const user = session.user;
     activeReconcileUid = uid;
+    lastKnownVersion = null;
 
     publishRole("student", false);
     publishClassStatus(null, false);
@@ -1944,7 +2582,7 @@
 
     publishClassStatus(classRes.data, classRes.ok);
 
-    // Reconcile cloud progress + any local guest progress with anti-duplication merge
+    // Reconcile cloud progress + any local guest progress with zero-duplication server claim sync
     setStatus("Checking cloud save…", "local");
 
     let cloudRow = null;
@@ -1957,7 +2595,7 @@
       if (local && local.state) {
         restoreState(local.state);
       }
-      setStatus("Offline — local changes saved, will retry", "warn");
+      setSyncState("offline-retry", "Offline — local changes saved, will retry", "warn");
       scheduleRetry();
       setAccessState(isEnrolled() ? "student" : "signed_in_no_class", true);
       return;
@@ -1975,12 +2613,15 @@
     let shouldUpload = false;
 
     if (hasDirtyLocal && specific && specific.state) {
-      cloudBase = specific.state;
+      // Merge dirty local non-XP changes with authoritative cloud state so server XP/League stay intact
+      cloudBase = cloudRow && cloudRow.state
+        ? mergeConflictState(cloudRow.state, specific.state)
+        : specific.state;
       shouldUpload = true;
     } else if (cloudRow && cloudRow.state) {
       const cloudTs = Date.parse(cloudRow.updated_at || "") || 0;
       if (specific && specific.state && specific.timestamp > cloudTs + 1500) {
-        cloudBase = specific.state;
+        cloudBase = mergeConflictState(cloudRow.state, specific.state);
         shouldUpload = true;
       } else {
         cloudBase = cloudRow.state;
@@ -1996,7 +2637,7 @@
       }
     }
 
-    // Check for Guest progress or help/onboarding preferences to upgrade into this Google account
+    // Check for Guest progress, guest reward claims, or help/onboarding preferences to upgrade into this Google account
     let guestProgress = readGuestProgress();
     if (!meaningful(guestProgress) && !hasHelpPrefs(guestProgress) && guestTokenCandidate) {
       const browserSnap = snapshot();
@@ -2005,11 +2646,18 @@
       }
     }
 
+    const storedGuestClaims = getGuestClaims();
+    const legacyGuestClaims = guestProgress ? extractLegacyGuestClaims(guestProgress, storedGuestClaims) : [];
+    const guestClaimsToSync = [...storedGuestClaims, ...legacyGuestClaims];
+
     let chosen = null;
-    const hasGuestToMerge = !!(guestProgress && (meaningful(guestProgress) || hasHelpPrefs(guestProgress)));
+    const hasGuestToMerge = !!(
+      (guestProgress && (meaningful(guestProgress) || hasHelpPrefs(guestProgress))) ||
+      guestClaimsToSync.length > 0
+    );
 
     if (hasGuestToMerge) {
-      chosen = mergeGuestIntoCloud(cloudBase || {}, guestProgress);
+      chosen = mergeGuestIntoCloud(cloudBase || {}, guestProgress || {});
       shouldUpload = true;
 
       // Merge deck recent history cleanly without duplicates
@@ -2021,6 +2669,34 @@
         );
         writeJson(RECENT_KEY, mergedRecent);
         chosen.recentHistory = mergedRecent;
+      }
+
+      // Sync guest reward claims idempotently on Postgres (ZERO client XP addition!)
+      if (guestClaimsToSync.length > 0 && isEnrolled()) {
+        try {
+          const syncRes = await syncGuestRewardClaims(guestClaimsToSync, guestTokenCandidate);
+          if (gen !== reconcileGen) return;
+          if (syncRes && syncRes.ok) {
+            const metrics = extractAuthoritativeMetrics(syncRes);
+            if (metrics) {
+              applyAuthoritativeMetricsToStateObj(chosen, metrics);
+            }
+            clearGuestClaims();
+          } else {
+            for (const c of guestClaimsToSync) enqueuePendingClaim(c);
+            clearGuestClaims();
+          }
+        } catch (err) {
+          console.warn("PyQuest guest reward claims sync deferred:", err);
+          for (const c of guestClaimsToSync) enqueuePendingClaim(c);
+          clearGuestClaims();
+        }
+      } else if (guestClaimsToSync.length > 0) {
+        // Student signed in but not yet enrolled -> queue claims so they sync right after class join
+        for (const c of guestClaimsToSync) enqueuePendingClaim(c);
+        clearGuestClaims();
+      } else {
+        clearGuestClaims();
       }
 
       // Remove consumed guest state & grant so repeat sign-ins NEVER re-merge
@@ -2045,18 +2721,24 @@
     chosen = cloneState(chosen);
     if (!chosen.name) chosen.name = googleName(user);
 
-    restoreState(chosen);
+    restoreState(chosen, { trustedRemote: true });
     writeUserLocal(uid, chosen, cloudRow && cloudRow.updated_at ? Date.parse(cloudRow.updated_at) : Date.now());
     try { localStorage.setItem(ACTIVE_USER_KEY, uid); } catch {}
 
     const nextState = isEnrolled() ? "student" : "signed_in_no_class";
+
+    if (nextState === "student" && readPendingClaims().length > 0) {
+      await flushPendingClaims().catch(() => {});
+      if (gen !== reconcileGen) return;
+      chosen = snapshot();
+    }
 
     if (shouldUpload) {
       await pushCloud(chosen);
     } else if (nextState === "signed_in_no_class") {
       setStatus("Class code required", "warn");
     } else {
-      setStatus("✓ Synced", "ok");
+      setSyncState("synced", "✓ Synced", "ok");
     }
 
     if (gen !== reconcileGen) return;
@@ -2133,6 +2815,9 @@
     pendingSync = false;
 
     if (client && session && session.user && !wasTeacher && roleReady && !isBrowserOffline()) {
+      if (readPendingClaims().length > 0) {
+        await flushPendingClaims().catch(() => {});
+      }
       const cur = snapshot();
       if (meaningful(cur) || isDirty(uid)) {
         writeUserLocal(uid, cur, Date.now());
@@ -2144,6 +2829,9 @@
     reconcileGen++;
     activeReconcileUid = null;
     reconciledUid = null;
+    lastKnownVersion = null;
+    inFlightClaims.clear();
+    syncStatus = "idle";
 
     if (client && session && session.user) {
       try {
@@ -2155,7 +2843,7 @@
     }
 
     // Shared-computer hygiene: reset in-memory state (cancelling any pending saveTimer)
-    // and scrub ALL personal cloud & guest keys so ZERO pyquest-arena-v1 remains.
+    // and scrub ALL personal cloud, guest, and pending-claim keys so ZERO student data remains.
     session = null;
     activeGuestToken = null;
     guestGrantMeta = null;
@@ -2190,6 +2878,8 @@
       getClassStatus,
       getGuestGrant,
       getSession: () => session,
+      getSyncStatus,
+      getLastKnownVersion: () => lastKnownVersion,
       onAccessChange,
       consumeReturnHash,
       attachApp,
@@ -2204,6 +2894,14 @@
       signOut,
       syncNow: () => pushCloud(snapshot()),
       mergeGuestIntoCloud,
+      // Authoritative Reward Claims & Guest/Offline Claim Queues
+      claimActivityReward,
+      syncGuestRewardClaims,
+      getGuestClaims,
+      recordGuestClaim,
+      clearGuestClaims,
+      getPendingClaims: readPendingClaims,
+      flushPendingClaims,
       // Protected grading & harness RPC wrappers (Guest + Student + Teacher)
       getActivityTestHarness,
       gradeCodeSubmission,
@@ -2214,6 +2912,7 @@
       getClassLeaderboard,
       // Teacher-only class management, answer vault & dashboard wrappers
       teacherGetClassOverview,
+      teacherGetLeagueAnalytics,
       teacherRotateClassCode,
       teacherSetEnrollmentOpen,
       teacherDeactivateClassCodes,
@@ -2260,6 +2959,11 @@
       },
       guest: {
         get: isGuest,
+        enumerable: true,
+        configurable: false
+      },
+      syncStatus: {
+        get: getSyncStatus,
         enumerable: true,
         configurable: false
       }
@@ -2315,6 +3019,9 @@
           refreshClassStatus().catch(() => {});
         }
         if (!isTeacher() && roleReady) {
+          if (readPendingClaims().length > 0) {
+            flushPendingClaims().catch(() => {});
+          }
           scheduleSync(150);
         } else if (isTeacher()) {
           setStatus("✓ Teacher mode · demo-safe", "ok");
@@ -2326,7 +3033,7 @@
 
     window.addEventListener("offline", () => {
       if (session && session.user && !isTeacher()) {
-        setStatus("Offline — local changes saved, will retry", "warn");
+        setSyncState("offline-retry", "Offline — local changes saved, will retry", "warn");
       } else if (isTeacher()) {
         setStatus("Offline — Supabase unreachable", "warn");
       } else if (accessState === "guest") {
@@ -2352,6 +3059,9 @@
           reconcileGen++;
           activeReconcileUid = null;
           reconciledUid = null;
+          lastKnownVersion = null;
+          inFlightClaims.clear();
+          syncStatus = "idle";
           clearTimeout(syncTimer);
           clearTimeout(retryTimer);
           pendingSync = false;

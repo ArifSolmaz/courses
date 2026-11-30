@@ -459,7 +459,13 @@
 
   function getRunnablePayload(kind, key) {
     if (!key) return null;
-    if (kind === "decompose") return key.runnable_code || key.solution || null;
+    const meta = (key.step_meta && typeof key.step_meta === "object") ? key.step_meta : {};
+    if (kind === "quiz" || kind === "explain" || kind === "escape") {
+      return key.runnable_code || null;
+    }
+    if (kind === "decompose") {
+      return key.runnable_code || (Array.isArray(meta.correct_order) ? key.solution : null) || null;
+    }
     return getSolutionPayload(kind, key);
   }
 
@@ -716,6 +722,15 @@
   // ------------------------------------------------------------------
   // 6. Reusable Teacher Control Bar: PQTeacher.mountBar(container, config)
   // ------------------------------------------------------------------
+  function configHasDirectRunnableCode(config) {
+    if (!config || typeof config !== "object") return false;
+    return !!(
+      normalizeCode(config.runnableCode) ||
+      normalizeCode(config.code) ||
+      normalizeCode(config.starterCode)
+    );
+  }
+
   function resolveCapabilities(config) {
     const kind = String(config.kind || "code");
     const hasKey = !!config.itemId;
@@ -723,13 +738,24 @@
     const hasRun = typeof config.onRunSolution === "function";
     const hasStep = typeof config.onStepThrough === "function";
     const hasReset = typeof config.onResetDemo === "function";
+    const hasEditor = typeof config.getEditorCode === "function";
+    const hasDirectCode = configHasDirectRunnableCode(config);
+    const explicitlyNoCode = config.hasRunnableCode === false || (
+      "code" in config && !normalizeCode(config.code) && !hasDirectCode && !hasEditor
+    );
+    const canResolveStepCode = !explicitlyNoCode && (
+      hasDirectCode ||
+      hasEditor ||
+      hasKey ||
+      (hasStep && config.onStepThrough.length === 0)
+    );
 
     const defaults = {
       showSolution: hasKey && kind !== "sandbox" && kind !== "class-battle",
       explain: hasKey && kind !== "sandbox" && kind !== "class-battle",
-      useSolution: hasKey && hasUse && ["code", "bug", "bot", "parsons", "decompose", "golf", "professor", "bugbot", "escape"].includes(kind),
-      runSolution: hasRun && ["code", "bug", "bot", "parsons", "decompose", "golf", "professor", "bugbot"].includes(kind),
-      stepThrough: hasStep,
+      useSolution: hasKey && hasUse && ["code", "bug", "bot", "parsons", "decompose", "golf", "professor", "bugbot", "escape", "duel"].includes(kind),
+      runSolution: hasRun && ["code", "bug", "bot", "parsons", "decompose", "golf", "professor", "bugbot", "duel"].includes(kind),
+      stepThrough: hasStep && canResolveStepCode,
       resetDemo: hasReset,
       projectView: true
     };
@@ -781,9 +807,58 @@
         statusChip.textContent = "";
         return;
       }
-      const cls = tone === "error" ? "note bad" : tone === "ok" ? "note ok" : "note";
+      const cls = tone === "error"
+        ? "note bad"
+        : tone === "ok"
+          ? "note ok"
+          : tone === "warn"
+            ? "note warn"
+            : "note";
       statusChip.className = cls + " small pq-teacher-status";
       statusChip.textContent = text;
+    }
+
+    function isBusySkipResult(res) {
+      if (res === false) return true;
+      if (res && typeof res === "object" && (res.skipped === true || res.busy === true)) {
+        return !res.reason || res.reason === "busy";
+      }
+      return false;
+    }
+
+    function hasStepCapabilityAvailable(key) {
+      if (config.hasRunnableCode === false) return false;
+      const hasEditor = typeof config.getEditorCode === "function";
+      const hasDirect = configHasDirectRunnableCode(config);
+      if ("code" in config && !normalizeCode(config.code) && !hasDirect && !hasEditor) {
+        return false;
+      }
+      if (hasDirect || hasEditor) return true;
+      if (key) {
+        if (normalizeCode(getRunnablePayload(kind, key)).length > 0) return true;
+        if ((kind === "escape" || kind === "quiz") && typeof config.onStepThrough === "function" && config.onStepThrough.length === 0) {
+          return true;
+        }
+        return false;
+      }
+      if (config.itemId) return true;
+      return typeof config.onStepThrough === "function" && config.onStepThrough.length === 0;
+    }
+
+    async function ensurePythonReady() {
+      const py = globalThis.PQ && globalThis.PQ.Py;
+      if (!py) return true;
+      if (py.status === "ready") return true;
+      if (typeof py.ensure === "function") {
+        setStatus("Loading Python runtime...", "info");
+        await py.ensure();
+        if (destroyed) return false;
+        if (py.status !== "ready") {
+          throw new Error("Python runtime is not ready yet. Please try again.");
+        }
+        return true;
+      }
+      throw new Error("Python runtime is still loading. Please try again in a moment.");
     }
 
     function resolveProjectRoot() {
@@ -807,18 +882,29 @@
         showSolution,
         showExplain,
         onRunDemo: caps.runSolution ? async (code, key) => {
-          if (busy || typeof config.onRunSolution !== "function") return;
+          if (busy || destroyed || typeof config.onRunSolution !== "function") return;
           busy = true;
           syncButtons();
           try {
+            const pyReady = await ensurePythonReady();
+            if (!pyReady || destroyed) return;
             setStatus("Running teacher demo (not graded)…", "info");
-            await config.onRunSolution(code, key);
-            setStatus("Demo run complete — no XP or progress recorded", "ok");
+            const runRes = await config.onRunSolution(code, key);
+            if (destroyed) return;
+            if (isBusySkipResult(runRes)) {
+              setStatus("Busy — wait for current run to finish", "warn");
+            } else if (runRes && typeof runRes === "object" && runRes.skipped === true) {
+              setStatus(runRes.message || "Demo run skipped — " + (runRes.reason || "unavailable"), "warn");
+            } else {
+              setStatus("Demo run complete — no XP or progress recorded", "ok");
+            }
           } catch (e) {
-            setStatus(e && e.message ? e.message : "Could not run demo solution.", "error");
+            if (!destroyed) {
+              setStatus(e && e.message ? e.message : "Could not run demo solution.", "error");
+            }
           } finally {
             busy = false;
-            syncButtons();
+            if (!destroyed) syncButtons();
           }
         } : null,
         onTraceDemo: caps.stepThrough ? (code, key) => runStep(code, key) : null
@@ -868,7 +954,12 @@
       }
       if (useBtn) useBtn.disabled = busy;
       if (runBtn) runBtn.disabled = busy;
-      if (stepBtn) stepBtn.disabled = busy;
+      if (stepBtn) {
+        const canStep = hasStepCapabilityAvailable(loadedKey);
+        stepBtn.classList.toggle("hide", !canStep);
+        stepBtn.hidden = !canStep;
+        stepBtn.disabled = busy || !canStep;
+      }
       if (resetBtn) resetBtn.disabled = busy;
       if (projectBtn) {
         const active = Projector.isActive();
@@ -902,27 +993,51 @@
     }
 
     async function runStep(explicitCode, explicitKey) {
-      if (busy || typeof config.onStepThrough !== "function") return;
+      if (busy || destroyed || typeof config.onStepThrough !== "function") return;
       busy = true;
       syncButtons();
       try {
         let key = explicitKey || loadedKey;
         let code = explicitCode;
+        if (!code) {
+          code = config.runnableCode || config.code || "";
+        }
         if (!code && config.itemId) {
           key = await loadKey();
+          if (destroyed) return;
           code = getRunnablePayload(kind, key);
         }
         if (!code && typeof config.getEditorCode === "function") {
           code = config.getEditorCode();
         }
+        if (!code && config.starterCode) {
+          code = config.starterCode;
+        }
+        const hasCodeStr = normalizeCode(code).length > 0;
+        const allowsClosureTrace = (kind === "escape" || kind === "quiz") && config.onStepThrough.length === 0 && config.hasRunnableCode !== false;
+        if (!hasCodeStr && !allowsClosureTrace) {
+          setStatus("No runnable Python code is attached to this item.", "warn");
+          return;
+        }
+        const pyReady = await ensurePythonReady();
+        if (!pyReady || destroyed) return;
         setStatus("Preparing step-through demo (not graded)…", "info");
-        await config.onStepThrough(code, key);
-        setStatus("Step-through demo ready — no XP or progress recorded", "ok");
+        const stepRes = await config.onStepThrough(code, key);
+        if (destroyed) return;
+        if (isBusySkipResult(stepRes)) {
+          setStatus("Busy — wait for current run to finish", "warn");
+        } else if (stepRes && typeof stepRes === "object" && stepRes.skipped === true) {
+          setStatus(stepRes.message || "Step-through skipped — " + (stepRes.reason || "unavailable"), "warn");
+        } else {
+          setStatus("Step-through demo ready — no XP or progress recorded", "ok");
+        }
       } catch (e) {
-        setStatus(e && e.message ? e.message : "Could not step through demo.", "error");
+        if (!destroyed) {
+          setStatus(e && e.message ? e.message : "Could not step through demo.", "error");
+        }
       } finally {
         busy = false;
-        syncButtons();
+        if (!destroyed) syncButtons();
       }
     }
 
@@ -1001,28 +1116,45 @@
         syncButtons();
         try {
           const key = config.itemId ? await loadKey() : null;
+          if (destroyed) return;
           const usePayload = key ? getSolutionPayload(kind, key) : (typeof config.getEditorCode === "function" ? config.getEditorCode() : "");
           const runPayload = key ? getRunnablePayload(kind, key) : usePayload;
           if (key && !runPayload) throw new Error("No runnable demo solution is stored for this item.");
+          if (!key && typeof config.getEditorCode === "function" && !normalizeCode(runPayload)) {
+            setStatus("No runnable Python code is attached to run.", "warn");
+            return;
+          }
           if (typeof config.onUseSolution === "function" && usePayload) {
             await config.onUseSolution(usePayload, key);
             lastLoadedSolution = usePayload;
           }
+          if (destroyed) return;
+          const pyReady = await ensurePythonReady();
+          if (!pyReady || destroyed) return;
           setStatus("Running teacher demo (not graded)…", "info");
-          await config.onRunSolution(runPayload, key);
-          setStatus("Demo run complete — no XP or progress recorded", "ok");
+          const runRes = await config.onRunSolution(runPayload, key);
+          if (destroyed) return;
+          if (isBusySkipResult(runRes)) {
+            setStatus("Busy — wait for current run to finish", "warn");
+          } else if (runRes && typeof runRes === "object" && runRes.skipped === true) {
+            setStatus(runRes.message || "Demo run skipped — " + (runRes.reason || "unavailable"), "warn");
+          } else {
+            setStatus("Demo run complete — no XP or progress recorded", "ok");
+          }
         } catch (e) {
-          setStatus(e && e.message ? e.message : "Could not run demo solution.", "error");
+          if (!destroyed) {
+            setStatus(e && e.message ? e.message : "Could not run demo solution.", "error");
+          }
         } finally {
           busy = false;
-          syncButtons();
+          if (!destroyed) syncButtons();
         }
       });
     }
 
     if (stepBtn) {
       stepBtn.addEventListener("click", () => {
-        if (destroyed) return;
+        if (destroyed || !hasStepCapabilityAvailable(loadedKey)) return;
         runStep();
       });
     }
@@ -1717,7 +1849,546 @@
   }
 
   // ------------------------------------------------------------------
-  // 9. Frozen Public Export: window.PQTeacher
+  // 9. Teacher-Only League & Breadth Analytics View (Section 50)
+  // ------------------------------------------------------------------
+  const EXPLORER_RANK_DEFS = Object.freeze([
+    Object.freeze({ tier: 1, name: "Rookie", pillClass: "pill" }),
+    Object.freeze({ tier: 2, name: "Wanderer", pillClass: "pill" }),
+    Object.freeze({ tier: 3, name: "Explorer", pillClass: "pill blue" }),
+    Object.freeze({ tier: 4, name: "Investigator", pillClass: "pill blue" }),
+    Object.freeze({ tier: 5, name: "Pathfinder", pillClass: "pill ok" }),
+    Object.freeze({ tier: 6, name: "Code Adventurer", pillClass: "pill ok" }),
+    Object.freeze({ tier: 7, name: "Master Explorer", pillClass: "pill warn" })
+  ]);
+
+  const LEAGUE_PILLAR_DEFS = Object.freeze([
+    Object.freeze({ key: "breadth", label: "Breadth", max: 350, tone: "blue", aliases: ["p1", "p1_breadth", "p1_curriculum_breadth", "breadth", "curriculum_breadth", "curriculumBreadth"] }),
+    Object.freeze({ key: "mastery", label: "Mastery", max: 300, tone: "ok", aliases: ["p2", "p2_mastery", "p2_topic_mastery", "mastery", "topic_mastery", "topicMastery"] }),
+    Object.freeze({ key: "diversity", label: "Diversity", max: 200, tone: "blue", aliases: ["p3", "p3_diversity", "p3_activity_diversity", "diversity", "activity_diversity", "activityDiversity"] }),
+    Object.freeze({ key: "consistency", label: "Consistency", max: 100, tone: "ok", aliases: ["p4", "p4_consistency", "p4_consistency_days", "consistency", "active_consistency"] }),
+    Object.freeze({ key: "volume", label: "Volume", max: 50, tone: "warn", aliases: ["p5", "p5_volume", "p5_limited_volume", "volume", "activity_volume", "activityVolume", "limited_volume", "limitedVolume"] })
+  ]);
+
+  const ANOMALY_FLAG_META = Object.freeze({
+    narrow_weeks: Object.freeze({
+      label: "Narrow weeks",
+      pillClass: "pill warn",
+      title: "Progress is concentrated in a narrow set of CP1 weeks — encourage exploring broader syllabus weeks."
+    }),
+    single_mode: Object.freeze({
+      label: "Single mode",
+      pillClass: "pill warn",
+      title: "Activity is limited to a single practice mode — suggest trying Code, Bug Hunt, Quiz, or Decompose."
+    }),
+    xp_inflation_flag: Object.freeze({
+      label: "XP inflation review",
+      pillClass: "pill bad",
+      title: "Total XP is unusually high relative to distinct verified claims — review for legacy XP offset or repeat farming."
+    })
+  });
+
+  function fmtAnalyticsNum(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "0";
+    if (globalThis.PQ && typeof PQ.fmtNum === "function") return PQ.fmtNum(n);
+    return Math.round(n).toLocaleString();
+  }
+
+  function fmtAnalyticsDate(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    try {
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    } catch {
+      return d.toISOString().slice(0, 10);
+    }
+  }
+
+  function resolveExplorerRankDef(rankName, tierNum) {
+    const raw = String(rankName || "").trim().toLowerCase();
+    const byName = EXPLORER_RANK_DEFS.find((r) => r.name.toLowerCase() === raw);
+    if (byName) return byName;
+    const t = Number(tierNum);
+    const byTier = EXPLORER_RANK_DEFS.find((r) => r.tier === t);
+    return byTier || EXPLORER_RANK_DEFS[0];
+  }
+
+  function readNumericCandidate(obj, keys) {
+    if (!obj || typeof obj !== "object") return null;
+    for (const k of keys) {
+      if (!(k in obj) || obj[k] === null || obj[k] === undefined) continue;
+      const v = obj[k];
+      if (typeof v === "number" && Number.isFinite(v)) return v;
+      if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+      if (v && typeof v === "object") {
+        for (const sub of ["score", "points", "pts", "value", "total"]) {
+          if (v[sub] !== null && v[sub] !== undefined && Number.isFinite(Number(v[sub]))) {
+            return Number(v[sub]);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function normalizeLeagueBreakdown(rawBreakdown) {
+    const src = (rawBreakdown && typeof rawBreakdown === "object") ? rawBreakdown : {};
+    const pillarsObj = (src.pillars && typeof src.pillars === "object") ? src.pillars : null;
+    return LEAGUE_PILLAR_DEFS.map((def) => {
+      let score = readNumericCandidate(pillarsObj, def.aliases);
+      if (score === null) score = readNumericCandidate(src, def.aliases);
+      const clamped = Math.max(0, Math.min(def.max, Math.round(Number(score) || 0)));
+      return {
+        key: def.key,
+        label: def.label,
+        score: clamped,
+        max: def.max,
+        tone: def.tone
+      };
+    });
+  }
+
+  function normalizeAnomalyFlags(rawFlags) {
+    const found = [];
+    const seen = new Set();
+    const addKey = (rawKey) => {
+      const norm = String(rawKey || "").trim().toLowerCase();
+      if (!norm) return;
+      const canonical = (norm === "xp_inflation" || norm === "xp_inflation_review" || norm === "xp_inflation_flag")
+        ? "xp_inflation_flag"
+        : norm;
+      if (seen.has(canonical)) return;
+      seen.add(canonical);
+      if (ANOMALY_FLAG_META[canonical]) {
+        found.push({ key: canonical, ...ANOMALY_FLAG_META[canonical] });
+      } else {
+        const pretty = canonical.replace(/_/g, " ");
+        found.push({
+          key: canonical,
+          label: pretty.charAt(0).toUpperCase() + pretty.slice(1),
+          pillClass: "pill warn",
+          title: "Server coaching flag: " + pretty
+        });
+      }
+    };
+
+    if (Array.isArray(rawFlags)) {
+      rawFlags.forEach((f) => {
+        if (typeof f === "string") addKey(f);
+        else if (f && typeof f === "object" && (f.key || f.code || f.type)) addKey(f.key || f.code || f.type);
+      });
+    } else if (rawFlags && typeof rawFlags === "object") {
+      for (const [k, v] of Object.entries(rawFlags)) {
+        if (v === true || v === 1 || v === "true") addKey(k);
+      }
+    }
+    return found;
+  }
+
+  function normalizeRankDistribution(rawDist, entries) {
+    const counts = {};
+    for (const def of EXPLORER_RANK_DEFS) counts[def.name] = 0;
+
+    let populatedFromServer = false;
+    if (Array.isArray(rawDist)) {
+      for (const item of rawDist) {
+        if (!item || typeof item !== "object") continue;
+        const def = resolveExplorerRankDef(item.explorer_rank || item.rank || item.name, item.explorer_tier || item.tier);
+        counts[def.name] = (counts[def.name] || 0) + (Number(item.count) || 0);
+        populatedFromServer = true;
+      }
+    } else if (rawDist && typeof rawDist === "object") {
+      for (const [k, v] of Object.entries(rawDist)) {
+        const def = resolveExplorerRankDef(k, null);
+        if (def.name.toLowerCase() === String(k).trim().toLowerCase()) {
+          counts[def.name] = Math.max(0, Number(v) || 0);
+          populatedFromServer = true;
+        }
+      }
+    }
+
+    if (!populatedFromServer && Array.isArray(entries)) {
+      for (const e of entries) {
+        const def = resolveExplorerRankDef(e && e.explorer_rank, e && e.explorer_tier);
+        counts[def.name] = (counts[def.name] || 0) + 1;
+      }
+    }
+    return counts;
+  }
+
+  function renderLeagueAnalytics(container, opts = {}) {
+    ensureRoleHook();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to view class League analytics.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        refresh: () => Promise.resolve(),
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    let loadSeq = 0;
+    const classId = typeof opts === "string"
+      ? opts
+      : (opts && typeof opts === "object" && opts.classId ? opts.classId : null);
+
+    const root = el("section", {
+      class: "card stack pq-teacher-league",
+      "aria-label": "Teacher class League and breadth analytics"
+    });
+    const metaSubtitle = el("div", { class: "small dim" }, "Read-only · Ranked by 5-pillar League Score (not XP)");
+    const refreshBtn = el("button", {
+      type: "button",
+      class: "btn plain sm pq-league-refresh-btn",
+      onclick: () => loadAnalytics()
+    }, "REFRESH");
+    const bodyHost = el("div", { class: "stack", style: { gap: "12px" } });
+
+    const header = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+      el("div", { class: "grow" },
+        el("div", { class: "eyebrow" }, "Teacher League & Breadth Analytics"),
+        el("h2", null, "Class League Analytics"),
+        metaSubtitle
+      ),
+      el("span", { class: "pill blue" }, "Read-only · No XP changes"),
+      refreshBtn
+    );
+
+    root.append(header, bodyHost);
+    container.replaceChildren(root);
+
+    function renderErrorState(message) {
+      const retryBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => loadAnalytics()
+      }, "Retry");
+      bodyHost.replaceChildren(
+        el("div", { class: "note bad row", role: "alert", style: { flexWrap: "wrap", gap: "10px", alignItems: "center" } },
+          el("span", { class: "grow" }, message),
+          retryBtn
+        )
+      );
+    }
+
+    function renderBreakdownDetailRow(entry, pillars, flags, colSpan) {
+      const pillarCards = pillars.map((p) => {
+        const frac = p.max > 0 ? Math.min(1, p.score / p.max) : 0;
+        const barNode = (globalThis.PQ && typeof PQ.bar === "function")
+          ? PQ.bar(frac, p.tone, p.label + " " + p.score + " of " + p.max)
+          : el("div", {
+              style: {
+                height: "8px",
+                borderRadius: "999px",
+                background: "var(--line)",
+                overflow: "hidden"
+              }
+            },
+              el("div", {
+                style: {
+                  width: Math.round(frac * 100) + "%",
+                  height: "100%",
+                  background: p.tone === "ok" ? "var(--ok)" : p.tone === "warn" ? "var(--warn)" : "var(--blue)"
+                }
+              })
+            );
+        return el("div", {
+          class: "stack",
+          style: {
+            gap: "4px",
+            padding: "8px 10px",
+            borderRadius: "6px",
+            background: "var(--card)",
+            border: "1px solid var(--line)",
+            minWidth: "120px",
+            flex: "1 1 130px"
+          }
+        },
+          el("div", { class: "row", style: { justifyContent: "space-between", gap: "6px", fontSize: "12.5px" } },
+            el("strong", null, p.label),
+            el("span", { class: "mono" }, p.score + "/" + p.max)
+          ),
+          barNode
+        );
+      });
+
+      const legacyOffset = Math.max(0, Number(entry.legacy_xp_offset) || 0);
+      const metaChips = [
+        el("span", { class: "pill" }, "Modes/Families: " + (Number(entry.activity_families) || 0) + "/8"),
+        el("span", { class: "pill" }, "Active UTC days: " + (Number(entry.active_days) || 0)),
+        el("span", { class: "pill" }, "Mastered skills: " + (Number(entry.mastered_topics) || 0)),
+        el("span", { class: "pill" }, "Solved: " + fmtAnalyticsNum(entry.solved_count || 0)),
+        el("span", { class: "pill" }, "Streak: " + (Number(entry.streak) || 0) + "d"),
+        entry.last_activity_at ? el("span", { class: "pill" }, "Last active: " + fmtAnalyticsDate(entry.last_activity_at)) : null,
+        legacyOffset > 0 ? el("span", { class: "pill warn" }, "Legacy XP offset: +" + fmtAnalyticsNum(legacyOffset)) : null
+      ].filter(Boolean);
+
+      const flagNotes = flags.length
+        ? el("div", { class: "small dim" },
+            el("strong", null, "Coaching notes: "),
+            flags.map((f) => f.label + " — " + f.title).join(" · ")
+          )
+        : null;
+
+      return el("tr", { class: "pq-league-detail-row hide" },
+        el("td", { colspan: String(colSpan), style: { background: "var(--sunk)", padding: "10px 12px" } },
+          el("div", { class: "stack", style: { gap: "8px" } },
+            el("div", { class: "eyebrow" }, "5-Pillar League Score Breakdown · " + (entry.name || "Student")),
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } }, ...pillarCards),
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px" } }, ...metaChips),
+            flagNotes
+          )
+        )
+      );
+    }
+
+    function paintAnalytics(data) {
+      if (destroyed) return;
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      const summary = (data.summary && typeof data.summary === "object") ? data.summary : {};
+
+      const courseLabel = [data.display_name || data.course_key || "CP1", data.academic_year || ""].filter(Boolean).join(" · ");
+      metaSubtitle.textContent = (courseLabel ? courseLabel + " · " : "") + "Read-only · Ranked by 5-pillar League Score (0–1000)";
+
+      const enrolledCount = Number.isFinite(Number(summary.enrolled_count))
+        ? Number(summary.enrolled_count)
+        : Number.isFinite(Number(summary.enrolled_students))
+          ? Number(summary.enrolled_students)
+          : entries.length;
+
+      const avgLeagueScore = Number.isFinite(Number(summary.avg_league_score))
+        ? Math.round(Number(summary.avg_league_score))
+        : (entries.length
+            ? Math.round(entries.reduce((acc, e) => acc + (Number(e.league_score) || 0), 0) / entries.length)
+            : 0);
+
+      const rawAvgWeeks = Number.isFinite(Number(summary.avg_weeks_covered))
+        ? Number(summary.avg_weeks_covered)
+        : Number.isFinite(Number(summary.avg_weeks_explored))
+          ? Number(summary.avg_weeks_explored)
+          : (entries.length
+              ? entries.reduce((acc, e) => acc + (Number(e.weeks_covered) || 0), 0) / entries.length
+              : 0);
+      const avgWeeksStr = (Math.abs(rawAvgWeeks - Math.round(rawAvgWeeks)) < 0.05
+        ? String(Math.round(rawAvgWeeks))
+        : rawAvgWeeks.toFixed(1)) + "/14";
+
+      const flaggedStudents = entries.reduce((acc, e) => acc + (normalizeAnomalyFlags(e && e.flags).length > 0 ? 1 : 0), 0);
+
+      const kpiGrid = el("div", { class: "statgrid pq-league-kpis" },
+        el("div", { class: "statbox" }, el("b", null, fmtAnalyticsNum(enrolledCount)), el("span", null, "Enrolled students")),
+        el("div", { class: "statbox" }, el("b", null, fmtAnalyticsNum(avgLeagueScore) + " / 1000"), el("span", null, "Avg League Score")),
+        el("div", { class: "statbox" }, el("b", null, avgWeeksStr), el("span", null, "Avg Weeks Explored")),
+        el("div", { class: "statbox" }, el("b", null, fmtAnalyticsNum(flaggedStudents)), el("span", null, "Students with coaching flags"))
+      );
+
+      const distCounts = normalizeRankDistribution(data.rank_distribution, entries);
+      const rankChips = el("div", { class: "stack", style: { gap: "6px" } },
+        el("div", { class: "eyebrow" }, "Explorer Rank Distribution"),
+        el("div", { class: "row pq-league-rank-dist", style: { flexWrap: "wrap", gap: "6px" } },
+          ...EXPLORER_RANK_DEFS.map((def) => {
+            const count = distCounts[def.name] || 0;
+            const cls = count > 0 ? def.pillClass : "pill";
+            return el("span", {
+              class: cls,
+              style: count === 0 ? { opacity: "0.55" } : null,
+              "data-explorer-rank": def.name
+            }, def.name + ": " + count);
+          })
+        )
+      );
+
+      if (!entries.length) {
+        bodyHost.replaceChildren(
+          kpiGrid,
+          rankChips,
+          el("div", { class: "note small" },
+            "No enrolled students have recorded League activity in this class yet. Once students solve activities across CP1 weeks, their 5-pillar League Scores, Explorer Ranks, and coaching flags will appear here."
+          )
+        );
+        return;
+      }
+
+      const colCount = 10;
+      const tbodyRows = [];
+
+      entries.forEach((entry, idx) => {
+        const rankNum = Number(entry.rank) || (idx + 1);
+        const rankDef = resolveExplorerRankDef(entry.explorer_rank, entry.explorer_tier);
+        const leagueScore = Math.max(0, Math.round(Number(entry.league_score) || 0));
+        const xpVal = Math.max(0, Math.round(Number(entry.xp) || 0));
+        const legacyOffset = Math.max(0, Math.round(Number(entry.legacy_xp_offset) || 0));
+        const weeksCovered = Math.max(0, Math.min(14, Number(entry.weeks_covered) || 0));
+        const strongSkills = Math.max(0, Number(entry.strong_topics) || 0);
+        const masteredSkills = Math.max(0, Number(entry.mastered_topics) || 0);
+        const distinctClaims = Math.max(0, Number(entry.distinct_claims) || 0);
+        const bossesDefeated = Math.max(0, Number(entry.bosses_defeated) || 0);
+        const pillars = normalizeLeagueBreakdown(entry.breakdown);
+        const flags = normalizeAnomalyFlags(entry.flags);
+
+        const tooltipSummary = pillars.map((p) => p.label + " " + p.score + "/" + p.max).join(" · ");
+        const detailRow = renderBreakdownDetailRow(entry, pillars, flags, colCount);
+
+        const toggleDetailBtn = el("button", {
+          type: "button",
+          class: "btn plain sm pq-league-pillar-toggle",
+          "aria-expanded": "false",
+          title: tooltipSummary,
+          style: { padding: "2px 7px", fontSize: "11.5px", minHeight: "24px" },
+          onclick: () => {
+            const opening = detailRow.classList.contains("hide");
+            detailRow.classList.toggle("hide", !opening);
+            toggleDetailBtn.setAttribute("aria-expanded", String(opening));
+            toggleDetailBtn.textContent = opening ? "Hide pillars" : "5 pillars";
+          }
+        }, "5 pillars");
+
+        const xpCell = el("td", { class: "r num" },
+          el("div", null, fmtAnalyticsNum(xpVal)),
+          legacyOffset > 0
+            ? el("div", {
+                class: "small dim",
+                style: { fontSize: "11.5px" },
+                title: "Includes +" + fmtAnalyticsNum(legacyOffset) + " preserved historical pre-hardening XP (not counted as League Score)."
+              }, "incl. +" + fmtAnalyticsNum(legacyOffset) + " legacy")
+            : null
+        );
+
+        const strongCell = el("td", { class: "r num" },
+          el("div", null, String(strongSkills)),
+          masteredSkills > 0
+            ? el("div", { class: "small dim", style: { fontSize: "11.5px" } }, masteredSkills + " mastered")
+            : null
+        );
+
+        const flagsCell = el("td", null,
+          flags.length
+            ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px" } },
+                ...flags.map((f) => el("span", {
+                  class: f.pillClass,
+                  title: f.title,
+                  style: { fontSize: "11.5px" }
+                }, f.label))
+              )
+            : el("span", { class: "small dim", title: "No coaching or anomaly flags detected." }, "—")
+        );
+
+        const mainRow = el("tr", { "data-student-rank": String(rankNum) },
+          el("td", { class: "num" }, "#" + rankNum),
+          el("td", null,
+            el("strong", null, entry.name || "Student"),
+            el("div", { class: "small dim", style: { fontSize: "11.5px" } },
+              "Lvl " + (Number(entry.level) || 1) + (entry.last_activity_at ? " · " + fmtAnalyticsDate(entry.last_activity_at) : "")
+            )
+          ),
+          el("td", null, el("span", { class: rankDef.pillClass }, rankDef.name)),
+          el("td", { class: "r", title: tooltipSummary },
+            el("div", { class: "row", style: { justifyContent: "flex-end", gap: "6px", flexWrap: "wrap", alignItems: "center" } },
+              el("strong", { class: "num", style: { fontSize: "15px" } }, fmtAnalyticsNum(leagueScore)),
+              toggleDetailBtn
+            )
+          ),
+          xpCell,
+          el("td", { class: "r num" }, weeksCovered + "/14"),
+          strongCell,
+          el("td", { class: "r num" }, fmtAnalyticsNum(distinctClaims)),
+          el("td", { class: "r num" }, String(bossesDefeated)),
+          flagsCell
+        );
+
+        tbodyRows.push(mainRow, detailRow);
+      });
+
+      const tableWrap = el("div", { class: "scroll-x" },
+        el("table", { class: "tbl pq-teacher-league-tbl" },
+          el("thead", null,
+            el("tr", null,
+              el("th", null, "Rank"),
+              el("th", null, "Student"),
+              el("th", null, "Explorer Rank"),
+              el("th", { class: "r", title: "Breadth (350) + Mastery (300) + Diversity (200) + Consistency (100) + Volume (50)" }, "League Score"),
+              el("th", { class: "r" }, "XP"),
+              el("th", { class: "r" }, "Weeks"),
+              el("th", { class: "r" }, "Strong Skills"),
+              el("th", { class: "r" }, "Distinct Claims"),
+              el("th", { class: "r" }, "Bosses"),
+              el("th", null, "Coaching / Flags")
+            )
+          ),
+          el("tbody", null, ...tbodyRows)
+        )
+      );
+
+      const legendNote = el("div", { class: "note small" },
+        el("strong", null, "5-Pillar League Score (0–1000): "),
+        "Breadth (350) · Mastery (300) · Diversity & Challenges (200) · Consistency (100) · Limited Volume (50). Click ",
+        el("strong", null, "5 pillars"),
+        " on any student row to inspect their pillar breakdown, mode diversity, and coaching notes."
+      );
+
+      bodyHost.replaceChildren(kpiGrid, rankChips, legendNote, tableWrap);
+    }
+
+    async function loadAnalytics() {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        bodyHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+        return;
+      }
+      if (!globalThis.PQCloud || typeof PQCloud.teacherGetLeagueAnalytics !== "function") {
+        renderErrorState("Teacher League analytics RPC client is not available yet.");
+        return;
+      }
+
+      const reqId = ++loadSeq;
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = "Refreshing…";
+      bodyHost.replaceChildren(el("div", { class: "small dim", role: "status", "aria-live": "polite" }, "Loading class League analytics…"));
+
+      try {
+        const res = classId
+          ? await PQCloud.teacherGetLeagueAnalytics(classId)
+          : await PQCloud.teacherGetLeagueAnalytics();
+        if (destroyed || reqId !== loadSeq) return;
+        if (!isVerifiedTeacher()) {
+          bodyHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+          return;
+        }
+        if (!res || res.ok === false) {
+          throw new Error((res && (res.error || res.message)) || "Could not load class League analytics.");
+        }
+        paintAnalytics(res);
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        renderErrorState("League analytics error: " + ((e && e.message) || e));
+      } finally {
+        if (!destroyed && reqId === loadSeq) {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "REFRESH";
+        }
+      }
+    }
+
+    loadAnalytics();
+
+    return Object.freeze({
+      el: root,
+      refresh: loadAnalytics,
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 10. Frozen Public Export: window.PQTeacher
   // ------------------------------------------------------------------
   const PQTeacher = Object.freeze({
     isTeacher: isVerifiedTeacher,
@@ -1728,6 +2399,7 @@
     mountBar,
     renderClassManager,
     renderCurriculumDashboard,
+    renderLeagueAnalytics,
     fetchAnswerKey,
     clearCache: clearPrivateCache,
     Projector

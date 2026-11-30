@@ -146,7 +146,7 @@ PQC.hash = (str) => {
 PQC.pre = {"examples":{"w1-greeting":[{"stdin":"Ada\n","out":"Hello, Ada!"},{"stdin":"Mehmet Can\n","out":"Hello, Mehmet Can!"}],"w1-thermo":[{"stdin":"100\n","out":"212.0"},{"stdin":"0\n","out":"32.0"}],"w1-simit":[{"stdin":"15\n100\n","out":"6\n10"},{"stdin":"15\n45\n","out":"3\n0"}],"w2-gate":[{"stdin":"8\n","out":"child"},{"stdin":"15\n","out":"teen"}],"w2-reactor":[{"stdin":"130\n10\n","out":"DANGER"},{"stdin":"110\n35\n","out":"DANGER"}],"w3-countdown":[{"stdin":"3\n","out":"3\n2\n1\nLiftoff!"},{"stdin":"1\n","out":"1\nLiftoff!"}],"w3-toll":[{"stdin":"10\n","out":"30"},{"stdin":"7\n","out":"12"}],"w4-stamper":[{"call":"to_fahrenheit(100)","out":"212.0"},{"call":"to_fahrenheit(0)","out":"32.0"}],"w4-digits":[{"call":"digit_sum(1234)","out":"10"},{"call":"digit_sum(7)","out":"7"}],"w4-collatz":[{"call":"collatz_steps(6)","out":"8"},{"call":"collatz_steps(1)","out":"0"}],"w5-vowels":[{"call":"count_vowels('banana')","out":"3"},{"call":"count_vowels('AEIOU')","out":"5"}],"w5-mirror":[{"call":"mirror_long_words('the quick brown fox')","out":"'the kciuq nworb fox'"},{"call":"mirror_long_words('four five sixes')","out":"'four five sexis'"}],"w5-palindrome":[{"call":"is_palindrome('level')","out":"True"},{"call":"is_palindrome('python')","out":"False"}],"w6-reactor":[{"call":"dangerous_sensors([88, 92, 101, -3, 97, 140, 2000, 99, 100, 250, 64, 1000])","out":"[2, 5, 9, 11]"},{"call":"dangerous_sensors([10, 20, 30])","out":"[]"}],"w6-second":[{"call":"second_largest([11, 4, 17, 9, 3])","out":"11"},{"call":"second_largest([5, 5, 3])","out":"3"}],"w6-columns":[{"call":"column_sums([[1, 2, 3], [4, 5, 6]])","out":"[5, 7, 9]"},{"call":"column_sums([[4, 5]])","out":"[4, 5]"}],"w7-tally":[{"call":"word_count('the cat and the hat')","out":"{'the': 2, 'cat': 1, 'and': 1, 'hat': 1}"},{"call":"word_count('The the THE')","out":"{'the': 3}"}],"w7-common":[{"call":"common_items([1, 2, 3, 4], [3, 4, 5])","out":"[3, 4]"},{"call":"common_items([1, 1, 2], [1, 1])","out":"[1]"}],"w7-champion":[{"call":"top_scorer({'Ece': 40, 'Can': 55, 'Ada': 31})","out":"'Can'"},{"call":"top_scorer({'Zeynep': 9, 'Ali': 9})","out":"'Ali'"}],"w8-safe":[{"call":"to_number('42', 0)","out":"42"},{"call":"to_number('4x', -1)","out":"-1"}],"w8-count":[{"call":"count_lines('log.txt')","out":"3"},{"call":"count_lines('gaps.txt')","out":"3"}],"w8-average":[{"call":"average_score('scores.txt')","out":"80.0"},{"call":"average_score('messy.txt')","out":"85.0"}],"w9-streak":[{"call":"longest_run([1, 1, 2, 2, 2, 3])","out":"3"},{"call":"longest_run([1, 2, 2])","out":"2"}],"w9-encode":[{"call":"compress('aaabcc')","out":"'a3b1c2'"},{"call":"compress('abc')","out":"'a1b1c1'"}],"w9-pairs":[{"call":"count_pairs([1, 2, 3, 4, 5], 6)","out":"2"},{"call":"count_pairs([3, 3, 3], 6)","out":"3"}]}};
 
 // Expanded 14-week CP1 curriculum banks are merged in window.PQBootApp() after all bank scripts load.
-const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once into Pyodide.\n# Everything a student writes is run from here, so that it can be measured,\n# traced, fed input, plot-captured, and stopped when it runs away.\nimport ast\nimport base64\nimport builtins\nimport copy\nimport io\nimport json\nimport math\nimport os\nimport random\nimport re\nimport shutil\nimport sys\nimport time\nimport traceback\nimport types\n\nos.environ[\"MPLBACKEND\"] = \"Agg\"\n\nSTUDENT = \"\u003cstudent>\"\nRUN_DIR = \"/pq_run\"\nBLOCKED = {\"js\", \"pyodide\", \"pyodide_js\", \"_pyodide\", \"micropip\", \"pyodide_kernel\"}\n\n_real_import = builtins.__import__\n_real_monotonic = time.monotonic\ntime.sleep = lambda seconds=0: None  # waiting is instant here\n\n\ndef _prime_opcode_tracing():\n    # CPython only delivers per-operation events to sys.settrace() once some\n    # frame has asked for them; ask once now so the first measured run counts.\n    sys._getframe().f_trace_opcodes = True\n\n\n_prime_opcode_tracing()\n\n\nclass PQStop(BaseException):\n    \"\"\"Control flow the student's `except Exception:` cannot swallow.\"\"\"\n\n\nclass StepLimit(PQStop):\n    pass\n\n\nclass TimeBudgetExceeded(PQStop):\n    pass\n\n\nclass OutputLimit(PQStop):\n    pass\n\n\nclass NeedInput(PQStop):\n    pass\n\n\nclass BotHalt(PQStop):\n    def __init__(self, reason):\n        super().__init__(reason)\n        self.reason = reason\n\n\nclass Console:\n    \"\"\"`out` is stdout (graded). `err` is stderr (warnings/errors). `log` is combined stdout+prompts.\"\"\"\n\n    def __init__(self, cap=30000):\n        self.out = []\n        self.err = []\n        self.log = []\n        self.chunks = []\n        self.size = 0\n        self.cap = cap\n\n    def _add_chunk(self, kind, s):\n        if not s:\n            return\n        if self.chunks and self.chunks[-1][0] == kind:\n            self.chunks[-1][1] += s\n        else:\n            self.chunks.append([kind, s])\n\n    def write(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.out.append(s)\n        self.log.append(s)\n        self._add_chunk(\"out\", s)\n        return len(s)\n\n    def write_err(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.err.append(s)\n        self._add_chunk(\"err\", s)\n        return len(s)\n\n    def echo(self, s):\n        self.log.append(s)\n        self._add_chunk(\"echo\", s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n    @property\n    def text(self):\n        return \"\".join(self.out)\n\n    @property\n    def err_text(self):\n        return \"\".join(self.err)\n\n    @property\n    def shown(self):\n        return \"\".join(self.log)\n\n\nclass ErrStream:\n    def __init__(self, console):\n        self.console = console\n\n    def write(self, s):\n        return self.console.write_err(s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n\ndef short_repr(value, limit=80):\n    try:\n        r = repr(value)\n    except BaseException:  # a broken __repr__ must not break the game\n        r = \"\u003c\" + type(value).__name__ + \">\"\n    if len(r) > limit:\n        r = r[: limit - 1] + \"…\"\n    return r\n\n\ndef _to_json_value(value, depth=0):\n    \"\"\"Convert common Python & NumPy values to JSON-safe form for server grading.\"\"\"\n    if depth > 12:\n        return False, None\n    # Handle NumPy scalars cleanly if present without importing numpy eagerly\n    if hasattr(value, \"item\") and callable(value.item) and type(value).__module__.startswith(\"numpy\"):\n        try:\n            value = value.item()\n        except Exception:\n            return False, None\n    if value is None or isinstance(value, (bool, int, str)):\n        return True, value\n    if isinstance(value, float):\n        if math.isfinite(value):\n            return True, value\n        return False, None\n    if isinstance(value, (list, tuple)):\n        if len(value) > 500:\n            return False, None\n        out = []\n        for item in value:\n            ok, conv = _to_json_value(item, depth + 1)\n            if not ok:\n                return False, None\n            out.append(conv)\n        return True, out\n    if isinstance(value, dict):\n        if len(value) > 200:\n            return False, None\n        out = {}\n        for k, v in value.items():\n            if not isinstance(k, str):\n                return False, None\n            ok, conv = _to_json_value(v, depth + 1)\n            if not ok:\n                return False, None\n            out[k] = conv\n        return True, out\n    return False, None\n\n\ndef _value_type_name(value):\n    if hasattr(value, \"item\") and callable(value.item) and type(value).__module__.startswith(\"numpy\"):\n        try:\n            return type(value.item()).__name__\n        except Exception:\n            pass\n    return type(value).__name__\n\n\n_HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)\n\n\nclass Snap:\n    \"\"\"Records what changed before each line runs, for the step-through view.\"\"\"\n\n    def __init__(self, console, cap=400):\n        self.console = console\n        self.cap = cap\n        self.steps = []\n        self.truncated = False\n        self.stack = []\n        self.seen = {}\n        self.global_seen = {}\n        self.out_pos = 0\n\n    def _vars_from(self, src):\n        res = {}\n        for k, v in list(src.items()):\n            if k.startswith(\"__\") or isinstance(v, _HIDDEN_TYPES):\n                continue\n            res[k] = short_repr(v, 60)\n        return res\n\n    def _emit(self, frame, extra=None):\n        if len(self.steps) >= self.cap:\n            self.truncated = True\n            return\n        fid = id(frame)\n        is_mod = frame.f_code.co_name == \"\u003cmodule>\"\n        cur = self._vars_from(frame.f_globals if is_mod else frame.f_locals)\n        prev = self.seen.get(fid, {})\n        changed = {k: v for k, v in cur.items() if prev.get(k) != v}\n        removed = [k for k in prev if k not in cur]\n        self.seen[fid] = cur\n\n        # Track global variable mutations even while inside a function\n        g_cur = cur if is_mod else self._vars_from(frame.f_globals)\n        g_changed = {}\n        g_removed = []\n        if not is_mod:\n            g_changed = {k: v for k, v in g_cur.items() if self.global_seen.get(k) != v}\n            g_removed = [k for k in self.global_seen if k not in g_cur]\n        self.global_seen = g_cur\n\n        shown = self.console.shown\n        step = {\n            \"l\": frame.f_lineno,\n            \"d\": max(0, len(self.stack) - 1),\n            \"f\": frame.f_code.co_name,\n            \"v\": changed,\n            \"o\": shown[self.out_pos:],\n        }\n        if removed:\n            step[\"del\"] = removed\n        if g_changed:\n            step[\"gv\"] = g_changed\n        if g_removed:\n            step[\"gdel\"] = g_removed\n        self.out_pos = len(shown)\n        if extra:\n            step.update(extra)\n        self.steps.append(step)\n\n    def enter(self, frame):\n        self.stack.append(id(frame))\n\n    def line(self, frame):\n        self._emit(frame)\n\n    def leave(self, frame, value):\n        extra = {\"end\": 1}\n        if frame.f_code.co_name != \"\u003cmodule>\":\n            extra[\"r\"] = short_repr(value, 60)\n        self._emit(frame, extra)\n        self.seen.pop(id(frame), None)\n        if self.stack:\n            self.stack.pop()\n\n\nclass Meter:\n    \"\"\"Counts executed lines, ops, and wall-clock time to halt runaway student code cleanly.\"\"\"\n\n    def __init__(self, line_budget=200000, count_ops=False, op_budget=1500000, snap=None, time_budget=4.5):\n        self.lines = 0\n        self.ops = 0\n        self.line_budget = line_budget\n        self.op_budget = op_budget\n        self.count_ops = count_ops\n        self.snap = snap\n        self.time_budget = time_budget\n        self.start_time = _real_monotonic()\n\n    def start(self):\n        self.start_time = _real_monotonic()\n        sys.settrace(self._global)\n\n    @staticmethod\n    def stop():\n        sys.settrace(None)\n\n    def _global(self, frame, event, arg):\n        if frame.f_code.co_filename != STUDENT:\n            return None\n        if self.count_ops:\n            frame.f_trace_opcodes = True\n        if self.snap is not None:\n            self.snap.enter(frame)\n        return self._local\n\n    def _local(self, frame, event, arg):\n        if event == \"line\":\n            self.lines += 1\n            if self.lines > self.line_budget:\n                raise StepLimit()\n            if self.time_budget is not None and (self.lines & 511) == 0:\n                if _real_monotonic() - self.start_time > self.time_budget:\n                    raise TimeBudgetExceeded()\n            if self.snap is not None:\n                self.snap.line(frame)\n        elif event == \"opcode\":\n            self.ops += 1\n            if self.ops > self.op_budget:\n                raise StepLimit()\n        elif event == \"return\":\n            if self.snap is not None:\n                self.snap.leave(frame, arg)\n        return self._local\n\n\ndef _prepare_fs(files):\n    try:\n        os.chdir(\"/\")\n        shutil.rmtree(RUN_DIR, ignore_errors=True)\n        os.makedirs(RUN_DIR, exist_ok=True)\n        for name, text in (files or {}).items():\n            path = os.path.join(RUN_DIR, name)\n            os.makedirs(os.path.dirname(path), exist_ok=True)\n            with open(path, \"w\", encoding=\"utf-8\") as fh:\n                fh.write(text)\n        os.chdir(RUN_DIR)\n    except OSError:\n        pass\n\n\ndef _stdin_lines(stdin):\n    if stdin is None:\n        return []\n    if isinstance(stdin, str):\n        text = stdin[:-1] if stdin.endswith(\"\\n\") else stdin\n        return text.split(\"\\n\") if text != \"\" or stdin == \"\\n\" else []\n    return [str(x) for x in stdin]\n\n\ndef _close_plots():\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is not None:\n        try:\n            plt.close(\"all\")\n        except Exception:\n            pass\n\n\ndef _capture_plots(limit=4):\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is None:\n        return []\n    plots = []\n    try:\n        figs = list(plt.get_fignums())[:limit]\n        for num in figs:\n            fig = plt.figure(num)\n            buf = io.BytesIO()\n            fig.savefig(buf, format=\"png\", dpi=110, bbox_inches=\"tight\")\n            b64 = base64.b64encode(buf.getvalue()).decode(\"ascii\")\n            plots.append(\"data:image/png;base64,\" + b64)\n    except Exception:\n        pass\n    finally:\n        _close_plots()\n    return plots\n\n\ndef _namespace(console, stdin, interactive, extra):\n    b = dict(builtins.__dict__)\n    queue = _stdin_lines(stdin)\n    last_prompt = [\"\"]\n\n    def _input(prompt=\"\"):\n        p = str(prompt)\n        last_prompt[0] = p\n        console.echo(p)\n        if not queue:\n            if interactive:\n                raise NeedInput()\n            raise EOFError(\"EOF when reading a line\")\n        line = queue.pop(0)\n        console.echo(line + \"\\n\")\n        return line\n\n    def _import(name, globals=None, locals=None, fromlist=(), level=0):\n        if name.split(\".\")[0] in BLOCKED:\n            raise ModuleNotFoundError(\"No module named '\" + name + \"'\")\n        return _real_import(name, globals, locals, fromlist, level)\n\n    def _help(*args, **kwargs):\n        print(\"help() is not available here. Use the Learning Coach instead.\")\n\n    b[\"input\"] = _input\n    b[\"__import__\"] = _import\n    b[\"help\"] = _help\n    b.pop(\"breakpoint\", None)\n    ns = {\"__name__\": \"__main__\", \"__builtins__\": b}\n    if extra:\n        ns.update(extra)\n    return ns, last_prompt\n\n\ndef _syntax_error(e):\n    text = (e.text or \"\").rstrip(\"\\n\")\n    lines = [\"  line %s\" % e.lineno]\n    if text:\n        stripped = text.lstrip()\n        pad = len(text) - len(stripped)\n        lines.append(\"    \" + stripped)\n        if e.offset:\n            lines.append(\"    \" + \" \" * max(0, e.offset - 1 - pad) + \"^\")\n    lines.append(\"%s: %s\" % (type(e).__name__, e.msg))\n    return {\n        \"type\": type(e).__name__,\n        \"msg\": e.msg,\n        \"line\": e.lineno,\n        \"col\": e.offset,\n        \"tb\": \"\\n\".join(lines),\n        \"syntax\": True,\n    }\n\n\ndef _runtime_error(e):\n    frames = []\n    tb = e.__traceback__\n    while tb is not None:\n        code = tb.tb_frame.f_code\n        if code.co_filename == STUDENT:\n            frames.append((tb.tb_lineno, code.co_name))\n        tb = tb.tb_next\n    if isinstance(e, SyntaxError):\n        return _syntax_error(e)\n    msg = str(e)\n    name = type(e).__name__\n    lines = [\"Traceback (most recent call last):\"]\n    lines += [\"  line %d, in %s\" % (ln, fn) for ln, fn in frames]\n    lines.append(name + (\": \" + msg if msg else \"\"))\n    return {\"type\": name, \"msg\": msg, \"line\": frames[-1][0] if frames else None, \"tb\": \"\\n\".join(lines)}\n\n\nclass Result:\n    __slots__ = (\"stdout\", \"stderr\", \"shown\", \"chunks\", \"error\", \"lines\", \"ops\", \"need_input\",\n                 \"input_prompt\", \"value\", \"has_value\", \"expr_printed\", \"halt\", \"steps\",\n                 \"truncated\", \"plots\")\n\n    def __init__(self):\n        self.stdout = \"\"\n        self.stderr = \"\"\n        self.shown = \"\"\n        self.chunks = []\n        self.error = None\n        self.lines = 0\n        self.ops = 0\n        self.need_input = False\n        self.input_prompt = \"\"\n        self.value = None\n        self.has_value = False\n        self.expr_printed = \"\"\n        self.halt = None\n        self.steps = None\n        self.truncated = False\n        self.plots = []\n\n\ndef _execute(code, stdin=None, files=None, expr=None, interactive=False, line_budget=200000,\n             count_ops=False, want_trace=False, extra=None, seed=0, time_budget=4.5,\n             capture_plots=False):\n    res = Result()\n    console = Console()\n    err_stream = ErrStream(console)\n    _prepare_fs(files)\n    _close_plots()\n    if seed is not None:\n        random.seed(seed)\n    snap = Snap(console) if want_trace else None\n    meter = Meter(line_budget, count_ops, snap=snap, time_budget=time_budget)\n    ns, last_prompt = _namespace(console, stdin, interactive, extra)\n    try:\n        compiled = compile(code, STUDENT, \"exec\")\n    except SyntaxError as e:\n        res.error = _syntax_error(e)\n        return res\n    except (ValueError, OverflowError) as e:\n        res.error = {\"type\": type(e).__name__, \"msg\": str(e), \"line\": None, \"tb\": str(e)}\n        return res\n    expr_code = compile(expr, \"\u003ctest>\", \"eval\") if expr is not None else None\n    old_out, old_err = sys.stdout, sys.stderr\n    sys.stdout = console\n    sys.stderr = err_stream\n    try:\n        meter.start()\n        try:\n            exec(compiled, ns)\n            if expr_code is not None:\n                mark = len(console.out)\n                res.value = eval(expr_code, ns)\n                res.has_value = True\n                res.expr_printed = \"\".join(console.out[mark:])\n        finally:\n            meter.stop()\n    except SystemExit:\n        pass\n    except NeedInput:\n        res.need_input = True\n        res.input_prompt = last_prompt[0]\n    except StepLimit:\n        res.error = {\"type\": \"StepLimit\", \"msg\": \"The program ran for too many steps.\", \"line\": None,\n                     \"tb\": \"Stopped: too many steps. Is there a loop that never ends?\"}\n    except TimeBudgetExceeded:\n        res.error = {\"type\": \"TimeLimit\", \"msg\": \"The program took too long and was stopped.\", \"line\": None,\n                     \"tb\": \"Stopped: the program ran for too long. Is there a loop that never ends?\"}\n    except OutputLimit:\n        res.error = {\"type\": \"OutputLimit\", \"msg\": \"The program printed too much.\", \"line\": None,\n                     \"tb\": \"Stopped: too much output. Is a loop printing forever?\"}\n    except BotHalt as h:\n        res.halt = h.reason\n    except BaseException as e:\n        res.error = _runtime_error(e)\n    finally:\n        sys.stdout, sys.stderr = old_out, old_err\n        if capture_plots and not res.need_input:\n            res.plots = _capture_plots()\n        else:\n            _close_plots()\n    res.stdout = console.text\n    res.stderr = console.err_text\n    res.shown = console.shown\n    res.chunks = console.chunks\n    res.lines = meter.lines\n    res.ops = meter.ops\n    if snap is not None:\n        res.steps = snap.steps\n        res.truncated = snap.truncated\n    return res\n\n\n# ---------------------------------------------------------------- commands\n\ndef cmd_run(spec):\n    r = _execute(\n        spec[\"code\"],\n        stdin=spec.get(\"stdin\"),\n        files=spec.get(\"files\"),\n        interactive=bool(spec.get(\"interactive\")),\n        line_budget=spec.get(\"budget\", 200000),\n        count_ops=bool(spec.get(\"ops\")),\n        want_trace=bool(spec.get(\"trace\")),\n        seed=spec.get(\"seed\", 0),\n        time_budget=spec.get(\"time_budget\", 4.5),\n        capture_plots=bool(spec.get(\"plots\")),\n    )\n    out = {\n        \"stdout\": r.stdout,\n        \"stderr\": r.stderr,\n        \"shown\": r.shown,\n        \"chunks\": r.chunks,\n        \"error\": r.error,\n        \"lines\": r.lines,\n        \"ops\": r.ops,\n        \"need_input\": r.need_input,\n        \"input_prompt\": r.input_prompt,\n    }\n    if r.plots:\n        out[\"plots\"] = r.plots\n    if r.steps is not None:\n        out[\"steps\"] = r.steps\n        out[\"truncated\"] = r.truncated\n    return out\n\n\ndef cmd_run_harness(spec):\n    \"\"\"Run ONLY student code against public/harness test inputs; server grades outputs.\"\"\"\n    results = []\n    ops = 0\n    lines = 0\n    tests = spec.get(\"tests\") or []\n    budget = spec.get(\"budget\", 200000)\n    count_ops = bool(spec.get(\"ops\"))\n    time_budget = spec.get(\"time_budget\", 6.0)\n    for i, t in enumerate(tests):\n        idx = t.get(\"idx\", i)\n        got = _execute(\n            spec[\"code\"],\n            stdin=t.get(\"stdin\"),\n            files=t.get(\"files\", spec.get(\"files\")),\n            expr=t.get(\"expr\"),\n            line_budget=budget,\n            count_ops=count_ops,\n            time_budget=time_budget,\n        )\n        ops += got.ops\n        lines += got.lines\n        row = {\"idx\": idx}\n        if got.error:\n            row[\"err\"] = got.error[\"type\"] + (\": \" + got.error[\"msg\"] if got.error.get(\"msg\") else \"\")\n            row[\"error\"] = got.error\n            row[\"out\"] = got.shown[-600:]\n        elif t.get(\"expr\") is not None:\n            row[\"val\"] = short_repr(got.value, 500)\n            row[\"val_type\"] = _value_type_name(got.value)\n            ok_json, jval = _to_json_value(got.value)\n            if ok_json:\n                row[\"val_json\"] = jval\n            if got.value is None and got.expr_printed.strip():\n                row[\"printed\"] = True\n        else:\n            row[\"out\"] = got.stdout[:3000]\n        results.append(row)\n    return {\"results\": results, \"ops\": ops, \"lines\": lines}\n\n\ndef cmd_run_buggy(spec):\n    \"\"\"Run ONLY public BugBot buggy function on student's arguments; server verifies counterexample.\"\"\"\n    try:\n        args = ast.literal_eval(\"(\" + spec[\"args\"].strip() + \",)\")\n    except Exception as e:\n        return {\"ok\": False, \"reason\": \"parse\", \"msg\": type(e).__name__}\n    call = spec[\"fn\"] + \"(*__args)\"\n    bug = _execute(spec[\"buggy\"], expr=call, extra={\"__args\": copy.deepcopy(args)}, line_budget=50000, time_budget=3.0)\n    err_txt = (bug.error[\"type\"] + (\": \" + bug.error[\"msg\"] if bug.error.get(\"msg\") else \"\")) if bug.error else None\n    return {\n        \"ok\": True,\n        \"args\": short_repr(args, 120)[1:-1].rstrip(\",\"),\n        \"got\": err_txt if err_txt else short_repr(bug.value, 180),\n        \"err\": err_txt,\n    }\n\n\nDIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # north, east, south, west\n\n\nclass Bot:\n    def __init__(self, level):\n        self.grid = [list(row) for row in level[\"grid\"]]\n        self.h = len(self.grid)\n        self.w = max(len(r) for r in self.grid)\n        self.x = self.y = 0\n        self.d = 1\n        for y, row in enumerate(self.grid):\n            for x, c in enumerate(row):\n                if c in \"^>v\u003c\":\n                    self.x, self.y, self.d = x, y, \"^>v\u003c\".index(c)\n                    row[x] = \".\"\n        self.energy = int(level.get(\"energy\", 60))\n        self.max_actions = int(level.get(\"maxActions\", 400))\n        self.actions = 0\n        self.got = 0\n        self.events = []\n\n    def cell(self, x, y):\n        if y \u003c 0 or y >= self.h or x \u003c 0 or x >= len(self.grid[y]):\n            return \"#\"\n        return self.grid[y][x]\n\n    def _ahead(self, turn=0):\n        dx, dy = DIRS[(self.d + turn) % 4]\n        return self.x + dx, self.y + dy\n\n    @staticmethod\n    def _line():\n        f = sys._getframe(1)\n        while f is not None and f.f_code.co_filename != STUDENT:\n            f = f.f_back\n        return f.f_lineno if f is not None else 0\n\n    def _ev(self, kind, extra=None):\n        self.events.append([kind, self.x, self.y, self.d, self.energy, self._line(), extra])\n\n    def _act(self):\n        self.actions += 1\n        if self.actions > self.max_actions:\n            raise BotHalt(\"actions\")\n\n    def move(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        c = self.cell(nx, ny)\n        if c == \"#\":\n            self._ev(\"bump\")\n            raise BotHalt(\"wall\")\n        if c == \"E\":\n            self._ev(\"bump\")\n            raise BotHalt(\"enemy\")\n        self.x, self.y = nx, ny\n        self.energy -= 1\n        if c == \"c\":\n            self.grid[ny][nx] = \".\"\n            self.got += 1\n            self._ev(\"move\", \"coin\")\n        else:\n            self._ev(\"move\")\n\n    def turn_left(self):\n        self._act()\n        self.d = (self.d + 3) % 4\n        self._ev(\"turn\")\n\n    def turn_right(self):\n        self._act()\n        self.d = (self.d + 1) % 4\n        self._ev(\"turn\")\n\n    def attack(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        self.energy -= 1\n        if self.cell(nx, ny) == \"E\":\n            self.grid[ny][nx] = \".\"\n            self._ev(\"attack\", \"hit\")\n        else:\n            self._ev(\"attack\", \"miss\")\n\n    def say(self, *things):\n        self._ev(\"say\", \" \".join(str(t) for t in things)[:60])\n\n    def wall_ahead(self):\n        return self.cell(*self._ahead()) == \"#\"\n\n    def enemy_ahead(self):\n        return self.cell(*self._ahead()) == \"E\"\n\n    def path_ahead(self):\n        return self.cell(*self._ahead()) not in \"#E\"\n\n    def path_left(self):\n        return self.cell(*self._ahead(3)) not in \"#E\"\n\n    def path_right(self):\n        return self.cell(*self._ahead(1)) not in \"#E\"\n\n    def coin_ahead(self):\n        return self.cell(*self._ahead()) == \"c\"\n\n    def at_goal(self):\n        return self.cell(self.x, self.y) == \"G\"\n\n    def get_energy(self):\n        return self.energy\n\n    def coins_left(self):\n        return sum(row.count(\"c\") for row in self.grid)\n\n    def enemies_left(self):\n        return sum(row.count(\"E\") for row in self.grid)\n\n    def api(self):\n        return {\n            \"move\": self.move,\n            \"turn_left\": self.turn_left,\n            \"turn_right\": self.turn_right,\n            \"attack\": self.attack,\n            \"say\": self.say,\n            \"wall_ahead\": self.wall_ahead,\n            \"enemy_ahead\": self.enemy_ahead,\n            \"path_ahead\": self.path_ahead,\n            \"path_left\": self.path_left,\n            \"path_right\": self.path_right,\n            \"coin_ahead\": self.coin_ahead,\n            \"at_goal\": self.at_goal,\n            \"energy\": self.get_energy,\n            \"coins_left\": self.coins_left,\n            \"enemies_left\": self.enemies_left,\n        }\n\n\ndef _count_statements(tree):\n    n = 0\n    for node in ast.walk(tree):\n        if isinstance(node, ast.stmt):\n            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):\n                continue\n            if isinstance(node, ast.Pass):\n                continue\n            n += 1\n    return n\n\n\ndef cmd_bot(spec):\n    runs = []\n    statements = None\n    try:\n        statements = _count_statements(ast.parse(spec[\"code\"]))\n    except SyntaxError:\n        pass\n    for level in spec[\"maps\"]:\n        bot = Bot(level)\n        r = _execute(spec[\"code\"], extra=bot.api(), line_budget=spec.get(\"budget\", 60000), time_budget=4.0)\n        reason = \"goal\"\n        if r.error:\n            reason = \"error\"\n        elif r.halt:\n            reason = r.halt\n        elif not bot.at_goal():\n            reason = \"nogoal\"\n        elif spec.get(\"coins\") and bot.coins_left():\n            reason = \"coins\"\n        elif spec.get(\"clear\") and bot.enemies_left():\n            reason = \"enemies\"\n        runs.append({\n            \"events\": bot.events,\n            \"win\": reason == \"goal\",\n            \"reason\": reason,\n            \"error\": r.error,\n            \"energyUsed\": int(level.get(\"energy\", 60)) - bot.energy,\n            \"actions\": bot.actions,\n            \"coins\": bot.got,\n            \"shown\": r.shown[-400:],\n        })\n    return {\"runs\": runs, \"win\": all(x[\"win\"] for x in runs), \"statements\": statements}\n\n\ndef cmd_analyze(spec):\n    code = spec[\"code\"]\n    try:\n        tree = ast.parse(code)\n    except SyntaxError as e:\n        return {\"ok\": False, \"error\": _syntax_error(e)}\n\n    def depth_of(node, d=0):\n        best = d\n        for child in ast.iter_child_nodes(node):\n            nd = d + 1 if isinstance(child, (ast.For, ast.While, ast.If, ast.With, ast.Try)) else d\n            best = max(best, depth_of(child, nd))\n        return best\n\n    names = set()\n    for node in ast.walk(tree):\n        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):\n            names.add(node.id)\n        elif isinstance(node, ast.arg):\n            names.add(node.arg)\n    code_lines = [ln for ln in code.split(\"\\n\") if ln.strip() and not ln.strip().startswith(\"#\")]\n    loop_vars = set(\"ijknxy_\")\n    return {\n        \"ok\": True,\n        \"statements\": _count_statements(tree),\n        \"chars\": len(\"\".join(ln.strip() for ln in code_lines)),\n        \"lines\": len(code_lines),\n        \"maxLine\": max((len(ln) for ln in code.split(\"\\n\")), default=0),\n        \"depth\": depth_of(tree),\n        \"shortNames\": sorted(n for n in names if len(n) == 1 and n not in loop_vars),\n        \"semicolons\": any(\";\" in ln.split(\"#\")[0] and \"'\" not in ln and '\"' not in ln for ln in code_lines),\n        \"functions\": [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)],\n    }\n\n\n_COMMANDS = {\n    \"run\": cmd_run,\n    \"run_harness\": cmd_run_harness,\n    \"run_buggy\": cmd_run_buggy,\n    \"bot\": cmd_bot,\n    \"analyze\": cmd_analyze,\n}\n\n\ndef pq_dispatch(cmd, payload):\n    try:\n        return json.dumps(_COMMANDS[cmd](json.loads(payload)))\n    except BaseException as e:  # a bug in the harness itself, never the student's fault\n        sys.settrace(None)\n        return json.dumps({\"harness_error\": type(e).__name__ + \": \" + str(e), \"tb\": traceback.format_exc()[-1500:]})\n";
+const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once into Pyodide.\n# Everything a student writes is run from here, so that it can be measured,\n# traced, fed input, plot-captured, and stopped when it runs away.\nimport ast\nimport base64\nimport builtins\nimport copy\nimport io\nimport json\nimport math\nimport os\nimport random\nimport re\nimport shutil\nimport sys\nimport time\nimport traceback\nimport types\nimport warnings\n\nos.environ[\"MPLBACKEND\"] = \"Agg\"\n\nSTUDENT = \"\u003cstudent>\"\nRUN_DIR = \"/pq_run\"\nBLOCKED = {\"js\", \"pyodide\", \"pyodide_js\", \"_pyodide\", \"micropip\", \"pyodide_kernel\"}\n\n_real_import = builtins.__import__\n_real_monotonic = time.monotonic\ntime.sleep = lambda seconds=0: None  # waiting is instant here\n\n\ndef _prime_opcode_tracing():\n    # CPython only delivers per-operation events to sys.settrace() once some\n    # frame has asked for them; ask once now so the first measured run counts.\n    sys._getframe().f_trace_opcodes = True\n\n\n_prime_opcode_tracing()\n\n\nclass PQStop(BaseException):\n    \"\"\"Control flow the student's `except Exception:` cannot swallow.\"\"\"\n\n\nclass StepLimit(PQStop):\n    pass\n\n\nclass TimeBudgetExceeded(PQStop):\n    pass\n\n\nclass OutputLimit(PQStop):\n    pass\n\n\nclass NeedInput(PQStop):\n    pass\n\n\nclass BotHalt(PQStop):\n    def __init__(self, reason):\n        super().__init__(reason)\n        self.reason = reason\n\n\nclass Console:\n    \"\"\"`out` is stdout (graded). `err` is stderr (warnings/errors). `log` is combined stdout+prompts.\"\"\"\n\n    def __init__(self, cap=30000):\n        self.out = []\n        self.err = []\n        self.log = []\n        self.chunks = []\n        self.size = 0\n        self.cap = cap\n\n    def _add_chunk(self, kind, s):\n        if not s:\n            return\n        if self.chunks and self.chunks[-1][0] == kind:\n            self.chunks[-1][1] += s\n        else:\n            self.chunks.append([kind, s])\n\n    def write(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.out.append(s)\n        self.log.append(s)\n        self._add_chunk(\"out\", s)\n        return len(s)\n\n    def write_err(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.err.append(s)\n        self._add_chunk(\"err\", s)\n        return len(s)\n\n    def echo(self, s):\n        self.log.append(s)\n        self._add_chunk(\"echo\", s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n    @property\n    def text(self):\n        return \"\".join(self.out)\n\n    @property\n    def err_text(self):\n        return \"\".join(self.err)\n\n    @property\n    def shown(self):\n        return \"\".join(self.log)\n\n\nclass ErrStream:\n    def __init__(self, console):\n        self.console = console\n\n    def write(self, s):\n        return self.console.write_err(s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n\ndef short_repr(value, limit=80):\n    try:\n        r = repr(value)\n    except BaseException:  # a broken __repr__ must not break the game\n        r = \"\u003c\" + type(value).__name__ + \">\"\n    if len(r) > limit:\n        r = r[: limit - 1] + \"…\"\n    return r\n\n\ndef _to_json_value(value, depth=0):\n    \"\"\"Convert common Python & NumPy values to JSON-safe form for server grading.\"\"\"\n    if depth > 12:\n        return False, None\n    # Handle NumPy arrays and scalars cleanly without importing numpy eagerly\n    if type(value).__module__.startswith(\"numpy\"):\n        if hasattr(value, \"tolist\") and callable(value.tolist):\n            if getattr(value, \"size\", 1) > 5000:\n                return False, None\n            try:\n                value = value.tolist()\n            except Exception:\n                return False, None\n        elif hasattr(value, \"item\") and callable(value.item):\n            try:\n                value = value.item()\n            except Exception:\n                return False, None\n    if value is None or isinstance(value, (bool, int, str)):\n        return True, value\n    if isinstance(value, float):\n        if math.isfinite(value):\n            return True, value\n        return False, None\n    if isinstance(value, (list, tuple)):\n        if len(value) > 500:\n            return False, None\n        out = []\n        for item in value:\n            ok, conv = _to_json_value(item, depth + 1)\n            if not ok:\n                return False, None\n            out.append(conv)\n        return True, out\n    if isinstance(value, dict):\n        if len(value) > 200:\n            return False, None\n        if all(isinstance(k, str) for k in value.keys()):\n            out = {}\n            for k, v in value.items():\n                ok, conv = _to_json_value(v, depth + 1)\n                if not ok:\n                    return False, None\n                out[k] = conv\n            return True, out\n        pairs = []\n        for k, v in value.items():\n            ok_k, ck = _to_json_value(k, depth + 1)\n            ok_v, cv = _to_json_value(v, depth + 1)\n            if not ok_k or not ok_v:\n                return False, None\n            pairs.append([ck, cv])\n        pairs.sort(key=lambda kv: json.dumps(kv[0], sort_keys=True))\n        return True, {\"__dict_non_str__\": pairs}\n    return False, None\n\n\ndef _value_type_name(value):\n    if type(value).__module__.startswith(\"numpy\"):\n        if hasattr(value, \"tolist\") and callable(value.tolist):\n            if getattr(value, \"size\", 1) <= 5000:\n                try:\n                    return type(value.tolist()).__name__\n                except Exception:\n                    pass\n        elif hasattr(value, \"item\") and callable(value.item):\n            try:\n                return type(value.item()).__name__\n            except Exception:\n                pass\n    return type(value).__name__\n\n\n_HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)\n\n\nclass Snap:\n    \"\"\"Records what changed before each line runs, for the step-through view.\"\"\"\n\n    def __init__(self, console, cap=400):\n        self.console = console\n        self.cap = cap\n        self.steps = []\n        self.truncated = False\n        self.stack = []\n        self.seen = {}\n        self.global_seen = {}\n        self.out_pos = 0\n\n    def _vars_from(self, src):\n        res = {}\n        for k, v in list(src.items()):\n            if k.startswith(\"__\") or isinstance(v, _HIDDEN_TYPES):\n                continue\n            res[k] = short_repr(v, 60)\n        return res\n\n    def _emit(self, frame, extra=None):\n        if len(self.steps) >= self.cap:\n            self.truncated = True\n            return\n        fid = id(frame)\n        is_mod = frame.f_code.co_name == \"\u003cmodule>\"\n        cur = self._vars_from(frame.f_globals if is_mod else frame.f_locals)\n        prev = self.seen.get(fid, {})\n        changed = {k: v for k, v in cur.items() if prev.get(k) != v}\n        removed = [k for k in prev if k not in cur]\n        self.seen[fid] = cur\n\n        # Track global variable mutations even while inside a function\n        g_cur = cur if is_mod else self._vars_from(frame.f_globals)\n        g_changed = {}\n        g_removed = []\n        if not is_mod:\n            g_changed = {k: v for k, v in g_cur.items() if self.global_seen.get(k) != v}\n            g_removed = [k for k in self.global_seen if k not in g_cur]\n        self.global_seen = g_cur\n\n        shown = self.console.shown\n        step = {\n            \"l\": frame.f_lineno,\n            \"d\": max(0, len(self.stack) - 1),\n            \"f\": frame.f_code.co_name,\n            \"v\": changed,\n            \"o\": shown[self.out_pos:],\n        }\n        if removed:\n            step[\"del\"] = removed\n        if g_changed:\n            step[\"gv\"] = g_changed\n        if g_removed:\n            step[\"gdel\"] = g_removed\n        self.out_pos = len(shown)\n        if extra:\n            step.update(extra)\n        self.steps.append(step)\n\n    def enter(self, frame):\n        self.stack.append(id(frame))\n\n    def line(self, frame):\n        self._emit(frame)\n\n    def leave(self, frame, value):\n        extra = {\"end\": 1}\n        if frame.f_code.co_name != \"\u003cmodule>\":\n            extra[\"r\"] = short_repr(value, 60)\n        self._emit(frame, extra)\n        self.seen.pop(id(frame), None)\n        if self.stack:\n            self.stack.pop()\n\n\nclass Meter:\n    \"\"\"Counts executed lines, ops, and wall-clock time to halt runaway student code cleanly.\"\"\"\n\n    def __init__(self, line_budget=200000, count_ops=False, op_budget=1500000, snap=None, time_budget=4.5):\n        self.lines = 0\n        self.ops = 0\n        self.line_budget = line_budget\n        self.op_budget = op_budget\n        self.count_ops = count_ops\n        self.snap = snap\n        self.time_budget = time_budget\n        self.start_time = _real_monotonic()\n\n    def start(self):\n        self.start_time = _real_monotonic()\n        sys.settrace(self._global)\n\n    @staticmethod\n    def stop():\n        sys.settrace(None)\n\n    def _global(self, frame, event, arg):\n        if frame.f_code.co_filename != STUDENT:\n            return None\n        if self.count_ops:\n            frame.f_trace_opcodes = True\n        if self.snap is not None:\n            self.snap.enter(frame)\n        return self._local\n\n    def _local(self, frame, event, arg):\n        if event == \"line\":\n            self.lines += 1\n            if self.lines > self.line_budget:\n                raise StepLimit()\n            if self.time_budget is not None and (self.lines & 511) == 0:\n                if _real_monotonic() - self.start_time > self.time_budget:\n                    raise TimeBudgetExceeded()\n            if self.snap is not None:\n                self.snap.line(frame)\n        elif event == \"opcode\":\n            self.ops += 1\n            if self.ops > self.op_budget:\n                raise StepLimit()\n        elif event == \"return\":\n            if self.snap is not None:\n                self.snap.leave(frame, arg)\n        return self._local\n\n\ndef _prepare_fs(files):\n    try:\n        os.chdir(\"/\")\n        shutil.rmtree(RUN_DIR, ignore_errors=True)\n        os.makedirs(RUN_DIR, exist_ok=True)\n        for name, text in (files or {}).items():\n            path = os.path.join(RUN_DIR, name)\n            os.makedirs(os.path.dirname(path), exist_ok=True)\n            with open(path, \"w\", encoding=\"utf-8\") as fh:\n                fh.write(text)\n        os.chdir(RUN_DIR)\n    except OSError:\n        pass\n\n\ndef _stdin_lines(stdin):\n    if stdin is None:\n        return []\n    if isinstance(stdin, str):\n        norm = stdin.replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\\n\")\n        text = norm[:-1] if norm.endswith(\"\\n\") else norm\n        return text.split(\"\\n\") if text != \"\" or norm == \"\\n\" else []\n    return [str(x).replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\") for x in stdin]\n\n\ndef _close_plots():\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is not None:\n        try:\n            plt.close(\"all\")\n        except Exception:\n            pass\n\n\ndef _capture_plots(limit=4):\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is None:\n        return []\n    plots = []\n    try:\n        figs = list(plt.get_fignums())[:limit]\n        for num in figs:\n            fig = plt.figure(num)\n            buf = io.BytesIO()\n            fig.savefig(buf, format=\"png\", dpi=110, bbox_inches=\"tight\")\n            b64 = base64.b64encode(buf.getvalue()).decode(\"ascii\")\n            plots.append(\"data:image/png;base64,\" + b64)\n    except Exception:\n        pass\n    finally:\n        _close_plots()\n    return plots\n\n\ndef _namespace(console, stdin, interactive, extra):\n    b = dict(builtins.__dict__)\n    queue = _stdin_lines(stdin)\n    last_prompt = [\"\"]\n\n    def _input(prompt=\"\"):\n        p = str(prompt)\n        last_prompt[0] = p\n        console.echo(p)\n        if not queue:\n            if interactive:\n                raise NeedInput()\n            raise EOFError(\"EOF when reading a line\")\n        line = queue.pop(0)\n        console.echo(line + \"\\n\")\n        return line\n\n    def _import(name, globals=None, locals=None, fromlist=(), level=0):\n        if name.split(\".\")[0] in BLOCKED:\n            raise ModuleNotFoundError(\"No module named '\" + name + \"'\")\n        return _real_import(name, globals, locals, fromlist, level)\n\n    def _help(*args, **kwargs):\n        print(\"help() is not available here. Use the Learning Coach instead.\")\n\n    b[\"input\"] = _input\n    b[\"__import__\"] = _import\n    b[\"help\"] = _help\n    b.pop(\"breakpoint\", None)\n    ns = {\"__name__\": \"__main__\", \"__builtins__\": b}\n    if extra:\n        ns.update(extra)\n    return ns, last_prompt\n\n\ndef _syntax_error(e):\n    text = (e.text or \"\").rstrip(\"\\n\")\n    lines = [\"  line %s\" % e.lineno]\n    if text:\n        stripped = text.lstrip()\n        pad = len(text) - len(stripped)\n        lines.append(\"    \" + stripped)\n        if e.offset:\n            lines.append(\"    \" + \" \" * max(0, e.offset - 1 - pad) + \"^\")\n    lines.append(\"%s: %s\" % (type(e).__name__, e.msg))\n    return {\n        \"type\": type(e).__name__,\n        \"msg\": e.msg,\n        \"line\": e.lineno,\n        \"col\": e.offset,\n        \"tb\": \"\\n\".join(lines),\n        \"syntax\": True,\n    }\n\n\ndef _runtime_error(e):\n    frames = []\n    tb = e.__traceback__\n    while tb is not None:\n        code = tb.tb_frame.f_code\n        if code.co_filename == STUDENT:\n            frames.append((tb.tb_lineno, code.co_name))\n        tb = tb.tb_next\n    if isinstance(e, SyntaxError):\n        return _syntax_error(e)\n    msg = str(e)\n    name = type(e).__name__\n    lines = [\"Traceback (most recent call last):\"]\n    lines += [\"  line %d, in %s\" % (ln, fn) for ln, fn in frames]\n    lines.append(name + (\": \" + msg if msg else \"\"))\n    return {\"type\": name, \"msg\": msg, \"line\": frames[-1][0] if frames else None, \"tb\": \"\\n\".join(lines)}\n\n\nclass Result:\n    __slots__ = (\"stdout\", \"stderr\", \"shown\", \"chunks\", \"error\", \"lines\", \"ops\", \"need_input\",\n                 \"input_prompt\", \"value\", \"has_value\", \"expr_printed\", \"halt\", \"steps\",\n                 \"truncated\", \"plots\")\n\n    def __init__(self):\n        self.stdout = \"\"\n        self.stderr = \"\"\n        self.shown = \"\"\n        self.chunks = []\n        self.error = None\n        self.lines = 0\n        self.ops = 0\n        self.need_input = False\n        self.input_prompt = \"\"\n        self.value = None\n        self.has_value = False\n        self.expr_printed = \"\"\n        self.halt = None\n        self.steps = None\n        self.truncated = False\n        self.plots = []\n\n\ndef _execute(code, stdin=None, files=None, expr=None, interactive=False, line_budget=200000,\n             count_ops=False, want_trace=False, extra=None, seed=0, time_budget=4.5,\n             capture_plots=False):\n    res = Result()\n    console = Console()\n    err_stream = ErrStream(console)\n    _prepare_fs(files)\n    _close_plots()\n    if seed is not None:\n        random.seed(seed)\n    snap = Snap(console) if want_trace else None\n    meter = Meter(line_budget, count_ops, snap=snap, time_budget=time_budget)\n    ns, last_prompt = _namespace(console, stdin, interactive, extra)\n    old_out, old_err = sys.stdout, sys.stderr\n    old_showwarning = warnings.showwarning\n    def _pq_showwarning(message, category, filename, lineno, file=None, line=None):\n        target = file if file is not None else err_stream\n        try:\n            target.write(warnings.formatwarning(message, category, filename, lineno, line))\n        except Exception:\n            pass\n    sys.stdout = console\n    sys.stderr = err_stream\n    warnings.showwarning = _pq_showwarning\n    try:\n        try:\n            compiled = compile(code, STUDENT, \"exec\")\n        except SyntaxError as e:\n            res.error = _syntax_error(e)\n            compiled = None\n        except (ValueError, OverflowError) as e:\n            res.error = {\"type\": type(e).__name__, \"msg\": str(e), \"line\": None, \"tb\": str(e)}\n            compiled = None\n        if compiled is not None:\n            expr_code = compile(expr, \"\u003ctest>\", \"eval\") if expr is not None else None\n            meter.start()\n            try:\n                exec(compiled, ns)\n                if expr_code is not None:\n                    mark = len(console.out)\n                    res.value = eval(expr_code, ns)\n                    res.has_value = True\n                    res.expr_printed = \"\".join(console.out[mark:])\n            finally:\n                meter.stop()\n    except SystemExit:\n        pass\n    except NeedInput:\n        res.need_input = True\n        res.input_prompt = last_prompt[0]\n    except StepLimit:\n        res.error = {\"type\": \"StepLimit\", \"msg\": \"The program ran for too many steps.\", \"line\": None,\n                     \"tb\": \"Stopped: too many steps. Is there a loop that never ends?\"}\n    except TimeBudgetExceeded:\n        res.error = {\"type\": \"TimeLimit\", \"msg\": \"The program took too long and was stopped.\", \"line\": None,\n                     \"tb\": \"Stopped: the program ran for too long. Is there a loop that never ends?\"}\n    except OutputLimit:\n        res.error = {\"type\": \"OutputLimit\", \"msg\": \"The program printed too much.\", \"line\": None,\n                     \"tb\": \"Stopped: too much output. Is a loop printing forever?\"}\n    except BotHalt as h:\n        res.halt = h.reason\n    except BaseException as e:\n        res.error = _runtime_error(e)\n    finally:\n        sys.stdout, sys.stderr = old_out, old_err\n        warnings.showwarning = old_showwarning\n        if capture_plots and not res.need_input:\n            res.plots = _capture_plots()\n        else:\n            _close_plots()\n    res.stdout = console.text\n    res.stderr = console.err_text\n    res.shown = console.shown\n    res.chunks = console.chunks\n    res.lines = meter.lines\n    res.ops = meter.ops\n    if snap is not None:\n        res.steps = snap.steps\n        res.truncated = snap.truncated\n    return res\n\n\n# ---------------------------------------------------------------- commands\n\ndef cmd_run(spec):\n    r = _execute(\n        spec[\"code\"],\n        stdin=spec.get(\"stdin\"),\n        files=spec.get(\"files\"),\n        interactive=bool(spec.get(\"interactive\")),\n        line_budget=spec.get(\"budget\", 200000),\n        count_ops=bool(spec.get(\"ops\")),\n        want_trace=bool(spec.get(\"trace\")),\n        seed=spec.get(\"seed\", 0),\n        time_budget=spec.get(\"time_budget\", 4.5),\n        capture_plots=bool(spec.get(\"plots\")),\n    )\n    out = {\n        \"stdout\": r.stdout,\n        \"stderr\": r.stderr,\n        \"shown\": r.shown,\n        \"chunks\": r.chunks,\n        \"error\": r.error,\n        \"lines\": r.lines,\n        \"ops\": r.ops,\n        \"need_input\": r.need_input,\n        \"input_prompt\": r.input_prompt,\n    }\n    if r.plots:\n        out[\"plots\"] = r.plots\n    if r.steps is not None:\n        out[\"steps\"] = r.steps\n        out[\"truncated\"] = r.truncated\n    return out\n\n\ndef cmd_run_harness(spec):\n    \"\"\"Run ONLY student code against public/harness test inputs; server grades outputs.\"\"\"\n    results = []\n    ops = 0\n    lines = 0\n    tests = spec.get(\"tests\") or []\n    budget = spec.get(\"budget\", 200000)\n    count_ops = bool(spec.get(\"ops\"))\n    time_budget = spec.get(\"time_budget\", 6.0)\n    for i, t in enumerate(tests):\n        idx = t.get(\"idx\", i)\n        got = _execute(\n            spec[\"code\"],\n            stdin=t.get(\"stdin\"),\n            files=t.get(\"files\", spec.get(\"files\")),\n            expr=t.get(\"expr\"),\n            line_budget=budget,\n            count_ops=count_ops,\n            time_budget=time_budget,\n        )\n        ops += got.ops\n        lines += got.lines\n        row = {\"idx\": idx}\n        if got.error:\n            row[\"err\"] = got.error[\"type\"] + (\": \" + got.error[\"msg\"] if got.error.get(\"msg\") else \"\")\n            row[\"error\"] = got.error\n            row[\"out\"] = got.shown[-600:]\n        elif t.get(\"expr\") is not None:\n            row[\"val\"] = short_repr(got.value, 500)\n            row[\"val_type\"] = _value_type_name(got.value)\n            ok_json, jval = _to_json_value(got.value)\n            if ok_json:\n                row[\"val_json\"] = jval\n            if got.value is None and got.expr_printed.strip():\n                row[\"printed\"] = True\n        else:\n            row[\"out\"] = got.stdout[:3000]\n        results.append(row)\n    return {\"results\": results, \"ops\": ops, \"lines\": lines}\n\n\ndef cmd_run_buggy(spec):\n    \"\"\"Run ONLY public BugBot buggy function on student's arguments; server verifies counterexample.\"\"\"\n    try:\n        args = ast.literal_eval(\"(\" + spec[\"args\"].strip() + \",)\")\n    except Exception as e:\n        return {\"ok\": False, \"reason\": \"parse\", \"msg\": type(e).__name__}\n    call = spec[\"fn\"] + \"(*__args)\"\n    bug = _execute(spec[\"buggy\"], expr=call, extra={\"__args\": copy.deepcopy(args)}, line_budget=50000, time_budget=3.0)\n    err_txt = (bug.error[\"type\"] + (\": \" + bug.error[\"msg\"] if bug.error.get(\"msg\") else \"\")) if bug.error else None\n    return {\n        \"ok\": True,\n        \"args\": short_repr(args, 120)[1:-1].rstrip(\",\"),\n        \"got\": err_txt if err_txt else short_repr(bug.value, 180),\n        \"err\": err_txt,\n    }\n\n\nDIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # north, east, south, west\n\n\nclass Bot:\n    def __init__(self, level):\n        self.grid = [list(row) for row in level[\"grid\"]]\n        self.h = len(self.grid)\n        self.w = max(len(r) for r in self.grid)\n        self.x = self.y = 0\n        self.d = 1\n        for y, row in enumerate(self.grid):\n            for x, c in enumerate(row):\n                if c in \"^>v\u003c\":\n                    self.x, self.y, self.d = x, y, \"^>v\u003c\".index(c)\n                    row[x] = \".\"\n        self.energy = int(level.get(\"energy\", 60))\n        self.max_actions = int(level.get(\"maxActions\", 400))\n        self.actions = 0\n        self.got = 0\n        self.events = []\n\n    def cell(self, x, y):\n        if y \u003c 0 or y >= self.h or x \u003c 0 or x >= len(self.grid[y]):\n            return \"#\"\n        return self.grid[y][x]\n\n    def _ahead(self, turn=0):\n        dx, dy = DIRS[(self.d + turn) % 4]\n        return self.x + dx, self.y + dy\n\n    @staticmethod\n    def _line():\n        f = sys._getframe(1)\n        while f is not None and f.f_code.co_filename != STUDENT:\n            f = f.f_back\n        return f.f_lineno if f is not None else 0\n\n    def _ev(self, kind, extra=None):\n        self.events.append([kind, self.x, self.y, self.d, self.energy, self._line(), extra])\n\n    def _act(self):\n        self.actions += 1\n        if self.actions > self.max_actions:\n            raise BotHalt(\"actions\")\n\n    def move(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        c = self.cell(nx, ny)\n        if c == \"#\":\n            self._ev(\"bump\")\n            raise BotHalt(\"wall\")\n        if c == \"E\":\n            self._ev(\"bump\")\n            raise BotHalt(\"enemy\")\n        self.x, self.y = nx, ny\n        self.energy -= 1\n        if c == \"c\":\n            self.grid[ny][nx] = \".\"\n            self.got += 1\n            self._ev(\"move\", \"coin\")\n        else:\n            self._ev(\"move\")\n\n    def turn_left(self):\n        self._act()\n        self.d = (self.d + 3) % 4\n        self._ev(\"turn\")\n\n    def turn_right(self):\n        self._act()\n        self.d = (self.d + 1) % 4\n        self._ev(\"turn\")\n\n    def attack(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        self.energy -= 1\n        if self.cell(nx, ny) == \"E\":\n            self.grid[ny][nx] = \".\"\n            self._ev(\"attack\", \"hit\")\n        else:\n            self._ev(\"attack\", \"miss\")\n\n    def say(self, *things):\n        self._ev(\"say\", \" \".join(str(t) for t in things)[:60])\n\n    def wall_ahead(self):\n        return self.cell(*self._ahead()) == \"#\"\n\n    def enemy_ahead(self):\n        return self.cell(*self._ahead()) == \"E\"\n\n    def path_ahead(self):\n        return self.cell(*self._ahead()) not in \"#E\"\n\n    def path_left(self):\n        return self.cell(*self._ahead(3)) not in \"#E\"\n\n    def path_right(self):\n        return self.cell(*self._ahead(1)) not in \"#E\"\n\n    def coin_ahead(self):\n        return self.cell(*self._ahead()) == \"c\"\n\n    def at_goal(self):\n        return self.cell(self.x, self.y) == \"G\"\n\n    def get_energy(self):\n        return self.energy\n\n    def coins_left(self):\n        return sum(row.count(\"c\") for row in self.grid)\n\n    def enemies_left(self):\n        return sum(row.count(\"E\") for row in self.grid)\n\n    def api(self):\n        return {\n            \"move\": self.move,\n            \"turn_left\": self.turn_left,\n            \"turn_right\": self.turn_right,\n            \"attack\": self.attack,\n            \"say\": self.say,\n            \"wall_ahead\": self.wall_ahead,\n            \"enemy_ahead\": self.enemy_ahead,\n            \"path_ahead\": self.path_ahead,\n            \"path_left\": self.path_left,\n            \"path_right\": self.path_right,\n            \"coin_ahead\": self.coin_ahead,\n            \"at_goal\": self.at_goal,\n            \"energy\": self.get_energy,\n            \"coins_left\": self.coins_left,\n            \"enemies_left\": self.enemies_left,\n        }\n\n\ndef _count_statements(tree):\n    n = 0\n    for node in ast.walk(tree):\n        if isinstance(node, ast.stmt):\n            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):\n                continue\n            if isinstance(node, ast.Pass):\n                continue\n            n += 1\n    return n\n\n\ndef cmd_bot(spec):\n    runs = []\n    statements = None\n    try:\n        statements = _count_statements(ast.parse(spec[\"code\"]))\n    except SyntaxError:\n        pass\n    for level in spec[\"maps\"]:\n        bot = Bot(level)\n        r = _execute(spec[\"code\"], extra=bot.api(), line_budget=spec.get(\"budget\", 60000), time_budget=4.0)\n        reason = \"goal\"\n        if r.error:\n            reason = \"error\"\n        elif r.halt:\n            reason = r.halt\n        elif not bot.at_goal():\n            reason = \"nogoal\"\n        elif spec.get(\"coins\") and bot.coins_left():\n            reason = \"coins\"\n        elif spec.get(\"clear\") and bot.enemies_left():\n            reason = \"enemies\"\n        runs.append({\n            \"events\": bot.events,\n            \"win\": reason == \"goal\",\n            \"reason\": reason,\n            \"error\": r.error,\n            \"energyUsed\": int(level.get(\"energy\", 60)) - bot.energy,\n            \"actions\": bot.actions,\n            \"coins\": bot.got,\n            \"shown\": r.shown[-400:],\n        })\n    return {\"runs\": runs, \"win\": all(x[\"win\"] for x in runs), \"statements\": statements}\n\n\ndef cmd_analyze(spec):\n    code = spec[\"code\"]\n    try:\n        tree = ast.parse(code)\n    except SyntaxError as e:\n        return {\"ok\": False, \"error\": _syntax_error(e)}\n\n    def depth_of(node, d=0):\n        best = d\n        for child in ast.iter_child_nodes(node):\n            nd = d + 1 if isinstance(child, (ast.For, ast.While, ast.If, ast.With, ast.Try)) else d\n            best = max(best, depth_of(child, nd))\n        return best\n\n    names = set()\n    for node in ast.walk(tree):\n        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):\n            names.add(node.id)\n        elif isinstance(node, ast.arg):\n            names.add(node.arg)\n    code_lines = [ln for ln in code.split(\"\\n\") if ln.strip() and not ln.strip().startswith(\"#\")]\n    loop_vars = set(\"ijknxy_\")\n    return {\n        \"ok\": True,\n        \"statements\": _count_statements(tree),\n        \"chars\": len(\"\".join(ln.strip() for ln in code_lines)),\n        \"lines\": len(code_lines),\n        \"maxLine\": max((len(ln) for ln in code.split(\"\\n\")), default=0),\n        \"depth\": depth_of(tree),\n        \"shortNames\": sorted(n for n in names if len(n) == 1 and n not in loop_vars),\n        \"semicolons\": any(\";\" in ln.split(\"#\")[0] and \"'\" not in ln and '\"' not in ln for ln in code_lines),\n        \"functions\": [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)],\n    }\n\n\n_COMMANDS = {\n    \"run\": cmd_run,\n    \"run_harness\": cmd_run_harness,\n    \"run_buggy\": cmd_run_buggy,\n    \"bot\": cmd_bot,\n    \"analyze\": cmd_analyze,\n}\n\n\ndef pq_dispatch(cmd, payload):\n    try:\n        return json.dumps(_COMMANDS[cmd](json.loads(payload)))\n    except BaseException as e:  # a bug in the harness itself, never the student's fault\n        sys.settrace(None)\n        return json.dumps({\"harness_error\": type(e).__name__ + \": \" + str(e), \"tb\": traceback.format_exc()[-1500:]})\n";
 // Small helpers shared by the whole page.
 (() => {
   const PQ = {};
@@ -218,6 +218,15 @@ const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once 
   PQ.fmtTime = (secs) => { secs = Math.max(0, Math.round(secs)); return Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"); };
   PQ.fmtNum = (n) => Math.round(n).toLocaleString("en-US");
   PQ.dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  PQ.utcDayKey = (d = new Date()) => d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
+  PQ.utcIsoWeekKey = (d = new Date()) => {
+    const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const dow = (t.getUTCDay() + 6) % 7;
+    t.setUTCDate(t.getUTCDate() - dow + 3);
+    const jan4 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+    const week = 1 + Math.round(((t - jan4) / 864e5 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+    return t.getUTCFullYear() + "-W" + String(week).padStart(2, "0");
+  };
   PQ.dayNumber = (key) => { const [y, m, d] = key.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
   // ISO week key such as 2026-W48, plus how far through that week we are (0..1).
   PQ.weekInfo = (d = new Date()) => {
@@ -1272,8 +1281,9 @@ kook..kook..kook
   function stripPyComments(src) {
     return String(src || "").replace(/#[^\n]*/g, "");
   }
+  const SCI_IMPORT_RE = /(?:^|[;\n])\s*(?:from\s+(?:numpy|matplotlib)\b|import\s+[^\n;#]*\b(?:numpy|matplotlib)\b)/m;
   function needsScientific(src) {
-    return /\b(?:import|from)\s+(?:numpy|matplotlib)\b/.test(stripPyComments(src));
+    return SCI_IMPORT_RE.test(stripPyComments(src));
   }
 
   // Serialized into a Blob Web Worker; must remain completely self-contained.
@@ -1319,7 +1329,7 @@ kook..kook..kook
           try {
             const spec = JSON.parse(payload);
             const code = String(spec.code || spec.buggy || "").replace(/#[^\n]*/g, "");
-            if (/\b(?:import|from)\s+(?:numpy|matplotlib)\b/.test(code)) {
+            if (/(?:^|[;\n])\s*(?:from\s+(?:numpy|matplotlib)\b|import\s+[^\n;#]*\b(?:numpy|matplotlib)\b)/m.test(code)) {
               self.postMessage({ id, progress: "Loading NumPy / Matplotlib…" });
               await pyRuntime.loadPackagesFromImports(code);
             }
@@ -1464,7 +1474,7 @@ kook..kook..kook
       const timeBudget = spec && spec.time_budget !== undefined ? spec.time_budget : (scientific ? 15.0 : 4.0);
       return await Py.call("run", { ...spec, time_budget: timeBudget }, scientific ? 65000 : 10000);
     } catch (e) {
-      if (e && e.cancelled) return { stdout: "", stderr: "", shown: "", chunks: [], error: CANCELLED, lines: 0, ops: 0, need_input: false };
+      if (e && e.cancelled) return { stdout: "", stderr: "", shown: "", chunks: [], error: CANCELLED, cancelled: true, lines: 0, ops: 0, need_input: false };
       if (!e || !e.timeout) throw e;
       return { stdout: "", stderr: "", shown: "", chunks: [], error: SLOW, lines: 0, ops: 0, need_input: false };
     }
@@ -1475,6 +1485,9 @@ kook..kook..kook
       const scientific = needsScientific(spec && spec.code);
       return await Py.call("run_harness", { ...spec, time_budget: scientific ? 15.0 : 6.0 }, scientific ? 90000 : 25000);
     } catch (e) {
+      if (e && e.cancelled) {
+        return { cancelled: true, results: [], ops: 0, lines: 0, error: CANCELLED };
+      }
       if (!e || !e.timeout) throw e;
       return {
         results: (spec.tests || []).map((t, i) => ({
@@ -1492,6 +1505,9 @@ kook..kook..kook
     try {
       return await Py.call("run_buggy", spec, 8000);
     } catch (e) {
+      if (e && e.cancelled) {
+        return { ok: false, cancelled: true, reason: "cancelled", msg: CANCELLED.msg };
+      }
       if (!e || !e.timeout) throw e;
       return { ok: true, args: spec.args, got: "TimeLimit: " + SLOW.msg, err: "TimeLimit: " + SLOW.msg };
     }
@@ -1499,8 +1515,21 @@ kook..kook..kook
 
   Py.bot = async (spec) => {
     try {
-      return await Py.call("bot", spec, 12000);
+      const mapCount = Array.isArray(spec && spec.maps) ? spec.maps.length : 1;
+      const timeoutMs = Math.max(12000, mapCount * 5500);
+      return await Py.call("bot", spec, timeoutMs);
     } catch (e) {
+      if (e && e.cancelled) {
+        return {
+          cancelled: true,
+          win: false,
+          statements: null,
+          runs: (spec.maps || []).map(() => ({
+            events: [], win: false, reason: "cancelled", error: CANCELLED,
+            energyUsed: 0, actions: 0, coins: 0, shown: ""
+          }))
+        };
+      }
       if (!e || !e.timeout) throw e;
       return {
         win: false,
@@ -1530,11 +1559,13 @@ kook..kook..kook
 
   const fresh = () => ({
     v: 1, pid: Math.random().toString(36).slice(2, 10), name: "", skin: "classic", title: "", created: Date.now(),
-    xp: 0, creditedIds: {}, week: { key: PQ.weekInfo().key, xp: 0, solved: 0, bugs: 0, wins: 0 }, lastWeek: null,
+    xp: 0, legacyXpOffset: 0, creditedIds: {}, rewardClaims: {},
+    leagueScore: 0, explorerRank: "Rookie", explorerTier: 1, leagueBreakdown: {},
+    week: { key: PQ.weekInfo().key, xp: 0, solved: 0, bugs: 0, wins: 0 }, lastWeek: null,
     streak: { last: null, count: 0, best: 0, freezeWeek: null },
     done: {}, evidence: {}, skills: {}, mis: {}, badges: {}, meaningfulBadges: {}, daily: {}, bosses: {},
     arena: { rating: 1000, wins: 0, losses: 0, log: [], broke: {}, fast: false, beatAlgo: false },
-    bots: {}, golf: {}, prof: {}, rooms: {},
+    bots: {}, golf: {}, prof: {}, rooms: {}, mockFinals: [],
     counters: { noHintRun: 0, noHintBest: 0, mystery: 0 },
     bests: { bestAccuracy: 0, fastestSolveSec: null, bestMockPct: 0, totalDecompose: 0 },
     drafts: {}, lab: {}, cls: {}, duels: {},
@@ -1546,7 +1577,12 @@ kook..kook..kook
     for (const k of Object.keys(f)) {
       if (s[k] === undefined || s[k] === null) s[k] = f[k];
       else if (typeof f[k] === "object" && !Array.isArray(f[k])) {
-        for (const j of Object.keys(f[k])) if (s[k][j] === undefined) s[k][j] = f[k][j];
+        if (typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = f[k];
+        else {
+          for (const j of Object.keys(f[k])) if (s[k][j] === undefined) s[k][j] = f[k][j];
+        }
+      } else if (Array.isArray(f[k]) && !Array.isArray(s[k])) {
+        s[k] = f[k];
       }
     }
     return s;
@@ -1606,7 +1642,12 @@ kook..kook..kook
   rebuildLookups();
 
   const keyOf = (m) => (m.type === "bot" ? m.level : m.type === "bug" ? m.bug : m.type === "decompose" ? (m.decompose || m.id) : m.id);
-  const isDone = (m) => !!S.done[keyOf(m)] || !!(S.evidence && S.evidence[keyOf(m)] && S.evidence[keyOf(m)].solvedAt);
+  const canonicalIdOf = (m) => (!m ? "" : m.type === "bot" ? m.level : m.type === "bug" ? m.bug : m.type === "decompose" ? (m.decompose || m.id) : (m.type === "quiz" && m.item) ? m.item : m.id);
+  const isDone = (m) => {
+    const k = keyOf(m);
+    const ck = canonicalIdOf(m);
+    return !!(S.done[k] || S.done[ck] || (S.evidence && ((S.evidence[k] && S.evidence[k].solvedAt) || (S.evidence[ck] && S.evidence[ck].solvedAt))));
+  };
   const progress = (w) => ({ n: w.missions.filter(isDone).length, total: w.missions.length });
   const unlocked = (w) => {
     if (!w || w.n === 1 || isTeacherDemo() || (S.settings && S.settings.unlockAll)) return true;
@@ -1667,33 +1708,56 @@ kook..kook..kook
     return { level: L, into: S.xp - xpAt(L), need: xpAt(L + 1) - xpAt(L), frac: (S.xp - xpAt(L)) / (xpAt(L + 1) - xpAt(L)) };
   };
   const PACE = { rookie: 55, loop: 95, bug: 80, algo: 150 };
+  const BOT_EXPLORER_PROFILES = {
+    rookie: { baseScore: 145, weeks: 3, strong: 2, bosses: 0, tier: 2, rank: "Wanderer" },
+    bug: { baseScore: 285, weeks: 5, strong: 3, bosses: 1, tier: 3, rank: "Explorer" },
+    loop: { baseScore: 445, weeks: 7, strong: 5, bosses: 2, tier: 4, rank: "Investigator" },
+    algo: { baseScore: 635, weeks: 10, strong: 7, bosses: 3, tier: 5, rank: "Pathfinder" }
+  };
   function leagueRows(now = new Date()) {
     const wi = PQ.weekInfo(now);
     const day = wi.progress * 7;
+    const myMetrics = getLeagueMetrics();
     const rows = C.arenaBots.map((b) => {
       const r = C.rng(C.hash(wi.key + b.id));
       const pace = PACE[b.id] * (0.8 + r.next() * 0.4), phase = r.next() * 6;
       const xp = Math.max(0, Math.round(pace * (day + 0.4 * Math.sin(2 * day + phase) - 0.4 * Math.sin(phase))));
-      return { id: b.id, name: b.name, bot: true, xp, solved: Math.round(xp / 55), bugs: Math.round(xp / 260), wins: Math.round(xp / 190) };
+      const prof = BOT_EXPLORER_PROFILES[b.id] || BOT_EXPLORER_PROFILES.rookie;
+      const league_score = Math.min(960, Math.round(prof.baseScore + wi.progress * 45 + (r.next() * 16 - 8)));
+      return {
+        id: b.id, name: b.name, bot: true,
+        league_score, explorer_rank: prof.rank, explorer_tier: prof.tier,
+        weeks_covered: prof.weeks, strong_topics: prof.strong, bosses_defeated: prof.bosses,
+        xp, solved: Math.round(xp / 55), bugs: Math.round(xp / 260), wins: Math.round(xp / 190)
+      };
     });
-    rows.push({ id: "me", name: S.name || "You", me: true, xp: S.week.xp, solved: S.week.solved, bugs: S.week.bugs, wins: S.week.wins });
+    rows.push({
+      id: "me", name: S.name || "You", me: true,
+      league_score: myMetrics.league_score,
+      explorer_rank: myMetrics.explorer_rank,
+      explorer_tier: myMetrics.explorer_tier,
+      weeks_covered: myMetrics.weeks_covered,
+      strong_topics: myMetrics.strong_topics,
+      bosses_defeated: myMetrics.bosses_defeated,
+      xp: S.xp, solved: S.week.solved, bugs: S.week.bugs, wins: S.week.wins
+    });
     return rows;
   }
-  const rankBy = (rows, key) => rows.slice().sort((a, b) => b[key] - a[key] || (a.me ? -1 : 1));
+  const rankBy = (rows, key) => rows.slice().sort((a, b) => (b[key] || 0) - (a[key] || 0) || (b.weeks_covered || 0) - (a.weeks_covered || 0) || (b.xp || 0) - (a.xp || 0) || (a.me ? -1 : 1));
   function rollWeek() {
     if (isTeacherDemo()) return;
     const wi = PQ.weekInfo();
     if (S.week.key === wi.key) return;
     if (S.week.xp > 0) {
       const closing = new Date(wi.end.getTime() - 7 * 864e5 - 1000);
-      const rows = rankBy(leagueRows(closing).map((r) => (r.me ? { ...r, xp: S.week.xp } : r)), "xp");
+      const rows = rankBy(leagueRows(closing).map((r) => (r.me ? { ...r, xp: S.week.xp } : r)), "league_score");
       S.lastWeek = { key: S.week.key, xp: S.week.xp, rank: rows.findIndex((r) => r.me) + 1, of: rows.length };
     }
     S.week = { key: wi.key, xp: 0, solved: 0, bugs: 0, wins: 0 };
   }
   function touchStreak() {
     if (isTeacherDemo()) return;
-    const today = PQ.dayKey(), st = S.streak, wk = PQ.weekInfo().key;
+    const today = PQ.utcDayKey(), st = S.streak, wk = PQ.utcIsoWeekKey();
     if (st.last === today) return;
     const gap = st.last ? PQ.dayNumber(today) - PQ.dayNumber(st.last) : null;
     if (gap === 1) st.count++;
@@ -1704,27 +1768,563 @@ kook..kook..kook
     st.last = today;
     st.best = Math.max(st.best, st.count);
   }
-  function addXp(n, creditId = null) {
-    if (isTeacherDemo()) return 0;
-    n = Math.round(n);
-    if (!(n > 0)) return 0;
-    const before = levelOf(S.xp);
+
+  // ------------------------------------------------------------ authoritative idempotent reward engine
+  const ALLOWED_FAMILIES = new Set([
+    "code", "quiz", "bug", "codebots", "decompose", "parsons", "explain",
+    "arena_duel", "bugbot", "professor", "golf", "escape",
+    "output_race", "detective", "daily_bite", "drill",
+    "boss_defeat", "boss_raid", "mock_final", "sensor_project", "class_battle"
+  ]);
+  const ALLOWED_REWARD_TYPES = new Set([
+    "first_solve", "first_no_hint", "first_harder_variant", "first_transfer",
+    "star_2", "star_3", "golf_shortest", "golf_readable", "golf_fastest", "golf_elegant",
+    "escape_clue", "escape_door", "boss_defeat", "boss_raid_daily",
+    "daily_bite", "race_daily", "detective_daily", "drill_daily",
+    "duel_win_1", "duel_win_2", "mock_final_run", "class_battle_round", "explain_why", "legacy_backfill"
+  ]);
+  const FALLBACK_TOPIC_BY_WEEK = [
+    null, "w01_vars", "w02_ops", "w03_cond", "w04_for", "w05_while", "w06_lists", "w07_dicts",
+    "w08_strings", "w09_funcs", "w10_scope", "w11_errors", "w12_files", "w13_numpy", "w14_capstone"
+  ];
+  const inFlightClaims = new Map();
+
+  function isSignedInStudent() {
+    const cl = globalThis.PQCloud;
+    if (!cl) return false;
+    if (typeof cl.isTeacher === "function" && cl.isTeacher()) return false;
+    if (typeof cl.isGuest === "function" && cl.isGuest()) return false;
+    return !!(typeof cl.getSession === "function" && cl.getSession());
+  }
+
+  function canonicalActivityId(rawId, family) {
+    let id = String(rawId == null ? "" : rawId).trim();
+    if (!id) return "";
+    // Strip redundant legacy prefixes that differ from quiz_attempts.item_id
+    if (id.startsWith("golf:") && (!family || family === "golf")) id = id.slice(5);
+    else if (id.startsWith("bugbot:") && (!family || family === "bugbot")) id = id.slice(7);
+    else if (id.startsWith("prof:") && (!family || family === "professor")) id = id.slice(5);
+    else if (id.startsWith("escape:") && (!family || family === "escape")) id = id.slice(7);
+    else if (id.startsWith("explain:") && (!family || family === "explain")) id = id.slice(8);
+    // Resolve campaign wrapper mission IDs (e.g. w1-signpost -> q-copy-int)
+    const m = missionById[id];
+    if (m) {
+      if (m.type === "quiz" && m.item) id = m.item;
+      else if (m.type === "bug" && m.bug) id = m.bug;
+      else if (m.type === "bot" && m.level) id = m.level;
+      else if (m.type === "decompose" && m.decompose) id = m.decompose;
+    }
+    if (family === "boss_defeat" && !id.startsWith("boss:")) {
+      id = "boss:" + id;
+    }
+    return id.slice(0, 120);
+  }
+
+  function makeClaimKey(activityId, rewardType = "first_solve", rewardVersion = 1) {
+    return String(activityId) + "|" + String(rewardType || "first_solve") + "|" + Math.max(1, Math.round(Number(rewardVersion) || 1));
+  }
+
+  function resolveWeekAndTopic(activityId, weekHint, topicHint) {
+    let wk = Number(weekHint);
+    let topic = topicHint ? String(topicHint) : null;
+    const item = itemById[activityId] || bankById[activityId] || bugById[activityId] || levelById[activityId] || decomposeById[activityId] || codeById[activityId] || parsonsById[activityId] || null;
+    if (!(wk >= 1 && wk <= 14)) {
+      if (item) wk = Number(item.week || item.w || (worldOfMission[item.id] && worldOfMission[item.id].n) || 0);
+      else if (worldOfMission[activityId]) wk = Number(worldOfMission[activityId].n || 0);
+      else if (activityId.startsWith("boss:")) {
+        const bId = activityId.slice(5);
+        const b = (C.bosses || []).find((x) => x.id === bId);
+        const w = b && (C.worlds || []).find((x) => x.id === b.world || x.n === (b.week || b.w));
+        wk = Number((b && (b.week || (Array.isArray(b.weeks) && b.weeks[0]))) || (w && w.n) || 1);
+      } else {
+        const m = /\bw0?(\d{1,2})\b|^w0?(\d{1,2})[-_]/i.exec(activityId);
+        if (m) wk = Number(m[1] || m[2]);
+      }
+    }
+    wk = Math.max(1, Math.min(14, Math.round(wk || 1)));
+    if (!topic) {
+      if (item && item.topicId) topic = String(item.topicId);
+      else {
+        const wObj = (C.worlds || []).find((x) => x.n === wk);
+        topic = (wObj && wObj.topicId) || FALLBACK_TOPIC_BY_WEEK[wk] || "w01_vars";
+      }
+    }
+    return { week: wk, topic };
+  }
+
+  function computeScheduledXp(family, rewardType, difficulty = 1, metadata = {}) {
+    const fam = String(family || "code");
+    const rType = String(rewardType || "first_solve");
+    const d = Math.max(1, Math.min(4, Math.round(Number(difficulty) || 1)));
+    if (rType === "legacy_backfill") return 0;
+
+    if (globalThis.PQMastery) {
+      if (typeof PQMastery.resolveRewardXp === "function") {
+        const val = Number(PQMastery.resolveRewardXp(fam, rType, d, metadata || {}));
+        if (Number.isFinite(val) && val >= 0) return Math.max(0, Math.min(300, Math.round(val)));
+      }
+      const sched = PQMastery.REWARD_XP_SCHEDULE;
+      if (sched && typeof sched === "object") {
+        const entry = (sched[fam] && sched[fam][rType]) !== undefined ? sched[fam][rType] : sched[rType];
+        if (typeof entry === "function") {
+          const val = Number(entry(d, metadata || {}));
+          if (Number.isFinite(val) && val >= 0) return Math.max(0, Math.min(300, Math.round(val)));
+        } else if (Array.isArray(entry)) {
+          const val = Number(entry[d - 1] ?? entry[0] ?? 0);
+          if (Number.isFinite(val) && val >= 0) return Math.max(0, Math.min(300, Math.round(val)));
+        } else if (typeof entry === "number" && Number.isFinite(entry)) {
+          return Math.max(0, Math.min(300, Math.round(entry)));
+        }
+      }
+    }
+
+    // Deterministic fallback matching server reward schedule (never reads caller XP)
+    const meta = metadata || {};
+    if (rType === "first_solve") {
+      if (fam === "code" || fam === "sensor_project") return [40, 70, 100, 140][d - 1];
+      if (fam === "bug") return [50, 70, 90, 110][d - 1];
+      if (fam === "codebots") return [32, 48, 64, 80][d - 1];
+      if (fam === "decompose") return [35, 55, 75, 100][d - 1];
+      if (fam === "parsons") return [40, 55, 70, 90][d - 1];
+      if (fam === "quiz") return [25, 30, 35, 45][d - 1];
+      if (fam === "bugbot") return 40;
+      if (fam === "professor") return 80;
+      if (fam === "golf") return 40;
+      if (fam === "explain") return 15;
+      return 30;
+    }
+    if (rType === "first_no_hint") {
+      if (fam === "code" || fam === "sensor_project" || fam === "bug") return [8, 12, 15, 20][d - 1];
+      if (fam === "decompose" || fam === "parsons") return 10;
+      return 5;
+    }
+    if (rType === "first_harder_variant" || rType === "first_transfer") return 15;
+    if (rType === "star_2" || rType === "star_3") return [8, 12, 16, 20][d - 1];
+    if (rType === "golf_shortest" || rType === "golf_readable" || rType === "golf_fastest" || rType === "golf_elegant") return 40;
+    if (rType === "escape_clue") return 15;
+    if (rType === "escape_door") return 120;
+    if (rType === "boss_defeat") return 150;
+    if (rType === "boss_raid_daily") return 15;
+    if (rType === "daily_bite") return meta.correct === false ? 5 : 25;
+    if (rType === "race_daily") {
+      const n = Number(meta.correctCount);
+      return Number.isFinite(n) ? Math.min(25, Math.max(0, Math.round(n * 3))) : 25;
+    }
+    if (rType === "detective_daily") {
+      const n = Number(meta.correctCount);
+      return Number.isFinite(n) ? Math.min(25, Math.max(0, Math.round(n * 4))) : 25;
+    }
+    if (rType === "drill_daily") {
+      const n = Number(meta.correctCount);
+      return Number.isFinite(n) ? Math.min(20, Math.max(0, Math.round(n * 7))) : 20;
+    }
+    if (rType === "duel_win_1" || rType === "duel_win_2") return 25;
+    if (rType === "mock_final_run") return 40;
+    if (rType === "class_battle_round") return meta.correct === false ? 5 : 10;
+    if (rType === "explain_why") return 15;
+    return 0;
+  }
+
+  function normalizeClaimRecord(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const fam = String(raw.activity_family || raw.activityFamily || "code");
+    const rType = String(raw.reward_type || raw.rewardType || "first_solve");
+    const rVer = Math.max(1, Math.round(Number(raw.reward_version || raw.rewardVersion) || 1));
+    const cid = canonicalActivityId(raw.activity_id || raw.activityId || "", fam);
+    if (!cid || !ALLOWED_FAMILIES.has(fam) || !ALLOWED_REWARD_TYPES.has(rType)) return null;
+    const diff = Math.max(1, Math.min(4, Math.round(Number(raw.difficulty || raw.diff) || 1)));
+    const wt = resolveWeekAndTopic(cid, raw.week, raw.topic);
+    const meta = (raw.metadata && typeof raw.metadata === "object" && !Array.isArray(raw.metadata)) ? raw.metadata : {};
+    return {
+      activity_id: cid,
+      activity_family: fam,
+      reward_type: rType,
+      reward_version: rVer,
+      awarded_xp: Math.max(0, Math.min(300, Math.round(Number(raw.awarded_xp ?? raw.awardedXp) || 0))),
+      week: wt.week,
+      topic: wt.topic,
+      mode: String(raw.mode || "campaign"),
+      difficulty: diff,
+      metadata: meta,
+      awarded_at: typeof (raw.awarded_at || raw.awardedAt) === "string" ? (raw.awarded_at || raw.awardedAt) : new Date().toISOString()
+    };
+  }
+
+  function collectMergedClaims() {
+    const byKey = new Map();
+    for (const raw of Object.values(S.rewardClaims || {})) {
+      const rec = normalizeClaimRecord(raw);
+      if (rec) byKey.set(makeClaimKey(rec.activity_id, rec.reward_type, rec.reward_version), rec);
+    }
+    if (!isSignedInStudent() && globalThis.PQCloud && typeof PQCloud.getGuestClaims === "function") {
+      try {
+        const gClaims = PQCloud.getGuestClaims();
+        if (Array.isArray(gClaims)) {
+          for (const raw of gClaims) {
+            const rec = normalizeClaimRecord(raw);
+            if (!rec) continue;
+            const k = makeClaimKey(rec.activity_id, rec.reward_type, rec.reward_version);
+            if (!byKey.has(k)) byKey.set(k, rec);
+          }
+        }
+      } catch {}
+    }
+    return [...byKey.values()];
+  }
+
+  function isClaimed(activityId, rewardType = "first_solve", rewardVersion = 1, family = null) {
+    const cid = canonicalActivityId(activityId, family);
+    if (!cid) return false;
+    const key = makeClaimKey(cid, rewardType, rewardVersion);
+    if (S.rewardClaims && S.rewardClaims[key]) return true;
+    if (!isSignedInStudent() && globalThis.PQCloud && typeof PQCloud.getGuestClaims === "function") {
+      try {
+        const gClaims = PQCloud.getGuestClaims();
+        if (Array.isArray(gClaims)) {
+          return gClaims.some((c) => {
+            if (!c) return false;
+            const cCid = canonicalActivityId(c.activity_id || c.activityId || "", c.activity_family || c.activityFamily || family);
+            const cType = String(c.reward_type || c.rewardType || "first_solve");
+            const cVer = Math.max(1, Math.round(Number(c.reward_version || c.rewardVersion) || 1));
+            return cCid === cid && cType === String(rewardType || "first_solve") && cVer === Math.max(1, Math.round(Number(rewardVersion) || 1));
+          });
+        }
+      } catch {}
+    }
+    return false;
+  }
+
+  function getLeagueMetrics() {
+    const claims = collectMergedClaims();
+    if (globalThis.PQMastery && typeof PQMastery.computeLeagueMetrics === "function") {
+      const m = PQMastery.computeLeagueMetrics(claims, S.evidence || {}, { state: S, legacyXpOffset: S.legacyXpOffset || 0 });
+      if (m && typeof m === "object") {
+        // For signed-in users, prefer authoritative server cache if claims are not locally mirrored
+        const useServerCache = isSignedInStudent() && (Number(S.leagueScore) > 0 || (S.leagueBreakdown && Object.keys(S.leagueBreakdown).length > 0)) && claims.length === 0;
+        const league_score = useServerCache ? (Number(S.leagueScore) || 0) : (Number(m.league_score ?? m.leagueScore) || 0);
+        const explorer_rank = useServerCache ? (S.explorerRank || "Rookie") : (m.explorer_rank || m.explorerRank || "Rookie");
+        const explorer_tier = useServerCache ? (Number(S.explorerTier) || 1) : (Number(m.explorer_tier ?? m.explorerTier) || 1);
+        const breakdown = useServerCache ? (S.leagueBreakdown || {}) : (m.breakdown || m.league_breakdown || {});
+        return {
+          league_score,
+          explorer_rank,
+          explorer_tier,
+          breakdown,
+          next_rank: m.next_rank || m.nextRank || null,
+          weeks_covered: Number(m.weeks_covered ?? m.weeksCovered ?? breakdown.weeks_covered ?? 0) || 0,
+          strong_topics: Number(m.strong_topics ?? m.strongTopics ?? breakdown.strong_topics ?? 0) || 0,
+          mastered_topics: Number(m.mastered_topics ?? m.masteredTopics ?? breakdown.mastered_topics ?? 0) || 0,
+          bosses_defeated: Number(m.bosses_defeated ?? m.bossesDefeated ?? breakdown.bosses_defeated ?? 0) || 0,
+          activity_families: Number(m.activity_families ?? m.activityFamilies ?? breakdown.activity_families ?? 0) || 0,
+          active_days: Number(m.active_days ?? m.activeDays ?? breakdown.active_days ?? 0) || 0
+        };
+      }
+    }
+    const b = S.leagueBreakdown || {};
+    return {
+      league_score: Number(S.leagueScore) || 0,
+      explorer_rank: S.explorerRank || "Rookie",
+      explorer_tier: Number(S.explorerTier) || 1,
+      breakdown: b,
+      next_rank: null,
+      weeks_covered: Number(b.weeks_covered) || 0,
+      strong_topics: Number(b.strong_topics) || 0,
+      mastered_topics: Number(b.mastered_topics) || 0,
+      bosses_defeated: Number(b.bosses_defeated) || 0,
+      activity_families: Number(b.activity_families) || 0,
+      active_days: Number(b.active_days) || 0
+    };
+  }
+
+  function applyAuthoritativeMetrics(m, opts = {}) {
+    if (isTeacherDemo() || !m || typeof m !== "object") return;
+    const beforeLevel = levelOf(S.xp);
+    const nextXp = m.authoritative_xp !== undefined ? m.authoritative_xp : m.total_xp;
+    if (nextXp !== undefined && nextXp !== null && Number.isFinite(Number(nextXp))) {
+      S.xp = Math.max(0, Math.round(Number(nextXp)));
+    }
+    if (m.legacy_xp_offset !== undefined && m.legacy_xp_offset !== null && Number.isFinite(Number(m.legacy_xp_offset))) {
+      S.legacyXpOffset = Math.max(0, Math.round(Number(m.legacy_xp_offset)));
+    }
+    if (m.league_score !== undefined && Number.isFinite(Number(m.league_score))) {
+      S.leagueScore = Math.max(0, Math.min(1000, Math.round(Number(m.league_score))));
+    }
+    if (typeof m.explorer_rank === "string" && m.explorer_rank) {
+      S.explorerRank = m.explorer_rank;
+    }
+    if (m.explorer_tier !== undefined && Number.isFinite(Number(m.explorer_tier))) {
+      S.explorerTier = Math.max(1, Math.min(7, Math.round(Number(m.explorer_tier))));
+    }
+    const bd = m.league_breakdown || m.breakdown;
+    if (bd && typeof bd === "object") {
+      S.leagueBreakdown = bd;
+    }
+    const afterLevel = levelOf(S.xp);
+    if (opts.toastLevelUp !== false && afterLevel > beforeLevel) {
+      const skin = C.skins.find((k) => k.level > beforeLevel && k.level <= afterLevel);
+      PQ.toast("Level " + afterLevel, skin ? "New CodeBot paint job: " + skin.name : "Keep going.", Sprites.img("avatar", 36, Sprites.skinSwap(C.skins.find((k) => k.id === S.skin))));
+    }
+    if (opts.persist !== false) persist();
+    if (opts.emit !== false) PQ.emit("change");
+  }
+
+  function recomputeGuestMetrics({ toastLevelUp = false } = {}) {
+    if (isTeacherDemo()) return getLeagueMetrics();
+    const beforeLevel = levelOf(S.xp);
+    const claims = collectMergedClaims();
+    const curIsoWeek = PQ.utcIsoWeekKey();
+    let totalXp = Math.max(0, Math.round(Number(S.legacyXpOffset) || 0));
+    let weekXp = 0;
+    for (const c of claims) {
+      const pts = Math.max(0, Math.min(300, Math.round(Number(c.awarded_xp) || 0)));
+      totalXp += pts;
+      try {
+        if (c.awarded_at && PQ.utcIsoWeekKey(new Date(c.awarded_at)) === curIsoWeek) weekXp += pts;
+      } catch {}
+    }
+    S.xp = totalXp;
     rollWeek();
-    S.xp += n;
-    S.week.xp += n;
-    if (creditId) {
-      const cid = String(creditId);
-      S.creditedIds = S.creditedIds || {};
-      S.creditedIds[cid] = (Number(S.creditedIds[cid]) || 0) + n;
+    S.week.xp = weekXp;
+    const metrics = getLeagueMetrics();
+    S.leagueScore = metrics.league_score;
+    S.explorerRank = metrics.explorer_rank;
+    S.explorerTier = metrics.explorer_tier;
+    S.leagueBreakdown = metrics.breakdown || {};
+    const afterLevel = levelOf(S.xp);
+    if (toastLevelUp && afterLevel > beforeLevel) {
+      const skin = C.skins.find((k) => k.level > beforeLevel && k.level <= afterLevel);
+      PQ.toast("Level " + afterLevel, skin ? "New CodeBot paint job: " + skin.name : "Keep going.", Sprites.img("avatar", 36, Sprites.skinSwap(C.skins.find((k) => k.id === S.skin))));
     }
-    touchStreak();
-    const after = levelOf(S.xp);
-    if (after > before) {
-      const skin = C.skins.find((k) => k.level > before && k.level <= after);
-      PQ.toast("Level " + after, skin ? "New CodeBot paint job: " + skin.name : "Keep going.", Sprites.img("avatar", 36, Sprites.skinSwap(C.skins.find((k) => k.id === S.skin))));
+    return metrics;
+  }
+
+  function checkGuestCap(claims, { activityId, rewardType, metadata }) {
+    const utcDay = PQ.utcDayKey();
+    const utcWeek = PQ.utcIsoWeekKey();
+    const sameUtcDay = (c) => {
+      try { return c.awarded_at && PQ.utcDayKey(new Date(c.awarded_at)) === utcDay; } catch { return false; }
+    };
+    const sameUtcWeek = (c) => {
+      try { return c.awarded_at && PQ.utcIsoWeekKey(new Date(c.awarded_at)) === utcWeek; } catch { return false; }
+    };
+    if (rewardType === "daily_bite") {
+      return claims.some((c) => c.reward_type === "daily_bite" && (c.activity_id === "daily:" + utcDay || sameUtcDay(c)));
     }
-    save();
-    return n;
+    if (rewardType === "race_daily") {
+      return claims.some((c) => c.reward_type === "race_daily" && (c.activity_id === "race:" + utcDay || sameUtcDay(c)));
+    }
+    if (rewardType === "detective_daily") {
+      return claims.some((c) => c.reward_type === "detective_daily" && (c.activity_id === "det:" + utcDay || sameUtcDay(c)));
+    }
+    if (rewardType === "drill_daily") {
+      if (claims.some((c) => c.reward_type === "drill_daily" && c.activity_id === activityId)) return true;
+      const todayDrills = claims.filter((c) => c.reward_type === "drill_daily" && sameUtcDay(c)).length;
+      return todayDrills >= 2;
+    }
+    if (rewardType === "duel_win_1" || rewardType === "duel_win_2") {
+      if (claims.some((c) => c.reward_type === rewardType && (c.activity_id === "duel:" + utcDay || sameUtcDay(c)))) return true;
+      const todayWins = claims.filter((c) => (c.reward_type === "duel_win_1" || c.reward_type === "duel_win_2") && sameUtcDay(c)).length;
+      return todayWins >= 2;
+    }
+    if (rewardType === "boss_raid_daily") {
+      if (metadata && metadata.alreadyDefeated) return true;
+      return claims.some((c) => c.reward_type === "boss_raid_daily" && (c.activity_id === "raid:" + utcDay || sameUtcDay(c)));
+    }
+    if (rewardType === "mock_final_run") {
+      if (metadata && Number(metadata.gradedCount) < 10) return true;
+      return claims.some((c) => c.reward_type === "mock_final_run" && (c.activity_id === "mock_final:" + utcWeek || sameUtcWeek(c)));
+    }
+    if (rewardType === "class_battle_round") {
+      const todayBattles = claims.filter((c) => c.reward_type === "class_battle_round" && sameUtcDay(c)).length;
+      return todayBattles >= 10;
+    }
+    return false;
+  }
+
+  async function claimReward(spec = {}) {
+    if (isTeacherDemo()) {
+      return {
+        ok: true, demo: true, awarded: false, already_claimed: false, awarded_xp: 0,
+        total_xp: S.xp, level: levelOf(S.xp),
+        league_score: S.leagueScore || 0, explorer_rank: S.explorerRank || "Rookie",
+        explorer_tier: S.explorerTier || 1, breakdown: S.leagueBreakdown || {}
+      };
+    }
+    const activityFamily = String(spec.activityFamily || spec.activity_family || "code");
+    const rewardType = String(spec.rewardType || spec.reward_type || "first_solve");
+    const rewardVersion = Math.max(1, Math.round(Number(spec.rewardVersion || spec.reward_version) || 1));
+    const canonicalId = canonicalActivityId(spec.activityId || spec.activity_id || "", activityFamily);
+    const difficulty = Math.max(1, Math.min(4, Math.round(Number(spec.difficulty || spec.diff) || 1)));
+    const mode = String(spec.mode || "campaign");
+    const metadata = (spec.metadata && typeof spec.metadata === "object" && !Array.isArray(spec.metadata)) ? spec.metadata : {};
+    const { week, topic } = resolveWeekAndTopic(canonicalId, spec.week, spec.topic);
+
+    if (!canonicalId || !ALLOWED_FAMILIES.has(activityFamily) || !ALLOWED_REWARD_TYPES.has(rewardType)) {
+      return {
+        ok: false, awarded: false, already_claimed: false, awarded_xp: 0,
+        total_xp: S.xp, level: levelOf(S.xp), error: "Invalid reward claim parameters."
+      };
+    }
+
+    const claimKey = makeClaimKey(canonicalId, rewardType, rewardVersion);
+    if (isClaimed(canonicalId, rewardType, rewardVersion, activityFamily)) {
+      const curM = getLeagueMetrics();
+      return {
+        ok: true, awarded: false, already_claimed: true, awarded_xp: 0,
+        total_xp: S.xp, level: levelOf(S.xp),
+        league_score: curM.league_score, explorer_rank: curM.explorer_rank,
+        explorer_tier: curM.explorer_tier, breakdown: curM.breakdown
+      };
+    }
+
+    if (inFlightClaims.has(claimKey)) {
+      return inFlightClaims.get(claimKey);
+    }
+
+    const task = (async () => {
+      if (isSignedInStudent() && globalThis.PQCloud && typeof PQCloud.claimActivityReward === "function") {
+        try {
+          const res = await PQCloud.claimActivityReward({
+            activityId: canonicalId,
+            activityFamily,
+            rewardType,
+            week,
+            topic,
+            mode,
+            difficulty,
+            metadata,
+            rewardVersion
+          });
+          if (res && res.ok) {
+            if (res.demo) {
+              return { ok: true, demo: true, awarded: false, already_claimed: false, awarded_xp: 0, total_xp: S.xp, level: levelOf(S.xp) };
+            }
+            const awardedXp = Math.max(0, Math.round(Number(res.awarded_xp) || 0));
+            const rec = {
+              activity_id: canonicalId,
+              activity_family: activityFamily,
+              reward_type: rewardType,
+              reward_version: rewardVersion,
+              awarded_xp: awardedXp,
+              week,
+              topic,
+              mode,
+              difficulty,
+              metadata,
+              awarded_at: res.awarded_at || new Date().toISOString()
+            };
+            S.rewardClaims = S.rewardClaims || {};
+            S.rewardClaims[claimKey] = rec;
+            if (res.awarded && awardedXp > 0) {
+              rollWeek();
+              S.week.xp = (Number(S.week.xp) || 0) + awardedXp;
+              touchStreak();
+            }
+            applyAuthoritativeMetrics(res, { toastLevelUp: true, persist: false, emit: false });
+            checkBadges();
+            checkMeaningfulBadges();
+            save();
+            return {
+              ok: true,
+              awarded: !!res.awarded,
+              already_claimed: !!res.already_claimed,
+              awarded_xp: awardedXp,
+              total_xp: S.xp,
+              level: levelOf(S.xp),
+              league_score: S.leagueScore || 0,
+              explorer_rank: S.explorerRank || "Rookie",
+              explorer_tier: S.explorerTier || 1,
+              breakdown: S.leagueBreakdown || {}
+            };
+          }
+          // Network/offline error: never falsely inflate XP; notify cleanly
+          const msg = (res && res.error) || "Offline — your work is safe and this reward will retry when you reconnect.";
+          PQ.toast("Reward pending sync", msg);
+          if (spec.noticeHost && spec.noticeHost.append) {
+            spec.noticeHost.append(PQ.h("div.note.warn.small", { role: "status" }, msg));
+          }
+          return {
+            ok: false, offline: !!(res && res.offline), queued: !!(res && res.queued),
+            awarded: false, already_claimed: false, awarded_xp: 0,
+            total_xp: S.xp, level: levelOf(S.xp), error: msg
+          };
+        } catch (err) {
+          const msg = (err && err.message) || "Could not verify reward online right now. Your code is safe — retry when connected.";
+          PQ.toast("Reward pending sync", msg);
+          if (spec.noticeHost && spec.noticeHost.append) {
+            spec.noticeHost.append(PQ.h("div.note.warn.small", { role: "status" }, msg));
+          }
+          return {
+            ok: false, offline: true, queued: false,
+            awarded: false, already_claimed: false, awarded_xp: 0,
+            total_xp: S.xp, level: levelOf(S.xp), error: msg
+          };
+        }
+      }
+
+      // Guest / local device mode: enforce deterministic UTC caps + authoritative schedule
+      const existingClaims = collectMergedClaims();
+      if (checkGuestCap(existingClaims, { activityId: canonicalId, rewardType, metadata })) {
+        const curM = getLeagueMetrics();
+        return {
+          ok: true, awarded: false, already_claimed: true, capped: true, awarded_xp: 0,
+          total_xp: S.xp, level: levelOf(S.xp),
+          league_score: curM.league_score, explorer_rank: curM.explorer_rank,
+          explorer_tier: curM.explorer_tier, breakdown: curM.breakdown
+        };
+      }
+      const awardedXp = computeScheduledXp(activityFamily, rewardType, difficulty, metadata);
+      const claimObj = {
+        activity_id: canonicalId,
+        activity_family: activityFamily,
+        reward_type: rewardType,
+        reward_version: rewardVersion,
+        awarded_xp: awardedXp,
+        week,
+        topic,
+        mode,
+        difficulty,
+        metadata,
+        awarded_at: new Date().toISOString()
+      };
+      S.rewardClaims = S.rewardClaims || {};
+      S.rewardClaims[claimKey] = claimObj;
+      if (globalThis.PQCloud && typeof PQCloud.recordGuestClaim === "function") {
+        try { PQCloud.recordGuestClaim(claimObj); } catch {}
+      }
+      if (awardedXp > 0) touchStreak();
+      const metrics = recomputeGuestMetrics({ toastLevelUp: true });
+      checkBadges();
+      checkMeaningfulBadges();
+      save();
+      return {
+        ok: true,
+        awarded: awardedXp > 0,
+        already_claimed: false,
+        awarded_xp: awardedXp,
+        total_xp: S.xp,
+        level: levelOf(S.xp),
+        league_score: metrics.league_score,
+        explorer_rank: metrics.explorer_rank,
+        explorer_tier: metrics.explorer_tier,
+        breakdown: metrics.breakdown
+      };
+    })();
+
+    inFlightClaims.set(claimKey, task);
+    try {
+      return await task;
+    } finally {
+      inFlightClaims.delete(claimKey);
+    }
+  }
+
+  // Locked down: console PQ.State.addXp(5000) CANNOT inflate XP or sync to cloud.
+  function addXp() {
+    if (typeof console !== "undefined" && console.warn) {
+      console.warn("PyQuest: PQ.State.addXp() is locked. All rewards must go through PQ.State.claimReward().");
+    }
+    return 0;
   }
 
   // ------------------------------------------------------------ skills and misconceptions
@@ -1862,17 +2462,17 @@ kook..kook..kook
     return { gain, xpInfo, first: isFirst };
   }
 
-  function complete(id, { xp, stars = 1, hints = 0, tries = 1, exactXp = false }) {
+  function complete(id, { stars = 1, hints = 0, tries = 1, rewardGain = 0 } = {}) {
     if (isTeacherDemo()) return { gain: 0, first: false };
-    const prev = S.done[id];
-    S.done[id] = { t: Date.now(), stars: Math.max(stars, prev ? prev.stars : 0), hints, tries, n: (prev ? prev.n : 0) + 1 };
+    const cid = canonicalActivityId(id);
+    const prev = S.done[cid] || S.done[id];
+    S.done[cid] = { t: Date.now(), stars: Math.max(stars, prev ? prev.stars : 0), hints, tries, n: (prev ? prev.n : 0) + 1 };
     rollWeek();
     if (!prev) S.week.solved++;
-    const gain = addXp(exactXp ? xp : (prev ? Math.max(5, xp * 0.2) : xp), id);
     checkBadges();
     checkMeaningfulBadges();
     save();
-    return { gain, first: !prev };
+    return { gain: Math.max(0, Math.round(Number(rewardGain) || 0)), first: !prev };
   }
   function hitBoss(id, dmg) {
     if (isTeacherDemo()) return 0;
@@ -1880,16 +2480,33 @@ kook..kook..kook
     if (!boss) return 0;
     const b = S.bosses[id] || (S.bosses[id] = { dmg: 0, raids: 0, seen: {} });
     const was = b.dmg >= boss.hp;
-    dmg = Math.round(dmg);
-    b.dmg += dmg;
+    if (was) return 0;
+    dmg = Math.max(0, Math.round(dmg));
+    const applied = Math.min(dmg, Math.max(0, boss.hp - b.dmg));
+    b.dmg = Math.min(boss.hp, b.dmg + applied);
     if (!was && b.dmg >= boss.hp) {
       b.down = Date.now();
-      PQ.toast(boss.name + " defeated", "+300 XP", Sprites.img(PQ.bossSprite(boss), 40));
-      addXp(300, "boss:" + id);
+      const w = C.worlds.find((x) => x.id === boss.world || x.n === (boss.week || boss.w));
+      const wk = Number((Array.isArray(boss.weeks) && boss.weeks[0]) || boss.week || (w && w.n) || 1);
+      claimReward({
+        activityId: "boss:" + id,
+        activityFamily: "boss_defeat",
+        rewardType: "boss_defeat",
+        week: wk,
+        topic: w ? w.topicId : null,
+        mode: "boss",
+        difficulty: 3,
+        metadata: { boss_id: id }
+      }).then((res) => {
+        const xpTxt = res && res.awarded && res.awarded_xp > 0 ? "+" + res.awarded_xp + " XP" : "Boss defeated!";
+        PQ.toast(boss.name + " defeated", xpTxt, Sprites.img(PQ.bossSprite(boss), 40));
+      }).catch(() => {
+        PQ.toast(boss.name + " defeated", "Victory recorded.", Sprites.img(PQ.bossSprite(boss), 40));
+      });
     }
     checkBadges();
     save();
-    return dmg;
+    return applied;
   }
   const bossState = (boss) => {
     const b = S.bosses[boss.id] || { dmg: 0, raids: 0, seen: {} };
@@ -1949,20 +2566,81 @@ kook..kook..kook
   const skin = () => C.skins.find((k) => k.id === S.skin) || C.skins[0];
 
   const backup = () => "PQB." + PQ.pack(S);
-  function restore(code) {
+  function sanitizeGuestBackupClaims(rawClaims) {
+    const out = {};
+    const acceptedList = [];
+    if (!rawClaims || typeof rawClaims !== "object") return out;
+    const entries = Array.isArray(rawClaims) ? rawClaims : Object.values(rawClaims);
+    for (const raw of entries) {
+      const rec = normalizeClaimRecord(raw);
+      if (!rec || rec.reward_type === "legacy_backfill") continue;
+      const key = makeClaimKey(rec.activity_id, rec.reward_type, rec.reward_version);
+      if (out[key]) continue;
+      if (checkGuestCap(acceptedList, { activityId: rec.activity_id, rewardType: rec.reward_type, metadata: rec.metadata })) continue;
+      rec.awarded_xp = computeScheduledXp(rec.activity_family, rec.reward_type, rec.difficulty, rec.metadata);
+      out[key] = rec;
+      acceptedList.push(rec);
+    }
+    return out;
+  }
+  function restore(code, opts = {}) {
     if (isTeacherDemo()) return;
     const m = /PQB\.([A-Za-z0-9_-]+)/.exec(code || "");
     if (!m) throw new Error("That is not a backup code. Backup codes start with PQB.");
     let s;
     try { s = PQ.unpack(m[1]); } catch { throw new Error("The code is damaged. Copy the whole code and try again."); }
     if (!s || s.v !== 1 || typeof s.xp !== "number") throw new Error("The code is not from this version of PyQuest Arena.");
-    S = migrate(s);
+    const next = migrate(s);
+    if (opts && opts.trustedRemote === true) {
+      S = next;
+    } else if (isSignedInStudent()) {
+      // Signed-in accounts NEVER allow manual PQB backup to overwrite server-authoritative XP/League/claims.
+      const prevAuth = {
+        xp: S.xp,
+        legacyXpOffset: S.legacyXpOffset || 0,
+        creditedIds: S.creditedIds || {},
+        rewardClaims: S.rewardClaims || {},
+        leagueScore: S.leagueScore || 0,
+        explorerRank: S.explorerRank || "Rookie",
+        explorerTier: S.explorerTier || 1,
+        leagueBreakdown: S.leagueBreakdown || {},
+        weekXp: (S.week && S.week.xp) || 0
+      };
+      S = next;
+      S.xp = prevAuth.xp;
+      S.legacyXpOffset = prevAuth.legacyXpOffset;
+      S.creditedIds = prevAuth.creditedIds;
+      S.rewardClaims = prevAuth.rewardClaims;
+      S.leagueScore = prevAuth.leagueScore;
+      S.explorerRank = prevAuth.explorerRank;
+      S.explorerTier = prevAuth.explorerTier;
+      S.leagueBreakdown = prevAuth.leagueBreakdown;
+      if (S.week) S.week.xp = prevAuth.weekXp;
+    } else {
+      // Guest restore: strip forged xp/legacyXpOffset and recompute strictly from validated deduplicated rewardClaims.
+      S = next;
+      S.legacyXpOffset = 0;
+      S.creditedIds = {};
+      S.rewardClaims = sanitizeGuestBackupClaims(next.rewardClaims);
+      if (globalThis.PQCloud && typeof PQCloud.clearGuestClaims === "function" && typeof PQCloud.recordGuestClaim === "function") {
+        try {
+          PQCloud.clearGuestClaims();
+          for (const rec of Object.values(S.rewardClaims)) PQCloud.recordGuestClaim(rec);
+        } catch {}
+      }
+      recomputeGuestMetrics({ toastLevelUp: false });
+    }
     persist();
     PQ.emit("change");
   }
   function reset() {
     S = fresh();
-    if (!isTeacherDemo()) persist();
+    if (!isTeacherDemo()) {
+      if (!isSignedInStudent() && globalThis.PQCloud && typeof PQCloud.clearGuestClaims === "function") {
+        try { PQCloud.clearGuestClaims(); } catch {}
+      }
+      persist();
+    }
     PQ.emit("change");
   }
   function resetInMemory() {
@@ -1981,6 +2659,22 @@ kook..kook..kook
     } catch { loaded = null; }
     S = loaded && loaded.v === 1 ? migrate(loaded) : fresh();
     rollWeek();
+    if (!isTeacherDemo() && !isSignedInStudent()) {
+      const mergedClaims = collectMergedClaims();
+      if (mergedClaims.length > 0) {
+        S.rewardClaims = S.rewardClaims || {};
+        for (const c of mergedClaims) {
+          S.rewardClaims[makeClaimKey(c.activity_id, c.reward_type, c.reward_version)] = c;
+        }
+        recomputeGuestMetrics({ toastLevelUp: false });
+      } else {
+        const m = getLeagueMetrics();
+        S.leagueScore = m.league_score;
+        S.explorerRank = m.explorer_rank;
+        S.explorerTier = m.explorer_tier;
+        S.leagueBreakdown = m.breakdown || {};
+      }
+    }
     if (!isTeacherDemo() && loaded && loaded.v === 1) {
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
     }
@@ -1989,7 +2683,9 @@ kook..kook..kook
   PQ.State = {
     get s() { return S; },
     get: () => S,
-    boot, save, persistNow, complete, addXp, recordLearningOutcome, checkMeaningfulBadges,
+    boot, save, persistNow, complete, addXp, claimReward, isClaimed,
+    applyAuthoritativeMetrics, getLeagueMetrics, canonicalActivityId, canonicalIdOf,
+    recordLearningOutcome, checkMeaningfulBadges,
     skill, skillStars, skillPct, mis, ease, topMis, misFromError, recommend,
     levelOf, levelInfo, xpAt, leagueRows, rankBy, rollWeek, hitBoss, bossState, missionDamage, checkBadges, skinOpen, skin,
     backup, restore, reset, resetInMemory, rebuildLookups,
@@ -2110,7 +2806,7 @@ kook..kook..kook
         const block = v.slice(ls, b);
         const next = e.shiftKey ? block.replace(/^ {1,4}/gm, "") : block.replace(/^/gm, "    ");
         put(next, ls, b, ls, ls + next.length);
-      } else if (e.key === "Enter") {
+      } else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         const ls = v.lastIndexOf("\n", a - 1) + 1;
         const line = v.slice(ls, a);
@@ -2271,9 +2967,12 @@ kook..kook..kook
       out: (t) => { if (t) { el.append(document.createTextNode(t)); scrollBottom(); } },
       stderr: (t) => { if (t) { el.append(h("span.stderr", t)); scrollBottom(); } },
       chunks: (list) => {
-        for (const [kind, text] of list || []) {
+        for (const entry of list || []) {
+          const kind = Array.isArray(entry) ? entry[0] : (entry && entry.kind);
+          const text = Array.isArray(entry) ? entry[1] : (entry && entry.text);
           if (!text) continue;
           if (kind === "err") el.append(h("span.stderr", text));
+          else if (kind === "echo") el.append(h("span.echo", text));
           else el.append(document.createTextNode(text));
         }
         scrollBottom();
@@ -2290,7 +2989,7 @@ kook..kook..kook
         if (r.chunks && r.chunks.length) api.chunks(r.chunks);
         else { api.out(r.shown); api.stderr(r.stderr); }
         api.error(r.error);
-        if (!r.shown && !r.stderr && !r.error && !(r.plots && r.plots.length)) {
+        if (!(r.chunks && r.chunks.length) && !r.shown && !r.stderr && !r.error && !(r.plots && r.plots.length)) {
           api.sys("(the program printed nothing)");
         }
       },
@@ -2527,10 +3226,18 @@ kook..kook..kook
       ? S.drafts[opt.draftKey]
       : (opt.initialCode || opt.starter || "");
     const visibleTests = opt.tests || [];
-    let tries = 0, hintsUsed = 0, busy = false, tp = null, nextActHandle = null;
+    let tries = 0, hintsUsed = 0, busy = false, destroyed = false, tp = null, nextActHandle = null;
     const startedAt = performance.now();
     const noted = new Set();
     const note = (tag) => { if (!PQ.isTeacherDemo() && tag && !noted.has(tag)) { noted.add(tag); St.mis(tag); } };
+    const canonicalItemId = itemId ? St.canonicalActivityId(itemId, kind) : null;
+    const isItemSolved = () => !PQ.isTeacherDemo() && kind !== "duel" && !!(
+      canonicalItemId && (S.done[canonicalItemId] || S.done[itemId] || St.isClaimed(canonicalItemId, "first_solve", 1, kind))
+    );
+    const practiceBadge = h("span.pill.pq-practice-badge" + (isItemSolved() ? "" : ".hide"), "COMPLETED · PRACTICE MODE");
+    const syncPracticeBadge = () => {
+      practiceBadge.classList.toggle("hide", !isItemSolved());
+    };
 
     const ed = PQ.Editor({
       value: initialVal,
@@ -2559,15 +3266,51 @@ kook..kook..kook
       }
     } catch {}
     const subBtn = h("button.btn", { type: "button" }, opt.submitLabel || "Submit");
+    const stopBtn = h("button.btn.danger.sm", { type: "button", disabled: true, onclick: () => { if (busy) Py.cancel(); } }, "Stop");
+    const clearOutBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        if (busy) return;
+        con.clear();
+        con.sys("Output appears here.");
+        renderPlots(plotBox, []);
+        ed.clearMarks();
+        if (tp) { tp.destroy(); tp = null; traceHost.textContent = ""; }
+      }
+    }, "Clear output");
+    const resetBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        if (busy) return;
+        ed.set(opt.starter || "");
+        ed.clearMarks();
+        if (!PQ.isTeacherDemo() && opt.draftKey) {
+          delete S.drafts[opt.draftKey];
+          St.save();
+        }
+        con.clear();
+        con.sys("Output appears here.");
+        renderPlots(plotBox, []);
+        foes.reset();
+        panel.textContent = "";
+        nextActionsHost.textContent = "";
+        if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
+        if (tp) { tp.destroy(); tp = null; traceHost.textContent = ""; }
+        status.textContent = "Code reset to starter.";
+      }
+    }, "Reset code");
     const panel = h("div.stack");
     const nextActionsHost = h("div.stack");
     const coachHost = h("div.stack");
     const teacherHost = h("div.stack");
 
     const setBusy = (b, text) => {
+      if (destroyed) return;
       busy = b;
       const pyReady = Py.status === "ready";
       runBtn.disabled = subBtn.disabled = b || !pyReady;
+      stopBtn.disabled = !b;
+      clearOutBtn.disabled = resetBtn.disabled = b;
       status.textContent = text || (pyReady ? (Py.detail || "") : Py.status === "error" ? "Python could not start." : (Py.detail || "Python is starting…"));
     };
     const offPy = PQ.on("py", () => setBusy(busy));
@@ -2589,7 +3332,8 @@ kook..kook..kook
       : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
 
     async function runCode(codeOverride) {
-      if (busy) return;
+      if (busy) return { skipped: true, reason: "busy" };
+      if (destroyed) return { skipped: true, reason: "destroyed" };
       setBusy(true, "Running…");
       ed.clearMarks();
       renderPlots(plotBox, []);
@@ -2599,34 +3343,50 @@ kook..kook..kook
         if (mode === "function") {
           const expr = tryBox.value.trim();
           r = await Py.run({ code: code + (expr ? "\nprint(repr(" + expr + "))\n" : ""), files: opt.files, plots: true });
-          if (expr && !r.error && r.shown) r.shown = r.shown.replace(/([^\n]*)\n$/, ">>> " + expr + "\n$1\n");
+          if (destroyed) return;
+          if (expr && !r.error && !r.cancelled) {
+            if (Array.isArray(r.chunks)) {
+              r.chunks = [{ kind: "echo", text: ">>> " + expr + "\n" }, ...r.chunks];
+            }
+            if (r.shown) {
+              r.shown = ">>> " + expr + "\n" + r.shown;
+            }
+          }
         } else {
           r = await Py.run({ code, stdin: tryBox.value, files: opt.files, plots: true });
+          if (destroyed) return;
         }
         con.result(r);
         renderPlots(plotBox, r.plots);
-        if (r.error) {
+        if (r.error && !r.cancelled) {
           note(C.errorMis[r.error.type]);
           if (r.error.line) ed.mark(r.error.line);
           coach.notifyAttempt({ ok: false, error: r.error, errorType: r.error.type, detail: r.error.msg });
         }
       } catch (e) {
+        if (destroyed) return;
         con.clear();
         con.sys("Python is not available: " + e.message);
       }
       setBusy(false);
+      return true;
     }
 
     async function runStepThrough(codeOverride) {
-      if (busy) return;
+      if (busy) return { skipped: true, reason: "busy" };
+      if (destroyed) return { skipped: true, reason: "destroyed" };
       setBusy(true, "Tracing execution…");
       const code = codeOverride !== undefined ? codeOverride : ed.get();
       try {
         const expr = mode === "function" ? tryBox.value.trim() : "";
         const traceCode = mode === "function" && expr ? code + "\nprint(repr(" + expr + "))\n" : code;
         const r = await Py.run({ code: traceCode, stdin: mode === "function" ? undefined : tryBox.value, files: opt.files, trace: true });
+        if (destroyed) return;
         if (tp) { tp.destroy(); tp = null; }
-        if (r.error && r.error.syntax) {
+        if (r.cancelled) {
+          con.result(r);
+          traceHost.textContent = "";
+        } else if (r.error && r.error.syntax) {
           con.clear();
           con.error(r.error);
           traceHost.textContent = "";
@@ -2635,14 +3395,17 @@ kook..kook..kook
           traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Step through"), tp.el));
         }
       } catch (e) {
+        if (destroyed) return;
         con.clear();
         con.sys("Step through unavailable: " + e.message);
       }
       setBusy(false);
+      return true;
     }
 
     async function submit() {
-      if (busy) return;
+      if (busy) return { skipped: true, reason: "busy" };
+      if (destroyed) return { skipped: true, reason: "destroyed" };
       if (!PQ.hasAppAccess()) {
         panel.replaceChildren(PQ.classAccessNotice("Enter your class code to submit code against protected tests."));
         return;
@@ -2654,6 +3417,7 @@ kook..kook..kook
       let harness, runRes, graded;
       try {
         harness = await PQCloud.getActivityTestHarness(itemId);
+        if (destroyed) return;
         if (!harness || !harness.ok || !Array.isArray(harness.tests)) {
           if (harness && harness.code === "CLASS_REQUIRED") {
             PQ.handleGradingError(harness, panel);
@@ -2670,6 +3434,13 @@ kook..kook..kook
           ops: !!(opt.ops || kind === "golf" || kind === "professor" || kind === "duel"),
           budget: opt.budget
         });
+        if (destroyed) return;
+        if (runRes && runRes.cancelled) {
+          con.clear();
+          con.sys("Stopped by user. Python is restarting cleanly…");
+          setBusy(false, "Stopped");
+          return;
+        }
         const subPayload = runRes.results.map((r) => {
           const item = { idx: r.idx };
           if (r.out !== undefined) item.out = r.out;
@@ -2682,6 +3453,7 @@ kook..kook..kook
         });
         setBusy(true, "Verifying results…");
         graded = await PQCloud.gradeCodeSubmission(itemId, subPayload, runRes.ops, { demo: isDemo });
+        if (destroyed) return;
         if (!graded || !graded.ok) {
           if (graded && graded.code === "CLASS_REQUIRED") {
             PQ.handleGradingError(graded, panel);
@@ -2691,6 +3463,7 @@ kook..kook..kook
           throw new Error((graded && graded.error) || "Server grading failed.");
         }
       } catch (e) {
+        if (destroyed) return;
         PQ.handleGradingError(e, panel, "Tests could not be graded right now. Your code is still safe in the editor.");
         setBusy(false);
         return;
@@ -2821,7 +3594,7 @@ kook..kook..kook
     ) : null;
 
     const brief = h("div.brief",
-      opt.eyebrow ? h("div.eyebrow", opt.eyebrow) : null,
+      h("div.row", opt.eyebrow ? h("div.eyebrow.grow", opt.eyebrow) : null, practiceBadge),
       h("h1", opt.title),
       opt.story ? h("p.story", PQ.rich(opt.story)) : null,
       opt.task ? PQ.md(opt.task) : null,
@@ -2832,22 +3605,9 @@ kook..kook..kook
       teacherHost
     );
 
-    const resetBtn = h("button.btn.plain.sm", {
-      type: "button",
-      onclick: () => {
-        ed.set(opt.starter || "");
-        if (!PQ.isTeacherDemo() && opt.draftKey) {
-          delete S.drafts[opt.draftKey];
-          St.save();
-        }
-        renderPlots(plotBox, []);
-        if (tp) { tp.destroy(); tp = null; traceHost.textContent = ""; }
-      }
-    }, "Reset code");
-
     const work = h("div.work",
       ed.el,
-      h("div.toolbar", runBtn, subBtn, resetBtn, status),
+      h("div.toolbar", runBtn, subBtn, stopBtn, clearOutBtn, resetBtn, status),
       h("label.field", { for: tryId }, mode === "function" ? "Run tries this call" : "Run feeds the program this input (one line per input() call)", h("div.row", tryBox)),
       con.el,
       plotBox,
@@ -2870,8 +3630,8 @@ kook..kook..kook
           starterCode: opt.starter || "",
           getEditorCode: () => ed.get(),
           onUseSolution: (sol) => { ed.set(sol); },
-          onRunSolution: async (sol) => { await runCode(sol); },
-          onStepThrough: async (sol) => { await runStepThrough(sol); },
+          onRunSolution: async (sol) => runCode(sol),
+          onStepThrough: async (sol) => runStepThrough(sol),
           onResetDemo: () => {
             ed.set(opt.starter || "");
             ed.clearMarks();
@@ -2894,7 +3654,10 @@ kook..kook..kook
       el, ed, con, panel, brief, work,
       tries: () => tries,
       hints: () => hintsUsed,
+      markCompleted: syncPracticeBadge,
       destroy: () => {
+        destroyed = true;
+        if (busy) Py.cancel();
         offPy();
         clearTimeout(ed._t);
         if (ed.destroy) ed.destroy();
@@ -3186,10 +3949,10 @@ kook..kook..kook
               }
             });
           },
-          onStepThrough: async (code) => {
+          onStepThrough: item.code ? async (code) => {
             after.append(traceHost);
             await openLiveTrace(code);
-          },
+          } : undefined,
           onResetDemo: () => {
             answered = false;
             btns.forEach((b, k) => { b.disabled = false; b.classList.remove("right", "wrong"); marks[k].classList.add("hide"); });
@@ -3219,10 +3982,16 @@ kook..kook..kook
     return api;
   };
 
-  PQ.clearPanel = ({ title = "Mission clear", stars, gain, xpLabel, dmg, bossName, lines = [], actions = [] }) => h("div.card.clear.pq-celebrate", { role: "status" },
-    h("div.row", h("h2", title), stars ? PQ.stars(stars, 3, "lg") : null),
+  PQ.clearPanel = ({ title = "Mission clear", stars, gain, xpLabel, practice = false, dmg, bossName, lines = [], actions = [] }) => h("div.card.clear.pq-celebrate", { role: "status" },
+    h("div.row",
+      h("h2", title),
+      practice && !PQ.isTeacherDemo() ? h("span.pill.pq-practice-badge", "COMPLETED · PRACTICE MODE") : null,
+      stars ? PQ.stars(stars, 3, "lg") : null
+    ),
     h("div.gain",
-      xpLabel ? h("span", xpLabel) : gain ? h("span", "+" + gain + " XP") : h("span.dim", PQ.isTeacherDemo() ? "Teacher demo (0 XP)" : "Practice run"),
+      xpLabel ? h("span", xpLabel)
+        : gain > 0 ? h("span", "+" + gain + " XP")
+        : h("span.dim", PQ.isTeacherDemo() ? "Teacher demo (0 XP)" : "+0 XP · Practice mode (already completed)"),
       dmg ? h("span", "−" + PQ.fmtNum(dmg) + " HP " + bossName) : null
     ),
     lines.map((l) => (typeof l === "string" ? h("div", l) : l)),
@@ -3269,11 +4038,30 @@ kook..kook..kook
             marks[k].classList.remove("hide");
             if (graded.correct) {
               let gain = 0;
-              if (!PQ.isTeacherDemo() && !S.done[itemId]) {
-                S.done[itemId] = { t: Date.now(), stars: 0, n: 1 };
-                gain = St.addXp(15, itemId);
+              let already = false;
+              let offlineNote = null;
+              if (!PQ.isTeacherDemo()) {
+                const parentItem = St.itemById[id] || St.missionById[id] || null;
+                const wk = parentItem ? (parentItem.week || parentItem.w || (St.worldOfMission[id] && St.worldOfMission[id].n) || 1) : 1;
+                const claim = await St.claimReward({
+                  activityId: itemId,
+                  activityFamily: "explain",
+                  rewardType: "explain_why",
+                  week: wk,
+                  topic: parentItem ? parentItem.topicId : null,
+                  mode: "explain",
+                  difficulty: 1
+                });
+                S.done[itemId] = { t: Date.now(), stars: 0, n: ((S.done[itemId] && S.done[itemId].n) || 0) + 1 };
+                St.save();
+                gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
+                already = !!(claim && claim.already_claimed);
+                if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
               }
-              out.replaceChildren(h("div.note.ok", h("b", "Exactly. " + (gain ? "+" + gain + " XP. " : "")), graded.explanation || ""));
+              out.replaceChildren(
+                h("div.note.ok", h("b", "Exactly. " + (gain > 0 ? "+" + gain + " XP. " : already ? "+0 XP (already completed). " : "")), graded.explanation || ""),
+                offlineNote ? h("div.note.warn.small", offlineNote) : null
+              );
               if (PQ.isTeacherDemo()) out.append(PQ.demoNotice("Teaching demo: no XP or progress recorded."));
             } else {
               out.replaceChildren(
@@ -3346,12 +4134,13 @@ kook..kook..kook
   // ---------------------------------------------------------------- Bug Hunt
   PQ.BugGame = ({ bug, onDone, seconds = 45, eyebrow = "Bug hunt" }) => {
     const host = h("div.stack");
-    let misses = 0, timer = null, task = null, found = false, inTime = true, destroyed = false;
+    let misses = 0, timer = null, task = null, found = false, inTime = true, destroyed = false, busyRun1 = false;
     let offPy1 = null, coach1 = null, teacher1 = null, tp1 = null;
     const t0 = performance.now();
 
     function cleanupStage1() {
       clearInterval(timer); timer = null;
+      if (busyRun1) { busyRun1 = false; Py.cancel(); }
       if (offPy1) { offPy1(); offPy1 = null; }
       if (coach1) { coach1.destroy(); coach1 = null; }
       if (teacher1) { teacher1.destroy(); teacher1 = null; }
@@ -3361,7 +4150,7 @@ kook..kook..kook
     function stage1() {
       cleanupStage1();
       if (task) { task.destroy(); task = null; }
-      misses = 0; found = false; inTime = true;
+      misses = 0; found = false; inTime = true; busyRun1 = false;
       const triedLines = new Set();
       let busyPick = false;
 
@@ -3381,29 +4170,46 @@ kook..kook..kook
       const runBtn = h("button.btn.plain.sm", {
         type: "button",
         onclick: async () => {
-          if (Py.status !== "ready") return;
-          runBtn.disabled = true;
+          if (busyRun1 || Py.status !== "ready" || destroyed) return;
+          busyRun1 = true;
+          syncPy1();
           con.clear();
           con.sys("Running…");
           try {
             const r = demoTest.expr
               ? await Py.run({ code: bug.code + "\nprint(repr(" + demoTest.expr + "))\n", files: bug.files })
               : await Py.run({ code: bug.code, stdin: demoTest.stdin, files: bug.files });
+            if (destroyed) return;
+            if (demoTest.expr && !r.error && !r.cancelled && Array.isArray(r.chunks)) {
+              r.chunks = [{ kind: "echo", text: ">>> " + demoTest.expr + "\n" }, ...r.chunks];
+            }
             con.result(r);
-            if (!r.error && bug.symptom === "wrong output") {
+            if (!r.error && !r.cancelled && bug.symptom === "wrong output") {
               con.sys("No crash, but that result does not match what the program should produce.");
             }
           } catch (e) {
+            if (destroyed) return;
             con.clear();
             con.sys("Python is not available: " + e.message);
+          } finally {
+            busyRun1 = false;
+            syncPy1();
           }
-          runBtn.disabled = Py.status !== "ready";
         }
       }, "Run it");
+      const stopBtn1 = h("button.btn.danger.sm", {
+        type: "button",
+        disabled: true,
+        onclick: () => { if (busyRun1) Py.cancel(); }
+      }, "Stop");
       const pyHint = h("span.small.dim");
       const syncPy1 = () => {
-        runBtn.disabled = Py.status !== "ready";
-        pyHint.textContent = Py.status === "ready" ? "" : Py.status === "error" ? "Python could not load." : "Python is starting…";
+        if (destroyed) return;
+        runBtn.disabled = busyRun1 || Py.status !== "ready";
+        stopBtn1.disabled = !busyRun1;
+        pyHint.textContent = busyRun1
+          ? (Py.detail || "Running…")
+          : Py.status === "ready" ? "" : Py.status === "error" ? "Python could not load." : (Py.detail || "Python is starting…");
       };
       offPy1 = PQ.on("py", syncPy1);
       syncPy1();
@@ -3504,8 +4310,9 @@ kook..kook..kook
         }
       } catch {}
 
+      const bugSolved = !PQ.isTeacherDemo() && !!(St.s.done[bug.id] || St.isClaimed(bug.id, "first_solve", 1, "bug"));
       const stage1El = h("div.bench.one", h("div.stack",
-        h("div.eyebrow", eyebrow + " · stage 1 of 2"),
+        h("div.row", h("div.eyebrow.grow", eyebrow + " · stage 1 of 2"), bugSolved ? h("span.pill.pq-practice-badge", "COMPLETED · PRACTICE MODE") : null),
         h("h1", bug.title),
         h("p.story", PQ.rich(bug.story)),
         bugTip,
@@ -3514,7 +4321,7 @@ kook..kook..kook
         view.el,
         msg,
         nextHost,
-        h("div.row", runBtn, pyHint),
+        h("div.row", runBtn, stopBtn1, pyHint),
         con.el,
         traceHost,
         coachHost,
@@ -3537,19 +4344,61 @@ kook..kook..kook
             },
             onUseSolution: (sol) => { stage2(sol); },
             onRunSolution: async (sol) => {
+              if (busyRun1) return { skipped: true, reason: "busy" };
+              if (destroyed) return false;
+              if (Py.status !== "ready") {
+                con.clear();
+                con.sys("Loading Python runtime…");
+                try { await Py.ensure(); } catch (e) { con.sys("Python is not available: " + e.message); return false; }
+              }
+              if (destroyed) return false;
+              busyRun1 = true;
+              syncPy1();
               con.clear();
               con.sys("Running corrected demo solution…");
-              const r = demoTest.expr
-                ? await Py.run({ code: sol + "\nprint(repr(" + demoTest.expr + "))\n", files: bug.files })
-                : await Py.run({ code: sol, stdin: demoTest.stdin, files: bug.files });
-              con.result(r);
+              try {
+                const r = demoTest.expr
+                  ? await Py.run({ code: sol + "\nprint(repr(" + demoTest.expr + "))\n", files: bug.files })
+                  : await Py.run({ code: sol, stdin: demoTest.stdin, files: bug.files });
+                if (destroyed) return false;
+                if (demoTest.expr && !r.error && !r.cancelled && Array.isArray(r.chunks)) {
+                  r.chunks = [{ kind: "echo", text: ">>> " + demoTest.expr + "\n" }, ...r.chunks];
+                }
+                con.result(r);
+                return true;
+              } catch (e) {
+                if (!destroyed) { con.clear(); con.sys("Python is not available: " + e.message); }
+                return false;
+              } finally {
+                busyRun1 = false;
+                syncPy1();
+              }
             },
             onStepThrough: async (sol) => {
-              const codeToTrace = sol || bug.code;
-              const r = await Py.run({ code: codeToTrace, stdin: demoTest.stdin, files: bug.files, trace: true });
-              if (tp1) tp1.destroy();
-              tp1 = PQ.TracePlayer({ code: codeToTrace, steps: r.steps || [], err: r.error, truncated: r.truncated });
-              traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Step through"), tp1.el));
+              if (busyRun1) return { skipped: true, reason: "busy" };
+              if (destroyed) return false;
+              if (Py.status !== "ready") {
+                try { await Py.ensure(); } catch (e) { con.clear(); con.sys("Python is not available: " + e.message); return false; }
+              }
+              if (destroyed) return false;
+              busyRun1 = true;
+              syncPy1();
+              try {
+                const baseCode = sol || bug.code;
+                const codeToTrace = demoTest.expr ? baseCode + "\nprint(repr(" + demoTest.expr + "))\n" : baseCode;
+                const r = await Py.run({ code: codeToTrace, stdin: demoTest.expr ? undefined : demoTest.stdin, files: bug.files, trace: true });
+                if (destroyed) return false;
+                if (tp1) tp1.destroy();
+                tp1 = PQ.TracePlayer({ code: codeToTrace, steps: r.steps || [], err: r.error, truncated: r.truncated });
+                traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Step through"), tp1.el));
+                return true;
+              } catch (e) {
+                if (!destroyed) { con.clear(); con.sys("Step through unavailable: " + e.message); }
+                return false;
+              } finally {
+                busyRun1 = false;
+                syncPy1();
+              }
             },
             onResetDemo: () => stage1(),
             projectRoot: stage1El
@@ -3583,37 +4432,69 @@ kook..kook..kook
           "Make the smallest targeted fix on the faulty line, then verify both normal and boundary cases."
         ],
         minLines: 8,
-        onSubmit: ({ passed, tries, hints, demo, elapsedSec }, api) => {
+        onSubmit: async ({ passed, tries, hints, demo, elapsedSec }, api) => {
           if (!passed) return;
           if (demo || PQ.isTeacherDemo()) {
             api.panel.replaceChildren(PQ.demoNotice("Teaching demo: the repaired program passes all tests. No XP, stars, or progress was changed."));
             return;
           }
-          const base = [50, 70, 90, 110][(bug.diff || 1) - 1] || 70;
           const stars = misses === 0 && tries === 1 ? 3 : misses <= 1 ? 2 : 1;
           const S = St.s;
-          const firstTime = !S.done[bug.id];
-          const outcome = St.recordLearningOutcome(
+          const wk = bug.week || bug.w || 1;
+          const firstTime = !S.done[bug.id] && !St.isClaimed(bug.id, "first_solve", 1, "bug");
+          St.recordLearningOutcome(
             { ...bug, kind: "bug" },
-            { solved: true, attempts: tries + misses, hintsUsed: hints || 0, baseXp: base, firstSolve: firstTime, elapsedSec, doneKey: bug.id }
+            { solved: true, attempts: tries + misses, hintsUsed: hints || 0, firstSolve: firstTime, elapsedSec, doneKey: bug.id }
           );
           if (globalThis.PQDeck) PQDeck.recordSeen("bughunt", bug.id);
           St.skill(bug.skills, stars === 3 ? 1 : stars === 2 ? 0.75 : 0.5);
           if (firstTime) { St.rollWeek(); S.week.bugs++; }
-          const totalXp = Math.round((outcome.gain || base) * (inTime && firstTime ? 1.1 : 1));
-          const { gain } = St.complete(bug.id, { xp: totalXp, exactXp: true, stars, hints: hints || 0, tries });
-          const wk = bug.week || bug.w || 1;
+          const claim1 = await St.claimReward({
+            activityId: bug.id,
+            activityFamily: "bug",
+            rewardType: "first_solve",
+            week: wk,
+            topic: bug.topicId,
+            mode: "bughunt",
+            difficulty: bug.diff || 1,
+            metadata: { tries, misses, hints: hints || 0, inTime }
+          });
+          let claim2 = null;
+          if ((hints || 0) === 0 && !St.isClaimed(bug.id, "first_no_hint", 1, "bug")) {
+            claim2 = await St.claimReward({
+              activityId: bug.id,
+              activityFamily: "bug",
+              rewardType: "first_no_hint",
+              week: wk,
+              topic: bug.topicId,
+              mode: "bughunt",
+              difficulty: bug.diff || 1,
+              metadata: { tries, misses }
+            });
+          }
+          if (destroyed) return;
+          const gain = (claim1 && claim1.awarded ? claim1.awarded_xp : 0) + (claim2 && claim2.awarded ? claim2.awarded_xp : 0);
+          St.complete(bug.id, { stars, hints: hints || 0, tries, rewardGain: gain });
+          if (api.markCompleted) api.markCompleted();
           const dmg = firstTime ? St.missionDamage("w" + wk, { hints: hints || 0, firstTry: tries === 1 && misses === 0 }) : 0;
           const world = C.worlds.find((w) => w.n === wk);
           const boss = world && C.bosses.find((b) => b.id === world.boss);
-          api.panel.replaceChildren(PQ.clearPanel({
-            title: "Bug squashed",
-            stars, gain,
-            xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
-            dmg,
-            bossName: boss ? boss.name : "",
-            actions: onDone ? onDone({ stars, gain }) : []
-          }));
+          const xpParts = [];
+          if (claim1 && claim1.awarded && claim1.awarded_xp > 0) xpParts.push("+" + claim1.awarded_xp + " first solve");
+          if (claim2 && claim2.awarded && claim2.awarded_xp > 0) xpParts.push("+" + claim2.awarded_xp + " hint-free");
+          api.panel.replaceChildren(
+            PQ.clearPanel({
+              title: "Bug squashed",
+              stars,
+              gain,
+              practice: !firstTime && gain === 0,
+              xpLabel: gain > 0 ? ("+" + gain + " XP" + (xpParts.length > 1 ? " (" + xpParts.join(", ") + ")" : "")) : undefined,
+              dmg,
+              bossName: boss ? boss.name : "",
+              actions: onDone ? onDone({ stars, gain }) : []
+            }),
+            claim1 && !claim1.ok && claim1.offline ? h("div.note.warn.small", claim1.error) : null
+          );
           api.panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
         }
       });
@@ -3741,21 +4622,30 @@ kook..kook..kook
   PQ.BotGame = ({ level, onDone, eyebrow = "CodeBots" }) => {
     const S = St.s;
     const swap = Sprites.skinSwap(St.skin());
-    let mapIdx = 0, speed = 1, runs = 0, hintsUsed = 0, busy = false;
+    let mapIdx = 0, speed = 1, runs = 0, hintsUsed = 0, busy = false, destroyed = false;
     const views = level.maps.map((m) => PQ.BotView(m, swap));
     const stageBox = h("div");
-    const tabs = level.maps.length > 1
-      ? h("div.seg", { role: "group", "aria-label": "Maps" }, level.maps.map((_, i) => h("button", { type: "button", "aria-pressed": i === 0 ? "true" : "false", onclick: () => showMap(i) }, "Map " + "ABC"[i])))
-      : null;
+    const isBotSolved = () => !PQ.isTeacherDemo() && !!(S.done[level.id] || St.isClaimed(level.id, "first_solve", 1, "codebots"));
+    const practiceBadge = h("span.pill.pq-practice-badge" + (isBotSolved() ? "" : ".hide"), "COMPLETED · PRACTICE MODE");
+    const syncPracticeBadge = () => { practiceBadge.classList.toggle("hide", !isBotSolved()); };
     const energyEl = h("span.num"), coinEl = h("span.num");
-    const showMap = (i) => {
+    const syncMapHud = (i) => {
+      const m = level.maps[i];
+      if (!m) return;
+      energyEl.textContent = m.energy;
+      coinEl.textContent = (m.grid.join("").match(/c/g) || []).length;
+    };
+    const showMap = (i, internal = false) => {
+      if (busy && !internal) return;
       mapIdx = i;
       stageBox.replaceChildren(views[i].el);
       if (tabs) [...tabs.children].forEach((b, j) => { b.classList.toggle("on", j === i); b.setAttribute("aria-pressed", String(j === i)); });
-      energyEl.textContent = level.maps[i].energy;
-      coinEl.textContent = (level.maps[i].grid.join("").match(/c/g) || []).length;
+      syncMapHud(i);
       views[i].redraw();
     };
+    const tabs = level.maps.length > 1
+      ? h("div.seg", { role: "group", "aria-label": "Maps" }, level.maps.map((_, i) => h("button", { type: "button", "aria-pressed": i === 0 ? "true" : "false", onclick: () => showMap(i, false) }, "Map " + "ABC"[i])))
+      : null;
     const ed = PQ.Editor({
       value: (!PQ.isTeacherDemo() && S.drafts[level.id]) || level.starter,
       minLines: 9,
@@ -3770,12 +4660,54 @@ kook..kook..kook
     const con = PQ.Console();
     con.clear(); con.sys("Write orders for the bot, then press Run.");
     const result = h("div.stack");
-    const status = h("span.small.dim", { role: "status" });
+    const status = h("span.small.dim", { role: "status", "aria-live": "polite" });
     const runBtn = h("button.btn", { type: "button" }, "Run");
-    const setBusy = (b) => {
+    const stopBtn = h("button.btn.danger.sm", {
+      type: "button",
+      disabled: true,
+      onclick: () => {
+        if (!busy) return;
+        views.forEach((v) => v.stop());
+        Py.cancel();
+      }
+    }, "Stop");
+    const resetBotBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        if (busy) return;
+        views[mapIdx].reset();
+        syncMapHud(mapIdx);
+        ed.clearMarks();
+        con.clear();
+        con.sys("Bot reset. Write orders for the bot, then press Run.");
+        status.textContent = "";
+      }
+    }, "Reset bot");
+    const resetCodeBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        if (busy) return;
+        ed.set(level.starter);
+        ed.clearMarks();
+        if (!PQ.isTeacherDemo()) { delete S.drafts[level.id]; St.save(); }
+        views.forEach((v) => v.reset());
+        syncMapHud(mapIdx);
+        con.clear();
+        con.sys("Code reset to starter.");
+        result.textContent = "";
+        status.textContent = "";
+      }
+    }, "Reset code");
+    const setBusy = (b, text) => {
+      if (destroyed) return;
       busy = b;
-      runBtn.disabled = b || Py.status !== "ready";
-      status.textContent = Py.status === "ready" ? "" : Py.status === "error" ? "Python could not start." : "Python is starting…";
+      const pyReady = Py.status === "ready";
+      runBtn.disabled = b || !pyReady;
+      stopBtn.disabled = !b;
+      resetBotBtn.disabled = b;
+      resetCodeBtn.disabled = b;
+      if (tabs) [...tabs.children].forEach((btn) => { btn.disabled = b; });
+      status.textContent = text || (pyReady ? (b ? (Py.detail || "Running…") : "") : Py.status === "error" ? "Python could not start." : (Py.detail || "Python is starting…"));
     };
     const offPy = PQ.on("py", () => setBusy(busy));
     const speedBtn = h("button.btn.plain.sm", {
@@ -3791,10 +4723,16 @@ kook..kook..kook
     const goals = () => {
       const d = S.done[level.id], b = S.bots[level.id];
       const line = (ok, text) => h("div.row", h("span.stars", (() => { const s = Sprites.icon("star"); if (ok) s.classList.add("on"); return s; })()), h("span", text));
+      const mapPhrase = level.maps.length > 1 ? " on all " + level.maps.length + " maps" : "";
+      const hasBestRun = b && b.bestRunStatements !== undefined && b.bestRunEnergy !== undefined;
+      const bestStmtOk = d && (d.stars >= 3 || (hasBestRun ? b.bestRunStatements <= level.par.statements : (d.stars >= 2 && b && b.statements <= level.par.statements)));
+      const bestEnergyOk = d && (d.stars >= 3 || (hasBestRun ? b.bestRunEnergy <= level.par.energy : (d.stars >= 2 && !bestStmtOk && b && b.energy <= level.par.energy)));
+      const splitWarn = d && d.stars === 2 && b && b.statements <= level.par.statements && b.energy <= level.par.energy;
       return h("div.stack", { style: { gap: "4px" } },
-        line(!!d, "Finish on the goal" + (level.coins ? " with every coin" : "") + (level.maps.length > 1 ? " on both maps" : "")),
-        line(d && d.stars >= 2 && b && b.statements <= level.par.statements, "Use at most " + level.par.statements + " statements" + (b ? " (your best: " + b.statements + ")" : "")),
-        line(b && b.energy <= level.par.energy && !!d, "Use at most " + level.par.energy + " energy" + (b ? " (your best: " + b.energy + ")" : ""))
+        line(!!d, "Finish on the goal" + (level.coins ? " with every coin" : "") + (level.clear ? " with all guards cleared" : "") + mapPhrase),
+        line(!!bestStmtOk, "Use at most " + level.par.statements + " statements" + (b && b.statements < 1e8 ? " (your best: " + b.statements + ")" : "")),
+        line(!!bestEnergyOk, "Use at most " + level.par.energy + " energy" + (b && b.energy < 1e8 ? " (your best: " + b.energy + ")" : "")),
+        splitWarn ? h("div.small.dim", "Meet both statement and energy pars in a single run for 3 stars.") : null
       );
     };
     const goalBox = h("div", goals());
@@ -3817,13 +4755,21 @@ kook..kook..kook
       : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
 
     async function run(codeOverride) {
-      if (busy) return;
-      setBusy(true);
+      if (busy) return { skipped: true, reason: "busy" };
+      if (destroyed) return { skipped: true, reason: "destroyed" };
+      setBusy(true, "Running…");
       ed.clearMarks(); result.textContent = ""; con.clear(); con.sys("Running…");
       const code = codeOverride !== undefined ? codeOverride : ed.get();
       let res;
       try { res = await Py.bot({ code, maps: level.maps, coins: !!level.coins, clear: !!level.clear }); }
-      catch (e) { con.clear(); con.sys("Python is not available: " + e.message); setBusy(false); return; }
+      catch (e) { if (!destroyed) { con.clear(); con.sys("Python is not available: " + e.message); setBusy(false); } return false; }
+      if (destroyed) return false;
+      if (res && res.cancelled) {
+        con.clear();
+        con.sys("Stopped by user. Python is restarting cleanly…");
+        setBusy(false, "Stopped");
+        return false;
+      }
       runs++;
       con.clear();
       const errRun = res.runs.find((r) => r.error);
@@ -3838,9 +4784,15 @@ kook..kook..kook
       let allOk = true;
       for (let i = 0; i < res.runs.length; i++) {
         const r = res.runs[i];
-        showMap(i);
+        showMap(i, true);
         const done = await views[i].play(r.events, { speed, onStep: ({ line, energy, coins }) => { if (line) ed.onlyMark(line, "run"); energyEl.textContent = energy; coinEl.textContent = coins; } });
-        if (!done) { setBusy(false); return; }
+        if (destroyed) return false;
+        if (!done) {
+          ed.clearMarks();
+          con.sys("Animation stopped.");
+          setBusy(false, "Stopped");
+          return false;
+        }
         if (!r.win) {
           allOk = false;
           const why = r.reason === "error" ? "The program stopped with an error. Read the message below the editor." : (WHY[r.reason] || (() => "The run did not succeed."))(r);
@@ -3853,46 +4805,106 @@ kook..kook..kook
       if (allOk) {
         coach.notifyAttempt({ ok: true });
         const energy = Math.max(...res.runs.map((r) => r.energyUsed));
-        const stars = 1 + (res.statements <= level.par.statements ? 1 : 0) + (energy <= level.par.energy ? 1 : 0);
+        const metStmt = res.statements <= level.par.statements;
+        const metEnergy = energy <= level.par.energy;
+        const stars = 1 + (metStmt ? 1 : 0) + (metEnergy ? 1 : 0);
         if (PQ.isTeacherDemo()) {
           result.replaceChildren(PQ.demoNotice("Teaching demo: goal reached (" + res.statements + " statements, " + energy + " energy). No XP, badge, or progress was changed."));
           setBusy(false);
-          return;
+          return true;
         }
         const prev = S.bots[level.id];
-        S.bots[level.id] = { statements: Math.min(res.statements, prev ? prev.statements : 1e9), energy: Math.min(energy, prev ? prev.energy : 1e9) };
-        const firstTime = !S.done[level.id];
-        const better = !firstTime && stars > S.done[level.id].stars;
-        const base = ([40, 60, 80, 100][(level.diff || 1) - 1] || 60) * (0.6 + 0.2 * stars);
-        const outcome = St.recordLearningOutcome(
-          { ...level, kind: "bot" },
-          { solved: true, attempts: runs, hintsUsed, baseXp: base, firstSolve: firstTime, doneKey: level.id }
+        const prevBestStars = (prev && prev.bestRunStars) || (S.done[level.id] && S.done[level.id].stars) || 0;
+        const betterRun = stars > prevBestStars || (stars === prevBestStars && (!prev || (res.statements + energy) < ((prev.bestRunStatements || 1e9) + (prev.bestRunEnergy || 1e9))));
+        S.bots[level.id] = {
+          statements: Math.min(res.statements, prev && prev.statements != null ? prev.statements : 1e9),
+          energy: Math.min(energy, prev && prev.energy != null ? prev.energy : 1e9),
+          bestRunStars: betterRun ? stars : prevBestStars,
+          bestRunStatements: betterRun ? res.statements : (prev && prev.bestRunStatements != null ? prev.bestRunStatements : res.statements),
+          bestRunEnergy: betterRun ? energy : (prev && prev.bestRunEnergy != null ? prev.bestRunEnergy : energy)
+        };
+        const wk = level.week || level.w || 1;
+        const firstTime = !S.done[level.id] && !St.isClaimed(level.id, "first_solve", 1, "codebots");
+        St.recordLearningOutcome(
+          { ...level, kind: "codebots" },
+          { solved: true, attempts: runs, hintsUsed, firstSolve: firstTime, doneKey: level.id }
         );
         St.skill(level.skills, 0.4 + 0.2 * stars);
-        const finalXp = better ? Math.max(outcome.gain || base, Math.round(base * 0.6)) : (outcome.gain || base);
-        const { gain } = St.complete(level.id, { xp: finalXp, exactXp: true, stars, hints: hintsUsed, tries: runs });
-        const wk = level.week || level.w || 1;
+
+        // Finite one-time reward claims ONLY: first_solve (1★ base), star_2 (statements<=par), star_3 (energy<=par).
+        const claim1 = await St.claimReward({
+          activityId: level.id,
+          activityFamily: "codebots",
+          rewardType: "first_solve",
+          week: wk,
+          topic: level.topicId,
+          mode: "codebots",
+          difficulty: level.diff || 1,
+          metadata: { statements: res.statements, energy, stars }
+        });
+        let claim2 = null, claim3 = null;
+        if (metStmt) {
+          claim2 = await St.claimReward({
+            activityId: level.id,
+            activityFamily: "codebots",
+            rewardType: "star_2",
+            week: wk,
+            topic: level.topicId,
+            mode: "codebots",
+            difficulty: level.diff || 1,
+            metadata: { statements: res.statements, par: level.par.statements }
+          });
+        }
+        if (metEnergy) {
+          claim3 = await St.claimReward({
+            activityId: level.id,
+            activityFamily: "codebots",
+            rewardType: "star_3",
+            week: wk,
+            topic: level.topicId,
+            mode: "codebots",
+            difficulty: level.diff || 1,
+            metadata: { energy, par: level.par.energy }
+          });
+        }
+        if (destroyed) return true;
+        const gain = (claim1 && claim1.awarded ? claim1.awarded_xp : 0)
+          + (claim2 && claim2.awarded ? claim2.awarded_xp : 0)
+          + (claim3 && claim3.awarded ? claim3.awarded_xp : 0);
+        const xpParts = [];
+        if (claim1 && claim1.awarded && claim1.awarded_xp > 0) xpParts.push("+" + claim1.awarded_xp + " clear");
+        if (claim2 && claim2.awarded && claim2.awarded_xp > 0) xpParts.push("+" + claim2.awarded_xp + " statements par");
+        if (claim3 && claim3.awarded && claim3.awarded_xp > 0) xpParts.push("+" + claim3.awarded_xp + " energy par");
+
+        St.complete(level.id, { stars, hints: hintsUsed, tries: runs, rewardGain: gain });
+        syncPracticeBadge();
         const dmg = firstTime ? St.missionDamage("w" + wk, { hints: hintsUsed, firstTry: runs === 1 }) : 0;
         const boss = C.bosses.find((b) => b.world === "w" + wk);
-        result.replaceChildren(PQ.clearPanel({
-          title: "Goal reached",
-          stars, gain,
-          xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
-          dmg,
-          bossName: boss ? boss.name : "",
-          lines: [res.statements + " statements, " + energy + " energy." + (stars < 3 ? " Fewer statements or less energy earns more stars." : "")],
-          actions: onDone ? onDone({ stars, gain }) : []
-        }));
+        result.replaceChildren(
+          PQ.clearPanel({
+            title: "Goal reached",
+            stars,
+            gain,
+            practice: !firstTime && gain === 0,
+            xpLabel: gain > 0 ? ("+" + gain + " XP" + (xpParts.length > 1 ? " (" + xpParts.join(", ") + ")" : "")) : undefined,
+            dmg,
+            bossName: boss ? boss.name : "",
+            lines: [res.statements + " statements, " + energy + " energy." + (stars < 3 ? " Fewer statements or less energy earns more stars." : "")],
+            actions: onDone ? onDone({ stars, gain }) : []
+          }),
+          claim1 && !claim1.ok && claim1.offline ? h("div.note.warn.small", claim1.error) : null
+        );
         goalBox.replaceChildren(goals());
       }
       setBusy(false);
+      return true;
     }
 
     runBtn.addEventListener("click", () => run());
     ed.ta.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); } });
     const apiList = h("div.api", level.api.map((a) => [h("code", a), h("span", C.botApi[a])]));
     const brief = h("div.brief",
-      h("div.eyebrow", eyebrow), h("h1", level.title), h("p.story", PQ.rich(level.story)), PQ.md(level.task),
+      h("div.row", h("div.eyebrow.grow", eyebrow), practiceBadge), h("h1", level.title), h("p.story", PQ.rich(level.story)), PQ.md(level.task),
       h("div.card.flat.stack", h("div.eyebrow", "Stars"), goalBox),
       h("div.card.flat.stack", h("div.eyebrow", "Orders your bot understands"), apiList),
       coachHost,
@@ -3902,18 +4914,7 @@ kook..kook..kook
       tabs, stageBox,
       h("div.botbar", h("span.row", Sprites.icon("bolt", 16), "Energy ", energyEl), level.coins ? h("span.row", Sprites.img("coin", 18), "Coins left ", coinEl) : null, speedBtn),
       ed.el,
-      h("div.toolbar",
-        runBtn,
-        h("button.btn.plain.sm", { type: "button", onclick: () => { views[mapIdx].reset(); ed.clearMarks(); } }, "Reset bot"),
-        h("button.btn.plain.sm", {
-          type: "button",
-          onclick: () => {
-            ed.set(level.starter);
-            if (!PQ.isTeacherDemo()) { delete S.drafts[level.id]; St.save(); }
-          }
-        }, "Reset code"),
-        status
-      ),
+      h("div.toolbar", runBtn, stopBtn, resetBotBtn, resetCodeBtn, status),
       con.el, result
     );
     const el = h("div.botwrap", brief, stage);
@@ -3927,10 +4928,12 @@ kook..kook..kook
           starterCode: level.starter,
           getEditorCode: () => ed.get(),
           onUseSolution: (sol) => { ed.set(sol); },
-          onRunSolution: async (sol) => { await run(sol); },
+          onRunSolution: async (sol) => run(sol),
           onResetDemo: () => {
+            if (busy) { views.forEach((v) => v.stop()); Py.cancel(); }
             ed.set(level.starter);
             views.forEach((v) => v.reset());
+            syncMapHud(mapIdx);
             result.textContent = "";
             con.clear(); con.sys("Write orders for the bot, then press Run.");
             coach.reset();
@@ -3939,11 +4942,13 @@ kook..kook..kook
         })
       : { destroy: () => {} };
 
-    showMap(0);
+    showMap(0, true);
     setBusy(false);
     return {
       el,
       destroy: () => {
+        destroyed = true;
+        if (busy) Py.cancel();
         offPy();
         views.forEach((v) => v.stop());
         clearTimeout(ed._t);
@@ -3963,8 +4968,11 @@ kook..kook..kook
     const all = globalThis.PQDeck && typeof PQDeck.shuffle === "function"
       ? PQDeck.shuffle(rawPool.map((t, idx) => ({ t, k: idx })), item.id + ":ui")
       : C.rng(C.hash(item.id + ":ui")).shuffle(rawPool.map((t, idx) => ({ t, k: idx })));
-    let bank = all.slice(), sol = [], tries = 0, hintsUsed = 0, busy = false, nextActHandle = null;
+    let bank = all.slice(), sol = [], tries = 0, hintsUsed = 0, busy = false, destroyed = false, nextActHandle = null;
     const startedAt = performance.now();
+    const isParsonsSolved = () => !PQ.isTeacherDemo() && !!(St.s.done[item.id] || St.isClaimed(item.id, "first_solve", 1, "parsons"));
+    const practiceBadge = h("span.pill.pq-practice-badge" + (isParsonsSolved() ? "" : ".hide"), "COMPLETED · PRACTICE MODE");
+    const syncPracticeBadge = () => { practiceBadge.classList.toggle("hide", !isParsonsSolved()); };
     const bankEl = h("div.strips", { "aria-label": "Available code strips" });
     const solEl = h("div.strips.sol", { "aria-label": "Your assembled program" });
     const result = h("div.stack");
@@ -3972,6 +4980,14 @@ kook..kook..kook
     const coachHost = h("div.stack");
     const teacherHost = h("div.stack");
     const checkBtn = h("button.btn", { type: "button" }, "Check");
+    const stopBtn = h("button.btn.danger.sm", { type: "button", disabled: true, onclick: () => { if (busy) Py.cancel(); } }, "Stop");
+    const resetPuzzleBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        if (busy) return;
+        bank = all.slice(); sol = []; paint(); result.textContent = ""; nextActionsHost.textContent = "";
+      }
+    }, "Reset puzzle");
     const status = h("span.small.dim", { role: "status" });
 
     const strip = (s, inSol, i) => {
@@ -4005,8 +5021,11 @@ kook..kook..kook
     };
 
     const setBusy = (b, txt) => {
+      if (destroyed) return;
       busy = b;
       checkBtn.disabled = b || Py.status !== "ready";
+      stopBtn.disabled = !b;
+      resetPuzzleBtn.disabled = b;
       status.textContent = txt || (Py.status === "ready" ? "" : Py.status === "error" ? "Python could not start." : "Python is starting…");
     };
     const offPy = PQ.on("py", () => setBusy(busy));
@@ -4040,25 +5059,33 @@ kook..kook..kook
     }
 
     async function checkProgram() {
-      if (busy) return;
-      if (!sol.length) { result.replaceChildren(h("div.note.warn", "Build a program first.")); return; }
+      if (busy) return { skipped: true, reason: "busy" };
+      if (destroyed) return { skipped: true, reason: "destroyed" };
+      if (!sol.length) { result.replaceChildren(h("div.note.warn", "Build a program first.")); return false; }
       if (!PQ.hasAppAccess()) {
         result.replaceChildren(PQ.classAccessNotice("Enter your class code to check your rebuilt program."));
-        return;
+        return false;
       }
       setBusy(true, "Checking program…");
       const code = sol.map((s) => s.t).join("\n") + "\n";
       try {
         const harness = await PQCloud.getActivityTestHarness(item.id);
+        if (destroyed) return false;
         if (!harness || !harness.ok || !Array.isArray(harness.tests)) {
           if (harness && harness.code === "CLASS_REQUIRED") {
             PQ.handleGradingError(harness, result);
             setBusy(false);
-            return;
+            return false;
           }
           throw new Error((harness && harness.error) || "Protected grader is not ready for this puzzle.");
         }
         const runRes = await Py.runHarness({ code, tests: harness.tests, files: harness.files });
+        if (destroyed) return false;
+        if (runRes && runRes.cancelled) {
+          result.replaceChildren(h("div.note", "Stopped by user. Python is restarting cleanly…"));
+          setBusy(false, "Stopped");
+          return false;
+        }
         const subPayload = runRes.results.map((r) => {
           const o = { idx: r.idx };
           if (r.out !== undefined) o.out = r.out;
@@ -4070,11 +5097,12 @@ kook..kook..kook
           return o;
         });
         const graded = await PQCloud.gradeCodeSubmission(item.id, subPayload, runRes.ops, { demo: PQ.isTeacherDemo() });
+        if (destroyed) return false;
         if (!graded || !graded.ok) {
           if (graded && graded.code === "CLASS_REQUIRED") {
             PQ.handleGradingError(graded, result);
             setBusy(false);
-            return;
+            return false;
           }
           throw new Error((graded && graded.error) || "Could not grade puzzle.");
         }
@@ -4085,24 +5113,54 @@ kook..kook..kook
             result.replaceChildren(PQ.demoNotice("Teaching demo: the assembled program passes every test. No XP or progress was changed."));
             mountNext(true, null);
             setBusy(false);
-            return;
+            return true;
           }
-          const base = [40, 55, 70, 90][(item.diff || 1) - 1] || 55;
-          const firstTime = !St.s.done[item.id];
-          const outcome = St.recordLearningOutcome(
+          const wk = item.week || item.w || 1;
+          const firstTime = !St.s.done[item.id] && !St.isClaimed(item.id, "first_solve", 1, "parsons");
+          St.recordLearningOutcome(
             { ...item, kind: "parsons" },
-            { solved: true, attempts: tries, hintsUsed, baseXp: base, firstSolve: firstTime, elapsedSec: (performance.now() - startedAt) / 1000, doneKey: item.id }
+            { solved: true, attempts: tries, hintsUsed, firstSolve: firstTime, elapsedSec: (performance.now() - startedAt) / 1000, doneKey: item.id }
           );
           if (globalThis.PQDeck) PQDeck.recordSeen("parsons", item.id);
           const stars = tries === 1 ? 3 : tries <= 3 ? 2 : 1;
           St.skill(item.skills, tries === 1 ? 1 : 0.7);
-          const { gain } = St.complete(item.id, { xp: outcome.gain || base, exactXp: true, stars, hints: hintsUsed, tries });
-          result.replaceChildren(PQ.clearPanel({
-            title: "It runs",
-            stars, gain,
-            xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
-            actions: onDone ? onDone({ stars, gain, first: firstTime }) : []
-          }));
+          const claim1 = await St.claimReward({
+            activityId: item.id,
+            activityFamily: "parsons",
+            rewardType: "first_solve",
+            week: wk,
+            topic: item.topicId,
+            mode: "parsons",
+            difficulty: item.diff || 1,
+            metadata: { tries, hints: hintsUsed }
+          });
+          let claim2 = null;
+          if (hintsUsed === 0 && !St.isClaimed(item.id, "first_no_hint", 1, "parsons")) {
+            claim2 = await St.claimReward({
+              activityId: item.id,
+              activityFamily: "parsons",
+              rewardType: "first_no_hint",
+              week: wk,
+              topic: item.topicId,
+              mode: "parsons",
+              difficulty: item.diff || 1,
+              metadata: { tries }
+            });
+          }
+          if (destroyed) return true;
+          const gain = (claim1 && claim1.awarded ? claim1.awarded_xp : 0) + (claim2 && claim2.awarded ? claim2.awarded_xp : 0);
+          St.complete(item.id, { stars, hints: hintsUsed, tries, rewardGain: gain });
+          syncPracticeBadge();
+          result.replaceChildren(
+            PQ.clearPanel({
+              title: "It runs",
+              stars,
+              gain,
+              practice: !firstTime && gain === 0,
+              actions: onDone ? onDone({ stars, gain, first: firstTime }) : []
+            }),
+            claim1 && !claim1.ok && claim1.offline ? h("div.note.warn.small", claim1.error) : null
+          );
           mountNext(true, null);
         } else {
           const badIdx = (graded.results || []).findIndex((r) => !r.ok);
@@ -4126,24 +5184,22 @@ kook..kook..kook
           mountNext(false, errKind);
         }
       } catch (e) {
-        PQ.handleGradingError(e, result, "Could not check puzzle right now.");
+        if (!destroyed) PQ.handleGradingError(e, result, "Could not check puzzle right now.");
       }
       setBusy(false);
+      return true;
     }
 
     checkBtn.addEventListener("click", checkProgram);
 
     const el = h("div.bench.one", h("div.stack",
-      h("div.eyebrow", eyebrow), h("h1", item.title), item.story ? h("p.story", PQ.rich(item.story)) : null,
+      h("div.row", h("div.eyebrow.grow", eyebrow), practiceBadge), h("h1", item.title), item.story ? h("p.story", PQ.rich(item.story)) : null,
       h("p", "Rebuild the program that turns this input into this output. Some strips are decoys."),
       h("div.grid2", h("div.ex", h("b", "Input"), item.goal ? item.goal.input : "(none)"), h("div.ex", h("b", "Output"), item.goal ? item.goal.output : "")),
       h("div.grid2", h("div.stack", h("div.eyebrow", "Available strips"), bankEl), h("div.stack", h("div.eyebrow", "Your program"), solEl)),
       coachHost,
       teacherHost,
-      h("div.row", checkBtn, h("button.btn.plain.sm", {
-        type: "button",
-        onclick: () => { bank = all.slice(); sol = []; paint(); result.textContent = ""; nextActionsHost.textContent = ""; }
-      }, "Start over"), status),
+      h("div.row", checkBtn, stopBtn, resetPuzzleBtn, status),
       result,
       nextActionsHost
     ));
@@ -4165,8 +5221,9 @@ kook..kook..kook
             bank = remaining;
             paint();
           },
-          onRunSolution: async () => { await checkProgram(); },
+          onRunSolution: async () => checkProgram(),
           onResetDemo: () => {
+            if (busy) Py.cancel();
             bank = all.slice();
             sol = [];
             paint();
@@ -4184,6 +5241,8 @@ kook..kook..kook
     return {
       el,
       destroy: () => {
+        destroyed = true;
+        if (busy) Py.cancel();
         offPy();
         if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
         coach.destroy();
@@ -4329,18 +5388,29 @@ kook..kook..kook
     }
   }
 
+  const EXPLORER_TIER_CLS = ["", "t1", "t2", "t3", "t4", "t5", "t6", "t7"];
+  PQ.explorerRankBadge = (rank, tier = 1) => {
+    const t = Math.max(1, Math.min(7, Math.round(Number(tier) || 1)));
+    return h("span.pill.pq-rank-pill." + (EXPLORER_TIER_CLS[t] || "t1"), { title: "Explorer Rank (Tier " + t + " of 7)" }, String(rank || "Rookie"));
+  };
+
   let crumbs = [];
   function paintHud() {
     if (!hud || !hud.isConnected) return;
-    const s = S(), L = St.levelInfo(), sk = St.skin();
+    const s = S(), L = St.levelInfo(), sk = St.skin(), lm = St.getLeagueMetrics();
     const title = h("div.hud-title", crumbs.map((c, i) => [i ? h("span.sep", "/") : null, c[1] && i < crumbs.length - 1 ? PQ.link(c[1], null, c[0]) : h("span", c[0])]));
     hud.replaceChildren(
       title,
       hudHelpBtn,
       hudPy,
+      PQ.link("league", {
+        class: "hud-chip hud-league",
+        title: "League Score: " + PQ.fmtNum(lm.league_score) + " / 1,000 (" + lm.explorer_rank + ")",
+        "aria-label": "League Score " + PQ.fmtNum(lm.league_score) + ", " + lm.explorer_rank
+      }, Sprites.icon("league", 17), h("span", PQ.fmtNum(lm.league_score))),
       h("span.hud-chip.fire", { title: "Days in a row", "aria-label": s.streak.count + " day streak" }, Sprites.icon("flame", 18), h("span", s.streak.count)),
       h("span.hud-chip", { title: "Total XP", "aria-label": PQ.fmtNum(s.xp) + " total XP" }, Sprites.icon("bolt", 18), h("span", PQ.fmtNum(s.xp))),
-      PQ.link("profile", { class: "hud-me", "aria-label": "Your profile, Level " + L.level },
+      PQ.link("profile", { class: "hud-me", "aria-label": "Your profile, Level " + L.level + ", " + lm.explorer_rank },
         Sprites.img("avatar", 34, Sprites.skinSwap(sk)),
         h("div.hud-me-t", h("div.hud-me-n", h("span", s.name || (PQ.isTeacher() ? "Teacher" : PQ.isGuest() ? "Guest" : "Player")), h("span.dim", "Lv " + L.level)), PQ.bar(L.frac, "thin", "XP progress to next level"))
       )
@@ -4415,14 +5485,15 @@ kook..kook..kook
     return h("span.small.dim", { title: "Difficulty " + v + " of 4", "aria-label": "Difficulty " + v + " of 4" }, h("span", { "aria-hidden": "true" }, "●".repeat(v) + "○".repeat(4 - v)));
   };
   PQ.missionRow = (m, w) => {
-    const meta = St.missionMeta(m), d = S().done[St.keyOf(m)];
-    const solvedEv = S().evidence && S().evidence[St.keyOf(m)] && S().evidence[St.keyOf(m)].solvedAt;
+    const meta = St.missionMeta(m), ck = St.canonicalIdOf(m), k = St.keyOf(m);
+    const d = S().done[ck] || S().done[k];
+    const solvedEv = S().evidence && ((S().evidence[ck] && S().evidence[ck].solvedAt) || (S().evidence[k] && S().evidence[k].solvedAt));
     const isSolved = !!(d || solvedEv);
     const locked = !St.unlocked(w);
     const tag = locked ? "div.mrow.locked" : ("a.mrow" + (isSolved ? ".done" : ""));
     return h(tag, { href: locked ? null : "#mission-" + m.id, "aria-disabled": locked ? "true" : null },
       h("span.mrow-k", Sprites.icon(isSolved ? "check" : (missionIcon[m.type] || "sandbox"), 20)),
-      h("span", h("div.mrow-t", meta.title), h("div.mrow-s", h("span.pill", meta.kind), diffDots(meta.diff), meta.skills.map((k) => { const sk = C.skills.find((x) => x.id === k); return sk ? sk.name : k; }).join(", "))),
+      h("span", h("div.mrow-t", meta.title), h("div.mrow-s", h("span.pill", meta.kind), diffDots(meta.diff), meta.skills.map((skId) => { const sk = C.skills.find((x) => x.id === skId); return sk ? sk.name : skId; }).join(", "))),
       h("span.mrow-r", d ? PQ.stars(d.stars) : isSolved ? h("span.pill.ok", "Done") : locked ? [Sprites.icon("lock", 14), "Locked"] : h("span", "+" + meta.xp + " XP"))
     );
   };
@@ -4485,11 +5556,23 @@ kook..kook..kook
   });
 
   function homeSide() {
-    const s = S(), L = St.levelInfo();
+    const s = S(), L = St.levelInfo(), lm = St.getLeagueMetrics();
     const nameIn = h("input.input", { id: "hero-name", maxlength: "24", placeholder: "Your name or a nickname", value: s.name });
     const me = h("div.card.me-card",
-      h("div.me-top", Sprites.img("avatar", 56, Sprites.skinSwap(St.skin())), h("div.grow", h("div.me-lv", "Level " + L.level + (s.title ? " · " + s.title : "")), h("div.me-name", s.name || (PQ.isTeacher() ? "Teacher" : "New player")))),
-      h("div", PQ.bar(L.frac, "", "Level XP progress"), h("div.small.dim", { style: { marginTop: "4px" } }, PQ.fmtNum(L.into) + " / " + PQ.fmtNum(L.need) + " XP to level " + (L.level + 1))),
+      h("div.me-top", Sprites.img("avatar", 56, Sprites.skinSwap(St.skin())), h("div.grow", h("div.me-lv", "Level " + L.level + (s.title ? " · " + s.title : "")), h("div.me-name", s.name || (PQ.isTeacher() ? "Teacher" : "New player")), h("div.row", { style: { marginTop: "4px", gap: "6px" } }, PQ.explorerRankBadge(lm.explorer_rank, lm.explorer_tier)))),
+      h("div.pq-me-metrics",
+        PQ.link("league", { class: "pq-me-metric" },
+          h("span.small.dim", "League Score"),
+          h("b.num", PQ.fmtNum(lm.league_score), h("small.dim", " / 1,000")),
+          h("span.small.dim", lm.weeks_covered + "/14 weeks")
+        ),
+        PQ.link("profile", { class: "pq-me-metric" },
+          h("span.small.dim", "Personal XP"),
+          h("b.num", PQ.fmtNum(s.xp)),
+          h("span.small.dim", PQ.fmtNum(L.into) + "/" + PQ.fmtNum(L.need) + " to Lv " + (L.level + 1))
+        )
+      ),
+      h("div", PQ.bar(L.frac, "", "Level XP progress")),
       h("div.row.small", h("span.hud-chip.fire", Sprites.icon("flame", 16), s.streak.count + "-day streak"), h("span.dim", "Arena rating " + Math.round(s.arena.rating))),
       (s.name || PQ.isTeacherDemo()) ? null : h("form.stack", { onsubmit: (e) => { e.preventDefault(); s.name = nameIn.value.trim().slice(0, 24); St.save(); PQ.render(); } },
         h("label.field", { for: "hero-name" }, "What should the league call you?", nameIn), h("button.btn.sm.blue", { type: "submit" }, "Save name"))
@@ -4528,17 +5611,19 @@ kook..kook..kook
   PQ.dailyItem = () => {
     const maxW = PQ.isTeacher() ? C.worlds.length : Math.max(1, ...C.worlds.filter(St.unlocked).map((w) => w.n));
     const pool = C.bank.filter((q) => (q.week || q.w || 1) <= maxW && (q.kind === "predict" || q.kind === "exception"));
+    const utcDay = PQ.utcDayKey();
     if (globalThis.PQDeck && typeof PQDeck.draw === "function" && pool.length) {
-      const drawn = PQDeck.draw(pool, { bucket: "daily", count: 1, seed: "daily:" + PQ.dayKey(), record: false });
+      const drawn = PQDeck.draw(pool, { bucket: "daily", count: 1, seed: "daily:" + utcDay, record: false });
       if (drawn && drawn[0]) return drawn[0];
     }
-    return C.rng(C.hash("daily" + PQ.dayKey())).pick(pool);
+    return C.rng(C.hash("daily" + utcDay)).pick(pool);
   };
   PQ.dailyCard = () => {
-    const s = S(), key = PQ.dayKey();
+    const s = S(), key = PQ.utcDayKey();
+    const doneVal = s.daily[key] !== undefined ? s.daily[key] : s.daily[PQ.dayKey()];
     const box = h("div.card.stack", h("div.row", h("div.eyebrow.grow", "Today's Python bite"), h("span.small.dim", Sprites.icon("flame", 14), " " + s.streak.count)));
-    if (s.daily[key] !== undefined) {
-      box.append(h("p", s.daily[key] === 1 ? "Solved. Come back tomorrow for the next bite." : "Answered. A new bite arrives tomorrow."), PQ.link("lab-daily", null, "See today's bite again"));
+    if (doneVal !== undefined) {
+      box.append(h("p", doneVal === 1 ? "Solved. Come back tomorrow for the next bite." : "Answered. A new bite arrives tomorrow."), PQ.link("lab-daily", null, "See today's bite again"));
       return box;
     }
     box.append(h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("lab-daily") }, "Take today's bite (1 minute)"));
@@ -4712,7 +5797,7 @@ kook..kook..kook
   });
 
   // ------------------------------------------------------------ playing a mission
-  function rewardCode(m, w, { passed, tries, hints, mystery, demo, elapsedSec }, api) {
+  async function rewardCode(m, w, { passed, tries, hints, mystery, demo, elapsedSec }, api) {
     if (!passed) return;
     if (demo || PQ.isTeacherDemo()) {
       api.panel.replaceChildren(PQ.demoNotice("Teaching demo: every test passed! No XP, streak, badge, or mission progress was changed."));
@@ -4720,85 +5805,152 @@ kook..kook..kook
       return;
     }
     const s = S();
-    if (hints === 0) { s.counters.noHintRun++; s.counters.noHintBest = Math.max(s.counters.noHintBest, s.counters.noHintRun); }
-    s.counters.mystery += mystery;
-    const meta = St.missionMeta(m);
+    const wk = m.week || (w ? w.n : 1);
+    const topic = m.topicId || (w ? w.topicId : null);
+    const family = m.family || "code";
     const stars = tries === 1 && hints === 0 ? 3 : tries <= 3 && hints <= 1 ? 2 : 1;
-    const first = !s.done[m.id];
-    const outcome = St.recordLearningOutcome(
-      { ...m, kind: "code", week: m.week || (w ? w.n : 1), topicId: m.topicId || (w ? w.topicId : undefined) },
-      { solved: true, attempts: tries, hintsUsed: hints || 0, baseXp: meta.xp, firstSolve: first, elapsedSec, doneKey: m.id }
+    const first = !s.done[m.id] && !St.isClaimed(m.id, "first_solve", 1, family);
+    // Only increment streak/mystery counters on FIRST solve (prevents repeat-Submit badge farming).
+    if (first) {
+      if (hints === 0) { s.counters.noHintRun++; s.counters.noHintBest = Math.max(s.counters.noHintBest, s.counters.noHintRun); }
+      else { s.counters.noHintRun = 0; }
+      s.counters.mystery += mystery;
+    }
+    St.recordLearningOutcome(
+      { ...m, kind: "code", week: wk, topicId: topic },
+      { solved: true, attempts: tries, hintsUsed: hints || 0, firstSolve: first, elapsedSec, doneKey: m.id }
     );
     if (globalThis.PQDeck) PQDeck.recordSeen("code", m.id);
     St.skill(m.skills, stars === 3 ? 1 : stars === 2 ? 0.75 : 0.5);
-    const { gain } = St.complete(m.id, { xp: outcome.gain || meta.xp, exactXp: true, stars, hints, tries });
+
+    const claim1 = await St.claimReward({
+      activityId: m.id,
+      activityFamily: family,
+      rewardType: "first_solve",
+      week: wk,
+      topic,
+      mode: w ? "campaign" : "practice",
+      difficulty: m.diff || 1,
+      metadata: { tries, hints: hints || 0 }
+    });
+    let claim2 = null;
+    if ((hints || 0) === 0 && !St.isClaimed(m.id, "first_no_hint", 1, family)) {
+      claim2 = await St.claimReward({
+        activityId: m.id,
+        activityFamily: family,
+        rewardType: "first_no_hint",
+        week: wk,
+        topic,
+        mode: w ? "campaign" : "practice",
+        difficulty: m.diff || 1,
+        metadata: { tries }
+      });
+    }
+    const gain = (claim1 && claim1.awarded ? claim1.awarded_xp : 0) + (claim2 && claim2.awarded ? claim2.awarded_xp : 0);
+    const xpParts = [];
+    if (claim1 && claim1.awarded && claim1.awarded_xp > 0) xpParts.push("+" + claim1.awarded_xp + " first solve");
+    if (claim2 && claim2.awarded && claim2.awarded_xp > 0) xpParts.push("+" + claim2.awarded_xp + " hint-free");
+
+    St.complete(m.id, { stars, hints, tries, rewardGain: gain });
+    if (api.markCompleted) api.markCompleted();
     const dmg = first && w ? St.missionDamage(w.id, { hints, firstTry: tries === 1 }) : 0;
     const boss = w && C.bosses.find((b) => b.id === w.boss);
-    api.panel.replaceChildren(PQ.clearPanel({
-      stars, gain,
-      xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
-      dmg,
-      bossName: boss ? boss.name : "",
-      lines: [tries === 1 ? "Every test passed on the first submit." : "Solved after " + tries + " submits."],
-      actions: w ? PQ.nextButtons(m.id) : [h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")]
-    }));
+    api.panel.replaceChildren(
+      PQ.clearPanel({
+        stars,
+        gain,
+        practice: !first && gain === 0,
+        xpLabel: gain > 0 ? ("+" + gain + " XP" + (xpParts.length > 1 ? " (" + xpParts.join(", ") + ")" : "")) : undefined,
+        dmg,
+        bossName: boss ? boss.name : "",
+        lines: [tries === 1 ? "Every test passed on the first submit." : "Solved after " + tries + " submits."],
+        actions: w ? PQ.nextButtons(m.id) : [h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")]
+      }),
+      claim1 && !claim1.ok && claim1.offline ? h("div.note.warn.small", claim1.error) : null
+    );
     if (m.explain) api.panel.append(PQ.explainCard(m.explain, m.id, m.skills));
     api.panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
-  PQ.playQuiz = (item, { id, xp = 30, onDone, eyebrow, title, story, worldId } = {}) => {
+  PQ.playQuiz = (item, { id, onDone, eyebrow, title, story, worldId } = {}) => {
     const host = h("div.stack");
     let attempt = 0, quiz = null;
+    const canonicalId = St.canonicalActivityId(item.id || id, "quiz");
+    const isQuizSolved = () => !PQ.isTeacherDemo() && !!(
+      S().done[canonicalId] || (id && S().done[id]) || St.isClaimed(canonicalId, "first_solve", 1, "quiz")
+    );
     const draw = () => {
       if (quiz) quiz.destroy();
+      const solvedNow = isQuizSolved();
       quiz = PQ.Quiz({
         item,
         seed: attempt,
-        mode: "campaign",
-        onAnswer: ({ correct, misconception, hintsUsed, ms, demo }) => {
+        mode: worldId ? "campaign" : "quiz",
+        onAnswer: async ({ correct, misconception, hintsUsed, ms, demo }) => {
           if (demo || PQ.isTeacherDemo()) {
             if (!correct) {
               quiz.el.append(h("div", h("button.btn.plain", { type: "button", onclick: () => { attempt++; draw(); } }, "Try again (demo)")));
             }
             return;
           }
-          const s = S(), doneId = id || item.id, first = !s.done[doneId];
+          const s = S();
+          const first = !s.done[canonicalId] && !(id && s.done[id]) && !St.isClaimed(canonicalId, "first_solve", 1, "quiz");
           St.skill(item.skills, correct ? (attempt === 0 ? 1 : 0.6) : 0);
           if (!correct && misconception) St.mis(misconception);
-          const outcome = St.recordLearningOutcome(
+          St.recordLearningOutcome(
             item,
             {
               solved: correct,
               attempts: attempt + 1,
               hintsUsed: hintsUsed || 0,
-              baseXp: xp,
               misconception,
               firstSolve: first,
               elapsedSec: ms ? ms / 1000 : null,
-              doneKey: doneId
+              doneKey: canonicalId
             }
           );
           if (globalThis.PQDeck) PQDeck.recordSeen("quiz", item.id);
           if (correct) {
             const stars = attempt === 0 ? 3 : 2;
-            const { gain } = St.complete(doneId, { xp: outcome.gain || xp, exactXp: true, stars, hints: hintsUsed || 0, tries: attempt + 1 });
-            const dmg = first && worldId ? St.missionDamage(worldId, { hints: hintsUsed || 0, firstTry: attempt === 0 }) : 0;
             const w = C.worlds.find((x) => x.id === worldId);
+            const wk = item.week || item.w || (w ? w.n : 1);
+            const claim = await St.claimReward({
+              activityId: canonicalId,
+              activityFamily: "quiz",
+              rewardType: "first_solve",
+              week: wk,
+              topic: item.topicId || (w ? w.topicId : null),
+              mode: worldId ? "campaign" : "quiz",
+              difficulty: item.diff || 1,
+              metadata: { attempts: attempt + 1, hints: hintsUsed || 0 }
+            });
+            const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
+            St.complete(canonicalId, { stars, hints: hintsUsed || 0, tries: attempt + 1, rewardGain: gain });
+            const dmg = first && worldId ? St.missionDamage(worldId, { hints: hintsUsed || 0, firstTry: attempt === 0 }) : 0;
             const boss = w && C.bosses.find((b) => b.id === w.boss);
-            quiz.el.append(PQ.clearPanel({
-              title: "Correct",
-              stars, gain,
-              xpLabel: outcome.xpInfo ? outcome.xpInfo.label : undefined,
-              dmg,
-              bossName: boss ? boss.name : "",
-              actions: onDone ? onDone() : []
-            }));
+            quiz.el.append(
+              PQ.clearPanel({
+                title: "Correct",
+                stars,
+                gain,
+                practice: !first && gain === 0,
+                dmg,
+                bossName: boss ? boss.name : "",
+                actions: onDone ? onDone() : []
+              }),
+              claim && !claim.ok && claim.offline ? h("div.note.warn.small", claim.error) : null
+            );
           } else {
             quiz.el.append(h("div", h("button.btn.plain", { type: "button", onclick: () => { attempt++; draw(); } }, "Try again with the answers reshuffled")));
           }
         }
       });
-      host.replaceChildren(h("div.bench.one", h("div.stack", eyebrow ? h("div.eyebrow", eyebrow) : null, title ? h("h1", title) : null, story ? h("p.story", PQ.rich(story)) : null, quiz.el)));
+      host.replaceChildren(h("div.bench.one", h("div.stack",
+        (eyebrow || solvedNow) ? h("div.row", eyebrow ? h("div.eyebrow.grow", eyebrow) : null, solvedNow ? h("span.pill.pq-practice-badge", "COMPLETED · PRACTICE MODE") : null) : null,
+        title ? h("h1", title) : null,
+        story ? h("p.story", PQ.rich(story)) : null,
+        quiz.el
+      )));
     };
     draw();
     return { el: host, destroy: () => quiz && quiz.destroy() };
@@ -5153,20 +6305,138 @@ kook..kook..kook
     };
   });
 
-  // ------------------------------------------------------------ league (Class Leaderboard + Practice Bots)
+  // ------------------------------------------------------------ league (Explorer League: Class Leaderboard + Practice Bots)
+  const RANK_GATES_FALLBACK = [
+    { tier: 1, name: "Rookie", minScore: 0, minWeeks: 0, minTopicsLabel: "Starting rank", minFamilies: 0, minDays: 0, extra: "" },
+    { tier: 2, name: "Wanderer", minScore: 120, minWeeks: 2, minTopicsLabel: "≥2 Practicing+ topics", minFamilies: 2, minDays: 2, extra: "≥1 Code or Bug Hunt solve" },
+    { tier: 3, name: "Explorer", minScore: 260, minWeeks: 4, minTopicsLabel: "≥2 Strong+ topics", minFamilies: 3, minDays: 4, extra: "≥2 substantive (Code / Bug / Plan) solves" },
+    { tier: 4, name: "Investigator", minScore: 420, minWeeks: 6, minTopicsLabel: "≥4 Strong+ topics", minFamilies: 4, minDays: 6, extra: "≥3 Bug Hunts across ≥2 weeks" },
+    { tier: 5, name: "Pathfinder", minScore: 580, minWeeks: 9, minTopicsLabel: "≥6 Strong+ (≥2 Mastered)", minFamilies: 5, minDays: 8, extra: "≥3 Challenging (diff ≥3) solves" },
+    { tier: 6, name: "Code Adventurer", minScore: 740, minWeeks: 12, minTopicsLabel: "≥9 Strong+ (≥4 Mastered)", minFamilies: 6, minDays: 10, extra: "≥1 Boss defeat, Escape Room, or Mock Final" },
+    { tier: 7, name: "Master Explorer", minScore: 880, minWeeks: 14, minTopicsLabel: "≥12 Strong+ (≥7 Mastered)", minFamilies: 7, minDays: 12, extra: "Sensor Project (≥6 stages) or Mock Final (≥70%)" }
+  ];
+
+  function buildPersonalLeagueCard(lm, s) {
+    const L = St.levelInfo();
+    const bd = lm.breakdown || {};
+    const readPillar = (...vals) => {
+      for (const v of vals) {
+        if (typeof v === "number" && Number.isFinite(v)) return Math.round(v);
+        if (v && typeof v === "object" && typeof v.score === "number" && Number.isFinite(v.score)) return Math.round(v.score);
+      }
+      return 0;
+    };
+    const p1 = readPillar(bd.p1_breadth, bd.curriculum_breadth, bd.breadth, bd.p1);
+    const p2 = readPillar(bd.p2_mastery, bd.topic_mastery, bd.mastery, bd.p2);
+    const p3 = readPillar(bd.p3_diversity, bd.activity_diversity, bd.diversity, bd.p3);
+    const p4 = readPillar(bd.p4_consistency, bd.consistency, bd.p4);
+    const p5 = readPillar(bd.p5_volume, bd.activity_volume, bd.volume, bd.p5);
+
+    const pillars = [
+      { label: "Curriculum Breadth", pts: p1, max: 350, pct: "35%", detail: lm.weeks_covered + "/14 weeks explored", cls: "blue" },
+      { label: "Topic & Mastery Breadth", pts: p2, max: 300, pct: "30%", detail: lm.strong_topics + " strong · " + lm.mastered_topics + " mastered", cls: "ok" },
+      { label: "Mode & Challenge Diversity", pts: p3, max: 200, pct: "20%", detail: lm.activity_families + "/8 modes · " + lm.bosses_defeated + " boss" + (lm.bosses_defeated === 1 ? "" : "es"), cls: "blue" },
+      { label: "Consistency", pts: p4, max: 100, pct: "10%", detail: lm.active_days + " active UTC day" + (lm.active_days === 1 ? "" : "s"), cls: "ok" },
+      { label: "Activity Volume (Capped)", pts: p5, max: 50, pct: "5%", detail: "Capped per week & mode", cls: "" }
+    ];
+
+    // Next Explorer Rank checklist
+    const nextTier = lm.explorer_tier < 7 ? lm.explorer_tier + 1 : null;
+    const nr = lm.next_rank || (nextTier ? RANK_GATES_FALLBACK[nextTier - 1] : null);
+    let checklistEl = null;
+    if (nextTier && nr) {
+      let checks = [];
+      const reqList = Array.isArray(nr.requirements) ? nr.requirements : Array.isArray(nr.checks) ? nr.checks : null;
+      if (reqList && reqList.length) {
+        checks = reqList.map((c) => {
+          const prog = (c.current !== undefined && c.target !== undefined)
+            ? " (" + c.current + " / " + c.target + ")"
+            : "";
+          return { ok: !!c.met, text: (c.label || c.text || "") + prog };
+        });
+      } else {
+        const ref = RANK_GATES_FALLBACK[nextTier - 1];
+        checks = [
+          { ok: lm.league_score >= ref.minScore, text: "League Score ≥ " + ref.minScore + " (now " + lm.league_score + ")" },
+          { ok: lm.weeks_covered >= ref.minWeeks, text: "Explore ≥ " + ref.minWeeks + " CP1 weeks (now " + lm.weeks_covered + "/14)" },
+          { ok: nextTier === 2 ? (lm.strong_topics >= 2 || lm.weeks_covered >= 2) : lm.strong_topics >= (nextTier === 3 ? 2 : nextTier === 4 ? 4 : nextTier === 5 ? 6 : nextTier === 6 ? 9 : 12), text: ref.minTopicsLabel },
+          { ok: lm.activity_families >= ref.minFamilies, text: "Try ≥ " + ref.minFamilies + " distinct activity modes (now " + lm.activity_families + "/8)" },
+          { ok: lm.active_days >= ref.minDays, text: "Active on ≥ " + ref.minDays + " distinct UTC days (now " + lm.active_days + ")" },
+          ref.extra ? { ok: false, text: ref.extra } : null
+        ].filter(Boolean);
+      }
+      checklistEl = h("div.pq-league-next",
+        h("div.row",
+          h("div.eyebrow.grow", "Next Explorer Rank"),
+          PQ.explorerRankBadge(nr.name || (RANK_GATES_FALLBACK[nextTier - 1] && RANK_GATES_FALLBACK[nextTier - 1].name), nextTier)
+        ),
+        h("ul.pq-rank-checklist", checks.map((c) => h("li" + (c.ok ? ".done" : ""),
+          h("span.pq-check-ic", { "aria-hidden": "true" }, c.ok ? "✓" : "○"),
+          h("span", c.text)
+        )))
+      );
+    } else {
+      checklistEl = h("div.note.ok.small", h("b", "Master Explorer reached! "), "You have met all 7 CP1 Explorer League progression tiers.");
+    }
+
+    return h("section.card.stack.pq-league-hero", { "aria-label": "Your Explorer League breakdown" },
+      h("div.pq-league-hero-top",
+        h("div.stack", { style: { gap: "4px" } },
+          h("div.eyebrow", "Your Explorer Standing"),
+          h("div.row",
+            PQ.explorerRankBadge(lm.explorer_rank, lm.explorer_tier),
+            h("span.small.dim", "Tier " + lm.explorer_tier + " of 7")
+          )
+        ),
+        h("div.pq-league-hero-nums",
+          h("div.pq-league-big", h("b.num", PQ.fmtNum(lm.league_score)), h("span.small.dim", " / 1,000 League Score")),
+          h("div.small.dim", "Personal XP: " + PQ.fmtNum(s.xp) + " · Level " + L.level)
+        )
+      ),
+      h("div.pq-pillar-grid", pillars.map((p) => h("div.pq-pillar",
+        h("div.pq-pillar-head",
+          h("b", p.label),
+          h("span.num.small", p.pts + " / " + p.max)
+        ),
+        PQ.bar(p.pts / Math.max(1, p.max), p.cls, p.label),
+        h("div.small.dim", p.pct + " weight · " + p.detail)
+      ))),
+      checklistEl
+    );
+  }
+
+  function buildHowLeagueWorksCard() {
+    return h("details.card.flat.pq-how-league", { open: true },
+      h("summary.pq-how-league-sum", h("span.eyebrow", "How the League Works"), h("span.small.dim", "Breadth & mastery, not grinding")),
+      h("div.stack", { style: { marginTop: "10px", gap: "8px" } },
+        h("p.small", h("strong", "The League rewards exploration and learning across CP1 — not repeating the same easy activity. "),
+          "Repeating an already-completed CodeBot or quiz gives ", h("strong", "+0 XP"), " and never inflates your League Score. Instead, your ", h("strong", "League Score (0–1,000)"), " combines 5 transparent pillars:"),
+        h("div.pq-how-grid",
+          h("div.pq-how-item", h("b", "35% Curriculum Breadth"), h("span.small.dim", "Explore all 14 CP1 weeks — grinding Week 1 caps at 25 pts.")),
+          h("div.pq-how-item", h("b", "30% Topic Mastery"), h("span.small.dim", "Build transfer across code, bugs, plans & quizzes.")),
+          h("div.pq-how-item", h("b", "20% Diversity & Challenges"), h("span.small.dim", "Try all 8 activity modes, hard problems & bosses (single boss ≤ 15 pts).")),
+          h("div.pq-how-item", h("b", "10% Consistency"), h("span.small.dim", "Steady practice across active UTC days & weeks.")),
+          h("div.pq-how-item", h("b", "5% Capped Volume"), h("span.small.dim", "Diminishing cap per week & mode so volume farming cannot win.")),
+          h("div.pq-how-item", h("b", "XP vs. League Score"), h("span.small.dim", "XP tracks personal progress & unlocks skins; League Score ranks exploration."))
+        )
+      )
+    );
+  }
+
   PQ.route(/^league$/, "league", () => {
     St.rollWeek();
     const s = S(), wi = PQ.weekInfo();
+    const myMetrics = St.getLeagueMetrics();
     const isGuestUser = PQ.isGuest();
     const isEnrolledOrTeacher = !isGuestUser && (PQ.isTeacher() || !!(globalThis.PQCloud && PQCloud.isEnrolled && PQCloud.isEnrolled()));
     let mode = isEnrolledOrTeacher ? "class" : "bots";
-    const boards = [["xp", "XP this week"], ["solved", "Problems solved"], ["bugs", "Bugs fixed"], ["wins", "Duel wins"]];
-    let key = "xp";
+    const boards = [["league_score", "League Score"], ["xp", "Total XP"], ["solved", "Solved this week"], ["bugs", "Bugs fixed"], ["wins", "Duel wins"]];
+    let key = "league_score";
     const modeHost = h("div.stack");
 
     const modeSeg = h("div.seg", { role: "tablist", "aria-label": "Leaderboard view" }, [
-      ["class", "Class Leaderboard"],
-      ["bots", "Practice Bots"]
+      ["class", "Class League"],
+      ["bots", "Practice League"]
     ].map(([mKey, label]) => h("button", {
       type: "button",
       role: "tab",
@@ -5187,7 +6457,7 @@ kook..kook..kook
       if (PQ.isGuest() || !globalThis.PQCloud || !PQCloud.getSession || !PQCloud.getSession()) {
         target.replaceChildren(PQ.guestUpgradeCard({
           title: "Playing as Guest",
-          message: "Playing as Guest — Sign in with Google to appear on the class leaderboard and sync progress across devices.",
+          message: "Playing as Guest — Sign in with Google to appear on the Class Explorer League and sync progress across devices.",
           extra: h("button.btn.sm.plain", {
             type: "button",
             onclick: () => {
@@ -5204,23 +6474,30 @@ kook..kook..kook
         return;
       }
       if (!PQ.isTeacher() && PQCloud.isClassReady && PQCloud.isClassReady() && !PQCloud.isEnrolled()) {
-        target.replaceChildren(PQ.classEnrollmentCard({ inline: true, reason: "Join your CP1 class to see your class leaderboard." }));
+        target.replaceChildren(PQ.classEnrollmentCard({ inline: true, reason: "Join your CP1 class to see your Class Explorer League." }));
         return;
       }
-      target.replaceChildren(h("div.note", "Loading class leaderboard…"));
+      target.replaceChildren(h("div.note", "Loading Class Explorer League…"));
       try {
         const res = await PQCloud.getClassLeaderboard();
         if (!res || !res.ok) {
           PQ.handleGradingError(res || { error: "Could not load class leaderboard." }, target);
           return;
         }
-        const entries = Array.isArray(res.entries) ? res.entries : [];
+        const rawEntries = Array.isArray(res.entries) ? res.entries : [];
+        // Sort strictly by League Score (fallback weeks_covered -> strong_topics -> xp)
+        const entries = rawEntries.slice().sort((a, b) =>
+          (Number(b.league_score) || 0) - (Number(a.league_score) || 0) ||
+          (Number(b.weeks_covered) || 0) - (Number(a.weeks_covered) || 0) ||
+          (Number(b.strong_topics) || 0) - (Number(a.strong_topics) || 0) ||
+          (Number(b.xp) || 0) - (Number(a.xp) || 0)
+        );
         const refreshBtn = h("button.btn.plain.sm", { type: "button", onclick: () => loadClassBoard(target) }, "Refresh");
         if (!entries.length) {
           target.replaceChildren(
             h("div.card.stack",
               h("div.row", h("div.eyebrow.grow", (res.display_name || "CP1 Class") + (res.academic_year ? " · " + res.academic_year : "")), refreshBtn),
-              h("p.small.dim", "No enrolled classmates have synced XP yet. Complete a mission to appear first on the board!")
+              h("p.small.dim", "No enrolled classmates have synced progress yet. Complete a mission to appear first on the Explorer League!")
             )
           );
           return;
@@ -5229,20 +6506,31 @@ kook..kook..kook
           h("div.card.stack",
             h("div.row",
               h("div.stack", { style: { gap: "2px", flex: "1 1 auto" } },
-                h("div.eyebrow", (res.display_name || "CP1 Class") + (res.academic_year ? " · " + res.academic_year : "")),
+                h("div.eyebrow", (res.display_name || "CP1 Class") + (res.academic_year ? " · " + res.academic_year : "") + " · Ranked by League Score"),
                 h("div.small.dim", entries.length + " enrolled student" + (entries.length === 1 ? "" : "s"))
               ),
               refreshBtn
             ),
-            h("div.scroll-x", h("table.tbl",
-              h("thead", h("tr", h("th", "#"), h("th", "Student"), h("th.r", "Level"), h("th.r", "Solved"), h("th.r", "Streak"), h("th.r", "XP"))),
-              h("tbody", entries.map((r) => h("tr" + (r.is_me ? ".me" : ""),
-                h("td.num", r.rank),
-                h("td", h("span.row", r.is_me ? Sprites.img("avatar", 22, Sprites.skinSwap(St.skin())) : Sprites.icon("profile", 18), h("span", r.name || "Student"), r.is_me ? h("span.pill.blue", "You") : null)),
-                h("td.r.num", r.level || 1),
-                h("td.r.num", PQ.fmtNum(r.solved_count || 0)),
-                h("td.r.num", (r.streak || 0) + "d"),
-                h("td.r.num", PQ.fmtNum(r.xp || 0))
+            h("div.scroll-x", h("table.tbl.pq-league-tbl",
+              h("thead", h("tr",
+                h("th", "#"),
+                h("th", "Student"),
+                h("th", "Explorer Rank"),
+                h("th.r", "Weeks"),
+                h("th.r", "Strong"),
+                h("th.r", "Bosses"),
+                h("th.r", "League Score"),
+                h("th.r.pq-league-xp-col", "XP")
+              )),
+              h("tbody", entries.map((r, idx) => h("tr" + (r.is_me ? ".me" : ""),
+                h("td.num", r.rank || (idx + 1)),
+                h("td", h("span.row.pq-league-name", r.is_me ? Sprites.img("avatar", 22, Sprites.skinSwap(St.skin())) : Sprites.icon("profile", 18), h("span", r.name || "Student"), r.is_me ? h("span.pill.blue", "You") : null)),
+                h("td", PQ.explorerRankBadge(r.explorer_rank || "Rookie", r.explorer_tier || 1)),
+                h("td.r.num", (Number(r.weeks_covered) || 0) + "/14"),
+                h("td.r.num", Number(r.strong_topics) || 0),
+                h("td.r.num", Number(r.bosses_defeated) || 0),
+                h("td.r.num.pq-league-score-cell", PQ.fmtNum(Number(r.league_score) || 0)),
+                h("td.r.num.pq-league-xp-sub", PQ.fmtNum(Number(r.xp) || 0))
               )))
             ))
           )
@@ -5260,7 +6548,7 @@ kook..kook..kook
         return;
       }
       const table = h("div.scroll-x");
-      const seg = h("div.seg", { role: "group", "aria-label": "League boards" }, boards.map(([k, t]) => h("button", {
+      const seg = h("div.seg", { role: "group", "aria-label": "Practice League boards" }, boards.map(([k, t]) => h("button", {
         type: "button",
         class: k === key ? "on" : "",
         "aria-pressed": String(k === key),
@@ -5272,14 +6560,40 @@ kook..kook..kook
       }, t)));
       const paintBots = () => {
         const rows = St.rankBy(St.leagueRows(), key);
-        table.replaceChildren(h("table.tbl",
-          h("thead", h("tr", h("th", "#"), h("th", "Player"), h("th.r", boards.find((b) => b[0] === key)[1]))),
-          h("tbody", rows.map((r, i) => h("tr" + (r.me ? ".me" : ""),
-            h("td.num", i + 1),
-            h("td", h("span.row", r.me ? Sprites.img("avatar", 22, Sprites.skinSwap(St.skin())) : Sprites.icon("codebots", 18), r.name, r.bot ? h("span.pill", "practice bot") : null)),
-            h("td.r.num", PQ.fmtNum(r[key]))
-          )))
-        ));
+        if (key === "league_score") {
+          table.replaceChildren(h("table.tbl.pq-league-tbl",
+            h("thead", h("tr",
+              h("th", "#"),
+              h("th", "Player"),
+              h("th", "Explorer Rank"),
+              h("th.r", "Weeks"),
+              h("th.r", "Strong"),
+              h("th.r", "Bosses"),
+              h("th.r", "League Score"),
+              h("th.r.pq-league-xp-col", "XP")
+            )),
+            h("tbody", rows.map((r, i) => h("tr" + (r.me ? ".me" : ""),
+              h("td.num", i + 1),
+              h("td", h("span.row.pq-league-name", r.me ? Sprites.img("avatar", 22, Sprites.skinSwap(St.skin())) : Sprites.icon("codebots", 18), h("span", r.name), r.bot ? h("span.pill", "practice bot") : h("span.pill.blue", "You"))),
+              h("td", PQ.explorerRankBadge(r.explorer_rank || "Rookie", r.explorer_tier || 1)),
+              h("td.r.num", (Number(r.weeks_covered) || 0) + "/14"),
+              h("td.r.num", Number(r.strong_topics) || 0),
+              h("td.r.num", Number(r.bosses_defeated) || 0),
+              h("td.r.num.pq-league-score-cell", PQ.fmtNum(Number(r.league_score) || 0)),
+              h("td.r.num.pq-league-xp-sub", PQ.fmtNum(Number(r.xp) || 0))
+            )))
+          ));
+        } else {
+          table.replaceChildren(h("table.tbl",
+            h("thead", h("tr", h("th", "#"), h("th", "Player"), h("th", "Explorer Rank"), h("th.r", boards.find((b) => b[0] === key)[1]))),
+            h("tbody", rows.map((r, i) => h("tr" + (r.me ? ".me" : ""),
+              h("td.num", i + 1),
+              h("td", h("span.row", r.me ? Sprites.img("avatar", 22, Sprites.skinSwap(St.skin())) : Sprites.icon("codebots", 18), r.name, r.bot ? h("span.pill", "practice bot") : null)),
+              h("td", PQ.explorerRankBadge(r.explorer_rank || "Rookie", r.explorer_tier || 1)),
+              h("td.r.num", PQ.fmtNum(r[key] || 0))
+            )))
+          ));
+        }
       };
       paintBots();
       modeHost.replaceChildren(...[
@@ -5290,7 +6604,7 @@ kook..kook..kook
         }) : null,
         seg,
         h("div.card", table),
-        h("div.note", "Practice bots earn XP at a steady pace so you always have someone to chase, alongside your live CP1 Class Leaderboard.")
+        h("div.note", "Practice League previews your Explorer League Score locally against steady CP1 practice bots. Sign in with Google to compete on the live Class Explorer League.")
       ].filter(Boolean));
     }
     paintMode();
@@ -5298,8 +6612,9 @@ kook..kook..kook
     const days = Math.ceil((wi.end - new Date()) / 864e5);
     return {
       el: h("div.stack",
-        h("div", h("div.eyebrow", "CP1 League · Week " + wi.week), h("h1", "Class & weekly standings"), h("p", "Weekly bot tables reset in " + days + " day" + (days === 1 ? "" : "s") + ". Switch between your live CP1 Class Leaderboard and Practice Bots.")),
-        s.lastWeek ? h("div.note", "Last week you finished #" + s.lastWeek.rank + " of " + s.lastWeek.of + " with " + PQ.fmtNum(s.lastWeek.xp) + " XP.") : null,
+        h("div", h("div.eyebrow", "CP1 Explorer League · Week " + wi.week), h("h1", "Explorer League"), h("p", "Ranked by breadth and mastery across all 14 CP1 weeks — not repeating easy tasks. Practice bots refresh in " + days + " day" + (days === 1 ? "" : "s") + ".")),
+        buildPersonalLeagueCard(myMetrics, s),
+        buildHowLeagueWorksCard(),
         modeSeg,
         modeHost
       ),
@@ -5322,7 +6637,7 @@ kook..kook..kook
     const START = TEACHER_SANDBOX_EXAMPLES[0][1];
     const initialCode = (!PQ.isTeacherDemo() && s.drafts.sandbox) ? s.drafts.sandbox : START;
     const isNarrow = window.innerWidth < 960;
-    let lines = [], busy = false, tp = null, runSeed = (Math.random() * 1e9) >>> 0;
+    let lines = [], busy = false, destroyed = false, tp = null, runSeed = (Math.random() * 1e9) >>> 0;
 
     const con = PQ.Console();
     const plotBox = h("div.pq-plot-wrap.hide");
@@ -5366,7 +6681,7 @@ kook..kook..kook
 
     const runBtn = h("button.btn", {
       type: "button",
-      onclick: () => { lines = []; runSeed = (Math.random() * 1e9) >>> 0; go(); }
+      onclick: () => { if (busy) return; lines = []; runSeed = (Math.random() * 1e9) >>> 0; go(); }
     }, "Run");
     const stopBtn = h("button.btn.danger.sm", {
       type: "button",
@@ -5374,6 +6689,18 @@ kook..kook..kook
       onclick: () => { if (busy) Py.cancel(); }
     }, "Stop");
     const stepBtn = h("button.btn.plain", { type: "button", onclick: () => trace() }, "Step through");
+    const clearOutBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        if (busy) return;
+        con.clear();
+        con.sys("Output appears here.");
+        plotBox.classList.add("hide");
+        plotBox.textContent = "";
+        ed.clearMarks();
+        if (tp) { tp.destroy(); tp = null; traceBox.textContent = ""; }
+      }
+    }, "Clear output");
     try {
       if (globalThis.PQHelp && typeof PQHelp.attachOneTimeTip === "function") {
         PQHelp.attachOneTimeTip(runBtn, "run");
@@ -5386,10 +6713,12 @@ kook..kook..kook
       : { notifyAttempt: () => {}, reset: () => {}, destroy: () => {} };
 
     const setBusy = (b, labelText) => {
+      if (destroyed) return;
       busy = b;
       const pyReady = Py.status === "ready";
       runBtn.disabled = stepBtn.disabled = b || !pyReady;
       stopBtn.disabled = !b;
+      clearOutBtn.disabled = b;
       inp.disabled = inBtn.disabled = b;
       if (labelText) {
         statusEl.textContent = labelText;
@@ -5427,7 +6756,8 @@ kook..kook..kook
     const resetBtn = h("button.btn.plain.sm", { type: "button", onclick: resetAll }, "Reset");
 
     async function go() {
-      if (busy) return;
+      if (busy) return { skipped: true, reason: "busy" };
+      if (destroyed) return { skipped: true, reason: "destroyed" };
       setBusy(true, "Running…");
       ed.clearMarks();
       plotBox.classList.add("hide");
@@ -5442,6 +6772,7 @@ kook..kook..kook
           seed: runSeed,
           plots: true
         });
+        if (destroyed) return;
         con.result(r);
         if (r.plots && r.plots.length) {
           plotBox.classList.remove("hide");
@@ -5450,10 +6781,10 @@ kook..kook..kook
             ...r.plots.map((src, idx) => h("img", { src, alt: "Matplotlib plot " + (idx + 1) }))
           );
         }
-        if (r.error) {
+        if (r.error && !r.cancelled) {
           if (r.error.line) ed.mark(r.error.line);
           coach.notifyAttempt({ ok: false, error: r.error, errorType: r.error.type, detail: r.error.msg });
-        } else if (!r.need_input) {
+        } else if (!r.need_input && !r.cancelled) {
           coach.notifyAttempt({ ok: true });
         }
         inRow.classList.toggle("hide", !r.need_input);
@@ -5463,31 +6794,38 @@ kook..kook..kook
           setBusy(false, "Waiting for input…");
           inp.focus();
           inRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
-          return;
+          return true;
         }
       } catch (e) {
+        if (destroyed) return;
         con.clear();
         con.sys("Python is not available: " + e.message);
       }
       setBusy(false);
+      return true;
     }
 
     async function trace() {
-      if (busy) return;
+      if (busy) return { skipped: true, reason: "busy" };
+      if (destroyed) return { skipped: true, reason: "destroyed" };
       const code = ed.get();
       const stripped = code.replace(/#[^\n]*/g, "");
       if (/\binput\s*\(/.test(stripped) && lines.length === 0) {
         con.clear();
         con.sys("This program calls input(). Answer the prompt below first, then press Step through to trace with those inputs.");
         await go();
-        return;
+        return true;
       }
       setBusy(true, "Tracing steps…");
       ed.clearMarks();
       try {
         const r = await Py.run({ code, stdin: lines, trace: true, budget: 250000, time_budget: 3.5, seed: runSeed, plots: true });
+        if (destroyed) return;
         if (tp) { tp.destroy(); tp = null; }
-        if (r.error && (r.error.syntax || (!r.steps || !r.steps.length))) {
+        if (r.cancelled) {
+          con.result(r);
+          traceBox.textContent = "";
+        } else if (r.error && (r.error.syntax || (!r.steps || !r.steps.length))) {
           con.result(r);
           if (r.error.line) ed.mark(r.error.line);
           traceBox.textContent = "";
@@ -5504,15 +6842,18 @@ kook..kook..kook
           traceBox.scrollIntoView({ block: "nearest", behavior: "smooth" });
         }
       } catch (e) {
+        if (destroyed) return;
         con.clear();
         con.sys("Python is not available: " + e.message);
       }
       setBusy(false);
+      return true;
     }
 
     ed.ta.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
+        if (busy) return;
         lines = [];
         runSeed = (Math.random() * 1e9) >>> 0;
         go();
@@ -5550,7 +6891,7 @@ kook..kook..kook
       sandboxTip,
       teacherExampleBar,
       h("div.sandbox-grid",
-        h("div.sandbox-editor-pane", ed.el, h("div.toolbar", runBtn, stopBtn, stepBtn, resetBtn)),
+        h("div.sandbox-editor-pane", ed.el, h("div.toolbar", runBtn, stopBtn, stepBtn, clearOutBtn, resetBtn)),
         h("div.sandbox-output-pane",
           h("div.sandbox-output-head", h("div.eyebrow", "Output"), statusEl),
           con.el,
@@ -5569,8 +6910,8 @@ kook..kook..kook
           title: "Python Sandbox",
           capabilities: { showSolution: false, explain: false, useSolution: false, runSolution: true, stepThrough: true, resetDemo: true, projectView: true },
           getEditorCode: () => ed.get(),
-          onRunSolution: async () => { lines = []; runSeed = (Math.random() * 1e9) >>> 0; await go(); },
-          onStepThrough: async () => { await trace(); },
+          onRunSolution: async () => { if (busy) return { skipped: true, reason: "busy" }; lines = []; runSeed = (Math.random() * 1e9) >>> 0; return go(); },
+          onStepThrough: async () => trace(),
           onResetDemo: () => resetAll(),
           projectRoot: sandboxRoot
         })
@@ -5581,6 +6922,8 @@ kook..kook..kook
       el: sandboxRoot,
       crumbs: [["Sandbox"]],
       destroy: () => {
+        destroyed = true;
+        if (busy) Py.cancel();
         off();
         clearTimeout(ed._t);
         if (ed.destroy) ed.destroy();
@@ -5593,7 +6936,7 @@ kook..kook..kook
 
   // ------------------------------------------------------------ profile
   PQ.route(/^profile$/, "profile", () => {
-    const s = S(), L = St.levelInfo();
+    const s = S(), L = St.levelInfo(), lm = St.getLeagueMetrics();
     const isT = PQ.isTeacher();
     const nameIn = h("input.input", { id: "p-name", maxlength: "24", value: s.name, placeholder: "Name or nickname", disabled: isT || null });
     const titles = C.badges.filter((b) => b.title && s.badges[b.id]);
@@ -5606,8 +6949,22 @@ kook..kook..kook
     const solved = Object.keys(s.done).filter((k) => !k.includes(":")).length;
     const head = h("div.card.stack",
       isT ? PQ.demoNotice("Teacher account active: all 14 worlds are unlocked for classroom demonstration and your demos never alter XP, streaks, or cloud progress.") : null,
-      h("div.row", Sprites.img("avatar", 72, Sprites.skinSwap(St.skin())), h("div.grow", h("div.me-lv", "Level " + L.level + (s.title ? " · " + s.title : "")), h("h1", s.name || (isT ? "Teacher" : "New player")), h("div", { style: { maxWidth: "360px" } }, PQ.bar(L.frac, "", "Level XP progress")), h("div.small.dim", PQ.fmtNum(L.into) + " / " + PQ.fmtNum(L.need) + " XP to the next level"))),
-      h("div.statgrid", stat(PQ.fmtNum(s.xp), "XP"), stat(L.level, "Level"), stat(solved, "Problems solved"), stat(s.streak.count, "Current streak"), stat(s.streak.best, "Best streak"), stat(Math.round(s.arena.rating), "Arena rating")),
+      h("div.row", Sprites.img("avatar", 72, Sprites.skinSwap(St.skin())), h("div.grow",
+        h("div.row", { style: { gap: "8px" } }, h("div.me-lv", "Level " + L.level + (s.title ? " · " + s.title : "")), PQ.explorerRankBadge(lm.explorer_rank, lm.explorer_tier)),
+        h("h1", s.name || (isT ? "Teacher" : "New player")),
+        h("div", { style: { maxWidth: "360px" } }, PQ.bar(L.frac, "", "Level XP progress")),
+        h("div.small.dim", PQ.fmtNum(L.into) + " / " + PQ.fmtNum(L.need) + " XP to the next level")
+      )),
+      h("div.statgrid",
+        stat(PQ.fmtNum(lm.league_score), "League Score"),
+        stat(lm.weeks_covered + "/14", "Weeks explored"),
+        stat(PQ.fmtNum(s.xp), "Personal XP"),
+        stat(L.level, "Level"),
+        stat(solved, "Problems solved"),
+        stat(s.streak.count, "Current streak"),
+        stat(s.streak.best, "Best streak"),
+        stat(Math.round(s.arena.rating), "Arena rating")
+      ),
       isT ? null : h("form.row", { onsubmit: (e) => { e.preventDefault(); s.name = nameIn.value.trim().slice(0, 24); St.save(); PQ.render(); } },
         h("label.field.grow", { for: "p-name" }, "Name in the league", nameIn), h("label.field", { for: "p-title" }, "Title", titleSel), h("button.btn.sm.blue", { type: "submit", style: { alignSelf: "flex-end" } }, "Save"))
     );
@@ -5699,10 +7056,10 @@ kook..kook..kook
       type: "button",
       onclick: () => {
         if (PQ.isTeacherDemo()) return;
-        if (!resetArm) { resetArm = true; resetBtn.textContent = "Press again to erase everything"; setTimeout(() => { resetArm = false; resetBtn.textContent = "Start over"; }, 4000); return; }
+        if (!resetArm) { resetArm = true; resetBtn.textContent = "Press again to erase all progress"; setTimeout(() => { resetArm = false; resetBtn.textContent = "Erase all progress"; }, 4000); return; }
         St.reset(); PQ.go("home");
       }
-    }, "Start over");
+    }, "Erase all progress");
 
     const helpQuickCard = h("div.card.row", { style: { justifyContent: "space-between", flexWrap: "wrap", gap: "10px" } },
       h("div.stack", { style: { gap: "2px" } },
@@ -6016,7 +7373,7 @@ kook..kook..kook
       onSubmit: ({ res, passed }) => { attempts++; last = res; if (passed) finish(); },
     });
 
-    function finish() {
+    async function finish() {
       if (over) return;
       over = true;
       clearInterval(tick);
@@ -6032,7 +7389,7 @@ kook..kook..kook
         const them = { ...botRun, total: totalT, passed: Math.min(totalT, botRun.passed), name: bot.name };
         const c = compare(me, them);
         const result = c > 0 ? "win" : c < 0 ? "loss" : "draw";
-        let delta = 0, gain = 0;
+        let delta = 0, gain = 0, capMsg = "";
         if (!isDemo) {
           const exp = 1 / (1 + 10 ** ((bot.rating - s.arena.rating) / 400));
           delta = Math.round(32 * ((result === "win" ? 1 : result === "draw" ? 0.5 : 0) - exp));
@@ -6042,13 +7399,37 @@ kook..kook..kook
           s.arena.log.push({ r: result, o: bot.name, t: p.title, d: delta, at: Date.now() });
           if (s.arena.log.length > 30) s.arena.log.shift();
           St.skill(C.duelCats.some((x) => x.id === p.cat) ? { loops: ["for", "while"], functions: ["func"], lists: ["list"], strings: ["str"], dicts: ["dict"], debugging: [] }[p.cat] : [], me.passed / me.total);
-          gain = St.addXp(result === "win" ? tierInfo.xp : result === "draw" ? tierInfo.xp / 2 : tierInfo.xp * 0.3 * (me.passed / me.total), "duel:" + setup.seed);
+          if (result === "win" && me.passed === me.total) {
+            const utcDay = PQ.utcDayKey();
+            const duelKey = "duel:" + utcDay;
+            const slot = !St.isClaimed(duelKey, "duel_win_1", 1, "arena_duel")
+              ? "duel_win_1"
+              : !St.isClaimed(duelKey, "duel_win_2", 1, "arena_duel")
+                ? "duel_win_2"
+                : null;
+            if (slot) {
+              const claim = await St.claimReward({
+                activityId: duelKey,
+                activityFamily: "arena_duel",
+                rewardType: slot,
+                week: 1,
+                mode: "duel",
+                difficulty: tierInfo.id || 1,
+                metadata: { bot: bot.id, cat: p.cat, item_id: p.answerKeyId }
+              });
+              gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
+              if (claim && claim.already_claimed) capMsg = "Daily duel XP cap reached (2 rewarded wins/day). Elo rating & practice still update.";
+            } else {
+              capMsg = "Daily duel XP cap reached (2 rewarded wins/day). Elo rating & practice still update.";
+            }
+          }
           St.checkBadges(); St.save();
         }
         const why = c === 0 ? "Dead even." : Math.abs(me.passed / me.total - them.passed / them.total) > 1e-9 ? "Decided by correctness: tests passed." : me.attempts !== them.attempts ? "Same tests passed; decided by attempts." : Math.abs(me.ratio - them.ratio) > 0.05 * Math.min(me.ratio, them.ratio) ? "Same correctness; decided by efficiency." : "Same correctness and efficiency; decided by time.";
         panel = h("div.stack",
           isDemo ? PQ.demoNotice("Teaching demo duel ended: no rating, XP, win/loss log, or student progress was changed.") : null,
-          h("div.banner" + (result === "win" ? "" : ".lose"), (result === "win" ? "Victory" : result === "draw" ? "Draw" : "Defeat") + (gain ? "  +" + gain + " XP" : "")),
+          h("div.banner" + (result === "win" ? "" : ".lose"), (result === "win" ? "Victory" : result === "draw" ? "Draw" : "Defeat") + (gain > 0 ? "  +" + gain + " XP" : "")),
+          capMsg ? h("div.note.small", capMsg) : null,
           h("div.versus", statsCard(me, c > 0, isDemo ? "Demo run (rating unchanged)" : "Rating " + Math.round(s.arena.rating) + " (" + (delta >= 0 ? "+" : "") + delta + ")"), h("div.vs", "VS"), statsCard(them, c < 0, "Practice bot · rating " + bot.rating)),
           h("p.small", why),
           h("div.row", h("button.btn", { type: "button", onclick: () => { const seed = (Math.random() * 2 ** 31) >>> 0; duelSetup = { ...setup, seed, problem: makeProblem(setup.cat, setup.tier, seed) }; PQ.render(); } }, "Rematch"), backBtn("arena", "Back to the Arena"))
@@ -6056,12 +7437,12 @@ kook..kook..kook
       } else {
         const d = s.duels[setup.ch.id];
         const mine = { ch: setup.ch.id, pid: s.pid, name: s.name || "Classmate", passed: me.passed, total: me.total, attempts, ratio: isFinite(me.ratio) ? +me.ratio.toFixed(3) : 99, time: Math.round(time) };
-        if (!isDemo && d && !d.mine) { d.mine = mine; St.addXp(tierInfo.xp * 0.5 * (me.passed / me.total), "duel-friend:" + setup.ch.id); St.save(); }
+        if (!isDemo && d && !d.mine) { d.mine = mine; St.save(); }
         const code = "PQX." + PQ.pack(d && d.mine ? d.mine : mine);
         panel = h("div.stack",
           isDemo ? PQ.demoNotice("Teaching demo duel ended: no progress saved.") : null,
           h("div.banner", me.passed === me.total ? "All tests passed" : me.passed + " of " + me.total + " tests"),
-          h("p", "Send your result code to your opponent and paste theirs in the Arena to see who won."), h("div.codebox", code),
+          h("p", "Send your result code to your opponent and paste theirs in the Arena to see who won. Friend challenges are for practice & bragging rights (+0 XP)."), h("div.codebox", code),
           h("div.row", PQ.copyBtn(() => code, "Copy my result"), backBtn("arena", "Back to the Arena"))
         );
       }
@@ -6096,6 +7477,11 @@ kook..kook..kook
         testBtn.disabled = true;
         try {
           const local = await Py.runBuggy({ buggy: b.buggy, fn: b.fn, args: args.value });
+          if (local && local.cancelled) {
+            out.replaceChildren(h("div.note", "Stopped by user. Python is restarting cleanly…"));
+            testBtn.disabled = false;
+            return;
+          }
           if (!local.ok) {
             out.replaceChildren(h("div.note.warn", "Python could not read those arguments. Write them as inside a call, e.g. " + b.sample));
             coach.notifyAttempt({ ok: false, errorType: "SyntaxError" });
@@ -6123,13 +7509,25 @@ kook..kook..kook
                 PQ.demoNotice("Teaching demo: no XP or BugBot badge was changed.")
               );
             } else {
-              const first = !s.arena.broke[b.id];
-              s.arena.broke[b.id] = Date.now();
-              const outcome = St.recordLearningOutcome({ ...b, kind: "bugbot" }, { solved: true, attempts: tries, baseXp: 40, firstSolve: first, doneKey: b.id });
-              const gain = first ? St.addXp(outcome.gain || 40, "bugbot:" + b.id) : 0;
+              const first = !s.arena.broke[b.id] && !St.isClaimed(b.id, "first_solve", 1, "bugbot");
+              s.arena.broke[b.id] = s.arena.broke[b.id] || Date.now();
+              St.recordLearningOutcome({ ...b, kind: "bugbot" }, { solved: true, attempts: tries, firstSolve: first, doneKey: b.id });
+              const claim = await St.claimReward({
+                activityId: b.id,
+                activityFamily: "bugbot",
+                rewardType: "first_solve",
+                week: b.week || b.w || 1,
+                topic: b.topicId,
+                mode: "bugbot",
+                difficulty: b.diff || 2
+              });
+              const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
               St.checkBadges(); St.save();
               card.classList.add("clear");
-              out.replaceChildren(h("div.note.ok", h("b", "BugBot is defeated. " + (gain ? "+" + gain + " XP. " : "")), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". ", r.explanation ? PQ.rich(r.explanation) : null));
+              out.replaceChildren(
+                h("div.note.ok", h("b", "BugBot is defeated. " + (gain > 0 ? "+" + gain + " XP. " : "+0 XP (already broken · practice mode). ")), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". ", r.explanation ? PQ.rich(r.explanation) : null),
+                claim && !claim.ok && claim.offline ? h("div.note.warn.small", claim.error) : null
+              );
             }
           }
         } catch (e) {
@@ -6188,21 +7586,39 @@ kook..kook..kook
       mode: "function", ops: true, skills: p.skills || ["func"], draftKey: p.id, answerKeyId: p.id, briefExtra: profView,
       hints: ["Look at what the professor repeats inside loops. Can you cache seen values, stop early, or compute directly?"],
       submitLabel: "Challenge",
-      onSubmit: ({ res, passed, demo }, api) => {
+      onSubmit: async ({ res, passed, demo }, api) => {
         if (!passed) { api.panel.replaceChildren(h("div.note.bad", "A wrong answer cannot beat anyone. Pass every test first.")); return; }
         const profOps = res.professor_ops || 0;
         const beat = !!res.ref_ops_met;
-        let gain = 0;
+        let gain = 0, offlineNote = null;
         if (!demo && !PQ.isTeacherDemo()) {
           const rec = s.prof[p.id] || (s.prof[p.id] = { best: Infinity });
           rec.best = Math.min(rec.best, res.ops);
-          if (beat && !rec.beat) { rec.beat = Date.now(); gain = St.addXp(80, "prof:" + p.id); St.skill(["func"], 1); }
+          if (beat) {
+            const firstBeat = !rec.beat && !St.isClaimed(p.id, "first_solve", 1, "professor");
+            rec.beat = rec.beat || Date.now();
+            St.skill(["func"], 1);
+            const claim = await St.claimReward({
+              activityId: p.id,
+              activityFamily: "professor",
+              rewardType: "first_solve",
+              week: p.week || p.w || 1,
+              topic: p.topicId,
+              mode: "professor",
+              difficulty: p.diff || 3,
+              metadata: { ops: res.ops, professor_ops: profOps }
+            });
+            gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
+            if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
+            if (firstBeat && api.markCompleted) api.markCompleted();
+          }
           St.checkBadges(); St.save();
         }
         const pct = profOps ? Math.round((1 - res.ops / profOps) * 100) : 0;
         api.panel.replaceChildren(h("div.card.stack" + (beat ? ".clear" : ""),
           (demo || PQ.isTeacherDemo()) ? PQ.demoNotice("Teaching demo: no XP or professor record was modified.") : null,
-          h("div.banner" + (beat ? "" : ".lose"), beat ? "Professor defeated" + (gain ? "  +" + gain + " XP" : "") : "The professor holds on"),
+          h("div.banner" + (beat ? "" : ".lose"), beat ? "Professor defeated" + (gain > 0 ? "  +" + gain + " XP" : "  (+0 XP · Practice)") : "The professor holds on"),
+          offlineNote ? h("div.note.warn.small", offlineNote) : null,
           h("div.grid2",
             h("div.statbox", h("b", profOps ? PQ.fmtNum(profOps) : "—"), h("span", "Professor's operations")),
             h("div.statbox", h("b", PQ.fmtNum(res.ops)), h("span", "Your operations"))
@@ -6236,7 +7652,7 @@ kook..kook..kook
         h("div.grid-auto",
           card("computer", "Output Race", "Ten programs, twenty seconds each: what do they print? After solving, run or step through.", "lab-race", lab.raceBest ? h("span.pill.yolk", "Best " + lab.raceBest) : null),
           card("keeper", "Code Detective", "Code by a mystery programmer. Work out what it is really for.", "lab-detective", lab.detBest ? h("span.pill.yolk", "Best " + lab.detBest) : null),
-          card("snake", "Today's Python Bite", "One question a day keeps your streak alive.", "lab-daily", s.daily[PQ.dayKey()] !== undefined ? h("span.pill.ok", "done today") : h("span.pill", "new")),
+          card("snake", "Today's Python Bite", "One question a day keeps your streak alive.", "lab-daily", (s.daily[PQ.utcDayKey()] !== undefined || s.daily[PQ.dayKey()] !== undefined) ? h("span.pill.ok", "done today") : h("span.pill", "new")),
           ...roomCards,
           card("arena", "Join a class battle", "Your teacher shows a question on the projector; answer it here.", "class-join")
         ),
@@ -6260,7 +7676,7 @@ kook..kook..kook
 
   function Race({ items, perQ = 20, onEnd, title, eyebrow, mode = "race" }) {
     const host = h("div.stack");
-    let i = 0, score = 0, right = 0, totalXp = 0, quiz = null;
+    let i = 0, score = 0, right = 0, quiz = null;
     const tStart = performance.now();
     const touchedTopics = new Set();
     const head = h("div.row", h("div.eyebrow.grow", eyebrow), h("span.num", ""));
@@ -6277,15 +7693,13 @@ kook..kook..kook
           if (!demo && !PQ.isTeacherDemo()) {
             St.skill(item.skills, correct ? 1 : 0);
             if (!correct && misconception) St.mis(misconception);
-            const outcome = St.recordLearningOutcome(item, {
+            St.recordLearningOutcome(item, {
               solved: correct,
               attempts: 1,
               hintsUsed: hintsUsed || 0,
-              baseXp: 15,
               misconception,
               elapsedSec: ms ? ms / 1000 : null
             });
-            if (correct) totalXp += outcome.gain || 10;
             if (globalThis.PQDeck) PQDeck.recordSeen("lab-" + mode, item.id);
           }
           if (correct) { right++; score += 100 + Math.round(Math.max(0, perQ - ms / 1000) * 5); }
@@ -6296,9 +7710,11 @@ kook..kook..kook
       });
       host.replaceChildren(head, h("h1", title), quiz.el);
     };
-    const end = () => {
+    const end = async () => {
       const elapsedSec = Math.round((performance.now() - tStart) / 1000);
-      const extra = onEnd({ score, right, total: items.length, elapsedSec, totalXp, touchedTopics: [...touchedTopics] });
+      const endRes = await onEnd({ score, right, total: items.length, elapsedSec, touchedTopics: [...touchedTopics] });
+      const extra = Array.isArray(endRes) ? endRes : (endRes && endRes.nodes ? endRes.nodes : []);
+      const xpEarned = Array.isArray(endRes) ? 0 : (Number(endRes && endRes.xpEarned) || 0);
       if (globalThis.PQMastery && typeof PQMastery.renderSessionSummary === "function") {
         const readiness = PQMastery.computeReadiness(S());
         const topicsTouched = [...touchedTopics].map((tid) => PQMastery.computeTopicMastery(tid, S())).filter(Boolean);
@@ -6307,7 +7723,7 @@ kook..kook..kook
           title: right + " of " + items.length + " correct",
           solved: right,
           total: items.length,
-          xpEarned: PQ.isTeacherDemo() ? 0 : Math.max(totalXp, right * 6),
+          xpEarned: PQ.isTeacherDemo() ? 0 : xpEarned,
           elapsedSec,
           demo: PQ.isTeacherDemo(),
           topicsTouched,
@@ -6334,15 +7750,39 @@ kook..kook..kook
       : C.rng((Math.random() * 1e9) >>> 0).shuffle(pool).slice(0, count);
     const v = Race({
       items, perQ, title, eyebrow: "Puzzle Lab · " + title, mode: key,
-      onEnd: ({ score, right }) => {
+      onEnd: async ({ score, right, total }) => {
         if (PQ.isTeacherDemo()) {
-          return [PQ.demoNotice("Teaching demo complete: no best score or XP was recorded.")];
+          return { xpEarned: 0, nodes: [PQ.demoNotice("Teaching demo complete: no best score or XP was recorded.")] };
         }
         const lab = S().lab, rec = score > (lab[best] || 0);
         lab[best] = Math.max(lab[best] || 0, score);
-        const gain = St.addXp(right * 8, "lab-" + key + ":" + PQ.dayKey() + ":" + Date.now());
+        const utcDay = PQ.utcDayKey();
+        const isRace = key === "race";
+        const claim = right > 0
+          ? await St.claimReward({
+              activityId: (isRace ? "race:" : "det:") + utcDay,
+              activityFamily: isRace ? "output_race" : "detective",
+              rewardType: isRace ? "race_daily" : "detective_daily",
+              week: 1,
+              mode: key,
+              difficulty: 1,
+              metadata: { score, correctCount: right, total }
+            })
+          : { ok: true, awarded: false, awarded_xp: 0 };
+        const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
         St.checkBadges(); St.save();
-        return [h("div.note.ok", (rec ? "New personal best: " + score + "! " : "Best so far: " + lab[best] + ". ") + "+" + gain + " XP earned.")];
+        const xpNote = gain > 0
+          ? "+" + gain + " XP daily reward earned."
+          : claim && claim.already_claimed
+            ? "+0 XP (today's daily reward already claimed — replays still count for personal bests!)."
+            : "+0 XP.";
+        return {
+          xpEarned: gain,
+          nodes: [
+            h("div.note.ok", (rec ? "New personal best: " + score + "! " : "Best so far: " + lab[best] + ". ") + xpNote),
+            claim && !claim.ok && claim.offline ? h("div.note.warn.small", claim.error) : null
+          ].filter(Boolean)
+        };
       }
     });
     return { el: v.el, destroy: v.destroy, crumbs: [["Puzzle Lab", "lab"], [title]] };
@@ -6351,30 +7791,50 @@ kook..kook..kook
   PQ.route(/^lab-detective$/, "lab", raceRoute("det", "detBest", "Code Detective", poolDetective, 6, 45));
 
   PQ.route(/^lab-daily$/, "lab", () => {
-    const s = S(), key = PQ.dayKey(), item = PQ.dailyItem();
-    const done = s.daily[key];
+    const s = S(), key = PQ.utcDayKey(), item = PQ.dailyItem();
+    const done = s.daily[key] !== undefined ? s.daily[key] : s.daily[PQ.dayKey()];
     const q = PQ.Quiz({
       item, seed: PQ.dayNumber(key), mode: "daily",
-      onAnswer: ({ correct, misconception, hintsUsed, ms, demo }) => {
+      onAnswer: async ({ correct, misconception, hintsUsed, ms, demo }) => {
         if (demo || PQ.isTeacherDemo()) return;
         if (s.daily[key] !== undefined) return;
         s.daily[key] = correct ? 1 : 0;
         St.skill(item.skills, correct ? 1 : 0);
         if (!correct && misconception) St.mis(misconception);
-        const outcome = St.recordLearningOutcome(item, {
+        St.recordLearningOutcome(item, {
           solved: correct,
           attempts: 1,
           hintsUsed: hintsUsed || 0,
-          baseXp: 25,
           misconception,
           elapsedSec: ms ? ms / 1000 : null
         });
-        const gain = St.addXp(correct ? (outcome.gain || 25) : 10, "daily:" + key);
+        const claim = await St.claimReward({
+          activityId: "daily:" + key,
+          activityFamily: "daily_bite",
+          rewardType: "daily_bite",
+          week: item.week || item.w || 1,
+          topic: item.topicId,
+          mode: "daily",
+          difficulty: item.diff || 1,
+          metadata: { correct, itemId: item.id }
+        });
+        const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
         St.checkBadges(); St.save();
-        q.el.append(h("div.card.clear.pq-celebrate.stack", h("h3", (correct ? "Bite solved" : "Bite completed") + ". +" + gain + " XP"), h("p", "Streak: " + s.streak.count + " day" + (s.streak.count === 1 ? "" : "s") + "."), h("div", backBtn("home", "Back to the map"))));
+        q.el.append(
+          h("div.card.clear.pq-celebrate.stack",
+            h("h3", (correct ? "Bite solved" : "Bite completed") + (gain > 0 ? ". +" + gain + " XP" : ". +0 XP (already claimed today)")),
+            h("p", "Streak: " + s.streak.count + " day" + (s.streak.count === 1 ? "" : "s") + "."),
+            h("div", backBtn("home", "Back to the map"))
+          ),
+          claim && !claim.ok && claim.offline ? h("div.note.warn.small", claim.error) : null
+        );
       }
     });
-    const el = h("div.bench.one", h("div.stack", h("div.eyebrow", "Today's Python Bite · " + key), done !== undefined && !PQ.isTeacherDemo() ? h("div.note", "You already answered today's bite. You can look at it again; it will not change your score.") : null, q.el));
+    const el = h("div.bench.one", h("div.stack",
+      h("div.row", h("div.eyebrow.grow", "Today's Python Bite · " + key + " UTC"), done !== undefined && !PQ.isTeacherDemo() ? h("span.pill.pq-practice-badge", "COMPLETED · PRACTICE MODE") : null),
+      done !== undefined && !PQ.isTeacherDemo() ? h("div.note", "You already answered today's bite. You can review it anytime (+0 XP).") : null,
+      q.el
+    ));
     return { el, destroy: q.destroy, crumbs: [["Puzzle Lab", "lab"], ["Today's bite"]] };
   });
 
@@ -6384,14 +7844,39 @@ kook..kook..kook
     const items = rec.items.map((id) => St.bankById[id]).filter(Boolean);
     const v = Race({
       items, perQ: 60, title: C.mis[rec.tag].name, eyebrow: "Practice drill", mode: "drill",
-      onEnd: ({ right, total }) => {
+      onEnd: async ({ right, total }) => {
         if (PQ.isTeacherDemo()) {
-          return [PQ.demoNotice("Teaching demo drill complete: no XP or misconception stats changed."), h("div.row", backBtn("home", "Back to the map"))];
+          return { xpEarned: 0, nodes: [PQ.demoNotice("Teaching demo drill complete: no XP or misconception stats changed."), h("div.row", backBtn("home", "Back to the map"))] };
         }
         for (let k = 0; k < right; k++) St.ease(rec.tag);
-        const gain = St.addXp(right * 10, "drill:" + rec.tag + ":" + PQ.dayKey());
+        const utcDay = PQ.utcDayKey();
+        const claim = right > 0
+          ? await St.claimReward({
+              activityId: "drill:" + rec.tag + ":" + utcDay,
+              activityFamily: "drill",
+              rewardType: "drill_daily",
+              week: 1,
+              mode: "drill",
+              difficulty: 1,
+              metadata: { tag: rec.tag, correctCount: right, total }
+            })
+          : { ok: true, awarded: false, awarded_xp: 0 };
+        const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
         St.save();
-        return [h("div.note", h("b", "Remember: "), C.mis[rec.tag].fix), h("p", "+" + gain + " XP." + (right === total ? " This slip is fading." : "")), h("div.row", backBtn("home", "Back to the map"))];
+        const xpLine = gain > 0
+          ? "+" + gain + " XP."
+          : claim && claim.already_claimed
+            ? "+0 XP (daily drill reward limit reached — up to 2 drills/day earn XP, practice is always open)."
+            : "+0 XP.";
+        return {
+          xpEarned: gain,
+          nodes: [
+            h("div.note", h("b", "Remember: "), C.mis[rec.tag].fix),
+            h("p", xpLine + (right === total ? " This slip is fading." : "")),
+            claim && !claim.ok && claim.offline ? h("div.note.warn.small", claim.error) : null,
+            h("div.row", backBtn("home", "Back to the map"))
+          ].filter(Boolean)
+        };
       }
     });
     return { el: h("div.stack", h("div.note.warn", h("b", "Why this drill: "), "the game noticed " + C.mis[rec.tag].name.toLowerCase() + " more than once in your answers."), v.el), destroy: v.destroy, crumbs: [["Campaign", "home"], ["Drill"]] };
@@ -6421,17 +7906,30 @@ kook..kook..kook
         const par = res.short_par || g.short;
         const readable = a.maxLine <= 79 && a.depth <= 3 && !a.semicolons && a.shortNames.length === 0;
         const got = { shortest: a.statements <= par, readable, fastest: !!res.ref_ops_met, elegant: readable && a.statements <= par + 2 };
-        let gain = 0;
+        let gain = 0, offlineNote = null;
         if (!demo && !PQ.isTeacherDemo()) {
           const rec = s.golf[g.id] || (s.golf[g.id] = {});
           for (const k of Object.keys(got)) {
-            if (got[k] && !rec[k]) {
-              rec[k] = Date.now();
-              gain += St.addXp(40, "golf:" + g.id + ":" + k);
+            if (got[k]) {
+              const rType = "golf_" + k;
+              const claim = await St.claimReward({
+                activityId: g.id,
+                activityFamily: "golf",
+                rewardType: rType,
+                week: g.week || g.w || 1,
+                topic: g.topicId,
+                mode: "golf",
+                difficulty: g.diff || 2,
+                metadata: { ops: res.ops, statements: a.statements }
+              });
+              if (!rec[k]) rec[k] = Date.now();
+              if (claim && claim.awarded) gain += claim.awarded_xp || 0;
+              if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
             }
           }
           rec.any = true;
           St.checkBadges(); St.save();
+          if (api.markCompleted) api.markCompleted();
         }
         const why = {
           shortest: a.statements + " statements (need " + par + " or fewer)",
@@ -6441,7 +7939,8 @@ kook..kook..kook
         };
         api.panel.replaceChildren(h("div.card.stack",
           (demo || PQ.isTeacherDemo()) ? PQ.demoNotice("Teaching demo scorecard: no medals or XP recorded.") : null,
-          h("h2", "Scorecard" + (gain ? "  +" + gain + " XP" : "")),
+          h("h2", "Scorecard" + (gain > 0 ? "  +" + gain + " XP" : "  (+0 XP · Practice)")),
+          offlineNote ? h("div.note.warn.small", offlineNote) : null,
           ["shortest", "readable", "fastest", "elegant"].map((k) => h("div.row", h("span.pill." + (got[k] ? "yolk" : "bad"), got[k] ? "✓ medal" : "no medal"), h("b", k[0].toUpperCase() + k.slice(1)), h("span.small.dim", why[k]))),
           h("p.small", "Try more than one solution: the shortest and the most readable are rarely the same code."),
           h("div", backBtn("lab", "Back to the Lab"))
@@ -6530,14 +8029,21 @@ kook..kook..kook
         }
       }
 
+      const submitBtn = h("button.btn", { type: "submit", style: { alignSelf: "flex-end" } }, "Try it");
+      let checking = false;
+
       const check = async (e) => {
         if (e) e.preventDefault();
+        if (checking) return;
         const v = inp.value.trim();
         if (!v) return;
         if (!PQ.hasAppAccess()) {
           msg.replaceChildren(PQ.classAccessNotice("Enter your class code to unlock Escape Room clues."));
           return;
         }
+        checking = true;
+        submitBtn.disabled = true;
+        inp.disabled = true;
         try {
           const graded = await PQCloud.gradeQuizAnswer(stepKey, v, { mode: "escape", demo: isDemo });
           if (!graded || !graded.ok) {
@@ -6551,20 +8057,45 @@ kook..kook..kook
             curCoach && curCoach.notifyAttempt({ ok: true });
             const resolvedVal = graded.clue || v;
             if (isDoor) {
-              const firstOut = !rec.out;
-              rec.out = Date.now();
-              const gain = (!isDemo && firstOut) ? St.addXp(room.xp || 120, "escape:" + room.id + ":door") : 0;
-              if (!isDemo) { St.checkBadges(); St.save(); }
+              rec.out = rec.out || Date.now();
+              let gain = 0, offlineNote = null;
+              if (!isDemo) {
+                const claim = await St.claimReward({
+                  activityId: stepKey,
+                  activityFamily: "escape",
+                  rewardType: "escape_door",
+                  week: room.week || room.w || 1,
+                  mode: "escape",
+                  difficulty: 3
+                });
+                gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
+                if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
+                St.checkBadges(); St.save();
+              }
               msg.replaceChildren(...[
                 isDemo ? PQ.demoNotice("Teaching demo: escaped " + room.title + "! No XP or badge recorded.") : null,
-                h("div.card.clear.pq-celebrate.stack", h("h2", "You escaped: " + room.title), h("div.gain", gain ? "+" + gain + " XP" : "Demo complete"), h("div", backBtn("lab", "Back to the Lab")))
+                h("div.card.clear.pq-celebrate.stack", h("h2", "You escaped: " + room.title), h("div.gain", gain > 0 ? "+" + gain + " XP" : isDemo ? "Demo complete" : "+0 XP (already escaped)"), h("div", backBtn("lab", "Back to the Lab"))),
+                offlineNote ? h("div.note.warn.small", offlineNote) : null
               ].filter(Boolean));
             } else {
-              const firstClue = !rec.found[o.id];
               rec.found[o.id] = resolvedVal;
-              if (!isDemo && firstClue) { St.addXp(15, "escape:" + room.id + ":" + o.id); St.save(); }
+              let gain = 0, offlineNote = null;
+              if (!isDemo) {
+                const claim = await St.claimReward({
+                  activityId: stepKey,
+                  activityFamily: "escape",
+                  rewardType: "escape_clue",
+                  week: room.week || room.w || 1,
+                  mode: "escape",
+                  difficulty: 2
+                });
+                gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
+                if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
+                St.save();
+              }
               msg.replaceChildren(...[
-                h("div.note.ok", "Correct! The " + o.name.toLowerCase() + " opens and reveals clue: " + resolvedVal + "."),
+                h("div.note.ok", "Correct! " + (gain > 0 ? "+" + gain + " XP. " : "") + "The " + o.name.toLowerCase() + " opens and reveals clue: " + resolvedVal + "."),
+                offlineNote ? h("div.note.warn.small", offlineNote) : null,
                 isDemo ? PQ.demoNotice("Teaching demo: clue unlocked in-memory only (0 XP).") : null
               ].filter(Boolean));
             }
@@ -6578,6 +8109,10 @@ kook..kook..kook
           }
         } catch (err) {
           PQ.handleGradingError(err, msg, "Could not verify answer right now.");
+        } finally {
+          checking = false;
+          submitBtn.disabled = false;
+          inp.disabled = false;
         }
       };
 
@@ -6585,7 +8120,7 @@ kook..kook..kook
         h("h3", o.name), h("p", o.ask), PQ.CodeView(code).el,
         (isDoor ? rec.out : rec.found[o.id])
           ? h("div.note.ok", "Solved: " + (isDoor ? "OPEN" : rec.found[o.id]))
-          : h("form.row", { onsubmit: check }, h("label.field.grow", { for: "esc-" + o.id }, "Answer", inp), h("button.btn", { type: "submit", style: { alignSelf: "flex-end" } }, "Try it")),
+          : h("form.row", { onsubmit: check }, h("label.field.grow", { for: "esc-" + o.id }, "Answer", inp), submitBtn),
         msg, traceHost, coachHost, teacherHost
       );
 
@@ -6655,6 +8190,7 @@ kook..kook..kook
     const s = S();
     if (!boss.milestone && !St.unlocked(w)) return { el: h("div.note.warn", "Open " + w.name + " first."), crumbs: [["Boss Raid", "boss"], [boss.name]] };
     const isDemo = PQ.isTeacherDemo();
+    const wasDefeatedBeforeRaid = St.bossState(boss).down;
     const R = C.bossRules;
     const rec = isDemo ? { dmg: 0, raids: 0, seen: {} } : (s.bosses[id] || (s.bosses[id] = { dmg: 0, raids: 0, seen: {} }));
     const bossWeeks = Array.isArray(boss.weeks) && boss.weeks.length ? boss.weeks : [boss.week || w.n];
@@ -6780,12 +8316,28 @@ kook..kook..kook
       }
     }
 
-    function end() {
+    async function end() {
       clearRoundHooks();
-      let gain = 0;
+      let gain = 0, noteTxt = "", offlineNote = null;
       if (!isDemo) {
         rec.raids++;
-        gain = St.addXp(dealt / 20, "raid:" + id + ":" + rec.raids);
+        if (wasDefeatedBeforeRaid) {
+          noteTxt = "Boss already defeated — practice raid (+0 XP)";
+        } else if (dealt > 0) {
+          const utcDay = PQ.utcDayKey();
+          const claim = await St.claimReward({
+            activityId: "raid:" + utcDay,
+            activityFamily: "boss_raid",
+            rewardType: "boss_raid_daily",
+            week: bossWeeks[0] || 1,
+            mode: "raid",
+            difficulty: 2,
+            metadata: { boss_id: id, dealt, alreadyDefeated: false }
+          });
+          gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
+          if (claim && claim.already_claimed) noteTxt = "+0 XP (daily boss raid reward already claimed today)";
+          if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
+        }
         St.save();
       }
       paintTop();
@@ -6793,7 +8345,8 @@ kook..kook..kook
       stage.replaceChildren(h("div.card.stack" + (st.down ? ".clear.pq-celebrate" : ""),
         isDemo ? PQ.demoNotice("Teaching demo raid finished: no boss HP, XP, or badges were changed.") : null,
         h("h2", st.down ? boss.name + " is defeated" : hearts <= 0 ? "Out of hearts" : "Raid over"),
-        h("div.gain", h("span", "−" + PQ.fmtNum(dealt) + " HP"), gain ? h("span", "+" + gain + " XP") : h("span.dim", "Demo raid")),
+        h("div.gain", h("span", "−" + PQ.fmtNum(dealt) + " HP"), gain > 0 ? h("span", "+" + gain + " XP") : h("span.dim", isDemo ? "Demo raid" : (noteTxt || "+0 XP"))),
+        offlineNote ? h("div.note.warn.small", offlineNote) : null,
         h("p", st.down ? "The boss falls. Its domain is safe." : PQ.fmtNum(st.left) + " HP left. Clearing missions keeps hurting it between raids."),
         h("div.row", st.down ? null : h("button.btn", { type: "button", onclick: () => PQ.render() }, "Raid again"), backBtn("boss", "All bosses"))
       ));
@@ -6818,6 +8371,7 @@ kook..kook..kook
     let activeTab = "progress";
     let classMgrHandle = null;
     let currDashHandle = null;
+    let leagueHandle = null;
     let cachedRows = [];
     let cachedVault = null;
     let loaded = false;
@@ -6825,6 +8379,7 @@ kook..kook..kook
     const cleanupHandles = () => {
       if (classMgrHandle && classMgrHandle.destroy) { classMgrHandle.destroy(); classMgrHandle = null; }
       if (currDashHandle && currDashHandle.destroy) { currDashHandle.destroy(); currDashHandle = null; }
+      if (leagueHandle && leagueHandle.destroy) { leagueHandle.destroy(); leagueHandle = null; }
     };
 
     const levelOfXp = (xp) => { let level = 1; const at = (n) => 25 * n * (n - 1); while (at(level + 1) <= xp) level++; return level; };
@@ -6848,6 +8403,7 @@ kook..kook..kook
 
     const tabsDef = [
       ["progress", "Class Progress"],
+      ["league", "League"],
       ["access", "Class Access"],
       ["curriculum", "14-Week Curriculum"],
       ["vault", "Vault & Backup"]
@@ -6983,6 +8539,16 @@ kook..kook..kook
       cleanupHandles();
       if (!loaded) {
         tabPanel.replaceChildren(h("div.note", "Loading class progress & vault status…"));
+        return;
+      }
+      if (activeTab === "league") {
+        const box = h("div.stack");
+        tabPanel.replaceChildren(box);
+        if (globalThis.PQTeacher && typeof PQTeacher.renderLeagueAnalytics === "function") {
+          leagueHandle = PQTeacher.renderLeagueAnalytics(box) || null;
+        } else {
+          box.replaceChildren(h("div.note.warn", "Teacher League Analytics module is loading or unavailable."));
+        }
         return;
       }
       if (activeTab === "access") {
@@ -7351,13 +8917,22 @@ kook..kook..kook
           if (quiz) quiz.destroy();
           quiz = PQ.Quiz({
             item, seed: round, reveal: false, mode: "class-battle", disableNextActions: true,
-            onAnswer: ({ choice, correct, misconception, demo }) => {
+            onAnswer: async ({ choice, correct, misconception, demo }) => {
               live.presence({ role: "player", round, ans: choice }).catch(() => {});
               if (!demo && !PQ.isTeacherDemo()) {
                 St.skill(item.skills, correct ? 1 : 0);
                 if (!correct && misconception) St.mis(misconception);
                 St.recordLearningOutcome(item, { solved: correct, attempts: 1, misconception });
-                St.addXp(correct ? 15 : 5, "battle:" + code + ":" + round);
+                await St.claimReward({
+                  activityId: "battle:" + code + ":" + round,
+                  activityFamily: "class_battle",
+                  rewardType: "class_battle_round",
+                  week: item.week || item.w || 1,
+                  topic: item.topicId,
+                  mode: "class-battle",
+                  difficulty: item.diff || 1,
+                  metadata: { correct, code, round }
+                });
               }
               quiz.el.append(h("div.note", "Answer locked in. Watch the projector."));
             }

@@ -1264,7 +1264,127 @@
     });
   }
 
-  // Non-punitive Learning XP: hints NEVER penalize core learning credit!
+  // ---------------------------------------------------------------------------
+  // 4b. Authoritative XP Schedule, Idempotent Learning XP & League Metrics
+  // ---------------------------------------------------------------------------
+  const REWARD_XP_SCHEDULE = Object.freeze({
+    code: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
+    sensor_project: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
+    quiz: Object.freeze({ first_solve: Object.freeze([30, 30, 30, 30]) }),
+    bug: Object.freeze({ first_solve: Object.freeze([50, 70, 90, 110]) }),
+    codebots: Object.freeze({
+      first_solve: Object.freeze([32, 48, 64, 80]),
+      star_2: Object.freeze([8, 12, 16, 20]),
+      star_3: Object.freeze([8, 12, 16, 20])
+    }),
+    decompose: Object.freeze({ first_solve: Object.freeze([45, 65, 85, 110]) }),
+    parsons: Object.freeze({ first_solve: Object.freeze([40, 55, 70, 90]) }),
+    explain: Object.freeze({ explain_why: 15, first_solve: 15 }),
+    arena_duel: Object.freeze({ duel_win_1: 25, duel_win_2: 25, first_solve: 25 }),
+    bugbot: Object.freeze({ first_solve: 40 }),
+    professor: Object.freeze({ first_solve: 80 }),
+    golf: Object.freeze({
+      golf_shortest: 40,
+      golf_readable: 40,
+      golf_fastest: 40,
+      golf_elegant: 40,
+      first_solve: 40
+    }),
+    escape: Object.freeze({
+      escape_clue: 15,
+      escape_door: Object.freeze([120, 120, 160, 160]),
+      first_solve: 120
+    }),
+    output_race: Object.freeze({ race_daily: 25, first_solve: 25 }),
+    detective: Object.freeze({ detective_daily: 25, first_solve: 25 }),
+    daily_bite: Object.freeze({ daily_bite: 25, daily_bite_wrong: 5 }),
+    drill: Object.freeze({ drill_daily: 20, first_solve: 20 }),
+    boss_defeat: Object.freeze({ boss_defeat: 150 }),
+    boss_raid: Object.freeze({ boss_raid_daily: 15 }),
+    mock_final: Object.freeze({ mock_final_run: 40 }),
+    class_battle: Object.freeze({ class_battle_round: 10, class_battle_wrong: 5 }),
+    improvements: Object.freeze({
+      first_no_hint: 10,
+      first_harder_variant: 15,
+      first_transfer: 15
+    }),
+    legacy_backfill: Object.freeze({ legacy_backfill: 0 })
+  });
+
+  const IMPROVEMENT_REWARDS = Object.freeze({
+    first_solve: Object.freeze({
+      type: "first_solve",
+      finite: true,
+      label: "First verified completion"
+    }),
+    first_no_hint: Object.freeze({
+      type: "first_no_hint",
+      finite: true,
+      bonusXp: 10,
+      label: "First hint-free solve"
+    }),
+    first_harder_variant: Object.freeze({
+      type: "first_harder_variant",
+      finite: true,
+      bonusXp: 15,
+      label: "First harder variant"
+    }),
+    first_transfer: Object.freeze({
+      type: "first_transfer",
+      finite: true,
+      bonusXp: 15,
+      label: "First multi-format transfer"
+    })
+  });
+
+  const EXPLORER_RANKS = Object.freeze([
+    Object.freeze({ tier: 1, name: "Rookie", minScore: 0, minWeeks: 0, minPracticing: 0, minStrong: 0, minMastered: 0, minFamilies: 0, minDays: 0, gateLabel: "Starting rank" }),
+    Object.freeze({ tier: 2, name: "Wanderer", minScore: 120, minWeeks: 2, minPracticing: 2, minStrong: 0, minMastered: 0, minFamilies: 2, minDays: 2, gateLabel: "≥1 Code or Bug solve" }),
+    Object.freeze({ tier: 3, name: "Explorer", minScore: 260, minWeeks: 4, minPracticing: 0, minStrong: 2, minMastered: 0, minFamilies: 3, minDays: 4, gateLabel: "≥2 substantive (Code/Bug/Decompose)" }),
+    Object.freeze({ tier: 4, name: "Investigator", minScore: 420, minWeeks: 6, minPracticing: 0, minStrong: 4, minMastered: 0, minFamilies: 4, minDays: 6, gateLabel: "≥3 Bug solves across ≥2 weeks" }),
+    Object.freeze({ tier: 5, name: "Pathfinder", minScore: 580, minWeeks: 9, minPracticing: 0, minStrong: 6, minMastered: 2, minFamilies: 5, minDays: 8, gateLabel: "≥3 Challenging (diff ≥ 3) solves" }),
+    Object.freeze({ tier: 6, name: "Code Adventurer", minScore: 740, minWeeks: 12, minPracticing: 0, minStrong: 9, minMastered: 4, minFamilies: 6, minDays: 10, gateLabel: "≥1 Boss defeat, Escape Room, or Mock Final" }),
+    Object.freeze({ tier: 7, name: "Master Explorer", minScore: 880, minWeeks: 14, minPracticing: 0, minStrong: 12, minMastered: 7, minFamilies: 7, minDays: 12, gateLabel: "Sensor Project (≥6 stages) or Mock Final (≥70%)" })
+  ]);
+
+  function resolveRewardXp(activityFamily, rewardType = "first_solve", difficulty = 1, metadata = null) {
+    const fam = String(activityFamily || "code").toLowerCase();
+    const rType = String(rewardType || "first_solve").toLowerCase();
+    const d = Math.max(1, Math.min(4, Math.round(Number(difficulty) || 1)));
+    const meta = metadata && typeof metadata === "object" ? metadata : null;
+
+    if (rType === "legacy_backfill" || fam === "legacy_backfill") return 0;
+
+    if (Object.prototype.hasOwnProperty.call(REWARD_XP_SCHEDULE.improvements, rType)) {
+      return REWARD_XP_SCHEDULE.improvements[rType];
+    }
+
+    if (rType === "daily_bite" && meta && meta.correct === false) {
+      return REWARD_XP_SCHEDULE.daily_bite.daily_bite_wrong;
+    }
+    if (rType === "class_battle_round" && meta && meta.correct === false) {
+      return REWARD_XP_SCHEDULE.class_battle.class_battle_wrong;
+    }
+
+    const famSched = REWARD_XP_SCHEDULE[fam];
+    if (famSched) {
+      const entry = Object.prototype.hasOwnProperty.call(famSched, rType)
+        ? famSched[rType]
+        : famSched.first_solve;
+      if (Array.isArray(entry)) {
+        return Math.max(0, Math.min(300, Number(entry[d - 1] ?? entry[0]) || 0));
+      }
+      if (typeof entry === "number") {
+        return Math.max(0, Math.min(300, Math.round(entry)));
+      }
+    }
+    return 0;
+  }
+
+  // Idempotent, Non-Punitive Learning XP:
+  // - firstSolve === false ALWAYS returns 0 repeat XP (unless an unclaimed finite improvement descriptor applies).
+  // - Hints NEVER penalize core learning XP (always 100% core XP on first solve).
+  // - Failing once first NEVER yields more XP than a clean first-try solve (correctionBonus inversion removed).
   function computeLearningXp({
     baseXp,
     diff = 1,
@@ -1272,28 +1392,77 @@
     attempts = 1,
     firstSolve = true,
     independent,
-    corrected
+    activityFamily,
+    rewardType,
+    improvements,
+    claimedTypes
   } = {}) {
     const d = Math.max(1, Math.min(4, Math.round(Number(diff) || 1)));
-    const base = typeof baseXp === "number" && baseXp > 0
-      ? Math.round(baseXp)
-      : [30, 50, 75, 100][d - 1];
     const hints = Math.max(0, Math.round(Number(hintsUsed) || 0));
-    const tries = Math.max(1, Math.round(Number(attempts) || 1));
+    const claimedSet = new Set(Array.isArray(claimedTypes) ? claimedTypes.map((x) => String(x)) : []);
+
+    // Collect explicit finite improvement descriptors (deduplicated against claimedSet)
+    const requestedImps = [];
+    const addImp = (rt) => {
+      const key = String(rt || "").toLowerCase();
+      if (
+        (key === "first_no_hint" || key === "first_harder_variant" || key === "first_transfer") &&
+        !claimedSet.has(key) &&
+        !requestedImps.includes(key)
+      ) {
+        requestedImps.push(key);
+      }
+    };
+    if (rewardType) addImp(rewardType);
+    if (Array.isArray(improvements)) {
+      for (const imp of improvements) addImp(imp);
+    }
 
     if (firstSolve === false) {
-      const reviewXp = Math.max(5, Math.round(base * 0.2));
+      let improvementBonus = 0;
+      const impParts = [];
+      for (const key of requestedImps) {
+        const amt = REWARD_XP_SCHEDULE.improvements[key] || 0;
+        if (amt > 0) {
+          improvementBonus += amt;
+          const desc = IMPROVEMENT_REWARDS[key] ? IMPROVEMENT_REWARDS[key].label.toLowerCase() : key;
+          impParts.push("+" + amt + " " + desc);
+        }
+      }
+      if (improvementBonus > 0) {
+        return Object.freeze({
+          total: improvementBonus,
+          coreXp: 0,
+          independenceBonus: 0,
+          correctionBonus: 0,
+          improvementBonus,
+          repeat: true,
+          practiceOnly: false,
+          rewardTypes: Object.freeze(requestedImps.slice()),
+          label: "+" + improvementBonus + " XP (" + impParts.join(", ") + ")"
+        });
+      }
       return Object.freeze({
-        total: reviewXp,
-        coreXp: reviewXp,
+        total: 0,
+        coreXp: 0,
         independenceBonus: 0,
         correctionBonus: 0,
+        improvementBonus: 0,
         repeat: true,
-        label: "+" + reviewXp + " XP (practice review)"
+        practiceOnly: true,
+        rewardTypes: Object.freeze([]),
+        label: "+0 XP (already completed · practice mode)"
       });
     }
 
-    // Core learning credit is ALWAYS 100% — Learning Coach and hints never reduce core XP!
+    const base = typeof baseXp === "number" && baseXp > 0
+      ? Math.round(baseXp)
+      : activityFamily
+        ? (resolveRewardXp(activityFamily, "first_solve", d) || [30, 50, 75, 100][d - 1])
+        : [30, 50, 75, 100][d - 1];
+
+    // Core learning credit is ALWAYS 100% — hints never penalize core XP.
+    // Failing once first never awards more than a clean first-try solve (correctionBonus = 0).
     const coreXp = base;
     const isIndependent = independent !== undefined ? !!independent : hints === 0;
     const independenceBonus = isIndependent
@@ -1301,21 +1470,698 @@
       : hints === 1
         ? Math.round(base * 0.1)
         : 0;
-    const isCorrected = corrected !== undefined ? !!corrected : tries > 1;
-    const correctionBonus = isCorrected ? Math.round(base * 0.15) : 0;
-    const total = coreXp + independenceBonus + correctionBonus;
+    const correctionBonus = 0;
 
+    // Explicit non-overlapping finite improvement bonuses (first_harder_variant / first_transfer)
+    let improvementBonus = 0;
+    const rewardTypes = ["first_solve"];
+    if (isIndependent && !claimedSet.has("first_no_hint")) {
+      rewardTypes.push("first_no_hint");
+    }
     const parts = ["+" + coreXp + " learning"];
     if (independenceBonus > 0) parts.push("+" + independenceBonus + " independent");
-    if (correctionBonus > 0) parts.push("+" + correctionBonus + " persistence");
+
+    for (const key of requestedImps) {
+      if (key === "first_no_hint") continue; // already accounted for via independenceBonus on first solve
+      const amt = REWARD_XP_SCHEDULE.improvements[key] || 0;
+      if (amt > 0) {
+        improvementBonus += amt;
+        rewardTypes.push(key);
+        const desc = IMPROVEMENT_REWARDS[key] ? IMPROVEMENT_REWARDS[key].label.toLowerCase() : key;
+        parts.push("+" + amt + " " + desc);
+      }
+    }
+
+    const total = coreXp + independenceBonus + improvementBonus;
 
     return Object.freeze({
       total,
       coreXp,
       independenceBonus,
       correctionBonus,
+      improvementBonus,
       repeat: false,
+      practiceOnly: false,
+      rewardTypes: Object.freeze(rewardTypes),
       label: "+" + total + " XP (" + parts.join(", ") + ")"
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4c. Canonical 5-Pillar League Score (0..1000) & 7 Explorer Ranks
+  //     Matches private.compute_user_league_metrics in PostgreSQL 1-to-1.
+  // ---------------------------------------------------------------------------
+  const SOLVE_REWARD_TYPES = new Set([
+    "first_solve",
+    "legacy_backfill",
+    "boss_defeat",
+    "escape_door",
+    "mock_final_run",
+    "golf_shortest",
+    "golf_readable",
+    "golf_fastest",
+    "golf_elegant",
+    "duel_win_1",
+    "duel_win_2",
+    "daily_bite",
+    "race_daily",
+    "detective_daily",
+    "drill_daily",
+    "class_battle_round"
+  ]);
+
+  const NON_CURRICULUM_FAMILIES = new Set(["boss_defeat", "boss_raid", "mock_final", "class_battle"]);
+
+  function utcDateKey(ts) {
+    if (ts == null || ts === "") return null;
+    const d = ts instanceof Date ? ts : new Date(ts);
+    if (Number.isNaN(d.getTime())) return null;
+    return (
+      d.getUTCFullYear() +
+      "-" +
+      String(d.getUTCMonth() + 1).padStart(2, "0") +
+      "-" +
+      String(d.getUTCDate()).padStart(2, "0")
+    );
+  }
+
+  function utcIsoWeekKey(ts) {
+    if (ts == null || ts === "") return null;
+    const d = ts instanceof Date ? new Date(ts.getTime()) : new Date(ts);
+    if (Number.isNaN(d.getTime())) return null;
+    const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const dayNum = utc.getUTCDay() || 7;
+    utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+    const isoYear = utc.getUTCFullYear();
+    const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+    const weekNo = Math.ceil(((utc - yearStart) / 86400000 + 1) / 7);
+    return isoYear + "-W" + String(weekNo).padStart(2, "0");
+  }
+
+  function levelFromXp(xp) {
+    const clean = Math.max(0, Math.floor(Number(xp) || 0));
+    return Math.max(1, Math.floor((1 + Math.sqrt(1 + (4 * clean) / 25)) / 2));
+  }
+
+  function familyToLeagueBucket(family, activityId) {
+    const f = String(family || "").toLowerCase();
+    const id = String(activityId || "").toLowerCase();
+    if (f === "boss_defeat" || f === "boss_raid" || f === "class_battle") return null;
+    if (
+      f === "sensor_project" ||
+      f === "escape" ||
+      f === "mock_final" ||
+      /^sp-0?[1-9]-/.test(id) ||
+      id.startsWith("escape:") ||
+      id.startsWith("mock_final:")
+    ) {
+      return "integration";
+    }
+    if (f === "code") return "code";
+    if (f === "bug") return "bug";
+    if (f === "decompose") return "decompose";
+    if (f === "codebots" || f === "bot") return "codebots";
+    if (f === "parsons") return "parsons";
+    if (f === "bugbot" || f === "professor" || f === "golf" || f === "arena_duel") return "arena";
+    if (
+      f === "quiz" ||
+      f === "predict" ||
+      f === "concept" ||
+      f === "exception" ||
+      f === "pattern" ||
+      f === "detective" ||
+      f === "daily_bite" ||
+      f === "output_race" ||
+      f === "drill" ||
+      f === "explain"
+    ) {
+      return "quiz";
+    }
+    return "code";
+  }
+
+  function normalizeClaimList(claimsInput) {
+    if (!claimsInput) return [];
+    let rawList = [];
+    if (Array.isArray(claimsInput)) {
+      rawList = claimsInput;
+    } else if (claimsInput instanceof Map) {
+      rawList = Array.from(claimsInput.values());
+    } else if (typeof claimsInput === "object") {
+      if (Array.isArray(claimsInput.claims)) {
+        rawList = claimsInput.claims;
+      } else if (claimsInput.rewardClaims && typeof claimsInput.rewardClaims === "object") {
+        rawList = Array.isArray(claimsInput.rewardClaims)
+          ? claimsInput.rewardClaims
+          : Object.values(claimsInput.rewardClaims);
+      } else {
+        rawList = Object.values(claimsInput);
+      }
+    }
+
+    const dedup = new Map();
+    for (const c of rawList) {
+      if (!c || typeof c !== "object") continue;
+      const activityId = String(c.activity_id || c.activityId || c.id || "").trim();
+      if (!activityId) continue;
+      const rewardType = String(c.reward_type || c.rewardType || "first_solve").trim().toLowerCase();
+      const rewardVersion = Math.max(1, Math.round(Number(c.reward_version ?? c.rewardVersion) || 1));
+      const key = activityId + "|" + rewardType + "|" + rewardVersion;
+      if (dedup.has(key)) continue;
+
+      let family = String(c.activity_family || c.activityFamily || "").trim().toLowerCase();
+      if (!family) {
+        if (rewardType === "boss_defeat" || activityId.startsWith("boss:")) family = "boss_defeat";
+        else if (rewardType === "boss_raid_daily" || activityId.startsWith("raid:")) family = "boss_raid";
+        else if (rewardType === "mock_final_run" || activityId.startsWith("mock_final:")) family = "mock_final";
+        else if (rewardType === "escape_door" || rewardType === "escape_clue" || activityId.startsWith("escape:")) family = "escape";
+        else if (/^sp-0?[1-9]-/i.test(activityId)) family = "sensor_project";
+        else {
+          const fmt = resolveItemFormat({ id: activityId, kind: c.kind || c.format });
+          family = fmt === "bot" ? "codebots" : (fmt === "predict" || fmt === "concept" ? "quiz" : fmt);
+        }
+      }
+
+      const rawWeek = Number(c.week);
+      const week = Number.isFinite(rawWeek) && rawWeek >= 1 && rawWeek <= 14
+        ? Math.round(rawWeek)
+        : resolveItemWeek({ id: activityId, topicId: c.topic || c.topicId });
+      const meta = getWeekMeta(week);
+      const topic = String(c.topic || c.topicId || (meta ? meta.topicId : "w01_vars"));
+      const rawDiff = Number(c.difficulty ?? c.diff);
+      const difficulty = Number.isFinite(rawDiff) && rawDiff >= 1 && rawDiff <= 4 ? Math.round(rawDiff) : 1;
+      const awardedXp = Math.max(0, Math.min(300, Math.round(Number(c.awarded_xp ?? c.awardedXp) || 0)));
+      const awardedAt = c.awarded_at ?? c.awardedAt ?? c.t ?? null;
+      const metadata = c.metadata && typeof c.metadata === "object" && !Array.isArray(c.metadata) ? c.metadata : {};
+
+      dedup.set(key, {
+        activity_id: activityId,
+        activity_family: family,
+        reward_type: rewardType,
+        reward_version: rewardVersion,
+        week,
+        topic,
+        difficulty,
+        awarded_xp: awardedXp,
+        awarded_at: awardedAt,
+        metadata
+      });
+    }
+    return Array.from(dedup.values());
+  }
+
+  function computeLeagueMetrics(claimsInput, evidenceInput = null, opts = {}) {
+    const options = opts && typeof opts === "object" ? opts : {};
+    const claims = normalizeClaimList(claimsInput);
+    const evMap = evidenceInput && typeof evidenceInput === "object"
+      ? evidenceInput
+      : (claimsInput && !Array.isArray(claimsInput) && claimsInput.evidence && typeof claimsInput.evidence === "object"
+          ? claimsInput.evidence
+          : (options.state && options.state.evidence && typeof options.state.evidence === "object" ? options.state.evidence : {}));
+
+    const nowMs = options.now != null ? new Date(options.now).getTime() : Date.now();
+    const validNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const cutoffMs = validNow - 60 * 86400000;
+    const legacyXpOffset = Math.max(0, Math.round(Number(options.legacyXpOffset) || 0));
+
+    let claimedXpSum = 0;
+    const activeDaySet = new Set();
+    const weekDaysMap = new Map();
+
+    // Distinct verified solves keyed by activity_id (curriculum items)
+    const curriculumSolved = new Map();
+    const distinctBuckets = new Set();
+    const bossDefeatIds = new Set();
+    const sensorStageSet = new Set();
+    const challengingWeeks = new Set();
+    const bugSolvedIds = new Set();
+    const bugWeeks = new Set();
+    let challengingSolvedCount = 0;
+    let escapeDoorCount = 0;
+    let mockFinalCount = 0;
+    let bestMockPct = Math.max(
+      0,
+      Number(options.bestMockPct) ||
+      Number(options.state && options.state.bests && options.state.bests.bestMockPct) ||
+      0
+    );
+    let profOrBugbotSolved = false;
+
+    const mockList = Array.isArray(options.mockFinals)
+      ? options.mockFinals
+      : (options.state && Array.isArray(options.state.mockFinals) ? options.state.mockFinals : []);
+    for (const mf of mockList) {
+      if (mf && typeof mf === "object" && Number(mf.pct) > bestMockPct) {
+        bestMockPct = Number(mf.pct);
+      }
+    }
+
+    for (const c of claims) {
+      claimedXpSum += c.awarded_xp;
+
+      // P4 Consistency: UTC timestamps within last 60 days
+      if (c.awarded_at != null) {
+        const tsMs = new Date(c.awarded_at).getTime();
+        if (Number.isFinite(tsMs) && tsMs >= cutoffMs && tsMs <= validNow + 86400000) {
+          const dayKey = utcDateKey(tsMs);
+          const isoWk = utcIsoWeekKey(tsMs);
+          if (dayKey) {
+            activeDaySet.add(dayKey);
+            if (isoWk) {
+              if (!weekDaysMap.has(isoWk)) weekDaysMap.set(isoWk, new Set());
+              weekDaysMap.get(isoWk).add(dayKey);
+            }
+          }
+        }
+      }
+
+      const id = c.activity_id;
+      const fam = c.activity_family;
+      const rt = c.reward_type;
+
+      // Boss defeats (distinct canonical boss ID)
+      if (rt === "boss_defeat" || fam === "boss_defeat") {
+        const bossKey = id.replace(/^boss:/i, "").trim().toLowerCase();
+        if (bossKey) bossDefeatIds.add(bossKey);
+        continue;
+      }
+
+      if (rt === "boss_raid_daily" || fam === "boss_raid") {
+        // Boss raids never count toward boss defeats, curriculum breadth, or diversity
+        continue;
+      }
+
+      if (rt === "mock_final_run" || fam === "mock_final") {
+        mockFinalCount++;
+        distinctBuckets.add("integration");
+        if (c.metadata && Number(c.metadata.pct) > bestMockPct) {
+          bestMockPct = Number(c.metadata.pct);
+        }
+        continue;
+      }
+
+      if (rt === "escape_door" || (fam === "escape" && rt === "first_solve")) {
+        escapeDoorCount++;
+        distinctBuckets.add("integration");
+      }
+
+      if (!SOLVE_REWARD_TYPES.has(rt)) continue;
+
+      const bucket = familyToLeagueBucket(fam, id);
+      if (bucket) distinctBuckets.add(bucket);
+
+      if (fam === "professor" || fam === "bugbot") {
+        profOrBugbotSolved = true;
+      }
+
+      // Sensor Project stage tracking (stages 1..9)
+      const spMatch = /^sp-0?([1-9])(?:-|$)/i.exec(id);
+      if (spMatch) {
+        sensorStageSet.add(Number(spMatch[1]));
+      } else if (fam === "sensor_project") {
+        sensorStageSet.add(id);
+      }
+
+      if (NON_CURRICULUM_FAMILIES.has(fam)) continue;
+
+      const ev = evMap[id] && typeof evMap[id] === "object" ? evMap[id] : null;
+      const wk = Math.max(1, Math.min(14, Number(c.week || (ev && ev.week)) || resolveItemWeek({ id })));
+      const wkMeta = getWeekMeta(wk);
+      const topicId = (ev && ev.topicId) || c.topic || (wkMeta ? wkMeta.topicId : "w01_vars");
+      const diff = Math.max(c.difficulty || 1, Number(ev && ev.diff) || 1);
+      const format = (ev && ev.kind)
+        ? resolveItemFormat({ kind: ev.kind, id })
+        : (c.metadata && c.metadata.format)
+          ? resolveItemFormat({ kind: c.metadata.format, id })
+          : (fam === "sensor_project" ? "code" : fam === "codebots" ? "bot" : resolveItemFormat({ kind: fam, id }));
+      const isSubstantive =
+        fam === "code" ||
+        fam === "bug" ||
+        fam === "decompose" ||
+        fam === "sensor_project" ||
+        SUBSTANTIVE_FORMATS.has(format);
+      const cognitive = (ev && ev.cognitive) || (c.metadata && c.metadata.cognitive) || null;
+      const isChallenging = diff >= 3 || cognitive === "transfer" || cognitive === "integration";
+
+      const existing = curriculumSolved.get(id);
+      if (!existing) {
+        curriculumSolved.set(id, {
+          id,
+          week: wk,
+          topicId,
+          family: fam,
+          format,
+          diff,
+          isSubstantive,
+          isChallenging
+        });
+      } else {
+        existing.diff = Math.max(existing.diff, diff);
+        existing.isSubstantive = existing.isSubstantive || isSubstantive;
+        existing.isChallenging = existing.isChallenging || isChallenging;
+      }
+    }
+
+    // Aggregate per-week, per-topic, and per-family stats from distinct curriculum solves
+    const weekItems = new Map();
+    const topicItems = new Map();
+    const familyCounts = new Map();
+    let substantiveTotal = 0;
+    let codeOrBugTotal = 0;
+
+    for (let w = 1; w <= 14; w++) {
+      weekItems.set(w, []);
+      const meta = getWeekMeta(w);
+      if (meta) topicItems.set(meta.topicId, []);
+    }
+
+    for (const rec of curriculumSolved.values()) {
+      if (weekItems.has(rec.week)) weekItems.get(rec.week).push(rec);
+      if (topicItems.has(rec.topicId)) topicItems.get(rec.topicId).push(rec);
+      familyCounts.set(rec.family, (familyCounts.get(rec.family) || 0) + 1);
+
+      if (rec.isSubstantive) substantiveTotal++;
+      if (rec.family === "code" || rec.family === "bug" || rec.family === "sensor_project" || rec.format === "code" || rec.format === "bug") {
+        codeOrBugTotal++;
+      }
+      if (rec.family === "bug" || rec.format === "bug") {
+        bugSolvedIds.add(rec.id);
+        bugWeeks.add(rec.week);
+      }
+      if (rec.isChallenging) {
+        challengingSolvedCount++;
+        challengingWeeks.add(rec.week);
+      }
+    }
+
+    // --- Pillar 1: Curriculum Breadth (W1..W14, max 350, 35%) ---
+    let p1 = 0;
+    let weeksCovered = 0;
+    let weeksDeep = 0;
+    for (let w = 1; w <= 14; w++) {
+      const list = weekItems.get(w) || [];
+      if (list.length >= 1) {
+        p1 += 15;
+        weeksCovered++;
+        const fams = new Set(list.map((r) => r.family));
+        const subs = list.filter((r) => r.isSubstantive).length;
+        if (list.length >= 3 && (fams.size >= 2 || subs >= 1)) {
+          p1 += 10;
+          weeksDeep++;
+        }
+      }
+    }
+    p1 = Math.min(350, p1);
+
+    // --- Pillar 2: Topic & Mastery Breadth (W1..W14, max 300, 30%) ---
+    let p2Raw = 0;
+    let practicingTopics = 0;
+    let developingTopics = 0;
+    let strongTopics = 0;
+    let masteredTopics = 0;
+
+    for (let w = 1; w <= 14; w++) {
+      const meta = getWeekMeta(w);
+      if (!meta) continue;
+      const list = topicItems.get(meta.topicId) || [];
+      const solvedCount = list.length;
+      if (solvedCount === 0) continue;
+
+      const fmts = new Set(list.map((r) => r.format));
+      let subs = 0;
+      let chals = 0;
+      let accSum = 0;
+      let attemptedCount = 0;
+
+      for (const rec of list) {
+        if (rec.isSubstantive) subs++;
+        if (rec.isChallenging) chals++;
+        const ev = evMap[rec.id];
+        if (ev && Number(ev.attempts) > 0) {
+          const tries = Math.max(1, Number(ev.attempts));
+          const corr = ev.correctCount != null ? Number(ev.correctCount) : 1;
+          accSum += Math.min(1, Math.max(0.2, corr / tries));
+        } else {
+          accSum += 1.0;
+        }
+        attemptedCount++;
+      }
+
+      // Include unsolved evidence attempts in this topic for honest accuracy denominator
+      for (const [evId, ev] of Object.entries(evMap)) {
+        if (!ev || typeof ev !== "object" || ev.coreSyllabus === false) continue;
+        if (curriculumSolved.has(evId)) continue;
+        const evTid = ev.topicId || resolveItemTopicId({ id: evId, week: ev.week });
+        if (evTid !== meta.topicId) continue;
+        if (Number(ev.attempts) > 0 && !ev.solvedAt) {
+          attemptedCount++;
+        }
+      }
+
+      const accuracy = attemptedCount > 0 ? Math.round((accSum / attemptedCount) * 100) : 100;
+
+      if (solvedCount >= 5 && fmts.size >= 3 && subs >= 2 && chals >= 1 && accuracy >= 80) {
+        p2Raw += 21.5;
+        masteredTopics++;
+        strongTopics++;
+        developingTopics++;
+        practicingTopics++;
+      } else if (solvedCount >= 4 && fmts.size >= 2 && subs >= 1 && accuracy >= 70) {
+        p2Raw += 18;
+        strongTopics++;
+        developingTopics++;
+        practicingTopics++;
+      } else if ((solvedCount >= 3 && fmts.size >= 2) || (solvedCount >= 2 && subs >= 1)) {
+        p2Raw += 13;
+        developingTopics++;
+        practicingTopics++;
+      } else if (solvedCount >= 2) {
+        p2Raw += 8;
+        practicingTopics++;
+      } else {
+        p2Raw += 4;
+      }
+    }
+    const p2 = Math.min(300, Math.round(p2Raw));
+
+    // --- Pillar 3: Activity Diversity & Challenges (max 200, 20%) ---
+    const activityFamilies = Math.min(8, distinctBuckets.size);
+    const diversityPts = Math.min(120, activityFamilies * 15);
+
+    const bossesDefeated = bossDefeatIds.size;
+    // Boss defeats: 1st +15, 2nd +10, 3rd+ +5, hard cap 30 (single-boss cap <= 15)
+    const bossPts = bossesDefeated === 0
+      ? 0
+      : bossesDefeated === 1
+        ? 15
+        : Math.min(30, 15 + 10 + Math.max(0, bossesDefeated - 2) * 5);
+
+    // Challenging diff >= 3: +5 per distinct week, cap 25
+    const challengingPts = Math.min(25, challengingWeeks.size * 5);
+
+    // Integration: Sensor (3+ -> 5, 6+ -> 10, 9 -> 15) + Mock (+5) + Escape (+5) + Prof/BugBot (+5), cap 25
+    const sensorStages = sensorStageSet.size;
+    const sensorPts = sensorStages >= 9 ? 15 : sensorStages >= 6 ? 10 : sensorStages >= 3 ? 5 : 0;
+    const mockPts = mockFinalCount >= 1 || mockList.length >= 1 ? 5 : 0;
+    const escapePts = escapeDoorCount >= 1 ? 5 : 0;
+    const profBugbotPts = profOrBugbotSolved ? 5 : 0;
+    const integrationPts = Math.min(25, sensorPts + mockPts + escapePts + profBugbotPts);
+
+    const p3 = Math.min(200, diversityPts + bossPts + challengingPts + integrationPts);
+
+    // --- Pillar 4: Consistency & Active Days (UTC, max 100, 10%) ---
+    const activeDays = activeDaySet.size;
+    const daysPts = 5 * Math.min(14, activeDays);
+    let cadenceWeeks = 0;
+    for (const daySet of weekDaysMap.values()) {
+      if (daySet.size >= 2) cadenceWeeks++;
+    }
+    const cadencePts = 6 * Math.min(5, cadenceWeeks);
+    const p4 = Math.min(100, daysPts + cadencePts);
+
+    // --- Pillar 5: Limited Activity Volume (Diminishing Caps, max 50, 5%) ---
+    let weekCappedSum = 0;
+    for (let w = 1; w <= 14; w++) {
+      weekCappedSum += Math.min(6, (weekItems.get(w) || []).length);
+    }
+    let famCappedSum = 0;
+    for (const cnt of familyCounts.values()) {
+      famCappedSum += Math.min(15, cnt);
+    }
+    const effectiveV = Math.min(weekCappedSum, famCappedSum);
+    const p5Raw =
+      Math.min(25, effectiveV) * 1.2 +
+      Math.max(0, Math.min(25, effectiveV - 25)) * 0.6 +
+      Math.max(0, Math.min(25, effectiveV - 50)) * 0.2;
+    const p5 = Math.min(50, Math.round(p5Raw));
+
+    const leagueScore = Math.min(1000, p1 + p2 + p3 + p4 + p5);
+    const totalXp = legacyXpOffset + claimedXpSum;
+    const level = levelFromXp(totalXp);
+
+    // --- 7 Explorer Progression Ranks (ALL gates required!) ---
+    const hasAdvIntegration = bossesDefeated >= 1 || escapeDoorCount >= 1 || mockFinalCount >= 1 || mockList.length >= 1;
+    const hasMasterCapstone = sensorStages >= 6 || bestMockPct >= 70;
+
+    const gateChecks = {
+      1: () => true,
+      2: () =>
+        leagueScore >= 120 &&
+        weeksCovered >= 2 &&
+        practicingTopics >= 2 &&
+        activityFamilies >= 2 &&
+        activeDays >= 2 &&
+        codeOrBugTotal >= 1,
+      3: () =>
+        leagueScore >= 260 &&
+        weeksCovered >= 4 &&
+        strongTopics >= 2 &&
+        activityFamilies >= 3 &&
+        activeDays >= 4 &&
+        substantiveTotal >= 2,
+      4: () =>
+        leagueScore >= 420 &&
+        weeksCovered >= 6 &&
+        strongTopics >= 4 &&
+        activityFamilies >= 4 &&
+        activeDays >= 6 &&
+        bugSolvedIds.size >= 3 &&
+        bugWeeks.size >= 2,
+      5: () =>
+        leagueScore >= 580 &&
+        weeksCovered >= 9 &&
+        strongTopics >= 6 &&
+        masteredTopics >= 2 &&
+        activityFamilies >= 5 &&
+        activeDays >= 8 &&
+        challengingSolvedCount >= 3,
+      6: () =>
+        leagueScore >= 740 &&
+        weeksCovered >= 12 &&
+        strongTopics >= 9 &&
+        masteredTopics >= 4 &&
+        activityFamilies >= 6 &&
+        activeDays >= 10 &&
+        hasAdvIntegration,
+      7: () =>
+        leagueScore >= 880 &&
+        weeksCovered >= 14 &&
+        strongTopics >= 12 &&
+        masteredTopics >= 7 &&
+        activityFamilies >= 7 &&
+        activeDays >= 12 &&
+        hasMasterCapstone
+    };
+
+    let explorerTier = 1;
+    for (let t = 2; t <= 7; t++) {
+      if (gateChecks[t]()) explorerTier = t;
+      else break;
+    }
+    const rankMeta = EXPLORER_RANKS[explorerTier - 1];
+    const explorerRank = rankMeta.name;
+
+    // Build nextRank requirements checklist (null when Master Explorer)
+    let nextRank = null;
+    if (explorerTier < 7) {
+      const next = EXPLORER_RANKS[explorerTier];
+      const reqs = [
+        { id: "score", label: "League Score", current: leagueScore, target: next.minScore, met: leagueScore >= next.minScore },
+        { id: "weeks", label: "CP1 Weeks Explored", current: weeksCovered, target: next.minWeeks, met: weeksCovered >= next.minWeeks }
+      ];
+      if (next.minPracticing > 0) {
+        reqs.push({ id: "practicing", label: "Practicing+ Topics", current: practicingTopics, target: next.minPracticing, met: practicingTopics >= next.minPracticing });
+      }
+      if (next.minStrong > 0) {
+        reqs.push({ id: "strong", label: "Strong+ Topics", current: strongTopics, target: next.minStrong, met: strongTopics >= next.minStrong });
+      }
+      if (next.minMastered > 0) {
+        reqs.push({ id: "mastered", label: "Mastered Topics", current: masteredTopics, target: next.minMastered, met: masteredTopics >= next.minMastered });
+      }
+      reqs.push(
+        { id: "families", label: "Activity Types", current: activityFamilies, target: next.minFamilies, met: activityFamilies >= next.minFamilies },
+        { id: "days", label: "Active UTC Days (60d)", current: activeDays, target: next.minDays, met: activeDays >= next.minDays }
+      );
+      if (next.tier === 2) {
+        reqs.push({ id: "gate", label: next.gateLabel, current: codeOrBugTotal, target: 1, met: codeOrBugTotal >= 1 });
+      } else if (next.tier === 3) {
+        reqs.push({ id: "gate", label: next.gateLabel, current: substantiveTotal, target: 2, met: substantiveTotal >= 2 });
+      } else if (next.tier === 4) {
+        reqs.push({ id: "gate", label: next.gateLabel, current: bugSolvedIds.size, target: 3, met: bugSolvedIds.size >= 3 && bugWeeks.size >= 2 });
+      } else if (next.tier === 5) {
+        reqs.push({ id: "gate", label: next.gateLabel, current: challengingSolvedCount, target: 3, met: challengingSolvedCount >= 3 });
+      } else if (next.tier === 6) {
+        reqs.push({ id: "gate", label: next.gateLabel, current: hasAdvIntegration ? 1 : 0, target: 1, met: hasAdvIntegration });
+      } else if (next.tier === 7) {
+        reqs.push({ id: "gate", label: next.gateLabel, current: hasMasterCapstone ? 1 : 0, target: 1, met: hasMasterCapstone });
+      }
+      nextRank = Object.freeze({
+        tier: next.tier,
+        name: next.name,
+        minScore: next.minScore,
+        requirements: Object.freeze(reqs.map((r) => Object.freeze(r)))
+      });
+    }
+
+    const breakdown = Object.freeze({
+      p1_breadth: p1,
+      p2_mastery: p2,
+      p3_diversity: p3,
+      p4_consistency: p4,
+      p5_volume: p5,
+      breadth: Object.freeze({ score: p1, max: 350, weeksCovered, weeksDeep }),
+      mastery: Object.freeze({ score: p2, max: 300, practicingTopics, developingTopics, strongTopics, masteredTopics }),
+      diversity: Object.freeze({
+        score: p3,
+        max: 200,
+        familyPts: diversityPts,
+        families: activityFamilies,
+        bossPts,
+        bossesDefeated,
+        challengingPts,
+        challengingWeeks: challengingWeeks.size,
+        integrationPts,
+        sensorStages
+      }),
+      consistency: Object.freeze({ score: p4, max: 100, activeDays, cadenceWeeks }),
+      volume: Object.freeze({ score: p5, max: 50, effectiveVolume: effectiveV })
+    });
+
+    const distinctSolved = curriculumSolved.size;
+
+    return Object.freeze({
+      formulaVersion: "v1",
+      leagueScore,
+      league_score: leagueScore,
+      explorerRank,
+      explorer_rank: explorerRank,
+      explorerTier,
+      explorer_tier: explorerTier,
+      totalXp,
+      authoritative_xp: totalXp,
+      level,
+      authoritative_level: level,
+      weeksCovered,
+      weeks_covered: weeksCovered,
+      practicingTopics,
+      developingTopics,
+      strongTopics,
+      strong_topics: strongTopics,
+      masteredTopics,
+      mastered_topics: masteredTopics,
+      activityFamilies,
+      activity_families: activityFamilies,
+      activityBuckets: Object.freeze(Array.from(distinctBuckets)),
+      bossesDefeated,
+      bosses_defeated: bossesDefeated,
+      activeDays,
+      active_days: activeDays,
+      cadenceWeeks,
+      distinctSolved,
+      solved_count: distinctSolved,
+      sensorStages,
+      breakdown,
+      nextRank
     });
   }
 
@@ -1883,6 +2729,9 @@
   const PQMastery = Object.freeze({
     STATES,
     BANDS,
+    EXPLORER_RANKS,
+    REWARD_XP_SCHEDULE,
+    IMPROVEMENT_REWARDS,
     getWeeks,
     getWeekMeta,
     collectAllItems,
@@ -1896,7 +2745,11 @@
     recordEvidence,
     computeTopicMastery,
     computeReadiness,
+    resolveRewardXp,
     computeLearningXp,
+    computeLeagueMetrics,
+    utcDateKey,
+    utcIsoWeekKey,
     pickSimilar,
     pickHarder,
     pickSimpler,
