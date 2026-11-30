@@ -7,14 +7,15 @@
  *
  * Verifies:
  *   1. Git hygiene: .private/ and *.private.sql gitignored & untracked
- *   2. All 14 public files present & syntax-checked (all .js files + inline <script> blocks)
- *   3. Minimal Public Entrance Shell (`index.html`): ZERO eager curriculum/app <script src> tags,
- *      ZERO PQC/PQ_HARNESS/Pyodide inline payloads
+ *   2. All 15 public files present & syntax-checked (all .js files incl. onboarding-help.js + inline <script> blocks)
+ *   3. Minimal Public Entrance Shell (`index.html`): ZERO eager curriculum/app/help <script src> tags,
+ *      ZERO PQC/PQ_HARNESS/Pyodide inline payloads, onboarding-help.js loaded dynamically after class access
  *   4. Repository-wide public answer / solution / secret / class-code leakage scan
- *      (STRICTLY ZERO `cp1_2026` across ALL 14 public files, ZERO solution/bugLines/
- *       correct_order/expect/PQC.pre.trace/hidden expectations/answer-disclosing why/private keys)
+ *      (STRICTLY ZERO `cp1_2026` across ALL 15 public files, ZERO solution/bugLines/
+ *       correct_order/expect/PQC.pre.trace/hidden expectations/answer-disclosing why/private keys,
+ *       ZERO third-party QR tracking URLs in teacher-mode.js / onboarding-help.js)
  *   5. Client hardening: frozen & non-writable globals (PQCloud, PQTeacher, PQCoach,
- *      PQC_MATRIX, PQDeck, PQMastery, PQFinalExam), guest-grant & anti-duplication APIs
+ *      PQC_MATRIX, PQDeck, PQMastery, PQFinalExam, PQHelp), guest-grant & anti-duplication APIs
  *   6. GitHub Pages subpath safety (zero root-relative asset paths, inline/relative favicon)
  *   7. Complete SQL security, syntax, idempotency, 12-table RLS (incl. class_guest_grants &
  *      class_code_rate_limits, ALL 12 locked against anon), dual-bucket rate-limit helpers,
@@ -105,7 +106,7 @@ function listPublicFiles(dir) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Required public modules (all 14) present & syntax-checked
+// 2. Required public modules (all 15) present & syntax-checked
 // ---------------------------------------------------------------------------
 {
   const expectedPublic = [
@@ -122,11 +123,12 @@ function listPublicFiles(dir) {
     "learning-coach.js",
     "teacher-mode.js",
     "cloud-sync.js",
+    "onboarding-help.js",
     "supabase-security.sql",
   ];
   const missingPub = expectedPublic.filter((f) => !fs.existsSync(path.join(PYQUEST_DIR, f)));
   check(
-    "files: all 14 required public PyQuest files exist",
+    "files: all 15 required public PyQuest files exist (incl. onboarding-help.js)",
     missingPub.length === 0,
     missingPub.length ? `missing: ${missingPub.join(", ")}` : `${expectedPublic.length}/${expectedPublic.length} present`
   );
@@ -184,15 +186,22 @@ function listPublicFiles(dir) {
     "teacher-mode.js",
     "deck-mastery.js",
     "final-exam.js",
+    "onboarding-help.js",
   ];
 
   const eagerlyLoaded = forbiddenEagerScripts.filter((name) =>
     staticScriptSrcs.some((src) => src.includes(name))
   );
   check(
-    "minimal-shell: index.html does NOT eagerly load any of the 9 app/curriculum scripts in static <script src>",
+    "minimal-shell: index.html does NOT eagerly load any of the 10 app/curriculum/help scripts in static <script src>",
     eagerlyLoaded.length === 0,
     eagerlyLoaded.length ? `eagerly loaded: ${eagerlyLoaded.join(", ")}` : `static scripts=[${staticScriptSrcs.join(", ")}]`
+  );
+
+  check(
+    "minimal-shell: index.html loads ./onboarding-help.js dynamically inside APP_SCRIPTS only after class access",
+    /APP_SCRIPTS\s*=\s*\[[\s\S]*?["']\.\/onboarding-help\.js["'][\s\S]*?\]/.test(html) &&
+      !staticScriptSrcs.some((s) => s.includes("onboarding-help.js"))
   );
 
   const onlyAllowedStatic =
@@ -228,7 +237,7 @@ function listPublicFiles(dir) {
   const publicFiles = listPublicFiles(PYQUEST_DIR);
   const contentFiles = publicFiles.filter((f) => /\.(html|js|css|sql|json)$/i.test(f));
 
-  // Public data & catalog files must have ZERO answer/solution/hidden-test fields
+  // Public data, catalog & help files must have ZERO answer/solution/hidden-test fields
   const dataFiles = [
     "index.html",
     "pyquest-core.js",
@@ -236,6 +245,7 @@ function listPublicFiles(dir) {
     "curriculum-matrix.js",
     "bank-w01-w07.js",
     "bank-w08-w14.js",
+    "onboarding-help.js",
   ].filter((f) => fs.existsSync(path.join(PYQUEST_DIR, f)));
 
   const forbiddenDataPatterns = [
@@ -290,7 +300,7 @@ function listPublicFiles(dir) {
     `PQC.pre keys=[${preKeys.join(", ")}]`
   );
 
-  // Check ALL 14 public files (JS, HTML, CSS, SQL, JSON) for global secrets & forbidden class code
+  // Check ALL 15 public files (JS, HTML, CSS, SQL, JSON) for global secrets & forbidden class code
   const forbiddenClassCodeRe = new RegExp("cp1" + "_2026", "gi");
   const globalSecretPatterns = [
     { label: "STRICTLY ZERO class code cp1_2026 literal", re: forbiddenClassCodeRe },
@@ -360,11 +370,18 @@ function listPublicFiles(dir) {
   );
   check("cloud-sync: blocks teacher writes in pushCloud/scheduleSync", /isTeacher\(\)/.test(cloudSrc));
   check(
-    "cloud-sync: scrubs all personal cloud & guest localStorage/sessionStorage keys on sign-out",
+    "cloud-sync: scrubs all personal cloud, guest & onboarding localStorage/sessionStorage keys on sign-out",
     /scrubAllPersonalAndGuestStorage\(/.test(cloudSrc) &&
       /GUEST_GRANT_KEY/.test(cloudSrc) &&
       /GUEST_STATE_KEY/.test(cloudSrc) &&
-      /OAUTH_RETURN_KEY/.test(cloudSrc)
+      /OAUTH_RETURN_KEY/.test(cloudSrc) &&
+      /ONBOARDING_KEY/.test(cloudSrc)
+  );
+  check(
+    "cloud-sync: mergeGuestIntoCloud preserves settings.onboarded and settings.helpSeen",
+    /mergeGuestIntoCloud/.test(cloudSrc) &&
+      /onboarded:\s*Boolean/.test(cloudSrc) &&
+      /helpSeen/.test(cloudSrc)
   );
   check(
     "cloud-sync: exports class-code-first guest-grant, anti-duplication & teacher RPC wrappers",
@@ -381,6 +398,8 @@ function listPublicFiles(dir) {
   );
 
   const teacherSrc = read("teacher-mode.js");
+  const thirdPartyQrRe = /chart\.googleapis\.com|api\.qrserver\.com|quickchart\.io|goqr\.me|qr-code-generator|qrcode\.tec-it|qrickit|bit\.ly|tinyurl\.com|chart\?cht=qr/gi;
+  const teacherCodeLeakRe = new RegExp("cp1" + "_2026", "gi");
   check("teacher-mode: freezes PQTeacher", /Object\.freeze\(\{[\s\S]*isTeacher/.test(teacherSrc));
   check(
     "teacher-mode: checks PQCloud.isTeacher() (never localStorage/URL)",
@@ -393,6 +412,33 @@ function listPublicFiles(dir) {
   check(
     "teacher-mode: Class Manager displays active_guest_grants & calls teacherRevokeGuestGrants",
     /active_guest_grants/.test(teacherSrc) && /teacherRevokeGuestGrants/.test(teacherSrc)
+  );
+  check(
+    "teacher-mode: Launch Announcement uses live cls.active_code (0 hardcoded cp1_2026) with COPY ANNOUNCEMENT & COPY LINK",
+    /cls\.active_code/.test(teacherSrc) &&
+      /pq-announce-card/.test(teacherSrc) &&
+      /COPY ANNOUNCEMENT/.test(teacherSrc) &&
+      /COPY LINK/.test(teacherSrc) &&
+      /data-qr-url/.test(teacherSrc) &&
+      !teacherCodeLeakRe.test(teacherSrc)
+  );
+  check(
+    "teacher-mode: zero third-party QR tracking URLs",
+    !thirdPartyQrRe.test(teacherSrc),
+    "no external QR tracker domains"
+  );
+
+  const helpSrc = read("onboarding-help.js");
+  check(
+    "onboarding-help: freezes API and defines non-writable globalThis.PQHelp",
+    /Object\.freeze\(api\)/.test(helpSrc) &&
+      /Object\.defineProperty\(globalThis,\s*["']PQHelp["']/.test(helpSrc) &&
+      /writable:\s*false/.test(helpSrc) &&
+      /configurable:\s*false/.test(helpSrc)
+  );
+  check(
+    "onboarding-help: guards Teacher Demo Mode (zero state/storage writes) and has zero third-party QR/tracker URLs",
+    /PQTeacher\.isDemoMode/.test(helpSrc) && !thirdPartyQrRe.test(helpSrc)
   );
 
   const coachSrc = read("learning-coach.js");

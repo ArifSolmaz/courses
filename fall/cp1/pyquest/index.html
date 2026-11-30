@@ -41,7 +41,8 @@
     "./learning-coach.js",
     "./teacher-mode.js",
     "./deck-mastery.js",
-    "./final-exam.js"
+    "./final-exam.js",
+    "./onboarding-help.js"
   ];
   const LOGO_SRC = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2317203b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23f6c63c'%3EPy%3C/text%3E%3C/svg%3E";
 
@@ -280,7 +281,7 @@
         renderBrandHeader(),
         notice,
         form,
-        el("p", { class: "pq-gate-course-note" }, "This platform is available to students enrolled in the course."),
+        el("p", { class: "pq-gate-course-note" }, "Enter the class code provided by your instructor. This platform is available to students enrolled in the course."),
         el("footer", { class: "pq-gate-footer" }, footerChildren)
       )
     );
@@ -376,6 +377,15 @@
 
   function unmountApp(clearInMemory) {
     if (!appMounted) return;
+    try {
+      if (globalThis.PQHelp) {
+        if (typeof PQHelp.closeModal === "function") PQHelp.closeModal({ restoreFocus: false });
+        if (typeof PQHelp.dismissActiveTooltip === "function") PQHelp.dismissActiveTooltip();
+        if (typeof PQHelp.dismissReadyBanner === "function") PQHelp.dismissReadyBanner();
+      } else {
+        document.querySelectorAll(".pq-help-backdrop, .pq-tip-pop, .pq-ready-banner").forEach((n) => n.remove());
+      }
+    } catch {}
     if (clearInMemory) {
       if (globalThis.PQ && PQ.State && typeof PQ.State.resetInMemory === "function") {
         PQ.State.resetInMemory();

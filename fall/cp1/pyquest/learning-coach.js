@@ -758,6 +758,11 @@
 
     const bar = el("div", { class: "pq-coach-actions" });
     const teachBtn = el("button", { type: "button", class: "btn plain sm pq-coach-btn" }, "Teach me");
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.attachOneTimeTip === "function") {
+        PQHelp.attachOneTimeTip(teachBtn, "teach");
+      }
+    } catch {}
     const refreshBtn = el("button", { type: "button", class: "btn plain sm pq-coach-btn" }, "Refresh topic");
     const hintBtn = el("button", { type: "button", class: "btn plain sm pq-coach-btn" }, "Give me a hint");
     const hideBtn = el("button", { type: "button", class: "btn plain sm pq-coach-hide hide" }, "Hide");

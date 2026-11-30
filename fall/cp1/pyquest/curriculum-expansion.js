@@ -835,11 +835,14 @@
 
     for (const w of PQC.worlds) {
       const bid = "world-" + w.n;
+      const meta = WORLD_BADGE_TITLES[w.n] || { name: w.name + " Master", title: w.name + " Master" };
       const existing = badgeById.get(bid);
       if (existing) {
+        existing.name = meta.name;
+        if (meta.title) existing.title = meta.title;
+        else delete existing.title;
         existing.desc = "Complete every campaign mission in Week " + w.n + ": " + w.name + ".";
       } else {
-        const meta = WORLD_BADGE_TITLES[w.n] || { name: w.name + " Master", title: w.name + " Master" };
         const created = {
           id: bid,
           name: meta.name,
@@ -849,6 +852,10 @@
         PQC.badges.push(created);
         badgeById.set(bid, created);
       }
+    }
+    const bossAll = badgeById.get("boss-all");
+    if (bossAll && Array.isArray(PQC.bosses)) {
+      bossAll.desc = "Defeat all " + PQC.bosses.length + " bosses.";
     }
   }
 

@@ -30,6 +30,20 @@
  *       on Entrance Gate, Welcome card, Guest PyQuest Arena, Bug Hunt, Sandbox, Final Prep, and Teacher Mode
  *   15) Visual regression screenshots captured to --screenshots-dir (outside git repo)
  *
+ * Covers ALL Section 26 Onboarding, How to Play, Accessibility & Contextual Help Tests (Tests A–I + Teacher Bonus):
+ *   A)  New Guest 4-step Onboarding (0 onboarding-help.js on Gate) + ready banner + #home RECOMMENDED FOR YOU -> Campaign
+ *   B)  Skip on Screen 1 -> immediate close & playable Sandbox + reload persistence
+ *   C)  Refresh persistence after completing onboarding (never auto-reappears)
+ *   D)  Permanent ? How to Play in .hud (all 8 sections, 0 hardcoded cp1_2026) + SHOW INTRO AGAIN replay from Step 1
+ *   E)  Guest -> Google upgrade from How to Play preserves XP/missions/settings.onboarded & never re-triggers onboarding
+ *   F)  Mobile 320/360/390/414/480px Onboarding (all 4 steps) & How to Play: 0 clipping, 0 off-screen buttons, 0 overflow
+ *   G)  Keyboard-only Onboarding (Tab focus trap, Enter, Space), Escape focus restoration & prefers-reduced-motion: reduce
+ *   H)  Contextual first-use tips (Bug Hunt, Sandbox, Arena, Plan & Build, Final Prep), Bug Hunt 4-line readability after
+ *       How to Play, and sparing one-time tooltips (RUN, STEP THROUGH, TEACH ME) with 0 code overlap
+ *   I)  Returning authenticated CP1 student (XP=100) bypasses onboarding & sees Continue / Weakness RECOMMENDED FOR YOU
+ *   T)  Teacher bypasses student onboarding; Class Access Launch Announcement dynamically renders live active_code +
+ *       COPY ANNOUNCEMENT + COPY LINK + zero third-party QR tracking requests
+ *
  * Usage:
  *   node tools/pyquest-tests/e2e-pyquest.mjs [--screenshots-dir /abs/path/outside/repo]
  */
@@ -57,6 +71,7 @@ const LAZY_APP_SCRIPTS = [
   "teacher-mode.js",
   "deck-mastery.js",
   "final-exam.js",
+  "onboarding-help.js",
 ];
 
 let SCREENSHOT_DIR = null;
@@ -1228,6 +1243,79 @@ async function inspectOverflowAndVisibility(page, label) {
   }, label);
 }
 
+async function inspectHelpModalLayout(page, label) {
+  return page.evaluate((lbl) => {
+    const issues = [];
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const docSw = document.documentElement.scrollWidth;
+    if (docSw > vw + 1) {
+      issues.push(`page-overflow(${docSw}>${vw})`);
+    }
+
+    const modal = document.querySelector(".pq-help-modal");
+    if (!modal) {
+      return { label: lbl, ok: false, issues: ["modal-missing"] };
+    }
+    if (modal.getAttribute("role") !== "dialog" || modal.getAttribute("aria-modal") !== "true") {
+      issues.push("missing-dialog-aria");
+    }
+    const mr = modal.getBoundingClientRect();
+    if (mr.left < -1 || mr.right > vw + 1 || mr.top < -1 || mr.bottom > vh + 1) {
+      issues.push(`modal-offscreen(l=${Math.round(mr.left)},r=${Math.round(mr.right)},t=${Math.round(mr.top)},b=${Math.round(mr.bottom)},vw=${vw},vh=${vh})`);
+    }
+
+    const body = modal.querySelector(".pq-help-body");
+    if (body && body.scrollWidth > body.clientWidth + 2) {
+      issues.push(`body-overflow-x(${body.scrollWidth}>${body.clientWidth})`);
+    }
+
+    // Check zero clipped text or ellipsis inside modal
+    for (const node of modal.querySelectorAll("h2, p, li, div, span, strong, button")) {
+      const r = node.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const cs = getComputedStyle(node);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      if (cs.textOverflow === "ellipsis") {
+        issues.push(`modal-ellipsis:${node.tagName}.${String(node.className).slice(0, 20)}`);
+        break;
+      }
+      if ((cs.overflowX === "hidden" || cs.overflowX === "clip") && node !== modal && node.scrollWidth > node.clientWidth + 3) {
+        issues.push(`modal-clipped:${node.tagName}.${String(node.className).slice(0, 20)}(${node.scrollWidth}>${node.clientWidth})`);
+        break;
+      }
+    }
+
+    // Check EVERY footer button & header close button is visible, on-screen, hit-testable & adequately sized
+    const footerBtns = [...modal.querySelectorAll(".pq-help-footer button")];
+    if (footerBtns.length === 0) {
+      issues.push("no-footer-buttons");
+    }
+    for (const btn of footerBtns) {
+      const br = btn.getBoundingClientRect();
+      if (br.width <= 0 || br.height <= 0) {
+        issues.push(`btn-zero:${btn.innerText.trim()}`);
+        continue;
+      }
+      if (br.left < -1 || br.right > vw + 1 || br.top < -1 || br.bottom > vh + 1) {
+        issues.push(`btn-offscreen:${btn.innerText.trim()}(b=${Math.round(br.bottom)},vh=${vh},r=${Math.round(br.right)},vw=${vw})`);
+        continue;
+      }
+      if (vw <= 480 && br.height < 40) {
+        issues.push(`btn-small-mobile:${btn.innerText.trim()}(h=${Math.round(br.height)})`);
+      }
+      const cx = Math.max(0, Math.min(vw - 1, br.left + br.width / 2));
+      const cy = Math.max(0, Math.min(vh - 1, br.top + br.height / 2));
+      const hit = document.elementFromPoint(cx, cy);
+      if (!hit || (hit !== btn && !btn.contains(hit))) {
+        issues.push(`btn-occluded:${btn.innerText.trim()}`);
+      }
+    }
+
+    return { label: lbl, ok: issues.length === 0, vw, vh, issues };
+  }, label);
+}
+
 // ---------------------------------------------------------------------------
 // Main Verification Flow (Section 28 Scenarios 1..15)
 // ---------------------------------------------------------------------------
@@ -1370,6 +1458,12 @@ async function main() {
       await waitForPyReady(page);
       await page.waitForTimeout(350);
 
+      // First-time Guest sees 4-step Onboarding modal; skip it cleanly so S03/S04 test underlying gameplay unobstructed
+      if (await page.locator(".pq-onboard-skip").count()) {
+        await page.locator(".pq-onboard-skip").click();
+        await page.waitForTimeout(200);
+      }
+
       const guestShellInfo = await page.evaluate(() => ({
         accessState: PQCloud.getAccessState(),
         isGuest: PQCloud.isGuest(),
@@ -1381,7 +1475,7 @@ async function main() {
         pyReady: PQ.Py.status === "ready" && PQ.Py.mode === "worker",
       }));
       assertCheck(
-        "S03 [START PLAYING -> Guest]: all 9 modules loaded dynamically & PyQuest opens in Guest state (Playing as Guest · Save Progress with Google)",
+        "S03 [START PLAYING -> Guest]: all 10 modules (incl. onboarding-help.js) loaded dynamically & PyQuest opens in Guest state",
         lazyRequested.size === LAZY_APP_SCRIPTS.length &&
           guestShellInfo.accessState === "guest" &&
           guestShellInfo.isGuest &&
@@ -1981,6 +2075,10 @@ async function main() {
       await page.click(".pq-gate-start");
       await page.waitForFunction(() => globalThis.PQ && globalThis.PQC && PQCloud.getAccessState() === "guest", { timeout: 25000 });
       await waitForPyReady(page);
+      if (await page.locator(".pq-onboard-skip").count()) {
+        await page.locator(".pq-onboard-skip").click();
+        await page.waitForTimeout(150);
+      }
 
       // Step 2: Guest completes a coding mission to earn real guest XP + creditedIds + badge
       const mId = await page.evaluate(() => (PQC.worlds?.[0]?.missions || []).find((x) => !x.type || x.type === "code")?.id);
@@ -2066,6 +2164,7 @@ async function main() {
             k === "pyquest-arena-v1" ||
             k === "pyquest-guest-grant-v1" ||
             k === "pyquest-guest-state-v1" ||
+            k === "pyquest-onboarding-v1" ||
             k === "pyquest-recent-v1" ||
             k === "pyquest-cloud-active-user-v1" ||
             k?.startsWith("pyquest-cloud-state-v1:") ||
@@ -2231,7 +2330,7 @@ async function main() {
         { timeout: 25000 }
       );
       assertCheck(
-        "S11 [Google user joins with valid code]: enrolls as student & dynamically loads all 9 modules",
+        "S11 [Google user joins with valid code]: enrolls as student & dynamically loads all 10 modules",
         lazyRequested.size === LAZY_APP_SCRIPTS.length && mock.enrolledStudents.has(mock.STUDENT2_UID)
       );
 
@@ -2481,6 +2580,7 @@ async function main() {
         await mock.installOnContext(ctx);
         await ctx.addInitScript((g) => {
           localStorage.setItem("pyquest-guest-grant-v1", JSON.stringify(g));
+          localStorage.setItem("pyquest-onboarding-v1", JSON.stringify({ onboarded: true, skipped: false, completedAt: Date.now(), modes: {}, tips: {} }));
         }, grant);
 
         const page = await ctx.newPage();
@@ -2515,6 +2615,7 @@ async function main() {
           await mock.installOnContext(zCtx);
           await zCtx.addInitScript((g) => {
             localStorage.setItem("pyquest-guest-grant-v1", JSON.stringify(g));
+            localStorage.setItem("pyquest-onboarding-v1", JSON.stringify({ onboarded: true, skipped: false, completedAt: Date.now(), modes: {}, tips: {} }));
           }, grant);
           const zPage = await zCtx.newPage();
           await zPage.goto(baseUrl + "#play-b-concat-number", { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -2604,6 +2705,800 @@ async function main() {
           tFailures.length ? tFailures.slice(0, 6).join(" | ") : "13 teacher width/zoom cells clean"
         );
       }
+    }
+
+    // =========================================================================
+    // SECTION 26: ONBOARDING, HOW TO PLAY, ACCESSIBILITY, CONTEXTUAL HELP &
+    // TEACHER LAUNCH ANNOUNCEMENT TESTS (Tests A–I + Teacher Bonus)
+    // =========================================================================
+
+    // --- TEST A, C, D: New Guest Onboarding -> Refresh Persistence -> Replay from How to Play ---
+    {
+      const mock = createMockSupabaseBackend({ preEnrollStudent: false });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await mock.installOnContext(ctx);
+      const page = await ctx.newPage();
+      const lazyRequested = trackLazyRequests(page);
+      const forbiddenCodeRe = new RegExp("cp1" + "_2026", "i");
+
+      // A1: Entrance Gate must NOT load onboarding-help.js before class code
+      await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForSelector("#pq-gate-code", { timeout: 15000 });
+      await page.waitForTimeout(250);
+      const preGateHelpCheck = await page.evaluate(() => ({
+        hasPqHelp: typeof globalThis.PQHelp !== "undefined",
+        gateVisible: !document.getElementById("pq-gate-root")?.classList.contains("hide"),
+      }));
+
+      // Enter valid class code -> START PLAYING
+      await page.fill("#pq-gate-code", "TEST-CP1-JOIN");
+      await page.click(".pq-gate-submit");
+      await page.waitForSelector(".pq-gate-start", { timeout: 10000 });
+      await page.click(".pq-gate-start");
+      await page.waitForSelector(".pq-onboard-modal", { timeout: 25000 });
+      await page.waitForTimeout(250);
+
+      // Step 1: Welcome
+      const step1Txt = await page.locator(".pq-onboard-modal").innerText();
+      const step1Layout = await inspectHelpModalLayout(page, "testA-step1-desktop");
+      await saveShot(page, "onboarding-step1-desktop.png", "Onboarding Step 1 Welcome modal on desktop (1280x800)");
+
+      // Advance to Step 2: 5 practice modes
+      await page.locator(".pq-onboard-next").click();
+      await page.waitForFunction(() => document.querySelector(".pq-onboard-modal")?.dataset.step === "2", { timeout: 5000 });
+      await page.waitForTimeout(200);
+      const step2Txt = await page.locator(".pq-onboard-modal").innerText();
+      const step2Layout = await inspectHelpModalLayout(page, "testA-step2-desktop");
+      await saveShot(page, "onboarding-step2-modes.png", "Onboarding Step 2 Choose How to Practice modal (5 modes) on desktop");
+
+      // Advance to Step 3: Stuck? / Learning Coach
+      await page.locator(".pq-onboard-next").click();
+      await page.waitForFunction(() => document.querySelector(".pq-onboard-modal")?.dataset.step === "3", { timeout: 5000 });
+      await page.waitForTimeout(150);
+      const step3Txt = await page.locator(".pq-onboard-modal").innerText();
+
+      // Advance to Step 4: Save Your Progress (Guest)
+      await page.locator(".pq-onboard-next").click();
+      await page.waitForFunction(() => document.querySelector(".pq-onboard-modal")?.dataset.step === "4", { timeout: 5000 });
+      await page.waitForTimeout(200);
+      const step4Txt = await page.locator(".pq-onboard-modal").innerText();
+      const step4Layout = await inspectHelpModalLayout(page, "testA-step4-desktop");
+      await saveShot(page, "onboarding-step4-save.png", "Onboarding Step 4 Want to Keep Your Progress modal (Guest + optional Google) on desktop");
+
+      // Complete via CONTINUE AS GUEST
+      await page.locator(".pq-onboard-finish").click();
+      await page.waitForFunction(() => !document.querySelector(".pq-onboard-modal"), { timeout: 6000 });
+      await page.waitForTimeout(250);
+
+      const postOnboard = await page.evaluate(() => {
+        const banner = document.querySelector("[data-pq-ready-banner='true']");
+        const recCard = document.querySelector(".pq-rec-card");
+        const recBtn = recCard?.querySelector("button");
+        return {
+          modalOpen: globalThis.PQHelp?.isModalOpen?.(),
+          completed: globalThis.PQHelp?.hasCompletedOnboarding?.(),
+          bannerTxt: banner?.innerText || "",
+          recKind: recCard?.dataset?.pqRecKind || "",
+          recTxt: recCard?.innerText || "",
+          recBtnTxt: recBtn?.innerText || "",
+        };
+      });
+      // Dismiss ready banner before snapping clean #home recommended card (or verify no occlusion)
+      await saveShot(page, "home-recommended-card.png", "Home dashboard with RECOMMENDED FOR YOU smart card and post-onboarding ready banner");
+
+      // Click into Campaign cleanly via RECOMMENDED FOR YOU card
+      await page.locator(".pq-rec-card button").first().click();
+      await page.waitForFunction(() => location.hash === "#world-w1" && /Variables|Data Types|Week 1/i.test(document.querySelector("#main")?.innerText || ""), { timeout: 8000 });
+      const inWorld1 = await page.evaluate(() => location.hash === "#world-w1");
+
+      assertCheck(
+        "S26-A [new guest onboarding]: 0 onboarding-help.js on Gate -> 4-step Onboarding -> ready banner & #home RECOMMENDED FOR YOU -> Campaign click",
+        !preGateHelpCheck.hasPqHelp &&
+          preGateHelpCheck.gateVisible &&
+          lazyRequested.has("onboarding-help.js") &&
+          step1Layout.ok &&
+          /Step 1 of 4/i.test(step1Txt) && /Welcome to PyQuest Arena/i.test(step1Txt) && /LET'S GO/i.test(step1Txt) && /SKIP/i.test(step1Txt) &&
+          step2Layout.ok &&
+          /Step 2 of 4/i.test(step2Txt) && /Campaign/i.test(step2Txt) && /Bug Hunt/i.test(step2Txt) && /Puzzle Lab/i.test(step2Txt) && /Arena/i.test(step2Txt) && /Final Exam Prep/i.test(step2Txt) &&
+          /Step 3 of 4/i.test(step3Txt) && /Stuck\?/i.test(step3Txt) && /Hint/i.test(step3Txt) && /Teach Me/i.test(step3Txt) && /Refresh Topic/i.test(step3Txt) && /Why\?/i.test(step3Txt) &&
+          step4Layout.ok &&
+          /Step 4 of 4/i.test(step4Txt) && /Want to keep your progress\?/i.test(step4Txt) && /CONTINUE AS GUEST/i.test(step4Txt) && /SAVE WITH GOOGLE/i.test(step4Txt) &&
+          !postOnboard.modalOpen &&
+          postOnboard.completed &&
+          /You're ready\. Pick your first mission!/i.test(postOnboard.bannerTxt) &&
+          /RECOMMENDED FOR YOU/i.test(postOnboard.recTxt) &&
+          /START CAMPAIGN/i.test(postOnboard.recBtnTxt) &&
+          postOnboard.recKind === "start" &&
+          inWorld1,
+        JSON.stringify({ step1Issues: step1Layout.issues, step2Issues: step2Layout.issues, step4Issues: step4Layout.issues, recKind: postOnboard.recKind, inWorld1 })
+      );
+
+      // --- TEST C: Refresh Persistence ---
+      await page.evaluate(() => { location.hash = "home"; });
+      await page.waitForTimeout(150);
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes("/rpc/verify_guest_grant")),
+        page.reload({ waitUntil: "domcontentloaded" }),
+      ]);
+      await page.waitForFunction(() => globalThis.PQ && globalThis.PQHelp && PQCloud.getAccessState() === "guest" && document.getElementById("pq-hud-help-btn"), { timeout: 20000 });
+      await page.waitForTimeout(450);
+      const afterReload = await page.evaluate(() => ({
+        modalCount: document.querySelectorAll(".pq-onboard-modal").length,
+        modalOpen: PQHelp.isModalOpen(),
+        completed: PQHelp.hasCompletedOnboarding(),
+      }));
+      assertCheck(
+        "S26-C [refresh persistence]: reloading page after onboarding does NOT auto-reappear onboarding",
+        afterReload.modalCount === 0 && !afterReload.modalOpen && afterReload.completed,
+        JSON.stringify(afterReload)
+      );
+
+      // --- TEST D: Replay from How to Play ---
+      const hudHelpVisible = await page.locator(".hud #pq-hud-help-btn").isVisible();
+      await page.locator(".hud #pq-hud-help-btn").click();
+      await page.waitForSelector(".pq-howto-modal", { timeout: 6000 });
+      await page.waitForTimeout(200);
+      const howtoLayout = await inspectHelpModalLayout(page, "testD-howto-desktop");
+      const howtoInfo = await page.evaluate(() => ({
+        txt: document.querySelector(".pq-howto-modal")?.innerText || "",
+        sections: [...document.querySelectorAll(".pq-howto-section")].length,
+        hasGoogleBtn: !!document.querySelector(".pq-howto-modal .pq-howto-google"),
+        hasReplayBtn: !!document.querySelector(".pq-howto-modal .pq-howto-replay"),
+      }));
+      await saveShot(page, "how-to-play-desktop.png", "Permanent 8-section HOW TO PLAY modal on desktop (1280x800)");
+
+      const requiredHowtoTitles = [
+        "Enter the class",
+        "Choose a mode",
+        "Solve problems",
+        "Run your code",
+        "Ask for help",
+        "Earn progress",
+        "Save progress",
+        "Prepare for the final",
+      ];
+      const all8TitlesPresent = requiredHowtoTitles.every((t) => howtoInfo.txt.includes(t));
+
+      // Click SHOW INTRO AGAIN -> Onboarding reappears from Step 1
+      await page.locator(".pq-howto-replay").click();
+      await page.waitForSelector(".pq-onboard-modal", { timeout: 6000 });
+      await page.waitForTimeout(150);
+      const replayInfo = await page.evaluate(() => ({
+        step: document.querySelector(".pq-onboard-modal")?.dataset?.step || "",
+        txt: document.querySelector(".pq-onboard-modal")?.innerText || "",
+      }));
+      assertCheck(
+        "S26-D [How to Play & replay]: permanent ? How to Play in .hud shows all 8 sections (0 cp1_2026) & SHOW INTRO AGAIN replays Step 1",
+        hudHelpVisible &&
+          howtoLayout.ok &&
+          howtoInfo.sections === 8 &&
+          all8TitlesPresent &&
+          !forbiddenCodeRe.test(howtoInfo.txt) &&
+          howtoInfo.hasGoogleBtn &&
+          howtoInfo.hasReplayBtn &&
+          replayInfo.step === "1" &&
+          /Welcome to PyQuest Arena/i.test(replayInfo.txt),
+        JSON.stringify({ hudHelpVisible, sections: howtoInfo.sections, all8TitlesPresent, replayStep: replayInfo.step, issues: howtoLayout.issues })
+      );
+
+      await ctx.close();
+    }
+
+    // --- TEST B: Brand-New Guest Skips Onboarding on Screen 1 -> Immediately Playable ---
+    {
+      const mock = createMockSupabaseBackend({ preEnrollStudent: false });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await mock.installOnContext(ctx);
+      const page = await ctx.newPage();
+
+      await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForSelector("#pq-gate-code", { timeout: 15000 });
+      await page.fill("#pq-gate-code", "TEST-CP1-JOIN");
+      await page.click(".pq-gate-submit");
+      await page.waitForSelector(".pq-gate-start", { timeout: 10000 });
+      await page.click(".pq-gate-start");
+      await page.waitForSelector(".pq-onboard-modal", { timeout: 25000 });
+      await page.waitForTimeout(150);
+
+      // Press SKIP on Screen 1
+      await page.locator(".pq-onboard-skip").click();
+      await page.waitForTimeout(200);
+      const afterSkip = await page.evaluate(() => ({
+        backdropCount: document.querySelectorAll(".pq-help-backdrop").length,
+        readyBannerCount: document.querySelectorAll("[data-pq-ready-banner]").length,
+        completed: PQHelp.hasCompletedOnboarding(),
+      }));
+
+      // Game is immediately playable: run Python in Sandbox!
+      await waitForPyReady(page);
+      await page.evaluate(() => { location.hash = "sandbox"; });
+      await page.waitForSelector("#main textarea", { timeout: 10000 });
+      await setEditorCode(page, 'print("SKIP_IMMEDIATE_OK")');
+      await page.getByRole("button", { name: /^Run$/ }).click();
+      await page.waitForFunction(() => (document.querySelector("#main .console")?.innerText || "").includes("SKIP_IMMEDIATE_OK"), { timeout: 15000 });
+
+      // Reload -> verify skipped onboarding stays dismissed
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => globalThis.PQ && globalThis.PQHelp && PQCloud.getAccessState() === "guest", { timeout: 20000 });
+      await page.waitForTimeout(350);
+      const modalAfterReload = await page.locator(".pq-onboard-modal").count();
+
+      assertCheck(
+        "S26-B [skip onboarding]: SKIP on Screen 1 closes immediately, game is playable right away, and reload does not re-trigger",
+        afterSkip.backdropCount === 0 && afterSkip.readyBannerCount === 0 && afterSkip.completed && modalAfterReload === 0,
+        JSON.stringify({ ...afterSkip, modalAfterReload })
+      );
+
+      await ctx.close();
+    }
+
+    // --- TEST E: Guest -> Google Sync from How to Play Preserves Progress & Does NOT Re-Trigger Onboarding ---
+    {
+      const mock = createMockSupabaseBackend({ preEnrollStudent: false, oauthUserKey: "student" });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await mock.installOnContext(ctx, { enableMockOAuth: true });
+      const page = await ctx.newPage();
+
+      // Enter as guest & complete onboarding
+      await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForSelector("#pq-gate-code", { timeout: 15000 });
+      await page.fill("#pq-gate-code", "TEST-CP1-JOIN");
+      await page.click(".pq-gate-submit");
+      await page.waitForSelector(".pq-gate-start", { timeout: 10000 });
+      await page.click(".pq-gate-start");
+      await page.waitForSelector(".pq-onboard-modal", { timeout: 25000 });
+      await page.locator(".pq-onboard-next").click();
+      await page.locator(".pq-onboard-next").click();
+      await page.locator(".pq-onboard-next").click();
+      await page.locator(".pq-onboard-finish").click();
+      await page.waitForFunction(() => !document.querySelector(".pq-onboard-modal"), { timeout: 6000 });
+      await waitForPyReady(page);
+
+      // Earn guest XP on a coding mission
+      const mId = await page.evaluate(() => (PQC.worlds?.[0]?.missions || []).find((x) => !x.type || x.type === "code")?.id);
+      await page.evaluate((id) => { location.hash = "mission-" + id; }, mId);
+      await page.waitForSelector("#main textarea", { timeout: 10000 });
+      await setEditorCode(page, 'print("SYNTHETIC_OK")');
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes("/rpc/grade_code_submission")),
+        page.getByRole("button", { name: /Submit|Check/i }).first().click(),
+      ]);
+      await page.waitForTimeout(400);
+      const guestXpEarned = await page.evaluate(() => PQ.State.s.xp);
+
+      // Open ? How to Play and click SAVE PROGRESS WITH GOOGLE inside Section 7
+      await page.locator("#pq-hud-help-btn").click();
+      await page.waitForSelector(".pq-howto-google", { timeout: 6000 });
+      const claimPromise = page.waitForResponse((r) => r.url().includes("/rpc/claim_guest_grant"));
+      await page.locator(".pq-howto-google").click();
+      const claimJson = await (await claimPromise).json();
+
+      await page.waitForFunction(
+        () => globalThis.PQ && globalThis.PQHelp && globalThis.PQCloud && PQCloud.getAccessState() === "student" && document.getElementById("pq-gate-root")?.classList.contains("hide"),
+        { timeout: 25000 }
+      );
+      await page.waitForTimeout(500);
+
+      const postSync = await page.evaluate((mid) => ({
+        accessState: PQCloud.getAccessState(),
+        enrolled: PQCloud.isEnrolled(),
+        xp: PQ.State.s.xp,
+        hasGuestMission: !!(PQ.State.s.done && PQ.State.s.done[mid]),
+        hasCloudOld: !!(PQ.State.s.done && PQ.State.s.done["w1-signpost"]),
+        settingsOnboarded: !!PQ.State.s.settings?.onboarded,
+        onboardedEvenAtZeroXp: PQHelp.hasCompletedOnboarding({ xp: 0, settings: PQ.State.s.settings }),
+        modalCount: document.querySelectorAll(".pq-onboard-modal").length,
+      }), mId);
+
+      assertCheck(
+        "S26-E [Guest -> Google from How to Play]: upgrades cleanly, merges XP/missions, persists settings.onboarded & does NOT re-trigger onboarding",
+        claimJson.ok === true &&
+          guestXpEarned > 0 &&
+          postSync.accessState === "student" &&
+          postSync.enrolled &&
+          postSync.xp === 100 + guestXpEarned &&
+          postSync.hasGuestMission &&
+          postSync.hasCloudOld &&
+          postSync.settingsOnboarded &&
+          postSync.onboardedEvenAtZeroXp &&
+          postSync.modalCount === 0,
+        JSON.stringify({ guestXpEarned, ...postSync })
+      );
+
+      await ctx.close();
+    }
+
+    // --- TEST F: Mobile 320px, 360px, 390px, 414px, 480px Onboarding & How to Play Layout Audit ---
+    {
+      const mock = createMockSupabaseBackend({ preEnrollStudent: false });
+      const grant = mock.seedActiveGuestGrant();
+      const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+      await mock.installOnContext(ctx);
+      await ctx.addInitScript((g) => {
+        localStorage.setItem("pyquest-guest-grant-v1", JSON.stringify(g));
+        localStorage.setItem("pyquest-onboarding-v1", JSON.stringify({ onboarded: true, skipped: false, completedAt: Date.now(), modes: {}, tips: {} }));
+      }, grant);
+
+      const page = await ctx.newPage();
+      await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForFunction(() => globalThis.PQ && globalThis.PQHelp && PQCloud.getAccessState() === "guest", { timeout: 25000 });
+      await page.waitForTimeout(250);
+
+      const mobileWidths = [320, 360, 390, 414, 480];
+      const mobileFailures = [];
+      for (const w of mobileWidths) {
+        const h = w <= 360 ? 740 : 800;
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(100);
+
+        // Replay full 4-step Onboarding at width w
+        await page.evaluate(() => PQHelp.openOnboarding({ replay: true }));
+        await page.waitForSelector(".pq-onboard-modal", { timeout: 5000 });
+        await page.waitForTimeout(120);
+
+        for (let step = 1; step <= 4; step++) {
+          const rep = await inspectHelpModalLayout(page, `mobile-${w}px/onboard-step${step}`);
+          if (!rep.ok) mobileFailures.push(`${rep.label}: ${rep.issues.join(", ")}`);
+          if (w === 360 && step === 2) {
+            await saveShot(page, "onboarding-mobile-360.png", "Onboarding Step 2 (5 modes + sticky footer buttons) on mobile (360x740)");
+          }
+          if (step < 4) {
+            await page.locator(".pq-onboard-next").click();
+            await page.waitForFunction((nx) => document.querySelector(".pq-onboard-modal")?.dataset.step === String(nx), step + 1, { timeout: 5000 });
+            await page.waitForTimeout(100);
+          } else {
+            await page.locator(".pq-onboard-finish").click();
+            await page.waitForFunction(() => !document.querySelector(".pq-onboard-modal"), { timeout: 5000 });
+            await page.waitForTimeout(100);
+          }
+        }
+        await page.evaluate(() => PQHelp.dismissReadyBanner());
+
+        // Open permanent ? Help / ? How to Play from .hud at width w
+        await page.locator("#pq-hud-help-btn").click();
+        await page.waitForSelector(".pq-howto-modal", { timeout: 5000 });
+        await page.waitForTimeout(120);
+        const hRep = await inspectHelpModalLayout(page, `mobile-${w}px/howto`);
+        if (!hRep.ok) mobileFailures.push(`${hRep.label}: ${hRep.issues.join(", ")}`);
+
+        // Scroll body to bottom and confirm sticky footer CLOSE & SHOW INTRO AGAIN remain clickable
+        await page.evaluate(() => {
+          const b = document.querySelector(".pq-howto-modal .pq-help-body");
+          if (b) b.scrollTop = b.scrollHeight;
+        });
+        await page.waitForTimeout(80);
+        const hRepScrolled = await inspectHelpModalLayout(page, `mobile-${w}px/howto-scrolled`);
+        if (!hRepScrolled.ok) mobileFailures.push(`${hRepScrolled.label}: ${hRepScrolled.issues.join(", ")}`);
+        await page.locator(".pq-howto-close").click();
+        await page.waitForFunction(() => !document.querySelector(".pq-howto-modal"), { timeout: 5000 });
+      }
+
+      assertCheck(
+        "S26-F [mobile 320/360/390/414/480px onboarding & How to Play]: 0 clipped text, 0 off-screen/occluded bottom buttons & 0 page overflow",
+        mobileFailures.length === 0,
+        mobileFailures.length ? mobileFailures.slice(0, 6).join(" | ") : `${mobileWidths.length * 6} mobile modal cells clean`
+      );
+
+      await ctx.close();
+    }
+
+    // --- TEST G: Keyboard-Only Onboarding, Focus Trap, Escape Focus Restoration & prefers-reduced-motion ---
+    {
+      const mock = createMockSupabaseBackend({ preEnrollStudent: false });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+      await mock.installOnContext(ctx);
+      const page = await ctx.newPage();
+
+      await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForSelector("#pq-gate-code", { timeout: 15000 });
+      await page.fill("#pq-gate-code", "TEST-CP1-JOIN");
+      await page.click(".pq-gate-submit");
+      await page.waitForSelector(".pq-gate-start", { timeout: 10000 });
+      await page.click(".pq-gate-start");
+      await page.waitForSelector(".pq-onboard-modal", { timeout: 25000 });
+      await page.waitForTimeout(150);
+
+      const reducedMotionCheck = await page.evaluate(() => {
+        const modal = document.querySelector(".pq-onboard-modal");
+        const cs = modal ? getComputedStyle(modal) : null;
+        return {
+          matches: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          animName: cs?.animationName || "",
+          transDur: cs?.transitionDuration || "",
+        };
+      });
+
+      // Verify focus trap stays strictly inside .pq-onboard-modal over 6 Tab presses
+      let focusTrappedOk = true;
+      for (let i = 0; i < 6; i++) {
+        await page.keyboard.press("Tab");
+        const inside = await page.evaluate(() => !!document.querySelector(".pq-onboard-modal")?.contains(document.activeElement));
+        if (!inside) { focusTrappedOk = false; break; }
+      }
+
+      // Tab to LET'S GO and press Enter (Step 1 -> Step 2)
+      for (let i = 0; i < 6; i++) {
+        const isNext = await page.evaluate(() => document.activeElement?.classList?.contains("pq-onboard-next"));
+        if (isNext) break;
+        await page.keyboard.press("Tab");
+      }
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelector(".pq-onboard-modal")?.dataset.step === "2", { timeout: 5000 });
+
+      // Step 2 -> Step 3 using Space on focused NEXT button
+      await page.keyboard.press("Space");
+      await page.waitForFunction(() => document.querySelector(".pq-onboard-modal")?.dataset.step === "3", { timeout: 5000 });
+
+      // Step 3 -> Step 4 using Enter on focused NEXT button
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelector(".pq-onboard-modal")?.dataset.step === "4", { timeout: 5000 });
+
+      // Step 4 -> Finish using Enter on focused CONTINUE AS GUEST button
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => !document.querySelector(".pq-onboard-modal"), { timeout: 5000 });
+      const kbCompleted = await page.evaluate(() => PQHelp.hasCompletedOnboarding());
+
+      // Open How to Play via keyboard Enter on #pq-hud-help-btn -> press Escape -> verify focus restores to #pq-hud-help-btn!
+      await page.locator("#pq-hud-help-btn").focus();
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".pq-howto-modal", { timeout: 5000 });
+      const focusInHowto = await page.evaluate(() => !!document.querySelector(".pq-howto-modal")?.contains(document.activeElement));
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".pq-howto-modal"), { timeout: 5000 });
+      const restoredAfterHowtoEsc = await page.evaluate(() => document.activeElement?.id === "pq-hud-help-btn");
+
+      // Re-open How to Play via Enter, Tab to SHOW INTRO AGAIN, Enter to open Onboarding, Escape -> focus restores to #pq-hud-help-btn!
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".pq-howto-modal", { timeout: 5000 });
+      for (let i = 0; i < 8; i++) {
+        const isReplay = await page.evaluate(() => document.activeElement?.classList?.contains("pq-howto-replay"));
+        if (isReplay) break;
+        await page.keyboard.press("Tab");
+      }
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".pq-onboard-modal", { timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".pq-onboard-modal"), { timeout: 5000 });
+      const restoredAfterReplayEsc = await page.evaluate(() => document.activeElement?.id === "pq-hud-help-btn");
+
+      assertCheck(
+        "S26-G [keyboard-only, Escape focus restore & reduced-motion]: Tab trap, Enter/Space 4-step completion, Escape restores trigger focus & prefers-reduced-motion works",
+        reducedMotionCheck.matches &&
+          reducedMotionCheck.animName === "none" &&
+          focusTrappedOk &&
+          kbCompleted &&
+          focusInHowto &&
+          restoredAfterHowtoEsc &&
+          restoredAfterReplayEsc,
+        JSON.stringify({ reducedMotionCheck, focusTrappedOk, kbCompleted, focusInHowto, restoredAfterHowtoEsc, restoredAfterReplayEsc })
+      );
+
+      await ctx.close();
+    }
+
+    // --- TEST H: Contextual First-Use Guidance, Bug Hunt Code Readability & Sparing One-Time Tooltips ---
+    {
+      const mock = createMockSupabaseBackend({ preEnrollStudent: false });
+      const grant = mock.seedActiveGuestGrant();
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await mock.installOnContext(ctx);
+      await ctx.addInitScript((g) => {
+        localStorage.setItem("pyquest-guest-grant-v1", JSON.stringify(g));
+        localStorage.setItem("pyquest-onboarding-v1", JSON.stringify({ onboarded: true, skipped: false, completedAt: Date.now(), modes: {}, tips: {} }));
+      }, grant);
+
+      const page = await ctx.newPage();
+      await page.goto(baseUrl + "#play-b-concat-number", { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForSelector(".cv .cv-l", { timeout: 25000 });
+      await page.waitForTimeout(250);
+
+      // H1: Bug Hunt first-time contextual tip in-flow with 0 code overlap
+      const bhTipCheck = await page.evaluate(() => {
+        const tip = document.querySelector(".pq-ctx-tip[data-pq-mode-tip='bughunt']");
+        const cv = document.querySelector(".cv");
+        const lines = [...document.querySelectorAll(".cv .cv-l")];
+        if (!tip || !cv) return { found: false };
+        const tcs = getComputedStyle(tip);
+        const tr = tip.getBoundingClientRect();
+        const cr = cv.getBoundingClientRect();
+        const overlapsCode = !(tr.right <= cr.left || tr.left >= cr.right || tr.bottom <= cr.top || tr.top >= cr.bottom);
+        let lineOverlap = false;
+        for (let i = 0; i < lines.length - 1; i++) {
+          const a = lines[i].getBoundingClientRect();
+          const b = lines[i + 1].getBoundingClientRect();
+          if (b.top < a.bottom - 1) lineOverlap = true;
+        }
+        return {
+          found: true,
+          text: tip.innerText,
+          inFlow: tcs.position !== "fixed" && tcs.position !== "absolute",
+          overlapsCode,
+          lineCount: lines.length,
+          lineOverlap,
+        };
+      });
+      await saveShot(page, "bughunt-contextual-help.png", "Bug Hunt with first-time in-flow contextual tip and 4 fully readable code lines");
+
+      // Dismiss "Got it" -> verify dismissed state persists on revisit
+      await page.locator(".pq-ctx-tip[data-pq-mode-tip='bughunt'] .pq-ctx-tip-dismiss").click();
+      await page.waitForTimeout(120);
+      const dismissedNow = (await page.locator(".pq-ctx-tip[data-pq-mode-tip='bughunt']").count()) === 0;
+      await page.evaluate(() => { location.hash = "home"; });
+      await page.waitForTimeout(150);
+      await page.evaluate(() => { location.hash = "play-b-concat-number"; });
+      await page.waitForSelector(".cv .cv-l", { timeout: 10000 });
+      await page.waitForTimeout(150);
+      const stayedDismissed = (await page.locator(".pq-ctx-tip[data-pq-mode-tip='bughunt']").count()) === 0;
+
+      // Open ? How to Play from Bug Hunt -> close it -> confirm 4 Bug Hunt code lines remain 100% readable with 0 overlap!
+      await page.locator("#pq-hud-help-btn").click();
+      await page.waitForSelector(".pq-howto-modal", { timeout: 6000 });
+      await page.locator(".pq-howto-close").click();
+      await page.waitForFunction(() => !document.querySelector(".pq-howto-modal"), { timeout: 6000 });
+      await page.waitForTimeout(150);
+      const bhPostModalAudit = await inspectOverflowAndVisibility(page, "testH-bughunt-after-howto");
+      const bhPostModalLines = await page.evaluate(() => {
+        const lines = [...document.querySelectorAll(".cv .cv-l")];
+        return lines.length === 4 && lines.every((l) => {
+          const r = l.getBoundingClientRect();
+          return r.width > 100 && r.height >= 20 && l.innerText.trim().length > 0;
+        });
+      });
+
+      // Sparing tooltip on TEACH ME in Bug Hunt (without covering .cv code!)
+      const teachBtn = page.locator("[data-pq-tip-key='teach']").first();
+      await teachBtn.focus();
+      await page.waitForSelector(".pq-tip-pop[data-pq-tip-pop='teach']", { timeout: 5000 });
+      const teachTipCheck = await page.evaluate(() => {
+        const pops = [...document.querySelectorAll(".pq-tip-pop")];
+        const pop = pops[0];
+        if (!pop) return { ok: false };
+        const pr = pop.getBoundingClientRect();
+        const codeBlocks = [...document.querySelectorAll(".cv, .ed, pre.console")];
+        const hitsCode = codeBlocks.some((b) => {
+          const br = b.getBoundingClientRect();
+          return br.width > 0 && br.height > 0 && !(pr.right <= br.left || pr.left >= br.right || pr.bottom <= br.top || pr.top >= br.bottom);
+        });
+        return { ok: pops.length === 1 && !hitsCode && /Review the concept/i.test(pop.innerText), count: pops.length, hitsCode };
+      });
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(100);
+      const teachTipSeen = await page.evaluate(() => PQHelp.hasSeenTip("teach") && document.querySelectorAll(".pq-tip-pop").length === 0);
+
+      // H2: Sandbox, Arena, Final Exam Prep, and Decompose contextual tips appear once & dismiss cleanly
+      const modeTests = [
+        { hash: "sandbox", key: "sandbox", expect: "Write Python, press RUN, and inspect the output." },
+        { hash: "arena", key: "arena", expect: "Solve randomized challenges and build your score." },
+        { hash: "final-prep", key: "final-prep", expect: "Practice across the full CP1 curriculum and identify topics that need more work." },
+        { hash: "decompose", key: "decompose", expect: "Put the algorithm steps in order, then see how they turn into Python." },
+      ];
+      const modeTipResults = [];
+      let sandboxTooltipCheck = { runOk: false, stepOk: false };
+      for (const mt of modeTests) {
+        await page.evaluate((h) => { location.hash = h; }, mt.hash);
+        await page.waitForSelector(`.pq-ctx-tip[data-pq-mode-tip='${mt.key}']`, { timeout: 10000 });
+        await page.waitForTimeout(120);
+        const shown = await page.evaluate((k) => {
+          const tip = document.querySelector(`.pq-ctx-tip[data-pq-mode-tip='${k}']`);
+          if (!tip) return { ok: false };
+          const tr = tip.getBoundingClientRect();
+          const tcs = getComputedStyle(tip);
+          const codeBlocks = [...document.querySelectorAll(".cv, .ed, pre.console")];
+          const hitsCode = codeBlocks.some((b) => {
+            const br = b.getBoundingClientRect();
+            return br.width > 0 && br.height > 0 && !(tr.right <= br.left || tr.left >= br.right || tr.bottom <= br.top || tr.top >= br.bottom);
+          });
+          return { ok: tcs.position !== "fixed" && tcs.position !== "absolute" && !hitsCode, txt: tip.innerText };
+        }, mt.key);
+
+        await page.locator(`.pq-ctx-tip[data-pq-mode-tip='${mt.key}'] .pq-ctx-tip-dismiss`).click();
+        await page.waitForTimeout(100);
+
+        if (mt.key === "sandbox") {
+          // Wait for Pyodide ready so RUN & STEP THROUGH buttons are enabled before testing focus tooltips
+          await waitForPyReady(page);
+          await page.waitForTimeout(150);
+          // Verify sparing one-time tooltips on RUN and STEP THROUGH without covering code!
+          const runBtnLoc = page.locator("[data-pq-tip-key='run']").first();
+          await runBtnLoc.scrollIntoViewIfNeeded();
+          await runBtnLoc.focus();
+          await page.waitForSelector(".pq-tip-pop[data-pq-tip-pop='run']", { timeout: 5000 });
+          const runOk = await page.evaluate(() => {
+            const pops = [...document.querySelectorAll(".pq-tip-pop")];
+            const pop = pops[0];
+            if (!pop) return false;
+            const pr = pop.getBoundingClientRect();
+            const hitsCode = [...document.querySelectorAll(".cv, .ed, pre.console")].some((b) => {
+              const br = b.getBoundingClientRect();
+              return br.width > 0 && br.height > 0 && !(pr.right <= br.left || pr.left >= br.right || pr.bottom <= br.top || pr.top >= br.bottom);
+            });
+            return pops.length === 1 && !hitsCode && /Execute your Python code/i.test(pop.innerText);
+          });
+          await page.keyboard.press("Escape");
+          await page.waitForTimeout(80);
+
+          const stepBtnLoc = page.locator("[data-pq-tip-key='step']").first();
+          await stepBtnLoc.scrollIntoViewIfNeeded();
+          await stepBtnLoc.focus();
+          await page.waitForSelector(".pq-tip-pop[data-pq-tip-pop='step']", { timeout: 5000 });
+          const stepOk = await page.evaluate(() => {
+            const pops = [...document.querySelectorAll(".pq-tip-pop")];
+            const pop = pops[0];
+            if (!pop) return false;
+            const pr = pop.getBoundingClientRect();
+            const hitsCode = [...document.querySelectorAll(".cv, .ed, pre.console")].some((b) => {
+              const br = b.getBoundingClientRect();
+              return br.width > 0 && br.height > 0 && !(pr.right <= br.left || pr.left >= br.right || pr.bottom <= br.top || pr.top >= br.bottom);
+            });
+            return pops.length === 1 && !hitsCode && /Follow your program one step at a time/i.test(pop.innerText);
+          });
+          await page.locator(".pq-tip-pop-ok").click();
+          await page.waitForTimeout(80);
+          const seenBoth = await page.evaluate(() => PQHelp.hasSeenTip("run") && PQHelp.hasSeenTip("step") && document.querySelectorAll(".pq-tip-pop").length === 0);
+          sandboxTooltipCheck = { runOk: runOk && seenBoth, stepOk: stepOk && seenBoth };
+        }
+
+        await page.evaluate(() => { location.hash = "home"; });
+        await page.waitForTimeout(100);
+        await page.evaluate((h) => { location.hash = h; }, mt.hash);
+        await page.waitForTimeout(150);
+        const persisted = (await page.locator(`.pq-ctx-tip[data-pq-mode-tip='${mt.key}']`).count()) === 0;
+        modeTipResults.push({ key: mt.key, ok: shown.ok && (shown.txt || "").includes(mt.expect) && persisted });
+      }
+
+      assertCheck(
+        "S26-H [contextual help, Bug Hunt code readability & sparing tooltips]: all 5 mode tips appear once in-flow & dismiss cleanly; Bug Hunt 4 lines readable after How to Play; RUN/STEP/TEACH tooltips never overlap code",
+        bhTipCheck.found &&
+          bhTipCheck.inFlow &&
+          !bhTipCheck.overlapsCode &&
+          !bhTipCheck.lineOverlap &&
+          bhTipCheck.lineCount === 4 &&
+          /Click the line where the bug actually occurs\./.test(bhTipCheck.text) &&
+          dismissedNow &&
+          stayedDismissed &&
+          bhPostModalAudit.ok &&
+          bhPostModalLines &&
+          teachTipCheck.ok &&
+          teachTipSeen &&
+          sandboxTooltipCheck.runOk &&
+          sandboxTooltipCheck.stepOk &&
+          modeTipResults.every((r) => r.ok),
+        JSON.stringify({ bhTipCheck, dismissedNow, stayedDismissed, bhPostModalLines, teachTipCheck, sandboxTooltipCheck, modeTipResults })
+      );
+
+      await ctx.close();
+    }
+
+    // --- TEST I: Returning Authenticated Student with Existing Progress ---
+    {
+      const mock = createMockSupabaseBackend({ preEnrollStudent: true });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await mock.installOnContext(ctx);
+      await ctx.addInitScript(({ key, session }) => {
+        localStorage.setItem(key, JSON.stringify(session));
+      }, { key: SB_STORAGE_KEY, session: mock.studentSession });
+
+      const page = await ctx.newPage();
+      await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForFunction(
+        () => globalThis.PQ && globalThis.PQHelp && PQCloud.getAccessState() === "student" && PQ.State.s.xp === 100 && document.querySelector(".pq-rec-card"),
+        { timeout: 25000 }
+      );
+      await page.waitForTimeout(450);
+
+      const retCheck = await page.evaluate(() => {
+        const recCard = document.querySelector(".pq-rec-card");
+        // Also verify weakness-based recommendation when mastery evidence shows a struggling week
+        const weakState = {
+          xp: 120,
+          done: { "w1-signpost": { t: Date.now() } },
+          evidence: {
+            "q-copy-int": { attempts: 3, wrongCount: 3, correctCount: 0, errorTypes: ["concept"], week: 1 },
+            "b-concat-number": { attempts: 2, wrongCount: 2, correctCount: 0, errorTypes: ["type"], week: 1 },
+          },
+          settings: { onboarded: true },
+        };
+        const weakRec = PQHelp.buildRecommendation(weakState);
+        return {
+          modalCount: document.querySelectorAll(".pq-onboard-modal").length,
+          modalOpen: PQHelp.isModalOpen(),
+          shouldAutoShow: PQHelp.shouldAutoShowOnboarding(PQ.State.s),
+          recKind: recCard?.dataset?.pqRecKind || "",
+          recTxt: recCard?.innerText || "",
+          weakKind: weakRec?.kind || "",
+          weakTitle: weakRec?.title || "",
+          weakSecondary: weakRec?.secondaryLabel || "",
+        };
+      });
+
+      assertCheck(
+        "S26-I [returning authenticated student (XP=100)]: onboarding does NOT auto-appear; #home RECOMMENDED FOR YOU shows Continue / Weakness guidance (not generic first-timer welcome)",
+        retCheck.modalCount === 0 &&
+          !retCheck.modalOpen &&
+          !retCheck.shouldAutoShow &&
+          (retCheck.recKind === "continue" || retCheck.recKind === "weakness") &&
+          /RECOMMENDED FOR YOU/i.test(retCheck.recTxt) &&
+          /Continue Week|CONTINUE CAMPAIGN|needs review/i.test(retCheck.recTxt) &&
+          !/START CAMPAIGN/i.test(retCheck.recTxt) &&
+          retCheck.weakKind === "weakness" &&
+          /needs review/i.test(retCheck.weakTitle),
+        JSON.stringify(retCheck)
+      );
+
+      await ctx.close();
+    }
+
+    // --- TEACHER MODE BONUS CHECK: Bypasses Student Onboarding + Live Launch Announcement & 0 Third-Party QR Requests ---
+    {
+      const mock = createMockSupabaseBackend({ preEnrollStudent: true });
+      const tCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await mock.installOnContext(tCtx);
+      await tCtx.addInitScript(({ key, session }) => {
+        localStorage.setItem(key, JSON.stringify(session));
+      }, { key: SB_STORAGE_KEY, session: mock.teacherSession });
+
+      const tPage = await tCtx.newPage();
+      tPage.on("dialog", (d) => d.accept());
+      const allReqUrls = [];
+      tPage.on("request", (req) => allReqUrls.push(req.url()));
+      const forbiddenCodeRe = new RegExp("cp1" + "_2026", "i");
+      const thirdPartyQrRe = /chart\.googleapis\.com|api\.qrserver\.com|quickchart\.io|goqr\.me|qr-code-generator|qrcode\.tec-it|qrickit|bit\.ly/i;
+
+      await tPage.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await tPage.waitForFunction(() => globalThis.PQ && globalThis.PQHelp && PQCloud.isTeacher(), { timeout: 25000 });
+      await tPage.waitForTimeout(400);
+
+      const teacherBypassedOnboard = await tPage.evaluate(() =>
+        document.querySelectorAll(".pq-onboard-modal").length === 0 && !PQHelp.shouldAutoShowOnboarding()
+      );
+
+      await tPage.evaluate(() => { location.hash = "teacher"; });
+      await tPage.waitForSelector("#main [role='tab']", { timeout: 10000 });
+      await tPage.getByRole("tab", { name: /Class Access/i }).click();
+      await tPage.waitForSelector(".pq-announce-card", { timeout: 10000 });
+      await tPage.waitForTimeout(200);
+
+      const announceInitial = await tPage.evaluate(() => {
+        const card = document.querySelector(".pq-announce-card");
+        const pre = card?.querySelector(".pq-announce-pre");
+        const qr = card?.querySelector(".pq-qr-slot");
+        const btns = [...(card?.querySelectorAll("button") || [])].map((b) => b.innerText.trim());
+        return {
+          found: !!card,
+          txt: card?.innerText || "",
+          preTxt: pre?.innerText || "",
+          qrUrl: qr?.getAttribute("data-qr-url") || "",
+          btns,
+        };
+      });
+
+      // Rotate class code and prove Launch Announcement updates dynamically from live cls.active_code!
+      await tPage.fill("#main input[aria-label='New class access code']", "ANNOUNCE-LIVE-26");
+      await tPage.getByRole("button", { name: /Rotate \/ Replace code/i }).click();
+      await tPage.waitForFunction(
+        () => (document.querySelector(".pq-announce-pre")?.innerText || "").includes("ANNOUNCE-LIVE-26"),
+        { timeout: 10000 }
+      );
+      const announceRotatedTxt = await tPage.locator(".pq-announce-pre").innerText();
+      const qrTrackingHits = allReqUrls.filter((u) => thirdPartyQrRe.test(u));
+
+      assertCheck(
+        "S26-Teacher [Launch Announcement & zero-tracking QR]: bypasses student onboarding, dynamically renders live active_code (0 cp1_2026) + COPY ANNOUNCEMENT + COPY LINK + 0 third-party QR requests",
+        teacherBypassedOnboard &&
+          announceInitial.found &&
+          announceInitial.preTxt.includes("TEST-CP1-JOIN") &&
+          announceInitial.preTxt.includes("https://arifsolmaz.github.io/courses/fall/cp1/pyquest/") &&
+          !forbiddenCodeRe.test(announceInitial.txt) &&
+          announceInitial.btns.includes("COPY ANNOUNCEMENT") &&
+          announceInitial.btns.includes("COPY LINK") &&
+          announceInitial.qrUrl === "https://arifsolmaz.github.io/courses/fall/cp1/pyquest/" &&
+          announceRotatedTxt.includes("ANNOUNCE-LIVE-26") &&
+          !announceRotatedTxt.includes("TEST-CP1-JOIN") &&
+          qrTrackingHits.length === 0,
+        JSON.stringify({ teacherBypassedOnboard, btns: announceInitial.btns, qrUrl: announceInitial.qrUrl, qrTrackingHits })
+      );
+
+      await tCtx.close();
     }
   } finally {
     if (browser) await browser.close();

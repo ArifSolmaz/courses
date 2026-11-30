@@ -463,6 +463,13 @@
         }
       }, "MAKE IT HARDER");
 
+      try {
+        if (globalThis.PQHelp && typeof PQHelp.attachOneTimeTip === "function") {
+          PQHelp.attachOneTimeTip(similarBtn, "similar");
+          PQHelp.attachOneTimeTip(harderBtn, "harder");
+        }
+      } catch {}
+
       const practiceBtn = el("button", {
         type: "button",
         class: "btn plain sm",
@@ -533,7 +540,7 @@
         el("span", { class: "pill blue" }, diffLabel(item)),
         item.expectedCount ? el("span", { class: "pill" }, "Target: " + item.expectedCount + " steps") : null
       ),
-      el("h2", null, item.title || "Build the Algorithm Plan"),
+      el("h2", null, globalThis.PQ && PQ.rich ? PQ.rich(item.title || "Build the Algorithm Plan") : (item.title || "Build the Algorithm Plan")),
       renderMd(item.prompt || "Arrange the required logical steps in the right order. Leave out any unnecessary decoy steps.")
     );
 
@@ -735,6 +742,12 @@
           stepPyBtn.disabled = false;
         }
       }, "Step through");
+
+      try {
+        if (globalThis.PQHelp && typeof PQHelp.attachOneTimeTip === "function") {
+          PQHelp.attachOneTimeTip(stepPyBtn, "step");
+        }
+      } catch {}
 
       pythonBridgeHost.replaceChildren(
         el("div", { class: "card stack" },
@@ -971,7 +984,16 @@
       }
     }
 
-    root.append(header, grid, actionBar, feedbackHost, pythonBridgeHost, nextActionsHost, coachHost, teacherHost);
+    let decompTip = null;
+    if (!examMode) {
+      try {
+        if (globalThis.PQHelp && typeof PQHelp.mountContextTip === "function") {
+          decompTip = PQHelp.mountContextTip("decompose");
+        }
+      } catch {}
+    }
+
+    root.append(...[header, decompTip, grid, actionBar, feedbackHost, pythonBridgeHost, nextActionsHost, coachHost, teacherHost].filter(Boolean));
     renderLists();
 
     if (opts.container && opts.container instanceof Node) {
@@ -1125,6 +1147,12 @@
           stepBtn.disabled = false;
         }
       }, "Step through");
+
+      try {
+        if (globalThis.PQHelp && typeof PQHelp.attachOneTimeTip === "function") {
+          PQHelp.attachOneTimeTip(stepBtn, "step");
+        }
+      } catch {}
 
       runCompareHost.replaceChildren(
         el("div", { class: "stack", style: { gap: "8px" } },
@@ -1298,7 +1326,7 @@
         el("span", { class: "eyebrow grow" }, formatLabel(item.kind || "predict") + " · Week " + week),
         el("span", { class: "pill blue" }, diffLabel(item))
       ),
-      el("h3", null, item.q || item.prompt || "What does this Python code produce?"),
+      el("h3", null, globalThis.PQ && PQ.rich ? PQ.rich(item.q || item.prompt || "What does this Python code produce?") : (item.q || item.prompt || "What does this Python code produce?")),
       codeBlock,
       el("div", { class: "opts" }, btns),
       feedbackHost,
@@ -2317,7 +2345,7 @@
     let activeTab = ctx.tab && HUB_TABS.some((t) => t.id === ctx.tab) ? ctx.tab : "readiness";
     let selectedWeek = typeof ctx.week === "number" ? ctx.week : 1;
     let topicLength = typeof ctx.length === "number" ? ctx.length : 10;
-    let mixedLength = 15;
+    let mixedLength = ctx.tab === "mixed" && typeof ctx.length === "number" ? ctx.length : 15;
     let mixedPrioritizeWeak = true;
     let mockLength = 14;
     let mockTimerMin = 45;
@@ -2785,14 +2813,22 @@
       renderCurrentTab();
     }
 
-    root.append(
+    let prepTip = null;
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.mountContextTip === "function") {
+        prepTip = PQHelp.mountContextTip("final-prep");
+      }
+    } catch {}
+
+    root.append(...[
       el("div", { class: "stack", style: { gap: "4px" } },
         el("div", { class: "eyebrow" }, "CP1 · Computer Programming I"),
         el("h1", null, "Final Exam Prep Center")
       ),
+      prepTip,
       tabBar,
       bodyHost
-    );
+    ].filter(Boolean));
 
     if (ctx.autoStart && (ctx.topicId || ctx.week)) {
       launchTopicReview(ctx.topicId || ctx.week, ctx.length || 5);

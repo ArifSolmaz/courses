@@ -9,6 +9,7 @@
   const CLIENT_ID_KEY = "pyquest-client-id-v1";
   const OAUTH_RETURN_KEY = "pyquest-oauth-return-v1";
   const RECENT_KEY = "pyquest-recent-v1";
+  const ONBOARDING_KEY = "pyquest-onboarding-v1";
   const ACTIVE_USER_KEY = "pyquest-cloud-active-user-v1";
   const USER_STATE_PREFIX = "pyquest-cloud-state-v1:";
   const USER_TS_PREFIX = "pyquest-cloud-ts-v1:";
@@ -165,7 +166,8 @@
         CORE_KEY,
         GUEST_GRANT_KEY,
         GUEST_STATE_KEY,
-        RECENT_KEY
+        RECENT_KEY,
+        ONBOARDING_KEY
       ];
       if (uid) {
         toRemove.push(userStateKey(uid), userTsKey(uid), userDirtyKey(uid));
@@ -277,6 +279,19 @@
     if (Object.keys(state.lab || {}).length) return true;
     if (Array.isArray(state.mockFinals) && state.mockFinals.length) return true;
     if (state.mockFinals && typeof state.mockFinals === "object" && Object.keys(state.mockFinals).length) return true;
+    return false;
+  }
+
+  function hasHelpPrefs(state) {
+    if (!state || typeof state !== "object") return false;
+    const s = state.settings;
+    if (!s || typeof s !== "object") return false;
+    if (s.onboarded) return true;
+    const hs = s.helpSeen;
+    if (hs && typeof hs === "object") {
+      if (hs.modes && typeof hs.modes === "object" && Object.keys(hs.modes).length > 0) return true;
+      if (hs.tips && typeof hs.tips === "object" && Object.keys(hs.tips).length > 0) return true;
+    }
     return false;
   }
 
@@ -575,10 +590,28 @@
       totalDecompose: Math.max(Number(cb.totalDecompose) || 0, Number(gb.totalDecompose) || 0)
     };
 
+    const cSettings = c.settings && typeof c.settings === "object" ? c.settings : {};
+    const gSettings = g.settings && typeof g.settings === "object" ? g.settings : {};
+    const cHelp = cSettings.helpSeen && typeof cSettings.helpSeen === "object" ? cSettings.helpSeen : {};
+    const gHelp = gSettings.helpSeen && typeof gSettings.helpSeen === "object" ? gSettings.helpSeen : {};
+    const mergedHelpModes = mergePlainMap(cHelp.modes, gHelp.modes, (a, b) => Boolean(a || b));
+    const mergedHelpTips = mergePlainMap(cHelp.tips, gHelp.tips, (a, b) => Boolean(a || b));
+    const includeHelpSeen =
+      Boolean(cSettings.helpSeen || gSettings.helpSeen) ||
+      Object.keys(mergedHelpModes).length > 0 ||
+      Object.keys(mergedHelpTips).length > 0;
     merged.settings = {
-      ...(g.settings && typeof g.settings === "object" ? g.settings : {}),
-      ...(c.settings && typeof c.settings === "object" ? c.settings : {}),
-      onboarded: Boolean((c.settings && c.settings.onboarded) || (g.settings && g.settings.onboarded))
+      ...gSettings,
+      ...cSettings,
+      onboarded: Boolean(cSettings.onboarded || gSettings.onboarded),
+      ...(includeHelpSeen
+        ? {
+            helpSeen: {
+              modes: mergedHelpModes,
+              tips: mergedHelpTips
+            }
+          }
+        : {})
     };
 
     // 8) XP Anti-Duplication via stable creditedIds
@@ -1744,9 +1777,9 @@
       } else if (accessState === "guest") {
         const savedGuest = readGuestProgress();
         const cur = snapshot();
-        if (savedGuest && meaningful(savedGuest) && !meaningful(cur)) {
+        if (savedGuest && (meaningful(savedGuest) || hasHelpPrefs(savedGuest)) && !meaningful(cur)) {
           restoreState(savedGuest);
-        } else if (meaningful(cur)) {
+        } else if (meaningful(cur) || hasHelpPrefs(cur)) {
           persistGuestProgress(cur);
         }
       }
@@ -1807,7 +1840,7 @@
       if (gen !== reconcileGen) return;
       if (res && res.ok && res.valid === true) {
         const savedGuest = readGuestProgress();
-        if (savedGuest && meaningful(savedGuest)) {
+        if (savedGuest && (meaningful(savedGuest) || hasHelpPrefs(savedGuest))) {
           writeJson(CORE_KEY, savedGuest);
           if (globalThis.PQ && PQ.State) {
             restoreState(savedGuest);
@@ -1963,17 +1996,17 @@
       }
     }
 
-    // Check for Guest progress to upgrade into this Google account
+    // Check for Guest progress or help/onboarding preferences to upgrade into this Google account
     let guestProgress = readGuestProgress();
-    if (!meaningful(guestProgress) && guestTokenCandidate) {
+    if (!meaningful(guestProgress) && !hasHelpPrefs(guestProgress) && guestTokenCandidate) {
       const browserSnap = snapshot();
-      if (!activeUser && meaningful(browserSnap)) {
+      if (!activeUser && (meaningful(browserSnap) || hasHelpPrefs(browserSnap))) {
         guestProgress = browserSnap;
       }
     }
 
     let chosen = null;
-    const hasGuestToMerge = !!(guestProgress && meaningful(guestProgress));
+    const hasGuestToMerge = !!(guestProgress && (meaningful(guestProgress) || hasHelpPrefs(guestProgress)));
 
     if (hasGuestToMerge) {
       chosen = mergeGuestIntoCloud(cloudBase || {}, guestProgress);
@@ -2060,7 +2093,7 @@
 
       if (!isTeacher()) {
         const snap = snapshot();
-        if (meaningful(snap)) {
+        if (meaningful(snap) || hasHelpPrefs(snap)) {
           writeJson(CORE_KEY, snap);
           if (accessState === "guest" || readStoredGuestGrant()) {
             persistGuestProgress(snap);

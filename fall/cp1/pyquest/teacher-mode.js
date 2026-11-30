@@ -1320,6 +1320,96 @@
         ps ? el("div", { class: "statbox" }, el("b", null, String(Math.round(Number(ps.avg_solved) || 0))), el("span", null, "Avg items solved")) : null
       );
 
+      const launchUrl = "https://arifsolmaz.github.io/courses/fall/cp1/pyquest/";
+      const liveCodeForShare = activeCode && !expired ? activeCode : "[your active class code]";
+      const courseLabel = cls.display_name || "CP1 — Computer Programming I";
+      const announcementText = [
+        "PyQuest Arena is open for " + courseLabel + "!",
+        "",
+        "1. Open: " + launchUrl,
+        "2. Enter the class code: " + liveCodeForShare,
+        "3. Start playing right away as a guest (progress saves on your device).",
+        "4. Optional: sign in with Google anytime to save and sync your progress across devices."
+      ].join("\n");
+
+      const copyAnnouncementBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        onclick: async () => {
+          try {
+            await navigator.clipboard.writeText(announcementText);
+            copyAnnouncementBtn.textContent = "Copied announcement!";
+          } catch {
+            copyAnnouncementBtn.textContent = "Select & copy";
+          }
+          setTimeout(() => { copyAnnouncementBtn.textContent = "COPY ANNOUNCEMENT"; }, 1800);
+        }
+      }, "COPY ANNOUNCEMENT");
+
+      const copyLinkBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: async () => {
+          try {
+            await navigator.clipboard.writeText(launchUrl);
+            copyLinkBtn.textContent = "Copied link!";
+          } catch {
+            copyLinkBtn.textContent = "Select & copy";
+          }
+          setTimeout(() => { copyLinkBtn.textContent = "COPY LINK"; }, 1800);
+        }
+      }, "COPY LINK");
+
+      const announceCard = el("section", {
+        class: "pq-announce-card stack",
+        "aria-label": "Student Launch Announcement and Share Link"
+      },
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, "Student Launch Announcement & Share Link"),
+            el("div", { class: "small dim" }, "Ready to post in your LMS, email, or classroom slide.")
+          ),
+          activeCode && !expired
+            ? el("span", { class: "pill ok" }, "Live code inserted")
+            : el("span", { class: "pill warn" }, "No active code")
+        ),
+        el("pre", {
+          class: "pq-announce-pre",
+          style: {
+            margin: "0",
+            padding: "10px 12px",
+            borderRadius: "6px",
+            background: "var(--sunk)",
+            border: "1px solid var(--line)",
+            whiteSpace: "pre-wrap",
+            overflowWrap: "anywhere",
+            fontFamily: "var(--f-body)",
+            fontSize: "14px",
+            lineHeight: "1.45"
+          }
+        }, announcementText),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
+          copyAnnouncementBtn,
+          copyLinkBtn
+        ),
+        el("div", {
+          class: "pq-qr-slot",
+          "data-qr-url": launchUrl,
+          role: "region",
+          "aria-label": "QR-ready share link slot",
+          style: {
+            padding: "10px 12px",
+            borderRadius: "6px",
+            border: "1px dashed var(--line)",
+            background: "var(--card)"
+          }
+        },
+          el("div", { class: "eyebrow" }, "QR-Ready Share Link"),
+          el("div", { class: "mono small", style: { overflowWrap: "anywhere", marginTop: "2px" } }, launchUrl),
+          el("div", { class: "small dim", style: { marginTop: "4px" } }, "Ready for classroom slide / QR handout — no third-party tracking")
+        )
+      );
+
       return el("div", { class: "card stack", style: { gap: "12px" } },
         el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
           el("div", { class: "grow" },
@@ -1331,7 +1421,8 @@
         ),
         stats,
         codeBanner,
-        rotateForm
+        rotateForm,
+        announceCard
       );
     }
 

@@ -161,7 +161,7 @@ const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once 
     const [tag, ...cls] = spec.split(".");
     const el = document.createElement(tag || "div");
     if (cls.length) el.className = cls.join(" ");
-    if (attrs && (typeof attrs !== "object" || attrs instanceof Node || Array.isArray(attrs))) { kids.unshift(attrs); attrs = null; }
+    if (attrs !== undefined && attrs !== null && (typeof attrs !== "object" || attrs instanceof Node || Array.isArray(attrs))) { kids.unshift(attrs); attrs = null; }
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v === null || v === undefined || v === false) continue;
       if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
@@ -1538,7 +1538,7 @@ kook..kook..kook
     counters: { noHintRun: 0, noHintBest: 0, mystery: 0 },
     bests: { bestAccuracy: 0, fastestSolveSec: null, bestMockPct: 0, totalDecompose: 0 },
     drafts: {}, lab: {}, cls: {}, duels: {},
-    settings: { unlockAll: false, onboarded: false },
+    settings: { unlockAll: false, onboarded: false, helpSeen: { modes: {}, tips: {} } },
   });
 
   const migrate = (s) => {
@@ -1988,6 +1988,7 @@ kook..kook..kook
 
   PQ.State = {
     get s() { return S; },
+    get: () => S,
     boot, save, persistNow, complete, addXp, recordLearningOutcome, checkMeaningfulBadges,
     skill, skillStars, skillPct, mis, ease, topMis, misFromError, recommend,
     levelOf, levelInfo, xpAt, leagueRows, rankBy, rollWeek, hitBoss, bossState, missionDamage, checkBadges, skinOpen, skin,
@@ -2552,6 +2553,11 @@ kook..kook..kook
       : h("textarea.input.mono.grow", { rows: "2", id: tryId, "aria-label": "Input for the program when you press Run" }, (first.stdin || "").replace(/\n$/, ""));
     const status = h("span.small.dim", { role: "status", "aria-live": "polite" });
     const runBtn = h("button.btn.plain", { type: "button" }, "Run");
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.attachOneTimeTip === "function") {
+        PQHelp.attachOneTimeTip(runBtn, "run");
+      }
+    } catch {}
     const subBtn = h("button.btn", { type: "button" }, opt.submitLabel || "Submit");
     const panel = h("div.stack");
     const nextActionsHost = h("div.stack");
@@ -3092,7 +3098,13 @@ kook..kook..kook
           }, "RUN IT"));
         }
         if (item.code) {
-          actionRow.append(h("button.btn.plain.sm", { type: "button", onclick: () => openLiveTrace() }, "Step through"));
+          const stepTraceBtn = h("button.btn.plain.sm", { type: "button", onclick: () => openLiveTrace() }, "Step through");
+          try {
+            if (globalThis.PQHelp && typeof PQHelp.attachOneTimeTip === "function") {
+              PQHelp.attachOneTimeTip(stepTraceBtn, "step");
+            }
+          } catch {}
+          actionRow.append(stepTraceBtn);
         }
         if (actionRow.childNodes.length) {
           after.append(actionRow, runCompareHost, traceHost);
@@ -3152,7 +3164,7 @@ kook..kook..kook
     }
 
     const question = item.q || (item.kind === "predict" ? "What does this program print?" : "What happens when this runs?");
-    const el = h("div.stack", bar, h(big ? "h2" : "h3", question), view ? view.el : null, h("div.opts", btns), coachHost, teacherHost, after);
+    const el = h("div.stack", bar, h(big ? "h2" : "h3", PQ.rich(question)), view ? view.el : null, h("div.opts", btns), coachHost, teacherHost, after);
 
     const teacherBar = globalThis.PQTeacher && PQTeacher.mountBar
       ? PQTeacher.mountBar(teacherHost, {
@@ -3485,10 +3497,18 @@ kook..kook..kook
           })
         : null;
 
+      let bugTip = null;
+      try {
+        if (globalThis.PQHelp && typeof PQHelp.mountContextTip === "function") {
+          bugTip = PQHelp.mountContextTip("bughunt");
+        }
+      } catch {}
+
       const stage1El = h("div.bench.one", h("div.stack",
         h("div.eyebrow", eyebrow + " · stage 1 of 2"),
         h("h1", bug.title),
         h("p.story", PQ.rich(bug.story)),
+        bugTip,
         h("div.row", h("span.pill.bad", "Symptom: " + bug.symptom), h("span.small.dim", "Select the faulty line (" + seconds + "s speed bonus).")),
         bar,
         view.el,
@@ -4209,7 +4229,7 @@ kook..kook..kook
     null,
     ["teacher", "teacher", "Teacher"],
   ];
-  let main, hud, pyStat, hudPy, demoBannerHost, current = null, lastTeacherState = null, lastAccessState = null, hasRenderedOnce = false;
+  let main, hud, pyStat, hudPy, hudHelpBtn, demoBannerHost, current = null, lastTeacherState = null, lastAccessState = null, hasRenderedOnce = false;
   let shellUnsubs = [];
 
   PQ.buildShell = (root) => {
@@ -4226,6 +4246,25 @@ kook..kook..kook
     }));
     pyStat = h("div.pystat", { role: "status", "aria-live": "polite" }, h("span.dot", { "aria-hidden": "true" }), h("span", "Python is starting…"));
     hudPy = h("span.hud-py", { role: "status", "aria-live": "polite" }, h("span.dot", { "aria-hidden": "true" }), h("span", "Py…"));
+    hudHelpBtn = h("button.pq-help-btn", {
+      type: "button",
+      id: "pq-hud-help-btn",
+      "aria-label": "How to Play",
+      title: "How to Play",
+      onclick: () => {
+        try {
+          if (globalThis.PQHelp && typeof PQHelp.openHowToPlay === "function") {
+            PQHelp.openHowToPlay({ triggerEl: hudHelpBtn });
+          }
+        } catch (err) {
+          console.error("How to Play failed:", err);
+        }
+      }
+    },
+      h("span.pq-help-q", { "aria-hidden": "true" }, "?"),
+      h("span.pq-help-label-full", "How to Play"),
+      h("span.pq-help-label-short", { "aria-hidden": "true" }, "Help")
+    );
     const cloudSlot = h("div", { id: "pq-cloud-slot", class: "pq-cloud-slot" });
     const rail = h("aside.rail",
       PQ.link("home", { class: "brand", "aria-label": "PyQuest Arena home" }, Sprites.img("snake", 34), h("span.brand-name", "PyQuest", h("b", "Arena"))),
@@ -4297,6 +4336,7 @@ kook..kook..kook
     const title = h("div.hud-title", crumbs.map((c, i) => [i ? h("span.sep", "/") : null, c[1] && i < crumbs.length - 1 ? PQ.link(c[1], null, c[0]) : h("span", c[0])]));
     hud.replaceChildren(
       title,
+      hudHelpBtn,
       hudPy,
       h("span.hud-chip.fire", { title: "Days in a row", "aria-label": s.streak.count + " day streak" }, Sprites.icon("flame", 18), h("span", s.streak.count)),
       h("span.hud-chip", { title: "Total XP", "aria-label": PQ.fmtNum(s.xp) + " total XP" }, Sprites.icon("bolt", 18), h("span", PQ.fmtNum(s.xp))),
@@ -4309,6 +4349,10 @@ kook..kook..kook
 
   PQ.render = () => {
     if (!main || !main.isConnected) return;
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.dismissActiveTooltip === "function") PQHelp.dismissActiveTooltip();
+      else document.querySelectorAll(".pq-tip-pop").forEach((n) => n.remove());
+    } catch {}
     const hash = decodeURIComponent(location.hash.slice(1)) || "home";
     let found = null, m = null;
     for (const r of routes) { m = r.re.exec(hash); if (m) { found = r; break; } }
@@ -4450,6 +4494,15 @@ kook..kook..kook
       (s.name || PQ.isTeacherDemo()) ? null : h("form.stack", { onsubmit: (e) => { e.preventDefault(); s.name = nameIn.value.trim().slice(0, 24); St.save(); PQ.render(); } },
         h("label.field", { for: "hero-name" }, "What should the league call you?", nameIn), h("button.btn.sm.blue", { type: "submit" }, "Save name"))
     );
+    let smartRecCard = null;
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.renderRecommendedCard === "function") {
+        const allItems = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems() : undefined;
+        smartRecCard = PQHelp.renderRecommendedCard(s, allItems);
+      }
+    } catch (err) {
+      console.error("Recommended card skipped:", err);
+    }
     const nx = St.nextMission();
     const today = nx ? h("div.card.today",
       h("div.eyebrow", "Today's mission · Week " + nx.world.n), h("h2", St.missionMeta(nx.mission).title),
@@ -4460,7 +4513,7 @@ kook..kook..kook
     const recCard = rec ? h("div.card.stack", h("div.eyebrow", "Your next practice"), h("h3", C.mis[rec.tag].name), h("p.small", C.mis[rec.tag].fix),
       h("div.row", rec.items.length ? h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("drill") }, "3-question drill") : null,
         rec.bug ? h("button.btn.sm.plain", { type: "button", onclick: () => PQ.go("play-bug-" + rec.bug) }, "Bug hunt on it") : null)) : null;
-    return h("div.side", me, today, PQ.dailyCard(), recCard,
+    return h("div.side", smartRecCard, me, today, PQ.dailyCard(), recCard,
       h("div.tiles", [
         ["final-prep", "star", "Final Prep", "14-week readiness"],
         ["decompose", "bulb", "Plan & Build", "42 decompositions"],
@@ -4868,7 +4921,7 @@ kook..kook..kook
             const done = isSolved(d);
             return h("a.mrow" + (done ? ".done" : ""), { href: "#play-dec-" + d.id },
               h("span.mrow-k", Sprites.icon(done ? "check" : "bulb", 20)),
-              h("span", h("div.mrow-t", d.title || d.id), h("div.mrow-s", h("span.pill.blue", "Plan & Build"), diffDots(d.diff || 1), d.expectedCount ? d.expectedCount + " steps" : "")),
+              h("span", h("div.mrow-t", PQ.rich(d.title || d.id)), h("div.mrow-s", h("span.pill.blue", "Plan & Build"), diffDots(d.diff || 1), d.expectedCount ? d.expectedCount + " steps" : "")),
               h("span.mrow-r", done ? h("span.pill.ok", "Planned") : h("span", "+" + ([45, 65, 85, 110][(d.diff || 1) - 1] || 65) + " XP"))
             );
           }))
@@ -4878,6 +4931,13 @@ kook..kook..kook
     }
     paint();
 
+    let decTip = null;
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.mountContextTip === "function") {
+        decTip = PQHelp.mountContextTip("decompose");
+      }
+    } catch {}
+
     return {
       el: h("div.stack",
         h("div",
@@ -4885,6 +4945,7 @@ kook..kook..kook
           h("h1", "Plan & Build"),
           h("p", "Decompose real CP1 engineering problems into clean algorithmic steps before translating to Python. " + solvedTotal + " of " + list.length + " plans completed.")
         ),
+        decTip,
         h("div.row", weekSel, diffSeg, quickBtn),
         listHost
       ),
@@ -5313,6 +5374,12 @@ kook..kook..kook
       onclick: () => { if (busy) Py.cancel(); }
     }, "Stop");
     const stepBtn = h("button.btn.plain", { type: "button", onclick: () => trace() }, "Step through");
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.attachOneTimeTip === "function") {
+        PQHelp.attachOneTimeTip(runBtn, "run");
+        PQHelp.attachOneTimeTip(stepBtn, "step");
+      }
+    } catch {}
 
     const coach = globalThis.PQCoach && PQCoach.mount
       ? PQCoach.mount(coachHost, { itemId: "sandbox", kind: "sandbox", skills: [] })
@@ -5471,8 +5538,16 @@ kook..kook..kook
       return h("div.row", h("label.small.dim", { for: "sb-teacher-ex" }, "Teaching example:"), sel);
     })() : null;
 
+    let sandboxTip = null;
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.mountContextTip === "function") {
+        sandboxTip = PQHelp.mountContextTip("sandbox");
+      }
+    } catch {}
+
     const sandboxRoot = h("div.stack",
       h("div", h("div.eyebrow", "Sandbox"), h("h1", "Experiment freely"), h("p", "Nothing is graded here. Run real Python 3.12, NumPy, or Matplotlib in your browser; when code asks for input(), the input box appears right below the output.")),
+      sandboxTip,
       teacherExampleBar,
       h("div.sandbox-grid",
         h("div.sandbox-editor-pane", ed.el, h("div.toolbar", runBtn, stopBtn, stepBtn, resetBtn)),
@@ -5629,8 +5704,29 @@ kook..kook..kook
       }
     }, "Start over");
 
+    const helpQuickCard = h("div.card.row", { style: { justifyContent: "space-between", flexWrap: "wrap", gap: "10px" } },
+      h("div.stack", { style: { gap: "2px" } },
+        h("div.eyebrow", "Help & Guide"),
+        h("p.small.dim", "Review PyQuest controls, modes, and learning tools anytime.")
+      ),
+      h("div.row",
+        h("button.btn.sm.plain", {
+          type: "button",
+          onclick: (e) => {
+            try { globalThis.PQHelp && PQHelp.openHowToPlay && PQHelp.openHowToPlay({ triggerEl: e.currentTarget }); } catch {}
+          }
+        }, "How to Play"),
+        h("button.btn.sm.plain", {
+          type: "button",
+          onclick: (e) => {
+            try { globalThis.PQHelp && PQHelp.openOnboarding && PQHelp.openOnboarding({ replay: true, triggerEl: e.currentTarget }); } catch {}
+          }
+        }, "Show Intro Again")
+      )
+    );
+
     return {
-      el: h("div.stack", head, classCard, personalBestsCard, masteryBadgesCard,
+      el: h("div.stack", head, classCard, helpQuickCard, personalBestsCard, masteryBadgesCard,
         h("div.grid2", h("div.card.stack", h("div.eyebrow", "Skill tree"), h("p", summary), tree), misCard),
         h("div.card.stack", h("div.eyebrow", "Badges · " + Object.keys(s.badges).length + " of " + C.badges.length), badges),
         h("div.card.stack", h("div.eyebrow", "CodeBot paint jobs"), skins),
@@ -5855,10 +5951,17 @@ kook..kook..kook
     });
     const log = s.arena.log.slice(-6).reverse();
     const brokeN = Object.keys(s.arena.broke).length;
+    let arenaTip = null;
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.mountContextTip === "function") {
+        arenaTip = PQHelp.mountContextTip("arena");
+      }
+    } catch {}
     return {
       el: h("div.stack",
         h("div", h("div.eyebrow", "Arena · rating " + Math.round(s.arena.rating) + " · " + s.arena.wins + " wins, " + s.arena.losses + " losses"), h("h1", "Code duels"),
           h("p", "Both sides get an equivalent problem. The winner is decided by correctness first, then by how much work the code does, and only then by time.")),
+        arenaTip,
         h("div.card.stack", h("h3", "1. Choose an opponent"), oppSel, h("h3", "2. Choose a category"), catSeg, h("h3", "3. Choose a difficulty"), tierSeg,
           h("div", h("button.btn.big", { type: "button", onclick: () => start() }, "Start duel"))),
         h("div.grid2",
@@ -6010,13 +6113,13 @@ kook..kook..kook
             out.replaceChildren(h("div.note.warn", (r && r.message) || "That input is outside BugBot's promise. Read the promise carefully."));
             coach.notifyAttempt({ ok: false, errorType: "wrong_output", detail: r && r.message });
           } else if (!r.broke) {
-            out.replaceChildren(h("div.note", b.fn + "(" + r.args + ") gave " + r.got + ", which matches the promise. BugBot smirks!" + (tries >= 2 && b.hint ? " Hint: " + b.hint : "")));
+            out.replaceChildren(h("div.note", b.fn + "(" + r.args + ") gave " + r.got + ", which matches the promise. BugBot smirks!", tries >= 2 && b.hint ? [" Hint: ", ...PQ.rich(b.hint)] : null));
             coach.notifyAttempt({ ok: false, errorType: "wrong_output", detail: "BugBot returned the right value on this input." });
           } else {
             coach.notifyAttempt({ ok: true });
             if (PQ.isTeacherDemo()) {
               out.replaceChildren(
-                h("div.note.ok", h("b", "BugBot broken! "), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". " + (r.explanation || "")),
+                h("div.note.ok", h("b", "BugBot broken! "), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". ", r.explanation ? PQ.rich(r.explanation) : null),
                 PQ.demoNotice("Teaching demo: no XP or BugBot badge was changed.")
               );
             } else {
@@ -6026,7 +6129,7 @@ kook..kook..kook
               const gain = first ? St.addXp(outcome.gain || 40, "bugbot:" + b.id) : 0;
               St.checkBadges(); St.save();
               card.classList.add("clear");
-              out.replaceChildren(h("div.note.ok", h("b", "BugBot is defeated. " + (gain ? "+" + gain + " XP. " : "")), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". " + (r.explanation || "")));
+              out.replaceChildren(h("div.note.ok", h("b", "BugBot is defeated. " + (gain ? "+" + gain + " XP. " : "")), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". ", r.explanation ? PQ.rich(r.explanation) : null));
             }
           }
         } catch (e) {
@@ -6038,7 +6141,7 @@ kook..kook..kook
       const testBtn = h("button.btn.sm", { type: "button", onclick: runTest }, "Test it");
       const card = h("div.card.stack" + (won ? ".clear" : ""),
         h("div.row", h("h3.grow", b.fn + "()"), won ? h("span.pill.ok", "broken") : null),
-        h("p", h("b", "BugBot promises: "), b.promise),
+        h("p", h("b", "BugBot promises: "), PQ.rich(b.promise)),
         PQ.CodeView(b.buggy).el,
         h("label.field", { for: "bb-" + b.id }, "Call " + b.fn + "( … ) with", h("div.row", args, testBtn)),
         out,
@@ -7114,7 +7217,7 @@ kook..kook..kook
 
       stageEl.replaceChildren(...[
         h("div.eyebrow", modeLabel() + " · Round " + round + " · Week " + (item.week || item.w || 1) + (showAnswer ? " · answer revealed" : "")),
-        h("h1", item.q || (item.kind === "predict" ? "What does this program print?" : "What happens when this runs?")),
+        h("h1", PQ.rich(item.q || (item.kind === "predict" ? "What does this program print?" : "What happens when this runs?"))),
         codeBox,
         runOutHost,
         traceHost,
@@ -7320,6 +7423,29 @@ kook..kook..kook
 
     PQ.render();
     PQ.Py.warm();
+
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.shouldAutoShowOnboarding === "function" && PQHelp.shouldAutoShowOnboarding(PQ.State.s)) {
+        PQHelp.openOnboarding({
+          onFinish: (rec) => {
+            try {
+              if (!rec || rec.skipped || rec.googleSignIn) return;
+              const recBtn = document.querySelector(".pq-rec-card .btn, .today .btn");
+              if (recBtn) {
+                recBtn.classList.add("pq-rec-highlight");
+                setTimeout(() => recBtn.classList.remove("pq-rec-highlight"), 2400);
+                if (document.activeElement === document.body && typeof recBtn.focus === "function") {
+                  recBtn.focus({ preventScroll: true });
+                }
+              }
+            } catch {}
+          }
+        });
+      }
+    } catch (err) {
+      console.error("Onboarding launch skipped:", err);
+    }
+
     return PQ;
   };
 })();
