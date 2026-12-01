@@ -244,12 +244,201 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
     code_expires_at: null,
   };
   let offlineMode = false;
+  let claimOfflineMode = false;
+  let attemptSeq = 0;
+  const challengeAttempts = new Map(); // attempt_id -> { id, nonce, uid, activityId, expiresAtMs, finalized }
+  let recomputeCalls = 0;
+
+  const rewardClaimsByUser = new Map(); // uid -> Map("activity_id|reward_type|reward_version", row)
+  const legacyOffsetByUser = new Map([
+    [STUDENT_UID, 100],
+    [STUDENT2_UID, 40],
+  ]);
+  const stateVersionByUser = new Map([
+    [STUDENT_UID, 1],
+    [STUDENT2_UID, 1],
+  ]);
+
+  function getUserClaimsMap(uid) {
+    if (!rewardClaimsByUser.has(uid)) rewardClaimsByUser.set(uid, new Map());
+    return rewardClaimsByUser.get(uid);
+  }
+
+  function mockScheduleXp(family, rewardType, diff = 1, meta = {}) {
+    const f = String(family || "code").toLowerCase();
+    const rt = String(rewardType || "first_solve").toLowerCase();
+    const d = Math.max(1, Math.min(4, Number(diff) || 1));
+    if (rt === "legacy_backfill") return 0;
+    if (rt === "first_no_hint") return 10;
+    if (rt === "first_harder_variant" || rt === "first_transfer") return 15;
+    if (rt === "star_2" || rt === "star_3") return [8, 12, 16, 20][d - 1];
+    if (rt === "explain_why") return 15;
+    if (rt === "escape_clue") return 15;
+    if (rt === "escape_door") return d >= 3 ? 160 : 120;
+    if (rt === "boss_defeat") return 150;
+    if (rt === "boss_raid_daily") return 15;
+    if (rt === "daily_bite") return meta?.correct === false ? 5 : 25;
+    if (rt === "race_daily" || rt === "detective_daily") return 25;
+    if (rt === "drill_daily") return 20;
+    if (rt === "duel_win_1" || rt === "duel_win_2") return 25;
+    if (rt === "mock_final_run") return 40;
+    if (rt === "class_battle_round") return meta?.correct === false ? 5 : 10;
+    if (f === "code" || f === "sensor_project") return [40, 70, 100, 140][d - 1];
+    if (f === "bug") return [50, 70, 90, 110][d - 1];
+    if (f === "codebots") return [32, 48, 64, 80][d - 1];
+    if (f === "decompose") return [45, 65, 85, 110][d - 1];
+    if (f === "parsons") return [40, 55, 70, 90][d - 1];
+    if (f === "quiz") return 30;
+    if (f === "bugbot" || f === "golf") return 40;
+    if (f === "professor") return 80;
+    return 30;
+  }
+
+  function mockLevelFromXp(xp) {
+    const clean = Math.max(0, Math.floor(Number(xp) || 0));
+    return Math.max(1, Math.floor((1 + Math.sqrt(1 + (4 * clean) / 25)) / 2));
+  }
+
+  function computeMockMetrics(uid) {
+    const claims = [...getUserClaimsMap(uid).values()];
+    const legacy = legacyOffsetByUser.get(uid) || 0;
+    const claimedSum = claims.reduce((s, c) => s + (Number(c.awarded_xp) || 0), 0);
+    const totalXp = legacy + claimedSum;
+    const row = progressRows.get(uid);
+    const baseScore = row?.league_score ?? Math.min(1000, 40 + claims.length * 35);
+    const weeksCov = row?.weeks_covered ?? Math.min(14, Math.max(1, new Set(claims.map((c) => c.week || 1)).size));
+    const strongTop = row?.strong_topics ?? 0;
+    const masteredTop = row?.mastered_topics ?? 0;
+    const bossesDef = row?.bosses_defeated ?? claims.filter((c) => c.activity_family === "boss_defeat").length;
+    const fams = row?.activity_families ?? Math.min(8, Math.max(1, new Set(claims.map((c) => c.activity_family)).size));
+    const activeDays = row?.active_days ?? Math.max(1, new Set(claims.map((c) => String(c.awarded_at || "").slice(0, 10))).size);
+    const rank = row?.explorer_rank || (baseScore >= 420 ? "Investigator" : baseScore >= 260 ? "Explorer" : baseScore >= 120 ? "Wanderer" : "Rookie");
+    const tier = row?.explorer_tier || (rank === "Master Explorer" ? 7 : rank === "Code Adventurer" ? 6 : rank === "Pathfinder" ? 5 : rank === "Investigator" ? 4 : rank === "Explorer" ? 3 : rank === "Wanderer" ? 2 : 1);
+    const breakdown = row?.league_breakdown && Object.keys(row.league_breakdown).length
+      ? row.league_breakdown
+      : {
+          p1_breadth: Math.min(350, weeksCov * 25),
+          p2_mastery: Math.min(300, strongTop * 18 + Math.max(0, weeksCov - strongTop) * 8),
+          p3_diversity: Math.min(200, fams * 15 + Math.min(30, bossesDef * 15)),
+          p4_consistency: Math.min(100, activeDays * 5 + (activeDays >= 2 ? 6 : 0)),
+          p5_volume: Math.min(50, Math.round(Math.min(25, Math.max(1, claims.length)) * 1.2)),
+          weeks_covered: weeksCov,
+          strong_topics: strongTop,
+          mastered_topics: masteredTop,
+          bosses_defeated: bossesDef,
+          activity_families: fams,
+          active_days: activeDays,
+          distinct_claims: claims.length,
+        };
+    return {
+      authoritative_xp: totalXp,
+      total_xp: totalXp,
+      legacy_xp_offset: legacy,
+      authoritative_level: mockLevelFromXp(totalXp),
+      level: mockLevelFromXp(totalXp),
+      league_score: baseScore,
+      explorer_rank: rank,
+      explorer_tier: tier,
+      weeks_covered: weeksCov,
+      strong_topics: strongTop,
+      mastered_topics: masteredTop,
+      bosses_defeated: bossesDef,
+      activity_families: fams,
+      active_days: activeDays,
+      breakdown,
+      league_breakdown: breakdown,
+    };
+  }
+
+  function applyMockClaim(uid, { activity_id, activity_family, reward_type, reward_version, week, topic, mode, difficulty, metadata }) {
+    const ledger = getUserClaimsMap(uid);
+    const fam = String(activity_family || "code").toLowerCase();
+    const rt = String(reward_type || "first_solve").toLowerCase();
+    const ver = Math.max(1, Number(reward_version) || 1);
+    let actId = String(activity_id || "").trim();
+    if (actId === "w1-signpost") actId = "q-copy-int";
+    if (fam === "mock_final" || rt === "mock_final_run") {
+      const now = new Date();
+      const wkKey = `${now.getUTCFullYear()}-W${String(Math.ceil((now.getUTCDate() + 1) / 7)).padStart(2, "0")}`;
+      actId = actId.startsWith("mock_final:") ? actId : `mock_final:${wkKey}`;
+    }
+    const key = `${actId}|${rt}|${ver}`;
+    if (ledger.has(key)) {
+      return { awarded: false, already_claimed: true, awarded_xp: 0, activity_id: actId, activity_family: fam, reward_type: rt };
+    }
+    const xp = mockScheduleXp(fam, rt, difficulty, metadata);
+    const row = {
+      activity_id: actId,
+      activity_family: fam,
+      reward_type: rt,
+      reward_version: ver,
+      awarded_xp: xp,
+      week: Math.max(1, Math.min(14, Number(week) || 1)),
+      topic: topic || "w01_vars",
+      mode: mode || "campaign",
+      difficulty: Math.max(1, Math.min(4, Number(difficulty) || 1)),
+      metadata: metadata || {},
+      awarded_at: new Date().toISOString(),
+    };
+    ledger.set(key, row);
+    const m = computeMockMetrics(uid);
+    const existingRow = progressRows.get(uid);
+    if (existingRow) {
+      existingRow.authoritative_xp = m.authoritative_xp;
+      existingRow.authoritative_level = m.authoritative_level;
+      existingRow.league_score = m.league_score;
+      existingRow.explorer_rank = m.explorer_rank;
+      existingRow.explorer_tier = m.explorer_tier;
+      existingRow.league_breakdown = m.league_breakdown;
+      if (existingRow.state) existingRow.state.xp = m.authoritative_xp;
+    }
+    return { awarded: xp > 0, already_claimed: false, awarded_xp: xp, activity_id: actId, activity_family: fam, reward_type: rt, awarded_at: row.awarded_at };
+  }
 
   const progressRows = new Map([
     [
       STUDENT_UID,
       {
         user_id: STUDENT_UID,
+        legacy_xp_offset: 100,
+        authoritative_xp: 100,
+        authoritative_level: mockLevelFromXp(100),
+        league_score: 563,
+        explorer_rank: "Investigator",
+        explorer_tier: 4,
+        weeks_covered: 8,
+        strong_topics: 6,
+        mastered_topics: 2,
+        bosses_defeated: 2,
+        activity_families: 5,
+        active_days: 9,
+        state_version: 1,
+        league_breakdown: {
+          p1_breadth: 200,
+          p2_mastery: 144,
+          p3_diversity: 105,
+          p4_consistency: 79,
+          p5_volume: 35,
+          weeks_covered: 8,
+          strong_topics: 6,
+          mastered_topics: 2,
+          bosses_defeated: 2,
+          activity_families: 5,
+          active_days: 9,
+          distinct_claims: 34,
+          next_rank: {
+            rank: "Pathfinder",
+            tier: 5,
+            min_score: 580,
+            min_weeks: 9,
+            min_strong_topics: 6,
+            min_mastered_topics: 2,
+            min_families: 5,
+            min_active_days: 8,
+            extra_gate: "Solve 3+ challenging (diff >= 3) tasks",
+            extra_gate_met: true,
+          },
+        },
         state: {
           v: 1,
           name: "Test Student",
@@ -257,7 +446,7 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
           creditedIds: { "w1-signpost": 100 },
           done: { "w1-signpost": { t: Date.now() - 60000, stars: 3, hints: 0, tries: 1, n: 1 } },
           evidence: {},
-          streak: { count: 1, best: 1, last: "2026-11-28" },
+          streak: { count: 4, best: 5, last: "2026-11-28" },
           badges: { "cloud-starter": Date.now() - 60000 },
           meaningfulBadges: {},
           skills: {},
@@ -271,14 +460,41 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
       STUDENT2_UID,
       {
         user_id: STUDENT2_UID,
+        legacy_xp_offset: 40,
+        authoritative_xp: 40,
+        authoritative_level: mockLevelFromXp(40),
+        league_score: 896,
+        explorer_rank: "Code Adventurer",
+        explorer_tier: 6,
+        weeks_covered: 12,
+        strong_topics: 10,
+        mastered_topics: 5,
+        bosses_defeated: 3,
+        activity_families: 7,
+        active_days: 12,
+        state_version: 1,
+        league_breakdown: {
+          p1_breadth: 300,
+          p2_mastery: 258,
+          p3_diversity: 190,
+          p4_consistency: 100,
+          p5_volume: 48,
+          weeks_covered: 12,
+          strong_topics: 10,
+          mastered_topics: 5,
+          bosses_defeated: 3,
+          activity_families: 7,
+          active_days: 12,
+          distinct_claims: 68,
+        },
         state: {
           v: 1,
-          name: "Second Student",
+          name: "Broad Learner",
           xp: 40,
           creditedIds: {},
           done: {},
           evidence: {},
-          streak: { count: 1, best: 1 },
+          streak: { count: 6, best: 6 },
           badges: {},
           skills: {},
           mis: {},
@@ -569,21 +785,23 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
             const row = progressRows.get(caller.uid) || null;
             return json(200, wantsSingle ? row : row ? [row] : []);
           }
-          if (method === "POST" || method === "PATCH" || method === "PUT") {
+          if (method === "POST" || method === "PATCH" || method === "PUT" || method === "DELETE") {
             if (caller.isTeacher) {
               audit.teacherProgressWrites.push({ method, body });
-              return json(403, { code: "42501", message: "RLS blocks teacher writes to player_progress" });
             }
-            const payload = Array.isArray(body) ? body[0] : body;
-            const next = {
-              user_id: caller.uid,
-              state: payload?.state || {},
-              updated_at: new Date().toISOString(),
-            };
-            progressRows.set(caller.uid, next);
-            audit.playerProgressWrites.push({ uid: caller.uid, xp: next.state?.xp || 0 });
-            return json(201, next);
+            // Mirrors Phase 2 REVOKE INSERT/UPDATE/DELETE on public.player_progress
+            return json(403, { code: "42501", message: "Direct writes to player_progress are revoked; use save_player_progress RPC" });
           }
+        }
+
+        if (tbl === "reward_claims") {
+          if (method === "GET") {
+            const rows = caller.isTeacher
+              ? [...rewardClaimsByUser.values()].flatMap((m) => [...m.values()])
+              : [...getUserClaimsMap(caller.uid).values()];
+            return json(200, rows);
+          }
+          return json(403, { code: "42501", message: "Direct writes to reward_claims are revoked" });
         }
 
         return json(200, []);
@@ -708,10 +926,23 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
 
           if (rpcName === "get_activity_test_harness") {
             const itemId = String(body?.p_item_id || "");
+            if (itemId === "c-w06-mm-to-meters") {
+              return json(200, {
+                ok: true,
+                item_id: itemId,
+                kind: "code",
+                mode: "function",
+                files: null,
+                tests: [
+                  { idx: 0, name: "Standard lengths", expr: "mm_to_meters([500, 1250, 75])", hidden: false },
+                  { idx: 1, name: "Mystery test", expr: "mm_to_meters([1000, 0])", hidden: true },
+                ],
+              });
+            }
             return json(200, {
               ok: true,
               item_id: itemId,
-              kind: itemId.startsWith("b-") ? "bug" : "code",
+              kind: itemId.startsWith("b-") ? "bug" : itemId.startsWith("p-") ? "parsons" : "code",
               mode: "program",
               files: null,
               tests: [
@@ -724,21 +955,29 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
           if (rpcName === "grade_code_submission") {
             const itemId = String(body?.p_item_id || "");
             const resArr = Array.isArray(body?.p_results) ? body.p_results : [];
+            const isMm = itemId === "c-w06-mm-to-meters";
             const expectedToken = itemId === "b-concat-number" ? "demo-receipt-ok" : "SYNTHETIC_OK";
             const outResults = [0, 1].map((idx) => {
               const hidden = idx === 1;
               const r = resArr.find((x) => Number(x.idx) === idx) || resArr[idx];
-              const got = String(r?.out || r?.val || "").trim();
-              const ok = !r?.err && got.includes(expectedToken);
+              const got = String(r?.out ?? r?.val ?? "").trim();
+              let ok;
+              let expectedDisp = expectedToken;
+              if (isMm) {
+                expectedDisp = idx === 0 ? "[0.5, 1.25, 0.075]" : "[1.0, 0.0]";
+                ok = !r?.err && got === expectedDisp;
+              } else {
+                ok = !r?.err && got.includes(expectedToken);
+              }
               const row = {
                 idx,
                 name: hidden ? "Mystery test" : "Visible sample test",
                 ok,
                 hidden,
-                kind: "output",
+                kind: isMm ? "value" : "output",
                 message: ok ? "Passed" : hidden ? "Mystery test failed. Check edge cases." : "Output did not match expected output.",
               };
-              if (!hidden && !ok) row.expected = expectedToken;
+              if (!hidden && !ok) row.expected = expectedDisp;
               return row;
             });
             const passed = outResults.filter((r) => r.ok).length;
@@ -1023,28 +1262,348 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
           return json(200, { ok: true, class_id: CLASS_ID, revoked_count: revokedCount });
         }
 
+        if (rpcName === "start_challenge_attempt") {
+          if (caller.isTeacher) {
+            return json(200, { ok: true, demo: true, attempt_id: null, nonce: null });
+          }
+          if (!hasClassAccess(caller, null)) {
+            return json(200, { ok: false, error: "Class enrollment required", code: "CLASS_REQUIRED" });
+          }
+          attemptSeq++;
+          const id = `e2e-att-${String(attemptSeq).padStart(6, "0")}`;
+          const nonce = `e2e-nonce-${attemptSeq}-${crypto.randomBytes(8).toString("hex")}`;
+          const ttl = Math.max(60, Math.min(7200, Number(body?.p_ttl_seconds) || 3600));
+          const now = Date.now();
+          challengeAttempts.set(id, {
+            id,
+            nonce,
+            uid: caller.uid,
+            activityId: String(body?.p_activity_id || ""),
+            expiresAtMs: now + ttl * 1000,
+            finalized: false,
+          });
+          return json(200, {
+            ok: true,
+            attempt_id: id,
+            nonce,
+            activity_id: String(body?.p_activity_id || ""),
+            activity_family: String(body?.p_activity_family || "code"),
+            variant_id: body?.p_variant_id || null,
+            issued_at: new Date(now).toISOString(),
+            expires_at: new Date(now + ttl * 1000).toISOString(),
+          });
+        }
+
+        if (rpcName === "claim_activity_reward") {
+          if (claimOfflineMode) {
+            return route.abort("internetdisconnected");
+          }
+          if (caller.isTeacher) {
+            return json(200, { ok: true, demo: true, awarded: false, already_claimed: false, awarded_xp: 0, total_xp: 0, authoritative_xp: 0, level: 1, league_score: 0, explorer_rank: "Rookie", explorer_tier: 1, breakdown: {} });
+          }
+          if (!hasClassAccess(caller, null)) {
+            return json(200, { ok: false, error: "Class enrollment required", code: "CLASS_REQUIRED" });
+          }
+          if (body?.p_attempt_id || body?.p_attempt_nonce) {
+            const rec = body?.p_attempt_id ? challengeAttempts.get(String(body.p_attempt_id)) : null;
+            if (!rec || rec.uid !== caller.uid || rec.nonce !== String(body?.p_attempt_nonce || "")) {
+              return json(200, { ok: false, code: "INVALID_ATTEMPT", awarded: false, awarded_xp: 0, error: "Invalid attempt" });
+            }
+            if (rec.finalized) {
+              return json(200, { ok: false, code: "ATTEMPT_ALREADY_FINALIZED", awarded: false, already_claimed: true, awarded_xp: 0, error: "Attempt already finalized" });
+            }
+            if (Date.now() > rec.expiresAtMs) {
+              return json(200, { ok: false, code: "ATTEMPT_EXPIRED", awarded: false, awarded_xp: 0, error: "Attempt expired" });
+            }
+            rec.finalized = true;
+          }
+          const cRes = applyMockClaim(caller.uid, {
+            activity_id: body?.p_activity_id,
+            activity_family: body?.p_activity_family,
+            reward_type: body?.p_reward_type,
+            reward_version: body?.p_reward_version,
+            week: body?.p_week,
+            topic: body?.p_topic,
+            mode: body?.p_mode,
+            difficulty: body?.p_difficulty,
+            metadata: body?.p_metadata,
+          });
+          const m = computeMockMetrics(caller.uid);
+          return json(200, { ok: true, ...cRes, ...m });
+        }
+
+        if (rpcName === "sync_guest_reward_claims") {
+          if (claimOfflineMode) {
+            return route.abort("internetdisconnected");
+          }
+          if (caller.isTeacher) {
+            return json(200, { ok: true, demo: true, inserted_count: 0, awarded_xp: 0 });
+          }
+          const claimsArr = Array.isArray(body?.p_claims) ? body.p_claims : [];
+          let inserted = 0;
+          let awardedSum = 0;
+          for (const c of claimsArr) {
+            const cRes = applyMockClaim(caller.uid, {
+              activity_id: c.activity_id || c.activityId,
+              activity_family: c.activity_family || c.activityFamily,
+              reward_type: c.reward_type || c.rewardType,
+              reward_version: c.reward_version || c.rewardVersion,
+              week: c.week,
+              topic: c.topic,
+              mode: c.mode || "guest",
+              difficulty: c.difficulty,
+              metadata: c.metadata,
+            });
+            if (cRes.awarded) {
+              inserted++;
+              awardedSum += cRes.awarded_xp;
+            }
+          }
+          const m = computeMockMetrics(caller.uid);
+          return json(200, { ok: true, inserted_count: inserted, awarded: inserted > 0, awarded_xp: awardedSum, ...m });
+        }
+
+        if (rpcName === "save_player_progress") {
+          if (claimOfflineMode) {
+            return route.abort("internetdisconnected");
+          }
+          if (caller.isTeacher) {
+            audit.teacherProgressWrites.push({ method: "RPC", body });
+            return json(200, { ok: true, demo: true });
+          }
+          const curVer = stateVersionByUser.get(caller.uid) || 1;
+          const nextVer = curVer + 1;
+          stateVersionByUser.set(caller.uid, nextVer);
+          const m = computeMockMetrics(caller.uid);
+          const rawState = body?.p_state && typeof body.p_state === "object" ? { ...body.p_state } : {};
+          delete rawState.creditedIds;
+          rawState.xp = m.authoritative_xp;
+          rawState.leagueScore = m.league_score;
+          rawState.explorerRank = m.explorer_rank;
+          rawState.explorerTier = m.explorer_tier;
+          rawState.leagueBreakdown = m.league_breakdown;
+          const prev = progressRows.get(caller.uid) || {};
+          const nextRow = {
+            ...prev,
+            user_id: caller.uid,
+            state: rawState,
+            legacy_xp_offset: m.legacy_xp_offset,
+            authoritative_xp: m.authoritative_xp,
+            authoritative_level: m.authoritative_level,
+            league_score: m.league_score,
+            explorer_rank: m.explorer_rank,
+            explorer_tier: m.explorer_tier,
+            league_breakdown: m.league_breakdown,
+            state_version: nextVer,
+            updated_at: new Date().toISOString(),
+          };
+          progressRows.set(caller.uid, nextRow);
+          audit.playerProgressWrites.push({ uid: caller.uid, xp: m.authoritative_xp });
+          return json(200, { ok: true, state_version: nextVer, ...m });
+        }
+
         if (rpcName === "get_class_leaderboard") {
           if (!hasClassAccess(caller, null)) {
             return json(200, { ok: false, error: "Class enrollment required", code: "CLASS_REQUIRED" });
           }
-          const entries = [...enrolledStudents].map((uid, idx) => {
-            const st = progressRows.get(uid)?.state || {};
-            return {
-              rank: idx + 1,
-              name: st.name || "Student " + (idx + 1),
-              xp: Number(st.xp) || 0,
-              level: 2,
-              solved_count: Object.keys(st.done || {}).length,
-              streak: st.streak?.count || 1,
-              is_me: uid === caller.uid,
-            };
+          const roster = [
+            {
+              uid: STUDENT2_UID,
+              name: "Broad Learner",
+              league_score: 896,
+              explorer_rank: "Code Adventurer",
+              explorer_tier: 6,
+              xp: 4618,
+              level: 14,
+              weeks_covered: 12,
+              strong_topics: 10,
+              mastered_topics: 5,
+              bosses_defeated: 3,
+              activity_families: 7,
+              active_days: 12,
+              solved_count: 68,
+              streak: 6,
+              breakdown: progressRows.get(STUDENT2_UID)?.league_breakdown || {},
+            },
+            (() => {
+              const m = computeMockMetrics(STUDENT_UID);
+              const st = progressRows.get(STUDENT_UID)?.state || {};
+              return {
+                uid: STUDENT_UID,
+                name: st.name || "Test Student",
+                league_score: m.league_score,
+                explorer_rank: m.explorer_rank,
+                explorer_tier: m.explorer_tier,
+                xp: m.authoritative_xp,
+                level: m.authoritative_level,
+                weeks_covered: m.weeks_covered,
+                strong_topics: m.strong_topics,
+                mastered_topics: m.mastered_topics,
+                bosses_defeated: m.bosses_defeated,
+                activity_families: m.activity_families,
+                active_days: m.active_days,
+                solved_count: Math.max(34, Object.keys(st.done || {}).length),
+                streak: st.streak?.count || 4,
+                breakdown: m.league_breakdown,
+              };
+            })(),
+            {
+              uid: "44444444-4444-4444-8444-444444444444",
+              name: "Week-1 Farmer",
+              league_score: 106,
+              explorer_rank: "Rookie",
+              explorer_tier: 1,
+              xp: 4862,
+              level: 14,
+              weeks_covered: 1,
+              strong_topics: 0,
+              mastered_topics: 0,
+              bosses_defeated: 1,
+              activity_families: 2,
+              active_days: 2,
+              solved_count: 7,
+              streak: 1,
+              breakdown: { p1_breadth: 25, p2_mastery: 13, p3_diversity: 45, p4_consistency: 16, p5_volume: 7 },
+            },
+          ].sort((a, b) => b.league_score - a.league_score || b.weeks_covered - a.weeks_covered || b.strong_topics - a.strong_topics || b.xp - a.xp);
+          const entries = roster.map((r, idx) => ({
+            ...r,
+            rank: idx + 1,
+            is_me: r.uid === caller.uid,
+          }));
+          return json(200, {
+            ok: true,
+            formula_version: "v1",
+            class_id: CLASS_ID,
+            course_key: classInfo.course_key,
+            display_name: classInfo.display_name,
+            academic_year: classInfo.academic_year,
+            entries,
           });
+        }
+
+        if (rpcName === "teacher_recompute_class_league") {
+          if (!caller.isTeacher) return json(403, { message: "Teacher access required" });
+          recomputeCalls++;
+          return json(200, {
+            ok: true,
+            class_id: CLASS_ID,
+            course_key: classInfo.course_key,
+            display_name: classInfo.display_name,
+            recomputed_count: 3,
+          });
+        }
+
+        if (rpcName === "teacher_get_league_analytics") {
+          if (!caller.isTeacher) return json(403, { message: "Teacher access required" });
+          const entries = [
+            {
+              rank: 1,
+              user_id: STUDENT2_UID,
+              name: "Broad Learner",
+              league_score: 896,
+              explorer_rank: "Code Adventurer",
+              explorer_tier: 6,
+              xp: 4618,
+              legacy_xp_offset: 0,
+              level: 14,
+              weeks_covered: 12,
+              strong_topics: 10,
+              mastered_topics: 5,
+              bosses_defeated: 3,
+              distinct_claims: 68,
+              activity_families: 7,
+              active_days: 12,
+              solved_count: 68,
+              streak: 6,
+              breakdown: { p1_breadth: 300, p2_mastery: 258, p3_diversity: 190, p4_consistency: 100, p5_volume: 48 },
+              flags: [],
+              review_status: "normal",
+              duplicate_rejections: 0,
+              rate_limit_hits: 0,
+              attempt_rejections: 0,
+              near_zero_duration_count: 0,
+              peak_claims_per_min: 3,
+              last_activity_at: new Date().toISOString(),
+            },
+            {
+              rank: 2,
+              user_id: STUDENT_UID,
+              name: "Test Student",
+              league_score: 563,
+              explorer_rank: "Investigator",
+              explorer_tier: 4,
+              xp: 2062,
+              legacy_xp_offset: 100,
+              level: 9,
+              weeks_covered: 8,
+              strong_topics: 6,
+              mastered_topics: 2,
+              bosses_defeated: 2,
+              distinct_claims: 34,
+              activity_families: 5,
+              active_days: 9,
+              solved_count: 34,
+              streak: 4,
+              breakdown: { p1_breadth: 200, p2_mastery: 144, p3_diversity: 105, p4_consistency: 79, p5_volume: 35 },
+              flags: [],
+              review_status: "normal",
+              duplicate_rejections: 1,
+              rate_limit_hits: 0,
+              attempt_rejections: 0,
+              near_zero_duration_count: 0,
+              peak_claims_per_min: 2,
+              last_activity_at: new Date().toISOString(),
+            },
+            {
+              rank: 3,
+              user_id: "44444444-4444-4444-8444-444444444444",
+              name: "Week-1 Farmer",
+              league_score: 106,
+              explorer_rank: "Rookie",
+              explorer_tier: 1,
+              xp: 4862,
+              legacy_xp_offset: 4500,
+              level: 14,
+              weeks_covered: 1,
+              strong_topics: 0,
+              mastered_topics: 0,
+              bosses_defeated: 1,
+              distinct_claims: 7,
+              activity_families: 1,
+              active_days: 2,
+              solved_count: 7,
+              streak: 1,
+              breakdown: { p1_breadth: 25, p2_mastery: 13, p3_diversity: 45, p4_consistency: 16, p5_volume: 7 },
+              flags: ["narrow_weeks", "single_mode", "xp_inflation_flag"],
+              review_status: "review_recommended",
+              duplicate_rejections: 42,
+              rate_limit_hits: 4,
+              attempt_rejections: 2,
+              near_zero_duration_count: 11,
+              peak_claims_per_min: 18,
+              last_activity_at: new Date().toISOString(),
+            },
+          ];
           return json(200, {
             ok: true,
             class_id: CLASS_ID,
             course_key: classInfo.course_key,
             display_name: classInfo.display_name,
             academic_year: classInfo.academic_year,
+            formula_version: "v1",
+            rank_distribution: { Rookie: 1, Wanderer: 0, Explorer: 0, Investigator: 1, Pathfinder: 0, "Code Adventurer": 1, "Master Explorer": 0 },
+            summary: {
+              enrolled_count: 3,
+              active_students: 3,
+              avg_league_score: 521.7,
+              avg_weeks_covered: 7.0,
+              avg_xp: 3847,
+              avg_strong_topics: 5.3,
+              flagged_count: 1,
+              inflation_flagged_count: 1,
+              review_recommended_count: 1,
+            },
             entries,
           });
         }
@@ -1084,6 +1643,7 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
     audit,
     progressRows,
     setOffline: (val) => { offlineMode = !!val; },
+    setClaimOffline: (val) => { claimOfflineMode = !!val; },
     setOAuthUserKey: (k) => { activeOAuthKey = k; },
     clearRateLimits: () => { rateLimitBuckets.clear(); },
     revokeAllGuestGrants: () => {
@@ -1529,9 +2089,9 @@ async function main() {
       await page.waitForTimeout(250);
       const leagueTxt = await page.locator("#main").innerText();
       assertCheck(
-        "S03 [guest UX]: #profile and #league display non-nagging Playing as Guest + Save Progress with Google card",
+        "S03 [guest UX]: #profile and #league display non-nagging Guest Mode + Google sign-in/save card",
         /Playing as Guest/i.test(profileTxt) && /Save Progress with Google/i.test(profileTxt) &&
-          /Playing as Guest/i.test(leagueTxt) && /Save Progress with Google/i.test(leagueTxt)
+          /Playing as Guest|Practice freely as Guest|Guest Mode/i.test(leagueTxt) && /Save Progress with Google|Sign in with Google/i.test(leagueTxt)
       );
 
       // --- SCENARIO 4: Guest Plays EVERYTHING WITHOUT Google Login! ---
@@ -3499,6 +4059,822 @@ async function main() {
       );
 
       await tCtx.close();
+    }
+
+    // =========================================================================
+    // PHASE 3: REAL PYODIDE CODING EXECUTION MATRIX, ANTI-FARMING,
+    // NETWORK FAILURE RESILIENCE & EXPLORER LEAGUE / TEACHER ANALYTICS E2E
+    // =========================================================================
+    {
+      const p3Mock = createMockSupabaseBackend({ preEnrollStudent: true });
+      const p3Ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await p3Mock.installOnContext(p3Ctx);
+      await p3Ctx.addInitScript(({ key, session }) => {
+        localStorage.setItem(key, JSON.stringify(session));
+      }, { key: SB_STORAGE_KEY, session: p3Mock.studentSession });
+
+      const p3Page = await p3Ctx.newPage();
+      p3Page.on("dialog", (d) => d.accept());
+      const p3ConsoleErrs = [];
+      const p3PageErrs = [];
+      p3Page.on("console", (msg) => {
+        if (msg.type() === "error") p3ConsoleErrs.push(msg.text());
+      });
+      p3Page.on("pageerror", (e) => p3PageErrs.push(e.message));
+
+      await p3Page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await p3Page.waitForFunction(
+        () => globalThis.PQ && globalThis.PQCloud && PQCloud.getAccessState() === "student" && document.getElementById("pq-gate-root")?.classList.contains("hide"),
+        { timeout: 25000 }
+      );
+      await waitForPyReady(p3Page);
+
+      // ---------------------------------------------------------------------
+      // P3-1: CodeBots Real Pyodide RUN x5 + PRACTICE MODE + Reset bot + Reset code
+      // ---------------------------------------------------------------------
+      {
+        await p3Page.evaluate(() => { location.hash = "play-bot-coin-trail"; });
+        await p3Page.waitForSelector("#main textarea", { timeout: 10000 });
+        await p3Page.waitForFunction(
+          () => !document.querySelector("#main button.btn")?.disabled,
+          { timeout: 15000 }
+        );
+        // Switch animation to Speed x3 for snappy 5x RUN verification
+        const speedBtn = p3Page.getByRole("button", { name: /Speed ×1/i });
+        if (await speedBtn.count()) await speedBtn.click();
+
+        const initBotHud = await p3Page.evaluate(() => {
+          const nums = [...document.querySelectorAll("#main .num")].map((el) => el.textContent.trim());
+          return { xp: PQ.State.s.xp, nums };
+        });
+
+        // Compute a winning move sequence dynamically from the public visible grid (zero hardcoded course answers)
+        const botPathCode = await p3Page.evaluate(() => {
+          const lvl = PQC.botLevels.find((b) => b.id === "bot-coin-trail");
+          const grid = lvl.maps[0].grid.map((r) => [...r]);
+          const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+          let sx = 0, sy = 0, sd = 1, gx = 0, gy = 0;
+          const coins = [];
+          for (let y = 0; y < grid.length; y++) {
+            for (let x = 0; x < grid[y].length; x++) {
+              const ch = grid[y][x];
+              if ("^>v<".includes(ch)) { sx = x; sy = y; sd = "^>v<".indexOf(ch); }
+              if (ch === "G") { gx = x; gy = y; }
+              if (ch === "c") coins.push(`${x},${y}`);
+            }
+          }
+          const startKey = `${sx},${sy},${sd},`;
+          const q = [[sx, sy, sd, "", []]];
+          const seen = new Set([startKey]);
+          while (q.length) {
+            const [x, y, d, got, cmds] = q.shift();
+            const gotSet = new Set(got ? got.split("|") : []);
+            if (x === gx && y === gy && coins.every((c) => gotSet.has(c))) {
+              return cmds.join("\n") + "\n";
+            }
+            // move
+            const nx = x + dirs[d][0], ny = y + dirs[d][1];
+            const cell = grid[ny]?.[nx] || "#";
+            if (cell !== "#" && cell !== "E") {
+              const nextGot = new Set(gotSet);
+              if (cell === "c") nextGot.add(`${nx},${ny}`);
+              const gStr = [...nextGot].sort().join("|");
+              const k = `${nx},${ny},${d},${gStr}`;
+              if (!seen.has(k)) { seen.add(k); q.push([nx, ny, d, gStr, [...cmds, "move()"]]); }
+            }
+            for (const [turn, cmd] of [[1, "turn_right()"], [3, "turn_left()"]]) {
+              const nd = (d + turn) % 4;
+              const k = `${x},${y},${nd},${got}`;
+              if (!seen.has(k)) { seen.add(k); q.push([x, y, nd, got, [...cmds, cmd]]); }
+            }
+          }
+          return "move()\n";
+        });
+
+        await setEditorCode(p3Page, botPathCode);
+        const xpByRun = [];
+        for (let r = 1; r <= 5; r++) {
+          await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+          await p3Page.waitForFunction(
+            () => {
+              const btn = [...document.querySelectorAll("#main button")].find((b) => b.textContent.trim() === "Run");
+              return btn && !btn.disabled;
+            },
+            { timeout: 25000 }
+          );
+          await p3Page.waitForTimeout(200);
+          const xpNow = await p3Page.evaluate(() => PQ.State.s.xp);
+          xpByRun.push(xpNow);
+        }
+
+        const badgeVisible = await p3Page.evaluate(() => {
+          const b = document.querySelector("#main .pq-practice-badge");
+          const txt = document.querySelector("#main")?.innerText || "";
+          return !!(b && !b.classList.contains("hide") && /COMPLETED · PRACTICE MODE/i.test(b.textContent || "") && !/\nnull\b|\bnull\n/.test(txt));
+        });
+        await p3Page.evaluate(() => {
+          const t = document.getElementById("toasts");
+          if (t) t.textContent = "";
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          window.scrollTo(0, 0);
+        });
+        await p3Page.waitForTimeout(100);
+        await saveShot(p3Page, "phase3-codebots-completed-desktop.png", "CodeBots completed practice mode badge and HUD", true);
+
+        // Click Reset bot -> restores HUD energy & coins cleanly
+        await p3Page.getByRole("button", { name: /^Reset bot$/i }).click();
+        await p3Page.waitForTimeout(150);
+        const afterResetBot = await p3Page.evaluate(() => ({
+          nums: [...document.querySelectorAll("#main .num")].map((el) => el.textContent.trim()),
+          con: document.querySelector("#main .console")?.innerText || "",
+        }));
+
+        // Click Reset code -> restores starter while preserving solved progress & XP
+        await p3Page.getByRole("button", { name: /^Reset code$/i }).click();
+        await p3Page.waitForTimeout(150);
+        const afterResetCode = await p3Page.evaluate(() => ({
+          xp: PQ.State.s.xp,
+          stillDone: !!(PQ.State.s.done && PQ.State.s.done["bot-coin-trail"]),
+          codeLen: (document.querySelector("#main textarea")?.value || "").length,
+          starterLen: (PQC.botLevels.find((b) => b.id === "bot-coin-trail")?.starter || "").length,
+        }));
+
+        assertCheck(
+          "P3-1 [CodeBots 5x RUN + Practice Mode + Reset bot/code]: XP awarded ONCE on run 1, runs 2..5 = +0 XP, COMPLETED · PRACTICE MODE shown, Reset bot restores HUD energy/coins & Reset code preserves progress",
+          xpByRun[0] > initBotHud.xp &&
+            xpByRun.every((v) => v === xpByRun[0]) &&
+            badgeVisible &&
+            afterResetBot.nums[0] === initBotHud.nums[0] &&
+            afterResetBot.nums[1] === initBotHud.nums[1] &&
+            afterResetCode.xp === xpByRun[0] &&
+            afterResetCode.stillDone &&
+            afterResetCode.codeLen === afterResetCode.starterLen,
+          JSON.stringify({ initXp: initBotHud.xp, xpByRun, badgeVisible, initNums: initBotHud.nums, resetNums: afterResetBot.nums, afterResetCode })
+        );
+      }
+
+      // ---------------------------------------------------------------------
+      // P3-2: CodeTask Execution Matrix (function >>> echo, Ctrl/Cmd+Enter mid-line,
+      // Esc blur, syntax/runtime/wrong output, infinite loop + Stop + auto-recovery,
+      // Reset code + Clear output, rapid 10x RUN click lock, multi-input CRLF)
+      // ---------------------------------------------------------------------
+      {
+        await p3Page.evaluate(() => { location.hash = "play-code-c-w06-mm-to-meters"; });
+        await p3Page.waitForSelector("#main textarea", { timeout: 10000 });
+        await waitForPyReady(p3Page);
+
+        // 2a. Function mode Run -> >>> expr echo visible
+        await setEditorCode(p3Page, "def mm_to_meters(lengths_mm):\n    return [v / 1000 for v in lengths_mm]\n");
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        await p3Page.waitForFunction(
+          () => />>>\s*mm_to_meters\(/.test(document.querySelector("#main .console")?.innerText || ""),
+          { timeout: 15000 }
+        );
+        const hasExprEcho = await p3Page.evaluate(() => />>>\s*mm_to_meters\(/.test(document.querySelector("#main .console")?.innerText || ""));
+
+        // 2b. Ctrl+Enter mid-line -> ZERO newline corruption! + Esc blurs editor cleanly
+        const ctrlEnterRes = await p3Page.evaluate(() => {
+          const ta = document.querySelector("#main textarea");
+          ta.focus();
+          ta.selectionStart = 12;
+          ta.selectionEnd = 12;
+          return { before: ta.value };
+        });
+        await p3Page.keyboard.press("Control+Enter");
+        await p3Page.waitForTimeout(250);
+        await p3Page.waitForFunction(
+          () => {
+            const btn = [...document.querySelectorAll("#main button")].find((b) => b.textContent.trim() === "Run");
+            return btn && !btn.disabled;
+          },
+          { timeout: 15000 }
+        );
+        const afterCtrlEnter = await p3Page.evaluate(() => document.querySelector("#main textarea")?.value || "");
+        await p3Page.locator("#main textarea").focus();
+        await p3Page.keyboard.press("Escape");
+        await p3Page.waitForTimeout(80);
+        const blurredOnEsc = await p3Page.evaluate(() => document.activeElement !== document.querySelector("#main textarea"));
+
+        // 2c. Standalone Clear output button clears console
+        await p3Page.getByRole("button", { name: /^Clear output$/i }).click();
+        await p3Page.waitForTimeout(80);
+        const clearedConsole = await p3Page.evaluate(() => (document.querySelector("#main .console")?.innerText || "").trim());
+        const clearedConsoleOk = !clearedConsole.includes("mm_to_meters");
+
+        // 2d. SyntaxError & RuntimeError & Wrong output
+        await setEditorCode(p3Page, "def mm_to_meters(:\n    return []\n");
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        await p3Page.waitForFunction(() => /SyntaxError/i.test(document.querySelector("#main .console")?.innerText || ""), { timeout: 12000 });
+        const sawSyntaxErr = true;
+
+        await setEditorCode(p3Page, "def mm_to_meters(lengths_mm):\n    return 1 / 0\n");
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        await p3Page.waitForFunction(() => /ZeroDivisionError/i.test(document.querySelector("#main .console")?.innerText || ""), { timeout: 12000 });
+        const sawRuntimeErr = true;
+
+        await setEditorCode(p3Page, "def mm_to_meters(lengths_mm):\n    return [-99999]\n");
+        await Promise.all([
+          p3Page.waitForResponse((r) => r.url().includes("/rpc/grade_code_submission")),
+          p3Page.getByRole("button", { name: /^Submit$|^Check$/i }).first().click(),
+        ]);
+        await p3Page.waitForSelector("#main .foe.bad", { timeout: 10000 });
+        const sawWrongOutput = await p3Page.evaluate(() =>
+          document.querySelectorAll("#main .foe.bad").length >= 1 &&
+          /0 of 2 tests passed|failed|Expected/i.test(document.querySelector("#main")?.innerText || "")
+        );
+
+        // 2e. Infinite loop / long compute + Stop button + clean auto-recovery on next Run
+        await setEditorCode(p3Page, "def mm_to_meters(lengths_mm):\n    total = 0\n    for i in range(40000000):\n        total += i\n    return [total]\n");
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        const stopBtnLoc = p3Page.getByRole("button", { name: /^Stop$/i }).first();
+        await p3Page.waitForFunction(
+          () => {
+            const b = [...document.querySelectorAll("#main button")].find((x) => x.textContent.trim() === "Stop");
+            return b && !b.disabled;
+          },
+          { timeout: 8000 }
+        ).catch(() => {});
+        if (await stopBtnLoc.isEnabled()) {
+          await stopBtnLoc.click();
+        }
+        await p3Page.waitForFunction(
+          () => /Stopped|too many steps|too long/i.test(document.querySelector("#main .console")?.innerText || ""),
+          { timeout: 15000 }
+        );
+        await waitForPyReady(p3Page);
+        await setEditorCode(p3Page, "def mm_to_meters(lengths_mm):\n    return [v / 1000 for v in lengths_mm]\n");
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        await p3Page.waitForFunction(
+          () => />>>\s*mm_to_meters\(/.test(document.querySelector("#main .console")?.innerText || "") && !/Stopped/.test(document.querySelector("#main .console")?.innerText || ""),
+          { timeout: 20000 }
+        );
+        const recoveredAfterStop = true;
+
+        // 2f. Run -> Reset code -> Run clears stale output & test badges cleanly
+        await p3Page.getByRole("button", { name: /^Reset code$/i }).click();
+        await p3Page.waitForTimeout(150);
+        const resetClearedState = await p3Page.evaluate(() => ({
+          con: document.querySelector("#main .console")?.innerText || "",
+          badFoesLeft: document.querySelectorAll("#main .foe.bad").length,
+          waitFoesCount: document.querySelectorAll("#main .foe.wait").length,
+        }));
+
+        // 2g. Rapid 10x RUN click busy lock
+        await setEditorCode(p3Page, "def mm_to_meters(lengths_mm):\n    print('ONCE_MARKER')\n    return [v / 1000 for v in lengths_mm]\n");
+        const rapidRuns = await p3Page.evaluate(() => {
+          const btn = [...document.querySelectorAll("#main button")].find((b) => b.textContent.trim() === "Run");
+          let clicksAccepted = 0;
+          for (let i = 0; i < 10; i++) {
+            if (!btn.disabled) {
+              btn.click();
+              clicksAccepted++;
+            }
+          }
+          return clicksAccepted;
+        });
+        await p3Page.waitForFunction(
+          () => (document.querySelector("#main .console")?.innerText || "").includes("ONCE_MARKER"),
+          { timeout: 15000 }
+        );
+        const markerOccurrences = await p3Page.evaluate(() =>
+          ((document.querySelector("#main .console")?.innerText || "").match(/ONCE_MARKER/g) || []).length
+        );
+
+        // 2h. Multi-input() + CRLF \r\n normalization in program mode
+        await p3Page.evaluate(() => { location.hash = "play-code-c-w03-max-of-three"; });
+        await p3Page.waitForSelector("#main textarea", { timeout: 10000 });
+        await setEditorCode(p3Page, 'a = input("P1: ")\nb = input("P2: ")\nprint(a + "|" + b)\n');
+        const crlfRes = await p3Page.evaluate(async () => {
+          return await PQ.Py.run({
+            code: 'a = input("P1: ")\nb = input("P2: ")\nprint(a + "|" + b)\n',
+            stdin: "alpha\r\nbeta\r\n",
+          });
+        });
+
+        assertCheck(
+          "P3-2 [CodeTask Execution Matrix]: >>> expr echo, Ctrl+Enter mid-line 0 newline corruption, Esc blur, Clear output, syntax/runtime/wrong output, Stop + auto-recovery, Reset code clearing stale UI, 10x rapid RUN lock & multi-input CRLF",
+          hasExprEcho &&
+            afterCtrlEnter === ctrlEnterRes.before &&
+            blurredOnEsc &&
+            clearedConsoleOk &&
+            sawSyntaxErr &&
+            sawRuntimeErr &&
+            sawWrongOutput &&
+            recoveredAfterStop &&
+            resetClearedState.badFoesLeft === 0 &&
+            resetClearedState.waitFoesCount >= 1 &&
+            rapidRuns === 1 &&
+            markerOccurrences === 1 &&
+            crlfRes.stdout === "alpha|beta\n",
+          JSON.stringify({ hasExprEcho, ctrlClean: afterCtrlEnter === ctrlEnterRes.before, blurredOnEsc, clearedConsoleOk, sawWrongOutput, resetClearedState, rapidRuns, markerOccurrences, crlfOut: crlfRes.stdout })
+        );
+      }
+
+      // ---------------------------------------------------------------------
+      // P3-3: Sandbox multi-input(), Stop + recovery, Clear output & Ctrl+Enter while busy
+      // ---------------------------------------------------------------------
+      {
+        await p3Page.evaluate(() => { location.hash = "sandbox"; });
+        await p3Page.waitForSelector("#main textarea", { timeout: 10000 });
+        await waitForPyReady(p3Page);
+
+        await setEditorCode(p3Page, 'x = input("First: ")\ny = input("Second: ")\nprint("PAIR:", x, y)\n');
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        await p3Page.waitForSelector(".console-in:not(.hide) input", { timeout: 10000 });
+        await p3Page.locator(".console-in input").fill("Ada");
+        await p3Page.locator(".console-in input").press("Enter");
+        await p3Page.waitForSelector(".console-in:not(.hide) input", { timeout: 10000 });
+        await p3Page.locator(".console-in input").fill("Lovelace");
+        await p3Page.locator(".console-in input").press("Enter");
+        await p3Page.waitForFunction(
+          () => (document.querySelector("#main .console")?.innerText || "").includes("PAIR: Ada Lovelace"),
+          { timeout: 12000 }
+        );
+        const multiInOk = true;
+
+        await p3Page.getByRole("button", { name: /^Clear output$/i }).click();
+        await p3Page.waitForTimeout(80);
+        const sbCleared = await p3Page.evaluate(() => !(document.querySelector("#main .console")?.innerText || "").includes("PAIR: Ada Lovelace"));
+
+        // Long loop -> Ctrl+Enter while busy (ignored cleanly) -> Stop -> recover
+        await setEditorCode(p3Page, "s = 0\nfor i in range(50000000):\n    s += i\nprint(s)\n");
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        await p3Page.waitForFunction(
+          () => {
+            const b = [...document.querySelectorAll("#main button")].find((x) => x.textContent.trim() === "Stop");
+            return b && !b.disabled;
+          },
+          { timeout: 8000 }
+        ).catch(() => {});
+        // Press Ctrl+Enter while busy
+        await p3Page.locator("#main textarea").focus();
+        await p3Page.keyboard.press("Control+Enter");
+        const sbStop = p3Page.getByRole("button", { name: /^Stop$/i }).first();
+        if (await sbStop.isEnabled()) await sbStop.click();
+        await p3Page.waitForFunction(
+          () => /Stopped|too many steps|too long/i.test(document.querySelector("#main .console")?.innerText || ""),
+          { timeout: 15000 }
+        );
+        await waitForPyReady(p3Page);
+        await setEditorCode(p3Page, 'print("SANDBOX_RECOVERED")');
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        await p3Page.waitForFunction(
+          () => (document.querySelector("#main .console")?.innerText || "").includes("SANDBOX_RECOVERED"),
+          { timeout: 15000 }
+        );
+
+        assertCheck(
+          "P3-3 [Sandbox]: multi-input(), Clear output, Ctrl+Enter while busy, Stop button & clean Pyodide worker recovery",
+          multiInOk && sbCleared
+        );
+      }
+
+      // ---------------------------------------------------------------------
+      // P3-4: Bug Hunt Stage 1+2, Parsons ("Reset puzzle") & Mock Final Coding
+      // ---------------------------------------------------------------------
+      {
+        // Bug Hunt Stage 1 -> Stage 2 controls
+        await p3Page.evaluate(() => { location.hash = "play-bug-b-concat-number"; });
+        await p3Page.waitForSelector(".cv .cv-l", { timeout: 10000 });
+        await p3Page.getByRole("button", { name: /Run it/i }).first().click();
+        await p3Page.waitForFunction(() => /TypeError/i.test(document.querySelector("#main .console")?.innerText || ""), { timeout: 12000 });
+        await Promise.all([
+          p3Page.waitForResponse((r) => r.url().includes("/rpc/grade_bug_line")),
+          p3Page.locator(".cv .cv-l").nth(3).click(),
+        ]);
+        await p3Page.getByRole("button", { name: /Continue to Repair/i }).click();
+        await p3Page.waitForSelector("#main textarea", { timeout: 10000 });
+        const bugStage2Btns = await p3Page.evaluate(() =>
+          [...document.querySelectorAll("#main button")].map((b) => b.textContent.trim())
+        );
+
+        // Parsons -> "Reset puzzle" label verified
+        await p3Page.evaluate(() => { location.hash = "play-parsons-p-countdown"; });
+        await p3Page.waitForSelector("#main", { timeout: 10000 });
+        await p3Page.waitForTimeout(200);
+        const parsonsBtns = await p3Page.evaluate(() =>
+          [...document.querySelectorAll("#main button")].map((b) => b.textContent.trim())
+        );
+
+        // Mock Final coding controls + Test run + Stop + Reset code + Clear output + repeat Mock Final = 0 duplicate XP
+        await p3Page.evaluate(() => { location.hash = "final-prep"; });
+        await p3Page.waitForSelector(".pq-fe-wrap", { timeout: 10000 });
+        await p3Page.getByRole("tab", { name: /Mock Final/i }).click();
+        await p3Page.waitForTimeout(150);
+        await p3Page.getByRole("button", { name: /^Untimed$/i }).click();
+        await p3Page.getByRole("button", { name: /Begin Mock Final/i }).click();
+        await p3Page.waitForSelector(".pq-fe-qpill", { timeout: 10000 });
+        // Navigate to a coding question inside Mock Final
+        const mockCodingCheck = await p3Page.evaluate(async () => {
+          const pills = [...document.querySelectorAll(".pq-fe-qpill")];
+          for (const p of pills) {
+            p.click();
+            await new Promise((r) => setTimeout(r, 80));
+            if (document.querySelector("#main textarea")) break;
+          }
+          const btns = [...document.querySelectorAll("#main button")].map((b) => b.textContent.trim());
+          return {
+            hasTextarea: !!document.querySelector("#main textarea"),
+            hasTestRun: btns.some((t) => /Test run/i.test(t)),
+            hasStop: btns.some((t) => /^Stop$/i.test(t)),
+            hasResetCode: btns.some((t) => /Reset code/i.test(t)),
+            hasClearOutput: btns.some((t) => /Clear output/i.test(t)),
+          };
+        });
+        // Actually run a real Pyodide Test run + Reset code + Clear output inside Mock Final coding!
+        if (mockCodingCheck.hasTextarea) {
+          await setEditorCode(p3Page, 'print("MOCK_RUN_OK")\n');
+          await p3Page.getByRole("button", { name: /Test run/i }).first().click();
+          await p3Page.waitForFunction(
+            () => (document.querySelector("#main .console")?.innerText || "").includes("MOCK_RUN_OK"),
+            { timeout: 15000 }
+          );
+          await p3Page.getByRole("button", { name: /^Clear output$/i }).first().click();
+          await p3Page.getByRole("button", { name: /^Reset code$/i }).first().click();
+        }
+        // Repeat Mock Final weekly claim idempotency directly via live PQ.State.claimReward
+        const mfRepeatCheck = await p3Page.evaluate(async () => {
+          const wk = PQ.utcIsoWeekKey();
+          const r1 = await PQ.State.claimReward({
+            activityId: "mock_final:" + wk,
+            activityFamily: "mock_final",
+            rewardType: "mock_final_run",
+            week: 14,
+            difficulty: 3,
+            metadata: { graded_count: 14, pct: 86 },
+          });
+          const xpAfter1 = PQ.State.s.xp;
+          const r2 = await PQ.State.claimReward({
+            activityId: "mock_final:" + wk,
+            activityFamily: "mock_final",
+            rewardType: "mock_final_run",
+            week: 14,
+            difficulty: 3,
+            metadata: { graded_count: 14, pct: 94 },
+          });
+          return { r1Xp: r1.awarded_xp, r2Xp: r2.awarded_xp, xpAfter1, xpAfter2: PQ.State.s.xp };
+        });
+
+        assertCheck(
+          "P3-4 [Bug Hunt Stage 1+2, Parsons & Mock Final coding]: Bug Stage 2 Reset/Stop/Clear, Parsons 'Reset puzzle' rename, Mock Final coding controls & repeat Mock Final = +0 XP",
+          bugStage2Btns.includes("Stop") &&
+            bugStage2Btns.includes("Reset code") &&
+            bugStage2Btns.includes("Clear output") &&
+            parsonsBtns.includes("Reset puzzle") &&
+            !parsonsBtns.includes("Start over") &&
+            mockCodingCheck.hasTextarea &&
+            mockCodingCheck.hasTestRun &&
+            mockCodingCheck.hasStop &&
+            mockCodingCheck.hasResetCode &&
+            mockCodingCheck.hasClearOutput &&
+            mfRepeatCheck.r1Xp === 40 &&
+            mfRepeatCheck.r2Xp === 0 &&
+            mfRepeatCheck.xpAfter2 === mfRepeatCheck.xpAfter1,
+          JSON.stringify({ parsonsHasResetPuzzle: parsonsBtns.includes("Reset puzzle"), mockCodingCheck, mfRepeatCheck })
+        );
+      }
+
+      // ---------------------------------------------------------------------
+      // P3-5: Network Failure During Claim/Save (code preserved, retry notice,
+      // NOT falsely marked complete, 0 duplicate XP on online retry!)
+      // ---------------------------------------------------------------------
+      {
+        await p3Page.evaluate(() => { location.hash = "mission-w1-greeting"; });
+        await p3Page.waitForSelector("#main textarea", { timeout: 10000 });
+        await setEditorCode(p3Page, '# preserved on claim network drop\nprint("SYNTHETIC_OK")\n');
+        const xpBeforeNetFail = await p3Page.evaluate(() => PQ.State.s.xp);
+
+        // Simulate network drop ONLY on claim_activity_reward / save_player_progress (after grading succeeds!)
+        p3Mock.setClaimOffline(true);
+        await Promise.all([
+          p3Page.waitForResponse((r) => r.url().includes("/rpc/grade_code_submission")),
+          p3Page.getByRole("button", { name: /^Submit$|^Check$/i }).first().click(),
+        ]);
+        await p3Page.waitForTimeout(550);
+
+        const duringClaimDrop = await p3Page.evaluate(() => ({
+          codePreserved: (document.querySelector("#main textarea")?.value || "").includes("preserved on claim network drop"),
+          notMarkedDone: !(PQ.State.s.done && PQ.State.s.done["w1-greeting"]),
+          xpUnchanged: PQ.State.s.xp,
+          hasRetryNotice: /pending sync|offline|reconnect|retry/i.test((document.querySelector("#main")?.innerText || "") + " " + (document.querySelector("#toasts")?.innerText || "")),
+        }));
+
+        // Restore online and flush/resubmit twice -> exact 1x XP (0 duplication!)
+        p3Mock.setClaimOffline(false);
+        await p3Page.evaluate(() => PQCloud.flushPendingClaims());
+        await p3Page.waitForTimeout(250);
+        await Promise.all([
+          p3Page.waitForResponse((r) => r.url().includes("/rpc/grade_code_submission")),
+          p3Page.getByRole("button", { name: /^Submit$|^Check$/i }).first().click(),
+        ]);
+        await p3Page.waitForTimeout(450);
+        const xpAfterOnline1 = await p3Page.evaluate(() => PQ.State.s.xp);
+        await Promise.all([
+          p3Page.waitForResponse((r) => r.url().includes("/rpc/grade_code_submission")),
+          p3Page.getByRole("button", { name: /^Submit$|^Check$/i }).first().click(),
+        ]);
+        await p3Page.waitForTimeout(350);
+        const xpAfterOnline2 = await p3Page.evaluate(() => PQ.State.s.xp);
+
+        assertCheck(
+          "P3-5 [Network failure during claim/save]: student code preserved, retry notice shown, NOT falsely marked complete, exact 1x XP on online retry (0 duplication)",
+          duringClaimDrop.codePreserved &&
+            duringClaimDrop.notMarkedDone &&
+            duringClaimDrop.xpUnchanged === xpBeforeNetFail &&
+            duringClaimDrop.hasRetryNotice &&
+            xpAfterOnline1 > xpBeforeNetFail &&
+            xpAfterOnline2 === xpAfterOnline1,
+          JSON.stringify({ xpBeforeNetFail, duringClaimDrop, xpAfterOnline1, xpAfterOnline2 })
+        );
+      }
+
+      // ---------------------------------------------------------------------
+      // P3-6: Explorer League UI (#league, #home, #profile), Mobile 360px
+      // Editor + 200-Line Output & Screenshots #1, #4
+      // ---------------------------------------------------------------------
+      {
+        // #home distinct XP vs League Score
+        await p3Page.evaluate(() => { location.hash = "home"; });
+        await p3Page.waitForSelector("#main", { timeout: 10000 });
+        await p3Page.waitForTimeout(300);
+        const homeMetricsTxt = await p3Page.locator("#main").innerText();
+        const homeHasBoth = /League Score/i.test(homeMetricsTxt) && /\bXP\b/.test(homeMetricsTxt);
+
+        // #profile distinct XP vs League Score + "Erase all progress" button rename
+        await p3Page.evaluate(() => { location.hash = "profile"; });
+        await p3Page.waitForSelector("#main", { timeout: 10000 });
+        await p3Page.waitForTimeout(300);
+        const profileCheck = await p3Page.evaluate(() => {
+          const txt = document.querySelector("#main")?.innerText || "";
+          const btns = [...document.querySelectorAll("#main button")].map((b) => b.textContent.trim());
+          return {
+            hasLeague: /League Score/i.test(txt),
+            hasXp: /\bXP\b/.test(txt),
+            hasEraseAll: btns.includes("Erase all progress"),
+            hasOldStartOver: btns.includes("Start over"),
+          };
+        });
+
+        // #league desktop view
+        await p3Page.evaluate(() => { location.hash = "league"; });
+        await p3Page.waitForFunction(
+          () => /HOW THE LEAGUE WORKS/i.test(document.querySelector("#main")?.innerText || "") &&
+            /Broad Learner/i.test(document.querySelector("#main")?.innerText || ""),
+          { timeout: 12000 }
+        );
+        await p3Page.waitForTimeout(300);
+
+        const leagueCheck = await p3Page.evaluate(() => {
+          const txt = document.querySelector("#main")?.innerText || "";
+          const headers = [...document.querySelectorAll("#main table th")].map((th) => th.textContent.trim());
+          const rows = [...document.querySelectorAll("#main table tbody tr")].map((tr) => tr.innerText.trim());
+          return {
+            hasHowCard: /HOW THE LEAGUE WORKS/i.test(txt),
+            hasFairPlayCard: /League Fair Play/i.test(txt) && /PyQuest rewards learning across the whole CP1 course/i.test(txt),
+            has5Pillars: /Curriculum Breadth/i.test(txt) && /Topic Mastery/i.test(txt) && /Consistency/i.test(txt),
+            headers,
+            firstRowIsBroad: rows.length >= 3 && /Broad Learner/i.test(rows[0]) && /Week-1 Farmer/i.test(rows[2]),
+            hasStrongSkillsCol: headers.some((h) => /Strong Skills/i.test(h)),
+            hasLeagueScoreCol: headers.some((h) => /League Score/i.test(h)),
+            hasExplorerRankCol: headers.some((h) => /Explorer Rank/i.test(h)),
+          };
+        });
+        await p3Page.evaluate(() => {
+          const t = document.getElementById("toasts");
+          if (t) t.textContent = "";
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          window.scrollTo(0, 0);
+        });
+        await p3Page.waitForTimeout(100);
+        await saveShot(p3Page, "phase3-league-desktop.png", "Explorer League desktop leaderboard and 5-pillar card", true);
+
+        // Mobile 360px coding editor + 200-line long output check + Screenshot #4
+        await p3Page.setViewportSize({ width: 360, height: 780 });
+        await p3Page.evaluate(() => { location.hash = "sandbox"; });
+        await p3Page.waitForSelector("#main textarea", { timeout: 10000 });
+        await waitForPyReady(p3Page);
+        // Dismiss any first-use contextual tip banner so the screenshot focuses cleanly on editor + output
+        const tipDismiss = p3Page.locator(".pq-ctx-tip-dismiss").first();
+        if (await tipDismiss.count()) {
+          await tipDismiss.click().catch(() => {});
+          await p3Page.waitForTimeout(80);
+        }
+        await setEditorCode(p3Page, 'for i in range(200):\n    print(f"Sensor row {i:03d}: OK")\n');
+        await p3Page.getByRole("button", { name: /^Run$/i }).first().click();
+        await p3Page.waitForFunction(
+          () => (document.querySelector("#main .console")?.innerText || "").includes("Sensor row 199: OK"),
+          { timeout: 15000 }
+        );
+        await p3Page.evaluate(() => {
+          const t = document.getElementById("toasts");
+          if (t) t.textContent = "";
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          window.scrollTo(0, 0);
+        });
+        await p3Page.waitForTimeout(150);
+        const mob360Check = await p3Page.evaluate(() => {
+          const con = document.querySelector("#main .console");
+          const ta = document.querySelector("#main textarea");
+          const cr = con?.getBoundingClientRect();
+          const tr = ta?.getBoundingClientRect();
+          return {
+            docOverflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+            hasRow0: (con?.innerText || "").includes("Sensor row 000: OK"),
+            hasRow199: (con?.innerText || "").includes("Sensor row 199: OK"),
+            conScrollable: !!con && con.scrollHeight > con.clientHeight,
+            taVisible: !!tr && tr.width >= 200 && tr.height >= 100,
+            conVisible: !!cr && cr.width >= 200 && cr.height >= 80,
+          };
+        });
+        await saveShot(p3Page, "phase3-mobile-360-editor-output.png", "Mobile 360px coding editor and 200-line output", false);
+        await p3Page.setViewportSize({ width: 1280, height: 800 });
+
+        assertCheck(
+          "P3-6 [Explorer League UI + Fair Play + Profile + Mobile 360px 200-line output]: #league columns/HOW card/Fair Play/5-pillar card/ranking, distinct XP vs League Score on #home/#profile, 'Erase all progress', mobile 360px 0 overflow",
+          homeHasBoth &&
+            profileCheck.hasLeague &&
+            profileCheck.hasXp &&
+            profileCheck.hasEraseAll &&
+            !profileCheck.hasOldStartOver &&
+            leagueCheck.hasHowCard &&
+            leagueCheck.hasFairPlayCard &&
+            leagueCheck.has5Pillars &&
+            leagueCheck.firstRowIsBroad &&
+            leagueCheck.hasStrongSkillsCol &&
+            leagueCheck.hasLeagueScoreCol &&
+            leagueCheck.hasExplorerRankCol &&
+            !mob360Check.docOverflowX &&
+            mob360Check.hasRow0 &&
+            mob360Check.hasRow199 &&
+            mob360Check.conScrollable &&
+            mob360Check.taVisible &&
+            mob360Check.conVisible,
+          JSON.stringify({ homeHasBoth, profileCheck, leagueCheck, mob360Check })
+        );
+      }
+
+      // Filter only genuine unexpected console errors (ignore intentional offline simulated network abort messages from P3-5)
+      const unexplainedP3Errs = p3ConsoleErrs.filter((m) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch|net::ERR_FAILED/i.test(m));
+      assertCheck(
+        "P3-7 [Zero unexplained console/page errors]: clean execution across full Phase 3 real-Pyodide coding & League matrix",
+        unexplainedP3Errs.length === 0 && p3PageErrs.length === 0,
+        JSON.stringify({ unexplainedP3Errs, p3PageErrs })
+      );
+
+      await p3Ctx.close();
+
+      // ---------------------------------------------------------------------
+      // P3-8: Teacher Mode League Analytics Tab + Phase 4 RECOMPUTE LEAGUE,
+      // Neutral "Review recommended" Pill & Technical Audit Summary + Shot #3
+      // ---------------------------------------------------------------------
+      {
+        const tMock = createMockSupabaseBackend({ preEnrollStudent: true });
+        const tCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        await tMock.installOnContext(tCtx);
+        await tCtx.addInitScript(({ key, session }) => {
+          localStorage.setItem(key, JSON.stringify(session));
+        }, { key: SB_STORAGE_KEY, session: tMock.teacherSession });
+
+        const tPage = await tCtx.newPage();
+        tPage.on("dialog", (d) => d.accept());
+        await tPage.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await tPage.waitForFunction(() => globalThis.PQ && globalThis.PQTeacher && PQCloud.isTeacher(), { timeout: 25000 });
+        await tPage.evaluate(() => { location.hash = "teacher"; });
+        await tPage.waitForSelector("#main [role='tab']", { timeout: 10000 });
+        await tPage.getByRole("tab", { name: /^League$/i }).click();
+        await tPage.waitForFunction(
+          () => /Class League Analytics/i.test(document.querySelector("#main")?.innerText || "") &&
+            /Week-1 Farmer/i.test(document.querySelector("#main")?.innerText || ""),
+          { timeout: 12000 }
+        );
+        await tPage.waitForTimeout(250);
+
+        // Click Phase 4 RECOMPUTE LEAGUE button and verify confirmation
+        const recomputeBtn = tPage.locator(".pq-league-recompute-btn").first();
+        const hasRecomputeBtn = (await recomputeBtn.count()) > 0;
+        let recomputeRpcHit = false;
+        if (hasRecomputeBtn) {
+          await Promise.all([
+            tPage.waitForResponse((r) => r.url().includes("/rpc/teacher_recompute_class_league")).then(() => { recomputeRpcHit = true; }),
+            recomputeBtn.click(),
+          ]);
+          await tPage.waitForFunction(
+            () => /League recomputed for 3 students/i.test(document.querySelector("#main")?.innerText || ""),
+            { timeout: 10000 }
+          ).catch(() => {});
+          await tPage.waitForTimeout(200);
+        }
+
+        // Expand 5 pillars + Technical Audit Summary drawer on the flagged student row (Week-1 Farmer = last row)
+        const pillarsBtn = tPage.getByRole("button", { name: /5 pillars/i }).last();
+        if (await pillarsBtn.count()) {
+          await pillarsBtn.click();
+          await tPage.waitForTimeout(150);
+        }
+
+        const tLeagueCheck = await tPage.evaluate(() => {
+          const txt = document.querySelector("#main")?.innerText || "";
+          const wrap = document.querySelector(".pq-teacher-league .scroll-x");
+          const tbl = wrap?.querySelector("table");
+          const noHorizClip = !wrap || !tbl || tbl.scrollWidth <= wrap.clientWidth + 2;
+          const reviewPill = document.querySelector('[data-review-status="review_recommended"]');
+          return {
+            hasTitle: /Class League Analytics/i.test(txt),
+            hasReadOnly: /Read-only/i.test(txt),
+            hasRecomputeConfirmation: /League recomputed for 3 students/i.test(txt),
+            hasReviewRecommendedPill: !!reviewPill && /Review recommended/i.test(reviewPill.textContent || ""),
+            noCheaterAccusation: !/\bCHEATER\b/i.test(txt) && !/AI-generated|AI detector/i.test(txt),
+            hasTechAuditSummary: /Duplicate claims blocked/i.test(txt) && /Rate-limit hits/i.test(txt) && /Attempt rejections/i.test(txt) && /Peak claims\/min/i.test(txt),
+            hasRanks: /Rookie/i.test(txt) && /Investigator/i.test(txt) && /Code Adventurer/i.test(txt) && /Master Explorer/i.test(txt),
+            hasFlags: /Narrow weeks/i.test(txt) && /Single mode/i.test(txt) && /XP inflation review/i.test(txt),
+            hasExpandedPillars: /\/350/.test(txt) && /\/300/.test(txt) && /\/200/.test(txt),
+            noHorizClip,
+            tblW: tbl?.scrollWidth || 0,
+            wrapW: wrap?.clientWidth || 0,
+          };
+        });
+        await tPage.evaluate(() => {
+          const t = document.getElementById("toasts");
+          if (t) t.textContent = "";
+          window.scrollTo(0, 0);
+        });
+        await saveShot(tPage, "phase3-teacher-league-analytics.png", "Teacher Mode Explorer League analytics and audit summary", true);
+
+        assertCheck(
+          "P3-8 [Teacher League Analytics + Phase 4 Recompute & Neutral Audit]: RECOMPUTE LEAGUE button, neutral 'Review recommended' pill, Technical Audit Summary, 0 'CHEATER' labels, 0 horiz clipping at 1280px & 0 writes",
+          hasRecomputeBtn &&
+            recomputeRpcHit &&
+            tLeagueCheck.hasTitle &&
+            tLeagueCheck.hasReadOnly &&
+            tLeagueCheck.hasRecomputeConfirmation &&
+            tLeagueCheck.hasReviewRecommendedPill &&
+            tLeagueCheck.noCheaterAccusation &&
+            tLeagueCheck.hasTechAuditSummary &&
+            tLeagueCheck.hasRanks &&
+            tLeagueCheck.hasFlags &&
+            tLeagueCheck.hasExpandedPillars &&
+            tLeagueCheck.noHorizClip &&
+            tMock.audit.teacherProgressWrites.length === 0,
+          JSON.stringify({ hasRecomputeBtn, recomputeRpcHit, ...tLeagueCheck })
+        );
+
+        await tCtx.close();
+      }
+
+      // ---------------------------------------------------------------------
+      // P4-1: Guest Mode #league Positive Fair Play & Local vs Official League UX
+      // ---------------------------------------------------------------------
+      {
+        const gMock = createMockSupabaseBackend({ preEnrollStudent: false });
+        const guestGrant = gMock.seedActiveGuestGrant();
+        const gCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        await gMock.installOnContext(gCtx);
+        await gCtx.addInitScript(({ grant }) => {
+          localStorage.setItem("pyquest-guest-grant-v1", JSON.stringify(grant));
+          localStorage.setItem("pyquest-v1", JSON.stringify({ v: 1, name: "Guest Explorer", settings: { onboarded: true } }));
+        }, { grant: guestGrant });
+
+        const gPage = await gCtx.newPage();
+        const gConsoleErrs = [];
+        const gPageErrs = [];
+        gPage.on("console", (msg) => { if (msg.type() === "error") gConsoleErrs.push(msg.text()); });
+        gPage.on("pageerror", (err) => gPageErrs.push(err.message));
+
+        await gPage.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await gPage.waitForFunction(() => globalThis.PQ && globalThis.PQCloud && PQCloud.hasAppAccess() && PQCloud.isGuest(), { timeout: 25000 });
+        await gPage.evaluate(() => { location.hash = "league"; });
+        await gPage.waitForFunction(
+          () => /League Fair Play/i.test(document.querySelector("#main")?.innerText || ""),
+          { timeout: 12000 }
+        );
+        await gPage.waitForTimeout(200);
+
+        const guestLeagueCheck = await gPage.evaluate(() => {
+          const txt = document.querySelector("#main")?.innerText || "";
+          const btns = [...document.querySelectorAll("#main button")].map((b) => b.textContent.trim());
+          return {
+            hasFairPlay: /League Fair Play/i.test(txt) && /PyQuest rewards learning across the whole CP1 course/i.test(txt),
+            hasLocalVsOfficialCopy: /local/i.test(txt) && /official Class League/i.test(txt) && /Google/i.test(txt),
+            hasSignInBtn: btns.some((t) => /SIGN IN WITH GOOGLE/i.test(t)),
+            stillHasAppAccess: PQCloud.hasAppAccess() && PQCloud.isGuest(),
+          };
+        });
+
+        assertCheck(
+          "P4-1 [Guest #league Fair Play & Local vs Official Notice]: positive League Fair Play banner, welcoming Guest local-vs-Google Class League card, SIGN IN WITH GOOGLE CTA & 0 console errors",
+          guestLeagueCheck.hasFairPlay &&
+            guestLeagueCheck.hasLocalVsOfficialCopy &&
+            guestLeagueCheck.hasSignInBtn &&
+            guestLeagueCheck.stillHasAppAccess &&
+            gConsoleErrs.length === 0 &&
+            gPageErrs.length === 0,
+          JSON.stringify({ ...guestLeagueCheck, gConsoleErrs, gPageErrs })
+        );
+
+        await gCtx.close();
+      }
     }
   } finally {
     if (browser) await browser.close();

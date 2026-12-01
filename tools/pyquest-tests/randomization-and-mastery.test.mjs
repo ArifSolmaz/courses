@@ -604,23 +604,25 @@ const allItems = PQMastery.collectAllItems();
 }
 
 // ===========================================================================
-// 9. Non-Punitive Learning XP
+// 9. Idempotent Non-Punitive Learning XP (0 repeat XP, 0 correction inversion)
 // ===========================================================================
 {
   const xpWithHints = PQMastery.computeLearningXp({ baseXp: 50, diff: 2, hintsUsed: 4, attempts: 3, firstSolve: true });
   const xpIndependent = PQMastery.computeLearningXp({ baseXp: 50, diff: 2, hintsUsed: 0, attempts: 1, firstSolve: true });
+  const xpFailThenClean = PQMastery.computeLearningXp({ baseXp: 50, diff: 2, hintsUsed: 0, attempts: 2, firstSolve: true });
   const xpRepeat = PQMastery.computeLearningXp({ baseXp: 50, diff: 2, hintsUsed: 0, attempts: 1, firstSolve: false });
 
   assertCheck(
-    "learning-xp: using hints preserves 100% core XP + correction bonus; hint-free adds independence bonus",
+    "learning-xp: hints preserve 100% core XP; hint-free adds independence bonus; repeat solve = +0 XP (practice mode)",
     xpWithHints.coreXp === 50 &&
-      xpWithHints.correctionBonus > 0 &&
-      xpWithHints.total >= 50 &&
+      xpWithHints.correctionBonus === 0 &&
+      xpWithHints.total === 50 &&
       xpIndependent.coreXp === 50 &&
       xpIndependent.independenceBonus > 0 &&
+      xpIndependent.total >= xpFailThenClean.total &&
       xpRepeat.repeat === true &&
-      xpRepeat.total > 0 &&
-      xpRepeat.total < xpIndependent.total,
+      xpRepeat.practiceOnly === true &&
+      xpRepeat.total === 0,
     `hints=${xpWithHints.label} | indep=${xpIndependent.label} | repeat=${xpRepeat.label}`
   );
 }
@@ -756,16 +758,15 @@ const allItems = PQMastery.collectAllItems();
 
   const mergedOnce = cloudApi.mergeGuestIntoCloud(cloudState, guestState);
   assertCheck(
-    "guest-merge: overlapping activity IDs are NOT double-credited; only new guest activity XP is added",
-    mergedOnce.xp === 220 &&
+    "guest-merge: NEVER adds guest XP in client JS (server sync_guest_reward_claims reconciles); unions done/badges/mockFinals",
+    mergedOnce.xp === 150 &&
       mergedOnce.name === "Cloud Student" &&
       Object.keys(mergedOnce.done).length === 3 &&
       mergedOnce.done["b-concat-number"].stars === 3 &&
       Object.keys(mergedOnce.badges).length === 2 &&
       mergedOnce.badges["first-solve"] === 1000 &&
       Object.keys(mergedOnce.meaningfulBadges).length === 2 &&
-      mergedOnce.mockFinals.length === 2 &&
-      mergedOnce.week.xp === 220,
+      mergedOnce.mockFinals.length === 2,
     `xp=${mergedOnce.xp}, done=${Object.keys(mergedOnce.done).length}, badges=${Object.keys(mergedOnce.badges).length}, mf=${mergedOnce.mockFinals.length}`
   );
 
@@ -775,10 +776,9 @@ const allItems = PQMastery.collectAllItems();
   const mergedCross = cloudApi.mergeGuestIntoCloud(mergedThrice, mergedOnce);
   assertCheck(
     "guest-merge anti-duplication: 3x repeated merges produce IDENTICAL XP, badges, done, evidence & mockFinals",
-    mergedTwice.xp === 220 &&
-      mergedThrice.xp === 220 &&
-      mergedCross.xp === 220 &&
-      mergedThrice.week.xp === 220 &&
+    mergedTwice.xp === 150 &&
+      mergedThrice.xp === 150 &&
+      mergedCross.xp === 150 &&
       Object.keys(mergedThrice.badges).length === 2 &&
       Object.keys(mergedThrice.meaningfulBadges).length === 2 &&
       Object.keys(mergedThrice.done).length === 3 &&

@@ -87,14 +87,16 @@
       parts: Object.freeze([
         Object.freeze({ strong: "XP" }),
         " tracks your personal progress and milestones, while ",
+        Object.freeze({ strong: "League Fair Play" }),
+        " (",
         Object.freeze({ strong: "League Score & Explorer Ranks" }),
-        " reward broad exploration and mastery across CP1 weeks, topics, and modes — not repeating the same easy activity. Learning Python is always more important than XP."
+        ") rewards broad exploration and mastery across CP1 weeks, topics, and modes rather than repeating already-solved activities. Learning Python is always more important than XP."
       ])
     }),
     Object.freeze({
       num: 7,
       title: "Save progress",
-      text: "Play right away as a guest (saved on this device). Google login is optional to save and sync across devices.",
+      text: "Practice freely right away as a guest (saved locally on this device). Optional Google login saves your progress across devices and unlocks official Class League participation.",
       showGoogleCta: true
     }),
     Object.freeze({
@@ -1039,13 +1041,13 @@
           body.replaceChildren(
             el("h2", { id: titleId, class: "pq-help-title" }, "Want to keep your progress?"),
             el("p", { class: "pq-help-lead" },
-              "You can play right now as a guest. If you want PyQuest to save your XP, League Score, Explorer Rank, achievements, mastery, weak topics, campaign progress, and final-exam readiness across devices, sign in with Google anytime."
+              "You can practice freely right now as a guest on this device. Sign in with Google anytime to save your XP, League Score, Explorer Rank, achievements, mastery, weak topics, campaign progress, and final-exam readiness across devices and join the official Class League."
             ),
             el("div", { class: "note pq-help-callout small" },
               el("strong", null, "XP"),
               " tracks personal progress, while ",
-              el("strong", null, "League Score & Explorer Ranks"),
-              " reward exploring new CP1 weeks, topics, and modes — not repeating the same easy activity."
+              el("strong", null, "League Fair Play"),
+              " (League Score & Explorer Ranks) rewards exploring new CP1 weeks, topics, and modes — not repeating already-solved activities."
             )
           );
           const googleBtn = el("button", {

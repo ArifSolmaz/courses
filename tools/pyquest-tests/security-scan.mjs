@@ -300,7 +300,7 @@ function listPublicFiles(dir) {
     `PQC.pre keys=[${preKeys.join(", ")}]`
   );
 
-  // Check ALL 15 public files (JS, HTML, CSS, SQL, JSON) for global secrets & forbidden class code
+  // Check ALL 15 public files (JS, HTML, CSS, SQL, JSON) for global secrets, forbidden class code & prohibited surveillance/anti-cheat patterns
   const forbiddenClassCodeRe = new RegExp("cp1" + "_2026", "gi");
   const globalSecretPatterns = [
     { label: "STRICTLY ZERO class code cp1_2026 literal", re: forbiddenClassCodeRe },
@@ -311,6 +311,11 @@ function listPublicFiles(dir) {
     { label: "No hardcoded Escape Room final password '1491625'", re: /1491625/g },
     { label: "No client-side role spoofing via localStorage/URL", re: /(?:localStorage|sessionStorage|searchParams)[^;\n]{0,80}(?:teacher|isTeacher|role\s*===?\s*['"]teacher)/gi },
     { label: "No client-side class enrollment bypass via localStorage/URL", re: /(?:localStorage|sessionStorage|searchParams)[^;\n]{0,80}(?:enrolled|class_code|classCode|bypassClass)/gi },
+    { label: "No accusatory 'CHEATER' auto-label", re: /\bCHEATER\b|["']cheater["']/gi },
+    { label: "No AI-authorship detector or probability score", re: /\b(?:ai_detect|aiDetect|gptzero|aiProbability|ai_probability|plagiarismScore|authorshipScore)\b/gi },
+    { label: "No copy/paste/cut preventDefault() restriction", re: /addEventListener\s*\(\s*["'](?:copy|paste|cut)["'][\s\S]{0,160}preventDefault|on(?:copy|paste|cut)\s*=[\s\S]{0,100}preventDefault/gi },
+    { label: "No canvas/WebGL/audio/hardware fingerprinting", re: /\b(?:WEBGL_debug_renderer_info|OfflineAudioContext|navigator\.hardwareConcurrency|navigator\.deviceMemory|fingerprintjs)\b/gi },
+    { label: "No webcam/mic/eye-tracking proctoring", re: /\b(?:getUserMedia|navigator\.mediaDevices|webgazer|eyeTrack|proctorMode)\b/gi },
   ];
 
   for (const full of contentFiles) {
@@ -384,7 +389,7 @@ function listPublicFiles(dir) {
       /helpSeen/.test(cloudSrc)
   );
   check(
-    "cloud-sync: exports class-code-first guest-grant, anti-duplication & teacher RPC wrappers",
+    "cloud-sync: exports class-code-first guest-grant, anti-duplication, authoritative reward & teacher RPC wrappers",
     /enterClassWithCode/.test(cloudSrc) &&
       /verifyGuestGrant/.test(cloudSrc) &&
       /claimGuestGrant/.test(cloudSrc) &&
@@ -394,7 +399,20 @@ function listPublicFiles(dir) {
       /hasAppAccess/.test(cloudSrc) &&
       /gradeDecomposition/.test(cloudSrc) &&
       /teacherRotateClassCode/.test(cloudSrc) &&
-      /getClassLeaderboard/.test(cloudSrc)
+      /getClassLeaderboard/.test(cloudSrc) &&
+      /claimActivityReward/.test(cloudSrc) &&
+      /syncGuestRewardClaims/.test(cloudSrc) &&
+      /teacherGetLeagueAnalytics/.test(cloudSrc) &&
+      /flushPendingClaims/.test(cloudSrc) &&
+      /startChallengeAttempt/.test(cloudSrc) &&
+      /teacherRecomputeClassLeague/.test(cloudSrc)
+  );
+  check(
+    "cloud-sync: ZERO direct player_progress.upsert (uses authoritative save_player_progress RPC)",
+    !/from\(\s*["']player_progress["']\s*\)[\s\S]{0,160}\.upsert\s*\(/.test(cloudSrc) &&
+      /rpc\(\s*["']save_player_progress["']/.test(cloudSrc) &&
+      /pyquest-guest-claims-v1/.test(cloudSrc) &&
+      /pyquest-pending-claims-v1/.test(cloudSrc)
   );
 
   const teacherSrc = read("teacher-mode.js");
@@ -504,10 +522,11 @@ function listPublicFiles(dir) {
   check("sql: atomic begin; ... commit; transaction", /\bbegin;/i.test(sql) && /\bcommit;/i.test(sql));
   check("sql: enables pgcrypto extension for salted SHA-256 class codes & guest tokens", /create\s+extension\s+if\s+not\s+exists\s+pgcrypto/i.test(sql));
 
-  // ALL 12 Required Tables: idempotent creation + RLS enabled + revoke all from public, anon, authenticated + ZERO anon table grants
+  // ALL 16 Required Tables: idempotent creation + RLS enabled + revoke all from public, anon, authenticated + ZERO anon table grants
   const requiredTables = [
     "public.user_roles",
     "public.player_progress",
+    "public.reward_claims",
     "public.teacher_answer_keys",
     "public.grader_cases",
     "public.quiz_attempts",
@@ -518,6 +537,9 @@ function listPublicFiles(dir) {
     "public.class_join_attempts",
     "public.class_guest_grants",
     "public.class_code_rate_limits",
+    "public.challenge_attempts",
+    "public.rpc_rate_limits",
+    "public.competitive_audit_log",
   ];
   for (const tbl of requiredTables) {
     const escaped = tbl.replace(".", "\\.");
@@ -575,14 +597,43 @@ function listPublicFiles(dir) {
       /create\s+or\s+replace\s+function\s+private\.clear_class_code_failures/i.test(sql)
   );
 
-  // player_progress must block teacher INSERT/UPDATE
+  // player_progress must be SELECT-only for authenticated (REVOKE INSERT/UPDATE/DELETE, zero client write policies)
   const progressBlock = sql.slice(
     sql.indexOf("create table if not exists public.player_progress"),
+    sql.indexOf("create table if not exists public.reward_claims")
+  );
+  check(
+    "sql: player_progress revokes INSERT/UPDATE/DELETE from authenticated & drops student write policies (SELECT-only RLS)",
+    /revoke\s+insert,\s*update,\s*delete\s+on\s+table\s+public\.player_progress\s+from\s+authenticated/i.test(progressBlock) &&
+      /grant\s+select\s+on\s+table\s+public\.player_progress\s+to\s+authenticated/i.test(progressBlock) &&
+      !/grant\s+[^;]*\b(?:insert|update|delete)\b[^;]*on\s+table\s+public\.player_progress/i.test(progressBlock) &&
+      !/create\s+policy\s+[^;]+\s+on\s+public\.player_progress\s+for\s+(?:insert|update|delete)/i.test(progressBlock) &&
+      /not\s+\(\s*select\s+private\.is_teacher\(\)\s*\)/i.test(progressBlock)
+  );
+
+  // reward_claims table: UNIQUE constraint + SELECT-only RLS + zero client writes
+  const rewardClaimsBlock = sql.slice(
+    sql.indexOf("create table if not exists public.reward_claims"),
     sql.indexOf("create or replace function public.hook_limit_pyquest_users")
   );
   check(
-    "sql: player_progress blocks teacher inserts/updates via RLS",
-    /not\s+\(\s*select\s+private\.is_teacher\(\)\s*\)/i.test(progressBlock)
+    "sql: reward_claims enforces UNIQUE(user_id, activity_id, reward_type, reward_version) + SELECT-only RLS (zero client writes)",
+    /unique\s*\(\s*user_id,\s*activity_id,\s*reward_type,\s*reward_version\s*\)/i.test(rewardClaimsBlock) &&
+      /alter\s+table\s+public\.reward_claims\s+enable\s+row\s+level\s+security/i.test(rewardClaimsBlock) &&
+      /grant\s+select\s+on\s+table\s+public\.reward_claims\s+to\s+authenticated/i.test(rewardClaimsBlock) &&
+      !/grant\s+[^;]*\b(?:insert|update|delete)\b[^;]*on\s+table\s+public\.reward_claims/i.test(rewardClaimsBlock) &&
+      !/create\s+policy\s+[^;]+\s+on\s+public\.reward_claims\s+for\s+(?:insert|update|delete)/i.test(rewardClaimsBlock) &&
+      /for\s+select\s+to\s+authenticated/i.test(rewardClaimsBlock)
+  );
+
+  // save_player_progress strips client-writable XP/League/creditedIds fields & enforces VERSION_CONFLICT
+  const saveProgressIdx = sql.indexOf("create or replace function public.save_player_progress");
+  const saveProgressBlock = saveProgressIdx >= 0 ? sql.slice(saveProgressIdx, saveProgressIdx + 5500) : "";
+  check(
+    "sql: save_player_progress strips client XP/League/creditedIds fields and enforces VERSION_CONFLICT",
+    saveProgressIdx >= 0 &&
+      /p_state[\s\S]{0,160}-\s*'xp'[\s\S]{0,160}-\s*'creditedIds'[\s\S]{0,160}-\s*'leagueScore'/.test(saveProgressBlock) &&
+      /VERSION_CONFLICT/.test(saveProgressBlock)
   );
 
   // Every SECURITY DEFINER function must have `set search_path = ''`
@@ -635,7 +686,44 @@ function listPublicFiles(dir) {
     );
   }
 
-  // 10 Strictly Authenticated-Only RPCs (NEVER granted to anon!)
+  // Phase 4 Competitive Integrity tables: zero client writes on challenge_attempts, rpc_rate_limits, competitive_audit_log
+  const phase4TablesStart = sql.indexOf("create table if not exists public.challenge_attempts");
+  const phase4TablesEnd = sql.indexOf("create or replace function private.derive_request_ip_bucket");
+  const phase4Block = phase4TablesStart >= 0 && phase4TablesEnd > phase4TablesStart
+    ? sql.slice(phase4TablesStart, phase4TablesEnd)
+    : sql.slice(phase4TablesStart, phase4TablesStart + 6500);
+  check(
+    "sql: challenge_attempts, rpc_rate_limits & competitive_audit_log have ZERO client write grants or write policies",
+    phase4TablesStart >= 0 &&
+      !/grant\s+[^;]*\b(?:insert|update|delete)\b[^;]*on\s+table\s+public\.(?:challenge_attempts|rpc_rate_limits|competitive_audit_log)/i.test(phase4Block) &&
+      !/create\s+policy\s+[^;]+\s+on\s+public\.(?:challenge_attempts|rpc_rate_limits|competitive_audit_log)\s+for\s+(?:insert|update|delete)/i.test(phase4Block) &&
+      /alter\s+table\s+public\.challenge_attempts\s+enable\s+row\s+level\s+security/i.test(phase4Block) &&
+      /alter\s+table\s+public\.rpc_rate_limits\s+enable\s+row\s+level\s+security/i.test(phase4Block) &&
+      /alter\s+table\s+public\.competitive_audit_log\s+enable\s+row\s+level\s+security/i.test(phase4Block)
+  );
+
+  // claim_activity_reward validates p_attempt_id/p_attempt_nonce, enforces RATE_LIMITED, and strips client speed/timing fields
+  const claimRewardIdx = sql.indexOf("create or replace function public.claim_activity_reward");
+  const claimRewardEnd = sql.indexOf("create or replace function public.sync_guest_reward_claims", claimRewardIdx);
+  const claimRewardBlock = claimRewardIdx >= 0 && claimRewardEnd > claimRewardIdx
+    ? sql.slice(claimRewardIdx, claimRewardEnd)
+    : "";
+  check(
+    "sql: claim_activity_reward validates attempt_id/nonce (ATTEMPT_ALREADY_FINALIZED/EXPIRED/INVALID), RATE_LIMITED & strips timing fields",
+    claimRewardBlock.length > 0 &&
+      /p_attempt_id\s+uuid\s+default\s+null/i.test(claimRewardBlock) &&
+      /p_attempt_nonce\s+text\s+default\s+null/i.test(claimRewardBlock) &&
+      claimRewardBlock.includes("ATTEMPT_ALREADY_FINALIZED") &&
+      claimRewardBlock.includes("ATTEMPT_EXPIRED") &&
+      claimRewardBlock.includes("INVALID_ATTEMPT") &&
+      claimRewardBlock.includes("RATE_LIMITED") &&
+      claimRewardBlock.includes("completed_in") &&
+      claimRewardBlock.includes("elapsed_ms") &&
+      claimRewardBlock.includes("inTime") &&
+      claimRewardBlock.includes("speed_bonus")
+  );
+
+  // 16 Strictly Authenticated-Only RPCs (NEVER granted to anon!)
   const authOnlyRpcs = [
     "public.claim_guest_grant",
     "public.join_class_with_code",
@@ -647,6 +735,12 @@ function listPublicFiles(dir) {
     "public.teacher_deactivate_class_codes",
     "public.teacher_revoke_guest_grants",
     "public.get_class_leaderboard",
+    "public.claim_activity_reward",
+    "public.sync_guest_reward_claims",
+    "public.save_player_progress",
+    "public.teacher_get_league_analytics",
+    "public.start_challenge_attempt",
+    "public.teacher_recompute_class_league",
   ];
   for (const rpc of authOnlyRpcs) {
     const esc = rpc.replace(".", "\\.");

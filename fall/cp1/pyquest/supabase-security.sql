@@ -1645,6 +1645,303 @@ revoke all on function private.has_class_access(text) from public, anon, authent
 revoke all on function private.has_class_access() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
+-- 7c) Server-Issued Challenge Attempts, RPC Rate Limits & Competitive Audit Log
+-- Zero keystroke tracking, zero browser fingerprinting, zero AI-detection.
+-- Written EXCLUSIVELY by SECURITY DEFINER RPCs (zero direct client writes).
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.challenge_attempts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  class_id uuid references public.classes(id) on delete set null,
+  activity_id text not null check (length(btrim(activity_id)) between 1 and 120),
+  activity_family text not null check (activity_family in (
+    'code', 'quiz', 'bug', 'codebots', 'decompose', 'parsons', 'explain',
+    'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
+    'output_race', 'detective', 'daily_bite', 'drill',
+    'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle'
+  )),
+  variant_id text,
+  nonce text not null check (length(btrim(nonce)) between 16 and 128),
+  issued_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  finalized boolean not null default false,
+  finalized_at timestamptz,
+  duration_ms integer check (duration_ms is null or duration_ms >= 0),
+  metadata jsonb not null default '{}'::jsonb check (pg_catalog.pg_column_size(metadata) <= 4096)
+);
+
+create index if not exists idx_challenge_attempts_user_act
+  on public.challenge_attempts (user_id, activity_id, finalized, expires_at);
+
+create index if not exists idx_challenge_attempts_user_issued
+  on public.challenge_attempts (user_id, issued_at desc);
+
+alter table public.challenge_attempts enable row level security;
+
+revoke all on table public.challenge_attempts from public, anon, authenticated;
+grant select on table public.challenge_attempts to authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname
+    from pg_policies
+    where schemaname = 'public' and tablename = 'challenge_attempts'
+  loop
+    execute format('drop policy %I on public.challenge_attempts', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "students read own challenge attempts or teacher reads all"
+on public.challenge_attempts
+for select
+to authenticated
+using (
+  (
+    (select auth.uid()) = user_id
+    and not (select private.is_teacher())
+  )
+  or (select private.is_teacher())
+);
+
+-- Generic sliding-window RPC rate limits (internal only; zero client access)
+create table if not exists public.rpc_rate_limits (
+  bucket_key text primary key,
+  hit_count integer not null default 0,
+  window_started_at timestamptz not null default now(),
+  blocked_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_rpc_rate_limits_updated_at on public.rpc_rate_limits;
+create trigger trg_rpc_rate_limits_updated_at
+before update on public.rpc_rate_limits
+for each row execute function public.set_updated_at();
+
+alter table public.rpc_rate_limits enable row level security;
+
+revoke all on table public.rpc_rate_limits from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname
+    from pg_policies
+    where schemaname = 'public' and tablename = 'rpc_rate_limits'
+  loop
+    execute format('drop policy %I on public.rpc_rate_limits', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to rpc rate limits"
+on public.rpc_rate_limits
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Lightweight competitive integrity audit log (teacher-only SELECT; zero client writes)
+create table if not exists public.competitive_audit_log (
+  id bigint generated always as identity primary key,
+  user_id uuid references auth.users(id) on delete set null,
+  event_type text not null check (event_type in (
+    'reward_claimed', 'duplicate_rejected', 'rate_limited',
+    'attempt_replayed', 'attempt_expired', 'invalid_attempt',
+    'mock_final_started', 'mock_final_submitted', 'league_recomputed'
+  )),
+  activity_id text,
+  activity_family text,
+  attempt_id uuid,
+  duration_ms integer,
+  details jsonb not null default '{}'::jsonb check (pg_catalog.pg_column_size(details) <= 4096),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_competitive_audit_log_user_created
+  on public.competitive_audit_log (user_id, created_at desc);
+
+create index if not exists idx_competitive_audit_log_event_created
+  on public.competitive_audit_log (event_type, created_at desc);
+
+alter table public.competitive_audit_log enable row level security;
+
+revoke all on table public.competitive_audit_log from public, anon, authenticated;
+grant select on table public.competitive_audit_log to authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname
+    from pg_policies
+    where schemaname = 'public' and tablename = 'competitive_audit_log'
+  loop
+    execute format('drop policy %I on public.competitive_audit_log', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "teacher reads competitive audit log"
+on public.competitive_audit_log
+for select
+to authenticated
+using ((select private.is_teacher()));
+
+-- Advisory-locked RPC rate limiter returning true if allowed, false if blocked
+create or replace function private.check_rpc_rate_limit(
+  p_bucket_key text,
+  p_window_seconds integer,
+  p_max_hits integer,
+  p_block_seconds integer default 60
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row public.rpc_rate_limits%rowtype;
+  v_win_sec integer;
+  v_max integer;
+  v_blk_sec integer;
+  v_hits integer;
+  v_win_start timestamptz;
+  v_blocked timestamptz;
+  v_allowed boolean := true;
+begin
+  if p_bucket_key is null or length(btrim(p_bucket_key)) = 0 then
+    return true;
+  end if;
+
+  v_win_sec := greatest(1, coalesce(p_window_seconds, 60));
+  v_max := greatest(1, coalesce(p_max_hits, 60));
+  v_blk_sec := greatest(1, coalesce(p_block_seconds, 60));
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('rpcrl:' || p_bucket_key, 0)
+  );
+
+  select *
+  into v_row
+  from public.rpc_rate_limits rl
+  where rl.bucket_key = p_bucket_key;
+
+  if found and v_row.blocked_until is not null and v_row.blocked_until > now() then
+    return false;
+  end if;
+
+  if not found
+     or v_row.window_started_at < now() - make_interval(secs => v_win_sec)
+     or (v_row.blocked_until is not null and v_row.blocked_until <= now()) then
+    v_hits := 1;
+    v_win_start := now();
+    v_blocked := null;
+    v_allowed := true;
+  else
+    v_hits := v_row.hit_count + 1;
+    v_win_start := v_row.window_started_at;
+    if v_hits > v_max then
+      v_blocked := now() + make_interval(secs => v_blk_sec);
+      v_allowed := false;
+    else
+      v_blocked := null;
+      v_allowed := true;
+    end if;
+  end if;
+
+  insert into public.rpc_rate_limits (bucket_key, hit_count, window_started_at, blocked_until, updated_at)
+  values (p_bucket_key, v_hits, v_win_start, v_blocked, now())
+  on conflict (bucket_key) do update set
+    hit_count = excluded.hit_count,
+    window_started_at = excluded.window_started_at,
+    blocked_until = excluded.blocked_until,
+    updated_at = now();
+
+  return v_allowed;
+end;
+$$;
+
+revoke all on function private.check_rpc_rate_limit(text, integer, integer, integer) from public, anon, authenticated;
+
+-- Compute remaining retry-after seconds for a rate-limited RPC bucket
+create or replace function private.rpc_rate_limit_retry_after(p_bucket_key text)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_until timestamptz;
+begin
+  if p_bucket_key is null or length(btrim(p_bucket_key)) = 0 then
+    return 60;
+  end if;
+
+  select rl.blocked_until
+  into v_until
+  from public.rpc_rate_limits rl
+  where rl.bucket_key = p_bucket_key;
+
+  if v_until is not null and v_until > now() then
+    return greatest(1, ceil(extract(epoch from (v_until - now())))::integer);
+  end if;
+
+  return 60;
+end;
+$$;
+
+revoke all on function private.rpc_rate_limit_retry_after(text) from public, anon, authenticated;
+
+-- Internal helper to append a lightweight competitive integrity audit event
+create or replace function private.log_competitive_event(
+  p_user_id uuid,
+  p_event_type text,
+  p_activity_id text default null,
+  p_activity_family text default null,
+  p_attempt_id uuid default null,
+  p_duration_ms integer default null,
+  p_details jsonb default '{}'::jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_details jsonb;
+begin
+  v_details := case when p_details is not null and jsonb_typeof(p_details) = 'object' then p_details else '{}'::jsonb end;
+  if pg_catalog.pg_column_size(v_details) > 4096 then
+    v_details := '{}'::jsonb;
+  end if;
+
+  insert into public.competitive_audit_log (
+    user_id, event_type, activity_id, activity_family, attempt_id, duration_ms, details
+  )
+  values (
+    p_user_id,
+    p_event_type,
+    nullif(left(btrim(coalesce(p_activity_id, '')), 120), ''),
+    nullif(left(btrim(coalesce(p_activity_family, '')), 40), ''),
+    p_attempt_id,
+    case when p_duration_ms is not null then greatest(0, p_duration_ms) else null end,
+    v_details
+  );
+end;
+$$;
+
+revoke all on function private.log_competitive_event(uuid, text, text, text, uuid, integer, jsonb) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
 -- 8) Protected Server-Side Grading RPCs
 -- All SECURITY DEFINER with search_path = '', deriving uid := auth.uid().
 -- ---------------------------------------------------------------------------
@@ -1739,6 +2036,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
+  v_rl_bucket text;
   v_is_teacher boolean;
   v_gc public.grader_cases%rowtype;
   v_spec jsonb;
@@ -1774,6 +2072,24 @@ begin
   v_uid := auth.uid();
   if not private.has_class_access(p_guest_token) then
     return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  v_rl_bucket := case
+    when v_uid is not null then 'grade:uid:' || v_uid::text
+    when p_guest_token is not null and length(btrim(p_guest_token)) > 0
+      then 'grade:gt:' || pg_catalog.encode(extensions.digest(btrim(p_guest_token), 'sha256'), 'hex')
+    else 'grade:' || private.derive_request_ip_bucket()
+  end;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 60, 60) then
+    if v_uid is not null then
+      perform private.log_competitive_event(v_uid, 'rate_limited', p_item_id, null, null, null, jsonb_build_object('rpc', 'grade_code_submission'));
+    end if;
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'Too many submissions in a short time. Please wait a moment and try again.',
+      'code', 'RATE_LIMITED',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -1862,7 +2178,11 @@ begin
 
       if (v_res ? 'val_json') and (v_exp ? 'exp_json')
          and not (jsonb_typeof(v_res -> 'val_json') = 'null' and v_got_type <> '' and v_got_type <> 'NoneType')
-         and not (jsonb_typeof(v_exp -> 'exp_json') = 'null' and v_exp_type <> '' and v_exp_type <> 'NoneType') then
+         and not (jsonb_typeof(v_exp -> 'exp_json') = 'null' and v_exp_type <> '' and v_exp_type <> 'NoneType')
+         and not (
+           pg_catalog.strpos((v_res -> 'val_json')::text, '"__dict_non_str__"') > 0
+           and pg_catalog.strpos((v_exp -> 'exp_json')::text, '"__dict_non_str__"') = 0
+         ) then
         if (v_exp_type = 'bool' and v_got_type <> '' and v_got_type <> 'bool')
            or (v_exp_type <> 'bool' and v_got_type = 'bool')
            or (v_exp_type = 'tuple' and v_got_type = 'list')
@@ -2029,6 +2349,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
+  v_rl_bucket text;
   v_is_teacher boolean;
   v_key public.teacher_answer_keys%rowtype;
   v_expected text;
@@ -2043,6 +2364,24 @@ begin
   v_uid := auth.uid();
   if not private.has_class_access(p_guest_token) then
     return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  v_rl_bucket := case
+    when v_uid is not null then 'grade:uid:' || v_uid::text
+    when p_guest_token is not null and length(btrim(p_guest_token)) > 0
+      then 'grade:gt:' || pg_catalog.encode(extensions.digest(btrim(p_guest_token), 'sha256'), 'hex')
+    else 'grade:' || private.derive_request_ip_bucket()
+  end;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 60, 60) then
+    if v_uid is not null then
+      perform private.log_competitive_event(v_uid, 'rate_limited', p_item_id, null, null, null, jsonb_build_object('rpc', 'grade_quiz_answer'));
+    end if;
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'Too many submissions in a short time. Please wait a moment and try again.',
+      'code', 'RATE_LIMITED',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -2164,6 +2503,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
+  v_rl_bucket text;
   v_is_teacher boolean;
   v_key public.teacher_answer_keys%rowtype;
   v_is_correct boolean;
@@ -2175,6 +2515,24 @@ begin
   v_uid := auth.uid();
   if not private.has_class_access(p_guest_token) then
     return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  v_rl_bucket := case
+    when v_uid is not null then 'grade:uid:' || v_uid::text
+    when p_guest_token is not null and length(btrim(p_guest_token)) > 0
+      then 'grade:gt:' || pg_catalog.encode(extensions.digest(btrim(p_guest_token), 'sha256'), 'hex')
+    else 'grade:' || private.derive_request_ip_bucket()
+  end;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 60, 60) then
+    if v_uid is not null then
+      perform private.log_competitive_event(v_uid, 'rate_limited', p_item_id, null, null, null, jsonb_build_object('rpc', 'grade_bug_line'));
+    end if;
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'Too many submissions in a short time. Please wait a moment and try again.',
+      'code', 'RATE_LIMITED',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -2281,6 +2639,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
+  v_rl_bucket text;
   v_is_teacher boolean;
   v_gc public.grader_cases%rowtype;
   v_key public.teacher_answer_keys%rowtype;
@@ -2324,6 +2683,26 @@ begin
       'code', 'CLASS_REQUIRED',
       'reason', 'class_required',
       'message', 'Class access required'
+    );
+  end if;
+
+  v_rl_bucket := case
+    when v_uid is not null then 'grade:uid:' || v_uid::text
+    when p_guest_token is not null and length(btrim(p_guest_token)) > 0
+      then 'grade:gt:' || pg_catalog.encode(extensions.digest(btrim(p_guest_token), 'sha256'), 'hex')
+    else 'grade:' || private.derive_request_ip_bucket()
+  end;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 60, 60) then
+    if v_uid is not null then
+      perform private.log_competitive_event(v_uid, 'rate_limited', p_item_id, 'bugbot', null, null, jsonb_build_object('rpc', 'grade_bugbot_input'));
+    end if;
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'Too many submissions in a short time. Please wait a moment and try again.',
+      'code', 'RATE_LIMITED',
+      'reason', 'rate_limited',
+      'message', 'Too many submissions in a short time. Please wait a moment and try again.',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
     );
   end if;
 
@@ -2688,6 +3067,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
+  v_rl_bucket text;
   v_is_teacher boolean;
   v_key public.teacher_answer_keys%rowtype;
   v_correct_order jsonb;
@@ -2711,6 +3091,24 @@ begin
   v_uid := auth.uid();
   if not private.has_class_access(p_guest_token) then
     return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  v_rl_bucket := case
+    when v_uid is not null then 'grade:uid:' || v_uid::text
+    when p_guest_token is not null and length(btrim(p_guest_token)) > 0
+      then 'grade:gt:' || pg_catalog.encode(extensions.digest(btrim(p_guest_token), 'sha256'), 'hex')
+    else 'grade:' || private.derive_request_ip_bucket()
+  end;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 60, 60) then
+    if v_uid is not null then
+      perform private.log_competitive_event(v_uid, 'rate_limited', p_item_id, null, null, null, jsonb_build_object('rpc', 'grade_decomposition'));
+    end if;
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'Too many submissions in a short time. Please wait a moment and try again.',
+      'code', 'RATE_LIMITED',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
   end if;
 
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
@@ -4943,7 +5341,182 @@ $$;
 
 revoke all on function private.refresh_player_league_cache(uuid) from public, anon, authenticated;
 
+-- 9h-0) start_challenge_attempt: issues server-side challenge attempt ID & random hex nonce
+create or replace function public.start_challenge_attempt(
+  p_activity_id text,
+  p_activity_family text,
+  p_variant_id text default null,
+  p_ttl_seconds integer default 3600,
+  p_metadata jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_rl_bucket text;
+  v_family text;
+  v_activity_id text;
+  v_variant_id text;
+  v_ttl integer;
+  v_meta jsonb;
+  v_class_id uuid := null;
+  v_nonce text;
+  v_issued_at timestamptz;
+  v_expires_at timestamptz;
+  v_attempt_id uuid;
+  v_utc_day text;
+  v_iso_week text;
+  v_boss_slug text;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if private.is_teacher() then
+    return jsonb_build_object('ok', true, 'demo', true);
+  end if;
+
+  if not private.has_class_access() then
+    return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  v_rl_bucket := 'start_attempt:uid:' || v_uid::text;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 60, 60) then
+    perform private.log_competitive_event(
+      v_uid, 'rate_limited', p_activity_id, p_activity_family, null, null,
+      jsonb_build_object('rpc', 'start_challenge_attempt')
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'RATE_LIMITED',
+      'error', 'Too many attempt starts in a short time. Please wait a moment.',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
+  end if;
+
+  v_family := lower(btrim(coalesce(p_activity_family, '')));
+  if v_family not in (
+    'code', 'quiz', 'bug', 'codebots', 'decompose', 'parsons', 'explain',
+    'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
+    'output_race', 'detective', 'daily_bite', 'drill',
+    'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle'
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'Invalid activity family');
+  end if;
+
+  v_activity_id := private.canonicalize_activity_id(p_activity_id);
+  if length(v_activity_id) = 0 or length(v_activity_id) > 120 then
+    return jsonb_build_object('ok', false, 'error', 'Invalid activity id');
+  end if;
+
+  v_utc_day := to_char(now() at time zone 'UTC', 'YYYY-MM-DD');
+  v_iso_week := to_char(now() at time zone 'UTC', 'IYYY-"W"IW');
+
+  if v_family = 'explain' and v_activity_id not like '%:why' and exists (
+    select 1 from public.teacher_answer_keys tak
+    where tak.item_id = v_activity_id || ':why' and tak.kind = 'explain'
+  ) then
+    v_activity_id := left(v_activity_id || ':why', 120);
+  elsif v_family = 'boss_defeat' then
+    v_boss_slug := lower(btrim(regexp_replace(v_activity_id, '^boss:', '')));
+    v_activity_id := left('boss:' || v_boss_slug, 120);
+  elsif v_family = 'mock_final' then
+    v_activity_id := 'mock_final:' || v_iso_week;
+  elsif v_family = 'daily_bite' then
+    v_activity_id := 'daily:' || v_utc_day;
+  elsif v_family = 'output_race' then
+    v_activity_id := 'race:' || v_utc_day;
+  elsif v_family = 'detective' then
+    v_activity_id := 'det:' || v_utc_day;
+  elsif v_family = 'arena_duel' then
+    v_activity_id := 'duel:' || v_utc_day;
+  elsif v_family = 'boss_raid' then
+    v_activity_id := 'raid:' || v_utc_day;
+  end if;
+
+  v_variant_id := nullif(left(btrim(coalesce(p_variant_id, '')), 120), '');
+  v_ttl := greatest(60, least(7200, coalesce(p_ttl_seconds, 3600)));
+  v_meta := case when p_metadata is not null and jsonb_typeof(p_metadata) = 'object' then p_metadata else '{}'::jsonb end;
+  v_meta := v_meta - 'xp' - 'awarded_xp' - 'completed_in' - 'elapsed_ms' - 'inTime' - 'speed_bonus';
+  if pg_catalog.pg_column_size(v_meta) > 4096 then
+    return jsonb_build_object('ok', false, 'error', 'Metadata exceeds 4 KB limit');
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('pyquest_user:' || v_uid::text, 0)
+  );
+
+  select cm.class_id
+  into v_class_id
+  from public.class_memberships cm
+  join public.classes c on c.id = cm.class_id
+  where cm.user_id = v_uid
+    and cm.active = true
+    and c.active = true
+  order by cm.joined_at asc
+  limit 1;
+
+  -- Mock Final enforces ONE active attempt at a time (supersedes prior unfinalized attempts)
+  if v_family = 'mock_final' then
+    update public.challenge_attempts
+    set
+      finalized = true,
+      finalized_at = now(),
+      metadata = case
+        when pg_catalog.pg_column_size(coalesce(metadata, '{}'::jsonb) || '{"superseded":true}'::jsonb) <= 4096
+        then coalesce(metadata, '{}'::jsonb) || '{"superseded":true}'::jsonb
+        else metadata
+      end
+    where user_id = v_uid
+      and activity_family = 'mock_final'
+      and finalized = false;
+  end if;
+
+  v_nonce := pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
+  v_issued_at := now();
+  v_expires_at := v_issued_at + make_interval(secs => v_ttl);
+
+  insert into public.challenge_attempts (
+    user_id, class_id, activity_id, activity_family, variant_id,
+    nonce, issued_at, expires_at, metadata
+  )
+  values (
+    v_uid, v_class_id, v_activity_id, v_family, v_variant_id,
+    v_nonce, v_issued_at, v_expires_at, v_meta
+  )
+  returning id into v_attempt_id;
+
+  if v_family = 'mock_final' then
+    perform private.log_competitive_event(
+      v_uid, 'mock_final_started', v_activity_id, 'mock_final', v_attempt_id, null,
+      jsonb_strip_nulls(jsonb_build_object('variant_id', v_variant_id, 'ttl_seconds', v_ttl))
+    );
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'attempt_id', v_attempt_id,
+    'nonce', v_nonce,
+    'activity_id', v_activity_id,
+    'activity_family', v_family,
+    'variant_id', v_variant_id,
+    'issued_at', v_issued_at,
+    'expires_at', v_expires_at
+  );
+end;
+$$;
+
+revoke all on function public.start_challenge_attempt(text, text, text, integer, jsonb) from public, anon, authenticated;
+grant execute on function public.start_challenge_attempt(text, text, text, integer, jsonb) to authenticated;
+
 -- 9h-1) claim_activity_reward: idempotent, server-verified reward ledger claim RPC
+-- Supports server-issued challenge attempt/nonce validation, rate limits, and lightweight audit logging.
+drop function if exists public.claim_activity_reward(text, text, text, smallint, text, text, smallint, jsonb, integer);
+
 create or replace function public.claim_activity_reward(
   p_activity_id text,
   p_activity_family text,
@@ -4953,7 +5526,9 @@ create or replace function public.claim_activity_reward(
   p_mode text default 'campaign',
   p_difficulty smallint default 1,
   p_metadata jsonb default '{}'::jsonb,
-  p_reward_version integer default 1
+  p_reward_version integer default 1,
+  p_attempt_id uuid default null,
+  p_attempt_nonce text default null
 )
 returns jsonb
 language plpgsql
@@ -4982,6 +5557,14 @@ declare
   v_metrics jsonb;
   v_tak record;
   v_step_diff text;
+  v_rl_min text;
+  v_rl_hr text;
+  v_rl_min_ok boolean;
+  v_rl_hr_ok boolean;
+  v_retry_sec integer;
+  v_has_attempt_input boolean := false;
+  v_attempt public.challenge_attempts%rowtype;
+  v_duration_ms integer := null;
 begin
   v_uid := auth.uid();
   if v_uid is null then
@@ -5008,6 +5591,31 @@ begin
 
   if not private.has_class_access() then
     return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  -- Student-friendly server-side rate limits (30/60s and 180/3600s)
+  v_rl_min := 'claim_min:uid:' || v_uid::text;
+  v_rl_hr := 'claim_hr:uid:' || v_uid::text;
+  v_rl_min_ok := private.check_rpc_rate_limit(v_rl_min, 60, 30, 60);
+  v_rl_hr_ok := private.check_rpc_rate_limit(v_rl_hr, 3600, 180, 120);
+  if (not v_rl_min_ok) or (not v_rl_hr_ok) then
+    v_retry_sec := greatest(
+      case when not v_rl_min_ok then private.rpc_rate_limit_retry_after(v_rl_min) else 0 end,
+      case when not v_rl_hr_ok then private.rpc_rate_limit_retry_after(v_rl_hr) else 0 end,
+      1
+    );
+    perform private.log_competitive_event(
+      v_uid, 'rate_limited', p_activity_id, p_activity_family, p_attempt_id, null,
+      jsonb_build_object('rpc', 'claim_activity_reward', 'retry_after_sec', v_retry_sec)
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'RATE_LIMITED',
+      'error', 'Too many reward claims in a short time. Please wait a moment and try again.',
+      'awarded', false,
+      'awarded_xp', 0,
+      'retry_after_sec', v_retry_sec
+    );
   end if;
 
   v_family := lower(btrim(coalesce(p_activity_family, '')));
@@ -5038,8 +5646,11 @@ begin
   v_diff := greatest(1, least(4, coalesce(p_difficulty, 1)))::smallint;
   v_mode := left(coalesce(nullif(btrim(p_mode), ''), 'campaign'), 40);
   v_meta := case when p_metadata is not null and jsonb_typeof(p_metadata) = 'object' then p_metadata else '{}'::jsonb end;
-  -- Strip any client-supplied XP keys
-  v_meta := v_meta - 'xp' - 'awarded_xp' - 'awardedXp' - 'total_xp' - 'authoritative_xp';
+  -- Strip client-supplied XP and client-submitted timing/speed-bonus keys
+  v_meta := v_meta
+    - 'xp' - 'awarded_xp' - 'awardedXp' - 'total_xp' - 'authoritative_xp'
+    - 'completed_in' - 'completedIn' - 'elapsed_ms' - 'elapsedMs'
+    - 'inTime' - 'in_time' - 'speed_bonus' - 'speedBonus';
   if pg_catalog.pg_column_size(v_meta) > 4096 then
     return jsonb_build_object('ok', false, 'error', 'Metadata exceeds 4 KB limit');
   end if;
@@ -5102,6 +5713,7 @@ begin
       and (rc.awarded_at at time zone 'UTC')::date = (now() at time zone 'UTC')::date;
 
     if v_daily_cnt >= 2 then
+      perform private.log_competitive_event(v_uid, 'duplicate_rejected', v_activity_id, v_family, p_attempt_id, null, jsonb_build_object('reason', 'daily_cap'));
       v_metrics := private.compute_user_league_metrics(v_uid);
       return jsonb_build_object(
         'ok', true,
@@ -5139,6 +5751,7 @@ begin
     ) then
       v_reward_type := 'duel_win_2';
     else
+      perform private.log_competitive_event(v_uid, 'duplicate_rejected', v_activity_id, v_family, p_attempt_id, null, jsonb_build_object('reason', 'daily_cap'));
       v_metrics := private.compute_user_league_metrics(v_uid);
       return jsonb_build_object(
         'ok', true,
@@ -5182,6 +5795,7 @@ begin
         and rc.activity_family = 'boss_defeat'
         and rc.activity_id in ('boss:' || v_boss_slug, v_boss_slug)
     ) then
+      perform private.log_competitive_event(v_uid, 'duplicate_rejected', v_activity_id, v_family, p_attempt_id, null, jsonb_build_object('reason', 'boss_already_defeated'));
       v_metrics := private.compute_user_league_metrics(v_uid);
       return jsonb_build_object(
         'ok', true,
@@ -5241,6 +5855,7 @@ begin
       and (rc.awarded_at at time zone 'UTC')::date = (now() at time zone 'UTC')::date;
 
     if v_daily_cnt >= 10 then
+      perform private.log_competitive_event(v_uid, 'duplicate_rejected', v_activity_id, v_family, p_attempt_id, null, jsonb_build_object('reason', 'daily_cap'));
       v_metrics := private.compute_user_league_metrics(v_uid);
       return jsonb_build_object(
         'ok', true,
@@ -5258,6 +5873,47 @@ begin
         'breakdown', v_metrics -> 'breakdown'
       );
     end if;
+  end if;
+
+  -- Server-issued challenge attempt & nonce validation (when supplied)
+  v_has_attempt_input := (p_attempt_id is not null) or (p_attempt_nonce is not null and btrim(p_attempt_nonce) <> '');
+  if v_has_attempt_input then
+    if p_attempt_id is null or p_attempt_nonce is null or btrim(p_attempt_nonce) = '' then
+      perform private.log_competitive_event(v_uid, 'invalid_attempt', v_activity_id, v_family, p_attempt_id, null, jsonb_build_object('reason', 'missing_id_or_nonce'));
+      return jsonb_build_object('ok', false, 'code', 'INVALID_ATTEMPT', 'error', 'Invalid challenge attempt or nonce.', 'awarded', false, 'awarded_xp', 0);
+    end if;
+
+    select *
+    into v_attempt
+    from public.challenge_attempts ca
+    where ca.id = p_attempt_id
+      and ca.user_id = v_uid
+    for update;
+
+    if not found
+       or v_attempt.nonce <> btrim(p_attempt_nonce)
+       or not (
+         v_attempt.activity_id = v_activity_id
+         or (
+           v_attempt.activity_family = v_family
+           and v_family in ('daily_bite', 'output_race', 'detective', 'drill', 'arena_duel', 'boss_raid', 'mock_final', 'class_battle')
+         )
+       ) then
+      perform private.log_competitive_event(v_uid, 'invalid_attempt', v_activity_id, v_family, p_attempt_id, null, jsonb_build_object('reason', 'mismatch_or_missing'));
+      return jsonb_build_object('ok', false, 'code', 'INVALID_ATTEMPT', 'error', 'Invalid challenge attempt or nonce.', 'awarded', false, 'awarded_xp', 0);
+    end if;
+
+    if v_attempt.finalized then
+      perform private.log_competitive_event(v_uid, 'attempt_replayed', v_activity_id, v_family, v_attempt.id, v_attempt.duration_ms, jsonb_build_object('reward_type', v_reward_type));
+      return jsonb_build_object('ok', false, 'code', 'ATTEMPT_ALREADY_FINALIZED', 'error', 'This challenge attempt was already submitted.', 'awarded', false, 'awarded_xp', 0);
+    end if;
+
+    if now() > v_attempt.expires_at then
+      perform private.log_competitive_event(v_uid, 'attempt_expired', v_activity_id, v_family, v_attempt.id, null, jsonb_build_object('expired_at', v_attempt.expires_at));
+      return jsonb_build_object('ok', false, 'code', 'ATTEMPT_EXPIRED', 'error', 'This challenge attempt expired. Please start a fresh attempt.', 'awarded', false, 'awarded_xp', 0);
+    end if;
+
+    v_duration_ms := greatest(0, floor(extract(epoch from (now() - v_attempt.issued_at)) * 1000)::integer);
   end if;
 
   -- Server-side proof verification against quiz_attempts for server-graded families
@@ -5287,6 +5943,22 @@ begin
       where tak.item_id = v_activity_id and tak.kind = 'bot'
     ) then
       return jsonb_build_object('ok', false, 'error', 'Unknown CodeBots level');
+    end if;
+  end if;
+
+  -- Atomically finalize the verified challenge attempt with server-computed duration_ms
+  if v_has_attempt_input then
+    update public.challenge_attempts
+    set
+      finalized = true,
+      finalized_at = now(),
+      duration_ms = v_duration_ms
+    where id = v_attempt.id
+      and user_id = v_uid
+      and finalized = false;
+
+    if pg_catalog.pg_column_size(v_meta || jsonb_build_object('server_duration_ms', v_duration_ms)) <= 4096 then
+      v_meta := v_meta || jsonb_build_object('server_duration_ms', v_duration_ms);
     end if;
   end if;
 
@@ -5328,8 +6000,25 @@ begin
 
   if v_awarded then
     v_metrics := private.refresh_player_league_cache(v_uid);
+    perform private.log_competitive_event(
+      v_uid, 'reward_claimed', v_activity_id, v_family, p_attempt_id, v_duration_ms,
+      jsonb_build_object('reward_type', v_reward_type, 'awarded_xp', v_awarded_xp)
+    );
+    if v_family = 'mock_final' or v_reward_type = 'mock_final_run' then
+      perform private.log_competitive_event(
+        v_uid, 'mock_final_submitted', v_activity_id, 'mock_final', p_attempt_id, v_duration_ms,
+        jsonb_strip_nulls(jsonb_build_object(
+          'graded_count', v_meta -> 'graded_count',
+          'pct', coalesce(v_meta -> 'pct', v_meta -> 'score_pct')
+        ))
+      );
+    end if;
   else
     v_awarded_xp := 0;
+    perform private.log_competitive_event(
+      v_uid, 'duplicate_rejected', v_activity_id, v_family, p_attempt_id, v_duration_ms,
+      jsonb_build_object('reward_type', v_reward_type)
+    );
     v_metrics := private.compute_user_league_metrics(v_uid);
   end if;
 
@@ -5341,6 +6030,7 @@ begin
     'activity_family', v_family,
     'reward_type', v_reward_type,
     'awarded_xp', v_awarded_xp,
+    'duration_ms', v_duration_ms,
     'total_xp', (v_metrics ->> 'authoritative_xp')::integer,
     'authoritative_xp', (v_metrics ->> 'authoritative_xp')::integer,
     'legacy_xp_offset', (v_metrics ->> 'legacy_xp_offset')::integer,
@@ -5353,8 +6043,8 @@ begin
 end;
 $$;
 
-revoke all on function public.claim_activity_reward(text, text, text, smallint, text, text, smallint, jsonb, integer) from public, anon, authenticated;
-grant execute on function public.claim_activity_reward(text, text, text, smallint, text, text, smallint, jsonb, integer) to authenticated;
+revoke all on function public.claim_activity_reward(text, text, text, smallint, text, text, smallint, jsonb, integer, uuid, text) from public, anon, authenticated;
+grant execute on function public.claim_activity_reward(text, text, text, smallint, text, text, smallint, jsonb, integer, uuid, text) to authenticated;
 
 -- 9h-2) sync_guest_reward_claims: 100% idempotent Guest -> Google claim migration RPC (<= 200 intents)
 create or replace function public.sync_guest_reward_claims(
@@ -5368,6 +6058,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
+  v_rl_bucket text;
   v_tok text;
   v_tok_hash text;
   v_elem jsonb;
@@ -5435,6 +6126,20 @@ begin
 
   if not private.has_class_access(nullif(v_tok, '')) then
     return jsonb_build_object('ok', false, 'error', 'Class enrollment required', 'code', 'CLASS_REQUIRED');
+  end if;
+
+  v_rl_bucket := 'sync_guest:uid:' || v_uid::text;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 10, 60) then
+    perform private.log_competitive_event(
+      v_uid, 'rate_limited', null, null, null, null,
+      jsonb_build_object('rpc', 'sync_guest_reward_claims')
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'RATE_LIMITED',
+      'error', 'Too many guest sync requests in a short time. Please wait a moment.',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
   end if;
 
   if p_claims is null or jsonb_typeof(p_claims) <> 'array' then
@@ -5521,7 +6226,10 @@ begin
 
     v_mode := left(coalesce(nullif(btrim(coalesce(v_elem ->> 'mode', '')), ''), 'guest'), 40);
     v_meta := case when jsonb_typeof(v_elem -> 'metadata') = 'object' then v_elem -> 'metadata' else '{}'::jsonb end;
-    v_meta := (v_meta - 'xp' - 'awarded_xp' - 'awardedXp' - 'total_xp' - 'authoritative_xp')
+    v_meta := (v_meta
+                - 'xp' - 'awarded_xp' - 'awardedXp' - 'total_xp' - 'authoritative_xp'
+                - 'completed_in' - 'completedIn' - 'elapsed_ms' - 'elapsedMs'
+                - 'inTime' - 'in_time' - 'speed_bonus' - 'speedBonus')
               || jsonb_build_object('source', 'guest_sync');
     if pg_catalog.pg_column_size(v_meta) > 4096 then
       v_meta := jsonb_build_object('source', 'guest_sync');
@@ -5850,7 +6558,7 @@ $$;
 revoke all on function public.save_player_progress(jsonb, bigint) from public, anon, authenticated;
 grant execute on function public.save_player_progress(jsonb, bigint) to authenticated;
 
--- 9h-4) teacher_get_league_analytics: teacher-only League roster, Explorer Rank distribution & anomaly flags
+-- 9h-4) teacher_get_league_analytics: teacher-only League roster, Explorer Rank distribution & neutral review signals
 create or replace function public.teacher_get_league_analytics(p_class_id uuid default null)
 returns jsonb
 language plpgsql
@@ -5945,7 +6653,16 @@ begin
         else 0
       end as streak,
       coalesce(pp.league_breakdown, '{}'::jsonb) as breakdown,
-      coalesce(rc_stats.last_claim_at, pp.updated_at) as last_activity_at
+      coalesce(rc_stats.last_claim_at, pp.updated_at) as last_activity_at,
+      coalesce(audit_stats.duplicate_rejections, 0)::integer as duplicate_rejections,
+      coalesce(audit_stats.rate_limit_hits, 0)::integer as rate_limit_hits,
+      coalesce(audit_stats.attempt_rejections, 0)::integer as attempt_rejections,
+      case
+        when coalesce(audit_stats.timed_claims_count, 0) >= 5
+        then coalesce(audit_stats.near_zero_raw, 0)::integer
+        else 0
+      end as near_zero_duration_count,
+      coalesce(burst_stats.peak_claims_per_min, 0)::integer as peak_claims_per_min
     from public.class_memberships cm
     left join public.player_progress pp
       on pp.user_id = cm.user_id
@@ -5958,6 +6675,26 @@ begin
       from public.reward_claims rc
       where rc.user_id = cm.user_id
     ) rc_stats on true
+    left join lateral (
+      select
+        count(*) filter (where cal.event_type = 'duplicate_rejected')::integer as duplicate_rejections,
+        count(*) filter (where cal.event_type = 'rate_limited')::integer as rate_limit_hits,
+        count(*) filter (where cal.event_type in ('attempt_replayed', 'attempt_expired', 'invalid_attempt'))::integer as attempt_rejections,
+        count(*) filter (where cal.event_type = 'reward_claimed' and cal.duration_ms is not null)::integer as timed_claims_count,
+        count(*) filter (where cal.event_type = 'reward_claimed' and cal.duration_ms is not null and cal.duration_ms < 1500)::integer as near_zero_raw
+      from public.competitive_audit_log cal
+      where cal.user_id = cm.user_id
+    ) audit_stats on true
+    left join lateral (
+      select coalesce(max(per_min.cnt), 0)::integer as peak_claims_per_min
+      from (
+        select count(*)::integer as cnt
+        from public.reward_claims rc
+        where rc.user_id = cm.user_id
+          and rc.reward_type <> 'legacy_backfill'
+        group by date_trunc('minute', rc.awarded_at at time zone 'UTC')
+      ) per_min
+    ) burst_stats on true
     where cm.class_id = v_class.id
       and cm.active = true
       and cm.role = 'student'
@@ -5981,7 +6718,16 @@ begin
           union all
           select 'xp_inflation_flag'::text as flag_name where r.xp > greatest(400, r.distinct_claims * 180)
         ) fl
-      ) as flags
+      ) as flags,
+      case
+        when r.rate_limit_hits >= 3
+          or r.duplicate_rejections >= 25
+          or r.peak_claims_per_min >= 15
+          or r.near_zero_duration_count >= 10
+          or r.xp > greatest(400, r.distinct_claims * 180)
+        then 'review_recommended'
+        else 'normal'
+      end as review_status
     from roster r
   )
   select
@@ -6008,6 +6754,12 @@ begin
           'streak', f.streak,
           'breakdown', f.breakdown,
           'flags', f.flags,
+          'review_status', f.review_status,
+          'duplicate_rejections', f.duplicate_rejections,
+          'rate_limit_hits', f.rate_limit_hits,
+          'attempt_rejections', f.attempt_rejections,
+          'near_zero_duration_count', f.near_zero_duration_count,
+          'peak_claims_per_min', f.peak_claims_per_min,
           'last_activity_at', f.last_activity_at
         )
         order by f.rn asc
@@ -6031,7 +6783,8 @@ begin
       'avg_xp', coalesce(round(avg(f.xp))::integer, 0),
       'avg_strong_topics', coalesce(round(avg(f.strong_topics), 1), 0),
       'flagged_count', count(*) filter (where jsonb_array_length(f.flags) > 0)::integer,
-      'inflation_flagged_count', count(*) filter (where f.flags ? 'xp_inflation_flag')::integer
+      'inflation_flagged_count', count(*) filter (where f.flags ? 'xp_inflation_flag')::integer,
+      'review_recommended_count', count(*) filter (where f.review_status = 'review_recommended')::integer
     )
   into v_entries, v_rank_dist, v_summary
   from flagged f;
@@ -6052,6 +6805,75 @@ $$;
 
 revoke all on function public.teacher_get_league_analytics(uuid) from public, anon, authenticated;
 grant execute on function public.teacher_get_league_analytics(uuid) to authenticated;
+
+-- 9h-5) teacher_recompute_class_league: recomputes League metrics for all active students from reward_claims + quiz_attempts
+create or replace function public.teacher_recompute_class_league(p_class_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_class record;
+  v_stu record;
+  v_recomputed integer := 0;
+begin
+  v_uid := auth.uid();
+  if v_uid is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  if p_class_id is not null then
+    select id, course_key, display_name
+    into v_class
+    from public.classes
+    where id = p_class_id and active = true;
+  else
+    select id, course_key, display_name
+    into v_class
+    from public.classes
+    where active = true
+    order by created_at asc
+    limit 1;
+  end if;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  for v_stu in
+    select cm.user_id
+    from public.class_memberships cm
+    where cm.class_id = v_class.id
+      and cm.active = true
+      and cm.role = 'student'
+      and not exists (
+        select 1 from public.user_roles ur
+        where ur.user_id = cm.user_id and ur.role = 'teacher'
+      )
+  loop
+    perform private.refresh_player_league_cache(v_stu.user_id);
+    v_recomputed := v_recomputed + 1;
+  end loop;
+
+  perform private.log_competitive_event(
+    v_uid, 'league_recomputed', null, null, null, null,
+    jsonb_build_object('class_id', v_class.id, 'recomputed_count', v_recomputed)
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', v_class.id,
+    'course_key', v_class.course_key,
+    'display_name', v_class.display_name,
+    'recomputed_count', v_recomputed
+  );
+end;
+$$;
+
+revoke all on function public.teacher_recompute_class_league(uuid) from public, anon, authenticated;
+grant execute on function public.teacher_recompute_class_league(uuid) to authenticated;
 
 -- Harden Supabase's pre-installed event trigger helper if present so anon/authenticated cannot invoke it via RPC
 do $$
@@ -6240,6 +7062,9 @@ where n.nspname = 'public'
   and c.relname in (
     'player_progress',
     'reward_claims',
+    'challenge_attempts',
+    'rpc_rate_limits',
+    'competitive_audit_log',
     'user_roles',
     'teacher_answer_keys',
     'quiz_attempts',
@@ -6260,7 +7085,7 @@ select
   has_table_privilege('authenticated', 'public.' || t.table_name, 'insert') as auth_insert,
   has_table_privilege('authenticated', 'public.' || t.table_name, 'update') as auth_update,
   has_table_privilege('authenticated', 'public.' || t.table_name, 'delete') as auth_delete
-from (values ('player_progress'), ('reward_claims')) as t(table_name);
+from (values ('player_progress'), ('reward_claims'), ('challenge_attempts'), ('rpc_rate_limits'), ('competitive_audit_log')) as t(table_name);
 
 select
   p.proname as rpc_name,
@@ -6295,7 +7120,9 @@ where n.nspname = 'public'
     'claim_activity_reward',
     'sync_guest_reward_claims',
     'save_player_progress',
-    'teacher_get_league_analytics'
+    'start_challenge_attempt',
+    'teacher_get_league_analytics',
+    'teacher_recompute_class_league'
   )
 order by p.proname;
 

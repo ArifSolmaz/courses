@@ -2017,8 +2017,35 @@
     return counts;
   }
 
+  let leagueStylesInjected = false;
+  function ensureLeagueAnalyticsStyles() {
+    if (leagueStylesInjected || typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("pq-teacher-league-style")) {
+      leagueStylesInjected = true;
+      return;
+    }
+    leagueStylesInjected = true;
+    const style = document.createElement("style");
+    style.id = "pq-teacher-league-style";
+    style.textContent = [
+      ".pq-teacher-league-tbl{width:100%;font-size:12.5px;border-collapse:collapse}",
+      ".pq-teacher-league-tbl th,.pq-teacher-league-tbl td{padding:6px 5px;white-space:normal;vertical-align:middle}",
+      ".pq-teacher-league-tbl th{font-size:11px;letter-spacing:.03em;line-height:1.2}",
+      ".pq-teacher-league-tbl td.num,.pq-teacher-league-tbl td.pq-league-nowrap{white-space:nowrap}",
+      ".pq-teacher-league-tbl td.pq-league-student-col{min-width:96px;max-width:148px;overflow-wrap:anywhere}",
+      ".pq-teacher-league-tbl td.pq-league-flags-col{min-width:108px}",
+      ".pq-teacher-league-tbl .pill{font-size:11px;padding:2px 6px;white-space:nowrap}",
+      ".pq-league-score-stack{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px}",
+      ".pq-league-pillar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr));gap:8px;min-width:0}",
+      ".pq-league-pillar-card{min-width:0;padding:8px 10px;border-radius:6px;background:var(--card);border:1px solid var(--line)}",
+      ".pq-league-detail-row td{padding:10px;white-space:normal;background:var(--sunk)}"
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
   function renderLeagueAnalytics(container, opts = {}) {
     ensureRoleHook();
+    ensureLeagueAnalyticsStyles();
     if (!container || !(container instanceof Node)) {
       return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
     }
@@ -2043,12 +2070,31 @@
       "aria-label": "Teacher class League and breadth analytics"
     });
     const metaSubtitle = el("div", { class: "small dim" }, "Read-only · Ranked by 5-pillar League Score (not XP)");
+    const recomputeBtn = el("button", {
+      type: "button",
+      class: "btn plain sm pq-league-recompute-btn",
+      onclick: () => recomputeLeague()
+    }, "RECOMPUTE LEAGUE");
     const refreshBtn = el("button", {
       type: "button",
       class: "btn plain sm pq-league-refresh-btn",
       onclick: () => loadAnalytics()
     }, "REFRESH");
+    const actionStatus = el("div", { class: "small hide", role: "status", "aria-live": "polite" });
     const bodyHost = el("div", { class: "stack", style: { gap: "12px" } });
+
+    let resolvedClassId = classId;
+
+    function setActionStatus(text, tone = "info") {
+      if (!text) {
+        actionStatus.className = "small hide";
+        actionStatus.textContent = "";
+        return;
+      }
+      const cls = tone === "error" ? "note bad" : tone === "ok" ? "note ok" : tone === "warn" ? "note warn" : "note";
+      actionStatus.className = cls + " small";
+      actionStatus.textContent = text;
+    }
 
     const header = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
       el("div", { class: "grow" },
@@ -2057,10 +2103,11 @@
         metaSubtitle
       ),
       el("span", { class: "pill blue" }, "Read-only · No XP changes"),
+      recomputeBtn,
       refreshBtn
     );
 
-    root.append(header, bodyHost);
+    root.append(header, actionStatus, bodyHost);
     container.replaceChildren(root);
 
     function renderErrorState(message) {
@@ -2099,18 +2146,13 @@
               })
             );
         return el("div", {
-          class: "stack",
+          class: "stack pq-league-pillar-card",
           style: {
             gap: "4px",
-            padding: "8px 10px",
-            borderRadius: "6px",
-            background: "var(--card)",
-            border: "1px solid var(--line)",
-            minWidth: "120px",
-            flex: "1 1 130px"
+            minWidth: "0"
           }
         },
-          el("div", { class: "row", style: { justifyContent: "space-between", gap: "6px", fontSize: "12.5px" } },
+          el("div", { class: "row", style: { justifyContent: "space-between", gap: "6px", fontSize: "12px", minWidth: "0" } },
             el("strong", null, p.label),
             el("span", { class: "mono" }, p.score + "/" + p.max)
           ),
@@ -2136,12 +2178,44 @@
           )
         : null;
 
+      const reviewRecommended = String(entry.review_status || "").trim().toLowerCase() === "review_recommended";
+      const dupRej = Math.max(0, Number(entry.duplicate_rejections) || 0);
+      const rlHits = Math.max(0, Number(entry.rate_limit_hits) || 0);
+      const attRej = Math.max(0, Number(entry.attempt_rejections) || 0);
+      const peakPerMin = Math.max(0, Number(entry.peak_claims_per_min) || 0);
+      const fastClaims = Math.max(0, Number(entry.near_zero_duration_count) || 0);
+
+      const auditChips = [
+        reviewRecommended
+          ? el("span", { class: "pill warn", "data-review-status": "review_recommended" }, "Review recommended")
+          : el("span", { class: "pill ok", "data-review-status": "normal" }, "Status: Normal"),
+        el("span", { class: dupRej >= 25 ? "pill warn" : "pill" }, "Duplicate claims blocked: " + fmtAnalyticsNum(dupRej)),
+        el("span", { class: rlHits >= 3 ? "pill warn" : "pill" }, "Rate-limit hits: " + fmtAnalyticsNum(rlHits)),
+        el("span", { class: attRej > 0 ? "pill warn" : "pill" }, "Attempt rejections: " + fmtAnalyticsNum(attRej)),
+        el("span", { class: peakPerMin >= 15 ? "pill warn" : "pill" }, "Peak claims/min: " + fmtAnalyticsNum(peakPerMin)),
+        el("span", { class: fastClaims >= 10 ? "pill warn" : "pill" }, "Fast (<1.5s) claims: " + fmtAnalyticsNum(fastClaims))
+      ];
+
+      const auditSection = el("div", {
+        class: "stack pq-league-audit-drawer",
+        style: {
+          gap: "5px",
+          paddingTop: "6px",
+          borderTop: "1px solid var(--line)",
+          minWidth: "0"
+        }
+      },
+        el("div", { class: "eyebrow" }, "Technical Audit Summary (Server ledger counts — neutral review indicator)"),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px" } }, ...auditChips)
+      );
+
       return el("tr", { class: "pq-league-detail-row hide" },
-        el("td", { colspan: String(colSpan), style: { background: "var(--sunk)", padding: "10px 12px" } },
-          el("div", { class: "stack", style: { gap: "8px" } },
+        el("td", { colspan: String(colSpan), style: { background: "var(--sunk)", padding: "10px", whiteSpace: "normal" } },
+          el("div", { class: "stack", style: { gap: "8px", minWidth: "0" } },
             el("div", { class: "eyebrow" }, "5-Pillar League Score Breakdown · " + (entry.name || "Student")),
-            el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } }, ...pillarCards),
+            el("div", { class: "pq-league-pillar-grid" }, ...pillarCards),
             el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px" } }, ...metaChips),
+            auditSection,
             flagNotes
           )
         )
@@ -2150,6 +2224,7 @@
 
     function paintAnalytics(data) {
       if (destroyed) return;
+      if (data && data.class_id && !classId) resolvedClassId = data.class_id;
       const entries = Array.isArray(data.entries) ? data.entries : [];
       const summary = (data.summary && typeof data.summary === "object") ? data.summary : {};
 
@@ -2179,7 +2254,11 @@
         ? String(Math.round(rawAvgWeeks))
         : rawAvgWeeks.toFixed(1)) + "/14";
 
-      const flaggedStudents = entries.reduce((acc, e) => acc + (normalizeAnomalyFlags(e && e.flags).length > 0 ? 1 : 0), 0);
+      const flaggedStudents = entries.reduce((acc, e) => {
+        const hasFlag = normalizeAnomalyFlags(e && e.flags).length > 0;
+        const needsReview = String((e && e.review_status) || "").trim().toLowerCase() === "review_recommended";
+        return acc + (hasFlag || needsReview ? 1 : 0);
+      }, 0);
 
       const kpiGrid = el("div", { class: "statgrid pq-league-kpis" },
         el("div", { class: "statbox" }, el("b", null, fmtAnalyticsNum(enrolledCount)), el("span", null, "Enrolled students")),
@@ -2240,7 +2319,7 @@
           class: "btn plain sm pq-league-pillar-toggle",
           "aria-expanded": "false",
           title: tooltipSummary,
-          style: { padding: "2px 7px", fontSize: "11.5px", minHeight: "24px" },
+          style: { padding: "1px 6px", fontSize: "10.5px", minHeight: "22px", lineHeight: "1.2" },
           onclick: () => {
             const opening = detailRow.classList.contains("hide");
             detailRow.classList.toggle("hide", !opening);
@@ -2254,43 +2333,55 @@
           legacyOffset > 0
             ? el("div", {
                 class: "small dim",
-                style: { fontSize: "11.5px" },
+                style: { fontSize: "10.5px", lineHeight: "1.2" },
                 title: "Includes +" + fmtAnalyticsNum(legacyOffset) + " preserved historical pre-hardening XP (not counted as League Score)."
-              }, "incl. +" + fmtAnalyticsNum(legacyOffset) + " legacy")
+              }, "+" + fmtAnalyticsNum(legacyOffset) + " legacy")
             : null
         );
 
         const strongCell = el("td", { class: "r num" },
           el("div", null, String(strongSkills)),
           masteredSkills > 0
-            ? el("div", { class: "small dim", style: { fontSize: "11.5px" } }, masteredSkills + " mastered")
+            ? el("div", { class: "small dim", style: { fontSize: "10.5px", lineHeight: "1.2" } }, masteredSkills + " mastered")
             : null
         );
 
-        const flagsCell = el("td", null,
-          flags.length
-            ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px" } },
-                ...flags.map((f) => el("span", {
-                  class: f.pillClass,
-                  title: f.title,
-                  style: { fontSize: "11.5px" }
-                }, f.label))
-              )
-            : el("span", { class: "small dim", title: "No coaching or anomaly flags detected." }, "—")
+        const reviewRecommended = String(entry.review_status || "").trim().toLowerCase() === "review_recommended";
+        const flagPills = [];
+        if (reviewRecommended) {
+          flagPills.push(el("span", {
+            class: "pill warn",
+            "data-review-status": "review_recommended",
+            title: "Technical audit summary recommends instructor review — open 5 pillars to inspect concrete counts.",
+            style: { fontSize: "10.5px", padding: "2px 6px" }
+          }, "Review recommended"));
+        }
+        flags.forEach((f) => {
+          flagPills.push(el("span", {
+            class: f.pillClass,
+            title: f.title,
+            style: { fontSize: "10.5px", padding: "2px 6px" }
+          }, f.label));
+        });
+
+        const flagsCell = el("td", { class: "pq-league-flags-col" },
+          flagPills.length
+            ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "3px" } }, ...flagPills)
+            : el("span", { class: "small dim", title: "No coaching or audit flags detected." }, "—")
         );
 
         const mainRow = el("tr", { "data-student-rank": String(rankNum) },
           el("td", { class: "num" }, "#" + rankNum),
-          el("td", null,
+          el("td", { class: "pq-league-student-col" },
             el("strong", null, entry.name || "Student"),
-            el("div", { class: "small dim", style: { fontSize: "11.5px" } },
+            el("div", { class: "small dim", style: { fontSize: "10.5px", lineHeight: "1.2" } },
               "Lvl " + (Number(entry.level) || 1) + (entry.last_activity_at ? " · " + fmtAnalyticsDate(entry.last_activity_at) : "")
             )
           ),
-          el("td", null, el("span", { class: rankDef.pillClass }, rankDef.name)),
-          el("td", { class: "r", title: tooltipSummary },
-            el("div", { class: "row", style: { justifyContent: "flex-end", gap: "6px", flexWrap: "wrap", alignItems: "center" } },
-              el("strong", { class: "num", style: { fontSize: "15px" } }, fmtAnalyticsNum(leagueScore)),
+          el("td", { class: "pq-league-nowrap" }, el("span", { class: rankDef.pillClass }, rankDef.name)),
+          el("td", { class: "r pq-league-nowrap", title: tooltipSummary },
+            el("div", { class: "pq-league-score-stack" },
+              el("strong", { class: "num", style: { fontSize: "14.5px", lineHeight: "1.1" } }, fmtAnalyticsNum(leagueScore)),
               toggleDetailBtn
             )
           ),
@@ -2316,9 +2407,9 @@
               el("th", { class: "r" }, "XP"),
               el("th", { class: "r" }, "Weeks"),
               el("th", { class: "r" }, "Strong Skills"),
-              el("th", { class: "r" }, "Distinct Claims"),
+              el("th", { class: "r", title: "Distinct verified reward claims" }, "Distinct"),
               el("th", { class: "r" }, "Bosses"),
-              el("th", null, "Coaching / Flags")
+              el("th", { title: "Coaching and anomaly flags" }, "Flags")
             )
           ),
           el("tbody", null, ...tbodyRows)
@@ -2348,6 +2439,7 @@
 
       const reqId = ++loadSeq;
       refreshBtn.disabled = true;
+      recomputeBtn.disabled = true;
       refreshBtn.textContent = "Refreshing…";
       bodyHost.replaceChildren(el("div", { class: "small dim", role: "status", "aria-live": "polite" }, "Loading class League analytics…"));
 
@@ -2370,7 +2462,50 @@
       } finally {
         if (!destroyed && reqId === loadSeq) {
           refreshBtn.disabled = false;
+          recomputeBtn.disabled = false;
           refreshBtn.textContent = "REFRESH";
+        }
+      }
+    }
+
+    async function recomputeLeague() {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        setActionStatus("Teacher session ended.", "error");
+        return;
+      }
+      if (!globalThis.PQCloud || typeof PQCloud.teacherRecomputeClassLeague !== "function") {
+        setActionStatus("League recompute RPC client is not available yet.", "error");
+        return;
+      }
+      recomputeBtn.disabled = true;
+      refreshBtn.disabled = true;
+      recomputeBtn.textContent = "Recomputing…";
+      setActionStatus("Recomputing class League scores from verified reward ledger…", "info");
+      try {
+        const targetClassId = classId || resolvedClassId || null;
+        const res = targetClassId
+          ? await PQCloud.teacherRecomputeClassLeague(targetClassId)
+          : await PQCloud.teacherRecomputeClassLeague();
+        if (destroyed) return;
+        if (!isVerifiedTeacher()) {
+          setActionStatus("Teacher session ended.", "error");
+          return;
+        }
+        if (!res || res.ok === false) {
+          throw new Error((res && (res.error || res.message)) || "Could not recompute class League.");
+        }
+        const count = Math.max(0, Number(res.recomputed_count ?? res.count) || 0);
+        setActionStatus("League recomputed for " + count + " " + (count === 1 ? "student" : "students"), "ok");
+        await loadAnalytics();
+      } catch (e) {
+        if (destroyed) return;
+        setActionStatus("League recompute error: " + ((e && e.message) || e), "error");
+      } finally {
+        if (!destroyed) {
+          recomputeBtn.disabled = false;
+          refreshBtn.disabled = false;
+          recomputeBtn.textContent = "RECOMPUTE LEAGUE";
         }
       }
     }

@@ -234,6 +234,29 @@
     return el("span", { class: "pill ok pq-practice-badge" }, label || "COMPLETED · PRACTICE MODE");
   }
 
+  let activeMockSessionToken = 0;
+
+  function isSignedInStudent() {
+    if (isDemo()) return false;
+    try {
+      return !!(globalThis.PQCloud && typeof PQCloud.isSignedIn === "function" && PQCloud.isSignedIn());
+    } catch {
+      return false;
+    }
+  }
+
+  function safeBeginAttempt(item, fmt, mode) {
+    if (!item || !item.id || !isSignedInStudent()) return;
+    try {
+      if (globalThis.PQ && PQ.State && typeof PQ.State.beginAttempt === "function") {
+        const family = mapItemToActivityFamily(item, fmt);
+        PQ.State.beginAttempt(item.id, family, item.variantId || null, {
+          metadata: { mode: mode || "final_prep" }
+        });
+      }
+    } catch {}
+  }
+
   function renderMockPlots(host, plots) {
     if (!host) return;
     host.textContent = "";
@@ -752,6 +775,9 @@
     });
 
     const alreadySolvedOnMount = !examMode && !isDemo() && isItemAlreadySolved(st, item.id);
+    if (!examMode) {
+      safeBeginAttempt(item, "decompose", opts.mode || "decompose");
+    }
     const header = el("div", { class: "stack", style: { gap: "6px" } },
       el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
         el("span", { class: "eyebrow grow" }, "PLAN THE ALGORITHM · Week " + week),
@@ -1295,6 +1321,9 @@
     let nextHandle = null;
 
     const root = el("section", { class: "card stack", "aria-label": "Practice question" });
+    if (!examMode) {
+      safeBeginAttempt(item, item.kind || "predict", opts.mode || "final_prep");
+    }
     const hasCode = !!(item.code && String(item.code).trim());
     const textual = item.kind === "concept" || item.kind === "pattern" || item.kind === "detective" ||
       rawOptions.some((o) => String(o).length > 26);
@@ -1659,6 +1688,7 @@
       let nextHandle = null;
       let doneNotified = false;
       let alreadySolvedCode = !isDemo() && isItemAlreadySolved(st, item.id);
+      safeBeginAttempt(item, fmt, opts.mode || "final_prep");
       const spec = normalizeCodeTaskSpec(item);
       const task = PQ.CodeTask({
         ...spec,
@@ -1875,6 +1905,7 @@
       activeTaskHandle = openActivity(item, {
         allItems,
         state: st,
+        mode: "sensor_project",
         onDone: () => {
           renderChecklist();
           if (activeIdx < stages.length - 1) {
@@ -1938,7 +1969,7 @@
   // ---------------------------------------------------------------------------
   // 7. Mock Final Strict Simulation Engine (14-Week Unseen Exam + Full Review)
   // ---------------------------------------------------------------------------
-  function buildMockExamDeck(allItems, state, targetCount) {
+  function buildMockExamDeck(allItems, state, targetCount, seedOverride) {
     const M = globalThis.PQMastery;
     const D = globalThis.PQDeck;
     const coreWeeks = (M ? M.getWeeks() : []).filter((w) => w.coreSyllabus !== false);
@@ -1948,7 +1979,7 @@
       return ["predict", "concept", "bug", "decompose", "code"].includes(fmt);
     });
 
-    const seed = "mock-final:" + Date.now() + ":" + Math.random().toString(36).slice(2, 7);
+    const seed = seedOverride || ("mock-final:" + Date.now() + ":" + Math.random().toString(36).slice(2, 7));
     const selected = [];
     const used = new Set();
 
@@ -2028,7 +2059,11 @@
 
   function createMockExamRunner({ allItems, state, count = 14, timerMinutes = 0, onPracticeWeek, onExit }) {
     const M = globalThis.PQMastery;
-    const items = buildMockExamDeck(allItems, state, count);
+    const mySessionToken = ++activeMockSessionToken;
+    const examSeed = "mock-final:" + Date.now() + ":" + Math.random().toString(36).slice(2, 7);
+    const mockIsoWeek = utcIsoWeekKey(Date.now());
+    const mockActivityId = "mock_final:" + mockIsoWeek;
+    const items = buildMockExamDeck(allItems, state, count, examSeed);
     const answers = new Map(); // idx -> answer payload (string | number | string[] | code string)
     const startedAt = Date.now();
     let currentIdx = 0;
@@ -2040,7 +2075,34 @@
     let activeQuiz = null;
     let cleanupActiveWidget = null;
     let destroyed = false;
+    let activeMockAttempt = null;
     const customStdins = new Map();
+
+    // Start a single server-issued challenge attempt for authenticated students (practice-first, no surveillance)
+    const mockAttemptPromise = (async () => {
+      if (!isSignedInStudent()) return null;
+      if (!globalThis.PQCloud || typeof PQCloud.startChallengeAttempt !== "function") return null;
+      try {
+        const res = await PQCloud.startChallengeAttempt({
+          activityId: mockActivityId,
+          activityFamily: "mock_final",
+          variantId: examSeed,
+          ttlSeconds: 7200,
+          forceNew: true,
+          metadata: { question_count: items.length, timed: timerMinutes > 0 }
+        });
+        if (!destroyed && mySessionToken === activeMockSessionToken && res && res.ok && (res.attempt_id || res.attemptId)) {
+          activeMockAttempt = {
+            attemptId: String(res.attempt_id || res.attemptId),
+            attemptNonce: res.nonce || res.attemptNonce || null
+          };
+          return activeMockAttempt;
+        }
+      } catch (err) {
+        console.warn("PyQuest mock final startChallengeAttempt warning", err);
+      }
+      return null;
+    })();
 
     const root = el("div", { class: "stack", "aria-label": "Mock Final simulation" });
     const timerBadge = el("span", { class: "pill blue" }, timerMinutes > 0 ? "Time left: " + timerMinutes + ":00" : "Untimed simulation");
@@ -2528,6 +2590,10 @@
 
     async function submitExam(timedOut) {
       if (submitted || destroyed) return;
+      if (mySessionToken !== activeMockSessionToken) {
+        statusHost.replaceChildren(el("div", { class: "note warn" }, "A newer Mock Final session is active. Please use the current Mock Final window."));
+        return;
+      }
       if (!hasAppAccess()) {
         statusHost.replaceChildren(renderAccessNotice("Enter your class code to grade your Mock Final and view your full readiness review. Your answers are preserved."));
         return;
@@ -2662,17 +2728,22 @@
 
         if (gradedCount >= 10 && globalThis.PQ && PQ.State && typeof PQ.State.claimReward === "function") {
           try {
-            const isoWeek = utcIsoWeekKey(Date.now());
+            if (!activeMockAttempt) {
+              await mockAttemptPromise;
+            }
             const runClaim = await PQ.State.claimReward({
-              activityId: "mock_final:" + isoWeek,
+              activityId: mockActivityId,
               activityFamily: "mock_final",
               rewardType: "mock_final_run",
               week: 14,
               topic: "w14_capstone",
               mode: "mock_final",
               difficulty: 3,
-              metadata: { pct, totalCorrect, totalItems: items.length, gradedCount, elapsedSec }
+              attemptId: activeMockAttempt ? activeMockAttempt.attemptId : null,
+              attemptNonce: activeMockAttempt ? activeMockAttempt.attemptNonce : null,
+              metadata: { pct, totalCorrect, totalItems: items.length, gradedCount }
             });
+            activeMockAttempt = null;
             if (runClaim && runClaim.offline) {
               anyOfflineQueued = true;
             } else if (runClaim && runClaim.awarded && Number(runClaim.awarded_xp) > 0) {
@@ -2791,7 +2862,10 @@
 
     root.append(
       el("div", { class: "pq-fe-banner" },
-        el("strong", null, "Practice simulation — not the official exam"),
+        el("div", { class: "stack", style: { gap: "2px" } },
+          el("strong", null, "Practice simulation — not the official exam"),
+          el("span", { class: "small" }, "Low-stakes practice with no proctoring or monitoring. Review and explanations unlock right after you submit.")
+        ),
         el("div", { class: "row", style: { gap: "8px" } },
           timerBadge,
           isDemo() ? el("span", { class: "pill warn" }, "Teacher Demo") : null,
@@ -3387,14 +3461,14 @@
         el("section", { class: "card stack" },
           el("div", { class: "pq-fe-banner" },
             el("strong", null, "Practice simulation — not the official exam"),
-            isDemo() ? el("span", { class: "pill warn" }, "Teacher Demo · Zero writes") : null
+            isDemo() ? el("span", { class: "pill warn" }, "Teacher Demo · Zero writes") : el("span", { class: "small" }, "Self-paced practice · No proctoring or monitoring")
           ),
           el("h2", null, "Mock Final Exam"),
           el("p", { class: "small" }, "Simulate a realistic cumulative CP1 final exam spanning all 14 weeks with unseen randomized prediction, debugging, decomposition, and coding items."),
           el("ul", { class: "pq-teacher-list small dim" },
-            el("li", null, "Learning Coach and hints are disabled during the simulation."),
-            el("li", null, "Answers are not revealed until you submit the exam."),
-            el("li", null, "After submission, you receive a full Mock Final Review with per-week readiness indicators and one-click training buttons.")
+            el("li", null, "Designed purely for learning and exam readiness — self-paced practice with no proctoring or monitoring."),
+            el("li", null, "Learning Coach and hints are disabled during the simulation, and one active attempt runs at a time."),
+            el("li", null, "Review and explanations are held until you submit the exam, followed by per-week readiness indicators and one-click training buttons.")
           ),
           el("div", { class: "stack", style: { gap: "6px" } },
             el("span", { class: "small", style: { fontWeight: "700" } }, "Exam Length"),

@@ -283,7 +283,7 @@ const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once 
     h("div", h("b", "Sign in with Google"), h("div.small", msg || "Sign in with Google to sync progress across devices and appear on the class leaderboard.")),
     h("div", h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, "Save Progress with Google"))
   );
-  PQ.guestUpgradeCard = ({ title, message, compact = false, extra } = {}) => h("div.card.pq-guest-card" + (compact ? ".compact" : ""),
+  PQ.guestUpgradeCard = ({ title, message, compact = false, buttonLabel, extra } = {}) => h("div.card.pq-guest-card" + (compact ? ".compact" : ""),
     { role: "region", "aria-label": title || "Guest mode status" },
     h("div.pq-guest-card-copy",
       h("div.eyebrow", "Guest Mode"),
@@ -291,7 +291,7 @@ const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once 
       h("div.small.dim", message || "Sign in with Google anytime to save your XP, mastery map, and progress across devices.")
     ),
     h("div.row.pq-guest-card-actions",
-      h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, "Save Progress with Google"),
+      h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, buttonLabel || "Save Progress with Google"),
       extra || null
     )
   );
@@ -1542,7 +1542,15 @@ kook..kook..kook
     }
   };
 
-  Py.analyze = (code) => Py.call("analyze", { code }, 8000);
+  Py.analyze = async (code) => {
+    try {
+      return await Py.call("analyze", { code }, 8000);
+    } catch (e) {
+      if (e && e.cancelled) return { ok: false, cancelled: true, error: CANCELLED };
+      if (e && e.timeout) return { ok: false, error: SLOW };
+      throw e;
+    }
+  };
   Py.warm = () => Py.ensure().catch(() => {});
 })();
 
@@ -1787,7 +1795,126 @@ kook..kook..kook
     null, "w01_vars", "w02_ops", "w03_cond", "w04_for", "w05_while", "w06_lists", "w07_dicts",
     "w08_strings", "w09_funcs", "w10_scope", "w11_errors", "w12_files", "w13_numpy", "w14_capstone"
   ];
+  const QUIZ_ALIAS_MAP = {
+    "w1-signpost": "q-copy-int",
+    "w1-market": "q-div-mod",
+    "w1-notebook": "q-notebook-cells",
+    "w2-crossroads": "q-elif-chain",
+    "w2-odd-even": "q-truthy-odd",
+    "w3-echo": "q-loop-acc",
+    "w3-steps": "q-range-step",
+    "w4-press": "q-print-return",
+    "w4-scope": "q-scope",
+    "w5-slices": "q-slicing",
+    "w5-capitals": "q-capitals",
+    "w5-search": "q-find-in",
+    "w6-twins": "q-alias-list",
+    "w6-grid": "q-nested-index",
+    "w7-ledger": "q-dict-update",
+    "w7-sets": "q-sets",
+    "w7-membership": "q-dict-in",
+    "w8-gate": "q-try-flow",
+    "w9-mystery": "q-mystery-index"
+  };
   const inFlightClaims = new Map();
+  const activeAttempts = new Map();
+  const inFlightAttempts = new Map();
+  const STRIPPED_TIMING_KEYS = [
+    "inTime", "completed_in", "completedIn", "elapsed_ms", "elapsedMs",
+    "elapsedSec", "elapsed_sec", "speed_bonus", "speedBonus",
+    "client_time", "clientTime", "duration_ms", "durationMs"
+  ];
+  const ATTEMPT_REJECTION_CODES = new Set([
+    "ATTEMPT_EXPIRED", "ATTEMPT_ALREADY_FINALIZED", "INVALID_ATTEMPT"
+  ]);
+
+  function getActiveAttempt(activityId, family = null) {
+    const cid = canonicalActivityId(activityId, family);
+    if (!cid) return null;
+    const entry = activeAttempts.get(cid);
+    if (!entry) return null;
+    if (entry.expiresAt) {
+      const expMs = Date.parse(entry.expiresAt);
+      if (Number.isFinite(expMs) && Date.now() > expMs) {
+        activeAttempts.delete(cid);
+        return null;
+      }
+    }
+    return { ...entry };
+  }
+
+  function clearActiveAttempt(activityId, family = null) {
+    const cid = canonicalActivityId(activityId, family);
+    if (!cid) return;
+    activeAttempts.delete(cid);
+  }
+
+  async function beginAttempt(activityId, activityFamily = "code", variantId = null, opts = {}) {
+    if (isTeacherDemo()) {
+      return { ok: true, demo: true };
+    }
+    if (!isSignedInStudent()) {
+      return { ok: true, guest: true };
+    }
+    const fam = String(activityFamily || "code");
+    const cid = canonicalActivityId(activityId, fam);
+    if (!cid) return { ok: false, error: "Invalid activity id." };
+    const varStr = variantId == null || variantId === "" ? null : String(variantId);
+
+    const force = !!(opts && (opts.force || opts.forceNew));
+    const existing = !force ? getActiveAttempt(cid, fam) : null;
+    if (existing && (!varStr || !existing.variantId || existing.variantId === varStr)) {
+      return { ok: true, cached: true, ...existing };
+    }
+
+    if (!force && inFlightAttempts.has(cid)) {
+      return inFlightAttempts.get(cid);
+    }
+
+    if (!globalThis.PQCloud || typeof PQCloud.startChallengeAttempt !== "function") {
+      return { ok: false, unavailable: true };
+    }
+
+    const req = (async () => {
+      try {
+        const res = await PQCloud.startChallengeAttempt({
+          activityId: cid,
+          activityFamily: fam,
+          variantId: varStr,
+          ttlSeconds: opts && opts.ttlSeconds,
+          metadata: opts && opts.metadata,
+          forceNew: force
+        });
+        if (res && res.ok && (res.attempt_id || res.attemptId) && res.nonce) {
+          const rec = {
+            attemptId: String(res.attempt_id || res.attemptId),
+            nonce: String(res.nonce),
+            expiresAt: res.expires_at || res.expiresAt || null,
+            activityId: res.activity_id ? String(res.activity_id) : cid,
+            activityFamily: fam,
+            variantId: varStr
+          };
+          activeAttempts.set(cid, rec);
+          if (rec.activityId && rec.activityId !== cid) {
+            activeAttempts.set(rec.activityId, rec);
+          }
+          return { ok: true, ...rec };
+        }
+        return res || { ok: false };
+      } catch (err) {
+        return { ok: false, offline: true, error: (err && err.message) || "Could not start challenge attempt." };
+      }
+    })();
+
+    inFlightAttempts.set(cid, req);
+    try {
+      return await req;
+    } finally {
+      if (inFlightAttempts.get(cid) === req) {
+        inFlightAttempts.delete(cid);
+      }
+    }
+  }
 
   function isSignedInStudent() {
     const cl = globalThis.PQCloud;
@@ -1813,6 +1940,8 @@ kook..kook..kook
       else if (m.type === "bug" && m.bug) id = m.bug;
       else if (m.type === "bot" && m.level) id = m.level;
       else if (m.type === "decompose" && m.decompose) id = m.decompose;
+    } else if (QUIZ_ALIAS_MAP[id]) {
+      id = QUIZ_ALIAS_MAP[id];
     }
     if (family === "boss_defeat" && !id.startsWith("boss:")) {
       id = "boss:" + id;
@@ -1902,21 +2031,21 @@ kook..kook..kook
     if (rType === "star_2" || rType === "star_3") return [8, 12, 16, 20][d - 1];
     if (rType === "golf_shortest" || rType === "golf_readable" || rType === "golf_fastest" || rType === "golf_elegant") return 40;
     if (rType === "escape_clue") return 15;
-    if (rType === "escape_door") return 120;
+    if (rType === "escape_door") return d >= 3 ? 160 : 120;
     if (rType === "boss_defeat") return 150;
     if (rType === "boss_raid_daily") return 15;
     if (rType === "daily_bite") return meta.correct === false ? 5 : 25;
     if (rType === "race_daily") {
-      const n = Number(meta.correctCount);
-      return Number.isFinite(n) ? Math.min(25, Math.max(0, Math.round(n * 3))) : 25;
+      const n = Number(meta.correct_count !== undefined ? meta.correct_count : meta.correctCount);
+      return Number.isFinite(n) ? Math.min(25, Math.max(0, Math.round(n * 2.5))) : 25;
     }
     if (rType === "detective_daily") {
-      const n = Number(meta.correctCount);
-      return Number.isFinite(n) ? Math.min(25, Math.max(0, Math.round(n * 4))) : 25;
+      const n = Number(meta.correct_count !== undefined ? meta.correct_count : meta.correctCount);
+      return Number.isFinite(n) ? Math.min(25, Math.max(0, Math.round(n * 4.2))) : 25;
     }
     if (rType === "drill_daily") {
-      const n = Number(meta.correctCount);
-      return Number.isFinite(n) ? Math.min(20, Math.max(0, Math.round(n * 7))) : 20;
+      const n = Number(meta.correct_count !== undefined ? meta.correct_count : meta.correctCount);
+      return Number.isFinite(n) ? Math.min(20, Math.max(0, Math.round(n * 6.7))) : 20;
     }
     if (rType === "duel_win_1" || rType === "duel_win_2") return 25;
     if (rType === "mock_final_run") return 40;
@@ -1995,23 +2124,41 @@ kook..kook..kook
   }
 
   function getLeagueMetrics() {
+    const serverBd = S.leagueBreakdown && typeof S.leagueBreakdown === "object" ? S.leagueBreakdown : {};
+    const hasServerMetrics = isSignedInStudent() && (
+      Number(S.leagueScore) > 0 ||
+      Number(S.explorerTier) > 1 ||
+      Object.keys(serverBd).length > 0
+    );
+    if (hasServerMetrics) {
+      return {
+        league_score: Number(S.leagueScore) || 0,
+        explorer_rank: S.explorerRank || "Rookie",
+        explorer_tier: Number(S.explorerTier) || 1,
+        breakdown: serverBd,
+        next_rank: serverBd.next_rank || serverBd.nextRank || null,
+        weeks_covered: Number(serverBd.weeks_covered ?? (serverBd.breadth && serverBd.breadth.weeksCovered) ?? 0) || 0,
+        practicing_topics: Number(serverBd.practicing_topics ?? (serverBd.mastery && serverBd.mastery.practicingTopics) ?? 0) || 0,
+        strong_topics: Number(serverBd.strong_topics ?? (serverBd.mastery && serverBd.mastery.strongTopics) ?? 0) || 0,
+        mastered_topics: Number(serverBd.mastered_topics ?? (serverBd.mastery && serverBd.mastery.masteredTopics) ?? 0) || 0,
+        bosses_defeated: Number(serverBd.bosses_defeated ?? (serverBd.diversity && serverBd.diversity.bossesDefeated) ?? 0) || 0,
+        activity_families: Number(serverBd.activity_families ?? (serverBd.diversity && serverBd.diversity.families) ?? 0) || 0,
+        active_days: Number(serverBd.active_days ?? (serverBd.consistency && serverBd.consistency.activeDays) ?? 0) || 0
+      };
+    }
     const claims = collectMergedClaims();
     if (globalThis.PQMastery && typeof PQMastery.computeLeagueMetrics === "function") {
       const m = PQMastery.computeLeagueMetrics(claims, S.evidence || {}, { state: S, legacyXpOffset: S.legacyXpOffset || 0 });
       if (m && typeof m === "object") {
-        // For signed-in users, prefer authoritative server cache if claims are not locally mirrored
-        const useServerCache = isSignedInStudent() && (Number(S.leagueScore) > 0 || (S.leagueBreakdown && Object.keys(S.leagueBreakdown).length > 0)) && claims.length === 0;
-        const league_score = useServerCache ? (Number(S.leagueScore) || 0) : (Number(m.league_score ?? m.leagueScore) || 0);
-        const explorer_rank = useServerCache ? (S.explorerRank || "Rookie") : (m.explorer_rank || m.explorerRank || "Rookie");
-        const explorer_tier = useServerCache ? (Number(S.explorerTier) || 1) : (Number(m.explorer_tier ?? m.explorerTier) || 1);
-        const breakdown = useServerCache ? (S.leagueBreakdown || {}) : (m.breakdown || m.league_breakdown || {});
+        const breakdown = m.breakdown || m.league_breakdown || {};
         return {
-          league_score,
-          explorer_rank,
-          explorer_tier,
+          league_score: Number(m.league_score ?? m.leagueScore) || 0,
+          explorer_rank: m.explorer_rank || m.explorerRank || "Rookie",
+          explorer_tier: Number(m.explorer_tier ?? m.explorerTier) || 1,
           breakdown,
-          next_rank: m.next_rank || m.nextRank || null,
+          next_rank: m.next_rank || m.nextRank || breakdown.next_rank || null,
           weeks_covered: Number(m.weeks_covered ?? m.weeksCovered ?? breakdown.weeks_covered ?? 0) || 0,
+          practicing_topics: Number(m.practicing_topics ?? m.practicingTopics ?? breakdown.practicing_topics ?? (breakdown.mastery && breakdown.mastery.practicingTopics) ?? 0) || 0,
           strong_topics: Number(m.strong_topics ?? m.strongTopics ?? breakdown.strong_topics ?? 0) || 0,
           mastered_topics: Number(m.mastered_topics ?? m.masteredTopics ?? breakdown.mastered_topics ?? 0) || 0,
           bosses_defeated: Number(m.bosses_defeated ?? m.bossesDefeated ?? breakdown.bosses_defeated ?? 0) || 0,
@@ -2020,19 +2167,19 @@ kook..kook..kook
         };
       }
     }
-    const b = S.leagueBreakdown || {};
     return {
       league_score: Number(S.leagueScore) || 0,
       explorer_rank: S.explorerRank || "Rookie",
       explorer_tier: Number(S.explorerTier) || 1,
-      breakdown: b,
-      next_rank: null,
-      weeks_covered: Number(b.weeks_covered) || 0,
-      strong_topics: Number(b.strong_topics) || 0,
-      mastered_topics: Number(b.mastered_topics) || 0,
-      bosses_defeated: Number(b.bosses_defeated) || 0,
-      activity_families: Number(b.activity_families) || 0,
-      active_days: Number(b.active_days) || 0
+      breakdown: serverBd,
+      next_rank: serverBd.next_rank || null,
+      weeks_covered: Number(serverBd.weeks_covered) || 0,
+      practicing_topics: Number(serverBd.practicing_topics) || 0,
+      strong_topics: Number(serverBd.strong_topics) || 0,
+      mastered_topics: Number(serverBd.mastered_topics) || 0,
+      bosses_defeated: Number(serverBd.bosses_defeated) || 0,
+      activity_families: Number(serverBd.activity_families) || 0,
+      active_days: Number(serverBd.active_days) || 0
     };
   }
 
@@ -2128,10 +2275,20 @@ kook..kook..kook
     }
     if (rewardType === "boss_raid_daily") {
       if (metadata && metadata.alreadyDefeated) return true;
+      const rawBoss = (metadata && (metadata.boss_id || metadata.bossId))
+        || (String(activityId || "").startsWith("boss:") ? String(activityId).slice(5) : "");
+      const bossSlug = String(rawBoss || "").toLowerCase().replace(/^boss:/, "").trim();
+      if (bossSlug) {
+        if (claims.some((c) => c.activity_family === "boss_defeat" && (c.activity_id === "boss:" + bossSlug || c.activity_id === bossSlug))) return true;
+        const bossObj = (C.bosses || []).find((b) => b.id === bossSlug);
+        const bs = S.bosses && S.bosses[bossSlug];
+        if (bossObj && bs && bs.dmg >= bossObj.hp) return true;
+      }
       return claims.some((c) => c.reward_type === "boss_raid_daily" && (c.activity_id === "raid:" + utcDay || sameUtcDay(c)));
     }
     if (rewardType === "mock_final_run") {
-      if (metadata && Number(metadata.gradedCount) < 10) return true;
+      const gcRaw = metadata && (metadata.graded_count !== undefined ? metadata.graded_count : metadata.gradedCount);
+      if (gcRaw !== undefined && Number(gcRaw) < 10) return true;
       return claims.some((c) => c.reward_type === "mock_final_run" && (c.activity_id === "mock_final:" + utcWeek || sameUtcWeek(c)));
     }
     if (rewardType === "class_battle_round") {
@@ -2156,7 +2313,14 @@ kook..kook..kook
     const canonicalId = canonicalActivityId(spec.activityId || spec.activity_id || "", activityFamily);
     const difficulty = Math.max(1, Math.min(4, Math.round(Number(spec.difficulty || spec.diff) || 1)));
     const mode = String(spec.mode || "campaign");
-    const metadata = (spec.metadata && typeof spec.metadata === "object" && !Array.isArray(spec.metadata)) ? spec.metadata : {};
+    const rawMeta = (spec.metadata && typeof spec.metadata === "object" && !Array.isArray(spec.metadata)) ? spec.metadata : {};
+    const metadata = { ...rawMeta };
+    for (const tk of STRIPPED_TIMING_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(metadata, tk)) delete metadata[tk];
+    }
+    if (metadata.correctCount !== undefined && metadata.correct_count === undefined) metadata.correct_count = metadata.correctCount;
+    if (metadata.gradedCount !== undefined && metadata.graded_count === undefined) metadata.graded_count = metadata.gradedCount;
+    if (metadata.bossId !== undefined && metadata.boss_id === undefined) metadata.boss_id = metadata.bossId;
     const { week, topic } = resolveWeekAndTopic(canonicalId, spec.week, spec.topic);
 
     if (!canonicalId || !ALLOWED_FAMILIES.has(activityFamily) || !ALLOWED_REWARD_TYPES.has(rewardType)) {
@@ -2166,8 +2330,11 @@ kook..kook..kook
       };
     }
 
+    const explicitAttemptId = spec.attemptId || spec.attempt_id || null;
+    const explicitAttemptNonce = spec.attemptNonce || spec.attempt_nonce || null;
+
     const claimKey = makeClaimKey(canonicalId, rewardType, rewardVersion);
-    if (isClaimed(canonicalId, rewardType, rewardVersion, activityFamily)) {
+    if (!explicitAttemptId && !explicitAttemptNonce && isClaimed(canonicalId, rewardType, rewardVersion, activityFamily)) {
       const curM = getLeagueMetrics();
       return {
         ok: true, awarded: false, already_claimed: true, awarded_xp: 0,
@@ -2183,6 +2350,9 @@ kook..kook..kook
 
     const task = (async () => {
       if (isSignedInStudent() && globalThis.PQCloud && typeof PQCloud.claimActivityReward === "function") {
+        const activeAtt = (!explicitAttemptId && !explicitAttemptNonce) ? getActiveAttempt(canonicalId, activityFamily) : null;
+        const attemptId = explicitAttemptId || (activeAtt && activeAtt.attemptId) || null;
+        const attemptNonce = explicitAttemptNonce || (activeAtt && activeAtt.nonce) || null;
         try {
           const res = await PQCloud.claimActivityReward({
             activityId: canonicalId,
@@ -2193,17 +2363,23 @@ kook..kook..kook
             mode,
             difficulty,
             metadata,
-            rewardVersion
+            rewardVersion,
+            attemptId,
+            attemptNonce
           });
           if (res && res.ok) {
+            clearActiveAttempt(canonicalId, activityFamily);
+            if (res.activity_id) clearActiveAttempt(res.activity_id, activityFamily);
             if (res.demo) {
               return { ok: true, demo: true, awarded: false, already_claimed: false, awarded_xp: 0, total_xp: S.xp, level: levelOf(S.xp) };
             }
             const awardedXp = Math.max(0, Math.round(Number(res.awarded_xp) || 0));
+            const serverActId = res.activity_id ? String(res.activity_id) : canonicalId;
+            const serverRType = res.reward_type ? String(res.reward_type) : rewardType;
             const rec = {
-              activity_id: canonicalId,
-              activity_family: activityFamily,
-              reward_type: rewardType,
+              activity_id: serverActId,
+              activity_family: res.activity_family ? String(res.activity_family) : activityFamily,
+              reward_type: serverRType,
               reward_version: rewardVersion,
               awarded_xp: awardedXp,
               week,
@@ -2215,6 +2391,8 @@ kook..kook..kook
             };
             S.rewardClaims = S.rewardClaims || {};
             S.rewardClaims[claimKey] = rec;
+            const serverKey = makeClaimKey(serverActId, serverRType, rewardVersion);
+            if (serverKey !== claimKey) S.rewardClaims[serverKey] = rec;
             if (res.awarded && awardedXp > 0) {
               rollWeek();
               S.week.xp = (Number(S.week.xp) || 0) + awardedXp;
@@ -2237,16 +2415,33 @@ kook..kook..kook
               breakdown: S.leagueBreakdown || {}
             };
           }
-          // Network/offline error: never falsely inflate XP; notify cleanly
-          const msg = (res && res.error) || "Offline — your work is safe and this reward will retry when you reconnect.";
-          PQ.toast("Reward pending sync", msg);
+          const code = res && res.code ? String(res.code) : "";
+          if (ATTEMPT_REJECTION_CODES.has(code)) {
+            clearActiveAttempt(canonicalId, activityFamily);
+          }
+          const msg = (res && res.error)
+            || (code === "RATE_LIMITED"
+              ? "You're submitting very quickly — wait a moment and try again. Your code is safe."
+              : code === "ATTEMPT_EXPIRED"
+                ? "This activity session expired. Re-submit to record your solution."
+                : code === "ATTEMPT_ALREADY_FINALIZED"
+                  ? "This attempt was already finalized (+0 XP)."
+                  : "Offline — your work is safe and this reward will retry when you reconnect.");
+          PQ.toast(code === "RATE_LIMITED" ? "Please wait a moment" : ATTEMPT_REJECTION_CODES.has(code) ? "Attempt notice" : "Reward pending sync", msg);
           if (spec.noticeHost && spec.noticeHost.append) {
             spec.noticeHost.append(PQ.h("div.note.warn.small", { role: "status" }, msg));
           }
           return {
-            ok: false, offline: !!(res && res.offline), queued: !!(res && res.queued),
-            awarded: false, already_claimed: false, awarded_xp: 0,
-            total_xp: S.xp, level: levelOf(S.xp), error: msg
+            ok: false,
+            code: code || undefined,
+            offline: !!(res && res.offline),
+            queued: !!(res && res.queued),
+            awarded: false,
+            already_claimed: code === "ATTEMPT_ALREADY_FINALIZED",
+            awarded_xp: 0,
+            total_xp: S.xp,
+            level: levelOf(S.xp),
+            error: msg
           };
         } catch (err) {
           const msg = (err && err.message) || "Could not verify reward online right now. Your code is safe — retry when connected.";
@@ -2443,7 +2638,7 @@ kook..kook..kook
         });
         gain = xpInfo.total;
       } else {
-        gain = Math.round((baseXp || 40) * (isFirst ? 1 : 0.2));
+        gain = isFirst ? Math.round(baseXp || 40) : 0;
       }
 
       if (elapsedSec != null && elapsedSec > 0 && isFinite(elapsedSec)) {
@@ -2466,7 +2661,8 @@ kook..kook..kook
     if (isTeacherDemo()) return { gain: 0, first: false };
     const cid = canonicalActivityId(id);
     const prev = S.done[cid] || S.done[id];
-    S.done[cid] = { t: Date.now(), stars: Math.max(stars, prev ? prev.stars : 0), hints, tries, n: (prev ? prev.n : 0) + 1 };
+    const bestHints = prev && prev.hints != null ? Math.min(Number(prev.hints), hints) : hints;
+    S.done[cid] = { t: (prev && prev.t) || Date.now(), stars: Math.max(stars, prev ? prev.stars : 0), hints: bestHints, tries, n: (prev ? prev.n : 0) + 1 };
     rollWeek();
     if (!prev) S.week.solved++;
     checkBadges();
@@ -2635,6 +2831,7 @@ kook..kook..kook
   }
   function reset() {
     S = fresh();
+    activeAttempts.clear();
     if (!isTeacherDemo()) {
       if (!isSignedInStudent() && globalThis.PQCloud && typeof PQCloud.clearGuestClaims === "function") {
         try { PQCloud.clearGuestClaims(); } catch {}
@@ -2645,6 +2842,7 @@ kook..kook..kook
   }
   function resetInMemory() {
     clearTimeout(saveTimer);
+    activeAttempts.clear();
     S = fresh();
   }
 
@@ -2684,6 +2882,7 @@ kook..kook..kook
     get s() { return S; },
     get: () => S,
     boot, save, persistNow, complete, addXp, claimReward, isClaimed,
+    beginAttempt, getActiveAttempt, clearActiveAttempt,
     applyAuthoritativeMetrics, getLeagueMetrics, canonicalActivityId, canonicalIdOf,
     recordLearningOutcome, checkMeaningfulBadges,
     skill, skillStars, skillPct, mis, ease, topMis, misFromError, recommend,
@@ -3183,11 +3382,11 @@ kook..kook..kook
             : (tries >= 2 ? " Clue: test an edge case such as empty, zero, negative, or boundary input." : "");
           body.append(h("div", (r.message || "A mystery test failed. Think about edge cases your code has not handled yet.") + clue));
         } else if (r.error) {
-          body.append(
+          body.append(...[
             kv([r.expr ? ["Call", r.expr] : r.stdin ? ["Input", String(r.stdin).replace(/\n$/, "")] : null]),
             h("pre.console", h("span.err", r.error.tb || (r.error.type + ": " + (r.error.msg || "")))),
             C.errorHelp[r.error.type] ? h("div.small.dim", C.errorHelp[r.error.type]) : null
-          );
+          ].filter(Boolean));
           if (r.error.line && onLine) {
             body.append(h("button.linkish", { type: "button", onclick: () => onLine(r.error.line) }, "Highlight line " + r.error.line));
           }
@@ -3231,8 +3430,22 @@ kook..kook..kook
     const noted = new Set();
     const note = (tag) => { if (!PQ.isTeacherDemo() && tag && !noted.has(tag)) { noted.add(tag); St.mis(tag); } };
     const canonicalItemId = itemId ? St.canonicalActivityId(itemId, kind) : null;
+    if (canonicalItemId && kind !== "duel") {
+      const attFam = kind === "golf" ? "golf"
+        : kind === "professor" ? "professor"
+        : kind === "bug" ? "bug"
+        : (/^sp-0?[1-9](?:-|$)/i.test(canonicalItemId) || (opt.sensorStage >= 1 && opt.sensorStage <= 9)) ? "sensor_project"
+        : "code";
+      St.beginAttempt(canonicalItemId, attFam, opt.variantId || null).catch(() => {});
+    }
     const isItemSolved = () => !PQ.isTeacherDemo() && kind !== "duel" && !!(
-      canonicalItemId && (S.done[canonicalItemId] || S.done[itemId] || St.isClaimed(canonicalItemId, "first_solve", 1, kind))
+      canonicalItemId && (
+        S.done[canonicalItemId] ||
+        S.done[itemId] ||
+        St.isClaimed(canonicalItemId, "first_solve", 1, kind) ||
+        (kind === "golf" && S.golf && S.golf[canonicalItemId] && S.golf[canonicalItemId].any) ||
+        (kind === "professor" && S.prof && S.prof[canonicalItemId] && S.prof[canonicalItemId].beat)
+      )
     );
     const practiceBadge = h("span.pill.pq-practice-badge" + (isItemSolved() ? "" : ".hide"), "COMPLETED · PRACTICE MODE");
     const syncPracticeBadge = () => {
@@ -3654,6 +3867,7 @@ kook..kook..kook
       el, ed, con, panel, brief, work,
       tries: () => tries,
       hints: () => hintsUsed,
+      isDestroyed: () => destroyed,
       markCompleted: syncPracticeBadge,
       destroy: () => {
         destroyed = true;
@@ -3680,6 +3894,13 @@ kook..kook..kook
     const textual = item.kind === "detective" || item.kind === "concept" || item.kind === "explain" || (item.kind !== "predict" && (item.options || []).some((o) => o.length > 22));
     const started = performance.now();
     let answered = false, hintsUsed = 0, timer = null, tp = null, nextActHandle = null;
+    if (item && item.id && mode !== "class-battle" && mode !== "race" && mode !== "det" && mode !== "drill") {
+      if (mode === "daily") {
+        St.beginAttempt("daily:" + PQ.utcDayKey(), "daily_bite", item.id).catch(() => {});
+      } else {
+        St.beginAttempt(item.id, "quiz", seed != null ? String(seed) : null).catch(() => {});
+      }
+    }
     const after = h("div.stack");
     const runCompareHost = h("div.stack");
     const traceHost = h("div.stack");
@@ -3728,26 +3949,50 @@ kook..kook..kook
       return { code: item.code || "", offset: 0, stdin: item.stdin, files: item.files };
     }
 
+    let busyTrace = false, destroyed = false;
+
     async function openLiveTrace(explicitCode) {
-      if (!explicitCode && !item.code) return;
+      if (destroyed) return false;
+      if (busyTrace) return { skipped: true, reason: "busy" };
+      if (!explicitCode && !item.code) return false;
+      busyTrace = true;
       traceHost.replaceChildren(h("div.small.dim", "Running live step-through trace in Python…"));
       try {
+        if (Py.status !== "ready") await Py.ensure();
+        if (destroyed) return false;
         const spec = buildTraceSpec(explicitCode);
         const r = await Py.run({ code: spec.code, stdin: spec.stdin, files: spec.files, trace: true });
+        if (destroyed) return false;
         if (tp) { tp.destroy(); tp = null; }
+        if (r && r.cancelled) {
+          traceHost.replaceChildren(h("div.note", "Stopped by user. Python is restarting cleanly…"));
+          return false;
+        }
         tp = PQ.TracePlayer({ code: spec.code, steps: r.steps || [], err: r.error, offset: 0, truncated: r.truncated });
         traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Live step-through"), tp.el));
+        return true;
       } catch (e) {
-        traceHost.replaceChildren(h("div.note.warn", "Step-through requires Python runtime: " + e.message));
+        if (!destroyed) traceHost.replaceChildren(h("div.note.warn", "Step-through requires Python runtime: " + e.message));
+        return false;
+      } finally {
+        busyTrace = false;
       }
     }
 
     async function runAndCompare(predictedRaw, explanation) {
-      if (!item.code) return;
+      if (destroyed || busyTrace || !item.code) return;
+      busyTrace = true;
       runCompareHost.replaceChildren(h("div.small.dim", "Running this exact snippet in Python 3.12…"));
       try {
+        if (Py.status !== "ready") await Py.ensure();
+        if (destroyed) return;
         const spec = buildTraceSpec();
         const r = await Py.run({ code: spec.code, stdin: spec.stdin, files: spec.files, plots: true });
+        if (destroyed) return;
+        if (r && r.cancelled) {
+          runCompareHost.replaceChildren(h("div.note", "Stopped by user. Python is restarting cleanly…"));
+          return;
+        }
         const actualText = r.error
           ? (r.error.type + (r.error.msg ? ": " + r.error.msg : ""))
           : ((r.stdout || r.shown || "").replace(/\n$/, "") || "(nothing printed)");
@@ -3778,7 +4023,9 @@ kook..kook..kook
           )
         );
       } catch (e) {
-        runCompareHost.replaceChildren(h("div.note.warn", "Live Python run unavailable right now: " + ((e && e.message) || e)));
+        if (!destroyed) runCompareHost.replaceChildren(h("div.note.warn", "Live Python run unavailable right now: " + ((e && e.message) || e)));
+      } finally {
+        busyTrace = false;
       }
     }
 
@@ -3807,6 +4054,7 @@ kook..kook..kook
       let graded;
       try {
         graded = await PQCloud.gradeQuizAnswer(item.id, item.options[oi], { mode, demo: PQ.isTeacherDemo() });
+        if (destroyed) return;
         if (!graded || !graded.ok) {
           if (graded && graded.code === "CLASS_REQUIRED") {
             answered = false;
@@ -3935,6 +4183,7 @@ kook..kook..kook
           kind: "quiz",
           title: question,
           prompt: item.code || item.q || "",
+          hasRunnableCode: !!item.code,
           onRevealHighlight: (key, shown) => {
             const ans = key && (key.correct_option || key.answer);
             btns.forEach((b, k) => {
@@ -3951,7 +4200,7 @@ kook..kook..kook
           },
           onStepThrough: item.code ? async (code) => {
             after.append(traceHost);
-            await openLiveTrace(code);
+            return openLiveTrace(code);
           } : undefined,
           onResetDemo: () => {
             answered = false;
@@ -3971,6 +4220,8 @@ kook..kook..kook
     const api = {
       el,
       destroy: () => {
+        destroyed = true;
+        if (busyTrace) Py.cancel();
         clearInterval(timer);
         document.removeEventListener("keydown", onKey);
         if (tp) tp.destroy();
@@ -4052,16 +4303,18 @@ kook..kook..kook
                   mode: "explain",
                   difficulty: 1
                 });
-                S.done[itemId] = { t: Date.now(), stars: 0, n: ((S.done[itemId] && S.done[itemId].n) || 0) + 1 };
-                St.save();
+                if (claim && claim.ok) {
+                  S.done[itemId] = { t: (S.done[itemId] && S.done[itemId].t) || Date.now(), stars: 0, n: ((S.done[itemId] && S.done[itemId].n) || 0) + 1 };
+                  St.save();
+                }
                 gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
                 already = !!(claim && claim.already_claimed);
                 if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
               }
-              out.replaceChildren(
+              out.replaceChildren(...[
                 h("div.note.ok", h("b", "Exactly. " + (gain > 0 ? "+" + gain + " XP. " : already ? "+0 XP (already completed). " : "")), graded.explanation || ""),
                 offlineNote ? h("div.note.warn.small", offlineNote) : null
-              );
+              ].filter(Boolean));
               if (PQ.isTeacherDemo()) out.append(PQ.demoNotice("Teaching demo: no XP or progress recorded."));
             } else {
               out.replaceChildren(
@@ -4134,9 +4387,10 @@ kook..kook..kook
   // ---------------------------------------------------------------- Bug Hunt
   PQ.BugGame = ({ bug, onDone, seconds = 45, eyebrow = "Bug hunt" }) => {
     const host = h("div.stack");
-    let misses = 0, timer = null, task = null, found = false, inTime = true, destroyed = false, busyRun1 = false;
+    let misses = 0, timer = null, task = null, found = false, destroyed = false, busyRun1 = false;
     let offPy1 = null, coach1 = null, teacher1 = null, tp1 = null;
     const t0 = performance.now();
+    if (bug && bug.id) St.beginAttempt(bug.id, "bug", null).catch(() => {});
 
     function cleanupStage1() {
       clearInterval(timer); timer = null;
@@ -4150,7 +4404,7 @@ kook..kook..kook
     function stage1() {
       cleanupStage1();
       if (task) { task.destroy(); task = null; }
-      misses = 0; found = false; inTime = true; busyRun1 = false;
+      misses = 0; found = false; busyRun1 = false;
       const triedLines = new Set();
       let busyPick = false;
 
@@ -4161,7 +4415,7 @@ kook..kook..kook
       const coachHost = h("div.stack");
       const teacherHost = h("div.stack");
       const nextHost = h("div.row");
-      const bar = h("div.timer", { role: "progressbar", "aria-label": "Speed bonus timer", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "100" }, h("i"));
+      const bar = h("div.timer", { role: "progressbar", "aria-label": "Practice pace timer", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "100" }, h("i"));
       const msg = h("div.note", { role: "status", "aria-live": "polite" }, "Select the line that causes the bug (use click or Arrow keys + Enter).");
 
       const demoIdx = typeof bug.demoTest === "number" ? bug.demoTest : 0;
@@ -4247,9 +4501,8 @@ kook..kook..kook
               view.clear("miss");
               const targets = Array.isArray(res.bug_lines) && res.bug_lines.length ? res.bug_lines : [line];
               view.markMany(targets, "good", "✓ Faulty line");
-              inTime = (performance.now() - t0) / 1000 <= seconds;
               msg.className = "note ok";
-              msg.textContent = "Found it! Line " + line + " triggers the " + (res.error_type || bug.symptom) + (inTime ? " (within the speed bonus!)" : "") + ". Continue to Stage 2 to fix it.";
+              msg.textContent = "Found it! Line " + line + " triggers the " + (res.error_type || bug.symptom) + ". Continue to Stage 2 to fix it.";
               coach1 && coach1.notifyAttempt({ ok: true });
               const goStage2 = h("button.btn", { type: "button", onclick: () => stage2() }, "Continue to Repair (Stage 2) →");
               nextHost.replaceChildren(goStage2);
@@ -4284,7 +4537,7 @@ kook..kook..kook
           clearInterval(timer);
           if (!found) {
             msg.className = "note";
-            msg.textContent = "The speed timer ended (no speed bonus). Take your time and select the faulty line.";
+            msg.textContent = "Take your time and inspect each line carefully — accuracy matters more than speed.";
           }
         }
       }, 100);
@@ -4316,7 +4569,7 @@ kook..kook..kook
         h("h1", bug.title),
         h("p.story", PQ.rich(bug.story)),
         bugTip,
-        h("div.row", h("span.pill.bad", "Symptom: " + bug.symptom), h("span.small.dim", "Select the faulty line (" + seconds + "s speed bonus).")),
+        h("div.row", h("span.pill.bad", "Symptom: " + bug.symptom), h("span.small.dim", "Select the faulty line (take your time — no speed penalty).")),
         bar,
         view.el,
         msg,
@@ -4388,7 +4641,12 @@ kook..kook..kook
                 const codeToTrace = demoTest.expr ? baseCode + "\nprint(repr(" + demoTest.expr + "))\n" : baseCode;
                 const r = await Py.run({ code: codeToTrace, stdin: demoTest.expr ? undefined : demoTest.stdin, files: bug.files, trace: true });
                 if (destroyed) return false;
-                if (tp1) tp1.destroy();
+                if (tp1) { tp1.destroy(); tp1 = null; }
+                if (r && r.cancelled) {
+                  con.result(r);
+                  traceHost.textContent = "";
+                  return false;
+                }
                 tp1 = PQ.TracePlayer({ code: codeToTrace, steps: r.steps || [], err: r.error, truncated: r.truncated });
                 traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Step through"), tp1.el));
                 return true;
@@ -4457,10 +4715,10 @@ kook..kook..kook
             topic: bug.topicId,
             mode: "bughunt",
             difficulty: bug.diff || 1,
-            metadata: { tries, misses, hints: hints || 0, inTime }
+            metadata: { tries, misses, hints: hints || 0 }
           });
           let claim2 = null;
-          if ((hints || 0) === 0 && !St.isClaimed(bug.id, "first_no_hint", 1, "bug")) {
+          if (claim1 && claim1.ok && (hints || 0) === 0 && !St.isClaimed(bug.id, "first_no_hint", 1, "bug")) {
             claim2 = await St.claimReward({
               activityId: bug.id,
               activityFamily: "bug",
@@ -4474,15 +4732,17 @@ kook..kook..kook
           }
           if (destroyed) return;
           const gain = (claim1 && claim1.awarded ? claim1.awarded_xp : 0) + (claim2 && claim2.awarded ? claim2.awarded_xp : 0);
-          St.complete(bug.id, { stars, hints: hints || 0, tries, rewardGain: gain });
-          if (api.markCompleted) api.markCompleted();
-          const dmg = firstTime ? St.missionDamage("w" + wk, { hints: hints || 0, firstTry: tries === 1 && misses === 0 }) : 0;
+          if (claim1 && claim1.ok) {
+            St.complete(bug.id, { stars, hints: hints || 0, tries, rewardGain: gain });
+            if (api.markCompleted) api.markCompleted();
+          }
+          const dmg = firstTime && claim1 && claim1.ok ? St.missionDamage("w" + wk, { hints: hints || 0, firstTry: tries === 1 && misses === 0 }) : 0;
           const world = C.worlds.find((w) => w.n === wk);
           const boss = world && C.bosses.find((b) => b.id === world.boss);
           const xpParts = [];
           if (claim1 && claim1.awarded && claim1.awarded_xp > 0) xpParts.push("+" + claim1.awarded_xp + " first solve");
           if (claim2 && claim2.awarded && claim2.awarded_xp > 0) xpParts.push("+" + claim2.awarded_xp + " hint-free");
-          api.panel.replaceChildren(
+          api.panel.replaceChildren(...[
             PQ.clearPanel({
               title: "Bug squashed",
               stars,
@@ -4494,7 +4754,7 @@ kook..kook..kook
               actions: onDone ? onDone({ stars, gain }) : []
             }),
             claim1 && !claim1.ok && claim1.offline ? h("div.note.warn.small", claim1.error) : null
-          );
+          ].filter(Boolean));
           api.panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
         }
       });
@@ -4623,6 +4883,7 @@ kook..kook..kook
     const S = St.s;
     const swap = Sprites.skinSwap(St.skin());
     let mapIdx = 0, speed = 1, runs = 0, hintsUsed = 0, busy = false, destroyed = false;
+    if (level && level.id) St.beginAttempt(level.id, "codebots", null).catch(() => {});
     const views = level.maps.map((m) => PQ.BotView(m, swap));
     const stageBox = h("div");
     const isBotSolved = () => !PQ.isTeacherDemo() && !!(S.done[level.id] || St.isClaimed(level.id, "first_solve", 1, "codebots"));
@@ -4816,20 +5077,8 @@ kook..kook..kook
         const prev = S.bots[level.id];
         const prevBestStars = (prev && prev.bestRunStars) || (S.done[level.id] && S.done[level.id].stars) || 0;
         const betterRun = stars > prevBestStars || (stars === prevBestStars && (!prev || (res.statements + energy) < ((prev.bestRunStatements || 1e9) + (prev.bestRunEnergy || 1e9))));
-        S.bots[level.id] = {
-          statements: Math.min(res.statements, prev && prev.statements != null ? prev.statements : 1e9),
-          energy: Math.min(energy, prev && prev.energy != null ? prev.energy : 1e9),
-          bestRunStars: betterRun ? stars : prevBestStars,
-          bestRunStatements: betterRun ? res.statements : (prev && prev.bestRunStatements != null ? prev.bestRunStatements : res.statements),
-          bestRunEnergy: betterRun ? energy : (prev && prev.bestRunEnergy != null ? prev.bestRunEnergy : energy)
-        };
         const wk = level.week || level.w || 1;
         const firstTime = !S.done[level.id] && !St.isClaimed(level.id, "first_solve", 1, "codebots");
-        St.recordLearningOutcome(
-          { ...level, kind: "codebots" },
-          { solved: true, attempts: runs, hintsUsed, firstSolve: firstTime, doneKey: level.id }
-        );
-        St.skill(level.skills, 0.4 + 0.2 * stars);
 
         // Finite one-time reward claims ONLY: first_solve (1★ base), star_2 (statements<=par), star_3 (energy<=par).
         const claim1 = await St.claimReward({
@@ -4843,7 +5092,7 @@ kook..kook..kook
           metadata: { statements: res.statements, energy, stars }
         });
         let claim2 = null, claim3 = null;
-        if (metStmt) {
+        if (claim1 && claim1.ok && metStmt) {
           claim2 = await St.claimReward({
             activityId: level.id,
             activityFamily: "codebots",
@@ -4855,7 +5104,7 @@ kook..kook..kook
             metadata: { statements: res.statements, par: level.par.statements }
           });
         }
-        if (metEnergy) {
+        if (claim1 && claim1.ok && metEnergy) {
           claim3 = await St.claimReward({
             activityId: level.id,
             activityFamily: "codebots",
@@ -4876,11 +5125,26 @@ kook..kook..kook
         if (claim2 && claim2.awarded && claim2.awarded_xp > 0) xpParts.push("+" + claim2.awarded_xp + " statements par");
         if (claim3 && claim3.awarded && claim3.awarded_xp > 0) xpParts.push("+" + claim3.awarded_xp + " energy par");
 
-        St.complete(level.id, { stars, hints: hintsUsed, tries: runs, rewardGain: gain });
-        syncPracticeBadge();
-        const dmg = firstTime ? St.missionDamage("w" + wk, { hints: hintsUsed, firstTry: runs === 1 }) : 0;
+        let dmg = 0;
+        if (claim1 && claim1.ok) {
+          S.bots[level.id] = {
+            statements: Math.min(res.statements, prev && prev.statements != null ? prev.statements : 1e9),
+            energy: Math.min(energy, prev && prev.energy != null ? prev.energy : 1e9),
+            bestRunStars: betterRun ? stars : prevBestStars,
+            bestRunStatements: betterRun ? res.statements : (prev && prev.bestRunStatements != null ? prev.bestRunStatements : res.statements),
+            bestRunEnergy: betterRun ? energy : (prev && prev.bestRunEnergy != null ? prev.bestRunEnergy : energy)
+          };
+          St.recordLearningOutcome(
+            { ...level, kind: "codebots" },
+            { solved: true, attempts: runs, hintsUsed, firstSolve: firstTime, doneKey: level.id }
+          );
+          St.skill(level.skills, 0.4 + 0.2 * stars);
+          St.complete(level.id, { stars, hints: hintsUsed, tries: runs, rewardGain: gain });
+          syncPracticeBadge();
+          dmg = firstTime ? St.missionDamage("w" + wk, { hints: hintsUsed, firstTry: runs === 1 }) : 0;
+        }
         const boss = C.bosses.find((b) => b.world === "w" + wk);
-        result.replaceChildren(
+        result.replaceChildren(...[
           PQ.clearPanel({
             title: "Goal reached",
             stars,
@@ -4893,7 +5157,7 @@ kook..kook..kook
             actions: onDone ? onDone({ stars, gain }) : []
           }),
           claim1 && !claim1.ok && claim1.offline ? h("div.note.warn.small", claim1.error) : null
-        );
+        ].filter(Boolean));
         goalBox.replaceChildren(goals());
       }
       setBusy(false);
@@ -4970,6 +5234,7 @@ kook..kook..kook
       : C.rng(C.hash(item.id + ":ui")).shuffle(rawPool.map((t, idx) => ({ t, k: idx })));
     let bank = all.slice(), sol = [], tries = 0, hintsUsed = 0, busy = false, destroyed = false, nextActHandle = null;
     const startedAt = performance.now();
+    if (item && item.id) St.beginAttempt(item.id, "parsons", null).catch(() => {});
     const isParsonsSolved = () => !PQ.isTeacherDemo() && !!(St.s.done[item.id] || St.isClaimed(item.id, "first_solve", 1, "parsons"));
     const practiceBadge = h("span.pill.pq-practice-badge" + (isParsonsSolved() ? "" : ".hide"), "COMPLETED · PRACTICE MODE");
     const syncPracticeBadge = () => { practiceBadge.classList.toggle("hide", !isParsonsSolved()); };
@@ -5135,7 +5400,7 @@ kook..kook..kook
             metadata: { tries, hints: hintsUsed }
           });
           let claim2 = null;
-          if (hintsUsed === 0 && !St.isClaimed(item.id, "first_no_hint", 1, "parsons")) {
+          if (claim1 && claim1.ok && hintsUsed === 0 && !St.isClaimed(item.id, "first_no_hint", 1, "parsons")) {
             claim2 = await St.claimReward({
               activityId: item.id,
               activityFamily: "parsons",
@@ -5149,9 +5414,11 @@ kook..kook..kook
           }
           if (destroyed) return true;
           const gain = (claim1 && claim1.awarded ? claim1.awarded_xp : 0) + (claim2 && claim2.awarded ? claim2.awarded_xp : 0);
-          St.complete(item.id, { stars, hints: hintsUsed, tries, rewardGain: gain });
-          syncPracticeBadge();
-          result.replaceChildren(
+          if (claim1 && claim1.ok) {
+            St.complete(item.id, { stars, hints: hintsUsed, tries, rewardGain: gain });
+            syncPracticeBadge();
+          }
+          result.replaceChildren(...[
             PQ.clearPanel({
               title: "It runs",
               stars,
@@ -5160,7 +5427,7 @@ kook..kook..kook
               actions: onDone ? onDone({ stars, gain, first: firstTime }) : []
             }),
             claim1 && !claim1.ok && claim1.offline ? h("div.note.warn.small", claim1.error) : null
-          );
+          ].filter(Boolean));
           mountNext(true, null);
         } else {
           const badIdx = (graded.results || []).findIndex((r) => !r.ok);
@@ -5701,10 +5968,10 @@ kook..kook..kook
 
     function paintTab() {
       if (activeTab === "campaign") {
-        tabHost.replaceChildren(
+        tabHost.replaceChildren(...[
           open ? null : h("div.note.warn", "Locked. Finish half of " + (worldOf(w.n - 1) ? worldOf(w.n - 1).name : "the previous world") + " to open campaign progression — or explore Topic Review & Practice below."),
           h("div.mlist", w.missions.map((m) => PQ.missionRow(m, w)))
-        );
+        ].filter(Boolean));
         return;
       }
       if (activeTab === "practice") {
@@ -5807,21 +6074,9 @@ kook..kook..kook
     const s = S();
     const wk = m.week || (w ? w.n : 1);
     const topic = m.topicId || (w ? w.topicId : null);
-    const family = m.family || "code";
+    const family = m.family || (/^sp-0?[1-9](?:-|$)/i.test(String(m.id || "")) || (m.sensorStage >= 1 && m.sensorStage <= 9) ? "sensor_project" : "code");
     const stars = tries === 1 && hints === 0 ? 3 : tries <= 3 && hints <= 1 ? 2 : 1;
     const first = !s.done[m.id] && !St.isClaimed(m.id, "first_solve", 1, family);
-    // Only increment streak/mystery counters on FIRST solve (prevents repeat-Submit badge farming).
-    if (first) {
-      if (hints === 0) { s.counters.noHintRun++; s.counters.noHintBest = Math.max(s.counters.noHintBest, s.counters.noHintRun); }
-      else { s.counters.noHintRun = 0; }
-      s.counters.mystery += mystery;
-    }
-    St.recordLearningOutcome(
-      { ...m, kind: "code", week: wk, topicId: topic },
-      { solved: true, attempts: tries, hintsUsed: hints || 0, firstSolve: first, elapsedSec, doneKey: m.id }
-    );
-    if (globalThis.PQDeck) PQDeck.recordSeen("code", m.id);
-    St.skill(m.skills, stars === 3 ? 1 : stars === 2 ? 0.75 : 0.5);
 
     const claim1 = await St.claimReward({
       activityId: m.id,
@@ -5834,7 +6089,7 @@ kook..kook..kook
       metadata: { tries, hints: hints || 0 }
     });
     let claim2 = null;
-    if ((hints || 0) === 0 && !St.isClaimed(m.id, "first_no_hint", 1, family)) {
+    if (claim1 && claim1.ok && (hints || 0) === 0 && !St.isClaimed(m.id, "first_no_hint", 1, family)) {
       claim2 = await St.claimReward({
         activityId: m.id,
         activityFamily: family,
@@ -5846,16 +6101,32 @@ kook..kook..kook
         metadata: { tries }
       });
     }
+    if (api.isDestroyed && api.isDestroyed()) return;
     const gain = (claim1 && claim1.awarded ? claim1.awarded_xp : 0) + (claim2 && claim2.awarded ? claim2.awarded_xp : 0);
     const xpParts = [];
     if (claim1 && claim1.awarded && claim1.awarded_xp > 0) xpParts.push("+" + claim1.awarded_xp + " first solve");
     if (claim2 && claim2.awarded && claim2.awarded_xp > 0) xpParts.push("+" + claim2.awarded_xp + " hint-free");
 
-    St.complete(m.id, { stars, hints, tries, rewardGain: gain });
-    if (api.markCompleted) api.markCompleted();
-    const dmg = first && w ? St.missionDamage(w.id, { hints, firstTry: tries === 1 }) : 0;
+    let dmg = 0;
+    if (claim1 && claim1.ok) {
+      // Only increment streak/mystery counters on FIRST verified solve (prevents repeat-Submit badge farming).
+      if (first) {
+        if (hints === 0) { s.counters.noHintRun++; s.counters.noHintBest = Math.max(s.counters.noHintBest, s.counters.noHintRun); }
+        else { s.counters.noHintRun = 0; }
+        s.counters.mystery += mystery;
+      }
+      St.recordLearningOutcome(
+        { ...m, kind: "code", week: wk, topicId: topic },
+        { solved: true, attempts: tries, hintsUsed: hints || 0, firstSolve: first, elapsedSec, doneKey: m.id }
+      );
+      if (globalThis.PQDeck) PQDeck.recordSeen("code", m.id);
+      St.skill(m.skills, stars === 3 ? 1 : stars === 2 ? 0.75 : 0.5);
+      St.complete(m.id, { stars, hints, tries, rewardGain: gain });
+      if (api.markCompleted) api.markCompleted();
+      dmg = first && w ? St.missionDamage(w.id, { hints, firstTry: tries === 1 }) : 0;
+    }
     const boss = w && C.bosses.find((b) => b.id === w.boss);
-    api.panel.replaceChildren(
+    api.panel.replaceChildren(...[
       PQ.clearPanel({
         stars,
         gain,
@@ -5867,7 +6138,7 @@ kook..kook..kook
         actions: w ? PQ.nextButtons(m.id) : [h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")]
       }),
       claim1 && !claim1.ok && claim1.offline ? h("div.note.warn.small", claim1.error) : null
-    );
+    ].filter(Boolean));
     if (m.explain) api.panel.append(PQ.explainCard(m.explain, m.id, m.skills));
     api.panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
@@ -5925,10 +6196,12 @@ kook..kook..kook
               metadata: { attempts: attempt + 1, hints: hintsUsed || 0 }
             });
             const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
-            St.complete(canonicalId, { stars, hints: hintsUsed || 0, tries: attempt + 1, rewardGain: gain });
-            const dmg = first && worldId ? St.missionDamage(worldId, { hints: hintsUsed || 0, firstTry: attempt === 0 }) : 0;
+            if (claim && claim.ok) {
+              St.complete(canonicalId, { stars, hints: hintsUsed || 0, tries: attempt + 1, rewardGain: gain });
+            }
+            const dmg = first && worldId && claim && claim.ok ? St.missionDamage(worldId, { hints: hintsUsed || 0, firstTry: attempt === 0 }) : 0;
             const boss = w && C.bosses.find((b) => b.id === w.boss);
-            quiz.el.append(
+            quiz.el.append(...[
               PQ.clearPanel({
                 title: "Correct",
                 stars,
@@ -5939,7 +6212,7 @@ kook..kook..kook
                 actions: onDone ? onDone() : []
               }),
               claim && !claim.ok && claim.offline ? h("div.note.warn.small", claim.error) : null
-            );
+            ].filter(Boolean));
           } else {
             quiz.el.append(h("div", h("button.btn.plain", { type: "button", onclick: () => { attempt++; draw(); } }, "Try again with the answers reshuffled")));
           }
@@ -5969,16 +6242,17 @@ kook..kook..kook
     else if (m.type === "bot") v = PQ.BotGame({ level: St.levelById[m.level], eyebrow, onDone: () => PQ.nextButtons(m.id) });
     else if (m.type === "decompose" && globalThis.PQFinalExam && PQFinalExam.mountDecomposeGame) {
       const decItem = St.decomposeById[m.decompose || m.id] || m;
+      const decKey = St.keyOf(m);
+      const wasSolvedBefore = !!(S().done[decKey] || St.isClaimed(decKey, "first_solve", 1, "decompose"));
+      let dealtDamage = false;
       const g = PQFinalExam.mountDecomposeGame(decItem, {
         state: S(),
         onOpenItem: PQ.openItemRoute,
         onLaunchPractice: PQ.launchPracticeRoute,
         onDone: ({ correct, demo }) => {
           if (correct && !demo && !PQ.isTeacherDemo()) {
-            const key = St.keyOf(m);
-            const first = !S().done[key];
-            if (first) St.missionDamage(w.id, {});
-            St.complete(key, { xp: 0, exactXp: true, stars: 3, tries: 1 });
+            if (!wasSolvedBefore && !dealtDamage) { dealtDamage = true; St.missionDamage(w.id, {}); }
+            St.complete(decKey, { stars: 3, tries: 1 });
           }
         }
       });
@@ -6354,12 +6628,31 @@ kook..kook..kook
             : "";
           return { ok: !!c.met, text: (c.label || c.text || "") + prog };
         });
+      } else if (nr.min_score !== undefined || nr.extra_gate !== undefined) {
+        // Server breakdown.next_rank format
+        const minScore = Number(nr.min_score) || 0;
+        const minWeeks = Number(nr.min_weeks) || 0;
+        const minPrac = Number(nr.min_practicing_topics) || 0;
+        const minStrong = Number(nr.min_strong_topics) || 0;
+        const minMast = Number(nr.min_mastered_topics) || 0;
+        const minFams = Number(nr.min_families) || 0;
+        const minDays = Number(nr.min_active_days) || 0;
+        const pracTopics = Number(lm.practicing_topics ?? bd.practicing_topics ?? 0) || 0;
+        checks.push({ ok: lm.league_score >= minScore, text: "League Score ≥ " + minScore + " (now " + lm.league_score + ")" });
+        checks.push({ ok: lm.weeks_covered >= minWeeks, text: "Explore ≥ " + minWeeks + " CP1 weeks (now " + lm.weeks_covered + "/14)" });
+        if (minPrac > 0) checks.push({ ok: pracTopics >= minPrac, text: "≥ " + minPrac + " Practicing+ topics (now " + pracTopics + ")" });
+        if (minStrong > 0) checks.push({ ok: lm.strong_topics >= minStrong, text: "≥ " + minStrong + " Strong+ topics (now " + lm.strong_topics + ")" });
+        if (minMast > 0) checks.push({ ok: lm.mastered_topics >= minMast, text: "≥ " + minMast + " Mastered topics (now " + lm.mastered_topics + ")" });
+        checks.push({ ok: lm.activity_families >= minFams, text: "Try ≥ " + minFams + " distinct activity modes (now " + lm.activity_families + "/8)" });
+        checks.push({ ok: lm.active_days >= minDays, text: "Active on ≥ " + minDays + " distinct UTC days (now " + lm.active_days + ")" });
+        if (nr.extra_gate) checks.push({ ok: !!nr.extra_gate_met, text: String(nr.extra_gate) });
       } else {
         const ref = RANK_GATES_FALLBACK[nextTier - 1];
+        const pracTopics = Number(lm.practicing_topics ?? bd.practicing_topics ?? 0) || 0;
         checks = [
           { ok: lm.league_score >= ref.minScore, text: "League Score ≥ " + ref.minScore + " (now " + lm.league_score + ")" },
           { ok: lm.weeks_covered >= ref.minWeeks, text: "Explore ≥ " + ref.minWeeks + " CP1 weeks (now " + lm.weeks_covered + "/14)" },
-          { ok: nextTier === 2 ? (lm.strong_topics >= 2 || lm.weeks_covered >= 2) : lm.strong_topics >= (nextTier === 3 ? 2 : nextTier === 4 ? 4 : nextTier === 5 ? 6 : nextTier === 6 ? 9 : 12), text: ref.minTopicsLabel },
+          { ok: nextTier === 2 ? pracTopics >= 2 : lm.strong_topics >= (nextTier === 3 ? 2 : nextTier === 4 ? 4 : nextTier === 5 ? 6 : nextTier === 6 ? 9 : 12), text: ref.minTopicsLabel },
           { ok: lm.activity_families >= ref.minFamilies, text: "Try ≥ " + ref.minFamilies + " distinct activity modes (now " + lm.activity_families + "/8)" },
           { ok: lm.active_days >= ref.minDays, text: "Active on ≥ " + ref.minDays + " distinct UTC days (now " + lm.active_days + ")" },
           ref.extra ? { ok: false, text: ref.extra } : null
@@ -6368,7 +6661,7 @@ kook..kook..kook
       checklistEl = h("div.pq-league-next",
         h("div.row",
           h("div.eyebrow.grow", "Next Explorer Rank"),
-          PQ.explorerRankBadge(nr.name || (RANK_GATES_FALLBACK[nextTier - 1] && RANK_GATES_FALLBACK[nextTier - 1].name), nextTier)
+          PQ.explorerRankBadge(nr.name || nr.rank || (RANK_GATES_FALLBACK[nextTier - 1] && RANK_GATES_FALLBACK[nextTier - 1].name), nextTier)
         ),
         h("ul.pq-rank-checklist", checks.map((c) => h("li" + (c.ok ? ".done" : ""),
           h("span.pq-check-ic", { "aria-hidden": "true" }, c.ok ? "✓" : "○"),
@@ -6409,6 +6702,10 @@ kook..kook..kook
     return h("details.card.flat.pq-how-league", { open: true },
       h("summary.pq-how-league-sum", h("span.eyebrow", "How the League Works"), h("span.small.dim", "Breadth & mastery, not grinding")),
       h("div.stack", { style: { marginTop: "10px", gap: "8px" } },
+        h("div.pq-fair-play", { role: "note", "aria-label": "League Fair Play" },
+          h("div.eyebrow", "League Fair Play"),
+          h("p.small", "PyQuest rewards learning across the whole CP1 course. Repeating the same solved activity does not keep increasing your League position. Explore different topics, solve coding problems, debug programs and build mastery to move up.")
+        ),
         h("p.small", h("strong", "The League rewards exploration and learning across CP1 — not repeating the same easy activity. "),
           "Repeating an already-completed CodeBot or quiz gives ", h("strong", "+0 XP"), " and never inflates your League Score. Instead, your ", h("strong", "League Score (0–1,000)"), " combines 5 transparent pillars:"),
         h("div.pq-how-grid",
@@ -6432,6 +6729,7 @@ kook..kook..kook
     let mode = isEnrolledOrTeacher ? "class" : "bots";
     const boards = [["league_score", "League Score"], ["xp", "Total XP"], ["solved", "Solved this week"], ["bugs", "Bugs fixed"], ["wins", "Duel wins"]];
     let key = "league_score";
+    const heroHost = h("div", buildPersonalLeagueCard(myMetrics, s));
     const modeHost = h("div.stack");
 
     const modeSeg = h("div.seg", { role: "tablist", "aria-label": "Leaderboard view" }, [
@@ -6456,8 +6754,9 @@ kook..kook..kook
     async function loadClassBoard(target) {
       if (PQ.isGuest() || !globalThis.PQCloud || !PQCloud.getSession || !PQCloud.getSession()) {
         target.replaceChildren(PQ.guestUpgradeCard({
-          title: "Playing as Guest",
-          message: "Playing as Guest — Sign in with Google to appear on the Class Explorer League and sync progress across devices.",
+          title: "Practice freely as Guest · Join the Official Class League",
+          message: "Guest practice stays local on this device — you never have to log in to learn. Sign in with Google anytime to join the official Class League and sync progress across devices.",
+          buttonLabel: "SIGN IN WITH GOOGLE",
           extra: h("button.btn.sm.plain", {
             type: "button",
             onclick: () => {
@@ -6492,6 +6791,18 @@ kook..kook..kook
           (Number(b.strong_topics) || 0) - (Number(a.strong_topics) || 0) ||
           (Number(b.xp) || 0) - (Number(a.xp) || 0)
         );
+        const meRow = entries.find((r) => r && r.is_me);
+        if (meRow && !PQ.isTeacherDemo()) {
+          St.applyAuthoritativeMetrics({
+            authoritative_xp: meRow.xp,
+            league_score: meRow.league_score,
+            explorer_rank: meRow.explorer_rank,
+            explorer_tier: meRow.explorer_tier,
+            breakdown: meRow.breakdown
+          }, { toastLevelUp: false, persist: true, emit: false });
+          heroHost.replaceChildren(buildPersonalLeagueCard(St.getLeagueMetrics(), S()));
+          paintHud();
+        }
         const refreshBtn = h("button.btn.plain.sm", { type: "button", onclick: () => loadClassBoard(target) }, "Refresh");
         if (!entries.length) {
           target.replaceChildren(
@@ -6517,7 +6828,7 @@ kook..kook..kook
                 h("th", "Student"),
                 h("th", "Explorer Rank"),
                 h("th.r", "Weeks"),
-                h("th.r", "Strong"),
+                h("th.r", "Strong Skills"),
                 h("th.r", "Bosses"),
                 h("th.r", "League Score"),
                 h("th.r.pq-league-xp-col", "XP")
@@ -6567,7 +6878,7 @@ kook..kook..kook
               h("th", "Player"),
               h("th", "Explorer Rank"),
               h("th.r", "Weeks"),
-              h("th.r", "Strong"),
+              h("th.r", "Strong Skills"),
               h("th.r", "Bosses"),
               h("th.r", "League Score"),
               h("th.r.pq-league-xp-col", "XP")
@@ -6599,8 +6910,9 @@ kook..kook..kook
       modeHost.replaceChildren(...[
         PQ.isGuest() ? PQ.guestUpgradeCard({
           compact: true,
-          title: "Playing as Guest",
-          message: "Playing as Guest — Sign in with Google to appear on the class leaderboard and sync progress across devices."
+          title: "Guest practice stays local · Official Class League",
+          message: "You can practice all CP1 activities freely as Guest on this device. Signing in with Google joins the official Class League and syncs your Explorer standing across devices.",
+          buttonLabel: "SIGN IN WITH GOOGLE"
         }) : null,
         seg,
         h("div.card", table),
@@ -6613,7 +6925,7 @@ kook..kook..kook
     return {
       el: h("div.stack",
         h("div", h("div.eyebrow", "CP1 Explorer League · Week " + wi.week), h("h1", "Explorer League"), h("p", "Ranked by breadth and mastery across all 14 CP1 weeks — not repeating easy tasks. Practice bots refresh in " + days + " day" + (days === 1 ? "" : "s") + ".")),
-        buildPersonalLeagueCard(myMetrics, s),
+        heroHost,
         buildHowLeagueWorksCard(),
         modeSeg,
         modeHost
@@ -7343,6 +7655,9 @@ kook..kook..kook
   PQ.route(/^duel$/, "arena", () => {
     if (!duelSetup) { setTimeout(() => PQ.go("arena")); return { el: h("p", "Back to the Arena…"), crumbs: [["Arena", "arena"]] }; }
     const setup = duelSetup, p = setup.problem, s = S();
+    if (setup.kind === "bot") {
+      St.beginAttempt("duel:" + PQ.utcDayKey(), "arena_duel", String(setup.seed || "")).catch(() => {});
+    }
     const tierInfo = C.duelTiers.find((t) => t.id === (setup.tier || setup.ch.tier));
     const par = tierInfo.par;
     const bot = setup.kind === "bot" ? C.arenaBots.find((b) => b.id === setup.bot) : null;
@@ -7456,13 +7771,20 @@ kook..kook..kook
   PQ.route(/^bugbot$/, "arena", () => {
     const s = S();
     const cleanups = [];
+    let destroyed = false;
+    cleanups.push(() => { destroyed = true; });
     const cards = C.bugbot.map((b) => {
       const won = !!s.arena.broke[b.id];
-      const args = h("input.input.mono.grow", { id: "bb-" + b.id, value: b.sample, "aria-label": "Arguments for " + b.fn });
+      const args = h("input.input.mono.grow", {
+        id: "bb-" + b.id,
+        value: b.sample,
+        "aria-label": "Arguments for " + b.fn,
+        onfocus: () => { St.beginAttempt(b.id, "bugbot", null).catch(() => {}); }
+      });
       const out = h("div.stack");
       const coachHost = h("div.stack");
       const teacherHost = h("div.stack");
-      let tries = 0;
+      let tries = 0, busy = false;
 
       const coach = globalThis.PQCoach && PQCoach.mount
         ? PQCoach.mount(coachHost, { itemId: b.id, kind: "bugbot", skills: b.skills || ["func"], hints: b.hint ? [b.hint] : [], prompt: b.promise, starterCode: b.buggy })
@@ -7470,29 +7792,34 @@ kook..kook..kook
       cleanups.push(() => coach.destroy());
 
       async function runTest() {
+        if (busy || destroyed) return { skipped: true, reason: "busy" };
         if (!PQ.hasAppAccess()) {
           out.replaceChildren(PQ.classAccessNotice("Enter your class code to test BugBot counterexamples."));
-          return;
+          return false;
         }
+        busy = true;
         testBtn.disabled = true;
         try {
+          if (!St.getActiveAttempt(b.id, "bugbot")) {
+            await St.beginAttempt(b.id, "bugbot", null).catch(() => {});
+          }
+          if (destroyed) return false;
           const local = await Py.runBuggy({ buggy: b.buggy, fn: b.fn, args: args.value });
+          if (destroyed) return false;
           if (local && local.cancelled) {
             out.replaceChildren(h("div.note", "Stopped by user. Python is restarting cleanly…"));
-            testBtn.disabled = false;
-            return;
+            return false;
           }
           if (!local.ok) {
             out.replaceChildren(h("div.note.warn", "Python could not read those arguments. Write them as inside a call, e.g. " + b.sample));
             coach.notifyAttempt({ ok: false, errorType: "SyntaxError" });
-            testBtn.disabled = false;
-            return;
+            return false;
           }
           const r = await PQCloud.gradeBugbotInput(b.id, args.value, local.got, local.err, { demo: PQ.isTeacherDemo() });
+          if (destroyed) return false;
           if (r && r.code === "CLASS_REQUIRED") {
             PQ.handleGradingError(r, out);
-            testBtn.disabled = false;
-            return;
+            return false;
           }
           tries++;
           if (!r || !r.ok) {
@@ -7510,8 +7837,6 @@ kook..kook..kook
               );
             } else {
               const first = !s.arena.broke[b.id] && !St.isClaimed(b.id, "first_solve", 1, "bugbot");
-              s.arena.broke[b.id] = s.arena.broke[b.id] || Date.now();
-              St.recordLearningOutcome({ ...b, kind: "bugbot" }, { solved: true, attempts: tries, firstSolve: first, doneKey: b.id });
               const claim = await St.claimReward({
                 activityId: b.id,
                 activityFamily: "bugbot",
@@ -7521,19 +7846,28 @@ kook..kook..kook
                 mode: "bugbot",
                 difficulty: b.diff || 2
               });
+              if (destroyed) return true;
               const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
-              St.checkBadges(); St.save();
-              card.classList.add("clear");
-              out.replaceChildren(
-                h("div.note.ok", h("b", "BugBot is defeated. " + (gain > 0 ? "+" + gain + " XP. " : "+0 XP (already broken · practice mode). ")), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". ", r.explanation ? PQ.rich(r.explanation) : null),
+              if (claim && claim.ok) {
+                s.arena.broke[b.id] = s.arena.broke[b.id] || Date.now();
+                St.recordLearningOutcome({ ...b, kind: "bugbot" }, { solved: true, attempts: tries, firstSolve: first, doneKey: b.id });
+                St.checkBadges(); St.save();
+                card.classList.add("clear");
+              }
+              out.replaceChildren(...[
+                h("div.note.ok", h("b", "BugBot is defeated. " + (gain > 0 ? "+" + gain + " XP. " : claim && claim.ok ? "+0 XP (already broken · practice mode). " : "")), b.fn + "(" + r.args + ") should be " + r.exp + " but BugBot says " + r.got + ". ", r.explanation ? PQ.rich(r.explanation) : null),
                 claim && !claim.ok && claim.offline ? h("div.note.warn.small", claim.error) : null
-              );
+              ].filter(Boolean));
             }
           }
+          return true;
         } catch (e) {
-          PQ.handleGradingError(e, out, "Could not test input right now.");
+          if (!destroyed) PQ.handleGradingError(e, out, "Could not test input right now.");
+          return false;
+        } finally {
+          busy = false;
+          if (!destroyed) testBtn.disabled = false;
         }
-        testBtn.disabled = false;
       }
 
       const testBtn = h("button.btn.sm", { type: "button", onclick: runTest }, "Test it");
@@ -7595,9 +7929,6 @@ kook..kook..kook
           const rec = s.prof[p.id] || (s.prof[p.id] = { best: Infinity });
           rec.best = Math.min(rec.best, res.ops);
           if (beat) {
-            const firstBeat = !rec.beat && !St.isClaimed(p.id, "first_solve", 1, "professor");
-            rec.beat = rec.beat || Date.now();
-            St.skill(["func"], 1);
             const claim = await St.claimReward({
               activityId: p.id,
               activityFamily: "professor",
@@ -7608,9 +7939,14 @@ kook..kook..kook
               difficulty: p.diff || 3,
               metadata: { ops: res.ops, professor_ops: profOps }
             });
+            if (api.isDestroyed && api.isDestroyed()) return;
             gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
             if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
-            if (firstBeat && api.markCompleted) api.markCompleted();
+            if (claim && claim.ok) {
+              rec.beat = rec.beat || Date.now();
+              St.skill(["func"], 1);
+              if (api.markCompleted) api.markCompleted();
+            }
           }
           St.checkBadges(); St.save();
         }
@@ -7742,6 +8078,8 @@ kook..kook..kook
   }
 
   const raceRoute = (key, best, title, poolFn, n, perQ) => () => {
+    const isRace = key === "race";
+    St.beginAttempt((isRace ? "race:" : "det:") + PQ.utcDayKey(), isRace ? "output_race" : "detective", null).catch(() => {});
     const pool = poolFn();
     const count = Math.min(n, pool.length);
     const maxW = PQ.isTeacher() ? C.worlds.length : Math.max(1, ...C.worlds.filter(St.unlocked).map((w) => w.n));
@@ -7766,7 +8104,7 @@ kook..kook..kook
               week: 1,
               mode: key,
               difficulty: 1,
-              metadata: { score, correctCount: right, total }
+              metadata: { score, correct_count: right, correctCount: right, total }
             })
           : { ok: true, awarded: false, awarded_xp: 0 };
         const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
@@ -7820,14 +8158,14 @@ kook..kook..kook
         });
         const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
         St.checkBadges(); St.save();
-        q.el.append(
+        q.el.append(...[
           h("div.card.clear.pq-celebrate.stack",
             h("h3", (correct ? "Bite solved" : "Bite completed") + (gain > 0 ? ". +" + gain + " XP" : ". +0 XP (already claimed today)")),
             h("p", "Streak: " + s.streak.count + " day" + (s.streak.count === 1 ? "" : "s") + "."),
             h("div", backBtn("home", "Back to the map"))
           ),
           claim && !claim.ok && claim.offline ? h("div.note.warn.small", claim.error) : null
-        );
+        ].filter(Boolean));
       }
     });
     const el = h("div.bench.one", h("div.stack",
@@ -7842,6 +8180,7 @@ kook..kook..kook
     const rec = St.recommend();
     if (!rec || !rec.items.length) return { el: h("div.stack", h("h1", "Nothing to drill"), h("p", "When you repeat the same kind of slip, a short drill on it appears here."), h("div", backBtn("home", "Back to the map"))), crumbs: [["Drill"]] };
     const items = rec.items.map((id) => St.bankById[id]).filter(Boolean);
+    St.beginAttempt("drill:" + rec.tag + ":" + PQ.utcDayKey(), "drill", rec.tag).catch(() => {});
     const v = Race({
       items, perQ: 60, title: C.mis[rec.tag].name, eyebrow: "Practice drill", mode: "drill",
       onEnd: async ({ right, total }) => {
@@ -7858,7 +8197,7 @@ kook..kook..kook
               week: 1,
               mode: "drill",
               difficulty: 1,
-              metadata: { tag: rec.tag, correctCount: right, total }
+              metadata: { tag: rec.tag, correct_count: right, correctCount: right, total }
             })
           : { ok: true, awarded: false, awarded_xp: 0 };
         const gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
@@ -7903,10 +8242,11 @@ kook..kook..kook
         if (!passed) { api.panel.replaceChildren(h("div.note.bad", "Only a correct solution earns medals.")); return; }
         let a;
         try { a = await Py.analyze(code); } catch { return; }
+        if (!a || !a.ok || (api.isDestroyed && api.isDestroyed())) return;
         const par = res.short_par || g.short;
         const readable = a.maxLine <= 79 && a.depth <= 3 && !a.semicolons && a.shortNames.length === 0;
         const got = { shortest: a.statements <= par, readable, fastest: !!res.ref_ops_met, elegant: readable && a.statements <= par + 2 };
-        let gain = 0, offlineNote = null;
+        let gain = 0, offlineNote = null, anyOk = false;
         if (!demo && !PQ.isTeacherDemo()) {
           const rec = s.golf[g.id] || (s.golf[g.id] = {});
           for (const k of Object.keys(got)) {
@@ -7922,14 +8262,22 @@ kook..kook..kook
                 difficulty: g.diff || 2,
                 metadata: { ops: res.ops, statements: a.statements }
               });
-              if (!rec[k]) rec[k] = Date.now();
-              if (claim && claim.awarded) gain += claim.awarded_xp || 0;
-              if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
+              if (api.isDestroyed && api.isDestroyed()) return;
+              if (claim && claim.ok) {
+                anyOk = true;
+                if (!rec[k]) rec[k] = Date.now();
+                if (claim.awarded) gain += claim.awarded_xp || 0;
+              } else if (claim && claim.offline) {
+                offlineNote = claim.error;
+                break;
+              }
             }
           }
-          rec.any = true;
-          St.checkBadges(); St.save();
-          if (api.markCompleted) api.markCompleted();
+          if (anyOk || !offlineNote) {
+            rec.any = true;
+            St.checkBadges(); St.save();
+            if (api.markCompleted) api.markCompleted();
+          }
         }
         const why = {
           shortest: a.statements + " statements (need " + par + " or fewer)",
@@ -7960,9 +8308,10 @@ kook..kook..kook
     const detail = h("div.stack");
     const things = [...room.objects, { ...room.door, id: "door" }];
     const row = h("div.room");
-    let tp = null, curCoach = null, curTeacher = null;
+    let tp = null, curCoach = null, curTeacher = null, destroyed = false, tracing = false;
 
     function clearDetailHooks() {
+      if (tracing) { tracing = false; Py.cancel(); }
       if (tp) { tp.destroy(); tp = null; }
       if (curCoach) { curCoach.destroy(); curCoach = null; }
       if (curTeacher) { curTeacher.destroy(); curTeacher = null; }
@@ -8011,6 +8360,9 @@ kook..kook..kook
         return;
       }
       const stepKey = room.id + ":" + o.id;
+      if (!(isDoor ? rec.out : rec.found[o.id])) {
+        St.beginAttempt(stepKey, "escape", o.id).catch(() => {});
+      }
       const code = isDoor ? buildDoorCode() : o.code;
       const inp = h("input.input.mono", { id: "esc-" + o.id, autocomplete: "off", "aria-label": "Your answer" });
       const msg = h("div.stack", { role: "status" });
@@ -8019,13 +8371,26 @@ kook..kook..kook
       const teacherHost = h("div.stack");
 
       async function openTrace() {
+        if (destroyed || tracing) return { skipped: true, reason: "busy" };
+        tracing = true;
         try {
+          if (Py.status !== "ready") await Py.ensure();
+          if (destroyed) return false;
           const r = await Py.run({ code, trace: true });
-          if (tp) tp.destroy();
+          if (destroyed) return false;
+          if (tp) { tp.destroy(); tp = null; }
+          if (r && r.cancelled) {
+            traceHost.replaceChildren(h("div.note", "Stopped by user. Python is restarting cleanly…"));
+            return false;
+          }
           tp = PQ.TracePlayer({ code, steps: r.steps || [], err: r.error, truncated: r.truncated });
           traceHost.replaceChildren(h("div.card.stack", h("div.eyebrow", "Step through"), tp.el));
+          return true;
         } catch (e) {
-          traceHost.replaceChildren(h("div.note.warn", "Step through unavailable: " + e.message));
+          if (!destroyed) traceHost.replaceChildren(h("div.note.warn", "Step through unavailable: " + e.message));
+          return false;
+        } finally {
+          tracing = false;
         }
       }
 
@@ -8034,7 +8399,7 @@ kook..kook..kook
 
       const check = async (e) => {
         if (e) e.preventDefault();
-        if (checking) return;
+        if (checking || destroyed) return;
         const v = inp.value.trim();
         if (!v) return;
         if (!PQ.hasAppAccess()) {
@@ -8046,6 +8411,7 @@ kook..kook..kook
         inp.disabled = true;
         try {
           const graded = await PQCloud.gradeQuizAnswer(stepKey, v, { mode: "escape", demo: isDemo });
+          if (destroyed) return;
           if (!graded || !graded.ok) {
             if (graded && graded.code === "CLASS_REQUIRED") {
               PQ.handleGradingError(graded, msg);
@@ -8057,8 +8423,7 @@ kook..kook..kook
             curCoach && curCoach.notifyAttempt({ ok: true });
             const resolvedVal = graded.clue || v;
             if (isDoor) {
-              rec.out = rec.out || Date.now();
-              let gain = 0, offlineNote = null;
+              let gain = 0, offlineNote = null, claimOk = isDemo;
               if (!isDemo) {
                 const claim = await St.claimReward({
                   activityId: stepKey,
@@ -8066,20 +8431,26 @@ kook..kook..kook
                   rewardType: "escape_door",
                   week: room.week || room.w || 1,
                   mode: "escape",
-                  difficulty: 3
+                  difficulty: room.id === "sensor-vault" ? 3 : 2
                 });
+                if (destroyed) return;
+                claimOk = !!(claim && claim.ok);
                 gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
                 if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
-                St.checkBadges(); St.save();
+                if (claimOk) {
+                  rec.out = rec.out || Date.now();
+                  St.checkBadges(); St.save();
+                }
+              } else {
+                rec.out = rec.out || Date.now();
               }
               msg.replaceChildren(...[
                 isDemo ? PQ.demoNotice("Teaching demo: escaped " + room.title + "! No XP or badge recorded.") : null,
-                h("div.card.clear.pq-celebrate.stack", h("h2", "You escaped: " + room.title), h("div.gain", gain > 0 ? "+" + gain + " XP" : isDemo ? "Demo complete" : "+0 XP (already escaped)"), h("div", backBtn("lab", "Back to the Lab"))),
+                h("div.card.clear.pq-celebrate.stack", h("h2", "You escaped: " + room.title), h("div.gain", gain > 0 ? "+" + gain + " XP" : isDemo ? "Demo complete" : claimOk ? "+0 XP (already escaped)" : "+0 XP (pending sync)"), h("div", backBtn("lab", "Back to the Lab"))),
                 offlineNote ? h("div.note.warn.small", offlineNote) : null
               ].filter(Boolean));
             } else {
-              rec.found[o.id] = resolvedVal;
-              let gain = 0, offlineNote = null;
+              let gain = 0, offlineNote = null, claimOk = isDemo;
               if (!isDemo) {
                 const claim = await St.claimReward({
                   activityId: stepKey,
@@ -8089,9 +8460,16 @@ kook..kook..kook
                   mode: "escape",
                   difficulty: 2
                 });
+                if (destroyed) return;
+                claimOk = !!(claim && claim.ok);
                 gain = claim && claim.awarded ? (claim.awarded_xp || 0) : 0;
                 if (claim && !claim.ok && claim.offline) offlineNote = claim.error;
-                St.save();
+                if (claimOk) {
+                  rec.found[o.id] = resolvedVal;
+                  St.save();
+                }
+              } else {
+                rec.found[o.id] = resolvedVal;
               }
               msg.replaceChildren(...[
                 h("div.note.ok", "Correct! " + (gain > 0 ? "+" + gain + " XP. " : "") + "The " + o.name.toLowerCase() + " opens and reveals clue: " + resolvedVal + "."),
@@ -8108,11 +8486,13 @@ kook..kook..kook
             if (rec.wrong[o.id] >= 2 && !tp) openTrace();
           }
         } catch (err) {
-          PQ.handleGradingError(err, msg, "Could not verify answer right now.");
+          if (!destroyed) PQ.handleGradingError(err, msg, "Could not verify answer right now.");
         } finally {
           checking = false;
-          submitBtn.disabled = false;
-          inp.disabled = false;
+          if (!destroyed) {
+            submitBtn.disabled = false;
+            inp.disabled = false;
+          }
         }
       };
 
@@ -8148,7 +8528,7 @@ kook..kook..kook
     return {
       el: h("div.stack", h("div", h("div.eyebrow", "Puzzle Lab · Escape room"), h("h1", room.title), h("p", room.intro)), row, detail),
       crumbs: [["Puzzle Lab", "lab"], [room.title]],
-      destroy: () => clearDetailHooks()
+      destroy: () => { destroyed = true; clearDetailHooks(); }
     };
   });
 
@@ -8191,6 +8571,9 @@ kook..kook..kook
     if (!boss.milestone && !St.unlocked(w)) return { el: h("div.note.warn", "Open " + w.name + " first."), crumbs: [["Boss Raid", "boss"], [boss.name]] };
     const isDemo = PQ.isTeacherDemo();
     const wasDefeatedBeforeRaid = St.bossState(boss).down;
+    if (!isDemo && !wasDefeatedBeforeRaid) {
+      St.beginAttempt("raid:" + PQ.utcDayKey(), "boss_raid", id).catch(() => {});
+    }
     const R = C.bossRules;
     const rec = isDemo ? { dmg: 0, raids: 0, seen: {} } : (s.bosses[id] || (s.bosses[id] = { dmg: 0, raids: 0, seen: {} }));
     const bossWeeks = Array.isArray(boss.weeks) && boss.weeks.length ? boss.weeks : [boss.week || w.n];
@@ -8387,7 +8770,7 @@ kook..kook..kook
     const studentWorld = (state) => {
       const done = state.done || {};
       let last = 1;
-      for (const w of C.worlds) if (w.missions.some((m) => done[missionKey(m)])) last = w.n;
+      for (const w of C.worlds) if (w.missions.some((m) => done[missionKey(m)] || done[St.canonicalIdOf(m)])) last = w.n;
       return last;
     };
     const skillScoreOf = (raw) => {
@@ -8429,11 +8812,12 @@ kook..kook..kook
       const students = rows.map((row) => {
         const state = row.state || {};
         const doneKeys = Object.keys(state.done || {}).filter((k) => !k.includes(":"));
+        const xpVal = Number(row.authoritative_xp ?? state.xp) || 0;
         return {
           id: row.user_id,
           name: state.name || "Student",
-          xp: Number(state.xp) || 0,
-          level: levelOfXp(Number(state.xp) || 0),
+          xp: xpVal,
+          level: levelOfXp(xpVal),
           missions: doneKeys.length,
           world: studentWorld(state),
           skills: state.skills || {},
@@ -8915,6 +9299,7 @@ kook..kook..kook
         if (shown !== key) {
           shown = key;
           if (quiz) quiz.destroy();
+          St.beginAttempt("battle:" + code + ":" + round, "class_battle", String(round)).catch(() => {});
           quiz = PQ.Quiz({
             item, seed: round, reveal: false, mode: "class-battle", disableNextActions: true,
             onAnswer: async ({ choice, correct, misconception, demo }) => {

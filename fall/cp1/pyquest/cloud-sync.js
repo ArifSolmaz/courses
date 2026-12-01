@@ -44,6 +44,8 @@
   let lastKnownVersion = null;
   let syncStatus = "idle"; // 'idle' | 'syncing' | 'synced' | 'offline-retry' | 'conflict-retry' | 'error'
   const inFlightClaims = new Map();
+  const activeAttempts = new Map();
+  const inFlightAttempts = new Map();
   let flushPendingPromise = null;
   let reconcileGen = 0;
   let reconcileQueue = Promise.resolve();
@@ -204,6 +206,35 @@
   // Guest Claim Ledger (pyquest-guest-claims-v1) & Offline Retry Queue
   // -------------------------------------------------------------------------
 
+  const FORBIDDEN_TIMING_META_KEYS = new Set([
+    "completed_in",
+    "completedin",
+    "elapsed_ms",
+    "elapsedms",
+    "elapsed_sec",
+    "elapsedsec",
+    "intime",
+    "in_time",
+    "speed_bonus",
+    "speedbonus",
+    "awarded_xp",
+    "awardedxp",
+    "client_xp",
+    "clientxp",
+    "xp"
+  ]);
+
+  function sanitizeClaimMetadata(meta) {
+    if (!meta || typeof meta !== "object" || Array.isArray(meta)) return {};
+    const cloned = cloneState(meta);
+    const out = {};
+    for (const [k, v] of Object.entries(cloned)) {
+      if (FORBIDDEN_TIMING_META_KEYS.has(String(k).toLowerCase())) continue;
+      out[k] = v;
+    }
+    return out;
+  }
+
   function normalizeClaimIntent(claim, { stripXp = false } = {}) {
     if (!claim || typeof claim !== "object") return null;
     const activityId = String(claim.activity_id || claim.activityId || "").trim().slice(0, 120);
@@ -218,9 +249,7 @@
     const mode = String(claim.mode || "campaign").trim().slice(0, 48) || "campaign";
     const rawDiff = Number(claim.difficulty ?? claim.diff);
     const difficulty = Number.isFinite(rawDiff) && rawDiff >= 1 && rawDiff <= 4 ? Math.round(rawDiff) : 1;
-    const metadata = claim.metadata && typeof claim.metadata === "object" && !Array.isArray(claim.metadata)
-      ? cloneState(claim.metadata)
-      : {};
+    const metadata = sanitizeClaimMetadata(claim.metadata);
     const out = {
       activity_id: activityId,
       activity_family: activityFamily,
@@ -1499,6 +1528,11 @@
 
   async function getClassLeaderboard(classId) {
     requireSignedIn("Sign in with Google to view the class leaderboard.");
+    if (!isTeacher() && classReady && !isEnrolled()) {
+      const err = new Error("Join your class with Google to view the official Class League.");
+      err.code = "CLASS_REQUIRED";
+      throw err;
+    }
     return callProtectedRpc(
       "get_class_leaderboard",
       { p_class_id: classId ? String(classId) : null },
@@ -1579,8 +1613,143 @@
   }
 
   // -------------------------------------------------------------------------
-  // Authoritative Reward Claim & Guest Sync RPC Wrappers
+  // Server-Issued Challenge Attempts, Authoritative Reward Claims & Guest Sync
   // -------------------------------------------------------------------------
+
+  const PERMANENT_ATTEMPT_REJECTION_CODES = new Set([
+    "ATTEMPT_EXPIRED",
+    "ATTEMPT_ALREADY_FINALIZED",
+    "INVALID_ATTEMPT"
+  ]);
+
+  function getCachedAttempt(activityId) {
+    const key = String(activityId || "").trim();
+    if (!key) return null;
+    const entry = activeAttempts.get(key);
+    if (!entry) return null;
+    if (entry.expiresAtMs && entry.expiresAtMs <= Date.now() + 15000) {
+      activeAttempts.delete(key);
+      return null;
+    }
+    return entry;
+  }
+
+  async function startChallengeAttempt(payload = {}) {
+    if (isTeacher()) {
+      return { ok: true, demo: true, attempt_id: null, nonce: null, attemptId: null, attemptNonce: null };
+    }
+    if (!client || !session || !session.user) {
+      return { ok: true, guest: true, attempt_id: null, nonce: null, attemptId: null, attemptNonce: null };
+    }
+    const cleanId = String(payload.activityId || payload.activity_id || "").trim().slice(0, 120);
+    if (!cleanId) {
+      return { ok: false, error: "Invalid activityId.", attempt_id: null, nonce: null };
+    }
+    const cleanFamily = String(payload.activityFamily || payload.activity_family || "code").trim().toLowerCase() || "code";
+    const variantId = payload.variantId ?? payload.variant_id ?? null;
+    const cleanVariant = variantId != null && String(variantId).trim() ? String(variantId).trim().slice(0, 120) : null;
+    const ttlSeconds = Math.max(60, Math.min(7200, Math.round(Number(payload.ttlSeconds ?? payload.ttl_seconds) || 3600)));
+    const forceNew = payload.forceNew === true || cleanFamily === "mock_final";
+
+    if (!forceNew) {
+      const cached = getCachedAttempt(cleanId);
+      if (cached && (!cleanVariant || cached.variant_id === cleanVariant)) {
+        return {
+          ok: true,
+          cached: true,
+          attempt_id: cached.attempt_id,
+          attemptId: cached.attempt_id,
+          nonce: cached.nonce,
+          attemptNonce: cached.nonce,
+          activity_id: cached.activity_id,
+          activity_family: cached.activity_family,
+          variant_id: cached.variant_id,
+          issued_at: cached.issued_at,
+          expires_at: cached.expires_at
+        };
+      }
+    }
+
+    const inflightKey = cleanId + "|" + (cleanVariant || "");
+    if (!forceNew && inFlightAttempts.has(inflightKey)) {
+      return inFlightAttempts.get(inflightKey);
+    }
+
+    const runPromise = (async () => {
+      if (isBrowserOffline()) {
+        return { ok: false, offline: true, attempt_id: null, nonce: null, attemptId: null, attemptNonce: null };
+      }
+      try {
+        const res = await client.rpc("start_challenge_attempt", {
+          p_activity_id: cleanId,
+          p_activity_family: cleanFamily,
+          p_variant_id: cleanVariant,
+          p_ttl_seconds: ttlSeconds,
+          p_metadata: sanitizeClaimMetadata(payload.metadata)
+        });
+        if (res.error) {
+          if (isNetworkError(res.error)) {
+            return { ok: false, offline: true, attempt_id: null, nonce: null, attemptId: null, attemptNonce: null };
+          }
+          throw res.error;
+        }
+        const data = res.data || { ok: false };
+        if (data && data.ok === false && data.code === "CLASS_REQUIRED") {
+          handleMidSessionClassRequired();
+          return data;
+        }
+        if (data && data.ok === false && data.code === "RATE_LIMITED") {
+          const waitSec = Math.max(1, Math.round(Number(data.retry_after_sec) || 15));
+          return {
+            ...data,
+            ok: false,
+            code: "RATE_LIMITED",
+            attempt_id: null,
+            nonce: null,
+            message: "Taking a short pause (" + waitSec + "s) — your code is safe."
+          };
+        }
+        if (data && data.ok && data.attempt_id) {
+          const expiresAtMs = Date.parse(data.expires_at || "") || (Date.now() + ttlSeconds * 1000);
+          const rec = {
+            attempt_id: String(data.attempt_id),
+            nonce: data.nonce ? String(data.nonce) : null,
+            activity_id: data.activity_id ? String(data.activity_id) : cleanId,
+            activity_family: data.activity_family ? String(data.activity_family) : cleanFamily,
+            variant_id: data.variant_id || cleanVariant,
+            issued_at: data.issued_at || null,
+            expires_at: data.expires_at || null,
+            expiresAtMs
+          };
+          activeAttempts.set(cleanId, rec);
+          if (rec.activity_id !== cleanId) {
+            activeAttempts.set(rec.activity_id, rec);
+          }
+          return {
+            ...data,
+            attemptId: rec.attempt_id,
+            attemptNonce: rec.nonce
+          };
+        }
+        return data;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          return { ok: false, offline: true, attempt_id: null, nonce: null, attemptId: null, attemptNonce: null };
+        }
+        console.warn("PyQuest start_challenge_attempt warning", err);
+        return { ok: false, attempt_id: null, nonce: null, error: (err && err.message) || "Could not start attempt." };
+      }
+    })();
+
+    inFlightAttempts.set(inflightKey, runPromise);
+    try {
+      return await runPromise;
+    } finally {
+      if (inFlightAttempts.get(inflightKey) === runPromise) {
+        inFlightAttempts.delete(inflightKey);
+      }
+    }
+  }
 
   async function claimActivityReward(payload) {
     if (isTeacher()) {
@@ -1593,6 +1762,13 @@
     if (!client || !session || !session.user) {
       return { ok: false, guest: true, code: "GUEST_LOCAL", awarded: false, awarded_xp: 0 };
     }
+
+    // Attach explicit or cached server-issued attempt token (never client speed/XP)
+    const explicitAttemptId = payload && (payload.attemptId || payload.attempt_id) ? String(payload.attemptId || payload.attempt_id) : null;
+    const explicitAttemptNonce = payload && (payload.attemptNonce || payload.attempt_nonce) ? String(payload.attemptNonce || payload.attempt_nonce) : null;
+    const cachedAttempt = (!explicitAttemptId && !explicitAttemptNonce) ? getCachedAttempt(norm.activity_id) : null;
+    const attemptId = explicitAttemptId || (cachedAttempt ? cachedAttempt.attempt_id : null);
+    const attemptNonce = explicitAttemptNonce || (cachedAttempt ? cachedAttempt.nonce : null);
 
     const dedupKey = claimKeyOf(norm);
     if (inFlightClaims.has(dedupKey)) {
@@ -1622,8 +1798,10 @@
           p_topic: norm.topic,
           p_mode: norm.mode,
           p_difficulty: norm.difficulty,
-          p_metadata: norm.metadata,
-          p_reward_version: norm.reward_version
+          p_metadata: sanitizeClaimMetadata(norm.metadata),
+          p_reward_version: norm.reward_version,
+          p_attempt_id: attemptId,
+          p_attempt_nonce: attemptNonce
         });
 
         if (res.error) {
@@ -1647,7 +1825,54 @@
           handleMidSessionClassRequired();
           return data;
         }
+        if (data && data.ok === false && data.code === "RATE_LIMITED") {
+          const waitSec = Math.max(1, Math.round(Number(data.retry_after_sec) || 30));
+          const friendly = "Too many reward requests in a short window — please wait " + waitSec + "s and try again. Your code is safe.";
+          setStatus("Paused briefly — try again in " + waitSec + "s", "warn");
+          return {
+            ...data,
+            ok: false,
+            code: "RATE_LIMITED",
+            awarded: false,
+            awarded_xp: 0,
+            queued: false,
+            retry_after_sec: waitSec,
+            message: friendly,
+            error: data.error || friendly
+          };
+        }
+        const clearAttemptEverywhere = (canonicalId) => {
+          activeAttempts.delete(norm.activity_id);
+          if (canonicalId) activeAttempts.delete(String(canonicalId));
+          if (globalThis.PQ && PQ.State && typeof PQ.State.clearActiveAttempt === "function") {
+            try {
+              PQ.State.clearActiveAttempt(norm.activity_id, norm.activity_family);
+              if (canonicalId) PQ.State.clearActiveAttempt(String(canonicalId), norm.activity_family);
+            } catch {}
+          }
+        };
+
+        if (data && data.ok === false && PERMANENT_ATTEMPT_REJECTION_CODES.has(data.code)) {
+          clearAttemptEverywhere(data.activity_id);
+          removePendingClaimByKey(dedupKey);
+          const msgMap = {
+            ATTEMPT_EXPIRED: "This activity session expired before submission — your code is preserved, please run it again to record your attempt.",
+            ATTEMPT_ALREADY_FINALIZED: "This attempt was already recorded — repeating it awards +0 XP.",
+            INVALID_ATTEMPT: "Could not verify the active attempt token — your code is safe, please try submitting again."
+          };
+          const friendly = msgMap[data.code] || "Could not verify attempt.";
+          return {
+            ...data,
+            ok: false,
+            awarded: false,
+            awarded_xp: 0,
+            queued: false,
+            message: friendly,
+            error: data.error || friendly
+          };
+        }
         if (data && data.ok) {
+          clearAttemptEverywhere(data.activity_id);
           removePendingClaimByKey(dedupKey);
           syncServerMetricsIntoState(data);
         }
@@ -1702,7 +1927,7 @@
         topic: norm.topic,
         mode: norm.mode,
         difficulty: norm.difficulty,
-        metadata: norm.metadata,
+        metadata: sanitizeClaimMetadata(norm.metadata),
         awarded_at: norm.awarded_at
       });
     }
@@ -1766,11 +1991,19 @@
         const key = claimKeyOf(item);
         try {
           const res = await claimActivityReward(item);
-          if (res && res.offline) {
+          if (res && (res.offline || res.code === "RATE_LIMITED")) {
             offlineHit = true;
             break;
           }
-          if (res && (res.ok || res.code === "ALREADY_CLAIMED" || res.code === "CAP_REACHED" || res.code === "BOSS_ALREADY_DEFEATED" || res.demo)) {
+          if (
+            res &&
+            (res.ok ||
+              res.code === "ALREADY_CLAIMED" ||
+              res.code === "CAP_REACHED" ||
+              res.code === "BOSS_ALREADY_DEFEATED" ||
+              PERMANENT_ATTEMPT_REJECTION_CODES.has(res.code) ||
+              res.demo)
+          ) {
             removePendingClaimByKey(key);
             flushed++;
           } else if (res && res.code === "PROOF_REQUIRED") {
@@ -1831,6 +2064,15 @@
       "teacher_get_league_analytics",
       { p_class_id: classId ? String(classId) : null },
       "Offline — could not load class league analytics right now."
+    );
+  }
+
+  async function teacherRecomputeClassLeague(classId) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_recompute_class_league",
+      { p_class_id: classId ? String(classId) : null },
+      "Offline — could not recompute class league right now."
     );
   }
 
@@ -2457,6 +2699,8 @@
     activeReconcileUid = null;
     lastKnownVersion = null;
     inFlightClaims.clear();
+    activeAttempts.clear();
+    inFlightAttempts.clear();
     syncStatus = "idle";
     clearTimeout(syncTimer);
     clearTimeout(retryTimer);
@@ -2831,6 +3075,8 @@
     reconciledUid = null;
     lastKnownVersion = null;
     inFlightClaims.clear();
+    activeAttempts.clear();
+    inFlightAttempts.clear();
     syncStatus = "idle";
 
     if (client && session && session.user) {
@@ -2894,7 +3140,8 @@
       signOut,
       syncNow: () => pushCloud(snapshot()),
       mergeGuestIntoCloud,
-      // Authoritative Reward Claims & Guest/Offline Claim Queues
+      // Server-Issued Challenge Attempts, Authoritative Reward Claims & Queues
+      startChallengeAttempt,
       claimActivityReward,
       syncGuestRewardClaims,
       getGuestClaims,
@@ -2913,6 +3160,7 @@
       // Teacher-only class management, answer vault & dashboard wrappers
       teacherGetClassOverview,
       teacherGetLeagueAnalytics,
+      teacherRecomputeClassLeague,
       teacherRotateClassCode,
       teacherSetEnrollmentOpen,
       teacherDeactivateClassCodes,
@@ -3061,6 +3309,8 @@
           reconciledUid = null;
           lastKnownVersion = null;
           inFlightClaims.clear();
+          activeAttempts.clear();
+          inFlightAttempts.clear();
           syncStatus = "idle";
           clearTimeout(syncTimer);
           clearTimeout(retryTimer);
