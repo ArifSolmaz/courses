@@ -55,15 +55,83 @@
     } catch (e) {}
   }
 
-  /* ---------- Print Helpers ---------- */
+  /* ---------- Print Helpers & Dedicated ?print=1 Per-Week Print View ---------- */
+  function setIncludeSolutions(on) {
+    document.body.classList.toggle("print-include-solutions", !!on);
+    document.querySelectorAll("[data-print-solutions]").forEach(function (cb) {
+      cb.checked = !!on;
+    });
+    if (document.body.classList.contains("print-preview")) {
+      document.querySelectorAll("details.solution-toggle").forEach(function (d) {
+        d.open = !!on;
+      });
+      document.querySelectorAll(".sc-solution").forEach(function (sol) {
+        sol.hidden = !on;
+        if (on) renderMath(sol);
+      });
+    }
+  }
+
+  function initPrintPreview() {
+    var params;
+    try { params = new URLSearchParams(window.location.search); } catch (e) { return; }
+    if (params.get("print") !== "1") return;
+
+    document.body.classList.add("print-preview");
+    document.documentElement.setAttribute("data-theme", "light");
+    document.querySelectorAll("details.wex-steps, details[data-print-open]").forEach(function (d) {
+      d.open = true;
+    });
+
+    var bar = document.createElement("div");
+    bar.className = "print-preview-bar";
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", "Print view controls");
+
+    var title = document.createElement("span");
+    title.className = "pp-title";
+    title.textContent = "Print view \u00b7 " + document.title;
+
+    var actions = document.createElement("div");
+    actions.className = "pp-actions";
+
+    var printBtn = document.createElement("button");
+    printBtn.type = "button";
+    printBtn.className = "btn btn-sm";
+    printBtn.textContent = "Print / Save PDF";
+    printBtn.addEventListener("click", function () { window.print(); });
+
+    var solLabel = document.createElement("label");
+    var solCb = document.createElement("input");
+    solCb.type = "checkbox";
+    solCb.setAttribute("data-print-solutions", "");
+    solCb.checked = params.get("solutions") === "1";
+    solLabel.append(solCb, document.createTextNode("Include solutions"));
+
+    var backUrl = window.location.pathname + window.location.hash;
+    var backLink = document.createElement("a");
+    backLink.className = "btn btn-ghost btn-sm";
+    backLink.href = backUrl;
+    backLink.textContent = "Back to interactive view";
+
+    actions.append(printBtn, solLabel, backLink);
+    bar.append(title, actions);
+    document.body.insertBefore(bar, document.body.firstChild);
+
+    setIncludeSolutions(solCb.checked);
+    window.dispatchEvent(new CustomEvent("spring:theme", { detail: { theme: "light" } }));
+  }
+
   function initPrint() {
     document.querySelectorAll("[data-print-page]").forEach(function (btn) {
       btn.addEventListener("click", function () { window.print(); });
     });
 
+    initPrintPreview();
+
     document.querySelectorAll("[data-print-solutions]").forEach(function (cb) {
       cb.addEventListener("change", function () {
-        document.body.classList.toggle("print-include-solutions", cb.checked);
+        setIncludeSolutions(cb.checked);
       });
     });
 
@@ -388,10 +456,10 @@
 
   function boot() {
     initTheme();
-    initPrint();
     initTables();
     initExerciseFilters();
     initSelfChecks(document);
+    initPrint();
     renderMath(document.body);
   }
 

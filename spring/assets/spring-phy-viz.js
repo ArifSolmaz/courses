@@ -21,7 +21,7 @@
   var printLightMode = false;
 
   function cssVar(name, fallback) {
-    if (printLightMode) {
+    if (printLightMode || (document.body && document.body.classList.contains("print-preview"))) {
       var lightMap = {
         "--surface": "#ffffff", "--bg": "#ffffff", "--bg-soft": "#f5f5f5",
         "--text": "#111111", "--heading": "#000000", "--muted": "#444444",

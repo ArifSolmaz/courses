@@ -297,8 +297,9 @@ pre code {
 }
 
 /* KaTeX overflow safety */
-.katex { font-size: 1.04em; }
+.katex { position: relative; font-size: 1.04em; }
 .katex-display {
+  position: relative;
   overflow-x: auto;
   overflow-y: hidden;
   padding: 0.35rem 0;
@@ -639,6 +640,7 @@ a.resource-card:hover {
 
 /* ---------- Tables & Schedule ---------- */
 .table-wrap {
+  position: relative;
   width: 100%;
   overflow-x: auto;
   margin: 1.25rem 0;
@@ -830,6 +832,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   color: var(--accent);
 }
 .key-eq-body {
+  position: relative;
   padding: 0.85rem 1.05rem;
   overflow-x: auto;
 }
@@ -1500,7 +1503,7 @@ details > summary:hover { color: var(--accent); }
 .site-footer a { color: var(--muted); text-decoration: none; }
 .site-footer a:hover { color: var(--accent); text-decoration: underline; }
 
-/* ---------- Full-Course Print Toolbar ---------- */
+/* ---------- Full-Course & Per-Week Print Toolbars ---------- */
 .print-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1513,7 +1516,7 @@ details > summary:hover { color: var(--accent); }
   border-radius: var(--radius);
   background: var(--accent-soft);
 }
-.print-toolbar label {
+.print-toolbar label, .print-preview-bar label {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -1521,6 +1524,85 @@ details > summary:hover { color: var(--accent); }
   font-weight: 500;
   cursor: pointer;
 }
+.print-preview-bar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: #f5f4f0;
+  color: #111111;
+  border-bottom: 1px solid #cccccc;
+  padding: 0.65rem clamp(1rem, 3vw, 1.75rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+.print-preview-bar .pp-title {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #333333;
+}
+.print-preview-bar .pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* Dedicated ?print=1 screen preview mode */
+body.print-preview {
+  --bg: #ffffff;
+  --bg-soft: #f7f7f7;
+  --surface: #ffffff;
+  --surface-2: #f5f5f5;
+  --border: #cccccc;
+  --border-strong: #999999;
+  --text: #111111;
+  --heading: #000000;
+  --muted: #444444;
+  --dim: #555555;
+  --accent: #111111;
+  --accent-ink: #ffffff;
+  --accent-soft: #f5f5f5;
+  --accent-border: #bbbbbb;
+  --code-bg: #f8f8f8;
+  --code-border: #cccccc;
+  --blue-soft: #f6f6f6;
+  --green-soft: #f6f6f6;
+  --amber-soft: #f6f6f6;
+  --red-soft: #f6f6f6;
+  --purple-soft: #f6f6f6;
+  background: #ffffff;
+  color: #111111;
+}
+body.print-preview .topbar,
+body.print-preview .btn-row,
+body.print-preview .toc,
+body.print-preview .level-filter,
+body.print-preview .py-toolbar,
+body.print-preview .py-editor,
+body.print-preview .py-status,
+body.print-preview .opcount-controls,
+body.print-preview .sc-actions,
+body.print-preview .sc-footer,
+body.print-preview .week-nav,
+body.print-preview .print-toolbar,
+body.print-preview .no-print,
+body.print-preview .phy-controls input[type="range"],
+body.print-preview .phy-controls button {
+  display: none !important;
+}
+body.print-preview .py-print-code {
+  display: block !important;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid #cccccc;
+}
+body.print-preview .py-output.is-empty { display: none !important; }
+body.print-preview .exercise[hidden] { display: block !important; }
+body.print-preview details.wex-steps > summary { display: none; }
+body.print-preview.print-include-solutions .sc-solution { display: block !important; }
 
 /* ---------- Mobile Refinements (390px) ---------- */
 @media (max-width: 600px) {
@@ -1581,7 +1663,7 @@ details > summary:hover { color: var(--accent); }
   /* Hide interactive UI chrome */
   .topbar, .skip, .no-print, .btn-row, .toc, .level-filter,
   .py-toolbar, .py-editor, .py-status, .opcount-controls,
-  .sc-actions, .sc-footer, .week-nav, .print-toolbar,
+  .sc-actions, .sc-footer, .week-nav, .print-toolbar, .print-preview-bar,
   .phy-controls input[type="range"], .phy-controls button {
     display: none !important;
   }
