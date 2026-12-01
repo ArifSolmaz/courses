@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 02: 3D Printer Temperature and Layer-Time Analyzer — CP2</title>
+  <meta name="description" content="CP2 Project 02 specification: 3D Printer Temperature and Layer-Time Analyzer data pipeline, weekly milestones, CSV schema, public sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 02</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 02 of 12</p>
+      <h1 id="page-title">3D Printer Temperature and Layer-Time Analyzer</h1>
+      <p class="lede">Build a data pipeline that cleans FDM 3D printer thermistor telemetry, measures nozzle and heated-bed setpoint tracking errors during active printing, computes per-layer print durations, and flags thermal faults or slow layers.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: CSV</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>Fused deposition modeling (FDM) 3D printers rely on tight PID control of the hotend nozzle and heated bed. A loose thermistor wire, partial clog, or overly aggressive cooling fan causes temperature drops, under-extrusion, or abnormally slow layers.</p>
+      <p>Your pipeline turns raw printer telemetry CSV logs into clear quality diagnostics:</p>
+      <ul>
+        <li><strong>Cleaned telemetry &amp; fault counts:</strong> Valid rows with thermistor open-circuit spikes, invalid states, and broken timestamps removed and logged by reason.</li>
+        <li><strong>Thermal tracking metrics:</strong> Nozzle and bed tracking error <code>e = actual - target</code> during <code>PRINT</code> state only, reporting RMSE, mean bias, and maximum absolute deviation (&deg;C).</li>
+        <li><strong>Layer-time statistics:</strong> Duration (s) of each printed layer, median and IQR layer time, plus outlier layers that took longer than expected.</li>
+        <li><strong>Diagnostic charts &amp; print report:</strong> A two-panel Matplotlib figure (temperatures vs setpoints over time with tolerance band; bar chart of per-layer duration) and a structured text report.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Submit each step before the next class in <a href="/courses/pyquest/cp2/">PyQuest</a> on your own printer dataset.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Plan 7 pure functions (<code>read_printer_csv</code>, <code>clean_telemetry_rows</code>, <code>compute_layer_durations</code>, <code>compute_thermal_errors</code>, <code>detect_thermal_faults</code>, <code>plot_printer_report</code>, <code>export_print_summary</code>), document their input/output contracts, and draw the dependency diagram.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Validate all 8 required CSV columns. Filter out thermistor disconnect values (e.g. <code>-15.0 &deg;C</code> or <code>999.0 &deg;C</code>), out-of-range fan percentages, negative layer numbers, unknown printer states, and non-monotonic timestamps. Normalize cooling fan duty to <code>[0.0, 1.0]</code> cleanly.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Use NumPy boolean masks to isolate <code>PRINT</code> samples, calculate nozzle/bed RMSE and thermal alarm counts (<code>|error| &gt; CONFIG["max_nozzle_err_c"]</code>), and compute per-layer durations with IQR slow-layer detection. Save a two-panel PNG showing temperature tracking and layer durations.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Write <code>assert</code> tests verifying every stage: heat-up rows do not trigger print thermal faults, missing header raises <code>ValueError</code>, single-sample layers are handled safely without negative durations, and logs with zero <code>PRINT</code> rows return safe empty metrics instead of crashing.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Benchmark each stage with <code>time.perf_counter()</code> on a multi-hour print log (compare loop vs NumPy RMSE computation). Refactor stages into <code>src/</code> modules (<code>reader.py</code>, <code>cleaning.py</code>, <code>thermal.py</code>, <code>plotting.py</code>, <code>main.py</code>) using clean imports.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Extend the analyzer with a pause-time breakdown, an optional chamber-temperature column, or CLI flags (<code>--tolerance-c</code>, <code>--out-dir</code>). Present and run live on a fresh print log in Week 14 with one live code change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Telemetry logs arrive as UTF-8 CSV files sampled every few seconds from heat-up through cooldown.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>elapsed_s</code></td>
+              <td><code>float</code></td>
+              <td>s</td>
+              <td><code>&ge; 0.0</code>, strictly non-decreasing</td>
+              <td>Seconds since print start</td>
+            </tr>
+            <tr>
+              <td><code>layer</code></td>
+              <td><code>int</code></td>
+              <td>&mdash;</td>
+              <td><code>&ge; 0</code> (<code>0</code> during heatup/cooldown)</td>
+              <td>Current sliced layer index</td>
+            </tr>
+            <tr>
+              <td><code>nozzle_c</code></td>
+              <td><code>float</code></td>
+              <td>&deg;C</td>
+              <td><code>10.0 &le; T &le; 320.0</code></td>
+              <td>Measured hotend temperature</td>
+            </tr>
+            <tr>
+              <td><code>nozzle_target_c</code></td>
+              <td><code>float</code></td>
+              <td>&deg;C</td>
+              <td><code>0.0 &le; T &le; 300.0</code></td>
+              <td>Commanded hotend setpoint</td>
+            </tr>
+            <tr>
+              <td><code>bed_c</code></td>
+              <td><code>float</code></td>
+              <td>&deg;C</td>
+              <td><code>10.0 &le; T &le; 130.0</code></td>
+              <td>Measured heated-bed temperature</td>
+            </tr>
+            <tr>
+              <td><code>bed_target_c</code></td>
+              <td><code>float</code></td>
+              <td>&deg;C</td>
+              <td><code>0.0 &le; T &le; 120.0</code></td>
+              <td>Commanded bed setpoint</td>
+            </tr>
+            <tr>
+              <td><code>fan_pct</code></td>
+              <td><code>float</code></td>
+              <td>%</td>
+              <td><code>0.0 &le; fan &le; 100.0</code></td>
+              <td>Part-cooling fan duty cycle</td>
+            </tr>
+            <tr>
+              <td><code>state</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td><code>HEATUP</code>, <code>PRINT</code>, <code>PAUSE</code>, <code>COOLDOWN</code></td>
+              <td>Printer firmware state</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Row &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>Thermistor open/short faults:</strong> Readings like <code>-15.0</code> or <code>999.0</code> exceed physical sensor limits and must be rejected rather than distorting RMSE.</li>
+        <li><strong>State separation:</strong> Exclude <code>HEATUP</code>, <code>PAUSE</code>, and <code>COOLDOWN</code> rows when evaluating steady-state print thermal error, while still counting pause durations separately.</li>
+        <li><strong>Missing or float layer index:</strong> Reject rows with empty or non-integer <code>layer</code> values (or negative layers).</li>
+        <li><strong>Fan range check:</strong> Reject <code>fan_pct &lt; 0</code> or <code>fan_pct &gt; 100</code>.</li>
+        <li><strong>Single-layer or empty-print guard:</strong> If a file aborts during <code>HEATUP</code> with zero <code>PRINT</code> rows, return <code>None</code> or empty metrics gracefully without NumPy empty-array crashes.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Use this small practice file (<code>sample_printer.csv</code>) while developing locally. PyQuest checks your code against your own longer multi-layer dataset.</p>
+        <pre><code>elapsed_s,layer,nozzle_c,nozzle_target_c,bed_c,bed_target_c,fan_pct,state
+0,0,24.5,210.0,23.8,60.0,0,HEATUP
+60,0,185.2,210.0,58.4,60.0,0,HEATUP
+90,1,209.6,210.0,60.1,60.0,0,PRINT
+120,1,210.4,210.0,59.9,60.0,0,PRINT
+150,1,999.0,210.0,60.0,60.0,0,PRINT
+165,2,208.9,210.0,60.2,60.0,50,PRINT
+195,2,201.1,210.0,59.7,60.0,100,PRINT
+225,2,207.8,210.0,59.8,60.0,100,PRINT
+240,3,210.2,210.0,60.0,60.0,100,PRINT
+270,3,209.8,210.0,60.1,60.0,130,PRINT
+300,3,210.1,210.0,60.0,60.0,100,PRINT
+360,3,209.7,210.0,59.9,60.0,100,PAUSE
+420,4,210.5,210.0,60.0,60.0,100,PRINT
+450,4,209.9,210.0,60.1,60.0,100,PRINT
+480,0,140.2,0.0,45.0,0.0,0,COOLDOWN</code></pre>
+      </div>
+      <p>Notice the edge cases embedded here: row at <code>150 s</code> contains a <code>999.0 &deg;C</code> thermistor spike, row at <code>195 s</code> exhibits an <code>8.9 &deg;C</code> cooling drop during active printing, row at <code>270 s</code> has an invalid <code>fan_pct</code> of <code>130</code>, and row at <code>360 s</code> records a mid-layer <code>PAUSE</code>.</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Start from these function signatures and docstrings. Keep each stage pure and independent so every stage can be tested on its own in Week 09.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 02: 3D Printer Temperature &amp; Layer-Time Analyzer (starter)."""
+
+from pathlib import Path
+from typing import Any
+import csv
+import numpy as np
+import matplotlib.pyplot as plt
+
+REQUIRED_COLUMNS = (
+    "elapsed_s", "layer", "nozzle_c", "nozzle_target_c",
+    "bed_c", "bed_target_c", "fan_pct", "state",
+)
+VALID_STATES = {"HEATUP", "PRINT", "PAUSE", "COOLDOWN"}
+
+CONFIG: dict[str, Any] = {
+    "min_nozzle_c": 10.0,
+    "max_nozzle_c": 320.0,
+    "min_bed_c": 10.0,
+    "max_bed_c": 130.0,
+    "max_nozzle_err_c": 6.0,
+    "max_bed_err_c": 4.0,
+    "slow_layer_iqr_mult": 1.5,
+}
+
+
+def read_printer_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+    """Read raw printer CSV rows and verify all REQUIRED_COLUMNS exist."""
+    # TODO (Week 05): Read rows with csv.DictReader and validate header.
+    raise NotImplementedError("Implement read_printer_csv in Week 05")
+
+
+def clean_telemetry_rows(
+    raw_rows: list[dict[str, str]],
+    config: dict[str, Any],
+) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
+    """Parse, range-check, and clean rows without mutating raw_rows."""
+    # TODO (Weeks 05-06): Reject thermistor spikes, bad fan_pct, bad states,
+    # non-integer layers, and non-monotonic elapsed_s values.
+    raise NotImplementedError("Implement clean_telemetry_rows in Weeks 05-06")
+
+
+def compute_layer_durations(
+    clean_rows: list[dict[str, Any]],
+) -&gt; dict[int, float]:
+    """Return elapsed print duration in seconds for each active layer (&gt;= 1)."""
+    # TODO (Week 07): Group PRINT rows by layer and compute duration per layer.
+    raise NotImplementedError("Implement compute_layer_durations in Week 07")
+
+
+def compute_thermal_errors(
+    clean_rows: list[dict[str, Any]],
+) -&gt; dict[str, float | None]:
+    """Compute nozzle and bed RMSE, bias, and max abs error during PRINT."""
+    # TODO (Week 07): Vectorize error arrays in NumPy; handle empty PRINT rows.
+    raise NotImplementedError("Implement compute_thermal_errors in Week 07")
+
+
+def detect_thermal_faults(
+    clean_rows: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; list[dict[str, Any]]:
+    """Identify PRINT rows where nozzle or bed error exceeds configured limits."""
+    # TODO (Week 07): Flag nozzle/bed deviations above config thresholds.
+    raise NotImplementedError("Implement detect_thermal_faults in Week 07")
+
+
+def plot_printer_report(
+    clean_rows: list[dict[str, Any]],
+    layer_durations: dict[int, float],
+    config: dict[str, Any],
+    output_png: Path,
+) -&gt; None:
+    """Save 2-panel chart: thermal tracking over time and layer duration bars."""
+    # TODO (Week 08): Plot nozzle/bed vs targets and per-layer durations.
+    raise NotImplementedError("Implement plot_printer_report in Week 08")
+
+
+def export_print_summary(
+    thermal_stats: dict[str, float | None],
+    layer_durations: dict[int, float],
+    faults: list[dict[str, Any]],
+    rejected: dict[str, int],
+) -&gt; str:
+    """Format a plain-text print quality report for the operator."""
+    # TODO (Week 08): Summarize print stability, slow layers, and rejected rows.
+    raise NotImplementedError("Implement export_print_summary in Week 08")
+
+
+def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all stages cleanly from CSV path to PNG chart and summary string."""
+    # TODO (Weeks 03-11): Connect stages without embedding domain logic here.
+    raise NotImplementedError("Wire pipeline stages in run_pipeline")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse CLI options and run on selected telemetry CSV.
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>Prepare to walk through your stages during random 3&ndash;4 minute class demos and run your complete analyzer live on an unseen printer log in midterm week and Week 14.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Why must <code>HEATUP</code> rows be excluded from nozzle RMSE, and where in your code is that filter enforced?</li>
+        <li>How does your code compute layer duration if a layer has a <code>PAUSE</code> event in the middle?</li>
+        <li>Show the <code>assert</code> test that proves a thermistor value of <code>999.0 &deg;C</code> never enters your NumPy error array.</li>
+        <li>Which function took the largest share of runtime in your Week 10 <code>perf_counter()</code> profile?</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Tighten the nozzle tolerance band from <code>&plusmn;6.0 &deg;C</code> to <code>&plusmn;3.5 &deg;C</code> via <code>CONFIG</code> or CLI and re-run on the fresh dataset.</li>
+        <li>Add a check that flags any layer where <code>fan_pct</code> jumps by more than <code>50%</code> and nozzle temperature drops below target by <code>&gt; 4 &deg;C</code>.</li>
+        <li>Update the layer-duration bar chart so outlier slow layers are drawn in a distinct highlight color with a horizontal median reference line.</li>
+        <li>Add a new summary line reporting total <code>HEATUP</code> time and total <code>PAUSE</code> time in seconds.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="motor-current.html">&larr; Project 01: Motor Current</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="cnc-gcode.html">Project 03: CNC G-Code Plotter &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 02 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

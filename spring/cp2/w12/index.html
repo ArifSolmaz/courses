@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 12: Mini Project — Sensor Log Analyzer (Start) — CP2</title>
+  <meta name="description" content="CP2 Week 12: Start the Sensor Log Analyzer mini project — scoping, CSV schema, dependency graph, 6-function core pipeline (read, clean, normalise, summarise, export), and smoke tests.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 12</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 7: Proving Mastery &middot; Week 12 (Mini Project Start)</p>
+      <h1 id="page-title">Mini Project: Sensor Log Analyzer (Start)</h1>
+      <p class="lede">Everything from Weeks 01&ndash;11 comes together. Design and implement Version 2.0 of the <strong>Sensor Log Analyzer</strong>: a clean, tested, CONFIG-driven pipeline from raw CSV to normalized data and diagnostic report.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">Capstone v2.0</span>
+        <span class="chip">6-function pipeline</span>
+        <span class="chip">Smoke tests</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_12.ipynb" target="_blank" rel="noopener">Open Week 12 in Colab</a>
+        <a class="btn btn-secondary" href="../projects/">Full project spec</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/cp2/">PyQuest practice</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 12</span>
+      <ul>
+        <li>Define a clear specification, <code>CONFIG</code> block, and CSV schema for a multi-sensor temperature and vibration log.</li>
+        <li>Design a 6-function dependency graph mapping cleanly onto <strong>read &rarr; clean &rarr; process &rarr; output</strong>.</li>
+        <li>Implement leaf stages bottom-up: CSV schema validation, outlier filtering, per-sensor min-max normalisation with zero-range guards, and per-sensor statistics.</li>
+        <li>Export both a cleaned CSV table and a structured plain-text diagnostic report without mutating raw input rows.</li>
+        <li>Verify every stage with an automated smoke-test suite before extending the pipeline in Week 13.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>This week proves your decomposition skill: if you build v2.0 as 6 small, pure functions wired by a thin <code>run_analyzer(csv_text, cfg)</code>, then next week you will add moving-average filters, median filters, and Matplotlib dashboards without breaking any existing stage.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#project-scope">12.1 Project Specification &amp; Schema</a></li>
+        <li><a href="#stage-read-clean">12.2 Stages 1&ndash;2: Read, Schema Check &amp; Clean</a></li>
+        <li><a href="#stage-norm-stats">12.3 Stages 3&ndash;4: Per-Sensor Normalise &amp; Summarise</a></li>
+        <li><a href="#full-v2">12.4 Complete v2.0 Sensor Log Analyzer + Smoke Tests</a></li>
+        <li><a href="#worked-examples">12.5 Worked Examples</a></li>
+        <li><a href="#exercises">12.6 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">12.7 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 12.1 -->
+    <section id="project-scope">
+      <h2><span class="sec-num">12.1</span>Project Specification &amp; Schema</h2>
+      <p>Your lab bench logs readings from multiple industrial sensors (for example, <code>S01</code> spindle thermistor and <code>S02</code> gearbox thermistor) as a CSV with columns <code>timestamp,sensor_id,value,status</code>. Real logs contain missing values, <code>"ERR"</code> tokens, out-of-range spikes, and <code>"FAULT"</code> rows.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Function</th>
+              <th>Contract</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Read</strong></td>
+              <td><code>read_sensor_csv(csv_text)</code></td>
+              <td><code>str &rarr; list[dict[str, str]]</code> (checks required headers)</td>
+            </tr>
+            <tr>
+              <td><strong>2. Clean</strong></td>
+              <td><code>clean_records(raw_rows, cfg)</code></td>
+              <td>Returns <code>(valid_records, rejected_records)</code>; drops missing/non-numeric/out-of-bounds rows</td>
+            </tr>
+            <tr>
+              <td><strong>3. Normalise</strong></td>
+              <td><code>normalize_per_sensor(records)</code></td>
+              <td>Returns new records with <code>norm_value</code> in <code>[0, 1]</code> per <code>sensor_id</code> (zero-range guarded)</td>
+            </tr>
+            <tr>
+              <td><strong>4. Process</strong></td>
+              <td><code>summarize_per_sensor(records)</code></td>
+              <td>Returns <code>{sensor_id: {"count", "min", "max", "mean", "std"}}</code></td>
+            </tr>
+            <tr>
+              <td><strong>5. Output</strong></td>
+              <td><code>export_cleaned_csv(records)</code> &amp; <code>format_report(summary, total, valid, rejected)</code></td>
+              <td>Produces clean CSV text and multi-line text report</td>
+            </tr>
+            <tr>
+              <td><strong>6. Wire</strong></td>
+              <td><code>run_analyzer(csv_text, cfg)</code></td>
+              <td>Zero-logic orchestrator calling Stages 1&ndash;5</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>See the full project specification, sample datasets, and self-evaluation checklist on the <a href="../projects/">CP2 Projects hub</a>.</p>
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Multi-channel CNC test bench</span>
+        <p>On a CNC spindle test rig, the bearing thermistor runs between 60&nbsp;&deg;C and 95&nbsp;&deg;C while the enclosure ambient thermistor stays between 21&nbsp;&deg;C and 25&nbsp;&deg;C. Normalising each channel independently keeps both sensors scaled cleanly to <code>[0, 1]</code> so a steady ambient rise is never masked by the hotter spindle channel.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 12.2 -->
+    <section id="stage-read-clean">
+      <h2><span class="sec-num">12.2</span>Stages 1&ndash;2: Read, Schema Check &amp; Clean</h2>
+      <p>Run Cell 12.1 to test reading and cleaning a messy multi-sensor CSV while verifying the row-conservation invariant.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 12.1: Stages 1-2 — Read and clean multi-sensor CSV">
+        <pre><code>import csv
+import io
+
+REQUIRED_COLS = ("timestamp", "sensor_id", "value", "status")
+
+SAMPLE_CSV = """timestamp,sensor_id,value,status
+08:00,S01,42.5,OK
+08:01,S02,55.0,OK
+08:02,S01,N/A,OK
+08:03,S02,-999.0,FAULT
+08:04,S01,48.5,OK
+08:05,S02,61.0,OK
+08:06,S01,250.0,OK
+08:07,S01,45.5,WARN
+"""
+
+
+def read_sensor_csv(csv_text):
+    """Parse CSV text and verify all required columns are present."""
+    if not csv_text.strip():
+        return []
+    reader = csv.DictReader(io.StringIO(csv_text.strip()))
+    headers = set(reader.fieldnames or [])
+    missing = [c for c in REQUIRED_COLS if c not in headers]
+    if missing:
+        raise ValueError(f"Missing required CSV columns: {missing}")
+    return list(reader)
+
+
+def clean_records(raw_rows, min_val=0.0, max_val=150.0):
+    """Split raw CSV dicts into (valid_records, rejected_records)."""
+    valid, rejected = [], []
+    for row in raw_rows:
+        sid = (row.get("sensor_id") or "").strip()
+        ts = (row.get("timestamp") or "").strip()
+        status = (row.get("status") or "").strip().upper()
+        if not sid or not ts:
+            rejected.append((row, "missing id or timestamp"))
+            continue
+        try:
+            val = float(row.get("value", ""))
+        except ValueError:
+            rejected.append((row, "non-numeric value"))
+            continue
+        if not (min_val &lt;= val &lt;= max_val):
+            rejected.append((row, f"value {val} outside [{min_val}, {max_val}]"))
+            continue
+        valid.append({"timestamp": ts, "sensor_id": sid, "value": val, "status": status})
+    return valid, rejected
+
+
+raw = read_sensor_csv(SAMPLE_CSV)
+valid, rejected = clean_records(raw, min_val=0.0, max_val=150.0)
+
+assert len(valid) + len(rejected) == len(raw)
+assert len(valid) == 5 and len(rejected) == 3
+
+print(f"Read {len(raw)} rows -&gt; {len(valid)} valid, {len(rejected)} rejected")
+for rec, why in rejected:
+    print("  Rejected:", rec["timestamp"], rec["sensor_id"], "->", why)
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 12.3 -->
+    <section id="stage-norm-stats">
+      <h2><span class="sec-num">12.3</span>Stages 3&ndash;4: Per-Sensor Normalise &amp; Summarise</h2>
+      <p>Because <code>S01</code> (spindle) and <code>S02</code> (gearbox) run at different operating temperatures, we normalise <strong>per sensor</strong> rather than mixing all sensors into one min/max pool. Both helpers stay completely pure.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 12.2: Stages 3-4 — Pure per-sensor normalise and summarise">
+        <pre><code>import math
+
+
+def group_by_sensor(records):
+    """Group cleaned record dicts into {sensor_id: [values...]}."""
+    grouped = {}
+    for r in records:
+        grouped.setdefault(r["sensor_id"], []).append(r["value"])
+    return grouped
+
+
+def normalize_per_sensor(records):
+    """Return copied records with per-sensor min-max 'norm_value' in [0, 1]."""
+    grouped = group_by_sensor(records)
+    bounds = {sid: (min(vals), max(vals)) for sid, vals in grouped.items()}
+    out = []
+    for r in records:
+        c = dict(r)
+        lo, hi = bounds[c["sensor_id"]]
+        c["norm_value"] = 0.0 if hi == lo else round((c["value"] - lo) / (hi - lo), 4)
+        out.append(c)
+    return out
+
+
+def summarize_per_sensor(records):
+    """Compute count, min, max, mean, and std for each sensor_id."""
+    grouped = group_by_sensor(records)
+    summary = {}
+    for sid in sorted(grouped):
+        vals = grouped[sid]
+        mean = sum(vals) / len(vals)
+        std = math.sqrt(sum((v - mean) ** 2 for v in vals) / len(vals))
+        summary[sid] = {
+            "count": len(vals),
+            "min": round(min(vals), 2),
+            "max": round(max(vals), 2),
+            "mean": round(mean, 2),
+            "std": round(std, 2),
+        }
+    return summary
+
+
+sample_clean = [
+    {"timestamp": "08:00", "sensor_id": "S01", "value": 40.0, "status": "OK"},
+    {"timestamp": "08:01", "sensor_id": "S01", "value": 50.0, "status": "OK"},
+    {"timestamp": "08:02", "sensor_id": "S02", "value": 60.0, "status": "OK"},
+    {"timestamp": "08:03", "sensor_id": "S02", "value": 60.0, "status": "OK"},
+]
+snap = [dict(r) for r in sample_clean]
+
+normed = normalize_per_sensor(sample_clean)
+summary = summarize_per_sensor(sample_clean)
+
+assert sample_clean == snap  # pure: no mutation
+assert [r["norm_value"] for r in normed] == [0.0, 1.0, 0.0, 0.0]  # S02 zero-range guarded
+assert summary["S01"]["mean"] == 45.0 and summary["S02"]["std"] == 0.0
+
+print("Normalized:", [(r["sensor_id"], r["value"], r["norm_value"]) for r in normed])
+print("Summary   :", summary)
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 12.4 -->
+    <section id="full-v2">
+      <h2><span class="sec-num">12.4</span>Complete v2.0 Sensor Log Analyzer + Smoke Tests</h2>
+      <p>Run Cell 12.3 to execute the complete v2.0 pipeline end to end, export cleaned CSV + formatted text report, and pass all smoke tests.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 12.3: Complete Sensor Log Analyzer v2.0 + smoke tests">
+        <pre><code>import csv
+import io
+import math
+
+CONFIG = {
+    "min_val": 0.0,
+    "max_val": 150.0,
+    "required_cols": ("timestamp", "sensor_id", "value", "status"),
+}
+
+RAW_CSV = """timestamp,sensor_id,value,status
+08:00,S01,42.0,OK
+08:01,S02,55.0,OK
+08:02,S01,N/A,OK
+08:03,S01,46.0,OK
+08:04,S02,61.0,OK
+08:05,S02,999.0,FAULT
+08:06,S01,50.0,WARN
+08:07,S02,58.0,OK
+"""
+
+
+def read_sensor_csv(csv_text, required_cols):
+    if not csv_text.strip():
+        return []
+    reader = csv.DictReader(io.StringIO(csv_text.strip()))
+    missing = [c for c in required_cols if c not in (reader.fieldnames or [])]
+    if missing:
+        raise ValueError(f"Missing columns: {missing}")
+    return list(reader)
+
+
+def clean_records(raw_rows, min_val, max_val):
+    valid, rejected = [], []
+    for row in raw_rows:
+        sid = (row.get("sensor_id") or "").strip()
+        ts = (row.get("timestamp") or "").strip()
+        status = (row.get("status") or "").strip().upper()
+        try:
+            val = float(row.get("value", ""))
+        except ValueError:
+            rejected.append(row)
+            continue
+        if sid and ts and (min_val &lt;= val &lt;= max_val):
+            valid.append({"timestamp": ts, "sensor_id": sid, "value": val, "status": status})
+        else:
+            rejected.append(row)
+    return valid, rejected
+
+
+def normalize_per_sensor(records):
+    bounds = {}
+    for r in records:
+        sid, v = r["sensor_id"], r["value"]
+        lo, hi = bounds.get(sid, (v, v))
+        bounds[sid] = (min(lo, v), max(hi, v))
+    out = []
+    for r in records:
+        c = dict(r)
+        lo, hi = bounds[c["sensor_id"]]
+        c["norm_value"] = 0.0 if hi == lo else round((c["value"] - lo) / (hi - lo), 3)
+        out.append(c)
+    return out
+
+
+def summarize_per_sensor(records):
+    groups = {}
+    for r in records:
+        groups.setdefault(r["sensor_id"], []).append(r["value"])
+    summary = {}
+    for sid in sorted(groups):
+        vals = groups[sid]
+        mean = sum(vals) / len(vals)
+        std = math.sqrt(sum((v - mean) ** 2 for v in vals) / len(vals))
+        summary[sid] = {
+            "count": len(vals), "min": min(vals), "max": max(vals),
+            "mean": round(mean, 2), "std": round(std, 2),
+        }
+    return summary
+
+
+def export_cleaned_csv(records):
+    buf = io.StringIO()
+    fields = ["timestamp", "sensor_id", "value", "norm_value", "status"]
+    writer = csv.DictWriter(buf, fieldnames=fields)
+    writer.writeheader()
+    writer.writerows(records)
+    return buf.getvalue()
+
+
+def format_report(summary, total_rows, valid_count, rejected_count):
+    lines = [
+        "===== Sensor Log Analyzer v2.0 =====",
+        f"Rows: total={total_rows} | valid={valid_count} | rejected={rejected_count}",
+    ]
+    for sid, st in summary.items():
+        lines.append(
+            f"  {sid}: n={st['count']}, min={st['min']:.2f}, max={st['max']:.2f}, "
+            f"mean={st['mean']:.2f}, std={st['std']:.2f}"
+        )
+    return "\n".join(lines)
+
+
+def run_analyzer(csv_text, cfg):
+    raw = read_sensor_csv(csv_text, cfg["required_cols"])
+    valid, rejected = clean_records(raw, cfg["min_val"], cfg["max_val"])
+    normed = normalize_per_sensor(valid)
+    summary = summarize_per_sensor(valid)
+    cleaned_csv = export_cleaned_csv(normed)
+    report = format_report(summary, len(raw), len(valid), len(rejected))
+    return {"normed": normed, "summary": summary, "cleaned_csv": cleaned_csv, "report": report, "rejected": len(rejected)}
+
+
+# --- Smoke tests ---
+out = run_analyzer(RAW_CSV, CONFIG)
+assert len(out["normed"]) == 6 and out["rejected"] == 2
+assert out["summary"]["S01"]["mean"] == 46.0
+assert out["summary"]["S02"]["mean"] == 58.0
+assert run_analyzer("", CONFIG)["normed"] == []
+
+print(out["report"])
+print("\nCleaned CSV preview:\n" + out["cleaned_csv"].strip())
+print("\nAll v2.0 smoke tests passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 12.5 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">12.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 12.1</span>
+          <h3>Why Per-Sensor Normalisation Beats Global Normalisation</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Sensor <code>S01</code> measures ambient air (<code>20..24 C</code>) and sensor <code>S02</code> measures spindle coolant (<code>60..80 C</code>). Compare global normalisation vs. per-sensor normalisation on <code>S01</code>'s reading of <code>24 C</code>.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Global bounds:</strong> <code>[20, 80]</code> (span <code>60</code>). Then <code>S01 = 24 C</code> scales to <code>(24 - 20) / 60 = 0.067</code>, hiding the fact that <code>S01</code> is at 100% of its own range!<br>
+            <strong>Per-sensor bounds:</strong> <code>S01</code> has <code>[20, 24]</code>, so <code>24 C</code> scales cleanly to <strong><code>1.0</code></strong>, preserving each sensor's relative swing independently.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 12.2</span>
+          <h3>Verifying Clean CSV Round-Trip Integrity</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> After exporting <code>cleaned_csv</code> with <code>csv.DictWriter</code>, how can a smoke test prove that the exported CSV is structurally valid and has the exact expected row count and columns?</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <pre><code>reloaded = list(csv.DictReader(io.StringIO(out["cleaned_csv"])))
+assert len(reloaded) == len(out["normed"])
+assert set(reloaded[0].keys()) == {"timestamp", "sensor_id", "value", "norm_value", "status"}</code></pre>
+            <p>Round-trip parsing catches missing headers, mismatched column names, and empty exports immediately.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 12.6 -->
+    <section id="exercises">
+      <h2><span class="sec-num">12.6</span>Exercises</h2>
+      <p>Practice building and checking v2.0 project stages.</p>
+
+      <section class="exercise-bank" aria-label="Week 12 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Count Unique Sensors</h3>
+          </div>
+          <p>Write <code>get_sensor_ids(records)</code> returning a sorted list of unique <code>sensor_id</code> strings from cleaned records.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def get_sensor_ids(records):
+    return sorted({r["sensor_id"] for r in records})
+
+assert get_sensor_ids([{"sensor_id": "S2"}, {"sensor_id": "S1"}, {"sensor_id": "S2"}]) == ["S1", "S2"]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Filter Records for One Sensor</h3>
+          </div>
+          <p>Write <code>filter_by_sensor(records, sensor_id)</code> returning a new list containing only records matching <code>sensor_id</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def filter_by_sensor(records, sensor_id):
+    return [r for r in records if r["sensor_id"] == sensor_id]
+
+assert len(filter_by_sensor([{"sensor_id": "S1"}, {"sensor_id": "S2"}], "S1")) == 1</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Compute Median Without Libraries</h3>
+          </div>
+          <p>Write <code>compute_median(values)</code> using <code>sorted(values)</code> (no mutation!) handling both odd and even lengths, and returning <code>None</code> for empty input.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def compute_median(values):
+    if not values:
+        return None
+    s = sorted(values)
+    m = len(s) // 2
+    return float(s[m]) if len(s) % 2 == 1 else (s[m - 1] + s[m]) / 2.0
+
+assert compute_median([5, 1, 9]) == 5.0
+assert compute_median([10, 2, 8, 4]) == 6.0
+assert compute_median([]) is None</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Per-Sensor Value Span Dict</h3>
+          </div>
+          <p>Write <code>sensor_spans(records)</code> returning <code>{sensor_id: (min_val, max_val)}</code> for every sensor present in <code>records</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def sensor_spans(records):
+    spans = {}
+    for r in records:
+        sid, v = r["sensor_id"], r["value"]
+        lo, hi = spans.get(sid, (v, v))
+        spans[sid] = (min(lo, v), max(hi, v))
+    return spans
+
+assert sensor_spans([{"sensor_id": "S1", "value": 20.0}, {"sensor_id": "S1", "value": 35.0}]) == {"S1": (20.0, 35.0)}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Reject Status-Filtered Rows</h3>
+          </div>
+          <p>Extend <code>clean_records</code> with an optional <code>allowed_statuses=("OK", "WARN")</code> parameter so rows marked <code>"FAULT"</code> are moved into <code>rejected</code> even if their numeric value is inside bounds.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def clean_with_status(raw_rows, min_val=0.0, max_val=150.0, allowed_statuses=("OK", "WARN")):
+    allowed = set(allowed_statuses)
+    valid, rej = [], []
+    for r in raw_rows:
+        st = (r.get("status") or "").strip().upper()
+        try:
+            v = float(r.get("value", ""))
+        except ValueError:
+            rej.append(r)
+            continue
+        if st in allowed and min_val &lt;= v &lt;= max_val:
+            valid.append({"sensor_id": r["sensor_id"], "value": v, "status": st})
+        else:
+            rej.append(r)
+    return valid, rej
+
+v, rej = clean_with_status([{"sensor_id": "S1", "value": "30", "status": "FAULT"}, {"sensor_id": "S1", "value": "30", "status": "OK"}])
+assert len(v) == 1 and len(rej) == 1</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Compare Two Sensors Automatically</h3>
+          </div>
+          <p>Write <code>compare_sensors(summary, sid1, sid2)</code> returning a readable comparison string naming which sensor has the higher mean and by how much (raising <code>KeyError</code> or <code>ValueError</code> if an ID is missing).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def compare_sensors(summary, sid1, sid2):
+    if sid1 not in summary or sid2 not in summary:
+        raise ValueError("Both sensor IDs must exist in summary")
+    diff = summary[sid1]["mean"] - summary[sid2]["mean"]
+    if diff &gt; 0:
+        return f"{sid1} is higher than {sid2} by {diff:.2f}"
+    if diff &lt; 0:
+        return f"{sid2} is higher than {sid1} by {-diff:.2f}"
+    return f"{sid1} and {sid2} have equal means"
+
+assert compare_sensors({"S1": {"mean": 46.0}, "S2": {"mean": 58.0}}, "S1", "S2") == "S2 is higher than S1 by 12.00"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Export JSON Summary Alongside Cleaned CSV</h3>
+          </div>
+          <p>Write <code>export_summary_json(summary, total, valid, rejected)</code> returning an indented JSON report string and verify that <code>json.loads(...)</code> preserves all counts and per-sensor stats.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import json
+
+def export_summary_json(summary, total, valid, rejected):
+    payload = {"rows": {"total": total, "valid": valid, "rejected": rejected}, "sensors": summary}
+    return json.dumps(payload, indent=2, sort_keys=True)
+
+txt = export_summary_json({"S1": {"mean": 45.0}}, 10, 8, 2)
+parsed = json.loads(txt)
+assert parsed["rows"]["valid"] + parsed["rows"]["rejected"] == parsed["rows"]["total"]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Stage-Level Audit Logger</h3>
+          </div>
+          <p>Write a pure helper <code>record_stage(audit_log, stage_name, count)</code> returning a new list of <code>{"stage": stage_name, "count": count}</code> entries (never mutating <code>audit_log</code>) to track row drop-offs across pipeline stages.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def record_stage(audit_log, stage_name, count):
+    return list(audit_log) + [{"stage": stage_name, "count": count}]
+
+log0 = []
+log1 = record_stage(log0, "read", 50)
+log2 = record_stage(log1, "clean", 42)
+assert log0 == [] and len(log2) == 2 and log2[-1]["count"] == 42</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Duplicate-Timestamp Removal Stage</h3>
+          </div>
+          <p>Write a pure stage <code>deduplicate_by_key(records)</code> that drops repeated <code>(timestamp, sensor_id)</code> pairs (keeping the first occurrence in original order) using a <code>seen</code> set.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def deduplicate_by_key(records):
+    seen, out = set(), []
+    for r in records:
+        key = (r["timestamp"], r["sensor_id"])
+        if key not in seen:
+            seen.add(key)
+            out.append(dict(r))
+    return out
+
+rows = [
+    {"timestamp": "08:00", "sensor_id": "S1", "value": 20.0},
+    {"timestamp": "08:00", "sensor_id": "S1", "value": 99.0},
+    {"timestamp": "08:00", "sensor_id": "S2", "value": 30.0},
+]
+res = deduplicate_by_key(rows)
+assert len(res) == 2 and res[0]["value"] == 20.0</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 12.7 -->
+    <section id="self-check">
+      <h2><span class="sec-num">12.7</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w12-heading">
+        <div class="sc-head">
+          <h3 id="sc-w12-heading">Week 12 Self-Check</h3>
+          <p>Check your readiness for the Sensor Log Analyzer v2.0 architecture.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Why does Sensor Log Analyzer v2.0 normalise readings <em>per sensor</em> instead of globally across all sensors?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w12_q1" value="a"> Python dicts cannot hold floats from multiple sensors.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q1" value="b"> Different sensors have different operating ranges, so per-sensor bounds preserve each channel's true relative variation.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q1" value="c"> Global normalisation does not require a zero-range guard.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q1" value="d"> CSV files cannot store more than one sensor column.</label>
+          </div>
+          <div class="sc-solution"><p>Mixing a 20&ndash;24 °C ambient sensor with a 60&ndash;90 °C motor sensor into one global range squashes the ambient sensor's variations near 0. Per-sensor bounds keep every channel scaled to <code>[0, 1]</code> cleanly.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="6" data-tol="0.01" data-unit="rows">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> In Cell 12.3, 8 raw CSV rows are read and 2 rows are rejected (one <code>"N/A"</code> and one <code>999.0</code>). How many valid rows appear in the exported cleaned CSV?</p>
+          <div class="sc-solution"><p>By row conservation: <code>8 - 2 = 6</code> valid rows are passed through normalisation and written to the cleaned CSV.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> What should <code>read_sensor_csv</code> do immediately if the input CSV is missing the required <code>sensor_id</code> column?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w12_q3" value="a"> Raise a clear <code>ValueError</code> listing the missing column name before iterating rows.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q3" value="b"> Silently invent fake sensor IDs.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q3" value="c"> Return <code>None</code> with no explanation.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q3" value="d"> Catch all errors with a bare <code>except: pass</code>.</label>
+          </div>
+          <div class="sc-solution"><p>Failing fast at the Read/Schema boundary with an informative <code>ValueError</code> prevents confusing downstream errors.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="0|0.0" data-placeholder="numeric value">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> If sensor <code>S02</code> has only identical readings <code>[60.0, 60.0, 60.0]</code>, what <code>norm_value</code> does our zero-range-guarded <code>normalize_per_sensor</code> assign to each row?</p>
+          <div class="sc-solution"><p>When <code>hi == lo</code>, the zero-range guard assigns <strong><code>0.0</code></strong> instead of dividing by zero.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which function should own the top-level flow connecting <code>read_sensor_csv</code>, <code>clean_records</code>, <code>normalize_per_sensor</code>, <code>summarize_per_sensor</code>, and export helpers?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w12_q5" value="a"> <code>clean_records()</code></label>
+            <label class="sc-choice"><input type="radio" name="w12_q5" value="b"> <code>format_report()</code></label>
+            <label class="sc-choice"><input type="radio" name="w12_q5" value="c"> A thin zero-logic orchestrator such as <code>run_analyzer(csv_text, cfg)</code> / <code>main()</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q5" value="d"> A global loop outside all functions.</label>
+          </div>
+          <div class="sc-solution"><p>A thin orchestrator keeps every individual stage decoupled, reusable, and independently testable.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the main purpose of running smoke tests at the end of Week 12 before starting Week 13 extensions?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w12_q6" value="a"> To make the CSV file larger.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q6" value="b"> To avoid writing docstrings.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q6" value="c"> To disable NumPy.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q6" value="d"> To establish a verified working baseline so any regression introduced during Week 13 extensions is caught immediately.</label>
+          </div>
+          <div class="sc-solution"><p>A tested v2.0 baseline guarantees that adding filters and plots in v2.1 never silently breaks reading, cleaning, or summarisation.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="project-step-box" aria-labelledby="project-step-heading">
+      <div class="project-step-head">
+        <span class="project-step-tag">Project step &middot; Week 12</span>
+        <span class="project-step-due">Due before next class in PyQuest</span>
+      </div>
+      <h3 id="project-step-heading">Integrate End-to-End Pipeline &amp; Plan Your Extension</h3>
+      <p>Consolidate your full project pipeline and design your Weeks 12&ndash;14 extension:</p>
+      <ul>
+        <li>Run your complete modular pipeline cleanly from raw input to report and diagnostic figures on a full test batch.</li>
+        <li>Specify one concrete extension (a new summary report, an extra sensor/channel, or configurable <code>CONFIG</code>/CLI options) that plugs in without breaking earlier stages.</li>
+      </ul>
+      <div class="project-step-actions">
+        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/cp2/">Submit step in PyQuest</a>
+      </div>
+      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w11/">&larr; Week 11: Modules &amp; Structure</a>
+      <a href="../">Course home</a>
+      <a href="../w13/">Week 13: Improve &amp; Extend &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 12 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

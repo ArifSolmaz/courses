@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 05: Vibration Spike Detector with Sliding Window &amp; Top-k — DSA Projects</title>
+  <meta name="description" content="DSA Project 05: Detect CNC spindle vibration spikes with a sliding window and top-k tracker. Upgrade from O(n*W) list scans to a monotonic deque, ring buffer, min-heap, and mount-graph BFS.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 05</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="index.html">All Projects</a>
+        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">DSA Project 05 of 12 &middot; Ring Buffer, Monotonic Deque &amp; Top-k Heap</p>
+      <h1 id="page-title">Vibration Spike Detector with Sliding Window and Top-k</h1>
+      <p class="lede">Monitor high-rate spindle accelerometer streams in bounded memory, compute sliding-window peak amplitudes in O(n), track the top-k worst vibration spikes with a min-heap, and correlate coupled mounts with BFS.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">List &rarr; Deque + Hash &rarr; Top-k Heap &rarr; Mount BFS</span>
+        <span class="chip">Accelerometer CSV stream</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
+        <a class="btn btn-ghost" href="../index.html">DSA Home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="Project sections">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#goal">1. Goal &amp; complexity trajectory</a></li>
+        <li><a href="#steps">2. Weekly steps</a></li>
+        <li><a href="#data-format">3. Data format &amp; operation counting</a></li>
+        <li><a href="#sample-data">4. Public practice sample</a></li>
+        <li><a href="#starter-code">5. Starter code skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; live presentation focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="h-goal">
+      <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
+      <p>Bearings and milling spindles announce wear through brief high-g vibration bursts long before catastrophic failure. An embedded monitor reads accelerometer samples continuously and must report: (1) the maximum vibration inside every sliding window of the last <code>W</code> samples, (2) all spikes above a safety threshold grouped by mounting location, and (3) the top-<code>k</code> worst spikes seen so far without storing or re-sorting the entire stream.</p>
+      <p>A naive list implementation rescans all <code>W</code> elements on every sample (<code>O(n &middot; W)</code>) and re-sorts all spikes to extract top-<code>k</code> (<code>O(n log n)</code> per report). You will prove that cost first, then replace it with a fixed-capacity <code>RingBuffer</code>, a monotonic <code>deque</code>, a hash index, a size-<code>k</code> <code>MinHeap</code>, and a mechanical mount-coupling BFS graph.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Week 4 Naive List</th>
+              <th>W7&ndash;8 Deque + Hash</th>
+              <th>W9&ndash;11 Top-k Heap + BST</th>
+              <th>W12&ndash;13 + Mount BFS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Sliding window max (<code>n</code> samples, width <code>W</code>)</td>
+              <td><code>O(n &middot; W)</code> scan + <code>pop(0)</code></td>
+              <td><code>O(n)</code> total monotonic <code>deque</code></td>
+              <td><code>O(n)</code> total</td>
+              <td><code>O(n)</code> total</td>
+            </tr>
+            <tr>
+              <td>Bounded recent buffer (size <code>C</code>)</td>
+              <td><code>O(C)</code> per <code>pop(0)</code></td>
+              <td><code>O(1)</code> <code>RingBuffer</code> wrap</td>
+              <td><code>O(1)</code></td>
+              <td><code>O(1)</code></td>
+            </tr>
+            <tr>
+              <td>Spikes for mount ID</td>
+              <td><code>O(n)</code> list scan</td>
+              <td><code>O(1)</code> average hash map</td>
+              <td><code>O(1)</code> average hash map</td>
+              <td><code>O(1)</code></td>
+            </tr>
+            <tr>
+              <td>Streaming top-<code>k</code> spikes</td>
+              <td><code>O(n log n)</code> full sort</td>
+              <td><code>O(n log n)</code> merge sort</td>
+              <td><code>O(n log k)</code> size-<code>k</code> min-heap</td>
+              <td><code>O(n log k)</code></td>
+            </tr>
+            <tr>
+              <td>Spikes in amplitude band <code>[a1, a2]</code></td>
+              <td><code>O(n)</code> scan</td>
+              <td><code>O(log n + m)</code> sorted bisect</td>
+              <td><code>O(h + m)</code> BST range walk</td>
+              <td><code>O(h + m)</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="steps" aria-labelledby="h-steps">
+      <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
+      <p>Weekly steps are checked in <a href="/courses/pyquest/dsa/">PyQuest</a> on your private dataset before the next class.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive Sliding List &amp; Fixed RingBuffer</div>
+          <div class="step-body">
+            <p>Implement <code>NaiveSpikeDetector</code> using plain Python lists: maintain the active window with <code>append</code> + <code>pop(0)</code>, scan all <code>W</code> items on every step to find the window maximum, and sort all flagged spikes to find the top-<code>k</code>. Measure <code>self.ops</code> as <code>n</code> and window width <code>W</code> grow (e.g., <code>W = 10, 50, 200</code>) to prove the <code>O(n &middot; W)</code> cost.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Monotonic Deque &amp; Hash Spike Index</div>
+          <div class="step-body">
+            <p>Replace the window scan with a monotonic decreasing <code>collections.deque</code> (<a href="../w4/">W04</a>) storing indices so each sample enters and leaves the deque at most once (<code>O(n)</code> total regardless of <code>W</code>!), paired with a fixed-capacity <code>RingBuffer</code> for raw samples. Index flagged spikes by <code>mount_id</code> in a hash table (<a href="../w8/">Week 08</a>) and compare merge-sort top-<code>k</code> (<a href="../w7/">Week 07</a>) against naive re-sorting.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Size-k Min-Heap &amp; Amplitude BST</div>
+          <div class="step-body">
+            <p>Maintain a custom binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) capped at size <code>k</code> to track the top-<code>k</code> highest vibration spikes in <code>O(log k)</code> per spike (popping the smallest entry whenever size exceeds <code>k</code>). Add a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by peak amplitude <code>accel_g</code> so engineers can query all spikes inside any severity band <code>[g_lo, g_hi]</code>.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Machine-Frame Mount Graph (BFS)</div>
+          <div class="step-body">
+            <p>Model the physical machine frame (spindle, front bearing, rear bearing, gearbox, column, baseplate) as an unweighted undirected <code>Graph</code> (<a href="../w12/">Week 12</a>). When a spike exceeds threshold on a mount at time <code>t0</code>, run BFS up to <code>max_hops</code> structural hops and query the hash spike index to report whether neighboring mounts saw correlated spikes within <code>&plusmn;delta_ms</code>.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
+          <div class="step-body">
+            <p>Plot operation counts across growing <code>n</code> and growing window size <code>W</code> (showing naive climbing steeply with <code>W</code> while monotonic deque stays flat in <code>W</code>) plus full sort vs size-<code>k</code> heap. Present live on an unseen vibration stream and make one live code change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="h-data">
+      <h2 id="h-data"><span class="sec-num">03</span>Data Format &amp; Operation-Counting Rules</h2>
+      <ul>
+        <li><strong>Telemetry CSV:</strong> <code>sample_idx,time_ms,mount_id,accel_g</code>
+          <ul>
+            <li><code>sample_idx</code> (int): 0-based sequential index.</li>
+            <li><code>time_ms</code> (int &ge; 0): sample timestamp in milliseconds.</li>
+            <li><code>mount_id</code> (str): sensor location (e.g., <code>SPINDLE</code>, <code>BRG_FRONT</code>, <code>GEARBOX</code>).</li>
+            <li><code>accel_g</code> (float &ge; 0): vibration magnitude in <code>g</code>.</li>
+          </ul>
+        </li>
+        <li><strong>Mount links CSV:</strong> undirected structural connections <code>mount_a,mount_b</code>.</li>
+        <li><strong>Edge cases:</strong> window width <code>W = 1</code>, <code>W &gt; n</code> (window has fewer than <code>W</code> samples initially), flat constant readings (ties in maximum), negative/corrupt <code>accel_g</code> values (reject or flag via validation rule), <code>k = 0</code> or <code>k &gt;</code> number of spikes, and isolated mounts in BFS.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Operation-Counting Contract (<code>self.ops</code>)</span>
+        <p>Count every list shift in <code>pop(0)</code>, every window comparison, every deque push/pop, every hash lookup, every heap comparison/swap, every BST node visit, and every BFS vertex/edge visit.</p>
+      </div>
+    </section>
+
+    <section id="sample-data" aria-labelledby="h-sample">
+      <h2 id="h-sample"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <pre><code># mount_links.csv (mount_a,mount_b)
+SPINDLE,BRG_FRONT
+BRG_FRONT,BRG_REAR
+BRG_REAR,GEARBOX
+GEARBOX,COLUMN
+COLUMN,BASEPLATE
+
+# vibration_stream.csv (sample_idx,time_ms,mount_id,accel_g)
+# Practice params: window W=4, threshold=3.5 g, top k=3
+0,100,SPINDLE,1.20
+1,105,BRG_FRONT,1.45
+2,110,SPINDLE,4.10
+3,115,BRG_FRONT,3.85
+4,120,GEARBOX,2.10
+5,125,SPINDLE,5.60
+6,130,BRG_REAR,4.25
+7,135,SPINDLE,2.40
+8,140,COLUMN,1.15
+9,145,GEARBOX,4.90
+10,150,SPINDLE,6.30
+11,155,BRG_FRONT,5.10
+12,160,BASEPLATE,1.05
+13,165,SPINDLE,2.80
+14,170,BRG_REAR,3.60</code></pre>
+      </div>
+    </section>
+
+    <section id="starter-code" aria-labelledby="h-starter">
+      <h2 id="h-starter"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <pre><code>"""DSA Project 05: Vibration Spike Detector — Starter Skeleton (No Solutions)."""
+
+from collections import deque
+
+
+class AccelSample:
+    """Single accelerometer reading from a machine mount."""
+
+    def __init__(self, sample_idx, time_ms, mount_id, accel_g):
+        self.sample_idx = int(sample_idx)
+        self.time_ms = int(time_ms)
+        self.mount_id = mount_id
+        self.accel_g = float(accel_g)
+
+    def __repr__(self):
+        return (
+            f"AccelSample(i={self.sample_idx}, t={self.time_ms}ms, "
+            f"mount={self.mount_id!r}, g={self.accel_g:.2f})"
+        )
+
+
+class NaiveSpikeDetector:
+    """Week 4 baseline: plain list window + full scan + full sort for top-k."""
+
+    def __init__(self, window_size, threshold_g, top_k=5):
+        self.window_size = int(window_size)
+        self.threshold_g = float(threshold_g)
+        self.top_k = int(top_k)
+        self.window = []
+        self.spikes = []
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def push_sample(self, sample):
+        """Update sliding window (list.pop(0)), scan for window max, log spike."""
+        # TODO (Week 4): append, pop(0) if over window_size, scan max, count ops
+        raise NotImplementedError
+
+    def get_top_k_spikes(self):
+        """Return top-k spikes descending by accel_g via naive sort."""
+        # TODO (Week 4): sort self.spikes and slice [:self.top_k], count ops
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"NaiveSpikeDetector(W={self.window_size}, spikes={len(self.spikes)}, ops={self.ops})"
+
+
+class StreamingSpikeDetector:
+    """Monotonic deque (W4/8) + hash index (W8) + size-k MinHeap (W9) + BFS (W12)."""
+
+    def __init__(self, window_size, threshold_g, top_k=5, mount_edges=None):
+        self.window_size = int(window_size)
+        self.threshold_g = float(threshold_g)
+        self.top_k = int(top_k)
+        self.mono_deque = deque()   # Monotonic decreasing deque of AccelSample
+        self.spikes_by_mount = {}   # Hash map: mount_id -> list[AccelSample]
+        self.top_k_heap = []        # Binary min-heap of size <= top_k
+        self.amp_bst = None         # BST keyed by accel_g (Week 11)
+        self.mount_graph = {}       # Adjacency list of frame mounts (Week 12)
+        self.ops = 0
+        if mount_edges:
+            for a, b in mount_edges:
+                self.add_mount_link(a, b)
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def add_mount_link(self, mount_a, mount_b):
+        """Register an undirected structural vibration link between two mounts."""
+        # TODO (Week 12): update self.mount_graph
+        raise NotImplementedError
+
+    def push_sample(self, sample):
+        """Maintain monotonic deque in amortized O(1); update heap/hash on spike."""
+        # TODO (Weeks 4, 8, 9, 11): expire front, pop smaller backs, push sample
+        raise NotImplementedError
+
+    def get_top_k_spikes(self):
+        """Return the top-k highest spikes from self.top_k_heap in descending order."""
+        # TODO (Week 9): extract/sort the k items in self.top_k_heap
+        raise NotImplementedError
+
+    def spikes_in_band(self, g_lo, g_hi):
+        """Pruned BST range query returning spikes with g_lo <= accel_g <= g_hi."""
+        # TODO (Week 11): pruned in-order walk on self.amp_bst
+        raise NotImplementedError
+
+    def correlated_neighbor_spikes(self, origin_mount, time_ms, delta_ms, max_hops=2):
+        """BFS neighboring mounts within max_hops; return spikes near time_ms."""
+        # TODO (Weeks 12-13): BFS on self.mount_graph + check self.spikes_by_mount
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"StreamingSpikeDetector(W={self.window_size}, k={self.top_k}, ops={self.ops})"</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="h-demo">
+      <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Why does the monotonic deque run in <code>O(n)</code> total even though its inner <code>while</code> loop can pop multiple elements on one step?</li>
+        <li>Explain why tracking the top-<code>k</code> <em>largest</em> spikes uses a <strong>min-heap</strong> of size <code>k</code> instead of a max-heap.</li>
+        <li>Show in your benchmark plot what happens to <code>NaiveSpikeDetector</code> vs <code>StreamingSpikeDetector</code> when you increase window width <code>W</code> from <code>10</code> to <code>200</code> at fixed <code>n = 2000</code>.</li>
+        <li>What invariant holds for the indices and values inside <code>self.mono_deque</code> from front to back at every step?</li>
+      </ul>
+
+      <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li><strong>Sliding-window minimum:</strong> Add a parallel monotonic deque to track the sliding-window <em>minimum</em> and output peak-to-peak amplitude <code>(window_max - window_min)</code> on every step.</li>
+        <li><strong>Per-mount window:</strong> Change the sliding window from global across all sensors to an independent width-<code>W</code> monotonic deque per <code>mount_id</code>.</li>
+        <li><strong>Dynamic threshold bump:</strong> Allow changing <code>threshold_g</code> mid-stream and querying <code>spikes_in_band</code> above the new threshold.</li>
+        <li><strong>Ring-buffer dump:</strong> Add a fixed-capacity <code>RingBuffer</code> storing the last <code>C = 16</code> samples before the worst spike for post-mortem export.</li>
+      </ul>
+    </section>
+
+    <section class="older-pages" aria-labelledby="older-ref-heading">
+      <h3 id="older-ref-heading">Older reference notebook</h3>
+      <p>An earlier Week 5 studio notebook introduces monotonic deque sliding-window maximum and circular buffers (optional background only):</p>
+      <ul>
+        <li><a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P2_VibrationSpikeDetector.ipynb" target="_blank" rel="noopener">Week 05 P2 &mdash; Vibration Spike Detector (Colab)</a></li>
+      </ul>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="warehouse-robot.html">&larr; Project 04: Warehouse Robot</a>
+      <a href="index.html">All DSA Projects</a>
+      <a href="parts-inventory.html">Project 06: Parts Inventory &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Data Structures and Algorithms &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">DSA Projects</a> &middot; <a href="../index.html">DSA home</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

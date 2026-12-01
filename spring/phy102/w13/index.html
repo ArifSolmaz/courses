@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 13: Interference and Diffraction — PHY102</title>
+  <meta name="description" content="PHY102 Week 13: wave optics, Young's double-slit interference, single-slit diffraction, diffraction gratings, complete thin-film phase-shift rules and anti-reflective coatings, and the Rayleigh resolution criterion.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 13</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 13 &middot; Phase 6: Optics</p>
+      <h1>Interference and Diffraction</h1>
+      <p class="lede">When light encounters slits, thin lens coatings, gratings, or small camera apertures, the ray model breaks down and wave superposition takes over—enabling optical spectrometers, anti-reflective coatings, laser interferometry, and fundamental camera resolution limits.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 36&ndash;37 &middot; Y&amp;F 15e Ch. 35&ndash;36</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_13.ipynb" target="_blank" rel="noopener">Open Week 13 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Predict bright and dark fringe positions and spacing ($\Delta y = \lambda L/d$) in Young's double-slit experiment and compute wavelengths from diffraction gratings.</li>
+        <li>Distinguish single-slit diffraction minima ($a\sin\theta = m\lambda$, $m = \pm 1, \pm 2, \dots$) from double-slit maxima, and identify missing orders in combined slit patterns.</li>
+        <li>Count reflection phase shifts (0, 1, or 2 $\pi$-shifts) across all three media ($n_1, n_{\text{film}}, n_3$) to design anti-reflective coatings and analyze soap/oil thin films.</li>
+        <li>Apply the Rayleigh criterion ($\theta_{\min} = 1.22\lambda/D$) to determine the diffraction-limited resolution of machine-vision lenses and telescopes.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Identify whether the optical configuration is double-slit/grating (uses spacing $d$ for <em>maxima</em>), single-slit (uses width $a$ for <em>minima</em>), circular aperture (uses diameter $D$ with factor $1.22$), or thin film (count $\pi$ reflection shifts first!). Verify small-angle validity ($\sin\theta \approx \tan\theta$) before using $y = L\theta$.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 13 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-young">1. Young's double-slit &amp; gratings</a></li>
+        <li><a href="#sec-single">2. Single-slit diffraction &amp; combined envelope</a></li>
+        <li><a href="#sec-film">3. Thin-film interference (0/1/2 phase shifts)</a></li>
+        <li><a href="#sec-rayleigh">4. Circular apertures &amp; Rayleigh criterion</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-young">
+      <h2><span class="sec-num">13.1</span>Young's Double Slit &amp; Diffraction Gratings</h2>
+      <p>When coherent monochromatic light of wavelength $\lambda$ passes through two narrow slits separated by center-to-center distance $d$, rays reaching a distant screen at angle $\theta$ travel paths differing by $\Delta r = d\sin\theta$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Double-Slit Interference &amp; Diffraction Grating</div>
+        <div class="key-eq-body">$$\text{Bright: } d\sin\theta = m\lambda \;(m = 0, \pm 1, \pm 2, \dots), \qquad \text{Dark (2 slits): } d\sin\theta = \left(m + \tfrac{1}{2}\right)\lambda$$
+        $$\text{Small-angle screen position: } y_m = \frac{m\lambda L}{d}, \qquad \Delta y = \frac{\lambda L}{d}$$</div>
+      </div>
+      <p>A <strong>diffraction grating</strong> has thousands of equally spaced slits per millimeter ($d = 1/N_{\text{lines/m}}$). Principal bright maxima occur at the exact same angles $d\sin\theta = m\lambda$, but interference from $N$ slits makes those peaks razor-sharp and widely separated—the core element of optical spectrometers. Because $\sin\theta \le 1$, the highest observable order is $m_{\max} = \lfloor d/\lambda \rfloor$.</p>
+    </section>
+
+    <section id="sec-single">
+      <h2><span class="sec-num">13.2</span>Single-Slit Diffraction &amp; Combined Envelope</h2>
+      <p>Even a single opening of width $a$ spreads light into a broad central bright band flanked by dimmer side maxima. Pairing wavelets across the top and bottom halves of the slit gives exact <strong>destructive minima</strong>:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Single-Slit Minima &amp; Combined Double-Slit Intensity</div>
+        <div class="key-eq-body">$$\text{Dark minima: } a\sin\theta = m\lambda \;\;(m = \pm 1, \pm 2, \dots \text{ — never } m=0!)$$
+        $$I(\theta) = I_0\cos^2\!\left(\frac{\pi d\sin\theta}{\lambda}\right)\left[\frac{\sin(\pi a\sin\theta / \lambda)}{\pi a\sin\theta / \lambda}\right]^2$$</div>
+      </div>
+      <ul>
+        <li>The central maximum spans from $m = -1$ to $m = +1$, so its width $W_0 = 2\lambda L / a$ is <strong>twice</strong> the spacing between side minima. Narrower slit $a$ &rarr; <em>wider</em> diffraction spread!</li>
+        <li>In a real double slit of finite slit width $a$, the single-slit pattern acts as an envelope over the double-slit fringes. Whenever a double-slit maximum ($d\sin\theta = m\lambda$) lands on a single-slit minimum ($a\sin\theta = p\lambda$), that bright fringe disappears (<strong>missing order</strong> at $m = p\cdot (d/a)$).</li>
+      </ul>
+    </section>
+
+    <section id="sec-film">
+      <h2><span class="sec-num">13.3</span>Thin-Film Interference (Complete Phase-Shift Rules)</h2>
+      <p>Light reflecting from the top and bottom surfaces of a thin transparent film (thickness $t$, index $n_f$) sandwiched between medium $n_1$ (incident) and substrate $n_3$ interferes because of two effects: (1) extra round-trip optical path $2 n_f t$ at normal incidence, and (2) a <strong>$\pi$ phase shift ($\lambda/2$ equivalent) whenever light reflects off a higher-index medium ($n_{\text{next}} > n_{\text{current}}$)</strong>, and zero shift when reflecting off a lower-index medium.</p>
+      <div class="callout callout-warn">
+        <span class="callout-label">Critical check &middot; Always check ALL THREE indices ($n_1, n_f, n_3$)</span>
+        <p>Do <strong>not</strong> assume one formula works for every thin film! A soap film in air ($1.00 < 1.33 > 1.00$) has <strong>1</strong> phase shift, whereas an anti-reflective $\mathrm{MgF_2}$ coating on glass ($1.00 < 1.38 < 1.52$) has <strong>2</strong> phase shifts—swapping the constructive and destructive conditions completely!</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Relative reflection phase shifts</th><th>Index ordering example</th><th>Constructive (bright reflection)</th><th>Destructive (anti-reflective)</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1 shift ($\Delta\phi_{\text{ref}} = \pi$)</strong></td>
+              <td>Soap film in air ($n_1 < n_f > n_3$) or air gap between glass ($n_1 > n_f < n_3$)</td>
+              <td>$2 n_f t = \left(m + \tfrac{1}{2}\right)\lambda$<br>($m = 0, 1, 2, \dots$)</td>
+              <td>$2 n_f t = m\lambda$<br>($m = 0, 1, 2, \dots$)</td>
+            </tr>
+            <tr>
+              <td><strong>0 or 2 shifts ($\Delta\phi_{\text{ref}} = 0$ or $2\pi$)</strong></td>
+              <td>AR coating on glass ($n_1 < n_f < n_3$, e.g. $1.00 < 1.38 < 1.52$)</td>
+              <td>$2 n_f t = m\lambda$<br>($m = 1, 2, \dots$)</td>
+              <td>$2 n_f t = \left(m + \tfrac{1}{2}\right)\lambda$<br>($t_{\min} = \dfrac{\lambda}{4 n_f}$ for $m = 0$)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-rayleigh">
+      <h2><span class="sec-num">13.4</span>Circular Apertures &amp; the Rayleigh Resolution Criterion</h2>
+      <p>Light passing through a circular lens or iris of diameter $D$ produces a central bright disk (the <strong>Airy disk</strong>) surrounded by faint concentric rings. Because of the circular geometry, the first dark ring occurs at $\sin\theta = 1.22\lambda/D$ (factor $1.22$ instead of $1.00$). By the <strong>Rayleigh criterion</strong>, two point objects are just barely resolvable when the central maximum of one falls on the first dark ring of the other:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Rayleigh Resolution Criterion (Circular Aperture Diameter $D$)</div>
+        <div class="key-eq-body">$$\theta_{\min} \approx 1.22\frac{\lambda}{D} \;\;(\mathrm{rad}), \qquad s_{\min} = L\,\theta_{\min} = 1.22\frac{\lambda L}{D}$$</div>
+      </div>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Machine-vision resolution, AR coatings &amp; laser interferometers</span>
+        <p>Even a mathematically perfect inspection camera lens cannot resolve PCB traces finer than $s_{\min} = 1.22\lambda L/D$ (blue illumination $\lambda = 450\ \mathrm{nm}$ and larger lens aperture $D$ improve resolution!). Camera lenses receive quarter-wave $\mathrm{MgF_2}$ anti-reflective coatings ($t = \lambda/(4n_f) \approx 100\ \mathrm{nm}$) to cut surface reflection glare, while CNC coordinate-measuring machines use laser interferometry (counting $\lambda/2$ fringe shifts) to measure stage displacement to sub-micron accuracy.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">13.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 13.1</span>
+          <h3>Combined Double-Slit &amp; Single-Slit Diffraction Pattern</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A HeNe laser ($\lambda = 633\ \mathrm{nm}$) illuminates two slits of width $a = 0.050\ \mathrm{mm}$ separated by $d = 0.250\ \mathrm{mm}$, projecting onto a screen $L = 1.50\ \mathrm{m}$ away. Find (a) the interference fringe spacing $\Delta y$ and position of the $m = 3$ bright fringe, (b) the width of the central diffraction maximum, and (c) the first missing interference order.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> $\Delta y = \lambda L/d$, $y_1^{\text{diff}} = \lambda L/a$, and missing order $m = d/a$.</p>
+            <p><strong>2. Prediction with SI units.</strong></p>
+            <p>$$\Delta y = \frac{(633 \times 10^{-9})(1.50)}{0.250 \times 10^{-3}} = 3.80\ \mathrm{mm}, \qquad y_3 = 3\Delta y = 11.4\ \mathrm{mm}$$
+            $$y_1^{\text{diff}} = \frac{(633 \times 10^{-9})(1.50)}{0.050 \times 10^{-3}} = 19.0\ \mathrm{mm} \implies W_{\text{central}} = 2 y_1^{\text{diff}} = 38.0\ \mathrm{mm}$$
+            $$m_{\text{missing}} = \frac{d}{a} = \frac{0.250\ \mathrm{mm}}{0.050\ \mathrm{mm}} = 5$$</p>
+            <p><strong>3. Verify.</strong> At $y = 19.0\ \mathrm{mm}$, both $y_5^{\text{int}} = 5(3.80) = 19.0\ \mathrm{mm}$ and $y_1^{\text{diff}} = 19.0\ \mathrm{mm}$ coincide, wiping out the $m = \pm 5$ fringes. Small-angle check: $\theta = 19/1500 = 0.013\ \mathrm{rad} \ll 1$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 13.2</span>
+          <h3>Anti-Reflective Lens Coating vs. Soap Film</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Compare two thin films illuminated at normal incidence by green light ($\lambda = 550\ \mathrm{nm}$): (a) an $\mathrm{MgF_2}$ anti-reflective coating ($n_f = 1.38$) on glass ($n_3 = 1.52$) in air ($n_1 = 1.00$) — find the minimum thickness for <em>destructive</em> reflection; (b) a soap film ($n_f = 1.33$) in air ($n_1 = n_3 = 1.00$) — find the minimum nonzero thickness for <em>bright</em> reflection and for <em>dark</em> reflection.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Count phase shifts first!</strong></p>
+            <ul>
+              <li><strong>(a) AR coating ($1.00 < 1.38 < 1.52$):</strong> Top reflection ($1.00 \to 1.38$): $\pi$ shift. Bottom reflection ($1.38 \to 1.52$): $\pi$ shift. Total = <strong>2 shifts</strong> (0 net shift), so destructive interference occurs at $2n_f t = (m + \frac{1}{2})\lambda$:
+                $$t_{\min,\text{AR}} = \frac{\lambda}{4 n_f} = \frac{550\ \mathrm{nm}}{4(1.38)} = 99.6\ \mathrm{nm}$$</li>
+              <li><strong>(b) Soap film ($1.00 < 1.33 > 1.00$):</strong> Top reflection: $\pi$ shift. Bottom reflection ($1.33 \to 1.00$): $0$ shift. Total = <strong>1 shift</strong>, so <em>bright</em> reflection occurs at $2n_f t = (m + \frac{1}{2})\lambda$ and <em>dark</em> reflection at $2n_f t = m\lambda$:
+                $$t_{\min,\text{bright}} = \frac{550\ \mathrm{nm}}{4(1.33)} = 103\ \mathrm{nm}, \qquad t_{\min,\text{dark}}\,(m=1) = \frac{550\ \mathrm{nm}}{2(1.33)} = 207\ \mathrm{nm}$$</li>
+            </ul>
+            <p><strong>2. Verify.</strong> The exact same formula $\lambda/(4n_f)$ gave <em>dark</em> reflection for the 2-shift AR coating and <em>bright</em> reflection for the 1-shift soap film!</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 13.3</span>
+          <h3>Diffraction Grating Spectrometer &amp; Machine-Vision Rayleigh Limit</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> (a) A spectrometer grating has $600\ \mathrm{lines/mm}$ illuminated by $\lambda = 550\ \mathrm{nm}$. Find the slit spacing $d$, the first-order angle $\theta_1$, and the highest visible order $m_{\max}$. (b) A machine-vision camera has circular lens aperture $D = 12.0\ \mathrm{mm}$ viewing a PCB at $L = 2.00\ \mathrm{m}$ in $550\ \mathrm{nm}$ light. Find the Rayleigh minimum resolvable angle $\theta_{\min}$ and feature separation $s_{\min}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Grating:</strong> $d = \frac{1.00 \times 10^{-3}\ \mathrm{m}}{600} = 1.667\ \mu\mathrm{m}$. Since angles are large, use exact $\sin\theta_1$ (never small-angle approximation!):</p>
+            <p>$$\sin\theta_1 = \frac{550 \times 10^{-9}}{1.667 \times 10^{-6}} = 0.330 \implies \theta_1 = 19.3^\circ, \qquad m_{\max} = \left\lfloor\frac{1.667\ \mu\mathrm{m}}{0.550\ \mu\mathrm{m}}\right\rfloor = \lfloor 3.03 \rfloor = 3$$</p>
+            <p><strong>2. Rayleigh resolution:</strong></p>
+            <p>$$\theta_{\min} = 1.22\frac{550 \times 10^{-9}}{12.0 \times 10^{-3}} = 5.59 \times 10^{-5}\ \mathrm{rad} = 55.9\ \mu\mathrm{rad}$$
+            $$s_{\min} = L\,\theta_{\min} = (2.00\ \mathrm{m})(55.9 \times 10^{-6}) = 0.112\ \mathrm{mm}$$</p>
+            <p><strong>3. Verify.</strong> No amount of digital megapixels can separate two traces closer than $0.112\ \mathrm{mm}$ at $2.0\ \mathrm{m}$ through a $12\ \mathrm{mm}$ aperture in green light.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">13.6</span>Interactive Labs</h2>
+
+      <div id="viz-w13-slits" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w13-slits", {
+          tag: "Interactive lab 13.1",
+          title: "Double-Slit, Single-Slit & N-Slit Grating Intensity Explorer",
+          description: "Compare single-slit diffraction, combined double-slit + diffraction envelope, and N-slit grating sharpness.",
+          caption: "Dashed envelope shows the single-slit diffraction limit controlling where missing interference orders occur."
+        });
+        var segMode = w.segmented({
+          label: "Pattern",
+          value: "double",
+          options: [
+            ["double", "Double slit + envelope"],
+            ["single", "Single slit"],
+            ["grating", "6-slit grating"]
+          ]
+        });
+        var slLam = w.slider({ label: "Wavelength \u03bb", min: 400, max: 700, step: 10, value: 630, unit: "nm", digits: 0 });
+        var slD   = w.slider({ label: "Slit gap d", min: 0.08, max: 0.35, step: 0.01, value: 0.25, unit: "mm", digits: 2 });
+        var slA   = w.slider({ label: "Slit width a", min: 0.02, max: 0.12, step: 0.01, value: 0.05, unit: "mm", digits: 2 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roDy   = w.readout("Fringe \u0394y (L=1.5m)", "");
+        var roW0   = w.readout("Central width 2y1", "");
+        var roMiss = w.readout("Ratio d / a", "");
+
+        var sc = w.canvas({ height: 255, alt: "Optical interference and diffraction intensity curve I(y)" });
+        sc.onDraw(function (s) {
+          var mode = segMode.value();
+          var lam = slLam.value() * 1e-9;
+          var d = slD.value() * 1e-3;
+          var a = Math.min(slA.value() * 1e-3, d * 0.9);
+          var L = 1.50;
+
+          var dy = (lam * L / d) * 1e3; // mm
+          var w0 = (2 * lam * L / a) * 1e3; // mm
+          roDy.set(SpringPhy.fmt(dy, 2) + " mm");
+          roW0.set(SpringPhy.fmt(w0, 1) + " mm");
+          roMiss.set(SpringPhy.fmt(d / a, 2));
+
+          function sinc2(x) {
+            if (Math.abs(x) < 1e-6) return 1;
+            var v = Math.sin(x) / x;
+            return v * v;
+          }
+          function evalI(yMm) {
+            var sinT = (yMm * 1e-3) / L;
+            var env = sinc2(Math.PI * a * sinT / lam);
+            if (mode === "single") return env;
+            if (mode === "double") {
+              var c = Math.cos(Math.PI * d * sinT / lam);
+              return env * c * c;
+            }
+            var N = 6;
+            var phi2 = Math.PI * d * sinT / lam;
+            var denom = Math.sin(phi2);
+            var g = Math.abs(denom) < 1e-5 ? 1 : Math.pow(Math.sin(N * phi2) / (N * denom), 2);
+            return env * g;
+          }
+
+          var p = s.plot({
+            xlim: [-25, 25], ylim: [0, 1.12],
+            xticks: [-25, -15, -5, 0, 5, 15, 25],
+            yticks: [0, 0.5, 1.0],
+            xlabel: "Screen position y (mm) at L = 1.50 m",
+            ylabel: "Normalized I / I0",
+            title: "Intensity pattern I(y) for \u03bb = " + slLam.value() + " nm"
+          });
+          p.frame();
+          var ys = SpringPhy.linspace(-25, 25, 360);
+          var pts = ys.map(function (ym) { return [ym, evalI(ym)]; });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.1 });
+          if (mode !== "single") {
+            var envPts = ys.map(function (ym) {
+              var sinT = (ym * 1e-3) / L;
+              return [ym, sinc2(Math.PI * a * sinT / lam)];
+            });
+            p.curve(envPts, { color: s.col("--accent-2", "#c2410c"), width: 1.5, dash: [5, 4] });
+          }
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w13-film" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w13-film", {
+          tag: "Interactive lab 13.2",
+          title: "Thin-Film Interference: Anti-Reflective Coating vs. Soap Film",
+          description: "Compare 2-shift AR coating (air < film < glass) with 1-shift soap film (air < film > air) across visible wavelengths 400-700 nm.",
+          caption: "Reflectance oscillates with 2 n_f t / lambda; notice how 1 shift vs 2 shifts flips bright peaks and dark valleys!"
+        });
+        var segFilm = w.segmented({
+          label: "System",
+          value: "ar",
+          options: [
+            ["ar", "AR coating (2 \u03c0-shifts)"],
+            ["soap", "Soap film in air (1 \u03c0-shift)"]
+          ]
+        });
+        var slNf = w.slider({ label: "Film n_f", min: 1.25, max: 1.48, step: 0.01, value: 1.38, unit: "", digits: 2 });
+        var slT  = w.slider({ label: "Thickness t", min: 50, max: 400, step: 5, value: 100, unit: "nm", digits: 0 });
+        var slL  = w.slider({ label: "Probe \u03bb", min: 400, max: 700, step: 5, value: 550, unit: "nm", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roOpt  = w.readout("Optical path 2n_f t", "");
+        var roRef  = w.readout("Rel. reflection at \u03bb", "");
+        var roTmin = w.readout("Quarter-wave \u03bb/(4n_f)", "");
+
+        var sc = w.canvas({ height: 240, alt: "Thin-film relative reflectance versus visible wavelength" });
+        sc.onDraw(function (s) {
+          var isAR = segFilm.value() === "ar";
+          var nf = slNf.value(), t = slT.value(), lam = slL.value();
+          function relRef(l) {
+            // Total phase diff = 4*pi*nf*t/l + (isAR ? 0 : pi)
+            var dphi = (4 * Math.PI * nf * t) / l + (isAR ? 0 : Math.PI);
+            return Math.pow(Math.cos(dphi / 2), 2);
+          }
+          var rNow = relRef(lam);
+          roOpt.set(SpringPhy.fmt(2 * nf * t, 0) + " nm");
+          roRef.set(SpringPhy.fmt(rNow * 100, 1) + "% (" + (rNow < 0.15 ? "destructive" : (rNow > 0.85 ? "constructive" : "partial")) + ")");
+          roTmin.set(SpringPhy.fmt(lam / (4 * nf), 1) + " nm");
+
+          var p = s.plot({
+            xlim: [400, 700], ylim: [0, 1.12],
+            xticks: [400, 450, 500, 550, 600, 650, 700],
+            yticks: [0, 0.5, 1.0],
+            xlabel: "Vacuum wavelength \u03bb (nm)", ylabel: "Relative reflectance",
+            title: isAR ? "AR coating (2 shifts): 0 = anti-reflective minimum" : "Soap film (1 shift): 1 = bright reflection peak"
+          });
+          p.frame();
+          var ls = SpringPhy.linspace(400, 700, 180);
+          var pts = ls.map(function (l) { return [l, relRef(l)]; });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          p.vline(lam, { color: s.col("--accent-2", "#c2410c") });
+          p.dot(lam, rNow, { color: s.col("--accent-2", "#c2410c"), r: 5, label: lam + " nm" });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">13.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 13 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 13.1: Measuring Wavelength with Double Slits</h3></div>
+          <p>Laser light passes through two slits $0.15\ \mathrm{mm}$ apart onto a screen $1.80\ \mathrm{m}$ away. Adjacent bright fringes are $6.0\ \mathrm{mm}$ apart. Find the laser wavelength $\lambda$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$\lambda = \frac{\Delta y\,d}{L} = \frac{(6.0 \times 10^{-3})(0.15 \times 10^{-3})}{1.80} = 5.00 \times 10^{-7}\ \mathrm{m} = 500\ \mathrm{nm}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 13.2: Single-Slit Width from Central Maximum</h3></div>
+          <p>Red light ($\lambda = 650\ \mathrm{nm}$) passes through a narrow single slit onto a screen $2.00\ \mathrm{m}$ away, creating a central bright band of width $26.0\ \mathrm{mm}$ between the $m = \pm 1$ dark minima. Find the slit width $a$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Half-width is $y_1 = 13.0\ \mathrm{mm}$, so $a = \frac{\lambda L}{y_1} = \frac{(650 \times 10^{-9})(2.00)}{13.0 \times 10^{-3}} = 0.100\ \mathrm{mm}$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 13.3: Counting Reflection Phase Shifts</h3></div>
+          <p>A thin layer of oil ($n_f = 1.45$) floats on water ($n_3 = 1.33$) in air ($n_1 = 1.00$). How many $\pi$ phase shifts occur upon reflection at the top and bottom surfaces of the oil?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p><strong>One $\pi$ shift:</strong> air ($1.00$) $\to$ oil ($1.45$) gives a $\pi$ shift; oil ($1.45$) $\to$ water ($1.33$) gives $0$ shift.</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 13.4: Human Eye &amp; Drone Camera Rayleigh Limit</h3></div>
+          <p>A drone camera with a $D = 8.0\ \mathrm{mm}$ aperture flies at altitude $H = 100\ \mathrm{m}$ imaging in $\lambda = 520\ \mathrm{nm}$ light. What is the smallest ground feature separation it can resolve by the Rayleigh criterion?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$s_{\min} = 1.22\frac{\lambda H}{D} = 1.22\frac{(520 \times 10^{-9})(100)}{8.0 \times 10^{-3}} = 7.93\ \mathrm{mm}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 13.5: Resolving Two Spectral Lines with a Grating</h3></div>
+          <p>A grating with $500\ \mathrm{lines/mm}$ is illuminated by two wavelengths $\lambda_1 = 486\ \mathrm{nm}$ and $\lambda_2 = 656\ \mathrm{nm}$. Compute the angular separation $\Delta\theta = \theta_2 - \theta_1$ in the first order ($m = 1$).</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$d = 2.00\ \mu\mathrm{m}$. $\theta_1 = \arcsin(0.486/2.00) = 14.06^\circ$, $\theta_2 = \arcsin(0.656/2.00) = 19.15^\circ$, giving $\Delta\theta = 5.09^\circ$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 13.6: Submerged Double-Slit Experiment</h3></div>
+          <p>A double-slit apparatus initially in air is completely submerged in water ($n = 1.33$). Does the fringe spacing $\Delta y$ increase, decrease, or stay the same, and by what factor?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Wavelength shortens in water to $\lambda_n = \lambda_0 / n$, so $\Delta y' = \Delta y / 1.33$ — the fringes <strong>shrink closer together</strong> by a factor of $1.33$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 13.7: Air-Wedge Optical Flatness Interferometer</h3></div>
+          <p>Two optically flat glass plates ($L = 10.0\ \mathrm{cm}$ long) touch at one edge and are separated by a thin metal shim of thickness $h$ at the opposite edge, forming a wedge of air ($n_f = 1.00$). Viewing reflected $600\ \mathrm{nm}$ light from above reveals $30$ dark fringes across the length (counting the contact edge as dark fringe $0$). Find the shim thickness $h$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Glass-to-air top reflection has $0$ shift; air-to-glass bottom reflection has $\pi$ shift (1 shift total), so dark fringes satisfy $2t = m\lambda$. At $m = 30$: $h = \frac{30(600\ \mathrm{nm})}{2} = 9.00\ \mu\mathrm{m}$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 13.8: Laser Interferometer Stage Displacement</h3></div>
+          <p>In a Michelson interferometer using a $632.8\ \mathrm{nm}$ HeNe laser, moving the precision stage mirror by distance $\Delta x$ shifts the round-trip path by $2\Delta x$. If the photodetector counts $N = 1000$ bright fringes passing across the sensor, how far did the stage move?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Each fringe corresponds to $2\Delta x = \lambda$, so $\Delta x = N\lambda / 2 = (1000)(632.8\ \mathrm{nm})/2 = 0.3164\ \mathrm{mm}$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 13.9: Number of Bright Fringes Inside the Central Diffraction Peak</h3></div>
+          <p>A double slit has $d = 0.24\ \mathrm{mm}$ and slit width $a = 0.060\ \mathrm{mm}$. How many bright double-slit interference maxima lie strictly inside the central diffraction peak (between the $m_{\text{diff}} = -1$ and $+1$ minima)?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>The first diffraction minimum sits at $m_{\text{int}} = d/a = 0.24/0.06 = \pm 4$ (missing orders). Inside $(-4, +4)$ lie $m = -3, -2, -1, 0, +1, +2, +3$: <strong>7 bright fringes</strong>.</p></details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">13.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w13-heading">
+        <div class="sc-head">
+          <h3 id="sc-w13-heading">Week 13 Self-Check</h3>
+          <p>Check each question individually or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="5.0" data-tol="0.1" data-unit="mm">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Light of wavelength $500\ \mathrm{nm}$ illuminates two slits separated by $d = 0.20\ \mathrm{mm}$ with a screen $L = 2.00\ \mathrm{m}$ away. Find the fringe spacing $\Delta y$ in mm.</p>
+          <div class="sc-solution"><p>$$\Delta y = \frac{\lambda L}{d} = \frac{(500 \times 10^{-9})(2.00)}{0.20 \times 10^{-3}} = 5.00 \times 10^{-3}\ \mathrm{m} = 5.0\ \mathrm{mm}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="12.0" data-tol="0.2" data-unit="mm">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Light of wavelength $600\ \mathrm{nm}$ passes through a single slit of width $a = 0.10\ \mathrm{mm}$ onto a screen $L = 1.00\ \mathrm{m}$ away. What is the full width ($2 y_1$) of the central bright maximum in mm?</p>
+          <div class="sc-solution"><p>$$W_0 = \frac{2\lambda L}{a} = \frac{2(600 \times 10^{-9})(1.00)}{0.10 \times 10^{-3}} = 12.0\ \mathrm{mm}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="100" data-tol="2" data-unit="nm">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> An anti-reflective coating ($n_f = 1.40$) is deposited on glass ($n_3 = 1.55$) in air ($n_1 = 1.00$). What is the minimum coating thickness (in nm) to eliminate reflection of $\lambda = 560\ \mathrm{nm}$ light?</p>
+          <div class="sc-solution"><p>Since $1.00 < 1.40 < 1.55$, both reflections have $\pi$ phase shifts (2 shifts), so destructive reflection occurs at $t_{\min} = \lambda/(4n_f) = 560 / (4 \times 1.40) = 100\ \mathrm{nm}$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="61.0" data-tol="1.0" data-unit="µrad">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Calculate the Rayleigh minimum resolvable angle $\theta_{\min}$ (in microradians, $\mu\mathrm{rad}$) for a circular lens of diameter $D = 10.0\ \mathrm{mm}$ at $\lambda = 500\ \mathrm{nm}$.</p>
+          <div class="sc-solution"><p>$$\theta_{\min} = 1.22\frac{500 \times 10^{-9}}{10.0 \times 10^{-3}} = 6.10 \times 10^{-5}\ \mathrm{rad} = 61.0\ \mu\mathrm{rad}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> If you make a single diffraction slit <strong>narrower</strong> (decrease $a$), what happens to the central bright diffraction maximum on the screen?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w13q5" value="a"> It becomes narrower.</label>
+            <label class="sc-choice"><input type="radio" name="w13q5" value="b"> It spreads out and becomes wider.</label>
+            <label class="sc-choice"><input type="radio" name="w13q5" value="c"> Its width stays unchanged; only brightness drops.</label>
+            <label class="sc-choice"><input type="radio" name="w13q5" value="d"> It turns into a dark minimum at $\theta = 0$.</label>
+          </div>
+          <div class="sc-solution"><p>Because $W_0 = 2\lambda L / a \propto 1/a$, narrowing the slit makes the diffraction pattern spread out wider.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="pi|180|180 degrees|half wavelength|lambda/2">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What phase shift (in radians, degrees, or fraction of $\lambda$) occurs when light reflects off a boundary into a medium of <strong>higher</strong> refractive index?</p>
+          <div class="sc-solution"><p><strong>$\pi$ radians</strong> ($180^\circ$, equivalent to a $\lambda/2$ path difference).</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w12/">&larr; Week 12: Geometric Optics</a>
+      <a href="../">Course home</a>
+      <a href="../w14/">Week 14: Capstone Review &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 13 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

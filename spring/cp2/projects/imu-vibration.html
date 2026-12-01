@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 08: IMU Vibration Report — CP2</title>
+  <meta name="description" content="CP2 Project 08 specification: IMU Vibration Report data pipeline, weekly milestones, 3-axis accelerometer CSV schema, public sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 08</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 08 of 12</p>
+      <h1 id="page-title">IMU Vibration Report</h1>
+      <p class="lede">Build a vibration-analysis pipeline that cleans 3-axis MEMS accelerometer CSV captures from rotating machinery, removes static gravity offset, computes RMS, crest factor, and FFT dominant frequency with NumPy, and classifies machine health.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: CSV</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy FFT + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>Condition monitoring uses a 3-axis MEMS IMU bolted to a pump or CNC spindle housing to catch rotor imbalance, shaft misalignment, and bearing wear early. Because gravity adds a constant ~9.81 m/s&sup2; DC offset depending on sensor mounting angle, raw accelerometer readings must be mean-centered before measuring vibration energy.</p>
+      <p>Your pipeline turns raw accelerometer CSV captures into a predictive-maintenance report:</p>
+      <ul>
+        <li><strong>Cleaned capture &amp; packet-drop audit:</strong> Valid 3-axis samples with saturated rail spikes and NaN rows rejected, plus a count of dropped sample gaps where <code>sample_idx</code> skips ahead.</li>
+        <li><strong>Time-domain vibration KPIs:</strong> Per-axis DC-removed RMS acceleration (m/s&sup2;), peak-to-peak amplitude, crest factor (<code>peak / rms</code>), resultant vibration RMS, and severity status (<code>NORMAL</code>, <code>WARNING</code>, <code>ALERT</code>).</li>
+        <li><strong>Frequency-domain FFT peaks:</strong> Single-sided amplitude spectrum via <code>np.fft.rfft</code> and <code>np.fft.rfftfreq</code> identifying the dominant vibration frequency (Hz) and amplitude.</li>
+        <li><strong>Diagnostic figure &amp; summary:</strong> A two-panel Matplotlib PNG showing AC acceleration waveforms over time and the FFT amplitude spectrum with the top peak annotated, paired with a text report.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Submit each step before the next class in <a href="/courses/pyquest/cp2/">PyQuest</a> using your individual IMU vibration CSV.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Decompose the pipeline into 7 pure functions (<code>read_imu_csv</code>, <code>clean_imu_samples</code>, <code>remove_dc_offset</code>, <code>compute_time_domain_metrics</code>, <code>compute_fft_spectrum</code>, <code>plot_vibration_report</code>, <code>format_vibration_summary</code>) with I/O contracts and a dependency diagram.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Verify all 6 CSV columns, reject <code>NaN</code>/<code>ERR</code> cells, reject saturated IMU rails (<code>|a| &gt; 160 m/s&sup2;</code>) and impossible bearing temperatures, detect dropped sample indices, and compute DC-removed (zero-mean) AC acceleration arrays.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Compute per-axis RMS, peak-to-peak, crest factor (with zero-RMS guard), resultant RMS, and single-sided <code>np.fft.rfft</code> spectrum. Save a two-panel Matplotlib PNG showing time waveforms and FFT frequency spectrum with dominant peak marker.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Write <code>assert</code> tests verifying that a pure sine wave <code>A * sin(2 * pi * f0 * t) + 9.81</code> gives <code>rms &approx; A / sqrt(2)</code>, <code>crest_factor &approx; sqrt(2)</code>, and FFT peak at <code>f0</code> Hz, while a constant flat signal gives <code>rms == 0.0</code> and safe crest factor without dividing by zero.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Profile stages with <code>time.perf_counter()</code> on a multi-second high-rate capture (compare loop vs NumPy RMS and resultant magnitude). Split into clean <code>src/</code> modules with <code>if __name__ == "__main__":</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Extend the analyzer with optional Hann windowing before FFT, top-3 spectral peak reporting, or CLI flags (<code>--fs-hz</code>, <code>--alert-rms</code>). Run live on an unseen vibration capture in Week 14 and implement one live modification.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Input files are UTF-8 CSV captures sampled at a uniform nominal sampling rate (e.g. 200 Hz or 400 Hz).</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>sample_idx</code></td>
+              <td><code>int</code></td>
+              <td>&mdash;</td>
+              <td><code>&ge; 0</code>, strictly increasing</td>
+              <td>Hardware ADC sequence counter</td>
+            </tr>
+            <tr>
+              <td><code>t_s</code></td>
+              <td><code>float</code></td>
+              <td>s</td>
+              <td><code>&ge; 0.0</code>, strictly increasing</td>
+              <td>Sample timestamp</td>
+            </tr>
+            <tr>
+              <td><code>ax_mps2</code>, <code>ay_mps2</code>, <code>az_mps2</code></td>
+              <td><code>float</code></td>
+              <td>m/s&sup2;</td>
+              <td><code>-160.0 &le; a &le; 160.0</code> (&plusmn;16g rail)</td>
+              <td>3-axis raw linear acceleration</td>
+            </tr>
+            <tr>
+              <td><code>bearing_temp_c</code></td>
+              <td><code>float</code></td>
+              <td>&deg;C</td>
+              <td><code>-10.0 &le; T &le; 140.0</code></td>
+              <td>Housing bearing temperature</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Row &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>IMU rail saturation:</strong> Samples exceeding <code>&plusmn;160.0 m/s&sup2;</code> (16g sensor clip or SPI corruption) must be rejected and tallied.</li>
+        <li><strong>Dropped samples:</strong> Whenever <code>sample_idx[i] - sample_idx[i - 1] &gt; 1</code>, increment a dropped-sample counter and report it in the summary.</li>
+        <li><strong>DC gravity offset:</strong> Never treat the static <code>~9.81 m/s&sup2;</code> on <code>az_mps2</code> as vibration energy—subtract each axis mean first.</li>
+        <li><strong>Zero-vibration crest factor guard:</strong> If an axis is completely stationary (<code>rms == 0.0</code>), return <code>0.0</code> (or <code>None</code>) for crest factor instead of raising <code>ZeroDivisionError</code>.</li>
+        <li><strong>Short capture guard:</strong> If fewer than 4 valid samples remain, skip FFT cleanly and report insufficient samples.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Save this short 200 Hz snippet as <code>sample_imu.csv</code> for local parser and unit-test checks. Your graded PyQuest capture contains several seconds of data for sharp FFT resolution.</p>
+        <pre><code>sample_idx,t_s,ax_mps2,ay_mps2,az_mps2,bearing_temp_c
+0,0.000,0.12,-0.08,9.84,42.1
+1,0.005,2.45,0.35,10.12,42.1
+2,0.010,3.82,0.52,10.28,42.2
+3,0.015,2.30,0.28,10.05,42.2
+4,0.020,-0.15,-0.12,9.78,42.2
+5,0.025,-2.55,-0.41,9.48,42.3
+6,0.030,-3.90,-0.55,9.32,42.3
+7,0.035,NaN,-0.30,9.55,42.3
+8,0.040,0.18,-0.05,9.82,42.4
+9,0.045,2.50,0.38,10.10,42.4
+10,0.050,245.00,0.50,10.25,42.4
+12,0.060,-0.10,-0.14,9.80,42.5
+13,0.065,-2.48,-0.39,9.50,42.5
+14,0.070,-3.84,-0.51,9.35,42.5
+15,0.075,-2.35,-0.29,9.58,42.6
+16,0.080,0.09,-0.06,9.81,42.6</code></pre>
+      </div>
+      <p>Notice the embedded edge cases: <code>sample_idx 7</code> has <code>NaN</code> on <code>ax_mps2</code>, <code>sample_idx 10</code> saturates past the 16g rail (<code>245.00 m/s&sup2;</code>), and <code>sample_idx 11</code> is missing (dropped hardware packet).</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Implement each signal-processing stage purely and verify time- and frequency-domain outputs against synthetic sine waves in Week 09.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 08: IMU Vibration Report (starter skeleton)."""
+
+from pathlib import Path
+from typing import Any
+import csv
+import numpy as np
+import matplotlib.pyplot as plt
+
+REQUIRED_COLUMNS = (
+    "sample_idx", "t_s", "ax_mps2", "ay_mps2", "az_mps2", "bearing_temp_c",
+)
+
+CONFIG: dict[str, Any] = {
+    "accel_rail_mps2": 160.0,
+    "min_temp_c": -10.0,
+    "max_temp_c": 140.0,
+    "warning_rms_mps2": 4.5,
+    "alert_rms_mps2": 8.0,
+    "bearing_warn_c": 75.0,
+    "apply_hann_window": False,
+}
+
+
+def read_imu_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+    """Read raw IMU CSV rows and verify all REQUIRED_COLUMNS exist."""
+    # TODO (Week 05): Read rows via csv.DictReader and check required columns.
+    raise NotImplementedError("Implement read_imu_csv in Week 05")
+
+
+def clean_imu_samples(
+    raw_rows: list[dict[str, str]],
+    config: dict[str, Any],
+) -&gt; tuple[dict[str, np.ndarray], dict[str, int]]:
+    """Validate rows, reject NaN/rail spikes, and count dropped sample gaps.
+
+    Returns:
+        Tuple of (arrays_dict for t_s/ax/ay/az/temp, audit_counts_dict).
+    """
+    # TODO (Weeks 05-06): Parse rows, check bounds/order, count packet gaps.
+    raise NotImplementedError("Implement clean_imu_samples in Weeks 05-06")
+
+
+def remove_dc_offset(arrays: dict[str, np.ndarray]) -&gt; dict[str, np.ndarray]:
+    """Return new dict with mean (gravity/DC) subtracted from ax, ay, az."""
+    # TODO (Week 06): Subtract axis means without mutating caller arrays.
+    raise NotImplementedError("Implement remove_dc_offset in Week 06")
+
+
+def compute_time_domain_metrics(
+    ac_arrays: dict[str, np.ndarray],
+    config: dict[str, Any],
+) -&gt; dict[str, Any]:
+    """Compute per-axis RMS, peak-to-peak, crest factor, resultant RMS, status."""
+    # TODO (Week 07): Vectorize RMS/p2p/crest factor with zero-RMS guard.
+    raise NotImplementedError("Implement compute_time_domain_metrics in Week 07")
+
+
+def compute_fft_spectrum(
+    t_s: np.ndarray,
+    signal: np.ndarray,
+    apply_hann: bool = False,
+) -&gt; dict[str, Any]:
+    """Compute single-sided FFT freqs (Hz), amplitudes, and dominant peak."""
+    # TODO (Week 07): Estimate fs from median dt; run np.fft.rfft/rfftfreq.
+    raise NotImplementedError("Implement compute_fft_spectrum in Week 07")
+
+
+def plot_vibration_report(
+    ac_arrays: dict[str, np.ndarray],
+    fft_result: dict[str, Any],
+    metrics: dict[str, Any],
+    output_png: Path,
+) -&gt; None:
+    """Save 2-panel chart: AC acceleration waveform and FFT amplitude spectrum."""
+    # TODO (Week 08): Plot waveform + spectrum with peak annotation and units.
+    raise NotImplementedError("Implement plot_vibration_report in Week 08")
+
+
+def format_vibration_summary(
+    metrics: dict[str, Any],
+    fft_result: dict[str, Any],
+    audit: dict[str, int],
+) -&gt; str:
+    """Format a plain-text machine vibration condition report."""
+    # TODO (Week 08): Report severity status, RMS, crest factor, peak Hz, gaps.
+    raise NotImplementedError("Implement format_vibration_summary in Week 08")
+
+
+def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all IMU vibration analysis stages cleanly."""
+    # TODO (Weeks 03-11): Connect stages cleanly and return report string.
+    raise NotImplementedError("Wire stages in run_pipeline")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>Be ready to justify your signal-processing math and NumPy FFT scaling during random 3&ndash;4 minute demos and your midterm / Week 14 live presentations.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Why does subtracting the axis mean remove gravity even if the IMU is mounted upside down or tilted at 30&deg;?</li>
+        <li>How do you estimate the sampling frequency <code>fs</code> from <code>t_s</code> even if one packet was dropped in the middle of the log?</li>
+        <li>Explain why a bearing impact creates a high crest factor even when overall RMS acceleration looks moderate.</li>
+        <li>Show the Week 09 <code>assert</code> test proving your FFT identifies the exact frequency of a synthetic test sine wave.</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Report the <strong>top 3 spectral peaks</strong> (Hz and amplitude) instead of only the single highest peak, ignoring DC (0 Hz).</li>
+        <li>Enable a Hann window (<code>np.hanning</code>) controlled by <code>CONFIG["apply_hann_window"]</code> and compare peak leakage on the unseen capture.</li>
+        <li>Add a thermal alert when peak <code>bearing_temp_c</code> exceeds <code>CONFIG["bearing_warn_c"]</code> and display it in the report header.</li>
+        <li>Run on the instructor&rsquo;s fresh vibration CSV and confirm all Week 09 assertions pass after your live edit.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="greenhouse-log.html">&larr; Project 07: Greenhouse Controller</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="energy-meter.html">Project 09: Energy Meter Summary &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 08 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

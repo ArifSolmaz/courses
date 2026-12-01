@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 01: Motor Current Anomaly Reporter — CP2</title>
+  <meta name="description" content="CP2 Project 01 specification: Motor Current Anomaly Reporter data pipeline, weekly milestones, CSV schema, public practice sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 01</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 01 of 12</p>
+      <h1 id="page-title">Motor Current Anomaly Reporter</h1>
+      <p class="lede">Build a modular Python pipeline that reads 24 V DC drive motor telemetry CSVs, filters corrupt sensor samples, detects overload and stall current anomalies with NumPy, and produces diagnostic plots and a maintenance report.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: CSV</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>A lab conveyor and actuator test bench logs current, bus voltage, shaft speed, and housing temperature from DC motors at regular intervals. Mechanical binding, shaft stalls, and worn bearings appear as abnormal current spikes or sustained overload intervals before a motor fails.</p>
+      <p>Your pipeline transforms raw telemetry CSV logs into verified engineering outputs:</p>
+      <ul>
+        <li><strong>Cleaned dataset &amp; rejection tally:</strong> Valid motor readings plus a structured count of rejected rows grouped by reason (missing value, out-of-range reading, invalid mode, or timestamp error).</li>
+        <li><strong>Per-motor electrical summary:</strong> Mean, standard deviation, 95th-percentile current (A), peak electrical power <code>P = V * I</code> (W), and thermal warning counts per <code>motor_id</code>.</li>
+        <li><strong>Anomaly event list:</strong> Every sample or consecutive burst exceeding the configured overload limit or statistical z-score threshold, plus low-RPM stall flags.</li>
+        <li><strong>Diagnostic figure &amp; text report:</strong> A two-panel Matplotlib PNG showing current over time with flagged spikes and electrical power versus shaft speed by operating mode, paired with a clean text summary.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Each milestone is due before the next class and checked in <a href="/courses/pyquest/cp2/">PyQuest</a> on your individual dataset. Follow the linked lecture pages for the patterns taught each week.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Decompose the reporter into 7 small, pure functions (<code>read_motor_csv</code>, <code>clean_motor_rows</code>, <code>normalize_current</code>, <code>compute_power_and_stats</code>, <code>detect_current_anomalies</code>, <code>plot_motor_diagnostics</code>, <code>format_anomaly_report</code>). Write explicit input/output contracts and draw the dependency diagram wired by a thin <code>run_pipeline()</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Implement CSV reading with strict required-header validation. Parse numeric fields safely without crashing, reject missing/corrupt/out-of-range rows, preserve raw input immutability, return both valid records and a rejection-reason dictionary, and add min-max current normalization with a zero-range guard.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Vectorize power (<code>V * I</code>), per-motor percentiles, z-scores, and anomaly masks using NumPy arrays. Generate a labeled two-panel Matplotlib figure: (1) current <code>I(t)</code> with threshold line and anomaly markers, and (2) power vs RPM scatter grouped by <code>mode</code>. Save to PNG with axis units, grid, and legend.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Write a standalone test suite using <code>assert</code> covering every pipeline stage: missing CSV column raises <code>ValueError</code>, corrupt rows are counted accurately, constant current normalizes safely to 0.0, NumPy power matches loop calculation within <code>1e-6</code>, and zero-anomaly logs report empty event lists cleanly.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Profile each stage with <code>time.perf_counter()</code> on a larger log (compare a Python loop vs NumPy power/z-score step). Split your notebook code into clean modules under <code>src/</code> (<code>io_utils.py</code>, <code>clean.py</code>, <code>metrics.py</code>, <code>plots.py</code>, <code>main.py</code>) with an <code>if __name__ == "__main__":</code> guard.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Extend the pipeline without breaking Week 09 tests: add voltage-sag detection (<code>voltage_v &lt; 21.5 V</code>), JSON report export, or command-line options (<code>--overload-a</code>, <code>--motor</code>). Prepare to run your modular code live on an unseen dataset and apply one live code change in Week 14.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Input files are UTF-8 comma-separated files (<code>.csv</code>) with a mandatory header row. One file may contain interleaved readings from one or more motors.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>timestamp_s</code></td>
+              <td><code>float</code></td>
+              <td>s</td>
+              <td><code>&ge; 0.0</code>, non-decreasing per motor</td>
+              <td>Elapsed test-bench time</td>
+            </tr>
+            <tr>
+              <td><code>motor_id</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td>Non-empty ID (e.g. <code>M1</code>, <code>M2</code>)</td>
+              <td>Drive motor identifier</td>
+            </tr>
+            <tr>
+              <td><code>current_a</code></td>
+              <td><code>float</code></td>
+              <td>A</td>
+              <td><code>0.0 &le; I &le; 40.0</code></td>
+              <td>Measured armature current</td>
+            </tr>
+            <tr>
+              <td><code>voltage_v</code></td>
+              <td><code>float</code></td>
+              <td>V</td>
+              <td><code>0.0 &le; V &le; 36.0</code></td>
+              <td>DC bus supply voltage</td>
+            </tr>
+            <tr>
+              <td><code>rpm</code></td>
+              <td><code>float</code></td>
+              <td>rpm</td>
+              <td><code>0.0 &le; rpm &le; 6000.0</code></td>
+              <td>Optical encoder shaft speed</td>
+            </tr>
+            <tr>
+              <td><code>temp_c</code></td>
+              <td><code>float</code></td>
+              <td>&deg;C</td>
+              <td><code>-10.0 &le; T &le; 150.0</code></td>
+              <td>Motor housing temperature</td>
+            </tr>
+            <tr>
+              <td><code>mode</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td><code>IDLE</code>, <code>RUN</code>, <code>BRAKE</code></td>
+              <td>Controller operating state</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Row &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>Missing headers:</strong> Raise <code>ValueError</code> immediately if any required column is absent.</li>
+        <li><strong>Non-numeric or empty cells:</strong> Tokens such as <code>""</code>, <code>"ERR"</code>, or <code>"NaN"</code> must be rejected and counted under <code>"parse_error"</code> rather than crashing.</li>
+        <li><strong>Out-of-range sensor glitches:</strong> Negative current, <code>current_a &gt; 40.0</code>, or <code>temp_c &gt; 150.0</code> must be rejected under <code>"out_of_range"</code>.</li>
+        <li><strong>Unknown operating mode:</strong> Strip whitespace and uppercase <code>mode</code>; reject values outside <code>{"IDLE", "RUN", "BRAKE"}</code>.</li>
+        <li><strong>Timestamp rollback:</strong> Flag rows whose <code>timestamp_s</code> is negative or goes backward relative to the previous valid sample for the same motor.</li>
+        <li><strong>Zero-range normalization:</strong> If all valid current values for a motor are identical (<code>max == min</code>), return <code>0.0</code> for every entry instead of dividing by zero.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Save this snippet as <code>sample_motor.csv</code> for local development and tests. Your graded dataset in PyQuest has different values, motor IDs, and fault patterns.</p>
+        <pre><code>timestamp_s,motor_id,current_a,voltage_v,rpm,temp_c,mode
+0.0,M1,1.25,24.1,0,28.4,IDLE
+0.5,M1,4.80,23.9,1420,28.9,RUN
+1.0,M1,5.10,23.8,1455,29.3,RUN
+1.5,M1,ERR,23.8,1440,29.8,RUN
+2.0,M1,13.60,22.4,310,32.5,RUN
+2.5,M1,14.20,22.1,180,34.1,RUN
+3.0,M1,5.05,23.9,1430,34.0,RUN
+3.5,M1,-2.50,24.0,1410,34.2,RUN
+4.0,M1,2.10,24.2,420,33.8,BRAKE
+0.0,M2,1.10,24.0,0,27.0,IDLE
+0.5,M2,3.95,23.9,1610,27.6,RUN
+1.0,M2,4.15,23.8,1605,28.2,UNKNOWN
+1.5,M2,4.08,23.9,1615,28.7,RUN
+2.0,M2,11.90,22.6,290,31.4,RUN
+2.5,M2,4.10,23.9,1595,31.2,RUN</code></pre>
+      </div>
+      <p>Notice what this practice file exercises: row at <code>1.5 s</code> (<code>M1</code>) has <code>ERR</code>, row at <code>3.5 s</code> (<code>M1</code>) has negative current, row at <code>1.0 s</code> (<code>M2</code>) has an invalid mode, and rows at <code>2.0&ndash;2.5 s</code> (<code>M1</code>) and <code>2.0 s</code> (<code>M2</code>) show high-current, low-RPM stall spikes.</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Copy this skeleton into your Colab notebook or <code>src/</code> folder. Every stage is an unimplemented <code># TODO</code> stub that you build and verify week by week.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 01: Motor Current Anomaly Reporter (starter skeleton)."""
+
+from pathlib import Path
+from typing import Any
+import csv
+import numpy as np
+import matplotlib.pyplot as plt
+
+REQUIRED_COLUMNS = (
+    "timestamp_s", "motor_id", "current_a",
+    "voltage_v", "rpm", "temp_c", "mode",
+)
+VALID_MODES = {"IDLE", "RUN", "BRAKE"}
+
+CONFIG: dict[str, Any] = {
+    "min_current_a": 0.0,
+    "max_current_a": 40.0,
+    "min_voltage_v": 0.0,
+    "max_voltage_v": 36.0,
+    "max_rpm": 6000.0,
+    "min_temp_c": -10.0,
+    "max_temp_c": 150.0,
+    "overload_a": 10.0,
+    "stall_rpm_max": 400.0,
+    "zscore_limit": 3.0,
+    "warn_temp_c": 75.0,
+}
+
+
+def read_motor_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+    """Read raw CSV rows and verify all REQUIRED_COLUMNS exist.
+
+    Args:
+        csv_path: Path to the motor telemetry CSV file.
+
+    Returns:
+        List of raw string-valued row dictionaries.
+
+    Raises:
+        ValueError: If any required header column is missing.
+    """
+    # TODO (Week 05): Open csv_path with csv.DictReader and check headers.
+    raise NotImplementedError("Implement read_motor_csv in Week 05")
+
+
+def clean_motor_rows(
+    raw_rows: list[dict[str, str]],
+    config: dict[str, Any],
+) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
+    """Validate, type-convert, and filter raw rows without mutating input.
+
+    Returns:
+        Tuple of (clean_records, rejected_counts_by_reason).
+    """
+    # TODO (Weeks 05-06): Parse floats, enforce physical limits, check modes
+    # and monotonic timestamps per motor_id, and count rejections by reason.
+    raise NotImplementedError("Implement clean_motor_rows in Weeks 05-06")
+
+
+def normalize_current(values: list[float]) -&gt; list[float]:
+    """Min-max scale current values into [0.0, 1.0] with zero-range guard."""
+    # TODO (Week 06): Return empty list for empty input; 0.0s if min == max.
+    raise NotImplementedError("Implement normalize_current in Week 06")
+
+
+def compute_power_and_stats(
+    clean_records: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; dict[str, dict[str, float]]:
+    """Compute per-motor NumPy electrical stats (mean/std/p95 current, peak W)."""
+    # TODO (Week 07): Group by motor_id and compute vectorized NumPy metrics.
+    raise NotImplementedError("Implement compute_power_and_stats in Week 07")
+
+
+def detect_current_anomalies(
+    clean_records: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; list[dict[str, Any]]:
+    """Flag overload, statistical z-score, and low-RPM stall events."""
+    # TODO (Week 07): Build NumPy masks for overload_a, zscore_limit, and stall.
+    raise NotImplementedError("Implement detect_current_anomalies in Week 07")
+
+
+def plot_motor_diagnostics(
+    clean_records: list[dict[str, Any]],
+    anomalies: list[dict[str, Any]],
+    config: dict[str, Any],
+    output_png: Path,
+) -&gt; None:
+    """Save a 2-panel diagnostic figure: I(t) with spikes and Power vs RPM."""
+    # TODO (Week 08): Create figure with titles, axis units, grid, and legend.
+    raise NotImplementedError("Implement plot_motor_diagnostics in Week 08")
+
+
+def format_anomaly_report(
+    stats: dict[str, dict[str, float]],
+    anomalies: list[dict[str, Any]],
+    rejected: dict[str, int],
+) -&gt; str:
+    """Format a plain-text engineering summary of motor health and faults."""
+    # TODO (Week 08): Return deterministic multi-line summary string.
+    raise NotImplementedError("Implement format_anomaly_report in Week 08")
+
+
+def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all pipeline stages cleanly with zero processing logic here."""
+    # TODO (Weeks 03-11): Call stages in order and return formatted report.
+    raise NotImplementedError("Wire stages after implementing leaf functions")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse optional CLI flags and call run_pipeline().
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>Be ready to explain every function in your repository during random 3&ndash;4 minute class checks and during your midterm and Week 14 live runs on a brand-new dataset.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Point to the exact line where a row with <code>"ERR"</code> in <code>current_a</code> is rejected. Why does it not raise an unhandled <code>ValueError</code>?</li>
+        <li>How does <code>clean_motor_rows</code> guarantee that the caller&rsquo;s <code>raw_rows</code> list is never mutated?</li>
+        <li>What happens in <code>normalize_current</code> if a motor stayed in <code>IDLE</code> at exactly <code>1.20 A</code> for the entire log?</li>
+        <li>Why did you compute electrical power with a NumPy array operation instead of a Python loop, and how much faster was it in your Week 10 timing test?</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Change the overload rule on the spot so an anomaly is only raised when <code>current_a &gt; 11.5 A</code> <em>for at least two consecutive samples</em>.</li>
+        <li>Add a new summary metric: count how many <code>RUN</code> rows had supply voltage below <code>22.0 V</code> (voltage sag) per motor.</li>
+        <li>Update the diagnostic plot to draw a horizontal dashed line at the per-motor mean current and mark <code>BRAKE</code> points with a distinct symbol.</li>
+        <li>Run the full pipeline on the instructor&rsquo;s unseen test CSV and show every Week 09 <code>assert</code> test still passes after your live edit.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="../index.html">&larr; CP2 Home</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="printer-3d.html">Project 02: 3D Printer Analyzer &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 01 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

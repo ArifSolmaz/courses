@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 06: Parts Inventory with Prefix Search — DSA Projects</title>
+  <meta name="description" content="DSA Project 06: Build a Mechatronics Parts Inventory supporting prefix search. Progress from naive list scan to sorted list + binary search, BST prefix range walk, low-stock heap, and BOM graph BFS.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 06</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="index.html">All Projects</a>
+        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">DSA Project 06 of 12 &middot; Binary Search &rarr; BST Prefix Search &amp; BOM Graph</p>
+      <h1 id="page-title">Parts Inventory with Prefix Search</h1>
+      <p class="lede">Search a mechatronics spare-parts catalog by exact code or code prefix (such as <code>MTR-</code> or <code>SNS-OPT</code>), handle live stock updates, and expand assembly Bills of Materials (BOM) using BFS.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">List &rarr; Sorted + Binary Search &rarr; BST &rarr; BOM BFS</span>
+        <span class="chip">CSV catalog + BOM edges</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
+        <a class="btn btn-ghost" href="../index.html">DSA Home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="Project sections">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#goal">1. Goal &amp; complexity trajectory</a></li>
+        <li><a href="#steps">2. Weekly steps</a></li>
+        <li><a href="#data-format">3. Data format &amp; operation counting</a></li>
+        <li><a href="#sample-data">4. Public practice sample</a></li>
+        <li><a href="#starter-code">5. Starter code skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; live presentation focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="h-goal">
+      <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
+      <p>A robotics lab stores thousands of spare parts with structured codes like <code>MTR-STEP-17</code>, <code>MTR-BLDC-24</code>, and <code>SNS-HALL-02</code>. Technicians type prefixes to autocomplete matching parts, look up exact bin locations, insert newly received parts, and check whether every sub-part needed for an assembly (such as <code>ASSY-ARM-01</code>) is currently in stock.</p>
+      <p>This project highlights the classic trade-off between a <strong>sorted array + binary search</strong> (fast queries on static data, slow live inserts due to <code>O(n)</code> shifting) and a <strong>Binary Search Tree (BST)</strong> (dynamic inserts plus ordered prefix traversal without array shifting).</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Week 4 Naive List</th>
+              <th>W7&ndash;8 Sorted + Binary Search</th>
+              <th>W9&ndash;11 BST + Hash + Heap</th>
+              <th>W12&ndash;13 + BOM BFS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Exact lookup <code>part_code</code></td>
+              <td><code>O(n)</code> scan</td>
+              <td><code>O(log n)</code> binary search / <code>O(1)</code> hash</td>
+              <td><code>O(1)</code> hash / <code>O(h)</code> BST</td>
+              <td><code>O(1)</code></td>
+            </tr>
+            <tr>
+              <td>Prefix search <code>prefix</code> (<code>k</code> matches)</td>
+              <td><code>O(n)</code> full scan</td>
+              <td><code>O(log n + k)</code> lower-bound bisect</td>
+              <td><code>O(h + k)</code> pruned BST walk</td>
+              <td><code>O(h + k)</code></td>
+            </tr>
+            <tr>
+              <td>Insert / delete part live</td>
+              <td><code>O(1)</code> append / <code>O(n)</code> del</td>
+              <td><code>O(n)</code> shift to stay sorted</td>
+              <td><code>O(h)</code> BST insert/delete</td>
+              <td><code>O(h)</code></td>
+            </tr>
+            <tr>
+              <td>Lowest-stock <code>k</code> parts</td>
+              <td><code>O(n log n)</code> sort</td>
+              <td><code>O(n log n)</code> merge sort</td>
+              <td><code>O(log n)</code> min-heap updates</td>
+              <td><code>O(log n)</code></td>
+            </tr>
+            <tr>
+              <td>Assembly BOM expansion</td>
+              <td>Not supported</td>
+              <td>Not supported</td>
+              <td>Not supported</td>
+              <td><code>O(V + E)</code> directed BFS</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="steps" aria-labelledby="h-steps">
+      <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
+      <p>Complete each step and verify it on your private dataset in <a href="/courses/pyquest/dsa/">PyQuest</a> before the next class.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Baseline</div>
+          <div class="step-body">
+            <p>Build <code>NaivePartsInventory</code> using an unsorted Python list. Implement <code>add_part</code>, <code>find_exact</code>, <code>prefix_search</code> (<code>code.startswith(prefix)</code>), and <code>lowest_stock(k)</code> by linear scans. Measure total comparisons across <code>q = 300</code> prefix queries for catalog sizes <code>n = 200, 600, 1500, 3000</code>.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Sorted List + Binary Search &amp; Hash Map</div>
+          <div class="step-body">
+            <p>Sort the catalog once using merge sort (<a href="../w7/">Week 07</a>) and implement custom lower-bound binary search (<a href="../w6/">Week 06</a>) so <code>prefix_search</code> jumps straight to the first matching code in <code>O(log n)</code> and reads only the <code>k</code> matches. Add a hash table (<a href="../w8/">Week 08</a>) for <code>O(1)</code> exact lookup. Also measure the <code>O(n)</code> shift penalty when inserting new parts into a sorted list.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; BST Prefix Search &amp; Low-Stock Heap</div>
+          <div class="step-body">
+            <p>Build a <code>BST</code> (<a href="../w11/">Week 11</a>) ordered lexicographically by <code>part_code</code> supporting live <code>insert</code>, <code>delete</code>, and pruned prefix-range traversal (only recurse left when <code>node.key &gt; prefix</code>, and stop going right once keys exceed the prefix range!). Measure balanced vs sorted-insert BST height. Add a binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to report the <code>k</code> lowest-stock parts for purchasing.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Bill-of-Materials Dependency Graph (BFS)</div>
+          <div class="step-body">
+            <p>Model assembly-to-part dependencies as a directed adjacency-list <code>Graph</code> (<a href="../w12/">Week 12</a>, e.g., <code>ASSY-ARM &rarr; ASSY-WRIST &rarr; MTR-STEP-17</code>). Run BFS/DFS from any requested assembly to expand all required leaf spare parts, verify their stock in <code>O(1)</code> via the hash table, and flag missing parts or accidental circular BOM definitions.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
+          <div class="step-body">
+            <p>Plot operation counts across growing catalog sizes <code>n</code> comparing: (1) naive list, (2) sorted list + binary search (read-heavy vs insert-heavy workloads), and (3) BST. Run live on a fresh parts catalog and apply one live code change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="h-data">
+      <h2 id="h-data"><span class="sec-num">03</span>Data Format &amp; Operation-Counting Rules</h2>
+      <ul>
+        <li><strong>Parts CSV:</strong> <code>part_code,name,category,stock,bin_loc</code>
+          <ul>
+            <li><code>part_code</code> (str): uppercase unique key (e.g., <code>MTR-STEP-17</code>).</li>
+            <li><code>name</code> (str): human-readable part label.</li>
+            <li><code>category</code> (str): <code>MOTOR</code>, <code>SENSOR</code>, <code>FASTENER</code>, <code>POWER</code>, <code>ELECTRONICS</code>.</li>
+            <li><code>stock</code> (int &ge; 0): units on shelf.</li>
+            <li><code>bin_loc</code> (str): drawer/rack ID (e.g., <code>A-04</code>).</li>
+          </ul>
+        </li>
+        <li><strong>BOM CSV:</strong> <code>parent_code,child_code</code> (directed dependency from assembly to sub-assembly or spare part).</li>
+        <li><strong>Edge cases:</strong> empty prefix <code>""</code> (returns all parts in sorted order), prefix with zero matches (returns <code>[]</code>), case normalization (normalize input queries to uppercase), updating stock of an existing <code>part_code</code>, deleting a BST node with 0, 1, or 2 children, and shared sub-parts appearing under two sub-assemblies in BOM BFS.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Operation-Counting Contract (<code>self.ops</code>)</span>
+        <p>Count every string/key comparison in linear scan, binary search, merge sort, and BST traversal; every element shift during sorted-list insertion/deletion; every hash lookup; every heap swap; and every BOM graph edge visit.</p>
+      </div>
+    </section>
+
+    <section id="sample-data" aria-labelledby="h-sample">
+      <h2 id="h-sample"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <pre><code># bom_edges.csv (parent_code,child_code)
+ASSY-ARM-01,ASSY-WRIST-01
+ASSY-ARM-01,MTR-STEP-23
+ASSY-ARM-01,PWR-PSU-24V
+ASSY-WRIST-01,MTR-STEP-17
+ASSY-WRIST-01,SNS-HALL-02
+ASSY-WRIST-01,BRG-608-ZZ
+
+# parts_catalog.csv (part_code,name,category,stock,bin_loc)
+MTR-STEP-17,NEMA 17 Stepper Motor,MOTOR,14,B-01
+SNS-HALL-02,Hall Effect Sensor,SENSOR,3,S-04
+BRG-608-ZZ,608ZZ Ball Bearing,FASTENER,48,F-12
+MTR-BLDC-24,24V Brushless Motor,MOTOR,5,B-03
+PWR-PSU-24V,24V 10A Power Supply,POWER,2,P-01
+SNS-OPT-LMT,Optical Limit Switch,SENSOR,11,S-02
+MTR-STEP-23,NEMA 23 Stepper Motor,MOTOR,6,B-02
+CTL-STM-F4,STM32F4 Controller,ELECTRONICS,4,E-01
+SNS-IMU-605,6-DOF IMU Module,SENSOR,0,S-06
+MTR-SRVO-9G,Micro Servo 9g,MOTOR,22,B-05
+PWR-REG-5V,5V Buck Converter,POWER,19,P-03
+CTL-DRV-220,TMC2209 Stepper Driver,ELECTRONICS,7,E-04
+FST-M3-12,M3x12 Socket Screw,FASTENER,120,F-01</code></pre>
+      </div>
+    </section>
+
+    <section id="starter-code" aria-labelledby="h-starter">
+      <h2 id="h-starter"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <pre><code>"""DSA Project 06: Parts Inventory with Prefix Search — Starter Skeleton."""
+
+from collections import deque
+
+
+class PartRecord:
+    """Single spare part in the mechatronics inventory."""
+
+    def __init__(self, part_code, name, category, stock, bin_loc):
+        self.part_code = part_code.strip().upper()
+        self.name = name
+        self.category = category
+        self.stock = int(stock)
+        self.bin_loc = bin_loc
+
+    def __repr__(self):
+        return f"PartRecord({self.part_code!r}, stock={self.stock}, bin={self.bin_loc!r})"
+
+
+class PartBSTNode:
+    """BST node keyed by uppercase part_code."""
+
+    def __init__(self, part):
+        self.key = part.part_code
+        self.part = part
+        self.left = None
+        self.right = None
+
+
+class NaivePartsInventory:
+    """Week 4 baseline using an unsorted Python list."""
+
+    def __init__(self):
+        self.parts = []
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def add_part(self, part):
+        """Update existing part_code or append to list (linear scan)."""
+        # TODO (Week 4): scan self.parts, count comparisons
+        raise NotImplementedError
+
+    def prefix_search(self, prefix):
+        """Return sorted list of PartRecord whose code starts with prefix."""
+        # TODO (Week 4): scan all parts, count ops
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"NaivePartsInventory(count={len(self.parts)}, ops={self.ops})"
+
+
+class SortedArrayInventory:
+    """Week 7-8 improvement: sorted list + binary search + hash exact lookup."""
+
+    def __init__(self):
+        self.sorted_parts = []
+        self.by_code = {}
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def bulk_load(self, parts):
+        """Sort parts by part_code (merge sort) and populate hash map."""
+        # TODO (Weeks 7-8): sort once and count comparisons
+        raise NotImplementedError
+
+    def insert_live(self, part):
+        """Insert part into sorted_parts keeping order (measure O(n) shift)."""
+        # TODO (Week 7): binary search position + list insert (count shifts!)
+        raise NotImplementedError
+
+    def prefix_search(self, prefix):
+        """Find lower bound via binary search, collect matching prefix slice."""
+        # TODO (Week 6/7): custom binary search lower bound + scan k matches
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"SortedArrayInventory(count={len(self.sorted_parts)}, ops={self.ops})"
+
+
+class BSTPartsInventory:
+    """Week 9-13 upgrade: BST prefix search + hash exact map + BOM BFS."""
+
+    def __init__(self, bom_edges=None):
+        self.root = None
+        self.by_code = {}
+        self.bom_graph = {}
+        self.ops = 0
+        if bom_edges:
+            for parent, child in bom_edges:
+                self.add_bom_edge(parent, child)
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def add_bom_edge(self, parent_code, child_code):
+        """Register directed BOM dependency parent_code -> child_code."""
+        # TODO (Week 12): populate self.bom_graph
+        raise NotImplementedError
+
+    def insert(self, part):
+        """Insert or update part in BST and hash map."""
+        # TODO (Week 11): BST insert + by_code update, count comparisons
+        raise NotImplementedError
+
+    def delete(self, part_code):
+        """Delete part_code from BST (0/1/2-child cases) and hash map."""
+        # TODO (Week 11): standard BST delete with in-order successor
+        raise NotImplementedError
+
+    def prefix_search(self, prefix):
+        """Pruned in-order BST walk returning all PartRecords matching prefix."""
+        # TODO (Week 11): prune left/right subtrees outside prefix bounds
+        raise NotImplementedError
+
+    def check_assembly_bom(self, assembly_code):
+        """BFS all required parts under assembly_code; report available vs missing."""
+        # TODO (Weeks 12-13): BFS on self.bom_graph + O(1) stock check in by_code
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"BSTPartsInventory(count={len(self.by_code)}, ops={self.ops})"</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="h-demo">
+      <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>How do you compute the upper bound for pruning the right subtree in <code>BSTPartsInventory.prefix_search("MTR-")</code> without visiting keys starting with <code>"PWR-"</code>?</li>
+        <li>Compare your measured operations for 200 live inserts + 200 prefix searches on <code>SortedArrayInventory</code> vs <code>BSTPartsInventory</code>. When does each one win?</li>
+        <li>Walk through the 2-child deletion case in your <code>BSTPartsInventory.delete</code> method on a concrete part code.</li>
+        <li>What happens in <code>check_assembly_bom</code> if the input catalog CSV was already sorted alphabetically before being inserted into the BST?</li>
+      </ul>
+
+      <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li><strong>In-stock prefix filter:</strong> Add a parameter <code>min_stock=1</code> to <code>prefix_search</code> so zero-stock parts are omitted from autocomplete results.</li>
+        <li><strong>Range query between two codes:</strong> Generalize prefix search into <code>code_range(start_code, end_code)</code> on both the sorted array and the BST.</li>
+        <li><strong>BOM quantity shortfall:</strong> Given a required build count (e.g., build 3 units of <code>ASSY-ARM-01</code>), report which parts fall short of <code>3</code> units in stock.</li>
+        <li><strong>Category histogram:</strong> Maintain an <code>O(1)</code>-updated hash counter mapping <code>category &rarr; total_units</code> across inserts and deletes.</li>
+      </ul>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="vibration-spike.html">&larr; Project 05: Vibration Spike Detector</a>
+      <a href="index.html">All DSA Projects</a>
+      <a href="fast-log-indexer.html">Project 07: Fast Log Indexer &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Data Structures and Algorithms &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">DSA Projects</a> &middot; <a href="../index.html">DSA home</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

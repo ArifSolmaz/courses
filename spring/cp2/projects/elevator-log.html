@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 12: Elevator Event Log Analyzer — CP2</title>
+  <meta name="description" content="CP2 Project 12 specification: Elevator Event Log Analyzer data pipeline, weekly milestones, event CSV schema, public sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 12</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 12 of 12</p>
+      <h1 id="page-title">Elevator Event Log Analyzer</h1>
+      <p class="lede">Build an event-log pipeline that cleans building elevator controller CSV logs, pairs hall calls with car arrivals to measure passenger wait-time distributions with NumPy, summarizes floor demand and fault codes, and plots service diagnostics.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: CSV</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>Building elevator controllers log every hall button press, car arrival, door open/close cycle, load-cell reading, and fault alarm. Facilities engineers analyze these event streams to reduce long passenger wait times, identify overloaded cars, and spot recurring door-sensor faults.</p>
+      <p>Your pipeline turns raw event CSV files into a building-service and reliability audit:</p>
+      <ul>
+        <li><strong>Cleaned event stream:</strong> Validated elevator events with out-of-range floors, impossible loads, unknown event types, and timestamp errors counted and excluded.</li>
+        <li><strong>Call-to-arrival pairing:</strong> Match each <code>CALL</code> on a floor to its subsequent <code>ARRIVE</code> on that floor (while counting unmatched open calls cleanly) and compute wait-time mean, median, 95th percentile, and max (s) using NumPy.</li>
+        <li><strong>Traffic, door &amp; fault summary:</strong> Stops per floor dictionary, busiest floor, door dwell time (<code>DOOR_CLOSE - DOOR_OPEN</code>), overload alarms (<code>load_kg &gt; rated_load_kg</code>), and fault-code frequency table.</li>
+        <li><strong>Service charts &amp; report:</strong> A two-panel Matplotlib PNG showing the passenger wait-time histogram (with mean and 95th-percentile markers) and a bar chart of arrivals per floor, paired with a text service summary.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Submit each step before the next class in <a href="/courses/pyquest/cp2/">PyQuest</a> using your individual elevator log CSV.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Decompose the analyzer into 7 pure functions (<code>read_elevator_csv</code>, <code>clean_elevator_events</code>, <code>pair_call_wait_times</code>, <code>compute_service_metrics</code>, <code>summarize_floors_and_faults</code>, <code>plot_elevator_report</code>, <code>format_service_summary</code>) with explicit I/O contracts and a dependency diagram.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Validate all 7 CSV columns, check floor range (<code>0..10</code> integer), check valid event types, filter negative or impossible passenger loads (<code>&gt; 2000 kg</code>), enforce non-decreasing timestamps, and normalize event/fault codes cleanly without mutating raw rows.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Pair hall calls to arrivals cleanly, compute wait-time and door-dwell percentiles with NumPy, build floor-traffic and fault-frequency dictionaries, and save a labeled two-panel Matplotlib PNG (wait histogram + floor demand bar chart).</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Write <code>assert</code> tests verifying exact call-to-arrival wait math, unmatched trailing <code>CALL</code> events counted without crashing, an <code>ARRIVE</code> with no pending <code>CALL</code> ignored safely, zero-fault logs returning empty fault dicts, and bad floors rejected.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Profile stages with <code>time.perf_counter()</code> on a full-day multi-car event log (compare nested-loop vs dictionary-assisted call pairing). Move stages into clean <code>src/</code> modules with <code>if __name__ == "__main__":</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Extend the analyzer with per-car utilization breakdown, total vertical floors traveled per car, or CLI flags (<code>--car</code>, <code>--overload-kg</code>). Present and run live on an unseen building event log in Week 14 with one live change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Input files are UTF-8 CSV event streams generated by a multi-car elevator controller for a building with floors <code>0</code> (lobby) through <code>10</code>.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>timestamp_s</code></td>
+              <td><code>float</code></td>
+              <td>s</td>
+              <td><code>&ge; 0.0</code>, non-decreasing</td>
+              <td>Seconds since log start</td>
+            </tr>
+            <tr>
+              <td><code>event_id</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td>Non-empty unique ID</td>
+              <td>Controller log sequence identifier</td>
+            </tr>
+            <tr>
+              <td><code>car_id</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td><code>C1</code>, <code>C2</code> (or <code>HALL</code> for unassigned <code>CALL</code>)</td>
+              <td>Elevator car identifier</td>
+            </tr>
+            <tr>
+              <td><code>event_type</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td><code>CALL</code>, <code>ARRIVE</code>, <code>DOOR_OPEN</code>, <code>DOOR_CLOSE</code>, <code>DEPART</code>, <code>FAULT</code></td>
+              <td>Event category</td>
+            </tr>
+            <tr>
+              <td><code>floor</code></td>
+              <td><code>int</code></td>
+              <td>floor</td>
+              <td><code>0 &le; floor &le; 10</code></td>
+              <td>Building floor number</td>
+            </tr>
+            <tr>
+              <td><code>load_kg</code></td>
+              <td><code>float</code></td>
+              <td>kg</td>
+              <td><code>0.0 &le; load &le; 2000.0</code></td>
+              <td>Car cabin load-cell reading</td>
+            </tr>
+            <tr>
+              <td><code>fault_code</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td><code>NONE</code> or code (e.g. <code>E_DOOR</code>, <code>E_OVERLOAD</code>)</td>
+              <td>Fault identifier (empty normalized to <code>NONE</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Row &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>Out-of-range floors:</strong> Reject rows with <code>floor &lt; 0</code>, <code>floor &gt; 10</code>, or non-integer values.</li>
+        <li><strong>Impossible load readings:</strong> Reject negative <code>load_kg</code> or values above <code>2000.0 kg</code> (sensor rail error). Note that loads between <code>rated_load_kg</code> (e.g. <code>800 kg</code>) and <code>2000 kg</code> are valid overload events—keep and flag them!</li>
+        <li><strong>Unknown event types:</strong> Strip and uppercase <code>event_type</code>; reject unknown strings.</li>
+        <li><strong>Unmatched calls or arrivals:</strong> A <code>CALL</code> near the end of the file with no subsequent <code>ARRIVE</code> must be counted as <code>unmatched_calls</code> rather than crashing. An <code>ARRIVE</code> with no waiting call (e.g. destination drop-off) is normal and simply not paired as a hall wait.</li>
+        <li><strong>Empty wait list guard:</strong> If zero call-arrival pairs exist, return <code>None</code> for wait-time percentiles without raising NumPy empty-array errors.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Save this snippet as <code>sample_elevator.csv</code> for local practice. Your graded PyQuest log covers several hours of building traffic across multiple cars.</p>
+        <pre><code>timestamp_s,event_id,car_id,event_type,floor,load_kg,fault_code
+10.0,EV001,HALL,CALL,0,0.0,NONE
+24.5,EV002,C1,ARRIVE,0,0.0,NONE
+25.5,EV003,C1,DOOR_OPEN,0,0.0,NONE
+34.0,EV004,C1,DOOR_CLOSE,0,310.0,NONE
+35.0,EV005,C1,DEPART,0,310.0,NONE
+52.0,EV006,C1,ARRIVE,6,310.0,NONE
+58.0,EV007,HALL,CALL,4,0.0,NONE
+64.0,EV008,C2,ARRIVE,15,120.0,NONE
+71.5,EV009,C2,ARRIVE,4,150.0,NONE
+72.5,EV010,C2,DOOR_OPEN,4,150.0,NONE
+83.0,EV011,C2,FAULT,4,920.0,E_OVERLOAD
+88.0,EV012,C2,DOOR_CLOSE,4,680.0,NONE
+95.0,EV013,C1,BAD_EVENT,6,200.0,NONE
+102.0,EV014,HALL,CALL,9,0.0,NONE
+110.0,EV015,C1,ARRIVE,3,-45.0,NONE
+120.0,EV016,C1,FAULT,6,0.0,E_DOOR</code></pre>
+      </div>
+      <p>Notice the edge cases embedded here: <code>EV008</code> has an impossible floor <code>15</code>, <code>EV011</code> records a valid overload fault at <code>920.0 kg</code>, <code>EV013</code> has an unknown event type <code>BAD_EVENT</code>, <code>EV014</code> is a trailing unmatched <code>CALL</code> on floor 9, and <code>EV015</code> has a corrupt negative load <code>-45.0 kg</code>.</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Implement each pure function below and verify event pairing, unmatched-call handling, and fault tallies with Week 09 assertions.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 12: Elevator Event Log Analyzer (starter skeleton)."""
+
+from pathlib import Path
+from typing import Any
+import csv
+import numpy as np
+import matplotlib.pyplot as plt
+
+REQUIRED_COLUMNS = (
+    "timestamp_s", "event_id", "car_id",
+    "event_type", "floor", "load_kg", "fault_code",
+)
+VALID_EVENTS = {"CALL", "ARRIVE", "DOOR_OPEN", "DOOR_CLOSE", "DEPART", "FAULT"}
+
+CONFIG: dict[str, Any] = {
+    "min_floor": 0,
+    "max_floor": 10,
+    "max_sensor_load_kg": 2000.0,
+    "rated_load_kg": 800.0,
+    "long_wait_s": 45.0,
+}
+
+
+def read_elevator_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+    """Read raw elevator CSV rows and validate REQUIRED_COLUMNS."""
+    # TODO (Week 05): Read rows via csv.DictReader and check required headers.
+    raise NotImplementedError("Implement read_elevator_csv in Week 05")
+
+
+def clean_elevator_events(
+    raw_rows: list[dict[str, str]],
+    config: dict[str, Any],
+) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
+    """Validate events, normalize types/fault codes, count rejected rows."""
+    # TODO (Weeks 05-06): Check floors, load bounds, valid event types, order.
+    raise NotImplementedError("Implement clean_elevator_events in Weeks 05-06")
+
+
+def pair_call_wait_times(
+    clean_events: list[dict[str, Any]],
+) -&gt; tuple[np.ndarray, int]:
+    """Pair floor CALL events to next ARRIVE on the same floor.
+
+    Returns:
+        Tuple of (wait_times_s NumPy array, unmatched_call_count).
+    """
+    # TODO (Week 07): Track pending call timestamps per floor cleanly.
+    raise NotImplementedError("Implement pair_call_wait_times in Week 07")
+
+
+def compute_service_metrics(
+    clean_events: list[dict[str, Any]],
+    wait_times_s: np.ndarray,
+    unmatched_calls: int,
+    config: dict[str, Any],
+) -&gt; dict[str, Any]:
+    """Compute wait mean/median/p95/max, door dwell mean, overload count."""
+    # TODO (Week 07): Vectorize wait &amp; dwell stats; guard empty wait arrays.
+    raise NotImplementedError("Implement compute_service_metrics in Week 07")
+
+
+def summarize_floors_and_faults(
+    clean_events: list[dict[str, Any]],
+) -&gt; dict[str, Any]:
+    """Build arrivals-per-floor dict, busiest floor, and fault-code counts."""
+    # TODO (Week 07): Tally floor traffic and non-NONE fault frequencies.
+    raise NotImplementedError("Implement summarize_floors_and_faults in Week 07")
+
+
+def plot_elevator_report(
+    wait_times_s: np.ndarray,
+    floor_counts: dict[int, int],
+    metrics: dict[str, Any],
+    output_png: Path,
+) -&gt; None:
+    """Save 2-panel chart: wait-time histogram and arrivals-per-floor bars."""
+    # TODO (Week 08): Mark mean &amp; p95 wait lines; label axes, units, grid.
+    raise NotImplementedError("Implement plot_elevator_report in Week 08")
+
+
+def format_service_summary(
+    metrics: dict[str, Any],
+    floor_fault_summary: dict[str, Any],
+    rejected: dict[str, int],
+) -&gt; str:
+    """Format a plain-text elevator service and reliability report."""
+    # TODO (Week 08): Report wait stats, busiest floor, faults, rejections.
+    raise NotImplementedError("Implement format_service_summary in Week 08")
+
+
+def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all elevator event-log analysis stages cleanly."""
+    # TODO (Weeks 03-11): Connect leaf stages cleanly and return report string.
+    raise NotImplementedError("Wire stages in run_pipeline")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>Be ready to walk through your call-pairing state dictionary, percentile calculations, and fault counts during random 3&ndash;4 minute class checks and your midterm / Week 14 live demos.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>How does <code>pair_call_wait_times</code> handle two <code>CALL</code> events on floor 4 before an elevator arrives?</li>
+        <li>Why is an <code>ARRIVE</code> event with no matching pending <code>CALL</code> normal, and how does your code handle it?</li>
+        <li>What is the difference between a load of <code>920 kg</code> (overload event) and <code>-45 kg</code> or <code>2500 kg</code> (corrupt sensor row)?</li>
+        <li>Show the Week 09 <code>assert</code> test proving your code handles a log with zero completed call-arrival pairs cleanly.</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Add a new metric counting total floors traveled per car (<code>sum(|floor[i] - floor[i - 1]|)</code> across consecutive <code>ARRIVE</code> events for each <code>car_id</code>).</li>
+        <li>Report the fraction of passenger waits exceeding <code>CONFIG["long_wait_s"]</code> (e.g. <code>30.0 s</code>) and mark that threshold on the histogram.</li>
+        <li>Filter the analysis to a single car (<code>--car C1</code>) or exclude lobby floor <code>0</code> from the busiest-floor ranking on the spot.</li>
+        <li>Run live on the instructor&rsquo;s unseen building event CSV and confirm all Week 09 assertions still pass after your edit.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="pid-tuning.html">&larr; Project 11: PID Tuning Comparison</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="../index.html">CP2 Home &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 12 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

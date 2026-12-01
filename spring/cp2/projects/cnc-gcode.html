@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 03: CNC G-Code Statistics and Toolpath Plotter — CP2</title>
+  <meta name="description" content="CP2 Project 03 specification: CNC G-Code Statistics and Toolpath Plotter data pipeline, weekly milestones, G-code syntax rules, public sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 03</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 03 of 12</p>
+      <h1 id="page-title">CNC G-Code Statistics and Toolpath Plotter</h1>
+      <p class="lede">Build a Python pipeline that parses 3-axis CNC milling G-code files, checks machine travel limits, computes rapid versus cutting path lengths and machining time with NumPy, and plots the 2D XY toolpath and Z-depth profile.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: G-Code text</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>Before running a CNC milling program on aluminum or Delrin stock, machinists inspect the G-code file for envelope crashes, missing feed rates, and total cycle time. A single typo in an X, Y, or Z coordinate can break an end mill or damage the vise.</p>
+      <p>Your pipeline turns raw <code>.gcode</code> text files into a pre-flight verification report and toolpath plot:</p>
+      <ul>
+        <li><strong>Parsed motion segments:</strong> Modal tracking of machine coordinates <code>(x, y, z)</code>, active feed rate <code>F</code>, and motion mode (<code>G0</code> rapid vs <code>G1</code> linear cut) across every line.</li>
+        <li><strong>Safety &amp; syntax audit:</strong> Count of malformed tokens, missing feed rates on cut moves, unsupported codes, and every segment violating the machine work envelope.</li>
+        <li><strong>Machining statistics:</strong> Rapid distance (mm), cutting distance (mm), estimated rapid and cutting time (s), XYZ bounding box, and command frequency dictionary.</li>
+        <li><strong>Toolpath figure &amp; summary:</strong> A two-panel Matplotlib PNG showing the 2D XY toolpath (dashed rapid moves, solid cutting moves, equal aspect ratio) and Z height vs cumulative distance.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Submit each milestone before the next class in <a href="/courses/pyquest/cp2/">PyQuest</a> on your assigned G-code part program.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Break the analyzer into 7 pure functions (<code>read_gcode_lines</code>, <code>parse_gcode_line</code>, <code>build_toolpath_segments</code>, <code>check_envelope_limits</code>, <code>compute_toolpath_stats</code>, <code>plot_toolpath_2d</code>, <code>write_machining_report</code>), specify I/O contracts, and draw the dependency graph.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Strip inline comments (<code>;...</code> and <code>(...)</code>), skip blank lines, parse word-value pairs (<code>G</code>, <code>M</code>, <code>X</code>, <code>Y</code>, <code>Z</code>, <code>F</code>, <code>S</code>), handle malformed tokens gracefully, track modal coordinates, and verify envelope limits without crashing.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Store segment endpoints as NumPy arrays to compute 3D Euclidean distances, rapid vs cutting totals, cycle time estimates, and XYZ bounding boxes. Plot the XY toolpath with <code>ax.set_aspect("equal")</code> and the Z-depth profile vs cumulative distance.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Test every stage with <code>assert</code>: comment stripping, modal coordinate carry-over when only <code>X</code> changes, exact 3-4-5 triangle segment length, out-of-envelope detection, missing-feed-rate handling on <code>G1</code>, and empty/comment-only file safety.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Time parsing and geometry stages with <code>time.perf_counter()</code> on a multi-thousand-line toolpath (compare loop distance vs NumPy vectorized <code>np.linalg.norm</code>). Split into clean <code>src/</code> modules with <code>if __name__ == "__main__":</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Add an extension: Z-level pass breakdown table, JSON summary export, or CLI options (<code>--rapid-rate</code>, <code>--x-max</code>, <code>--y-max</code>). Present and run live on a fresh G-code file in Week 14 with one live modification.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Input files are plain-text absolute-coordinate (<code>G90</code>), millimeter-unit (<code>G21</code>) CNC programs with one command block per line.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Token / Word</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>G0</code> / <code>G00</code></td>
+              <td>command</td>
+              <td>&mdash;</td>
+              <td>Modal rapid positioning</td>
+              <td>Non-cutting fast traverse at <code>CONFIG["rapid_mm_per_min"]</code></td>
+            </tr>
+            <tr>
+              <td><code>G1</code> / <code>G01</code></td>
+              <td>command</td>
+              <td>&mdash;</td>
+              <td>Modal linear interpolation</td>
+              <td>Cutting move at active feed rate <code>F</code></td>
+            </tr>
+            <tr>
+              <td><code>X</code>, <code>Y</code>, <code>Z</code></td>
+              <td><code>float</code></td>
+              <td>mm</td>
+              <td><code>X: [0, 300]</code>, <code>Y: [0, 200]</code>, <code>Z: [-50, 80]</code></td>
+              <td>Target axis position (modal if omitted)</td>
+            </tr>
+            <tr>
+              <td><code>F</code></td>
+              <td><code>float</code></td>
+              <td>mm/min</td>
+              <td><code>0.0 &lt; F &le; 6000.0</code></td>
+              <td>Modal cutting feed rate</td>
+            </tr>
+            <tr>
+              <td><code>S</code></td>
+              <td><code>float</code></td>
+              <td>rpm</td>
+              <td><code>0.0 &le; S &le; 24000.0</code></td>
+              <td>Spindle speed</td>
+            </tr>
+            <tr>
+              <td><code>M3</code> / <code>M5</code> / <code>M30</code></td>
+              <td>command</td>
+              <td>&mdash;</td>
+              <td>Spindle on, off, program end</td>
+              <td>Auxiliary machine codes counted in stats</td>
+            </tr>
+            <tr>
+              <td><code>;...</code> or <code>(...)</code></td>
+              <td>comment</td>
+              <td>&mdash;</td>
+              <td>Optional</td>
+              <td>Human comments stripped before parsing</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Line &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>Malformed numeric words:</strong> Tokens like <code>X45.a</code> or <code>F-100</code> must be logged in the warnings/errors list and skipped safely without crashing.</li>
+        <li><strong>Modal coordinates:</strong> A line such as <code>G1 X80.0</code> keeps the previous <code>Y</code> and <code>Z</code> values. Initialize the tool at <code>(0.0, 0.0, 0.0)</code> unless configured otherwise.</li>
+        <li><strong>Cut move without feed rate:</strong> If a <code>G1</code> move executes before any valid positive <code>F</code> was set, record a warning and use <code>CONFIG["default_feed_mm_per_min"]</code> or reject per rule—never divide by zero.</li>
+        <li><strong>Envelope crash check:</strong> Flag every line whose <code>X</code>, <code>Y</code>, or <code>Z</code> falls outside the configured machine travel box.</li>
+        <li><strong>Unsupported commands:</strong> Codes like <code>G2</code>, <code>G3</code>, or <code>T2</code> should be counted in a warning/unsupported dictionary instead of raising an unhandled error.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Save this snippet as <code>sample_pocket.gcode</code> for local testing. Your PyQuest dataset contains a different machined part and different validation hazards.</p>
+        <pre><code>; Practice square pocket program (mm, absolute)
+G21 G90
+M3 S12000
+G0 X0.0 Y0.0 Z15.0
+G0 X20.0 Y20.0
+G1 Z-2.0 F180
+G1 X80.0 Y20.0 F450
+G1 X80.0 Y60.0
+G1 X20.0 Y60.0
+G1 X20.0 Y20.0 (close pass 1)
+G1 Z-4.0 F150
+G1 X80.0 Y20.0 F420
+G1 X340.0 Y60.0 ; out-of-envelope X error
+G1 X20.0 Ybad  ; malformed Y token
+G0 Z15.0
+M5
+M30</code></pre>
+      </div>
+      <p>Notice the edge cases included: both <code>;</code> and <code>(...)</code> comments, modal Z and F carry-over, a travel-envelope violation at <code>X340.0</code>, and a malformed numeric token <code>Ybad</code>.</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Implement each pure function below and verify it with <code>assert</code> tests before wiring the full pipeline.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 03: CNC G-Code Statistics &amp; Toolpath Plotter (starter)."""
+
+from pathlib import Path
+from typing import Any
+import numpy as np
+import matplotlib.pyplot as plt
+
+CONFIG: dict[str, Any] = {
+    "x_limits_mm": (0.0, 300.0),
+    "y_limits_mm": (0.0, 200.0),
+    "z_limits_mm": (-50.0, 80.0),
+    "rapid_mm_per_min": 3000.0,
+    "start_pos_mm": (0.0, 0.0, 0.0),
+}
+
+
+def read_gcode_lines(gcode_path: Path) -&gt; list[str]:
+    """Read raw text lines from a .gcode file.
+
+    Raises:
+        FileNotFoundError: If gcode_path does not exist.
+        ValueError: If the file contains no non-empty lines.
+    """
+    # TODO (Week 05): Read UTF-8 lines and check non-empty content.
+    raise NotImplementedError("Implement read_gcode_lines in Week 05")
+
+
+def parse_gcode_line(line: str, line_num: int) -&gt; dict[str, Any]:
+    """Strip comments and parse one G-code block into structured tokens.
+
+    Returns:
+        Dict with line_num, command (e.g. 'G0', 'G1', 'M3', or None),
+        numeric params dict (X, Y, Z, F, S), and list of parse errors.
+    """
+    # TODO (Weeks 05-06): Strip ';...' and '(...)', parse letter+float pairs.
+    raise NotImplementedError("Implement parse_gcode_line in Weeks 05-06")
+
+
+def build_toolpath_segments(
+    parsed_lines: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; tuple[list[dict[str, Any]], list[str]]:
+    """Track modal XYZ/F/G-mode state and build start-&gt;end motion segments.
+
+    Returns:
+        Tuple of (segments, warnings_list).
+    """
+    # TODO (Week 06): Carry modal state forward and record motion segments.
+    raise NotImplementedError("Implement build_toolpath_segments in Week 06")
+
+
+def check_envelope_limits(
+    segments: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; list[dict[str, Any]]:
+    """Return every segment whose target point violates XYZ work limits."""
+    # TODO (Week 06): Check x, y, z against config limit tuples.
+    raise NotImplementedError("Implement check_envelope_limits in Week 06")
+
+
+def compute_toolpath_stats(
+    segments: list[dict[str, Any]],
+    parsed_lines: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; dict[str, Any]:
+    """Compute rapid/cut distances (mm), times (s), bounding box, cmd counts."""
+    # TODO (Week 07): Use NumPy arrays for 3D lengths, times, and min/max bounds.
+    raise NotImplementedError("Implement compute_toolpath_stats in Week 07")
+
+
+def plot_toolpath_2d(
+    segments: list[dict[str, Any]],
+    output_png: Path,
+) -&gt; None:
+    """Save 2-panel plot: XY toolpath (equal aspect) and Z vs path distance."""
+    # TODO (Week 08): Draw rapid moves dashed, cutting moves solid, label axes.
+    raise NotImplementedError("Implement plot_toolpath_2d in Week 08")
+
+
+def write_machining_report(
+    stats: dict[str, Any],
+    envelope_violations: list[dict[str, Any]],
+    warnings: list[str],
+) -&gt; str:
+    """Format a pre-flight CNC verification summary string."""
+    # TODO (Week 08): Return readable summary of travel, time, and safety flags.
+    raise NotImplementedError("Implement write_machining_report in Week 08")
+
+
+def run_pipeline(gcode_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all G-code analysis stages cleanly."""
+    # TODO (Weeks 03-11): Connect leaf functions and return report text.
+    raise NotImplementedError("Wire stages in run_pipeline")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse CLI flags and call run_pipeline().
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>During random 3&ndash;4 minute class demos and your midterm / Week 14 live runs, you will inspect your parser, geometry calculations, and safety checks on fresh toolpaths.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>How does <code>parse_gcode_line</code> handle a line that contains both a <code>(parenthesis comment)</code> and a <code>; semicolon comment</code>?</li>
+        <li>Trace what happens when line 10 says <code>G1 X50 F300</code> and line 11 says <code>Y40</code> with no <code>G</code> or <code>F</code> token.</li>
+        <li>Why does the XY toolpath subplot need an equal aspect ratio, and which Matplotlib call enforces it?</li>
+        <li>Where in your code do you prevent a division by zero if a cutting move appears before any <code>F</code> command?</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Tighten the machine X envelope limit to <code>[0, 150] mm</code> and add a flag for any rapid move (<code>G0</code>) that occurs below safe clearance height <code>Z &lt; 2.0 mm</code>.</li>
+        <li>Add a new output table listing the total cutting distance at each unique negative <code>Z</code> depth pass.</li>
+        <li>Color-code cutting moves on the XY plot by feed rate or highlight out-of-envelope segments in red.</li>
+        <li>Run on the instructor&rsquo;s unseen <code>.gcode</code> program and confirm all Week 09 assertions pass after your live edit.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="printer-3d.html">&larr; Project 02: 3D Printer Analyzer</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="line-follower.html">Project 04: Line-Follower Robot &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 03 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

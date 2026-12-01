@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 10: Welding Cell Job Queue — DSA Projects</title>
+  <meta name="description" content="DSA Project 10: Build a robotic Welding Cell Job Queue comparing O(n^2) list shifts against deque FIFO, hash job tracking, binary min-heap scheduling, BST thermal lookup, and cell-handoff BFS.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 10</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="index.html">All Projects</a>
+        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">DSA Project 10 of 12 &middot; Queue, Hash, Min-Heap &amp; Thermal Checks</p>
+      <h1 id="page-title">Welding Cell Job Queue</h1>
+      <p class="lede">Schedule robotic spot and seam welding jobs by urgency, fixture, and thermal limits. Measure naive list shifts first, then upgrade to a deque FIFO baseline, hash job tracking, binary min-heap scheduling, BST thermal queries, and station-handoff BFS.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">List &rarr; Deque + Hash &rarr; Min-Heap + BST &rarr; Cell BFS</span>
+        <span class="chip">Welding job CSV + cell stages</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
+        <a class="btn btn-ghost" href="../index.html">DSA Home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="Project sections">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#goal">1. Goal &amp; complexity trajectory</a></li>
+        <li><a href="#steps">2. Weekly steps</a></li>
+        <li><a href="#data-format">3. Data format &amp; operation counting</a></li>
+        <li><a href="#sample-data">4. Public practice sample</a></li>
+        <li><a href="#starter-code">5. Starter code skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; live presentation focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="h-goal">
+      <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
+      <p>An automated robotic welding cell receives chassis frames, brackets, and urgent rework assemblies. Each job specifies a priority (<code>1</code> = urgent rework .. <code>4</code> = standard batch), arrival time, required weld temperature (<code>&deg;C</code>), fixture ID, and cycle duration. In addition to priority dispatching, the cell controller checks thermal cooldown sequences (using a monotonic stack for "next hotter pass") and routes parts through cell handoff stations.</p>
+      <p>You will measure how plain Python list shifts and linear scans degrade to <code>O(n&sup2;)</code>, then prove <code>O(1)</code> deque/hash lookups and <code>O(log n)</code> binary min-heap dispatching across growing shift sizes <code>n</code>.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Week 4 Naive List</th>
+              <th>W7&ndash;8 Deque + Hash + Sort</th>
+              <th>W9&ndash;11 Min-Heap + BST</th>
+              <th>W12&ndash;13 + Cell Handoff BFS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>FIFO dispatch (<code>n</code> jobs)</td>
+              <td><code>O(n&sup2;)</code> via <code>list.pop(0)</code></td>
+              <td><code>O(n)</code> via <code>deque.popleft()</code></td>
+              <td>Baseline comparison</td>
+              <td><code>O(n)</code></td>
+            </tr>
+            <tr>
+              <td>Priority dispatch (<code>n</code> jobs)</td>
+              <td><code>O(n&sup2;)</code> scan + <code>pop(i)</code></td>
+              <td><code>O(n log n)</code> static batch sort</td>
+              <td><code>O(n log n)</code> live <code>MinHeap</code></td>
+              <td><code>O(log n)</code> per job</td>
+            </tr>
+            <tr>
+              <td>Lookup job / fixture status</td>
+              <td><code>O(n)</code> linear scan</td>
+              <td><code>O(1)</code> average hash map</td>
+              <td><code>O(1)</code> average hash map</td>
+              <td><code>O(1)</code></td>
+            </tr>
+            <tr>
+              <td>Jobs in temperature band <code>[T1, T2]</code></td>
+              <td><code>O(n)</code> scan</td>
+              <td><code>O(log n + k)</code> bisect</td>
+              <td><code>O(h + k)</code> BST range walk</td>
+              <td><code>O(h + k)</code></td>
+            </tr>
+            <tr>
+              <td>Next hotter weld pass</td>
+              <td><code>O(n&sup2;)</code> nested loop</td>
+              <td><code>O(n)</code> monotonic <code>Stack</code></td>
+              <td><code>O(n)</code> monotonic <code>Stack</code></td>
+              <td><code>O(n)</code></td>
+            </tr>
+            <tr>
+              <td>Station handoff route</td>
+              <td>Not supported</td>
+              <td>Not supported</td>
+              <td>Not supported</td>
+              <td><code>O(V + E)</code> BFS</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="steps" aria-labelledby="h-steps">
+      <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
+      <p>Complete each step and verify it on your private dataset in <a href="/courses/pyquest/dsa/">PyQuest</a> before the next class.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List FIFO &amp; Priority Baseline</div>
+          <div class="step-body">
+            <p>Implement <code>NaiveWeldingQueue</code> using plain Python lists: compare FIFO (<code>list.pop(0)</code>) and priority dispatch (linear min scan + <code>pop(i)</code>), plus a nested-loop "next hotter weld pass" check. Measure <code>self.ops</code> across shift sizes <code>n = 100, 300, 600, 1200</code> to show quadratic growth.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Deque, Monotonic Stack &amp; Hash Job Registry</div>
+          <div class="step-body">
+            <p>Upgrade FIFO to <code>collections.deque</code> (<a href="../w4/">W04</a>) and "next hotter pass" to a single-pass monotonic <code>Stack</code> (<code>O(n)</code>). Add a hash table (<a href="../w8/">Week 08</a>) indexed by <code>job_id</code> and <code>fixture_id</code> for <code>O(1)</code> status lookup and cancellation, and compare merge-sort batch schedules (<a href="../w7/">Week 07</a>) against naive lists.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Binary Min-Heap Scheduler &amp; Thermal BST</div>
+          <div class="step-body">
+            <p>Build a binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) ordering live jobs by <code>(priority, arrival_s, job_id)</code> in <code>O(log n)</code> per push/pop, measuring average urgent-job wait time vs FIFO. Store jobs in a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>weld_temp_c</code> for fast thermal-band queries <code>[T_lo, T_hi]</code>.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Welding Cell Station Handoff Graph (BFS)</div>
+          <div class="step-body">
+            <p>Model the welding cell's stage handoffs (<code>LOAD &rarr; TACK_A / TACK_B &rarr; SEAM_1 / SEAM_2 &rarr; COOL &rarr; QC_OUT</code>) as a directed unweighted <code>Graph</code> (<a href="../w12/">Week 12</a>). When a torch bay goes offline for tip dressing, run BFS to find the fewest-stage valid handoff route from <code>LOAD</code> to <code>QC_OUT</code> skipping offline bays, and flag if no path remains.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
+          <div class="step-body">
+            <p>Plot operation counts across growing job counts <code>n</code> for naive list vs deque FIFO vs binary min-heap and nested-loop vs monotonic-stack thermal checks. Run live on an unseen job schedule and complete one live code change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="h-data">
+      <h2 id="h-data"><span class="sec-num">03</span>Data Format &amp; Operation-Counting Rules</h2>
+      <ul>
+        <li><strong>Jobs CSV:</strong> <code>job_id,priority,arrival_s,weld_temp_c,duration_s,fixture_id</code>
+          <ul>
+            <li><code>job_id</code> (str): unique ID (e.g., <code>WJ-201</code>).</li>
+            <li><code>priority</code> (int <code>1..4</code>): <code>1</code> is highest urgency.</li>
+            <li><code>arrival_s</code> (int &ge; 0): arrival timestamp in seconds.</li>
+            <li><code>weld_temp_c</code> (int &gt; 0): target weld temperature in &deg;C.</li>
+            <li><code>duration_s</code> (int &gt; 0): torch active time in seconds.</li>
+            <li><code>fixture_id</code> (str): jig/clamp code (e.g., <code>FIX_A</code>, <code>FIX_B</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Cell handoff edges CSV:</strong> directed pairs <code>stage_from,stage_to</code>.</li>
+        <li><strong>Edge cases:</strong> idle gaps where no job has arrived by current clock (advance clock to next arrival), duplicate <code>job_id</code> (reject), identical temperatures in the thermal BST, monotonic stack last element (no hotter pass ahead &rarr; return <code>-1</code> or <code>None</code>), and offline handoff bays blocking all routes.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Operation-Counting Contract (<code>self.ops</code>)</span>
+        <p>Count every list shift in <code>pop(i)</code>, every job/temperature comparison, every monotonic stack push/pop, every hash lookup, every heap parent-child comparison/swap, every BST node visit, and every BFS edge visit.</p>
+      </div>
+    </section>
+
+    <section id="sample-data" aria-labelledby="h-sample">
+      <h2 id="h-sample"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <pre><code># cell_stages.csv (stage_from,stage_to)
+LOAD,TACK_A
+LOAD,TACK_B
+TACK_A,SEAM_1
+TACK_B,SEAM_1
+TACK_B,SEAM_2
+SEAM_1,COOL_1
+SEAM_2,COOL_1
+COOL_1,QC_OUT
+
+# welding_jobs.csv (job_id,priority,arrival_s,weld_temp_c,duration_s,fixture_id)
+WJ-101,3,0,620,40,FIX_A
+WJ-102,1,5,780,25,FIX_B
+WJ-103,2,10,690,30,FIX_A
+WJ-104,4,15,540,50,FIX_C
+WJ-105,1,20,810,20,FIX_A
+WJ-106,2,25,690,35,FIX_B
+WJ-107,3,30,740,45,FIX_C
+WJ-108,1,35,850,15,FIX_B
+WJ-109,2,40,600,30,FIX_A
+WJ-110,4,45,580,40,FIX_C
+WJ-111,3,50,720,25,FIX_A
+WJ-112,1,55,795,20,FIX_B</code></pre>
+      </div>
+    </section>
+
+    <section id="starter-code" aria-labelledby="h-starter">
+      <h2 id="h-starter"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <pre><code>"""DSA Project 10: Welding Cell Job Queue — Starter Skeleton (No Solutions)."""
+
+from collections import deque
+
+
+class WeldJob:
+    """Single robotic welding job."""
+
+    def __init__(self, job_id, priority, arrival_s, weld_temp_c, duration_s, fixture_id):
+        self.job_id = job_id
+        self.priority = int(priority)
+        self.arrival_s = int(arrival_s)
+        self.weld_temp_c = int(weld_temp_c)
+        self.duration_s = int(duration_s)
+        self.fixture_id = fixture_id
+        self.cancelled = False
+
+    def sort_key(self):
+        return (self.priority, self.arrival_s, self.job_id)
+
+    def __repr__(self):
+        return (
+            f"WeldJob({self.job_id!r}, prio={self.priority}, "
+            f"t={self.arrival_s}s, {self.weld_temp_c}C, {self.fixture_id!r})"
+        )
+
+
+class NaiveWeldingQueue:
+    """Week 4 baseline using Python lists (O(n^2) shifts and scans)."""
+
+    def __init__(self):
+        self.jobs = []
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def enqueue(self, job):
+        # TODO (Week 4): duplicate scan + append
+        raise NotImplementedError
+
+    def pop_fifo(self):
+        # TODO (Week 4): list.pop(0) and add len(self.jobs) shift ops
+        raise NotImplementedError
+
+    def pop_highest_priority(self):
+        # TODO (Week 4): linear min scan + pop(idx) with shift ops
+        raise NotImplementedError
+
+    def next_hotter_naive(self, temps):
+        """Return list of indices to next strictly hotter pass (O(n^2) loops)."""
+        # TODO (Week 4): nested loop counting comparisons
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"NaiveWeldingQueue(len={len(self.jobs)}, ops={self.ops})"
+
+
+class HeapWeldingScheduler:
+    """Deque/Stack + Hash (W8) + Binary MinHeap (W9) + Thermal BST (W11) + Cell BFS (W12)."""
+
+    def __init__(self, stage_edges=None):
+        self.by_id = {}         # job_id -> WeldJob
+        self.by_fixture = {}    # fixture_id -> list[WeldJob]
+        self.heap = []          # Binary min-heap array
+        self.temp_bst = None    # BST keyed by weld_temp_c
+        self.stage_graph = {}   # Adjacency list of welding cell stages
+        self.offline_stages = set()
+        self.ops = 0
+        if stage_edges:
+            for u, v in stage_edges:
+                self.add_stage_edge(u, v)
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def add_stage_edge(self, src, dst):
+        # TODO (Week 12): add directed handoff link src -> dst
+        raise NotImplementedError
+
+    def enqueue(self, job):
+        """O(1) hash insert + O(log n) min-heap push + BST insert."""
+        # TODO (Weeks 8, 9, 11): insert job cleanly
+        raise NotImplementedError
+
+    def cancel(self, job_id):
+        """O(1) lazy cancellation via self.by_id."""
+        # TODO (Week 8): mark job.cancelled = True
+        raise NotImplementedError
+
+    def pop_next_job(self):
+        """Pop highest-priority active job from binary min-heap."""
+        # TODO (Week 9): sift-down pop skipping cancelled jobs
+        raise NotImplementedError
+
+    def next_hotter_monotonic(self, temps):
+        """O(n) monotonic stack returning index of next strictly hotter pass or -1."""
+        # TODO (Week 4/8): single pass with index stack
+        raise NotImplementedError
+
+    def jobs_in_temp_band(self, t_lo, t_hi):
+        """Pruned BST range query returning jobs with t_lo <= weld_temp_c <= t_hi."""
+        # TODO (Week 11): pruned in-order BST walk
+        raise NotImplementedError
+
+    def handoff_route_bfs(self, start="LOAD", goal="QC_OUT"):
+        """BFS fewest-stage active route skipping self.offline_stages, or None."""
+        # TODO (Weeks 12-13): deque BFS on self.stage_graph
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"HeapWeldingScheduler(heap={len(self.heap)}, ops={self.ops})"</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="h-demo">
+      <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Explain why <code>next_hotter_monotonic</code> visits each temperature index at most twice (one push, at most one pop), guaranteeing <code>O(n)</code> total operations.</li>
+        <li>Show the exact heap index formulas you used for <code>parent(i)</code>, <code>left(i)</code>, and <code>right(i)</code> in <code>self.heap</code> and trace one <code>sift_down</code> step.</li>
+        <li>How much did priority scheduling cut average waiting time for Priority 1 jobs compared to FIFO on your dataset? Did Priority 4 jobs wait longer?</li>
+        <li>What happens in <code>handoff_route_bfs</code> if <code>SEAM_1</code> goes offline in the public sample above?</li>
+      </ul>
+
+      <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li><strong>Fixture cooldown penalty:</strong> If the popped job uses the same <code>fixture_id</code> as the immediately preceding job and both exceed <code>750 &deg;C</code>, add a <code>10 s</code> cooldown pause to the simulation clock.</li>
+        <li><strong>Duration tie-break:</strong> Break equal-priority ties by shortest <code>duration_s</code> first (Shortest Job First within each priority band).</li>
+        <li><strong>Bulk heapify:</strong> Add a <code>bulk_load(jobs)</code> method using bottom-up Floyd heapify (<code>O(n)</code>) and compare its operation count against <code>n</code> individual <code>enqueue</code> calls (<code>O(n log n)</code>).</li>
+        <li><strong>Stage outage impact:</strong> Given a set of offline bays, return all reachable stages from <code>LOAD</code> using BFS.</li>
+      </ul>
+    </section>
+
+    <section class="older-pages" aria-labelledby="older-ref-heading">
+      <h3 id="older-ref-heading">Older reference notebook</h3>
+      <p>An earlier Week 5 studio notebook explores priority-queue welding dispatch vs FIFO and monotonic stack thermal checks (optional background only):</p>
+      <ul>
+        <li><a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P4_WeldingTaskScheduler.ipynb" target="_blank" rel="noopener">Week 05 P4 &mdash; Welding Task Scheduler (Colab)</a></li>
+      </ul>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="elevator-controller.html">&larr; Project 09: Elevator Controller</a>
+      <a href="index.html">All DSA Projects</a>
+      <a href="teach-pendant.html">Project 11: Robot Teach Pendant &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Data Structures and Algorithms &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">DSA Projects</a> &middot; <a href="../index.html">DSA home</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

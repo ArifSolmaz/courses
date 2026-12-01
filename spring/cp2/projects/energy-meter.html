@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 09: Energy Meter Summary — CP2</title>
+  <meta name="description" content="CP2 Project 09 specification: Energy Meter Summary data pipeline, weekly milestones, power-meter CSV schema, public sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 09</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 09 of 12</p>
+      <h1 id="page-title">Energy Meter Summary</h1>
+      <p class="lede">Build a data pipeline that cleans workshop smart-meter CSV logs, calculates real power, apparent power, energy (kWh), and tariff costs per machine with NumPy and dicts, flags low power-factor penalty intervals, and plots workshop demand.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: CSV</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>Manufacturing labs monitor machine tools—such as CNC mills, compressors, and induction heaters—with interval smart energy meters. Utility bills depend not only on total kilowatt-hours (kWh), but also on time-of-use tariff windows, peak demand (kW), and low power-factor surcharges.</p>
+      <p>Your pipeline turns raw interval CSV logs into an energy and cost audit:</p>
+      <ul>
+        <li><strong>Cleaned meter log:</strong> Valid interval rows with out-of-range voltages, invalid power factors, duplicate <code>(timestamp, machine_id)</code> records, and unknown tariffs filtered and counted.</li>
+        <li><strong>Electrical power &amp; energy:</strong> Vectorized real power <code>P = V * I * pf / 1000</code> (kW), apparent power <code>S = V * I / 1000</code> (kVA), and interval energy <code>E = P * (interval_min / 60)</code> (kWh).</li>
+        <li><strong>Grouped cost &amp; penalty summary:</strong> Total kWh and cost grouped by <code>machine_id</code> and by <code>tariff</code> band via dictionaries, workshop peak demand (kW), and count of low power-factor penalty intervals (<code>pf &lt; 0.85</code> under load).</li>
+        <li><strong>Demand charts &amp; billing report:</strong> A two-panel Matplotlib PNG showing total workshop kW demand over time and a bar chart of kWh/cost per machine, paired with a text billing summary.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Submit each step before the next class in <a href="/courses/pyquest/cp2/">PyQuest</a> using your individual workshop meter CSV.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Decompose the pipeline into 7 pure functions (<code>read_meter_csv</code>, <code>clean_meter_rows</code>, <code>compute_interval_energy</code>, <code>aggregate_by_machine_and_tariff</code>, <code>detect_pf_penalties</code>, <code>plot_energy_summary</code>, <code>write_billing_report</code>) with contracts and a dependency graph.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Validate all 7 CSV columns, enforce physical limits on voltage, current, interval duration, and power factor (<code>0.0..1.0</code>), validate tariff names (<code>OFF_PEAK</code>, <code>STANDARD</code>, <code>PEAK</code>), and drop duplicate <code>(timestamp, machine_id)</code> entries cleanly.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Vectorize kW, kVA, kWh, and tariff cost arrays with NumPy; group totals per machine and per tariff using dicts; flag low-PF intervals where load current exceeds idle threshold; save a labeled two-panel Matplotlib PNG.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Write <code>assert</code> tests verifying that sum of per-machine kWh equals sum of per-tariff kWh equals grand total kWh (conservation invariant!), duplicate rows do not double-bill energy, zero-load idle rows do not trigger PF penalties, and invalid tariffs are rejected.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Profile stages with <code>time.perf_counter()</code> on a month-long interval dataset (compare loop vs NumPy energy computation). Move stages into clean <code>src/</code> modules with <code>if __name__ == "__main__":</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Extend the summary with estimated CO2 emissions (kg CO2 from grid emission factor), JSON billing export, or CLI flags (<code>--peak-rate</code>, <code>--pf-limit</code>). Present and run live on an unseen meter file in Week 14 with one live change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Input files are UTF-8 CSV logs recording 15-minute (or custom-interval) smart-meter snapshots per workshop machine.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>timestamp</code></td>
+              <td><code>str</code></td>
+              <td>ISO-8601</td>
+              <td>Non-empty <code>YYYY-MM-DDTHH:MM</code></td>
+              <td>Start time of metering interval</td>
+            </tr>
+            <tr>
+              <td><code>machine_id</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td>Non-empty ID (e.g. <code>CNC-1</code>, <code>COMP-1</code>)</td>
+              <td>Sub-metered equipment name</td>
+            </tr>
+            <tr>
+              <td><code>voltage_v</code></td>
+              <td><code>float</code></td>
+              <td>V</td>
+              <td><code>150.0 &le; V &le; 270.0</code></td>
+              <td>RMS line voltage</td>
+            </tr>
+            <tr>
+              <td><code>current_a</code></td>
+              <td><code>float</code></td>
+              <td>A</td>
+              <td><code>0.0 &le; I &le; 200.0</code></td>
+              <td>RMS line current</td>
+            </tr>
+            <tr>
+              <td><code>power_factor</code></td>
+              <td><code>float</code></td>
+              <td>&mdash;</td>
+              <td><code>0.0 &le; pf &le; 1.0</code></td>
+              <td>Active-to-apparent power ratio</td>
+            </tr>
+            <tr>
+              <td><code>interval_min</code></td>
+              <td><code>float</code></td>
+              <td>min</td>
+              <td><code>0.0 &lt; dt &le; 60.0</code></td>
+              <td>Metering window length</td>
+            </tr>
+            <tr>
+              <td><code>tariff</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td><code>OFF_PEAK</code>, <code>STANDARD</code>, <code>PEAK</code></td>
+              <td>Utility time-of-use rate tier</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Row &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>Power-factor bounds:</strong> Reject any row with <code>power_factor &lt; 0.0</code> or <code>&gt; 1.0</code>.</li>
+        <li><strong>Duplicate interval deduplication:</strong> If the exact same <code>(timestamp, machine_id)</code> appears more than once, keep the first valid row and count subsequent duplicates under <code>"duplicate"</code> so energy is never double-counted.</li>
+        <li><strong>Zero/negative duration:</strong> Reject rows with <code>interval_min &le; 0</code>.</li>
+        <li><strong>Idle power-factor guard:</strong> Do not trigger a low-PF penalty on near-zero idle current (<code>current_a &lt; CONFIG["min_pf_load_a"]</code>), because unloaded meters naturally show noisy low PF.</li>
+        <li><strong>Tariff normalization:</strong> Strip whitespace and uppercase <code>tariff</code>; reject unrecognized labels.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Save this snippet as <code>sample_energy.csv</code> for local practice. Your graded PyQuest file contains a multi-day workshop log across more machines.</p>
+        <pre><code>timestamp,machine_id,voltage_v,current_a,power_factor,interval_min,tariff
+2026-04-15T06:00,COMP-1,231.0,12.4,0.82,15,OFF_PEAK
+2026-04-15T06:00,CNC-1,231.2,0.4,0.62,15,OFF_PEAK
+2026-04-15T09:00,COMP-1,229.5,14.8,0.80,15,STANDARD
+2026-04-15T09:00,CNC-1,229.8,18.5,0.92,15,STANDARD
+2026-04-15T09:00,CNC-1,229.8,18.5,0.92,15,STANDARD
+2026-04-15T09:15,CNC-1,230.1,21.0,0.93,15,STANDARD
+2026-04-15T09:15,OVEN-1,230.0,26.2,0.99,15,STANDARD
+2026-04-15T17:00,COMP-1,227.4,15.6,0.78,15,PEAK
+2026-04-15T17:00,CNC-1,227.8,22.4,1.15,15,PEAK
+2026-04-15T17:00,OVEN-1,227.5,25.8,0.98,15,PEAK
+2026-04-15T17:15,COMP-1,228.0,14.2,0.81,15,PEAK
+2026-04-15T17:15,CNC-1,228.1,19.4,0.91,15,PEAK
+2026-04-15T17:15,OVEN-1,228.0,ERR,0.99,15,PEAK
+2026-04-15T17:30,CNC-1,229.0,16.0,0.90,15,SUPER_PEAK</code></pre>
+      </div>
+      <p>Notice the edge cases embedded here: <code>06:00 CNC-1</code> is idling at <code>0.4 A</code> with low PF (should not trigger penalty), the second <code>09:00 CNC-1</code> row is a duplicate interval, <code>17:00 CNC-1</code> has impossible <code>power_factor = 1.15</code>, <code>17:15 OVEN-1</code> has <code>ERR</code>, and <code>17:30 CNC-1</code> has an unknown tariff label.</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Keep all tariff prices and thresholds in <code>CONFIG</code> so live rate changes require zero edits inside calculation functions.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 09: Energy Meter Summary (starter skeleton)."""
+
+from pathlib import Path
+from typing import Any
+import csv
+import numpy as np
+import matplotlib.pyplot as plt
+
+REQUIRED_COLUMNS = (
+    "timestamp", "machine_id", "voltage_v",
+    "current_a", "power_factor", "interval_min", "tariff",
+)
+VALID_TARIFFS = {"OFF_PEAK", "STANDARD", "PEAK"}
+
+CONFIG: dict[str, Any] = {
+    "min_voltage_v": 150.0,
+    "max_voltage_v": 270.0,
+    "max_current_a": 200.0,
+    "pf_penalty_limit": 0.85,
+    "min_pf_load_a": 2.0,
+    "tariff_rates_per_kwh": {
+        "OFF_PEAK": 0.10,
+        "STANDARD": 0.18,
+        "PEAK": 0.30,
+    },
+}
+
+
+def read_meter_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+    """Read raw energy meter CSV rows and check REQUIRED_COLUMNS."""
+    # TODO (Week 05): Read rows via csv.DictReader and validate header.
+    raise NotImplementedError("Implement read_meter_csv in Week 05")
+
+
+def clean_meter_rows(
+    raw_rows: list[dict[str, str]],
+    config: dict[str, Any],
+) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
+    """Validate rows, deduplicate (timestamp, machine_id), count rejections."""
+    # TODO (Weeks 05-06): Parse floats, enforce ranges, track seen keys.
+    raise NotImplementedError("Implement clean_meter_rows in Weeks 05-06")
+
+
+def compute_interval_energy(
+    clean_rows: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; dict[str, np.ndarray]:
+    """Vectorize real power (kW), apparent power (kVA), kWh, and interval cost."""
+    # TODO (Week 07): Compute NumPy arrays for P_kw, S_kva, energy_kwh, cost.
+    raise NotImplementedError("Implement compute_interval_energy in Week 07")
+
+
+def aggregate_by_machine_and_tariff(
+    clean_rows: list[dict[str, Any]],
+    energy_arrays: dict[str, np.ndarray],
+) -&gt; dict[str, Any]:
+    """Group total kWh and cost by machine_id and by tariff; find peak kW."""
+    # TODO (Week 07): Build per-machine, per-tariff, and per-timestamp totals.
+    raise NotImplementedError("Implement aggregate_by_machine_and_tariff in Week 07")
+
+
+def detect_pf_penalties(
+    clean_rows: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; list[dict[str, Any]]:
+    """Return intervals where current_a &gt;= min_pf_load_a and pf &lt; pf_penalty_limit."""
+    # TODO (Week 07): Filter low power-factor events ignoring idle loads.
+    raise NotImplementedError("Implement detect_pf_penalties in Week 07")
+
+
+def plot_energy_summary(
+    aggregates: dict[str, Any],
+    output_png: Path,
+) -&gt; None:
+    """Save 2-panel chart: workshop kW demand over time and kWh per machine."""
+    # TODO (Week 08): Plot demand curve and machine comparison bar chart.
+    raise NotImplementedError("Implement plot_energy_summary in Week 08")
+
+
+def write_billing_report(
+    aggregates: dict[str, Any],
+    pf_penalties: list[dict[str, Any]],
+    rejected: dict[str, int],
+) -&gt; str:
+    """Format a plain-text workshop energy &amp; cost audit summary."""
+    # TODO (Week 08): Present kWh, cost per machine/tariff, peak kW, PF flags.
+    raise NotImplementedError("Implement write_billing_report in Week 08")
+
+
+def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all energy meter analysis stages cleanly."""
+    # TODO (Weeks 03-11): Connect stages cleanly and return report string.
+    raise NotImplementedError("Wire stages in run_pipeline")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>Expect questions on electrical power formulas, dictionary grouping invariants, and duplicate prevention during random demos and your midterm / Week 14 live runs.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>How does your code compute total workshop demand (kW) at a single timestamp when three machines report at the same time?</li>
+        <li>Point to the Week 09 assertion proving that summing energy by machine produces the exact same total as summing energy by tariff.</li>
+        <li>Why does <code>detect_pf_penalties</code> require <code>current_a &gt;= min_pf_load_a</code>?</li>
+        <li>How did you structure deduplication in <code>clean_meter_rows</code> so checking seen <code>(timestamp, machine_id)</code> pairs stays fast?</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Update the <code>PEAK</code> electricity rate from <code>0.30</code> to <code>0.42</code> per kWh via <code>CONFIG</code> or CLI and re-run on the unseen meter CSV.</li>
+        <li>Add a reactive power column/metric <code>Q = S * sqrt(1 - pf^2)</code> (kVAR) and report peak reactive power per machine.</li>
+        <li>Sort the machine kWh bar chart from highest consumer to lowest consumer and display exact cost labels on each bar.</li>
+        <li>Add a JSON summary export file alongside the text billing report without breaking existing assertions.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="imu-vibration.html">&larr; Project 08: IMU Vibration Report</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="drone-flight.html">Project 10: Drone Flight Log &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 09 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

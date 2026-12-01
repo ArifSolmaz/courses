@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 11: Binary Search Trees — DSA</title>
+  <meta name="description" content="DSA Week 11: Binary Search Tree (BST) class with insert, search, and 3-case delete, sorted in-order traversal, and balanced O(log n) vs degenerate O(n) by insertion order.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 11</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 11 &middot; Phase 4: Heaps &amp; Trees</p>
+      <h1 id="page-title">Binary Search Trees</h1>
+      <p class="lede">Implement a full <code>BST</code> class with <code>insert</code>, <code>search</code>, and 3-case <code>delete</code>, and prove experimentally how insertion order makes the difference between $O(\log n)$ and $O(n)$.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">BST class (insert/search/delete)</span>
+        <span class="chip">In-order successor</span>
+        <span class="chip">Balanced vs degenerate</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_11.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 11</span>
+      <ul>
+        <li>State the strict <strong>BST ordering invariant</strong> (all keys in left subtree $&lt;$ node key $&lt;$ all keys in right subtree).</li>
+        <li>Implement <code>BST.insert</code>, <code>BST.search</code>, and <code>BST.delete</code> (handling 0 children, 1 child, and 2 children via in-order successor).</li>
+        <li>Verify that in-order traversal of any valid BST outputs its keys in ascending sorted order, enabling dynamic range queries.</li>
+        <li>Measure how inserting sorted timestamps creates a degenerate $O(n)$ chain, whereas balanced or shuffled insertion keeps height $O(\log n)$.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build and measure</span>
+      <p>Every BST operation runs in $O(h)$ time where $h$ is the tree height. Build the <code>BST</code> class, feed it the <strong>exact same keys</strong> in median-first, random, and ascending order, and watch operation counts shift from $O(n \log n)$ to $O(n^2)$.</p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#invariant">1. The BST ordering invariant</a></li>
+        <li><a href="#delete">2. Insert, search &amp; 3-case delete</a></li>
+        <li><a href="#shape">3. Balanced vs degenerate shape</a></li>
+        <li><a href="#examples">4. Worked examples</a></li>
+        <li><a href="#interactive">5. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">6. Exercises</a></li>
+        <li><a href="#self-check">7. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="invariant" aria-labelledby="h-invariant">
+      <h2 id="h-invariant"><span class="sec-num">01</span>The BST Ordering Invariant</h2>
+      <p>Sorted arrays (Week 6) give $O(\log n)$ binary search and range queries, but inserting a new timestamp in the middle costs $O(n)$ shifts. Hash tables (Week 8) give $O(1)$ insert/search, but cannot list keys in sorted order or answer range queries. A <strong>Binary Search Tree (BST)</strong> bridges both worlds by keeping keys ordered inside a binary tree:</p>
+
+      <div class="key-eq">
+        <div class="key-eq-head">BST global invariant (holds at every node $x$)</div>
+        <div class="key-eq-body">
+          $$\text{every key in } x.\text{left} \; &lt; \; x.\text{key} \; &lt; \; \text{every key in } x.\text{right}$$
+          <p>Because the invariant holds recursively at every node, an <strong>in-order traversal (L-N-R)</strong> always emits all keys in sorted ascending order.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Common bug: checking only immediate children is not enough</span>
+        <p>A node with key <code>10</code> could have left child <code>5</code> whose right child is <code>12</code>. Locally $5 &lt; 12$ looks fine, yet <code>12</code> sits in the <em>left</em> subtree of <code>10</code>, violating the global BST invariant! Always validate a BST by passing shrinking <code>(lo, hi)</code> bounds down the tree.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="delete" aria-labelledby="h-delete">
+      <h2 id="h-delete"><span class="sec-num">02</span>Insert, Search &amp; 3-Case Delete</h2>
+      <ul>
+        <li><strong><code>search(key)</code>:</strong> Start at <code>root</code>. Go left if <code>key &lt; node.key</code>, right if <code>key &gt; node.key</code>, or return <code>True</code> on match. Visits at most $h + 1$ nodes ($O(h)$).</li>
+        <li><strong><code>insert(key)</code>:</strong> Follow the exact same left/right search path until reaching an empty <code>None</code> link, and attach <code>Node(key)</code> there ($O(h)$).</li>
+        <li><strong><code>delete(key)</code> ($O(h)$):</strong> First locate the node, then handle three structural cases:
+          <ol>
+            <li><strong>0 children (leaf):</strong> Return <code>None</code> to unlink it from its parent.</li>
+            <li><strong>1 child:</strong> Return its single child so the parent bypasses the deleted node (just like unlinking a linked-list node!).</li>
+            <li><strong>2 children:</strong> Find the <strong>in-order successor</strong> &mdash; the minimum node in the <em>right</em> subtree (walk left as far as possible from <code>node.right</code>). Copy the successor's key into <code>node.key</code>, then recursively delete the successor from <code>node.right</code> (guaranteed to have 0 or 1 child!).</li>
+          </ol>
+        </li>
+      </ul>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="shape" aria-labelledby="h-shape">
+      <h2 id="h-shape"><span class="sec-num">03</span>Shape Matters: Balanced vs Degenerate BST</h2>
+      <p>Unlike a binary heap (which enforces completeness), a plain BST's shape depends entirely on the <strong>order in which keys are inserted</strong>:</p>
+
+      <pre><code>Insert [4, 2, 6, 1, 3, 5, 7]:       Insert [1, 2, 3, 4, 5, 6, 7]:
+            4                       1
+          /   \                      \
+         2     6                      2
+        / \   / \                      \
+       1   3 5   7                      3
+  Balanced: height h = 2                  \
+  Search = O(log n)                        4 -&gt; 5 -&gt; 6 -&gt; 7
+                                    Degenerate chain: height h = n - 1
+                                    Search = O(n)!</code></pre>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Timestamped telemetry trap</span>
+        <p>Sensor readings naturally arrive in strictly increasing timestamp order ($t_1 &lt; t_2 &lt; t_3 &lt; \dots$). Inserting raw timestamps into an unbalanced BST creates a right-leaning linked list of height $n - 1$, slowing every lookup to $O(n)$ (and risking <code>RecursionError</code> if implemented recursively!). Production systems prevent this using self-balancing trees (AVL / Red-Black trees) or randomized treaps that keep height $O(\log n)$ after every insert/delete.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">04</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 11.1</span>
+          <h3>Deleting a 2-child node using the in-order successor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> In the BST formed by inserting <code>[20, 10, 30, 5, 15, 25, 35, 22]</code>, trace <code>delete(20)</code> (the root, which has two children).</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>Node <code>20</code> has two children: left = <code>10</code>, right = <code>30</code>.</li>
+              <li>Find the minimum key in the right subtree rooted at <code>30</code>: go left to <code>25</code>, go left to <code>22</code> (no left child) &rarr; in-order successor is <code>22</code>.</li>
+              <li>Replace root's key <code>20</code> with <code>22</code>.</li>
+              <li>Delete <code>22</code> from the right subtree (it is a leaf, Case 1: set <code>25.left = None</code>).</li>
+              <li>Verify in-order output: <code>[5, 10, 15, 22, 25, 30, 35]</code> &mdash; still strictly sorted!</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 11.2</span>
+          <h3>Comparing search work for 64 keys: balanced vs sorted insertion</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Suppose you insert keys $0, 1, \dots, 63$ into a BST and then search for every key once. Compare total comparisons for (a) ascending insertion order vs (b) balanced median-first insertion order.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li><strong>Ascending order:</strong> Tree is a single chain of length 64. Searching key $k$ takes $k + 1$ comparisons, totaling $\sum_{k=0}^{63}(k + 1) = \frac{64 \times 65}{2} = 2{,}080$ comparisons (average $32.5$ per search).</li>
+              <li><strong>Balanced order:</strong> Levels $0..5$ hold $1, 2, 4, 8, 16, 32$ nodes plus $1$ node at level $6$. Total comparisons $= 1(1) + 2(2) + 4(3) + 8(4) + 16(5) + 32(6) + 1(7) = 328$ comparisons (average $5.13$ per search &mdash; $6.3\times$ fewer, and at $n = 256$ the gap grows to $18\times$!).</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">05</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+
+      <div class="py-cell" data-py-cell data-title="Lab 11.1: Complete BST class (insert, search, 3-case delete, range query)">
+        <pre><code>class BSTNode:
+    def __init__(self, key):
+        self.key = key
+        self.left = None
+        self.right = None
+
+
+class BST:
+    def __init__(self):
+        self.root = None
+        self._size = 0
+
+    def __len__(self):
+        return self._size
+
+    def insert(self, key):
+        if self.root is None:
+            self.root = BSTNode(key)
+            self._size += 1
+            return
+        curr = self.root
+        while True:
+            if key == curr.key:
+                return  # ignore duplicate
+            elif key < curr.key:
+                if curr.left is None:
+                    curr.left = BSTNode(key)
+                    self._size += 1
+                    return
+                curr = curr.left
+            else:
+                if curr.right is None:
+                    curr.right = BSTNode(key)
+                    self._size += 1
+                    return
+                curr = curr.right
+
+    def search(self, key):
+        curr = self.root
+        steps = 0
+        while curr is not None:
+            steps += 1
+            if key == curr.key:
+                return True, steps
+            curr = curr.left if key < curr.key else curr.right
+        return False, steps
+
+    def delete(self, key):
+        def _del(node, target):
+            if node is None:
+                return None, False
+            if target < node.key:
+                node.left, removed = _del(node.left, target)
+                return node, removed
+            if target > node.key:
+                node.right, removed = _del(node.right, target)
+                return node, removed
+            # Found target node
+            if node.left is None:
+                return node.right, True
+            if node.right is None:
+                return node.left, True
+            # Case 3: 2 children -> replace with in-order successor
+            succ = node.right
+            while succ.left is not None:
+                succ = succ.left
+            node.key = succ.key
+            node.right, _ = _del(node.right, succ.key)
+            return node, True
+
+        self.root, removed = _del(self.root, key)
+        if removed:
+            self._size -= 1
+        return removed
+
+    def inorder(self):
+        out = []
+        def _walk(node):
+            if node is not None:
+                _walk(node.left)
+                out.append(node.key)
+                _walk(node.right)
+        _walk(self.root)
+        return out
+
+    def height(self):
+        def _h(node):
+            return -1 if node is None else 1 + max(_h(node.left), _h(node.right))
+        return _h(self.root)
+
+
+tree = BST()
+for k in [20, 10, 30, 5, 15, 25, 35, 22]:
+    tree.insert(k)
+print("Before delete:", tree.inorder(), "| height =", tree.height())
+assert tree.delete(20) is True  # delete 2-child root
+print("After delete(20):", tree.inorder(), "| new root =", tree.root.key)
+assert tree.inorder() == [5, 10, 15, 22, 25, 30, 35] and tree.root.key == 22
+assert tree.search(25)[0] is True and tree.search(20)[0] is False
+print("All BST insert/search/delete assertions passed.")
+</code></pre>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 11.2: Measuring tree height by insertion order (n = 127)">
+        <pre><code>import random
+
+
+class SimpleBST:
+    def __init__(self):
+        self.root = None
+
+    def insert(self, key):
+        node = [key, None, None]  # [key, left, right]
+        if self.root is None:
+            self.root = node
+            return
+        curr = self.root
+        while True:
+            side = 1 if key < curr[0] else 2
+            if curr[side] is None:
+                curr[side] = node
+                return
+            curr = curr[side]
+
+    def height_iter(self):
+        if self.root is None:
+            return -1
+        stack = [(self.root, 0)]
+        best = 0
+        while stack:
+            node, d = stack.pop()
+            if d > best:
+                best = d
+            if node[1] is not None:
+                stack.append((node[1], d + 1))
+            if node[2] is not None:
+                stack.append((node[2], d + 1))
+        return best
+
+
+def balanced_order(lo, hi, out):
+    if lo > hi:
+        return
+    mid = (lo + hi) // 2
+    out.append(mid)
+    balanced_order(lo, mid - 1, out)
+    balanced_order(mid + 1, hi, out)
+
+
+n = 127
+bal = []
+balanced_order(0, n - 1, bal)
+rng = random.Random(42)
+shuf = list(range(n))
+rng.shuffle(shuf)
+asc = list(range(n))
+
+for label, order in [("balanced (median-first)", bal), ("shuffled (random)", shuf), ("sorted (ascending)", asc)]:
+    t = SimpleBST()
+    for k in order:
+        t.insert(k)
+    print(f"{label:24s} -> height = {t.height_iter():3d}")
+</code></pre>
+      </div>
+
+      <h3>Operation-Counting Experiment: Balanced vs Random vs Degenerate BST</h3>
+      <p>Run the widget below to count total comparisons to search all $n$ keys across the three insertion orders. Click <strong>Log-Log</strong>: both <code>balanced_bst</code> and <code>random_bst</code> track $n \log n$ ($O(\log n)$ per search), while <code>sorted_degenerate_bst</code> climbs straight along $n^2$ ($O(n)$ per search)!</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 11 Op-Count: Searching all n keys — Balanced vs Random vs Degenerate BST"
+           data-fn="count_ops"
+           data-sizes="16, 32, 64, 128, 256"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[16,32,64,128,256],"series":{"balanced_bst":[54,135,328,777,1802],"random_bst":[61,173,416,1086,2686],"sorted_degenerate_bst":[136,528,2080,8256,32896]}}'>
+        <pre><code>import random
+
+
+def count_ops(n):
+    class Node:
+        __slots__ = ("val", "left", "right")
+        def __init__(self, val):
+            self.val = val
+            self.left = None
+            self.right = None
+
+    def build_and_search_all(order):
+        root = None
+        for v in order:
+            if root is None:
+                root = Node(v)
+                continue
+            curr = root
+            while True:
+                if v < curr.val:
+                    if curr.left is None:
+                        curr.left = Node(v)
+                        break
+                    curr = curr.left
+                else:
+                    if curr.right is None:
+                        curr.right = Node(v)
+                        break
+                    curr = curr.right
+        cmps = 0
+        for target in range(n):
+            curr = root
+            while curr is not None:
+                cmps += 1
+                if target == curr.val:
+                    break
+                curr = curr.left if target < curr.val else curr.right
+        return cmps
+
+    def balanced_order(lo, hi, out):
+        if lo > hi:
+            return
+        mid = (lo + hi) // 2
+        out.append(mid)
+        balanced_order(lo, mid - 1, out)
+        balanced_order(mid + 1, hi, out)
+
+    bal = []
+    balanced_order(0, n - 1, bal)
+    rng = random.Random(42)
+    shuf = list(range(n))
+    rng.shuffle(shuf)
+    sorted_asc = list(range(n))
+
+    return {
+        "balanced_bst": build_and_search_all(bal),
+        "random_bst": build_and_search_all(shuf),
+        "sorted_degenerate_bst": build_and_search_all(sorted_asc),
+    }
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">06</span>Exercises</h2>
+
+      <section class="exercise-bank" aria-label="Week 11 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Draw the BST for <code>[15, 8, 22, 4, 11, 18, 25]</code></h3>
+          </div>
+          <p>Insert the keys in that order into an empty BST. Identify the root, all leaves, the minimum, the maximum, and the tree height.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Root is <code>15</code>; left subtree is <code>8</code> with children <code>4, 11</code>; right subtree is <code>22</code> with children <code>18, 25</code>. Leaves: <code>4, 11, 18, 25</code>. Min = <code>4</code>, Max = <code>25</code>, height = $2$ (perfectly balanced!).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Find min and max in $O(h)$</h3>
+          </div>
+          <p>Write iterative methods <code>min_key(self)</code> and <code>max_key(self)</code> on <code>BST</code> without visiting the whole tree.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def min_key(self):
+    curr = self.root
+    while curr and curr.left:
+        curr = curr.left
+    return curr.key if curr else None
+
+def max_key(self):
+    curr = self.root
+    while curr and curr.right:
+        curr = curr.right
+    return curr.key if curr else None</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Validate the global BST invariant</h3>
+          </div>
+          <p>Write <code>is_valid_bst(node, lo=float("-inf"), hi=float("inf"))</code> that correctly rejects a tree where root is <code>10</code>, left child is <code>5</code>, and <code>5.right</code> is <code>12</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def is_valid_bst(node, lo=float("-inf"), hi=float("inf")):
+    if node is None:
+        return True
+    if not (lo < node.key < hi):
+        return False
+    return (
+        is_valid_bst(node.left, lo, node.key)
+        and is_valid_bst(node.right, node.key, hi)
+    )</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: BST range query <code>range_query(lo, hi)</code></h3>
+          </div>
+          <p>Write a method that returns all keys in <code>[lo, hi]</code> in sorted order while pruning any left subtree where <code>node.key &lt;= lo</code> and any right subtree where <code>node.key &gt;= hi</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def range_query(node, lo, hi, out=None):
+    if out is None: out = []
+    if node is None: return out
+    if node.key > lo:
+        range_query(node.left, lo, hi, out)
+    if lo <= node.key <= hi:
+        out.append(node.key)
+    if node.key < hi:
+        range_query(node.right, lo, hi, out)
+    return out</code></pre>
+            <p>Runs in $O(h + k)$ time where $k$ is the number of reported keys!</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Build a minimum-height BST from a sorted array</h3>
+          </div>
+          <p>Given a sorted list of sensor IDs <code>sorted_keys</code>, write a recursive function <code>from_sorted(keys, lo, hi)</code> that builds a perfectly balanced BST of height $\lfloor \log_2 n \rfloor$ in $O(n)$ time.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def from_sorted(keys, lo, hi):
+    if lo > hi:
+        return None
+    mid = (lo + hi) // 2
+    node = BSTNode(keys[mid])
+    node.left = from_sorted(keys, lo, mid - 1)
+    node.right = from_sorted(keys, mid + 1, hi)
+    return node</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: BST vs Hash Table vs Sorted Array decision</h3>
+          </div>
+          <p>Suppose a controller dynamically inserts and deletes sensor setpoints every second AND frequently queries all active setpoints in a voltage range $[V_1, V_2]$. Compare a balanced BST, a hash table, and a sorted array for this workload.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>A sorted array makes every dynamic insert/delete $O(n)$; a hash table makes every range query $O(n)$. A balanced BST handles insert, delete, and exact search in $O(\log n)$ AND range queries in $O(\log n + k)$.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w11-heading">
+        <div class="sc-head">
+          <h3 id="sc-w11-heading">Week 11 Self-Check</h3>
+          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which traversal of a valid Binary Search Tree always produces the keys in sorted ascending order?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w11_q1" value="a"> Pre-order</label>
+            <label class="sc-choice"><input type="radio" name="w11_q1" value="b"> In-order</label>
+            <label class="sc-choice"><input type="radio" name="w11_q1" value="c"> Post-order</label>
+            <label class="sc-choice"><input type="radio" name="w11_q1" value="d"> Level-order</label>
+          </div>
+          <div class="sc-solution">
+            <p>In-order visits the entire left subtree (keys $&lt;$ root), then the root, then the entire right subtree (keys $&gt;$ root), producing sorted ascending order.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="99" data-tol="0">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> You insert the sorted keys <code>1, 2, 3, ..., 100</code> one by one into an empty unbalanced BST. What is the resulting tree height $h$ (edges from root to deepest leaf)?</p>
+          <div class="sc-solution">
+            <p>Every new key attaches as the right child of the previous key, forming a single chain of $100$ nodes with $h = n - 1 = 99$ edges.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> When deleting a BST node that has <strong>two children</strong>, which node's key can safely replace it while preserving the BST invariant?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w11_q3" value="a"> The root of the entire tree.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q3" value="b"> The maximum key in the right subtree.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q3" value="c"> The minimum key in the right subtree (in-order successor), or maximum key in the left subtree.</label>
+          </div>
+          <div class="sc-solution">
+            <p>The in-order successor (leftmost node in the right subtree) is strictly greater than everything in the left subtree and smaller than all remaining nodes in the right subtree.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="O(n)|n">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the worst-case time complexity of <code>search(key)</code> in an unbalanced BST with $n$ nodes?</p>
+          <div class="sc-solution">
+            <p>A degenerate (chain-shaped) BST has height $h = n - 1$, making worst-case search $O(n)$.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Is a binary tree with root <code>10</code>, left child <code>5</code>, and <code>5.right = 12</code> a valid BST?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w11_q5" value="a"> No, because <code>12</code> is in the left subtree of <code>10</code> even though $12 &gt; 10$.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q5" value="b"> Yes, because $5 &lt; 10$ and $12 &gt; 5$.</label>
+          </div>
+          <div class="sc-solution">
+            <p>The BST property is global: <em>every</em> node in the left subtree of <code>10</code> must be strictly less than <code>10</code>, so <code>12</code> violates it.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="6" data-tol="0">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the height $h$ of a perfectly balanced BST storing $n = 127$ keys ($2^7 - 1$)?</p>
+          <div class="sc-solution">
+            <p>$h = \lfloor \log_2(127) \rfloor = 6$ edges (levels $0$ through $6$ hold $1 + 2 + 4 + 8 + 16 + 32 + 64 = 127$ nodes).</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+
+    <section class="project-step-box" aria-labelledby="project-step-heading">
+      <div class="project-step-head">
+        <span class="project-step-tag">Project step &middot; Week 11</span>
+        <span class="project-step-due">Due before next class in PyQuest</span>
+      </div>
+      <h3 id="project-step-heading">Milestone 3 (Complete): Second improvement (Heap or BST) with proof</h3>
+      <p>Complete Improvement 2 and verify its operation-count scaling against both earlier versions:</p>
+      <ul>
+        <li>Finish integrating your binary <code>MinHeap</code> or <code>BST</code> (with <code>insert</code>/<code>search</code>/<code>delete</code> or range queries as specified for your project).</li>
+        <li>Test both balanced/shuffled and sorted insertion orders if using a BST, and submit your measured op-count comparison in PyQuest.</li>
+      </ul>
+      <div class="project-step-actions">
+        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+      </div>
+      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../w10/">&larr; Week 10: Trees &amp; Traversals</a>
+      <a href="../">Course home</a>
+      <a href="../w12/">Week 12: Graphs &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 11 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Midterm Exam Review (Weeks 1–7) — CP2</title>
+  <meta name="description" content="CP2 Midterm Review covering Weeks 1-7: refactoring, functions, decomposition, dicts, CSV/JSON schemas, data cleaning, and NumPy with practice problems and self-check questions.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to midterm review</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Midterm Review</span></span></a>
+      <nav class="topbar-nav" aria-label="Midterm review navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="./">Exam prep</a>
+        <a class="nav-link" href="final.html">Final review</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Exam Preparation &middot; Weeks 1&ndash;7</p>
+      <h1 id="page-title">Midterm Review (Weeks 1&ndash;7)</h1>
+      <p class="lede">Targeted review of refactoring, functions, the decomposition recipe, dictionaries, CSV/JSON schema checks, pure data cleaning, and NumPy arrays. Attempt every question on paper before revealing solutions.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Covers Weeks 1&ndash;7</span>
+        <span class="chip">6 worked review problems</span>
+        <span class="chip">8 original self-checks</span>
+        <span class="chip">Live Python scratchpad</span>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <section id="scope">
+      <h2><span class="sec-num">1</span>Midterm Scope &amp; High-Frequency Traps</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Week</th>
+              <th>Core topic</th>
+              <th>Must-know skill &amp; common exam trap</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="week-num"><a href="../w1/">W01</a></td>
+              <td>Clean code &amp; refactoring</td>
+              <td>Four moves (Rename, Extract, Simplify, Document), <code>CONFIG</code> block. Trap: printing instead of returning.</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w2/">W02</a></td>
+              <td>Functions in depth</td>
+              <td>Default/keyword args, Google docstrings, zero-range guard. Trap: mutable default <code>=[]</code> shared across calls.</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w3/">W03</a></td>
+              <td>Decomposition recipe</td>
+              <td>Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code; leaf-first order; zero-logic <code>main()</code>. Trap: hidden globals.</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w4/">W04</a></td>
+              <td><code>dict</code> pipeline tool</td>
+              <td>Counter (<code>.get(k, 0) + 1</code>), half-open Histogram bins, Lookup Table. Trap: <code>KeyError</code> or double-counted boundaries.</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w5/">W05</a></td>
+              <td>CSV &amp; JSON input</td>
+              <td><code>csv.DictReader</code>, <code>json.loads</code>, header &amp; row schema validation. Trap: forgetting CSV cells are strings.</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w6/">W06</a></td>
+              <td>Cleaning &amp; normalising</td>
+              <td><code>math.isnan</code>, pure non-mutating <code>forward_fill</code>, IQR fences, guarded min-max/z-score. Trap: mutating input dicts.</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w7/">W07</a></td>
+              <td><code>numpy</code> computation</td>
+              <td>Vectorisation, <code>(a &gt;= lo) &amp; (a &lt;= hi)</code> masks, <code>axis=0</code> vs <code>axis=1</code>, <code>np.allclose</code>. Trap: using <code>and</code> on arrays.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="practice-problems">
+      <h2><span class="sec-num">2</span>Midterm Practice Problems</h2>
+      <section class="exercise-bank" aria-label="Midterm Practice Problems">
+        <div class="level-filter" role="group" aria-label="Filter problems by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Problem M1: Trace &amp; Fix a Mutable Default Bug (W2)</h3>
+          </div>
+          <p>Trace <code>def add_tag(tag, tags=[]): tags.append(tag); return tags</code> across <code>a = add_tag("OK")</code> and <code>b = add_tag("WARN")</code>. State the exact values of <code>a</code> and <code>b</code>, then rewrite <code>add_tag</code> safely.</p>
+          <details class="solution-toggle">
+            <summary>Show worked solution</summary>
+            <p>Because both calls share the single list created at <code>def</code> time, both <code>a</code> and <code>b</code> evaluate to <code>["OK", "WARN"]</code> (<code>a is b</code> is <code>True</code>).</p>
+            <pre><code>def add_tag(tag, tags=None):
+    out = [] if tags is None else list(tags)
+    out.append(tag)
+    return out</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Problem M2: NumPy Mask &amp; Axis Shapes (W7)</h3>
+          </div>
+          <p>Given a <code>(20, 4)</code> NumPy array <code>M</code> of 20 timestamps across 4 pressure sensors, state the shapes of <code>M.max(axis=0)</code> and <code>M.mean(axis=1)</code>, and write one expression counting values strictly between <code>90.0</code> and <code>110.0</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show worked solution</summary>
+            <p><code>M.max(axis=0)</code> has shape <code>(4,)</code> (peak per sensor). <code>M.mean(axis=1)</code> has shape <code>(20,)</code> (mean per timestamp). Count expression: <code>int(((M &gt; 90.0) &amp; (M &lt; 110.0)).sum())</code>.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Problem M3: CSV Schema Validation &amp; Row Conservation (W5)</h3>
+          </div>
+          <p>Write <code>load_valid_rpm(csv_text, max_rpm=4000.0)</code> reading columns <code>motor,rpm</code> via <code>csv.DictReader</code>, rejecting non-numeric or out-of-range (<code>&lt; 0</code> or <code>&gt; max_rpm</code>) rows, and returning <code>(valid_rows, rejected_count)</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show worked solution</summary>
+            <pre><code>import csv, io
+
+def load_valid_rpm(csv_text, max_rpm=4000.0):
+    valid, rejected = [], 0
+    for row in csv.DictReader(io.StringIO(csv_text.strip())):
+        try:
+            rpm = float(row["rpm"])
+        except (ValueError, KeyError):
+            rejected += 1
+            continue
+        if 0.0 &lt;= rpm &lt;= max_rpm:
+            valid.append({"motor": row["motor"].strip(), "rpm": rpm})
+        else:
+            rejected += 1
+    return valid, rejected
+
+v, rej = load_valid_rpm("motor,rpm\nM1,1500\nM2,ERR\nM3,5000\nM1,0")
+assert len(v) == 2 and rej == 2</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Problem M4: Lookup + Counter Pipeline Stage (W4)</h3>
+          </div>
+          <p>Given <code>ZONE_MAP = {"S1": "HOT", "S2": "HOT", "S3": "COOL"}</code> and readings <code>["S1", "S3", "S1", "S9"]</code>, write a pure function counting readings per zone (unknown sensors map to <code>"OTHER"</code>) and verify the counter invariant.</p>
+          <details class="solution-toggle">
+            <summary>Show worked solution</summary>
+            <pre><code>def count_by_zone(sensor_ids, zone_map):
+    counts = {}
+    for sid in sensor_ids:
+        z = zone_map.get(sid, "OTHER")
+        counts[z] = counts.get(z, 0) + 1
+    return counts
+
+res = count_by_zone(["S1", "S3", "S1", "S9"], {"S1": "HOT", "S2": "HOT", "S3": "COOL"})
+assert res == {"HOT": 2, "COOL": 1, "OTHER": 1}
+assert sum(res.values()) == 4</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Problem M5: Pure Forward Fill + Zero-Range Normalisation (W6)</h3>
+          </div>
+          <p>Write a 2-stage cleaner: (1) pure <code>forward_fill_list(vals)</code> filling <code>None</code> gaps from the left without mutating input, and (2) <code>scale_01(vals)</code> ignoring any remaining leading <code>None</code>s and guarding against zero range.</p>
+          <details class="solution-toggle">
+            <summary>Show worked solution</summary>
+            <pre><code>def forward_fill_list(vals):
+    last, out = None, []
+    for v in vals:
+        if v is None:
+            out.append(last)
+        else:
+            last = v
+            out.append(v)
+    return out
+
+def scale_01(vals):
+    nums = [v for v in vals if v is not None]
+    if not nums:
+        return []
+    lo, hi = min(nums), max(nums)
+    return [0.0 for _ in nums] if hi == lo else [(v - lo) / (hi - lo) for v in nums]
+
+assert forward_fill_list([None, 10.0, None, 20.0]) == [None, 10.0, 10.0, 20.0]
+assert scale_01(forward_fill_list([None, 10.0, None, 20.0])) == [0.0, 0.0, 1.0]
+assert scale_01([5.0, 5.0]) == [0.0, 0.0]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Problem M6: Decompose a 6-Function Battery-Log Pipeline (W3)</h3>
+          </div>
+          <p>Apply all 6 decomposition steps to: <em>&ldquo;Given raw CSV lines <code>cell,v</code>, validate numeric voltages in <code>[2.5, 4.3]</code>, compute min/max/mean with NumPy, classify cell voltage bands (<code>LOW &lt; 3.2</code>, <code>OK &lt; 4.1</code>, <code>HIGH &gt;= 4.1</code>), and format a diagnostic string.&rdquo;</em> List the 6 functions, mark leaves, and write the thin <code>main()</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show worked solution</summary>
+            <p><strong>6 functions:</strong> <code>parse_csv(text)</code> (leaf), <code>clean_voltages(rows, lo, hi)</code> (leaf), <code>compute_stats_np(vals)</code> (leaf), <code>band_histogram(vals)</code> (leaf), <code>format_battery_report(stats, hist, rej)</code> (leaf), and thin orchestrator <code>run_battery_pipeline(text, cfg)</code> calling the five leaves in sequence.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="scratchpad">
+      <h2><span class="sec-num">3</span>Midterm Practice Scratchpad</h2>
+      <p>Use this runnable Python cell (with NumPy pre-enabled) to test your midterm problem solutions live.</p>
+      <div class="py-cell" data-py-cell data-title="Midterm Scratchpad — verify your Weeks 1-7 functions" data-packages="numpy">
+        <pre><code>import csv
+import io
+import numpy as np
+
+# Quick midterm check: CSV read -&gt; clean -&gt; NumPy stats -&gt; histogram
+csv_text = "sensor,temp_c\nS1,22.0\nS1,ERR\nS1,26.0\nS1,34.0\nS1,-999\n"
+raw = list(csv.DictReader(io.StringIO(csv_text)))
+
+valid = []
+rejected = 0
+for r in raw:
+    try:
+        t = float(r["temp_c"])
+    except ValueError:
+        rejected += 1
+        continue
+    if 0.0 &lt;= t &lt;= 100.0:
+        valid.append(t)
+    else:
+        rejected += 1
+
+arr = np.array(valid, dtype=float)
+assert len(valid) + rejected == len(raw)
+assert np.isclose(arr.mean(), 27.3333333, atol=1e-4)
+print(f"Valid: {arr.tolist()} | Rejected: {rejected} | Mean: {arr.mean():.2f} C")
+</code></pre>
+      </div>
+    </section>
+
+    <section id="self-check">
+      <h2><span class="sec-num">4</span>Midterm Self-Check (8 Questions)</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-mid-heading">
+        <div class="sc-head">
+          <h3 id="sc-mid-heading">Midterm Self-Check Quiz</h3>
+          <p>Original review items covering Weeks 1&ndash;7.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which refactoring move turns <code>if v &gt;= 0 and v &lt;= 5: return True else: return False</code> into <code>return 0 &lt;= v &lt;= 5</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="mid_q1" value="a"> Simplify</label>
+            <label class="sc-choice"><input type="radio" name="mid_q1" value="b"> Document</label>
+            <label class="sc-choice"><input type="radio" name="mid_q1" value="c"> Rename</label>
+            <label class="sc-choice"><input type="radio" name="mid_q1" value="d"> Delete</label>
+          </div>
+          <div class="sc-solution"><p><strong>Simplify</strong> removes redundant branches and uses direct boolean expressions and chained comparisons.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="2" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Given <code>def f(x, acc=[]): acc.append(x); return len(acc)</code>, what does the <em>second</em> call <code>f(99)</code> return after <code>f(10)</code> was called once?</p>
+          <div class="sc-solution"><p>The default list <code>acc</code> persists across calls: after <code>f(10)</code>, <code>acc == [10]</code>; after <code>f(99)</code>, <code>acc == [10, 99]</code> &rarr; length <strong>2</strong>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> In bottom-up implementation (Week 03), which functions should be implemented and tested <em>first</em>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="mid_q3" value="a"> <code>main()</code></label>
+            <label class="sc-choice"><input type="radio" name="mid_q3" value="b"> Only plotting functions</label>
+            <label class="sc-choice"><input type="radio" name="mid_q3" value="c"> Functions with global variables</label>
+            <label class="sc-choice"><input type="radio" name="mid_q3" value="d"> Leaf functions (functions that call no other custom pipeline functions)</label>
+          </div>
+          <div class="sc-solution"><p>Building and testing leaf functions first isolates bugs inside small independent units before stages are wired together.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="get|.get|.get()|get()" data-placeholder="dict method">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which dictionary method retrieves a key's value or returns a fallback default without raising <code>KeyError</code>?</p>
+          <div class="sc-solution"><p><code>d.get(key, default)</code> safely returns <code>default</code> if <code>key</code> is not in <code>d</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Why does <code>float(row["temp"])</code> belong inside a <code>try / except ValueError</code> block when reading CSV files?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="mid_q5" value="a"> Because <code>csv.DictReader</code> only reads integers.</label>
+            <label class="sc-choice"><input type="radio" name="mid_q5" value="b"> Because CSV fields arrive as raw strings and a missing/corrupt entry like <code>"N/A"</code> raises <code>ValueError</code>.</label>
+            <label class="sc-choice"><input type="radio" name="mid_q5" value="c"> Because <code>float()</code> always raises <code>KeyError</code>.</label>
+            <label class="sc-choice"><input type="radio" name="mid_q5" value="d"> Because JSON cannot represent floats.</label>
+          </div>
+          <div class="sc-solution"><p>Catching <code>ValueError</code> lets your validator reject malformed strings cleanly and keep processing the rest of the log.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="35" data-tol="0.05" data-unit="bar">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> A pressure batch has <code>Q1 = 15.0 bar</code> and <code>Q3 = 23.0 bar</code>. Using <code>Q3 + 1.5 * IQR</code>, what is the upper IQR outlier fence in bar?</p>
+          <div class="sc-solution"><p><code>IQR = 23.0 - 15.0 = 8.0 bar</code>. Upper fence = <code>23.0 + 1.5 * 8.0 = 23.0 + 12.0 = 35.0 bar</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="3" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q7.</span> Given <code>arr = np.array([10.0, 20.0, 30.0, 40.0, 50.0])</code>, what integer does <code>int(((arr &gt;= 20.0) &amp; (arr &lt;= 40.0)).sum())</code> evaluate to?</p>
+          <div class="sc-solution"><p>Three elements satisfy <code>20.0 &lt;= x &lt;= 40.0</code>: <code>20.0</code>, <code>30.0</code>, and <code>40.0</code> &rarr; <strong>3</strong>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q8.</span> A 2D sensor array has shape <code>(120, 5)</code> (120 time steps, 5 channels). Which call computes the mean temperature of each of the 5 channels?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="mid_q8" value="a"> <code>arr.mean()</code></label>
+            <label class="sc-choice"><input type="radio" name="mid_q8" value="b"> <code>arr.mean(axis=1)</code></label>
+            <label class="sc-choice"><input type="radio" name="mid_q8" value="c"> <code>arr.mean(axis=0)</code></label>
+            <label class="sc-choice"><input type="radio" name="mid_q8" value="d"> <code>arr.shape[0]</code></label>
+          </div>
+          <div class="sc-solution"><p><code>axis=0</code> averages down the 120 rows for each column, returning shape <code>(5,)</code> &mdash; one mean per channel.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Review navigation">
+      <a href="./">&larr; Exam Prep Hub</a>
+      <a href="../">CP2 Home</a>
+      <a href="final.html">Final Exam Review &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Midterm Review &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

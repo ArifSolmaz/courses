@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 07: Fast Log Indexer — DSA Projects</title>
+  <meta name="description" content="DSA Project 07: Build a multi-index Fast Log Indexer combining hash maps, sorted binary search / BST time windows, top-k anomaly min-heap, and subsystem bus correlation BFS.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 07</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="index.html">All Projects</a>
+        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">DSA Project 07 of 12 &middot; Multi-Index Synthesis (Hash + Bisect/BST + Heap + BFS)</p>
+      <h1 id="page-title">Fast Log Indexer</h1>
+      <p class="lede">Build a multi-index diagnostic engine for factory controller logs. Start with naive full-file scans, then layer hash indexes, binary search / BST time windows, a top-k anomaly heap, and bus-correlation BFS &mdash; measuring the exact build-vs-query break-even point.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">List &rarr; Hash + Bisect &rarr; Heap + BST &rarr; Bus BFS</span>
+        <span class="chip">Controller log CSV</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
+        <a class="btn btn-ghost" href="../index.html">DSA Home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="Project sections">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#goal">1. Goal &amp; complexity trajectory</a></li>
+        <li><a href="#steps">2. Weekly steps</a></li>
+        <li><a href="#data-format">3. Data format &amp; operation counting</a></li>
+        <li><a href="#sample-data">4. Public practice sample</a></li>
+        <li><a href="#starter-code">5. Starter code skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; live presentation focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="h-goal">
+      <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
+      <p>Industrial controllers emit thousands of log lines per minute containing timestamps, device IDs, severity levels (<code>INFO</code>, <code>WARN</code>, <code>ERROR</code>, <code>CRIT</code>), numeric measurements, and messages. During fault diagnosis, engineers run hundreds of interactive queries across four patterns: exact device lookup, severity filtering, time-window slicing <code>[t1, t2]</code>, and top-<code>k</code> numeric peaks.</p>
+      <p>No single data structure is optimal for all four queries. Your goal is to combine complementary structures inside one clean Python class, measure upfront index-build cost vs per-query savings, and prove at how many queries <code>q</code> the indexed engine beats linear scanning.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Query / Action</th>
+              <th>Week 4 Naive List</th>
+              <th>W7&ndash;8 Hash + Sorted</th>
+              <th>W9&ndash;11 + Heap &amp; BST</th>
+              <th>W12&ndash;13 + Bus BFS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Upfront build (<code>n</code> logs)</td>
+              <td><code>O(n)</code> append</td>
+              <td><code>O(n log n)</code> sort + hash</td>
+              <td><code>O(n log n)</code> + heap/BST</td>
+              <td><code>O(n log n + V + E)</code></td>
+            </tr>
+            <tr>
+              <td>Logs by <code>device_id</code> / <code>level</code></td>
+              <td><code>O(n)</code> scan</td>
+              <td><code>O(1)</code> hash bucket</td>
+              <td><code>O(1)</code> hash bucket</td>
+              <td><code>O(1)</code></td>
+            </tr>
+            <tr>
+              <td>Logs in time range <code>[t1, t2]</code></td>
+              <td><code>O(n)</code> scan</td>
+              <td><code>O(log n + k)</code> bisect</td>
+              <td><code>O(h + k)</code> dynamic BST</td>
+              <td><code>O(h + k)</code></td>
+            </tr>
+            <tr>
+              <td>Top-<code>k</code> numeric peaks</td>
+              <td><code>O(n log n)</code> full sort</td>
+              <td><code>O(n log n)</code> sort</td>
+              <td><code>O(n log k)</code> size-<code>k</code> min-heap</td>
+              <td><code>O(n log k)</code></td>
+            </tr>
+            <tr>
+              <td>Correlated bus-neighbor logs</td>
+              <td>Not supported</td>
+              <td>Not supported</td>
+              <td>Not supported</td>
+              <td><code>O(V + E + d log n)</code> BFS</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="steps" aria-labelledby="h-steps">
+      <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
+      <p>Each step is due before the next class and checked on your personal dataset in <a href="/courses/pyquest/dsa/">PyQuest</a>.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive Linear Log Scanner</div>
+          <div class="step-body">
+            <p>Implement <code>NaiveLogScanner</code> storing every <code>LogRecord</code> in a plain Python list. Answer <code>by_device</code>, <code>by_level</code>, <code>in_time_range</code>, and <code>top_k_values</code> by scanning all <code>n</code> entries. Measure total operations for <code>q = 100</code> queries as <code>n</code> grows from <code>200</code> to <code>4000</code>.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Inverted Hash Indexes &amp; Binary Search</div>
+          <div class="step-body">
+            <p>Build <code>FastLogIndexer</code> with two hash inverted indexes (<code>by_device</code>, <code>by_level</code>, <a href="../w8/">Week 08</a>) plus a timestamp-sorted array (<a href="../w7/">Week 07</a>) queried with binary search (<a href="../w6/">Week 06</a>). Compute the exact break-even query count <code>q*</code> where build + <code>q</code> fast queries becomes cheaper than <code>q</code> naive scans.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Top-k Min-Heap &amp; Live Timestamp BST</div>
+          <div class="step-body">
+            <p>Add a custom binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) of capacity <code>k</code> to maintain top-<code>k</code> peak values in <code>O(n log k)</code> without full sorting, and a timestamp <code>BST</code> (<a href="../w11/">Week 11</a>) so live appended logs can be range-queried dynamically without re-sorting the entire log archive.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Controller Bus Topology Graph (BFS)</div>
+          <div class="step-body">
+            <p>Model the factory communication bus (PLC, CAN gateways, motor drives, I/O modules) as an unweighted adjacency-list <code>Graph</code> (<a href="../w12/">Week 12</a>). Given a <code>CRIT</code> log on device <code>d</code> at time <code>t0</code>, run BFS up to <code>max_hops</code> to locate electrically connected devices and fetch all their <code>WARN</code>/<code>ERROR</code>/<code>CRIT</code> logs inside <code>[t0 - delta, t0 + delta]</code>.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
+          <div class="step-body">
+            <p>Produce a complete benchmark report (matching <a href="../w14/">Week 14</a>) with operation-count curves across <code>n</code> and query count <code>q</code>, showing upfront build cost vs total query cost. Run live on an unseen log file and complete one live code change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="h-data">
+      <h2 id="h-data"><span class="sec-num">03</span>Data Format &amp; Operation-Counting Rules</h2>
+      <ul>
+        <li><strong>Log CSV:</strong> <code>timestamp_ms,device_id,level,value,code</code>
+          <ul>
+            <li><code>timestamp_ms</code> (int &ge; 0): millisecond event time (may arrive out of order).</li>
+            <li><code>device_id</code> (str): controller or actuator ID (e.g., <code>PLC_01</code>, <code>DRV_X2</code>).</li>
+            <li><code>level</code> (str): <code>INFO</code>, <code>WARN</code>, <code>ERROR</code>, or <code>CRIT</code>.</li>
+            <li><code>value</code> (float): numeric metric (current in A, temp in &deg;C, bus load %).</li>
+            <li><code>code</code> (str): short fault/event tag (e.g., <code>OVER_TEMP</code>, <code>HEARTBEAT</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Bus links CSV:</strong> undirected pairs <code>dev_a,dev_b</code> describing physical/bus connections.</li>
+        <li><strong>Edge cases:</strong> unsorted timestamps, ties in timestamp or <code>value</code> (break top-<code>k</code> ties deterministically by earliest <code>timestamp_ms</code> then <code>device_id</code>), unknown <code>device_id</code> or <code>level</code> (return <code>[]</code>), inverted range <code>t1 &gt; t2</code> (return <code>[]</code>), and <code>k &lt;= 0</code> (return <code>[]</code>).</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Operation-Counting Contract (<code>self.ops</code>)</span>
+        <p>Track <code>build_ops</code> and <code>query_ops</code> separately (with <code>self.ops = build_ops + query_ops</code>) so your Week 14 benchmark clearly displays the build-vs-query break-even point.</p>
+      </div>
+    </section>
+
+    <section id="sample-data" aria-labelledby="h-sample">
+      <h2 id="h-sample"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <pre><code># bus_links.csv (dev_a,dev_b)
+PLC_01,CAN_GW1
+CAN_GW1,DRV_X1
+CAN_GW1,DRV_Y1
+DRV_X1,MTR_X1
+DRV_Y1,MTR_Y1
+PLC_01,HMI_01
+
+# controller_logs.csv (timestamp_ms,device_id,level,value,code)
+10050,PLC_01,INFO,12.4,CYCLE_OK
+10010,DRV_X1,INFO,4.2,CURR_NOM
+10090,CAN_GW1,WARN,78.5,BUS_LOAD
+10120,DRV_X1,WARN,11.8,CURR_HIGH
+10150,MTR_X1,ERROR,84.2,OVER_TEMP
+10075,HMI_01,INFO,1.0,SCREEN_OK
+10160,DRV_X1,CRIT,18.9,OVER_CURR
+10165,CAN_GW1,ERROR,96.0,FRAME_DROP
+10170,PLC_01,CRIT,99.1,ESTOP_TRIP
+10130,DRV_Y1,INFO,4.6,CURR_NOM
+10185,MTR_Y1,WARN,63.0,TEMP_RISE
+10210,PLC_01,INFO,0.0,SAFE_HALT
+10150,DRV_X1,ERROR,15.2,TORQUE_LIM</code></pre>
+      </div>
+    </section>
+
+    <section id="starter-code" aria-labelledby="h-starter">
+      <h2 id="h-starter"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <pre><code>"""DSA Project 07: Fast Log Indexer — Starter Skeleton (No Solutions)."""
+
+from collections import deque
+
+
+class LogRecord:
+    """Single controller telemetry/fault log entry."""
+
+    def __init__(self, timestamp_ms, device_id, level, value, code):
+        self.timestamp_ms = int(timestamp_ms)
+        self.device_id = device_id
+        self.level = level.strip().upper()
+        self.value = float(value)
+        self.code = code
+
+    def __repr__(self):
+        return (
+            f"LogRecord(t={self.timestamp_ms}, dev={self.device_id!r}, "
+            f"{self.level}, val={self.value}, code={self.code!r})"
+        )
+
+
+class NaiveLogScanner:
+    """Week 4 baseline: flat list scanned on every query."""
+
+    def __init__(self, records=None):
+        self.records = list(records) if records else []
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def by_device(self, device_id):
+        # TODO (Week 4): linear scan over self.records
+        raise NotImplementedError
+
+    def by_level(self, level):
+        # TODO (Week 4): linear scan over self.records
+        raise NotImplementedError
+
+    def in_time_range(self, t_start, t_end):
+        # TODO (Week 4): linear scan over self.records
+        raise NotImplementedError
+
+    def top_k_values(self, k):
+        # TODO (Week 4): sort all records descending by value and return top k
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"NaiveLogScanner(records={len(self.records)}, ops={self.ops})"
+
+
+class FastLogIndexer:
+    """Hash buckets (W8) + sorted bisect (W6-7) + MinHeap/BST (W9-11) + Bus BFS (W12)."""
+
+    def __init__(self, records=None, bus_edges=None):
+        self.by_device_map = {}   # device_id -> list[LogRecord]
+        self.by_level_map = {}    # level -> list[LogRecord]
+        self.sorted_records = []  # Sorted by timestamp_ms
+        self.time_bst = None      # Dynamic BST keyed by timestamp_ms
+        self.bus_graph = {}       # Adjacency list: dev -> list[neighbor_dev]
+        self.build_ops = 0
+        self.query_ops = 0
+        if bus_edges:
+            for a, b in bus_edges:
+                self.add_bus_link(a, b)
+        if records:
+            self.build(records)
+
+    @property
+    def ops(self):
+        return self.build_ops + self.query_ops
+
+    def reset_query_ops(self):
+        self.query_ops = 0
+
+    def add_bus_link(self, dev_a, dev_b):
+        # TODO (Week 12): add undirected edge to self.bus_graph
+        raise NotImplementedError
+
+    def build(self, records):
+        """Populate hash maps, sorted timestamp list, and dynamic BST."""
+        # TODO (Weeks 7, 8, 11): build indexes and count self.build_ops
+        raise NotImplementedError
+
+    def by_device(self, device_id):
+        # TODO (Week 8): O(1) hash lookup, increment self.query_ops
+        raise NotImplementedError
+
+    def by_level(self, level):
+        # TODO (Week 8): O(1) hash lookup, increment self.query_ops
+        raise NotImplementedError
+
+    def in_time_range(self, t_start, t_end):
+        """Binary search bounds on sorted_records (or pruned BST walk)."""
+        # TODO (Weeks 6-7 / 11): return records in [t_start, t_end]
+        raise NotImplementedError
+
+    def top_k_values(self, k):
+        """Return top-k records by value using a size-k MinHeap."""
+        # TODO (Week 9): O(n log k) binary min-heap pass
+        raise NotImplementedError
+
+    def correlate_fault(self, origin_device, t_center, delta_ms, max_hops=2):
+        """BFS connected devices within max_hops; return WARN/ERROR/CRIT logs in window."""
+        # TODO (Weeks 12-13): BFS on self.bus_graph + intersect with time window
+        raise NotImplementedError
+
+    def __repr__(self):
+        return (
+            f"FastLogIndexer(records={len(self.sorted_records)}, "
+            f"build_ops={self.build_ops}, query_ops={self.query_ops})"
+        )</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="h-demo">
+      <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>If an engineer only runs <code>q = 2</code> queries on a brand-new log file of <code>n = 10,000</code> lines, which is cheaper in total operations: <code>NaiveLogScanner</code> or <code>FastLogIndexer</code>? Prove it with your numbers.</li>
+        <li>How much extra memory (in Big-O terms) do your multiple indexes use compared to storing the raw list once?</li>
+        <li>Explain why answering a combined query like "<code>DRV_X1</code> AND <code>ERROR</code>" is faster when you iterate the smaller of the two hash buckets.</li>
+        <li>Compare <code>O(n log k)</code> heap top-<code>k</code> against <code>O(n log n)</code> sorting when <code>k = 5</code> vs when <code>k = n // 2</code>.</li>
+      </ul>
+
+      <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li><strong>Combined filter:</strong> Implement <code>query_device_in_range(device_id, t1, t2)</code> in <code>O(log m + k)</code> by keeping each device's bucket sorted by timestamp.</li>
+        <li><strong>Streaming append:</strong> Add <code>append_log(record)</code> that updates the hash maps and BST without re-sorting <code>sorted_records</code>.</li>
+        <li><strong>Error-burst detector:</strong> Add a sliding-window counter (using <code>deque</code>) that flags any <code>500 ms</code> window containing at least <code>3</code> <code>ERROR</code>/<code>CRIT</code> events.</li>
+        <li><strong>Exclude isolated bus branch:</strong> Mark one CAN gateway offline and re-run <code>correlate_fault</code> to see which devices remain reachable.</li>
+      </ul>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="parts-inventory.html">&larr; Project 06: Parts Inventory</a>
+      <a href="index.html">All DSA Projects</a>
+      <a href="factory-network.html">Project 08: Factory Network Routes &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Data Structures and Algorithms &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">DSA Projects</a> &middot; <a href="../index.html">DSA home</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

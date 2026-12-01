@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 12: Parcel Sorting Conveyor Simulation — DSA Projects</title>
+  <meta name="description" content="DSA Project 12: Simulate a barcoded Parcel Sorting Conveyor hub. Replace list.pop(0) and linear barcode checks with ring-buffer/deque queues, hash routing, an express min-heap, weight BST, and jam-reroute BFS.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 12</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="index.html">All Projects</a>
+        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">DSA Project 12 of 12 &middot; Queues + Hashing, Express Heap &amp; Jam-Reroute BFS</p>
+      <h1 id="page-title">Parcel Sorting Conveyor Simulation</h1>
+      <p class="lede">Simulate barcoded parcels traveling along conveyor belts into destination chutes. Prove why list.pop(0) and linear barcode lookups fail at scale, then upgrade to O(1) ring-buffer/deque queues, hash tables, an express priority heap, a weight BST, and belt jam-reroute BFS.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">List &rarr; Queues + Hash &rarr; Heap/BST &rarr; Reroute BFS</span>
+        <span class="chip">Parcel barcode CSV + belt graph</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
+        <a class="btn btn-ghost" href="../index.html">DSA Home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="Project sections">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#goal">1. Goal &amp; complexity trajectory</a></li>
+        <li><a href="#steps">2. Weekly steps</a></li>
+        <li><a href="#data-format">3. Data format &amp; operation counting</a></li>
+        <li><a href="#sample-data">4. Public practice sample</a></li>
+        <li><a href="#starter-code">5. Starter code skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; live presentation focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="h-goal">
+      <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
+      <p>An automated logistics hub scans barcoded parcels on an intake conveyor, rejects duplicate or damaged barcodes, routes standard parcels in FIFO order into fixed-capacity destination chutes (<code>CHUTE_N</code>, <code>CHUTE_S</code>, <code>CHUTE_E</code>, <code>CHUTE_W</code>), prioritizes express/fragile parcels through a fast diverter lane, and reroutes parcels when a diverter junction jams.</p>
+      <p>You will measure how a naive Python list belt (<code>list.pop(0)</code>) plus linear barcode scanning explodes to <code>O(n&sup2;)</code>, then replace it with <code>O(1)</code> circular buffers / <code>deque</code>s, <code>O(1)</code> hash barcode routing, an <code>O(log n)</code> express heap, a weight-band BST, and a conveyor-network jam-reroute BFS.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Week 4 Naive List</th>
+              <th>W7&ndash;8 Deque + Hash</th>
+              <th>W9&ndash;11 Express Heap + BST</th>
+              <th>W12&ndash;13 + Reroute BFS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Advance intake belt (<code>n</code> parcels)</td>
+              <td><code>O(n&sup2;)</code> via <code>list.pop(0)</code></td>
+              <td><code>O(n)</code> via <code>RingBuffer</code> / <code>deque</code></td>
+              <td><code>O(n)</code></td>
+              <td><code>O(n)</code></td>
+            </tr>
+            <tr>
+              <td>Barcode lookup / dup check</td>
+              <td><code>O(n)</code> scan seen list</td>
+              <td><code>O(1)</code> average hash map</td>
+              <td><code>O(1)</code> average hash map</td>
+              <td><code>O(1)</code></td>
+            </tr>
+            <tr>
+              <td>Divert express parcel first</td>
+              <td><code>O(n)</code> scan + shift</td>
+              <td><code>O(n log n)</code> batch sort</td>
+              <td><code>O(log n)</code> binary min-heap</td>
+              <td><code>O(log n)</code></td>
+            </tr>
+            <tr>
+              <td>Parcels in weight band <code>[w1, w2]</code></td>
+              <td><code>O(n)</code> scan</td>
+              <td><code>O(log n + k)</code> bisect</td>
+              <td><code>O(h + k)</code> BST range walk</td>
+              <td><code>O(h + k)</code></td>
+            </tr>
+            <tr>
+              <td>Reroute around jammed junction</td>
+              <td>Not supported</td>
+              <td>Not supported</td>
+              <td>Fixed path only</td>
+              <td><code>O(V + E)</code> directed BFS</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="steps" aria-labelledby="h-steps">
+      <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
+      <p>Complete each step and test on your private dataset in <a href="/courses/pyquest/dsa/">PyQuest</a> before the next class.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Conveyor &amp; Duplicate Scan</div>
+          <div class="step-body">
+            <p>Implement <code>NaiveConveyorSim</code> using plain Python lists for the intake belt (<code>list.pop(0)</code>), seen-barcode list (<code>O(n)</code> duplicate scan), and chute lists. Measure total shift + comparison operations across batches of <code>n = 200, 600, 1500, 3000</code> parcels to prove the <code>O(n&sup2;)</code> cliff.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; RingBuffer/Deque Belts &amp; Hash Barcode Routing</div>
+          <div class="step-body">
+            <p>Replace belt lists with fixed-capacity <code>RingBuffer</code> / <code>collections.deque</code> queues (<a href="../w4/">W04</a>) so every belt advance and chute enqueue runs in <code>O(1)</code>. Build a hash table (<a href="../w8/">Week 08</a>, <code>ChainingHashTable</code> or <code>dict</code>) mapping <code>parcel_id &rarr; Parcel</code> and <code>dest_chute &rarr; queue</code> for <code>O(1)</code> duplicate rejection and tracking queries. Compare sorted weight manifest queries (<a href="../w6/">W06</a>/<a href="../w7/">W07</a>) against linear scans.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Express Priority Heap &amp; Weight-Band BST</div>
+          <div class="step-body">
+            <p>Add a binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) at the express diverter so urgent/fragile parcels (<code>priority = 1</code>) leave ahead of standard parcels in <code>O(log n)</code>. Index dispatched parcels in a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>weight_kg</code> so shipping supervisors can query any weight class <code>[w_lo, w_hi]</code> for truck-load balancing.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Conveyor Junction Reroute Graph (BFS)</div>
+          <div class="step-body">
+            <p>Model intake scanners, diverter junctions (<code>J1..J4</code>), recirculation loops, and destination chutes as a directed unweighted <code>Graph</code> (<a href="../w12/">Week 12</a>). When a junction jams (added to <code>jammed_nodes</code>), run BFS from <code>INTAKE</code> to compute the fewest-diverter active path to <code>dest_chute</code>, or send the parcel to <code>RECIRC</code> if no open path exists.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
+          <div class="step-body">
+            <p>Plot operation counts across growing parcel counts <code>n = 200..10,000</code> comparing naive <code>list.pop(0)</code> + linear scan vs <code>deque</code>/ring-buffer + hash table + heap. Present live on a fresh parcel stream and apply one live code change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="h-data">
+      <h2 id="h-data"><span class="sec-num">03</span>Data Format &amp; Operation-Counting Rules</h2>
+      <ul>
+        <li><strong>Parcel stream CSV:</strong> <code>tick,action,parcel_id,dest_chute,priority,weight_kg</code>
+          <ul>
+            <li><code>tick</code> (int &ge; 0): conveyor simulation clock tick.</li>
+            <li><code>action</code>: <code>INDUCT</code> (place parcel on intake belt), <code>STEP_SORT</code> (sort next parcel from belt/express lane), <code>LOOKUP</code> (find status/chute of <code>parcel_id</code>), <code>JAM</code>, or <code>CLEAR_JAM</code> (junction name in <code>dest_chute</code> column).</li>
+            <li><code>parcel_id</code> (str): barcode ID (e.g., <code>PKG-8801</code>).</li>
+            <li><code>dest_chute</code> (str): target chute ID (<code>CHUTE_N</code>, <code>CHUTE_S</code>, <code>CHUTE_E</code>, <code>CHUTE_W</code>).</li>
+            <li><code>priority</code> (int <code>1</code> = express, <code>2</code> = standard).</li>
+            <li><code>weight_kg</code> (float &gt; 0): parcel mass in kilograms.</li>
+          </ul>
+        </li>
+        <li><strong>Belt topology CSV:</strong> directed edges <code>node_from,node_to</code> from <code>INTAKE</code> through diverter junctions to chutes.</li>
+        <li><strong>Edge cases:</strong> duplicate barcode on <code>INDUCT</code> (reject and log), full chute exceeding <code>chute_capacity</code> (send to overflow/recirculate queue without dropping parcel), <code>STEP_SORT</code> on empty belt (no-op returning <code>None</code>), unknown <code>dest_chute</code>, and jammed junction disconnecting a chute (route returns <code>None</code> &rarr; redirect to <code>RECIRC</code>).</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Operation-Counting Contract (<code>self.ops</code>)</span>
+        <p>Count every <code>list.pop(0)</code> element shift (<code>self.ops += len(belt)</code>), every barcode scan comparison, every <code>deque</code>/ring-buffer operation, every hash lookup, every heap swap, every BST node visit, and every BFS junction/edge check.</p>
+      </div>
+    </section>
+
+    <section id="sample-data" aria-labelledby="h-sample">
+      <h2 id="h-sample"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <pre><code># conveyor_graph.csv (node_from,node_to)
+INTAKE,J1
+J1,J2
+J1,J3
+J2,CHUTE_N
+J2,J4
+J3,CHUTE_S
+J3,J4
+J4,CHUTE_E
+J4,CHUTE_W
+J4,RECIRC
+
+# parcel_events.csv (tick,action,parcel_id,dest_chute,priority,weight_kg)
+0,INDUCT,PKG-101,CHUTE_N,2,2.4
+1,INDUCT,PKG-102,CHUTE_E,1,0.8
+2,INDUCT,PKG-103,CHUTE_S,2,5.6
+3,INDUCT,PKG-102,CHUTE_E,1,0.8
+4,INDUCT,PKG-104,CHUTE_W,1,1.5
+5,STEP_SORT,,,,
+6,JAM,,J2,,
+7,INDUCT,PKG-105,CHUTE_N,2,3.1
+8,STEP_SORT,,,,
+9,STEP_SORT,,,,
+10,LOOKUP,PKG-102,,,
+11,CLEAR_JAM,,J2,,
+12,STEP_SORT,,,,
+13,STEP_SORT,,,,</code></pre>
+      </div>
+    </section>
+
+    <section id="starter-code" aria-labelledby="h-starter">
+      <h2 id="h-starter"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <pre><code>"""DSA Project 12: Parcel Sorting Conveyor Simulation — Starter Skeleton."""
+
+from collections import deque
+
+
+class Parcel:
+    """Single barcoded parcel on the sorting conveyor."""
+
+    def __init__(self, parcel_id, dest_chute, priority, weight_kg, arrival_tick):
+        self.parcel_id = parcel_id
+        self.dest_chute = dest_chute
+        self.priority = int(priority)  # 1 = express, 2 = standard
+        self.weight_kg = float(weight_kg)
+        self.arrival_tick = int(arrival_tick)
+        self.status = "ON_BELT"        # ON_BELT | SORTED | RECIRC | REJECTED
+
+    def __repr__(self):
+        return (
+            f"Parcel({self.parcel_id!r}, dst={self.dest_chute!r}, "
+            f"prio={self.priority}, {self.weight_kg:.1f}kg, {self.status})"
+        )
+
+
+class NaiveConveyorSim:
+    """Week 4 baseline using Python lists (O(n^2) pop(0) and linear barcode checks)."""
+
+    def __init__(self, chute_capacity=10):
+        self.chute_capacity = int(chute_capacity)
+        self.belt = []
+        self.seen_parcels = []
+        self.chutes = []  # list of (chute_name, list[Parcel])
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def induct(self, parcel):
+        """Scan self.seen_parcels for duplicate barcode; append to belt."""
+        # TODO (Week 4): linear duplicate scan + append, count ops
+        raise NotImplementedError
+
+    def step_sort(self):
+        """Pop front parcel via belt.pop(0) (count shifts!) and scan chutes."""
+        # TODO (Week 4): pop(0) with shift count + linear chute lookup
+        raise NotImplementedError
+
+    def lookup(self, parcel_id):
+        """Linear scan over self.seen_parcels."""
+        # TODO (Week 4): linear scan counting comparisons
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"NaiveConveyorSim(belt={len(self.belt)}, seen={len(self.seen_parcels)}, ops={self.ops})"
+
+
+class FastConveyorSim:
+    """Deque/RingBuffer + Hash (W8) + Express Heap/Weight BST (W9-11) + Jam BFS (W12)."""
+
+    def __init__(self, chute_capacity=10, belt_edges=None):
+        self.chute_capacity = int(chute_capacity)
+        self.std_belt = deque()     # O(1) FIFO standard belt
+        self.express_heap = []      # Binary min-heap for priority=1 parcels
+        self.by_id = {}             # Hash map: parcel_id -> Parcel
+        self.chutes = {}            # Hash map: chute_name -> deque[Parcel]
+        self.recirc = deque()       # Overflow / blocked-route loop
+        self.weight_bst = None      # BST keyed by weight_kg
+        self.belt_graph = {}        # Directed adjacency list of junctions
+        self.jammed = set()         # Currently jammed junction IDs
+        self.ops = 0
+        if belt_edges:
+            for u, v in belt_edges:
+                self.add_belt_edge(u, v)
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def add_belt_edge(self, src, dst):
+        # TODO (Week 12): add directed conveyor edge src -> dst
+        raise NotImplementedError
+
+    def induct(self, parcel):
+        """O(1) hash dup check; route priority=1 to heap, priority=2 to deque."""
+        # TODO (Weeks 4, 8, 9): reject duplicate, push to express_heap or std_belt
+        raise NotImplementedError
+
+    def route_to_chute_bfs(self, dest_chute, start="INTAKE"):
+        """BFS fewest-junction active path skipping self.jammed, or None."""
+        # TODO (Weeks 12-13): deque BFS on self.belt_graph
+        raise NotImplementedError
+
+    def step_sort(self):
+        """Sort next parcel (express_heap before std_belt); check route & capacity."""
+        # TODO (Weeks 8, 9, 11, 12): pop next parcel, check BFS route, enqueue chute or recirc
+        raise NotImplementedError
+
+    def lookup(self, parcel_id):
+        """O(1) average barcode tracking lookup."""
+        # TODO (Week 8): lookup in self.by_id
+        raise NotImplementedError
+
+    def parcels_in_weight_range(self, w_lo, w_hi):
+        """Pruned BST range query returning sorted parcels in [w_lo, w_hi]."""
+        # TODO (Week 11): pruned in-order walk on self.weight_bst
+        raise NotImplementedError
+
+    def __repr__(self):
+        return (
+            f"FastConveyorSim(std={len(self.std_belt)}, exp={len(self.express_heap)}, "
+            f"tracked={len(self.by_id)}, ops={self.ops})"
+        )</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="h-demo">
+      <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Show why calling <code>list.pop(0)</code> on a belt of <code>n</code> parcels triggers <code>n(n - 1) / 2</code> element shifts, while <code>deque.popleft()</code> or a <code>RingBuffer</code> stays <code>O(n)</code> total.</li>
+        <li>In the public sample above, when junction <code>J2</code> jams at tick <code>6</code>, which parcel gets rerouted through <code>J3 &rarr; J4</code> and which parcel cannot reach its chute at all?</li>
+        <li>How does your hash table handle collisions if you swap Python's built-in <code>dict</code> for your Week 8 <code>ChainingHashTable</code>, and what load factor keeps lookups <code>O(1)</code>?</li>
+        <li>Explain how you handle two parcels with the exact same <code>weight_kg</code> inside <code>self.weight_bst</code>.</li>
+      </ul>
+
+      <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li><strong>Chute drain command:</strong> Add a <code>DRAIN_CHUTE</code> action that empties a full chute and automatically re-inducts waiting parcels from <code>self.recirc</code>.</li>
+        <li><strong>Heavy-parcel lane rule:</strong> Route any parcel heavier than <code>10.0 kg</code> into a separate heavy chute even if its barcode lists another destination.</li>
+        <li><strong>Fairness ratio:</strong> Prevent express starvation by serving at most <code>3</code> express parcels in a row before advancing <code>1</code> standard parcel from <code>std_belt</code>.</li>
+        <li><strong>Chute load summary:</strong> Maintain an <code>O(1)</code> running total weight per chute and add a method returning the heaviest chute.</li>
+      </ul>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="teach-pendant.html">&larr; Project 11: Robot Teach Pendant</a>
+      <a href="index.html">All DSA Projects</a>
+      <a href="../index.html">DSA Course Home &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Data Structures and Algorithms &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">DSA Projects</a> &middot; <a href="../index.html">DSA home</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

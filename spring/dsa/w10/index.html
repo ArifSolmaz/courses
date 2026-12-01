@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 10: Trees &amp; Traversals — DSA</title>
+  <meta name="description" content="DSA Week 10: Binary TreeNode class, tree terminology (root, leaf, depth, height), pre-order, in-order, post-order, and BFS level-order traversals on engineering hierarchies.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 10</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 10 &middot; Phase 4: Heaps &amp; Trees</p>
+      <h1 id="page-title">Trees &amp; Traversals</h1>
+      <p class="lede">Build binary trees from a <code>TreeNode</code> class, master pre-order, in-order, post-order, and level-order traversals, and compute height and node counts on engineering hierarchies.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">TreeNode class</span>
+        <span class="chip">DFS &amp; BFS traversals</span>
+        <span class="chip">Height &amp; BOM hierarchies</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_10.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 10</span>
+      <ul>
+        <li>Use standard tree vocabulary accurately: root, parent, child, leaf, internal node, depth, and height.</li>
+        <li>Build binary trees with a <code>TreeNode(value, left=None, right=None)</code> class.</li>
+        <li>Implement and trace all four traversals: <strong>pre-order</strong>, <strong>in-order</strong>, <strong>post-order</strong> (DFS), and <strong>level-order</strong> (BFS with <code>deque</code>).</li>
+        <li>Verify that every full traversal visits all $n$ nodes once ($O(n)$ time), while space depends on tree height $h$ (DFS) or width $w$ (BFS).</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build and measure</span>
+      <p>A tree is a recursive structure: every child of a node is the root of a smaller subtree. Build <code>TreeNode</code>, pick the traversal order that matches the engineering question (top-down inspection vs bottom-up aggregation), and measure why traversal is $O(n)$ while balanced height is $O(\log n)$.</p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#vocab">1. Tree vocabulary &amp; TreeNode class</a></li>
+        <li><a href="#traversals">2. Four traversals &amp; when to use each</a></li>
+        <li><a href="#height">3. Height, depth &amp; memory trade-offs</a></li>
+        <li><a href="#examples">4. Worked examples</a></li>
+        <li><a href="#interactive">5. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">6. Exercises</a></li>
+        <li><a href="#self-check">7. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="vocab" aria-labelledby="h-vocab">
+      <h2 id="h-vocab"><span class="sec-num">01</span>Tree Vocabulary &amp; the <code>TreeNode</code> Class</h2>
+      <p>Whereas a linked list node has one <code>next</code> link, a <strong>binary tree</strong> node has up to two child links: <code>left</code> and <code>right</code>. A tree with $n$ nodes always has exactly $n - 1$ edges and zero cycles.</p>
+
+      <pre><code>          [Robot]           &lt;- root (depth 0, height 2)
+          /     \
+     [Arm]      [Base]      &lt;- internal nodes (depth 1)
+     /   \         \
+ [Grip] [Wrist]  [Wheels]   &lt;- leaves (depth 2, height 0)</code></pre>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Term</th>
+              <th>Definition</th>
+              <th>Example above</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Root</strong></td>
+              <td>Top node with no parent.</td>
+              <td><code>Robot</code></td>
+            </tr>
+            <tr>
+              <td><strong>Leaf</strong></td>
+              <td>Node with zero children (<code>left is None and right is None</code>).</td>
+              <td><code>Grip</code>, <code>Wrist</code>, <code>Wheels</code></td>
+            </tr>
+            <tr>
+              <td><strong>Depth of node $v$</strong></td>
+              <td>Number of edges from the root down to $v$ (root has depth $0$).</td>
+              <td>Depth of <code>Wrist</code> = $2$</td>
+            </tr>
+            <tr>
+              <td><strong>Height of node $v$</strong></td>
+              <td>Number of edges on the longest path from $v$ down to a leaf (empty tree has height $-1$; single leaf has height $0$).</td>
+              <td>Height of tree = $2$</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="traversals" aria-labelledby="h-traversals">
+      <h2 id="h-traversals"><span class="sec-num">02</span>The Four Traversals &amp; When Each Wins</h2>
+      <p>The three recursive <strong>depth-first traversals</strong> differ only in <em>when</em> they visit the current node (<code>N</code>) relative to its left (<code>L</code>) and right (<code>R</code>) subtrees:</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Traversal</th>
+              <th>Order</th>
+              <th>Natural Engineering Use</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Pre-order (DFS)</strong></td>
+              <td><code>N &rarr; L &rarr; R</code></td>
+              <td>Copy/serialize a hierarchy, or power-up parent bus before child modules.</td>
+            </tr>
+            <tr>
+              <td><strong>In-order (DFS)</strong></td>
+              <td><code>L &rarr; N &rarr; R</code></td>
+              <td>Read keys of a Binary Search Tree (Week 11) in sorted ascending order.</td>
+            </tr>
+            <tr>
+              <td><strong>Post-order (DFS)</strong></td>
+              <td><code>L &rarr; R &rarr; N</code></td>
+              <td>Bottom-up aggregation (sum subassembly masses, evaluate expression trees, safe child-before-parent shutdown).</td>
+            </tr>
+            <tr>
+              <td><strong>Level-order (BFS)</strong></td>
+              <td>Depth $0, 1, 2, \dots$ using a FIFO <code>deque</code></td>
+              <td>Inspect a system layer by layer (root controller &rarr; subsystem controllers &rarr; actuators).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Expression &amp; diagnostic trees</span>
+        <p>CNC macro expressions like <code>(10 + 2) * 3</code> parse into a binary expression tree where operators sit at internal nodes and numbers sit at leaves. Post-order traversal evaluates children before their parent operator (computing <code>10 + 2 = 12</code>, then <code>12 * 3 = 36</code>), naturally matching RPN evaluation from Week 4!</p>
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="height" aria-labelledby="h-height">
+      <h2 id="h-height"><span class="sec-num">03</span>Time &amp; Space Cost of Traversals</h2>
+      <p>Every traversal visits each of the $n$ nodes once and inspects each of the $n - 1$ edges once, so <strong>time complexity is always $O(n)$</strong>. Extra memory, however, depends on the tree's shape:</p>
+      <ul>
+        <li><strong>DFS (pre/in/post-order):</strong> Call-stack depth equals $h + 1$, so space is $O(h)$ &mdash; just $O(\log n)$ on a balanced tree, or $O(n)$ on a degenerate chain.</li>
+        <li><strong>BFS (level-order):</strong> The queue holds up to one full level at once, so space is $O(w)$ where $w$ is the maximum width &mdash; up to $\approx n/2 = O(n)$ at the bottom level of a complete binary tree!</li>
+      </ul>
+      <div class="key-eq">
+        <div class="key-eq-head">Nodes vs height of a binary tree</div>
+        <div class="key-eq-body">
+          <p>A binary tree of height $h \ge 0$ has at least $h + 1$ nodes (a single chain) and at most $2^{h + 1} - 1$ nodes (a full complete tree). Equivalently, for a balanced tree of $n$ nodes:</p>
+          $$h = \lfloor \log_2 n \rfloor = O(\log n).$$
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">04</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 10.1</span>
+          <h3>Tracing all four traversals on a 6-node binary tree</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Write the pre-order, in-order, post-order, and level-order outputs for the tree below:</p>
+          <pre><code>        10
+       /  \
+      5    15
+     / \     \
+    3   7    20</code></pre>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ul>
+              <li><strong>Pre-order (N-L-R):</strong> visit <code>10</code>, left subtree (<code>5, 3, 7</code>), right subtree (<code>15, 20</code>) &rarr; <code>[10, 5, 3, 7, 15, 20]</code>.</li>
+              <li><strong>In-order (L-N-R):</strong> left subtree (<code>3, 5, 7</code>), root <code>10</code>, right subtree (<code>15, 20</code>) &rarr; <code>[3, 5, 7, 10, 15, 20]</code>.</li>
+              <li><strong>Post-order (L-R-N):</strong> left subtree (<code>3, 7, 5</code>), right subtree (<code>20, 15</code>), root <code>10</code> &rarr; <code>[3, 7, 5, 20, 15, 10]</code>.</li>
+              <li><strong>Level-order (BFS):</strong> depth 0 (<code>10</code>), depth 1 (<code>5, 15</code>), depth 2 (<code>3, 7, 20</code>) &rarr; <code>[10, 5, 15, 3, 7, 20]</code>.</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 10.2</span>
+          <h3>Computing tree height recursively (post-order pattern)</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Trace <code>height(node)</code> using the base case <code>height(None) = -1</code> and recursive rule <code>1 + max(height(left), height(right))</code> on the 6-node tree in Example 10.1.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>Leaves <code>3</code>, <code>7</code>, and <code>20</code> each have two <code>None</code> children: $1 + \max(-1, -1) = 0$.</li>
+              <li>Node <code>5</code> has children <code>3</code> (height $0$) and <code>7</code> (height $0$): $1 + \max(0, 0) = 1$.</li>
+              <li>Node <code>15</code> has left <code>None</code> ($-1$) and right <code>20</code> ($0$): $1 + \max(-1, 0) = 1$.</li>
+              <li>Root <code>10</code> has left <code>5</code> ($1$) and right <code>15</code> ($1$): $1 + \max(1, 1) = 2$.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">05</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+
+      <div class="py-cell" data-py-cell data-title="Lab 10.1: TreeNode class &amp; all four traversals">
+        <pre><code>from collections import deque
+
+
+class TreeNode:
+    def __init__(self, value, left=None, right=None):
+        self.value = value
+        self.left = left
+        self.right = right
+
+    def __repr__(self):
+        return f"TreeNode({self.value!r})"
+
+
+def preorder(node, out=None):
+    if out is None:
+        out = []
+    if node is not None:
+        out.append(node.value)
+        preorder(node.left, out)
+        preorder(node.right, out)
+    return out
+
+
+def inorder(node, out=None):
+    if out is None:
+        out = []
+    if node is not None:
+        inorder(node.left, out)
+        out.append(node.value)
+        inorder(node.right, out)
+    return out
+
+
+def postorder(node, out=None):
+    if out is None:
+        out = []
+    if node is not None:
+        postorder(node.left, out)
+        postorder(node.right, out)
+        out.append(node.value)
+    return out
+
+
+def levelorder(root):
+    if root is None:
+        return []
+    out = []
+    q = deque([root])
+    while q:
+        node = q.popleft()
+        out.append(node.value)
+        if node.left is not None:
+            q.append(node.left)
+        if node.right is not None:
+            q.append(node.right)
+    return out
+
+
+def height(node):
+    if node is None:
+        return -1
+    return 1 + max(height(node.left), height(node.right))
+
+
+root = TreeNode(
+    10,
+    TreeNode(5, TreeNode(3), TreeNode(7)),
+    TreeNode(15, None, TreeNode(20)),
+)
+
+print("Pre-order:  ", preorder(root))
+print("In-order:   ", inorder(root))
+print("Post-order: ", postorder(root))
+print("Level-order:", levelorder(root))
+print("Tree height:", height(root))
+
+assert preorder(root) == [10, 5, 3, 7, 15, 20]
+assert inorder(root) == [3, 5, 7, 10, 15, 20]
+assert postorder(root) == [3, 7, 5, 20, 15, 10]
+assert levelorder(root) == [10, 5, 15, 3, 7, 20]
+assert height(root) == 2
+print("All traversal assertions passed.")
+</code></pre>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 10.2: Post-order expression tree evaluator">
+        <pre><code>class ExprNode:
+    def __init__(self, token, left=None, right=None):
+        self.token = token
+        self.left = left
+        self.right = right
+
+
+def eval_tree(node):
+    if node.left is None and node.right is None:
+        return float(node.token)
+    lv = eval_tree(node.left)
+    rv = eval_tree(node.right)
+    if node.token == "+":
+        return lv + rv
+    if node.token == "-":
+        return lv - rv
+    if node.token == "*":
+        return lv * rv
+    if node.token == "/":
+        return lv / rv
+    raise ValueError(f"unknown operator: {node.token}")
+
+
+# Expression: (10 + 2) * (8 - 5) = 36.0
+expr = ExprNode(
+    "*",
+    ExprNode("+", ExprNode(10), ExprNode(2)),
+    ExprNode("-", ExprNode(8), ExprNode(5)),
+)
+val = eval_tree(expr)
+print("Evaluated CNC macro expression =", val)
+assert val == 36.0
+</code></pre>
+      </div>
+
+      <h3>Operation-Counting Experiment: Full Traversal $O(n)$ vs Root-to-Leaf Path $O(\log n)$</h3>
+      <p>Run the widget below on complete binary trees of sizes $n = 15, 31, 63, 127, 255, 511$. Both <code>dfs_preorder</code> and <code>bfs_levelorder</code> visit every single node once ($n$ steps, tracking $n$), while descending a single root-to-leaf path visits only $\lfloor \log_2 n \rfloor + 1$ nodes (tracking $\log n$).</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 10 Op-Count: DFS &amp; BFS Full Traversal O(n) vs Balanced Tree Path O(log n)"
+           data-fn="count_ops"
+           data-sizes="15, 31, 63, 127, 255, 511"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[15,31,63,127,255,511],"series":{"dfs_preorder":[15,31,63,127,255,511],"bfs_levelorder":[15,31,63,127,255,511],"root_to_leaf_path":[4,5,6,7,8,9]}}'>
+        <pre><code>from collections import deque
+
+
+def count_ops(n):
+    # Complete binary tree of n nodes (indices 0..n-1)
+    dfs_visits = [0]
+
+    def preorder(i):
+        if i >= n:
+            return
+        dfs_visits[0] += 1
+        preorder(2 * i + 1)
+        preorder(2 * i + 2)
+
+    preorder(0)
+
+    bfs_visits = 0
+    q = deque([0])
+    while q:
+        u = q.popleft()
+        bfs_visits += 1
+        if 2 * u + 1 < n:
+            q.append(2 * u + 1)
+        if 2 * u + 2 < n:
+            q.append(2 * u + 2)
+
+    path_nodes = 0
+    curr = 0
+    while curr < n:
+        path_nodes += 1
+        curr = 2 * curr + 1
+
+    return {
+        "dfs_preorder": dfs_visits[0],
+        "bfs_levelorder": bfs_visits,
+        "root_to_leaf_path": path_nodes,
+    }
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">06</span>Exercises</h2>
+
+      <section class="exercise-bank" aria-label="Week 10 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Count total nodes and leaf nodes</h3>
+          </div>
+          <p>Write two recursive functions <code>count_nodes(node)</code> and <code>count_leaves(node)</code> for a binary tree of <code>TreeNode</code> objects.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def count_nodes(node):
+    if node is None:
+        return 0
+    return 1 + count_nodes(node.left) + count_nodes(node.right)
+
+def count_leaves(node):
+    if node is None:
+        return 0
+    if node.left is None and node.right is None:
+        return 1
+    return count_leaves(node.left) + count_leaves(node.right)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Maximum nodes at height $h = 5$</h3>
+          </div>
+          <p>What is the maximum number of nodes in a binary tree of height $h = 5$ (counting edges from root to deepest leaf)? How many leaves sit on the bottom level?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Total maximum nodes $= 2^{h + 1} - 1 = 2^6 - 1 = 63$. Leaves at depth $5$: $2^5 = 32$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Group level-order output by depth</h3>
+          </div>
+          <p>Modify <code>levelorder(root)</code> so it returns a list of lists &mdash; one list per depth level (e.g., <code>[[10], [5, 15], [3, 7, 20]]</code>).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def levels(root):
+    if root is None:
+        return []
+    out, q = [], deque([root])
+    while q:
+        level_size = len(q)
+        row = []
+        for _ in range(level_size):
+            node = q.popleft()
+            row.append(node.value)
+            if node.left: q.append(node.left)
+            if node.right: q.append(node.right)
+        out.append(row)
+    return out</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Iterative pre-order traversal using an explicit stack</h3>
+          </div>
+          <p>Write <code>preorder_iterative(root)</code> without recursion using a Python list stack. Remember which child must be pushed first so the left child is popped before the right child!</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def preorder_iterative(root):
+    if root is None:
+        return []
+    out, stack = [], [root]
+    while stack:
+        node = stack.pop()
+        out.append(node.value)
+        if node.right: stack.append(node.right)  # push right first!
+        if node.left: stack.append(node.left)    # so left pops first
+    return out</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Check if a binary tree is height-balanced in $O(n)$</h3>
+          </div>
+          <p>A tree is <em>height-balanced</em> if at every node, $|\text{height}(\text{left}) - \text{height}(\text{right})| \le 1$. Calling <code>height()</code> at every node separately takes $O(n^2)$ on a skewed tree; write a single bottom-up post-order pass that returns <code>-2</code> on imbalance and runs in $O(n)$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def is_balanced(root):
+    def check(node):
+        if node is None:
+            return -1
+        lh = check(node.left)
+        if lh == -2: return -2
+        rh = check(node.right)
+        if rh == -2 or abs(lh - rh) > 1: return -2
+        return 1 + max(lh, rh)
+    return check(root) != -2</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: Reconstruct a unique tree from pre-order and in-order</h3>
+          </div>
+          <p>Given <code>preorder = [10, 5, 3, 7, 15, 20]</code> and <code>inorder = [3, 5, 7, 10, 15, 20]</code> (distinct values), explain how to identify the root and split the left and right subtrees recursively.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>The first item of <code>preorder</code> (<code>10</code>) is always the root. Locate <code>10</code> inside <code>inorder</code> at index 3: everything left of index 3 (<code>[3, 5, 7]</code>) forms the left subtree (3 nodes), and everything right (<code>[15, 20]</code>) forms the right subtree (2 nodes). Recurse on the matching slices of <code>preorder</code> and <code>inorder</code>.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w10-heading">
+        <div class="sc-head">
+          <h3 id="sc-w10-heading">Week 10 Self-Check</h3>
+          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="14" data-tol="0" data-unit="edges">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> How many edges exist in any tree containing $n = 15$ nodes?</p>
+          <div class="sc-solution">
+            <p>Every tree on $n$ nodes has exactly $n - 1 = 15 - 1 = 14$ edges (every node except the root has exactly one parent edge).</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Which traversal visits both children of a node <em>before</em> visiting the node itself (ideal for bottom-up mass summation or expression evaluation)?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w10_q2" value="a"> Pre-order (N-L-R)</label>
+            <label class="sc-choice"><input type="radio" name="w10_q2" value="b"> In-order (L-N-R)</label>
+            <label class="sc-choice"><input type="radio" name="w10_q2" value="c"> Post-order (L-R-N)</label>
+          </div>
+          <div class="sc-solution">
+            <p>Post-order visits left subtree, then right subtree, and finally processes the parent node using its children's results.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Which auxiliary data structure drives a standard iterative level-order (BFS) tree traversal?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w10_q3" value="a"> A FIFO queue (<code>collections.deque</code>)</label>
+            <label class="sc-choice"><input type="radio" name="w10_q3" value="b"> A LIFO stack</label>
+            <label class="sc-choice"><input type="radio" name="w10_q3" value="c"> A binary min-heap</label>
+          </div>
+          <div class="sc-solution">
+            <p>Enqueuing children at the back and popping from the front via <code>deque.popleft()</code> processes all nodes at depth $d$ before any node at depth $d + 1$.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="31" data-tol="0" data-unit="nodes">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the maximum number of nodes in a binary tree of height $h = 4$ (where a single root node has height $0$)?</p>
+          <div class="sc-solution">
+            <p>Levels $0, 1, 2, 3, 4$ hold $1 + 2 + 4 + 8 + 16 = 2^{4+1} - 1 = 31$ nodes.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="O(n)|n">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> What is the time complexity of visiting every node in an $n$-node binary tree using in-order traversal?</p>
+          <div class="sc-solution">
+            <p>Every traversal visits each node once and follows each edge once, giving $O(n)$ time regardless of tree shape.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> For a 3-node tree with root <code>A</code>, left child <code>B</code>, and right child <code>C</code>, what is the post-order output?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w10_q6" value="a"> <code>A, B, C</code></label>
+            <label class="sc-choice"><input type="radio" name="w10_q6" value="b"> <code>B, C, A</code></label>
+            <label class="sc-choice"><input type="radio" name="w10_q6" value="c"> <code>B, A, C</code></label>
+          </div>
+          <div class="sc-solution">
+            <p>Post-order visits Left (<code>B</code>), then Right (<code>C</code>), then Node (<code>A</code>) &rarr; <code>B, C, A</code>.</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+
+    <section class="project-step-box" aria-labelledby="project-step-heading">
+      <div class="project-step-head">
+        <span class="project-step-tag">Project step &middot; Week 10</span>
+        <span class="project-step-due">Due before next class in PyQuest</span>
+      </div>
+      <h3 id="project-step-heading">Tree structure &amp; traversal plan for Improvement 2</h3>
+      <p>Map hierarchical or ordered views in your project onto Week 10's tree patterns:</p>
+      <ul>
+        <li>Sketch how hierarchical records, command histories, or ordered keys in your project map to a tree representation.</li>
+        <li>Verify which traversal order (in-order, post-order, or level-order) matches each summary report your project outputs.</li>
+      </ul>
+      <div class="project-step-actions">
+        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+      </div>
+      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../w9/">&larr; Week 09: Heap &amp; Priority Queue</a>
+      <a href="../">Course home</a>
+      <a href="../w11/">Week 11: Binary Search Trees &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 10 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
+  </footer>
+</body>
+</html>
