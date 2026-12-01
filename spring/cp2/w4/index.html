@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 04: dict as a Pipeline Tool — CP2</title>
+  <meta name="description" content="CP2 Week 04: Dictionaries as reusable pipeline stages — frequency counters, binned histograms, O(1) lookup tables, nested dicts, and combined diagnostic pipelines.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 04</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 3: Data Tools for Your Pipeline &middot; Week 04</p>
+      <h1 id="page-title"><code>dict</code> as a Pipeline Tool</h1>
+      <p class="lede">Lists store ordered streams of measurements. Dictionaries turn those streams into structured engineering summaries through three reusable patterns: <strong>Counter</strong>, <strong>Histogram</strong>, and <strong>Lookup Table</strong>.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">Counter</span>
+        <span class="chip">Histogram</span>
+        <span class="chip">Lookup table</span>
+        <span class="chip">Nested dicts</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_04.ipynb" target="_blank" rel="noopener">Open Week 04 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 04</span>
+      <ul>
+        <li>Access, update, and iterate Python dictionaries safely with <code>.get()</code>, <code>.keys()</code>, <code>.values()</code>, and <code>.items()</code> without triggering <code>KeyError</code>.</li>
+        <li>Implement the <strong>Counter</strong> pattern to tally categorical machine states or fault codes and verify total-count invariants.</li>
+        <li>Implement the <strong>Histogram</strong> pattern to group continuous sensor values into non-overlapping numeric bins.</li>
+        <li>Use a <strong>Lookup Table</strong> dictionary to replace repetitive <code>if / elif</code> chains for fault descriptions, calibration gains, or G-code commands.</li>
+        <li>Combine Counter, Histogram, and Lookup functions into a single decomposed diagnostic pipeline verified with <code>assert</code>.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>Every tool in CP2 becomes a stage in your pipeline (<strong>read &rarr; clean &rarr; process &rarr; output</strong>). A Lookup Table translates raw IDs or applies calibration during <strong>clean / process</strong>; a Counter or Histogram aggregates thousands of log rows into a compact summary ready for <strong>output</strong>.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#dict-essentials">4.1 Dictionary Essentials for Pipelines</a></li>
+        <li><a href="#counter-pattern">4.2 Pattern 1: Counter (Frequency Map)</a></li>
+        <li><a href="#histogram-pattern">4.3 Pattern 2: Histogram (Numeric Bins)</a></li>
+        <li><a href="#lookup-pattern">4.4 Pattern 3: Lookup Table (O(1) Mapping)</a></li>
+        <li><a href="#nested-combined">4.5 Nested Dicts &amp; Combined Pipeline</a></li>
+        <li><a href="#worked-examples">4.6 Worked Examples</a></li>
+        <li><a href="#exercises">4.7 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">4.8 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 4.1 -->
+    <section id="dict-essentials">
+      <h2><span class="sec-num">4.1</span>Dictionary Essentials for Pipelines</h2>
+      <p>A Python <code>dict</code> maps unique immutable keys (such as strings, integers, or tuples) to any value. Under the hood, Python uses a hash table, so checking <code>key in d</code> or reading <code>d[key]</code> takes constant average time <code>O(1)</code> even when the dictionary holds thousands of entries.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Safe pattern</th>
+              <th>Why it matters in a pipeline</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Safe lookup</strong></td>
+              <td><code>d.get(key, default)</code></td>
+              <td>Returns <code>default</code> instead of crashing with <code>KeyError</code> on an unknown sensor or fault code.</td>
+            </tr>
+            <tr>
+              <td><strong>Pair iteration</strong></td>
+              <td><code>for k, v in d.items():</code></td>
+              <td>Reads keys and values together cleanly without repeated <code>d[k]</code> indexing.</td>
+            </tr>
+            <tr>
+              <td><strong>Totals &amp; checks</strong></td>
+              <td><code>sum(counts.values())</code></td>
+              <td>Lets you write invariant checks such as <code>assert sum(counts.values()) == len(events)</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Pure copy</strong></td>
+              <td><code>copy_d = dict(d)</code></td>
+              <td>Prevents helper functions from mutating a caller's dictionary in place.</td>
+            </tr>
+            <tr>
+              <td><strong>Comprehension</strong></td>
+              <td><code>{k: round(v, 2) for k, v in d.items()}</code></td>
+              <td>Transforms or filters a dictionary into a new dictionary in one clear line.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 4.2 -->
+    <section id="counter-pattern">
+      <h2><span class="sec-num">4.2</span>Pattern 1: Counter (Frequency Map)</h2>
+      <p>Whenever a pipeline receives a list of discrete labels&mdash;such as PLC alarm codes, sensor IDs, or robot states (<code>"IDLE"</code>, <code>"RUN"</code>, <code>"FAULT"</code>)&mdash;a <strong>Counter</strong> maps each distinct label to how many times it occurred:</p>
+      <pre><code>def count_items(items):
+    """Return a dict mapping each item to its occurrence count."""
+    counts = {}
+    for item in items:
+        counts[item] = counts.get(item, 0) + 1
+    return counts</code></pre>
+      <p>Notice the clean invariant: for any input list <code>items</code>, the sum of all counts must equal the input length: <code>sum(counts.values()) == len(items)</code>. Checking that invariant with <code>assert</code> guarantees no item was silently dropped or double-counted.</p>
+
+      <p>Run Cell 4.1 to count PLC fault codes, sort them from most frequent to least frequent, and check the count invariant.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 4.1: Counter pattern — PLC fault log summary">
+        <pre><code>def count_faults(codes):
+    """Count occurrences of each fault code in codes."""
+    counts = {}
+    for code in codes:
+        counts[code] = counts.get(code, 0) + 1
+    return counts
+
+
+def top_faults(counts, k=3):
+    """Return top-k (code, count) pairs sorted by descending count then code."""
+    ordered = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+    return ordered[:k]
+
+
+plc_log = [
+    "E101", "E204", "E101", "E305", "E101",
+    "E204", "E101", "E409", "E204", "E101"
+]
+
+counts = count_faults(plc_log)
+top_two = top_faults(counts, k=2)
+
+# Fundamental counter invariant
+assert sum(counts.values()) == len(plc_log)
+assert counts["E101"] == 5
+assert top_two == [("E101", 5), ("E204", 3)]
+
+print("Fault counts:", counts)
+print("Top 2 faults:", top_two)
+print("Counter assertions passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 4.3 -->
+    <section id="histogram-pattern">
+      <h2><span class="sec-num">4.3</span>Pattern 2: Histogram (Numeric Bins)</h2>
+      <p>Counting exact floating-point numbers like <code>41.23 C</code> and <code>41.27 C</code> separately produces one entry per reading and hides the distribution. A <strong>Histogram</strong> splits continuous numbers into discrete, non-overlapping bins (ranges) and counts how many readings fall into each bin.</p>
+      <p>Decompose a histogram cleanly into two functions:</p>
+      <ol>
+        <li>A leaf function <code>classify_band(value)</code> that maps one number to one bin label with crisp, gap-free boundaries (for example, <code>&lt; 20</code>, <code>20 &lt;= v &lt; 60</code>, <code>60 &lt;= v &lt; 80</code>, <code>&gt;= 80</code>).</li>
+        <li>A stage function <code>build_histogram(values)</code> that pre-initialises all bin counts to <code>0</code> (so empty bins still appear in reports!) and tallies each value.</li>
+      </ol>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Boundary safety rule</span>
+        <p>Use half-open intervals <code>[low, high)</code> (<code>low &lt;= x &lt; high</code>) so boundary values like <code>60.0</code> land in exactly one bin&mdash;never zero bins and never two bins. Always assert <code>sum(hist.values()) == len(values)</code>.</p>
+      </div>
+
+      <p>Run Cell 4.2 to bucket motor temperatures into four operating bands and inspect the resulting text bar chart.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 4.2: Histogram pattern — motor operating temperature bands">
+        <pre><code>BAND_ORDER = ("COLD", "NORMAL", "WARM", "OVERHEAT")
+
+
+def classify_temp_band(temp_c):
+    """Map one temperature (C) into a non-overlapping operating band."""
+    if temp_c &lt; 20.0:
+        return "COLD"
+    if temp_c &lt; 60.0:
+        return "NORMAL"
+    if temp_c &lt; 80.0:
+        return "WARM"
+    return "OVERHEAT"
+
+
+def build_temp_histogram(temps_c):
+    """Count readings in each operating band, preserving zero-count bins."""
+    hist = {band: 0 for band in BAND_ORDER}
+    for temp in temps_c:
+        band = classify_temp_band(temp)
+        hist[band] += 1
+    return hist
+
+
+motor_temps = [18.5, 42.0, 55.2, 60.0, 74.8, 81.2, 49.0, 79.9, 85.0, 58.1]
+hist = build_temp_histogram(motor_temps)
+
+assert sum(hist.values()) == len(motor_temps)
+assert hist == {"COLD": 1, "NORMAL": 4, "WARM": 3, "OVERHEAT": 2}
+
+for band in BAND_ORDER:
+    bar = "#" * hist[band]
+    print(f"{band:&lt;9} | {bar:&lt;10} ({hist[band]})")
+print("Histogram invariant passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 4.4 -->
+    <section id="lookup-pattern">
+      <h2><span class="sec-num">4.4</span>Pattern 3: Lookup Table (O(1) Mapping)</h2>
+      <p>Whenever you see a long <code>if / elif / elif</code> chain that checks the same variable against constant values (error codes, sensor IDs, CNC G-codes), replace it with a <strong>Lookup Table</strong> dictionary.</p>
+      <p>Why? A lookup table separates <em>data</em> from <em>logic</em>: adding a new sensor channel or fault code means adding one dictionary entry in <code>CONFIG</code> instead of modifying control flow. Always use <code>.get(key, default)</code> so unexpected inputs fail safely.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Multi-channel load-cell calibration</span>
+        <p>A robotic gripper with four force sensors rarely has four identical calibration curves. Storing <code>CALIBRATION = {"LC1": (1.02, -0.05), "LC2": (0.98, 0.03), ...}</code> lets one pure function calibrate any channel by looking up <code>(gain, offset)</code> in <code>O(1)</code> time.</p>
+      </div>
+
+      <p>Run Cell 4.3 to apply a per-channel calibration lookup table and decode CNC fault codes safely.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 4.3: Lookup tables — load-cell calibration and fault decoding">
+        <pre><code># Calibration table: sensor_id -&gt; (gain_n_per_v, offset_n)
+CALIBRATION = {
+    "LC1": (25.0, -0.5),
+    "LC2": (24.5, 0.2),
+    "LC3": (25.4, 0.0),
+}
+
+FAULT_TABLE = {
+    "E101": ("Overcurrent trip", "HIGH"),
+    "E204": ("Encoder signal timeout", "MEDIUM"),
+    "E305": ("Coolant pressure low", "MEDIUM"),
+}
+
+
+def calibrate_force(sensor_id, volts, cal_table):
+    """Apply (gain, offset) lookup for sensor_id, defaulting to (1.0, 0.0)."""
+    gain, offset = cal_table.get(sensor_id, (1.0, 0.0))
+    return round(gain * volts + offset, 2)
+
+
+def decode_fault(code, fault_table):
+    """Return (description, severity) for code, with a safe fallback."""
+    return fault_table.get(code, ("Unknown fault code", "UNKNOWN"))
+
+
+raw_readings = [("LC1", 2.0), ("LC2", 1.0), ("LC3", 1.5), ("LC9", 2.0)]
+calibrated = [(sid, calibrate_force(sid, v, CALIBRATION)) for sid, v in raw_readings]
+
+assert calibrated[0] == ("LC1", 49.5)
+assert calibrated[1] == ("LC2", 24.7)
+assert calibrated[3] == ("LC9", 2.0)  # fallback (1.0, 0.0)
+assert decode_fault("E101", FAULT_TABLE) == ("Overcurrent trip", "HIGH")
+assert decode_fault("E999", FAULT_TABLE) == ("Unknown fault code", "UNKNOWN")
+
+print("Calibrated forces (N):", calibrated)
+print("Decode E204:", decode_fault("E204", FAULT_TABLE))
+print("Decode E999:", decode_fault("E999", FAULT_TABLE))
+print("Lookup table assertions passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 4.5 -->
+    <section id="nested-combined">
+      <h2><span class="sec-num">4.5</span>Nested Dicts &amp; Combined Pipeline</h2>
+      <p>Real sensor logs combine multiple streams in one file. A <strong>nested dictionary</strong> groups readings by sensor ID first (<code>{"S1": [21.0, 22.5], "S2": [40.1, 41.0]}</code>) and then computes a per-sensor summary dict (<code>{"S1": {"count": 2, "mean": 21.75, "max": 22.5}}</code>).</p>
+      <p>Now combine all three dictionary patterns&mdash;<strong>Lookup + Counter + Histogram</strong>&mdash;into one clean 6-function diagnostic pipeline in Cell 4.4.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 4.4: Combined Lookup + Counter + Histogram factory pipeline">
+        <pre><code>SEVERITY_MAP = {
+    "E101": "CRITICAL",
+    "E204": "WARN",
+    "E305": "WARN",
+    "E409": "INFO",
+}
+
+DURATION_BINS = ("SHORT(&lt;5s)", "MEDIUM(5-30s)", "LONG(&gt;=30s)")
+
+
+def lookup_severity(code, sev_map):
+    """Map a fault code to its severity label."""
+    return sev_map.get(code, "UNKNOWN")
+
+
+def count_by_severity(events, sev_map):
+    """Count events grouped by severity using a Lookup + Counter stage."""
+    counts = {}
+    for code, _dur_s in events:
+        sev = lookup_severity(code, sev_map)
+        counts[sev] = counts.get(sev, 0) + 1
+    return counts
+
+
+def classify_duration(dur_s):
+    """Bucket fault duration in seconds into one of three bins."""
+    if dur_s &lt; 5.0:
+        return DURATION_BINS[0]
+    if dur_s &lt; 30.0:
+        return DURATION_BINS[1]
+    return DURATION_BINS[2]
+
+
+def duration_histogram(events):
+    """Build a duration histogram covering all valid event durations."""
+    hist = {b: 0 for b in DURATION_BINS}
+    for _code, dur_s in events:
+        if dur_s &gt;= 0.0:
+            hist[classify_duration(dur_s)] += 1
+    return hist
+
+
+def format_diagnostics(sev_counts, dur_hist):
+    """Format combined severity counts and duration histogram as text."""
+    lines = ["=== Factory Cell Diagnostics ===", "By severity:"]
+    for sev in sorted(sev_counts):
+        lines.append(f"  {sev:&lt;10}: {sev_counts[sev]}")
+    lines.append("By duration:")
+    for label in DURATION_BINS:
+        lines.append(f"  {label:&lt;15}: {dur_hist[label]}")
+    return "\n".join(lines)
+
+
+def run_diagnostics(events, sev_map):
+    """Zero-logic orchestrator wiring Lookup, Counter, Histogram, and Output."""
+    sev_counts = count_by_severity(events, sev_map)
+    dur_hist = duration_histogram(events)
+    return format_diagnostics(sev_counts, dur_hist), sev_counts, dur_hist
+
+
+# Sample events: (fault_code, duration_seconds)
+shift_events = [
+    ("E101", 45.0),
+    ("E204", 3.2),
+    ("E305", 12.5),
+    ("E101", 31.0),
+    ("E409", 1.0),
+    ("E999", 8.0),
+]
+
+report, sev_counts, dur_hist = run_diagnostics(shift_events, SEVERITY_MAP)
+assert sum(sev_counts.values()) == len(shift_events)
+assert sum(dur_hist.values()) == len(shift_events)
+assert sev_counts == {"CRITICAL": 2, "WARN": 2, "INFO": 1, "UNKNOWN": 1}
+assert dur_hist == {"SHORT(&lt;5s)": 2, "MEDIUM(5-30s)": 2, "LONG(&gt;=30s)": 2}
+
+print(report)
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 4.6 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">4.6</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 4.1</span>
+          <h3>Replacing an <code>if / elif</code> G-Code Decoder with a Lookup Table &amp; Counter</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A CNC toolpath verifier receives a list of uppercase command tokens like <code>["G00", "G01", "G01", "M03", "G02", "G99"]</code>. Replace a 15-line <code>if / elif</code> chain with a lookup dictionary mapping each command to its category (<code>"MOTION"</code>, <code>"SPINDLE"</code>, <code>"OTHER"</code>) and count commands per category.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Separate lookup data from logic.</strong></p>
+            <pre><code>GCODE_CATEGORY = {
+    "G00": "MOTION",
+    "G01": "MOTION",
+    "G02": "MOTION",
+    "G03": "MOTION",
+    "M03": "SPINDLE",
+    "M04": "SPINDLE",
+    "M05": "SPINDLE",
+}</code></pre>
+            <p><strong>Step 2 &mdash; Write two pure functions (Lookup leaf + Counter stage).</strong></p>
+            <pre><code>def categorize_gcode(token, table):
+    """Map a G/M-code token to its category, defaulting to 'OTHER'."""
+    return table.get(token.strip().upper(), "OTHER")
+
+
+def count_gcode_categories(tokens, table):
+    """Count G-code tokens grouped by category."""
+    counts = {}
+    for tok in tokens:
+        cat = categorize_gcode(tok, table)
+        counts[cat] = counts.get(cat, 0) + 1
+    return counts</code></pre>
+            <p><strong>Step 3 &mdash; Verify invariant and fallback behaviour.</strong></p>
+            <pre><code>prog = ["G00", "G01", "G01", "M03", "G02", "G99"]
+res = count_gcode_categories(prog, GCODE_CATEGORY)
+assert res == {"MOTION": 4, "SPINDLE": 1, "OTHER": 1}
+assert sum(res.values()) == len(prog)</code></pre>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 4.2</span>
+          <h3>Grouping Multi-Sensor Readings into a Nested Summary Dictionary</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Given a list of <code>(sensor_id, temp_c)</code> tuples from three thermal zones, write two pure functions: <code>group_by_sensor(records)</code> returning <code>{sensor_id: [temps...]}</code>, and <code>summarize_sensors(grouped)</code> returning <code>{sensor_id: {"count": n, "min": lo, "max": hi, "mean": avg}}</code>.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Group cleanly without mutating caller tuples or relying on shared lists.</strong></p>
+            <pre><code>def group_by_sensor(records):
+    """Group (sensor_id, value) tuples into {sensor_id: [values...]}."""
+    grouped = {}
+    for sensor_id, value in records:
+        if sensor_id not in grouped:
+            grouped[sensor_id] = []
+        grouped[sensor_id].append(value)
+    return grouped
+
+
+def summarize_sensors(grouped):
+    """Compute per-sensor count, min, max, and rounded mean."""
+    return {
+        sid: {
+            "count": len(vals),
+            "min": min(vals),
+            "max": max(vals),
+            "mean": round(sum(vals) / len(vals), 2),
+        }
+        for sid, vals in grouped.items()
+        if vals
+    }</code></pre>
+            <p><strong>Step 2 &mdash; Check invariants with <code>assert</code>.</strong></p>
+            <pre><code>rows = [("S1", 22.0), ("S2", 40.0), ("S1", 26.0), ("S2", 44.0), ("S1", 24.0)]
+grouped = group_by_sensor(rows)
+summary = summarize_sensors(grouped)
+assert sum(info["count"] for info in summary.values()) == len(rows)
+assert summary["S1"] == {"count": 3, "min": 22.0, "max": 26.0, "mean": 24.0}
+assert summary["S2"] == {"count": 2, "min": 40.0, "max": 44.0, "mean": 42.0}</code></pre>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 4.7 -->
+    <section id="exercises">
+      <h2><span class="sec-num">4.7</span>Exercises</h2>
+      <p>Use the filter bar to focus on Basic, Standard, or Challenge tasks.</p>
+
+      <section class="exercise-bank" aria-label="Week 04 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Robot Mode Frequency Counter</h3>
+          </div>
+          <p>Write <code>count_modes(states)</code> using <code>.get()</code> to count occurrences of <code>"IDLE"</code>, <code>"RUN"</code>, and <code>"FAULT"</code> in a list of robot state strings. Assert that <code>sum(res.values()) == len(states)</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def count_modes(states):
+    """Count occurrences of each robot operating mode."""
+    counts = {}
+    for s in states:
+        counts[s] = counts.get(s, 0) + 1
+    return counts
+
+
+log = ["IDLE", "RUN", "RUN", "FAULT", "RUN", "IDLE"]
+res = count_modes(log)
+assert res == {"IDLE": 2, "RUN": 3, "FAULT": 1}
+assert sum(res.values()) == len(log)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Status LED Lookup Table</h3>
+          </div>
+          <p>Replace an <code>if / elif</code> chain with a lookup dictionary mapping <code>"OK" -&gt; "GREEN"</code>, <code>"WARN" -&gt; "AMBER"</code>, <code>"FAULT" -&gt; "RED"</code>, and returning <code>"OFF"</code> for any unknown status.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>LED_MAP = {"OK": "GREEN", "WARN": "AMBER", "FAULT": "RED"}
+
+def status_to_led(status, led_map=LED_MAP):
+    """Return indicator LED color for status, or 'OFF' if unknown."""
+    return led_map.get(status, "OFF")
+
+
+assert status_to_led("WARN") == "AMBER"
+assert status_to_led("BOOT") == "OFF"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Dict Comprehension for Unit Conversion</h3>
+          </div>
+          <p>Given <code>mv_by_channel = {"CH0": 1250, "CH1": 3300, "CH2": 4950}</code>, write a one-line dict comprehension creating a new dict <code>v_by_channel</code> with values converted to volts (divided by <code>1000.0</code>) and rounded to 2 decimal places.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>mv_by_channel = {"CH0": 1250, "CH1": 3300, "CH2": 4950}
+v_by_channel = {ch: round(mv / 1000.0, 2) for ch, mv in mv_by_channel.items()}
+assert v_by_channel == {"CH0": 1.25, "CH1": 3.3, "CH2": 4.95}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Four-Bin Vibration Amplitude Histogram</h3>
+          </div>
+          <p>Write <code>vibration_histogram(amps_mm_s)</code> binning RMS vibration velocity into <code>"GOOD" (&lt; 1.8)</code>, <code>"SATISFACTORY" (1.8 &lt;= v &lt; 4.5)</code>, <code>"UNSATISFACTORY" (4.5 &lt;= v &lt; 7.1)</code>, and <code>"DANGER" (&gt;= 7.1)</code> (ISO 10816 bands). Pre-populate all four keys with <code>0</code> and test exact boundary values <code>1.8</code>, <code>4.5</code>, and <code>7.1</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def classify_vibration(v):
+    if v &lt; 1.8:
+        return "GOOD"
+    if v &lt; 4.5:
+        return "SATISFACTORY"
+    if v &lt; 7.1:
+        return "UNSATISFACTORY"
+    return "DANGER"
+
+
+def vibration_histogram(amps_mm_s):
+    hist = {"GOOD": 0, "SATISFACTORY": 0, "UNSATISFACTORY": 0, "DANGER": 0}
+    for v in amps_mm_s:
+        hist[classify_vibration(v)] += 1
+    return hist
+
+
+vals = [0.9, 1.8, 4.4, 4.5, 7.1, 9.2]
+h = vibration_histogram(vals)
+assert h == {"GOOD": 1, "SATISFACTORY": 2, "UNSATISFACTORY": 1, "DANGER": 2}
+assert sum(h.values()) == len(vals)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Group Encoder Ticks by Axis</h3>
+          </div>
+          <p>Write a pure function <code>group_by_axis(samples)</code> that converts <code>[("X", 120), ("Y", 80), ("X", 135), ("Z", 40)]</code> into <code>{"X": [120, 135], "Y": [80], "Z": [40]}</code> without mutating the caller's list.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def group_by_axis(samples):
+    """Group (axis, ticks) pairs into {axis: [ticks...]}."""
+    grouped = {}
+    for axis, ticks in samples:
+        if axis not in grouped:
+            grouped[axis] = []
+        grouped[axis].append(ticks)
+    return grouped
+
+
+assert group_by_axis([("X", 120), ("Y", 80), ("X", 135), ("Z", 40)]) == {
+    "X": [120, 135], "Y": [80], "Z": [40]
+}
+assert group_by_axis([]) == {}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Most Frequent Fault Code</h3>
+          </div>
+          <p>Write <code>most_common_fault(counts)</code> that returns <code>(code, count)</code> for the highest count in a counter dict, breaking ties alphabetically by code, or returns <code>None</code> if <code>counts</code> is empty.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def most_common_fault(counts):
+    """Return (code, count) with highest count (ties broken by code), or None."""
+    if not counts:
+        return None
+    return min(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+
+
+assert most_common_fault({"E2": 3, "E1": 3, "E3": 1}) == ("E1", 3)
+assert most_common_fault({}) is None</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Calibrate &amp; Summarize Multi-Sensor Pipeline</h3>
+          </div>
+          <p>Given raw records <code>[("S1", 2.0), ("S2", 4.0), ("S1", 3.0)]</code> and <code>GAINS = {"S1": (10.0, -1.0), "S2": (5.0, 0.0)}</code>, decompose into: (1) <code>apply_lookup_calibration(records, gains)</code> returning calibrated <code>(sid, val)</code> tuples (skipping sensors missing from <code>gains</code>), (2) <code>group_by_sensor(cal_records)</code>, and (3) <code>sensor_means(grouped)</code> returning <code>{sid: mean}</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def apply_lookup_calibration(records, gains):
+    """Calibrate records whose sensor_id exists in gains: {sid: (gain, offset)}."""
+    out = []
+    for sid, raw in records:
+        if sid in gains:
+            gain, offset = gains[sid]
+            out.append((sid, gain * raw + offset))
+    return out
+
+
+def group_by_sensor(records):
+    grouped = {}
+    for sid, val in records:
+        grouped.setdefault(sid, []).append(val)
+    return grouped
+
+
+def sensor_means(grouped):
+    return {sid: round(sum(vals) / len(vals), 2) for sid, vals in grouped.items() if vals}
+
+
+gains = {"S1": (10.0, -1.0), "S2": (5.0, 0.0)}
+cal = apply_lookup_calibration([("S1", 2.0), ("S2", 4.0), ("S1", 3.0), ("S9", 1.0)], gains)
+assert cal == [("S1", 19.0), ("S2", 20.0), ("S1", 29.0)]
+assert sensor_means(group_by_sensor(cal)) == {"S1": 24.0, "S2": 20.0}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Pure Merge of Two Shift Counters</h3>
+          </div>
+          <p>Write <code>merge_counts(shift_a, shift_b)</code> that returns a new dictionary summing counts for every fault code appearing in either shift. Neither <code>shift_a</code> nor <code>shift_b</code> may be mutated. Verify the total-count invariant <code>sum(merged.values()) == sum(shift_a.values()) + sum(shift_b.values())</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def merge_counts(shift_a, shift_b):
+    """Combine two counter dictionaries into a new summed dictionary."""
+    merged = dict(shift_a)
+    for code, count in shift_b.items():
+        merged[code] = merged.get(code, 0) + count
+    return merged
+
+
+a = {"E1": 2, "E2": 1}
+b = {"E2": 4, "E3": 3}
+m = merge_counts(a, b)
+assert m == {"E1": 2, "E2": 5, "E3": 3}
+assert a == {"E1": 2, "E2": 1} and b == {"E2": 4, "E3": 3}
+assert sum(m.values()) == sum(a.values()) + sum(b.values())</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Full 6-Function Servo Alarm Analyzer</h3>
+          </div>
+          <p>Design and implement a 6-function pipeline that reads raw alarm strings <code>"M1,E101,12.5"</code> (<code>motor,code,duration_s</code>), parses valid lines, translates codes via a lookup table to severities, counts alarms per motor (nested dict or counter), builds a 2-bin duration histogram (<code>&lt; 10s</code> vs <code>&gt;= 10s</code>), and returns a clean summary dict. Test on valid and malformed lines.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def parse_alarm(line):
+    parts = [p.strip() for p in line.split(",")]
+    if len(parts) != 3:
+        return None
+    try:
+        dur = float(parts[2])
+    except ValueError:
+        return None
+    if dur &lt; 0:
+        return None
+    return (parts[0], parts[1], dur)
+
+def parse_all_alarms(lines):
+    return [r for r in (parse_alarm(ln) for ln in lines) if r is not None]
+
+def count_per_motor(records):
+    counts = {}
+    for motor, _code, _dur in records:
+        counts[motor] = counts.get(motor, 0) + 1
+    return counts
+
+def count_severities(records, sev_map):
+    counts = {}
+    for _motor, code, _dur in records:
+        sev = sev_map.get(code, "UNKNOWN")
+        counts[sev] = counts.get(sev, 0) + 1
+    return counts
+
+def duration_bins(records, cutoff_s=10.0):
+    hist = {"SHORT": 0, "LONG": 0}
+    for _motor, _code, dur in records:
+        hist["SHORT" if dur &lt; cutoff_s else "LONG"] += 1
+    return hist
+
+def analyze_servo_alarms(lines, sev_map):
+    recs = parse_all_alarms(lines)
+    return {
+        "valid": len(recs),
+        "by_motor": count_per_motor(recs),
+        "by_severity": count_severities(recs, sev_map),
+        "durations": duration_bins(recs),
+    }
+
+sample = ["M1,E101,12.5", "bad", "M2,E204,4.0", "M1,E204,9.9"]
+out = analyze_servo_alarms(sample, {"E101": "HIGH", "E204": "LOW"})
+assert out == {
+    "valid": 3,
+    "by_motor": {"M1": 2, "M2": 1},
+    "by_severity": {"HIGH": 1, "LOW": 2},
+    "durations": {"SHORT": 2, "LONG": 1},
+}</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 4.8 -->
+    <section id="self-check">
+      <h2><span class="sec-num">4.8</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w4-heading">
+        <div class="sc-head">
+          <h3 id="sc-w4-heading">Week 04 Self-Check</h3>
+          <p>Check each answer individually or click Check all to grade your score and view worked solutions.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Suppose <code>counts = {"E101": 2}</code>. What does <code>counts.get("E404", 0)</code> return, and what happens to <code>counts</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w4_q1" value="a"> Raises <code>KeyError</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q1" value="b"> Returns <code>0</code> and leaves <code>counts</code> unchanged (still only <code>"E101"</code>).</label>
+            <label class="sc-choice"><input type="radio" name="w4_q1" value="c"> Returns <code>0</code> and inserts <code>"E404": 0</code> into <code>counts</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q1" value="d"> Returns <code>None</code>.</label>
+          </div>
+          <div class="sc-solution"><p><code>dict.get(key, default)</code> safely returns <code>default</code> when <code>key</code> is absent without mutating the dictionary.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="6" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Given <code>events = ["OK", "WARN", "OK", "FAULT", "OK", "WARN"]</code>, you run <code>counts = count_modes(events)</code>. What is <code>sum(counts.values())</code>?</p>
+          <div class="sc-solution"><p><code>counts</code> is <code>{"OK": 3, "WARN": 2, "FAULT": 1}</code>, so <code>sum(counts.values()) = 3 + 2 + 1 = 6</code>, which always equals <code>len(events)</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="items|items()|.items()" data-placeholder="dict method name">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Which dictionary method lets you iterate over key-value pairs cleanly as <code>for key, val in d._____:</code>?</p>
+          <div class="sc-solution"><p>Use <strong><code>.items()</code></strong> (for example, <code>for code, count in counts.items():</code>).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Why is a Lookup Table dictionary usually preferred over a 10-branch <code>if / elif</code> chain for mapping fault codes to descriptions?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w4_q4" value="a"> Python limits <code>if / elif</code> chains to at most 8 branches.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q4" value="b"> Dictionaries automatically sort keys alphabetically on lookup.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q4" value="c"> It separates data from logic, runs in O(1) average lookup time, and lets you add new codes in CONFIG without touching code.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q4" value="d"> It eliminates the need for string keys.</label>
+          </div>
+          <div class="sc-solution"><p>A lookup dictionary keeps mapping data cleanly in configuration, executes in constant average time <code>O(1)</code>, and scales easily when new codes or channels are added.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="12" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Given lookup table <code>GAINS = {"S1": 2.0, "S2": 0.5}</code> and raw readings <code>[("S1", 3.5), ("S2", 10.0)]</code>, each reading is multiplied by its sensor's gain. What is the sum of the two calibrated readings?</p>
+          <div class="sc-solution"><p><code>S1</code>: <code>3.5 * 2.0 = 7.0</code>; <code>S2</code>: <code>10.0 * 0.5 = 5.0</code>. Sum = <code>7.0 + 5.0 = 12.0</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> You build a histogram over <code>n</code> valid continuous readings using gap-free, non-overlapping bins. Which assertion is an essential invariant test?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w4_q6" value="a"> <code>assert sum(hist.values()) == len(readings)</code></label>
+            <label class="sc-choice"><input type="radio" name="w4_q6" value="b"> <code>assert len(hist) == len(readings)</code></label>
+            <label class="sc-choice"><input type="radio" name="w4_q6" value="c"> <code>assert max(hist.values()) == 1</code></label>
+            <label class="sc-choice"><input type="radio" name="w4_q6" value="d"> <code>assert min(hist.values()) &gt; 0</code></label>
+          </div>
+          <div class="sc-solution"><p>Every reading must fall into exactly one bin, so the total count across all bins must equal <code>len(readings)</code>. Individual bins may legitimately have count <code>0</code>.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w3/">&larr; Week 03: Decomposition Recipe</a>
+      <a href="../">Course home</a>
+      <span class="coming-soon">Week 05 coming soon</span>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 04 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

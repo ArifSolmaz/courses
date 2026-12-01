@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 02: Functions in Depth — CP2</title>
+  <meta name="description" content="CP2 Week 02: Default and named arguments, the mutable default trap, pure functions, zero-range guards, Google-style docstrings, and reusable helper libraries.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 02</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 2: The Decomposition Recipe &middot; Week 02</p>
+      <h1 id="page-title">Functions in Depth</h1>
+      <p class="lede">Functions are the building blocks of every pipeline. This week covers default and keyword arguments, the mutable default trap, pure edge-case-safe code, and Google-style docstrings.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">Default &amp; keyword args</span>
+        <span class="chip">Mutable default trap</span>
+        <span class="chip">Google docstrings</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_02.ipynb" target="_blank" rel="noopener">Open Week 02 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 02</span>
+      <ul>
+        <li>Write function signatures with required and default arguments, and call them clearly using keyword arguments.</li>
+        <li>Explain why mutable default arguments (<code>=[]</code>, <code>={}</code>) cause hidden state bugs and fix them with <code>None</code>.</li>
+        <li>Write pure functions that never mutate caller data and handle edge cases such as empty inputs and zero range (<code>max == min</code>).</li>
+        <li>Document functions with clear one-line and full Google-style docstrings (<code>Args</code>, <code>Returns</code>, <code>Raises</code>, <code>Example</code>) and inspect them via <code>__doc__</code>.</li>
+        <li>Assemble and test a small library of 6 reusable engineering helper functions with <code>assert</code>.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>A pipeline of 6 to 8 functions only works when each function is a reliable unit. Clear parameter defaults, no hidden mutation, safe boundary guards, and accurate docstrings let you wire functions together with confidence in Week 03 and beyond.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#args-defaults">2.1 Default and Keyword Arguments</a></li>
+        <li><a href="#mutable-trap">2.2 The Mutable Default Trap</a></li>
+        <li><a href="#pure-guards">2.3 Pure Functions and Zero-Range Guards</a></li>
+        <li><a href="#docstrings">2.4 Google-Style Docstrings</a></li>
+        <li><a href="#helper-library">2.5 Building a Function Library</a></li>
+        <li><a href="#worked-examples">2.6 Worked Examples</a></li>
+        <li><a href="#exercises">2.7 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">2.8 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 2.1 -->
+    <section id="args-defaults">
+      <h2><span class="sec-num">2.1</span>Default and Keyword Arguments</h2>
+      <p>Many engineering functions have a common setting you use 90% of the time and a few parameters you occasionally override. <strong>Default arguments</strong> let you provide sensible defaults in the <code>def</code> header:</p>
+      <pre><code>def adc_to_voltage(raw_count, v_ref=5.0, max_count=1023):
+    return (raw_count / max_count) * v_ref</code></pre>
+      <p>Two syntax rules apply in Python:</p>
+      <ol>
+        <li><strong>In the definition:</strong> all required parameters (without defaults) must come <em>before</em> parameters with defaults. Writing <code>def f(a=1, b):</code> raises a <code>SyntaxError</code>.</li>
+        <li><strong>At the call site:</strong> you can pass arguments by position or by keyword name (<code>v_ref=3.3</code>). Positional arguments must come before keyword arguments.</li>
+      </ol>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Call style</th>
+              <th>Example</th>
+              <th>When to use it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>All defaults</strong></td>
+              <td><code>adc_to_voltage(512)</code></td>
+              <td>Standard 10-bit, 5.0 V board.</td>
+            </tr>
+            <tr>
+              <td><strong>Override one by name</strong></td>
+              <td><code>adc_to_voltage(512, v_ref=3.3)</code></td>
+              <td>3.3 V board; avoids passing <code>max_count</code> manually.</td>
+            </tr>
+            <tr>
+              <td><strong>All keyword args</strong></td>
+              <td><code>adc_to_voltage(raw_count=2048, max_count=4095, v_ref=3.3)</code></td>
+              <td>12-bit board; argument order no longer matters and every number is self-labeled.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Run Cell 2.1 to test positional, default, and keyword calling styles on an actuator PWM duty-cycle converter.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 2.1: Default and keyword arguments — PWM scaling">
+        <pre><code>def speed_to_pwm(rpm, max_rpm=3000.0, pwm_max=255, deadband_rpm=50.0):
+    """Map target motor RPM to an integer PWM command in [0, pwm_max]."""
+    if rpm &lt; deadband_rpm:
+        return 0
+    ratio = min(1.0, rpm / max_rpm)
+    return round(ratio * pwm_max)
+
+
+# Calling with defaults
+print("1500 RPM (defaults)         :", speed_to_pwm(1500))
+# Override only pwm_max for a 10-bit timer (0..1023)
+print("1500 RPM (10-bit PWM)       :", speed_to_pwm(1500, pwm_max=1023))
+# Keyword arguments in any order
+print("900 RPM (high-speed motor)  :", speed_to_pwm(rpm=900, deadband_rpm=0, max_rpm=6000))
+print("30 RPM (below deadband)     :", speed_to_pwm(30))
+
+assert speed_to_pwm(0) == 0
+assert speed_to_pwm(3000) == 255
+assert speed_to_pwm(4500) == 255
+assert speed_to_pwm(1500, pwm_max=1000) == 500
+print("All PWM checks passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 2.2 -->
+    <section id="mutable-trap">
+      <h2><span class="sec-num">2.2</span>The Mutable Default Trap</h2>
+      <p>Default argument expressions in Python are evaluated <strong>only once</strong>&mdash;when the <code>def</code> statement runs&mdash;not each time the function is called. For immutable defaults like <code>0</code>, <code>1.0</code>, <code>"C"</code>, or <code>True</code>, this is harmless because the value cannot be modified in place.</p>
+      <p>For <strong>mutable</strong> defaults like <code>[]</code> or <code>{}</code>, every call that omits the argument shares the <em>exact same object in memory</em>.</p>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Common bug — never write <code>def f(x, items=[]):</code></span>
+        <p>If two independent robot joints call <code>log_fault("OVERHEAT")</code> without passing a list, a mutable default silently mixes Joint 1's faults into Joint 2's list. Always use <code>None</code> as the default sentinel and create a fresh list inside the function body.</p>
+      </div>
+
+      <p>Run Cell 2.2 to observe the bug directly and see the safe <code>None</code> fix side by side.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 2.2: Mutable default trap vs. safe None sentinel">
+        <pre><code># BUGGY: the same list object is reused across calls!
+def record_fault_buggy(code, log=[]):
+    log.append(code)
+    return log
+
+
+# SAFE: None sentinel creates a fresh list on every call, and never mutates caller input
+def record_fault_safe(code, log=None):
+    """Return a new fault list containing previous entries plus code."""
+    base = [] if log is None else list(log)
+    base.append(code)
+    return base
+
+
+print("--- Buggy version ---")
+joint1_bad = record_fault_buggy("E01_OVERHEAT")
+joint2_bad = record_fault_buggy("E04_STALL")
+print("Joint 1 log:", joint1_bad)
+print("Joint 2 log:", joint2_bad)
+print("Same list object in memory?", joint1_bad is joint2_bad)
+
+print("\n--- Safe version ---")
+joint1_ok = record_fault_safe("E01_OVERHEAT")
+joint2_ok = record_fault_safe("E04_STALL")
+joint1_next = record_fault_safe("E02_OVERCURRENT", log=joint1_ok)
+print("Joint 1 log (initial):", joint1_ok)
+print("Joint 1 log (updated):", joint1_next)
+print("Joint 2 log          :", joint2_ok)
+
+assert joint1_ok == ["E01_OVERHEAT"]
+assert joint1_next == ["E01_OVERHEAT", "E02_OVERCURRENT"]
+assert joint2_ok == ["E04_STALL"]
+assert joint1_ok is not joint2_ok
+print("Safe version checks passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 2.3 -->
+    <section id="pure-guards">
+      <h2><span class="sec-num">2.3</span>Pure Functions and Zero-Range Guards</h2>
+      <p>A <strong>pure function</strong> follows two rules:</p>
+      <ol>
+        <li>Given the same inputs, it always returns the same output (no hidden global variables or random state).</li>
+        <li>It causes no side effects: it does not modify the caller's lists or dictionaries in place, and it does not rely on <code>print()</code> to communicate results.</li>
+      </ol>
+      <p>Pure functions also guard against predictable physical edge cases. Consider min-max normalization, which maps sensor readings into <code>[low, high]</code>:</p>
+      <pre><code>scaled = low + (x - min_val) / (max_val - min_val) * (high - low)</code></pre>
+      <p>What happens if a pressure sensor gets stuck at a constant value <code>[101.3, 101.3, 101.3]</code>? Then <code>max_val - min_val == 0.0</code>, and naive code crashes with <code>ZeroDivisionError</code>. A <strong>zero-range guard</strong> checks <code>if span == 0:</code> and returns a clean list of <code>low</code> values instead of crashing. Similarly, an empty input <code>[]</code> should return <code>[]</code> rather than failing inside <code>min([])</code>.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example — stuck sensor protection</span>
+        <p>When a temperature probe saturates at its rail voltage during a long run, every reading in a 5-second window is identical (for example, <code>150.0 C</code>). A pipeline stage that divides by <code>max - min</code> without a zero-range guard will crash the whole logger right when an engineer needs the diagnostic report most.</p>
+      </div>
+
+      <p>Run Cell 2.3 to test a pure, zero-range-safe <code>normalize_readings</code> function and verify that it leaves the caller's original list untouched.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 2.3: Pure normalize_readings with zero-range guard">
+        <pre><code>def normalize_readings(values, low=0.0, high=1.0):
+    """Scale numeric readings linearly to [low, high].
+
+    Args:
+        values (list[float]): Input sensor readings.
+        low (float): Lower target bound. Defaults to 0.0.
+        high (float): Upper target bound. Defaults to 1.0.
+
+    Returns:
+        list[float]: New list of scaled readings. Returns [] for empty input,
+            and all-low values when all inputs are equal (zero range).
+
+    Raises:
+        ValueError: If high &lt;= low.
+    """
+    if high &lt;= low:
+        raise ValueError("high must be strictly greater than low")
+    if not values:
+        return []
+    mn = min(values)
+    mx = max(values)
+    span = mx - mn
+    if span == 0:
+        return [float(low) for _ in values]
+    target_span = high - low
+    return [low + ((x - mn) / span) * target_span for x in values]
+
+
+original = [20.0, 30.0, 40.0]
+snapshot = list(original)
+
+scaled_01 = normalize_readings(original)
+scaled_pct = normalize_readings(original, low=0.0, high=100.0)
+stuck_sensor = normalize_readings([101.3, 101.3, 101.3], low=0.0, high=1.0)
+empty_case = normalize_readings([])
+
+# Purity check: caller list was not mutated
+assert original == snapshot
+assert scaled_01 == [0.0, 0.5, 1.0]
+assert scaled_pct == [0.0, 50.0, 100.0]
+assert stuck_sensor == [0.0, 0.0, 0.0]
+assert empty_case == []
+
+# Explicit exception check for invalid bounds
+try:
+    normalize_readings([1.0, 2.0], low=5.0, high=1.0)
+    assert False, "Expected ValueError"
+except ValueError as err:
+    print("Caught expected ValueError:", err)
+
+print("Normalized [0, 1]  :", scaled_01)
+print("Normalized [0, 100]:", scaled_pct)
+print("Stuck sensor result:", stuck_sensor)
+print("All purity and guard checks passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 2.4 -->
+    <section id="docstrings">
+      <h2><span class="sec-num">2.4</span>Google-Style Docstrings</h2>
+      <p>A <strong>docstring</strong> is a triple-quoted string placed as the first statement inside a function. Unlike a <code>#</code> comment, Python stores the docstring on the function object as <code>func.__doc__</code> and displays it when anyone calls <code>help(func)</code>.</p>
+      <p>Use two lengths in CP2:</p>
+      <ul>
+        <li><strong>One-line docstring</strong> for tiny obvious helpers (e.g., <code>"""Convert RPM to radians per second."""</code>).</li>
+        <li><strong>Full Google-style docstring</strong> for pipeline stages and library helpers, with sections for <code>Args</code>, <code>Returns</code>, <code>Raises</code> (if applicable), and <code>Example</code>.</li>
+      </ul>
+      <pre><code>def clamp(value, low=0.0, high=100.0):
+    """Clip a numeric measurement to the closed interval [low, high].
+
+    Args:
+        value (float): Raw input value.
+        low (float): Minimum allowed output. Defaults to 0.0.
+        high (float): Maximum allowed output. Defaults to 100.0.
+
+    Returns:
+        float: Clamped value in [low, high].
+
+    Raises:
+        ValueError: If low &gt; high.
+
+    Example:
+        &gt;&gt;&gt; clamp(120.0, low=0.0, high=100.0)
+        100.0
+    """
+    if low &gt; high:
+        raise ValueError("low cannot exceed high")
+    return max(low, min(high, value))</code></pre>
+      <p>Always include physical <strong>units</strong> in <code>Args</code> and <code>Returns</code> (for example, <code>speed_rpm (float): Shaft speed in revolutions per minute</code>). Unit mismatches are one of the most expensive bugs in engineering software.</p>
+    </section>
+
+    <!-- SECTION 2.5 -->
+    <section id="helper-library">
+      <h2><span class="sec-num">2.5</span>Building a Function Library</h2>
+      <p>By the end of Week 02, you should be comfortable writing a small cohesive library of 5 to 6 documented, pure functions with consistent naming:</p>
+      <ul>
+        <li><code>is_...</code> for boolean validators (<code>is_in_range</code>).</li>
+        <li><code>convert_...</code> or <code>..._to_...</code> for unit conversions (<code>celsius_to_kelvin</code>, <code>rpm_to_rad_s</code>).</li>
+        <li><code>clamp_...</code> / <code>normalize_...</code> for signal conditioning.</li>
+      </ul>
+      <p>Run Cell 2.4 to inspect and verify a 6-function mechatronics helper library, including reading a function's <code>__doc__</code> attribute directly.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 2.4: Six-function mechatronics helper library">
+        <pre><code>import math
+
+
+def rpm_to_rad_s(rpm):
+    """Convert rotational speed from RPM to radians per second."""
+    return rpm * (2.0 * math.pi / 60.0)
+
+
+def clamp(value, low=0.0, high=100.0):
+    """Clip value to [low, high]. Raises ValueError if low &gt; high."""
+    if low &gt; high:
+        raise ValueError("low must be &lt;= high")
+    return max(low, min(high, value))
+
+
+def is_in_range(value, low, high):
+    """Return True if low &lt;= value &lt;= high."""
+    return low &lt;= value &lt;= high
+
+
+def apply_linear_calibration(raw_value, gain=1.0, offset=0.0):
+    """Apply linear calibration y = gain * raw_value + offset.
+
+    Args:
+        raw_value (float): Uncalibrated sensor value.
+        gain (float): Multiplicative scale factor. Defaults to 1.0.
+        offset (float): Additive zero offset. Defaults to 0.0.
+
+    Returns:
+        float: Calibrated reading.
+    """
+    return gain * raw_value + offset
+
+
+def safe_mean(values):
+    """Return arithmetic mean of values, or None for an empty sequence."""
+    if not values:
+        return None
+    return sum(values) / len(values)
+
+
+def format_measurement(name, value, unit="", decimals=2):
+    """Format a labeled measurement string such as 'Torque: 4.50 N*m'."""
+    suffix = f" {unit}" if unit else ""
+    return f"{name}: {value:.{decimals}f}{suffix}"
+
+
+# Verify all 6 functions independently
+assert abs(rpm_to_rad_s(60.0) - 2.0 * math.pi) &lt; 1e-9
+assert clamp(135.0, low=0.0, high=100.0) == 100.0
+assert is_in_range(25.0, 20.0, 30.0) is True
+assert is_in_range(35.0, 20.0, 30.0) is False
+assert abs(apply_linear_calibration(2.5, gain=10.0, offset=-1.5) - 23.5) &lt; 1e-9
+assert safe_mean([]) is None
+assert abs(safe_mean([10.0, 20.0, 30.0]) - 20.0) &lt; 1e-9
+assert format_measurement("Torque", 4.5, unit="N*m", decimals=2) == "Torque: 4.50 N*m"
+
+print("Docstring of apply_linear_calibration:")
+print(apply_linear_calibration.__doc__.strip())
+print("\nSample formatted line:", format_measurement("Shaft speed", rpm_to_rad_s(1200), unit="rad/s"))
+print("All 6 library functions passed assertions.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 2.6 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">2.6</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 2.1</span>
+          <h3>Fixing a Mutable Default Bug in a CNC Waypoint Logger</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A CNC path generator has the function below. When Job A logs <code>(10, 20)</code> and then Job B starts a fresh path and logs <code>(0, 0)</code>, Job B unexpectedly contains <code>(10, 20)</code> too. Explain why and rewrite the function cleanly.</p>
+          <pre><code>def append_waypoint(point, path=[]):
+    path.append(point)
+    return path</code></pre>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Trace the root cause.</strong> Python creates the default list <code>[]</code> once when <code>def append_waypoint</code> executes. Job A calls <code>append_waypoint((10, 20))</code> and mutates that default list to <code>[(10, 20)]</code>. Job B calls <code>append_waypoint((0, 0))</code>, omits <code>path</code>, receives the <em>same</em> list, and appends <code>(0, 0)</code>, ending up with <code>[(10, 20), (0, 0)]</code>.</p>
+            <p><strong>Step 2 &mdash; Fix with <code>None</code> sentinel and copy.</strong> Use <code>path=None</code> and build a new list so neither a shared default nor a caller's existing list is mutated unexpectedly.</p>
+            <pre><code>def append_waypoint(point, path=None):
+    """Return a new waypoint list with point appended at the end.
+
+    Args:
+        point (tuple[float, float]): (x_mm, y_mm) waypoint coordinate.
+        path (list[tuple[float, float]] | None): Existing path, or None to start fresh.
+
+    Returns:
+        list[tuple[float, float]]: New list containing prior waypoints plus point.
+    """
+    new_path = [] if path is None else list(path)
+    new_path.append(point)
+    return new_path</code></pre>
+            <p><strong>Step 3 &mdash; Verify isolation with <code>assert</code>.</strong></p>
+            <pre><code>job_a = append_waypoint((10.0, 20.0))
+job_b = append_waypoint((0.0, 0.0))
+job_a2 = append_waypoint((30.0, 40.0), path=job_a)
+assert job_a == [(10.0, 20.0)]
+assert job_b == [(0.0, 0.0)]
+assert job_a2 == [(10.0, 20.0), (30.0, 40.0)]</code></pre>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 2.2</span>
+          <h3>Designing a Validated Sensor Scaling Function with Full Docstring</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Write a pure function <code>scale_adc_reading(raw_count, adc_max=1023, v_ref=5.0, offset_v=0.0)</code> that converts an ADC integer into a calibrated voltage. Reject non-positive <code>adc_max</code> or out-of-bounds <code>raw_count</code> with explicit <code>ValueError</code> messages, write a Google-style docstring, and verify with assertions.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Check parameter order.</strong> <code>raw_count</code> is required, so it comes first; <code>adc_max</code>, <code>v_ref</code>, and <code>offset_v</code> carry sensible defaults for a 10-bit 5 V ADC.</p>
+            <p><strong>Step 2 &mdash; Validate boundary inputs explicitly.</strong> Guard against <code>adc_max &lt;= 0</code> (prevents division by zero) and <code>raw_count &lt; 0</code> or <code>raw_count &gt; adc_max</code> (catches corrupted sensor packets early).</p>
+            <p><strong>Step 3 &mdash; Implement with full Google-style docstring.</strong></p>
+            <pre><code>def scale_adc_reading(raw_count, adc_max=1023, v_ref=5.0, offset_v=0.0):
+    """Convert a raw ADC count to calibrated sensor voltage.
+
+    Args:
+        raw_count (int): Measured ADC integer in [0, adc_max].
+        adc_max (int): Maximum full-scale ADC count (e.g. 1023 for 10-bit).
+        v_ref (float): ADC reference voltage in volts. Defaults to 5.0.
+        offset_v (float): Zero-point voltage offset subtracted after scaling.
+
+    Returns:
+        float: Calibrated voltage in volts.
+
+    Raises:
+        ValueError: If adc_max &lt;= 0 or raw_count is outside [0, adc_max].
+    """
+    if adc_max &lt;= 0:
+        raise ValueError("adc_max must be positive")
+    if not (0 &lt;= raw_count &lt;= adc_max):
+        raise ValueError(f"raw_count {raw_count} outside [0, {adc_max}]")
+    return (raw_count / adc_max) * v_ref - offset_v
+
+
+assert abs(scale_adc_reading(0) - 0.0) &lt; 1e-9
+assert abs(scale_adc_reading(1023) - 5.0) &lt; 1e-9
+assert abs(scale_adc_reading(512, v_ref=3.3, offset_v=1.65) - 0.0016129) &lt; 1e-4</code></pre>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 2.7 -->
+    <section id="exercises">
+      <h2><span class="sec-num">2.7</span>Exercises</h2>
+      <p>Filter exercises by level or work straight through from Basic to Challenge.</p>
+
+      <section class="exercise-bank" aria-label="Week 02 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Sensor Reading Formatter</h3>
+          </div>
+          <p>Write <code>format_sensor(value, unit="C", decimals=1)</code> that returns a string like <code>"23.5 C"</code>. Test calling it with defaults, with one keyword argument, and with all three keyword arguments in reverse order.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def format_sensor(value, unit="C", decimals=1):
+    """Format a sensor value with unit and fixed decimal places."""
+    return f"{value:.{decimals}f} {unit}"
+
+
+assert format_sensor(23.46) == "23.5 C"
+assert format_sensor(101.325, unit="kPa") == "101.3 kPa"
+assert format_sensor(decimals=3, unit="V", value=3.3) == "3.300 V"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Valid vs. Invalid Parameter Order</h3>
+          </div>
+          <p>Which of the following function definitions are valid Python syntax, and which raise <code>SyntaxError</code>?</p>
+          <pre><code># A: def f(a, b=1, c=2): ...
+# B: def f(a=1, b, c=2): ...
+# C: def f(a, b, c=0.0): ...
+# D: def f(a=0, b=0): ...</code></pre>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p><strong>A, C, and D</strong> are valid because every non-default parameter precedes all default parameters. <strong>B</strong> raises <code>SyntaxError</code> because required parameter <code>b</code> appears after default parameter <code>a=1</code>.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Write a Google-Style Docstring</h3>
+          </div>
+          <p>Write a full Google-style docstring (summary, <code>Args</code>, <code>Returns</code>, <code>Example</code>) for <code>compute_torque(force_n, lever_arm_m)</code> returning <code>force_n * lever_arm_m</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def compute_torque(force_n, lever_arm_m):
+    """Compute perpendicular torque from force and lever arm length.
+
+    Args:
+        force_n (float): Applied perpendicular force in newtons (N).
+        lever_arm_m (float): Lever arm distance from pivot in metres (m).
+
+    Returns:
+        float: Torque in newton-metres (N*m).
+
+    Example:
+        &gt;&gt;&gt; compute_torque(20.0, 0.25)
+        5.0
+    """
+    return force_n * lever_arm_m</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Fix a Mutable Default Dictionary</h3>
+          </div>
+          <p>Fix the mutable default bug in <code>add_calibration_point(sensor_id, gain, table={})</code> so calling it without <code>table</code> creates a fresh dictionary each time and calling it with an existing dict returns a new updated dict without mutating the original.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def add_calibration_point(sensor_id, gain, table=None):
+    """Return a new calibration table with sensor_id mapped to gain."""
+    updated = {} if table is None else dict(table)
+    updated[sensor_id] = gain
+    return updated
+
+
+t1 = add_calibration_point("S1", 1.02)
+t2 = add_calibration_point("S2", 0.98)
+t3 = add_calibration_point("S3", 1.05, table=t1)
+assert t1 == {"S1": 1.02}
+assert t2 == {"S2": 0.98}
+assert t3 == {"S1": 1.02, "S3": 1.05}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Pure List Clipping</h3>
+          </div>
+          <p>Write a pure function <code>clip_series(values, low=0.0, high=10.0)</code> that returns a new list with every element clamped to <code>[low, high]</code>. Assert that the original input list is unchanged after calling <code>clip_series</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def clip_series(values, low=0.0, high=10.0):
+    """Return a new list with values clipped to [low, high]."""
+    if low &gt; high:
+        raise ValueError("low must be &lt;= high")
+    return [max(low, min(high, v)) for v in values]
+
+
+raw = [-2.0, 4.5, 12.0]
+clipped = clip_series(raw, low=0.0, high=10.0)
+assert clipped == [0.0, 4.5, 10.0]
+assert raw == [-2.0, 4.5, 12.0]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Zero-Range Safe Percentage Normalizer</h3>
+          </div>
+          <p>Write <code>normalize_to_percent(values)</code> that maps a list of sensor values to <code>[0.0, 100.0]</code>. If <code>values</code> is empty, return <code>[]</code>. If all values are identical (e.g., <code>[7.0, 7.0]</code>), return all <code>0.0</code> without raising <code>ZeroDivisionError</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def normalize_to_percent(values):
+    """Scale values linearly into [0.0, 100.0], handling empty and flat inputs."""
+    if not values:
+        return []
+    lo, hi = min(values), max(values)
+    span = hi - lo
+    if span == 0:
+        return [0.0 for _ in values]
+    return [((v - lo) / span) * 100.0 for v in values]
+
+
+assert normalize_to_percent([10, 20, 30]) == [0.0, 50.0, 100.0]
+assert normalize_to_percent([5.0, 5.0, 5.0]) == [0.0, 0.0, 0.0]
+assert normalize_to_percent([]) == []</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Four-Function Thermistor Library</h3>
+          </div>
+          <p>Build a documented 4-function mini-library: (1) <code>celsius_to_kelvin(c)</code>, (2) <code>kelvin_to_celsius(k)</code> raising <code>ValueError</code> for <code>k &lt; 0</code>, (3) <code>convert_temp(value, to_unit="K")</code> supporting <code>"K"</code> and <code>"F"</code> from Celsius and raising <code>ValueError</code> on unknown units, and (4) <code>convert_series(values, to_unit="K")</code>. Write at least 6 assertions.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def celsius_to_kelvin(temp_c):
+    """Convert temperature from Celsius to Kelvin."""
+    return temp_c + 273.15
+
+
+def kelvin_to_celsius(temp_k):
+    """Convert temperature from Kelvin to Celsius. Raises ValueError if temp_k &lt; 0."""
+    if temp_k &lt; 0:
+        raise ValueError("Kelvin temperature cannot be negative")
+    return temp_k - 273.15
+
+
+def convert_temp(temp_c, to_unit="K"):
+    """Convert a Celsius reading to 'K' or 'F'."""
+    if to_unit == "K":
+        return celsius_to_kelvin(temp_c)
+    if to_unit == "F":
+        return temp_c * 9.0 / 5.0 + 32.0
+    raise ValueError(f"Unsupported unit: {to_unit}")
+
+
+def convert_series(temps_c, to_unit="K"):
+    """Convert a list of Celsius temperatures to to_unit without mutating input."""
+    return [convert_temp(t, to_unit=to_unit) for t in temps_c]
+
+
+assert abs(celsius_to_kelvin(0.0) - 273.15) &lt; 1e-9
+assert abs(kelvin_to_celsius(273.15) - 0.0) &lt; 1e-9
+assert abs(convert_temp(100.0, to_unit="F") - 212.0) &lt; 1e-9
+assert convert_series([0.0, 25.0], to_unit="K") == [273.15, 298.15]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Explicit Validation in Duty-Cycle Computation</h3>
+          </div>
+          <p>Write <code>compute_duty_cycle(target_rpm, max_rpm=3000.0, allow_reverse=False)</code> returning a duty fraction in <code>[0.0, 1.0]</code> (or <code>[-1.0, 1.0]</code> when <code>allow_reverse=True</code>). Raise <code>ValueError</code> if <code>max_rpm &lt;= 0</code>, or if <code>target_rpm &lt; 0</code> while <code>allow_reverse=False</code>. Clamp magnitude above <code>max_rpm</code> to <code>1.0</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def compute_duty_cycle(target_rpm, max_rpm=3000.0, allow_reverse=False):
+    """Return motor PWM duty cycle in [0, 1] or [-1, 1] when reverse is allowed."""
+    if max_rpm &lt;= 0:
+        raise ValueError("max_rpm must be positive")
+    if target_rpm &lt; 0 and not allow_reverse:
+        raise ValueError("negative target_rpm requires allow_reverse=True")
+    ratio = target_rpm / max_rpm
+    low = -1.0 if allow_reverse else 0.0
+    return max(low, min(1.0, ratio))
+
+
+assert compute_duty_cycle(1500.0) == 0.5
+assert compute_duty_cycle(4000.0) == 1.0
+assert compute_duty_cycle(-1500.0, allow_reverse=True) == -0.5</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Pure Config Merger</h3>
+          </div>
+          <p>Write <code>merge_sensor_config(defaults, overrides=None)</code> that returns a new dictionary containing all keys from <code>defaults</code> updated with any keys in <code>overrides</code>. Neither <code>defaults</code> nor <code>overrides</code> may be mutated, and calling <code>merge_sensor_config(defaults)</code> with no second argument must return a fresh copy.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def merge_sensor_config(defaults, overrides=None):
+    """Merge override settings onto defaults without mutating either dict."""
+    merged = dict(defaults)
+    if overrides is not None:
+        merged.update(overrides)
+    return merged
+
+
+base = {"rate_hz": 100, "gain": 1.0}
+custom = {"gain": 2.5}
+cfg = merge_sensor_config(base, custom)
+assert cfg == {"rate_hz": 100, "gain": 2.5}
+assert base == {"rate_hz": 100, "gain": 1.0}
+assert custom == {"gain": 2.5}
+assert merge_sensor_config(base) is not base</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 2.8 -->
+    <section id="self-check">
+      <h2><span class="sec-num">2.8</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w2-heading">
+        <div class="sc-head">
+          <h3 id="sc-w2-heading">Week 02 Self-Check</h3>
+          <p>Check each question individually or click Check all to grade your attempt and inspect worked solutions.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> When does Python evaluate a function's default argument expression?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w2_q1" value="a"> Once, when the <code>def</code> statement is executed.</label>
+            <label class="sc-choice"><input type="radio" name="w2_q1" value="b"> Every time the function is called.</label>
+            <label class="sc-choice"><input type="radio" name="w2_q1" value="c"> Only when the caller passes a keyword argument.</label>
+            <label class="sc-choice"><input type="radio" name="w2_q1" value="d"> After the function executes its <code>return</code> statement.</label>
+          </div>
+          <div class="sc-solution"><p>Python evaluates default expressions once at function definition time and stores the resulting object on the function. That is why a mutable default like <code>[]</code> is shared across calls.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="3" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Suppose <code>def push(x, buf=[]): buf.append(x); return len(buf)</code> is called three times in a row: <code>push(10)</code>, <code>push(20)</code>, <code>push(30)</code>. What integer does the third call return?</p>
+          <div class="sc-solution"><p>All three calls append to the same shared default list: after call 1, <code>buf == [10]</code> (length 1); after call 2, <code>[10, 20]</code> (length 2); after call 3, <code>[10, 20, 30]</code> &rarr; returns <strong>3</strong>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="none" data-placeholder="Python keyword">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> What sentinel default value should replace <code>=[]</code> in a function signature so you can safely create a fresh list inside the function body?</p>
+          <div class="sc-solution"><p>Use <strong><code>None</code></strong> (for example, <code>def log_event(msg, log=None):</code> followed by <code>base = [] if log is None else list(log)</code>).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which function definition causes a <code>SyntaxError</code> in Python?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w2_q4" value="a"> <code>def scale(x, gain=1.0, offset=0.0):</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q4" value="b"> <code>def scale(x, y, gain=1.0):</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q4" value="c"> <code>def scale(gain=1.0, x):</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q4" value="d"> <code>def scale(x=0.0, gain=1.0):</code></label>
+          </div>
+          <div class="sc-solution"><p>Non-default parameters cannot follow default parameters. In option C, required parameter <code>x</code> comes after <code>gain=1.0</code>, which is a <code>SyntaxError</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="50" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Using <code>normalize_readings([20.0, 30.0, 40.0], low=0.0, high=100.0)</code>, what is the value of the middle element (index 1)?</p>
+          <div class="sc-solution"><p>Here <code>mn = 20.0</code>, <code>mx = 40.0</code>, <code>span = 20.0</code>. For <code>x = 30.0</code>: <code>0.0 + ((30.0 - 20.0) / 20.0) * 100.0 = 0.5 * 100.0 = 50.0</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> A stuck pressure sensor outputs <code>[101.3, 101.3, 101.3]</code>. What exception occurs if a min-max normalizer computes <code>(x - mn) / (mx - mn)</code> without a zero-range guard?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w2_q6" value="a"> <code>KeyError</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q6" value="b"> <code>IndexError</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q6" value="c"> <code>TypeError</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q6" value="d"> <code>ZeroDivisionError</code></label>
+          </div>
+          <div class="sc-solution"><p>Because <code>mx == mn == 101.3</code>, the denominator <code>mx - mn</code> equals <code>0.0</code>, raising <code>ZeroDivisionError</code>. Always check <code>if span == 0:</code> before dividing.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w1/">&larr; Week 01: Clean Code</a>
+      <a href="../">Course home</a>
+      <a href="../w3/">Week 03: Decomposition Recipe &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 02 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 04: Capacitors and Dielectrics — PHY102</title>
+  <meta name="description" content="PHY102 Week 04: parallel-plate, cylindrical, and spherical capacitance, series and parallel networks, stored energy density, dielectrics, breakdown strength, and capacitive sensors.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 04</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 04 &middot; Phase 2: Capacitors &amp; DC/RC Circuits</p>
+      <h1>Capacitors and Dielectrics</h1>
+      <p class="lede">Capacitors store electrical energy inside an electric field and form the sensing element in capacitive proximity, level, and MEMS accelerometers. Combine Week 2 (Gauss) and Week 3 (Potential) to derive capacitance for every major geometry.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 25 &middot; Y&amp;F 15e Ch. 24</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_04.ipynb" target="_blank" rel="noopener">Open Week 04 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Define capacitance $C = Q/\Delta V$ and derive $C$ from geometry using Gauss's law and $\Delta V = -\int \vec{E}\cdot d\vec{l}$ for parallel-plate, cylindrical, and spherical capacitors.</li>
+        <li>Reduce series and parallel capacitor networks to find equivalent capacitance, voltage division, and charge on each element.</li>
+        <li>Compute stored electrostatic energy $U$ and electric field energy density $u_E = \frac{1}{2}\kappa\varepsilon_0 E^2$, including energy loss during charge redistribution.</li>
+        <li>Predict how inserting a dielectric slab changes $C$, $Q$, $V$, $E$, and $U$ under both constant-voltage (battery connected) and constant-charge (isolated) conditions, and evaluate dielectric breakdown limits.</li>
+        <li>Model capacitive displacement and liquid-level sensors using variable gap $d$, variable overlap $A$, or partial dielectric fill.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Every capacitance derivation follows a four-step chain: put $+Q$ and $-Q$ on the conductors &rarr; find $\vec{E}$ via Gauss's law (Week 2) &rarr; integrate $\Delta V = -\int \vec{E}\cdot d\vec{l}$ (Week 3) &rarr; divide $C = Q/\Delta V$ ($Q$ always cancels, leaving pure geometry and dielectric constant $\kappa$).</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 04 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-cap">1. Capacitance and standard geometries</a></li>
+        <li><a href="#sec-combos">2. Series and parallel combinations</a></li>
+        <li><a href="#sec-energy">3. Stored energy and energy density</a></li>
+        <li><a href="#sec-dielectrics">4. Dielectrics, breakdown &amp; sensors</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-cap">
+      <h2><span class="sec-num">4.1</span>Capacitance and Standard Geometries</h2>
+      <p>Any two conductors insulated from each other form a <strong>capacitor</strong>. When equal and opposite charges $+Q$ and $-Q$ are placed on the two conductors, the potential difference $\Delta V$ between them is strictly proportional to $Q$. The proportionality constant is the <strong>capacitance</strong> $C$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Definition of Capacitance</div>
+        <div class="key-eq-body">$$C = \frac{Q}{\Delta V} \qquad (\text{SI unit: farad, } 1\ \mathrm{F} = 1\ \mathrm{C/V})$$</div>
+      </div>
+      <p>One farad is very large; practical electronic and sensor capacitors are typically measured in picofarads ($1\ \mathrm{pF} = 10^{-12}\ \mathrm{F}$), nanofarads ($1\ \mathrm{nF} = 10^{-9}\ \mathrm{F}$), or microfarads ($1\ \mu\mathrm{F} = 10^{-6}\ \mathrm{F}$). Capacitance depends <em>only</em> on conductor geometry and the insulating medium—never on $Q$ or $\Delta V$.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Geometry (vacuum / air)</th>
+              <th>Field $E$ (Week 2)</th>
+              <th>Voltage $\Delta V$ (Week 3)</th>
+              <th>Capacitance $C = Q/\Delta V$</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Parallel plates</strong> (area $A$, gap $d$)</td>
+              <td>$E = \dfrac{Q}{\varepsilon_0 A}$</td>
+              <td>$\Delta V = E d = \dfrac{Q d}{\varepsilon_0 A}$</td>
+              <td>$$C = \frac{\varepsilon_0 A}{d}$$</td>
+            </tr>
+            <tr>
+              <td><strong>Cylindrical / Coaxial</strong> (radii $a < b$, length $L$)</td>
+              <td>$E = \dfrac{Q}{2\pi\varepsilon_0 L r}$</td>
+              <td>$\Delta V = \dfrac{Q}{2\pi\varepsilon_0 L}\ln\!\left(\dfrac{b}{a}\right)$</td>
+              <td>$$C = \frac{2\pi\varepsilon_0 L}{\ln(b/a)}$$</td>
+            </tr>
+            <tr>
+              <td><strong>Concentric spheres</strong> (radii $a < b$)</td>
+              <td>$E = \dfrac{k_e Q}{r^2}$</td>
+              <td>$\Delta V = k_e Q\!\left(\dfrac{1}{a} - \dfrac{1}{b}\right)$</td>
+              <td>$$C = 4\pi\varepsilon_0 \frac{ab}{b - a}$$</td>
+            </tr>
+            <tr>
+              <td><strong>Isolated sphere</strong> (radius $R$, $b \to \infty$)</td>
+              <td>$E = \dfrac{k_e Q}{r^2}$</td>
+              <td>$V = \dfrac{k_e Q}{R}$</td>
+              <td>$$C = 4\pi\varepsilon_0 R$$</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p><em>Limiting check:</em> When $b - a = d \ll a$ in the concentric spherical formula, $4\pi a b \approx 4\pi a^2 = A$, and $C \to \varepsilon_0 A / d$—a thin spherical gap looks locally like parallel plates.</p>
+    </section>
+
+    <section id="sec-combos">
+      <h2><span class="sec-num">4.2</span>Series and Parallel Combinations</h2>
+      <ul>
+        <li><strong>Parallel connection:</strong> All capacitors share the <strong>same voltage</strong> ($\Delta V_1 = \Delta V_2 = \Delta V$), while total charge splits across the branches ($Q_{\text{tot}} = Q_1 + Q_2 + \dots$).
+          $$C_{\text{eq}} = C_1 + C_2 + C_3 + \dots \qquad (\text{larger than the largest } C_i)$$</li>
+        <li><strong>Series connection:</strong> By charge conservation on the isolated middle islands, all capacitors carry the <strong>same charge</strong> ($Q_1 = Q_2 = Q$), while voltages add ($\Delta V = \Delta V_1 + \Delta V_2 + \dots$).
+          $$\frac{1}{C_{\text{eq}}} = \frac{1}{C_1} + \frac{1}{C_2} + \frac{1}{C_3} + \dots \qquad (\text{smaller than the smallest } C_i)$$</li>
+      </ul>
+      <p>For two capacitors in series, $C_{\text{eq}} = \frac{C_1 C_2}{C_1 + C_2}$, and the smaller capacitor takes the <em>larger</em> share of the supply voltage ($\Delta V_1 / \Delta V_2 = C_2 / C_1$).</p>
+    </section>
+
+    <section id="sec-energy">
+      <h2><span class="sec-num">4.3</span>Stored Energy and Energy Density</h2>
+      <p>Charging a capacitor from $q = 0$ to $q = Q$ requires lifting each charge increment $dq$ across the rising voltage $v(q) = q/C$. Integrating gives the stored electrostatic energy:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Capacitor Energy &amp; Electric Field Energy Density</div>
+        <div class="key-eq-body">$$U = \int_0^Q \frac{q}{C}\,dq = \frac{Q^2}{2C} = \frac{1}{2} Q V = \frac{1}{2} C V^2, \qquad u_E = \frac{U}{Ad} = \frac{1}{2}\kappa\varepsilon_0 E^2 \;\;(\mathrm{J/m^3})$$</div>
+      </div>
+      <p>The second formula $u_E = \frac{1}{2}\varepsilon_0 E^2$ (or $\frac{1}{2}\kappa\varepsilon_0 E^2$ inside a linear dielectric) holds for <strong>any</strong> electric field in space, not just inside a parallel-plate capacitor. Energy is physically stored in the electric field itself.</p>
+      <p><strong>Charge redistribution note:</strong> When a charged capacitor $C_1$ is connected in parallel with an uncharged capacitor $C_2$, total charge is conserved ($Q_{\text{tot}} = C_1 V_0$), so final voltage is $V_f = Q_{\text{tot}}/(C_1 + C_2)$. The final energy $\frac{1}{2}(C_1 + C_2)V_f^2$ is strictly <em>less</em> than the initial energy $\frac{1}{2}C_1 V_0^2$: the missing energy dissipates as heat in wire resistance and electromagnetic radiation during the surge current.</p>
+    </section>
+
+    <section id="sec-dielectrics">
+      <h2><span class="sec-num">4.4</span>Dielectrics, Breakdown Strength &amp; Capacitive Sensors</h2>
+      <p>Placing a non-conducting <strong>dielectric</strong> (ceramic, PTFE, polyethylene, oil) between capacitor plates aligns molecular dipoles against the applied field. The resulting bound surface charge $\sigma_b = \sigma_f(1 - 1/\kappa)$ weakens the net internal field by the dimensionless <strong>dielectric constant</strong> $\kappa > 1$, which raises capacitance by a factor of $\kappa$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Capacitance &amp; Breakdown Voltage with a Dielectric</div>
+        <div class="key-eq-body">$$C = \kappa C_0 = \frac{\kappa \varepsilon_0 A}{d}, \qquad V_{\max} = E_{\max}\,d$$</div>
+      </div>
+      <p>Typical values: dry air ($\kappa \approx 1.0006$, $E_{\max} \approx 3\ \mathrm{MV/m}$), PTFE / Teflon ($\kappa \approx 2.1$, $E_{\max} \approx 60\ \mathrm{MV/m}$), polyethylene ($\kappa \approx 2.25$, $E_{\max} \approx 18\ \mathrm{MV/m}$), FR-4 PCB epoxy ($\kappa \approx 4.4$, $E_{\max} \approx 20\ \mathrm{MV/m}$), barium titanate ceramic ($\kappa \sim 1000+$).</p>
+
+      <h3>Constant-Voltage vs. Isolated Dielectric Insertion</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Quantity</th>
+              <th>Battery Connected ($V = V_0$ fixed)</th>
+              <th>Battery Disconnected ($Q = Q_0$ fixed)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Capacitance $C$</td><td>Increases: $C = \kappa C_0$</td><td>Increases: $C = \kappa C_0$</td></tr>
+            <tr><td>Voltage $V$</td><td>Unchanged: $V = V_0$</td><td>Drops: $V = V_0 / \kappa$</td></tr>
+            <tr><td>Free charge $Q$</td><td>Increases: $Q = \kappa Q_0$ (battery supplies extra charge)</td><td>Unchanged: $Q = Q_0$</td></tr>
+            <tr><td>Electric field $E = V/d$</td><td>Unchanged: $E = E_0$</td><td>Drops: $E = E_0 / \kappa$</td></tr>
+            <tr><td>Stored energy $U$</td><td>Increases: $U = \frac{1}{2}CV_0^2 = \kappa U_0$</td><td>Drops: $U = \frac{Q_0^2}{2C} = U_0 / \kappa$</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Why does $U$ decrease when you slide a dielectric into an <em>isolated</em> capacitor? Because the fringing field pulls the polarized dielectric slab inward—the electric field does positive mechanical work on the slab, lowering stored electrostatic energy. In the battery-connected case, the battery supplies $2(\kappa - 1)U_0$ of work: half increases stored energy by $(\kappa - 1)U_0$ and half does mechanical work pulling the slab in.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Capacitive level, proximity &amp; MEMS sensors</span>
+        <p>Because $C = \kappa\varepsilon_0 A / d$, changing <em>any</em> of the three parameters produces a measurable capacitance signal: (1) <strong>MEMS accelerometers</strong> flex a proof mass to vary gap $d$ ($C \propto 1/d$); (2) <strong>linear capacitive encoders</strong> slide overlapping plates to vary area $A$ ($C \propto x$, strictly linear!); (3) <strong>fuel/oil level probes</strong> dip two concentric plates into a non-conducting liquid of constant $\kappa$, splitting the capacitor into liquid-filled and air-filled sections in parallel so $C(h)$ rises linearly with liquid height $h$.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">4.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 4.1</span>
+          <h3>Coaxial Sensor Cable Capacitance &amp; Breakdown Voltage</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A coaxial cable has inner radius $a = 0.50\ \mathrm{mm}$, outer shield radius $b = 2.50\ \mathrm{mm}$, and polyethylene insulation ($\kappa = 2.25$, dielectric strength $E_{\max} = 18.0\ \mathrm{MV/m}$). Find (a) its capacitance per meter $C/L$, and (b) the maximum safe voltage $V_{\max}$ before breakdown begins.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Cylindrical capacitor filled uniformly with dielectric $\kappa$. From Week 2, $E(r) = \frac{\lambda}{2\pi\kappa\varepsilon_0 r}$ is largest at the inner conductor surface $r = a$, so breakdown begins at $r = a$.</p>
+            <p><strong>2. Law.</strong> $C = Q/\Delta V$ using Week 3's coaxial voltage $\Delta V = \frac{\lambda}{2\pi\kappa\varepsilon_0}\ln(b/a)$.</p>
+            <p><strong>3. Symbolic equations &amp; limiting check.</strong></p>
+            <p>$$\frac{C}{L} = \frac{\lambda}{\Delta V} = \frac{2\pi\kappa\varepsilon_0}{\ln(b/a)}$$</p>
+            <p>Since $E_{\max} = E(a) = \frac{\lambda}{2\pi\kappa\varepsilon_0 a} = \frac{V_{\max}}{a\ln(b/a)}$, solving for $V_{\max}$ yields:</p>
+            <p>$$V_{\max} = E_{\max}\,a\,\ln\!\left(\frac{b}{a}\right)$$</p>
+            <p><em>Limiting check:</em> If $b \to a$, $\ln(b/a) \to 0 \implies C/L \to \infty$ and $V_{\max} \to 0$ (zero insulation thickness shorts out). Larger $\kappa$ raises $C/L$ linearly.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$\frac{C}{L} = \frac{2\pi(2.25)(8.854 \times 10^{-12})}{\ln(2.50 / 0.50)} = \frac{1.252 \times 10^{-10}}{1.6094} = 77.8\ \mathrm{pF/m}$$
+            $$V_{\max} = (18.0 \times 10^6\ \mathrm{V/m})(0.50 \times 10^{-3}\ \mathrm{m})\ln(5) = 1.45 \times 10^4\ \mathrm{V} = 14.5\ \mathrm{kV}$$</p>
+            <p><strong>5. Verify.</strong> Typical RG-58 coaxial instrumentation cable has $C/L \approx 80\text{--}100\ \mathrm{pF/m}$, matching our $77.8\ \mathrm{pF/m}$ prediction closely. Notice how Weeks 2, 3, and 4 lock together in a single engineering calculation.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 4.2</span>
+          <h3>Dielectric Insertion: Battery Connected vs. Isolated</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> An air-filled parallel-plate capacitor ($A = 400\ \mathrm{cm^2}$, $d = 1.0\ \mathrm{mm}$) is charged to $V_0 = 100\ \mathrm{V}$. Find $C_0$, $Q_0$, and $U_0$. Then a dielectric slab with $\kappa = 4.0$ completely fills the gap. Find the new $C$, $Q$, $V$, and $U$ if (a) the battery stays connected, and (b) the battery was disconnected first.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Parallel plates with $A = 4.00 \times 10^{-2}\ \mathrm{m^2}$ and $d = 1.00 \times 10^{-3}\ \mathrm{m}$.</p>
+            <p><strong>2. Law.</strong> $C_0 = \varepsilon_0 A / d$, $Q = CV$, $U = \frac{1}{2}CV^2 = Q^2/(2C)$, and $C = \kappa C_0$.</p>
+            <p><strong>3. Symbolic setup &amp; limiting check.</strong> For $\kappa = 1$, both cases leave all values unchanged. For $\kappa > 1$, constant-$V$ scales $Q$ and $U$ by $\kappa$, whereas constant-$Q$ scales $V$ and $U$ by $1/\kappa$.</p>
+            <p><strong>4. Prediction with SI units.</strong> Initial air-filled state:</p>
+            <p>$$C_0 = \frac{(8.854 \times 10^{-12})(0.040)}{1.0 \times 10^{-3}} = 354\ \mathrm{pF}, \qquad Q_0 = C_0 V_0 = 35.4\ \mathrm{nC}, \qquad U_0 = \frac{1}{2}C_0 V_0^2 = 1.77\ \mu\mathrm{J}$$</p>
+            <ul>
+              <li><strong>(a) Battery connected ($V = 100\ \mathrm{V}$ fixed):</strong> $C = 4C_0 = 1.42\ \mathrm{nF}$, $Q = 4Q_0 = 142\ \mathrm{nC}$, $U = 4U_0 = 7.08\ \mu\mathrm{J}$ (energy increases by $+5.31\ \mu\mathrm{J}$).</li>
+              <li><strong>(b) Battery disconnected ($Q = 35.4\ \mathrm{nC}$ fixed):</strong> $C = 1.42\ \mathrm{nF}$, $V = V_0/4 = 25.0\ \mathrm{V}$, $U = U_0/4 = 0.443\ \mu\mathrm{J}$ (energy drops by $1.33\ \mu\mathrm{J}$ as the field pulls the slab inward).</li>
+            </ul>
+            <p><strong>5. Verify.</strong> Check $U = \frac{1}{2}QV$ in both cases: (a) $\frac{1}{2}(141.7\ \mathrm{nC})(100\ \mathrm{V}) = 7.08\ \mu\mathrm{J}$; (b) $\frac{1}{2}(35.42\ \mathrm{nC})(25\ \mathrm{V}) = 0.443\ \mu\mathrm{J}$. Verify live in Lab 4.1 below.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 4.3</span>
+          <h3>Capacitive Hydraulic-Oil Level Sensor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A capacitive level sensor uses two vertical parallel plates of width $w = 2.0\ \mathrm{cm}$, height $H = 20.0\ \mathrm{cm}$, and gap $d = 1.0\ \mathrm{mm}$ dipped into hydraulic oil ($\kappa = 2.20$). Derive $C(h)$ as a function of oil depth $h$, calculate the capacitance at $h = 0$ and $h = 12.0\ \mathrm{cm}$, and find the sensor sensitivity $dC/dh$ in $\mathrm{pF/cm}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> The submerged lower portion (area $w h$, dielectric $\kappa$) and the dry upper portion (area $w(H - h)$, air $\kappa = 1$) share the same metal plates and therefore the same voltage $\Delta V$: they act as <strong>two capacitors in parallel</strong>.</p>
+            <p><strong>2. Law.</strong> $C_{\text{eq}} = C_{\text{air}} + C_{\text{oil}}$ with $C = \kappa\varepsilon_0 A/d$.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong></p>
+            <p>$$C(h) = \frac{\varepsilon_0 w(H - h)}{d} + \frac{\kappa\varepsilon_0 w h}{d} = \frac{\varepsilon_0 w H}{d} + \frac{(\kappa - 1)\varepsilon_0 w}{d}\,h$$</p>
+            <p><em>Limiting check:</em> At $h = 0$, $C = C_0 = \varepsilon_0 w H/d$. At $h = H$, $C = \kappa C_0$. If $\kappa = 1$, $C$ does not vary with $h$ (zero sensitivity).</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$C(0) = \frac{(8.854 \times 10^{-12})(0.020)(0.200)}{1.0 \times 10^{-3}} = 35.4\ \mathrm{pF}$$
+            $$\frac{dC}{dh} = \frac{(2.20 - 1)(8.854 \times 10^{-12})(0.020)}{1.0 \times 10^{-3}} = 2.125 \times 10^{-10}\ \mathrm{F/m} = 2.13\ \mathrm{pF/cm}$$
+            $$C(12.0\ \mathrm{cm}) = 35.42\ \mathrm{pF} + (2.125\ \mathrm{pF/cm})(12.0\ \mathrm{cm}) = 60.9\ \mathrm{pF}$$</p>
+            <p><strong>5. Verify.</strong> Because $C(h)$ is strictly linear in $h$, a simple microcontroller capacitance-to-digital converter can read oil level directly with constant $2.13\ \mathrm{pF/cm}$ resolution.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">4.6</span>Interactive Labs</h2>
+      <p>Predict whether stored energy $U$ rises or falls when sliding the dielectric slab in under each mode, then test your prediction.</p>
+
+      <div id="viz-w4-cap" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var EPS0 = SpringPhy.constants.EPS0;
+        var w = SpringPhy.createWidget("viz-w4-cap", {
+          tag: "Interactive lab 4.1",
+          title: "Parallel-Plate Capacitor & Partial Dielectric Insertion Lab",
+          description: "Switch between constant-V (battery connected) and constant-Q (isolated) modes, then slide the dielectric slab into the gap.",
+          caption: "Left: plate cross-section with dielectric fill fraction f. Right: stored energy U(f) across insertion fraction."
+        });
+        var segMode = w.segmented({
+          label: "Mode",
+          value: "constV",
+          options: [
+            ["constV", "Battery connected (const V)"],
+            ["constQ", "Isolated (const Q)"]
+          ]
+        });
+        var slA = w.slider({ label: "Area A", min: 50, max: 500, step: 10, value: 400, unit: "cm\u00b2", digits: 0 });
+        var slD = w.slider({ label: "Gap d", min: 0.2, max: 3.0, step: 0.1, value: 1.0, unit: "mm", digits: 1 });
+        var slV = w.slider({ label: "Initial V0", min: 10, max: 500, step: 10, value: 100, unit: "V", digits: 0 });
+        var slK = w.slider({ label: "Dielectric \u03ba", min: 1.0, max: 8.0, step: 0.2, value: 4.0, unit: "", digits: 1 });
+        var slF = w.slider({ label: "Insertion f", min: 0, max: 100, step: 2, value: 60, unit: "%", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roC = w.readout("C(f)", "");
+        var roV = w.readout("Voltage V", "");
+        var roQ = w.readout("Charge Q", "");
+        var roE = w.readout("Field E", "");
+        var roU = w.readout("Energy U", "");
+        var roBr = w.readout("Air gap margin", "");
+
+        var sc = w.canvas({
+          height: 270,
+          responsiveHeight: function (cw) { return cw < 540 ? 450 : 270; },
+          alt: "Capacitor dielectric slab diagram and stored energy vs insertion fraction"
+        });
+        sc.onDraw(function (s) {
+          var mode = segMode.value();
+          var A = slA.value() * 1e-4;
+          var d = slD.value() * 1e-3;
+          var V0 = slV.value();
+          var kap = slK.value();
+          var f = slF.value() / 100;
+
+          var C0 = EPS0 * A / d;
+          var Q0 = C0 * V0;
+          var U0 = 0.5 * C0 * V0 * V0;
+          function Cfn(fv) { return C0 * ((1 - fv) + kap * fv); }
+          function Ufn(fv) {
+            var Cf = Cfn(fv);
+            return mode === "constV" ? 0.5 * Cf * V0 * V0 : (Q0 * Q0) / (2 * Cf);
+          }
+
+          var C = Cfn(f);
+          var V = mode === "constV" ? V0 : Q0 / C;
+          var Q = mode === "constV" ? C * V0 : Q0;
+          var E = V / d;
+          var U = Ufn(f);
+          var EbreakAir = 3.0e6; // 3 MV/m
+          var pctBreak = (E / EbreakAir) * 100;
+
+          roC.set(SpringPhy.fmtSI(C, "F", 3));
+          roV.set(SpringPhy.fmt(V, 1) + " V");
+          roQ.set(SpringPhy.fmtSI(Q, "C", 3));
+          roE.set(SpringPhy.fmtSI(E, "V/m", 3));
+          roU.set(SpringPhy.fmtSI(U, "J", 3));
+          roBr.set(pctBreak >= 100 ? "BREAKDOWN (" + Math.round(pctBreak) + "%)" : SpringPhy.fmt(pctBreak, 1) + "% of air limit");
+
+          var stacked = s.w < 540;
+          var leftBox = stacked ? { x: 0, y: 0, w: s.w, h: 205 } : { x: 0, y: 0, w: s.w * 0.44, h: s.h };
+          var rightBox = stacked ? { x: 0, y: 215, w: s.w, h: 230 } : { x: s.w * 0.46, y: 0, w: s.w * 0.54, h: s.h };
+
+          // Left schematic
+          var pL = s.plot({
+            x: leftBox.x, y: leftBox.y, w: leftBox.w, h: leftBox.h,
+            pad: { l: 16, r: 16, t: 24, b: 18 },
+            xlim: [0, 10], ylim: [0, 10], grid: false,
+            title: "Plate gap & dielectric slab (" + Math.round(f * 100) + "%)"
+          });
+          var ctx = s.ctx;
+          var xL = pL.X(1.2), xR = pL.X(8.8), pw = xR - xL;
+          var gapPx = Math.max(26, Math.min(82, slD.value() * 26));
+          var cy = pL.Y(5.0);
+          var yTop = cy - gapPx / 2, yBot = cy + gapPx / 2;
+
+          ctx.save();
+          // Dielectric slab entering from right
+          var slabW = pw * f;
+          if (slabW > 1) {
+            ctx.fillStyle = "rgba(180, 83, 9, 0.25)";
+            ctx.strokeStyle = s.col("--accent-2", "#c2410c");
+            ctx.lineWidth = 1.5;
+            ctx.fillRect(xR - slabW, yTop + 3, slabW, gapPx - 6);
+            ctx.strokeRect(xR - slabW, yTop + 3, slabW, gapPx - 6);
+          }
+          // Plates
+          ctx.fillStyle = s.col("--red", "#b91c1c");
+          ctx.fillRect(xL, yTop - 6, pw, 6);
+          ctx.fillStyle = s.col("--blue", "#1d4ed8");
+          ctx.fillRect(xL, yBot, pw, 6);
+          // Field arrows
+          for (var i = 0; i < 6; i++) {
+            var ax = xL + (i + 0.5) * (pw / 6);
+            ctx.strokeStyle = s.col("--accent", "#0369a1");
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(ax, yTop + 5); ctx.lineTo(ax, yBot - 5); ctx.stroke();
+          }
+          ctx.restore();
+          pL.text(5, 8.8, "+Q (top)   /   -Q (bottom)", { align: "center", size: 10, color: s.col("--muted", "#57534d") });
+          pL.text(5, 1.0, mode === "constV" ? "V fixed = " + V0 + " V" : "Q fixed = " + SpringPhy.fmtSI(Q0, "C", 3), { align: "center", size: 10, weight: 600, color: s.col("--accent", "#0369a1") });
+
+          // Right U(f) plot
+          var uMax = Math.max(U0, Ufn(1)) * 1.2 * 1e6;
+          if (uMax < 0.05) uMax = 0.05;
+          var pR = s.plot({
+            x: rightBox.x, y: rightBox.y, w: rightBox.w, h: rightBox.h,
+            pad: { l: 56, r: 16, t: 24, b: 36 },
+            xlim: [0, 100], ylim: [0, uMax],
+            xticks: [0, 25, 50, 75, 100],
+            yticks: [0, Number((uMax * 0.5).toFixed(2)), Number(uMax.toFixed(2))],
+            xlabel: "Dielectric insertion f (%)",
+            ylabel: "Energy U (\u00b5J)",
+            title: "Stored energy U(f) — " + (mode === "constV" ? "rises linearly" : "drops as 1/C")
+          });
+          pR.frame();
+          var pts = SpringPhy.linspace(0, 100, 100).map(function (fp) {
+            return [fp, Ufn(fp / 100) * 1e6];
+          });
+          pR.fillUnder(pts);
+          pR.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          pR.hline(U0 * 1e6, { color: s.col("--muted", "#57534d") });
+          pR.dot(f * 100, U * 1e6, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "f" });
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w4-sensor" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var EPS0 = SpringPhy.constants.EPS0;
+        var w = SpringPhy.createWidget("viz-w4-sensor", {
+          tag: "Interactive lab 4.2",
+          title: "Capacitive Displacement Sensor: Variable Gap vs. Variable Overlap",
+          description: "Compare the nonlinear 1/d response of a gap sensor with the strictly linear response of a sliding-overlap encoder.",
+          caption: "Variable-gap sensors have highest sensitivity at tiny gaps but require linearization; overlap sensors have constant sensitivity."
+        });
+        var segKind = w.segmented({
+          label: "Sensor type",
+          value: "gap",
+          options: [
+            ["gap", "Variable gap d"],
+            ["overlap", "Variable overlap x"]
+          ]
+        });
+        var slPos = w.slider({ label: "Position (d or x)", min: 1, max: 10, step: 0.2, value: 3, unit: "mm", digits: 1 });
+        var slW   = w.slider({ label: "Plate width w", min: 5, max: 40, step: 5, value: 20, unit: "mm", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roC    = w.readout("Capacitance C", "");
+        var roSens = w.readout("|dC / d(pos)|", "");
+
+        var sc = w.canvas({ height: 230, alt: "Capacitive displacement sensor curve" });
+        sc.onDraw(function (s) {
+          var kind = segKind.value();
+          var posMm = slPos.value();
+          var wm = slW.value() * 1e-3;
+
+          function Cfn(mm) {
+            if (kind === "gap") {
+              // Square plate w x w, variable gap d = mm
+              return EPS0 * wm * wm / (mm * 1e-3);
+            }
+            // Fixed gap d0 = 0.5 mm, width w, overlap length x = mm
+            return EPS0 * wm * (mm * 1e-3) / 0.5e-3;
+          }
+          function sensFn(mm) {
+            if (kind === "gap") {
+              return (EPS0 * wm * wm / Math.pow(mm * 1e-3, 2)) * 1e-3; // F per mm
+            }
+            return (EPS0 * wm / 0.5e-3) * 1e-3; // F per mm
+          }
+
+          var Ccur = Cfn(posMm), Scur = sensFn(posMm);
+          roC.set(SpringPhy.fmtSI(Ccur, "F", 3));
+          roSens.set(SpringPhy.fmt(Scur * 1e12, 3) + " pF/mm");
+
+          var xs = SpringPhy.linspace(1, 10, 120);
+          var ys = xs.map(function (m) { return Cfn(m) * 1e12; });
+          var yMax = Math.max.apply(null, ys) * 1.15;
+          if (yMax < 1) yMax = 1;
+
+          var p = s.plot({
+            xlim: [1, 10], ylim: [0, yMax],
+            xticks: [1, 2, 4, 6, 8, 10],
+            yticks: [0, Number((yMax * 0.5).toFixed(1)), Number(yMax.toFixed(1))],
+            xlabel: kind === "gap" ? "Plate gap d (mm)" : "Overlap length x (mm)",
+            ylabel: "C (pF)",
+            title: kind === "gap" ? "Variable-gap sensor: C(d) \u221d 1/d (nonlinear)" : "Variable-overlap sensor: C(x) \u221d x (linear)"
+          });
+          p.frame();
+          var pts = xs.map(function (m, i) { return [m, ys[i]]; });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.dot(posMm, Ccur * 1e12, { color: s.col("--accent-2", "#c2410c"), r: 5, label: posMm + " mm" });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">4.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 04 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 4.1: Three Capacitors in Series</h3>
+          </div>
+          <p>Three capacitors $C_1 = 4.0\ \mu\mathrm{F}$, $C_2 = 8.0\ \mu\mathrm{F}$, and $C_3 = 10.0\ \mu\mathrm{F}$ are connected in series across a $9.0\ \mathrm{V}$ battery. Find the equivalent capacitance and the charge on each capacitor.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$\frac{1}{C_{\text{eq}}} = \frac{1}{4.0} + \frac{1}{8.0} + \frac{1}{10.0} = \frac{10 + 5 + 4}{40} = \frac{19}{40}\ \mu\mathrm{F}^{-1} \implies C_{\text{eq}} = \frac{40}{19}\ \mu\mathrm{F} \approx 2.11\ \mu\mathrm{F}$$
+            Every capacitor in series holds the same charge: $Q = C_{\text{eq}} V = (2.105\ \mu\mathrm{F})(9.0\ \mathrm{V}) = 18.9\ \mu\mathrm{C}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 4.2: Energy Density in an Air Gap</h3>
+          </div>
+          <p>Calculate the electric energy density $u_E$ in air where the electric field is $E = 1.00 \times 10^6\ \mathrm{V/m}$ (one-third of dry-air breakdown).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$u_E = \frac{1}{2}\varepsilon_0 E^2 = \frac{1}{2}(8.854 \times 10^{-12})(1.00 \times 10^6)^2 = 4.43\ \mathrm{J/m^3}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 4.3: Minimum Dielectric Thickness</h3>
+          </div>
+          <p>A film capacitor uses PTFE ($\kappa = 2.1$, $E_{\max} = 60\ \mathrm{MV/m}$) and must operate safely up to $600\ \mathrm{V}$ with a factor-of-2 safety margin ($E \le E_{\max}/2$). What is the minimum film thickness $d$?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Allowable field is $E_{\text{allow}} = 30\ \mathrm{MV/m}$, so:</p>
+            <p>$$d_{\min} = \frac{V}{E_{\text{allow}}} = \frac{600\ \mathrm{V}}{30 \times 10^6\ \mathrm{V/m}} = 2.00 \times 10^{-5}\ \mathrm{m} = 20.0\ \mu\mathrm{m}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4.4: Charge Redistribution &amp; Energy Loss</h3>
+          </div>
+          <p>A $20.0\ \mu\mathrm{F}$ capacitor charged to $50.0\ \mathrm{V}$ is disconnected from its power supply and connected in parallel to an uncharged $30.0\ \mu\mathrm{F}$ capacitor. Find (a) the final common voltage and (b) the energy lost during redistribution.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Total charge is conserved: $Q_{\text{tot}} = (20.0\ \mu\mathrm{F})(50.0\ \mathrm{V}) = 1.00\ \mathrm{mC}$.</p>
+            <p>$$V_f = \frac{Q_{\text{tot}}}{C_1 + C_2} = \frac{1.00\ \mathrm{mC}}{50.0\ \mu\mathrm{F}} = 20.0\ \mathrm{V}$$
+            $$U_i = \frac{1}{2}(20.0\ \mu\mathrm{F})(50.0)^2 = 25.0\ \mathrm{mJ}, \qquad U_f = \frac{1}{2}(50.0\ \mu\mathrm{F})(20.0)^2 = 10.0\ \mathrm{mJ}$$
+            Energy dissipated as heat and radiation: $\Delta U_{\text{lost}} = 25.0 - 10.0 = 15.0\ \mathrm{mJ}$ (60% of the initial energy).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4.5: Concentric Spherical Capacitor</h3>
+          </div>
+          <p>A spherical capacitive proximity dome has inner conducting radius $a = 2.00\ \mathrm{cm}$ and outer shell inner radius $b = 2.50\ \mathrm{cm}$ separated by air. Compute its capacitance in picofarads.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$C = 4\pi\varepsilon_0\frac{ab}{b - a} = \frac{ab}{k_e(b - a)} = \frac{(0.0200)(0.0250)}{(8.988 \times 10^9)(0.0050)} = 1.11 \times 10^{-11}\ \mathrm{F} = 11.1\ \mathrm{pF}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4.6: Pulling Plates Apart (Isolated vs. Connected)</h3>
+          </div>
+          <p>An isolated parallel-plate capacitor holds charge $Q$ with plate separation $d$. You pull the plates apart to $2d$. Does the stored energy increase or decrease, by what factor, and where does that energy come from?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>With $Q$ fixed, $C = \varepsilon_0 A / d$ halves when $d \to 2d$, so $U = Q^2/(2C)$ <strong>doubles</strong>. Because the oppositely charged plates attract each other, you must do positive mechanical work $W_{\text{ext}} = +U_0$ to pull them apart, and that work goes directly into the larger electric field volume.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 4.7: Stacked Dual-Dielectric Layers</h3>
+          </div>
+          <p>A parallel-plate capacitor of air capacitance $C_0$ has its gap $d$ completely filled by two stacked dielectric slabs in series: the top half ($d/2$) has $\kappa_1 = 2.0$ and the bottom half ($d/2$) has $\kappa_2 = 6.0$. Find the ratio $C / C_0$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Each half-thickness layer acts as a capacitor in series: $C_1 = \kappa_1 \varepsilon_0 A / (d/2) = 2\kappa_1 C_0 = 4C_0$ and $C_2 = 2\kappa_2 C_0 = 12C_0$:</p>
+            <p>$$C = \frac{C_1 C_2}{C_1 + C_2} = \frac{(4C_0)(12C_0)}{16C_0} = 3.00\,C_0$$</p>
+            <p><em>Limiting check:</em> Notice this is the harmonic mean $2\kappa_1\kappa_2/(\kappa_1+\kappa_2) = 3.0$, strictly smaller than the parallel-split arithmetic mean $(\kappa_1+\kappa_2)/2 = 4.0$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 4.8: Force Pulling a Dielectric Slab into a Capacitor</h3>
+          </div>
+          <p>A rectangular parallel-plate capacitor (width $w$, length $L$, gap $d$) is isolated with fixed charge $Q$ while a dielectric slab of constant $\kappa$ is inserted a distance $x$ into the gap. Use $F_x = -dU/dx$ to derive the inward force on the slab.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>From the parallel split, $C(x) = \frac{\varepsilon_0 w}{d}\left[L + (\kappa - 1)x\right]$, so $dC/dx = \frac{\varepsilon_0 w(\kappa - 1)}{d}$. With $U(x) = Q^2/(2C(x))$:</p>
+            <p>$$F_x = -\frac{dU}{dx} = +\frac{Q^2}{2C(x)^2}\frac{dC}{dx} = \frac{1}{2}V(x)^2\,\frac{\varepsilon_0 w(\kappa - 1)}{d} > 0$$</p>
+            <p>The force is always positive (pulls the slab deeper into the capacitor) whenever $\kappa > 1$, and vanishes when $\kappa = 1$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 4.9: Electrostatic Attraction Between Capacitor Plates</h3>
+          </div>
+          <p>Show that the attractive force between the two plates of a parallel-plate capacitor is $F = \frac{Q^2}{2\varepsilon_0 A} = \frac{1}{2} Q E$—and explain why it is $\frac{1}{2} Q E$ rather than $Q E$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>By virtual work at fixed $Q$, $U(d) = Q^2 d / (2\varepsilon_0 A)$, so $F = |dU/dd| = Q^2/(2\varepsilon_0 A) = \frac{1}{2}Q(\sigma/\varepsilon_0) = \frac{1}{2}QE$. Physically, a plate cannot exert a force on itself: the total field $E = \sigma/\varepsilon_0$ between the plates is half from the positive plate ($\sigma/(2\varepsilon_0)$) and half from the negative plate ($\sigma/(2\varepsilon_0)$), so the charge $Q$ on one plate only feels the field $\frac{1}{2}E$ created by the <em>other</em> plate.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">4.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w4-heading">
+        <div class="sc-head">
+          <h3 id="sc-w4-heading">Week 04 Self-Check</h3>
+          <p>Use $\varepsilon_0 = 8.85 \times 10^{-12}\ \mathrm{F/m}$. Check individual answers or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="354" data-tol="5" data-unit="pF">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> An air-filled parallel-plate capacitor has plate area $A = 0.020\ \mathrm{m^2}$ and separation $d = 0.50\ \mathrm{mm}$. Calculate its capacitance in picofarads ($\mathrm{pF}$).</p>
+          <div class="sc-solution"><p>$$C = \frac{\varepsilon_0 A}{d} = \frac{(8.854 \times 10^{-12})(0.020)}{0.50 \times 10^{-3}} = 3.54 \times 10^{-10}\ \mathrm{F} = 354\ \mathrm{pF}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="6.0" data-tol="0.1" data-unit="µF">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Capacitors $C_1 = 6.0\ \mu\mathrm{F}$ and $C_2 = 3.0\ \mu\mathrm{F}$ are connected in series, and this series pair is connected in parallel with $C_3 = 4.0\ \mu\mathrm{F}$. Find the total equivalent capacitance in $\mu\mathrm{F}$.</p>
+          <div class="sc-solution"><p>Series pair: $C_{12} = (6.0)(3.0)/(6.0 + 3.0) = 2.0\ \mu\mathrm{F}$. In parallel with $C_3$: $C_{\text{eq}} = 2.0 + 4.0 = 6.0\ \mu\mathrm{F}$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="135.4" data-tol="2.0" data-unit="mJ">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> A $470\ \mu\mathrm{F}$ bus capacitor on a DC motor controller is charged to $24.0\ \mathrm{V}$. How much energy (in $\mathrm{mJ}$) is stored in it?</p>
+          <div class="sc-solution"><p>$$U = \frac{1}{2}CV^2 = \frac{1}{2}(470 \times 10^{-6}\ \mathrm{F})(24.0\ \mathrm{V})^2 = 0.1354\ \mathrm{J} = 135.4\ \mathrm{mJ}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="20.0" data-tol="0.4" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> An air-filled capacitor is charged to $60.0\ \mathrm{V}$ and then <strong>disconnected</strong> from the battery. A dielectric slab with $\kappa = 3.0$ is inserted to fill the gap completely. What is the new voltage across the plates?</p>
+          <div class="sc-solution"><p>Because the capacitor is isolated, $Q$ is constant while $C$ triples ($C = 3C_0$), so $V = Q/C = V_0 / \kappa = 60.0 / 3.0 = 20.0\ \mathrm{V}$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> A parallel-plate capacitor remains <strong>connected to a constant-voltage battery</strong> while a dielectric slab ($\kappa = 4$) is inserted between its plates. How does the stored electrostatic energy $U$ change?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w4q5" value="a"> It decreases by a factor of 4.</label>
+            <label class="sc-choice"><input type="radio" name="w4q5" value="b"> It stays the same because $V$ is constant.</label>
+            <label class="sc-choice"><input type="radio" name="w4q5" value="c"> It increases by a factor of 4.</label>
+            <label class="sc-choice"><input type="radio" name="w4q5" value="d"> It increases by a factor of 16.</label>
+          </div>
+          <div class="sc-solution"><p>With $V$ fixed, $C$ increases by $\kappa = 4$, so $U = \frac{1}{2}CV^2$ increases by a factor of 4 (the battery supplies extra charge $Q = \kappa Q_0$).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="parallel|in parallel">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> In a capacitive oil-level sensor dipped vertically into oil, are the submerged oil-filled region and the upper air-filled region modeled as two capacitors in <em>series</em> or in <em>parallel</em>?</p>
+          <div class="sc-solution"><p><strong>Parallel.</strong> Both regions sit between the same pair of equipotential metal plates and therefore share the exact same potential difference $\Delta V$.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w3/">&larr; Week 03: Electric Potential</a>
+      <a href="../">Course home</a>
+      <span class="coming-soon">Week 05 coming next</span>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 04 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

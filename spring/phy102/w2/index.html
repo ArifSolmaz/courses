@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 02: Gauss's Law — PHY102</title>
+  <meta name="description" content="PHY102 Week 02: electric flux, Gauss's law, spherical, cylindrical, and planar charge symmetry, conductors in electrostatic equilibrium, and EMI shielding.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 02</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 02 &middot; Phase 1: Electric Fields &amp; Potential</p>
+      <h1>Gauss's Law</h1>
+      <p class="lede">When a charge distribution has spherical, cylindrical, or planar symmetry, Gauss's law finds the electric field in a few lines and proves how metal enclosures shield electronics from external static fields.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 23 &middot; Y&amp;F 15e Ch. 22</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_02.ipynb" target="_blank" rel="noopener">Open Week 02 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Compute electric flux $\Phi_E = \int \vec{E}\cdot d\vec{A}$ through flat and closed surfaces, using the outward area-normal convention.</li>
+        <li>State Gauss's law and explain why net flux depends only on enclosed charge $Q_{\text{enc}}$, not on charges outside the surface.</li>
+        <li>Choose an appropriate Gaussian surface for spherical, cylindrical, and planar symmetry to derive $E(r)$ in every region.</li>
+        <li>Apply Gauss's law to conductors in electrostatic equilibrium to find induced surface charges, prove $\vec{E} = 0$ inside a conductor, and explain Faraday-cage EMI shielding.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Before integrating Coulomb's law element by element, inspect the geometry. If the charge configuration has spherical, cylindrical, or planar symmetry, choose Gauss's law: match the Gaussian surface to the symmetry, pull $E$ out of the integral, evaluate $Q_{\text{enc}}$, and verify continuity and far-field limits.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 02 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-flux">1. Electric flux</a></li>
+        <li><a href="#sec-gauss">2. Gauss's law</a></li>
+        <li><a href="#sec-symmetries">3. The three standard symmetries</a></li>
+        <li><a href="#sec-conductors">4. Conductors in equilibrium &amp; EMI shielding</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-flux">
+      <h2><span class="sec-num">2.1</span>Electric Flux</h2>
+      <p><strong>Electric flux</strong> $\Phi_E$ measures how much electric field passes perpendicularly through a surface. For a flat surface of area $A$ in a uniform electric field $\vec{E}$, define the area vector $\vec{A} = A\hat{n}$, where $\hat{n}$ is the unit vector normal (perpendicular) to the surface.</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Electric Flux (Uniform Field &amp; General Surface)</div>
+        <div class="key-eq-body">$$\Phi_E = \vec{E} \cdot \vec{A} = E A \cos\theta, \qquad \Phi_E = \int_S \vec{E} \cdot d\vec{A} \quad (\text{SI unit: }\mathrm{N\cdot m^2/C} = \mathrm{V\cdot m})$$</div>
+      </div>
+      <p>Here $\theta$ is the angle between $\vec{E}$ and the surface <strong>normal</strong> $\hat{n}$ (not the angle with the surface plane itself):</p>
+      <ul>
+        <li>$\theta = 0^\circ$ (field perpendicular to surface, parallel to $\hat{n}$): $\Phi_E = +EA$ (maximum outward flux).</li>
+        <li>$\theta = 90^\circ$ (field skims parallel to the surface): $\Phi_E = 0$.</li>
+        <li>$\theta = 180^\circ$ (field enters opposite to $\hat{n}$): $\Phi_E = -EA$.</li>
+      </ul>
+      <p>For any <strong>closed</strong> surface enclosing a volume, the area normal $d\vec{A}$ always points <strong>outward</strong> from the interior. Field lines leaving the volume contribute positive flux; field lines entering contribute negative flux.</p>
+    </section>
+
+    <section id="sec-gauss">
+      <h2><span class="sec-num">2.2</span>Gauss's Law</h2>
+      <p>Place a point charge $q$ at the center of a sphere of radius $r$. Everywhere on the sphere, $\vec{E}$ points radially outward, parallel to $d\vec{A}$, with constant magnitude $E = q/(4\pi\varepsilon_0 r^2)$. The total flux through the sphere is:</p>
+      <p>$$\Phi_E = \oint \vec{E}\cdot d\vec{A} = E(4\pi r^2) = \frac{q}{4\pi\varepsilon_0 r^2}(4\pi r^2) = \frac{q}{\varepsilon_0}$$</p>
+      <p>Notice that $r^2$ cancels completely. Because field lines only start or end on charges, deforming the sphere into <em>any</em> closed surface surrounding the same charge leaves the net flux unchanged. Adding multiple enclosed charges by superposition gives <strong>Gauss's law</strong>, the first of Maxwell's four equations:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Gauss's Law</div>
+        <div class="key-eq-body">$$\Phi_E = \oint \vec{E} \cdot d\vec{A} = \frac{Q_{\text{enc}}}{\varepsilon_0}$$</div>
+      </div>
+      <p><strong>Key rule:</strong> Gauss's law is <em>always</em> true for every closed surface, even an irregular box next to a single charge. However, it lets you <em>solve</em> for $E$ easily only when symmetry makes $E$ constant in magnitude and either parallel or perpendicular to $d\vec{A}$ on every face of your imaginary <strong>Gaussian surface</strong>.</p>
+      <div class="callout callout-warn">
+        <span class="callout-label">Common mistake</span>
+        <p>Zero net flux ($\Phi_E = 0$) does <strong>not</strong> imply $\vec{E} = 0$ on the surface! A closed surface with $Q_{\text{enc}} = 0$ placed in a strong uniform external field has zero net flux because every field line that enters one side exits the other side.</p>
+      </div>
+    </section>
+
+    <section id="sec-symmetries">
+      <h2><span class="sec-num">2.3</span>The Three Standard Symmetries</h2>
+      <p>Every textbook Gauss's-law calculation reduces to choosing one of three Gaussian surfaces so $\oint \vec{E}\cdot d\vec{A}$ simplifies to $E \times (\text{active area})$:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Symmetry</th>
+              <th>Gaussian surface</th>
+              <th>Flux $\oint \vec{E}\cdot d\vec{A}$</th>
+              <th>Result for $E$</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Spherical</strong> (uniform insulating sphere, radius $R$, total charge $Q$)</td>
+              <td>Concentric sphere of radius $r$</td>
+              <td>$E(4\pi r^2)$</td>
+              <td>Inside ($r < R$): $E = \dfrac{k_e Q r}{R^3} = \dfrac{\rho r}{3\varepsilon_0}$<br>Outside ($r \ge R$): $E = \dfrac{k_e Q}{r^2}$</td>
+            </tr>
+            <tr>
+              <td><strong>Spherical shell</strong> (thin shell, radius $R$, charge $Q$)</td>
+              <td>Concentric sphere of radius $r$</td>
+              <td>$E(4\pi r^2)$</td>
+              <td>Inside ($r < R$): $E = 0$<br>Outside ($r > R$): $E = \dfrac{k_e Q}{r^2}$</td>
+            </tr>
+            <tr>
+              <td><strong>Cylindrical</strong> (long wire or coaxial cable, density $\lambda$)</td>
+              <td>Coaxial cylinder of radius $r$, length $L$</td>
+              <td>$E(2\pi r L)$ (end caps have $\vec{E}\perp d\vec{A}$)</td>
+              <td>$E = \dfrac{\lambda}{2\pi\varepsilon_0 r}$</td>
+            </tr>
+            <tr>
+              <td><strong>Planar</strong> (large flat sheet, density $\sigma$)</td>
+              <td>Pillbox with cap area $A$ piercing sheet</td>
+              <td>$2EA$ (two end caps)</td>
+              <td>Single sheet: $E = \dfrac{\sigma}{2\varepsilon_0}$ (uniform)</td>
+            </tr>
+            <tr>
+              <td><strong>Two parallel plates</strong> ($+\sigma$ and $-\sigma$)</td>
+              <td>Superposition of two sheets (or pillbox)</td>
+              <td>$EA$ (field zero inside metal)</td>
+              <td>Between plates: $E = \dfrac{\sigma}{\varepsilon_0}$; outside: $E = 0$</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Notice how the distance scaling matches the geometry: a point/sphere spreads flux over a 2D spherical area ($\propto r^2$, so $E \propto 1/r^2$); a long line spreads flux over a cylinder wall ($\propto r$, so $E \propto 1/r$); an infinite plane does not spread out at all ($E$ is constant). In Week 3 we will integrate these exact expressions to find electric potential differences directly.</p>
+    </section>
+
+    <section id="sec-conductors">
+      <h2><span class="sec-num">2.4</span>Conductors in Electrostatic Equilibrium &amp; EMI Shielding</h2>
+      <p>A conductor is in <strong>electrostatic equilibrium</strong> when there is no net motion of free charges anywhere inside it. Gauss's law immediately proves four engineering properties:</p>
+      <ol>
+        <li><strong>The electric field is zero everywhere inside the conducting material ($\vec{E}_{\text{inside}} = 0$).</strong> If $\vec{E}$ were nonzero inside, free electrons would accelerate and the conductor would not be in equilibrium.</li>
+        <li><strong>Any excess charge resides entirely on the surface of the conductor.</strong> Draw a Gaussian surface just inside the metal boundary. Since $\vec{E} = 0$ everywhere on that surface, $\Phi_E = 0$, so $Q_{\text{enc}} = 0$ inside the bulk.</li>
+        <li><strong>Just outside the surface, $\vec{E}$ is perpendicular to the surface and has magnitude $E = \sigma/\varepsilon_0$.</strong> Any tangential component would drive surface currents. A tiny Gaussian pillbox with one cap inside the metal ($E = 0$) and one cap just outside ($E$) gives $EA = \sigma A/\varepsilon_0 \Rightarrow E = \sigma/\varepsilon_0$. Note the factor of 2 difference compared to an insulating thin sheet ($\sigma/(2\varepsilon_0)$), because inside a conductor the field is zero on one side.</li>
+        <li><strong>Electrostatic shielding (Faraday cage):</strong> If a cavity inside a conductor contains no charge, $\vec{E} = 0$ inside the cavity regardless of external charges or fields. External fields rearrange mobile surface electrons on the outer wall so their field exactly cancels the external field inside. Conversely, if a charge $+q$ is placed <em>inside</em> a conducting cavity, a Gaussian surface embedded in the metal wall has $\Phi_E = 0$, so $Q_{\text{enc}} = 0$: the inner cavity wall must carry an induced charge $-q$.</li>
+      </ol>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Coaxial sensor cables &amp; aluminum EMI enclosures</span>
+        <p>Load cells, thermocouples, and optical encoders output millivolt signals that run near high-voltage PWM motor drives. Wrapping the signal wire inside a grounded braided copper shield (a coaxial cylinder) and housing the analog-to-digital converter inside an aluminum enclosure creates a practical Faraday cage. External electric fields terminate on the outer shield instead of coupling noise into the sensor core.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">2.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 2.1</span>
+          <h3>Insulating Sphere Inside a Conducting Shell</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A solid insulating sphere of radius $R = 4.0\ \mathrm{cm}$ carries a uniform total charge $Q_1 = +6.0\ \mathrm{nC}$. It is surrounded by a concentric conducting spherical shell with inner radius $a = 8.0\ \mathrm{cm}$, outer radius $b = 10.0\ \mathrm{cm}$, and net charge $Q_{\text{shell}} = -2.0\ \mathrm{nC}$. Find (a) the charge on the inner and outer surfaces of the conducting shell, and (b) the electric field magnitude at $r = 2.0\ \mathrm{cm}$, $6.0\ \mathrm{cm}$, $9.0\ \mathrm{cm}$, and $15.0\ \mathrm{cm}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Complete spherical symmetry about the origin. Four radial regions: inside insulator ($r < 4\ \mathrm{cm}$), gap ($4 < r < 8\ \mathrm{cm}$), inside conducting wall ($8 < r < 10\ \mathrm{cm}$), and outside ($r > 10\ \mathrm{cm}$).</p>
+            <p><strong>2. Law.</strong> Gauss's law $\oint \vec{E}\cdot d\vec{A} = E(4\pi r^2) = Q_{\text{enc}}/\varepsilon_0$ plus $\vec{E} = 0$ inside the conducting wall.</p>
+            <p><strong>3. Symbolic setup &amp; limiting check.</strong></p>
+            <ul>
+              <li><em>Induced surface charges:</em> Place a Gaussian sphere at $r = 9.0\ \mathrm{cm}$ inside the metal wall, where $E = 0$. Then $Q_{\text{enc}} = Q_1 + Q_{\text{inner}} = 0 \implies Q_{\text{inner}} = -Q_1$. By charge conservation on the shell, $Q_{\text{outer}} = Q_{\text{shell}} - Q_{\text{inner}} = Q_{\text{shell}} + Q_1$.</li>
+              <li><em>Electric field by region:</em>
+                $$E(r) = \begin{cases} k_e Q_1 r / R^3, & r < R \\ k_e Q_1 / r^2, & R \le r < a \\ 0, & a < r < b \\ k_e (Q_1 + Q_{\text{shell}}) / r^2, & r > b \end{cases}$$</li>
+              <li><em>Limiting check:</em> At $r = 0$, $E = 0$. At $r = R$, the inside and gap expressions both equal $k_e Q_1/R^2$ (continuous). At $r \gg b$, the entire assembly acts like a single point charge $Q_{\text{total}} = Q_1 + Q_{\text{shell}}$.</li>
+            </ul>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$Q_{\text{inner}} = -6.0\ \mathrm{nC}, \qquad Q_{\text{outer}} = -2.0\ \mathrm{nC} - (-6.0\ \mathrm{nC}) = +4.0\ \mathrm{nC}$$
+            $$E(2.0\ \mathrm{cm}) = (8.988 \times 10^9)\frac{(6.0 \times 10^{-9})(0.020)}{(0.040)^3} = 1.69 \times 10^4\ \mathrm{N/C}\text{ (outward)}$$
+            $$E(6.0\ \mathrm{cm}) = (8.988 \times 10^9)\frac{6.0 \times 10^{-9}}{(0.060)^2} = 1.50 \times 10^4\ \mathrm{N/C}\text{ (outward)}$$
+            $$E(9.0\ \mathrm{cm}) = 0\text{ (inside conductor)}$$
+            $$E(15.0\ \mathrm{cm}) = (8.988 \times 10^9)\frac{4.0 \times 10^{-9}}{(0.150)^2} = 1.60 \times 10^3\ \mathrm{N/C}\text{ (outward)}$$</p>
+            <p><strong>5. Verify.</strong> Check shell charge sum: $Q_{\text{inner}} + Q_{\text{outer}} = -6.0 + 4.0 = -2.0\ \mathrm{nC} = Q_{\text{shell}}$. Outside the shell, the field depends only on total charge $+4.0\ \mathrm{nC}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 2.2</span>
+          <h3>Electric Field Inside a Coaxial Sensor Cable</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A long coaxial signal cable has a solid inner copper conductor of radius $a = 0.50\ \mathrm{mm}$ carrying linear charge density $\lambda = +18.0\ \mathrm{nC/m}$ and a thin concentric outer braided shield of radius $b = 2.50\ \mathrm{mm}$ carrying $-\lambda$. Find the electric field at (a) the inner conductor surface $r = 0.50\ \mathrm{mm}$, (b) the midpoint $r = 1.50\ \mathrm{mm}$, and (c) outside the shield at $r = 3.00\ \mathrm{mm}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Cylindrical symmetry along the cable axis. Choose a coaxial cylindrical Gaussian surface of radius $r$ and length $L$.</p>
+            <p><strong>2. Law.</strong> Gauss's law: $\oint \vec{E}\cdot d\vec{A} = E(2\pi r L) = Q_{\text{enc}}/\varepsilon_0$ (flux through both flat ends is zero because $\vec{E}$ is purely radial).</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> For $a \le r < b$, $Q_{\text{enc}} = \lambda L$, so $E(r) = \lambda/(2\pi\varepsilon_0 r)$. For $r > b$, $Q_{\text{enc}} = (+\lambda - \lambda)L = 0$, so $E(r) = 0$. Notice $E$ is strongest at the smallest radius $r = a$ (where insulation breakdown begins first!).</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$E(0.50\ \mathrm{mm}) = \frac{18.0 \times 10^{-9}}{2\pi(8.854 \times 10^{-12})(5.0 \times 10^{-4})} = 6.47 \times 10^5\ \mathrm{N/C}\text{ (radially outward)}$$
+            $$E(1.50\ \mathrm{mm}) = \frac{6.47 \times 10^5}{3} = 2.16 \times 10^5\ \mathrm{N/C}\text{ (radially outward)}$$
+            $$E(3.00\ \mathrm{mm}) = 0\ \mathrm{N/C}$$</p>
+            <p><strong>5. Verify.</strong> Tripling $r$ from $0.50\ \mathrm{mm}$ to $1.50\ \mathrm{mm}$ reduced $E$ by exactly a factor of 3, matching $E \propto 1/r$. Because $E = 0$ outside $r = b$, the coaxial cable does not radiate static electric field to neighboring circuits. In Week 3 we will integrate this exact field to get the cable voltage, and in Week 4 to get capacitance per meter.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 2.3</span>
+          <h3>Parallel Charged Plates</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Two large parallel non-conducting plates carry uniform surface charge densities $+\sigma$ and $-\sigma$ with $\sigma = 4.43 \times 10^{-7}\ \mathrm{C/m^2}$. Find the electric field magnitude (a) produced by a single plate alone, (b) in the gap between the two plates, and (c) outside either plate.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Planar symmetry; plate separation is small compared to plate dimensions, so edge fringing is negligible.</p>
+            <p><strong>2. Law.</strong> Gauss's law with a pillbox straddling one sheet gives $E_{\text{sheet}} = \sigma/(2\varepsilon_0)$ on both sides, plus superposition for two sheets.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> Between the plates, the field from $+\sigma$ points away from the positive plate and the field from $-\sigma$ points toward the negative plate—same direction, so $E_{\text{between}} = \frac{\sigma}{2\varepsilon_0} + \frac{\sigma}{2\varepsilon_0} = \frac{\sigma}{\varepsilon_0}$. Outside both plates, the two equal fields oppose and cancel: $E_{\text{outside}} = 0$. Neither result depends on distance $x$ from the plates (in the large-plate idealization).</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$E_{\text{single}} = \frac{4.425 \times 10^{-7}}{2(8.854 \times 10^{-12})} = 2.50 \times 10^4\ \mathrm{N/C}$$
+            $$E_{\text{between}} = 2 E_{\text{single}} = 5.00 \times 10^4\ \mathrm{N/C}\text{ (from }+\sigma\text{ to }-\sigma\text{)}, \qquad E_{\text{outside}} = 0$$</p>
+            <p><strong>5. Verify.</strong> The field between the plates is uniform and safely below the dielectric breakdown threshold of dry air ($3 \times 10^6\ \mathrm{N/C}$).</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">2.6</span>Interactive Labs</h2>
+      <p>Switch between the four standard geometries below and predict how $Q_{\text{enc}}$, flux $\Phi_E$, and $E(r)$ behave as you move the Gaussian surface radius $r$ across material boundaries.</p>
+
+      <div id="viz-w2-gauss" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var EPS0 = SpringPhy.constants.EPS0;
+        var K = SpringPhy.constants.K_E;
+        var w = SpringPhy.createWidget("viz-w2-gauss", {
+          tag: "Interactive lab 2.1",
+          title: "Gaussian Symmetry & Radial E(r) Explorer",
+          description: "Choose a geometry and slide the Gaussian probe radius r (or position x for plates) to track Q_enc, flux, and E.",
+          caption: "Left: cross-section with dashed orange Gaussian surface. Right: electric field profile with live marker."
+        });
+        var segGeom = w.segmented({
+          label: "Geometry",
+          value: "sphere",
+          options: [
+            ["sphere", "Insulating sphere"],
+            ["shell", "Conducting shell"],
+            ["coax", "Coaxial cable"],
+            ["plates", "Parallel plates"]
+          ]
+        });
+        var slQ = w.slider({ label: "Charge / density", min: 2, max: 20, step: 1, value: 8, unit: "(nC or nC/m)", digits: 0 });
+        var slR = w.slider({ label: "Radius R / gap d", min: 2, max: 8, step: 0.5, value: 5, unit: "cm", digits: 1 });
+        var slProbe = w.slider({ label: "Probe r (or x)", min: 0.5, max: 14, step: 0.25, value: 3, unit: "cm", digits: 2 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roQenc = w.readout("Q_enc", "");
+        var roFlux = w.readout("Flux \u03a6_E", "");
+        var roE    = w.readout("Field E", "");
+        var roReg  = w.readout("Region", "");
+
+        var sc = w.canvas({
+          height: 290,
+          responsiveHeight: function (cw) { return cw < 540 ? 480 : 290; },
+          alt: "Gaussian surface cross-section and electric field profile"
+        });
+        sc.onDraw(function (s) {
+          var geom = segGeom.value();
+          var Qval = slQ.value() * 1e-9; // nC (or nC/m for coax, or 100 nC/m^2 for plates)
+          var Rcm = slR.value();
+          var Rm = Rcm * 1e-2;
+          var rcm = slProbe.value();
+          var rm = rcm * 1e-2;
+          var stacked = s.w < 540;
+
+          var leftBox = stacked ? { x: 0, y: 0, w: s.w, h: 225 } : { x: 0, y: 0, w: s.w * 0.44, h: s.h };
+          var rightBox = stacked ? { x: 0, y: 235, w: s.w, h: 240 } : { x: s.w * 0.46, y: 0, w: s.w * 0.54, h: s.h };
+
+          var Qenc = 0, flux = 0, Ecur = 0, region = "";
+          var bOut = Math.min(11.5, Rcm + 4.5); // outer radius for coax/shell in cm
+          var bOutM = bOut * 1e-2;
+
+          function evalE(rCmVal) {
+            var rv = rCmVal * 1e-2;
+            if (geom === "sphere") {
+              if (rv < Rm) return K * Qval * rv / Math.pow(Rm, 3);
+              return K * Qval / (rv * rv);
+            } else if (geom === "shell") {
+              if (rv < Rm) return 0;
+              return K * Qval / (rv * rv);
+            } else if (geom === "coax") {
+              if (rv < Rm * 0.4) return 0; // inside inner copper core (radius 0.4 R)
+              if (rv < bOutM) return Qval / (2 * Math.PI * EPS0 * rv);
+              return 0;
+            } else {
+              // Parallel plates centered at x = 7 cm, gap = Rcm (from 7-R/2 to 7+R/2)
+              var x1 = 7 - Rcm / 2, x2 = 7 + Rcm / 2;
+              var sig = slQ.value() * 1e-7; // 0.2 to 2.0 uC/m^2
+              return (rCmVal > x1 && rCmVal < x2) ? sig / EPS0 : 0;
+            }
+          }
+
+          Ecur = evalE(rcm);
+          if (geom === "sphere") {
+            if (rm < Rm) {
+              Qenc = Qval * Math.pow(rm / Rm, 3);
+              region = "Inside sphere (E \u221d r)";
+            } else {
+              Qenc = Qval;
+              region = "Outside sphere (E \u221d 1/r\u00b2)";
+            }
+            flux = Qenc / EPS0;
+          } else if (geom === "shell") {
+            if (rm < Rm) {
+              Qenc = 0;
+              region = "Inside conducting shell (E = 0)";
+            } else {
+              Qenc = Qval;
+              region = "Outside shell (E \u221d 1/r\u00b2)";
+            }
+            flux = Qenc / EPS0;
+          } else if (geom === "coax") {
+            var aCore = Rm * 0.4;
+            if (rm < aCore) {
+              Qenc = 0;
+              region = "Inside inner conductor (E = 0)";
+            } else if (rm < bOutM) {
+              Qenc = Qval; // per 1 m length
+              region = "Between core & shield (E \u221d 1/r)";
+            } else {
+              Qenc = 0;
+              region = "Outside shield (E = 0, shielded)";
+            }
+            flux = Qenc / EPS0;
+          } else {
+            var x1p = 7 - Rcm / 2, x2p = 7 + Rcm / 2;
+            var sigP = slQ.value() * 1e-7;
+            var Abox = 0.01; // 100 cm^2 pillbox
+            if (rcm > x1p && rcm < x2p) {
+              Qenc = sigP * Abox;
+              region = "Between plates (uniform E = \u03c3/\u03b50)";
+            } else {
+              Qenc = 0;
+              region = "Outside plates (E = 0)";
+            }
+            flux = Qenc / EPS0;
+          }
+
+          roQenc.set(geom === "coax" ? SpringPhy.fmtSI(Qenc, "C/m", 3) : SpringPhy.fmtSI(Qenc, "C", 3));
+          roFlux.set(geom === "coax" ? SpringPhy.fmtSI(flux, "V\u00b7m/m", 3) : SpringPhy.fmtSI(flux, "V\u00b7m", 3));
+          roE.set(SpringPhy.fmtSI(Ecur, "N/C", 3));
+          roReg.set(region);
+
+          // Left diagram
+          var pL = s.plot({
+            x: leftBox.x, y: leftBox.y, w: leftBox.w, h: leftBox.h,
+            pad: { l: 16, r: 16, t: 24, b: 18 },
+            xlim: [-15, 15], ylim: [-15, 15],
+            grid: false, title: "Cross-section & Gaussian surface"
+          });
+          var ctx = s.ctx;
+          var cx = pL.X(0), cy = pL.Y(0);
+          var pxPerCm = Math.min(pL.w, pL.h) / 30;
+          ctx.save();
+          if (geom === "plates") {
+            var gapPx = Rcm * pxPerCm;
+            var leftX = cx - gapPx / 2, rightX = cx + gapPx / 2;
+            var plateH = Math.min(pL.h * 0.72, 130);
+            ctx.fillStyle = s.col("--red", "#b91c1c");
+            ctx.fillRect(leftX - 5, cy - plateH / 2, 5, plateH);
+            ctx.fillStyle = s.col("--blue", "#1d4ed8");
+            ctx.fillRect(rightX, cy - plateH / 2, 5, plateH);
+            // Field arrows between plates
+            for (var k = -2; k <= 2; k++) {
+              var yy = cy + k * (plateH / 6);
+              ctx.strokeStyle = s.col("--accent", "#0369a1");
+              ctx.lineWidth = 1.4;
+              ctx.beginPath(); ctx.moveTo(leftX + 4, yy); ctx.lineTo(rightX - 4, yy); ctx.stroke();
+            }
+            // Probe vertical marker mapped from [0.5..14] around center 7
+            var probeX = cx + (rcm - 7) * pxPerCm;
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = s.col("--accent-2", "#c2410c");
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(probeX, cy - plateH * 0.55); ctx.lineTo(probeX, cy + plateH * 0.55); ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            if (geom === "sphere") {
+              ctx.fillStyle = "rgba(3,105,161,0.18)";
+              ctx.strokeStyle = s.col("--accent", "#0369a1");
+              ctx.lineWidth = 2;
+              ctx.beginPath(); ctx.arc(cx, cy, Rcm * pxPerCm, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            } else if (geom === "shell") {
+              ctx.strokeStyle = s.col("--accent", "#0369a1");
+              ctx.lineWidth = 5;
+              ctx.beginPath(); ctx.arc(cx, cy, Rcm * pxPerCm, 0, Math.PI * 2); ctx.stroke();
+            } else if (geom === "coax") {
+              ctx.fillStyle = "rgba(185,28,28,0.25)";
+              ctx.strokeStyle = s.col("--red", "#b91c1c");
+              ctx.lineWidth = 2;
+              ctx.beginPath(); ctx.arc(cx, cy, Rcm * 0.4 * pxPerCm, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              ctx.strokeStyle = s.col("--blue", "#1d4ed8");
+              ctx.lineWidth = 4;
+              ctx.beginPath(); ctx.arc(cx, cy, bOut * pxPerCm, 0, Math.PI * 2); ctx.stroke();
+            }
+            // Gaussian surface circle
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = s.col("--accent-2", "#c2410c");
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(cx, cy, rcm * pxPerCm, 0, Math.PI * 2); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          ctx.restore();
+          pL.text(-14, 14, geom === "plates" ? "+\u03c3  \u2192  -\u03c3" : "Dashed = Gaussian r", { size: 10, color: s.col("--muted", "#57534d") });
+
+          // Right E(r) graph
+          var rs = SpringPhy.linspace(0.3, 14, 180);
+          var ys = rs.map(function (rv) { return evalE(rv) / 1e3; });
+          var ymax = 10;
+          ys.forEach(function (v) { if (isFinite(v) && v > ymax) ymax = v; });
+          ymax = Math.min(ymax * 1.2, 500);
+          if (ymax < 5) ymax = 5;
+
+          var pR = s.plot({
+            x: rightBox.x, y: rightBox.y, w: rightBox.w, h: rightBox.h,
+            pad: { l: 54, r: 16, t: 24, b: 36 },
+            xlim: [0, 14], ylim: [0, ymax],
+            xticks: [0, 2, 4, 6, 8, 10, 12, 14],
+            yticks: [0, Math.round(ymax * 0.5), Math.round(ymax)],
+            xlabel: geom === "plates" ? "Position x (cm)" : "Radius r (cm)",
+            ylabel: "E (kN/C)",
+            title: "Field profile E(" + (geom === "plates" ? "x" : "r") + ")"
+          });
+          pR.frame();
+          var pts = rs.map(function (rv, idx) {
+            var v = ys[idx];
+            return [rv, v > ymax * 1.3 ? NaN : v];
+          });
+          pR.fillUnder(pts);
+          pR.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          if (geom === "sphere" || geom === "shell") pR.vline(Rcm, { color: s.col("--muted", "#57534d") });
+          if (geom === "coax") {
+            pR.vline(Rcm * 0.4, { color: s.col("--red", "#b91c1c") });
+            pR.vline(bOut, { color: s.col("--blue", "#1d4ed8") });
+          }
+          pR.dot(rcm, Math.min(ymax, Ecur / 1e3), { color: s.col("--accent-2", "#c2410c"), r: 5, label: "probe" });
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w2-flux" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w2-flux", {
+          tag: "Interactive lab 2.2",
+          title: "Electric Flux Through a Tilted Flat Surface",
+          description: "Tilt the surface normal n relative to a uniform electric field E and watch how Phi_E = E A cos(theta) changes.",
+          caption: "Flux is maximum when E is parallel to the normal (theta = 0 deg) and vanishes when the surface is edge-on to E (theta = 90 deg)."
+        });
+        var slE = w.slider({ label: "Field E", min: 100, max: 1000, step: 50, value: 600, unit: "N/C", digits: 0 });
+        var slA = w.slider({ label: "Area A", min: 0.05, max: 0.50, step: 0.05, value: 0.25, unit: "m\u00b2", digits: 2 });
+        var slT = w.slider({ label: "Angle \u03b8", min: 0, max: 180, step: 5, value: 60, unit: "\u00b0", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roPhi = w.readout("Flux \u03a6_E", "");
+        var roCos = w.readout("cos(\u03b8)", "");
+
+        var sc = w.canvas({ height: 220, alt: "Cosine dependence of electric flux on angle theta" });
+        sc.onDraw(function (s) {
+          var E = slE.value(), A = slA.value(), deg = slT.value();
+          var rad = deg * Math.PI / 180;
+          var phi = E * A * Math.cos(rad);
+          var phiMax = E * A;
+          roPhi.set(SpringPhy.fmt(phi, 2) + " N\u00b7m\u00b2/C");
+          roCos.set(SpringPhy.fmt(Math.cos(rad), 3));
+
+          var p = s.plot({
+            xlim: [0, 180], ylim: [-phiMax * 1.15, phiMax * 1.15],
+            xticks: [0, 45, 90, 135, 180],
+            yticks: [-Math.round(phiMax), 0, Math.round(phiMax)],
+            xlabel: "Angle \u03b8 between E and normal n (deg)",
+            ylabel: "\u03a6_E (N\u00b7m\u00b2/C)",
+            title: "Flux \u03a6_E(\u03b8) = E A cos(\u03b8)"
+          });
+          p.frame();
+          var pts = SpringPhy.linspace(0, 180, 120).map(function (d) {
+            return [d, E * A * Math.cos(d * Math.PI / 180)];
+          });
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          p.vline(deg, { color: s.col("--accent-2", "#c2410c") });
+          p.dot(deg, phi, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03b8=" + deg + "\u00b0" });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">2.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 02 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2.1: Flux Through One Face of a Cube</h3>
+          </div>
+          <p>A point charge $q = +4.0\ \mu\mathrm{C}$ is placed at the exact center of a cube of side $L = 0.20\ \mathrm{m}$. What is the electric flux through <em>one</em> face of the cube?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>By Gauss's law, total flux through all six faces is $q/\varepsilon_0$. By symmetry, each of the six identical faces carries one-sixth of the total flux (independent of $L$):</p>
+            <p>$$\Phi_{\text{face}} = \frac{q}{6\varepsilon_0} = \frac{4.0 \times 10^{-6}}{6(8.854 \times 10^{-12})} = 7.53 \times 10^4\ \mathrm{N\cdot m^2/C}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2.2: Field Inside a Uniform Insulating Sphere</h3>
+          </div>
+          <p>An insulating sphere of radius $R = 10.0\ \mathrm{cm}$ has a total charge $Q = +8.0\ \mathrm{nC}$ spread uniformly throughout its volume. Find the electric field at $r = 5.0\ \mathrm{cm}$ from the center.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>For $r < R$, $Q_{\text{enc}} = Q(r/R)^3$, so $E(r) = k_e Q r / R^3$:</p>
+            <p>$$E(0.050\ \mathrm{m}) = (8.988 \times 10^9)\frac{(8.0 \times 10^{-9})(0.050)}{(0.100)^3} = 3.60 \times 10^3\ \mathrm{N/C}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2.3: Field Between Oppositely Charged Sheets</h3>
+          </div>
+          <p>Two large parallel sheets carry uniform surface charge densities $+3.0\ \mu\mathrm{C/m^2}$ and $-3.0\ \mu\mathrm{C/m^2}$. Find the electric field magnitude between the sheets and outside them.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Between the sheets, the two fields point in the same direction and add:</p>
+            <p>$$E_{\text{between}} = \frac{\sigma}{\varepsilon_0} = \frac{3.0 \times 10^{-6}}{8.854 \times 10^{-12}} = 3.39 \times 10^5\ \mathrm{N/C}, \qquad E_{\text{outside}} = 0$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 2.4: Cylindrical Shielded Cable</h3>
+          </div>
+          <p>A long cylindrical conductor of radius $a = 1.0\ \mathrm{mm}$ carries linear charge density $\lambda = +12.0\ \mathrm{nC/m}$ inside a coaxial grounded shield of radius $b = 4.0\ \mathrm{mm}$. Calculate $E$ at $r = 2.0\ \mathrm{mm}$ and state the linear charge density induced on the inner surface of the shield.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>At $r = 2.0\ \mathrm{mm}$ (between core and shield):</p>
+            <p>$$E = \frac{\lambda}{2\pi\varepsilon_0 r} = \frac{12.0 \times 10^{-9}}{2\pi(8.854 \times 10^{-12})(2.0 \times 10^{-3})} = 1.08 \times 10^5\ \mathrm{N/C}\text{ (outward)}$$</p>
+            <p>A Gaussian cylinder inside the conducting shield has $E = 0 \implies Q_{\text{enc}} = 0$, so the induced linear charge density on the inner shield surface is $\lambda_{\text{inner}} = -12.0\ \mathrm{nC/m}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 2.5: Surface Charge on a Conducting Enclosure</h3>
+          </div>
+          <p>A probe measures a perpendicular electric field of $2.26 \times 10^5\ \mathrm{N/C}$ pointing <em>into</em> the flat outer wall of a grounded aluminum robot controller box. Find the local surface charge density $\sigma$ on that wall.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Just outside a conductor, $E = |\sigma|/\varepsilon_0$. Because the field points <em>into</em> the surface, $\sigma$ is negative:</p>
+            <p>$$\sigma = -\varepsilon_0 E = -(8.854 \times 10^{-12})(2.26 \times 10^5) = -2.00 \times 10^{-6}\ \mathrm{C/m^2} = -2.00\ \mu\mathrm{C/m^2}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 2.6: Thick Charged Insulating Slab</h3>
+          </div>
+          <p>A very large insulating slab of thickness $2d$ lies between $x = -d$ and $x = +d$ with uniform volume charge density $+\rho$. Use a symmetric pillbox centered on $x = 0$ to find $E_x(x)$ for $|x| < d$ and $|x| > d$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>By reflection symmetry, $E_x(0) = 0$ and $E_x(-x) = -E_x(x)$. A pillbox of face area $A$ extending from $-x$ to $+x$ ($0 < x < d$) encloses $Q_{\text{enc}} = \rho (2x A)$:</p>
+            <p>$$2 E A = \frac{\rho (2x A)}{\varepsilon_0} \implies E_x(x) = \frac{\rho x}{\varepsilon_0} \quad (|x| \le d)$$</p>
+            <p>For $|x| > d$, the pillbox encloses the full thickness $2d$: $Q_{\text{enc}} = \rho(2d A)$, giving uniform $E_x = \pm \rho d / \varepsilon_0$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 2.7: Non-Uniform Spherical Charge Density</h3>
+          </div>
+          <p>An insulating sphere of radius $R = 10.0\ \mathrm{cm}$ has a radially varying charge density $\rho(r) = A r$, where $A$ is a positive constant. The total charge of the sphere is $Q = 20.0\ \mathrm{nC}$. Derive $E(r)$ for $r < R$ and evaluate it at $r = 5.0\ \mathrm{cm}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Integrate concentric spherical shells $dV = 4\pi r'^2\,dr'$:</p>
+            <p>$$Q_{\text{enc}}(r) = \int_0^r (A r')(4\pi r'^2\,dr') = \pi A r^4$$</p>
+            <p>At $r = R$, $Q = \pi A R^4 \implies Q_{\text{enc}}(r) = Q (r/R)^4$. By Gauss's law:</p>
+            <p>$$E(r) = \frac{k_e Q_{\text{enc}}(r)}{r^2} = \frac{k_e Q r^2}{R^4} \quad (r \le R)$$</p>
+            <p>At $r = 0.050\ \mathrm{m}$:</p>
+            <p>$$E(0.050\ \mathrm{m}) = (8.988 \times 10^9)\frac{(20.0 \times 10^{-9})(0.050)^2}{(0.100)^4} = 4.49 \times 10^3\ \mathrm{N/C}$$</p>
+            <p><em>Limiting check:</em> At $r = R$, $E(R) = k_e Q/R^2$, matching the exterior field continuously.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 2.8: Off-Center Charge Inside a Conducting Cavity</h3>
+          </div>
+          <p>A point charge $+q$ is suspended <em>off-center</em> inside a spherical hollow cavity carved in a neutral solid conducting sphere of outer radius $R$. Describe the charge distribution on the inner cavity wall and the outer spherical surface, and find $\vec{E}$ outside the sphere ($r > R$).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>A Gaussian surface inside the metal wall encloses zero net flux, so the inner cavity wall carries total induced charge $-q$, distributed <strong>non-uniformly</strong> (denser near $+q$). Because the conductor itself is neutral, the outer surface carries total charge $+q$. Crucially, the interior metal has $\vec{E} = 0$, which completely isolates the outer surface from the off-center position of $+q$: the $+q$ on the outer sphere spreads <strong>uniformly</strong>, producing a spherically symmetric exterior field $\vec{E} = (k_e q/r^2)\hat{r}$ for $r > R$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 2.9: Off-Center Spherical Cavity in a Uniform Insulator</h3>
+          </div>
+          <p>A solid sphere of uniform positive volume charge density $\rho$ has an off-center spherical cavity whose center is displaced by vector $\vec{c}$ from the sphere's center. Use Gauss's law and superposition to show that the electric field inside the cavity is <strong>uniform</strong> and equals $\vec{E} = \rho\vec{c}/(3\varepsilon_0)$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Model the cavity as the superposition of (1) a complete solid sphere of density $+\rho$ centered at $O$ and (2) a smaller sphere of density $-\rho$ centered at $\vec{c}$. Inside a uniform sphere, Gauss's law gives $\vec{E}_+(\vec{r}) = \frac{\rho}{3\varepsilon_0}\vec{r}$. Inside the negative sphere, $\vec{E}_-(\vec{r}) = \frac{-\rho}{3\varepsilon_0}(\vec{r} - \vec{c})$. Adding them cancels $\vec{r}$ completely:</p>
+            <p>$$\vec{E}_{\text{cavity}} = \frac{\rho}{3\varepsilon_0}\vec{r} - \frac{\rho}{3\varepsilon_0}(\vec{r} - \vec{c}) = \frac{\rho\vec{c}}{3\varepsilon_0}$$</p>
+            <p><em>Limiting check:</em> If the cavity is centered ($\vec{c} = 0$), $\vec{E}_{\text{cavity}} = 0$, matching the spherical shell result.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">2.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w2-heading">
+        <div class="sc-head">
+          <h3 id="sc-w2-heading">Week 02 Self-Check</h3>
+          <p>Use $\varepsilon_0 = 8.85 \times 10^{-12}\ \mathrm{C^2/(N\cdot m^2)}$ and $k_e = 8.99 \times 10^9\ \mathrm{N\cdot m^2/C^2}$.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="18.75" data-tol="0.2" data-unit="N·m²/C">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> A uniform electric field $E = 600\ \mathrm{N/C}$ passes through a flat square sensor pad of side $0.25\ \mathrm{m}$. The angle between $\vec{E}$ and the surface normal $\hat{n}$ is $60^\circ$. Compute the electric flux $\Phi_E$.</p>
+          <div class="sc-solution"><p>$$\Phi_E = E A \cos\theta = (600)(0.25)^2 \cos 60^\circ = (600)(0.0625)(0.5) = 18.75\ \mathrm{N\cdot m^2/C}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="2000" data-tol="20" data-unit="N·m²/C">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> A closed irregular Gaussian surface encloses charges $+25.0\ \mathrm{nC}$ and $-7.3\ \mathrm{nC}$, while a $+50.0\ \mathrm{nC}$ charge sits outside. What is the net outward electric flux through the closed surface?</p>
+          <div class="sc-solution"><p>Only enclosed charges contribute: $Q_{\text{enc}} = 25.0 - 7.3 = 17.7\ \mathrm{nC}$. By Gauss's law, $\Phi_E = Q_{\text{enc}}/\varepsilon_0 = 17.7 \times 10^{-9} / (8.854 \times 10^{-12}) = 2.00 \times 10^3\ \mathrm{N\cdot m^2/C}$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="2250" data-tol="30" data-unit="N/C">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Find the electric field magnitude at a radial distance of $4.0\ \mathrm{cm}$ from a very long straight wire carrying uniform linear charge density $\lambda = 5.0\ \mathrm{nC/m}$.</p>
+          <div class="sc-solution"><p>$$E = \frac{\lambda}{2\pi\varepsilon_0 r} = \frac{5.0 \times 10^{-9}}{2\pi(8.854 \times 10^{-12})(0.040)} = 2.25 \times 10^3\ \mathrm{N/C}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="200" data-tol="3" data-unit="kN/C">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A flat metal plate in electrostatic equilibrium has surface charge density $\sigma = +1.77\ \mu\mathrm{C/m^2}$ on its outer face. What is the electric field magnitude just outside that face (in $\mathrm{kN/C}$)?</p>
+          <div class="sc-solution"><p>Just outside a conductor, $E = \sigma/\varepsilon_0 = (1.77 \times 10^{-6})/(8.854 \times 10^{-12}) = 2.00 \times 10^5\ \mathrm{N/C} = 200\ \mathrm{kN/C}$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> A neutral hollow conducting shell encloses a point charge $+5\ \mathrm{nC}$ in its cavity. What charge is induced on the <em>outer</em> surface of the shell?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w2q5" value="a"> $-5\ \mathrm{nC}$</label>
+            <label class="sc-choice"><input type="radio" name="w2q5" value="b"> $+5\ \mathrm{nC}$</label>
+            <label class="sc-choice"><input type="radio" name="w2q5" value="c"> $0\ \mathrm{nC}$</label>
+            <label class="sc-choice"><input type="radio" name="w2q5" value="d"> $+10\ \mathrm{nC}$</label>
+          </div>
+          <div class="sc-solution"><p>Because $\vec{E} = 0$ inside the conducting wall, the inner surface acquires $-5\ \mathrm{nC}$ to make $Q_{\text{enc}} = 0$. Since the shell is neutral overall, the outer surface must carry $+5\ \mathrm{nC}$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="cylinder|cylindrical|coaxial cylinder">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which Gaussian surface shape (one word: sphere, cylinder, or pillbox) matches the symmetry of a long coaxial cable?</p>
+          <div class="sc-solution"><p>A coaxial <strong>cylinder</strong>. On the curved wall, $\vec{E}$ is constant in magnitude and parallel to $d\vec{A}$, while on both flat end caps $\vec{E}\perp d\vec{A}$ gives zero flux.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w1/">&larr; Week 01: Charge &amp; Electric Field</a>
+      <a href="../">Course home</a>
+      <a href="../w3/">Week 03: Electric Potential &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 02 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>
