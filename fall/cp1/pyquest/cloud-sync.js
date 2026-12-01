@@ -12,6 +12,7 @@
   const OAUTH_RETURN_KEY = "pyquest-oauth-return-v1";
   const RECENT_KEY = "pyquest-recent-v1";
   const ONBOARDING_KEY = "pyquest-onboarding-v1";
+  const TOP3_SPOTLIGHT_KEY = "pyquest-top3-spotlight-v1";
   const ACTIVE_USER_KEY = "pyquest-cloud-active-user-v1";
   const USER_STATE_PREFIX = "pyquest-cloud-state-v1:";
   const USER_TS_PREFIX = "pyquest-cloud-ts-v1:";
@@ -179,7 +180,8 @@
         GUEST_CLAIMS_KEY,
         PENDING_CLAIMS_KEY,
         RECENT_KEY,
-        ONBOARDING_KEY
+        ONBOARDING_KEY,
+        TOP3_SPOTLIGHT_KEY
       ];
       if (uid) {
         toRemove.push(userStateKey(uid), userTsKey(uid), userDirtyKey(uid));

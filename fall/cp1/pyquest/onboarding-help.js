@@ -7,6 +7,11 @@
   // ---------------------------------------------------------------------------
 
   const STORAGE_KEY = "pyquest-onboarding-v1";
+  const TOP3_STORAGE_KEY = "pyquest-top3-spotlight-v1";
+  const TOP3_COOLDOWN_MS = 3 * 60 * 60 * 1000; // 3 hours
+  const TOP3_PROJECTOR_REFRESH_MS = 60 * 1000; // 60 seconds live projector refresh
+  const TOP3_AUTO_CHECK_MS = 5 * 60 * 1000; // 5-minute passive eligibility check
+  const SAFE_SPOTLIGHT_HASHES = Object.freeze(new Set(["", "#", "#home", "#league", "#profile", "#campaign"]));
 
   const MODE_TIPS = Object.freeze({
     bughunt: "Click the line where the bug actually occurs.",
@@ -124,6 +129,9 @@
   let readyBannerTimer = null;
   let tipUidCounter = 0;
   let baseStylesInjected = false;
+  let top3MemByUser = {};
+  let top3InFlight = false;
+  let top3AutoTimer = null;
 
   // ---------------------------------------------------------------------------
   // 1. Safe Environment, Role & State Helpers
@@ -782,6 +790,9 @@
     const current = activeModal;
     activeModal = null;
 
+    if (typeof current.onCleanup === "function") {
+      try { current.onCleanup(); } catch {}
+    }
     if (current.onKeydown) {
       document.removeEventListener("keydown", current.onKeydown, true);
     }
@@ -804,7 +815,7 @@
     return activeModal !== null;
   }
 
-  function mountModal({ kind, modalClass, labelledBy, triggerEl, onEscapeClose }) {
+  function mountModal({ kind, modalClass, labelledBy, triggerEl, onEscapeClose, onCleanup }) {
     if (typeof document === "undefined" || !document.body) return null;
     ensureBaseStyles();
     dismissActiveTooltip();
@@ -875,7 +886,7 @@
     document.body.classList.add("pq-help-modal-open");
     document.body.appendChild(backdrop);
 
-    activeModal = { kind, backdrop, modal, triggerEl: prevTrigger, onKeydown };
+    activeModal = { kind, backdrop, modal, triggerEl: prevTrigger, onKeydown, onCleanup: typeof onCleanup === "function" ? onCleanup : null };
     return activeModal;
   }
 
@@ -1460,11 +1471,482 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 11. Export Frozen, Non-Writable window.PQHelp
+  // 11. Live Top 3 Explorer League Spotlight (Student 3h Pop-up & Teacher Podium)
+  // ---------------------------------------------------------------------------
+
+  function safeDisplayName(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s) return "CP1 Explorer";
+    // Never render raw email addresses if a user typed an email into display name
+    const at = s.indexOf("@");
+    const clean = at > 0 ? s.slice(0, at).trim() : s;
+    return clean || "CP1 Explorer";
+  }
+
+  function getSignedInStudentUid() {
+    if (isDemoMode()) return null;
+    try {
+      if (!globalThis.PQCloud) return null;
+      if (typeof PQCloud.isSignedIn !== "function" || PQCloud.isSignedIn() !== true) return null;
+      if (typeof PQCloud.isTeacher === "function" && PQCloud.isTeacher() === true) return null;
+      const sess = typeof PQCloud.getSession === "function" ? PQCloud.getSession() : null;
+      const uid = sess && sess.user && sess.user.id ? String(sess.user.id).trim() : "";
+      return uid || "signed-in-student";
+    } catch {
+      return null;
+    }
+  }
+
+  function readTop3Store() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        const raw = localStorage.getItem(TOP3_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && parsed.byUser && typeof parsed.byUser === "object") {
+            top3MemByUser = { ...parsed.byUser };
+            return { ...parsed.byUser };
+          }
+        }
+      }
+    } catch {}
+    return { ...top3MemByUser };
+  }
+
+  function writeTop3Timestamp(uid, ts) {
+    if (!uid) return;
+    const map = readTop3Store();
+    map[uid] = Number(ts) || Date.now();
+    // Keep store compact (at most 20 distinct user timestamps on shared lab browsers)
+    const keys = Object.keys(map);
+    if (keys.length > 20) {
+      keys.sort((a, b) => (Number(map[a]) || 0) - (Number(map[b]) || 0));
+      for (let i = 0; i < keys.length - 20; i++) delete map[keys[i]];
+    }
+    top3MemByUser = { ...map };
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(TOP3_STORAGE_KEY, JSON.stringify({ v: 1, byUser: map }));
+      }
+    } catch {}
+  }
+
+  function getTop3CooldownState(explicitUid, nowMs) {
+    const uid = explicitUid || getSignedInStudentUid();
+    const now = typeof nowMs === "number" && Number.isFinite(nowMs) ? nowMs : Date.now();
+    if (!uid) {
+      return { userId: null, lastShownAt: 0, nextEligibleAt: 0, remainingMs: 0, due: false };
+    }
+    const map = readTop3Store();
+    const lastShownAt = Number(map[uid]) || 0;
+    const nextEligibleAt = lastShownAt > 0 ? lastShownAt + TOP3_COOLDOWN_MS : 0;
+    const remainingMs = lastShownAt > 0 ? Math.max(0, nextEligibleAt - now) : 0;
+    return {
+      userId: uid,
+      lastShownAt,
+      nextEligibleAt,
+      remainingMs,
+      due: lastShownAt === 0 || remainingMs === 0
+    };
+  }
+
+  function isSafeSpotlightRoute() {
+    try {
+      if (typeof document !== "undefined" && document.body) {
+        if (document.body.classList.contains("pq-projector")) return false;
+      }
+      if (typeof location === "undefined") return true;
+      const raw = String(location.hash || "").trim().toLowerCase();
+      const base = raw.split("?")[0];
+      return SAFE_SPOTLIGHT_HASHES.has(base);
+    } catch {
+      return false;
+    }
+  }
+
+  function canAutoShowTop3Spotlight(opts = {}) {
+    if (typeof document === "undefined" || !document.body) return false;
+    const uid = getSignedInStudentUid();
+    if (!uid) return false;
+    try {
+      if (globalThis.PQCloud && typeof PQCloud.isClassReady === "function" && PQCloud.isClassReady()) {
+        if (typeof PQCloud.isEnrolled === "function" && !PQCloud.isEnrolled()) return false;
+      }
+    } catch {
+      return false;
+    }
+    if (isModalOpen()) return false;
+    if (shouldAutoShowOnboarding()) return false;
+    if (!opts.ignoreRoute && !isSafeSpotlightRoute()) return false;
+    if (opts.force === true) return true;
+    const state = getTop3CooldownState(uid, opts.nowMs);
+    return state.due === true;
+  }
+
+  function formatClockTime(dateObj) {
+    const d = dateObj instanceof Date ? dateObj : new Date();
+    try {
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    } catch {
+      return d.toISOString().slice(11, 19);
+    }
+  }
+
+  function normalizeSpotlightEntry(raw, idx) {
+    const rank = Math.max(1, Number(raw && raw.rank) || (idx + 1));
+    const score = Math.max(0, Math.round(Number(raw && raw.league_score) || 0));
+    const weeks = Math.max(0, Math.min(14, Number(raw && raw.weeks_covered) || 0));
+    const strong = Math.max(0, Number(raw && raw.strong_topics) || 0);
+    const mastered = Math.max(0, Number(raw && raw.mastered_topics) || 0);
+    const bosses = Math.max(0, Number(raw && raw.bosses_defeated) || 0);
+    const explorerRank = String((raw && raw.explorer_rank) || "Rookie").trim() || "Rookie";
+    return {
+      rank,
+      name: safeDisplayName(raw && raw.name),
+      leagueScore: score,
+      explorerRank,
+      weeksCovered: weeks,
+      strongTopics: strong,
+      masteredTopics: mastered,
+      bossesDefeated: bosses,
+      isMe: Boolean(raw && raw.is_me)
+    };
+  }
+
+  function renderPodiumCards(entries, { projector = false } = {}) {
+    const normalized = (Array.isArray(entries) ? entries : []).map(normalizeSpotlightEntry);
+    const top3 = normalized.slice(0, 3);
+    if (!top3.length) {
+      return el("div", { class: "pq-top3-empty" },
+        "No authenticated class League standings yet. Sign in with Google and explore CP1 missions to appear here!"
+      );
+    }
+
+    const medals = [
+      { icon: "🥇", place: "#1", cls: "pq-top3-gold", label: "1st Place" },
+      { icon: "🥈", place: "#2", cls: "pq-top3-silver", label: "2nd Place" },
+      { icon: "🥉", place: "#3", cls: "pq-top3-bronze", label: "3rd Place" }
+    ];
+
+    const cards = top3.map((entry, idx) => {
+      const m = medals[idx] || { icon: "🏅", place: "#" + entry.rank, cls: "", label: "Rank " + entry.rank };
+      const statsText = [
+        entry.weeksCovered + "/14 weeks",
+        entry.strongTopics + " strong " + (entry.strongTopics === 1 ? "skill" : "skills"),
+        entry.bossesDefeated > 0 ? (entry.bossesDefeated + " " + (entry.bossesDefeated === 1 ? "boss" : "bosses")) : null
+      ].filter(Boolean).join(" · ");
+
+      return el("article", {
+        class: "pq-top3-card " + m.cls + (entry.isMe && !projector ? " pq-top3-is-me" : ""),
+        "data-top3-rank": String(idx + 1),
+        "aria-label": m.label + ": " + entry.name + ", " + entry.leagueScore + " League Score"
+      },
+        el("div", { class: "pq-top3-card-top" },
+          el("span", { class: "pq-top3-medal", "aria-hidden": "true" }, m.icon),
+          el("span", { class: "pq-top3-place" }, m.place),
+          el("span", { class: "pq-top3-rank-pill" }, entry.explorerRank),
+          entry.isMe && !projector ? el("span", { class: "pq-top3-you-pill" }, "You") : null
+        ),
+        el("div", { class: "pq-top3-name" }, entry.name),
+        el("div", { class: "pq-top3-score-row" },
+          el("span", { class: "pq-top3-score-val" }, entry.leagueScore.toLocaleString()),
+          el("span", { class: "pq-top3-score-unit" }, "League Score")
+        ),
+        el("div", { class: "pq-top3-stats" }, statsText)
+      );
+    });
+
+    return el("div", { class: "pq-top3-podium" + (projector ? " pq-top3-podium-projector" : "") }, ...cards);
+  }
+
+  function openTop3Spotlight(opts = {}) {
+    if (typeof document === "undefined" || !document.body) return null;
+    const projector = opts.mode === "projector" || opts.projector === true;
+    const classId = opts.classId || null;
+    const titleId = "pq-top3-title";
+
+    let refreshTimer = null;
+    let hashCloseHandler = null;
+    let liveClosed = false;
+    let refreshing = false;
+
+    const cleanup = () => {
+      liveClosed = true;
+      if (refreshTimer) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+      }
+      if (hashCloseHandler && typeof window !== "undefined") {
+        window.removeEventListener("hashchange", hashCloseHandler);
+        hashCloseHandler = null;
+      }
+    };
+
+    const mounted = mountModal({
+      kind: projector ? "top3-projector" : "top3-spotlight",
+      modalClass: "pq-top3-modal" + (projector ? " pq-top3-projector" : ""),
+      labelledBy: titleId,
+      triggerEl: opts.triggerEl,
+      onEscapeClose: () => closeModal(),
+      onCleanup: cleanup
+    });
+    if (!mounted) return null;
+
+    if (!projector && typeof window !== "undefined") {
+      hashCloseHandler = () => {
+        if (!liveClosed && !isSafeSpotlightRoute()) {
+          closeModal({ restoreFocus: false });
+        }
+      };
+      window.addEventListener("hashchange", hashCloseHandler);
+    }
+
+    const subtitleEl = el("div", { class: "pq-top3-subtitle" },
+      projector
+        ? "Live CP1 Classroom Podium · Auto-refreshes every 60s"
+        : "Live Explorer League standings · Updates every 3 hours"
+    );
+    const updatedEl = el("span", { class: "pq-top3-updated", role: "status", "aria-live": "polite" },
+      "Updated " + formatClockTime(new Date())
+    );
+    const bodyHost = el("div", { class: "pq-top3-body-content" });
+    const meBarHost = el("div", { class: "pq-top3-me-host" });
+    let refreshBtn = null;
+
+    function paintData(entries, meta) {
+      if (liveClosed) return;
+      const list = Array.isArray(entries) ? entries : [];
+      const courseName = (meta && meta.display_name) || opts.courseLabel || "CP1 — Computer Programming I";
+      const totalCount = list.length;
+
+      subtitleEl.textContent = projector
+        ? (courseName + " · " + totalCount + " enrolled " + (totalCount === 1 ? "student" : "students") + " · Auto-refreshes every 60s")
+        : (courseName + " · Live Explorer League · Next pop-up in 3 hours");
+      updatedEl.textContent = "Updated " + formatClockTime(new Date());
+
+      bodyHost.replaceChildren(renderPodiumCards(list, { projector }));
+
+      if (!projector) {
+        const normalized = list.map(normalizeSpotlightEntry);
+        const me = normalized.find((e) => e.isMe);
+        if (me && me.rank > 3) {
+          meBarHost.replaceChildren(
+            el("div", { class: "pq-top3-me-bar" },
+              el("strong", null, "Your standing: #" + me.rank),
+              el("span", null,
+                " · " + me.leagueScore.toLocaleString() + " League Score · " +
+                me.explorerRank + " · " + me.weeksCovered + "/14 weeks — explore a new week or skill to climb!"
+              )
+            )
+          );
+        } else if (me && me.rank <= 3) {
+          meBarHost.replaceChildren(
+            el("div", { class: "pq-top3-me-bar pq-top3-me-top" },
+              el("strong", null, "You are in the Top 3! "),
+              el("span", null, "Keep exploring new CP1 weeks and modes to hold your Explorer League spot.")
+            )
+          );
+        } else {
+          meBarHost.replaceChildren();
+        }
+      } else {
+        meBarHost.replaceChildren();
+      }
+    }
+
+    async function fetchLiveStandings() {
+      if (liveClosed || refreshing) return;
+      refreshing = true;
+      if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = "REFRESHING…";
+      }
+      try {
+        let res = null;
+        if (projector && globalThis.PQCloud && typeof PQCloud.teacherGetLeagueAnalytics === "function") {
+          res = classId
+            ? await PQCloud.teacherGetLeagueAnalytics(classId)
+            : await PQCloud.teacherGetLeagueAnalytics();
+        } else if (globalThis.PQCloud && typeof PQCloud.getClassLeaderboard === "function") {
+          res = classId
+            ? await PQCloud.getClassLeaderboard(classId)
+            : await PQCloud.getClassLeaderboard();
+        }
+        if (liveClosed) return;
+        if (res && res.ok !== false && Array.isArray(res.entries)) {
+          paintData(res.entries, res);
+        } else if (!bodyHost.childNodes.length) {
+          bodyHost.replaceChildren(
+            el("div", { class: "pq-top3-empty" },
+              (res && (res.error || res.message)) || "Could not load live League standings right now."
+            )
+          );
+        }
+      } catch (err) {
+        if (!liveClosed && !bodyHost.childNodes.length) {
+          bodyHost.replaceChildren(
+            el("div", { class: "pq-top3-empty" }, "Live standings unavailable right now. Try refreshing.")
+          );
+        }
+      } finally {
+        refreshing = false;
+        if (refreshBtn && !liveClosed) {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "REFRESH NOW";
+        }
+      }
+    }
+
+    const closeIconBtn = el("button", {
+      type: "button",
+      class: "pq-help-close",
+      "aria-label": "Close Top 3 spotlight",
+      onclick: () => closeModal()
+    }, "×");
+
+    const header = el("div", { class: "pq-help-header pq-top3-head" },
+      el("div", { class: "pq-help-head-copy" },
+        el("div", { class: "pq-help-eyebrow pq-top3-eyebrow" },
+          projector ? el("span", { class: "pq-top3-live-dot", "aria-hidden": "true" }) : null,
+          projector ? "LIVE CLASSROOM PODIUM · TOP 3" : "LIVE CP1 EXPLORER LEAGUE · TOP 3"
+        ),
+        el("h2", { id: titleId, class: "pq-help-title" },
+          projector ? "CP1 Top 3 Explorers" : "Class Top 3 Explorers"
+        ),
+        subtitleEl
+      ),
+      closeIconBtn
+    );
+
+    const fairPlayNote = el("p", { class: "pq-top3-note" },
+      "Ranked by CP1 curriculum breadth & mastery across Weeks 1–14 — not repeating already-solved tasks."
+    );
+
+    const body = el("div", { class: "pq-help-body pq-top3-body" },
+      bodyHost,
+      meBarHost,
+      fairPlayNote
+    );
+
+    const footerRight = [];
+    if (projector) {
+      refreshBtn = el("button", {
+        type: "button",
+        class: "btn plain sm pq-top3-refresh-btn",
+        onclick: () => fetchLiveStandings()
+      }, "REFRESH NOW");
+      footerRight.push(refreshBtn);
+    } else {
+      footerRight.push(
+        el("button", {
+          type: "button",
+          class: "btn blue sm pq-top3-league-btn",
+          onclick: () => {
+            closeModal({ restoreFocus: false });
+            try { location.hash = "#league"; } catch {}
+          }
+        }, "VIEW FULL LEAGUE")
+      );
+    }
+    const closeFooterBtn = el("button", {
+      type: "button",
+      class: projector ? "btn blue sm" : "btn plain sm",
+      onclick: () => closeModal()
+    }, "CLOSE");
+    footerRight.push(closeFooterBtn);
+
+    const footer = el("div", { class: "pq-help-footer pq-top3-foot" },
+      updatedEl,
+      el("div", { class: "pq-help-actions pq-top3-actions" }, ...footerRight)
+    );
+
+    mounted.modal.replaceChildren(header, body, footer);
+
+    if (Array.isArray(opts.entries) && opts.entries.length) {
+      paintData(opts.entries, opts.meta || {});
+    } else if (Array.isArray(opts.initialEntries) && opts.initialEntries.length) {
+      paintData(opts.initialEntries, opts.meta || {});
+      fetchLiveStandings();
+    } else {
+      bodyHost.replaceChildren(el("div", { class: "pq-top3-empty" }, "Loading live Top 3 standings…"));
+      fetchLiveStandings();
+    }
+
+    if (projector) {
+      refreshTimer = setInterval(() => {
+        if (!liveClosed && typeof document !== "undefined" && document.visibilityState !== "hidden") {
+          fetchLiveStandings();
+        }
+      }, TOP3_PROJECTOR_REFRESH_MS);
+    }
+
+    setTimeout(() => {
+      if (activeModal && activeModal.modal === mounted.modal) {
+        try { closeFooterBtn.focus(); } catch {}
+      }
+    }, 0);
+
+    return mounted;
+  }
+
+  async function maybeShowTop3Spotlight(opts = {}) {
+    if (top3InFlight) return { shown: false, reason: "in_flight" };
+    if (!canAutoShowTop3Spotlight(opts)) return { shown: false, reason: "ineligible" };
+    if (!globalThis.PQCloud || typeof PQCloud.getClassLeaderboard !== "function") {
+      return { shown: false, reason: "no_cloud" };
+    }
+    const uid = getSignedInStudentUid();
+    if (!uid) return { shown: false, reason: "not_student" };
+
+    top3InFlight = true;
+    try {
+      const res = await PQCloud.getClassLeaderboard();
+      if (!res || res.ok === false || !Array.isArray(res.entries) || !res.entries.length) {
+        return { shown: false, reason: "empty" };
+      }
+      // Re-verify student didn't navigate into a coding exercise or open another modal while fetching
+      if (!canAutoShowTop3Spotlight(opts)) {
+        return { shown: false, reason: "state_changed" };
+      }
+      writeTop3Timestamp(uid, typeof opts.nowMs === "number" ? opts.nowMs : Date.now());
+      openTop3Spotlight({
+        mode: "student",
+        entries: res.entries,
+        meta: res
+      });
+      return { shown: true, count: Math.min(3, res.entries.length) };
+    } catch {
+      return { shown: false, reason: "fetch_error" };
+    } finally {
+      top3InFlight = false;
+    }
+  }
+
+  function startTop3AutoCheck() {
+    if (top3AutoTimer) return;
+    top3AutoTimer = setInterval(() => {
+      try {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        maybeShowTop3Spotlight();
+      } catch {}
+    }, TOP3_AUTO_CHECK_MS);
+  }
+
+  function stopTop3AutoCheck() {
+    if (top3AutoTimer) {
+      clearInterval(top3AutoTimer);
+      top3AutoTimer = null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 12. Export Frozen, Non-Writable window.PQHelp
   // ---------------------------------------------------------------------------
 
   const api = {
     STORAGE_KEY,
+    TOP3_STORAGE_KEY,
+    TOP3_COOLDOWN_MS,
     MODE_TIPS,
     CONTROL_TIPS,
     getRecord,
@@ -1477,6 +1959,12 @@
     markTipSeen,
     openOnboarding,
     openHowToPlay,
+    openTop3Spotlight,
+    maybeShowTop3Spotlight,
+    canAutoShowTop3Spotlight,
+    getTop3CooldownState,
+    startTop3AutoCheck,
+    stopTop3AutoCheck,
     closeModal,
     isModalOpen,
     mountContextTip,

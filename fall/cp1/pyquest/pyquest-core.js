@@ -9406,6 +9406,35 @@ kook..kook..kook
       console.error("Onboarding launch skipped:", err);
     }
 
+    // Live Top 3 Explorer League spotlight for authenticated Google students (every 3 hours)
+    try {
+      if (globalThis.PQHelp && typeof PQHelp.maybeShowTop3Spotlight === "function") {
+        if (typeof PQHelp.startTop3AutoCheck === "function") PQHelp.startTop3AutoCheck();
+        if (!PQ._top3Bound) {
+          PQ._top3Bound = true;
+          const trySpotlight = () => {
+            try {
+              if (globalThis.PQHelp && typeof PQHelp.maybeShowTop3Spotlight === "function") {
+                PQHelp.maybeShowTop3Spotlight();
+              }
+            } catch {}
+          };
+          PQ.on("class-status", () => setTimeout(trySpotlight, 450));
+          PQ.on("auth-role", () => setTimeout(trySpotlight, 550));
+          window.addEventListener("hashchange", () => setTimeout(trySpotlight, 250));
+        }
+        setTimeout(() => {
+          try {
+            if (globalThis.PQHelp && typeof PQHelp.maybeShowTop3Spotlight === "function") {
+              PQHelp.maybeShowTop3Spotlight();
+            }
+          } catch {}
+        }, 700);
+      }
+    } catch (err) {
+      console.error("Top 3 spotlight init skipped:", err);
+    }
+
     return PQ;
   };
 })();

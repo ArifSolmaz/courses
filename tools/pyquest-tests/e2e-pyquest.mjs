@@ -4875,6 +4875,188 @@ async function main() {
 
         await gCtx.close();
       }
+
+      // ---------------------------------------------------------------------
+      // P4-2: Live Top 3 Explorer League Spotlight (Student 3h Pop-up +
+      // Teacher Classroom PROJECT TOP 3 Podium + 880px 5-Pillar Non-Clipping)
+      // ---------------------------------------------------------------------
+      {
+        const sMock = createMockSupabaseBackend({ preEnrollStudent: true });
+        const sCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        await sMock.installOnContext(sCtx);
+        await sCtx.addInitScript(({ key, session }) => {
+          localStorage.setItem(key, JSON.stringify(session));
+          localStorage.setItem("pyquest-onboarding-v1", JSON.stringify({ onboarded: true, skipped: false, completedAt: Date.now(), modes: {}, tips: {} }));
+        }, { key: SB_STORAGE_KEY, session: sMock.studentSession });
+
+        const sPage = await sCtx.newPage();
+        const sConsoleErrs = [];
+        const sPageErrs = [];
+        sPage.on("console", (msg) => { if (msg.type() === "error") sConsoleErrs.push(msg.text()); });
+        sPage.on("pageerror", (err) => sPageErrs.push(err.message));
+
+        await sPage.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await sPage.waitForSelector(".pq-top3-modal", { timeout: 15000 });
+        await sPage.waitForFunction(
+          () => document.querySelectorAll(".pq-top3-card").length === 3,
+          { timeout: 10000 }
+        );
+        await sPage.waitForTimeout(300);
+
+        const shotStudentTop3 = "/Users/arf/.gemini/antigravity/brain/9b40862a-b29a-4820-b352-b1bf4ede1f00/scratch/top3-student-popup.png";
+        try {
+          fs.mkdirSync(path.dirname(shotStudentTop3), { recursive: true });
+          await sPage.screenshot({ path: shotStudentTop3, fullPage: false });
+          capturedScreenshots.push({ path: shotStudentTop3, caption: "Student 3-hour live Top 3 Explorer League pop-up" });
+        } catch {}
+
+        const studentPopupCheck = await sPage.evaluate(() => {
+          const modal = document.querySelector(".pq-top3-modal");
+          const txt = modal ? modal.innerText : "";
+          const cards = [...document.querySelectorAll(".pq-top3-card")].map((c) => c.innerText);
+          const cooldown = PQHelp.getTop3CooldownState();
+          const hasStored = Boolean(localStorage.getItem(PQHelp.TOP3_STORAGE_KEY));
+          return {
+            cardCount: cards.length,
+            hasGoldName: /Broad Learner/i.test(cards[0] || ""),
+            hasNoGmailLeak: !/@gmail\.com/i.test(txt) && !/@/.test(txt),
+            hasNoCheater: !/cheater/i.test(txt),
+            hasViewLeagueBtn: Boolean(modal && modal.querySelector(".pq-top3-league-btn")),
+            has3hCooldown: PQHelp.TOP3_COOLDOWN_MS === 3 * 60 * 60 * 1000,
+            cooldownDueNow: cooldown.due,
+            hasStored
+          };
+        });
+
+        // Escape closes cleanly and does NOT re-trigger within 3 hours
+        await sPage.keyboard.press("Escape");
+        await sPage.waitForFunction(() => !document.querySelector(".pq-top3-modal"), { timeout: 5000 });
+        const blockedWithin3h = await sPage.evaluate(async () => {
+          const r = await PQHelp.maybeShowTop3Spotlight();
+          return { shown: r.shown, canShow: PQHelp.canAutoShowTop3Spotlight() };
+        });
+
+        // Even after >3h cooldown elapses, MUST NOT interrupt an active coding screen (#sandbox)
+        await sPage.evaluate(() => {
+          const raw = JSON.parse(localStorage.getItem(PQHelp.TOP3_STORAGE_KEY) || "{}");
+          for (const k of Object.keys(raw.byUser || {})) raw.byUser[k] = Date.now() - (PQHelp.TOP3_COOLDOWN_MS + 60000);
+          localStorage.setItem(PQHelp.TOP3_STORAGE_KEY, JSON.stringify(raw));
+          location.hash = "sandbox";
+        });
+        await sPage.waitForTimeout(400);
+        const blockedOnSandbox = await sPage.evaluate(async () => {
+          const r = await PQHelp.maybeShowTop3Spotlight();
+          return { shown: r.shown, canShow: PQHelp.canAutoShowTop3Spotlight(), modalOpen: PQHelp.isModalOpen() };
+        });
+
+        // Returning to #home after >3h DOES auto-open again cleanly
+        await sPage.evaluate(() => { location.hash = "home"; });
+        await sPage.waitForSelector(".pq-top3-modal", { timeout: 10000 });
+        await sPage.click(".pq-top3-league-btn");
+        await sPage.waitForFunction(() => !document.querySelector(".pq-top3-modal") && location.hash === "#league", { timeout: 8000 });
+
+        await sCtx.close();
+
+        // Teacher PROJECT TOP 3 Classroom Podium + 880px Medium Laptop 5-Pillar Non-Clipping
+        const tpMock = createMockSupabaseBackend({ preEnrollStudent: true });
+        const tpCtx = await browser.newContext({ viewport: { width: 880, height: 800 } });
+        await tpMock.installOnContext(tpCtx);
+        await tpCtx.addInitScript(({ key, session }) => {
+          localStorage.setItem(key, JSON.stringify(session));
+        }, { key: SB_STORAGE_KEY, session: tpMock.teacherSession });
+
+        const tpPage = await tpCtx.newPage();
+        const tpConsoleErrs = [];
+        const tpPageErrs = [];
+        tpPage.on("console", (msg) => { if (msg.type() === "error") tpConsoleErrs.push(msg.text()); });
+        tpPage.on("pageerror", (err) => tpPageErrs.push(err.message));
+
+        await tpPage.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+        await tpPage.waitForFunction(() => globalThis.PQ && globalThis.PQTeacher && PQCloud.isTeacher(), { timeout: 25000 });
+        await tpPage.evaluate(() => { location.hash = "teacher"; });
+        await tpPage.waitForSelector("#main [role='tab']", { timeout: 10000 });
+        await tpPage.getByRole("tab", { name: /^League$/i }).click();
+        await tpPage.waitForSelector(".pq-league-project-top3-btn", { timeout: 12000 });
+
+        // Expand first row's 5 PILLARS at 880px medium width and verify detail container stays inside visible viewport
+        await tpPage.locator(".pq-teacher-league-tbl button").first().click();
+        await tpPage.waitForSelector(".pq-league-detail-inner", { timeout: 5000 });
+        const detail880Check = await tpPage.evaluate(() => {
+          const wrap = document.querySelector(".pq-teacher-league .scroll-x");
+          const inner = document.querySelector(".pq-league-detail-row:not(.hide) .pq-league-detail-inner");
+          if (!wrap || !inner) return { ok: false };
+          const wr = wrap.getBoundingClientRect();
+          const ir = inner.getBoundingClientRect();
+          return {
+            ok: ir.right <= wr.right + 4 && ir.width <= wr.width + 4,
+            wrapW: Math.round(wr.width),
+            innerW: Math.round(ir.width),
+            wrapRight: Math.round(wr.right),
+            innerRight: Math.round(ir.right)
+          };
+        });
+
+        // Switch to 1280x800 for Classroom Projector Podium screenshot & assertions
+        await tpPage.setViewportSize({ width: 1280, height: 800 });
+        await tpPage.click(".pq-league-project-top3-btn");
+        await tpPage.waitForSelector(".pq-top3-projector .pq-top3-card", { timeout: 10000 });
+        await tpPage.waitForTimeout(200);
+
+        const shotProjectorTop3 = "/Users/arf/.gemini/antigravity/brain/9b40862a-b29a-4820-b352-b1bf4ede1f00/scratch/top3-teacher-projector.png";
+        try {
+          await tpPage.screenshot({ path: shotProjectorTop3, fullPage: false });
+          capturedScreenshots.push({ path: shotProjectorTop3, caption: "Teacher Classroom Projector live Top 3 podium" });
+        } catch {}
+
+        const projectorCheck = await tpPage.evaluate(() => {
+          const modal = document.querySelector(".pq-top3-projector");
+          const txt = modal ? modal.innerText : "";
+          return {
+            isProjector: Boolean(modal),
+            cardCount: document.querySelectorAll(".pq-top3-projector .pq-top3-card").length,
+            hasLiveLabel: /LIVE CLASSROOM PODIUM/i.test(txt),
+            hasRefreshBtn: Boolean(modal && modal.querySelector(".pq-top3-refresh-btn")),
+            hasNoGmailLeak: !/@gmail\.com/i.test(txt) && !/@/.test(txt),
+            hasNoPrivateFlags: !/Review recommended/i.test(txt) && !/XP inflation/i.test(txt) && !/cheater/i.test(txt) && !/legacy/i.test(txt)
+          };
+        });
+
+        await tpPage.click(".pq-top3-refresh-btn");
+        await tpPage.waitForTimeout(250);
+        await tpPage.keyboard.press("Escape");
+        await tpPage.waitForFunction(() => !document.querySelector(".pq-top3-projector"), { timeout: 5000 });
+
+        await tpCtx.close();
+
+        assertCheck(
+          "P4-2 [Live Top 3 Explorer League Spotlight]: Student 3h auto-popup, cooldown, Sandbox non-interruption, zero email leak, Teacher PROJECT TOP 3 classroom podium (zero private flags), & 880px 5-pillar non-clipping",
+          studentPopupCheck.cardCount === 3 &&
+            studentPopupCheck.hasGoldName &&
+            studentPopupCheck.hasNoGmailLeak &&
+            studentPopupCheck.hasNoCheater &&
+            studentPopupCheck.hasViewLeagueBtn &&
+            studentPopupCheck.has3hCooldown &&
+            !studentPopupCheck.cooldownDueNow &&
+            studentPopupCheck.hasStored &&
+            !blockedWithin3h.shown &&
+            !blockedWithin3h.canShow &&
+            !blockedOnSandbox.shown &&
+            !blockedOnSandbox.canShow &&
+            !blockedOnSandbox.modalOpen &&
+            detail880Check.ok &&
+            projectorCheck.isProjector &&
+            projectorCheck.cardCount === 3 &&
+            projectorCheck.hasLiveLabel &&
+            projectorCheck.hasRefreshBtn &&
+            projectorCheck.hasNoGmailLeak &&
+            projectorCheck.hasNoPrivateFlags &&
+            sConsoleErrs.length === 0 &&
+            sPageErrs.length === 0 &&
+            tpConsoleErrs.length === 0 &&
+            tpPageErrs.length === 0,
+          JSON.stringify({ studentPopupCheck, blockedWithin3h, blockedOnSandbox, detail880Check, projectorCheck, sConsoleErrs, sPageErrs, tpConsoleErrs, tpPageErrs })
+        );
+      }
     }
   } finally {
     if (browser) await browser.close();

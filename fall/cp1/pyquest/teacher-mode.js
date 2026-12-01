@@ -2038,7 +2038,9 @@
       ".pq-league-score-stack{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px}",
       ".pq-league-pillar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr));gap:8px;min-width:0}",
       ".pq-league-pillar-card{min-width:0;padding:8px 10px;border-radius:6px;background:var(--card);border:1px solid var(--line)}",
-      ".pq-league-detail-row td{padding:10px;white-space:normal;background:var(--sunk)}"
+      ".pq-league-detail-row td{padding:10px;white-space:normal;background:var(--sunk)}",
+      ".pq-league-detail-inner{position:sticky;left:0;max-width:min(100%,calc(100vw - 312px));box-sizing:border-box}",
+      "@media (max-width:820px){.pq-league-detail-inner{max-width:min(100%,calc(100vw - 64px))}}"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -2070,6 +2072,27 @@
       "aria-label": "Teacher class League and breadth analytics"
     });
     const metaSubtitle = el("div", { class: "small dim" }, "Read-only · Ranked by 5-pillar League Score (not XP)");
+    let resolvedClassId = classId;
+    let lastLoadedEntries = null;
+    let lastLoadedMeta = null;
+
+    const projectTop3Btn = el("button", {
+      type: "button",
+      class: "btn blue sm pq-league-project-top3-btn",
+      onclick: () => {
+        if (globalThis.PQHelp && typeof PQHelp.openTop3Spotlight === "function") {
+          PQHelp.openTop3Spotlight({
+            mode: "projector",
+            classId: classId || resolvedClassId || null,
+            initialEntries: Array.isArray(lastLoadedEntries) ? lastLoadedEntries : undefined,
+            meta: lastLoadedMeta || undefined,
+            triggerEl: projectTop3Btn
+          });
+        } else {
+          setActionStatus("Top 3 classroom projector module is still loading.", "warn");
+        }
+      }
+    }, "PROJECT TOP 3");
     const recomputeBtn = el("button", {
       type: "button",
       class: "btn plain sm pq-league-recompute-btn",
@@ -2082,8 +2105,6 @@
     }, "REFRESH");
     const actionStatus = el("div", { class: "small hide", role: "status", "aria-live": "polite" });
     const bodyHost = el("div", { class: "stack", style: { gap: "12px" } });
-
-    let resolvedClassId = classId;
 
     function setActionStatus(text, tone = "info") {
       if (!text) {
@@ -2103,6 +2124,7 @@
         metaSubtitle
       ),
       el("span", { class: "pill blue" }, "Read-only · No XP changes"),
+      projectTop3Btn,
       recomputeBtn,
       refreshBtn
     );
@@ -2211,7 +2233,7 @@
 
       return el("tr", { class: "pq-league-detail-row hide" },
         el("td", { colspan: String(colSpan), style: { background: "var(--sunk)", padding: "10px", whiteSpace: "normal" } },
-          el("div", { class: "stack", style: { gap: "8px", minWidth: "0" } },
+          el("div", { class: "stack pq-league-detail-inner", style: { gap: "8px", minWidth: "0" } },
             el("div", { class: "eyebrow" }, "5-Pillar League Score Breakdown · " + (entry.name || "Student")),
             el("div", { class: "pq-league-pillar-grid" }, ...pillarCards),
             el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px" } }, ...metaChips),
@@ -2455,6 +2477,8 @@
         if (!res || res.ok === false) {
           throw new Error((res && (res.error || res.message)) || "Could not load class League analytics.");
         }
+        lastLoadedEntries = Array.isArray(res.entries) ? res.entries : [];
+        lastLoadedMeta = res;
         paintAnalytics(res);
       } catch (e) {
         if (destroyed || reqId !== loadSeq) return;
