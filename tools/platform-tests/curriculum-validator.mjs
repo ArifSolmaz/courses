@@ -32,12 +32,20 @@
  *      - Zero broken internal references (worlds, missions, bosses, topics) and zero duplicate prompts.
  *      - Per-week coverage/variety, outcome/skill coverage, Learning Coach topic mapping,
  *        sensible difficulty balance, and 100% vault parity against `platform-migration.sql`.
- *   7. Step 3 4-Part Weekly Rule (`core` / `practice` / `challenge` / `checkpoint`):
- *      - Clean support built in: checks per-week 4-part coverage across ready non-`cp1` packs
- *        (or any week when `--strict-4part` is passed); strictly WARNING-ONLY for the `cp1` copy pack.
+ *   7. Step 3 4-Part Weekly Rule (`CORE` / `PRACTICE` / `CHALLENGE` / `CHECKPOINT`):
+ *      - For every pack, inspects every built week (a week with >= 1 item):
+ *        * Every item in a non-`cp1` pack must have valid `week`, `part`
+ *          (`CORE`/`PRACTICE`/`CHALLENGE`/`CHECKPOINT`), and non-empty `skills`.
+ *        * Every built week must include all 4 parts: `CORE`, `PRACTICE`, `CHALLENGE`, `CHECKPOINT`.
+ *        * Every built week must have sufficient `CORE` (>= 3 CORE items or estimated_minutes >= 60).
+ *        * Every built week's `CHECKPOINT` must provide randomised variants
+ *          (`variants.length >= 2`, `variant_count >= 2`, `randomized === true`, or >= 2 distinct variant indices/pool entries).
+ *      - Strictly WARNING-ONLY for the `cp1` copy pack; HARD FAIL for any non-`cp1` built week.
+ *      - Empty stub weeks (0 items) remain informational/skipped until populated in Steps 5–6.
+ *      - Includes built-in synthetic self-tests proving broken non-`cp1` weeks FAIL and complete 4-part weeks PASS.
  *
  * Usage:
- *   node tools/platform-tests/curriculum-validator.mjs [--strict-4part]
+ *   node tools/platform-tests/curriculum-validator.mjs
  *
  * Exits 0 on 100% pass, non-zero on any failure.
  */
@@ -292,12 +300,166 @@ function scanObjectForLeaks(obj, trail, leaks, seen = new WeakSet()) {
 }
 
 // ---------------------------------------------------------------------------
+// 3b. Step 3 4-Part Weekly Content Rule Engine (Reusable + Self-Tested)
+// ---------------------------------------------------------------------------
+const FOUR_PARTS = ["core", "practice", "challenge", "checkpoint"];
+const VALID_PART_SET = new Set(FOUR_PARTS);
+const MIN_CORE_ITEMS = 3;
+const MIN_CORE_MINUTES = 60;
+
+function hasRandomizedCheckpointVariants(weekObj, checkpointItems) {
+  const wkCp = weekObj && typeof weekObj.checkpoint === "object" ? weekObj.checkpoint : null;
+  if (wkCp) {
+    if (Array.isArray(wkCp.variants) && wkCp.variants.length >= 2) return true;
+    if (Number(wkCp.variant_count ?? wkCp.variantCount ?? 0) >= 2) return true;
+    if (wkCp.randomized === true || wkCp.randomised === true) return true;
+    if (Array.isArray(wkCp.variant_pool) && wkCp.variant_pool.length >= 2) return true;
+    if (Array.isArray(wkCp.pool) && wkCp.pool.length >= 2 && Number(wkCp.draw_count ?? wkCp.sample_size ?? 1) < wkCp.pool.length) {
+      return true;
+    }
+  }
+
+  if (!Array.isArray(checkpointItems) || checkpointItems.length === 0) return false;
+
+  const distinctVariantIndices = new Set();
+  const groupCounts = new Map();
+
+  for (const it of checkpointItems) {
+    if (!it || typeof it !== "object") continue;
+    if (Array.isArray(it.variants) && it.variants.length >= 2) return true;
+    if (Number(it.variant_count ?? it.variantCount ?? 0) >= 2) return true;
+    if (it.randomized === true || it.randomised === true) return true;
+    if (Array.isArray(it.variant_pool) && it.variant_pool.length >= 2) return true;
+    if (Array.isArray(it.pool_variants) && it.pool_variants.length >= 2) return true;
+
+    const vIdx = it.variant_index ?? it.variantIndex ?? it.variant ?? it.variant_id ?? it.variantId;
+    if (vIdx !== undefined && vIdx !== null && String(vIdx).trim() !== "") {
+      distinctVariantIndices.add(String(vIdx).trim());
+    }
+    const vGrp = it.variant_group ?? it.variantGroup ?? it.family_id ?? it.familyId;
+    if (vGrp !== undefined && vGrp !== null && String(vGrp).trim() !== "") {
+      const k = String(vGrp).trim();
+      groupCounts.set(k, (groupCounts.get(k) || 0) + 1);
+    }
+  }
+
+  if (distinctVariantIndices.size >= 2) return true;
+  for (const cnt of groupCounts.values()) {
+    if (cnt >= 2) return true;
+  }
+  return false;
+}
+
+function validatePackFourPartRule(pack) {
+  const weeks = Array.isArray(pack?.weeks) ? pack.weeks : [];
+  const items = Array.isArray(pack?.items) ? pack.items : [];
+  const validWeekSet = new Set(weeks.map((w) => Number(w.week)).filter((n) => Number.isInteger(n) && n >= 1));
+
+  const itemsByWeek = new Map();
+  for (const w of weeks) itemsByWeek.set(Number(w.week), []);
+
+  const itemTagViolations = [];
+  for (const it of items) {
+    const id = (it && it.id) ? String(it.id) : "<unnamed>";
+    const wk = Number(it && it.week);
+    const missing = [];
+    if (!Number.isInteger(wk) || !validWeekSet.has(wk)) {
+      missing.push(`week(${it?.week})`);
+    }
+    const rawPart = typeof it?.part === "string" ? it.part.trim().toLowerCase() : "";
+    if (!VALID_PART_SET.has(rawPart)) {
+      missing.push(`part(${it?.part ?? "missing"})`);
+    }
+    const skillsOk =
+      Array.isArray(it?.skills) &&
+      it.skills.length > 0 &&
+      it.skills.every((s) => typeof s === "string" && s.trim().length > 0);
+    if (!skillsOk) {
+      missing.push("non-empty skills");
+    }
+    if (missing.length) {
+      itemTagViolations.push(`${id}[${missing.join(",")}]`);
+    }
+    if (itemsByWeek.has(wk)) {
+      itemsByWeek.get(wk).push(it);
+    }
+  }
+
+  const builtWeeks = [];
+  const stubWeeks = [];
+  const missingPartsViolations = [];
+  const insufficientCoreViolations = [];
+  const checkpointVariantViolations = [];
+
+  for (const w of weeks) {
+    const wk = Number(w.week);
+    const wTag = `W${String(wk).padStart(2, "0")}`;
+    const wkItems = itemsByWeek.get(wk) || [];
+    const weekHasExplicitCheckpoint = Boolean(
+      w.checkpoint &&
+      typeof w.checkpoint === "object" &&
+      (
+        (Array.isArray(w.checkpoint.variants) && w.checkpoint.variants.flat().length > 0) ||
+        (Array.isArray(w.checkpoint.items) && w.checkpoint.items.length > 0)
+      )
+    );
+
+    if (wkItems.length === 0 && !weekHasExplicitCheckpoint) {
+      stubWeeks.push(wk);
+      continue;
+    }
+
+    builtWeeks.push(wk);
+
+    const byPart = { core: [], practice: [], challenge: [], checkpoint: [] };
+    for (const it of wkItems) {
+      const p = typeof it?.part === "string" ? it.part.trim().toLowerCase() : "";
+      if (VALID_PART_SET.has(p)) byPart[p].push(it);
+    }
+
+    const presentParts = new Set(FOUR_PARTS.filter((p) => byPart[p].length > 0));
+    if (weekHasExplicitCheckpoint) presentParts.add("checkpoint");
+
+    const missingParts = FOUR_PARTS.filter((p) => !presentParts.has(p));
+    if (missingParts.length) {
+      missingPartsViolations.push(`${wTag}(missing:${missingParts.map((p) => p.toUpperCase()).join(",")})`);
+    }
+
+    const coreMinutes =
+      byPart.core.reduce((sum, it) => sum + Math.max(0, Number(it.estimated_minutes ?? it.estimatedMinutes ?? 0) || 0), 0) ||
+      Math.max(0, Number(w.core_estimated_minutes ?? w.estimated_minutes ?? 0) || 0);
+    if (byPart.core.length < MIN_CORE_ITEMS && coreMinutes < MIN_CORE_MINUTES) {
+      insufficientCoreViolations.push(`${wTag}(coreItems=${byPart.core.length},estMin=${coreMinutes})`);
+    }
+
+    if (!hasRandomizedCheckpointVariants(w, byPart.checkpoint)) {
+      checkpointVariantViolations.push(`${wTag}(checkpointCount=${byPart.checkpoint.length},randomizedVariants=false)`);
+    }
+  }
+
+  const ok =
+    itemTagViolations.length === 0 &&
+    missingPartsViolations.length === 0 &&
+    insufficientCoreViolations.length === 0 &&
+    checkpointVariantViolations.length === 0;
+
+  return {
+    ok,
+    builtWeeks,
+    stubWeeks,
+    itemTagViolations,
+    missingPartsViolations,
+    insufficientCoreViolations,
+    checkpointVariantViolations,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // 4. Validate Every Registered Course Pack
 // ---------------------------------------------------------------------------
 const globalItemIdOwners = new Map(); // id -> course_id
 const crossPackCollisions = [];
 const nonCp1PrefixViolations = [];
-const FOUR_PARTS = ["core", "practice", "challenge", "checkpoint"];
 const packSummaries = [];
 
 for (const entry of registeredEntries) {
@@ -550,40 +712,72 @@ for (const entry of registeredEntries) {
     hydrateErr || `worlds=${hydratedPQC.worlds?.length}`
   );
 
-  // Step 3 4-Part Weekly Rule support (CORE / PRACTICE / CHALLENGE / CHECKPOINT)
-  const itemsByWeek = new Map();
-  for (let w = 1; w <= 14; w++) itemsByWeek.set(w, []);
-  for (const it of pack.items || []) {
-    if (itemsByWeek.has(Number(it.week))) itemsByWeek.get(Number(it.week)).push(it);
-  }
-
-  const missing4PartWeeks = [];
-  for (const w of pack.weeks || []) {
-    const wkItems = itemsByWeek.get(w.week) || [];
-    if (wkItems.length === 0) continue; // unpopulated stub week
-    const partsPresent = new Set(wkItems.map((it) => String(it.part || "").toLowerCase()));
-    const missingParts = FOUR_PARTS.filter((p) => !partsPresent.has(p));
-    if (missingParts.length) {
-      missing4PartWeeks.push(`W${String(w.week).padStart(2, "0")}(missing:${missingParts.join(",")})`);
-    }
-  }
+  // Step 3 4-Part Weekly Content Rule (CORE / PRACTICE / CHALLENGE / CHECKPOINT + randomised checkpoint variants)
+  const fourPartReport = validatePackFourPartRule(pack);
 
   if (cid === "cp1") {
-    // Warning-only for CP1 copy pack (legacy campaign/practice/lab/arena/project structure)
-    if (missing4PartWeeks.length) {
+    // CP1 copy pack exception: report 4-part / tagging / variant gaps as non-blocking WARNINGS only
+    if (fourPartReport.itemTagViolations.length) {
       warn(
-        `4-part-rule (${cid}): warning-only for CP1 copy pack (uses legacy campaign/practice/lab/arena/project parts)`,
-        `${missing4PartWeeks.length}/14 weeks not yet tagged core/practice/challenge/checkpoint`
+        `4-part-rule (${cid}): warning-only for CP1 copy pack (legacy item part/skills tags)`,
+        `${fourPartReport.itemTagViolations.length} items without canonical CORE/PRACTICE/CHALLENGE/CHECKPOINT tags`
       );
     }
-  } else if (pack.status === "ready" || STRICT_4PART) {
+    if (fourPartReport.missingPartsViolations.length) {
+      warn(
+        `4-part-rule (${cid}): warning-only for CP1 copy pack (missing explicit 4-part tags)`,
+        `${fourPartReport.missingPartsViolations.length}/${fourPartReport.builtWeeks.length} built weeks`
+      );
+    }
+    if (fourPartReport.insufficientCoreViolations.length) {
+      warn(
+        `4-part-rule (${cid}): warning-only for CP1 copy pack (explicit CORE count/minutes)`,
+        `${fourPartReport.insufficientCoreViolations.length}/${fourPartReport.builtWeeks.length} built weeks`
+      );
+    }
+    if (fourPartReport.checkpointVariantViolations.length) {
+      warn(
+        `4-part-rule (${cid}): warning-only for CP1 copy pack (explicit checkpoint variants)`,
+        `${fourPartReport.checkpointVariantViolations.length}/${fourPartReport.builtWeeks.length} built weeks (uses pacing-engine fallback variants)`
+      );
+    }
     check(
-      `4-part-rule (${cid}): every active week includes CORE, PRACTICE, CHALLENGE & CHECKPOINT`,
-      missing4PartWeeks.length === 0,
-      missing4PartWeeks.length ? missing4PartWeeks.slice(0, 6).join(" | ") : "all active weeks complete"
+      `4-part-rule (${cid}): CP1 copy pack exception active (4-part / variant gaps reported as warnings, not failures)`,
+      true,
+      `${fourPartReport.builtWeeks.length} built weeks audited (warning-only exception)`
     );
-  } else if (missing4PartWeeks.length) {
-    warn(`4-part-rule (${cid}): stub/in-progress pack missing 4-part tags`, missing4PartWeeks.slice(0, 4).join(" | "));
+  } else {
+    // Non-CP1 packs: HARD FAIL if ANY built week violates item tagging, 4 parts, sufficient CORE, or randomised checkpoint variants
+    // Empty stub weeks (0 items) remain skipped/informational until populated in Steps 5–6.
+    const stubInfo = `${fourPartReport.builtWeeks.length} built week(s), ${fourPartReport.stubWeeks.length} empty stub week(s) skipped`;
+    check(
+      `4-part-rule (${cid}): every non-CP1 item has valid week, part (CORE/PRACTICE/CHALLENGE/CHECKPOINT) & non-empty skills`,
+      fourPartReport.itemTagViolations.length === 0,
+      fourPartReport.itemTagViolations.length
+        ? fourPartReport.itemTagViolations.slice(0, 6).join(" | ")
+        : stubInfo
+    );
+    check(
+      `4-part-rule (${cid}): every built week has all 4 parts (CORE, PRACTICE, CHALLENGE, CHECKPOINT)`,
+      fourPartReport.missingPartsViolations.length === 0,
+      fourPartReport.missingPartsViolations.length
+        ? fourPartReport.missingPartsViolations.slice(0, 6).join(" | ")
+        : stubInfo
+    );
+    check(
+      `4-part-rule (${cid}): every built week has sufficient CORE (>= ${MIN_CORE_ITEMS} items or >= ${MIN_CORE_MINUTES} min)`,
+      fourPartReport.insufficientCoreViolations.length === 0,
+      fourPartReport.insufficientCoreViolations.length
+        ? fourPartReport.insufficientCoreViolations.slice(0, 6).join(" | ")
+        : stubInfo
+    );
+    check(
+      `4-part-rule (${cid}): every built week's CHECKPOINT provides randomised variants (>= 2 variants / randomized pool)`,
+      fourPartReport.checkpointVariantViolations.length === 0,
+      fourPartReport.checkpointVariantViolations.length
+        ? fourPartReport.checkpointVariantViolations.slice(0, 6).join(" | ")
+        : stubInfo
+    );
   }
 
   // Deep ready-pack verification (CP1 now; CP2 & DSA automatically when status === 'ready')
@@ -843,6 +1037,96 @@ check(
   nonCp1PrefixViolations.length === 0,
   nonCp1PrefixViolations.length ? nonCp1PrefixViolations.slice(0, 8).join("; ") : "prefix rule clean"
 );
+
+// ---------------------------------------------------------------------------
+// 5b. Built-In Synthetic Self-Test for Step 3 4-Part Content Rule Validator
+// ---------------------------------------------------------------------------
+{
+  const makeStubWeeks = () =>
+    Array.from({ length: 14 }, (_, i) => ({
+      week: i + 1,
+      topicId: `synth_w${String(i + 1).padStart(2, "0")}`,
+      title: `Week ${i + 1}`,
+      prereqs: [],
+      skills: ["sk_core"],
+    }));
+
+  // (a) Broken non-CP1 built week: missing CHALLENGE, missing CHECKPOINT/variants, only 2 CORE items, 1 item missing skills
+  const brokenPackMissingParts = {
+    course_id: "synth-broken",
+    weeks: makeStubWeeks(),
+    items: [
+      { id: "synth-c1", week: 1, part: "CORE", skills: ["sk_core"], estimated_minutes: 20 },
+      { id: "synth-c2", week: 1, part: "CORE", skills: [], estimated_minutes: 15 },
+      { id: "synth-p1", week: 1, part: "PRACTICE", skills: ["sk_core"] },
+    ],
+  };
+  const brokenResA = validatePackFourPartRule(brokenPackMissingParts);
+  check(
+    "4-part-selftest (a): broken non-CP1 built week missing CHALLENGE/variants/CORE/skills FAILS validation",
+    brokenResA.ok === false &&
+      brokenResA.itemTagViolations.length === 1 &&
+      brokenResA.missingPartsViolations.some((s) => s.includes("CHALLENGE") && s.includes("CHECKPOINT")) &&
+      brokenResA.insufficientCoreViolations.length === 1 &&
+      brokenResA.checkpointVariantViolations.length === 1,
+    `ok=${brokenResA.ok}, tags=${brokenResA.itemTagViolations.length}, parts=${brokenResA.missingPartsViolations.join(",")}, core=${brokenResA.insufficientCoreViolations.join(",")}, variants=${brokenResA.checkpointVariantViolations.join(",")}`
+  );
+
+  // (b) Broken non-CP1 built week: has all 4 parts & >= 3 CORE, but CHECKPOINT has only 1 static variant (no randomization)
+  const brokenPackStaticCheckpoint = {
+    course_id: "synth-static-chk",
+    weeks: makeStubWeeks(),
+    items: [
+      { id: "synth-s-c1", week: 1, part: "CORE", skills: ["sk_core"] },
+      { id: "synth-s-c2", week: 1, part: "CORE", skills: ["sk_core"] },
+      { id: "synth-s-c3", week: 1, part: "CORE", skills: ["sk_core"] },
+      { id: "synth-s-p1", week: 1, part: "PRACTICE", skills: ["sk_core"] },
+      { id: "synth-s-ch1", week: 1, part: "CHALLENGE", skills: ["sk_core"] },
+      { id: "synth-s-cp1", week: 1, part: "CHECKPOINT", skills: ["sk_core"], variant_count: 1 },
+    ],
+  };
+  const brokenResB = validatePackFourPartRule(brokenPackStaticCheckpoint);
+  check(
+    "4-part-selftest (b): non-CP1 built week with single non-randomised CHECKPOINT FAILS variant rule",
+    brokenResB.ok === false &&
+      brokenResB.missingPartsViolations.length === 0 &&
+      brokenResB.insufficientCoreViolations.length === 0 &&
+      brokenResB.checkpointVariantViolations.length === 1,
+    `ok=${brokenResB.ok}, variants=${brokenResB.checkpointVariantViolations.join(",")}`
+  );
+
+  // (c) Complete 4-part non-CP1 built weeks (W1: >= 3 CORE + variant_index 0/1; W2: >= 60 CORE min + week.checkpoint.variants >= 2; W3..14 empty stubs)
+  const validWeeks = makeStubWeeks();
+  validWeeks[1].checkpoint = {
+    variants: [
+      [{ id: "synth-v2-a", skills: ["sk_core"] }],
+      [{ id: "synth-v2-b", skills: ["sk_core"] }],
+    ],
+  };
+  const validPack = {
+    course_id: "synth-valid",
+    weeks: validWeeks,
+    items: [
+      { id: "synth-ok-c1", week: 1, part: "CORE", skills: ["sk_core"], estimated_minutes: 25 },
+      { id: "synth-ok-c2", week: 1, part: "CORE", skills: ["sk_core"], estimated_minutes: 25 },
+      { id: "synth-ok-c3", week: 1, part: "CORE", skills: ["sk_core"], estimated_minutes: 20 },
+      { id: "synth-ok-p1", week: 1, part: "PRACTICE", skills: ["sk_core"] },
+      { id: "synth-ok-ch1", week: 1, part: "CHALLENGE", skills: ["sk_core"] },
+      { id: "synth-ok-cp0", week: 1, part: "CHECKPOINT", skills: ["sk_core"], variant_index: 0 },
+      { id: "synth-ok-cp1", week: 1, part: "CHECKPOINT", skills: ["sk_core"], variant_index: 1 },
+      { id: "synth-ok-w2-c1", week: 2, part: "CORE", skills: ["sk_core"], estimated_minutes: 35 },
+      { id: "synth-ok-w2-c2", week: 2, part: "CORE", skills: ["sk_core"], estimated_minutes: 30 },
+      { id: "synth-ok-w2-p1", week: 2, part: "PRACTICE", skills: ["sk_core"] },
+      { id: "synth-ok-w2-ch1", week: 2, part: "CHALLENGE", skills: ["sk_core"] },
+    ],
+  };
+  const validRes = validatePackFourPartRule(validPack);
+  check(
+    "4-part-selftest (c): complete 4-part non-CP1 built weeks (with randomised variants & empty stub weeks) PASS validation",
+    validRes.ok === true && validRes.builtWeeks.length === 2 && validRes.stubWeeks.length === 12,
+    `ok=${validRes.ok}, built=${validRes.builtWeeks.length}, stubs=${validRes.stubWeeks.length}`
+  );
+}
 
 // ---------------------------------------------------------------------------
 // 6. Multi-Course Platform Coverage Report

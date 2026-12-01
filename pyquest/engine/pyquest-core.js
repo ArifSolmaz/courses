@@ -1776,7 +1776,7 @@ kook..kook..kook
     leagueScore: 0, explorerRank: "Rookie", explorerTier: 1, leagueBreakdown: {},
     week: { key: PQ.weekInfo().key, xp: 0, solved: 0, bugs: 0, wins: 0 }, lastWeek: null,
     streak: { last: null, count: 0, best: 0, freezeWeek: null },
-    done: {}, evidence: {}, skills: {}, mis: {}, badges: {}, meaningfulBadges: {}, daily: {}, bosses: {},
+    done: {}, evidence: {}, skills: {}, mis: {}, misconceptions: {}, coreByWeek: {}, badges: {}, meaningfulBadges: {}, daily: {}, bosses: {},
     arena: { rating: 1000, wins: 0, losses: 0, log: [], broke: {}, fast: false, beatAlgo: false },
     bots: {}, golf: {}, prof: {}, rooms: {}, mockFinals: [],
     counters: { noHintRun: 0, noHintBest: 0, mystery: 0 },
@@ -1874,7 +1874,11 @@ kook..kook..kook
     return { n: ms.filter(isDone).length, total: ms.length };
   };
   const unlocked = (w) => {
-    if (!w || w.n === 1 || isTeacherDemo() || (S.settings && S.settings.unlockAll)) return true;
+    if (!w) return true;
+    if (globalThis.PQPacing && typeof PQPacing.isWeekUnlocked === "function") {
+      return PQPacing.isWeekUnlocked(w.n || w.week || 1, { state: S }).unlocked === true;
+    }
+    if (w.n === 1 || isTeacherDemo() || (S.settings && S.settings.unlockAll)) return true;
     const wp = progress(w);
     if (wp.total === 0) return true; // Previewable coming-soon roadmap week
     if (wp.n > 0) return true;
@@ -1890,6 +1894,13 @@ kook..kook..kook
   };
   const currentWorld = () => {
     if (!Array.isArray(C.worlds) || !C.worlds.length) return null;
+    if (globalThis.PQPacing && typeof PQPacing.getEffectivePacing === "function") {
+      const eff = PQPacing.getEffectivePacing({ state: S });
+      if (eff && eff.hasCalendar && eff.currentWeek) {
+        const match = C.worlds.find((w) => Number(w.n || w.week) === eff.currentWeek);
+        if (match) return match;
+      }
+    }
     let cur = C.worlds[0];
     for (const w of C.worlds) {
       if (unlocked(w)) {
@@ -2784,12 +2795,32 @@ kook..kook..kook
     const k = S.skills[id];
     return k ? Math.round(k.m * Math.min(1, k.n / 5) * 100) : 0;
   };
-  function mis(tag, weight = 1) {
+  function mis(tag, weight = 1, weekHint = null) {
     if (isTeacherDemo()) return;
-    if (!tag || !C.mis[tag]) return;
-    const m = S.mis[tag] || (S.mis[tag] = { n: 0, t: 0 });
-    m.n = Math.min(9, m.n + weight);
-    m.t = Date.now();
+    if (!tag) return;
+    const cleanTag = String(tag).trim();
+    if (!cleanTag) return;
+    if (C.mis && C.mis[cleanTag]) {
+      const m = S.mis[cleanTag] || (S.mis[cleanTag] = { n: 0, t: 0 });
+      m.n = Math.min(9, m.n + weight);
+      m.t = Date.now();
+    }
+    S.misconceptions = (S.misconceptions && typeof S.misconceptions === "object") ? S.misconceptions : {};
+    const curRec = S.misconceptions[cleanTag];
+    const prevCount = typeof curRec === "number" ? curRec : Number(curRec && curRec.count) || 0;
+    const resolvedWeek = Number(weekHint) || (currentWorld() ? Number(currentWorld().n) : 1) || 1;
+    S.misconceptions[cleanTag] = {
+      count: Math.min(99, prevCount + Math.max(1, Math.round(Number(weight) || 1))),
+      week: resolvedWeek,
+      last_at: new Date().toISOString()
+    };
+  }
+  function syncCoreByWeek() {
+    if (isTeacherDemo()) return;
+    if (!globalThis.PQPacing || typeof PQPacing.buildCoreProgressMap !== "function") return;
+    try {
+      S.coreByWeek = PQPacing.buildCoreProgressMap({ state: S });
+    } catch {}
   }
   const ease = (tag) => {
     if (isTeacherDemo()) return;
@@ -2871,6 +2902,10 @@ kook..kook..kook
       });
     }
 
+    if (!solved && misconception) {
+      mis(misconception, 1, item.week || item.w || null);
+    }
+
     let gain = 0;
     let xpInfo = null;
     if (solved) {
@@ -2900,6 +2935,7 @@ kook..kook..kook
         S.bests.totalDecompose = (S.bests.totalDecompose || 0) + 1;
       }
       checkMeaningfulBadges();
+      syncCoreByWeek();
     }
     save();
     return { gain, xpInfo, first: isFirst };
@@ -2915,6 +2951,7 @@ kook..kook..kook
     if (!prev) S.week.solved++;
     checkBadges();
     checkMeaningfulBadges();
+    syncCoreByWeek();
     save();
     return { gain: Math.max(0, Math.round(Number(rewardGain) || 0)), first: !prev };
   }
@@ -3175,6 +3212,7 @@ kook..kook..kook
       }
     }
     enforceUnlockedCosmetics();
+    syncCoreByWeek();
     if (!isTeacherDemo() && loaded && loaded.v === 1) {
       try { localStorage.setItem(stateKey, JSON.stringify(S)); } catch {}
     }
@@ -3186,7 +3224,7 @@ kook..kook..kook
     boot, save, persistNow, complete, addXp, claimReward, isClaimed,
     beginAttempt, getActiveAttempt, clearActiveAttempt,
     applyAuthoritativeMetrics, getLeagueMetrics, canonicalActivityId, canonicalIdOf,
-    recordLearningOutcome, checkMeaningfulBadges,
+    recordLearningOutcome, checkMeaningfulBadges, syncCoreByWeek,
     skill, skillStars, skillPct, mis, ease, topMis, misFromError, recommend,
     levelOf, levelInfo, xpAt, leagueRows, rankBy, rollWeek, hitBoss, bossState, missionDamage, checkBadges, skinOpen, skin,
     backup, restore, reset, resetInMemory, rebuildLookups, getStateKey, getGuestKey,
@@ -6019,6 +6057,13 @@ kook..kook..kook
     shellUnsubs.push(PQ.on("auth-role", paintTeacherAccess));
     shellUnsubs.push(PQ.on("auth-access", paintAccessState));
     shellUnsubs.push(PQ.on("class-status", paintAllCoursesLink));
+    shellUnsubs.push(PQ.on("pacing-updated", () => {
+      if (!main || !main.isConnected) return;
+      const curHash = decodeURIComponent(location.hash.slice(1)) || "home";
+      if (curHash === "home" || curHash === "progress" || curHash.startsWith("world-")) {
+        PQ.render();
+      }
+    }));
     paintTeacherAccess();
   };
 
@@ -6178,6 +6223,122 @@ kook..kook..kook
     );
   };
 
+  // ------------------------------------------------------------ Step 3 pacing, weekly progress & checkpoint helpers
+  function getPacingProgress() {
+    if (!globalThis.PQPacing || typeof PQPacing.computeStudentProgress !== "function") return null;
+    try {
+      return PQPacing.computeStudentProgress({ state: S() });
+    } catch (err) {
+      console.error("Pacing calculation skipped:", err);
+      return null;
+    }
+  }
+
+  function lockedWeekView(wk, crumbs) {
+    const lock = globalThis.PQPacing && typeof PQPacing.isWeekUnlocked === "function"
+      ? PQPacing.isWeekUnlocked(wk, { state: S() })
+      : null;
+    if (!lock || lock.unlocked || !lock.hasCalendar) return null;
+    const eff = PQPacing.getEffectivePacing({ state: S() });
+    const openTxt = lock.openDate
+      ? ("Scheduled to open on " + PQPacing.formatDateShort(lock.openDate) + ".")
+      : "Your teacher has not opened this week yet.";
+    const curW = worldOf(eff.currentWeek || 1);
+    return {
+      el: h("div.card.stack.pq-locked-week-card", { data: { pqLockedWeek: String(wk) } },
+        h("div.eyebrow", "Week " + wk + " · Locked"),
+        h("h1", "Week " + wk + " is not open yet"),
+        h("p", openTxt + " Keep working on Practice and Challenge items in your open weeks."),
+        h("div.row",
+          curW ? h("button.btn", { type: "button", onclick: () => PQ.go("world-" + curW.id) }, "Go to Week " + curW.n) : null,
+          h("button.btn.plain", { type: "button", onclick: () => PQ.go("progress") }, "Weekly Progress"),
+          h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")
+        )
+      ),
+      crumbs: crumbs || [["Campaign", "home"], ["Week " + wk]]
+    };
+  }
+
+  function partPillClass(part) {
+    const p = String(part || "").toLowerCase();
+    if (p === "core") return "pill blue";
+    if (p === "checkpoint") return "pill ok";
+    if (p === "challenge") return "pill yolk";
+    return "pill";
+  }
+
+  function renderNextForYouCard(prog) {
+    if (!prog || !prog.nextForYou || !prog.nextForYou.primary) return null;
+    const primary = prog.nextForYou.primary;
+    const upNext = (prog.nextForYou.queue || []).slice(1, 4);
+    const partLabel = primary.kind === "checkpoint"
+      ? "CHECKPOINT"
+      : primary.kind === "core" || primary.kind === "catchup"
+        ? "CORE"
+        : primary.kind === "review"
+          ? "REVIEW"
+          : primary.kind === "challenge"
+            ? "CHALLENGE"
+            : "PRACTICE";
+    return h("section.card.pq-next-card", { "aria-label": "Next for you", data: { pqNextKind: primary.kind, pqNextWeek: String(primary.week || "") } },
+      h("div.pq-next-main",
+        h("div.row", { style: { gap: "8px" } },
+          h("span.eyebrow", "Next for you"),
+          h("span", { class: partPillClass(primary.part || primary.kind) }, partLabel),
+          primary.week ? h("span.pill", "Week " + primary.week) : null,
+          prog.isReview ? h("span.pill.blue", "Open for review") : null
+        ),
+        h("h2.pq-next-title", primary.title),
+        h("p.small.dim.pq-next-reason", primary.reason)
+      ),
+      h("div.pq-next-actions",
+        h("button.btn.big", {
+          type: "button",
+          data: { pqNextAction: "primary" },
+          onclick: () => PQ.go(primary.route || "home")
+        }, primary.cta || "Start")
+      ),
+      upNext.length
+        ? h("div.pq-next-queue",
+            h("span.small.dim", "Up next: "),
+            upNext.map((q) => h("a.pq-next-chip", { href: "#" + (q.route || "home") },
+              (q.week ? ("W" + q.week + " · ") : "") + q.title
+            ))
+          )
+        : null
+    );
+  }
+
+  function renderWeeklyProgressStrip(prog) {
+    if (!prog) return null;
+    const tw = prog.thisWeek;
+    const cp = tw.checkpoint;
+    const statusCls = "pill" + (prog.statusTone ? (" " + prog.statusTone) : "");
+    const cpSummary = prog.isReview
+      ? "Review course"
+      : cp
+        ? (cp.excused
+            ? "Checkpoint excused"
+            : cp.effectiveScore != null
+              ? ("Checkpoint " + Math.round(cp.effectiveScore) + "%" + (cp.isLate ? " (Late)" : ""))
+              : (cp.dueHint ? ("Checkpoint · " + cp.dueHint) : "Checkpoint open"))
+        : (tw.isExamWeek ? "Exam week" : "No checkpoint due");
+    return h("section.card.pq-progress-strip", { "aria-label": "Weekly progress summary", data: { pqStatusLabel: prog.statusLabel } },
+      h("div.pq-progress-strip-top",
+        h("div.row", { style: { gap: "8px" } },
+          h("strong", "Week " + tw.week + " CORE"),
+          h("span.num.small", tw.coreDone + "/" + tw.coreTotal),
+          h("span", { class: statusCls, data: { pqStatusPill: "true" } }, prog.statusLabel)
+        ),
+        h("div.row", { style: { gap: "8px" } },
+          h("span.small.dim", cpSummary),
+          h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("progress") }, "Weekly progress")
+        )
+      ),
+      h("div.pq-progress-strip-bar", PQ.bar(tw.coreTotal > 0 ? (tw.coreDone / tw.coreTotal) : 0, tw.coreTotal > 0 && tw.coreDone >= tw.coreTotal ? "ok" : "blue", "Week " + tw.week + " CORE progress"))
+    );
+  }
+
   // ------------------------------------------------------------ home: campaign map
   PQ.route(/^home$/, "home", () => {
     const pack = PQ.getActivePack();
@@ -6210,29 +6371,48 @@ kook..kook..kook
       return { el: h("div.home", emptyMap, homeSide()), crumbs: [["Campaign"]] };
     }
 
+    const prog = !isComingSoon ? getPacingProgress() : null;
     const cur = St.currentWorld();
     const grid = h("div.map-grid");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "map-path"); svg.setAttribute("aria-hidden", "true");
     const nodes = worlds.map((w) => {
-      const p = St.progress(w), open = St.unlocked(w), done = p.total > 0 && p.n === p.total;
-      const upcoming = p.total === 0;
+      const lock = prog && prog.locksByWeek && prog.locksByWeek[w.n]
+        ? prog.locksByWeek[w.n]
+        : (globalThis.PQPacing ? PQPacing.isWeekUnlocked(w.n, { state: S() }) : null);
+      const parts = prog && prog.partsByWeek && prog.partsByWeek[w.n] ? prog.partsByWeek[w.n] : null;
+      const p = parts && parts.coreTotal > 0 ? { n: parts.coreDone, total: parts.coreTotal } : St.progress(w);
+      const open = lock ? lock.unlocked : St.unlocked(w);
+      const done = p.total > 0 && p.n === p.total;
+      const upcoming = p.total === 0 && (!lock || !lock.hasCalendar);
       const boss = w.boss ? (C.bosses || []).find((b) => b.id === w.boss) : null;
       const bs = boss ? St.bossState(boss) : null;
+      const cpRow = prog && prog.checkpoints ? prog.checkpoints.find((c) => c.week === w.n) : null;
       const spot = h("span.node-spot", safeArt(w.sprite, 56, null, ""), h("span.node-n", w.n), (!isComingSoon && w === cur) ? h("span.node-bot", Sprites.img("avatar", 30, Sprites.skinSwap(St.skin()))) : null);
       const prevW = worldOf(w.n - 1);
+      const openDateShort = lock && lock.openDate && globalThis.PQPacing ? PQPacing.formatDateShort(lock.openDate) : "";
+      const lockLabel = (lock && lock.hasCalendar && openDateShort) ? ("Opens " + openDateShort) : "Locked";
+      const lockMsg = (lock && lock.hasCalendar)
+        ? (openDateShort ? ("Opens on " + openDateShort + ". Finish Practice or Challenge items in your open weeks first.") : "Your teacher has not opened this week yet.")
+        : ("Finish half of " + (prevW ? prevW.name : "the previous week") + " to open it.");
       const el = h(open ? "a.node" : "button.node", {
         href: open ? "#world-" + w.id : null,
         type: open ? null : "button",
         class: (done ? "done " : "") + (!isComingSoon && w === cur ? "here " : "") + (open ? "" : "locked"),
-        onclick: open ? null : () => PQ.toast(w.name + " is locked", "Finish half of " + (prevW ? prevW.name : "the previous week") + " to open it.", Sprites.icon("lock", 24))
+        data: { pqWeek: String(w.n), pqUnlocked: String(open) },
+        onclick: open ? null : () => PQ.toast("Week " + w.n + " is locked", lockMsg, Sprites.icon("lock", 24))
       },
         spot, h("span.node-name", w.name), h("span.node-sub", w.topic),
         h("span.node-prog", upcoming
           ? h("span.pill", "Coming soon")
           : open
-            ? [p.n + " / " + p.total, bs ? (bs.down ? h("span.pill.ok", "boss down") : h("span.pill", boss.name.split(" ")[0] + " " + Math.round(bs.frac * 100) + "%")) : null]
-            : [Sprites.icon("lock", 14), "Locked"])
+            ? [
+                "CORE " + p.n + "/" + p.total,
+                cpRow && cpRow.effectiveScore != null
+                  ? h("span.pill." + (cpRow.isLate ? "warn" : "ok"), Math.round(cpRow.effectiveScore) + "%")
+                  : (bs ? (bs.down ? h("span.pill.ok", "boss down") : h("span.pill", boss.name.split(" ")[0] + " " + Math.round(bs.frac * 100) + "%")) : null)
+              ]
+            : [Sprites.icon("lock", 14), lockLabel])
       );
       grid.append(el);
       return el;
@@ -6264,6 +6444,8 @@ kook..kook..kook
           (pack && pack.tagline ? pack.tagline + " — " : "") + "Interactive missions for these weeks are coming soon. Click any week to inspect its syllabus outcomes or open the Python Sandbox."
         )
       : null;
+    const nextCard = prog ? renderNextForYouCard(prog) : null;
+    const progressStrip = prog ? renderWeeklyProgressStrip(prog) : null;
     const map = h("section.map",
       h("div.map-head",
         h("div", h("div.eyebrow", eyebrowTxt), h("h1", headingTxt)),
@@ -6272,7 +6454,10 @@ kook..kook..kook
       comingSoonBanner,
       grid
     );
-    return { el: h("div.home", map, homeSide()), crumbs: [["Campaign"]], destroy: () => ro.disconnect(), after: layout };
+    const mainColumn = (nextCard || progressStrip)
+      ? h("div.stack", nextCard, progressStrip, map)
+      : map;
+    return { el: h("div.home", mainColumn, homeSide()), crumbs: [["Campaign"]], destroy: () => ro.disconnect(), after: layout };
   });
 
   PQ.route(/^courses$/, "home", () => {
@@ -6378,11 +6563,24 @@ kook..kook..kook
     return box;
   };
 
-  // ------------------------------------------------------------ a world (active course week)
+  // ------------------------------------------------------------ a world (active course week — 4-part weekly model)
   PQ.route(/^world-([a-z0-9_-]+)$/, "home", (id) => {
     const w = (C.worlds || []).find((x) => x.id === id);
     if (!w) return { el: h("p", "No such world."), crumbs: [["Campaign", "home"]] };
-    const p = St.progress(w), open = St.unlocked(w);
+    const blocked = lockedWeekView(w.n, [["Campaign", "home"], ["Week " + w.n + " · " + w.name]]);
+    if (blocked) return blocked;
+
+    const prog = getPacingProgress();
+    const parts = (prog && prog.partsByWeek && prog.partsByWeek[w.n])
+      || (globalThis.PQPacing ? PQPacing.getWeekParts(w.n, { state: S() }) : null);
+    const lock = (prog && prog.locksByWeek && prog.locksByWeek[w.n])
+      || (globalThis.PQPacing ? PQPacing.isWeekUnlocked(w.n, { state: S() }) : null);
+    const cpSpec = globalThis.PQPacing ? PQPacing.getWeekCheckpointSpec(w.n, { state: S() }) : null;
+    const cpRow = prog && prog.checkpoints ? prog.checkpoints.find((c) => c.week === w.n) : null;
+    const isReview = !!(prog && prog.isReview);
+
+    const p = parts && parts.coreTotal > 0 ? { n: parts.coreDone, total: parts.coreTotal } : St.progress(w);
+    const open = lock ? lock.unlocked : St.unlocked(w);
     const boss = w.boss ? C.bosses.find((b) => b.id === w.boss) : null;
     const bs = boss ? St.bossState(boss) : null;
     const cat = C.getWeekCatalog ? C.getWeekCatalog(w.n) : { campaign: w.missions, code: [], bugs: [], decompose: [], quiz: [], parsons: [], bots: [], all: [] };
@@ -6390,18 +6588,26 @@ kook..kook..kook
       ? PQMastery.computeTopicMastery(w.topicId || w.n, S())
       : null;
 
-    let activeTab = "campaign";
+    let activeTab = "core";
     let practiceFilter = "all";
     const tabHost = h("div.stack");
 
+    const dueHintTxt = (!isReview && lock && lock.dueAt && globalThis.PQPacing)
+      ? ("Checkpoint " + PQPacing.formatDueHint(lock.dueAt).toLowerCase())
+      : "";
     const head = h("div.world-head", safeArt(w.sprite, 96), h("div.grow.stack", { style: { gap: "4px" } },
-      h("div.eyebrow", "Week " + w.n + " · " + w.topic),
+      h("div.row", { style: { gap: "8px" } },
+        h("div.eyebrow", "Week " + w.n + " · " + w.topic),
+        isReview ? h("span.pill.blue", "Open for review") : null,
+        lock && lock.isExamWeek ? h("span.pill.warn", "Exam week") : null,
+        dueHintTxt ? h("span.pill", dueHintTxt) : null
+      ),
       h("h1", w.name),
       h("p", w.intro),
       w.engineeringFocus ? h("div.small.dim", h("strong", "Engineering focus: "), w.engineeringFocus) : null,
       h("div.row",
-        h("div", { style: { width: "220px", maxWidth: "100%" } }, PQ.bar(p.n / Math.max(1, p.total), "ok", "World progress")),
-        h("span.small", p.n + " of " + p.total + " campaign · " + cat.all.length + " total activities"),
+        h("div", { style: { width: "220px", maxWidth: "100%" } }, PQ.bar(p.n / Math.max(1, p.total), "ok", "Week CORE progress")),
+        h("span.small", "CORE " + p.n + "/" + p.total + " · " + (parts ? parts.all.length : cat.all.length) + " total activities"),
         mastery ? h("span.pill." + (mastery.state === "Mastered" || mastery.state === "Strong" ? "ok" : mastery.state === "Not started" ? "" : "blue"), mastery.state) : null
       )
     ));
@@ -6410,16 +6616,28 @@ kook..kook..kook
       h("div.small", bs.down ? "Defeated." : PQ.fmtNum(bs.left) + " of " + PQ.fmtNum(boss.hp) + " HP left. Every mission you clear in this world hits it.")),
       h("button.btn", { type: "button", onclick: () => PQ.go("raid-" + boss.id), disabled: !open || null }, bs.down ? "Raid again" : "Raid")) : null;
 
+    const coreList = parts ? parts.core : (w.missions || []);
+    const pracList = parts ? parts.practice : cat.all;
+    const chalList = parts ? parts.challenge : [];
     const tabs = [
-      ["campaign", "Campaign (" + w.missions.length + ")"],
-      ["practice", "Practice (" + cat.all.length + ")"],
-      ["review", "Topic Review"]
+      ["core", "CORE (" + (parts ? (parts.coreDone + "/" + parts.coreTotal) : w.missions.length) + ")"],
+      ["practice", "PRACTICE (" + pracList.length + ")"],
+      ["challenge", "CHALLENGE (" + chalList.length + ")"]
     ];
-    const tabBar = h("div.seg", { role: "tablist", "aria-label": "World views" }, tabs.map(([tid, label]) => h("button", {
+    if (!isReview) {
+      const cpTag = cpRow && cpRow.effectiveScore != null
+        ? ("CHECKPOINT (" + Math.round(cpRow.effectiveScore) + "%)")
+        : "CHECKPOINT";
+      tabs.push(["checkpoint", cpTag]);
+    }
+    tabs.push(["review", "Topic Review"]);
+
+    const tabBar = h("div.seg.pq-part-tabs", { role: "tablist", "aria-label": "Week parts" }, tabs.map(([tid, label]) => h("button", {
       type: "button",
       role: "tab",
       class: tid === activeTab ? "on" : "",
       "aria-selected": String(tid === activeTab),
+      data: { pqPartTab: tid },
       onclick: () => {
         activeTab = tid;
         [...tabBar.children].forEach((b, idx) => {
@@ -6432,53 +6650,109 @@ kook..kook..kook
     }, label)));
 
     function itemDone(it) {
+      if (globalThis.PQPacing && typeof PQPacing.isItemSolved === "function") {
+        return PQPacing.isItemSolved(it, S());
+      }
       const s = S();
       return !!(s.done[it.id] || (s.evidence && s.evidence[it.id] && s.evidence[it.id].solvedAt));
     }
 
-    function practiceRow(it, kindLabel, iconName, hash) {
+    function iconForItem(it) {
+      const fmt = (globalThis.PQMastery && PQMastery.resolveItemFormat)
+        ? PQMastery.resolveItemFormat(it)
+        : String(it.activity_type || it.kind || it.type || "code").toLowerCase();
+      if (fmt === "bug" || fmt === "bugbot") return "bughunt";
+      if (fmt === "decompose") return "bulb";
+      if (fmt === "bot") return "codebots";
+      if (fmt === "predict" || fmt === "exception" || fmt === "concept" || fmt === "explain" || fmt === "detective" || fmt === "parsons" || fmt === "trace") return "puzzles";
+      return "sandbox";
+    }
+
+    function activityRow(it, partLabel) {
+      if (it._missionId && St.missionById[it._missionId]) {
+        return PQ.missionRow(St.missionById[it._missionId], w);
+      }
       const done = itemDone(it);
-      const title = it.title || (it.q ? (it.q.length > 76 ? it.q.slice(0, 75) + "…" : it.q) : it.id);
+      const title = globalThis.PQPacing ? PQPacing.itemDisplayTitle(it) : (it.title || it.id);
+      const kindLabel = globalThis.PQPacing ? PQPacing.itemKindLabel(it) : (it.kind || it.type || "Activity");
+      const hash = globalThis.PQPacing ? PQPacing.routeForItem(it) : ("play-code-" + it.id);
       const skillsTxt = (it.skills || []).map((k) => { const sk = C.skills.find((x) => x.id === k); return sk ? sk.name : k; }).join(", ");
-      return h("a.mrow" + (done ? ".done" : ""), { href: "#" + hash },
-        h("span.mrow-k", Sprites.icon(done ? "check" : iconName, 20)),
-        h("span", h("div.mrow-t", title), h("div.mrow-s", h("span.pill", kindLabel), diffDots(it.diff || 1), skillsTxt)),
-        h("span.mrow-r", done ? h("span.pill.ok", "Solved") : h("span.small", "Open →"))
+      const locked = !open;
+      const tag = locked ? "div.mrow.locked" : ("a.mrow" + (done ? ".done" : ""));
+      return h(tag, { href: locked ? null : "#" + hash, "aria-disabled": locked ? "true" : null },
+        h("span.mrow-k", Sprites.icon(done ? "check" : iconForItem(it), 20)),
+        h("span",
+          h("div.mrow-t", title),
+          h("div.mrow-s",
+            partLabel ? h("span", { class: partPillClass(partLabel) }, partLabel.toUpperCase()) : null,
+            h("span.pill", kindLabel),
+            diffDots(it.diff || 1),
+            skillsTxt
+          )
+        ),
+        h("span.mrow-r", done ? h("span.pill.ok", "Done") : locked ? [Sprites.icon("lock", 14), "Locked"] : h("span.small", "Open →"))
       );
     }
 
+    function switchToTab(tid) {
+      const idx = tabs.findIndex((t) => t[0] === tid);
+      if (idx >= 0 && tabBar.children[idx]) tabBar.children[idx].click();
+    }
+
     function paintTab() {
-      if (activeTab === "campaign") {
-        if (!w.missions || !w.missions.length) {
+      if (activeTab === "core") {
+        if (!coreList.length) {
           tabHost.replaceChildren(
             h("div.card.stack",
               h("div.eyebrow", PQ.getActiveCourseShortTitle() + " · Week " + w.n),
               h("h3", "Missions coming soon"),
-              h("p.small", "Interactive missions for Week " + w.n + " (" + w.topic + ") are being prepared. Check the Topic Review tab for learning outcomes or practice in the Sandbox."),
+              h("p.small", "Interactive CORE activities for Week " + w.n + " (" + w.topic + ") are being prepared. Check Topic Review for learning outcomes or practice in the Sandbox."),
               h("div.row",
                 h("button.btn.sm", { type: "button", onclick: () => PQ.go("sandbox") }, "Open Sandbox"),
-                h("button.btn.sm.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Roadmap")
+                h("button.btn.sm.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")
               )
             )
           );
           return;
         }
+        const allCoreDone = coreList.every(itemDone);
+        const fastFinishBanner = (open && allCoreDone)
+          ? h("div.note.ok.row",
+              h("span.grow", h("b", "Week " + w.n + " CORE complete. "), "Keep building depth with Practice, Challenge" + (!isReview && cpSpec && cpSpec.hasItems ? ", or take the Week " + w.n + " Checkpoint." : ".")),
+              pracList.length ? h("button.btn.plain.sm", { type: "button", onclick: () => switchToTab("practice") }, "Practice") : null,
+              chalList.length ? h("button.btn.plain.sm", { type: "button", onclick: () => switchToTab("challenge") }, "Challenge") : null,
+              (!isReview && cpSpec && cpSpec.hasItems) ? h("button.btn.sm", { type: "button", onclick: () => PQ.go("checkpoint-" + w.n) }, "Checkpoint") : null
+            )
+          : null;
         tabHost.replaceChildren(...[
-          open ? null : h("div.note.warn", "Locked. Finish half of " + (worldOf(w.n - 1) ? worldOf(w.n - 1).name : "the previous world") + " to open campaign progression — or explore Topic Review & Practice below."),
-          h("div.mlist", w.missions.map((m) => PQ.missionRow(m, w)))
+          h("div.pq-part-intro.small.dim", h("strong", "CORE: "), "Weekly minimum (~60–90 min). Finish these to stay on track."),
+          open ? null : h("div.note.warn", "Locked. Finish half of " + (worldOf(w.n - 1) ? worldOf(w.n - 1).name : "the previous week") + " to open this week."),
+          fastFinishBanner,
+          h("div.mlist", coreList.map((it) => activityRow(it, "core")))
         ].filter(Boolean));
         return;
       }
+
       if (activeTab === "practice") {
+        const formatOf = (it) => (globalThis.PQMastery && PQMastery.resolveItemFormat)
+          ? PQMastery.resolveItemFormat(it)
+          : String(it.activity_type || it.kind || it.type || "code").toLowerCase();
+        const isQuizFmt = (f) => ["predict", "exception", "concept", "explain", "detective", "trace", "quiz", "pattern"].includes(f);
+        const counts = {
+          code: pracList.filter((it) => formatOf(it) === "code" || formatOf(it) === "measure").length,
+          bug: pracList.filter((it) => formatOf(it) === "bug").length,
+          decompose: pracList.filter((it) => formatOf(it) === "decompose").length,
+          quiz: pracList.filter((it) => isQuizFmt(formatOf(it))).length,
+          parsons: pracList.filter((it) => formatOf(it) === "parsons").length
+        };
         const groups = [
-          ["all", "All (" + cat.all.length + ")"],
-          ["code", "Code (" + cat.code.length + ")"],
-          ["bug", "Bug Hunt (" + cat.bugs.length + ")"],
-          ["decompose", "Plan & Build (" + cat.decompose.length + ")"],
-          ["quiz", "Predict & Quiz (" + cat.quiz.length + ")"],
-          ["parsons", "Parsons (" + cat.parsons.length + ")"],
-          ["bot", "CodeBot (" + cat.bots.length + ")"]
-        ].filter(([k]) => k === "all" || (k === "code" ? cat.code.length : k === "bug" ? cat.bugs.length : k === "decompose" ? cat.decompose.length : k === "quiz" ? cat.quiz.length : k === "parsons" ? cat.parsons.length : cat.bots.length));
+          ["all", "All (" + pracList.length + ")"],
+          ["code", "Code (" + counts.code + ")"],
+          ["bug", "Bug Hunt (" + counts.bug + ")"],
+          ["decompose", "Plan & Build (" + counts.decompose + ")"],
+          ["quiz", "Predict & Quiz (" + counts.quiz + ")"],
+          ["parsons", "Parsons (" + counts.parsons + ")"]
+        ].filter(([k]) => k === "all" || counts[k] > 0);
 
         const filterBar = h("div.seg", { role: "group", "aria-label": "Filter practice by activity type" }, groups.map(([k, lbl]) => h("button", {
           type: "button",
@@ -6487,40 +6761,88 @@ kook..kook..kook
           onclick: () => { practiceFilter = k; paintTab(); }
         }, lbl)));
 
-        const rows = [];
-        if (practiceFilter === "all" || practiceFilter === "code") {
-          for (const it of cat.code) rows.push(practiceRow(it, "Code", "sandbox", "play-code-" + it.id));
-        }
-        if (practiceFilter === "all" || practiceFilter === "bug") {
-          for (const it of cat.bugs) rows.push(practiceRow(it, "Bug Hunt", "bughunt", "play-bug-" + it.id));
-        }
-        if (practiceFilter === "all" || practiceFilter === "decompose") {
-          for (const it of cat.decompose) rows.push(practiceRow(it, "Plan & Build", "bulb", "play-dec-" + it.id));
-        }
-        if (practiceFilter === "all" || practiceFilter === "quiz") {
-          for (const it of cat.quiz) rows.push(practiceRow(it, it.kind === "exception" ? "Error Trace" : it.kind === "explain" ? "Explain" : "Predict / Quiz", "puzzles", "play-quiz-" + it.id));
-        }
-        if (practiceFilter === "all" || practiceFilter === "parsons") {
-          for (const it of cat.parsons) rows.push(practiceRow(it, "Parsons", "puzzles", "play-parsons-" + it.id));
-        }
-        if (practiceFilter === "all" || practiceFilter === "bot") {
-          for (const it of cat.bots) rows.push(practiceRow(it, "CodeBot", "codebots", "play-" + it.id));
-        }
+        const filtered = pracList.filter((it) => {
+          if (practiceFilter === "all") return true;
+          const f = formatOf(it);
+          if (practiceFilter === "quiz") return isQuizFmt(f);
+          if (practiceFilter === "code") return f === "code" || f === "measure";
+          return f === practiceFilter;
+        });
 
         const quickBtn = h("button.btn.blue.sm", {
           type: "button",
           onclick: () => {
-            const pool = cat.all;
+            const pool = filtered.length ? filtered : pracList;
             const drawn = globalThis.PQDeck && PQDeck.draw
               ? PQDeck.draw(pool, { bucket: "world:" + w.id, count: 1, prioritizeWeak: true, state: S() })
               : [pool[0]];
-            if (drawn && drawn[0]) PQ.openItemRoute(drawn[0]);
+            if (drawn && drawn[0]) PQ.go(globalThis.PQPacing ? PQPacing.routeForItem(drawn[0]) : ("play-code-" + drawn[0].id));
           }
-        }, "Draw random Week " + w.n + " activity");
+        }, "Draw random Week " + w.n + " practice");
 
         tabHost.replaceChildren(
-          cat.all.length ? h("div.row", filterBar, quickBtn) : null,
-          rows.length ? h("div.mlist", rows) : h("div.note", cat.all.length ? ("No activities in this filter for Week " + w.n + ".") : ("Practice activities for Week " + w.n + " are coming soon."))
+          h("div.pq-part-intro.small.dim", h("strong", "PRACTICE: "), "Extra repetition on Week " + w.n + " skills."),
+          pracList.length ? h("div.row", filterBar, quickBtn) : null,
+          filtered.length
+            ? h("div.mlist", filtered.map((it) => activityRow(it, "practice")))
+            : h("div.note", pracList.length ? ("No practice activities in this filter for Week " + w.n + ".") : ("Practice activities for Week " + w.n + " are coming soon."))
+        );
+        return;
+      }
+
+      if (activeTab === "challenge") {
+        tabHost.replaceChildren(
+          h("div.pq-part-intro.small.dim", h("strong", "CHALLENGE: "), "Harder problems for fast finishers in Week " + w.n + "."),
+          chalList.length
+            ? h("div.mlist", chalList.map((it) => activityRow(it, "challenge")))
+            : h("div.note", "No extra challenge items for Week " + w.n + " yet.")
+        );
+        return;
+      }
+
+      if (activeTab === "checkpoint" && !isReview) {
+        const hasChk = !!(cpSpec && cpSpec.hasItems);
+        const statusPill = cpRow
+          ? h("span", { class: "pill" + (cpRow.statusTone ? (" " + cpRow.statusTone) : "") }, cpRow.statusLabel)
+          : h("span.pill", "Not started");
+        const dueLabel = cpRow && cpRow.dueDate
+          ? (cpRow.dueDate + (cpRow.dueHint ? (" · " + cpRow.dueHint) : ""))
+          : "No due date set";
+        const attemptsTxt = cpRow
+          ? (cpRow.attemptCount + " / " + cpRow.maxAttempts + " used")
+          : ("0 / " + ((prog && prog.policy && prog.policy.max_attempts) || 2) + " used");
+        const scoreTxt = cpRow && cpRow.effectiveScore != null
+          ? (Math.round(cpRow.effectiveScore) + "%" + (cpRow.isLate ? " (Late)" : ""))
+          : "—";
+        tabHost.replaceChildren(
+          h("div.card.stack.pq-checkpoint-summary",
+            h("div.row",
+              h("div.eyebrow.grow", "Week " + w.n + " · Graded Checkpoint"),
+              statusPill
+            ),
+            h("h3", (cpSpec && cpSpec.title) || ("Week " + w.n + " Checkpoint")),
+            h("p.small.dim", "Short server-graded check on Week " + w.n + " core skills. Grades are calculated only on the server."),
+            h("div.statgrid",
+              h("div.statbox", h("b", scoreTxt), h("span", "Best score")),
+              h("div.statbox", h("b", attemptsTxt), h("span", "Attempts")),
+              h("div.statbox", h("b", dueLabel), h("span", "Due date"))
+            ),
+            cpRow && cpRow.excused
+              ? h("div.note.ok", "Excused by your teacher" + (cpRow.excusedReason ? (": " + cpRow.excusedReason) : "."))
+              : null,
+            cpRow && cpRow.isPastDue && !cpRow.excused
+              ? h("div.note.warn", "Past due. Late submissions are still accepted" + (prog && prog.policy && prog.policy.late_penalty_pct > 0 ? (" (" + prog.policy.late_penalty_pct + "% late penalty).") : " (no late penalty)."))
+              : null,
+            hasChk
+              ? h("div.row",
+                  h("button.btn", {
+                    type: "button",
+                    onclick: () => PQ.go("checkpoint-" + w.n)
+                  }, cpRow && cpRow.attemptCount > 0 ? "Open Checkpoint" : "Start Checkpoint"),
+                  h("button.btn.plain", { type: "button", onclick: () => PQ.go("progress") }, "My Checkpoint Scores")
+                )
+              : h("div.note", "No checkpoint items are published for Week " + w.n + " yet.")
+          )
         );
         return;
       }
@@ -6562,6 +6884,589 @@ kook..kook..kook
     return {
       el: h("div.stack", head, bossEl, tabBar, tabHost),
       crumbs: [["Campaign", "home"], ["Week " + w.n + " · " + w.name]]
+    };
+  });
+
+  // ------------------------------------------------------------ Student Weekly Progress (per course, ZERO rankings)
+  PQ.route(/^progress$/, "home", () => {
+    const prog = getPacingProgress();
+    if (!prog) {
+      return {
+        el: h("div.note.warn", "Weekly progress view is unavailable right now."),
+        crumbs: [["Campaign", "home"], ["Weekly Progress"]]
+      };
+    }
+
+    const tw = prog.thisWeek;
+    const cp = tw.checkpoint;
+    const statusCls = "pill" + (prog.statusTone ? (" " + prog.statusTone) : "");
+    const nextCard = renderNextForYouCard(prog);
+
+    const head = h("div.stack", { style: { gap: "6px" } },
+      h("div.row", { style: { gap: "10px" } },
+        h("div.eyebrow.grow", PQ.getActiveCourseShortTitle() + " · Personal Weekly Progress"),
+        h("span", { class: statusCls, data: { pqStatusPill: "true" } }, prog.statusLabel)
+      ),
+      h("h1", "Weekly Progress"),
+      h("p.small.dim", "Your own weekly pace, core completion, checkpoints, review cards, and open challenges."),
+      prog.isReview ? h("div.note", "Review course — all built weeks are unlocked and checkpoints are hidden.") : null
+    );
+
+    const curW = worldOf(tw.week);
+    const thisWeekCard = h("section.card.stack", { "aria-label": "This week progress" },
+      h("div.row",
+        h("div.eyebrow.grow", "Week " + tw.week + " · " + tw.title),
+        h("span.pill.blue", "CORE " + tw.coreDone + "/" + tw.coreTotal)
+      ),
+      PQ.bar(tw.coreTotal > 0 ? (tw.coreDone / tw.coreTotal) : 0, tw.coreTotal > 0 && tw.coreDone >= tw.coreTotal ? "ok" : "blue", "This week CORE progress"),
+      h("div.statgrid",
+        h("div.statbox", h("b", tw.coreDone + "/" + tw.coreTotal), h("span", "Week " + tw.week + " CORE")),
+        h("div.statbox", h("b", prog.statusLabel), h("span", "Status")),
+        !prog.isReview
+          ? h("div.statbox",
+              h("b", cp && cp.effectiveScore != null ? (Math.round(cp.effectiveScore) + "%") : (cp ? cp.statusLabel : "—")),
+              h("span", "Week " + tw.week + " checkpoint" + (cp && cp.dueDate ? (" · Due " + cp.dueDate) : ""))
+            )
+          : null,
+        h("div.statbox", h("b", String(prog.reviewCards.length)), h("span", "Review cards due"))
+      ),
+      h("div.row",
+        curW ? h("button.btn", { type: "button", onclick: () => PQ.go("world-" + curW.id) }, "Open Week " + tw.week) : null,
+        (!prog.isReview && cp && cp.canStart) ? h("button.btn.blue", { type: "button", onclick: () => PQ.go("checkpoint-" + tw.week) }, cp.attemptCount > 0 ? "Retry Checkpoint" : "Start Checkpoint") : null
+      )
+    );
+
+    // My Checkpoint Scores table (own scores ONLY, server-calculated average, ZERO rankings!)
+    const checkpointsSection = !prog.isReview
+      ? h("section.card.stack", { "aria-label": "My Checkpoint Scores", data: { pqMyCheckpoints: "true" } },
+          h("div.row",
+            h("div.eyebrow.grow", "My Checkpoint Scores"),
+            prog.grade && prog.grade.checkpoint_avg != null
+              ? h("span.pill.ok", "Average: " + Number(prog.grade.checkpoint_avg).toFixed(1) + "%")
+              : h("span.pill", "No graded checkpoints yet")
+          ),
+          h("div.statgrid",
+            h("div.statbox", h("b", prog.grade && prog.grade.checkpoint_avg != null ? (Number(prog.grade.checkpoint_avg).toFixed(1) + "%") : "—"), h("span", "Server checkpoint average")),
+            h("div.statbox", h("b", prog.grade && prog.grade.weighted_grade != null ? (Number(prog.grade.weighted_grade).toFixed(1) + " / " + prog.policy.grade_weight_pct) : "—"), h("span", "Course grade share (" + prog.policy.grade_weight_pct + "%)")),
+            h("div.statbox", h("b", prog.policy.late_penalty_pct > 0 ? (prog.policy.late_penalty_pct + "% off") : "0%"), h("span", prog.policy.late_penalty_pct > 0 ? "Late penalty" : "No late penalty")),
+            h("div.statbox", h("b", String(prog.policy.drop_lowest || 0)), h("span", "Lowest scores dropped"))
+          ),
+          prog.checkpoints.length
+            ? h("div.scroll-x", h("table.tbl",
+                h("thead", h("tr",
+                  h("th", "Week"),
+                  h("th", "Due date"),
+                  h("th", "Status"),
+                  h("th.r", "Attempts"),
+                  h("th.r", "Score"),
+                  h("th.r", "Action")
+                )),
+                h("tbody", prog.checkpoints.map((c) => h("tr",
+                  h("td", h("b", "Week " + c.week), " · ", c.worldName),
+                  h("td.small", c.dueDate || "—"),
+                  h("td", h("span", { class: "pill" + (c.statusTone ? (" " + c.statusTone) : "") }, c.statusLabel)),
+                  h("td.r.num", c.attemptCount + "/" + c.maxAttempts),
+                  h("td.r.num", c.excused ? "Excused" : (c.effectiveScore != null ? (Math.round(c.effectiveScore) + "%") : "—")),
+                  h("td.r", c.hasItems
+                    ? h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("checkpoint-" + c.week) }, c.canStart ? (c.attemptCount > 0 ? "Retry" : "Start") : "View")
+                    : h("span.small.dim", "—"))
+                )))
+              ))
+            : h("p.small.dim", "No unlocked checkpoints yet.")
+        )
+      : null;
+
+    // Catch-up list (earlier missed CORE)
+    const catchUpSection = h("section.card.stack", { "aria-label": "Catch-up list" },
+      h("div.row",
+        h("div.eyebrow.grow", "Catch-up list"),
+        h("span.pill." + (prog.catchUpItems.length ? "warn" : "ok"), prog.catchUpItems.length ? (prog.catchUpItems.length + " missed CORE") : "All caught up")
+      ),
+      prog.catchUpItems.length
+        ? h("div.mlist", prog.catchUpItems.slice(0, 12).map((ci) => h("a.mrow", { href: "#" + ci.route },
+            h("span.mrow-k", Sprites.icon("campaign", 20)),
+            h("span", h("div.mrow-t", ci.title), h("div.mrow-s", h("span.pill.blue", "Week " + ci.week + " CORE"))),
+            h("span.mrow-r", h("span.btn.sm", "Start"))
+          )))
+        : h("p.small.dim", "No earlier CORE items missed.")
+    );
+
+    // Review cards due (spaced review + weak skills/misconceptions)
+    const reviewSection = h("section.card.stack", { "aria-label": "Review cards due" },
+      h("div.row",
+        h("div.eyebrow.grow", "Review cards due"),
+        h("span.pill", String(prog.reviewCards.length) + " due")
+      ),
+      prog.reviewCards.length
+        ? h("div.mlist", prog.reviewCards.slice(0, 8).map((rc) => h("a.mrow", { href: "#" + (rc.route || "home") },
+            h("span.mrow-k", Sprites.icon("bulb", 20)),
+            h("span", h("div.mrow-t", rc.title), h("div.mrow-s", rc.week ? h("span.pill", "Week " + rc.week) : null, rc.reason)),
+            h("span.mrow-r", h("span.btn.plain.sm", "Review"))
+          )))
+        : h("p.small.dim", "No review cards due right now.")
+    );
+
+    // Unlocked challenges (NEVER locked future weeks!)
+    const openChallenges = prog.unlockedChallenges.filter((x) => !x.done).slice(0, 8);
+    const challengeSection = h("section.card.stack", { "aria-label": "Unlocked challenges" },
+      h("div.row",
+        h("div.eyebrow.grow", "Unlocked challenges"),
+        h("span.pill.yolk", openChallenges.length + " open")
+      ),
+      openChallenges.length
+        ? h("div.mlist", openChallenges.map((ch) => h("a.mrow", { href: "#" + ch.route },
+            h("span.mrow-k", Sprites.icon("star", 20)),
+            h("span", h("div.mrow-t", ch.title), h("div.mrow-s", h("span.pill.yolk", "Week " + ch.week + " CHALLENGE"), h("span.pill", ch.kindLabel), diffDots(ch.diff))),
+            h("span.mrow-r", h("span.btn.plain.sm", "Try"))
+          )))
+        : h("p.small.dim", "No unfinished challenges in your unlocked weeks.")
+    );
+
+    return {
+      el: h("div.stack.pq-progress-view", head, nextCard, thisWeekCard, checkpointsSection, h("div.grid2", catchUpSection, reviewSection), challengeSection),
+      crumbs: [["Campaign", "home"], ["Weekly Progress"]]
+    };
+  });
+
+  // ------------------------------------------------------------ Server-Graded Checkpoint Runner (#checkpoint-<week>)
+  PQ.route(/^checkpoint-(\d+)$/, "home", (wkStr) => {
+    const wk = Math.max(1, Math.round(Number(wkStr) || 1));
+    const w = worldOf(wk);
+    const crumbs = [["Campaign", "home"], w ? ["Week " + w.n + " · " + w.name, "world-" + w.id] : ["Week " + wk], ["Checkpoint"]];
+
+    const blocked = lockedWeekView(wk, crumbs);
+    if (blocked) return blocked;
+
+    const prog = getPacingProgress();
+    if (!prog || !globalThis.PQPacing) {
+      return { el: h("div.note.warn", "Checkpoint module is unavailable right now."), crumbs };
+    }
+    if (prog.isReview) {
+      return {
+        el: h("div.card.stack",
+          h("h2", "Checkpoints are hidden in review courses"),
+          h("p.small.dim", "This course is open for review. Practice any week without graded checkpoints."),
+          h("div.row", h("button.btn", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign"))
+        ),
+        crumbs
+      };
+    }
+
+    const spec = PQPacing.getWeekCheckpointSpec(wk, { state: S() });
+    if (!spec || !spec.hasItems) {
+      return {
+        el: h("div.card.stack",
+          h("h2", "Week " + wk + " Checkpoint"),
+          h("p.small.dim", "No checkpoint items are published for Week " + wk + " yet."),
+          h("div.row", w ? h("button.btn.plain", { type: "button", onclick: () => PQ.go("world-" + w.id) }, "Back to Week " + wk) : null)
+        ),
+        crumbs
+      };
+    }
+
+    const host = h("div.stack.pq-checkpoint-runner", { data: { pqCheckpointWeek: String(wk) } });
+    const cpRow = prog.checkpoints.find((c) => c.week === wk) || null;
+    const isTeacherDemo = PQ.isTeacherDemo();
+    let destroyed = false;
+    let activeEditors = [];
+
+    const cleanupEditors = () => {
+      for (const ed of activeEditors) {
+        try { if (ed && typeof ed.destroy === "function") ed.destroy(); } catch {}
+      }
+      activeEditors = [];
+    };
+
+    function renderOverview(errorText) {
+      cleanupEditors();
+      const freshProg = getPacingProgress() || prog;
+      const cp = freshProg.checkpoints.find((c) => c.week === wk) || cpRow;
+      const attemptsUsed = cp ? cp.attemptCount : 0;
+      const maxAttempts = cp ? cp.maxAttempts : (freshProg.policy.max_attempts || 2);
+      const attemptsLeft = cp ? cp.attemptsRemaining : Math.max(0, maxAttempts - attemptsUsed);
+      const isLateNow = !!(cp && cp.isPastDue);
+      const excused = !!(cp && cp.excused);
+      const startBtn = h("button.btn.big", {
+        type: "button",
+        disabled: (!isTeacherDemo && (excused || attemptsLeft <= 0)) || null,
+        data: { pqStartCheckpoint: "true" },
+        onclick: () => beginAttempt(startBtn)
+      }, isTeacherDemo ? "Preview Checkpoint (Demo)" : (attemptsUsed > 0 ? "Start Retry" : "Start Checkpoint"));
+
+      const statusMsg = h("div.small", { role: "status", "aria-live": "polite" },
+        errorText ? h("div.note.bad", errorText) : null
+      );
+
+      host.replaceChildren(
+        h("div.card.stack",
+          h("div.row",
+            h("div.eyebrow.grow", PQ.getActiveCourseShortTitle() + " · Week " + wk + " Checkpoint"),
+            cp ? h("span", { class: "pill" + (cp.statusTone ? (" " + cp.statusTone) : "") }, cp.statusLabel) : h("span.pill", "Not started")
+          ),
+          h("h1", spec.title),
+          h("p.small.dim", "Short assessment on Week " + wk + " core skills. Every item is graded on the server."),
+          h("div.statgrid",
+            h("div.statbox", h("b", cp && cp.dueDate ? cp.dueDate : "None"), h("span", cp && cp.dueHint ? cp.dueHint : "Due date")),
+            h("div.statbox", h("b", attemptsUsed + " / " + maxAttempts), h("span", "Attempts used")),
+            h("div.statbox", h("b", cp && cp.effectiveScore != null ? (Math.round(cp.effectiveScore) + "%") : "—"), h("span", "Best server score")),
+            h("div.statbox", h("b", String(spec.variantCount)), h("span", freshProg.policy.retry_new_variant && spec.variantCount > 1 ? "Variants (new on retry)" : "Variant"))
+          ),
+          isLateNow && !excused
+            ? h("div.note.warn", "Past due. Late submissions are accepted" + (freshProg.policy.late_penalty_pct > 0 ? (" with a " + freshProg.policy.late_penalty_pct + "% late penalty.") : " with no late penalty."))
+            : null,
+          excused
+            ? h("div.note.ok", "Excused by your teacher" + (cp.excusedReason ? (": " + cp.excusedReason) : "."))
+            : null,
+          !isTeacherDemo && !excused && attemptsLeft <= 0
+            ? h("div.note", "All " + maxAttempts + " attempts have been used.")
+            : null,
+          isTeacherDemo
+            ? PQ.demoNotice("Teacher preview: inspecting checkpoint items without creating a student attempt or grade.")
+            : null,
+          statusMsg,
+          h("div.row",
+            startBtn,
+            w ? h("button.btn.plain", { type: "button", onclick: () => PQ.go("world-" + w.id) }, "Back to Week " + wk) : null,
+            h("button.btn.plain", { type: "button", onclick: () => PQ.go("progress") }, "Weekly Progress")
+          )
+        )
+      );
+    }
+
+    async function beginAttempt(btn) {
+      if (isTeacherDemo) {
+        const items = spec.getItemsForVariant(0);
+        renderAttemptRunner({
+          demo: true,
+          attempt_id: null,
+          attempt_number: 1,
+          max_attempts: prog.policy.max_attempts || 2,
+          variant_index: 0,
+          is_late_now: false
+        }, items);
+        return;
+      }
+      if (!globalThis.PQCloud || typeof PQCloud.startCheckpointAttempt !== "function") {
+        renderOverview("Checkpoint service is not available right now.");
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Starting…";
+      try {
+        const classId = prog.classId || (PQCloud.getActiveClassId ? PQCloud.getActiveClassId() : null);
+        // Pin item IDs when a week has a single fixed variant; when multiple variants exist,
+        // the server assigns variant_index first and the client submits that exact variant's items.
+        const pinnedIds = spec.variantCount === 1
+          ? spec.getItemsForVariant(0).map((it) => PQPacing.canonicalIdOf(it)).filter(Boolean)
+          : [];
+        const res = await PQCloud.startCheckpointAttempt(classId, wk, {
+          courseId: PQ.getActiveCourseId(),
+          variantCount: spec.variantCount,
+          itemIds: pinnedIds
+        });
+        if (destroyed) return;
+        if (!res || !res.ok) {
+          renderOverview((res && (res.message || res.error)) || "Could not start this checkpoint.");
+          return;
+        }
+        const vIdx = Number(res.variant_index) || 0;
+        const items = spec.getItemsForVariant(vIdx);
+        renderAttemptRunner(res, items);
+      } catch (err) {
+        if (destroyed) return;
+        renderOverview((err && err.message) || "Could not start this checkpoint right now.");
+      }
+    }
+
+    function renderAttemptRunner(attemptMeta, items) {
+      cleanupEditors();
+      const responses = new Map(); // canonicalId -> { mode, answer?, line?, code?, steps? }
+      const itemStatusBadges = new Map();
+      const progressText = h("span.small.dim", "0 / " + items.length + " answered");
+
+      const refreshAnsweredCount = () => {
+        let answered = 0;
+        for (const it of items) {
+          const r = responses.get(PQPacing.canonicalIdOf(it));
+          if (!r) continue;
+          if (r.mode === "quiz" && r.answer) answered++;
+          else if (r.mode === "bug" && r.line > 0) answered++;
+          else if (r.mode === "decompose" && Array.isArray(r.steps) && r.steps.length > 0) answered++;
+          else if (r.mode === "code" && typeof r.code === "string" && r.code.trim().length > 0) answered++;
+        }
+        progressText.textContent = answered + " / " + items.length + " answered";
+      };
+
+      const cards = items.map((it, idx) => {
+        const cid = PQPacing.canonicalIdOf(it);
+        const mode = PQPacing.checkpointSubmissionMode(it);
+        const badge = h("span.pill", "Not answered");
+        itemStatusBadges.set(cid, badge);
+        const body = h("div.stack");
+
+        if (mode === "quiz") {
+          const opts = Array.isArray(it.options) ? it.options : [];
+          if (it.code) body.append(PQ.CodeView(it.code).el);
+          const btnEls = [];
+          const optGrid = h("div.opts", opts.map((optText, oi) => {
+            const b = h("button.opt" + (String(optText).length > 36 ? ".text" : ""), {
+              type: "button",
+              "aria-pressed": "false",
+              onclick: () => {
+                responses.set(cid, { mode: "quiz", answer: String(optText) });
+                btnEls.forEach((x, j) => {
+                  const on = j === oi;
+                  x.classList.toggle("pq-chk-selected", on);
+                  x.setAttribute("aria-pressed", String(on));
+                });
+                badge.className = "pill blue";
+                badge.textContent = "Selected";
+                refreshAnsweredCount();
+              }
+            }, h("kbd", String.fromCharCode(65 + oi)), h("span", String(optText)));
+            btnEls.push(b);
+            return b;
+          }));
+          body.append(h("p", PQ.rich(it.q || it.prompt || "Choose the best answer.")), optGrid);
+        } else if (mode === "bug") {
+          const codeSrc = it.buggy || it.code || it.starter_code || "";
+          if (it.story || it.prompt) body.append(h("p.small", PQ.rich(it.story || it.prompt)));
+          if (it.symptom) body.append(h("div.small.dim", h("strong", "Symptom: "), it.symptom));
+          const pickedNote = h("div.small.dim", "Click the faulty line number below.");
+          const cv = PQ.CodeView(codeSrc, {
+            label: "Select the buggy line",
+            onPick: (lineNum) => {
+              responses.set(cid, { mode: "bug", line: lineNum });
+              pickedNote.textContent = "Selected line " + lineNum + ".";
+              badge.className = "pill blue";
+              badge.textContent = "Line " + lineNum;
+              refreshAnsweredCount();
+            }
+          });
+          body.append(pickedNote, cv.el);
+        } else if (mode === "decompose") {
+          const stepsPool = Array.isArray(it.steps) ? it.steps : [];
+          const chosen = [];
+          const chosenHost = h("div.stack", { style: { gap: "6px" } });
+          const promptTxt = it.prompt || it.story || it.task || "Order the steps for this algorithm.";
+          const repaintSteps = () => {
+            responses.set(cid, { mode: "decompose", steps: chosen.slice() });
+            badge.className = chosen.length ? "pill blue" : "pill";
+            badge.textContent = chosen.length ? (chosen.length + " steps") : "Not answered";
+            chosenHost.replaceChildren(
+              chosen.length
+                ? h("ol.pq-chk-step-list", chosen.map((s, si) => h("li.row",
+                    h("span.grow", s),
+                    h("button.btn.plain.sm", { type: "button", onclick: () => { chosen.splice(si, 1); repaintSteps(); } }, "Remove")
+                  )))
+                : h("div.small.dim", "Click steps below in order.")
+            );
+            refreshAnsweredCount();
+          };
+          const poolButtons = h("div.stack", { style: { gap: "6px" } }, stepsPool.map((stepText) => h("button.btn.plain.sm", {
+            type: "button",
+            style: { justifyContent: "flex-start", textAlign: "left", textTransform: "none" },
+            onclick: () => {
+              if (!chosen.includes(stepText)) {
+                chosen.push(stepText);
+                repaintSteps();
+              }
+            }
+          }, "+ " + stepText)));
+          repaintSteps();
+          body.append(h("p", PQ.rich(promptTxt)), chosenHost, poolButtons);
+        } else {
+          const starter = it.starter || it.starter_code || (it.fn ? ("def " + it.fn + "():\n    pass\n") : "");
+          responses.set(cid, { mode: "code", code: starter });
+          const ed = PQ.Editor({
+            value: starter,
+            minLines: 7,
+            label: "Checkpoint code editor for item " + (idx + 1),
+            onChange: (val) => {
+              responses.set(cid, { mode: "code", code: val });
+              badge.className = val.trim() ? "pill blue" : "pill";
+              badge.textContent = val.trim() ? "Code entered" : "Not answered";
+              refreshAnsweredCount();
+            }
+          });
+          activeEditors.push(ed);
+          const outConsole = h("pre.console.hide");
+          const runBtn = h("button.btn.plain.sm", {
+            type: "button",
+            onclick: async () => {
+              runBtn.disabled = true;
+              outConsole.classList.remove("hide");
+              outConsole.textContent = "Running…";
+              try {
+                const r = await Py.run({ code: ed.get(), stdin: it.stdin || "" });
+                if (destroyed) return;
+                outConsole.textContent = r.error ? (r.error.tb || r.error.msg || "Error") : (r.shown || "(no output)");
+              } catch (e) {
+                outConsole.textContent = "Run error: " + ((e && e.message) || e);
+              }
+              runBtn.disabled = false;
+            }
+          }, "Run locally");
+          body.append(
+            h("p", PQ.rich(it.task || it.prompt || "Write Python to solve this task.")),
+            ed.el,
+            h("div.row", runBtn),
+            outConsole
+          );
+        }
+
+        return h("section.card.stack.pq-chk-item", { data: { pqChkItemId: cid } },
+          h("div.row",
+            h("span.eyebrow.grow", "Item " + (idx + 1) + " of " + items.length + " · " + PQPacing.itemKindLabel(it)),
+            badge
+          ),
+          h("h3", PQPacing.itemDisplayTitle(it)),
+          body
+        );
+      });
+
+      const submitStatus = h("div.small", { role: "status", "aria-live": "polite" });
+      const submitBtn = h("button.btn.big", {
+        type: "button",
+        disabled: attemptMeta.demo || null,
+        data: { pqSubmitCheckpoint: "true" },
+        onclick: async () => {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Grading on server…";
+          submitStatus.replaceChildren(h("div.note", "Running code checks and sending answers to the server…"));
+          try {
+            const submissions = [];
+            for (const it of items) {
+              const cid = PQPacing.canonicalIdOf(it);
+              const mode = PQPacing.checkpointSubmissionMode(it);
+              const resp = responses.get(cid) || { mode };
+              if (mode === "code") {
+                let results = [];
+                let ops = 0;
+                try {
+                  const harness = await PQCloud.getActivityTestHarness(cid);
+                  if (harness && harness.ok && Array.isArray(harness.tests)) {
+                    const runRes = await Py.runHarness({
+                      code: resp.code || "",
+                      tests: harness.tests,
+                      files: harness.files || it.files
+                    });
+                    if (runRes && Array.isArray(runRes.results)) {
+                      results = runRes.results;
+                      ops = runRes.ops || 0;
+                    }
+                  }
+                } catch (hErr) {
+                  console.warn("Checkpoint harness run warning:", hErr);
+                }
+                submissions.push(PQPacing.buildCheckpointSubmissionItem(it, { results, ops }));
+              } else {
+                submissions.push(PQPacing.buildCheckpointSubmissionItem(it, resp));
+              }
+            }
+            if (destroyed) return;
+            const graded = await PQCloud.submitCheckpointAttempt(attemptMeta.attempt_id, submissions, { courseId: PQ.getActiveCourseId() });
+            if (destroyed) return;
+            if (!graded || !graded.ok) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = "Submit Checkpoint";
+              submitStatus.replaceChildren(h("div.note.bad", (graded && (graded.message || graded.error)) || "Could not submit checkpoint."));
+              return;
+            }
+            // Record server-returned misconceptions into student state for Teacher Mode & review
+            if (!PQ.isTeacherDemo() && Array.isArray(graded.item_results)) {
+              let recordedAny = false;
+              for (const ir of graded.item_results) {
+                if (ir && !ir.correct && ir.misconception) {
+                  St.mis(ir.misconception, 1, wk);
+                  recordedAny = true;
+                }
+              }
+              if (recordedAny) St.save();
+            }
+            renderResults(graded, items);
+          } catch (err) {
+            if (destroyed) return;
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Submit Checkpoint";
+            submitStatus.replaceChildren(h("div.note.bad", (err && err.message) || "Submission failed. Your answers are still here."));
+          }
+        }
+      }, attemptMeta.demo ? "Submit disabled in Demo" : "Submit Checkpoint");
+
+      refreshAnsweredCount();
+      host.replaceChildren(
+        h("div.card.row",
+          h("div.grow",
+            h("div.eyebrow", spec.title),
+            h("div.row", { style: { gap: "8px", marginTop: "4px" } },
+              h("span.pill.blue", "Attempt " + (attemptMeta.attempt_number || 1) + " of " + (attemptMeta.max_attempts || 2)),
+              h("span.pill", "Variant " + ((Number(attemptMeta.variant_index) || 0) + 1)),
+              attemptMeta.is_late_now ? h("span.pill.warn", "Late submission") : null
+            )
+          ),
+          progressText
+        ),
+        ...cards,
+        submitStatus,
+        h("div.row",
+          submitBtn,
+          h("button.btn.plain", { type: "button", onclick: () => renderOverview() }, "Back")
+        )
+      );
+    }
+
+    function renderResults(graded, items) {
+      cleanupEditors();
+      const titleById = new Map(items.map((it) => [PQPacing.canonicalIdOf(it), PQPacing.itemDisplayTitle(it)]));
+      const itemRows = Array.isArray(graded.item_results) ? graded.item_results : [];
+      const rawScore = graded.raw_score != null ? Number(graded.raw_score) : null;
+      const effScore = graded.effective_score != null ? Number(graded.effective_score) : rawScore;
+      const left = Number(graded.attempts_remaining) || 0;
+      const gSum = graded.grade_summary || null;
+
+      host.replaceChildren(
+        h("div.card.stack.pq-chk-results", { data: { pqChkGraded: "true" } },
+          h("div.row",
+            h("div.eyebrow.grow", spec.title + " · Graded on server"),
+            graded.is_late ? h("span.pill.warn", "Late") : h("span.pill.ok", "On time")
+          ),
+          h("h2", (effScore != null ? (Math.round(effScore) + "%") : "Submitted") + " · " + (graded.passed_items ?? 0) + " of " + (graded.total_items ?? itemRows.length) + " passed"),
+          h("div.statgrid",
+            h("div.statbox", h("b", rawScore != null ? (Math.round(rawScore) + "%") : "—"), h("span", "Raw score")),
+            h("div.statbox", h("b", effScore != null ? (Math.round(effScore) + "%") : "—"), h("span", graded.is_late && graded.late_penalty_pct > 0 ? ("Effective (-" + graded.late_penalty_pct + "% late)") : "Effective score")),
+            h("div.statbox", h("b", String(left)), h("span", "Attempts left")),
+            gSum && gSum.checkpoint_avg != null
+              ? h("div.statbox", h("b", Number(gSum.checkpoint_avg).toFixed(1) + "%"), h("span", "Updated course average"))
+              : null
+          ),
+          itemRows.length
+            ? h("div.scroll-x", h("table.tbl",
+                h("thead", h("tr", h("th", "Item"), h("th", "Result"), h("th", "Note"))),
+                h("tbody", itemRows.map((ir) => h("tr",
+                  h("td", titleById.get(ir.item_id) || ir.item_id),
+                  h("td", h("span", { class: "pill " + (ir.correct ? "ok" : "bad") }, ir.correct ? "Pass" : "Incorrect")),
+                  h("td.small", ir.message || (ir.misconception ? ("Check: " + ir.misconception) : "—"))
+                )))
+              ))
+            : null,
+          h("div.row",
+            left > 0 ? h("button.btn", { type: "button", onclick: () => renderOverview() }, "Retry with new variant") : null,
+            h("button.btn.blue", { type: "button", onclick: () => PQ.go("progress") }, "Weekly Progress"),
+            w ? h("button.btn.plain", { type: "button", onclick: () => PQ.go("world-" + w.id) }, "Back to Week " + wk) : null
+          )
+        )
+      );
+    }
+
+    renderOverview();
+    return {
+      el: host,
+      crumbs,
+      destroy: () => {
+        destroyed = true;
+        cleanupEditors();
+      }
     };
   });
 
@@ -6736,6 +7641,8 @@ kook..kook..kook
     if (!m) return { el: h("p", "No such mission."), crumbs: [["Campaign", "home"]] };
     const w = St.worldOfMission[id];
     const crumbs = [["Campaign", "home"], [w.name, "world-" + w.id], [St.missionMeta(m).title]];
+    const calLock = lockedWeekView(w.n, crumbs);
+    if (calLock) return calLock;
     if (!St.unlocked(w)) return { el: h("div.note.warn", "This world is locked. Finish half of " + (worldOf(w.n - 1) ? worldOf(w.n - 1).name : "the previous world") + " first."), crumbs };
     const eyebrow = "Week " + w.n + " · " + w.name;
     let v;
@@ -6899,6 +7806,8 @@ kook..kook..kook
   PQ.route(/^play-dec-([a-z0-9_-]+)$/, "decompose", (id) => {
     const item = St.decomposeById[id] || findCatalogItem(id);
     if (!item) return { el: h("div.note.warn", "Decomposition activity not found."), crumbs: [["Plan & Build", "decompose"]] };
+    const decLock = lockedWeekView(item.week || item.w || 1, [["Plan & Build", "decompose"], [item.title || item.id]]);
+    if (decLock) return decLock;
     if (!globalThis.PQFinalExam || !PQFinalExam.mountDecomposeGame) {
       return { el: h("div.note.warn", "Decomposition game module not loaded."), crumbs: [["Plan & Build", "decompose"]] };
     }
@@ -6928,6 +7837,8 @@ kook..kook..kook
     const item = St.codeById[id] || St.missionById[id] || findCatalogItem(id);
     if (!item) return { el: h("div.note.warn", "Coding activity not found."), crumbs: [["Campaign", "home"]] };
     const wk = item.week || item.w || 1;
+    const codeLock = lockedWeekView(wk, [["Campaign", "home"], [item.title || item.id]]);
+    if (codeLock) return codeLock;
     const w = C.worlds.find((x) => x.n === wk) || null;
     const task = PQ.CodeTask({
       ...item,
@@ -6950,6 +7861,8 @@ kook..kook..kook
     const item = St.bankById[id] || findCatalogItem(id);
     if (!item) return { el: h("div.note.warn", "Quiz item not found."), crumbs: [["Campaign", "home"]] };
     const wk = item.week || item.w || 1;
+    const quizLock = lockedWeekView(wk, [["Campaign", "home"], [item.title || item.id]]);
+    if (quizLock) return quizLock;
     const w = C.worlds.find((x) => x.n === wk) || null;
     const v = PQ.playQuiz(item, {
       id: item.id,
@@ -6971,6 +7884,8 @@ kook..kook..kook
   PQ.route(/^play-bug-([a-z0-9_-]+)$/, "bugs", (id) => {
     const bug = St.bugById[id] || findCatalogItem(id);
     if (!bug) return { el: h("div.note.warn", "Bug Hunt item not found."), crumbs: [["Bug Hunt", "bugs"]] };
+    const bugLock = lockedWeekView(bug.week || bug.w || 1, [["Bug Hunt", "bugs"], [bug.title || bug.id]]);
+    if (bugLock) return bugLock;
     const v = PQ.BugGame({
       bug,
       eyebrow: "Bug Hunt · Week " + (bug.week || bug.w || 1),
@@ -6982,6 +7897,8 @@ kook..kook..kook
   PQ.route(/^play-parsons-([a-z0-9_-]+)$/, "lab", (id) => {
     const item = St.parsonsById[id] || findCatalogItem(id);
     if (!item) return { el: h("div.note.warn", "Parsons puzzle not found."), crumbs: [["Puzzle Lab", "lab"]] };
+    const parLock = lockedWeekView(item.week || item.w || 1, [["Puzzle Lab", "lab"], [item.title || item.id]]);
+    if (parLock) return parLock;
     const v = PQ.Parsons({
       item,
       eyebrow: "Week " + (item.week || item.w || 1) + " · Guess the Code",
@@ -6993,8 +7910,18 @@ kook..kook..kook
   // Bug Hunt, CodeBots, and universal standalone fallback route
   PQ.route(/^play-([a-z0-9_-]+)$/, "bugs", (id) => {
     const bug = St.bugById[id], lvl = St.levelById[id];
-    if (bug) { const v = PQ.BugGame({ bug, onDone: () => [h("button.btn", { type: "button", onclick: () => PQ.go("bugs") }, "More bugs")] }); return { el: v.el, destroy: v.destroy, crumbs: [["Bug Hunt", "bugs"], [bug.title]], section: "bugs" }; }
-    if (lvl) { const v = PQ.BotGame({ level: lvl, onDone: () => [h("button.btn", { type: "button", onclick: () => PQ.go("bots") }, "More levels")] }); return { el: v.el, destroy: v.destroy, crumbs: [["CodeBots", "bots"], [lvl.title]], section: "bots" }; }
+    if (bug) {
+      const bugLock = lockedWeekView(bug.week || bug.w || 1, [["Bug Hunt", "bugs"], [bug.title]]);
+      if (bugLock) return bugLock;
+      const v = PQ.BugGame({ bug, onDone: () => [h("button.btn", { type: "button", onclick: () => PQ.go("bugs") }, "More bugs")] });
+      return { el: v.el, destroy: v.destroy, crumbs: [["Bug Hunt", "bugs"], [bug.title]], section: "bugs" };
+    }
+    if (lvl) {
+      const lvlLock = lockedWeekView(lvl.week || lvl.w || 1, [["CodeBots", "bots"], [lvl.title]]);
+      if (lvlLock) return lvlLock;
+      const v = PQ.BotGame({ level: lvl, onDone: () => [h("button.btn", { type: "button", onclick: () => PQ.go("bots") }, "More levels")] });
+      return { el: v.el, destroy: v.destroy, crumbs: [["CodeBots", "bots"], [lvl.title]], section: "bots" };
+    }
     const any = findCatalogItem(id);
     if (any) {
       setTimeout(() => PQ.openItemRoute(any), 0);
@@ -7848,6 +8775,7 @@ kook..kook..kook
         stat(Object.values(s.evidence || {}).filter((e) => e && e.solvedAt).length, "Distinct mastery items")
       ),
       h("div.row",
+        h("button.btn.sm", { type: "button", onclick: () => PQ.go("progress") }, "Weekly Progress"),
         PQ.hasNavRoute("final-prep") ? h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("final-prep") }, "Open Exam Prep") : null,
         cap && cap.route ? h("button.btn.sm.plain", { type: "button", onclick: () => PQ.go(cap.route) }, cap.title || "Capstone Project") : null
       )
@@ -9515,6 +10443,8 @@ kook..kook..kook
     let classMgrHandle = null;
     let currDashHandle = null;
     let leagueHandle = null;
+    let pacingHandle = null;
+    let calendarHandle = null;
     let cachedRows = [];
     let cachedVault = null;
     let loaded = false;
@@ -9523,6 +10453,8 @@ kook..kook..kook
       if (classMgrHandle && classMgrHandle.destroy) { classMgrHandle.destroy(); classMgrHandle = null; }
       if (currDashHandle && currDashHandle.destroy) { currDashHandle.destroy(); currDashHandle = null; }
       if (leagueHandle && leagueHandle.destroy) { leagueHandle.destroy(); leagueHandle = null; }
+      if (pacingHandle && pacingHandle.destroy) { pacingHandle.destroy(); pacingHandle = null; }
+      if (calendarHandle && calendarHandle.destroy) { calendarHandle.destroy(); calendarHandle = null; }
       if (!keepSwitcher && switcherHandle && typeof switcherHandle.destroy === "function") {
         try { switcherHandle.destroy(); } catch {}
         switcherHandle = null;
@@ -9550,6 +10482,8 @@ kook..kook..kook
 
     const tabsDef = [
       ["progress", "Class Progress"],
+      ["pacing", "Pacing & Grades"],
+      ["calendar", "Calendar & Policy"],
       ["league", "League"],
       ["access", "Class Access"],
       ["curriculum", wkTotal + "-Week Curriculum"],
@@ -9687,6 +10621,26 @@ kook..kook..kook
       cleanupHandles(true);
       if (!loaded) {
         tabPanel.replaceChildren(h("div.note", "Loading class progress & vault status…"));
+        return;
+      }
+      if (activeTab === "pacing") {
+        const box = h("div.stack");
+        tabPanel.replaceChildren(box);
+        if (globalThis.PQTeacher && typeof PQTeacher.renderPacingGrades === "function") {
+          pacingHandle = PQTeacher.renderPacingGrades(box) || null;
+        } else {
+          box.replaceChildren(h("div.note.warn", "Pacing & Grades view is loading or unavailable."));
+        }
+        return;
+      }
+      if (activeTab === "calendar") {
+        const box = h("div.stack");
+        tabPanel.replaceChildren(box);
+        if (globalThis.PQTeacher && typeof PQTeacher.renderCalendarPolicy === "function") {
+          calendarHandle = PQTeacher.renderCalendarPolicy(box) || null;
+        } else {
+          box.replaceChildren(h("div.note.warn", "Calendar & Policy editor is loading or unavailable."));
+        }
         return;
       }
       if (activeTab === "league") {
@@ -10206,8 +11160,9 @@ kook..kook..kook
           PQC.codeBank.push(item);
         }
 
-        // Attach campaign items to their matching world if not already listed
-        if (item.part === "campaign") {
+        // Attach campaign & core items to their matching world if not already listed (never checkpoints)
+        const itemPartLow = String(item.part || "").trim().toLowerCase();
+        if (itemPartLow === "campaign" || itemPartLow === "core") {
           const w = (PQC.worlds || []).find((x) => x.n === item.week);
           if (w && Array.isArray(w.missions) && !w.missions.some((m) => m && (m.id === item.id || m.item === item.id || m.bug === item.id || m.level === item.id || m.decompose === item.id))) {
             if (typ === "bug") w.missions.push({ id: item.id, type: "bug", bug: item.id, week: item.week, w: item.week, topicId: item.topicId });

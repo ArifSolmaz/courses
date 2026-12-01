@@ -47,7 +47,9 @@ create table t.cls(slug text primary key, id uuid);
 create table t.pins(student_no text primary key, pin text);
 create table t.tok(name text primary key, token text);
 create table t.att(name text primary key, id uuid, nonce text);
-grant all on t.cls, t.pins, t.tok, t.att to anon, authenticated;
+create table t.chk(name text primary key, id uuid, variant_index integer);
+create table t.stu(student_no text primary key, id uuid);
+grant all on t.cls, t.pins, t.tok, t.att, t.chk, t.stu to anon, authenticated;
 
 -- ============================================================================
 -- 1) Schema, Seeded Courses, RLS & Privilege Verification
@@ -546,3 +548,586 @@ select 'after_cp2_delete_db_audit',
   (select count(*) from public.attempts where course_id = 'cp2'),
   (select count(*) from public.reward_claims where course_id = 'cp2'),
   (select count(*) from public.reward_claims where course_id = 'dsa');
+
+-- ============================================================================
+-- 11) Step 3: Privilege, RLS & Non-Teacher Authorization Audit
+-- ============================================================================
+-- Seed additional synthetic DSA checkpoint/diagnostic items (zero real curriculum answers)
+insert into public.teacher_answer_keys (item_id, course_id, kind, correct_option, explanation, step_meta) values
+  ('dsa-chk-var1', 'dsa', 'quiz', 'V0', 'Variant quiz', '{"week":6,"skills":["hashing"],"variants":[{"correct_option":"V0"},{"correct_option":"V1"},{"correct_option":"V2"}]}'::jsonb),
+  ('dsa-chk-mis1', 'dsa', 'quiz', 'D', 'Misconception quiz', '{"week":4,"skills":["stack_queue"],"option_mis":{"A":"list_pop0"}}'::jsonb),
+  ('dsa-diag-1', 'dsa', 'quiz', 'B', 'Big-O diagnostic', '{"week":1,"skills":["big_o"]}'::jsonb),
+  ('dsa-diag-2', 'dsa', 'quiz', 'C', 'Recursion diagnostic', '{"week":5,"skills":["recursion"]}'::jsonb);
+
+-- Direct table privilege lockdown for all Step 3 tables
+select 'step3_tables_rls_and_privs',
+  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity = false),
+  has_table_privilege('anon', 'public.checkpoints', 'select'),
+  has_table_privilege('anon', 'public.checkpoint_attempts', 'select'),
+  has_table_privilege('authenticated', 'public.checkpoint_attempts', 'select'),
+  has_table_privilege('anon', 'public.diagnostic_results', 'select'),
+  has_table_privilege('authenticated', 'public.diagnostic_results', 'select'),
+  has_table_privilege('authenticated', 'public.checkpoints', 'insert'),
+  has_table_privilege('authenticated', 'public.checkpoints', 'update'),
+  has_table_privilege('authenticated', 'public.grades', 'insert'),
+  has_table_privilege('authenticated', 'public.grades', 'update');
+
+-- Anon blocked from ALL Step 3 teacher RPCs; both anon & authenticated blocked from internal grade recomputer
+select 'step3_rpc_privs_locked',
+  has_function_privilege('anon', 'public.teacher_set_class_calendar(uuid,jsonb)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_set_checkpoint_policy(uuid,jsonb)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_set_checkpoint_excused(uuid,uuid,integer,boolean,text)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_get_class_pacing_grid(uuid)', 'execute'),
+  has_function_privilege('anon', 'private.recompute_student_checkpoint_grade(uuid,uuid,timestamptz)', 'execute'),
+  has_function_privilege('authenticated', 'private.recompute_student_checkpoint_grade(uuid,uuid,timestamptz)', 'execute');
+
+-- Non-teacher authenticated student (Bora) blocked from all 4 Step 3 teacher RPCs
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+
+do $$
+begin
+  perform public.teacher_set_class_calendar((select id from t.cls where slug='dsa'), '{"total_weeks":14}'::jsonb);
+  raise exception 'FAIL: student should not run teacher_set_class_calendar';
+exception when others then
+  if sqlerrm <> 'Teacher access required' then raise; end if;
+end;
+$$;
+do $$
+begin
+  perform public.teacher_set_checkpoint_policy((select id from t.cls where slug='dsa'), '{"grade_weight_pct":20}'::jsonb);
+  raise exception 'FAIL: student should not run teacher_set_checkpoint_policy';
+exception when others then
+  if sqlerrm <> 'Teacher access required' then raise; end if;
+end;
+$$;
+do $$
+begin
+  perform public.teacher_set_checkpoint_excused((select id from t.cls where slug='dsa'), gen_random_uuid(), 1, true, 'x');
+  raise exception 'FAIL: student should not run teacher_set_checkpoint_excused';
+exception when others then
+  if sqlerrm <> 'Teacher access required' then raise; end if;
+end;
+$$;
+do $$
+begin
+  perform public.teacher_get_class_pacing_grid((select id from t.cls where slug='dsa'));
+  raise exception 'FAIL: student should not run teacher_get_class_pacing_grid';
+exception when others then
+  if sqlerrm <> 'Teacher access required' then raise; end if;
+end;
+$$;
+select 'step3_student_blocked_from_teacher_rpcs', 'ok';
+
+-- ============================================================================
+-- 12) Step 3: Pure Calendar Engine (Holidays, Exam Weeks, Overrides, Open-All)
+-- ============================================================================
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+-- Mon/Wed schedule with holidays on Wed 2026-02-18 & Mon 2026-02-23, exam week 8, overrides W1=locked & W4=open
+with s as (
+  select public.compute_class_calendar_schedule(
+    '{
+      "term_start": "2026-02-16",
+      "class_days": [1, 3],
+      "holidays": ["2026-02-18", "2026-02-23"],
+      "exam_weeks": [8],
+      "week_overrides": {"1": "locked", "4": "open"},
+      "open_all_weeks": false,
+      "total_weeks": 14,
+      "timezone": "Europe/Istanbul"
+    }'::jsonb,
+    '2026-02-26 12:00:00+03'::timestamptz
+  ) sched
+)
+select 'cal_holidays_overrides_w' || (e ->> 'week'),
+  e ->> 'open_date', e ->> 'due_date', e ->> 'is_exam_week',
+  coalesce(e ->> 'override', 'none'), e ->> 'unlocked',
+  e ->> 'is_past', e ->> 'is_current', e ->> 'is_future'
+from s, jsonb_array_elements(s.sched) e
+where (e ->> 'week')::integer in (1, 2, 3, 4, 8);
+
+-- Open-all-weeks unlocks all 14 weeks even before term_start
+select 'cal_open_all_weeks',
+  count(*) filter (where (e ->> 'unlocked')::boolean),
+  count(*)
+from jsonb_array_elements(
+  public.compute_class_calendar_schedule(
+    '{"term_start":"2026-09-07","class_days":[1],"open_all_weeks":true,"total_weeks":14}'::jsonb,
+    '2026-08-01 12:00:00+03'::timestamptz
+  )
+) e;
+
+-- Single-day class [1] (Monday) with Monday holiday shifts Week 2 cleanly without date collision
+with s as (
+  select public.compute_class_calendar_schedule(
+    '{"term_start":"2026-02-16","class_days":[1],"holidays":["2026-02-23"],"total_weeks":4}'::jsonb,
+    '2026-02-20 12:00:00+03'::timestamptz
+  ) sched
+)
+select 'cal_single_day_holiday_shift',
+  (sched -> 0 ->> 'open_date'), (sched -> 0 ->> 'due_date'),
+  (sched -> 1 ->> 'open_date'), (sched -> 1 ->> 'due_date'),
+  (sched -> 2 ->> 'open_date')
+from s;
+
+-- ============================================================================
+-- 13) Step 3: Teacher Sets Relative Live Calendar & Policy on DSA Class
+-- ============================================================================
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+-- Input validation rejections
+select 'cal_reject_bad_date', public.teacher_set_class_calendar((select id from t.cls where slug='dsa'), '{"term_start":"2026-02-30"}'::jsonb) ->> 'ok';
+select 'cal_reject_bad_day', public.teacher_set_class_calendar((select id from t.cls where slug='dsa'), '{"class_days":[9]}'::jsonb) ->> 'ok';
+select 'cal_reject_bad_override', public.teacher_set_class_calendar((select id from t.cls where slug='dsa'), '{"week_overrides":{"2":"hack"}}'::jsonb) ->> 'ok';
+select 'pol_reject_bad_penalty', public.teacher_set_checkpoint_policy((select id from t.cls where slug='dsa'), '{"late_penalty_pct":150}'::jsonb) ->> 'ok';
+select 'pol_reject_zero_attempts', public.teacher_set_checkpoint_policy((select id from t.cls where slug='dsa'), '{"max_attempts":0}'::jsonb) ->> 'ok';
+
+-- Configure live relative DSA calendar (always deterministic regardless of day/time):
+--   term_start = Monday 3 ISO weeks ago, class_days = [1, 7] (Mon & Sun), timezone = Europe/Istanbul
+--   W1, W2 = past & past-due; W3 = past exam week (exempt from 0); W4 = current week (on-time now!);
+--   W5 = future & locked; W6 = future with teacher override 'open'.
+with cal as (
+  select jsonb_build_object(
+    'term_start', to_char((date_trunc('week', (now() at time zone 'Europe/Istanbul')::date::timestamp)::date - 21), 'YYYY-MM-DD'),
+    'class_days', '[1, 7]'::jsonb,
+    'holidays', '[]'::jsonb,
+    'exam_weeks', '[3]'::jsonb,
+    'week_overrides', '{"6": "open"}'::jsonb,
+    'open_all_weeks', false,
+    'total_weeks', 14,
+    'timezone', 'Europe/Istanbul'
+  ) c
+)
+select 'teacher_set_dsa_calendar',
+  j ->> 'ok', j ->> 'has_calendar', j ->> 'current_week', j ->> 'recomputed_students',
+  (j -> 'schedule' -> 3 ->> 'is_current'),
+  (j -> 'schedule' -> 4 ->> 'unlocked'),
+  (j -> 'schedule' -> 5 ->> 'unlocked')
+from cal, lateral (
+  select public.teacher_set_class_calendar((select id from t.cls where slug='dsa'), cal.c) j
+) x;
+
+select 'teacher_set_dsa_policy_initial',
+  j ->> 'ok',
+  j -> 'policy' ->> 'grade_weight_pct',
+  j -> 'policy' ->> 'late_penalty_pct',
+  j -> 'policy' ->> 'drop_lowest',
+  j -> 'policy' ->> 'max_attempts',
+  j -> 'policy' ->> 'retry_new_variant'
+from (
+  select public.teacher_set_checkpoint_policy(
+    (select id from t.cls where slug='dsa'),
+    '{"grade_weight_pct":20,"late_penalty_pct":0,"drop_lowest":0,"max_attempts":2,"retry_new_variant":true}'::jsonb
+  ) j
+) x;
+
+-- Also configure CP1 calendar so CP1 W1 is open (to test review-student checkpoint rejection)
+with cal as (
+  select jsonb_build_object(
+    'term_start', to_char((date_trunc('week', (now() at time zone 'Europe/Istanbul')::date::timestamp)::date), 'YYYY-MM-DD'),
+    'class_days', '[1, 7]'::jsonb,
+    'total_weeks', 14,
+    'timezone', 'Europe/Istanbul'
+  ) c
+)
+select 'teacher_set_cp1_calendar',
+  public.teacher_set_class_calendar((select id from t.cls where slug='cp1'), cal.c) ->> 'ok'
+from cal;
+
+-- ============================================================================
+-- 14) Step 3: Review Rejection, Week Lock, Variant Rotation, Anti-Tamper & Max Attempts
+-- ============================================================================
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+-- Review-only student (Ece has CP1 review via DSA review_grants, NOT enrolled in CP1) CANNOT take CP1 checkpoints!
+select 'review_student_checkpoint_rejected',
+  j ->> 'ok', j ->> 'error', j ->> 'code'
+from (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='cp1'), 1, 3, '["cp1-test-q1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Locked future week (W5) rejected on server!
+select 'future_week_locked_rejected',
+  j ->> 'ok', j ->> 'error', j ->> 'code'
+from (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 5, 3, '["dsa-test-q1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Ece starts W4 (current week, on-time) Attempt 1 with 2 items: dsa-chk-mis1 + dsa-test-code1
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 4, 3, '["dsa-chk-mis1","dsa-test-code1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+)
+insert into t.chk select 'ece_w4_a1', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+-- Calling start_checkpoint_attempt again while in_progress RESUMES same attempt & variant (no variant-shopping!)
+select 'ece_w4_a1_resume_idempotent',
+  j ->> 'ok', j ->> 'resumed',
+  ((j ->> 'attempt_id')::uuid = (select id from t.chk where name='ece_w4_a1')),
+  ((j ->> 'variant_index')::integer = (select variant_index from t.chk where name='ece_w4_a1')),
+  j ->> 'is_late_now'
+from (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 4, 3, '["dsa-chk-mis1","dsa-test-code1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Ece submits W4 Attempt 1: dsa-chk-mis1 WRONG ('A' -> triggers list_pop0) WITH TAMPERED client score=100/correct=true;
+-- dsa-test-code1 PASSES both visible & hidden tests -> Server MUST score 50.00 (ignoring client score=100)!
+select 'ece_w4_a1_submit_anti_tamper',
+  j ->> 'ok', j ->> 'raw_score', j ->> 'effective_score', j ->> 'is_late',
+  j ->> 'passed_items', j ->> 'total_items', j ->> 'attempts_remaining',
+  (j -> 'item_results' -> 0 ->> 'correct'), (j -> 'item_results' -> 0 ->> 'misconception'),
+  (j -> 'item_results' -> 1 ->> 'correct')
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_w4_a1'),
+    '[
+      {"item_id":"dsa-chk-mis1","mode":"quiz","answer":"A","score":100,"correct":true,"passed":true},
+      {"item_id":"dsa-test-code1","mode":"code","ops":8,"results":[{"idx":0,"val":"4","val_type":"int","val_json":4},{"idx":1,"val":"25","val_type":"int","val_json":25}]}
+    ]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Resubmitting already-submitted attempt MUST be rejected!
+select 'ece_w4_a1_resubmit_rejected',
+  j ->> 'ok', j ->> 'error', j ->> 'code'
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_w4_a1'),
+    '[{"item_id":"dsa-chk-mis1","mode":"quiz","answer":"D"}]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Ece starts W4 Attempt 2 -> retry_new_variant=true MUST assign a DIFFERENT variant_index!
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 4, 3, '["dsa-chk-mis1","dsa-test-code1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+)
+insert into t.chk select 'ece_w4_a2', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+select 'ece_w4_a2_new_variant_rotated',
+  ((select variant_index from t.chk where name='ece_w4_a2') <> (select variant_index from t.chk where name='ece_w4_a1'));
+
+-- Another student (Google Ada) CANNOT submit Ece's in-progress W4 Attempt 2!
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+select 'ada_cannot_submit_ece_attempt',
+  public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_w4_a2'),
+    '[{"item_id":"dsa-chk-mis1","mode":"quiz","answer":"D"}]'::jsonb,
+    null
+  ) ->> 'error';
+
+-- Google student Bora starts W4 with 2 pinned items and omits 1 item -> server grades omitted item as 0 (50.00, NEVER 100.00)!
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 4, 3, '["dsa-test-q1","dsa-chk-mis1"]'::jsonb, null
+  ) j
+)
+insert into t.chk select 'bora_w4_a1', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+select 'bora_omitted_item_cannot_inflate_score',
+  j ->> 'ok', j ->> 'passed_items', j ->> 'total_items', j ->> 'raw_score'
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='bora_w4_a1'),
+    '[{"item_id":"dsa-test-q1","mode":"quiz","answer":"D"}]'::jsonb,
+    null
+  ) j
+) x;
+
+-- Ece submits W4 Attempt 2 with BOTH items right -> 100.00 on-time, 0 attempts remaining!
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+select 'ece_w4_a2_submit_100',
+  j ->> 'ok', j ->> 'raw_score', j ->> 'effective_score', j ->> 'is_late', j ->> 'attempts_remaining'
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_w4_a2'),
+    '[
+      {"item_id":"dsa-chk-mis1","mode":"quiz","answer":"D"},
+      {"item_id":"dsa-test-code1","mode":"code","ops":8,"results":[{"idx":0,"val":"4","val_type":"int","val_json":4},{"idx":1,"val":"25","val_type":"int","val_json":25}]}
+    ]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Attempt 3 of W4 rejected (max_attempts = 2)!
+select 'ece_w4_a3_max_attempts_rejected',
+  j ->> 'ok', j ->> 'error', j ->> 'attempts_used', j ->> 'max_attempts'
+from (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 4, 3, '["dsa-chk-mis1","dsa-test-code1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Early-opened W6 (teacher override 'open') with variant-indexed answer key dsa-chk-var1
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 6, 3, '["dsa-chk-var1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+)
+insert into t.chk select 'ece_w6_a1', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+select 'ece_w6_override_variant_key_100',
+  j ->> 'ok', j ->> 'raw_score', j ->> 'effective_score', j ->> 'is_late'
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_w6_a1'),
+    jsonb_build_array(jsonb_build_object(
+      'item_id', 'dsa-chk-var1',
+      'mode', 'quiz',
+      'answer', 'V' || (select variant_index from t.chk where name='ece_w6_a1')::text
+    )),
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- ============================================================================
+-- 15) Step 3: Late Penalty (0% -> 20% Recompute), Excused Exclusion & Drop Lowest
+-- ============================================================================
+-- Ece submits past-due W1 (100% raw). With late_penalty_pct = 0: effective_score = 100.00, is_late = true.
+-- Countable weeks for Ece: W1=100, W2=0 (missing past due), W4=100, W6=100 (W3 is exam week, excluded!) -> avg = 75.00, weighted = 15.00 (20%)
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 1, 3, '["dsa-test-q1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+)
+insert into t.chk select 'ece_w1_a1', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+select 'ece_w1_late_zero_penalty',
+  j ->> 'ok', j ->> 'raw_score', j ->> 'effective_score', j ->> 'is_late',
+  j -> 'grade_summary' ->> 'checkpoint_avg',
+  j -> 'grade_summary' ->> 'weighted_grade',
+  (j -> 'grade_summary' -> 'missing_weeks')::text
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_w1_a1'),
+    '[{"item_id":"dsa-test-q1","mode":"quiz","answer":"D"}]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Teacher updates policy to late_penalty_pct=20, grade_weight_pct=25, drop_lowest=0 -> IMMEDIATE server recompute!
+-- W1 becomes 80.00; countable [W1=80, W2=0, W4=100, W6=100] -> avg = 70.00, weighted = 17.50!
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'policy_late_20_recomputes',
+  public.teacher_set_checkpoint_policy(
+    (select id from t.cls where slug='dsa'),
+    '{"grade_weight_pct":25,"late_penalty_pct":20,"drop_lowest":0,"max_attempts":2,"retry_new_variant":true}'::jsonb
+  ) ->> 'recomputed_students';
+
+-- Inspect Ece's server-recomputed grade & W1 effective score, and capture student IDs for teacher RPC calls
+reset role;
+insert into t.stu (student_no, id)
+select student_no, id from public.students where student_no in ('2025003', '2025004');
+
+select 'ece_after_late_20',
+  (select cp.effective_score from public.checkpoints cp join public.students s on s.id = cp.student_id where s.student_no='2025003' and cp.week=1),
+  (select g.score from public.grades g join public.students s on s.id = g.student_id where s.student_no='2025003' and g.component='checkpoints'),
+  (select g.weighted_score from public.grades g join public.students s on s.id = g.student_id where s.student_no='2025003' and g.component='checkpoints');
+
+-- Teacher excuses Ece's missing W2 -> W2 excluded from denominator -> [W1=80, W4=100, W6=100] -> avg=93.33, weighted=23.33
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'ece_excuse_w2',
+  j ->> 'ok',
+  j -> 'checkpoint' ->> 'status',
+  j -> 'checkpoint' ->> 'excused',
+  j -> 'grade' ->> 'checkpoint_avg',
+  j -> 'grade' ->> 'weighted_grade',
+  (j -> 'grade' -> 'excused_weeks')::text
+from (
+  select public.teacher_set_checkpoint_excused(
+    (select id from t.cls where slug='dsa'),
+    (select id from t.stu where student_no='2025003'),
+    2, true, 'Medical note'
+  ) j
+) x;
+
+-- Teacher enables drop_lowest = 1 -> excused W2 stays excluded; drops W1 (80), keeps [W4=100, W6=100] -> avg=100.00, weighted=25.00!
+select 'policy_drop_lowest_1',
+  public.teacher_set_checkpoint_policy(
+    (select id from t.cls where slug='dsa'),
+    '{"grade_weight_pct":25,"late_penalty_pct":20,"drop_lowest":1,"max_attempts":2,"retry_new_variant":true}'::jsonb
+  ) ->> 'ok';
+
+reset role;
+select 'ece_excused_plus_drop_lowest',
+  g.score, g.weighted_score,
+  (g.breakdown -> 'dropped_weeks')::text,
+  (g.breakdown -> 'excused_weeks')::text
+from public.grades g
+join public.students s on s.id = g.student_id
+where s.student_no = '2025003' and g.component = 'checkpoints';
+
+-- Teacher unexcuses Ece's W2 -> W2 (0) is now lowest & dropped, keeping [W1=80, W4=100, W6=100] -> avg=93.33, weighted=23.33!
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'ece_unexcuse_w2',
+  j -> 'checkpoint' ->> 'excused',
+  j -> 'grade' ->> 'checkpoint_avg',
+  j -> 'grade' ->> 'weighted_grade',
+  (j -> 'grade' -> 'dropped_weeks')::text,
+  (j -> 'grade' -> 'excused_weeks')::text
+from (
+  select public.teacher_set_checkpoint_excused(
+    (select id from t.cls where slug='dsa'),
+    (select id from t.stu where student_no='2025003'),
+    2, false, null
+  ) j
+) x;
+
+-- All-excused edge case (Deniz 2025004 has only past-due W1 & W2; excusing both -> avg=null, weighted=null, countable=0)
+select 'deniz_excuse_w1',
+  public.teacher_set_checkpoint_excused((select id from t.cls where slug='dsa'), (select id from t.stu where student_no='2025004'), 1, true, 'Excused W1') ->> 'ok';
+select 'deniz_all_excused_null_grade',
+  coalesce(j -> 'grade' ->> 'checkpoint_avg', 'NULL'),
+  coalesce(j -> 'grade' ->> 'weighted_grade', 'NULL'),
+  j -> 'grade' ->> 'countable_count',
+  j -> 'grade' ->> 'excused_count'
+from (
+  select public.teacher_set_checkpoint_excused((select id from t.cls where slug='dsa'), (select id from t.stu where student_no='2025004'), 2, true, 'Excused W2') j
+) x;
+
+-- ============================================================================
+-- 16) Step 3: Placement Diagnostic (Server-Graded, ZERO Impact on public.grades!)
+-- ============================================================================
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+select 'ece_diagnostic_submit',
+  j ->> 'ok', j ->> 'counts_toward_grade', j ->> 'overall_score',
+  (j -> 'weak_skills')::text,
+  (j -> 'skill_scores' -> 'big_o' ->> 'score'),
+  (j -> 'skill_scores' -> 'recursion' ->> 'score')
+from (
+  select public.submit_placement_diagnostic(
+    (select id from t.cls where slug='dsa'),
+    'dsa',
+    'dsa-placement-v1',
+    '[
+      {"item_id":"dsa-diag-1","mode":"quiz","answer":"B"},
+      {"item_id":"dsa-diag-2","mode":"quiz","answer":"WRONG","score":100,"correct":true}
+    ]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- Confirm diagnostic did NOT touch Ece's server grade!
+reset role;
+select 'ece_grade_unchanged_after_diagnostic',
+  g.score, g.weighted_score,
+  (select dr.counts_toward_grade from public.diagnostic_results dr join public.students s on s.id = dr.student_id where s.student_no='2025003' limit 1)
+from public.grades g
+join public.students s on s.id = g.student_id
+where s.student_no = '2025003' and g.component = 'checkpoints';
+
+-- ============================================================================
+-- 17) Step 3: Student Pacing Isolation & Direct RLS Isolation
+-- ============================================================================
+-- Ece saves pacingCore & misconceptions into DSA progress
+set role anon; select set_config('request.jwt.claim.sub', '', false);
+select 'ece_save_pacing_state',
+  public.save_player_progress(
+    '{"done":{"ece_dsa":1},"pacingCore":{"1":{"done":3,"total":3},"2":{"done":2,"total":3},"4":{"done":2,"total":2}},"misconceptions":{"lost_pointer":{"count":2,"week":4,"weeks":{"4":2}}}}'::jsonb,
+    null, 'dsa', (select token from t.tok where name='ece_dsa')
+  ) ->> 'ok';
+
+-- Ece calls get_my_course_pacing on enrolled DSA & review CP1
+select 'ece_my_pacing_dsa',
+  j ->> 'ok', j ->> 'is_review', j ->> 'has_calendar', j ->> 'current_week',
+  j -> 'grade' ->> 'checkpoint_avg',
+  j -> 'checkpoints_by_week' -> '1' ->> 'effective_score',
+  j -> 'checkpoints_by_week' -> '4' ->> 'effective_score',
+  jsonb_array_length(j -> 'diagnostics')
+from (
+  select public.get_my_course_pacing('dsa', (select id from t.cls where slug='dsa'), (select token from t.tok where name='ece_dsa')) j
+) x;
+
+select 'ece_my_pacing_cp1_review',
+  j ->> 'ok', j ->> 'is_review', j ->> 'has_calendar',
+  coalesce(j ->> 'grade', 'NULL'),
+  jsonb_array_length(j -> 'checkpoints')
+from (
+  select public.get_my_course_pacing('cp1', null, (select token from t.tok where name='ece_dsa')) j
+) x;
+
+-- Google Ada calls get_my_course_pacing on DSA: sees ONLY Ada's data (0 diagnostics, 0 submitted checkpoints), NEVER Ece's!
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+
+select 'ada_my_pacing_isolated_from_ece',
+  j ->> 'ok', j ->> 'is_review',
+  j -> 'grade' ->> 'checkpoint_avg',
+  jsonb_array_length(j -> 'diagnostics'),
+  (j -> 'checkpoints_by_week' ? '4')
+from (
+  select public.get_my_course_pacing('dsa', (select id from t.cls where slug='dsa'), null) j
+) x;
+
+-- Direct RLS check as Google Ada: can read ONLY own grades & own checkpoints (NEVER Ece's or Deniz's!)
+select 'ada_rls_direct_isolation',
+  (select count(*) from public.grades),
+  (select count(*) from public.checkpoints);
+
+-- ============================================================================
+-- 18) Step 3: Teacher Pacing Grid (Student x Week, Behind, Misconceptions, Diagnostics)
+-- ============================================================================
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'teacher_pacing_grid_summary',
+  j ->> 'ok', j ->> 'course_id', j ->> 'current_week',
+  j -> 'summary' ->> 'enrolled_count',
+  j -> 'summary' ->> 'behind_count',
+  jsonb_array_length(j -> 'students'),
+  jsonb_array_length(j -> 'top_misconceptions'),
+  jsonb_array_length(j -> 'diagnostic_skill_summary')
+from (
+  select public.teacher_get_class_pacing_grid((select id from t.cls where slug='dsa')) j
+) x;
+
+select 'teacher_pacing_grid_ece',
+  s ->> 'student_no',
+  s ->> 'status_label',
+  s ->> 'behind_weeks',
+  s -> 'grade' ->> 'checkpoint_avg',
+  s -> 'grade' ->> 'weighted_grade',
+  s -> 'checkpoints_by_week' -> '1' ->> 'effective_score',
+  s -> 'checkpoints_by_week' -> '2' ->> 'status',
+  s -> 'checkpoints_by_week' -> '4' ->> 'effective_score',
+  s -> 'progress_core_by_week' -> '1' ->> 'done',
+  s -> 'progress_core_by_week' -> '1' ->> 'total',
+  s -> 'diagnostic' ->> 'overall_score'
+from jsonb_array_elements(public.teacher_get_class_pacing_grid((select id from t.cls where slug='dsa')) -> 'students') s
+where s ->> 'student_no' = '2025003';
+
+select 'teacher_pacing_grid_misconceptions',
+  m ->> 'misconception', m ->> 'count', m ->> 'students_count'
+from jsonb_array_elements(public.teacher_get_class_pacing_grid((select id from t.cls where slug='dsa')) -> 'top_misconceptions') m;
+
+select 'teacher_pacing_grid_diag_skills',
+  d ->> 'skill_id', d ->> 'avg_score', d ->> 'students_tested', d ->> 'weak_student_count'
+from jsonb_array_elements(public.teacher_get_class_pacing_grid((select id from t.cls where slug='dsa')) -> 'diagnostic_skill_summary') d;

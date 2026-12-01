@@ -3696,7 +3696,1700 @@
   }
 
   // ------------------------------------------------------------------
-  // 10. Frozen Public Export: window.PQTeacher
+  // 10. Step 3 Teacher Mode: Calendar, Checkpoint Policy, Pacing & Grades
+  // ------------------------------------------------------------------
+  const selectedClassIdByCourse = new Map();
+  let pacingStylesInjected = false;
+
+  const ISO_WEEKDAYS = Object.freeze([
+    Object.freeze({ iso: 1, label: "Mon" }),
+    Object.freeze({ iso: 2, label: "Tue" }),
+    Object.freeze({ iso: 3, label: "Wed" }),
+    Object.freeze({ iso: 4, label: "Thu" }),
+    Object.freeze({ iso: 5, label: "Fri" }),
+    Object.freeze({ iso: 6, label: "Sat" }),
+    Object.freeze({ iso: 7, label: "Sun" })
+  ]);
+
+  function ensurePacingStyles() {
+    if (pacingStylesInjected || typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("pq-teacher-pacing-style")) {
+      pacingStylesInjected = true;
+      return;
+    }
+    pacingStylesInjected = true;
+    const style = document.createElement("style");
+    style.id = "pq-teacher-pacing-style";
+    style.textContent = [
+      ".pq-teacher-calpol,.pq-teacher-pacing{display:flex;flex-direction:column;gap:14px;min-width:0}",
+      ".pq-class-picker-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 12px}",
+      ".pq-class-picker-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
+      ".pq-cal-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px 14px}",
+      ".pq-cal-form-grid .field{min-width:0;display:flex;flex-direction:column;gap:4px}",
+      ".pq-check-chips{display:flex;flex-wrap:wrap;gap:6px}",
+      ".pq-check-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:6px;border:1.5px solid var(--line);background:var(--card);font-size:13px;font-weight:600;cursor:pointer;user-select:none}",
+      ".pq-check-chip:has(input:checked){border-color:var(--blue);background:var(--blue-soft)}",
+      ".pq-check-chip input{margin:0;cursor:pointer}",
+      ".pq-holiday-pills{display:flex;flex-wrap:wrap;gap:6px;min-height:24px;align-items:center}",
+      ".pq-holiday-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:var(--sunk);font-size:12.5px;font-family:var(--f-mono)}",
+      ".pq-holiday-pill button{appearance:none;border:0;background:transparent;color:var(--ink-2);cursor:pointer;font-weight:700;padding:0 2px;line-height:1}",
+      ".pq-holiday-pill button:hover{color:var(--bad)}",
+      ".pq-toggle-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:6px;border:1.5px solid var(--line);background:var(--sunk);cursor:pointer}",
+      ".pq-toggle-row input{margin-top:3px;cursor:pointer}",
+      ".pq-cal-table{width:100%;border-collapse:collapse;font-size:13px;background:var(--card);border:1.5px solid var(--line);border-radius:6px;overflow:hidden}",
+      ".pq-cal-table th,.pq-cal-table td{padding:7px 9px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}",
+      ".pq-cal-table th{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2);background:var(--sunk)}",
+      ".pq-cal-table tr:last-child td{border-bottom:0}",
+      ".pq-cal-table select.input{min-height:32px;padding:4px 8px;font-size:12.5px}",
+      ".pq-pacing-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}",
+      ".pq-pacing-filter-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}",
+      ".pq-pacing-grid-wrap{overflow-x:auto;border:1.5px solid var(--line);border-radius:8px;background:var(--card)}",
+      ".pq-pacing-grid{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}",
+      ".pq-pacing-grid th,.pq-pacing-grid td{padding:6px 7px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top;background:var(--card)}",
+      ".pq-pacing-grid th{background:var(--sunk);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--ink-2);text-align:left;white-space:nowrap}",
+      ".pq-pacing-grid tr:last-child td{border-bottom:0}",
+      ".pq-pacing-grid th:last-child,.pq-pacing-grid td:last-child{border-right:0}",
+      ".pq-pacing-sticky-left{position:sticky;left:0;z-index:2;min-width:176px;max-width:210px;box-shadow:2px 0 0 var(--line)}",
+      ".pq-pacing-grid thead .pq-pacing-sticky-left{z-index:3}",
+      ".pq-pacing-sticky-right{position:sticky;right:0;z-index:2;min-width:116px;text-align:right;box-shadow:-2px 0 0 var(--line)}",
+      ".pq-pacing-grid thead .pq-pacing-sticky-right{z-index:3;text-align:right}",
+      ".pq-pacing-week-col{min-width:104px}",
+      ".pq-pacing-cell{display:flex;flex-direction:column;gap:3px;min-width:92px}",
+      ".pq-pacing-cell-core{font-family:var(--f-mono);font-size:11px;color:var(--ink-2);white-space:nowrap}",
+      ".pq-pacing-cell-cp{font-weight:700;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}",
+      ".pq-pacing-cell-flags{display:flex;flex-wrap:wrap;gap:3px}",
+      ".pq-pacing-cell-flags .pill{font-size:10px;padding:1px 5px}",
+      ".pq-pacing-excuse-btn{align-self:flex-start;padding:2px 6px;font-size:10.5px;min-height:22px;line-height:1.2}",
+      ".pq-pacing-panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}",
+      ".pq-pacing-panel-list{display:flex;flex-direction:column;gap:8px}",
+      ".pq-pacing-panel-row{padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--sunk);display:flex;flex-direction:column;gap:4px}",
+      "@media (max-width:640px){.pq-pacing-sticky-left,.pq-pacing-sticky-right{position:static;box-shadow:none}}"
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  function humanizeKey(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const cleaned = s.replace(/[_-]+/g, " ");
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  }
+
+  function getWeekMetaMap() {
+    const map = new Map();
+    const list = (globalThis.PQC_MATRIX && Array.isArray(PQC_MATRIX.WEEKS) && PQC_MATRIX.WEEKS.length)
+      ? PQC_MATRIX.WEEKS
+      : (getActivePack() && Array.isArray(getActivePack().weeks) && getActivePack().weeks.length)
+        ? getActivePack().weeks
+        : (globalThis.PQMastery && typeof PQMastery.getWeeks === "function" ? PQMastery.getWeeks() : []);
+    if (Array.isArray(list)) {
+      for (const w of list) {
+        if (!w || !w.week) continue;
+        map.set(Number(w.week), {
+          title: w.title || ("Week " + w.week),
+          shortTitle: w.shortTitle || w.title || ("Week " + w.week)
+        });
+      }
+    }
+    return map;
+  }
+
+  function getSkillMetaMap() {
+    const map = new Map();
+    const pack = getActivePack();
+    const lists = [];
+    if (pack && Array.isArray(pack.skills)) lists.push(pack.skills);
+    if (globalThis.PQC && Array.isArray(PQC.skills)) lists.push(PQC.skills);
+    for (const list of lists) {
+      for (const sk of list) {
+        if (sk && sk.id && !map.has(sk.id)) {
+          map.set(sk.id, { name: sk.name || humanizeKey(sk.id), group: sk.group || "" });
+        }
+      }
+    }
+    return map;
+  }
+
+  function getMisconceptionMetaMap() {
+    const map = new Map();
+    const pack = getActivePack();
+    const sources = [];
+    if (pack && pack.misconceptions && typeof pack.misconceptions === "object") sources.push(pack.misconceptions);
+    if (globalThis.PQC && PQC.mis && typeof PQC.mis === "object") sources.push(PQC.mis);
+    for (const src of sources) {
+      for (const [id, entry] of Object.entries(src)) {
+        if (!id || map.has(id)) continue;
+        if (typeof entry === "string") {
+          map.set(id, { name: entry, fix: "" });
+        } else if (entry && typeof entry === "object") {
+          map.set(id, {
+            name: entry.name || entry.title || humanizeKey(id),
+            fix: entry.fix || entry.explanation || ""
+          });
+        }
+      }
+    }
+    return map;
+  }
+
+  function formatCleanNumber(val) {
+    if (val === null || val === undefined || val === "") return "";
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "";
+    const rounded = Math.round(n * 100) / 100;
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  }
+
+  function formatScorePct(val) {
+    const s = formatCleanNumber(val);
+    return s === "" ? "—" : s + "%";
+  }
+
+  function parseIsoDateUtc(str) {
+    if (!str || typeof str !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+    const parts = str.split("-").map(Number);
+    const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    if (dt.getUTCFullYear() !== parts[0] || dt.getUTCMonth() !== parts[1] - 1 || dt.getUTCDate() !== parts[2]) {
+      return null;
+    }
+    return dt;
+  }
+
+  function formatIsoDateUtc(dt) {
+    if (!dt) return null;
+    const y = String(dt.getUTCFullYear()).padStart(4, "0");
+    const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(dt.getUTCDate()).padStart(2, "0");
+    return y + "-" + m + "-" + d;
+  }
+
+  function isoWeekdayUtc(dt) {
+    const dow = dt.getUTCDay();
+    return dow === 0 ? 7 : dow;
+  }
+
+  function addDaysUtc(dt, days) {
+    return new Date(dt.getTime() + days * 86400000);
+  }
+
+  function nextIsoWeekMondayUtc(dt) {
+    const iso = isoWeekdayUtc(dt); // 1=Mon..7=Sun
+    return addDaysUtc(dt, (1 - iso) + 7);
+  }
+
+  function nextNonHolidayClassDay(startDt, classDaySet, holidaySet) {
+    let cur = startDt;
+    for (let i = 0; i < 400; i++) {
+      const iso = formatIsoDateUtc(cur);
+      if (classDaySet.has(isoWeekdayUtc(cur)) && !holidaySet.has(iso)) {
+        return cur;
+      }
+      cur = addDaysUtc(cur, 1);
+    }
+    return startDt;
+  }
+
+  function normalizeCalendarDraft(rawCal, fallbackTotalWeeks) {
+    const src = (rawCal && typeof rawCal === "object") ? rawCal : {};
+    const totalWeeks = Math.max(1, Math.min(20, Number(src.total_weeks) || fallbackTotalWeeks || 14));
+    const classDaysRaw = Array.isArray(src.class_days) ? src.class_days : [];
+    const classDays = [...new Set(
+      classDaysRaw.map((d) => Number(d)).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+    )].sort((a, b) => a - b);
+    const holidaysRaw = Array.isArray(src.holidays) ? src.holidays : [];
+    const holidays = [...new Set(
+      holidaysRaw.map((h) => String(h || "").trim()).filter((h) => /^\d{4}-\d{2}-\d{2}$/.test(h))
+    )].sort();
+    const examWeeksRaw = Array.isArray(src.exam_weeks) ? src.exam_weeks : [];
+    const examWeeks = [...new Set(
+      examWeeksRaw.map((w) => Number(w)).filter((w) => Number.isInteger(w) && w >= 1 && w <= totalWeeks)
+    )].sort((a, b) => a - b);
+    const overrides = {};
+    if (src.week_overrides && typeof src.week_overrides === "object") {
+      for (const [k, v] of Object.entries(src.week_overrides)) {
+        const w = Number(k);
+        const norm = String(v || "").trim().toLowerCase();
+        if (Number.isInteger(w) && w >= 1 && w <= totalWeeks && (norm === "open" || norm === "locked")) {
+          overrides[String(w)] = norm;
+        }
+      }
+    }
+    return {
+      term_start: typeof src.term_start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(src.term_start) ? src.term_start : "",
+      class_days: classDays.length ? classDays : [1, 3],
+      holidays,
+      exam_weeks: examWeeks,
+      week_overrides: overrides,
+      open_all_weeks: !!src.open_all_weeks,
+      total_weeks: totalWeeks,
+      timezone: typeof src.timezone === "string" && src.timezone.trim() ? src.timezone.trim() : "Europe/Istanbul"
+    };
+  }
+
+  function normalizePolicyDraft(rawPol) {
+    const src = (rawPol && typeof rawPol === "object") ? rawPol : {};
+    const clampNum = (v, min, max, fallback) => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.max(min, Math.min(max, n));
+    };
+    return {
+      grade_weight_pct: clampNum(src.grade_weight_pct, 0, 100, 20),
+      late_penalty_pct: clampNum(src.late_penalty_pct, 0, 100, 0),
+      drop_lowest: Math.round(clampNum(src.drop_lowest, 0, 5, 0)),
+      max_attempts: Math.round(clampNum(src.max_attempts, 1, 10, 2)),
+      retry_new_variant: src.retry_new_variant === undefined ? true : !!src.retry_new_variant
+    };
+  }
+
+  // Client-side preview ONLY while teacher edits unsaved calendar controls.
+  // Authoritative schedule always comes from server RPC on load and save.
+  function computeCalendarPreviewSchedule(cal) {
+    const totalWeeks = Math.max(1, Number(cal.total_weeks) || 14);
+    const examSet = new Set(Array.isArray(cal.exam_weeks) ? cal.exam_weeks : []);
+    const overrides = (cal.week_overrides && typeof cal.week_overrides === "object") ? cal.week_overrides : {};
+    const openAll = !!cal.open_all_weeks;
+    const termDt = parseIsoDateUtc(cal.term_start);
+    const classDaySet = new Set(Array.isArray(cal.class_days) && cal.class_days.length ? cal.class_days : [1, 3]);
+    const holidaySet = new Set(Array.isArray(cal.holidays) ? cal.holidays : []);
+    const todayIso = formatIsoDateUtc(new Date());
+
+    const rows = [];
+    let prevOpen = null;
+    for (let w = 1; w <= totalWeeks; w++) {
+      let openDate = null;
+      let dueDate = null;
+      if (termDt) {
+        const openDt = w === 1
+          ? nextNonHolidayClassDay(termDt, classDaySet, holidaySet)
+          : nextNonHolidayClassDay(nextIsoWeekMondayUtc(prevOpen), classDaySet, holidaySet);
+        const dueDt = nextNonHolidayClassDay(addDaysUtc(openDt, 1), classDaySet, holidaySet);
+        prevOpen = openDt;
+        openDate = formatIsoDateUtc(openDt);
+        dueDate = formatIsoDateUtc(dueDt);
+      }
+      const override = overrides[String(w)] || null;
+      const isFuture = !!(openDate && todayIso && openDate > todayIso);
+      const isPastOrToday = !openDate || (todayIso && openDate <= todayIso);
+      let unlocked = true;
+      if (override === "locked") unlocked = false;
+      else if (override === "open" || openAll) unlocked = true;
+      else if (!termDt) unlocked = true;
+      else unlocked = isPastOrToday;
+
+      rows.push({
+        week: w,
+        open_date: openDate,
+        due_date: dueDate,
+        is_exam_week: examSet.has(w),
+        override,
+        unlocked,
+        is_current: false,
+        is_past: !!(openDate && todayIso && openDate < todayIso),
+        is_future: isFuture
+      });
+    }
+
+    if (termDt) {
+      let currentIdx = -1;
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].open_date && todayIso && rows[i].open_date <= todayIso) currentIdx = i;
+      }
+      if (currentIdx >= 0) rows[currentIdx].is_current = true;
+    }
+    return rows;
+  }
+
+  async function resolveCourseClassesForTeacher(explicitClassId) {
+    const courseId = getActiveCourseId();
+    const courseShort = getCourseShortTitle(courseId);
+    const courseTitle = getCourseTitle(courseId);
+    if (!globalThis.PQCloud || typeof PQCloud.teacherGetClassOverview !== "function") {
+      throw new Error("Class overview RPC is not available yet.");
+    }
+    const ov = await PQCloud.teacherGetClassOverview();
+    if (!ov || ov.ok === false) {
+      throw new Error((ov && ov.error) || "Could not load classes.");
+    }
+    const allClasses = Array.isArray(ov.classes) ? ov.classes : [];
+    for (const c of allClasses) {
+      const slug = normalizeCourseSlug(c.course_id || c.course_key);
+      const cid = c.class_id || c.id;
+      if (slug && cid) cachedClassIdByCourse.set(slug, cid);
+    }
+    const courseClasses = allClasses.filter((c) => {
+      if (c.active === false) return false;
+      return normalizeCourseSlug(c.course_id || c.course_key) === courseId;
+    });
+    const wantedId = explicitClassId || selectedClassIdByCourse.get(courseId) || null;
+    let selectedClass = courseClasses.find((c) => (c.class_id || c.id) === wantedId) || courseClasses[0] || null;
+    if (selectedClass) {
+      const sid = selectedClass.class_id || selectedClass.id;
+      selectedClassIdByCourse.set(courseId, sid);
+      cachedClassIdByCourse.set(courseId, sid);
+    }
+    return {
+      courseId,
+      courseShort,
+      courseTitle,
+      classes: courseClasses,
+      selectedClass
+    };
+  }
+
+  function renderClassPickerHeader({ eyebrow, title, subtitle, classes, selectedClass, courseShort, onSelectClass, actions }) {
+    const controls = [];
+    if (classes.length > 1) {
+      const sel = el("select", {
+        class: "input",
+        "aria-label": "Select class for " + courseShort,
+        onchange: () => {
+          if (typeof onSelectClass === "function") onSelectClass(sel.value);
+        }
+      }, ...classes.map((c) => {
+        const cid = c.class_id || c.id;
+        const label = (c.display_name || courseShort) + (c.academic_year ? " (" + c.academic_year + ")" : "");
+        return el("option", { value: cid, selected: selectedClass && (selectedClass.class_id || selectedClass.id) === cid }, label);
+      }));
+      controls.push(sel);
+    } else if (selectedClass) {
+      const clsLabel = (selectedClass.display_name || courseShort) +
+        (selectedClass.academic_year ? " · " + selectedClass.academic_year : "");
+      controls.push(el("span", { class: "pill blue" }, clsLabel));
+    }
+    if (Array.isArray(actions)) {
+      for (const act of actions) {
+        if (act) controls.push(act);
+      }
+    }
+    return el("div", { class: "card pq-class-picker-bar" },
+      el("div", { class: "grow", style: { minWidth: "200px" } },
+        el("div", { class: "eyebrow" }, eyebrow),
+        el("h2", null, title),
+        subtitle ? el("div", { class: "small dim" }, subtitle) : null
+      ),
+      el("div", { class: "pq-class-picker-controls" }, ...controls)
+    );
+  }
+
+  function formatStatusPill(student) {
+    const behind = Math.max(0, Number(student && student.behind_weeks) || 0);
+    const raw = student && typeof student.status_label === "string" ? student.status_label.trim() : "";
+    const label = raw || (behind >= 1 ? ("Behind by " + behind + (behind === 1 ? " week" : " weeks")) : "On track");
+    const lower = label.toLowerCase();
+    const cls = lower.includes("behind")
+      ? "pill bad"
+      : lower.includes("catch")
+        ? "pill warn"
+        : "pill ok";
+    return el("span", { class: cls }, label);
+  }
+
+  function isCheckpointMissing(cp) {
+    if (!cp || typeof cp !== "object") return false;
+    if (cp.excused === true) return false;
+    const status = String(cp.status || "").toLowerCase();
+    const attempts = Number(cp.attempt_count) || 0;
+    return (cp.is_missing === true || status === "missing") && attempts === 0;
+  }
+
+  function formatCsvCheckpointCell(cp) {
+    if (!cp || typeof cp !== "object") return "";
+    if (cp.excused === true) return "EXCUSED";
+    if (isCheckpointMissing(cp)) return "MISSING";
+    if (cp.effective_score !== null && cp.effective_score !== undefined && Number.isFinite(Number(cp.effective_score))) {
+      const num = formatCleanNumber(cp.effective_score);
+      return cp.is_late ? num + " (late)" : num;
+    }
+    if (cp.is_missing === true || String(cp.status || "").toLowerCase() === "missing") {
+      return "MISSING";
+    }
+    return "";
+  }
+
+  function buildPacingGradesCsvPayload(gridData) {
+    const totalWeeks = Math.max(
+      1,
+      Number(gridData && gridData.calendar && gridData.calendar.total_weeks) ||
+        (Array.isArray(gridData && gridData.schedule) && gridData.schedule.length) ||
+        getCourseWeekCount() ||
+        14
+    );
+    const students = Array.isArray(gridData && gridData.students) ? gridData.students : [];
+    const header = ["student_no", "full_name", "status"];
+    for (let w = 1; w <= totalWeeks; w++) header.push("W" + w + "_core");
+    for (let w = 1; w <= totalWeeks; w++) header.push("W" + w + "_checkpoint");
+    header.push("checkpoint_grade_pct", "weighted_grade_pts");
+
+    const rows = students.map((s) => {
+      const behind = Math.max(0, Number(s && s.behind_weeks) || 0);
+      const status = (s && typeof s.status_label === "string" && s.status_label.trim())
+        ? s.status_label.trim()
+        : (behind >= 1 ? ("Behind by " + behind + (behind === 1 ? " week" : " weeks")) : "On track");
+      const coreMap = (s && s.progress_core_by_week && typeof s.progress_core_by_week === "object")
+        ? s.progress_core_by_week
+        : {};
+      const cpMap = (s && s.checkpoints_by_week && typeof s.checkpoints_by_week === "object")
+        ? s.checkpoints_by_week
+        : {};
+      const grade = (s && s.grade && typeof s.grade === "object") ? s.grade : {};
+
+      const row = [s.student_no || "", s.full_name || "", status];
+      for (let w = 1; w <= totalWeeks; w++) {
+        const c = coreMap[String(w)] || coreMap[w] || null;
+        const done = c && Number.isFinite(Number(c.done)) ? Number(c.done) : 0;
+        const total = c && Number.isFinite(Number(c.total)) ? Number(c.total) : 0;
+        row.push(done + "/" + total);
+      }
+      for (let w = 1; w <= totalWeeks; w++) {
+        const cp = cpMap[String(w)] || cpMap[w] || null;
+        row.push(formatCsvCheckpointCell(cp));
+      }
+      const gradePct = grade.checkpoint_avg != null ? formatCleanNumber(grade.checkpoint_avg) : "";
+      const weightedRaw = grade.weighted_grade !== undefined && grade.weighted_grade !== null
+        ? grade.weighted_grade
+        : grade.weighted_score;
+      const weightedPts = weightedRaw != null ? formatCleanNumber(weightedRaw) : "";
+      row.push(gradePct, weightedPts);
+      return row;
+    });
+
+    return { header, rows };
+  }
+
+  // ------------------------------------------------------------------
+  // 10A. Teacher Mode: Course Calendar & Checkpoint Grading Policy
+  // ------------------------------------------------------------------
+  function renderCalendarPolicy(container, opts = {}) {
+    ensureRoleHook();
+    ensurePacingStyles();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to manage course calendar and grading policy.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        refresh: () => Promise.resolve(),
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    let loadSeq = 0;
+    let activeClasses = [];
+    let selectedClass = null;
+    let serverSchedule = [];
+    let draftCalendar = normalizeCalendarDraft(null, getCourseWeekCount() || 14);
+    let draftPolicy = normalizePolicyDraft(null);
+    let calendarDirty = false;
+    let savingCalendar = false;
+    let savingPolicy = false;
+
+    const initialClassId = typeof opts === "string"
+      ? opts
+      : (opts && typeof opts === "object" && opts.classId ? opts.classId : null);
+
+    const root = el("section", {
+      class: "pq-teacher-calpol",
+      "aria-label": "Course calendar and checkpoint grading policy"
+    });
+    const headerHost = el("div");
+    const statusBox = el("div", { class: "small hide", role: "status", "aria-live": "polite" });
+    const bodyHost = el("div", { class: "stack", style: { gap: "14px" } });
+
+    root.append(headerHost, statusBox, bodyHost);
+    container.replaceChildren(root);
+
+    function setMsg(text, tone = "info") {
+      if (!text) {
+        statusBox.className = "small hide";
+        statusBox.textContent = "";
+        return;
+      }
+      const cls = tone === "error" ? "note bad" : tone === "ok" ? "note ok" : tone === "warn" ? "note warn" : "note";
+      statusBox.className = cls + " small";
+      statusBox.textContent = text;
+    }
+
+    function paintHeader() {
+      const courseShort = getCourseShortTitle();
+      const refreshBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => loadAll(selectedClass ? (selectedClass.class_id || selectedClass.id) : initialClassId)
+      }, "Refresh");
+      headerHost.replaceChildren(
+        renderClassPickerHeader({
+          eyebrow: courseShort + " · Calendar & Policy",
+          title: "Course Calendar & Checkpoint Policy",
+          subtitle: "Set weekly open dates, holidays, exam weeks, and server grading rules per class.",
+          classes: activeClasses,
+          selectedClass,
+          courseShort,
+          onSelectClass: (nextId) => {
+            const found = activeClasses.find((c) => (c.class_id || c.id) === nextId);
+            if (!found) return;
+            selectedClass = found;
+            selectedClassIdByCourse.set(getActiveCourseId(), nextId);
+            loadClassData(nextId);
+          },
+          actions: [refreshBtn]
+        })
+      );
+    }
+
+    function paintForms() {
+      if (destroyed) return;
+      if (!selectedClass) {
+        const courseShort = getCourseShortTitle();
+        bodyHost.replaceChildren(
+          el("div", { class: "note warn" }, "No class is set up for " + courseShort + " yet. Create a class in the Class Access tab first.")
+        );
+        return;
+      }
+
+      const classId = selectedClass.class_id || selectedClass.id;
+      const weekMeta = getWeekMetaMap();
+      const totalWeeks = draftCalendar.total_weeks;
+      const scheduleRows = calendarDirty
+        ? computeCalendarPreviewSchedule(draftCalendar)
+        : (Array.isArray(serverSchedule) && serverSchedule.length
+            ? serverSchedule
+            : computeCalendarPreviewSchedule(draftCalendar));
+
+      // --- Card 1: Course Calendar ---
+      const termInput = el("input", {
+        type: "date",
+        class: "input",
+        value: draftCalendar.term_start || "",
+        "aria-label": "Term start date",
+        "data-cal-field": "term_start",
+        onchange: () => {
+          draftCalendar.term_start = termInput.value || "";
+          calendarDirty = true;
+          paintForms();
+        }
+      });
+      const clearTermBtn = draftCalendar.term_start
+        ? el("button", {
+            type: "button",
+            class: "btn plain sm",
+            onclick: () => {
+              draftCalendar.term_start = "";
+              calendarDirty = true;
+              paintForms();
+            }
+          }, "Clear")
+        : null;
+
+      const dayChecks = el("div", { class: "pq-check-chips", role: "group", "aria-label": "Class days" },
+        ...ISO_WEEKDAYS.map((d) => {
+          const checked = draftCalendar.class_days.includes(d.iso);
+          const box = el("input", {
+            type: "checkbox",
+            checked,
+            "data-iso-day": String(d.iso),
+            onchange: () => {
+              const set = new Set(draftCalendar.class_days);
+              if (box.checked) set.add(d.iso);
+              else set.delete(d.iso);
+              if (set.size === 0) {
+                box.checked = true;
+                setMsg("Select at least one class day.", "warn");
+                return;
+              }
+              draftCalendar.class_days = [...set].sort((a, b) => a - b);
+              calendarDirty = true;
+              paintForms();
+            }
+          });
+          return el("label", { class: "pq-check-chip" }, box, d.label);
+        })
+      );
+
+      const holidayInput = el("input", {
+        type: "date",
+        class: "input",
+        "aria-label": "Holiday date",
+        "data-cal-field": "holiday_input"
+      });
+      const addHolidayBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        "data-action": "add-holiday",
+        onclick: () => {
+          const val = (holidayInput.value || "").trim();
+          if (!parseIsoDateUtc(val)) {
+            setMsg("Pick a valid holiday date first.", "warn");
+            return;
+          }
+          if (!draftCalendar.holidays.includes(val)) {
+            draftCalendar.holidays = [...draftCalendar.holidays, val].sort();
+            calendarDirty = true;
+            setMsg("");
+            paintForms();
+          } else {
+            setMsg("Holiday " + val + " is already in the list.", "info");
+          }
+        }
+      }, "Add holiday");
+
+      const holidayPills = el("div", { class: "pq-holiday-pills", "aria-label": "Configured holidays" },
+        ...(draftCalendar.holidays.length
+          ? draftCalendar.holidays.map((hDate) =>
+              el("span", { class: "pq-holiday-pill", "data-holiday": hDate },
+                hDate,
+                el("button", {
+                  type: "button",
+                  "aria-label": "Remove holiday " + hDate,
+                  title: "Remove " + hDate,
+                  onclick: () => {
+                    draftCalendar.holidays = draftCalendar.holidays.filter((x) => x !== hDate);
+                    calendarDirty = true;
+                    paintForms();
+                  }
+                }, "×")
+              )
+            )
+          : [el("span", { class: "small dim" }, "No holidays added.")])
+      );
+
+      const examWeekChecks = el("div", { class: "pq-check-chips", role: "group", "aria-label": "Exam weeks" },
+        ...Array.from({ length: totalWeeks }, (_, idx) => {
+          const w = idx + 1;
+          const checked = draftCalendar.exam_weeks.includes(w);
+          const box = el("input", {
+            type: "checkbox",
+            checked,
+            "data-exam-week": String(w),
+            onchange: () => {
+              const set = new Set(draftCalendar.exam_weeks);
+              if (box.checked) set.add(w);
+              else set.delete(w);
+              draftCalendar.exam_weeks = [...set].sort((a, b) => a - b);
+              calendarDirty = true;
+              paintForms();
+            }
+          });
+          return el("label", { class: "pq-check-chip" }, box, "W" + w);
+        })
+      );
+
+      const openAllBox = el("input", {
+        type: "checkbox",
+        checked: !!draftCalendar.open_all_weeks,
+        "data-cal-field": "open_all_weeks",
+        onchange: () => {
+          draftCalendar.open_all_weeks = openAllBox.checked;
+          calendarDirty = true;
+          paintForms();
+        }
+      });
+
+      const scheduleTableRows = scheduleRows.map((row) => {
+        const w = Number(row.week);
+        const meta = weekMeta.get(w);
+        const ovVal = draftCalendar.week_overrides[String(w)] || "";
+
+        const statusBadges = [];
+        if (row.is_exam_week) {
+          statusBadges.push(el("span", { class: "pill warn" }, "Exam week"));
+        }
+        statusBadges.push(
+          row.unlocked
+            ? el("span", { class: "pill ok" }, "Unlocked")
+            : el("span", { class: "pill" }, "Locked")
+        );
+        if (row.is_current) {
+          statusBadges.push(el("span", { class: "pill blue" }, "Current"));
+        }
+
+        const ovSelect = el("select", {
+          class: "input",
+          "aria-label": "Week " + w + " override",
+          "data-week-override": String(w),
+          onchange: () => {
+            const val = ovSelect.value;
+            if (val === "open" || val === "locked") {
+              draftCalendar.week_overrides[String(w)] = val;
+            } else {
+              delete draftCalendar.week_overrides[String(w)];
+            }
+            calendarDirty = true;
+            paintForms();
+          }
+        },
+          el("option", { value: "", selected: ovVal === "" }, "Default"),
+          el("option", { value: "open", selected: ovVal === "open" }, "Open early"),
+          el("option", { value: "locked", selected: ovVal === "locked" }, "Keep locked")
+        );
+
+        return el("tr", { "data-schedule-week": String(w) },
+          el("td", null,
+            el("strong", null, "W" + w),
+            meta && meta.shortTitle ? el("div", { class: "small dim" }, meta.shortTitle) : null
+          ),
+          el("td", { class: "mono small" }, row.open_date || "—"),
+          el("td", { class: "mono small" }, row.due_date || "—"),
+          el("td", null, el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px" } }, ...statusBadges)),
+          el("td", null, ovSelect)
+        );
+      });
+
+      const saveCalBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        disabled: savingCalendar,
+        "data-action": "save-calendar",
+        onclick: async () => {
+          if (savingCalendar) return;
+          if (!globalThis.PQCloud || typeof PQCloud.teacherSetClassCalendar !== "function") {
+            setMsg("Save calendar RPC is not available yet.", "error");
+            return;
+          }
+          if (!draftCalendar.class_days.length) {
+            setMsg("Select at least one class day before saving.", "error");
+            return;
+          }
+          savingCalendar = true;
+          paintForms();
+          setMsg("Saving course calendar…", "info");
+          try {
+            const cleanOverrides = {};
+            for (const [k, v] of Object.entries(draftCalendar.week_overrides || {})) {
+              if (v === "open" || v === "locked") cleanOverrides[String(k)] = v;
+            }
+            const payload = {
+              term_start: draftCalendar.term_start || null,
+              class_days: draftCalendar.class_days.slice().sort((a, b) => a - b),
+              holidays: draftCalendar.holidays.slice().sort(),
+              exam_weeks: draftCalendar.exam_weeks.slice().sort((a, b) => a - b),
+              week_overrides: cleanOverrides,
+              open_all_weeks: !!draftCalendar.open_all_weeks,
+              total_weeks: totalWeeks,
+              timezone: draftCalendar.timezone || "Europe/Istanbul"
+            };
+            const res = await PQCloud.teacherSetClassCalendar(classId, payload);
+            if (destroyed) return;
+            if (!res || res.ok === false) {
+              throw new Error((res && res.error) || "Could not save course calendar.");
+            }
+            draftCalendar = normalizeCalendarDraft(res.calendar || payload, totalWeeks);
+            serverSchedule = Array.isArray(res.schedule) ? res.schedule : [];
+            calendarDirty = false;
+            const n = Number(res.recomputed_students);
+            setMsg(
+              "Calendar saved." + (Number.isFinite(n) ? " Updated schedule for " + n + " student" + (n === 1 ? "" : "s") + "." : ""),
+              "ok"
+            );
+          } catch (e) {
+            if (!destroyed) setMsg((e && e.message) || "Failed to save calendar.", "error");
+          } finally {
+            savingCalendar = false;
+            if (!destroyed) paintForms();
+          }
+        }
+      }, savingCalendar ? "Saving…" : "Save Calendar");
+
+      const calendarCard = el("section", { class: "card stack pq-teacher-calendar-card", style: { gap: "12px" } },
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, "Course Calendar"),
+            el("h3", null, "Weekly Open Dates, Holidays & Overrides")
+          ),
+          calendarDirty ? el("span", { class: "pill warn" }, "Unsaved changes") : null,
+          saveCalBtn
+        ),
+        el("div", { class: "pq-cal-form-grid" },
+          el("div", { class: "field" },
+            el("label", { class: "small", style: { fontWeight: "700" } }, "Term start date"),
+            el("div", { class: "row", style: { gap: "6px" } }, termInput, clearTermBtn),
+            el("div", { class: "small dim" }, "Week 1 opens on the first class day on or after this date.")
+          ),
+          el("div", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Class days"),
+            dayChecks,
+            el("div", { class: "small dim" }, "Checkpoint due date is set to the next class day.")
+          )
+        ),
+        el("div", { class: "field", style: { display: "flex", flexDirection: "column", gap: "6px" } },
+          el("span", { class: "small", style: { fontWeight: "700" } }, "Holidays"),
+          el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+            holidayInput,
+            addHolidayBtn
+          ),
+          holidayPills
+        ),
+        el("div", { class: "field", style: { display: "flex", flexDirection: "column", gap: "6px" } },
+          el("span", { class: "small", style: { fontWeight: "700" } }, "Exam weeks"),
+          examWeekChecks
+        ),
+        el("label", { class: "pq-toggle-row" },
+          openAllBox,
+          el("div", { class: "stack", style: { gap: "2px" } },
+            el("strong", null, "Open all weeks"),
+            el("span", { class: "small dim" }, "Unlock all weeks immediately (for example, before an exam).")
+          )
+        ),
+        el("div", { class: "scroll-x" },
+          el("table", { class: "pq-cal-table" },
+            el("thead", null,
+              el("tr", null,
+                el("th", null, "Week"),
+                el("th", null, "Open Date"),
+                el("th", null, "Checkpoint Due"),
+                el("th", null, "Status"),
+                el("th", null, "Override")
+              )
+            ),
+            el("tbody", null, ...scheduleTableRows)
+          )
+        )
+      );
+
+      // --- Card 2: Checkpoint Grading Policy ---
+      const weightInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "0",
+        max: "100",
+        step: "1",
+        value: String(draftPolicy.grade_weight_pct),
+        "aria-label": "Checkpoint weight in course grade (%)",
+        "data-policy-field": "grade_weight_pct",
+        oninput: () => { draftPolicy.grade_weight_pct = Number(weightInput.value); }
+      });
+      const lateInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "0",
+        max: "100",
+        step: "1",
+        value: String(draftPolicy.late_penalty_pct),
+        "aria-label": "Late penalty (% off)",
+        "data-policy-field": "late_penalty_pct",
+        oninput: () => { draftPolicy.late_penalty_pct = Number(lateInput.value); }
+      });
+      const dropInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "0",
+        max: "5",
+        step: "1",
+        value: String(draftPolicy.drop_lowest),
+        "aria-label": "Drop lowest scores",
+        "data-policy-field": "drop_lowest",
+        oninput: () => { draftPolicy.drop_lowest = Number(dropInput.value); }
+      });
+      const attemptsInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "1",
+        max: "10",
+        step: "1",
+        value: String(draftPolicy.max_attempts),
+        "aria-label": "Attempts allowed",
+        "data-policy-field": "max_attempts",
+        oninput: () => { draftPolicy.max_attempts = Number(attemptsInput.value); }
+      });
+      const retryBox = el("input", {
+        type: "checkbox",
+        checked: !!draftPolicy.retry_new_variant,
+        "data-policy-field": "retry_new_variant",
+        onchange: () => { draftPolicy.retry_new_variant = retryBox.checked; }
+      });
+
+      const savePolicyBtn = el("button", {
+        type: "submit",
+        class: "btn blue sm",
+        disabled: savingPolicy,
+        "data-action": "save-policy"
+      }, savingPolicy ? "Saving…" : "Save Policy");
+
+      const policyCard = el("form", {
+        class: "card stack pq-teacher-policy-card",
+        style: { gap: "12px" },
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          if (savingPolicy) return;
+          if (!globalThis.PQCloud || typeof PQCloud.teacherSetCheckpointPolicy !== "function") {
+            setMsg("Save policy RPC is not available yet.", "error");
+            return;
+          }
+          const weight = Number(weightInput.value);
+          const late = Number(lateInput.value);
+          const drop = Number(dropInput.value);
+          const attempts = Number(attemptsInput.value);
+          if (!Number.isFinite(weight) || weight < 0 || weight > 100) {
+            setMsg("Checkpoint weight must be between 0 and 100.", "error");
+            return;
+          }
+          if (!Number.isFinite(late) || late < 0 || late > 100) {
+            setMsg("Late penalty must be between 0 and 100.", "error");
+            return;
+          }
+          if (!Number.isInteger(drop) || drop < 0 || drop > 5) {
+            setMsg("Drop lowest scores must be a whole number from 0 to 5.", "error");
+            return;
+          }
+          if (!Number.isInteger(attempts) || attempts < 1 || attempts > 10) {
+            setMsg("Attempts allowed must be a whole number from 1 to 10.", "error");
+            return;
+          }
+          savingPolicy = true;
+          paintForms();
+          setMsg("Saving checkpoint policy and recalculating grades on the server…", "info");
+          try {
+            const payload = {
+              grade_weight_pct: weight,
+              late_penalty_pct: late,
+              drop_lowest: drop,
+              max_attempts: attempts,
+              retry_new_variant: !!retryBox.checked
+            };
+            const res = await PQCloud.teacherSetCheckpointPolicy(classId, payload);
+            if (destroyed) return;
+            if (!res || res.ok === false) {
+              throw new Error((res && res.error) || "Could not save checkpoint policy.");
+            }
+            draftPolicy = normalizePolicyDraft(res.policy || payload);
+            const n = Number(res.recomputed_students);
+            setMsg(
+              "Checkpoint policy saved." + (Number.isFinite(n) ? " Server recalculated grades for " + n + " student" + (n === 1 ? "" : "s") + "." : ""),
+              "ok"
+            );
+          } catch (e) {
+            if (!destroyed) setMsg((e && e.message) || "Failed to save checkpoint policy.", "error");
+          } finally {
+            savingPolicy = false;
+            if (!destroyed) paintForms();
+          }
+        }
+      },
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, "Checkpoint Grading Policy"),
+            el("h3", null, "Weights, Late Penalty & Retries")
+          ),
+          savePolicyBtn
+        ),
+        el("div", { class: "pq-cal-form-grid" },
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Checkpoint weight in course grade (%)"),
+            weightInput,
+            el("span", { class: "small dim" }, "0 to 100")
+          ),
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Late penalty (% off)"),
+            lateInput,
+            el("span", { class: "small dim" }, "0 means no penalty")
+          ),
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Drop lowest scores"),
+            dropInput,
+            el("span", { class: "small dim" }, "0 to 5 lowest non-excused scores dropped")
+          ),
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Attempts allowed"),
+            attemptsInput,
+            el("span", { class: "small dim" }, "Default is 2")
+          )
+        ),
+        el("label", { class: "pq-toggle-row" },
+          retryBox,
+          el("div", { class: "stack", style: { gap: "2px" } },
+            el("strong", null, "Give a new randomised variant on retry"),
+            el("span", { class: "small dim" }, "Each retry selects a different question variant on the server.")
+          )
+        ),
+        el("div", { class: "small dim" }, "All checkpoint grades are calculated on the server. Saving recalculates grades for this class.")
+      );
+
+      bodyHost.replaceChildren(calendarCard, policyCard);
+    }
+
+    async function loadClassData(classId) {
+      if (destroyed) return;
+      if (!globalThis.PQCloud || typeof PQCloud.teacherGetClassPacingGrid !== "function") {
+        bodyHost.replaceChildren(el("div", { class: "note warn" }, "Calendar and policy RPC client is not available yet."));
+        return;
+      }
+      const reqId = ++loadSeq;
+      bodyHost.replaceChildren(el("div", { class: "small dim", role: "status" }, "Loading class calendar and policy…"));
+      try {
+        const res = await PQCloud.teacherGetClassPacingGrid(classId);
+        if (destroyed || reqId !== loadSeq) return;
+        if (!res || res.ok === false) {
+          throw new Error((res && res.error) || "Could not load class calendar and policy.");
+        }
+        draftCalendar = normalizeCalendarDraft(res.calendar, getCourseWeekCount() || 14);
+        serverSchedule = Array.isArray(res.schedule) ? res.schedule : [];
+        draftPolicy = normalizePolicyDraft(res.policy);
+        calendarDirty = false;
+        paintHeader();
+        paintForms();
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        bodyHost.replaceChildren(el("div", { class: "note bad" }, "Calendar error: " + ((e && e.message) || e)));
+      }
+    }
+
+    async function loadAll(preferredClassId) {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        bodyHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+        return;
+      }
+      const reqId = ++loadSeq;
+      bodyHost.replaceChildren(el("div", { class: "small dim", role: "status" }, "Loading classes…"));
+      try {
+        const ctx = await resolveCourseClassesForTeacher(preferredClassId || initialClassId);
+        if (destroyed || reqId !== loadSeq) return;
+        activeClasses = ctx.classes;
+        selectedClass = ctx.selectedClass;
+        paintHeader();
+        if (!selectedClass) {
+          paintForms();
+          return;
+        }
+        await loadClassData(selectedClass.class_id || selectedClass.id);
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        bodyHost.replaceChildren(el("div", { class: "note bad" }, "Could not load classes: " + ((e && e.message) || e)));
+      }
+    }
+
+    loadAll(initialClassId);
+
+    return Object.freeze({
+      el: root,
+      refresh: () => loadAll(selectedClass ? (selectedClass.class_id || selectedClass.id) : initialClassId),
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 10B. Teacher Mode: Pacing & Grades Dashboard + CSV Export
+  // ------------------------------------------------------------------
+  function renderPacingGrades(container, opts = {}) {
+    ensureRoleHook();
+    ensurePacingStyles();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to view pacing and checkpoint grades.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        refresh: () => Promise.resolve(),
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    let loadSeq = 0;
+    let activeClasses = [];
+    let selectedClass = null;
+    let gridData = null;
+    let filterText = "";
+    let filterStatus = "all";
+    const busyExcuseKeys = new Set();
+
+    const initialClassId = typeof opts === "string"
+      ? opts
+      : (opts && typeof opts === "object" && opts.classId ? opts.classId : null);
+
+    const root = el("section", {
+      class: "pq-teacher-pacing",
+      "aria-label": "Class pacing and checkpoint grades dashboard"
+    });
+    const headerHost = el("div");
+    const statusBox = el("div", { class: "small hide", role: "status", "aria-live": "polite" });
+    const bodyHost = el("div", { class: "stack", style: { gap: "14px" } });
+
+    root.append(headerHost, statusBox, bodyHost);
+    container.replaceChildren(root);
+
+    function setMsg(text, tone = "info") {
+      if (!text) {
+        statusBox.className = "small hide";
+        statusBox.textContent = "";
+        return;
+      }
+      const cls = tone === "error" ? "note bad" : tone === "ok" ? "note ok" : tone === "warn" ? "note warn" : "note";
+      statusBox.className = cls + " small";
+      statusBox.textContent = text;
+    }
+
+    function exportPacingCsv() {
+      if (!gridData) {
+        setMsg("Load class pacing data before downloading CSV.", "warn");
+        return;
+      }
+      const courseSlug = normalizeCourseSlug(
+        (gridData && gridData.course_id) || (selectedClass && selectedClass.course_id) || getActiveCourseId()
+      ) || getActiveCourseId();
+      const { header, rows } = buildPacingGradesCsvPayload(gridData);
+      downloadCsv(courseSlug + "-pacing-grades.csv", header, rows);
+      setMsg("Downloaded " + courseSlug + "-pacing-grades.csv (" + rows.length + " student" + (rows.length === 1 ? "" : "s") + ").", "ok");
+    }
+
+    function paintHeader() {
+      const courseShort = getCourseShortTitle();
+      const csvBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        disabled: !gridData,
+        "data-action": "download-pacing-csv",
+        onclick: exportPacingCsv
+      }, "Download Pacing & Grades CSV");
+      const refreshBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => loadAll(selectedClass ? (selectedClass.class_id || selectedClass.id) : initialClassId)
+      }, "Refresh");
+
+      headerHost.replaceChildren(
+        renderClassPickerHeader({
+          eyebrow: courseShort + " · Pacing & Grades",
+          title: "Pacing & Checkpoint Grades",
+          subtitle: "Server-calculated checkpoint grades, weekly CORE progress, excuses, and diagnostics.",
+          classes: activeClasses,
+          selectedClass,
+          courseShort,
+          onSelectClass: (nextId) => {
+            const found = activeClasses.find((c) => (c.class_id || c.id) === nextId);
+            if (!found) return;
+            selectedClass = found;
+            selectedClassIdByCourse.set(getActiveCourseId(), nextId);
+            loadGrid(nextId);
+          },
+          actions: [csvBtn, refreshBtn]
+        })
+      );
+    }
+
+    async function toggleExcuse(student, weekNum, nextExcused) {
+      if (!selectedClass || !student) return;
+      const classId = selectedClass.class_id || selectedClass.id;
+      const key = student.student_id + ":" + weekNum;
+      if (busyExcuseKeys.has(key)) return;
+      if (!globalThis.PQCloud || typeof PQCloud.teacherSetCheckpointExcused !== "function") {
+        setMsg("Excuse RPC is not available yet.", "error");
+        return;
+      }
+
+      busyExcuseKeys.add(key);
+      paintDashboard();
+      setMsg((nextExcused ? "Excusing " : "Removing excuse for ") + (student.full_name || student.student_no) + " (W" + weekNum + ")…", "info");
+      try {
+        const res = await PQCloud.teacherSetCheckpointExcused(classId, student.student_id, weekNum, nextExcused, null);
+        if (destroyed) return;
+        if (!res || res.ok === false) {
+          throw new Error((res && res.error) || "Could not update excuse.");
+        }
+        // Apply immediate server response, then reload full grid so server KPIs update too
+        if (gridData && Array.isArray(gridData.students)) {
+          const target = gridData.students.find((s) => s.student_id === student.student_id);
+          if (target) {
+            if (!target.checkpoints_by_week || typeof target.checkpoints_by_week !== "object") {
+              target.checkpoints_by_week = {};
+            }
+            if (res.checkpoint) target.checkpoints_by_week[String(weekNum)] = res.checkpoint;
+            if (res.grade) target.grade = res.grade;
+          }
+        }
+        setMsg(
+          (nextExcused ? "Excused " : "Unexcused ") + (student.full_name || student.student_no) + " for W" + weekNum + ". Grade recalculated on server.",
+          "ok"
+        );
+        await loadGrid(classId, { keepStatus: true, silent: true });
+      } catch (e) {
+        if (!destroyed) setMsg((e && e.message) || "Could not update excuse.", "error");
+      } finally {
+        busyExcuseKeys.delete(key);
+        if (!destroyed) paintDashboard();
+      }
+    }
+
+    function matchesStudentFilter(student) {
+      const behind = Math.max(0, Number(student && student.behind_weeks) || 0);
+      const lbl = String((student && student.status_label) || "").toLowerCase();
+      if (filterStatus === "behind" && !(behind >= 1 || lbl.includes("behind"))) return false;
+      if (filterStatus === "catching_up" && !lbl.includes("catch")) return false;
+      if (filterStatus === "on_track" && (behind >= 1 || lbl.includes("behind") || lbl.includes("catch"))) return false;
+      if (filterText) {
+        const q = filterText.toLowerCase();
+        const hay = ((student.student_no || "") + " " + (student.full_name || "")).toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }
+
+    function paintDashboard() {
+      if (destroyed) return;
+      paintHeader();
+      if (!selectedClass) {
+        const courseShort = getCourseShortTitle();
+        bodyHost.replaceChildren(
+          el("div", { class: "note warn" }, "No class is set up for " + courseShort + " yet. Create a class in the Class Access tab first.")
+        );
+        return;
+      }
+      if (!gridData) return;
+
+      const summary = (gridData.summary && typeof gridData.summary === "object") ? gridData.summary : {};
+      const students = Array.isArray(gridData.students) ? gridData.students : [];
+      const schedule = Array.isArray(gridData.schedule) ? gridData.schedule : [];
+      const scheduleByWeek = new Map(schedule.map((r) => [Number(r.week), r]));
+      const totalWeeks = Math.max(
+        1,
+        Number(gridData.calendar && gridData.calendar.total_weeks) || schedule.length || getCourseWeekCount() || 14
+      );
+      const currentWeek = gridData.current_week != null ? Number(gridData.current_week) : null;
+      const openWeekText = currentWeek
+        ? "W" + currentWeek
+        : (gridData.calendar && gridData.calendar.open_all_weeks)
+          ? "All open"
+          : (gridData.has_calendar ? "Not started" : "Open");
+
+      // 1. Summary KPIs (strictly server-supplied values)
+      const kpiGrid = el("div", { class: "pq-pacing-kpis" },
+        el("div", { class: "statbox" }, el("b", null, openWeekText), el("span", null, "Current open week")),
+        el("div", { class: "statbox" }, el("b", null, String(Number(summary.on_track_count) || 0)), el("span", null, "On track")),
+        el("div", { class: "statbox" }, el("b", null, String(Number(summary.catching_up_count) || 0)), el("span", null, "Catching up")),
+        el("div", { class: "statbox" }, el("b", null, String(Number(summary.behind_count) || 0)), el("span", null, "Behind")),
+        el("div", { class: "statbox" }, el("b", null, formatScorePct(summary.avg_checkpoint_grade)), el("span", null, "Avg checkpoint grade")),
+        el("div", { class: "statbox" },
+          el("b", null, String(Number(summary.missing_count) || 0) + " / " + String(Number(summary.excused_count) || 0)),
+          el("span", null, "Missing / Excused")
+        )
+      );
+
+      // 2. Student x Week Grid (tableHost updates independently so filter input keeps focus)
+      const gridTableHost = el("div");
+      const statusFilters = [
+        ["all", "All (" + students.length + ")"],
+        ["behind", "Behind"],
+        ["catching_up", "Catching up"],
+        ["on_track", "On track"]
+      ];
+      const filterButtons = [];
+
+      const weekHeaders = [];
+      for (let w = 1; w <= totalWeeks; w++) {
+        const sc = scheduleByWeek.get(w);
+        const sub = sc
+          ? (sc.is_current ? "Now" : sc.is_exam_week ? "Exam" : (!sc.unlocked ? "Locked" : ""))
+          : "";
+        weekHeaders.push(
+          el("th", { class: "pq-pacing-week-col", title: sc && sc.due_date ? ("Due " + sc.due_date) : ("Week " + w) },
+            "W" + w,
+            sub ? el("div", { class: "small dim", style: { fontSize: "10px", fontWeight: "600" } }, sub) : null
+          )
+        );
+      }
+
+      function renderGridTable() {
+        const visibleStudents = students.filter(matchesStudentFilter);
+        if (students.length === 0) {
+          gridTableHost.replaceChildren(el("div", { class: "note small" }, "No students enrolled in this class yet."));
+          return;
+        }
+        if (visibleStudents.length === 0) {
+          gridTableHost.replaceChildren(el("div", { class: "note small" }, "No students match the current filter."));
+          return;
+        }
+
+        const gridRows = visibleStudents.map((s) => {
+          const coreMap = (s.progress_core_by_week && typeof s.progress_core_by_week === "object") ? s.progress_core_by_week : {};
+          const cpMap = (s.checkpoints_by_week && typeof s.checkpoints_by_week === "object") ? s.checkpoints_by_week : {};
+          const grade = (s.grade && typeof s.grade === "object") ? s.grade : {};
+          const droppedWeeks = new Set(Array.isArray(grade.dropped_weeks) ? grade.dropped_weeks.map(Number) : []);
+
+          const weekCells = [];
+          for (let w = 1; w <= totalWeeks; w++) {
+            const core = coreMap[String(w)] || coreMap[w] || null;
+            const done = core && Number.isFinite(Number(core.done)) ? Number(core.done) : 0;
+            const total = core && Number.isFinite(Number(core.total)) ? Number(core.total) : 0;
+            const coreText = "CORE " + done + "/" + total;
+
+            const cp = cpMap[String(w)] || cpMap[w] || null;
+            const isExcused = !!(cp && cp.excused === true);
+            const isLate = !!(cp && cp.is_late === true);
+            const isMissing = isCheckpointMissing(cp) || !!(cp && !isExcused && (cp.is_missing === true || String(cp.status || "").toLowerCase() === "missing"));
+            const isDropped = droppedWeeks.has(w);
+            const scoreStr = (isExcused || isCheckpointMissing(cp))
+              ? "—"
+              : (cp && cp.effective_score != null ? formatScorePct(cp.effective_score) : "—");
+
+            const flags = [];
+            if (isExcused) flags.push(el("span", { class: "pill blue" }, "Excused"));
+            if (isLate && !isExcused) flags.push(el("span", { class: "pill warn" }, "Late"));
+            if (isMissing && !isExcused) flags.push(el("span", { class: "pill bad" }, "Missing"));
+            if (isDropped && !isExcused) flags.push(el("span", { class: "pill" }, "Dropped"));
+
+            const busyKey = s.student_id + ":" + w;
+            const isBusy = busyExcuseKeys.has(busyKey);
+            const excuseBtn = el("button", {
+              type: "button",
+              class: "btn plain sm pq-pacing-excuse-btn",
+              disabled: isBusy,
+              "data-excuse-student": String(s.student_id || ""),
+              "data-excuse-week": String(w),
+              "data-excused": String(isExcused),
+              "aria-label": (isExcused ? "Unexcuse " : "Excuse ") + (s.full_name || s.student_no || "student") + " for Week " + w,
+              onclick: () => toggleExcuse(s, w, !isExcused)
+            }, isBusy ? "…" : (isExcused ? "Unexcuse" : "Excuse"));
+
+            weekCells.push(
+              el("td", { "data-student-id": String(s.student_id || ""), "data-week": String(w) },
+                el("div", { class: "pq-pacing-cell" },
+                  el("div", { class: "pq-pacing-cell-core" }, coreText),
+                  el("div", { class: "pq-pacing-cell-cp" }, scoreStr),
+                  flags.length ? el("div", { class: "pq-pacing-cell-flags" }, ...flags) : null,
+                  excuseBtn
+                )
+              )
+            );
+          }
+
+          const weightedRaw = grade.weighted_grade !== undefined && grade.weighted_grade !== null
+            ? grade.weighted_grade
+            : grade.weighted_score;
+          const weightPct = grade.grade_weight_pct != null ? formatCleanNumber(grade.grade_weight_pct) : null;
+          const ptsSub = weightedRaw != null
+            ? formatCleanNumber(weightedRaw) + (weightPct ? " / " + weightPct : "") + " pts"
+            : "";
+
+          return el("tr", { "data-pacing-student": String(s.student_id || "") },
+            el("td", { class: "pq-pacing-sticky-left" },
+              el("div", { class: "mono small dim" }, s.student_no || "—"),
+              el("strong", null, s.full_name || "Student"),
+              el("div", { style: { marginTop: "3px" } }, formatStatusPill(s))
+            ),
+            ...weekCells,
+            el("td", { class: "pq-pacing-sticky-right", "data-col": "checkpoint-grade" },
+              el("strong", { class: "num", style: { fontSize: "14px" } }, formatScorePct(grade.checkpoint_avg)),
+              ptsSub ? el("div", { class: "small dim mono", style: { fontSize: "11px" } }, ptsSub) : null
+            )
+          );
+        });
+
+        gridTableHost.replaceChildren(
+          el("div", { class: "pq-pacing-grid-wrap" },
+            el("table", { class: "pq-pacing-grid" },
+              el("thead", null,
+                el("tr", null,
+                  el("th", { class: "pq-pacing-sticky-left" }, "Student"),
+                  ...weekHeaders,
+                  el("th", { class: "pq-pacing-sticky-right" }, "Checkpoint Grade (%)")
+                )
+              ),
+              el("tbody", null, ...gridRows)
+            )
+          )
+        );
+      }
+
+      const searchInput = el("input", {
+        type: "search",
+        class: "input",
+        value: filterText,
+        placeholder: "Filter students by name or number…",
+        "aria-label": "Filter students",
+        style: { maxWidth: "260px", minHeight: "34px" },
+        oninput: () => {
+          filterText = searchInput.value.trim();
+          renderGridTable();
+        }
+      });
+
+      const filterSeg = el("div", { class: "seg", role: "group", "aria-label": "Filter by pacing status" },
+        ...statusFilters.map(([id, label]) => {
+          const btn = el("button", {
+            type: "button",
+            class: filterStatus === id ? "on" : "",
+            onclick: () => {
+              filterStatus = id;
+              filterButtons.forEach((b, idx) => {
+                b.classList.toggle("on", statusFilters[idx][0] === filterStatus);
+              });
+              renderGridTable();
+            }
+          }, label);
+          filterButtons.push(btn);
+          return btn;
+        })
+      );
+
+      renderGridTable();
+
+      const gridCard = el("section", { class: "card stack pq-pacing-grid-card", style: { gap: "10px" } },
+        el("div", { class: "pq-pacing-filter-bar" },
+          el("div", null,
+            el("div", { class: "eyebrow" }, "Student × Week Grid"),
+            el("h3", null, "CORE Completion & Server Checkpoint Grades")
+          ),
+          el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+            searchInput,
+            filterSeg
+          )
+        ),
+        gridTableHost
+      );
+
+      // 3. Who Is Behind Panel
+      const behindStudents = students
+        .filter((s) => Math.max(0, Number(s && s.behind_weeks) || 0) >= 1)
+        .sort((a, b) => (Number(b.behind_weeks) || 0) - (Number(a.behind_weeks) || 0));
+
+      const behindPanel = el("section", { class: "card stack pq-pacing-behind-panel", style: { gap: "8px" } },
+        el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+          el("div", null,
+            el("div", { class: "eyebrow" }, "Catch-Up Watch"),
+            el("h3", null, "Who Is Behind")
+          ),
+          el("span", { class: behindStudents.length ? "pill bad" : "pill ok" }, String(behindStudents.length))
+        ),
+        behindStudents.length
+          ? el("div", { class: "pq-pacing-panel-list" },
+              ...behindStudents.map((s) => {
+                const missed = Array.isArray(s.missed_core_weeks) ? s.missed_core_weeks : [];
+                const coreMap = (s.progress_core_by_week && typeof s.progress_core_by_week === "object") ? s.progress_core_by_week : {};
+                const missedText = missed.length
+                  ? missed.map((w) => {
+                      const c = coreMap[String(w)] || coreMap[w];
+                      return c && c.total ? ("W" + w + " (" + (Number(c.done) || 0) + "/" + Number(c.total) + ")") : ("W" + w);
+                    }).join(", ")
+                  : "Earlier week CORE incomplete";
+                return el("div", { class: "pq-pacing-panel-row" },
+                  el("div", { class: "row", style: { justifyContent: "space-between", flexWrap: "wrap", gap: "6px" } },
+                    el("span", null,
+                      el("strong", null, s.full_name || "Student"),
+                      s.student_no ? el("span", { class: "mono small dim", style: { marginLeft: "6px" } }, s.student_no) : null
+                    ),
+                    formatStatusPill(s)
+                  ),
+                  el("div", { class: "small dim" }, "Missed CORE: " + missedText)
+                );
+              })
+            )
+          : el("div", { class: "small dim" }, "No students are behind on earlier weeks' CORE.")
+      );
+
+      // 4. Most Common Mistakes This Week Panel
+      const misMap = getMisconceptionMetaMap();
+      const topMistakes = Array.isArray(gridData.top_misconceptions) ? gridData.top_misconceptions : [];
+      const mistakesPanel = el("section", { class: "card stack pq-pacing-mistakes-panel", style: { gap: "8px" } },
+        el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+          el("div", null,
+            el("div", { class: "eyebrow" }, currentWeek ? ("Week " + currentWeek + " Misconceptions") : "Current Week Misconceptions"),
+            el("h3", null, "Most Common Mistakes This Week")
+          ),
+          el("span", { class: "pill" }, String(topMistakes.length))
+        ),
+        topMistakes.length
+          ? el("div", { class: "pq-pacing-panel-list" },
+              ...topMistakes.map((m, idx) => {
+                const rawId = m.misconception || m.id || m.tag || "";
+                const info = misMap.get(rawId) || { name: humanizeKey(rawId) || "Mistake", fix: "" };
+                const hits = Number(m.count) || 0;
+                const sc = Number(m.students_count) || 0;
+                return el("div", { class: "pq-pacing-panel-row" },
+                  el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", alignItems: "center" } },
+                    el("span", { class: "pill warn" }, "#" + (idx + 1)),
+                    el("strong", { class: "grow" }, info.name),
+                    el("span", { class: "small mono dim" }, hits + "x" + (sc ? " · " + sc + " student" + (sc === 1 ? "" : "s") : ""))
+                  ),
+                  info.fix ? el("div", { class: "small dim" }, info.fix) : null
+                );
+              })
+            )
+          : el("div", { class: "small dim" }, "No common mistakes recorded for this week yet.")
+      );
+
+      // 5. Diagnostic Results per Skill Panel (ungraded placement only)
+      const skillMap = getSkillMetaMap();
+      const diagSummary = Array.isArray(gridData.diagnostic_skill_summary) ? gridData.diagnostic_skill_summary : [];
+      const diagnosticPanel = el("section", { class: "card stack pq-pacing-diagnostic-panel", style: { gap: "8px" } },
+        el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" } },
+          el("div", null,
+            el("div", { class: "eyebrow" }, "Placement Diagnostic"),
+            el("h3", null, "Diagnostic Results per Skill")
+          ),
+          el("span", { class: "pill" }, "Ungraded · Does not count in grade")
+        ),
+        diagSummary.length
+          ? el("div", { class: "pq-pacing-panel-list" },
+              ...diagSummary.map((d) => {
+                const sk = skillMap.get(d.skill_id) || { name: humanizeKey(d.skill_id) || "Skill", group: "" };
+                const avg = Number(d.avg_score);
+                const frac = Number.isFinite(avg) ? Math.max(0, Math.min(1, avg / 100)) : 0;
+                const weakN = Math.max(0, Number(d.weak_student_count) || 0);
+                const testedN = Math.max(0, Number(d.students_tested) || 0);
+                const barNode = (globalThis.PQ && typeof PQ.bar === "function")
+                  ? PQ.bar(frac, weakN > 0 ? "warn" : "blue", sk.name + " average " + formatScorePct(avg))
+                  : null;
+                return el("div", { class: "pq-pacing-panel-row" },
+                  el("div", { class: "row", style: { justifyContent: "space-between", flexWrap: "wrap", gap: "6px", alignItems: "center" } },
+                    el("strong", null, sk.name),
+                    el("div", { class: "row", style: { gap: "6px", alignItems: "center" } },
+                      el("span", { class: "mono small" }, formatScorePct(avg)),
+                      el("span", { class: weakN > 0 ? "pill warn" : "pill ok" }, weakN + " weak"),
+                      el("span", { class: "small dim" }, testedN + " tested")
+                    )
+                  ),
+                  barNode
+                );
+              })
+            )
+          : el("div", { class: "small dim" }, "No diagnostic results submitted for this class yet.")
+      );
+
+      // 6. Review Activity in Other Courses Panel
+      const grantedReviewCourses = new Set();
+      const reviewRows = students
+        .map((s) => {
+          const rev = (s.review_activity && typeof s.review_activity === "object") ? s.review_activity : {};
+          const courses = Array.isArray(rev.courses) ? rev.courses.filter(Boolean) : [];
+          for (const c of courses) grantedReviewCourses.add(String(c).toUpperCase());
+          const rawSkills = Array.isArray(rev.skills_visited)
+            ? rev.skills_visited
+            : (Array.isArray(rev.skills) ? rev.skills : []);
+          const skills = rawSkills.filter(Boolean);
+          const count = Math.max(0, Number(rev.completed_count ?? rev.count) || 0);
+          return { student: s, courses, skills, count };
+        })
+        .filter((r) => r.count > 0 || r.skills.length > 0);
+
+      const reviewEmptyNote = grantedReviewCourses.size
+        ? "No review activity in " + [...grantedReviewCourses].sort().join(", ") + " recorded yet."
+        : "No cross-course review activity recorded yet.";
+
+      const reviewPanel = el("section", { class: "card stack pq-pacing-review-panel", style: { gap: "8px" } },
+        el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+          el("div", null,
+            el("div", { class: "eyebrow" }, "Cross-Course Practice"),
+            el("h3", null, "Review Activity in Other Courses")
+          ),
+          el("span", { class: "pill" }, String(reviewRows.length))
+        ),
+        reviewRows.length
+          ? el("div", { class: "pq-pacing-panel-list" },
+              ...reviewRows.map((r) =>
+                el("div", { class: "pq-pacing-panel-row" },
+                  el("div", { class: "row", style: { justifyContent: "space-between", flexWrap: "wrap", gap: "6px", alignItems: "center" } },
+                    el("span", null,
+                      el("strong", null, r.student.full_name || "Student"),
+                      r.student.student_no ? el("span", { class: "mono small dim", style: { marginLeft: "6px" } }, r.student.student_no) : null
+                    ),
+                    el("span", { class: "pill blue" }, r.count + " review item" + (r.count === 1 ? "" : "s") + " done")
+                  ),
+                  r.courses.length
+                    ? el("div", { class: "small dim" }, "Courses: " + r.courses.map((c) => String(c).toUpperCase()).join(", "))
+                    : null,
+                  r.skills.length
+                    ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px" } },
+                        ...r.skills.map((skId) => {
+                          const info = skillMap.get(skId);
+                          return el("span", { class: "pill" }, info ? info.name : humanizeKey(skId));
+                        })
+                      )
+                    : null
+                )
+              )
+            )
+          : el("div", { class: "small dim" }, reviewEmptyNote)
+      );
+
+      const panelsGrid = el("div", { class: "pq-pacing-panels" },
+        behindPanel,
+        mistakesPanel,
+        diagnosticPanel,
+        reviewPanel
+      );
+
+      bodyHost.replaceChildren(kpiGrid, gridCard, panelsGrid);
+    }
+
+    async function loadGrid(classId, optsLoad = {}) {
+      if (destroyed) return;
+      if (!globalThis.PQCloud || typeof PQCloud.teacherGetClassPacingGrid !== "function") {
+        bodyHost.replaceChildren(el("div", { class: "note warn" }, "Pacing and grades RPC client is not available yet."));
+        return;
+      }
+      const reqId = ++loadSeq;
+      if (!optsLoad.keepStatus) setMsg("");
+      if (!optsLoad.silent) {
+        bodyHost.replaceChildren(el("div", { class: "small dim", role: "status" }, "Loading class pacing and grades…"));
+      }
+      try {
+        const res = await PQCloud.teacherGetClassPacingGrid(classId);
+        if (destroyed || reqId !== loadSeq) return;
+        if (!res || res.ok === false) {
+          throw new Error((res && res.error) || "Could not load class pacing grid.");
+        }
+        gridData = res;
+        paintDashboard();
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        if (optsLoad.silent && gridData) {
+          paintDashboard();
+          return;
+        }
+        gridData = null;
+        paintHeader();
+        bodyHost.replaceChildren(el("div", { class: "note bad" }, "Pacing grid error: " + ((e && e.message) || e)));
+      }
+    }
+
+    async function loadAll(preferredClassId) {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        bodyHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+        return;
+      }
+      const reqId = ++loadSeq;
+      gridData = null;
+      bodyHost.replaceChildren(el("div", { class: "small dim", role: "status" }, "Loading classes…"));
+      try {
+        const ctx = await resolveCourseClassesForTeacher(preferredClassId || initialClassId);
+        if (destroyed || reqId !== loadSeq) return;
+        activeClasses = ctx.classes;
+        selectedClass = ctx.selectedClass;
+        paintHeader();
+        if (!selectedClass) {
+          paintDashboard();
+          return;
+        }
+        await loadGrid(selectedClass.class_id || selectedClass.id);
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        bodyHost.replaceChildren(el("div", { class: "note bad" }, "Could not load classes: " + ((e && e.message) || e)));
+      }
+    }
+
+    loadAll(initialClassId);
+
+    return Object.freeze({
+      el: root,
+      refresh: () => loadAll(selectedClass ? (selectedClass.class_id || selectedClass.id) : initialClassId),
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 11. Frozen Public Export: window.PQTeacher
   // ------------------------------------------------------------------
   const PQTeacher = Object.freeze({
     isTeacher: isVerifiedTeacher,
@@ -3710,6 +5403,8 @@
     renderClassManager,
     renderCurriculumDashboard,
     renderLeagueAnalytics,
+    renderCalendarPolicy,
+    renderPacingGrades,
     fetchAnswerKey,
     clearCache: clearPrivateCache,
     Projector

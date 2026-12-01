@@ -20,6 +20,7 @@
     "engine/learning-coach.js",
     "engine/teacher-mode.js",
     "engine/deck-mastery.js",
+    "engine/pacing-engine.js",
     "engine/final-exam.js",
     "engine/onboarding-help.js"
   ]);
@@ -1521,6 +1522,14 @@
 
     if (typeof cloud.loadCourseProgress === "function") {
       await cloud.loadCourseProgress(cid).catch(() => {});
+      if (gen !== activationGen) return null;
+    }
+
+    if (typeof cloud.getMyCoursePacing === "function") {
+      await Promise.race([
+        cloud.getMyCoursePacing(cid, { force: true }).catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, 1500))
+      ]);
       if (gen !== activationGen) return null;
     }
 
