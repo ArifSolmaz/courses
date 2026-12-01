@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 06: RC Circuits — PHY102</title>
+  <meta name="description" content="PHY102 Week 06: RC circuit differential equations, charging and discharging transients, time constant tau = RC, 50% energy balance, semi-log plots, and low-pass and high-pass sensor filters.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 06</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 06 &middot; Phase 2: Capacitors &amp; DC/RC Circuits</p>
+      <h1>RC Circuits</h1>
+      <p class="lede">Combine a resistor and a capacitor and voltages evolve exponentially in time. Learn how the time constant $\tau = RC$ governs switch debouncing, bus bleeder safety, and low-pass and high-pass sensor filters.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 27.4 &middot; Y&amp;F 15e Ch. 26.4</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_06.ipynb" target="_blank" rel="noopener">Open Week 06 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Set up and solve the first-order Kirchhoff loop ODE for charging and discharging RC circuits.</li>
+        <li>Interpret the time constant $\tau = RC$ physically (63.2% charging, 36.8% discharging, $5\tau \approx 99.3\%$ steady state) and verify exponential decay using a semi-log plot.</li>
+        <li>Account for energy flow during charging, proving that exactly 50% of battery work is dissipated as heat in $R$ regardless of the value of $R$.</li>
+        <li>Design and compare RC low-pass and high-pass filters using the cutoff frequency $f_c = 1/(2\pi RC)$ and gain $|H(f)|$.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Write KVL around the RC loop with $I = dq/dt$ &rarr; solve the first-order ODE using the initial condition at $t = 0^+$ (remember: capacitor voltage $V_C$ cannot jump instantaneously!) &rarr; predict $V_C(t)$, $I(t)$, or filter attenuation &rarr; check $t = 0$, $t = \tau$, and $t \to \infty$ limits.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 06 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-charging">1. Charging RC circuit &amp; time constant</a></li>
+        <li><a href="#sec-discharging">2. Discharging &amp; semi-log verification</a></li>
+        <li><a href="#sec-energy">3. Energy accounting (the 50% rule)</a></li>
+        <li><a href="#sec-filters">4. Low-pass vs. high-pass RC filters</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-charging">
+      <h2><span class="sec-num">6.1</span>Charging RC Circuit &amp; Time Constant</h2>
+      <p>Consider a battery $\mathcal{E}$, resistor $R$, and initially uncharged capacitor $C$ ($q(0) = 0$) in series. Closing the switch at $t = 0$ gives KVL:</p>
+      <p>$$\mathcal{E} - I R - \frac{q}{C} = 0 \implies R\frac{dq}{dt} + \frac{q}{C} = \mathcal{E}$$</p>
+      <p>Separating variables and integrating from $q(0) = 0$ to $q(t)$ yields the charging response, governed by the <strong>RC time constant</strong> $\tau = RC$ (units: $\Omega\cdot\mathrm{F} = (\mathrm{V/A})(\mathrm{C/V}) = \mathrm{s}$):</p>
+      <div class="key-eq">
+        <div class="key-eq-head">RC Charging Equations ($\tau = RC$, Starting from $V_C(0)=0$)</div>
+        <div class="key-eq-body">$$q(t) = C\mathcal{E}\left(1 - e^{-t/\tau}\right), \qquad V_C(t) = \mathcal{E}\left(1 - e^{-t/\tau}\right), \qquad I(t) = \frac{\mathcal{E}}{R}\,e^{-t/\tau}$$</div>
+      </div>
+      <ul>
+        <li><strong>At $t = 0^+$:</strong> An uncharged capacitor acts like a <strong>short circuit</strong> ($V_C = 0$), so current starts at its maximum $I_0 = \mathcal{E}/R$.</li>
+        <li><strong>At $t = \tau$:</strong> $V_C(\tau) = \mathcal{E}(1 - e^{-1}) \approx 0.632\,\mathcal{E}$ (63.2% charged), while $I(\tau) \approx 0.368\,I_0$.</li>
+        <li><strong>At $t = 5\tau$:</strong> $V_C(5\tau) = 0.993\,\mathcal{E}$ (effectively fully charged); the capacitor now acts like an <strong>open circuit</strong> ($I \approx 0$).</li>
+      </ul>
+    </section>
+
+    <section id="sec-discharging">
+      <h2><span class="sec-num">6.2</span>Discharging &amp; Semi-Log Verification</h2>
+      <p>Now disconnect the battery and discharge a capacitor initially at voltage $V_0$ ($Q_0 = CV_0$) through resistor $R$. KVL gives $I R + q/C = 0$ with $I = dq/dt < 0$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">RC Discharging Equations (Starting from $V_C(0) = V_0$)</div>
+        <div class="key-eq-body">$$V_C(t) = V_0\,e^{-t/\tau}, \qquad q(t) = Q_0\,e^{-t/\tau}, \qquad I(t) = -\frac{V_0}{R}\,e^{-t/\tau}$$</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Elapsed time</th><th>Charging $V_C / \mathcal{E}$</th><th>Discharging $V_C / V_0$</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>$t = 0$</td><td>$0\%$</td><td>$100\%$</td></tr>
+            <tr><td>$t = 0.693\,\tau$ (half-life)</td><td>$50.0\%$</td><td>$50.0\%$</td></tr>
+            <tr><td>$t = 1\tau$</td><td>$63.2\%$</td><td>$36.8\%$</td></tr>
+            <tr><td>$t = 2\tau$</td><td>$86.5\%$</td><td>$13.5\%$</td></tr>
+            <tr><td>$t = 3\tau$</td><td>$95.0\%$</td><td>$5.0\%$</td></tr>
+            <tr><td>$t = 5\tau$</td><td>$99.3\%$</td><td>$0.7\%$</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>Experimental verification via semi-log plot:</strong> Taking the natural logarithm of the discharge curve gives $\ln V_C(t) = \ln V_0 - \frac{t}{\tau}$. Plotting $\ln V_C$ vs. $t$ turns the exponential into a <strong>straight line of slope $-1/\tau$</strong>, allowing you to measure $RC$ directly from oscilloscope data and verify whether a circuit truly follows a single-pole exponential model.</p>
+    </section>
+
+    <section id="sec-energy">
+      <h2><span class="sec-num">6.3</span>Energy Accounting During Charging (The 50% Rule)</h2>
+      <p>How much energy does the battery spend to charge $C$ from $0$ to $Q_f = C\mathcal{E}$, and where does it go?</p>
+      <ul>
+        <li><strong>Total work done by battery:</strong> $W_{\text{batt}} = \int_0^\infty \mathcal{E} I(t)\,dt = Q_f \mathcal{E} = C\mathcal{E}^2$.</li>
+        <li><strong>Final energy stored in capacitor:</strong> $U_C = \frac{1}{2}C\mathcal{E}^2$ (exactly half!).</li>
+        <li><strong>Total heat dissipated in resistor $R$:</strong>
+          $$U_R = \int_0^\infty I(t)^2 R\,dt = \frac{\mathcal{E}^2}{R}\int_0^\infty e^{-2t/RC}\,dt = \frac{\mathcal{E}^2}{R}\cdot\frac{RC}{2} = \frac{1}{2}C\mathcal{E}^2$$</li>
+      </ul>
+      <p>Remarkably, $R$ cancels completely! Choosing a smaller resistor charges the capacitor faster with a higher peak current, while a larger resistor charges it slower with a lower current—yet <strong>exactly 50% of the battery's energy is always lost in $R$</strong> during step charging from a constant DC source.</p>
+    </section>
+
+    <section id="sec-filters">
+      <h2><span class="sec-num">6.4</span>Low-Pass vs. High-Pass RC Filters</h2>
+      <p>When a sinusoidal signal of frequency $f$ ($\omega = 2\pi f$) drives a series RC divider, the capacitor's opposition to AC current (capacitive reactance $X_C = \frac{1}{\omega C}$) is huge at low frequencies and tiny at high frequencies. Choosing where you tap $V_{\text{out}}$ selects which frequencies pass:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Cutoff Frequency &amp; RC Filter Magnitude Response</div>
+        <div class="key-eq-body">$$f_c = \frac{1}{2\pi R C}, \qquad |H_{\text{LPF}}(f)| = \frac{1}{\sqrt{1 + (f/f_c)^2}}, \qquad |H_{\text{HPF}}(f)| = \frac{f/f_c}{\sqrt{1 + (f/f_c)^2}}$$</div>
+      </div>
+      <ul>
+        <li><strong>Low-pass filter (LPF, output across $C$):</strong> Passes DC and slow signals ($|H| \to 1$ for $f \ll f_c$) and blocks high-frequency noise ($|H| \approx f_c/f$ for $f \gg f_c$, rolling off at $-20\ \mathrm{dB/decade}$).</li>
+        <li><strong>High-pass filter (HPF, output across $R$):</strong> Blocks DC ($|H(0)| = 0$) and passes rapid changes ($|H| \to 1$ for $f \gg f_c$).</li>
+        <li>At the <strong>cutoff frequency</strong> $f = f_c$ ($\omega_c = 1/\tau$), both filters have gain $|H| = 1/\sqrt{2} \approx 0.707$ (half power, $-3.0\ \mathrm{dB}$) and phase shift $\pm 45^\circ$.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Limit-switch debouncing &amp; anti-aliasing</span>
+        <p>Mechanical limit switches bounce for $2\text{--}10\ \mathrm{ms}$ on contact, sending false edges to a microcontroller interrupt pin. Adding a small RC low-pass filter ($\tau \approx 10\text{--}20\ \mathrm{ms}$) smooths out the rapid bounce while still responding crisply to real machine stops. The same RC LPF in front of an ADC removes $20\ \mathrm{kHz}$ PWM motor-driver noise from a $50\ \mathrm{Hz}$ force sensor.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">6.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 6.1</span>
+          <h3>Limit-Switch RC Debounce Timing</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A switch-debounce RC circuit has $R = 10.0\ \mathrm{k\Omega}$, $C = 2.20\ \mu\mathrm{F}$, and supply $\mathcal{E} = 5.00\ \mathrm{V}$ ($V_C(0) = 0$). Find (a) the time constant $\tau$, (b) the time required for $V_C$ to cross a microcontroller logic-high threshold of $3.30\ \mathrm{V}$, (c) the current at $t = \tau$, and (d) the total heat dissipated in $R$ during full charging.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Series RC charging circuit with $V_C(0) = 0$ and $\mathcal{E} = 5.00\ \mathrm{V}$.</p>
+            <p><strong>2. Law.</strong> $V_C(t) = \mathcal{E}(1 - e^{-t/\tau})$ with $\tau = RC$.</p>
+            <p><strong>3. Symbolic equations &amp; limiting check.</strong> Solving for $t$: $1 - V_C/\mathcal{E} = e^{-t/\tau} \implies t = -\tau\ln(1 - V_C/\mathcal{E})$. If $V_C = 0$, $t = 0$; as $V_C \to \mathcal{E}$, $t \to \infty$.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$\tau = (10.0 \times 10^3\ \Omega)(2.20 \times 10^{-6}\ \mathrm{F}) = 22.0\ \mathrm{ms}$$
+            $$t = -(22.0\ \mathrm{ms})\ln\!\left(1 - \frac{3.30}{5.00}\right) = -(22.0\ \mathrm{ms})\ln(0.340) = 23.7\ \mathrm{ms}$$
+            $$I(\tau) = \frac{5.00\ \mathrm{V}}{10.0\ \mathrm{k\Omega}}\,e^{-1} = (500\ \mu\mathrm{A})(0.3679) = 184\ \mu\mathrm{A}$$
+            $$U_R = U_C = \frac{1}{2}(2.20 \times 10^{-6})(5.00)^2 = 27.5\ \mu\mathrm{J}$$</p>
+            <p><strong>5. Verify.</strong> Because $3.30 / 5.00 = 66.0\%$ is just above the $63.2\%$ mark at $t = \tau = 22.0\ \mathrm{ms}$, the crossing time $23.7\ \mathrm{ms}$ is just slightly above $\tau$—an immediate sanity check.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 6.2</span>
+          <h3>High-Voltage DC Bus Safety Bleeder Resistor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A servo drive's $C = 1000\ \mu\mathrm{F}$ DC bus capacitor holds $V_0 = 400\ \mathrm{V}$ when mains power is shut off. A permanent bleeder resistor $R = 20.0\ \mathrm{k\Omega}$ sits in parallel with $C$. Find (a) the discharge time constant $\tau$, (b) the time required for the bus to drop to a safe touch threshold of $50.0\ \mathrm{V}$, and (c) the peak power dissipated in the resistor right at shutoff.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Discharging RC loop with $V_0 = 400\ \mathrm{V}$, $C = 1.00 \times 10^{-3}\ \mathrm{F}$, $R = 20.0 \times 10^3\ \Omega$.</p>
+            <p><strong>2. Law.</strong> $V_C(t) = V_0 e^{-t/\tau}$ and $P(0) = V_0^2 / R$.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> $t = \tau\ln(V_0 / V_C)$. Notice $V_0 / V_C = 400/50 = 8 = 2^3$, so the voltage must halve three times: $t = 3(\tau\ln 2) \approx 2.08\,\tau$.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$\tau = (20.0 \times 10^3)(1.00 \times 10^{-3}) = 20.0\ \mathrm{s}$$
+            $$t = (20.0\ \mathrm{s})\ln(8) = 41.6\ \mathrm{s}, \qquad P(0) = \frac{(400\ \mathrm{V})^2}{20.0 \times 10^3\ \Omega} = 8.00\ \mathrm{W}$$</p>
+            <p><strong>5. Verify.</strong> Technicians must wait nearly a full minute after disconnect before opening this enclosure, and the bleeder resistor must be rated well above $8\ \mathrm{W}$ (typically a $15\text{--}20\ \mathrm{W}$ wirewound resistor).</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 6.3</span>
+          <h3>Low-Pass Filter for a Force Sensor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> An RC low-pass filter uses $R = 1.59\ \mathrm{k\Omega}$ and $C = 1.00\ \mu\mathrm{F}$. Find (a) its cutoff frequency $f_c$, (b) the voltage gain $|H|$ for a $20\ \mathrm{Hz}$ force-sensor signal, and (c) the gain and decibel attenuation for $1000\ \mathrm{Hz}$ motor switching noise.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Series $R$ followed by $C$ to ground; $V_{\text{out}}$ taken across $C$.</p>
+            <p><strong>2. Law.</strong> $f_c = 1/(2\pi RC)$ and $|H_{\text{LPF}}(f)| = 1/\sqrt{1 + (f/f_c)^2}$.</p>
+            <p><strong>3. Symbolic check.</strong> For $f \ll f_c$, $|H| \to 1$; for $f = 10 f_c$, $|H| \approx 1/10 = 0.10$ ($-20\ \mathrm{dB}$).</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$f_c = \frac{1}{2\pi(1.59 \times 10^3)(1.00 \times 10^{-6})} = 100\ \mathrm{Hz}$$
+            $$|H(20\ \mathrm{Hz})| = \frac{1}{\sqrt{1 + (20/100)^2}} = 0.981 \quad (\text{passes } 98.1\% \text{ of signal})$$
+            $$|H(1000\ \mathrm{Hz})| = \frac{1}{\sqrt{1 + (1000/100)^2}} = 0.0995 \implies 20\log_{10}(0.0995) = -20.0\ \mathrm{dB}$$</p>
+            <p><strong>5. Verify.</strong> The filter keeps $98\%$ of the $20\ \mathrm{Hz}$ sensor waveform while cutting $1\ \mathrm{kHz}$ noise by a factor of 10.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">6.6</span>Interactive Labs</h2>
+
+      <div id="viz-w6-transient" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w6-transient", {
+          tag: "Interactive lab 6.1",
+          title: "RC Charging, Discharging & Semi-Log Verification Lab",
+          description: "Switch between charging, discharging, and semi-log ln(V_C) view; move the time probe t to verify tau = RC.",
+          caption: "In semi-log mode, discharging V_C(t) forms a straight line of slope -1/tau."
+        });
+        var segMode = w.segmented({
+          label: "Mode",
+          value: "charge",
+          options: [
+            ["charge", "Charging"],
+            ["discharge", "Discharging"],
+            ["semilog", "Semi-log ln(V)"]
+          ]
+        });
+        var slR  = w.slider({ label: "R", min: 1, max: 20, step: 0.5, value: 10, unit: "k\u03a9", digits: 1 });
+        var slC  = w.slider({ label: "C", min: 1, max: 50, step: 1, value: 10, unit: "\u00b5F", digits: 0 });
+        var slV0 = w.slider({ label: "V0 / \u03b5", min: 2, max: 24, step: 1, value: 12, unit: "V", digits: 0 });
+        var slT  = w.slider({ label: "Probe t", min: 0, max: 5, step: 0.1, value: 1.0, unit: "\u03c4", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roTau = w.readout("Time constant \u03c4", "");
+        var roVc  = w.readout("V_C(t)", "");
+        var roI   = w.readout("|I(t)|", "");
+        var roUc  = w.readout("Stored U_C(t)", "");
+
+        var sc = w.canvas({ height: 265, alt: "RC circuit charging, discharging, and semi-log curves" });
+        sc.onDraw(function (s) {
+          var mode = segMode.value();
+          var R = slR.value() * 1e3;
+          var C = slC.value() * 1e-6;
+          var V0 = slV0.value();
+          var tau = R * C;
+          var tNorm = slT.value();
+          var tSec = tNorm * tau;
+
+          var Vc = mode === "charge" ? V0 * (1 - Math.exp(-tNorm)) : V0 * Math.exp(-tNorm);
+          var I = (V0 / R) * Math.exp(-tNorm);
+          var Uc = 0.5 * C * Vc * Vc;
+
+          roTau.set(SpringPhy.fmtSI(tau, "s", 3));
+          roVc.set(SpringPhy.fmt(Vc, 2) + " V (" + SpringPhy.fmt((Vc / V0) * 100, 1) + "%)");
+          roI.set(SpringPhy.fmtSI(I, "A", 3));
+          roUc.set(SpringPhy.fmtSI(Uc, "J", 3));
+
+          var tMaxMs = 5 * tau * 1e3;
+          var xs = SpringPhy.linspace(0, tMaxMs, 140);
+          if (mode === "semilog") {
+            var yTop = Math.log(V0) + 0.5;
+            var yBot = Math.log(V0) - 5.2;
+            var pS = s.plot({
+              xlim: [0, tMaxMs], ylim: [yBot, yTop],
+              xticks: [0, Number((tMaxMs * 0.2).toFixed(0)), Number((tMaxMs * 0.4).toFixed(0)), Number((tMaxMs * 0.6).toFixed(0)), Number((tMaxMs * 0.8).toFixed(0)), Number(tMaxMs.toFixed(0))],
+              yticks: [Number(yBot.toFixed(1)), Number(((yBot + yTop) / 2).toFixed(1)), Number(yTop.toFixed(1))],
+              xlabel: "Time t (ms)", ylabel: "ln(V_C / 1 V)",
+              title: "Semi-log discharge: slope = -1/\u03c4 = " + SpringPhy.fmt(-1 / tau, 2) + " s\u207b\u00b9"
+            });
+            pS.frame();
+            var lpts = xs.map(function (tms) { return [tms, Math.log(V0) - (tms * 1e-3) / tau]; });
+            pS.curve(lpts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+            pS.vline(tau * 1e3, { color: s.col("--muted", "#57534d") });
+            pS.dot(tSec * 1e3, Math.log(V0) - tNorm, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "t" });
+            return;
+          }
+
+          var p = s.plot({
+            xlim: [0, tMaxMs], ylim: [0, V0 * 1.1],
+            xticks: [0, Number((tMaxMs * 0.2).toFixed(0)), Number((tMaxMs * 0.4).toFixed(0)), Number((tMaxMs * 0.6).toFixed(0)), Number((tMaxMs * 0.8).toFixed(0)), Number(tMaxMs.toFixed(0))],
+            yticks: [0, Number((V0 * 0.5).toFixed(1)), V0],
+            xlabel: "Time t (ms)", ylabel: "Voltage (V)",
+            title: mode === "charge" ? "RC Charging: V_C(t) and V_R(t)" : "RC Discharging: V_C(t) = V0 e^(-t/\u03c4)"
+          });
+          p.frame();
+          var vcPts = xs.map(function (tms) {
+            var tn = (tms * 1e-3) / tau;
+            return [tms, mode === "charge" ? V0 * (1 - Math.exp(-tn)) : V0 * Math.exp(-tn)];
+          });
+          p.fillUnder(vcPts);
+          p.curve(vcPts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          if (mode === "charge") {
+            var vrPts = xs.map(function (tms) { return [tms, V0 * Math.exp(-(tms * 1e-3) / tau)]; });
+            p.curve(vrPts, { color: s.col("--muted", "#57534d"), width: 1.7, dash: [5, 4] });
+            p.legend([
+              { label: "Capacitor V_C(t)", color: s.col("--accent", "#0369a1") },
+              { label: "Resistor V_R(t)", color: s.col("--muted", "#57534d"), dash: [5, 4] }
+            ]);
+          }
+          p.vline(tau * 1e3, { color: s.col("--muted", "#57534d") });
+          p.text(tau * 1e3, V0 * 1.02, "\u03c4", { dx: 4, color: s.col("--muted", "#57534d"), weight: 600 });
+          p.dot(tSec * 1e3, Vc, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "t" });
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w6-filter" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w6-filter", {
+          tag: "Interactive lab 6.2",
+          title: "RC Low-Pass vs. High-Pass Frequency Response (Bode Plot)",
+          description: "Compare LPF and HPF gain across 4 decades of frequency (log10 f) and inspect attenuation at your test frequency.",
+          caption: "Vertical dashed line marks cutoff f_c = 1/(2 pi R C), where gain is 0.707 (-3 dB)."
+        });
+        var segType = w.segmented({
+          label: "Filter",
+          value: "lpf",
+          options: [
+            ["lpf", "Low-pass (out across C)"],
+            ["hpf", "High-pass (out across R)"]
+          ]
+        });
+        var slR = w.slider({ label: "R", min: 0.5, max: 20, step: 0.5, value: 1.5, unit: "k\u03a9", digits: 1 });
+        var slC = w.slider({ label: "C", min: 0.1, max: 5.0, step: 0.1, value: 1.0, unit: "\u00b5F", digits: 1 });
+        var slLogF = w.slider({ label: "log10(f / Hz)", min: 0, max: 4, step: 0.1, value: 2.0, unit: "", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roFc   = w.readout("Cutoff f_c", "");
+        var roF    = w.readout("Test f", "");
+        var roGain = w.readout("Gain |H(f)|", "");
+        var roDb   = w.readout("Gain (dB)", "");
+
+        var sc = w.canvas({ height: 250, alt: "RC low-pass and high-pass filter Bode gain plot" });
+        sc.onDraw(function (s) {
+          var kind = segType.value();
+          var R = slR.value() * 1e3;
+          var C = slC.value() * 1e-6;
+          var fc = 1 / (2 * Math.PI * R * C);
+          var fTest = Math.pow(10, slLogF.value());
+          function gain(f) {
+            var ratio = f / fc;
+            return kind === "lpf" ? 1 / Math.sqrt(1 + ratio * ratio) : ratio / Math.sqrt(1 + ratio * ratio);
+          }
+          var gCur = gain(fTest);
+          var dbCur = 20 * Math.log10(Math.max(gCur, 1e-6));
+
+          roFc.set(SpringPhy.fmtSI(fc, "Hz", 3));
+          roF.set(SpringPhy.fmtSI(fTest, "Hz", 3));
+          roGain.set(SpringPhy.fmt(gCur, 3));
+          roDb.set(SpringPhy.fmt(dbCur, 1) + " dB");
+
+          var p = s.plot({
+            xlim: [0, 4], ylim: [0, 1.12],
+            xticks: [0, 1, 2, 3, 4],
+            yticks: [0, 0.25, 0.5, 0.71, 1.0],
+            xlabel: "log10(f / Hz)   [0 = 1 Hz, 2 = 100 Hz, 4 = 10 kHz]",
+            ylabel: "Gain |H(f)|",
+            title: (kind === "lpf" ? "Low-pass" : "High-pass") + " filter magnitude response"
+          });
+          p.frame();
+          var pts = SpringPhy.linspace(0, 4, 150).map(function (lf) { return [lf, gain(Math.pow(10, lf))]; });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          var logFc = Math.log10(fc);
+          if (logFc >= 0 && logFc <= 4) {
+            p.vline(logFc, { color: s.col("--muted", "#57534d") });
+            p.text(logFc, 1.04, "f_c", { dx: 4, color: s.col("--muted", "#57534d"), weight: 600 });
+          }
+          p.hline(Math.SQRT1_2, { color: s.col("--muted", "#57534d") });
+          p.dot(slLogF.value(), gCur, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "f" });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">6.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 06 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 6.1: Half-Life of a Discharging RC Circuit</h3>
+          </div>
+          <p>Show that the time $t_{1/2}$ required for a discharging capacitor's voltage to drop to half its initial value is $t_{1/2} = \tau\ln 2 \approx 0.693\,\tau$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Set $V_C(t_{1/2}) = \frac{1}{2}V_0 = V_0 e^{-t_{1/2}/\tau} \implies e^{t_{1/2}/\tau} = 2 \implies t_{1/2} = \tau\ln 2 \approx 0.693\,\tau$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 6.2: Initial and Final Currents in a Charging Circuit</h3>
+          </div>
+          <p>A $15.0\ \mathrm{V}$ power supply charges an uncharged $100\ \mu\mathrm{F}$ capacitor through a $3.00\ \mathrm{k\Omega}$ resistor. Find the current immediately after closing the switch ($t = 0^+$) and after $t = 10\ \mathrm{s}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>At $t = 0^+$, $V_C = 0$, so $I(0^+) = \mathcal{E}/R = 15.0 / 3000 = 5.00\ \mathrm{mA}$. Since $\tau = (3.00\ \mathrm{k\Omega})(100\ \mu\mathrm{F}) = 0.300\ \mathrm{s}$, $t = 10\ \mathrm{s} = 33.3\,\tau$, so $I(10\ \mathrm{s}) \approx 0$ (open circuit).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 6.3: Designing an RC Cutoff Frequency</h3>
+          </div>
+          <p>You have a $0.47\ \mu\mathrm{F}$ film capacitor and need an RC low-pass filter with cutoff $f_c = 500\ \mathrm{Hz}$. What resistor value $R$ should you select?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$R = \frac{1}{2\pi f_c C} = \frac{1}{2\pi(500)(0.47 \times 10^{-6})} = 677\ \Omega \quad (\text{nearest standard 1\% resistor: } 680\ \Omega)$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6.4: Parallel Resistors Discharging a Capacitor</h3>
+          </div>
+          <p>A $40.0\ \mu\mathrm{F}$ capacitor charged to $24.0\ \mathrm{V}$ discharges through two $10.0\ \mathrm{k\Omega}$ resistors wired in parallel. Find the discharge time constant $\tau$ and the capacitor voltage at $t = 0.200\ \mathrm{s}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Equivalent resistance is $R_{\text{eq}} = 10.0/2 = 5.00\ \mathrm{k\Omega}$, so $\tau = R_{\text{eq}} C = (5.00 \times 10^3)(40.0 \times 10^{-6}) = 0.200\ \mathrm{s}$. At $t = \tau$, $V_C = 24.0\,e^{-1} = 8.83\ \mathrm{V}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6.5: Extracting Capacitance from a Semi-Log Slope</h3>
+          </div>
+          <p>A student discharges an unknown capacitor through a $50.0\ \mathrm{k\Omega}$ resistor and measures $V_C(0) = 10.0\ \mathrm{V}$ and $V_C(0.40\ \mathrm{s}) = 3.68\ \mathrm{V}$. Find $\tau$ and $C$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Slope of $\ln V_C$ vs. $t$ is $\frac{\ln(3.68) - \ln(10.0)}{0.40 - 0} = \frac{-1.00}{0.40} = -2.50\ \mathrm{s^{-1}} = -1/\tau$, so $\tau = 0.400\ \mathrm{s}$ and $C = \tau / R = 0.400 / (50.0 \times 10^3) = 8.00\ \mu\mathrm{F}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6.6: High-Pass DC-Blocking Coupling Capacitor</h3>
+          </div>
+          <p>An audio/vibration sensor outputs a $100\ \mathrm{Hz}$ AC signal riding on a $2.5\ \mathrm{V}$ DC offset. It feeds a high-pass RC filter ($C = 1.0\ \mu\mathrm{F}$, $R = 10.0\ \mathrm{k\Omega}$). Find $f_c$, the DC output voltage, and the AC gain at $100\ \mathrm{Hz}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$f_c = \frac{1}{2\pi(10^4)(10^{-6})} = 15.9\ \mathrm{Hz}$$
+            At DC ($f = 0$), the capacitor is an open circuit, so $V_{\text{out,DC}} = 0\ \mathrm{V}$ (DC offset completely removed). At $100\ \mathrm{Hz}$: $|H_{\text{HPF}}| = \frac{100/15.9}{\sqrt{1 + (100/15.9)^2}} = 0.988$ ($98.8\%$ of the vibration signal passes cleanly).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6.7: Charging from a Nonzero Initial Voltage</h3>
+          </div>
+          <p>A capacitor initially charged to $V_i = 2.0\ \mathrm{V}$ is connected at $t = 0$ through $R = 4.0\ \mathrm{k\Omega}$ to a $10.0\ \mathrm{V}$ battery ($C = 25\ \mu\mathrm{F}$). Derive the general formula $V_C(t) = V_f + (V_i - V_f)e^{-t/\tau}$ and evaluate $V_C$ at $t = 0.10\ \mathrm{s}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Solving $RC\,dV_C/dt + V_C = V_f$ with $V_C(0) = V_i$ gives $V_C(t) = V_f + (V_i - V_f)e^{-t/\tau}$. Here $\tau = (4.0\ \mathrm{k\Omega})(25\ \mu\mathrm{F}) = 0.100\ \mathrm{s}$, so at $t = \tau$:</p>
+            <p>$$V_C(0.10\ \mathrm{s}) = 10.0 + (2.0 - 10.0)e^{-1} = 10.0 - 2.94 = 7.06\ \mathrm{V}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6.8: RC Branch Inside a Voltage Divider (Th&eacute;venin Shortcut)</h3>
+          </div>
+          <p>A $12.0\ \mathrm{V}$ battery connects to a divider $R_1 = 6.0\ \mathrm{k\Omega}$ and $R_2 = 6.0\ \mathrm{k\Omega}$, with an initially uncharged $C = 10\ \mu\mathrm{F}$ wired in parallel across $R_2$. Find (a) the steady-state voltage $V_C(\infty)$ and (b) the effective charging time constant $\tau_{\text{eff}}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>At steady state ($I_C = 0$), the divider gives $V_C(\infty) = 12.0\frac{6}{6+6} = 6.00\ \mathrm{V}$. Looking back from the capacitor terminals with the voltage source shorted, $R_1$ and $R_2$ appear in parallel: $R_{\text{Th}} = R_1 \parallel R_2 = 3.00\ \mathrm{k\Omega}$, giving $\tau_{\text{eff}} = R_{\text{Th}} C = (3.00\ \mathrm{k\Omega})(10\ \mu\mathrm{F}) = 30.0\ \mathrm{ms}$ (half the $60\ \mathrm{ms}$ value you would wrongly guess using $R_1$ alone!).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6.9: Peak Power Time in a Charging Capacitor</h3>
+          </div>
+          <p>Show that during RC charging from $V_C(0) = 0$, the instantaneous rate of energy storage in the capacitor $P_C(t) = V_C(t) I(t)$ peaks at $t = \tau\ln 2$, when $V_C = \mathcal{E}/2$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$P_C(t) = \frac{\mathcal{E}^2}{R}\left(e^{-t/\tau} - e^{-2t/\tau}\right)$$
+            Setting $dP_C/dt = 0$ gives $-e^{-t/\tau} + 2e^{-2t/\tau} = 0 \implies e^{-t/\tau} = \frac{1}{2} \implies t = \tau\ln 2$, where $V_C = \mathcal{E}(1 - \frac{1}{2}) = \mathcal{E}/2$ and $P_{C,\max} = \mathcal{E}^2/(4R)$.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">6.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w6-heading">
+        <div class="sc-head">
+          <h3 id="sc-w6-heading">Week 06 Self-Check</h3>
+          <p>Check each question individually or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="0.47" data-tol="0.01" data-unit="s">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Compute the RC time constant $\tau$ (in seconds) for $R = 4.7\ \mathrm{k\Omega}$ and $C = 100\ \mu\mathrm{F}$.</p>
+          <div class="sc-solution"><p>$$\tau = RC = (4.7 \times 10^3\ \Omega)(100 \times 10^{-6}\ \mathrm{F}) = 0.470\ \mathrm{s}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="7.59" data-tol="0.1" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> An uncharged capacitor charges from a $12.0\ \mathrm{V}$ battery with time constant $\tau = 0.20\ \mathrm{s}$. What is $V_C$ at $t = 0.20\ \mathrm{s}$?</p>
+          <div class="sc-solution"><p>$$V_C(\tau) = 12.0\,(1 - e^{-1}) = (12.0)(0.6321) = 7.59\ \mathrm{V}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="2.71" data-tol="0.06" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> A capacitor initially charged to $20.0\ \mathrm{V}$ discharges through a resistor with $\tau = 0.50\ \mathrm{s}$. Find $V_C$ at $t = 1.00\ \mathrm{s}$.</p>
+          <div class="sc-solution"><p>Here $t = 2\tau$, so $V_C(2\tau) = 20.0\,e^{-2} = (20.0)(0.1353) = 2.71\ \mathrm{V}$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="1.59" data-tol="0.04" data-unit="kHz">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the cutoff frequency $f_c$ (in $\mathrm{kHz}$) of an RC low-pass filter with $R = 1.00\ \mathrm{k\Omega}$ and $C = 0.10\ \mu\mathrm{F}$?</p>
+          <div class="sc-solution"><p>$$f_c = \frac{1}{2\pi R C} = \frac{1}{2\pi(1.00 \times 10^3)(0.10 \times 10^{-6})} = 1592\ \mathrm{Hz} = 1.59\ \mathrm{kHz}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> An initially uncharged capacitor $C$ is charged from a DC battery $\mathcal{E}$ through resistor $R$. If you double $R$ (keeping $C$ and $\mathcal{E}$ fixed), how does the <em>total</em> energy dissipated as heat in the resistor during full charging change?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w6q5" value="a"> It doubles.</label>
+            <label class="sc-choice"><input type="radio" name="w6q5" value="b"> It halves.</label>
+            <label class="sc-choice"><input type="radio" name="w6q5" value="c"> It stays unchanged at $\frac{1}{2}C\mathcal{E}^2$.</label>
+            <label class="sc-choice"><input type="radio" name="w6q5" value="d"> It drops to zero.</label>
+          </div>
+          <div class="sc-solution"><p>The total energy dissipated in $R$ is always $U_R = \frac{1}{2}C\mathcal{E}^2$ (50% of battery work), completely independent of $R$. Doubling $R$ cuts the power in half but doubles the charging duration.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="-1/tau|-1/RC|-1/(RC)|negative 1/tau">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> When plotting $\ln V_C(t)$ versus $t$ for a discharging RC circuit, what is the slope of the straight line in terms of $\tau$ (or $R$ and $C$)?</p>
+          <div class="sc-solution"><p><strong>$-1/\tau = -1/(RC)$</strong>, directly from $\ln V_C(t) = \ln V_0 - (1/\tau)\,t$.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w5/">&larr; Week 05: DC Circuits</a>
+      <a href="../">Course home</a>
+      <a href="../w7/">Week 07: Magnetic Fields &amp; Lorentz Force &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 06 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

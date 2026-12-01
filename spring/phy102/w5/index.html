@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 05: Current, Resistance, Ohm's Law, and Kirchhoff's Rules — PHY102</title>
+  <meta name="description" content="PHY102 Week 05: electric current, drift velocity, resistivity, Ohm's law, real EMF and internal resistance, power, Kirchhoff's junction and loop rules, voltage dividers, and Wheatstone bridges.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 05</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 05 &middot; Phase 2: Capacitors &amp; DC/RC Circuits (Core Week)</p>
+      <h1>Current, Resistance, Ohm's Law, and Kirchhoff's Rules</h1>
+      <p class="lede">Steady electric currents transfer energy from power supplies to motors and sensors. Master resistance, internal battery impedance, and Kirchhoff's rules to predict every branch current and node voltage in any DC circuit.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 26&ndash;27 &middot; Y&amp;F 15e Ch. 25&ndash;26</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_05.ipynb" target="_blank" rel="noopener">Open Week 05 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Relate electric current $I = dQ/dt$ to microscopic carrier drift velocity ($I = n|q|v_d A$) and compute resistance from resistivity and temperature.</li>
+        <li>Apply Ohm's law ($V = IR$) and electrical power relations ($P = IV = I^2R = V^2/R$) to size wires, resistors, and power supplies.</li>
+        <li>Model real voltage sources with EMF $\mathcal{E}$ and internal resistance $r$ ($V_{\text{term}} = \mathcal{E} - Ir$), including short-circuit/stall current and maximum power transfer.</li>
+        <li>Analyze resistive dividers, Wheatstone bridges, and multi-loop DC circuits systematically using Kirchhoff's junction (KCL) and loop (KVL) rules with explicit sign conventions.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> This is a core week for every engineering circuit ahead. Draw the schematic and label assumed current arrows &rarr; apply KCL at junctions (charge conservation) and KVL around closed loops (energy conservation) &rarr; solve the linear equations &rarr; verify that total power delivered by sources equals total power dissipated in resistors and loads.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 05 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-current">1. Electric current and drift velocity</a></li>
+        <li><a href="#sec-ohm">2. Resistivity, Ohm's law, and power</a></li>
+        <li><a href="#sec-emf">3. Real EMF, internal resistance &amp; dividers</a></li>
+        <li><a href="#sec-kirchhoff">4. Kirchhoff's rules and sign conventions</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-current">
+      <h2><span class="sec-num">5.1</span>Electric Current and Drift Velocity</h2>
+      <p><strong>Electric current</strong> $I$ is the net rate at which electric charge crosses a conductor's cross-section. By universal convention, current direction is the direction positive charges would flow—opposite to the actual motion of electrons in a metal wire.</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Current, Current Density, and Drift Velocity</div>
+        <div class="key-eq-body">$$I = \frac{dQ}{dt} \;\; (1\ \mathrm{A} = 1\ \mathrm{C/s}), \qquad I = n |q| v_d A, \qquad J = \frac{I}{A} = n |q| v_d$$</div>
+      </div>
+      <p>Here $n$ is the mobile charge-carrier density ($\approx 8.5 \times 10^{28}\ \mathrm{m^{-3}}$ for copper), $|q| = e = 1.60 \times 10^{-19}\ \mathrm{C}$, $A$ is the wire cross-sectional area, and $v_d$ is the average <strong>drift velocity</strong>.</p>
+      <p>Because copper has so many free electrons per cubic meter, $v_d$ is surprisingly slow—typically a fraction of a millimeter per second! Why does a motor turn on almost instantly when you close a switch? Because the <em>electric field</em> propagates through the conductor near the speed of light, setting electrons everywhere along the wire into drift simultaneously.</p>
+    </section>
+
+    <section id="sec-ohm">
+      <h2><span class="sec-num">5.2</span>Resistivity, Ohm's Law, and Power</h2>
+      <p>In an ohmic material, current density is proportional to electric field ($\vec{J} = \sigma\vec{E} = \vec{E}/\rho$). Integrating along a uniform conductor of length $L$ and area $A$ gives <strong>resistance</strong> $R$ (in ohms, $1\ \Omega = 1\ \mathrm{V/A}$) and <strong>Ohm's law</strong>:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Resistance, Temperature Dependence, Ohm's Law, and Power</div>
+        <div class="key-eq-body">$$R = \rho\frac{L}{A}, \qquad \rho(T) = \rho_0\left[1 + \alpha(T - T_0)\right], \qquad V = I R, \qquad P = I V = I^2 R = \frac{V^2}{R}$$</div>
+      </div>
+      <p>Metals (copper: $\rho_0 = 1.68 \times 10^{-8}\ \Omega\cdot\mathrm{m}$, $\alpha = +3.9 \times 10^{-3}\ \mathrm{^\circ C^{-1}}$ at $20^\circ\mathrm{C}$) increase in resistance as they warm because stronger lattice vibrations scatter electrons more often. Semiconductors such as NTC thermistors have negative $\alpha$: their resistance drops sharply as temperature rises, making them sensitive temperature probes.</p>
+      <p><strong>Resistors in series and parallel:</strong></p>
+      <ul>
+        <li><strong>Series</strong> (same current $I$): $R_{\text{eq}} = R_1 + R_2 + \dots$</li>
+        <li><strong>Parallel</strong> (same voltage $V$): $\dfrac{1}{R_{\text{eq}}} = \dfrac{1}{R_1} + \dfrac{1}{R_2} + \dots$ (for two resistors: $R_{\text{eq}} = \dfrac{R_1 R_2}{R_1 + R_2}$).</li>
+      </ul>
+      <p>Notice this is the exact opposite of capacitor combinations from Week 4.</p>
+    </section>
+
+    <section id="sec-emf">
+      <h2><span class="sec-num">5.3</span>Real EMF, Internal Resistance &amp; Voltage Dividers</h2>
+      <p>A real battery or DC power supply is modeled as an ideal electromotive force $\mathcal{E}$ in series with an <strong>internal resistance</strong> $r$. When the supply delivers current $I$ to an external load $R$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Terminal Voltage &amp; Unloaded Voltage Divider</div>
+        <div class="key-eq-body">$$I = \frac{\mathcal{E}}{R + r}, \qquad V_{\text{term}} = \mathcal{E} - I r, \qquad V_{\text{out}} = V_{\text{in}}\frac{R_2}{R_1 + R_2}$$</div>
+      </div>
+      <ul>
+        <li>At open circuit ($I = 0$): $V_{\text{term}} = \mathcal{E}$.</li>
+        <li>During heavy current draw (such as a stalled DC motor), the $Ir$ drop sags $V_{\text{term}}$ and can brown out microcontrollers sharing the same battery pack!</li>
+        <li><strong>Maximum power transfer:</strong> The load power $P_L = I^2 R = \mathcal{E}^2 R / (R + r)^2$ peaks when $R = r$, yielding $P_{\max} = \mathcal{E}^2 / (4r)$ at $50\%$ efficiency. Power systems run with $R \gg r$ for high efficiency ($\eta = R/(R+r)$), while signal/RF stages match $R = r$ for maximum power transfer.</li>
+        <li><strong>Loading a voltage divider:</strong> Connecting a load $R_L$ across $R_2$ puts $R_2$ in parallel with $R_L$ ($R_{2\parallel L} < R_2$), pulling $V_{\text{out}}$ down unless $R_L \gg R_2$.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Strain-gauge Wheatstone bridge &amp; motor stall</span>
+        <p>A metal-foil strain gauge bonded to a robot arm changes resistance by only $\Delta R / R \sim 0.1\text{--}1\%$ under load. Placing it inside a <strong>Wheatstone bridge</strong> (two parallel voltage dividers compared differentially) cancels the large baseline voltage so a small $\Delta R$ produces a clean millivolt signal proportional to bending force. Meanwhile, sizing battery wiring for a DC motor requires checking both continuous current ($I^2 R$ heating) and stall current ($I_{\text{stall}} = \mathcal{E}/(r + R_{\text{armature}})$).</p>
+      </div>
+    </section>
+
+    <section id="sec-kirchhoff">
+      <h2><span class="sec-num">5.4</span>Kirchhoff's Rules and Sign Conventions</h2>
+      <p>Many engineering circuits—multi-source supplies, Wheatstone bridges, H-bridge motor drivers—cannot be reduced to pure series/parallel pairs. Two conservation laws solve <em>any</em> DC circuit:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Kirchhoff's Junction Rule (KCL) &amp; Loop Rule (KVL)</div>
+        <div class="key-eq-body">$$\sum I_{\text{in}} = \sum I_{\text{out}} \;\;(\text{charge conservation}), \qquad \sum_{\text{closed loop}} \Delta V = 0 \;\;(\text{energy conservation})$$</div>
+      </div>
+
+      <h3>Explicit Sign Table for Walking Around a Loop</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Walk direction</th>
+              <th>Potential change $\Delta V$</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Resistor $R$</td><td><strong>With</strong> assumed current $I$</td><td>$-I R$ (voltage drop)</td></tr>
+            <tr><td>Resistor $R$</td><td><strong>Against</strong> assumed current $I$</td><td>$+I R$ (voltage rise)</td></tr>
+            <tr><td>EMF source $\mathcal{E}$</td><td>From $-$ terminal to $+$ terminal</td><td>$+\mathcal{E}$</td></tr>
+            <tr><td>EMF source $\mathcal{E}$</td><td>From $+$ terminal to $-$ terminal</td><td>$-\mathcal{E}$</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout callout-tip">
+        <span class="callout-label">Checking negative currents</span>
+        <p>If solving the linear equations gives a negative value for an assumed branch current (for example, $I_3 = -0.22\ \mathrm{A}$), your equations are completely valid! The minus sign simply tells you the real current flows opposite to the arrow you drew on the schematic.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">5.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 5.1</span>
+          <h3>Battery Pack with Internal Resistance Driving a Motor Load</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A $24.0\ \mathrm{V}$ robot battery pack has internal resistance $r = 0.40\ \Omega$ and drives an effective resistive load $R = 5.60\ \Omega$. Find (a) the current $I$ and terminal voltage $V_{\text{term}}$, (b) the power delivered to the load, power lost inside the battery, and electrical efficiency, and (c) the short-circuit current and maximum possible load power.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Single loop: $\mathcal{E} = 24.0\ \mathrm{V}$ in series with $r = 0.40\ \Omega$ and external load $R = 5.60\ \Omega$.</p>
+            <p><strong>2. Law.</strong> KVL ($\mathcal{E} - Ir - IR = 0$), $V_{\text{term}} = \mathcal{E} - Ir$, and $P = I^2 R$.</p>
+            <p><strong>3. Symbolic equations &amp; limiting check.</strong> $I = \mathcal{E}/(R + r)$, $V_{\text{term}} = \mathcal{E}\frac{R}{R+r}$, $\eta = P_L/P_{\text{tot}} = \frac{R}{R+r}$, $I_{\text{short}} = \mathcal{E}/r$, $P_{\max} = \mathcal{E}^2/(4r)$. As $r \to 0$, $V_{\text{term}} \to \mathcal{E}$ and $\eta \to 100\%$.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$I = \frac{24.0\ \mathrm{V}}{5.60 + 0.40\ \Omega} = 4.00\ \mathrm{A}, \qquad V_{\text{term}} = 24.0 - (4.00)(0.40) = 22.4\ \mathrm{V}$$
+            $$P_L = I^2 R = (4.00)^2(5.60) = 89.6\ \mathrm{W}, \qquad P_{\text{int}} = I^2 r = (4.00)^2(0.40) = 6.40\ \mathrm{W}$$
+            $$\eta = \frac{89.6}{89.6 + 6.40} = 93.3\%, \qquad I_{\text{short}} = \frac{24.0}{0.40} = 60.0\ \mathrm{A}, \qquad P_{\max} = \frac{(24.0)^2}{4(0.40)} = 360\ \mathrm{W}$$</p>
+            <p><strong>5. Verify.</strong> Total source power is $\mathcal{E} I = (24.0)(4.00) = 96.0\ \mathrm{W}$, which matches $P_L + P_{\text{int}} = 89.6 + 6.40 = 96.0\ \mathrm{W}$ exactly. Also $V_{\text{term}} = IR = (4.00)(5.60) = 22.4\ \mathrm{V}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 5.2</span>
+          <h3>Two-Loop DC Circuit with Two Batteries (KCL + KVL)</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Three parallel vertical branches connect a top node $A$ and bottom ground node $B$: left branch has $\mathcal{E}_1 = 12.0\ \mathrm{V}$ (positive at top) in series with $R_1 = 4.0\ \Omega$; center branch has $R_2 = 6.0\ \Omega$; right branch has $\mathcal{E}_2 = 6.0\ \mathrm{V}$ (positive at top) in series with $R_3 = 3.0\ \Omega$. Find all three branch currents and verify total power balance.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Define $I_1$ upward through left branch into node $A$, $I_3$ upward through right branch into node $A$, and $I_2$ downward through center resistor $R_2$.</p>
+            <p><strong>2. Law.</strong> KCL at node $A$ and KVL around the left and right loops.</p>
+            <p><strong>3. Symbolic equations.</strong></p>
+            <p>$$\text{KCL at }A:\quad I_1 + I_3 = I_2$$
+            $$\text{Left loop (CW)}:\quad \mathcal{E}_1 - I_1 R_1 - I_2 R_2 = 0$$
+            $$\text{Right loop (CCW)}:\quad \mathcal{E}_2 - I_3 R_3 - I_2 R_2 = 0$$</p>
+            <p>Notice $V_A = I_2 R_2$ is the voltage of node $A$ relative to ground $B$, so $I_1 = (\mathcal{E}_1 - V_A)/R_1$ and $I_3 = (\mathcal{E}_2 - V_A)/R_3$. Substituting into KCL gives a single equation for $V_A$:</p>
+            <p>$$\frac{\mathcal{E}_1 - V_A}{R_1} + \frac{\mathcal{E}_2 - V_A}{R_3} = \frac{V_A}{R_2}$$</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$\frac{12 - V_A}{4} + \frac{6 - V_A}{3} = \frac{V_A}{6} \;\xrightarrow{\times 12}\; 3(12 - V_A) + 4(6 - V_A) = 2V_A \implies 60 = 9V_A \implies V_A = \frac{20}{3}\ \mathrm{V} = 6.67\ \mathrm{V}$$
+            $$I_1 = \frac{12.0 - 6.667}{4.0} = +1.33\ \mathrm{A}, \qquad I_2 = \frac{6.667}{6.0} = +1.11\ \mathrm{A}, \qquad I_3 = \frac{6.0 - 6.667}{3.0} = -0.222\ \mathrm{A}$$</p>
+            <p>The negative sign on $I_3$ means $0.222\ \mathrm{A}$ flows <em>downward</em> into the $+6.0\ \mathrm{V}$ battery (charging $\mathcal{E}_2$!).</p>
+            <p><strong>5. Verify power balance.</strong> Power supplied by $\mathcal{E}_1$: $P_1 = (12.0)(1.333) = 16.00\ \mathrm{W}$. Power absorbed by resistors: $I_1^2 R_1 + I_2^2 R_2 + I_3^2 R_3 = 7.111 + 7.407 + 0.148 = 14.67\ \mathrm{W}$. Power charging $\mathcal{E}_2$: $(6.0)(0.222) = 1.33\ \mathrm{W}$. Sum absorbed $= 14.67 + 1.33 = 16.00\ \mathrm{W} = P_1$. Exact conservation!</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 5.3</span>
+          <h3>Thermistor Voltage Divider &amp; ADC Loading Error</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A temperature sensor circuit places a fixed resistor $R_1 = 10.0\ \mathrm{k\Omega}$ in series with an NTC thermistor $R_2 = 15.0\ \mathrm{k\Omega}$ across $V_{\text{in}} = 5.00\ \mathrm{V}$. Find $V_{\text{out}}$ across the thermistor when (a) unloaded, and (b) connected to a microcontroller ADC with input resistance $R_L = 100\ \mathrm{k\Omega}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Voltage divider with $R_L$ in parallel with $R_2$ in part (b).</p>
+            <p><strong>2. Law.</strong> Series/parallel resistance and voltage divider formula.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> $R_{\text{eff}} = \frac{R_2 R_L}{R_2 + R_L}$ and $V_{\text{out}} = V_{\text{in}}\frac{R_{\text{eff}}}{R_1 + R_{\text{eff}}}$. As $R_L \to \infty$, $R_{\text{eff}} \to R_2$ and the unloaded formula is recovered.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$V_{\text{unloaded}} = 5.00\ \mathrm{V}\left(\frac{15.0}{10.0 + 15.0}\right) = 3.00\ \mathrm{V}$$
+            $$R_{\text{eff}} = \frac{(15.0)(100)}{115} = 13.04\ \mathrm{k\Omega}, \qquad V_{\text{loaded}} = 5.00\ \mathrm{V}\left(\frac{13.04}{10.0 + 13.04}\right) = 2.83\ \mathrm{V}$$</p>
+            <p><strong>5. Verify.</strong> The $100\ \mathrm{k\Omega}$ ADC input pulled the sensor reading down by $0.17\ \mathrm{V}$ ($5.7\%$ error). In real mechatronics hardware, you either use an op-amp buffer ($R_L > 10\ \mathrm{M\Omega}$) or account for $R_L$ in firmware calibration.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">5.6</span>Interactive Labs</h2>
+
+      <div id="viz-w5-divider" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w5-divider", {
+          tag: "Interactive lab 5.1",
+          title: "Sensor Voltage Divider & Load Impedance Explorer",
+          description: "Adjust R1, sensor resistance R2, and ADC load resistance R_L to see how loading bends V_out below the ideal divider.",
+          caption: "Dashed horizontal line marks the ideal unloaded voltage; solid curve shows V_out as a function of load resistance R_L."
+        });
+        var slVin = w.slider({ label: "V_in", min: 3, max: 24, step: 1, value: 5, unit: "V", digits: 0 });
+        var slR1  = w.slider({ label: "R1", min: 1, max: 50, step: 1, value: 10, unit: "k\u03a9", digits: 0 });
+        var slR2  = w.slider({ label: "R2 (sensor)", min: 1, max: 50, step: 1, value: 15, unit: "k\u03a9", digits: 0 });
+        var slRL  = w.slider({ label: "Load R_L", min: 5, max: 200, step: 5, value: 100, unit: "k\u03a9", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roIdeal = w.readout("Unloaded V_out", "");
+        var roLoad  = w.readout("Loaded V_out", "");
+        var roErr   = w.readout("Loading error", "");
+        var roI     = w.readout("Supply I", "");
+
+        var sc = w.canvas({ height: 260, alt: "Loaded voltage divider output voltage versus load resistance" });
+        sc.onDraw(function (s) {
+          var Vin = slVin.value(), R1 = slR1.value(), R2 = slR2.value(), RL = slRL.value();
+          var Videal = Vin * R2 / (R1 + R2);
+          function Vload(rl) {
+            var reff = (R2 * rl) / (R2 + rl);
+            return Vin * reff / (R1 + reff);
+          }
+          var Vc = Vload(RL);
+          var errPct = ((Vc - Videal) / Videal) * 100;
+          var Reff = (R2 * RL) / (R2 + RL);
+          var I = Vin / ((R1 + Reff) * 1e3);
+
+          roIdeal.set(SpringPhy.fmt(Videal, 2) + " V");
+          roLoad.set(SpringPhy.fmt(Vc, 2) + " V");
+          roErr.set(SpringPhy.fmt(errPct, 1) + "%");
+          roI.set(SpringPhy.fmtSI(I, "A", 3));
+
+          var p = s.plot({
+            xlim: [0, 200], ylim: [0, Vin * 1.05],
+            xticks: [0, 40, 80, 120, 160, 200],
+            yticks: [0, Number((Vin * 0.5).toFixed(1)), Vin],
+            xlabel: "Load resistance R_L (k\u03a9)", ylabel: "V_out (V)",
+            title: "Divider output V_out vs. connected load R_L"
+          });
+          p.frame();
+          var pts = SpringPhy.linspace(2, 200, 120).map(function (rl) { return [rl, Vload(rl)]; });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          p.hline(Videal, { color: s.col("--muted", "#57534d") });
+          p.dot(RL, Vc, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "R_L" });
+          p.legend([
+            { label: "Loaded V_out(R_L)", color: s.col("--accent", "#0369a1") },
+            { label: "Ideal unloaded V_out", color: s.col("--muted", "#57534d"), dash: [4, 3] }
+          ]);
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w5-power" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w5-power", {
+          tag: "Interactive lab 5.2",
+          title: "Real Battery: Load Power & Efficiency vs. Load Resistance",
+          description: "Explore how internal resistance r limits delivered power P_L(R) and causes terminal voltage sag.",
+          caption: "Delivered load power peaks sharply at R = r (50% efficiency). Operating at R >> r maximizes efficiency."
+        });
+        var slE = w.slider({ label: "EMF \u03b5", min: 6, max: 36, step: 2, value: 24, unit: "V", digits: 0 });
+        var slr = w.slider({ label: "Internal r", min: 0.2, max: 3.0, step: 0.2, value: 0.4, unit: "\u03a9", digits: 1 });
+        var slR = w.slider({ label: "Load R", min: 0.2, max: 10.0, step: 0.2, value: 5.6, unit: "\u03a9", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roVt   = w.readout("V_term", "");
+        var roI    = w.readout("Current I", "");
+        var roPL   = w.readout("Load P_L", "");
+        var roPmax = w.readout("P_max (R=r)", "");
+        var roEta  = w.readout("Efficiency \u03b7", "");
+
+        var sc = w.canvas({ height: 260, alt: "Load power versus load resistance showing maximum power transfer at R equals r" });
+        sc.onDraw(function (s) {
+          var E = slE.value(), r = slr.value(), R = slR.value();
+          var I = E / (R + r);
+          var Vt = E - I * r;
+          var PL = I * I * R;
+          var Pmax = (E * E) / (4 * r);
+          var eta = (R / (R + r)) * 100;
+
+          roVt.set(SpringPhy.fmt(Vt, 2) + " V");
+          roI.set(SpringPhy.fmt(I, 2) + " A");
+          roPL.set(SpringPhy.fmt(PL, 1) + " W");
+          roPmax.set(SpringPhy.fmt(Pmax, 1) + " W");
+          roEta.set(SpringPhy.fmt(eta, 1) + "%");
+
+          var yTop = Math.max(20, Pmax * 1.18);
+          var p = s.plot({
+            xlim: [0, 10], ylim: [0, yTop],
+            xticks: [0, 2, 4, 6, 8, 10],
+            yticks: [0, Math.round(yTop * 0.5), Math.round(yTop)],
+            xlabel: "Load resistance R (\u03a9)", ylabel: "Load power P_L (W)",
+            title: "Delivered load power P_L(R) = \u03b5\u00b2 R / (R + r)\u00b2"
+          });
+          p.frame();
+          var pts = SpringPhy.linspace(0, 10, 150).map(function (rv) {
+            return [rv, (E * E * rv) / Math.pow(rv + r, 2)];
+          });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          p.vline(r, { color: s.col("--muted", "#57534d") });
+          p.dot(R, PL, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "R" });
+          p.text(r, yTop * 0.92, "R=r", { dx: 5, color: s.col("--muted", "#57534d"), weight: 600 });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">5.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 05 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 5.1: Lamp Current and Operating Resistance</h3>
+          </div>
+          <p>An indicator lamp on a control panel is rated $24.0\ \mathrm{W}$ at $12.0\ \mathrm{V}$. Find its operating current and hot resistance.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$I = \frac{P}{V} = \frac{24.0\ \mathrm{W}}{12.0\ \mathrm{V}} = 2.00\ \mathrm{A}, \qquad R = \frac{V^2}{P} = \frac{(12.0)^2}{24.0} = 6.00\ \Omega$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 5.2: Copper Winding Heating</h3>
+          </div>
+          <p>A copper motor winding has resistance $R_0 = 10.0\ \Omega$ at $20^\circ\mathrm{C}$ ($\alpha = 3.9 \times 10^{-3}\ \mathrm{^\circ C^{-1}}$). What is its resistance when the winding warms to $120^\circ\mathrm{C}$ during continuous operation?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$R(120^\circ\mathrm{C}) = R_0\left[1 + \alpha(T - T_0)\right] = 10.0\left[1 + (3.9 \times 10^{-3})(100)\right] = 13.9\ \Omega$$</p>
+            <p>A $39\%$ resistance rise noticeably reduces maximum torque at constant supply voltage.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 5.3: Equivalent Resistance Ladder</h3>
+          </div>
+          <p>A $12\ \Omega$ resistor and a $24\ \Omega$ resistor are connected in parallel, and this pair is connected in series with a $10\ \Omega$ resistor across a $36\ \mathrm{V}$ DC source. Find total current and the voltage across the $12\ \Omega$ resistor.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$R_{\parallel} = \frac{(12)(24)}{12 + 24} = 8.00\ \Omega, \qquad R_{\text{eq}} = 10 + 8.00 = 18.0\ \Omega$$
+            $$I = \frac{36.0\ \mathrm{V}}{18.0\ \Omega} = 2.00\ \mathrm{A}, \qquad V_{12} = I R_{\parallel} = (2.00)(8.00) = 16.0\ \mathrm{V}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5.4: Strain-Gauge Wheatstone Bridge</h3>
+          </div>
+          <p>A Wheatstone bridge powered by $V_{\text{in}} = 10.0\ \mathrm{V}$ has $R_1 = R_2 = R_3 = 120.0\ \Omega$, while the active strain gauge $R_4$ stretches by $+1.0\%$ to $121.2\ \Omega$. Compute the differential bridge output voltage $V_B - V_A = V_{\text{in}}\left(\frac{R_4}{R_3+R_4} - \frac{R_2}{R_1+R_2}\right)$ in millivolts.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$V_B - V_A = 10.0\left(\frac{121.2}{120.0 + 121.2} - \frac{120.0}{240.0}\right) = 10.0(0.502488 - 0.500000) = 24.9\ \mathrm{mV}$$</p>
+            <p>Notice the small-signal approximation $V_{\text{out}} \approx \frac{1}{4}V_{\text{in}}(\Delta R / R) = 25.0\ \mathrm{mV}$ agrees to within $0.5\%$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5.5: Stretched Wire Resistance</h3>
+          </div>
+          <p>A uniform copper wire of resistance $R_0 = 2.0\ \Omega$ is drawn uniformly through a die until its length triples ($L' = 3L_0$) with constant volume. What is its new resistance?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Constant volume $A' L' = A_0 L_0$ means tripling $L$ reduces cross-sectional area $A$ to $A_0 / 3$. Therefore:</p>
+            <p>$$R' = \rho\frac{3L_0}{A_0 / 3} = 9 R_0 = 18.0\ \Omega$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5.6: Determining Battery EMF and Internal Resistance</h3>
+          </div>
+          <p>A battery's terminal voltage reads $12.2\ \mathrm{V}$ when supplying $2.0\ \mathrm{A}$ and drops to $11.0\ \mathrm{V}$ when supplying $8.0\ \mathrm{A}$. Find its EMF $\mathcal{E}$ and internal resistance $r$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Subtracting $V_1 = \mathcal{E} - I_1 r$ and $V_2 = \mathcal{E} - I_2 r$ eliminates $\mathcal{E}$:</p>
+            <p>$$r = \frac{V_1 - V_2}{I_2 - I_1} = \frac{12.2 - 11.0}{8.0 - 2.0} = 0.20\ \Omega, \qquad \mathcal{E} = 12.2 + (2.0)(0.20) = 12.6\ \mathrm{V}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5.7: Proof of Maximum Power Transfer</h3>
+          </div>
+          <p>For a source with EMF $\mathcal{E}$ and internal resistance $r$ connected to a variable load $R$, prove by calculus ($dP_L/dR = 0$) that load power $P_L(R) = \mathcal{E}^2 R/(R+r)^2$ reaches its maximum at $R = r$, and compute the efficiency at that operating point.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Differentiating with respect to $R$ by the quotient rule:</p>
+            <p>$$\frac{dP_L}{dR} = \mathcal{E}^2\frac{(R + r)^2 - 2R(R + r)}{(R + r)^4} = \mathcal{E}^2\frac{r - R}{(R + r)^3} = 0 \implies R = r$$</p>
+            <p>For $R < r$, the derivative is positive; for $R > r$, negative—confirming a global maximum $P_{\max} = \mathcal{E}^2/(4r)$. At $R = r$, half the power goes to $R$ and half heats $r$, so efficiency is $\eta = r/(r+r) = 50\%$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5.8: Unbalanced Bridge Current</h3>
+          </div>
+          <p>In a bridge circuit powered by $10\ \mathrm{V}$, the top branches are $R_1 = 2\ \Omega$ (left) and $R_3 = 4\ \Omega$ (right); the bottom branches are $R_2 = 4\ \Omega$ (left) and $R_4 = 2\ \Omega$ (right), with a $2\ \Omega$ resistor bridging the midpoints $A$ and $B$. Find the current through the center $2\ \Omega$ bridge resistor.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>By symmetry of the swapped resistances, $V_B = 10 - V_A$. Write KCL at node $A$ (top $= 10\ \mathrm{V}$, bottom $= 0\ \mathrm{V}$):</p>
+            <p>$$\frac{V_A - 10}{2} + \frac{V_A}{4} + \frac{V_A - (10 - V_A)}{2} = 0 \implies \frac{7}{4}V_A = 10 \implies V_A = \frac{40}{7} = 5.71\ \mathrm{V}$$
+            Then $V_B = 10 - \frac{40}{7} = \frac{30}{7} = 4.29\ \mathrm{V}$, and the bridge current from $A$ to $B$ is $I_{\text{bridge}} = (V_A - V_B)/2 = \frac{10/7}{2} = \frac{5}{7} \approx 0.714\ \mathrm{A}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5.9: Radial Leakage Resistance of a Coaxial Cable</h3>
+          </div>
+          <p>A coaxial cable of length $L$, inner radius $a$, and outer radius $b$ has insulation with bulk resistivity $\rho$. Integrate thin concentric cylindrical shells ($dR = \rho\,dr/(2\pi r L)$) to derive the radial insulation resistance $R_{\text{ins}}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Radial leakage current passes through concentric shells in series from $r = a$ to $r = b$:</p>
+            <p>$$R_{\text{ins}} = \int_a^b \frac{\rho\,dr}{2\pi r L} = \frac{\rho}{2\pi L}\ln\!\left(\frac{b}{a}\right)$$</p>
+            <p>Notice the product $R_{\text{ins}} C = \rho \kappa \varepsilon_0$—the cable's self-discharge time constant depends solely on the dielectric material, not on $a$, $b$, or $L$!</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">5.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w5-heading">
+        <div class="sc-head">
+          <h3 id="sc-w5-heading">Week 05 Self-Check</h3>
+          <p>Check each question individually or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="0.336" data-tol="0.01" data-unit="Ω">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Calculate the resistance of a $20.0\ \mathrm{m}$ copper wire ($\rho = 1.68 \times 10^{-8}\ \Omega\cdot\mathrm{m}$) with cross-sectional area $A = 1.00\ \mathrm{mm^2}$.</p>
+          <div class="sc-solution"><p>$$R = \rho\frac{L}{A} = (1.68 \times 10^{-8})\frac{20.0}{1.00 \times 10^{-6}} = 0.336\ \Omega$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="11.0" data-tol="0.1" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> A $12.0\ \mathrm{V}$ battery with internal resistance $r = 0.50\ \Omega$ drives a $5.50\ \Omega$ resistor. What is the terminal voltage across the battery?</p>
+          <div class="sc-solution"><p>$$I = \frac{12.0}{5.50 + 0.50} = 2.00\ \mathrm{A}, \qquad V_{\text{term}} = 12.0 - (2.00)(0.50) = 11.0\ \mathrm{V}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="8.0" data-tol="0.1" data-unit="Ω">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Resistors $R_1 = 6.0\ \Omega$ and $R_2 = 12.0\ \Omega$ are connected in parallel, and the combination is placed in series with $R_3 = 4.0\ \Omega$. What is the total equivalent resistance?</p>
+          <div class="sc-solution"><p>$$R_{12} = \frac{(6.0)(12.0)}{6.0 + 12.0} = 4.0\ \Omega, \qquad R_{\text{eq}} = 4.0 + 4.0 = 8.0\ \Omega$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="0.294" data-tol="0.01" data-unit="mm/s">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A copper cable ($n = 8.5 \times 10^{28}\ \mathrm{m^{-3}}$, $A = 2.0\ \mathrm{mm^2}$) carries $I = 8.0\ \mathrm{A}$. Compute the electron drift speed $v_d$ in $\mathrm{mm/s}$.</p>
+          <div class="sc-solution"><p>$$v_d = \frac{I}{n e A} = \frac{8.0}{(8.5 \times 10^{28})(1.602 \times 10^{-19})(2.0 \times 10^{-6})} = 2.94 \times 10^{-4}\ \mathrm{m/s} = 0.294\ \mathrm{mm/s}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Kirchhoff's Junction Rule (KCL) and Loop Rule (KVL) are direct expressions of which pair of fundamental conservation laws?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w5q5" value="a"> KCL = conservation of momentum; KVL = conservation of charge.</label>
+            <label class="sc-choice"><input type="radio" name="w5q5" value="b"> KCL = conservation of charge; KVL = conservation of energy.</label>
+            <label class="sc-choice"><input type="radio" name="w5q5" value="c"> KCL = conservation of energy; KVL = conservation of charge.</label>
+            <label class="sc-choice"><input type="radio" name="w5q5" value="d"> Both express Ohm's law.</label>
+          </div>
+          <div class="sc-solution"><p>KCL states that charge cannot pile up at a circuit node (conservation of charge). KVL states that the electrostatic force is conservative around a closed DC loop (conservation of energy).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="r|R = r|equal to r|internal resistance|R=r">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> For a battery with internal resistance $r$, what value of load resistance $R$ (in terms of $r$) maximizes the power delivered to the load?</p>
+          <div class="sc-solution"><p><strong>$R = r$</strong> (matching the load resistance to the source's internal resistance yields $P_{\max} = \mathcal{E}^2/(4r)$).</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w4/">&larr; Week 04: Capacitors &amp; Dielectrics</a>
+      <a href="../">Course home</a>
+      <a href="../w6/">Week 06: RC Circuits &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 05 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

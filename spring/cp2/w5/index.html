@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 05: Reading Data — CSV and JSON — CP2</title>
+  <meta name="description" content="CP2 Week 05: Reading and writing CSV and JSON as pipeline input, defining explicit data schemas, validating rows, and handling parse errors cleanly.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 05</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 3: Data Tools for Your Pipeline &middot; Week 05</p>
+      <h1 id="page-title">Reading Data: CSV and JSON</h1>
+      <p class="lede">Real pipelines read files written by data loggers, PLCs, and teammates. This week turns raw CSV and JSON into validated Python records before any downstream calculation runs.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">csv.DictReader</span>
+        <span class="chip">json</span>
+        <span class="chip">Schema validation</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_05.ipynb" target="_blank" rel="noopener">Open Week 05 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 05</span>
+      <ul>
+        <li>Read tabular sensor logs with <code>csv.DictReader</code> (from files or <code>io.StringIO</code>) and export clean tables with <code>csv.DictWriter</code>.</li>
+        <li>Parse and serialize structured configuration or telemetry payloads using <code>json.loads</code>, <code>json.dumps</code>, <code>json.load</code>, and <code>json.dump</code>.</li>
+        <li>Define a <strong>data schema</strong> listing required columns, expected types, and valid physical bounds.</li>
+        <li>Write a pure <code>validate_row(row, schema)</code> stage that converts types safely, catches explicit exceptions (<code>ValueError</code>, <code>json.JSONDecodeError</code>), and separates valid rows from rejected rows.</li>
+        <li>Wire a complete <strong>Read &rarr; Validate &rarr; Transform &rarr; Export</strong> pipeline with conservation assertions.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>Every pipeline starts at <strong>Read</strong> (<strong>read &rarr; clean &rarr; process &rarr; output</strong>). Schema validation is the gatekeeper right behind Read: once every accepted row is guaranteed to have the right keys and numeric types, every later stage stays short and crash-free.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#csv-vs-json">5.1 Structured Data: CSV vs. JSON</a></li>
+        <li><a href="#reading-csv">5.2 Reading &amp; Writing CSV with <code>csv</code></a></li>
+        <li><a href="#reading-json">5.3 Reading &amp; Writing JSON with <code>json</code></a></li>
+        <li><a href="#schema-validation">5.4 Data Schemas &amp; Row Validation</a></li>
+        <li><a href="#full-io-pipeline">5.5 End-to-End Read &rarr; Validate &rarr; Export Pipeline</a></li>
+        <li><a href="#worked-examples">5.6 Worked Examples</a></li>
+        <li><a href="#exercises">5.7 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">5.8 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 5.1 -->
+    <section id="csv-vs-json">
+      <h2><span class="sec-num">5.1</span>Structured Data: CSV vs. JSON</h2>
+      <p>Two plain-text formats cover most engineering data exchange:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Format</th>
+              <th>Best suited for</th>
+              <th>Type preservation</th>
+              <th>Python standard module</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>CSV</strong> (Comma-Separated Values)</td>
+              <td>Flat tables with identical columns per row (e.g., timestamped temperature or encoder logs).</td>
+              <td>None &mdash; <strong>every cell arrives as a <code>str</code></strong>. You must convert floats and ints yourself.</td>
+              <td><code>import csv</code></td>
+            </tr>
+            <tr>
+              <td><strong>JSON</strong> (JavaScript Object Notation)</td>
+              <td>Nested configs, calibration metadata, structured reports, and lists of heterogeneous objects.</td>
+              <td>Preserves <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>None</code> (<code>null</code>), <code>list</code>, and <code>dict</code>.</td>
+              <td><code>import json</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout callout-warn">
+        <span class="callout-label">Never split CSV rows by hand with <code>line.split(",")</code></span>
+        <p>Quoted text fields like <code>"Motor A, Bay 2"</code> contain commas inside the value, and Windows files carry <code>\r\n</code> line endings. Always use Python's <code>csv</code> module so quoting and newlines are handled correctly.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 5.2 -->
+    <section id="reading-csv">
+      <h2><span class="sec-num">5.2</span>Reading &amp; Writing CSV with <code>csv</code></h2>
+      <p>Use <code>csv.DictReader</code> when a CSV file has a header row. Each row is yielded as a dictionary keyed by column name, which keeps your code readable even if columns are reordered later:</p>
+      <pre><code># On disk (Colab or local machine):
+with open("sensor_log.csv", mode="r", encoding="utf-8", newline="") as f:
+    rows = list(csv.DictReader(f))</code></pre>
+      <p>For unit tests and in-browser Pyodide cells, wrap a multi-line CSV string in <code>io.StringIO(csv_text)</code>. <code>csv.DictReader</code> treats <code>StringIO</code> identically to an open file, so your parsing function works unchanged on both strings and files!</p>
+      <p>To write dictionaries back to CSV, use <code>csv.DictWriter(file_obj, fieldnames=[...])</code>, call <code>writer.writeheader()</code>, and then <code>writer.writerows(records)</code>.</p>
+
+      <p>Run Cell 5.1 to parse a sensor CSV with <code>csv.DictReader</code> and inspect the raw string types before conversion.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 5.1: Reading sensor CSV via csv.DictReader + io.StringIO">
+        <pre><code>import csv
+import io
+
+RAW_CSV = """timestamp,sensor_id,temp_c,status
+08:00:00,S01,24.5,OK
+08:01:00,S02,31.2,OK
+08:02:00,S01,25.1,WARN
+"""
+
+
+def read_csv_text(csv_text):
+    """Read CSV text with headers into a list of raw string dictionaries."""
+    reader = csv.DictReader(io.StringIO(csv_text.strip()))
+    return list(reader)
+
+
+rows = read_csv_text(RAW_CSV)
+print("Row count :", len(rows))
+print("First row :", rows[0])
+print("Type of temp_c BEFORE conversion:", type(rows[0]["temp_c"]).__name__)
+
+# Notice CSV values are strings until explicitly parsed!
+assert isinstance(rows[0]["temp_c"], str)
+assert rows[1]["sensor_id"] == "S02"
+assert len(rows) == 3
+print("CSV read checks passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 5.3 -->
+    <section id="reading-json">
+      <h2><span class="sec-num">5.3</span>Reading &amp; Writing JSON with <code>json</code></h2>
+      <p>The <code>json</code> module provides four core functions:</p>
+      <ul>
+        <li><code>json.loads(text)</code> / <code>json.dumps(obj, indent=2)</code> &mdash; work with Python <code>str</code> (the <code>s</code> stands for <em>string</em>).</li>
+        <li><code>json.load(file_obj)</code> / <code>json.dump(obj, file_obj, indent=2)</code> &mdash; read from or write directly to an open file.</li>
+      </ul>
+      <p>Always catch <code>json.JSONDecodeError</code> when loading untrusted or hand-edited JSON files so your pipeline reports a clear error instead of crashing with an unreadable traceback.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Actuator calibration manifest</span>
+        <p>A test bench typically stores per-channel calibration metadata (sensor model, gain, offset, safety limits, active flag) in a small <code>calibration.json</code> file alongside bulky measurement <code>.csv</code> logs. JSON preserves floats, booleans, and nested channel tables cleanly.</p>
+      </div>
+
+      <p>Run Cell 5.2 to parse a JSON calibration manifest, handle broken JSON safely, and serialize a summary report with <code>json.dumps</code>.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 5.2: JSON parsing, safe error handling, and CSV/JSON export">
+        <pre><code>import csv
+import io
+import json
+
+CAL_JSON = """{
+  "bench": "CELL-04",
+  "sample_rate_hz": 100,
+  "channels": [
+    {"id": "T1", "gain": 1.02, "offset": -0.4, "active": true},
+    {"id": "T2", "gain": 0.99, "offset": 0.1, "active": false}
+  ]
+}"""
+
+
+def safe_load_json(text):
+    """Parse JSON string, returning (data, None) or (None, error_message)."""
+    try:
+        return json.loads(text), None
+    except json.JSONDecodeError as err:
+        return None, f"Invalid JSON at line {err.lineno}, col {err.colno}: {err.msg}"
+
+
+def export_csv_text(records, fieldnames):
+    """Serialize a list of dicts into a clean CSV string."""
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fieldnames)
+    writer.writeheader()
+    writer.writerows(records)
+    return buf.getvalue()
+
+
+cfg, err = safe_load_json(CAL_JSON)
+assert err is None
+assert cfg["sample_rate_hz"] == 100
+assert cfg["channels"][0]["active"] is True  # JSON true -&gt; Python True
+
+bad_data, bad_err = safe_load_json('{"bench": "CELL-04", broken}')
+assert bad_data is None and "Invalid JSON" in bad_err
+
+active_channels = [ch for ch in cfg["channels"] if ch["active"]]
+csv_out = export_csv_text(active_channels, ["id", "gain", "offset", "active"])
+json_out = json.dumps({"bench": cfg["bench"], "active_count": len(active_channels)}, indent=2)
+
+print("Handled broken JSON cleanly:", bad_err)
+print("\nExported active channels CSV:\n" + csv_out.strip())
+print("\nExported summary JSON:\n" + json_out)
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 5.4 -->
+    <section id="schema-validation">
+      <h2><span class="sec-num">5.4</span>Data Schemas &amp; Row Validation</h2>
+      <p>A <strong>data schema</strong> is a formal specification of what a valid record must contain before your processing functions touch it:</p>
+      <ol>
+        <li><strong>Required keys/columns:</strong> Every column the pipeline needs must exist and be non-empty.</li>
+        <li><strong>Expected types:</strong> Strings that represent numbers must parse cleanly into <code>int</code> or <code>float</code> (not <code>"ERR"</code> or <code>""</code>).</li>
+        <li><strong>Domain bounds / allowed sets:</strong> Physical values must lie within plausible sensor limits (for example, <code>-40.0 &lt;= temp_c &lt;= 150.0</code>, <code>status in {"OK", "WARN", "FAULT"}</code>).</li>
+      </ol>
+      <p>Keep validation <strong>pure</strong>: <code>validate_row(row, schema)</code> should return <code>(clean_record, None)</code> when valid, or <code>(None, reason_str)</code> when invalid. Never silently delete rows without counting and logging why they were rejected.</p>
+
+      <p>Run Cell 5.3 to test a schema-driven row validator on valid rows, missing columns, unparseable numbers, and out-of-range values.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 5.3: Declarative schema check for sensor rows">
+        <pre><code>SENSOR_SCHEMA = {
+    "required": ("timestamp", "sensor_id", "temp_c", "status"),
+    "temp_range": (-40.0, 150.0),
+    "allowed_status": {"OK", "WARN", "FAULT"},
+}
+
+
+def validate_row(raw_row, schema):
+    """Validate and convert one raw CSV row dict.
+
+    Returns:
+        tuple[dict | None, str | None]: (clean_row, None) if valid, else (None, reason).
+    """
+    for key in schema["required"]:
+        if key not in raw_row or raw_row[key] is None or not str(raw_row[key]).strip():
+            return None, f"missing required field '{key}'"
+
+    try:
+        temp_c = float(raw_row["temp_c"])
+    except ValueError:
+        return None, f"non-numeric temp_c '{raw_row['temp_c']}'"
+
+    lo, hi = schema["temp_range"]
+    if not (lo &lt;= temp_c &lt;= hi):
+        return None, f"temp_c {temp_c} outside [{lo}, {hi}]"
+
+    status = raw_row["status"].strip().upper()
+    if status not in schema["allowed_status"]:
+        return None, f"invalid status '{status}'"
+
+    return {
+        "timestamp": raw_row["timestamp"].strip(),
+        "sensor_id": raw_row["sensor_id"].strip(),
+        "temp_c": temp_c,
+        "status": status,
+    }, None
+
+
+samples = [
+    {"timestamp": "08:00", "sensor_id": "S1", "temp_c": "23.4", "status": "ok"},
+    {"timestamp": "08:01", "sensor_id": "S1", "temp_c": "N/A", "status": "OK"},
+    {"timestamp": "08:02", "sensor_id": "", "temp_c": "25.0", "status": "OK"},
+    {"timestamp": "08:03", "sensor_id": "S1", "temp_c": "999.0", "status": "OK"},
+    {"timestamp": "08:04", "sensor_id": "S1", "temp_c": "26.0", "status": "BOOT"},
+]
+
+for idx, row in enumerate(samples):
+    clean, reason = validate_row(row, SENSOR_SCHEMA)
+    print(f"Row {idx}: {'VALID -&gt; ' + str(clean) if clean else 'REJECTED -&gt; ' + reason}")
+
+c0, e0 = validate_row(samples[0], SENSOR_SCHEMA)
+assert e0 is None and c0["temp_c"] == 23.4 and c0["status"] == "OK"
+assert validate_row(samples[1], SENSOR_SCHEMA)[0] is None
+assert validate_row(samples[3], SENSOR_SCHEMA)[0] is None
+print("Schema validator assertions passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 5.5 -->
+    <section id="full-io-pipeline">
+      <h2><span class="sec-num">5.5</span>End-to-End Read &rarr; Validate &rarr; Export Pipeline</h2>
+      <p>Now combine CSV reading, header checking, row validation, summary aggregation, and JSON export into a 6-function pipeline. Notice the conservation invariant: <code>len(valid) + len(rejected) == total_rows</code>.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 5.4: Complete CSV Read -&gt; Validate -&gt; Summarize -&gt; JSON pipeline">
+        <pre><code>import csv
+import io
+import json
+
+SCHEMA = {
+    "required": ("timestamp", "axis", "pos_mm"),
+    "pos_range": (0.0, 500.0),
+    "allowed_axes": {"X", "Y", "Z"},
+}
+
+CNC_CSV = """timestamp,axis,pos_mm
+10:00:01,X,120.5
+10:00:02,Y,bad_val
+10:00:03,X,125.0
+10:00:04,W,50.0
+10:00:05,Z,610.0
+10:00:06,Y,84.2
+"""
+
+
+def read_rows(csv_text):
+    """Parse CSV text into (fieldnames, list_of_row_dicts)."""
+    reader = csv.DictReader(io.StringIO(csv_text.strip()))
+    return list(reader.fieldnames or []), list(reader)
+
+
+def check_header(fieldnames, required):
+    """Return list of missing required column names."""
+    return [col for col in required if col not in fieldnames]
+
+
+def validate_position_row(row, schema):
+    """Validate one CNC axis position row."""
+    for col in schema["required"]:
+        if not (row.get(col) or "").strip():
+            return None, f"empty {col}"
+    axis = row["axis"].strip().upper()
+    if axis not in schema["allowed_axes"]:
+        return None, f"unknown axis {axis}"
+    try:
+        pos_mm = float(row["pos_mm"])
+    except ValueError:
+        return None, f"bad float '{row['pos_mm']}'"
+    lo, hi = schema["pos_range"]
+    if not (lo &lt;= pos_mm &lt;= hi):
+        return None, f"pos {pos_mm} out of bounds"
+    return {"timestamp": row["timestamp"].strip(), "axis": axis, "pos_mm": pos_mm}, None
+
+
+def split_valid_rejected(raw_rows, schema):
+    """Partition raw rows into (valid_rows, rejected_entries)."""
+    valid, rejected = [], []
+    for idx, row in enumerate(raw_rows, start=1):
+        clean, reason = validate_position_row(row, schema)
+        if clean is not None:
+            valid.append(clean)
+        else:
+            rejected.append({"row": idx, "reason": reason})
+    return valid, rejected
+
+
+def summarize_positions(valid_rows, rejected_rows):
+    """Build a JSON-ready summary dictionary."""
+    counts_by_axis = {}
+    for rec in valid_rows:
+        ax = rec["axis"]
+        counts_by_axis[ax] = counts_by_axis.get(ax, 0) + 1
+    return {
+        "valid_count": len(valid_rows),
+        "rejected_count": len(rejected_rows),
+        "counts_by_axis": counts_by_axis,
+        "rejected": rejected_rows,
+    }
+
+
+def run_cnc_ingest(csv_text, schema):
+    """Wire Read -&gt; Header Check -&gt; Validate -&gt; Summarize -&gt; JSON."""
+    headers, raw_rows = read_rows(csv_text)
+    missing = check_header(headers, schema["required"])
+    if missing:
+        raise ValueError(f"Missing CSV columns: {missing}")
+    valid, rejected = split_valid_rejected(raw_rows, schema)
+    assert len(valid) + len(rejected) == len(raw_rows)
+    summary = summarize_positions(valid, rejected)
+    return json.dumps(summary, indent=2), valid, rejected
+
+
+json_report, valid_rows, rejected_rows = run_cnc_ingest(CNC_CSV, SCHEMA)
+assert len(valid_rows) == 3
+assert len(rejected_rows) == 3
+assert valid_rows[0]["pos_mm"] == 120.5
+
+print(json_report)
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 5.6 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">5.6</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 5.1</span>
+          <h3>Checking CSV Headers Before Iterating Rows</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A field engineer accidentally exports a CSV with column <code>temp</code> instead of <code>temp_c</code>. Without a header check, a 10,000-row log reports 10,000 individual row errors. Write a fast header-validation stage that fails immediately with an informative <code>ValueError</code> listing the missing columns.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Inspect <code>reader.fieldnames</code>.</strong> After creating <code>reader = csv.DictReader(f)</code>, <code>reader.fieldnames</code> holds the exact list of header strings.</p>
+            <p><strong>Step 2 &mdash; Compute missing columns via set/list difference.</strong></p>
+            <pre><code>def verify_columns(fieldnames, required_columns):
+    """Raise ValueError if any required column is absent from fieldnames."""
+    present = set(fieldnames or [])
+    missing = [col for col in required_columns if col not in present]
+    if missing:
+        raise ValueError(f"CSV missing required columns: {', '.join(missing)}")</code></pre>
+            <p><strong>Step 3 &mdash; Verify with <code>assert</code>.</strong> Calling <code>verify_columns(["timestamp", "temp"], ["timestamp", "temp_c"])</code> raises <code>ValueError: CSV missing required columns: temp_c</code> before reading a single data row.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 5.2</span>
+          <h3>Validating a JSON Calibration Payload</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A robot controller loads a JSON config dict with required keys <code>"robot_id"</code> (non-empty string), <code>"max_speed_mm_s"</code> (number &gt; 0), and <code>"joints"</code> (non-empty list). Write <code>validate_robot_config(cfg)</code> returning a list of error strings (empty list means valid).</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Check type of root object and every required field.</strong> Note one subtle Python gotcha: <code>isinstance(True, int)</code> is <code>True</code> because <code>bool</code> subclasses <code>int</code>! Reject booleans explicitly when checking numbers.</p>
+            <pre><code>def is_number(val):
+    """Return True for int/float values, excluding booleans."""
+    return isinstance(val, (int, float)) and not isinstance(val, bool)
+
+
+def validate_robot_config(cfg):
+    """Return a list of schema violations for a parsed JSON robot config."""
+    errors = []
+    if not isinstance(cfg, dict):
+        return ["Root JSON value must be an object"]
+    rid = cfg.get("robot_id")
+    if not isinstance(rid, str) or not rid.strip():
+        errors.append("robot_id must be a non-empty string")
+    spd = cfg.get("max_speed_mm_s")
+    if not is_number(spd) or spd &lt;= 0:
+        errors.append("max_speed_mm_s must be a positive number")
+    joints = cfg.get("joints")
+    if not isinstance(joints, list) or len(joints) == 0:
+        errors.append("joints must be a non-empty list")
+    return errors
+
+
+assert validate_robot_config({"robot_id": "ARM-1", "max_speed_mm_s": 250, "joints": ["J1", "J2"]}) == []
+assert len(validate_robot_config({"robot_id": "", "max_speed_mm_s": True, "joints": []})) == 3</code></pre>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 5.7 -->
+    <section id="exercises">
+      <h2><span class="sec-num">5.7</span>Exercises</h2>
+      <p>Use the level buttons to focus on Basic, Standard, or Challenge tasks.</p>
+
+      <section class="exercise-bank" aria-label="Week 05 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Parse a Small CSV String</h3>
+          </div>
+          <p>Use <code>csv.DictReader</code> and <code>io.StringIO</code> to read <code>"id,volts\nA1,3.3\nA2,5.0"</code> and return a list of float voltages <code>[3.3, 5.0]</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import csv, io
+
+def extract_voltages(csv_text):
+    reader = csv.DictReader(io.StringIO(csv_text.strip()))
+    return [float(row["volts"]) for row in reader]
+
+assert extract_voltages("id,volts\nA1,3.3\nA2,5.0") == [3.3, 5.0]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Serialize a Summary to Pretty JSON</h3>
+          </div>
+          <p>Write <code>to_pretty_json(summary_dict)</code> that converts a dictionary to indented JSON (<code>indent=2</code>, <code>sort_keys=True</code>) and verify round-trip equality with <code>json.loads</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import json
+
+def to_pretty_json(summary_dict):
+    return json.dumps(summary_dict, indent=2, sort_keys=True)
+
+data = {"sensor": "S1", "mean_c": 24.5, "ok": True}
+assert json.loads(to_pretty_json(data)) == data</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Check Required Columns</h3>
+          </div>
+          <p>Write <code>has_required_columns(fieldnames, required)</code> returning <code>True</code> only if every column in <code>required</code> is present in <code>fieldnames</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def has_required_columns(fieldnames, required):
+    present = set(fieldnames)
+    return all(col in present for col in required)
+
+assert has_required_columns(["ts", "id", "val"], ["ts", "val"]) is True
+assert has_required_columns(["ts", "id"], ["ts", "val"]) is False</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Safe Integer Parser for Encoder Ticks</h3>
+          </div>
+          <p>Write <code>parse_tick_row(row)</code> that converts <code>row["ticks"]</code> to an <code>int</code> and rejects floats like <code>"12.5"</code>, empty strings, or negative values, returning <code>(int_val, None)</code> or <code>(None, reason)</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def parse_tick_row(row):
+    raw = str(row.get("ticks", "")).strip()
+    try:
+        ticks = int(raw)
+    except ValueError:
+        return None, f"not an integer: '{raw}'"
+    if ticks &lt; 0:
+        return None, f"negative ticks: {ticks}"
+    return ticks, None
+
+assert parse_tick_row({"ticks": "420"}) == (420, None)
+assert parse_tick_row({"ticks": "12.5"})[0] is None
+assert parse_tick_row({"ticks": "-5"})[0] is None</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: CSV to JSON Converter Stage</h3>
+          </div>
+          <p>Write <code>csv_to_json_records(csv_text)</code> that parses a CSV with columns <code>sensor_id,value</code>, keeps only rows where <code>value</code> parses as a float, and returns a JSON string of <code>[{"sensor_id": ..., "value": float}, ...]</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import csv, io, json
+
+def csv_to_json_records(csv_text):
+    clean = []
+    for row in csv.DictReader(io.StringIO(csv_text.strip())):
+        try:
+            val = float(row["value"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        clean.append({"sensor_id": row["sensor_id"].strip(), "value": val})
+    return json.dumps(clean)
+
+out = json.loads(csv_to_json_records("sensor_id,value\nS1,10.5\nS2,ERR\nS3,20.0"))
+assert out == [{"sensor_id": "S1", "value": 10.5}, {"sensor_id": "S3", "value": 20.0}]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Export Filtered Records with <code>DictWriter</code></h3>
+          </div>
+          <p>Write <code>write_filtered_csv(records, min_val)</code> taking a list of <code>{"id": str, "temp_c": float}</code> dicts and returning a CSV string containing only rows with <code>temp_c &gt;= min_val</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import csv, io
+
+def write_filtered_csv(records, min_val):
+    kept = [r for r in records if r["temp_c"] &gt;= min_val]
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=["id", "temp_c"])
+    writer.writeheader()
+    writer.writerows(kept)
+    return buf.getvalue()
+
+text = write_filtered_csv([{"id": "S1", "temp_c": 18.0}, {"id": "S2", "temp_c": 26.5}], 20.0)
+rows = list(csv.DictReader(io.StringIO(text)))
+assert len(rows) == 1 and rows[0]["id"] == "S2"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Schema Validator Counting Errors by Reason</h3>
+          </div>
+          <p>Extend row validation so <code>audit_csv(csv_text, schema)</code> returns <code>{"valid": [...], "error_counts": {reason_category: count}}</code> grouping failures into <code>"missing_field"</code>, <code>"bad_number"</code>, and <code>"out_of_range"</code>. Verify <code>len(valid) + sum(error_counts.values()) == total_rows</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import csv, io
+
+def classify_row(row, lo, hi):
+    if not (row.get("id") or "").strip() or not (row.get("val") or "").strip():
+        return None, "missing_field"
+    try:
+        v = float(row["val"])
+    except ValueError:
+        return None, "bad_number"
+    if not (lo &lt;= v &lt;= hi):
+        return None, "out_of_range"
+    return {"id": row["id"].strip(), "val": v}, None
+
+def audit_csv(csv_text, lo=0.0, hi=100.0):
+    rows = list(csv.DictReader(io.StringIO(csv_text.strip())))
+    valid, err_counts = [], {}
+    for row in rows:
+        rec, cat = classify_row(row, lo, hi)
+        if rec is not None:
+            valid.append(rec)
+        else:
+            err_counts[cat] = err_counts.get(cat, 0) + 1
+    assert len(valid) + sum(err_counts.values()) == len(rows)
+    return {"valid": valid, "error_counts": err_counts}
+
+res = audit_csv("id,val\nS1,50\nS2,\nS3,abc\nS4,150\nS5,20")
+assert len(res["valid"]) == 2
+assert res["error_counts"] == {"missing_field": 1, "bad_number": 1, "out_of_range": 1}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Merge CSV Telemetry with JSON Calibration</h3>
+          </div>
+          <p>Write a 4-function pipeline that reads a JSON calibration map <code>{"S1": {"gain": 2.0, "offset": -1.0}}</code> and a CSV telemetry string <code>"sensor,raw\nS1,5.0\nS2,4.0"</code>, validates rows, calibrates only sensors present in the JSON map, and returns calibrated records plus skipped unknown-sensor rows.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import csv, io, json
+
+def load_cal(json_text):
+    return json.loads(json_text)
+
+def load_telemetry(csv_text):
+    return list(csv.DictReader(io.StringIO(csv_text.strip())))
+
+def calibrate_rows(rows, cal_map):
+    calibrated, skipped = [], []
+    for row in rows:
+        sid = (row.get("sensor") or "").strip()
+        if sid not in cal_map:
+            skipped.append(row)
+            continue
+        raw = float(row["raw"])
+        c = cal_map[sid]
+        calibrated.append({"sensor": sid, "value": raw * c["gain"] + c["offset"]})
+    return calibrated, skipped
+
+cal = load_cal('{"S1": {"gain": 2.0, "offset": -1.0}}')
+rows = load_telemetry("sensor,raw\nS1,5.0\nS2,4.0")
+good, skip = calibrate_rows(rows, cal)
+assert good == [{"sensor": "S1", "value": 9.0}]
+assert len(skip) == 1</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Strict JSON Schema Checker for Nested Batches</h3>
+          </div>
+          <p>Write <code>validate_batch_json(text)</code> that parses a JSON string expected to have <code>{"batch_id": str, "readings": [float, ...]}</code>. Catch <code>json.JSONDecodeError</code>, reject non-numeric or boolean elements inside <code>readings</code>, and return <code>(parsed_dict, [])</code> or <code>(None, [errors...])</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import json
+
+def validate_batch_json(text):
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError as err:
+        return None, [f"JSON syntax error: {err.msg}"]
+    errors = []
+    if not isinstance(obj, dict):
+        return None, ["Expected JSON object"]
+    if not isinstance(obj.get("batch_id"), str) or not obj["batch_id"].strip():
+        errors.append("batch_id must be a non-empty string")
+    readings = obj.get("readings")
+    if not isinstance(readings, list) or not all(
+        isinstance(x, (int, float)) and not isinstance(x, bool) for x in readings
+    ):
+        errors.append("readings must be a list of numbers")
+    return (obj, []) if not errors else (None, errors)
+
+ok_obj, errs = validate_batch_json('{"batch_id": "B01", "readings": [1.2, 3.4]}')
+assert ok_obj is not None and errs == []
+bad_obj, bad_errs = validate_batch_json('{"batch_id": "B01", "readings": [1.2, true]}')
+assert bad_obj is None and len(bad_errs) == 1</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 5.8 -->
+    <section id="self-check">
+      <h2><span class="sec-num">5.8</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w5-heading">
+        <div class="sc-head">
+          <h3 id="sc-w5-heading">Week 05 Self-Check</h3>
+          <p>Test your understanding of CSV/JSON parsing and schema validation.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> When <code>csv.DictReader</code> reads the row <code>S01,24.5,100</code>, what Python type is <code>row["temp_c"]</code> (the <code>24.5</code> field)?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w5_q1" value="a"> <code>float</code></label>
+            <label class="sc-choice"><input type="radio" name="w5_q1" value="b"> <code>int</code></label>
+            <label class="sc-choice"><input type="radio" name="w5_q1" value="c"> <code>str</code></label>
+            <label class="sc-choice"><input type="radio" name="w5_q1" value="d"> <code>NoneType</code></label>
+          </div>
+          <div class="sc-solution"><p>CSV stores plain text without type metadata, so <code>csv.DictReader</code> returns every value as a <code>str</code>. Your validation stage must explicitly convert numeric columns with <code>float()</code> or <code>int()</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="json.loads|loads|loads()" data-placeholder="function name">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Which function in the <code>json</code> module parses a JSON-formatted Python <em>string</em> into a Python dictionary or list?</p>
+          <div class="sc-solution"><p><code>json.loads(text)</code> parses a JSON string (the trailing <code>s</code> stands for <em>string</em>). <code>json.load(file_obj)</code> reads from an open file object.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Why should you use <code>csv.DictReader</code> instead of calling <code>line.split(",")</code> on CSV text?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w5_q3" value="a"> <code>csv.DictReader</code> automatically deletes outliers.</label>
+            <label class="sc-choice"><input type="radio" name="w5_q3" value="b"> It correctly handles quoted commas, line endings, and lets you access columns by header name.</label>
+            <label class="sc-choice"><input type="radio" name="w5_q3" value="c"> <code>str.split()</code> cannot split on commas in Python 3.</label>
+            <label class="sc-choice"><input type="radio" name="w5_q3" value="d"> It converts every column to a NumPy array automatically.</label>
+          </div>
+          <div class="sc-solution"><p><code>csv.DictReader</code> parses RFC-style quoting, handles <code>\r\n</code> vs <code>\n</code>, and keys each row by header name so your code does not break if columns are reordered.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="17" data-tol="0.01" data-unit="rows">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A CSV log contains 20 data rows. Your schema validator rejects 3 rows (one missing field, one non-numeric string, one out-of-range reading). How many valid rows must the validator return to satisfy row conservation?</p>
+          <div class="sc-solution"><p>Row conservation requires <code>len(valid) + len(rejected) == total_rows</code>, so <code>valid = 20 - 3 = 17</code> rows.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which exception should you catch when calling <code>json.loads(raw_text)</code> on a potentially malformed configuration string?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w5_q5" value="a"> <code>ZeroDivisionError</code></label>
+            <label class="sc-choice"><input type="radio" name="w5_q5" value="b"> <code>IndexError</code></label>
+            <label class="sc-choice"><input type="radio" name="w5_q5" value="c"> <code>KeyError</code></label>
+            <label class="sc-choice"><input type="radio" name="w5_q5" value="d"> <code>json.JSONDecodeError</code></label>
+          </div>
+          <div class="sc-solution"><p>Catch <code>json.JSONDecodeError</code> explicitly (a subclass of <code>ValueError</code>) so you can report the exact line and column of the syntax error without hiding unrelated bugs.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="stringio|io.stringio" data-placeholder="standard library class">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which class in Python's <code>io</code> module wraps a plain string so <code>csv.DictReader</code> can read it like an open file during unit tests?</p>
+          <div class="sc-solution"><p><code>io.StringIO</code> creates an in-memory text stream from a string, letting you test CSV reading and writing functions without touching disk files.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w4/">&larr; Week 04: dict as a Pipeline Tool</a>
+      <a href="../">Course home</a>
+      <a href="../w6/">Week 06: Cleaning &amp; Normalising &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 05 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

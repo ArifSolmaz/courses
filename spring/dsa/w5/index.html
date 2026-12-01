@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 05: Recursion &amp; the Call Stack — DSA</title>
+  <meta name="description" content="DSA Week 05: Recursion, call stack frames, base and recursive cases, exponential tree blowup, and a first look at memoization with safe memo=None defaults.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 05</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 05 &middot; Phase 2: Linear Structures &amp; Recursion</p>
+      <h1 id="page-title">Recursion &amp; the Call Stack</h1>
+      <p class="lede">Trace how Python manages recursive calls on the call stack, see why repeated subproblems explode exponentially, and take a first look at memoization to cut redundant calls back to linear time.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">Call stack frames</span>
+        <span class="chip">Base &amp; recursive step</span>
+        <span class="chip">Memoization (first look)</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_05.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 05</span>
+      <ul>
+        <li>Identify the two mandatory parts of every recursive function: a <strong>base case</strong> and a <strong>recursive step</strong> that strictly shrinks toward the base case.</li>
+        <li>Trace stack frames (local variables and return addresses) pushed and popped on Python's call stack, and predict recursion depth and space cost.</li>
+        <li>Count recursive calls to see why naive two-branch recursion (like Fibonacci) blows up exponentially.</li>
+        <li>Apply simple dictionary memoization (safely using <code>memo=None</code>, never <code>memo={}</code>) as a first look at caching repeated work.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build and measure</span>
+      <p>Recursion is powered by the exact <strong>Stack (LIFO)</strong> structure you built in Week 4. Measuring the number of recursive calls reveals immediately whether a function does linear work ($O(n)$) or repeats the same subproblems exponentially ($O(2^n)$).</p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#anatomy">1. Base case &amp; recursive step</a></li>
+        <li><a href="#call-stack">2. The call stack &amp; stack depth</a></li>
+        <li><a href="#blowup">3. Overlapping subproblems &amp; memoization</a></li>
+        <li><a href="#examples">4. Worked examples</a></li>
+        <li><a href="#interactive">5. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">6. Exercises</a></li>
+        <li><a href="#self-check">7. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="anatomy" aria-labelledby="h-anatomy">
+      <h2 id="h-anatomy"><span class="sec-num">01</span>Anatomy of a Recursive Function</h2>
+      <p>A function is <strong>recursive</strong> when it calls itself on a smaller version of the same problem. Recursion is natural for hierarchical or self-similar data &mdash; nested assemblies, folder trees, binary search, merge sort, and binary trees (Weeks 6, 7, 10, and 11).</p>
+      <p>Every correct recursive function needs two parts:</p>
+      <ol>
+        <li><strong>Base case:</strong> The smallest input that returns immediately without making another recursive call.</li>
+        <li><strong>Recursive step:</strong> Breaks the input into one or more <em>strictly smaller</em> subproblems and combines their results.</li>
+      </ol>
+
+      <pre><code>def factorial(n):
+    if n &lt;= 1:              # 1. Base case: stops recursion
+        return 1
+    return n * factorial(n - 1)  # 2. Recursive step: n shrinks by 1</code></pre>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Nested Bill of Materials (BOM) mass</span>
+        <p>A robotic arm assembly contains subassemblies (shoulder, elbow, wrist), and each subassembly contains smaller modules or individual fasteners. Computing total mass recursively takes one rule: a single part returns its own mass (base case), while an assembly returns the sum of the recursive masses of its children.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="call-stack" aria-labelledby="h-call-stack">
+      <h2 id="h-call-stack"><span class="sec-num">02</span>The Call Stack &amp; Memory Cost</h2>
+      <p>Each time Python enters a function call, it pushes a <strong>stack frame</strong> onto the call stack. That frame holds the function's local variables (like <code>n</code>) and remembers which line to resume when the inner call returns. When a call hits <code>return</code>, Python pops its frame off the stack.</p>
+
+      <pre><code>Push order (going down):           Pop order (returning up):
+  factorial(4) waits for 4 * ?       factorial(1) -&gt; 1
+    factorial(3) waits for 3 * ?     factorial(2) -&gt; 2 * 1 = 2
+      factorial(2) waits for 2 * ?   factorial(3) -&gt; 3 * 2 = 6
+        factorial(1) [base case!]    factorial(4) -&gt; 4 * 6 = 24</code></pre>
+
+      <p>Because every paused frame occupies memory until its children finish, a recursive function uses <strong>$O(d)$ extra space</strong> where $d$ is the maximum call-stack depth:</p>
+      <ul>
+        <li><code>factorial(n)</code> reaches depth $n$ &rarr; $O(n)$ time and $O(n)$ stack space.</li>
+        <li>Halving recursion (like binary search on $n$ items) reaches depth $\approx \log_2 n$ &rarr; $O(\log n)$ stack space.</li>
+        <li>Python enforces a safety cap (<code>sys.getrecursionlimit()</code>, typically $1{,}000$ frames). If you forget a base case or pass $n = 5{,}000$ to linear recursion, Python raises <code>RecursionError</code> to prevent crashing the process.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="blowup" aria-labelledby="h-blowup">
+      <h2 id="h-blowup"><span class="sec-num">03</span>Exponential Blowup &amp; Memoization (First Look)</h2>
+      <p>Consider counting how many step sequences reach joint position $n$ using $+1$ or $+2$ encoder increments (the Fibonacci recurrence $F(n) = F(n - 1) + F(n - 2)$ with $F(0) = 0, F(1) = 1$). Because each call makes <em>two</em> recursive calls, the recursion tree branches rapidly and recomputes the same values over and over:</p>
+
+      <pre><code>                  fib(5)
+                /        \
+           fib(4)         fib(3)     &lt;-- fib(3) computed twice!
+          /      \       /      \
+      fib(3)   fib(2) fib(2)  fib(1) &lt;-- fib(2) computed 3 times!
+      /    \
+  fib(2)  fib(1)</code></pre>
+
+      <p>Without caching, the number of calls grows as $O(\phi^n)$ where $\phi \approx 1.618$ (exponential!). For $n = 20$, naive <code>fib</code> makes $21{,}891$ calls; for $n = 40$, it makes over $331{,}000{,}000$ calls.</p>
+
+      <h3>Fixing repeated work with memoization</h3>
+      <p><strong>Memoization</strong> stores each computed answer in a Python <code>dict</code> keyed by <code>n</code>. Before computing <code>fib(n)</code>, check <code>if n in memo: return memo[n]</code>. Each value $0, 1, \dots, n$ is now computed at most once, collapsing total calls from exponential to at most $2n - 1 = O(n)$!</p>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Python trap: never write <code>def f(n, memo={}):</code></span>
+        <p>Default argument values in Python are created <strong>once</strong> when the function is defined, not on each call. Using <code>memo={}</code> shares the same dictionary across separate runs and tests, hiding bugs! Always write <code>memo=None</code> and create a fresh dictionary inside the function: <code>if memo is None: memo = {}</code>.</p>
+      </div>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Scope note &mdash; Pointer to Algorithm Analysis (AA)</span>
+        <p>In DSA, memoization is introduced only as a first look at trading $O(n)$ memory for speed when recursive subproblems overlap. Full dynamic programming (bottom-up tables, Bellman equations, and multi-dimensional state spaces) is taught in third-year <a href="../../../aa/">Algorithm Analysis (AA)</a>.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">04</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 5.1</span>
+          <h3>Tracing stack depth and mass of a nested robot assembly</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A robot arm is represented as a nested dictionary where leaves are masses in grams and internal nodes are subassemblies:</p>
+          <pre><code>arm = {
+    "base_plate": 420,
+    "wrist": {
+        "servo": 180,
+        "gripper": {"left_jaw": 65, "right_jaw": 65}
+    }
+}</code></pre>
+          <p>Trace every call to <code>total_mass(part)</code>, compute the total mass, and find the maximum call-stack depth.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>Depth 1: <code>total_mass(arm)</code> iterates keys <code>"base_plate"</code> and <code>"wrist"</code>.</li>
+              <li>Depth 2: <code>total_mass(420)</code> hits base case (<code>isinstance(part, (int, float))</code>) &rarr; returns <code>420</code>.</li>
+              <li>Depth 2: <code>total_mass(arm["wrist"])</code> iterates <code>"servo"</code> and <code>"gripper"</code>.</li>
+              <li>Depth 3: <code>total_mass(180)</code> &rarr; returns <code>180</code>.</li>
+              <li>Depth 3: <code>total_mass(gripper)</code> calls Depth 4 <code>total_mass(65)</code> twice &rarr; returns $65 + 65 = 130$.</li>
+              <li>Depth 2 returns $180 + 130 = 310$; Depth 1 returns $420 + 310 = 730\text{ g}$.</li>
+              <li>Maximum stack depth $= 4$ frames (equal to the deepest nesting level + 1).</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 5.2</span>
+          <h3>Counting exact calls for naive vs memoized <code>fib(6)</code></h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Let $C(n)$ be the total number of calls made by naive <code>fib(n)</code>. Given $C(0) = 1$, $C(1) = 1$, and $C(n) = 1 + C(n - 1) + C(n - 2)$, compute $C(6)$ and compare with memoized <code>fib_memo(6)</code>.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>Compute naive counts bottom up:
+                $C(2) = 1 + 1 + 1 = 3$,
+                $C(3) = 1 + 3 + 1 = 5$,
+                $C(4) = 1 + 5 + 3 = 9$,
+                $C(5) = 1 + 9 + 5 = 15$,
+                $C(6) = 1 + 15 + 9 = 25$ calls.
+              </li>
+              <li>With memoization, <code>fib_memo(6)</code> calls down the left spine ($6 \to 5 \to 4 \to 3 \to 2 \to 1$, $6$ calls), then each right child ($0, 1, 2, 3, 4$) hits the base case or <code>memo</code> immediately in $1$ call ($5$ calls): $6 + 5 = 11 = 2(6) - 1$ calls.</li>
+              <li>Even at tiny $n = 6$, memoization cuts calls by more than half ($25 \to 11$); at $n = 20$, it cuts $21{,}891$ calls down to $39$ ($561\times$ fewer calls!).</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">05</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+
+      <div class="py-cell" data-py-cell data-title="Lab 5.1: Visualizing call stack frames &amp; recursive BOM mass">
+        <pre><code>def trace_factorial(n, depth=0):
+    indent = "  " * depth
+    print(f"{indent}-> enter factorial({n}) [stack depth={depth + 1}]")
+    if n <= 1:
+        print(f"{indent}<- base case returns 1")
+        return 1
+    sub = trace_factorial(n - 1, depth + 1)
+    ans = n * sub
+    print(f"{indent}<- factorial({n}) returns {ans}")
+    return ans
+
+
+def total_mass(node):
+    if isinstance(node, (int, float)):
+        return node
+    return sum(total_mass(child) for child in node.values())
+
+
+res = trace_factorial(4)
+assert res == 24
+
+robot_arm = {
+    "base_plate": 420,
+    "wrist": {
+        "servo": 180,
+        "gripper": {"left_jaw": 65, "right_jaw": 65},
+    },
+}
+mass_g = total_mass(robot_arm)
+print(f"\nTotal robot arm mass = {mass_g} g")
+assert mass_g == 730
+print("Lab 5.1 checks passed.")
+</code></pre>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 5.2: Safe memoization (memo=None) &amp; timing comparison">
+        <pre><code>import time
+
+
+def fib_naive(n):
+    if n <= 1:
+        return n
+    return fib_naive(n - 1) + fib_naive(n - 2)
+
+
+def fib_memo(n, memo=None):
+    if memo is None:
+        memo = {}
+    if n <= 1:
+        return n
+    if n in memo:
+        return memo[n]
+    memo[n] = fib_memo(n - 1, memo) + fib_memo(n - 2, memo)
+    return memo[n]
+
+
+for n in [10, 18, 24]:
+    t0 = time.perf_counter()
+    v1 = fib_naive(n)
+    t_naive = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    v2 = fib_memo(n)
+    t_memo = (time.perf_counter() - t0) * 1000.0
+
+    assert v1 == v2
+    print(f"n={n:2d} | fib={v1:6d} | naive={t_naive:7.3f} ms | memo={t_memo:6.4f} ms")
+
+print("fib_memo(50) =", fib_memo(50))
+assert fib_memo(50) == 12586269025
+</code></pre>
+      </div>
+
+      <h3>Operation-Counting Experiment: Memoized $O(n)$ vs Naive Exponential Calls</h3>
+      <p>Run the widget below to compare recursive call counts for $n = 4, 8, 12, 16, 20$. Click <strong>Log-Log</strong> to see <code>memo_calls</code> hug the $n$ reference curve while <code>naive_calls</code> shoots far steeper than even $n^2$!</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 05 Op-Count: Memoized O(n) vs Naive Exponential Fibonacci Calls"
+           data-fn="count_ops"
+           data-sizes="4, 8, 12, 16, 20"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[4,8,12,16,20],"series":{"memo_calls":[7,15,23,31,39],"naive_calls":[9,67,465,3193,21891]}}'>
+        <pre><code>def count_ops(n):
+    memo_calls = [0]
+
+    def fib_memo(k, memo=None):
+        if memo is None:
+            memo = {}
+        memo_calls[0] += 1
+        if k <= 1:
+            return k
+        if k in memo:
+            return memo[k]
+        memo[k] = fib_memo(k - 1, memo) + fib_memo(k - 2, memo)
+        return memo[k]
+
+    naive_calls = [0]
+
+    def fib_naive(k):
+        naive_calls[0] += 1
+        if k <= 1:
+            return k
+        return fib_naive(k - 1) + fib_naive(k - 2)
+
+    fib_memo(n)
+    fib_naive(n)
+    return {
+        "memo_calls": memo_calls[0],
+        "naive_calls": naive_calls[0],
+    }
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">06</span>Exercises</h2>
+
+      <section class="exercise-bank" aria-label="Week 05 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Spot the missing base case</h3>
+          </div>
+          <p>Why does <code>def sum_down(n): return n + sum_down(n - 1)</code> fail when called with <code>sum_down(5)</code>? Fix it so <code>sum_down(0)</code> returns <code>0</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Without a base case, <code>n</code> decreases forever ($5, 4, 3, 2, 1, 0, -1, \dots$) until Python hits the call-stack limit and raises <code>RecursionError</code>. Add <code>if n &lt;= 0: return 0</code> at the top of the function.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Recursive maximum of a sensor list</h3>
+          </div>
+          <p>Write a recursive function <code>rec_max(values, idx=0)</code> that returns the maximum value in a non-empty list without slicing the list on every call (passing an index keeps time $O(n)$ instead of $O(n^2)$!).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def rec_max(values, idx=0):
+    if idx == len(values) - 1:
+        return values[idx]
+    rest_max = rec_max(values, idx + 1)
+    return values[idx] if values[idx] >= rest_max else rest_max</code></pre>
+            <p>Passing <code>idx + 1</code> avoids $O(n)$ slice copies, giving $O(n)$ time and $O(n)$ stack space.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Fast exponentiation by squaring ($O(\log n)$)</h3>
+          </div>
+          <p>Write a recursive function <code>fast_pow(base, exp)</code> for non-negative integers using $a^k = (a^{k/2})^2$ when $k$ is even and $a \cdot a^{k-1}$ when $k$ is odd. Count recursive calls for <code>exp = 1024</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def fast_pow(base, exp):
+    if exp == 0:
+        return 1
+    if exp % 2 == 0:
+        half = fast_pow(base, exp // 2)
+        return half * half
+    return base * fast_pow(base, exp - 1)</code></pre>
+            <p>Never call <code>fast_pow(base, exp // 2) * fast_pow(base, exp // 2)</code> twice, or it becomes $O(n)$! Storing <code>half</code> makes <code>exp = 1024</code> take only $12$ calls ($O(\log \text{exp})$).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Count leaf components in a nested BOM</h3>
+          </div>
+          <p>Using the nested dictionary BOM format from Worked Example 5.1, write a recursive function <code>count_parts(node)</code> that returns the total number of individual leaf parts (numbers) at any nesting depth.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def count_parts(node):
+    if isinstance(node, (int, float)):
+        return 1
+    return sum(count_parts(child) for child in node.values())</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Actuator step sequences with $+1$, $+2$, or $+3$ increments</h3>
+          </div>
+          <p>A stepper motor moves from position $0$ to $n$ using moves of $+1$, $+2$, or $+3$ steps. Write a memoized recursive function <code>count_sequences(n, memo=None)</code> returning the number of distinct sequences, and verify <code>count_sequences(4) == 7</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def count_sequences(n, memo=None):
+    if memo is None:
+        memo = {}
+    if n == 0:
+        return 1
+    if n < 0:
+        return 0
+    if n in memo:
+        return memo[n]
+    memo[n] = (
+        count_sequences(n - 1, memo)
+        + count_sequences(n - 2, memo)
+        + count_sequences(n - 3, memo)
+    )
+    return memo[n]</code></pre>
+            <p>For $n = 4$: sequences are $(1,1,1,1), (1,1,2), (1,2,1), (2,1,1), (2,2), (1,3), (3,1)$ &rarr; $7$ sequences. Memoization keeps it $O(n)$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: Convert recursive <code>total_mass</code> to an explicit <code>Stack</code></h3>
+          </div>
+          <p>What if a deeply nested structure exceeds Python's recursion limit? Rewrite <code>total_mass(node)</code> iteratively using an explicit Python list as a LIFO stack so it never raises <code>RecursionError</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def total_mass_iterative(root):
+    stack = [root]
+    total = 0
+    while stack:
+        item = stack.pop()
+        if isinstance(item, (int, float)):
+            total += item
+        else:
+            stack.extend(item.values())
+    return total</code></pre>
+            <p>Every recursive algorithm can be converted into an iterative algorithm using an explicit stack.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w5-heading">
+        <div class="sc-head">
+          <h3 id="sc-w5-heading">Week 05 Self-Check</h3>
+          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which data structure does Python use internally to track active recursive calls, local variables, and return points?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w5_q1" value="a"> A FIFO queue</label>
+            <label class="sc-choice"><input type="radio" name="w5_q1" value="b"> A LIFO call stack</label>
+            <label class="sc-choice"><input type="radio" name="w5_q1" value="c"> A hash set</label>
+          </div>
+          <div class="sc-solution">
+            <p>Each recursive call pushes a frame onto the LIFO call stack; the most recently entered call must finish and pop before its caller resumes.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="25" data-tol="0" data-unit="calls">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> How many total calls does naive recursive <code>fib_naive(6)</code> make (including the initial call and all base-case calls)?</p>
+          <div class="sc-solution">
+            <p>Using $C(0)=1, C(1)=1, C(n)=1+C(n-1)+C(n-2)$: $C(2)=3, C(3)=5, C(4)=9, C(5)=15, C(6)=25$ calls.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Why should you write <code>def fib_memo(n, memo=None):</code> instead of <code>def fib_memo(n, memo={}):</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w5_q3" value="a"> Python raises a <code>SyntaxError</code> for <code>memo={}</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w5_q3" value="b"> Dictionaries cannot store integer keys.</label>
+            <label class="sc-choice"><input type="radio" name="w5_q3" value="c"> A mutable default dict is created once at definition time and silently shared across separate top-level calls.</label>
+          </div>
+          <div class="sc-solution">
+            <p>Default arguments evaluate once when <code>def</code> executes. Initializing <code>if memo is None: memo = {}</code> ensures every top-level call gets a clean dictionary.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="31" data-tol="0" data-unit="calls">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> For $n \ge 1$, memoized <code>fib_memo(n)</code> makes $2n - 1$ calls in total. How many calls does it make for $n = 16$?</p>
+          <div class="sc-solution">
+            <p>$2(16) - 1 = 31$ calls (compared with $3{,}193$ calls for naive recursion!).</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="RecursionError|recursionerror">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which built-in Python exception is raised when a recursive function omits a base case and exceeds the call-stack limit?</p>
+          <div class="sc-solution">
+            <p>Python raises <code>RecursionError</code> (maximum recursion depth exceeded) when the call stack overflows its limit.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the call-stack space complexity of recursive <code>factorial(n)</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w5_q6" value="a"> $O(n)$</label>
+            <label class="sc-choice"><input type="radio" name="w5_q6" value="b"> $O(1)$</label>
+            <label class="sc-choice"><input type="radio" name="w5_q6" value="c"> $O(\log n)$</label>
+          </div>
+          <div class="sc-solution">
+            <p><code>factorial(n)</code> pushes $n$ active frames onto the call stack before hitting the base case <code>n == 1</code>, requiring $O(n)$ stack space.</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../w4/">&larr; Week 04: Stack, Queue &amp; Deque</a>
+      <a href="../">Course home</a>
+      <a href="../w6/">Week 06: Searching &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 05 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
+  </footer>
+</body>
+</html>

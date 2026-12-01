@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 09: Testing the Pipeline with assert — CP2</title>
+  <meta name="description" content="CP2 Week 09: Unit testing pure pipeline functions with assert, math.isclose for floats, testing exceptions, the 5-point edge-case checklist, invariants, and runnable test suites.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 09</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 5: Output &amp; Verification &middot; Week 09</p>
+      <h1 id="page-title">Testing the Pipeline with <code>assert</code></h1>
+      <p class="lede">Eye-balling printed numbers does not catch edge-case bugs or regressions. Build fast, repeatable <code>assert</code> test suites that verify every stage of your pipeline automatically.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">Unit tests</span>
+        <span class="chip">math.isclose</span>
+        <span class="chip">Edge-case checklist</span>
+        <span class="chip">Invariants</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_09.ipynb" target="_blank" rel="noopener">Open Week 09 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 09</span>
+      <ul>
+        <li>Write descriptive <code>assert condition, "message"</code> unit tests for pure functions using known expected outputs.</li>
+        <li>Compare floating-point outputs safely with <code>math.isclose()</code> instead of brittle exact <code>==</code> checks.</li>
+        <li>Verify that invalid inputs raise explicit exceptions (such as <code>ValueError</code>) without using bare <code>except:</code>.</li>
+        <li>Apply the <strong>5-point edge-case checklist</strong> (empty, single-element, constant/zero-range, boundary, and corrupt inputs) to every stage.</li>
+        <li>Write pipeline <strong>invariant tests</strong> (conservation of row counts, histogram sums, input immutability) and run a complete multi-stage <code>run_all_tests()</code> harness.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>The payoff of decomposing a problem into 6 to 8 pure functions (<strong>read &rarr; clean &rarr; process &rarr; output</strong>) is <strong>Verify</strong>: you can test each stage independently in milliseconds, pinpoint any failing stage immediately, and refactor later with zero fear of silent regressions.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#assert-floats">9.1 <code>assert</code>, Floats, and Exception Tests</a></li>
+        <li><a href="#edge-checklist">9.2 The 5-Point Edge-Case Checklist</a></li>
+        <li><a href="#invariants">9.3 Pipeline Invariants &amp; Immutability Checks</a></li>
+        <li><a href="#test-suite">9.4 Stage-by-Stage Test Suite for a Full Pipeline</a></li>
+        <li><a href="#worked-examples">9.5 Worked Examples</a></li>
+        <li><a href="#exercises">9.6 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">9.7 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 9.1 -->
+    <section id="assert-floats">
+      <h2><span class="sec-num">9.1</span><code>assert</code>, Floats, and Exception Tests</h2>
+      <p>An <code>assert</code> statement checks a boolean condition. If the condition is <code>True</code>, Python moves on silently; if <code>False</code>, Python raises <code>AssertionError</code> with your diagnostic message:</p>
+      <pre><code>got = adc_to_volts(512, v_ref=5.0, max_count=1023)
+assert math.isclose(got, 2.50244, rel_tol=1e-4), f"Expected ~2.5024 V, got {got}"</code></pre>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Two classic testing traps</span>
+        <p><strong>1. Never test floats with <code>==</code>:</strong> In binary floating-point, <code>0.1 + 0.2 == 0.3</code> is <code>False</code> (<code>0.30000000000000004</code>). Always use <code>math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-9)</code>.<br>
+        <strong>2. Never write bare <code>except:</code> in error tests:</strong> Always name the exact exception type (e.g., <code>except ValueError:</code>) and fail if no exception was raised.</p>
+      </div>
+
+      <p>Run Cell 9.1 to test float tolerance checks and a reusable <code>assert_raises</code> helper.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 9.1: math.isclose() and explicit exception testing">
+        <pre><code>import math
+
+
+def assert_raises(exc_type, func, *args, **kwargs):
+    """Verify that calling func(*args, **kwargs) raises exc_type."""
+    try:
+        func(*args, **kwargs)
+    except exc_type:
+        return  # expected exception occurred
+    raise AssertionError(f"Expected {exc_type.__name__} from {func.__name__}, but no error was raised")
+
+
+def voltage_divider(v_in, r1_ohm, r2_ohm):
+    """Compute output voltage of a resistive divider V_out = V_in * R2 / (R1 + R2)."""
+    if r1_ohm &lt; 0 or r2_ohm &lt; 0 or (r1_ohm + r2_ohm) == 0:
+        raise ValueError("Resistors must be non-negative and not both zero")
+    return v_in * (r2_ohm / (r1_ohm + r2_ohm))
+
+
+# Binary float demonstration
+print("0.1 + 0.2 == 0.3 ?", 0.1 + 0.2 == 0.3)
+print("math.isclose(0.1 + 0.2, 0.3) ?", math.isclose(0.1 + 0.2, 0.3))
+
+# Float tolerance check
+v_out = voltage_divider(5.0, 1000.0, 2000.0)
+assert math.isclose(v_out, 3.333333333, rel_tol=1e-6), f"Unexpected {v_out}"
+assert math.isclose(voltage_divider(12.0, 0.0, 1000.0), 12.0, abs_tol=1e-9)
+
+# Explicit exception checks
+assert_raises(ValueError, voltage_divider, 5.0, 0.0, 0.0)
+assert_raises(ValueError, voltage_divider, 5.0, -100.0, 1000.0)
+
+print(f"V_out = {v_out:.4f} V | Float and exception assertions passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 9.2 -->
+    <section id="edge-checklist">
+      <h2><span class="sec-num">9.2</span>The 5-Point Edge-Case Checklist</h2>
+      <p>Testing only one &ldquo;happy path&rdquo; input hides almost every real bug. For every pipeline function, check these five categories:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Example input</th>
+              <th>What bug it catches</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Empty input</strong></td>
+              <td><code>[]</code>, <code>""</code>, <code>{}</code></td>
+              <td><code>ZeroDivisionError</code> in <code>sum/len</code>, <code>ValueError</code> in <code>min([])</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>2. Single element</strong></td>
+              <td><code>[42.0]</code></td>
+              <td>Off-by-one loop bounds, division by <code>n - 1</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>3. Constant / zero-range</strong></td>
+              <td><code>[25.0, 25.0, 25.0]</code></td>
+              <td>Zero denominator in min-max scaling or z-score standardisation.</td>
+            </tr>
+            <tr>
+              <td><strong>4. Exact boundaries</strong></td>
+              <td><code>x == low</code>, <code>x == high</code></td>
+              <td>Wrong <code>&lt;</code> vs <code>&lt;=</code> inequality dropping valid boundary points.</td>
+            </tr>
+            <tr>
+              <td><strong>5. Invalid / corrupt input</strong></td>
+              <td><code>None</code>, <code>"ERR"</code>, <code>low &gt; high</code></td>
+              <td>Unhandled crashes instead of clean skip or explicit <code>ValueError</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Run Cell 9.2 to apply the full 5-point checklist to a min-max normalisation helper.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 9.2: Testing all 5 edge-case categories on normalize_readings">
+        <pre><code>import math
+
+
+def normalize_readings(values, low=0.0, high=1.0):
+    """Scale values linearly into [low, high] with empty and zero-range guards."""
+    if high &lt;= low:
+        raise ValueError("high must be greater than low")
+    if not values:
+        return []
+    mn, mx = min(values), max(values)
+    span = mx - mn
+    if span == 0:
+        return [float(low) for _ in values]
+    return [low + ((x - mn) / span) * (high - low) for x in values]
+
+
+def test_normalize_all_cases():
+    # Normal case
+    res = normalize_readings([10.0, 20.0, 30.0])
+    assert all(math.isclose(a, b, abs_tol=1e-9) for a, b in zip(res, [0.0, 0.5, 1.0]))
+
+    # 1. Empty input
+    assert normalize_readings([]) == []
+
+    # 2. Single element
+    assert normalize_readings([42.0]) == [0.0]
+
+    # 3. Constant / zero-range input
+    assert normalize_readings([25.0, 25.0, 25.0], low=10.0, high=20.0) == [10.0, 10.0, 10.0]
+
+    # 4. Exact boundary &amp; negative inputs
+    neg = normalize_readings([-10.0, 0.0, 10.0], low=-1.0, high=1.0)
+    assert all(math.isclose(a, b, abs_tol=1e-9) for a, b in zip(neg, [-1.0, 0.0, 1.0]))
+
+    # 5. Invalid config raises ValueError
+    try:
+        normalize_readings([1.0, 2.0], low=5.0, high=5.0)
+        raise AssertionError("Expected ValueError for low == high")
+    except ValueError:
+        pass
+
+
+test_normalize_all_cases()
+print("All 5 edge-case categories passed for normalize_readings!")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 9.3 -->
+    <section id="invariants">
+      <h2><span class="sec-num">9.3</span>Pipeline Invariants &amp; Immutability Checks</h2>
+      <p>Sometimes you do not want to hand-compute every output number on a 50-row test dataset. An <strong>invariant</strong> is a mathematical property that <em>must always hold</em> for any valid input:</p>
+      <ul>
+        <li><strong>Row conservation:</strong> <code>len(valid_rows) + len(rejected_rows) == len(raw_rows)</code>.</li>
+        <li><strong>Histogram conservation:</strong> <code>sum(hist.values()) == len(valid_values)</code>.</li>
+        <li><strong>Range bounds:</strong> After clamping to <code>[lo, hi]</code>, <code>min(out) &gt;= lo</code> and <code>max(out) &lt;= hi</code>.</li>
+        <li><strong>Purity / immutability:</strong> Snapshot inputs before calling a function (<code>before = [dict(r) for r in rows]</code>) and assert <code>rows == before</code> afterward.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Safety-critical log accounting</span>
+        <p>When auditing a robotic weld-cell shift log, every recorded trigger must end up accounted for: either valid or explicitly logged as rejected with a reason. A row-conservation invariant catches silent row drops immediately.</p>
+      </div>
+
+      <p>Run Cell 9.3 to see invariant and immutability assertions checking a cleaning stage.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 9.3: Conservation, bounds, and immutability invariants">
+        <pre><code>def clean_and_clip_rows(rows, lo_c=0.0, hi_c=100.0):
+    """Separate valid numeric rows (clipped to [lo_c, hi_c]) from rejected rows."""
+    valid, rejected = [], []
+    for row in rows:
+        copy_row = dict(row)
+        raw_val = copy_row.get("temp_c")
+        if raw_val is None or not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool):
+            rejected.append(copy_row)
+            continue
+        copy_row["temp_c"] = max(lo_c, min(hi_c, float(raw_val)))
+        valid.append(copy_row)
+    return valid, rejected
+
+
+raw_rows = [
+    {"id": 1, "temp_c": 24.5},
+    {"id": 2, "temp_c": None},
+    {"id": 3, "temp_c": 145.0},
+    {"id": 4, "temp_c": -12.0},
+    {"id": 5, "temp_c": "ERR"},
+]
+snapshot = [dict(r) for r in raw_rows]
+
+valid, rejected = clean_and_clip_rows(raw_rows, lo_c=0.0, hi_c=100.0)
+
+# Invariant 1: Row conservation
+assert len(valid) + len(rejected) == len(raw_rows)
+# Invariant 2: Bounds guarantee
+assert all(0.0 &lt;= r["temp_c"] &lt;= 100.0 for r in valid)
+# Invariant 3: Input immutability (purity)
+assert raw_rows == snapshot
+
+print(f"Total: {len(raw_rows)} = {len(valid)} valid + {len(rejected)} rejected")
+print("Conservation, bounds, and purity invariants all passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 9.4 -->
+    <section id="test-suite">
+      <h2><span class="sec-num">9.4</span>Stage-by-Stage Test Suite for a Full Pipeline</h2>
+      <p>Instead of scattering loose <code>assert</code> lines at the bottom of a notebook, group related checks into small <code>test_...()</code> functions and run them through one <code>run_all_tests(tests)</code> harness that prints a clean pass/fail summary for every stage.</p>
+
+      <p>Run Cell 9.4 to execute a complete 6-function sensor pipeline together with an 8-test verification suite.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 9.4: Runnable test suite for a 6-function sensor pipeline">
+        <pre><code>import csv
+import io
+import math
+
+# --- 6-FUNCTION SENSOR PIPELINE ---
+def parse_csv_rows(csv_text):
+    """Stage 1 (Read): parse CSV text into raw row dicts."""
+    if not csv_text.strip():
+        return []
+    return list(csv.DictReader(io.StringIO(csv_text.strip())))
+
+
+def validate_rows(raw_rows, lo=0.0, hi=120.0):
+    """Stage 2 (Validate/Clean): parse float temp_c and split valid vs rejected."""
+    valid, rejected = [], []
+    for r in raw_rows:
+        sid = (r.get("sensor_id") or "").strip()
+        if not sid:
+            rejected.append(r)
+            continue
+        try:
+            t = float(r.get("temp_c", ""))
+        except ValueError:
+            rejected.append(r)
+            continue
+        if lo &lt;= t &lt;= hi:
+            valid.append({"sensor_id": sid, "temp_c": t})
+        else:
+            rejected.append(r)
+    return valid, rejected
+
+
+def normalize_temps(valid_rows):
+    """Stage 3 (Normalise): return new rows with min-max 'norm' key in [0, 1]."""
+    if not valid_rows:
+        return []
+    vals = [r["temp_c"] for r in valid_rows]
+    lo, hi = min(vals), max(vals)
+    span = hi - lo
+    out = []
+    for r in valid_rows:
+        c = dict(r)
+        c["norm"] = 0.0 if span == 0 else (c["temp_c"] - lo) / span
+        out.append(c)
+    return out
+
+
+def count_by_sensor(valid_rows):
+    """Stage 4 (Process - Counter): tally readings per sensor_id."""
+    counts = {}
+    for r in valid_rows:
+        sid = r["sensor_id"]
+        counts[sid] = counts.get(sid, 0) + 1
+    return counts
+
+
+def compute_stats(valid_rows):
+    """Stage 5 (Process - Stats): compute overall count, min, max, and mean."""
+    if not valid_rows:
+        return {"count": 0, "min": None, "max": None, "mean": None}
+    vals = [r["temp_c"] for r in valid_rows]
+    return {
+        "count": len(vals),
+        "min": min(vals),
+        "max": max(vals),
+        "mean": sum(vals) / len(vals),
+    }
+
+
+def run_sensor_pipeline(csv_text, lo=0.0, hi=120.0):
+    """Stage 6 (Orchestrator): wire all stages with zero inline logic."""
+    raw = parse_csv_rows(csv_text)
+    valid, rejected = validate_rows(raw, lo=lo, hi=hi)
+    normed = normalize_temps(valid)
+    return {
+        "total": len(raw),
+        "valid": normed,
+        "rejected_count": len(rejected),
+        "by_sensor": count_by_sensor(valid),
+        "stats": compute_stats(valid),
+    }
+
+
+# --- TEST SUITE ---
+SAMPLE_CSV = """sensor_id,temp_c
+S1,20.0
+S2,40.0
+S1,ERR
+S2,180.0
+S1,30.0
+"""
+
+def test_parse_empty():
+    assert parse_csv_rows("") == []
+
+def test_parse_sample():
+    rows = parse_csv_rows(SAMPLE_CSV)
+    assert len(rows) == 5 and rows[0]["sensor_id"] == "S1"
+
+def test_validate_conservation():
+    raw = parse_csv_rows(SAMPLE_CSV)
+    valid, rej = validate_rows(raw)
+    assert len(valid) == 3 and len(rej) == 2
+    assert len(valid) + len(rej) == len(raw)
+
+def test_validate_boundaries():
+    raw = [{"sensor_id": "S1", "temp_c": "0.0"}, {"sensor_id": "S1", "temp_c": "120.0"}]
+    valid, rej = validate_rows(raw, lo=0.0, hi=120.0)
+    assert len(valid) == 2 and len(rej) == 0
+
+def test_normalize_zero_range_and_purity():
+    src = [{"sensor_id": "S1", "temp_c": 25.0}, {"sensor_id": "S1", "temp_c": 25.0}]
+    snap = [dict(r) for r in src]
+    out = normalize_temps(src)
+    assert [r["norm"] for r in out] == [0.0, 0.0]
+    assert src == snap  # purity preserved
+
+def test_counter_invariant():
+    valid = [{"sensor_id": "S1", "temp_c": 20.0}, {"sensor_id": "S2", "temp_c": 40.0}, {"sensor_id": "S1", "temp_c": 30.0}]
+    counts = count_by_sensor(valid)
+    assert counts == {"S1": 2, "S2": 1}
+    assert sum(counts.values()) == len(valid)
+
+def test_stats_float_tolerance():
+    valid = [{"sensor_id": "S1", "temp_c": 20.0}, {"sensor_id": "S2", "temp_c": 40.0}, {"sensor_id": "S1", "temp_c": 30.0}]
+    st = compute_stats(valid)
+    assert st["count"] == 3 and math.isclose(st["mean"], 30.0, abs_tol=1e-9)
+
+def test_full_pipeline_end_to_end():
+    res = run_sensor_pipeline(SAMPLE_CSV)
+    assert res["total"] == 5
+    assert len(res["valid"]) + res["rejected_count"] == res["total"]
+    assert math.isclose(res["valid"][2]["norm"], 0.5, abs_tol=1e-9)
+
+
+def run_all_tests(test_funcs):
+    passed = 0
+    failed = 0
+    for fn in test_funcs:
+        try:
+            fn()
+            print(f"  PASS  {fn.__name__}")
+            passed += 1
+        except AssertionError as err:
+            print(f"  FAIL  {fn.__name__}: {err}")
+            failed += 1
+    print(f"\nSummary: {passed}/{len(test_funcs)} passed, {failed} failed.")
+    assert failed == 0, "One or more tests failed"
+
+
+run_all_tests([
+    test_parse_empty,
+    test_parse_sample,
+    test_validate_conservation,
+    test_validate_boundaries,
+    test_normalize_zero_range_and_purity,
+    test_counter_invariant,
+    test_stats_float_tolerance,
+    test_full_pipeline_end_to_end,
+])
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 9.5 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">9.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 9.1</span>
+          <h3>Designing an Expected-Output Test Table Before Coding</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Before implementing <code>moving_average(values, window=3)</code> (returning centered shrinking-window means at edges, raising <code>ValueError</code> if <code>window &lt; 1</code>), design a 6-case expected-output table covering normal, edge, and error cases.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Case type</th>
+                    <th>Input <code>(values, window)</code></th>
+                    <th>Expected output</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td>Normal</td><td><code>([10, 20, 30, 40], 3)</code></td><td><code>[15.0, 20.0, 30.0, 35.0]</code></td></tr>
+                  <tr><td>Empty</td><td><code>([], 3)</code></td><td><code>[]</code></td></tr>
+                  <tr><td>Single</td><td><code>([7.0], 3)</code></td><td><code>[7.0]</code></td></tr>
+                  <tr><td>Window = 1</td><td><code>([4.0, 9.0, 2.0], 1)</code></td><td><code>[4.0, 9.0, 2.0]</code></td></tr>
+                  <tr><td>Window &gt; len</td><td><code>([2.0, 6.0], 5)</code></td><td><code>[4.0, 4.0]</code></td></tr>
+                  <tr><td>Invalid window</td><td><code>([1.0, 2.0], 0)</code></td><td>Raises <code>ValueError</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Writing this table first prevents off-by-one slicing mistakes and guarantees every edge case is verified as soon as you write the function.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 9.2</span>
+          <h3>Catching a Silent Off-by-One Boundary Bug with <code>assert</code></h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A filter function is supposed to accept motor temperatures in the closed interval <code>[0.0, 100.0]</code>, but the author wrote <code>if 0.0 &lt; t &lt; 100.0:</code>. Show which boundary test catches this bug immediately.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p>Testing only interior values like <code>[25.0, 50.0, 75.0]</code> passes both versions. Adding exact boundary tests <code>assert filter_valid([0.0, 100.0], 0.0, 100.0) == [0.0, 100.0]</code> immediately fails with <code>[] != [0.0, 100.0]</code> and points straight to the missing <code>=</code> signs.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 9.6 -->
+    <section id="exercises">
+      <h2><span class="sec-num">9.6</span>Exercises</h2>
+      <p>Use the level buttons to practice Basic, Standard, or Challenge testing tasks.</p>
+
+      <section class="exercise-bank" aria-label="Week 09 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Fix a Fragile Float Assertion</h3>
+          </div>
+          <p>Explain why <code>assert sum([0.1, 0.1, 0.1]) == 0.3</code> fails in Python and rewrite it cleanly using <code>math.isclose</code> with an informative failure message.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+total = sum([0.1, 0.1, 0.1])
+assert math.isclose(total, 0.3, rel_tol=1e-9, abs_tol=1e-9), f"Expected 0.3, got {total}"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Write Boundary Assertions for <code>clamp</code></h3>
+          </div>
+          <p>Write 5 assertions testing <code>clamp(val, lo=0.0, hi=10.0)</code> across below-low, exact-low, interior, exact-high, and above-high cases.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def clamp(val, lo=0.0, hi=10.0):
+    return max(lo, min(hi, val))
+
+assert clamp(-5.0, 0.0, 10.0) == 0.0
+assert clamp(0.0, 0.0, 10.0) == 0.0
+assert clamp(4.5, 0.0, 10.0) == 4.5
+assert clamp(10.0, 0.0, 10.0) == 10.0
+assert clamp(15.0, 0.0, 10.0) == 10.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Replace Bare <code>except:</code> in an Error Test</h3>
+          </div>
+          <p>Fix this broken test so it catches only <code>ValueError</code> and fails loudly if <code>parse_positive(-5)</code> forgets to raise:</p>
+          <pre><code>try:
+    parse_positive(-5)
+except:
+    pass</code></pre>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def parse_positive(x):
+    if x &lt;= 0:
+        raise ValueError("must be positive")
+    return x
+
+raised = False
+try:
+    parse_positive(-5)
+except ValueError:
+    raised = True
+assert raised, "Expected ValueError for negative input"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Write a List-Equality Helper with Float Tolerance</h3>
+          </div>
+          <p>Write <code>assert_lists_close(actual, expected, tol=1e-6)</code> that verifies matching lengths first and then checks every pair with <code>math.isclose</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def assert_lists_close(actual, expected, tol=1e-6):
+    assert len(actual) == len(expected), f"Length mismatch: {len(actual)} != {len(expected)}"
+    for i, (a, e) in enumerate(zip(actual, expected)):
+        assert math.isclose(a, e, rel_tol=tol, abs_tol=tol), f"Index {i}: {a} != {e}"
+
+assert_lists_close([0.30000000000000004, 1.0], [0.3, 1.0])</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Immutability Test for a Dict-Cleaning Function</h3>
+          </div>
+          <p>Write a test function <code>test_purity_of_fill()</code> that snapshots a list of sensor row dicts, calls your pure <code>forward_fill</code>, and asserts both the filled output AND that the original list of dicts was not modified.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def forward_fill(rows, field):
+    last, out = None, []
+    for r in rows:
+        c = dict(r)
+        if c[field] is None:
+            c[field] = last
+        else:
+            last = c[field]
+        out.append(c)
+    return out
+
+def test_purity_of_fill():
+    raw = [{"t": 0, "v": 10.0}, {"t": 1, "v": None}]
+    snap = [dict(r) for r in raw]
+    res = forward_fill(raw, "v")
+    assert res[1]["v"] == 10.0
+    assert raw == snap
+
+test_purity_of_fill()</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Histogram Invariant Test</h3>
+          </div>
+          <p>Write a test verifying that a 3-bin pressure histogram (<code>&lt; 90</code>, <code>90..110</code>, <code>&gt;= 110</code>) satisfies <code>sum(hist.values()) == len(vals)</code> across an empty list, an all-low list, and exact boundary points <code>90.0</code> and <code>110.0</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def pressure_hist(vals):
+    h = {"LOW": 0, "OK": 0, "HIGH": 0}
+    for v in vals:
+        if v &lt; 90.0:
+            h["LOW"] += 1
+        elif v &lt; 110.0:
+            h["OK"] += 1
+        else:
+            h["HIGH"] += 1
+    return h
+
+for case in ([], [50.0, 60.0], [89.9, 90.0, 109.9, 110.0]):
+    h = pressure_hist(case)
+    assert sum(h.values()) == len(case)
+assert pressure_hist([90.0, 110.0]) == {"LOW": 0, "OK": 1, "HIGH": 1}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Catch Three Planted Bugs with a Test Suite</h3>
+          </div>
+          <p>Suppose a teammate submits a <code>safe_stats(values)</code> function with three bugs: (1) crashes on empty list, (2) mutates caller list via <code>values.sort()</code> instead of <code>sorted(values)</code>, and (3) computes integer floor division <code>//</code> instead of <code>/</code> for mean. Write a corrected <code>safe_stats</code> and 4 tests that would have caught every single one of those bugs.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def safe_stats(values):
+    if not values:
+        return {"count": 0, "median": None, "mean": None}
+    s = sorted(values)
+    n = len(s)
+    med = s[n // 2] if n % 2 == 1 else (s[n // 2 - 1] + s[n // 2]) / 2.0
+    return {"count": n, "median": med, "mean": sum(s) / n}
+
+assert safe_stats([]) == {"count": 0, "median": None, "mean": None}
+orig = [3.0, 1.0, 2.0]
+snap = list(orig)
+res = safe_stats(orig)
+assert orig == snap  # catches in-place sort()
+assert math.isclose(safe_stats([1.0, 2.0])["mean"], 1.5)  # catches //
+assert math.isclose(res["median"], 2.0)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Build a Test Runner Returning Structured Results</h3>
+          </div>
+          <p>Write <code>execute_suite(tests)</code> that runs a list of zero-argument test functions, catches both <code>AssertionError</code> and unexpected exceptions separately, and returns <code>{"passed": [...], "failed": [(name, msg), ...]}</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def execute_suite(tests):
+    passed, failed = [], []
+    for fn in tests:
+        try:
+            fn()
+            passed.append(fn.__name__)
+        except AssertionError as err:
+            failed.append((fn.__name__, f"AssertionError: {err}"))
+        except Exception as err:
+            failed.append((fn.__name__, f"{type(err).__name__}: {err}"))
+    return {"passed": passed, "failed": failed}
+
+def t_ok():
+    assert 2 + 2 == 4
+
+def t_fail():
+    assert 2 + 2 == 5, "math slip"
+
+report = execute_suite([t_ok, t_fail])
+assert report["passed"] == ["t_ok"]
+assert len(report["failed"]) == 1 and "math slip" in report["failed"][0][1]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Regression Test for Moving Average + Filter Pipeline</h3>
+          </div>
+          <p>Write a pure <code>moving_average(values, window=3)</code> (shrinking window at edges, raising <code>ValueError</code> if <code>window &lt; 1</code>) and a 6-test suite verifying: empty list, single value, constant signal invariance (moving average of a constant signal equals that exact constant everywhere), window=1 identity, exact hand-checked normal case, and <code>window=0</code> error.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def moving_average(values, window=3):
+    if window &lt; 1:
+        raise ValueError("window must be &gt;= 1")
+    out = []
+    half = window // 2
+    n = len(values)
+    for i in range(n):
+        lo = max(0, i - half)
+        hi = min(n, i + half + 1)
+        out.append(sum(values[lo:hi]) / (hi - lo))
+    return out
+
+assert moving_average([], 3) == []
+assert moving_average([7.0], 3) == [7.0]
+assert moving_average([5.0, 5.0, 5.0, 5.0], 3) == [5.0, 5.0, 5.0, 5.0]
+assert moving_average([2.0, 8.0, 4.0], 1) == [2.0, 8.0, 4.0]
+res = moving_average([10.0, 20.0, 30.0, 40.0], 3)
+assert all(math.isclose(a, b) for a, b in zip(res, [15.0, 20.0, 30.0, 35.0]))
+raised = False
+try:
+    moving_average([1.0], 0)
+except ValueError:
+    raised = True
+assert raised</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 9.7 -->
+    <section id="self-check">
+      <h2><span class="sec-num">9.7</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w9-heading">
+        <div class="sc-head">
+          <h3 id="sc-w9-heading">Week 09 Self-Check</h3>
+          <p>Check your understanding of assert-based testing, float tolerances, and pipeline invariants.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Why is <code>assert 0.1 + 0.2 == 0.3</code> unreliable in Python?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w9_q1" value="a"> Python does not support adding floats inside <code>assert</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q1" value="b"> Binary floating-point representation introduces tiny rounding errors, so use <code>math.isclose()</code> instead.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q1" value="c"> <code>assert</code> truncates floats to integers before comparing.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q1" value="d"> <code>0.1 + 0.2</code> raises a <code>TypeError</code>.</label>
+          </div>
+          <div class="sc-solution"><p>In IEEE-754 binary floating-point, <code>0.1 + 0.2</code> evaluates to <code>0.30000000000000004</code>, which is not strictly equal to <code>0.3</code>. Compare floats with <code>math.isclose()</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="assertionerror" data-placeholder="exception name">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> What exact built-in exception type does Python raise when an <code>assert</code> condition evaluates to <code>False</code>?</p>
+          <div class="sc-solution"><p>A failing <code>assert</code> raises <strong><code>AssertionError</code></strong> (carrying the optional diagnostic message if one was supplied).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> What is wrong with testing an expected error using <code>try: fn(-1)</code> followed by <code>except: pass</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w9_q3" value="a"> Python does not allow <code>try</code> inside test functions.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q3" value="b"> It runs too slowly.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q3" value="c"> It silently passes if <code>fn(-1)</code> raises no error at all, and hides unrelated bugs like <code>NameError</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q3" value="d"> It deletes local variables after exiting.</label>
+          </div>
+          <div class="sc-solution"><p>If <code>fn(-1)</code> forgets to raise, execution falls through cleanly with no failure! Worse, bare <code>except:</code> swallows typos like <code>NameError</code>. Always catch the exact exception type and assert that it was raised.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which test best verifies that a cleaning function is <strong>pure</strong> (does not mutate the caller's list of dictionaries)?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w9_q4" value="a"> Copy the input with <code>snapshot = [dict(r) for r in rows]</code> before calling the function, then assert <code>rows == snapshot</code> afterward.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q4" value="b"> Check <code>assert len(result) &gt; 0</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q4" value="c"> Print the result to the screen.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q4" value="d"> Check <code>assert result is rows</code>.</label>
+          </div>
+          <div class="sc-solution"><p>Comparing <code>rows</code> against a deep/copied <code>snapshot</code> taken before the call proves no row dict or list element was altered in place.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="5" data-tol="0.01" data-unit="categories">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> How many edge-case categories are in the Week 09 Edge-Case Checklist (empty, single element, constant/zero-range, exact boundaries, invalid/corrupt)?</p>
+          <div class="sc-solution"><p>There are <strong>5</strong> edge-case categories in the checklist: empty, single element, constant/zero-range, exact boundaries, and invalid/corrupt inputs.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Your validator reads 120 raw CSV rows and partitions them into <code>valid</code> and <code>rejected</code>. Which assertion checks row conservation?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w9_q6" value="a"> <code>assert len(valid) == 120</code></label>
+            <label class="sc-choice"><input type="radio" name="w9_q6" value="b"> <code>assert len(rejected) == 0</code></label>
+            <label class="sc-choice"><input type="radio" name="w9_q6" value="c"> <code>assert len(valid) &gt; len(rejected)</code></label>
+            <label class="sc-choice"><input type="radio" name="w9_q6" value="d"> <code>assert len(valid) + len(rejected) == 120</code></label>
+          </div>
+          <div class="sc-solution"><p>Every input row must end up either in <code>valid</code> or in <code>rejected</code>, so <code>len(valid) + len(rejected) == len(raw)</code> must always hold.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w8/">&larr; Week 08: Matplotlib Output</a>
+      <a href="../">Course home</a>
+      <span class="coming-soon">Week 10 coming soon</span>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 09 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>
