@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sensor Voltage Divider &amp; ADC — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W5</span>
+      <h1>Sensor Voltage Divider &amp; ADC Loading</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn on" id="btnCompare">Compare R_top</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="Voltage divider schematic and ideal versus loaded output transfer curve"></canvas>
+    </div>
+
+    <section class="readouts" aria-label="Divider readouts">
+      <div class="ro"><span class="ro-k">Ideal V_out</span><span class="ro-v" id="roVid">—</span></div>
+      <div class="ro"><span class="ro-k">Loaded V_out</span><span class="ro-v" id="roVld">—</span></div>
+      <div class="ro"><span class="ro-k">Load Error</span><span class="ro-v" id="roErr">—</span></div>
+      <div class="ro"><span class="ro-k">ADC Code</span><span class="ro-v" id="roAdc">—</span></div>
+      <div class="ro"><span class="ro-k">R_s ‖ R_load</span><span class="ro-v" id="roReff">—</span></div>
+      <div class="ro"><span class="ro-k" id="roPhysK">Sensor Equiv</span><span class="ro-v" id="roPhys">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Divider parameters">
+      <div class="seg-row" role="group" aria-label="Sensor type">
+        <button type="button" class="seg-btn" data-sensor="ldr" aria-pressed="true">LDR (Light)</button>
+        <button type="button" class="seg-btn" data-sensor="ntc" aria-pressed="false">NTC (Temp)</button>
+        <button type="button" class="seg-btn" data-sensor="generic" aria-pressed="false">Manual R_s</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slVin">Supply V_in</label>
+          <span class="ctl-num-wrap"><input id="numVin" type="number" min="1" max="12" step="0.1" value="5"><span class="ctl-u">V</span></span>
+        </div>
+        <input id="slVin" type="range" min="1" max="12" step="0.1" value="5">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slRtop">Fixed R_top</label>
+          <span class="ctl-num-wrap"><input id="numRtop" type="number" min="0.5" max="100" step="0.5" value="10"><span class="ctl-u">kΩ</span></span>
+        </div>
+        <input id="slRtop" type="range" min="0.5" max="100" step="0.5" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slRs">Sensor R_s</label>
+          <span class="ctl-num-wrap"><input id="numRs" type="number" min="0.5" max="100" step="0.5" value="10"><span class="ctl-u">kΩ</span></span>
+        </div>
+        <input id="slRs" type="range" min="0.5" max="100" step="0.5" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slRload">ADC Load R_L</label>
+          <span class="ctl-num-wrap"><input id="numRload" type="number" min="1" max="1000" step="1" value="100"><span class="ctl-u">kΩ</span></span>
+        </div>
+        <input id="slRload" type="range" min="1" max="1000" step="1" value="100">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slBits">ADC Resolution</label>
+          <span class="ctl-num-wrap"><input id="numBits" type="number" min="6" max="16" step="1" value="10"><span class="ctl-u">bit</span></span>
+        </div>
+        <input id="slBits" type="range" min="6" max="16" step="1" value="10">
+      </div>
+
+      <div class="note">
+        <strong>Arduino ADC rule:</strong> Keep source impedance <em>R<sub>top</sub> ‖ R<sub>s</sub> ≪ R<sub>load</sub></em> (under 10 kΩ for AVR ADC) to prevent loading sag, and pick <em>R<sub>top</sub> ≈ R<sub>s,mid</sub></em> for peak sensitivity!
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const DEFAULTS = { Vin: 5, Rtop: 10000, Rsensor: 10000, Rload: 100000, bits: 10 };
+  const state = { ...DEFAULTS };
+  let sensorType = "ldr";
+  let showCompare = true;
+
+  const cv = document.getElementById("cv");
+  const stage = document.getElementById("stage");
+  const btnCompare = document.getElementById("btnCompare");
+  const btnReset = document.getElementById("btnReset");
+  const sensorBtns = Array.from(document.querySelectorAll("[data-sensor]"));
+
+  function compute(s) {
+    const Vin = Math.max(0, s.Vin);
+    const Rtop = Math.max(1e-3, s.Rtop);
+    const Rs = Math.max(1e-3, s.Rsensor);
+    const Rload = Math.max(1e-3, s.Rload);
+    const bits = Math.max(1, Math.round(s.bits));
+    const Videal = Vin * Rs / (Rtop + Rs);
+    const Reff = (Rs * Rload) / (Rs + Rload);
+    const Vloaded = Vin * Reff / (Rtop + Reff);
+    const loadErrorPct = Videal > 1e-12 ? ((Videal - Vloaded) / Videal) * 100 : 0;
+    const maxCode = Math.pow(2, bits) - 1;
+    const adcCode = Vin > 1e-12 ? Math.min(maxCode, Math.max(0, Math.round((Vloaded / Vin) * maxCode))) : 0;
+    return { Vin, Rtop, Rsensor: Rs, Rload, bits, Reff, Videal, Vloaded, loadErrorPct, adcCode, maxCode };
+  }
+
+  function fmtNum(v, d) { return Number(v.toFixed(d)).toString(); }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, minSI, onChange) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const min = parseFloat(sl.min), max = parseFloat(sl.max);
+    const clamp = v => Math.min(max, Math.max(min, v));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = c;
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const val = Math.max(minSI, si);
+        const disp = scaleFromSI(val);
+        sl.value = clamp(disp);
+        num.value = fmtNum(disp, 4);
+        onChange(val);
+      }
+    };
+  }
+
+  const ctlVin = bindControl("slVin", "numVin", v => v, si => si, 0, v => { state.Vin = v; update(); });
+  const ctlRtop = bindControl("slRtop", "numRtop", v => v * 1e3, si => si * 1e-3, 1e-3, v => { state.Rtop = v; update(); });
+  const ctlRs = bindControl("slRs", "numRs", v => v * 1e3, si => si * 1e-3, 1e-3, v => { state.Rsensor = v; update(); });
+  const ctlRload = bindControl("slRload", "numRload", v => v * 1e3, si => si * 1e-3, 1e-3, v => { state.Rload = v; update(); });
+  const ctlBits = bindControl("slBits", "numBits", v => Math.round(v), si => Math.round(si), 1, v => { state.bits = Math.round(v); update(); });
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function fmtOhm(r) {
+    if (r >= 1e6) return (r / 1e6).toFixed(2) + " MΩ";
+    if (r >= 1e3) return (r / 1e3).toFixed(1) + " kΩ";
+    return r.toFixed(0) + " Ω";
+  }
+
+  function sensorEquiv(rs) {
+    if (sensorType === "ldr") {
+      // Typical CdS LDR model: R = 10k * (lux / 100)^(-0.7) -> lux = 100 * (R / 10k)^(-1/0.7)
+      const lux = 100 * Math.pow(Math.max(100, rs) / 10000, -1 / 0.7);
+      return { k: "LDR Light", v: lux >= 1000 ? (lux / 1000).toFixed(1) + " klux" : lux.toFixed(0) + " lux" };
+    }
+    if (sensorType === "ntc") {
+      // Standard 10k NTC beta=3950K at T0=298.15K (25 C)
+      const invT = (1 / 298.15) + Math.log(Math.max(50, rs) / 10000) / 3950;
+      const tempC = (1 / invT) - 273.15;
+      return { k: "NTC Temp", v: tempC.toFixed(1) + " °C" };
+    }
+    return { k: "V_out / V_in", v: ((state.Vin > 0 ? compute(state).Vloaded / state.Vin : 0) * 100).toFixed(1) + " %" };
+  }
+
+  function drawDividerSchematic(ctx, x, y, w, h, r) {
+    ctx.save();
+    ctx.fillStyle = "#fbfaf8";
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.stroke();
+
+    const cx = x + w * 0.34;
+    const topY = y + 24, midY = y + h * 0.50, botY = y + h - 22;
+    const adcX = x + w * 0.72;
+
+    // Supply label
+    ctx.fillStyle = "#0369a1";
+    ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("V_in = " + r.Vin.toFixed(1) + " V", cx, topY - 8);
+
+    // Main divider line
+    ctx.strokeStyle = "#1e1c1a";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(cx, topY); ctx.lineTo(cx, topY + 12);
+    ctx.moveTo(cx, midY - 12); ctx.lineTo(cx, midY + 12);
+    ctx.moveTo(cx, botY - 12); ctx.lineTo(cx, botY);
+    // Tap to ADC
+    ctx.moveTo(cx, midY); ctx.lineTo(adcX, midY);
+    ctx.moveTo(adcX, midY); ctx.lineTo(adcX, midY + 14);
+    ctx.moveTo(adcX, botY - 14); ctx.lineTo(adcX, botY);
+    ctx.moveTo(cx - 10, botY); ctx.lineTo(adcX + 10, botY);
+    ctx.stroke();
+
+    // R_top box
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2;
+    ctx.fillRect(cx - 9, topY + 12, 18, midY - topY - 24);
+    ctx.strokeRect(cx - 9, topY + 12, 18, midY - topY - 24);
+    ctx.fillStyle = "#0369a1";
+    ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "right";
+    ctx.fillText("R_top", cx - 13, (topY + midY) / 2 - 2);
+    ctx.fillText(fmtOhm(r.Rtop), cx - 13, (topY + midY) / 2 + 9);
+
+    // R_sensor box
+    ctx.fillStyle = "#fff7ed";
+    ctx.strokeStyle = "#c2410c";
+    ctx.fillRect(cx - 9, midY + 12, 18, botY - midY - 24);
+    ctx.strokeRect(cx - 9, midY + 12, 18, botY - midY - 24);
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText(sensorType === "ldr" ? "LDR" : sensorType === "ntc" ? "NTC" : "R_s", cx - 13, (midY + botY) / 2 - 2);
+    ctx.fillText(fmtOhm(r.Rsensor), cx - 13, (midY + botY) / 2 + 9);
+
+    // ADC input load box (dashed)
+    ctx.setLineDash([3, 2]);
+    ctx.fillStyle = "rgba(109,40,217,0.06)";
+    ctx.strokeStyle = "#6d28d9";
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(adcX - 18, midY + 14, 36, botY - midY - 28);
+    ctx.strokeRect(adcX - 18, midY + 14, 36, botY - midY - 28);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#6d28d9";
+    ctx.textAlign = "center";
+    ctx.fillText("ADC", adcX, (midY + botY) / 2 - 2);
+    ctx.fillText(fmtOhm(r.Rload), adcX, (midY + botY) / 2 + 9);
+
+    // V_out node
+    ctx.fillStyle = "#15803d";
+    ctx.beginPath(); ctx.arc(cx, midY, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("V_out=" + r.Vloaded.toFixed(2) + "V", (cx + adcX) / 2 + 6, midY - 8);
+
+    // ADC bar indicator at bottom of schematic
+    const barY = y + h - 14;
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("GND  |  " + r.bits + "-bit ADC: " + r.adcCode + " / " + r.maxCode, x + w / 2, barY + 6);
+    ctx.restore();
+  }
+
+  function draw() {
+    const { ctx, w, h } = fitCanvas(cv);
+    const r = compute(state);
+    ctx.clearRect(0, 0, w, h);
+
+    const sideBySide = w >= 520;
+    const schW = sideBySide ? Math.floor(w * 0.34) : 0;
+    if (sideBySide) {
+      drawDividerSchematic(ctx, 10, 10, schW - 14, h - 20, r);
+    }
+
+    // Transfer curve V_out vs R_sensor (log scale from 0.2 kOhm to 200 kOhm)
+    const gx0 = sideBySide ? schW + 44 : 44;
+    const gr = 16, gt = 26, gb = 34;
+    const pw = Math.max(80, w - gx0 - gr);
+    const ph = Math.max(80, h - gt - gb);
+
+    const logMin = Math.log10(200);    // 200 Ohm
+    const logMax = Math.log10(200000); // 200 kOhm
+    const xOfR = rs => {
+      const lr = Math.log10(Math.max(200, Math.min(200000, rs)));
+      return gx0 + ((lr - logMin) / (logMax - logMin)) * pw;
+    };
+    const vMax = Math.max(r.Vin * 1.05, 1);
+    const yOfV = v => gt + ph - (v / vMax) * ph;
+
+    // Grid
+    ctx.strokeStyle = "#ece9e1";
+    ctx.lineWidth = 1;
+    const decades = [200, 1000, 5000, 10000, 50000, 200000];
+    decades.forEach(rv => {
+      const gx = xOfR(rv);
+      ctx.beginPath(); ctx.moveTo(gx, gt); ctx.lineTo(gx, gt + ph); ctx.stroke();
+    });
+    for (let i = 0; i <= 4; i++) {
+      const gy = gt + (i / 4) * ph;
+      ctx.beginPath(); ctx.moveTo(gx0, gy); ctx.lineTo(gx0 + pw, gy); ctx.stroke();
+    }
+
+    // Axes
+    ctx.strokeStyle = "#8a847a";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(gx0, gt); ctx.lineTo(gx0, gt + ph); ctx.lineTo(gx0 + pw, gt + ph);
+    ctx.stroke();
+
+    const N = 140;
+    // Shaded error gap between Ideal and Loaded
+    ctx.fillStyle = "rgba(185, 28, 28, 0.12)";
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const rs = Math.pow(10, logMin + (i / N) * (logMax - logMin));
+      const vid = r.Vin * rs / (r.Rtop + rs);
+      const x = xOfR(rs), y = yOfV(vid);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    for (let i = N; i >= 0; i--) {
+      const rs = Math.pow(10, logMin + (i / N) * (logMax - logMin));
+      const reff = (rs * r.Rload) / (rs + r.Rload);
+      const vld = r.Vin * reff / (r.Rtop + reff);
+      ctx.lineTo(xOfR(rs), yOfV(vld));
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Compare alternative R_top (3x larger or smaller choice)
+    if (showCompare) {
+      const rTopAlt = r.Rtop >= 20000 ? r.Rtop / 4 : r.Rtop * 4;
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#6d28d9";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const rs = Math.pow(10, logMin + (i / N) * (logMax - logMin));
+        const reff = (rs * r.Rload) / (rs + r.Rload);
+        const valt = r.Vin * reff / (rTopAlt + reff);
+        const x = xOfR(rs), y = yOfV(valt);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Ideal V_out curve (blue)
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const rs = Math.pow(10, logMin + (i / N) * (logMax - logMin));
+      const vid = r.Vin * rs / (r.Rtop + rs);
+      const x = xOfR(rs), y = yOfV(vid);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Loaded V_out curve (orange)
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const rs = Math.pow(10, logMin + (i / N) * (logMax - logMin));
+      const reff = (rs * r.Rload) / (rs + r.Rload);
+      const vld = r.Vin * reff / (r.Rtop + reff);
+      const x = xOfR(rs), y = yOfV(vld);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Operating markers at current R_sensor
+    const xCur = xOfR(r.Rsensor);
+    const yId = yOfV(r.Videal);
+    const yLd = yOfV(r.Vloaded);
+
+    ctx.strokeStyle = "rgba(30,28,26,0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(xCur, gt); ctx.lineTo(xCur, gt + ph); ctx.stroke();
+
+    ctx.fillStyle = "#0369a1";
+    ctx.beginPath(); ctx.arc(xCur, yId, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(xCur, yLd, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    // Axis ticks & labels
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    const xTicks = [[200, "0.2k"], [1000, "1k"], [10000, "10k"], [50000, "50k"], [200000, "200k"]];
+    xTicks.forEach(([rv, lbl]) => {
+      ctx.fillText(lbl, xOfR(rv), gt + ph + 13);
+    });
+    ctx.fillText("Sensor Resistance R_s (log Ω)", gx0 + pw / 2, gt + ph + 27);
+
+    ctx.textAlign = "right";
+    for (let i = 0; i <= 4; i++) {
+      const vv = (1 - i / 4) * vMax;
+      ctx.fillText(vv.toFixed(1) + "V", gx0 - 5, gt + (i / 4) * ph + 3);
+    }
+
+    // Header title + legend inside plot
+    ctx.textAlign = "left";
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("— Ideal", gx0 + 6, gt - 8);
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText("— Loaded", gx0 + 62, gt - 8);
+    if (showCompare) {
+      const rTopAlt = r.Rtop >= 20000 ? r.Rtop / 4 : r.Rtop * 4;
+      ctx.fillStyle = "#6d28d9";
+      ctx.fillText("--- Alt R_top=" + fmtOhm(rTopAlt), gx0 + 128, gt - 8);
+    }
+  }
+
+  function update() {
+    const r = compute(state);
+    const eq = sensorEquiv(r.Rsensor);
+    document.getElementById("roVid").textContent = r.Videal.toFixed(3) + " V";
+    document.getElementById("roVld").textContent = r.Vloaded.toFixed(3) + " V";
+    document.getElementById("roErr").textContent = r.loadErrorPct.toFixed(2) + " %";
+    document.getElementById("roAdc").textContent = r.adcCode + " / " + r.maxCode;
+    document.getElementById("roReff").textContent = fmtOhm(r.Reff);
+    document.getElementById("roPhysK").textContent = eq.k;
+    document.getElementById("roPhys").textContent = eq.v;
+    draw();
+  }
+
+  sensorBtns.forEach(btn => btn.addEventListener("click", () => {
+    sensorType = btn.dataset.sensor;
+    sensorBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sensor === sensorType)));
+    update();
+  }));
+
+  btnCompare.addEventListener("click", () => {
+    showCompare = !showCompare;
+    btnCompare.classList.toggle("on", showCompare);
+    draw();
+  });
+
+  function reset() {
+    sensorType = "ldr";
+    sensorBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sensor === "ldr")));
+    showCompare = true;
+    btnCompare.classList.add("on");
+    ctlVin.setSI(DEFAULTS.Vin);
+    ctlRtop.setSI(DEFAULTS.Rtop);
+    ctlRs.setSI(DEFAULTS.Rsensor);
+    ctlRload.setSI(DEFAULTS.Rload);
+    ctlBits.setSI(DEFAULTS.bits);
+  }
+  btnReset.addEventListener("click", reset);
+
+  new ResizeObserver(() => draw()).observe(stage);
+
+  window.demo = {
+    setVin(v) { ctlVin.setSI(Number(v)); },
+    setRtop(v) { ctlRtop.setSI(Number(v)); },
+    setRsensor(v) { ctlRs.setSI(Number(v)); },
+    setRload(v) { ctlRload.setSI(Number(v)); },
+    setBits(v) { ctlBits.setSI(Number(v)); },
+    reset,
+    getState() {
+      const r = compute(state);
+      return {
+        Vin: r.Vin, Rtop: r.Rtop, Rsensor: r.Rsensor, Rload: r.Rload,
+        Videal: r.Videal, Vloaded: r.Vloaded,
+        loadErrorPct: r.loadErrorPct, adcCode: r.adcCode
+      };
+    }
+  };
+
+  update();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transformer Voltage, Current &amp; Reflected Load — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W10</span>
+      <h1>Transformer &amp; Reflected Impedance</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn on" id="btnCmp" aria-pressed="true">Compare Ideal</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage">
+      <canvas id="cv" aria-label="Iron-core transformer schematic with primary/secondary AC waveforms and reflected impedance"></canvas>
+    </section>
+
+    <section class="readouts" aria-live="polite">
+      <div class="ro"><span class="ro-k">Secondary V₂</span><span class="ro-v" id="roV2">0 V</span></div>
+      <div class="ro"><span class="ro-k">Secondary I₂</span><span class="ro-v" id="roI2">0 A</span></div>
+      <div class="ro"><span class="ro-k">Primary I₁</span><span class="ro-v" id="roI1">0 A</span></div>
+      <div class="ro"><span class="ro-k">Power P_out</span><span class="ro-v" id="roPout">0 W</span></div>
+      <div class="ro"><span class="ro-k">Power P_in</span><span class="ro-v" id="roPin">0 W</span></div>
+      <div class="ro"><span class="ro-k">Reflected Z_ref</span><span class="ro-v" id="roZref">0 Ω</span></div>
+    </section>
+
+    <aside class="ctrl">
+      <div class="seg-row" role="group" aria-label="Transformer presets">
+        <button type="button" class="seg-btn" id="btnPreDown" aria-pressed="true">Step-Down 10:1</button>
+        <button type="button" class="seg-btn" id="btnPreIso" aria-pressed="false">1:1 Iso</button>
+        <button type="button" class="seg-btn" id="btnPreUp" aria-pressed="false">Step-Up 1:4</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slN1">Primary turns N₁</label>
+          <span class="ctl-num-wrap"><input type="number" id="numN1" min="20" max="2000" step="20" value="1000"><span class="ctl-u">turns</span></span>
+        </div>
+        <input type="range" id="slN1" min="20" max="2000" step="20" value="1000">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slN2">Secondary turns N₂</label>
+          <span class="ctl-num-wrap"><input type="number" id="numN2" min="20" max="2000" step="20" value="100"><span class="ctl-u">turns</span></span>
+        </div>
+        <input type="range" id="slN2" min="20" max="2000" step="20" value="100">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slV1">Primary V₁ (rms)</label>
+          <span class="ctl-num-wrap"><input type="number" id="numV1" min="5" max="500" step="5" value="240"><span class="ctl-u">V</span></span>
+        </div>
+        <input type="range" id="slV1" min="5" max="500" step="5" value="240">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slRL">Load resistance R_L</label>
+          <span class="ctl-num-wrap"><input type="number" id="numRL" min="1" max="500" step="1" value="12"><span class="ctl-u">Ω</span></span>
+        </div>
+        <input type="range" id="slRL" min="1" max="500" step="1" value="12">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slEff">Efficiency η</label>
+          <span class="ctl-num-wrap"><input type="number" id="numEff" min="50" max="100" step="1" value="100"><span class="ctl-u">%</span></span>
+        </div>
+        <input type="range" id="slEff" min="50" max="100" step="1" value="100">
+      </div>
+
+      <div class="note">
+        <strong>Shared core flux:</strong> V<sub>2</sub>/V<sub>1</sub> = N<sub>2</sub>/N<sub>1</sub>, power obeys P<sub>out</sub> = η P<sub>in</sub>, and the primary sees reflected impedance Z<sub>ref</sub> = (N<sub>1</sub>/N<sub>2</sub>)² R<sub>L</sub>.
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  const DEFAULTS = {
+    N1: 1000,
+    N2: 100,
+    V1: 240,
+    Rload: 12,
+    eff: 1.0
+  };
+
+  const state = {
+    N1: DEFAULTS.N1,
+    N2: DEFAULTS.N2,
+    V1: DEFAULTS.V1,
+    Rload: DEFAULTS.Rload,
+    eff: DEFAULTS.eff,
+    compare: true
+  };
+
+  function compute() {
+    const ratio = state.N2 / state.N1;
+    const V2 = state.V1 * ratio;
+    const I2 = V2 / state.Rload;
+    const Pout = V2 * I2;
+    const Pin = Pout / state.eff;
+    const I1 = state.V1 > 1e-12 ? Pin / state.V1 : 0;
+    const invRatio = state.N1 / state.N2;
+    const Zref = invRatio * invRatio * state.Rload;
+    const Ploss = Math.max(0, Pin - Pout);
+    const I1Ideal = I2 * ratio;
+    return { ratio, V2, I2, I1, Pout, Pin, Zref, Ploss, I1Ideal };
+  }
+
+  function fmtSI(val, unit) {
+    if (!isFinite(val)) return "0 " + unit;
+    const a = Math.abs(val);
+    if (a === 0) return "0 " + unit;
+    const p = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "\u00b5"]];
+    for (const [s, pre] of p) {
+      if (a >= s * 0.999 || s === 1e-6) {
+        const n = val / s;
+        const txt = Math.abs(n) >= 100 ? n.toFixed(1) : Math.abs(n) >= 10 ? n.toFixed(2) : n.toFixed(3);
+        return txt + " " + pre + unit;
+      }
+    }
+    return val.toExponential(2) + " " + unit;
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function draw() {
+    const cv = document.getElementById("cv");
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = w < 460 || h < 250;
+    const m = compute();
+
+    // Top 50%: Laminated iron core schematic; Bottom 50%: Waveforms + Power/Zref bars
+    const splitY = Math.round(h * (compact ? 0.50 : 0.51));
+
+    // --- TOP: TRANSFORMER SCHEMATIC ---
+    const cx = w * 0.50;
+    const coreW = Math.min(compact ? 110 : 186, w * 0.36);
+    const coreH = Math.min(compact ? 68 : 132, splitY - (compact ? 30 : 48));
+    const coreX = cx - coreW / 2;
+    const coreY = (compact ? 22 : 34) + (splitY - (compact ? 28 : 42) - coreH) / 2;
+    const thick = Math.max(10, Math.min(20, coreW * 0.14));
+
+    // Mode badge at top center
+    const isStepUp = m.ratio > 1.001;
+    const isStepDown = m.ratio < 0.999;
+    const badgeTxt = isStepUp
+      ? `STEP-UP (1 : ${m.ratio.toFixed(2)})`
+      : isStepDown
+        ? `STEP-DOWN (${(1 / m.ratio).toFixed(2)} : 1)`
+        : "ISOLATION (1 : 1)";
+    const badgeCol = isStepUp ? "#c2410c" : isStepDown ? "#0369a1" : "#15803d";
+    ctx.fillStyle = badgeCol;
+    ctx.font = "700 " + (compact ? 9.5 : 11.5) + "px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(badgeTxt, cx, compact ? 13 : 19);
+
+    // Draw iron core outer & inner window
+    ctx.fillStyle = "#e2e8f0";
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(coreX, coreY, coreW, coreH);
+    ctx.strokeRect(coreX, coreY, coreW, coreH);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(coreX + thick, coreY + thick, coreW - 2 * thick, coreH - 2 * thick);
+    ctx.strokeRect(coreX + thick, coreY + thick, coreW - 2 * thick, coreH - 2 * thick);
+
+    // Core shared magnetic flux dashed loop
+    ctx.strokeStyle = "#6d28d9";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(coreX + thick / 2, coreY + thick / 2, coreW - thick, coreH - thick);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#6d28d9";
+    ctx.font = "700 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.fillText("\u03a6_core(t)", cx, coreY + coreH / 2 + 3);
+
+    // Primary winding turns (left leg)
+    const turnsVis1 = Math.max(3, Math.min(11, Math.round(3 + 8 * Math.log10(Math.max(10, state.N1) / 10) / 2.3)));
+    const turnsVis2 = Math.max(3, Math.min(11, Math.round(3 + 8 * Math.log10(Math.max(10, state.N2) / 10) / 2.3)));
+
+    const wTop = coreY + thick * 0.7;
+    const wBot = coreY + coreH - thick * 0.7;
+    const wH = Math.max(20, wBot - wTop);
+
+    // Draw primary coil (blue)
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < turnsVis1; i++) {
+      const yy = wTop + (i + 0.5) * (wH / turnsVis1);
+      ctx.beginPath();
+      ctx.moveTo(coreX - 4, yy);
+      ctx.lineTo(coreX + thick + 4, yy);
+      ctx.stroke();
+    }
+
+    // Draw secondary coil (orange)
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < turnsVis2; i++) {
+      const yy = wTop + (i + 0.5) * (wH / turnsVis2);
+      ctx.beginPath();
+      ctx.moveTo(coreX + coreW - thick - 4, yy);
+      ctx.lineTo(coreX + coreW + 4, yy);
+      ctx.stroke();
+    }
+
+    // Primary AC Source circuit (left of core)
+    const srcX = Math.max(compact ? 26 : 56, coreX - (compact ? 42 : 84));
+    const midY = coreY + coreH / 2;
+    const srcR = compact ? 11 : 16;
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(coreX - 4, wTop + 2); ctx.lineTo(srcX, wTop + 2); ctx.lineTo(srcX, midY - srcR);
+    ctx.moveTo(coreX - 4, wBot - 2); ctx.lineTo(srcX, wBot - 2); ctx.lineTo(srcX, midY + srcR);
+    ctx.stroke();
+    ctx.fillStyle = "#e0f2fe";
+    ctx.beginPath(); ctx.arc(srcX, midY, srcR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Sine symbol inside source
+    ctx.beginPath();
+    for (let i = -8; i <= 8; i++) {
+      const sx = srcX + i * (srcR * 0.08);
+      const sy = midY - Math.sin((i / 8) * Math.PI) * (srcR * 0.35);
+      if (i === -8) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+
+    // Primary labels
+    ctx.fillStyle = "#0369a1";
+    ctx.font = "700 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("N\u2081=" + state.N1, coreX + thick / 2, coreY - 4);
+    ctx.fillText("V\u2081=" + state.V1.toFixed(0) + "V", srcX, wTop - 4);
+    ctx.fillText("I\u2081=" + fmtSI(m.I1, "A"), (srcX + coreX) / 2, wBot + (compact ? 10 : 13));
+
+    // Secondary Load circuit (right of core)
+    const loadX = Math.min(w - (compact ? 26 : 56), coreX + coreW + (compact ? 42 : 84));
+    const rBoxH = Math.min(wH * 0.56, compact ? 28 : 42);
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(coreX + coreW + 4, wTop + 2); ctx.lineTo(loadX, wTop + 2); ctx.lineTo(loadX, midY - rBoxH / 2);
+    ctx.moveTo(coreX + coreW + 4, wBot - 2); ctx.lineTo(loadX, wBot - 2); ctx.lineTo(loadX, midY + rBoxH / 2);
+    ctx.stroke();
+    ctx.fillStyle = "#ffedd5";
+    ctx.fillRect(loadX - 7, midY - rBoxH / 2, 14, rBoxH);
+    ctx.strokeRect(loadX - 7, midY - rBoxH / 2, 14, rBoxH);
+
+    // Secondary labels
+    ctx.fillStyle = "#c2410c";
+    ctx.textAlign = "center";
+    ctx.fillText("N\u2082=" + state.N2, coreX + coreW - thick / 2, coreY - 4);
+    ctx.fillText("V\u2082=" + fmtSI(m.V2, "V"), loadX, wTop - 4);
+    ctx.fillText("I\u2082=" + fmtSI(m.I2, "A"), (coreX + coreW + loadX) / 2, wBot + (compact ? 10 : 13));
+    if (!compact) {
+      ctx.fillStyle = "#58544e";
+      ctx.textAlign = "left";
+      ctx.fillText("R_L=" + state.Rload + "\u03a9", loadX + 11, midY + 3);
+    }
+
+    // Horizontal divider
+    ctx.strokeStyle = "#e6e2d8";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(8, splitY); ctx.lineTo(w - 8, splitY); ctx.stroke();
+
+    // --- BOTTOM LEFT: V1(t) vs V2(t) WAVEFORMS ---
+    const midSplitX = Math.round(w * 0.54);
+    const pTop = splitY + (compact ? 16 : 22);
+    const pBot = h - (compact ? 14 : 20);
+    const pH = Math.max(40, pBot - pTop);
+    const p1L = compact ? 32 : 46, p1R = midSplitX - (compact ? 8 : 14), p1W = Math.max(40, p1R - p1L);
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(p1L, pTop, p1W, pH);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(p1L, pTop, p1W, pH);
+
+    const midY1 = pTop + pH / 2;
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.beginPath(); ctx.moveTo(p1L, midY1); ctx.lineTo(p1R, midY1); ctx.stroke();
+
+    const v1Pk = state.V1 * Math.SQRT2;
+    const v2Pk = m.V2 * Math.SQRT2;
+    const vLim = Math.max(10, v1Pk, v2Pk) * 1.12;
+    const vToY = vv => midY1 - (vv / vLim) * (pH * 0.45);
+    const Np = 140;
+
+    // v1(t) blue
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const ph = (i / Np) * 4 * Math.PI;
+      const px = p1L + (i / Np) * p1W;
+      const py = vToY(v1Pk * Math.sin(ph));
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // v2(t) orange
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const ph = (i / Np) * 4 * Math.PI;
+      const px = p1L + (i / Np) * p1W;
+      const py = vToY(v2Pk * Math.sin(ph));
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("AC Voltages v\u2081(t) & v\u2082(t)", p1L + 2, pTop - 4);
+    ctx.textAlign = "right";
+    ctx.font = "600 " + (compact ? 8 : 9) + "px ui-monospace, monospace";
+    ctx.fillStyle = "#0369a1"; ctx.fillText("v\u2081 ", p1R - 18, pTop - 4);
+    ctx.fillStyle = "#c2410c"; ctx.fillText("v\u2082", p1R, pTop - 4);
+    ctx.fillStyle = "#58544e";
+    ctx.fillText("+" + fmtSI(vLim, "V"), p1L - 4, pTop + 7);
+    ctx.fillText("0", p1L - 4, midY1 + 3);
+    ctx.fillText("-" + fmtSI(vLim, "V"), p1L - 4, pBot);
+
+    // --- BOTTOM RIGHT: POWER BALANCE & REFLECTED IMPEDANCE ---
+    const p2L = midSplitX + (compact ? 6 : 12);
+    const p2R = w - (compact ? 8 : 14);
+    const p2W = Math.max(60, p2R - p2L);
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(p2L, pTop, p2W, pH);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(p2L, pTop, p2W, pH);
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Power & Impedance Scaling", p2L + 2, pTop - 4);
+
+    // Horizontal bar chart inside right panel
+    const innerPad = compact ? 6 : 10;
+    const barL = p2L + innerPad;
+    const barW = Math.max(20, p2W - innerPad * 2);
+    const rowH = (pH - innerPad * 2) / 3;
+    const pRef = Math.max(1e-6, m.Pin);
+
+    const drawBarRow = (idx, label, frac, color, valTxt, idealFrac = null) => {
+      const ry = pTop + innerPad + idx * rowH;
+      const bh = Math.max(7, rowH * 0.42);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "600 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(label, barL, ry + 8);
+      ctx.textAlign = "right";
+      ctx.fillStyle = color;
+      ctx.fillText(valTxt, barL + barW, ry + 8);
+
+      const by = ry + (compact ? 11 : 13);
+      ctx.fillStyle = "#ece9e1";
+      ctx.fillRect(barL, by, barW, bh);
+      ctx.fillStyle = color;
+      ctx.fillRect(barL, by, Math.max(2, Math.min(1, frac) * barW), bh);
+      if (idealFrac !== null && state.compare) {
+        const ix = barL + Math.min(1, idealFrac) * barW;
+        ctx.strokeStyle = "#1e1c1a";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(ix, by - 1); ctx.lineTo(ix, by + bh + 1); ctx.stroke();
+      }
+    };
+
+    drawBarRow(0, "P_in (src)", 1.0, "#0369a1", fmtSI(m.Pin, "W"), m.Pout / pRef);
+    drawBarRow(1, "P_out (load)", m.Pout / pRef, "#15803d", fmtSI(m.Pout, "W"));
+    const zScale = Math.log10(Math.max(1, m.Zref) / Math.max(1, state.Rload));
+    const zBarFrac = Math.min(1, Math.max(0.08, 0.5 + zScale * 0.22));
+    drawBarRow(2, "Z_ref vs R_L", zBarFrac, "#6d28d9", fmtSI(m.Zref, "\u03a9") + " (" + ((state.N1 / state.N2) ** 2).toFixed(2) + "\u00d7)");
+  }
+
+  function updateUI() {
+    const m = compute();
+    document.getElementById("roV2").textContent = fmtSI(m.V2, "V");
+    document.getElementById("roI2").textContent = fmtSI(m.I2, "A");
+    document.getElementById("roI1").textContent = fmtSI(m.I1, "A");
+    document.getElementById("roPout").textContent = fmtSI(m.Pout, "W");
+    document.getElementById("roPin").textContent = fmtSI(m.Pin, "W");
+    document.getElementById("roZref").textContent = fmtSI(m.Zref, "\u03a9");
+    draw();
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, onChange, decimals) {
+    const sl = document.getElementById(slId), num = document.getElementById(numId);
+    const clamp = v => Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), v));
+    const fmt = v => typeof decimals === "number" ? Number(v.toFixed(decimals)) : Number(Number(v).toPrecision(5));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = fmt(v);
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = fmt(c);
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const d = scaleFromSI(si);
+        sl.value = clamp(d);
+        num.value = fmt(d);
+        onChange(si);
+      }
+    };
+  }
+
+  const ctlN1 = bindControl("slN1", "numN1", v => v, si => si, si => { state.N1 = Math.max(1, si); updateUI(); }, 0);
+  const ctlN2 = bindControl("slN2", "numN2", v => v, si => si, si => { state.N2 = Math.max(1, si); updateUI(); }, 0);
+  const ctlV1 = bindControl("slV1", "numV1", v => v, si => si, si => { state.V1 = Math.max(0, si); updateUI(); }, 1);
+  const ctlRL = bindControl("slRL", "numRL", v => v, si => si, si => { state.Rload = Math.max(1e-4, si); updateUI(); }, 1);
+  const ctlEff = bindControl("slEff", "numEff", v => v / 100, si => si * 100, si => { state.eff = Math.min(1, Math.max(0.01, si)); updateUI(); }, 1);
+
+  const btnPreDown = document.getElementById("btnPreDown");
+  const btnPreIso = document.getElementById("btnPreIso");
+  const btnPreUp = document.getElementById("btnPreUp");
+  function setPreset(which) {
+    btnPreDown.setAttribute("aria-pressed", String(which === "down"));
+    btnPreIso.setAttribute("aria-pressed", String(which === "iso"));
+    btnPreUp.setAttribute("aria-pressed", String(which === "up"));
+    if (which === "down") { ctlN1.setSI(1000); ctlN2.setSI(100); ctlV1.setSI(240); ctlRL.setSI(12); }
+    else if (which === "iso") { ctlN1.setSI(500); ctlN2.setSI(500); ctlV1.setSI(120); ctlRL.setSI(60); }
+    else { ctlN1.setSI(200); ctlN2.setSI(800); ctlV1.setSI(60); ctlRL.setSI(240); }
+  }
+  btnPreDown.addEventListener("click", () => setPreset("down"));
+  btnPreIso.addEventListener("click", () => setPreset("iso"));
+  btnPreUp.addEventListener("click", () => setPreset("up"));
+
+  document.getElementById("btnCmp").addEventListener("click", () => {
+    state.compare = !state.compare;
+    const b = document.getElementById("btnCmp");
+    b.classList.toggle("on", state.compare);
+    b.setAttribute("aria-pressed", String(state.compare));
+    draw();
+  });
+
+  function resetAll() {
+    ctlN1.setSI(DEFAULTS.N1);
+    ctlN2.setSI(DEFAULTS.N2);
+    ctlV1.setSI(DEFAULTS.V1);
+    ctlRL.setSI(DEFAULTS.Rload);
+    ctlEff.setSI(DEFAULTS.eff);
+    btnPreDown.setAttribute("aria-pressed", "true");
+    btnPreIso.setAttribute("aria-pressed", "false");
+    btnPreUp.setAttribute("aria-pressed", "false");
+  }
+
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setN1(n) { ctlN1.setSI(Number(n)); },
+    setN2(n) { ctlN2.setSI(Number(n)); },
+    setV1(V) { ctlV1.setSI(Number(V)); },
+    setRload(Ohm) { ctlRL.setSI(Number(Ohm)); },
+    setEff(e) { ctlEff.setSI(Number(e)); },
+    reset() { resetAll(); },
+    getState() {
+      const m = compute();
+      return {
+        N1: state.N1,
+        N2: state.N2,
+        V1: state.V1,
+        Rload: state.Rload,
+        eff: state.eff,
+        ratio: m.ratio,
+        V2: m.V2,
+        I2: m.I2,
+        I1: m.I1,
+        Pout: m.Pout,
+        Pin: m.Pin,
+        Zref: m.Zref
+      };
+    }
+  };
+
+  updateUI();
+
+  const stageEl = document.querySelector(".stage");
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => draw()).observe(stageEl);
+  }
+  window.addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>

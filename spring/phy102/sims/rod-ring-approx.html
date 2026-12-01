@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Charged Rod &amp; Ring vs Point-Charge Limit — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W1</span>
+      <h1>Charged Rod &amp; Ring vs Point-Charge Limit</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnLog" aria-pressed="false">Log Scale</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage" aria-label="Exact field vs point-charge approximation plot">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Field comparison readouts">
+      <div class="ro"><span class="ro-k">Exact E(x)</span><span class="ro-v" id="roExact">—</span></div>
+      <div class="ro"><span class="ro-k">Point k<sub>e</sub>Q/x&sup2;</span><span class="ro-v" id="roPoint">—</span></div>
+      <div class="ro"><span class="ro-k">Approx Error</span><span class="ro-v" id="roErr">—</span></div>
+      <div class="ro"><span class="ro-k" id="lblRatio">Ratio x / R</span><span class="ro-v" id="roRatio">—</span></div>
+      <div class="ro"><span class="ro-k">5% Threshold</span><span class="ro-v" id="roThresh">—</span></div>
+      <div class="ro"><span class="ro-k" id="lblFeature">Peak x = R/&radic;2</span><span class="ro-v" id="roFeature">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Geometry and probe controls">
+      <div class="seg-row" role="group" aria-label="Charge distribution geometry">
+        <button type="button" class="seg-btn" id="btnRing" aria-pressed="true">Charged Ring (R)</button>
+        <button type="button" class="seg-btn" id="btnRod" aria-pressed="false">Finite Rod (L)</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ">Total Charge Q</label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ" step="0.5" min="-50" max="50"><span class="ctl-u">&mu;C</span></span>
+        </div>
+        <input type="range" id="slQ" min="-10" max="10" step="0.5" value="5.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slSize" id="lblSize">Ring Radius R</label>
+          <span class="ctl-num-wrap"><input type="number" id="numSize" step="0.5" min="1" max="50"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slSize" min="2" max="20" step="0.5" value="8.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slX">Axial Distance x</label>
+          <span class="ctl-num-wrap"><input type="number" id="numX" step="0.5" min="0.5" max="200"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slX" min="1" max="60" step="0.5" value="16.0">
+      </div>
+
+      <div class="seg-row" role="group" aria-label="Distance quick jumps">
+        <button type="button" class="seg-btn" id="btnNear">Near (1.2&times;)</button>
+        <button type="button" class="seg-btn" id="btnMid">Mid (3&times;)</button>
+        <button type="button" class="seg-btn" id="btnFar">Far (6&times;)</button>
+      </div>
+
+      <div class="note" id="noteBox">
+        <strong>Ring axial field:</strong> <em>E</em> = <em>k<sub>e</sub>Qx</em>/(<em>x</em>&sup2;+<em>R</em>&sup2;)<sup>3/2</sup> peaks at <em>x</em> = <em>R</em>/&radic;2 and is always <em>smaller</em> than <em>k<sub>e</sub>Q</em>/<em>x</em>&sup2;. Beyond <em>x</em> &approx; 5.5<em>R</em>, point-charge error falls below 5%.
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const K_E = 8.9875517923e9;
+
+  const DEFAULTS = {
+    mode: "ring",
+    Q: 5.0e-6,
+    size: 0.08,
+    x: 0.16
+  };
+
+  const state = {
+    mode: DEFAULTS.mode,
+    Q: DEFAULTS.Q,
+    size: DEFAULTS.size,
+    x: DEFAULTS.x,
+    E_exact: 0,
+    E_point: 0,
+    relError: 0,
+    logScale: false
+  };
+
+  function evalExact(mode, Q, size, xv) {
+    if (mode === "ring") {
+      const denom = Math.pow(xv * xv + size * size, 1.5);
+      return denom > 0 ? (K_E * Q * xv) / denom : 0;
+    } else {
+      // Finite rod of length L = size centered at 0 along x-axis ([-L/2, +L/2]), probe at x > L/2
+      const half = 0.5 * size;
+      const d = xv * xv - half * half;
+      if (d <= 1e-12) return 0;
+      return (K_E * Q) / d;
+    }
+  }
+
+  function evalPoint(Q, xv) {
+    if (Math.abs(xv) < 1e-12) return 0;
+    return (K_E * Q) / (xv * xv);
+  }
+
+  function recompute() {
+    const E_ex = evalExact(state.mode, state.Q, state.size, state.x);
+    const E_pt = evalPoint(state.Q, state.x);
+    const relErr = Math.abs(E_ex) > 1e-18 ? Math.abs(E_pt - E_ex) / Math.abs(E_ex) : 0;
+    state.E_exact = E_ex;
+    state.E_point = E_pt;
+    state.relError = relErr;
+    updateReadouts();
+    draw();
+  }
+
+  function fmtSI(val, unit, sig) {
+    sig = sig || 3;
+    if (!isFinite(val)) return "—";
+    if (val === 0) return "0 " + unit;
+    const abs = Math.abs(val);
+    const prefixes = [
+      [1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""],
+      [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"], [1e-12, "p"]
+    ];
+    for (let i = 0; i < prefixes.length; i++) {
+      if (abs >= prefixes[i][0] * 0.9999) {
+        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+      }
+    }
+    return val.toExponential(sig - 1) + " " + unit;
+  }
+
+  function fmtNum(v, decimals) {
+    if (!isFinite(v)) return "0";
+    return String(Number(v.toFixed(decimals)));
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw, headLen) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(headLen || 7, len * 0.45);
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    ctx.lineWidth = lw || 2;
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.6, y2 - Math.sin(ang) * hl * 0.6);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.38), y2 - hl * Math.sin(ang - 0.38));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.38), y2 - hl * Math.sin(ang + 0.38));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function updateReadouts() {
+    const isRing = state.mode === "ring";
+    const ratio = state.size > 0 ? state.x / state.size : 0;
+    // Exact 5% threshold:
+    // Ring: (1 + (R/x)^2)^1.5 - 1 = 0.05 => x/R = 1 / sqrt(1.05^(2/3) - 1) = 5.475
+    // Rod: 1 - (1 - (L/(2x))^2) = (L/(2x))^2 = 0.05 => x/L = 1/(2*sqrt(0.05)) = 2.236
+    const threshMult = isRing ? 5.475 : 2.236;
+    const x5pct = threshMult * state.size;
+
+    document.getElementById("roExact").textContent = fmtSI(state.E_exact, "N/C", 3);
+    document.getElementById("roPoint").textContent = fmtSI(state.E_point, "N/C", 3);
+    const errPct = state.relError * 100;
+    const roErr = document.getElementById("roErr");
+    roErr.textContent = errPct.toFixed(2) + "%";
+    roErr.style.color = errPct <= 5 ? "#15803d" : (errPct <= 20 ? "#c2410c" : "#b91c1c");
+
+    document.getElementById("lblRatio").textContent = isRing ? "Ratio x / R" : "Ratio x / L";
+    document.getElementById("roRatio").textContent = ratio.toFixed(2) + "\u00d7";
+    document.getElementById("roThresh").textContent = "x > " + (x5pct * 100).toFixed(1) + " cm";
+
+    if (isRing) {
+      document.getElementById("lblFeature").textContent = "Peak x = R/\u221a2";
+      document.getElementById("roFeature").textContent = ((state.size / Math.SQRT2) * 100).toFixed(2) + " cm";
+    } else {
+      document.getElementById("lblFeature").textContent = "Rod End L/2";
+      document.getElementById("roFeature").textContent = (state.size * 50).toFixed(2) + " cm";
+    }
+  }
+
+  const cv = document.getElementById("cv");
+
+  function draw() {
+    const fitted = fitCanvas(cv);
+    const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = h < 240;
+    const isRing = state.mode === "ring";
+    const Qabs = Math.abs(state.Q);
+    const xMax = Math.max(0.60, state.x * 1.25, state.size * 4.5);
+
+    // --- TOP SCHEMATIC STRIP ---
+    const topH = compact ? 54 : 84;
+    const schY = topH * 0.54;
+    const padL = compact ? 44 : 58;
+    const padR = 16;
+    const plotW = Math.max(60, w - padL - padR);
+    const xToPx = xv => padL + (xv / xMax) * plotW;
+
+    ctx.save();
+    // Axis line
+    ctx.strokeStyle = "#cbc5b9";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(padL - 18, schY); ctx.lineTo(w - padR, schY); ctx.stroke();
+
+    const qCol = state.Q >= 0 ? "#b91c1c" : "#0369a1";
+    if (isRing) {
+      const rPx = Math.min(topH * 0.38, Math.max(12, (state.size / xMax) * plotW * 0.9));
+      ctx.strokeStyle = qCol;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(padL, schY, Math.max(5, rPx * 0.28), rPx, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = qCol;
+      ctx.font = "700 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("Ring R=" + (state.size * 100).toFixed(1) + "cm", padL + 8, schY - rPx + 6);
+    } else {
+      const xEndPx = xToPx(state.size * 0.5);
+      const xStartPx = Math.max(10, padL - (xEndPx - padL));
+      ctx.strokeStyle = qCol;
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(xStartPx, schY);
+      ctx.lineTo(xEndPx, schY);
+      ctx.stroke();
+      ctx.fillStyle = qCol;
+      ctx.font = "700 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("Rod L=" + (state.size * 100).toFixed(1) + "cm (end at L/2)", padL + 4, schY - 12);
+    }
+
+    // Center point-charge reference dot at x=0
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(padL, schY, 3.5, 0, Math.PI * 2); ctx.fill();
+
+    // Probe P at x
+    const probePx = Math.min(w - padR - 6, Math.max(padL + 4, xToPx(state.x)));
+    ctx.fillStyle = "#0369a1";
+    ctx.beginPath(); ctx.arc(probePx, schY, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("P (x=" + (state.x * 100).toFixed(1) + "cm)", probePx, schY + (compact ? 14 : 18));
+
+    // Direction arrow at P
+    if (Qabs > 1e-12) {
+      const dir = state.Q >= 0 ? 1 : -1;
+      const aLen = compact ? 22 : 34;
+      drawArrow(ctx, probePx, schY - 9, probePx + dir * aLen, schY - 9, "#0369a1", 2, 6);
+    }
+    ctx.restore();
+
+    // --- MAIN PLOT: Exact |E(x)| vs Point-Charge |E_pt(x)| ---
+    const pT = topH + (compact ? 8 : 14);
+    const pB = h - (compact ? 22 : 32);
+    const pH = Math.max(40, pB - pT);
+
+    // Determine Y range cleanly
+    const refX = isRing ? state.size / Math.SQRT2 : state.size * 0.72;
+    const eRef = Math.abs(evalExact(state.mode, Math.max(1e-9, Qabs), state.size, refX));
+    const eAtX = Math.max(Math.abs(state.E_exact), Math.abs(state.E_point));
+    const yMax = Math.max(1e3, Math.max(eRef * (isRing ? 1.55 : 1.3), Math.min(eRef * 3.5, eAtX * 1.25)));
+    const yMinLog = Math.max(1, yMax * 1e-3);
+
+    function yToPx(eVal) {
+      const mag = Math.abs(eVal);
+      if (state.logScale) {
+        const clamped = Math.max(yMinLog, Math.min(yMax * 1.2, mag));
+        const t = (Math.log10(clamped) - Math.log10(yMinLog)) / (Math.log10(yMax) - Math.log10(yMinLog));
+        return pB - Math.max(0, Math.min(1, t)) * pH;
+      }
+      return pB - Math.max(0, Math.min(1.05, mag / yMax)) * pH;
+    }
+
+    // Grid & axes
+    ctx.save();
+    ctx.strokeStyle = "#efece5";
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 4; i++) {
+      const gy = pB - (i / 4) * pH;
+      ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
+    }
+    const nXTicks = 6;
+    for (let i = 1; i <= nXTicks; i++) {
+      const xv = (i / nXTicks) * xMax;
+      const gx = xToPx(xv);
+      ctx.beginPath(); ctx.moveTo(gx, pT); ctx.lineTo(gx, pB); ctx.stroke();
+    }
+
+    // Forbidden interior region for rod (0 .. L/2)
+    if (!isRing) {
+      const endPx = xToPx(state.size * 0.5);
+      ctx.fillStyle = "rgba(185, 28, 28, 0.08)";
+      ctx.fillRect(padL, pT, Math.max(0, endPx - padL), pH);
+      ctx.strokeStyle = "rgba(185, 28, 28, 0.45)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(endPx, pT); ctx.lineTo(endPx, pB); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 5% error threshold line
+    const x5 = (isRing ? 5.475 : 2.236) * state.size;
+    if (x5 < xMax) {
+      const tx = xToPx(x5);
+      ctx.strokeStyle = "rgba(21, 128, 61, 0.55)";
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(tx, pT); ctx.lineTo(tx, pB); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#15803d";
+      ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+      ctx.textAlign = tx > w - 80 ? "right" : "left";
+      ctx.fillText("<5% err", tx + (tx > w - 80 ? -4 : 4), pT + 11);
+    }
+
+    // Peak line for ring
+    if (isRing) {
+      const xp = state.size / Math.SQRT2;
+      const px = xToPx(xp);
+      ctx.strokeStyle = "rgba(3, 105, 161, 0.35)";
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(px, pT); ctx.lineTo(px, pB); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Axes box
+    ctx.strokeStyle = "#b8b2a6";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(padL, pT); ctx.lineTo(padL, pB); ctx.lineTo(w - padR, pB); ctx.stroke();
+
+    // Plot curves (clipped to plot region)
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, pT, plotW, pH); ctx.clip();
+
+    const startX = isRing ? 0 : state.size * 0.515;
+    const N = 180;
+
+    // Shaded error band between exact and point charge
+    if (Qabs > 1e-12) {
+      ctx.fillStyle = "rgba(194, 65, 12, 0.08)";
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i <= N; i++) {
+        const xv = startX + (i / N) * (xMax - startX);
+        if (xv < 0.008) continue;
+        const ex = Math.abs(evalExact(state.mode, state.Q, state.size, xv));
+        const gx = xToPx(xv), gy = yToPx(ex);
+        if (!started) { ctx.moveTo(gx, gy); started = true; } else ctx.lineTo(gx, gy);
+      }
+      for (let i = N; i >= 0; i--) {
+        const xv = startX + (i / N) * (xMax - startX);
+        if (xv < 0.008) continue;
+        const ep = Math.abs(evalPoint(state.Q, xv));
+        ctx.lineTo(xToPx(xv), yToPx(ep));
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Point-charge approximation dashed orange curve
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 1.9;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    let ptStart = false;
+    for (let i = 1; i <= N; i++) {
+      const xv = (i / N) * xMax;
+      if (xv < 0.006) continue;
+      const ep = Math.abs(evalPoint(state.Q, xv));
+      if (!state.logScale && ep > yMax * 1.4) continue;
+      const gx = xToPx(xv), gy = yToPx(ep);
+      if (!ptStart) { ctx.moveTo(gx, gy); ptStart = true; } else ctx.lineTo(gx, gy);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Exact curve solid blue
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    let exStart = false;
+    for (let i = 0; i <= N; i++) {
+      const xv = startX + (i / N) * (xMax - startX);
+      const ex = Math.abs(evalExact(state.mode, state.Q, state.size, xv));
+      if (!state.logScale && ex > yMax * 1.4) continue;
+      const gx = xToPx(xv), gy = yToPx(ex);
+      if (!exStart) { ctx.moveTo(gx, gy); exStart = true; } else ctx.lineTo(gx, gy);
+    }
+    ctx.stroke();
+
+    // Vertical probe cursor & dots at state.x
+    const curPx = xToPx(state.x);
+    ctx.strokeStyle = "rgba(30, 28, 26, 0.35)";
+    ctx.setLineDash([2, 2]);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(curPx, pT); ctx.lineTo(curPx, pB); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const yEx = yToPx(state.E_exact);
+    const yPt = yToPx(state.E_point);
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(curPx, yPt, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#0369a1";
+    ctx.beginPath(); ctx.arc(curPx, yEx, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Axis ticks & labels
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+    ctx.textAlign = "center";
+    for (let i = 0; i <= nXTicks; i++) {
+      const xv = (i / nXTicks) * xMax;
+      ctx.fillText((xv * 100).toFixed(0), xToPx(xv), pB + (compact ? 10 : 13));
+    }
+    ctx.fillText("Axial distance x (cm)", padL + plotW / 2, h - (compact ? 2 : 5));
+
+    ctx.textAlign = "right";
+    ctx.fillText(fmtSI(yMax, "", 2), padL - 5, pT + 6);
+    ctx.fillText(state.logScale ? fmtSI(Math.sqrt(yMax * yMinLog), "", 2) : fmtSI(yMax * 0.5, "", 2), padL - 5, pT + pH * 0.5 + 3);
+    ctx.fillText(state.logScale ? fmtSI(yMinLog, "", 2) : "0", padL - 5, pB + 3);
+
+    // Legend top-right of plot
+    const lgX = w - padR - 6;
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("\u2014 Exact " + (isRing ? "Ring" : "Rod") + " |E(x)|", lgX, pT + 12);
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText("- - Point Charge kQ/x\u00b2", lgX, pT + (compact ? 23 : 26));
+    ctx.restore();
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const minSl = parseFloat(sl.min), maxSl = parseFloat(sl.max);
+    const minNum = parseFloat(num.min), maxNum = parseFloat(num.max);
+    const clampSl = v => Math.min(maxSl, Math.max(minSl, v));
+    const clampNum = v => Math.min(maxNum, Math.max(minNum, v));
+    sl.addEventListener("input", function () {
+      const v = parseFloat(sl.value);
+      num.value = fmtNum(v, decimals);
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", function () {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clampNum(v);
+        sl.value = clampSl(c);
+        onSI(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", function () {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clampNum(v) : parseFloat(sl.value);
+      num.value = fmtNum(c, decimals);
+      sl.value = clampSl(c);
+      onSI(scaleToSI(c));
+    });
+    return {
+      setSI: function (siVal) {
+        const si = Number(siVal);
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = fmtNum(disp, decimals);
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlQ    = bindControl("slQ",    "numQ",    v => v * 1e-6, si => si * 1e6, 2, si => { state.Q = si; recompute(); });
+  const ctlSize = bindControl("slSize", "numSize", v => v * 1e-2, si => si * 1e2, 2, si => { state.size = Math.max(1e-6, si); recompute(); });
+  const ctlX    = bindControl("slX",    "numX",    v => v * 1e-2, si => si * 1e2, 2, si => { state.x = Math.max(1e-6, si); recompute(); });
+
+  function setMode(m, fromUI) {
+    const mode = m === "rod" ? "rod" : "ring";
+    state.mode = mode;
+    document.getElementById("btnRing").setAttribute("aria-pressed", String(mode === "ring"));
+    document.getElementById("btnRod").setAttribute("aria-pressed", String(mode === "rod"));
+    document.getElementById("lblSize").textContent = mode === "ring" ? "Ring Radius R" : "Rod Length L";
+    document.getElementById("noteBox").innerHTML = mode === "ring"
+      ? "<strong>Ring axial field:</strong> <em>E</em> = <em>k<sub>e</sub>Qx</em>/(<em>x</em>&sup2;+<em>R</em>&sup2;)<sup>3/2</sup> peaks at <em>x</em> = <em>R</em>/&radic;2 and is always <em>smaller</em> than <em>k<sub>e</sub>Q</em>/<em>x</em>&sup2;. Beyond <em>x</em> &approx; 5.5<em>R</em>, point-charge error falls below 5%."
+      : "<strong>Finite rod axial field:</strong> <em>E</em> = <em>k<sub>e</sub>Q</em>/[<em>x</em>&sup2;&minus;(<em>L</em>/2)&sup2;] (for <em>x</em> &gt; <em>L</em>/2) is always <em>larger</em> than <em>k<sub>e</sub>Q</em>/<em>x</em>&sup2; because the near half dominates! Beyond <em>x</em> &approx; 2.24<em>L</em>, error falls below 5%.";
+    if (fromUI && mode === "rod" && state.x <= state.size * 0.55) {
+      ctlX.setSI(state.size * 0.85);
+      return;
+    }
+    recompute();
+  }
+
+  document.getElementById("btnRing").addEventListener("click", () => setMode("ring", true));
+  document.getElementById("btnRod").addEventListener("click", () => setMode("rod", true));
+
+  document.getElementById("btnNear").addEventListener("click", () => ctlX.setSI(state.size * 1.2));
+  document.getElementById("btnMid").addEventListener("click", () => ctlX.setSI(state.size * 3.0));
+  document.getElementById("btnFar").addEventListener("click", () => ctlX.setSI(state.size * 6.0));
+
+  const btnLog = document.getElementById("btnLog");
+  btnLog.addEventListener("click", function () {
+    state.logScale = !state.logScale;
+    btnLog.classList.toggle("on", state.logScale);
+    btnLog.setAttribute("aria-pressed", String(state.logScale));
+    draw();
+  });
+
+  function resetAll() {
+    state.logScale = false;
+    btnLog.classList.remove("on");
+    btnLog.setAttribute("aria-pressed", "false");
+    setMode(DEFAULTS.mode, false);
+    ctlQ.setSI(DEFAULTS.Q);
+    ctlSize.setSI(DEFAULTS.size);
+    ctlX.setSI(DEFAULTS.x);
+  }
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setMode: function (m) { setMode(m, false); },
+    setQ: function (q) { ctlQ.setSI(q); },
+    setSize: function (s) { ctlSize.setSI(s); },
+    setX: function (x) { ctlX.setSI(x); },
+    reset: resetAll,
+    getState: function () {
+      return {
+        mode: state.mode,
+        Q: state.Q,
+        size: state.size,
+        x: state.x,
+        E_exact: state.E_exact,
+        E_point: state.E_point,
+        relError: state.relError
+      };
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { draw(); }).observe(cv.parentElement);
+  }
+  window.addEventListener("resize", draw);
+
+  resetAll();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thin-Film Interference &amp; AR Coatings — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    cursor: crosshair; touch-action: none;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v.good { color: var(--green); }
+  .ro-v.warn { color: var(--accent2); }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 2px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 21px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 15px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+  .note b { color: var(--ink); }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .ctl.span2 { grid-column: 1 / -1; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W13</span>
+      <h1>Thin-Film Interference &amp; AR Coatings</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnCompare" aria-pressed="false">Overlay AR</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage" aria-label="Thin-film cross-section and reflectance spectrum">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Thin-film optical readouts">
+      <div class="ro"><span class="ro-k">π Phase Shifts</span><span class="ro-v" id="roShifts">—</span></div>
+      <div class="ro"><span class="ro-k">OPD = 2 n_f t</span><span class="ro-v" id="roOpd">—</span></div>
+      <div class="ro"><span class="ro-k">Reflectance R(λ)</span><span class="ro-v" id="roRefl">—</span></div>
+      <div class="ro"><span class="ro-k">Uncoated R_bare</span><span class="ro-v" id="roBare">—</span></div>
+      <div class="ro"><span class="ro-k">Min AR Thick t_AR</span><span class="ro-v" id="roAr">—</span></div>
+      <div class="ro"><span class="ro-k">Interference @ λ</span><span class="ro-v" id="roCond">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Thin-film controls">
+      <div class="seg-row" role="group" aria-label="Light source mode">
+        <button type="button" class="seg-btn" id="btnWhite" aria-pressed="true">White Light</button>
+        <button type="button" class="seg-btn" id="btnMono" aria-pressed="false">Monochromatic λ</button>
+      </div>
+
+      <div class="seg-row" role="group" aria-label="Thin film presets">
+        <button type="button" class="seg-btn" id="preAR">MgF₂ AR</button>
+        <button type="button" class="seg-btn" id="preSoap">Soap Film</button>
+        <button type="button" class="seg-btn" id="preOil">Oil/Water</button>
+        <button type="button" class="seg-btn" id="preSetAR">Set t=t_AR</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slT">Film thickness t</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numT" min="0" max="1000" step="any" value="100">
+            <span class="ctl-u">nm</span>
+          </span>
+        </div>
+        <input type="range" id="slT" min="0" max="1000" step="1" value="100">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slLam">Probe wavelength λ</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numLam" min="380" max="750" step="any" value="550">
+            <span class="ctl-u">nm</span>
+          </span>
+        </div>
+        <input type="range" id="slLam" min="380" max="750" step="1" value="550">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slN1">Incident n₁</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numN1" min="1.00" max="2.20" step="any" value="1.00">
+            <span class="ctl-u">—</span>
+          </span>
+        </div>
+        <input type="range" id="slN1" min="1.00" max="2.20" step="0.01" value="1.00">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slNf">Film index n_film</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numNf" min="1.00" max="2.50" step="any" value="1.38">
+            <span class="ctl-u">—</span>
+          </span>
+        </div>
+        <input type="range" id="slNf" min="1.00" max="2.50" step="0.01" value="1.38">
+      </div>
+
+      <div class="ctl span2">
+        <div class="ctl-top">
+          <label for="slN3">Substrate index n₃</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numN3" min="1.00" max="2.50" step="any" value="1.52">
+            <span class="ctl-u">—</span>
+          </span>
+        </div>
+        <input type="range" id="slN3" min="1.00" max="2.50" step="0.01" value="1.52">
+      </div>
+
+      <div class="note">
+        <b>Phase-Shift Rule:</b> Reflecting off a higher-index medium adds a <b>π (λ/2)</b> phase shift. For camera/LiDAR lenses (1.00 → 1.38 MgF₂ → 1.52 glass), both boundaries add π (2 shifts), so destructive AR occurs at <b>t = λ / (4 n_f) ≈ 100 nm</b>. Drag across the spectrum plot to probe λ!
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const DEFAULTS = {
+    n1: 1.00,
+    nFilm: 1.38,
+    n3: 1.52,
+    t: 100e-9,
+    lambda: 550e-9,
+    lightMode: "white",
+    overlayAR: false
+  };
+
+  const state = { ...DEFAULTS };
+
+  const cv = document.getElementById("cv");
+  const btnWhite = document.getElementById("btnWhite");
+  const btnMono = document.getElementById("btnMono");
+  const btnCompare = document.getElementById("btnCompare");
+  const btnReset = document.getElementById("btnReset");
+
+  const roShifts = document.getElementById("roShifts");
+  const roOpd = document.getElementById("roOpd");
+  const roRefl = document.getElementById("roRefl");
+  const roBare = document.getElementById("roBare");
+  const roAr = document.getElementById("roAr");
+  const roCond = document.getElementById("roCond");
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function airyReflectance(n1, nFilm, n3, t, lambda) {
+    const r1 = (n1 - nFilm) / (n1 + nFilm);
+    const r2 = (nFilm - n3) / (nFilm + n3);
+    const delta = (4 * Math.PI * nFilm * t) / lambda;
+    const c = Math.cos(delta);
+    const r1sq = r1 * r1;
+    const r2sq = r2 * r2;
+    const num = r1sq + r2sq + 2 * r1 * r2 * c;
+    const den = 1 + r1sq * r2sq + 2 * r1 * r2 * c;
+    return den > 1e-12 ? Math.max(0, Math.min(1, num / den)) : 0;
+  }
+
+  function computePhysics(n1, nFilm, n3, t, lambda) {
+    const shift1 = nFilm > n1 ? 1 : 0;
+    const shift2 = n3 > nFilm ? 1 : 0;
+    const phaseShifts = shift1 + shift2;
+    const opd = 2 * nFilm * t;
+    const reflectance = airyReflectance(n1, nFilm, n3, t, lambda);
+    const rBare = (n1 - n3) / (n1 + n3);
+    const bareReflectance = rBare * rBare;
+    const minAR_t = phaseShifts === 1 ? (lambda / (2 * nFilm)) : (lambda / (4 * nFilm));
+
+    // Interference sign at lambda: r1*r2*cos(delta) > 0 => constructive, < 0 => destructive
+    const r1 = (n1 - nFilm) / (n1 + nFilm);
+    const r2 = (nFilm - n3) / (nFilm + n3);
+    const delta = (4 * Math.PI * nFilm * t) / lambda;
+    const prod = r1 * r2;
+    let corr = 0;
+    if (Math.abs(prod) > 1e-9) {
+      corr = Math.sign(prod) * Math.cos(delta);
+    }
+    return {
+      n1, nFilm, n3, t, lambda,
+      shift1, shift2, phaseShifts,
+      opd, reflectance, bareReflectance, minAR_t, corr
+    };
+  }
+
+  function wavelengthToRGBUnit(nm) {
+    let r = 0, g = 0, b = 0;
+    if (nm >= 380 && nm < 440) { r = -(nm - 440) / 60; b = 1; }
+    else if (nm >= 440 && nm < 490) { g = (nm - 440) / 50; b = 1; }
+    else if (nm >= 490 && nm < 510) { g = 1; b = -(nm - 510) / 20; }
+    else if (nm >= 510 && nm < 580) { r = (nm - 510) / 70; g = 1; }
+    else if (nm >= 580 && nm < 645) { r = 1; g = -(nm - 645) / 65; }
+    else if (nm >= 645 && nm <= 750) { r = 1; }
+    let factor = 1.0;
+    if (nm >= 380 && nm < 420) factor = 0.3 + 0.7 * (nm - 380) / 40;
+    else if (nm > 700 && nm <= 750) factor = 0.3 + 0.7 * (750 - nm) / 50;
+    return [r * factor, g * factor, b * factor];
+  }
+
+  function perceivedReflectedRGB(n1, nFilm, n3, t, mode, probeLam) {
+    if (mode === "mono") {
+      const nm = probeLam * 1e9;
+      const [r, g, b] = wavelengthToRGBUnit(nm);
+      const R = airyReflectance(n1, nFilm, n3, t, probeLam);
+      const gain = Math.min(1, Math.pow(R * 5.0, 0.55));
+      return [
+        Math.round(255 * Math.min(1, r * gain)),
+        Math.round(255 * Math.min(1, g * gain)),
+        Math.round(255 * Math.min(1, b * gain))
+      ];
+    }
+    // White-light spectral integration 380..750 nm
+    let sR = 0, sG = 0, sB = 0;
+    let wR = 0, wG = 0, wB = 0;
+    for (let nm = 380; nm <= 750; nm += 5) {
+      const [r, g, b] = wavelengthToRGBUnit(nm);
+      const R = airyReflectance(n1, nFilm, n3, t, nm * 1e-9);
+      sR += r * R; sG += g * R; sB += b * R;
+      wR += r; wG += g; wB += b;
+    }
+    const avgR = sR / wR;
+    const avgG = sG / wG;
+    const avgB = sB / wB;
+    // Perceptual tone map so 4% glass reflection is visible dark-slate and 30%+ soap film pops vividly
+    const mapC = v => Math.round(255 * Math.min(1, Math.pow(Math.max(0, v * 3.8), 0.55)));
+    return [mapC(avgR), mapC(avgG), mapC(avgB)];
+  }
+
+  function bareSwatchRGB(bareR, mode, probeLam) {
+    if (mode === "mono") {
+      const [r, g, b] = wavelengthToRGBUnit(probeLam * 1e9);
+      const gain = Math.min(1, Math.pow(bareR * 5.0, 0.55));
+      return [Math.round(255 * r * gain), Math.round(255 * g * gain), Math.round(255 * b * gain)];
+    }
+    const v = Math.round(255 * Math.min(1, Math.pow(Math.max(0, bareR * 3.8), 0.55)));
+    return [v, v, v];
+  }
+
+  function bindControl(slId, numId, toSI, fromSI, minSI, maxSI, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const clampSI = v => Math.min(maxSI, Math.max(minSI, v));
+    const clampSl = v => Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), v));
+
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      onSI(toSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (Number.isFinite(v)) {
+        const si = clampSI(toSI(v));
+        sl.value = clampSl(fromSI(si));
+        onSI(si);
+      }
+    });
+    return {
+      setSI(siRaw) {
+        const si = clampSI(Number(siRaw));
+        const disp = fromSI(si);
+        sl.value = clampSl(disp);
+        num.value = Number(disp.toFixed(4));
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlT = bindControl("slT", "numT", v => v * 1e-9, s => s * 1e9, 0, 5000e-9, v => { state.t = v; render(); });
+  const ctlLam = bindControl("slLam", "numLam", v => v * 1e-9, s => s * 1e9, 150e-9, 2500e-9, v => { state.lambda = v; render(); });
+  const ctlN1 = bindControl("slN1", "numN1", v => v, s => s, 1.0, 3.5, v => { state.n1 = v; render(); });
+  const ctlNf = bindControl("slNf", "numNf", v => v, s => s, 1.0, 3.5, v => { state.nFilm = v; render(); });
+  const ctlN3 = bindControl("slN3", "numN3", v => v, s => s, 1.0, 3.5, v => { state.n3 = v; render(); });
+
+  btnWhite.addEventListener("click", () => {
+    state.lightMode = "white";
+    btnWhite.setAttribute("aria-pressed", "true");
+    btnMono.setAttribute("aria-pressed", "false");
+    render();
+  });
+  btnMono.addEventListener("click", () => {
+    state.lightMode = "mono";
+    btnWhite.setAttribute("aria-pressed", "false");
+    btnMono.setAttribute("aria-pressed", "true");
+    render();
+  });
+
+  btnCompare.addEventListener("click", () => {
+    state.overlayAR = !state.overlayAR;
+    btnCompare.classList.toggle("on", state.overlayAR);
+    btnCompare.setAttribute("aria-pressed", String(state.overlayAR));
+    render();
+  });
+
+  document.getElementById("preAR").addEventListener("click", () => {
+    ctlN1.setSI(1.00); ctlNf.setSI(1.38); ctlN3.setSI(1.52); ctlLam.setSI(550e-9); ctlT.setSI(550e-9 / (4 * 1.38));
+  });
+  document.getElementById("preSoap").addEventListener("click", () => {
+    ctlN1.setSI(1.00); ctlNf.setSI(1.33); ctlN3.setSI(1.00); ctlLam.setSI(550e-9); ctlT.setSI(280e-9);
+  });
+  document.getElementById("preOil").addEventListener("click", () => {
+    ctlN1.setSI(1.00); ctlNf.setSI(1.45); ctlN3.setSI(1.33); ctlLam.setSI(550e-9); ctlT.setSI(320e-9);
+  });
+  document.getElementById("preSetAR").addEventListener("click", () => {
+    const ph = computePhysics(state.n1, state.nFilm, state.n3, state.t, state.lambda);
+    ctlT.setSI(ph.minAR_t);
+  });
+
+  function resetAll() {
+    state.lightMode = "white";
+    state.overlayAR = false;
+    btnWhite.setAttribute("aria-pressed", "true");
+    btnMono.setAttribute("aria-pressed", "false");
+    btnCompare.classList.remove("on");
+    btnCompare.setAttribute("aria-pressed", "false");
+    ctlN1.setSI(DEFAULTS.n1);
+    ctlNf.setSI(DEFAULTS.nFilm);
+    ctlN3.setSI(DEFAULTS.n3);
+    ctlT.setSI(DEFAULTS.t);
+    ctlLam.setSI(DEFAULTS.lambda);
+  }
+  btnReset.addEventListener("click", resetAll);
+
+  let specBounds = { padL: 44, plotW: 300, plotTop: 100, plotBot: 200 };
+
+  function drawArrowHead(ctx, x1, y1, x2, y2, color) {
+    const mx = x1 + (x2 - x1) * 0.55;
+    const my = y1 + (y2 - y1) * 0.55;
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(mx + Math.cos(a) * 6, my + Math.sin(a) * 6);
+    ctx.lineTo(mx + Math.cos(a + 2.45) * 5, my + Math.sin(a + 2.45) * 5);
+    ctx.lineTo(mx + Math.cos(a - 2.45) * 5, my + Math.sin(a - 2.45) * 5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function render() {
+    const ph = computePhysics(state.n1, state.nFilm, state.n3, state.t, state.lambda);
+
+    // Update readouts
+    roShifts.textContent = `${ph.phaseShifts} (${ph.shift1 ? "π" : "0"} + ${ph.shift2 ? "π" : "0"})`;
+    roOpd.textContent = `${(ph.opd * 1e9).toFixed(1)} nm`;
+    roRefl.textContent = `${(ph.reflectance * 100).toFixed(2)} %`;
+    roRefl.className = "ro-v " + (ph.reflectance < ph.bareReflectance * 0.85 ? "good" : (ph.reflectance > ph.bareReflectance * 1.15 ? "warn" : ""));
+    roBare.textContent = `${(ph.bareReflectance * 100).toFixed(2)} %`;
+    roAr.textContent = `${(ph.minAR_t * 1e9).toFixed(1)} nm`;
+    if (ph.corr < -0.5) {
+      roCond.textContent = "DESTRUCTIVE (AR)";
+      roCond.className = "ro-v good";
+    } else if (ph.corr > 0.5) {
+      roCond.textContent = "CONSTRUCTIVE";
+      roCond.className = "ro-v warn";
+    } else {
+      roCond.textContent = "INTERMEDIATE";
+      roCond.className = "ro-v";
+    }
+
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const topH = Math.round(h * 0.44);
+    const padL = 44;
+    const padR = 14;
+
+    // --- TOP PANEL: Film Schematic (left) + Perceived Swatches (right) ---
+    const swatchPanelW = Math.max(92, Math.min(148, Math.round(w * 0.25)));
+    const diagW = w - swatchPanelW - 18;
+    const diagX = 8;
+    const diagY = 8;
+    const diagH = topH - 12;
+
+    const topBoundY = diagY + diagH * 0.36;
+    const filmPxH = Math.max(18, Math.min(diagH * 0.36, 16 + (ph.t * 1e9 / 1000) * (diagH * 0.24)));
+    const botBoundY = topBoundY + filmPxH;
+
+    // Layer fills
+    ctx.fillStyle = `rgba(3, 105, 161, ${(0.03 + (ph.n1 - 1) * 0.08).toFixed(3)})`;
+    ctx.fillRect(diagX, diagY, diagW, topBoundY - diagY);
+    ctx.fillStyle = `rgba(21, 128, 61, ${(0.10 + (ph.nFilm - 1) * 0.12).toFixed(3)})`;
+    ctx.fillRect(diagX, topBoundY, diagW, filmPxH);
+    ctx.fillStyle = `rgba(88, 84, 78, ${(0.08 + (ph.n3 - 1) * 0.14).toFixed(3)})`;
+    ctx.fillRect(diagX, botBoundY, diagW, diagY + diagH - botBoundY);
+
+    ctx.strokeStyle = "#8a857d";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(diagX, diagY, diagW, diagH);
+    ctx.strokeStyle = "#1e1c1a";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(diagX, topBoundY); ctx.lineTo(diagX + diagW, topBoundY);
+    ctx.moveTo(diagX, botBoundY); ctx.lineTo(diagX + diagW, botBoundY);
+    ctx.stroke();
+
+    // Rays (slight visual angle for clarity of Ray 1 vs Ray 2)
+    const xHit1 = diagX + diagW * 0.34;
+    const dxRay = Math.min(46, diagW * 0.14);
+    const dxIn = Math.min(34, diagW * 0.10);
+    const xHit2 = xHit1 + dxIn;
+    const xExit = xHit2 + dxIn;
+
+    const [pr, pg, pb] = wavelengthToRGBUnit(ph.lambda * 1e9);
+    const rayCol = state.lightMode === "mono"
+      ? `rgb(${Math.round(pr * 210)}, ${Math.round(pg * 190)}, ${Math.round(pb * 220)})`
+      : "#0369a1";
+
+    ctx.lineWidth = 2.4;
+    // Incident ray
+    ctx.strokeStyle = rayCol;
+    ctx.beginPath();
+    ctx.moveTo(xHit1 - dxRay, diagY + 4);
+    ctx.lineTo(xHit1, topBoundY);
+    ctx.stroke();
+    drawArrowHead(ctx, xHit1 - dxRay, diagY + 4, xHit1, topBoundY, rayCol);
+
+    // Ray 1 reflected at top boundary
+    ctx.strokeStyle = "#c2410c";
+    ctx.beginPath();
+    ctx.moveTo(xHit1, topBoundY);
+    ctx.lineTo(xHit1 + dxRay, diagY + 4);
+    ctx.stroke();
+    drawArrowHead(ctx, xHit1, topBoundY, xHit1 + dxRay, diagY + 4, "#c2410c");
+
+    // Ray 2 inside film & exiting
+    ctx.strokeStyle = "#15803d";
+    ctx.beginPath();
+    ctx.moveTo(xHit1, topBoundY);
+    ctx.lineTo(xHit2, botBoundY);
+    ctx.lineTo(xExit, topBoundY);
+    ctx.lineTo(xExit + dxRay, diagY + 4);
+    ctx.stroke();
+    drawArrowHead(ctx, xExit, topBoundY, xExit + dxRay, diagY + 4, "#15803d");
+
+    // Phase-shift callouts at boundaries
+    ctx.font = "700 9.5px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = ph.shift1 ? "#b91c1c" : "#15803d";
+    ctx.fillText(ph.shift1 ? "Ray 1: +π shift" : "Ray 1: 0 shift", xHit1 + 6, topBoundY - 5);
+    ctx.fillStyle = ph.shift2 ? "#b91c1c" : "#15803d";
+    ctx.fillText(ph.shift2 ? "Ray 2: +π shift" : "Ray 2: 0 shift", xHit2 + 6, Math.min(diagY + diagH - 4, botBoundY + 12));
+
+    // Layer labels (left edge)
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 10px system-ui, sans-serif";
+    ctx.fillText(`n₁ = ${ph.n1.toFixed(2)}`, diagX + 6, diagY + 13);
+    ctx.fillText(`Film n_f = ${ph.nFilm.toFixed(2)} (t=${(ph.t * 1e9).toFixed(0)} nm)`, diagX + 6, topBoundY + filmPxH * 0.5 + 3);
+    ctx.fillText(`Substrate n₃ = ${ph.n3.toFixed(2)}`, diagX + 6, Math.min(diagY + diagH - 4, botBoundY + 13));
+
+    // Perceived reflected swatches panel (right)
+    const swX = diagX + diagW + 8;
+    const swW = w - swX - 8;
+    const [fR, fG, fB] = perceivedReflectedRGB(ph.n1, ph.nFilm, ph.n3, ph.t, state.lightMode, ph.lambda);
+    const [bR, bG, bB] = bareSwatchRGB(ph.bareReflectance, state.lightMode, ph.lambda);
+
+    const halfSwH = Math.floor((diagH - 18) / 2);
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 9.5px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(state.lightMode === "white" ? "White-Light Swatch" : `Mono ${(ph.lambda * 1e9).toFixed(0)}nm`, swX + swW / 2, diagY + 10);
+
+    // Coated swatch
+    const ySw1 = diagY + 15;
+    ctx.fillStyle = `rgb(${fR}, ${fG}, ${fB})`;
+    ctx.fillRect(swX, ySw1, swW, halfSwH - 2);
+    ctx.strokeStyle = "#8a857d";
+    ctx.strokeRect(swX, ySw1, swW, halfSwH - 2);
+    const luma1 = 0.299 * fR + 0.587 * fG + 0.114 * fB;
+    ctx.fillStyle = luma1 > 125 ? "#1e1c1a" : "#ffffff";
+    ctx.font = "700 9.5px ui-monospace, monospace";
+    ctx.fillText(`Coated ${(ph.reflectance * 100).toFixed(1)}%`, swX + swW / 2, ySw1 + (halfSwH - 2) / 2 + 3);
+
+    // Bare swatch
+    const ySw2 = ySw1 + halfSwH + 2;
+    ctx.fillStyle = `rgb(${bR}, ${bG}, ${bB})`;
+    ctx.fillRect(swX, ySw2, swW, halfSwH - 2);
+    ctx.strokeStyle = "#8a857d";
+    ctx.strokeRect(swX, ySw2, swW, halfSwH - 2);
+    const luma2 = 0.299 * bR + 0.587 * bG + 0.114 * bB;
+    ctx.fillStyle = luma2 > 125 ? "#1e1c1a" : "#ffffff";
+    ctx.fillText(`Bare ${(ph.bareReflectance * 100).toFixed(1)}%`, swX + swW / 2, ySw2 + (halfSwH - 2) / 2 + 3);
+
+    // --- BOTTOM PANEL: Spectral Reflectance R(lambda) ---
+    const plotTop = topH + 14;
+    const plotBot = h - 26;
+    const plotW = Math.max(60, w - padL - padR);
+    const plotH = Math.max(40, plotBot - plotTop);
+    specBounds = { padL, plotW, plotTop, plotBot };
+
+    // Determine Y scale cleanly
+    let maxR = Math.max(0.10, ph.bareReflectance * 1.4, ph.reflectance * 1.2);
+    for (let nm = 380; nm <= 750; nm += 10) {
+      const rv = airyReflectance(ph.n1, ph.nFilm, ph.n3, ph.t, nm * 1e-9);
+      if (rv > maxR) maxR = rv;
+    }
+    const yMaxPct = Math.min(100, Math.ceil((maxR * 100) / 5) * 5 + 2);
+
+    const toPxX = nm => padL + ((nm - 380) / (750 - 380)) * plotW;
+    const toPxY = pct => plotBot - (pct / yMaxPct) * plotH;
+
+    // Background + rainbow base bar
+    ctx.fillStyle = "#fcfbf8";
+    ctx.fillRect(padL, plotTop, plotW, plotH);
+    const barH = 5;
+    for (let i = 0; i < plotW; i += 2) {
+      const nm = 380 + (i / plotW) * 370;
+      const [rr, gg, bb] = wavelengthToRGBUnit(nm);
+      ctx.fillStyle = `rgb(${Math.round(rr * 240)}, ${Math.round(gg * 240)}, ${Math.round(bb * 240)})`;
+      ctx.fillRect(padL + i, plotBot - barH, 2.5, barH);
+    }
+
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(padL, plotTop, plotW, plotH);
+
+    // Grid & Y ticks
+    ctx.font = "500 9.5px ui-monospace, monospace";
+    ctx.fillStyle = "#58544e";
+    ctx.textAlign = "right";
+    [0, 0.5, 1.0].forEach(frac => {
+      const val = yMaxPct * frac;
+      const py = toPxY(val);
+      ctx.strokeStyle = "#eceae3";
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + plotW, py); ctx.stroke();
+      ctx.fillText(`${val.toFixed(0)}%`, padL - 5, py + 3);
+    });
+
+    // X ticks
+    ctx.textAlign = "center";
+    [400, 500, 550, 600, 700].forEach(nm => {
+      const px = toPxX(nm);
+      ctx.fillText(`${nm}`, px, plotBot + 11);
+    });
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.fillText("Wavelength λ (nm)", padL + plotW / 2, h - 3);
+
+    ctx.save();
+    ctx.translate(12, plotTop + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.fillText("R(λ) %", 0, 0);
+    ctx.restore();
+
+    // Uncoated substrate dashed line
+    const yBare = toPxY(ph.bareReflectance * 100);
+    ctx.save();
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(padL, yBare);
+    ctx.lineTo(padL + plotW, yBare);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#c2410c";
+    ctx.font = "600 9.5px ui-monospace, monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(`Uncoated ${(ph.bareReflectance * 100).toFixed(1)}%`, padL + plotW - 4, Math.max(plotTop + 10, yBare - 4));
+    ctx.restore();
+
+    // Optional AR optimal overlay curve
+    if (state.overlayAR) {
+      ctx.save();
+      ctx.strokeStyle = "#6d28d9";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i <= 185; i++) {
+        const nm = 380 + i * 2;
+        const pct = airyReflectance(ph.n1, ph.nFilm, ph.n3, ph.minAR_t, nm * 1e-9) * 100;
+        const px = toPxX(nm), py = toPxY(pct);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Main coated reflectance curve R(lambda)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(toPxX(380), plotBot);
+    for (let i = 0; i <= 185; i++) {
+      const nm = 380 + i * 2;
+      const pct = airyReflectance(ph.n1, ph.nFilm, ph.n3, ph.t, nm * 1e-9) * 100;
+      ctx.lineTo(toPxX(nm), toPxY(pct));
+    }
+    ctx.lineTo(toPxX(750), plotBot);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(3, 105, 161, 0.14)";
+    ctx.fill();
+
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i <= 185; i++) {
+      const nm = 380 + i * 2;
+      const pct = airyReflectance(ph.n1, ph.nFilm, ph.n3, ph.t, nm * 1e-9) * 100;
+      const px = toPxX(nm), py = toPxY(pct);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Probe wavelength vertical cursor + dot
+    const probeNm = ph.lambda * 1e9;
+    if (probeNm >= 380 && probeNm <= 750) {
+      const px = toPxX(probeNm);
+      const py = toPxY(ph.reflectance * 100);
+      ctx.save();
+      ctx.strokeStyle = "#1e1c1a";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(px, plotTop); ctx.lineTo(px, plotBot); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#0369a1";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Spectrum header line
+    ctx.font = "700 9.5px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#1e1c1a";
+    ctx.fillText("Spectral Reflectance R(λ) — Coated vs Uncoated", padL, plotTop - 4);
+  }
+
+  // Click/drag inside spectrum plot to scrub wavelength lambda
+  let scrubbing = false;
+  function scrubLambda(e) {
+    const rect = cv.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    if (py >= specBounds.plotTop - 10 && py <= specBounds.plotBot + 10) {
+      const frac = Math.min(1, Math.max(0, (px - specBounds.padL) / specBounds.plotW));
+      const nm = Math.round(380 + frac * 370);
+      ctlLam.setSI(nm * 1e-9);
+    }
+  }
+  cv.addEventListener("pointerdown", e => {
+    scrubbing = true;
+    cv.setPointerCapture(e.pointerId);
+    scrubLambda(e);
+  });
+  cv.addEventListener("pointermove", e => { if (scrubbing) scrubLambda(e); });
+  cv.addEventListener("pointerup", () => { scrubbing = false; });
+  cv.addEventListener("pointercancel", () => { scrubbing = false; });
+
+  new ResizeObserver(() => render()).observe(cv.parentElement);
+
+  window.demo = {
+    setN1(n) { ctlN1.setSI(n); },
+    setNfilm(n) { ctlNf.setSI(n); },
+    setN3(n) { ctlN3.setSI(n); },
+    setT(m) { ctlT.setSI(m); },
+    setLambda(m) { ctlLam.setSI(m); },
+    reset() { resetAll(); },
+    getState() {
+      const ph = computePhysics(state.n1, state.nFilm, state.n3, state.t, state.lambda);
+      return {
+        n1: ph.n1,
+        nFilm: ph.nFilm,
+        n3: ph.n3,
+        t: ph.t,
+        lambda: ph.lambda,
+        phaseShifts: ph.phaseShifts,
+        opd: ph.opd,
+        reflectance: ph.reflectance,
+        minAR_t: ph.minAR_t
+      };
+    }
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>

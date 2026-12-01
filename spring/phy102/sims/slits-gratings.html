@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slits &amp; Diffraction Gratings — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ctl.dim { opacity: 0.55; }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 2px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 21px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 15px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+  .note b { color: var(--ink); }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .ctl.span2 { grid-column: 1 / -1; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W13</span>
+      <h1>Slits &amp; Diffraction Gratings</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnCompare" aria-pressed="false">Compare λ_B</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage" aria-label="Diffraction screen and intensity plot">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Pattern readouts">
+      <div class="ro"><span class="ro-k">1st Max y₁,max</span><span class="ro-v" id="roYmax">—</span></div>
+      <div class="ro"><span class="ro-k">1st Diff Min y₁</span><span class="ro-v" id="roYmin">—</span></div>
+      <div class="ro"><span class="ro-k">Missing Order d/a</span><span class="ro-v" id="roMiss">—</span></div>
+      <div class="ro"><span class="ro-k">1st Order θ₁</span><span class="ro-v" id="roTh1">—</span></div>
+      <div class="ro"><span class="ro-k">Central Width 2y₁</span><span class="ro-v" id="roCw">—</span></div>
+      <div class="ro"><span class="ro-k">Ang. Res. Δθ</span><span class="ro-v" id="roRes">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Optical aperture controls">
+      <div class="seg-row" role="group" aria-label="Aperture mode">
+        <button type="button" class="seg-btn" id="mDouble" aria-pressed="true">Double Slit</button>
+        <button type="button" class="seg-btn" id="mSingle" aria-pressed="false">Single Slit</button>
+        <button type="button" class="seg-btn" id="mGrating" aria-pressed="false">N-Slit Grating</button>
+      </div>
+
+      <div class="seg-row" role="group" aria-label="Presets">
+        <button type="button" class="seg-btn" id="preYoung">Young (d=4a)</button>
+        <button type="button" class="seg-btn" id="preSingle">Single 40µm</button>
+        <button type="button" class="seg-btn" id="preGrat">Grating N=10</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slLam">Wavelength λ</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numLam" min="380" max="750" step="any" value="550">
+            <span class="ctl-u">nm</span>
+          </span>
+        </div>
+        <input type="range" id="slLam" min="380" max="750" step="1" value="550">
+      </div>
+
+      <div class="ctl" id="ctlD">
+        <div class="ctl-top">
+          <label for="slD">Slit spacing d</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numD" min="2" max="400" step="any" value="100">
+            <span class="ctl-u">µm</span>
+          </span>
+        </div>
+        <input type="range" id="slD" min="2" max="400" step="1" value="100">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slA">Slit width a</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numA" min="0.5" max="150" step="any" value="25">
+            <span class="ctl-u">µm</span>
+          </span>
+        </div>
+        <input type="range" id="slA" min="0.5" max="150" step="0.5" value="25">
+      </div>
+
+      <div class="ctl" id="ctlN">
+        <div class="ctl-top">
+          <label for="slN">Number of slits N</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numN" min="2" max="40" step="1" value="8">
+            <span class="ctl-u">slits</span>
+          </span>
+        </div>
+        <input type="range" id="slN" min="2" max="40" step="1" value="8">
+      </div>
+
+      <div class="ctl span2">
+        <div class="ctl-top">
+          <label for="slL">Screen distance L</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numL" min="0.2" max="3.0" step="any" value="1.20">
+            <span class="ctl-u">m</span>
+          </span>
+        </div>
+        <input type="range" id="slL" min="0.2" max="3.0" step="0.05" value="1.20">
+      </div>
+
+      <div class="note">
+        <b>Interference + Diffraction:</b> I(θ) = I₀ [sin(Nβ)/(N sin β)]² (sin α/α)² with β = πd sin θ / λ and α = πa sin θ / λ. Order <b>m = d/a</b> vanishes under the 1st diffraction minimum! Toggle <b>Compare λ_B</b> to see spectrometer wavelength dispersion.
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const DEFAULTS = {
+    mode: "double",
+    lambda: 550e-9,
+    d: 100e-6,
+    a: 25e-6,
+    N: 8,
+    L: 1.20,
+    compare: false
+  };
+
+  const state = { ...DEFAULTS };
+
+  const cv = document.getElementById("cv");
+  const mDouble = document.getElementById("mDouble");
+  const mSingle = document.getElementById("mSingle");
+  const mGrating = document.getElementById("mGrating");
+  const ctlDBox = document.getElementById("ctlD");
+  const ctlNBox = document.getElementById("ctlN");
+  const btnCompare = document.getElementById("btnCompare");
+  const btnReset = document.getElementById("btnReset");
+
+  const roYmax = document.getElementById("roYmax");
+  const roYmin = document.getElementById("roYmin");
+  const roMiss = document.getElementById("roMiss");
+  const roTh1 = document.getElementById("roTh1");
+  const roCw = document.getElementById("roCw");
+  const roRes = document.getElementById("roRes");
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  // Approximate visible wavelength (nm) -> RGB [0..255]
+  function wavelengthToRGB(nm) {
+    let r = 0, g = 0, b = 0;
+    if (nm >= 380 && nm < 440) { r = -(nm - 440) / 60; b = 1; }
+    else if (nm >= 440 && nm < 490) { g = (nm - 440) / 50; b = 1; }
+    else if (nm >= 490 && nm < 510) { g = 1; b = -(nm - 510) / 20; }
+    else if (nm >= 510 && nm < 580) { r = (nm - 510) / 70; g = 1; }
+    else if (nm >= 580 && nm < 645) { r = 1; g = -(nm - 645) / 65; }
+    else if (nm >= 645 && nm <= 780) { r = 1; }
+    else if (nm < 380) { r = 0.55; b = 0.9; }
+    else { r = 0.7; }
+    let factor = 1.0;
+    if (nm >= 380 && nm < 420) factor = 0.35 + 0.65 * (nm - 380) / 40;
+    else if (nm > 700 && nm <= 780) factor = 0.35 + 0.65 * (780 - nm) / 80;
+    const gamma = 0.8;
+    const adj = c => Math.round(255 * Math.pow(Math.max(0, Math.min(1, c * factor)), gamma));
+    return [adj(r), adj(g), adj(b)];
+  }
+
+  function fmtLen(m) {
+    const abs = Math.abs(m);
+    if (abs === 0) return "0 mm";
+    if (abs >= 0.1) return `${m.toFixed(3)} m`;
+    if (abs >= 1e-3) return `${(m * 1e3).toFixed(2)} mm`;
+    return `${(m * 1e6).toFixed(1)} µm`;
+  }
+
+  function computePhysics(mode, lambda, d, a, N, L) {
+    const nEff = mode === "single" ? 1 : (mode === "double" ? 2 : Math.max(2, Math.round(N)));
+    const hasMax = mode !== "single" && lambda < d;
+    const thFirstMax = hasMax ? Math.asin(lambda / d) : 0;
+    const yFirstMax = hasMax ? L * Math.tan(thFirstMax) : 0;
+
+    const hasMin = lambda < a;
+    const thFirstMin = hasMin ? Math.asin(lambda / a) : 0;
+    const yFirstMin = hasMin ? L * Math.tan(thFirstMin) : 0;
+
+    const missingOrder = mode === "single" ? 0 : d / a;
+    const angResRad = mode === "single" ? (lambda / a) : (lambda / (nEff * d));
+
+    return {
+      mode,
+      lambda,
+      d,
+      a,
+      N: Math.round(N),
+      L,
+      yFirstMax,
+      yFirstMin,
+      missingOrder,
+      thFirstMaxDeg: thFirstMax * (180 / Math.PI),
+      thFirstMinDeg: thFirstMin * (180 / Math.PI),
+      angResMrad: angResRad * 1e3
+    };
+  }
+
+  function envelopeAt(sinTh, a, lambda) {
+    const alpha = Math.PI * a * sinTh / lambda;
+    if (Math.abs(alpha) < 1e-9) return 1.0;
+    const s = Math.sin(alpha) / alpha;
+    return s * s;
+  }
+
+  function intensityAt(sinTh, mode, lambda, d, a, N) {
+    const env = envelopeAt(sinTh, a, lambda);
+    if (mode === "single") return env;
+    const beta = Math.PI * d * sinTh / lambda;
+    if (mode === "double") {
+      const c = Math.cos(beta);
+      return c * c * env;
+    }
+    const nEff = Math.max(2, Math.round(N));
+    const sb = Math.sin(beta);
+    let interf;
+    if (Math.abs(sb) < 1e-9) {
+      interf = 1.0;
+    } else {
+      const ratio = Math.sin(nEff * beta) / (nEff * sb);
+      interf = ratio * ratio;
+    }
+    return interf * env;
+  }
+
+  function bindControl(slId, numId, toSI, fromSI, minSI, maxSI, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const clampSI = v => Math.min(maxSI, Math.max(minSI, v));
+    const clampSl = v => Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), v));
+
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      onSI(toSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (Number.isFinite(v)) {
+        const si = clampSI(toSI(v));
+        sl.value = clampSl(fromSI(si));
+        onSI(si);
+      }
+    });
+    return {
+      setSI(siRaw) {
+        const si = clampSI(Number(siRaw));
+        const disp = fromSI(si);
+        sl.value = clampSl(disp);
+        num.value = Number(disp.toFixed(4));
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlLam = bindControl("slLam", "numLam", v => v * 1e-9, s => s * 1e9, 100e-9, 2500e-9, v => { state.lambda = v; render(); });
+  const ctlD = bindControl("slD", "numD", v => v * 1e-6, s => s * 1e6, 0.5e-6, 1e-2, v => { state.d = v; render(); });
+  const ctlA = bindControl("slA", "numA", v => v * 1e-6, s => s * 1e6, 0.1e-6, 1e-2, v => { state.a = v; render(); });
+  const ctlN = bindControl("slN", "numN", v => Math.round(v), s => Math.round(s), 1, 5000, v => { state.N = v; render(); });
+  const ctlL = bindControl("slL", "numL", v => v, s => s, 0.05, 25.0, v => { state.L = v; render(); });
+
+  function updateModeUI() {
+    mDouble.setAttribute("aria-pressed", String(state.mode === "double"));
+    mSingle.setAttribute("aria-pressed", String(state.mode === "single"));
+    mGrating.setAttribute("aria-pressed", String(state.mode === "grating"));
+    ctlDBox.classList.toggle("dim", state.mode === "single");
+    ctlNBox.classList.toggle("dim", state.mode !== "grating");
+  }
+
+  function setMode(m) {
+    state.mode = (m === "single" || m === "grating") ? m : "double";
+    updateModeUI();
+    render();
+  }
+
+  mDouble.addEventListener("click", () => setMode("double"));
+  mSingle.addEventListener("click", () => setMode("single"));
+  mGrating.addEventListener("click", () => setMode("grating"));
+
+  document.getElementById("preYoung").addEventListener("click", () => {
+    setMode("double"); ctlLam.setSI(550e-9); ctlD.setSI(100e-6); ctlA.setSI(25e-6); ctlL.setSI(1.2);
+  });
+  document.getElementById("preSingle").addEventListener("click", () => {
+    setMode("single"); ctlLam.setSI(633e-9); ctlA.setSI(40e-6); ctlL.setSI(1.5);
+  });
+  document.getElementById("preGrat").addEventListener("click", () => {
+    setMode("grating"); ctlLam.setSI(532e-9); ctlD.setSI(10e-6); ctlA.setSI(2.5e-6); ctlN.setSI(10); ctlL.setSI(1.0);
+  });
+
+  btnCompare.addEventListener("click", () => {
+    state.compare = !state.compare;
+    btnCompare.classList.toggle("on", state.compare);
+    btnCompare.setAttribute("aria-pressed", String(state.compare));
+    render();
+  });
+
+  function resetAll() {
+    state.compare = false;
+    btnCompare.classList.remove("on");
+    btnCompare.setAttribute("aria-pressed", "false");
+    state.mode = DEFAULTS.mode;
+    updateModeUI();
+    ctlLam.setSI(DEFAULTS.lambda);
+    ctlD.setSI(DEFAULTS.d);
+    ctlA.setSI(DEFAULTS.a);
+    ctlN.setSI(DEFAULTS.N);
+    ctlL.setSI(DEFAULTS.L);
+  }
+  btnReset.addEventListener("click", resetAll);
+
+  function render() {
+    const ph = computePhysics(state.mode, state.lambda, state.d, state.a, state.N, state.L);
+
+    roYmax.textContent = ph.mode === "single" ? "— (single)" : fmtLen(ph.yFirstMax);
+    roYmin.textContent = ph.yFirstMin > 0 ? fmtLen(ph.yFirstMin) : "None (a≤λ)";
+    roMiss.textContent = ph.mode === "single" ? "—" : `m = ${ph.missingOrder.toFixed(2)}`;
+    roTh1.textContent = ph.mode === "single"
+      ? `${ph.thFirstMinDeg.toFixed(2)}° (min)`
+      : `${ph.thFirstMaxDeg.toFixed(2)}°`;
+    roCw.textContent = ph.yFirstMin > 0 ? fmtLen(2 * ph.yFirstMin) : "—";
+    roRes.textContent = `${ph.angResMrad.toFixed(2)} mrad`;
+
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    // Choose y-axis window symmetrically around 0
+    let ySpan;
+    if (ph.mode === "single") {
+      ySpan = ph.yFirstMin > 0 ? ph.yFirstMin * 2.6 : ph.L * 0.5;
+    } else if (ph.mode === "grating") {
+      ySpan = ph.yFirstMax > 0 ? Math.min(ph.L * 1.6, ph.yFirstMax * 2.5) : ph.L * 0.5;
+    } else {
+      const refMax = ph.yFirstMax > 0 ? ph.yFirstMax * 5.2 : 0.05;
+      const refMin = ph.yFirstMin > 0 ? ph.yFirstMin * 1.7 : 0.05;
+      ySpan = Math.min(ph.L * 1.5, Math.max(refMax, refMin));
+    }
+    ySpan = Math.max(1e-4, ySpan);
+
+    // Layout regions inside canvas
+    const padL = 44;
+    const padR = 16;
+    const screenTop = 10;
+    const screenH = Math.max(26, Math.min(46, Math.round(h * 0.16)));
+    const plotTop = screenTop + screenH + 22;
+    const plotBot = h - 28;
+    const plotW = Math.max(40, w - padL - padR);
+    const plotH = Math.max(40, plotBot - plotTop);
+
+    const nm = ph.lambda * 1e9;
+    const [cr, cg, cb] = wavelengthToRGB(nm);
+    const lineCol = `rgb(${Math.round(cr * 0.78)}, ${Math.round(cg * 0.75)}, ${Math.round(cb * 0.82)})`;
+
+    // Compare second wavelength (e.g. 650nm red if current < 570nm, else 450nm blue)
+    const lamB = nm < 570 ? 650e-9 : 450e-9;
+    const [br, bg, bb] = wavelengthToRGB(lamB * 1e9);
+
+    // 1) Draw dark optical screen strip with realistic fringe glow
+    ctx.fillStyle = "#111216";
+    ctx.fillRect(padL, screenTop, plotW, screenH);
+    const cols = Math.min(plotW, 600);
+    const colW = plotW / cols;
+    const stripH = state.compare ? Math.floor(screenH * 0.5) : screenH;
+
+    for (let i = 0; i < cols; i++) {
+      const frac = (i + 0.5) / cols;
+      const y = (frac * 2 - 1) * ySpan;
+      const sinTh = y / Math.hypot(y, ph.L);
+      const I = intensityAt(sinTh, ph.mode, ph.lambda, ph.d, ph.a, ph.N);
+      const glow = Math.pow(Math.max(0, Math.min(1, I)), 0.45);
+      ctx.fillStyle = `rgb(${Math.round(cr * glow)}, ${Math.round(cg * glow)}, ${Math.round(cb * glow)})`;
+      ctx.fillRect(padL + i * colW, screenTop, colW + 0.6, stripH);
+
+      if (state.compare) {
+        const IB = intensityAt(sinTh, ph.mode, lamB, ph.d, ph.a, ph.N);
+        const glowB = Math.pow(Math.max(0, Math.min(1, IB)), 0.45);
+        ctx.fillStyle = `rgb(${Math.round(br * glowB)}, ${Math.round(bg * glowB)}, ${Math.round(bb * glowB)})`;
+        ctx.fillRect(padL + i * colW, screenTop + stripH, colW + 0.6, screenH - stripH);
+      }
+    }
+    ctx.strokeStyle = "#3f3d39";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(padL, screenTop, plotW, screenH);
+
+    // Screen label
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 9.5px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`Screen λ=${nm.toFixed(0)} nm`, padL + 6, screenTop + 12);
+    if (state.compare) {
+      ctx.fillText(`Compare λ_B=${(lamB * 1e9).toFixed(0)} nm`, padL + 6, screenTop + stripH + 11);
+    }
+
+    // 2) Plot frame & grid
+    ctx.fillStyle = "#fcfbf8";
+    ctx.fillRect(padL, plotTop, plotW, plotH);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(padL, plotTop, plotW, plotH);
+
+    const toPxX = y => padL + ((y + ySpan) / (2 * ySpan)) * plotW;
+    const toPxY = val => plotBot - val * plotH;
+
+    // Horizontal grid lines (0, 0.5, 1.0)
+    ctx.font = "500 9.5px ui-monospace, monospace";
+    ctx.fillStyle = "#58544e";
+    ctx.textAlign = "right";
+    [0, 0.5, 1.0].forEach(v => {
+      const py = toPxY(v);
+      ctx.strokeStyle = "#eceae3";
+      ctx.beginPath();
+      ctx.moveTo(padL, py);
+      ctx.lineTo(padL + plotW, py);
+      ctx.stroke();
+      ctx.fillText(v.toFixed(1), padL - 5, py + 3);
+    });
+
+    // Vertical center line y = 0
+    const midX = toPxX(0);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(midX, plotTop);
+    ctx.lineTo(midX, plotBot);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // X ticks
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#58544e";
+    const unitScale = ySpan < 0.05 ? 1e3 : 1e2;
+    const unitLbl = ySpan < 0.05 ? "mm" : "cm";
+    [-1, -0.5, 0, 0.5, 1].forEach(f => {
+      const xv = f * ySpan;
+      const px = toPxX(xv);
+      ctx.fillText((xv * unitScale).toFixed(1), px, plotBot + 12);
+    });
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.fillText(`Screen position y (${unitLbl})`, padL + plotW / 2, h - 4);
+
+    // Y axis title
+    ctx.save();
+    ctx.translate(12, plotTop + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.fillText("I(y) / I₀", 0, 0);
+    ctx.restore();
+
+    // Sample curves densely (extra dense for sharp grating peaks!)
+    const samples = ph.mode === "grating" ? 1200 : 700;
+
+    // Optional Compare lambda_B curve
+    if (state.compare) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(${Math.round(br * 0.85)}, ${Math.round(bg * 0.72)}, ${Math.round(bb * 0.88)}, 0.75)`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      for (let i = 0; i <= samples; i++) {
+        const y = ((i / samples) * 2 - 1) * ySpan;
+        const sinTh = y / Math.hypot(y, ph.L);
+        const IB = intensityAt(sinTh, ph.mode, lamB, ph.d, ph.a, ph.N);
+        const px = toPxX(y), py = toPxY(IB);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Single-slit diffraction envelope (dashed) in double & grating modes
+    if (ph.mode !== "single") {
+      ctx.save();
+      ctx.strokeStyle = "rgba(194, 65, 12, 0.78)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      for (let i = 0; i <= 360; i++) {
+        const y = ((i / 360) * 2 - 1) * ySpan;
+        const sinTh = y / Math.hypot(y, ph.L);
+        const env = envelopeAt(sinTh, ph.a, ph.lambda);
+        const px = toPxX(y), py = toPxY(env);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Main intensity curve + soft fill
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(toPxX(-ySpan), plotBot);
+    for (let i = 0; i <= samples; i++) {
+      const y = ((i / samples) * 2 - 1) * ySpan;
+      const sinTh = y / Math.hypot(y, ph.L);
+      const I = intensityAt(sinTh, ph.mode, ph.lambda, ph.d, ph.a, ph.N);
+      ctx.lineTo(toPxX(y), toPxY(I));
+    }
+    ctx.lineTo(toPxX(ySpan), plotBot);
+    ctx.closePath();
+    ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, 0.22)`;
+    ctx.fill();
+
+    ctx.strokeStyle = lineCol;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    for (let i = 0; i <= samples; i++) {
+      const y = ((i / samples) * 2 - 1) * ySpan;
+      const sinTh = y / Math.hypot(y, ph.L);
+      const I = intensityAt(sinTh, ph.mode, ph.lambda, ph.d, ph.a, ph.N);
+      const px = toPxX(y), py = toPxY(I);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Key marker annotations (+yFirstMax and +yFirstMin)
+    if (ph.mode !== "single" && ph.yFirstMax > 0 && ph.yFirstMax < ySpan * 0.96) {
+      const px = toPxX(ph.yFirstMax);
+      ctx.save();
+      ctx.strokeStyle = "#0369a1";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(px, plotTop);
+      ctx.lineTo(px, plotBot);
+      ctx.stroke();
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "700 9.5px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("m=1", px + 3, plotTop + 12);
+      ctx.restore();
+    }
+
+    if (ph.yFirstMin > 0 && ph.yFirstMin < ySpan * 0.96) {
+      const px = toPxX(ph.yFirstMin);
+      ctx.save();
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(px, plotTop);
+      ctx.lineTo(px, plotBot);
+      ctx.stroke();
+      ctx.fillStyle = "#c2410c";
+      ctx.font = "700 9.5px ui-monospace, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText("1st diff min", px - 3, plotTop + 24);
+      ctx.restore();
+    }
+
+    // Legend strip between screen and plot
+    ctx.font = "600 9.5px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#1e1c1a";
+    const modeTitle = ph.mode === "single" ? "Single-Slit Diffraction" : (ph.mode === "double" ? "Double-Slit (N=2)" : `Diffraction Grating (N=${ph.N})`);
+    ctx.fillText(modeTitle, padL, plotTop - 6);
+    if (ph.mode !== "single") {
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#c2410c";
+      ctx.fillText("--- Single-slit envelope", padL + plotW, plotTop - 6);
+    }
+  }
+
+  new ResizeObserver(() => render()).observe(cv.parentElement);
+
+  window.demo = {
+    setMode(m) { setMode(m); },
+    setLambda(m) { ctlLam.setSI(m); },
+    setD(m) { ctlD.setSI(m); },
+    setA(m) { ctlA.setSI(m); },
+    setN(n) { ctlN.setSI(n); },
+    setL(m) { ctlL.setSI(m); },
+    reset() { resetAll(); },
+    getState() {
+      const ph = computePhysics(state.mode, state.lambda, state.d, state.a, state.N, state.L);
+      return {
+        mode: ph.mode,
+        lambda: ph.lambda,
+        d: ph.d,
+        a: ph.a,
+        N: ph.N,
+        L: ph.L,
+        yFirstMax: ph.yFirstMax,
+        yFirstMin: ph.yFirstMin,
+        missingOrder: ph.missingOrder
+      };
+    }
+  };
+
+  updateModeUI();
+  render();
+})();
+</script>
+</body>
+</html>

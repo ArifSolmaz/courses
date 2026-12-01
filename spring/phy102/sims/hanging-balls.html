@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hanging Charged Balls — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W1</span>
+      <h1>Hanging Charged Balls — Coulomb Balance</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnCompare" aria-pressed="false">Compare B</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage" aria-label="Hanging charged balls simulation canvas">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Physical readouts">
+      <div class="ro"><span class="ro-k">Angle &theta;</span><span class="ro-v" id="roTheta">—</span></div>
+      <div class="ro"><span class="ro-k">Separation r</span><span class="ro-v" id="roR">—</span></div>
+      <div class="ro"><span class="ro-k">Electric F<sub>e</sub></span><span class="ro-v" id="roFe">—</span></div>
+      <div class="ro"><span class="ro-k">Tension T</span><span class="ro-v" id="roT">—</span></div>
+      <div class="ro"><span class="ro-k">Weight mg</span><span class="ro-v" id="roMg">—</span></div>
+      <div class="ro"><span class="ro-k">F<sub>e</sub> / mg (= tan&theta;)</span><span class="ro-v" id="roRatio">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Simulation controls">
+      <div class="seg-row" role="group" aria-label="Display options">
+        <button type="button" class="seg-btn" id="btnFbd" aria-pressed="true">FBD Vectors</button>
+        <button type="button" class="seg-btn" id="btnDoubleQ">2&times; Charges</button>
+        <button type="button" class="seg-btn" id="btnSmallAng">Small-Angle</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ1">Charge q<sub>1</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ1" step="0.1" min="-20" max="20"><span class="ctl-u">&mu;C</span></span>
+        </div>
+        <input type="range" id="slQ1" min="-10" max="10" step="0.1" value="2.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ2">Charge q<sub>2</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ2" step="0.1" min="-20" max="20"><span class="ctl-u">&mu;C</span></span>
+        </div>
+        <input type="range" id="slQ2" min="-10" max="10" step="0.1" value="2.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slM">Ball mass m</label>
+          <span class="ctl-num-wrap"><input type="number" id="numM" step="0.5" min="0.5" max="200"><span class="ctl-u">g</span></span>
+        </div>
+        <input type="range" id="slM" min="1" max="50" step="0.5" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slL">String length L</label>
+          <span class="ctl-num-wrap"><input type="number" id="numL" step="1" min="5" max="300"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slL" min="15" max="120" step="1" value="50">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slG">Gravity g</label>
+          <span class="ctl-num-wrap"><input type="number" id="numG" step="0.01" min="0.5" max="30"><span class="ctl-u">m/s&sup2;</span></span>
+        </div>
+        <input type="range" id="slG" min="1.62" max="24.79" step="0.01" value="9.81">
+      </div>
+
+      <div class="note">
+        <strong>Equilibrium:</strong> <em>mg</em> tan&theta; = <em>k<sub>e</sub></em>|<em>q</em><sub>1</sub><em>q</em><sub>2</sub>| / (2<em>L</em> sin&theta;)&sup2;.
+        Toggle <strong>Compare B</strong> to freeze a ghost reference, then double charges or change <em>L</em> to compare &theta; and <em>r</em>.
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const K_E = 8.9875517923e9;
+
+  const DEFAULTS = {
+    q1: 2.0e-6,
+    q2: 2.0e-6,
+    m: 0.010,
+    L: 0.50,
+    g: 9.81
+  };
+
+  const state = {
+    q1: DEFAULTS.q1,
+    q2: DEFAULTS.q2,
+    m: DEFAULTS.m,
+    L: DEFAULTS.L,
+    g: DEFAULTS.g,
+    thetaRad: 0,
+    thetaDeg: 0,
+    r: 0,
+    Fe: 0,
+    T: 0,
+    repelling: true,
+    showFbd: true,
+    showSmallAng: false,
+    ghost: null
+  };
+
+  function solveEquilibrium(q1, q2, m, L, g) {
+    const prod = q1 * q2;
+    const mg = m * g;
+    if (!(m > 0 && L > 0 && g > 0) || prod <= 0) {
+      return {
+        thetaRad: 0,
+        thetaDeg: 0,
+        r: 0,
+        Fe: 0,
+        T: Math.max(0, mg),
+        repelling: prod >= 0
+      };
+    }
+    // Solve sin^3(theta) - alpha * cos(theta) = 0 on (0, pi/2)
+    // Strictly increasing on [0, pi/2]: f(0) = -alpha < 0, f(pi/2) = 1 > 0
+    const alpha = (K_E * Math.abs(prod)) / (4 * mg * L * L);
+    let lo = 0;
+    let hi = Math.PI / 2;
+    let th = Math.min(Math.PI / 2 - 1e-6, Math.max(1e-7, Math.cbrt(alpha)));
+    if (alpha > 1) th = Math.PI / 2 - 1 / Math.max(2, alpha);
+
+    for (let i = 0; i < 60; i++) {
+      const s = Math.sin(th);
+      const c = Math.cos(th);
+      const f = s * s * s - alpha * c;
+      if (f < 0) lo = th;
+      else hi = th;
+      if (Math.abs(f) < 1e-15 && (hi - lo) < 1e-14) break;
+      const df = 3 * s * s * c + alpha * s;
+      let next = df > 1e-18 ? th - f / df : 0.5 * (lo + hi);
+      if (!(next > lo && next < hi)) next = 0.5 * (lo + hi);
+      if (Math.abs(next - th) < 1e-14 && Math.abs(f) < 1e-13) {
+        th = next;
+        break;
+      }
+      th = next;
+    }
+
+    const r = 2 * L * Math.sin(th);
+    const Fe = K_E * Math.abs(prod) / (r * r);
+    const T = mg / Math.cos(th);
+    return {
+      thetaRad: th,
+      thetaDeg: th * 180 / Math.PI,
+      r: r,
+      Fe: Fe,
+      T: T,
+      repelling: true
+    };
+  }
+
+  function fmtSI(val, unit, sig) {
+    sig = sig || 3;
+    if (!isFinite(val)) return "—";
+    if (val === 0) return "0 " + unit;
+    const abs = Math.abs(val);
+    const prefixes = [
+      [1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""],
+      [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"], [1e-12, "p"]
+    ];
+    for (let i = 0; i < prefixes.length; i++) {
+      if (abs >= prefixes[i][0] * 0.9999) {
+        const scaled = val / prefixes[i][0];
+        return scaled.toPrecision(sig) + " " + prefixes[i][1] + unit;
+      }
+    }
+    return val.toExponential(sig - 1) + " " + unit;
+  }
+
+  function fmtNum(v, decimals) {
+    if (!isFinite(v)) return "0";
+    const r = Number(v.toFixed(decimals));
+    return String(r);
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw, headLen) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(headLen || 9, len * 0.45);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lw || 2.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.65, y2 - Math.sin(ang) * hl * 0.65);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.38), y2 - hl * Math.sin(ang - 0.38));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.38), y2 - hl * Math.sin(ang + 0.38));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function recompute() {
+    const res = solveEquilibrium(state.q1, state.q2, state.m, state.L, state.g);
+    state.thetaRad = res.thetaRad;
+    state.thetaDeg = res.thetaDeg;
+    state.r = res.r;
+    state.Fe = res.Fe;
+    state.T = res.T;
+    state.repelling = res.repelling;
+    updateReadouts();
+    draw();
+  }
+
+  function updateReadouts() {
+    const mg = state.m * state.g;
+    document.getElementById("roTheta").textContent = state.thetaDeg.toFixed(2) + "\u00b0";
+    document.getElementById("roR").textContent = fmtSI(state.r, "m", 3);
+    document.getElementById("roFe").textContent = fmtSI(state.Fe, "N", 3);
+    document.getElementById("roT").textContent = fmtSI(state.T, "N", 3);
+    document.getElementById("roMg").textContent = fmtSI(mg, "N", 3);
+    document.getElementById("roRatio").textContent = mg > 0 ? (state.Fe / mg).toFixed(3) : "—";
+  }
+
+  const cv = document.getElementById("cv");
+
+  function draw() {
+    const fitted = fitCanvas(cv);
+    const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle background grid
+    ctx.save();
+    ctx.strokeStyle = "#f0ede6";
+    ctx.lineWidth = 1;
+    const step = 28;
+    for (let gx = step; gx < w; gx += step) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+    }
+    for (let gy = step; gy < h; gy += step) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    }
+    ctx.restore();
+
+    const compact = h < 240;
+    const pivX = w * 0.5;
+    const pivY = compact ? 22 : 34;
+
+    // Ceiling bar
+    ctx.save();
+    ctx.fillStyle = "#e7e4dc";
+    ctx.strokeStyle = "#b8b2a6";
+    ctx.lineWidth = 1.5;
+    const barW = Math.min(w * 0.55, 220);
+    ctx.fillRect(pivX - barW / 2, pivY - 12, barW, 12);
+    ctx.beginPath();
+    ctx.moveTo(pivX - barW / 2, pivY);
+    ctx.lineTo(pivX + barW / 2, pivY);
+    ctx.stroke();
+    // Hatching on ceiling
+    ctx.strokeStyle = "#c8c2b6";
+    ctx.lineWidth = 1;
+    for (let hx = pivX - barW / 2 + 8; hx < pivX + barW / 2; hx += 12) {
+      ctx.beginPath();
+      ctx.moveTo(hx, pivY);
+      ctx.lineTo(hx - 6, pivY - 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Scale string length visually within available stage space
+    const maxStrPx = Math.min(h - pivY - (compact ? 42 : 76), w * 0.40);
+    const strLenPx = Math.max(48, maxStrPx * (0.45 + 0.55 * Math.min(1, Math.max(0.15, state.L / 1.0))));
+    const ballR = compact ? 10 : Math.min(18, Math.max(10, 9 + 2.4 * Math.cbrt(state.m * 1000)));
+
+    // Vertical reference line
+    ctx.save();
+    ctx.strokeStyle = "#c9c4b8";
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(pivX, pivY);
+    ctx.lineTo(pivX, pivY + strLenPx + (compact ? 12 : 24));
+    ctx.stroke();
+    ctx.restore();
+
+    // Draw Compare Case B ghost if active
+    if (state.ghost) {
+      const g = state.ghost;
+      const gStrPx = Math.max(48, maxStrPx * (0.45 + 0.55 * Math.min(1, Math.max(0.15, g.L / 1.0))));
+      const gxL = pivX - gStrPx * Math.sin(g.thetaRad);
+      const gxR = pivX + gStrPx * Math.sin(g.thetaRad);
+      const gy = pivY + gStrPx * Math.cos(g.thetaRad);
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(109, 40, 217, 0.45)";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(pivX, pivY); ctx.lineTo(gxL, gy);
+      ctx.moveTo(pivX, pivY); ctx.lineTo(gxR, gy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(109, 40, 217, 0.16)";
+      ctx.strokeStyle = "rgba(109, 40, 217, 0.65)";
+      ctx.beginPath(); ctx.arc(gxL, gy, ballR * 0.88, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(gxR, gy, ballR * 0.88, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Small-angle approximation ghost if enabled
+    if (state.showSmallAng && state.q1 * state.q2 > 0) {
+      const alpha = (K_E * Math.abs(state.q1 * state.q2)) / (4 * state.m * state.g * state.L * state.L);
+      const thSmall = Math.min(Math.PI / 2 - 0.01, Math.cbrt(alpha));
+      const sxL = pivX - strLenPx * Math.sin(thSmall);
+      const sxR = pivX + strLenPx * Math.sin(thSmall);
+      const sy = pivY + strLenPx * Math.cos(thSmall);
+      ctx.save();
+      ctx.strokeStyle = "rgba(21, 128, 61, 0.55)";
+      ctx.setLineDash([2, 3]);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(pivX, pivY); ctx.lineTo(sxL, sy);
+      ctx.moveTo(pivX, pivY); ctx.lineTo(sxR, sy);
+      ctx.stroke();
+      ctx.fillStyle = "#15803d";
+      ctx.font = "600 10.5px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("Small-\u03b8 approx: " + (thSmall * 180 / Math.PI).toFixed(1) + "\u00b0", 10, h - 10);
+      ctx.restore();
+    }
+
+    // Current ball coordinates
+    const sinT = Math.sin(state.thetaRad);
+    const cosT = Math.cos(state.thetaRad);
+    const offset = state.thetaRad === 0 ? ballR * 1.02 : strLenPx * sinT;
+    const xL = pivX - offset;
+    const xR = pivX + offset;
+    const yB = pivY + strLenPx * cosT;
+
+    // Strings
+    ctx.save();
+    ctx.strokeStyle = "#47433e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pivX, pivY); ctx.lineTo(xL, yB);
+    ctx.moveTo(pivX, pivY); ctx.lineTo(xR, yB);
+    ctx.stroke();
+
+    // Pivot pin
+    ctx.fillStyle = "#1e1c1a";
+    ctx.beginPath(); ctx.arc(pivX, pivY, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Angle arc theta (right side)
+    if (state.thetaRad > 0.025) {
+      const arcR = Math.min(44, strLenPx * 0.36);
+      ctx.save();
+      ctx.strokeStyle = "#0369a1";
+      ctx.fillStyle = "rgba(3, 105, 161, 0.10)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(pivX, pivY);
+      ctx.arc(pivX, pivY, arcR, Math.PI / 2 - state.thetaRad, Math.PI / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(pivX, pivY, arcR, Math.PI / 2 - state.thetaRad, Math.PI / 2);
+      ctx.stroke();
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "700 " + (compact ? "10px" : "11.5px") + " ui-monospace, monospace";
+      const midA = Math.PI / 2 - state.thetaRad * 0.5;
+      ctx.textAlign = "left";
+      ctx.fillText("\u03b8=" + state.thetaDeg.toFixed(1) + "\u00b0", pivX + (arcR + 6) * Math.cos(midA), pivY + (arcR + 6) * Math.sin(midA) + 3);
+      ctx.restore();
+    }
+
+    // Separation dimension line r
+    if (state.thetaRad > 0.02 && (xR - xL) > 26) {
+      const dimY = Math.min(h - (compact ? 14 : 24), yB + ballR + (compact ? 18 : 34));
+      ctx.save();
+      ctx.strokeStyle = "#58544e";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xL, yB + ballR + 2); ctx.lineTo(xL, dimY);
+      ctx.moveTo(xR, yB + ballR + 2); ctx.lineTo(xR, dimY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawArrow(ctx, pivX, dimY, xL + 2, dimY, "#58544e", 1.3, 6);
+      drawArrow(ctx, pivX, dimY, xR - 2, dimY, "#58544e", 1.3, 6);
+      const label = "r = " + fmtSI(state.r, "m", 3);
+      ctx.font = "600 " + (compact ? "10px" : "11px") + " ui-monospace, monospace";
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(pivX - tw / 2 - 4, dimY - 8, tw + 8, 15);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.textAlign = "center";
+      ctx.fillText(label, pivX, dimY + 3.5);
+      ctx.restore();
+    }
+
+    // Free-body diagram vectors on right ball
+    if (state.showFbd && state.m > 0 && state.g > 0) {
+      const mg = state.m * state.g;
+      const maxF = Math.max(mg, state.Fe, state.T, 1e-12);
+      const maxVecPx = compact ? 42 : Math.min(82, Math.min(w * 0.16, h * 0.22));
+      const scale = maxVecPx / maxF;
+
+      const mgPx = Math.max(16, mg * scale);
+      const fePx = state.Fe > 0 ? Math.max(12, state.Fe * scale) : 0;
+      const tPx = Math.max(16, state.T * scale);
+
+      // Weight mg downward
+      drawArrow(ctx, xR, yB, xR, yB + mgPx, "#44403c", 2.2, 8);
+      // Electric force Fe outward (+x)
+      if (fePx > 2) {
+        drawArrow(ctx, xR, yB, xR + fePx, yB, "#c2410c", 2.4, 8);
+      }
+      // Tension T up along string
+      const tdx = (pivX - xR) / Math.max(1, Math.hypot(pivX - xR, pivY - yB));
+      const tdy = (pivY - yB) / Math.max(1, Math.hypot(pivX - xR, pivY - yB));
+      drawArrow(ctx, xR, yB, xR + tdx * tPx, yB + tdy * tPx, "#0369a1", 2.4, 8);
+
+      // Vector labels
+      ctx.save();
+      ctx.font = "700 " + (compact ? "9.5px" : "11px") + " ui-monospace, monospace";
+      ctx.fillStyle = "#44403c";
+      ctx.textAlign = "left";
+      ctx.fillText("mg", xR + 5, yB + mgPx - 2);
+      if (fePx > 2) {
+        ctx.fillStyle = "#c2410c";
+        ctx.fillText("Fe", Math.min(w - 22, xR + fePx + 4), yB - 5);
+      }
+      ctx.fillStyle = "#0369a1";
+      ctx.fillText("T", xR + tdx * tPx + 7, yB + tdy * tPx + 4);
+      ctx.restore();
+    }
+
+    // Draw pith balls
+    function drawBall(x, y, q, tag) {
+      const col = q > 0 ? "#b91c1c" : (q < 0 ? "#0369a1" : "#6b7280");
+      const fill = q > 0 ? "#fee2e2" : (q < 0 ? "#e0f2fe" : "#f3f4f6");
+      ctx.save();
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(x, y, ballR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = col;
+      ctx.font = "700 " + (compact ? "11px" : "13px") + " ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(q > 0 ? "+" : (q < 0 ? "\u2212" : "0"), x, y + 0.5);
+
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "600 " + (compact ? "9.5px" : "10.5px") + " ui-monospace, monospace";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(tag + " = " + fmtSI(q, "C", 2), x, y - ballR - 6);
+      ctx.restore();
+    }
+
+    drawBall(xL, yB, state.q1, "q1");
+    drawBall(xR, yB, state.q2, "q2");
+
+    // Status pill for attractive/neutral case
+    if (state.q1 * state.q2 < 0) {
+      ctx.save();
+      ctx.fillStyle = "#fef2f2";
+      ctx.strokeStyle = "#b91c1c";
+      ctx.lineWidth = 1;
+      const msg = "Opposite charges attract — balls meet at center (\u03b8 = 0\u00b0)";
+      ctx.font = "600 11px system-ui, sans-serif";
+      const mw = ctx.measureText(msg).width + 16;
+      ctx.fillRect(pivX - mw / 2, h - 28, mw, 22);
+      ctx.strokeRect(pivX - mw / 2, h - 28, mw, 22);
+      ctx.fillStyle = "#b91c1c";
+      ctx.textAlign = "center";
+      ctx.fillText(msg, pivX, h - 13);
+      ctx.restore();
+    } else if (state.q1 * state.q2 === 0) {
+      ctx.save();
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Zero electrostatic repulsion (q1\u00b7q2 = 0) \u2192 \u03b8 = 0\u00b0", pivX, h - 12);
+      ctx.restore();
+    }
+
+    // Compare B summary overlay badge (top-left)
+    if (state.ghost) {
+      const g = state.ghost;
+      const dTh = state.thetaDeg - g.thetaDeg;
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.strokeStyle = "#6d28d9";
+      ctx.lineWidth = 1.2;
+      const bx = 10, by = 10, bw = compact ? 156 : 190, bh = compact ? 38 : 48;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = "#6d28d9";
+      ctx.font = "700 " + (compact ? "9.5px" : "10.5px") + " ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("CASE B GHOST", bx + 7, by + 13);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "600 " + (compact ? "9.5px" : "10.5px") + " ui-monospace, monospace";
+      ctx.fillText("\u03b8_B=" + g.thetaDeg.toFixed(1) + "\u00b0  \u0394\u03b8=" + (dTh >= 0 ? "+" : "") + dTh.toFixed(1) + "\u00b0", bx + 7, by + (compact ? 29 : 30));
+      if (!compact) {
+        ctx.fillText("r_B=" + fmtSI(g.r, "m", 3) + "  Fe_B=" + fmtSI(g.Fe, "N", 2), bx + 7, by + 43);
+      }
+      ctx.restore();
+    }
+
+    // Legend (top-right on desktop)
+    if (!compact && state.showFbd) {
+      ctx.save();
+      ctx.font = "600 10.5px ui-monospace, monospace";
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#0369a1"; ctx.fillText("\u2197 Tension T", w - 12, 20);
+      ctx.fillStyle = "#c2410c"; ctx.fillText("\u2192 Coulomb Fe", w - 12, 34);
+      ctx.fillStyle = "#44403c"; ctx.fillText("\u2193 Weight mg", w - 12, 48);
+      ctx.restore();
+    }
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const minSl = parseFloat(sl.min), maxSl = parseFloat(sl.max);
+    const minNum = parseFloat(num.min), maxNum = parseFloat(num.max);
+    const clampSl = function (v) { return Math.min(maxSl, Math.max(minSl, v)); };
+    const clampNum = function (v) { return Math.min(maxNum, Math.max(minNum, v)); };
+
+    sl.addEventListener("input", function () {
+      const v = parseFloat(sl.value);
+      num.value = fmtNum(v, decimals);
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", function () {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clampNum(v);
+        sl.value = clampSl(c);
+        onSI(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", function () {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clampNum(v) : parseFloat(sl.value);
+      num.value = fmtNum(c, decimals);
+      sl.value = clampSl(c);
+      onSI(scaleToSI(c));
+    });
+
+    return {
+      setSI: function (siVal) {
+        const si = Number(siVal);
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = fmtNum(disp, decimals);
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlQ1 = bindControl("slQ1", "numQ1", v => v * 1e-6, si => si * 1e6, 2, si => { state.q1 = si; recompute(); });
+  const ctlQ2 = bindControl("slQ2", "numQ2", v => v * 1e-6, si => si * 1e6, 2, si => { state.q2 = si; recompute(); });
+  const ctlM  = bindControl("slM",  "numM",  v => v * 1e-3, si => si * 1e3, 2, si => { state.m = Math.max(1e-9, si); recompute(); });
+  const ctlL  = bindControl("slL",  "numL",  v => v * 1e-2, si => si * 1e2, 1, si => { state.L = Math.max(1e-6, si); recompute(); });
+  const ctlG  = bindControl("slG",  "numG",  v => v,        si => si,       2, si => { state.g = Math.max(1e-6, si); recompute(); });
+
+  const btnCompare = document.getElementById("btnCompare");
+  btnCompare.addEventListener("click", function () {
+    if (state.ghost) {
+      state.ghost = null;
+      btnCompare.classList.remove("on");
+      btnCompare.setAttribute("aria-pressed", "false");
+    } else {
+      state.ghost = {
+        L: state.L,
+        thetaRad: state.thetaRad,
+        thetaDeg: state.thetaDeg,
+        r: state.r,
+        Fe: state.Fe
+      };
+      btnCompare.classList.add("on");
+      btnCompare.setAttribute("aria-pressed", "true");
+    }
+    draw();
+  });
+
+  const btnFbd = document.getElementById("btnFbd");
+  btnFbd.addEventListener("click", function () {
+    state.showFbd = !state.showFbd;
+    btnFbd.setAttribute("aria-pressed", String(state.showFbd));
+    draw();
+  });
+
+  const btnSmallAng = document.getElementById("btnSmallAng");
+  btnSmallAng.addEventListener("click", function () {
+    state.showSmallAng = !state.showSmallAng;
+    btnSmallAng.setAttribute("aria-pressed", String(state.showSmallAng));
+    draw();
+  });
+
+  document.getElementById("btnDoubleQ").addEventListener("click", function () {
+    if (!state.ghost) {
+      state.ghost = { L: state.L, thetaRad: state.thetaRad, thetaDeg: state.thetaDeg, r: state.r, Fe: state.Fe };
+      btnCompare.classList.add("on");
+      btnCompare.setAttribute("aria-pressed", "true");
+    }
+    ctlQ1.setSI(state.q1 * 2);
+    ctlQ2.setSI(state.q2 * 2);
+  });
+
+  function resetAll() {
+    state.ghost = null;
+    state.showFbd = true;
+    state.showSmallAng = false;
+    btnCompare.classList.remove("on");
+    btnCompare.setAttribute("aria-pressed", "false");
+    btnFbd.setAttribute("aria-pressed", "true");
+    btnSmallAng.setAttribute("aria-pressed", "false");
+    ctlQ1.setSI(DEFAULTS.q1);
+    ctlQ2.setSI(DEFAULTS.q2);
+    ctlM.setSI(DEFAULTS.m);
+    ctlL.setSI(DEFAULTS.L);
+    ctlG.setSI(DEFAULTS.g);
+  }
+
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setQ1: function (c) { ctlQ1.setSI(c); },
+    setQ2: function (c) { ctlQ2.setSI(c); },
+    setM:  function (kg) { ctlM.setSI(kg); },
+    setL:  function (m) { ctlL.setSI(m); },
+    setG:  function (g) { ctlG.setSI(g); },
+    reset: resetAll,
+    getState: function () {
+      return {
+        q1: state.q1,
+        q2: state.q2,
+        m: state.m,
+        L: state.L,
+        g: state.g,
+        thetaDeg: state.thetaDeg,
+        thetaRad: state.thetaRad,
+        r: state.r,
+        Fe: state.Fe,
+        T: state.T
+      };
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { draw(); }).observe(cv.parentElement);
+  }
+  window.addEventListener("resize", draw);
+
+  resetAll();
+})();
+</script>
+</body>
+</html>

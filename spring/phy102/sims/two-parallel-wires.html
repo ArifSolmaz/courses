@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Two Parallel Current-Carrying Wires — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    cursor: crosshair;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W8</span>
+      <h1>Two Parallel Wires — Field &amp; Force per Meter</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnCompare">Compare Opp.</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="2D cross-section magnetic field map and force arrows for two parallel wires"></canvas>
+    </div>
+
+    <section class="readouts" aria-label="Parallel wire readouts">
+      <div class="ro"><span class="ro-k">Force F/L</span><span class="ro-v" id="roFL">—</span></div>
+      <div class="ro"><span class="ro-k">Interaction</span><span class="ro-v" id="roInt">—</span></div>
+      <div class="ro"><span class="ro-k">B_y (probe)</span><span class="ro-v" id="roBy">—</span></div>
+      <div class="ro"><span class="ro-k">B₁ at Wire 2</span><span class="ro-v" id="roB12">—</span></div>
+      <div class="ro"><span class="ro-k">Zero-B Pos</span><span class="ro-v" id="roZero">—</span></div>
+      <div class="ro"><span class="ro-k">Probe x</span><span class="ro-v" id="roPx">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Wire parameters">
+      <div class="seg-row" role="group" aria-label="Current direction presets">
+        <button type="button" class="seg-btn" data-mode="same" aria-pressed="true">Same (Attract)</button>
+        <button type="button" class="seg-btn" data-mode="opp" aria-pressed="false">Opposite (Repel)</button>
+        <button type="button" class="seg-btn" data-mode="asym" aria-pressed="false">2 : 1 Ratio</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slI1">Current I₁ (left)</label>
+          <span class="ctl-num-wrap"><input id="numI1" type="number" min="-20" max="20" step="0.5" value="10"><span class="ctl-u">A</span></span>
+        </div>
+        <input id="slI1" type="range" min="-20" max="20" step="0.5" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slI2">Current I₂ (right)</label>
+          <span class="ctl-num-wrap"><input id="numI2" type="number" min="-20" max="20" step="0.5" value="10"><span class="ctl-u">A</span></span>
+        </div>
+        <input id="slI2" type="range" min="-20" max="20" step="0.5" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slD">Spacing d</label>
+          <span class="ctl-num-wrap"><input id="numD" type="number" min="1" max="20" step="0.5" value="6"><span class="ctl-u">cm</span></span>
+        </div>
+        <input id="slD" type="range" min="1" max="20" step="0.5" value="6">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slPx">Probe x</label>
+          <span class="ctl-num-wrap"><input id="numPx" type="number" min="-15" max="15" step="0.5" value="0"><span class="ctl-u">cm</span></span>
+        </div>
+        <input id="slPx" type="range" min="-15" max="15" step="0.5" value="0">
+      </div>
+
+      <div class="note">
+        <strong>Ampere Force &amp; EMI:</strong> Parallel currents <strong>attract</strong> (<em>B</em> cancels between wires); antiparallel currents <strong>repel</strong> (<em>B</em> cancels outside — why power supply &amp; return cables are twisted together!).
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const MU0 = 4e-7 * Math.PI;
+  const DEFAULTS = { I1: 10, I2: 10, d: 0.06, probeX: 0 };
+  const state = { ...DEFAULTS };
+  let showCompareOpp = false;
+  let dragging = false;
+
+  const cv = document.getElementById("cv");
+  const stage = document.getElementById("stage");
+  const btnCompare = document.getElementById("btnCompare");
+  const btnReset = document.getElementById("btnReset");
+  const modeBtns = Array.from(document.querySelectorAll("[data-mode]"));
+
+  function field2D(x, y, I1, I2, d) {
+    const x1 = -0.5 * d, x2 = 0.5 * d;
+    const dx1 = x - x1, r1sq = dx1 * dx1 + y * y;
+    const dx2 = x - x2, r2sq = dx2 * dx2 + y * y;
+    const c = MU0 / (2 * Math.PI);
+    const s1 = Math.max(1e-8, r1sq);
+    const s2 = Math.max(1e-8, r2sq);
+    const Bx = c * (-I1 * y / s1 - I2 * y / s2);
+    const By = c * (I1 * dx1 / s1 + I2 * dx2 / s2);
+    return { Bx, By };
+  }
+
+  function safeInv(dx) {
+    if (Math.abs(dx) < 1e-5) return dx >= 0 ? 1e5 : -1e5;
+    return 1 / dx;
+  }
+
+  function compute() {
+    const d = Math.max(1e-5, state.d);
+    const c = MU0 / (2 * Math.PI);
+    const ByProbe = c * (state.I1 * safeInv(state.probeX + 0.5 * d) + state.I2 * safeInv(state.probeX - 0.5 * d));
+    const FperL = c * Math.abs(state.I1 * state.I2) / d;
+    const attractive = (state.I1 * state.I2) > 0;
+    const B1at2 = c * Math.abs(state.I1) / d;
+    let zeroX = null;
+    if (Math.abs(state.I1 + state.I2) > 1e-9 && state.I1 !== 0 && state.I2 !== 0) {
+      // I1 / (x + d/2) + I2 / (x - d/2) = 0 -> x = (d/2) * (I1 - I2) / (I1 + I2)
+      zeroX = 0.5 * d * (state.I1 - state.I2) / (state.I1 + state.I2);
+    }
+    return { d, ByProbe, FperL, attractive, B1at2, zeroX };
+  }
+
+  function fmtNum(v, d) { return Number(v.toFixed(d)).toString(); }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, minSI, onChange) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const min = parseFloat(sl.min), max = parseFloat(sl.max);
+    const clamp = v => Math.min(max, Math.max(min, v));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      clearModes();
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        clearModes();
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = c;
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const val = minSI !== null ? Math.max(minSI, si) : si;
+        const disp = scaleFromSI(val);
+        sl.value = clamp(disp);
+        num.value = fmtNum(disp, 4);
+        onChange(val);
+      }
+    };
+  }
+
+  function clearModes() {
+    modeBtns.forEach(b => b.setAttribute("aria-pressed", "false"));
+  }
+
+  const ctlI1 = bindControl("slI1", "numI1", v => v, si => si, null, v => { state.I1 = v; update(); });
+  const ctlI2 = bindControl("slI2", "numI2", v => v, si => si, null, v => { state.I2 = v; update(); });
+  const ctlD = bindControl("slD", "numD", v => v * 1e-2, si => si * 1e2, 1e-4, v => { state.d = v; update(); });
+  const ctlPx = bindControl("slPx", "numPx", v => v * 1e-2, si => si * 1e2, null, v => { state.probeX = v; update(); });
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw) {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - 7 * Math.cos(ang - 0.42), y2 - 7 * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - 7 * Math.cos(ang + 0.42), y2 - 7 * Math.sin(ang + 0.42));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  let viewMeta = { halfX: 0.16, mapW: 400, ox: 200 };
+
+  function draw() {
+    const { ctx, w, h } = fitCanvas(cv);
+    const res = compute();
+    ctx.clearRect(0, 0, w, h);
+
+    const showProfile = h >= 260;
+    const mapH = showProfile ? Math.floor(h * 0.64) : h;
+    const halfX = Math.max(0.16, state.d * 1.6, Math.abs(state.probeX) * 1.25);
+    const scale = (w - 40) / (2 * halfX);
+    const ox = w * 0.5, oy = mapH * 0.5;
+    viewMeta = { halfX, scale, ox };
+
+    const sx = x => ox + x * scale;
+    const sy = y => oy - y * scale;
+
+    // 2D Magnetic vector field grid in top region
+    const cols = w > 520 ? 19 : 13;
+    const rows = mapH > 200 ? 9 : 7;
+    const dxPx = (w - 36) / (cols - 1);
+    const dyPx = (mapH - 36) / (rows - 1);
+    const refB = Math.max(1e-6, (MU0 * Math.max(1, Math.abs(state.I1), Math.abs(state.I2))) / (2 * Math.PI * (state.d * 0.5)));
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const px = 18 + c * dxPx;
+        const py = 18 + r * dyPx;
+        const wx = (px - ox) / scale;
+        const wy = (oy - py) / scale;
+        // Skip very close to wires
+        if (Math.hypot(wx + state.d / 2, wy) < state.d * 0.18 || Math.hypot(wx - state.d / 2, wy) < state.d * 0.18) continue;
+        const { Bx, By } = field2D(wx, wy, state.I1, state.I2, state.d);
+        const mag = Math.hypot(Bx, By);
+        if (mag < 1e-12) continue;
+        const ux = Bx / mag, uy = -By / mag; // screen y inverted
+        const strength = Math.min(1, Math.log10(1 + (mag / refB) * 6) / Math.log10(7));
+        const len = 7 + strength * 11;
+        const alpha = 0.22 + strength * 0.58;
+        ctx.strokeStyle = "rgba(3, 105, 161, " + alpha.toFixed(2) + ")";
+        ctx.fillStyle = "rgba(3, 105, 161, " + alpha.toFixed(2) + ")";
+        ctx.lineWidth = 1.3;
+        const x1 = px - ux * len * 0.5, y1 = py - uy * len * 0.5;
+        const x2 = px + ux * len * 0.5, y2 = py + uy * len * 0.5;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        const a = Math.atan2(y2 - y1, x2 - x1);
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - 4 * Math.cos(a - 0.5), y2 - 4 * Math.sin(a - 0.5));
+        ctx.lineTo(x2 - 4 * Math.cos(a + 0.5), y2 - 4 * Math.sin(a + 0.5));
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Center x-axis line
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(12, oy); ctx.lineTo(w - 12, oy); ctx.stroke();
+
+    // Wire positions
+    const w1x = sx(-state.d * 0.5), w2x = sx(state.d * 0.5);
+
+    // Force arrows (Attract inward green vs Repel outward red)
+    if (Math.abs(state.I1 * state.I2) > 1e-6) {
+      const fCol = res.attractive ? "#15803d" : "#b91c1c";
+      const fLen = Math.min(44, Math.max(18, 16 + Math.log10(1 + res.FperL * 1e5) * 14));
+      if (res.attractive) {
+        drawArrow(ctx, w1x + 14, oy, w1x + 14 + fLen, oy, fCol, 2.5);
+        drawArrow(ctx, w2x - 14, oy, w2x - 14 - fLen, oy, fCol, 2.5);
+      } else {
+        drawArrow(ctx, w1x - 14, oy, w1x - 14 - fLen, oy, fCol, 2.5);
+        drawArrow(ctx, w2x + 14, oy, w2x + 14 + fLen, oy, fCol, 2.5);
+      }
+      ctx.fillStyle = fCol;
+      ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(res.attractive ? "ATTRACT" : "REPEL", ox, oy - 24);
+    }
+
+    // Draw Wire 1 & Wire 2 symbols (dot = out +z, cross = in -z)
+    [[w1x, state.I1, "I₁"], [w2x, state.I2, "I₂"]].forEach(([wx, cur, lbl]) => {
+      const col = cur >= 0 ? "#0369a1" : "#c2410c";
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(wx, oy, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (Math.abs(cur) > 1e-6) {
+        if (cur > 0) {
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(wx, oy, 4, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(wx - 5, oy - 5); ctx.lineTo(wx + 5, oy + 5);
+          ctx.moveTo(wx + 5, oy - 5); ctx.lineTo(wx - 5, oy + 5);
+          ctx.stroke();
+        }
+      }
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(lbl + "=" + cur.toFixed(1) + "A", wx, oy + 24);
+    });
+
+    // Probe marker at (probeX, 0) + live By arrow
+    const px = sx(state.probeX);
+    if (Math.abs(res.ByProbe) > 1e-10) {
+      const byLen = Math.min(46, 12 + Math.log10(1 + Math.abs(res.ByProbe) * 1e5) * 14);
+      const dir = res.ByProbe > 0 ? -1 : 1; // +y is UP on screen
+      drawArrow(ctx, px, oy, px, oy + dir * byLen, "#6d28d9", 2.4);
+    }
+    ctx.fillStyle = "#6d28d9";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(px, oy, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Top-left hint badge
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(10, 8, 224, 22, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("⊙ +I (out)   ⊗ −I (in)   Drag probe", 16, 22);
+
+    // --- BOTTOM 1D PROFILE: B_y(x) along x-axis ---
+    if (showProfile) {
+      const pt = mapH + 14, pb = 22, ml = 46, mr = 16;
+      const pw = Math.max(80, w - ml - mr);
+      const ph = Math.max(50, h - pt - pb);
+      const bClip = Math.max(5e-5, refB * 2.5);
+      const yMid = pt + ph * 0.5;
+      const yOfB = b => yMid - (Math.max(-bClip, Math.min(bClip, b)) / bClip) * (ph * 0.44);
+      const xOfW = wx => ml + ((wx + halfX) / (2 * halfX)) * pw;
+
+      ctx.fillStyle = "#fbfaf8";
+      ctx.fillRect(ml, pt, pw, ph);
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ml, pt, pw, ph);
+
+      // Zero line
+      ctx.strokeStyle = "#8a847a";
+      ctx.beginPath(); ctx.moveTo(ml, yMid); ctx.lineTo(ml + pw, yMid); ctx.stroke();
+
+      function drawByCurve(I1, I2, color, dashed) {
+        ctx.save();
+        if (dashed) ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = dashed ? 1.6 : 2.2;
+        ctx.beginPath();
+        let started = false;
+        const N = 220;
+        for (let i = 0; i <= N; i++) {
+          const wx = -halfX + (i / N) * (2 * halfX);
+          if (Math.abs(wx + state.d * 0.5) < state.d * 0.08 || Math.abs(wx - state.d * 0.5) < state.d * 0.08) {
+            started = false;
+            continue;
+          }
+          const by = (MU0 / (2 * Math.PI)) * (I1 / (wx + state.d * 0.5) + I2 / (wx - state.d * 0.5));
+          const cxp = xOfW(wx), cyp = yOfB(by);
+          if (!started) { ctx.moveTo(cxp, cyp); started = true; } else ctx.lineTo(cxp, cyp);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (showCompareOpp) {
+        drawByCurve(state.I1, -state.I2, "#c2410c", true);
+      }
+      drawByCurve(state.I1, state.I2, "#0369a1", false);
+
+      // Probe marker on profile
+      const ppx = xOfW(Math.max(-halfX, Math.min(halfX, state.probeX)));
+      ctx.fillStyle = "#6d28d9";
+      ctx.beginPath(); ctx.arc(ppx, yOfB(res.ByProbe), 4, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText("+" + (bClip * 1e6).toFixed(0) + "µT", ml - 4, pt + 9);
+      ctx.fillText("0", ml - 4, yMid + 3);
+      ctx.fillText("-" + (bClip * 1e6).toFixed(0) + "µT", ml - 4, pt + ph - 2);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#0369a1";
+      ctx.fillText("— B_y(x) along y=0", ml + 6, pt - 3);
+      if (showCompareOpp) {
+        ctx.fillStyle = "#c2410c";
+        ctx.fillText("--- Opposite I₂", ml + 130, pt - 3);
+      }
+      ctx.fillStyle = "#58544e";
+      ctx.textAlign = "center";
+      ctx.fillText("Position x (−" + (halfX * 100).toFixed(0) + " to +" + (halfX * 100).toFixed(0) + " cm)", ml + pw / 2, pt + ph + 14);
+    }
+  }
+
+  function fmtB(b) {
+    const a = Math.abs(b);
+    if (a >= 1e-3) return (b * 1e3).toFixed(3) + " mT";
+    return (b * 1e6).toFixed(2) + " µT";
+  }
+
+  function fmtForce(f) {
+    if (f >= 1e-3) return (f * 1e3).toFixed(3) + " mN/m";
+    return (f * 1e6).toFixed(2) + " µN/m";
+  }
+
+  function update() {
+    const r = compute();
+    document.getElementById("roFL").textContent = fmtForce(r.FperL);
+    document.getElementById("roInt").textContent =
+      Math.abs(state.I1 * state.I2) < 1e-9 ? "Zero" : (r.attractive ? "Attractive" : "Repulsive");
+    document.getElementById("roBy").textContent = fmtB(r.ByProbe);
+    document.getElementById("roB12").textContent = fmtB(r.B1at2);
+    document.getElementById("roZero").textContent = r.zeroX !== null ? (r.zeroX * 100).toFixed(2) + " cm" : "None";
+    document.getElementById("roPx").textContent = (state.probeX * 100).toFixed(1) + " cm";
+    draw();
+  }
+
+  // Interactive probe drag on canvas
+  function pointerToX(ev) {
+    const rect = cv.getBoundingClientRect();
+    const px = ev.clientX - rect.left;
+    const wx = (px - viewMeta.ox) / viewMeta.scale;
+    return Math.max(-0.15, Math.min(0.15, wx));
+  }
+  cv.addEventListener("pointerdown", ev => {
+    dragging = true;
+    cv.setPointerCapture(ev.pointerId);
+    ctlPx.setSI(pointerToX(ev));
+  });
+  cv.addEventListener("pointermove", ev => {
+    if (!dragging) return;
+    ctlPx.setSI(pointerToX(ev));
+  });
+  cv.addEventListener("pointerup", () => { dragging = false; });
+
+  function applyMode(m) {
+    modeBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+    if (m === "same") {
+      ctlI1.setSI(10); ctlI2.setSI(10); ctlD.setSI(0.06); ctlPx.setSI(0);
+    } else if (m === "opp") {
+      ctlI1.setSI(10); ctlI2.setSI(-10); ctlD.setSI(0.06); ctlPx.setSI(0);
+    } else if (m === "asym") {
+      ctlI1.setSI(12); ctlI2.setSI(6); ctlD.setSI(0.06); ctlPx.setSI(0.01);
+    }
+  }
+  modeBtns.forEach(b => b.addEventListener("click", () => applyMode(b.dataset.mode)));
+
+  btnCompare.addEventListener("click", () => {
+    showCompareOpp = !showCompareOpp;
+    btnCompare.classList.toggle("on", showCompareOpp);
+    draw();
+  });
+
+  function reset() {
+    showCompareOpp = false;
+    btnCompare.classList.remove("on");
+    applyMode("same");
+  }
+  btnReset.addEventListener("click", reset);
+
+  new ResizeObserver(() => draw()).observe(stage);
+
+  window.demo = {
+    setI1(v) { ctlI1.setSI(Number(v)); },
+    setI2(v) { ctlI2.setSI(Number(v)); },
+    setD(v) { ctlD.setSI(Number(v)); },
+    setProbeX(v) { ctlPx.setSI(Number(v)); },
+    reset,
+    getState() {
+      const r = compute();
+      return {
+        I1: state.I1,
+        I2: state.I2,
+        d: r.d,
+        probeX: state.probeX,
+        ByProbe: r.ByProbe,
+        FperL: r.FperL,
+        attractive: r.attractive
+      };
+    }
+  };
+
+  update();
+})();
+</script>
+</body>
+</html>

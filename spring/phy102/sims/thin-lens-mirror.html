@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thin Lens &amp; Spherical Mirror Ray Tracer — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    cursor: grab; touch-action: none;
+  }
+  .stage canvas:active { cursor: grabbing; }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v.real { color: var(--green); }
+  .ro-v.virt { color: var(--purple); }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-label {
+    font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;
+    margin-bottom: -2px;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+  .note b { color: var(--ink); }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-label { display: none; }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .ctl.span2 { grid-column: 1 / -1; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W12</span>
+      <h1>Thin Lens &amp; Spherical Mirror Ray Tracer</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnCompare" aria-pressed="false">Compare −f</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage" aria-label="Principal ray diagram">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Image readouts">
+      <div class="ro"><span class="ro-k">Image dist d_i</span><span class="ro-v" id="roDi">—</span></div>
+      <div class="ro"><span class="ro-k">Magnification m</span><span class="ro-v" id="roMag">—</span></div>
+      <div class="ro"><span class="ro-k">Image height h_i</span><span class="ro-v" id="roHi">—</span></div>
+      <div class="ro"><span class="ro-k">Image Type</span><span class="ro-v" id="roType">—</span></div>
+      <div class="ro"><span class="ro-k">Orientation</span><span class="ro-v" id="roOrient">—</span></div>
+      <div class="ro"><span class="ro-k">Power P = 1/f</span><span class="ro-v" id="roPow">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Optical controls">
+      <div class="seg-label">Optical Element</div>
+      <div class="seg-row" role="group" aria-label="Element type">
+        <button type="button" class="seg-btn" id="elLens" aria-pressed="true">Thin Lens</button>
+        <button type="button" class="seg-btn" id="elMirror" aria-pressed="false">Spherical Mirror</button>
+      </div>
+
+      <div class="seg-label">Quick Configurations</div>
+      <div class="seg-row" role="group" aria-label="Optical presets">
+        <button type="button" class="seg-btn" id="preConv">Conv +f</button>
+        <button type="button" class="seg-btn" id="preDiv">Div −f</button>
+        <button type="button" class="seg-btn" id="preMag">Magnifier</button>
+        <button type="button" class="seg-btn" id="preMir">Concave</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slF">Focal length f</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numF" min="-50" max="50" step="any" value="15">
+            <span class="ctl-u">cm</span>
+          </span>
+        </div>
+        <input type="range" id="slF" min="-50" max="50" step="0.5" value="15">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slDo">Object dist d_o</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numDo" min="3" max="100" step="any" value="35">
+            <span class="ctl-u">cm</span>
+          </span>
+        </div>
+        <input type="range" id="slDo" min="3" max="100" step="0.5" value="35">
+      </div>
+
+      <div class="ctl span2">
+        <div class="ctl-top">
+          <label for="slHo">Object height h_o</label>
+          <span class="ctl-num-wrap">
+            <input type="number" id="numHo" min="1" max="15" step="any" value="5">
+            <span class="ctl-u">cm</span>
+          </span>
+        </div>
+        <input type="range" id="slHo" min="1" max="15" step="0.2" value="5">
+      </div>
+
+      <div class="note">
+        <b>Thin-Lens / Mirror Law:</b> 1/f = 1/d_o + 1/d_i, m = −d_i/d_o. Positive <b>d_i &gt; 0</b> is a <b>real</b> image (capture on CMOS sensor); negative <b>d_i &lt; 0</b> is <b>virtual</b> (dashed rays). Drag the blue object arrow directly on the canvas!
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const DEFAULTS = {
+    element: "lens",
+    f: 0.15,    // meters
+    do_: 0.35,  // meters
+    ho: 0.05,   // meters
+    compare: false
+  };
+
+  const state = { ...DEFAULTS };
+
+  const cv = document.getElementById("cv");
+  const btnLens = document.getElementById("elLens");
+  const btnMirror = document.getElementById("elMirror");
+  const btnCompare = document.getElementById("btnCompare");
+  const btnReset = document.getElementById("btnReset");
+
+  const roDi = document.getElementById("roDi");
+  const roMag = document.getElementById("roMag");
+  const roHi = document.getElementById("roHi");
+  const roType = document.getElementById("roType");
+  const roOrient = document.getElementById("roOrient");
+  const roPow = document.getElementById("roPow");
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function computeOptics(element, f, do_, ho) {
+    const fSafe = Math.abs(f) < 1e-4 ? (f < 0 ? -0.01 : 0.01) : f;
+    let denom = do_ - fSafe;
+    const atFocus = Math.abs(denom) < 1e-5;
+    if (atFocus) denom = denom >= 0 ? 1e-5 : -1e-5;
+    const di = (do_ * fSafe) / denom;
+    const m = -di / do_;
+    const hi = m * ho;
+    const isReal = di > 0 ? 1 : 0;
+    const isUpright = m > 0 ? 1 : 0;
+    return {
+      element,
+      f: fSafe,
+      do_,
+      di,
+      m,
+      hi,
+      isReal,
+      isUpright,
+      atFocus,
+      powerD: 1 / fSafe
+    };
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, minSI, maxSI, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const clampSI = v => Math.min(maxSI, Math.max(minSI, v));
+    const clampSl = v => Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), v));
+
+    sl.addEventListener("input", () => {
+      let v = parseFloat(sl.value);
+      if (slId === "slF" && Math.abs(v) < 1) v = v < 0 ? -1 : 1;
+      sl.value = v;
+      num.value = v;
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (Number.isFinite(v)) {
+        let si = clampSI(scaleToSI(v));
+        if (slId === "slF" && Math.abs(si) < 0.005) si = si < 0 ? -0.01 : 0.01;
+        sl.value = clampSl(scaleFromSI(si));
+        onSI(si);
+      }
+    });
+    return {
+      setSI(siRaw) {
+        let si = clampSI(Number(siRaw));
+        if (slId === "slF" && Math.abs(si) < 0.005) si = si < 0 ? -0.01 : 0.01;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = Number(disp.toFixed(3));
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlF = bindControl("slF", "numF", v => v * 0.01, s => s * 100, -5.0, 5.0, v => { state.f = v; render(); });
+  const ctlDo = bindControl("slDo", "numDo", v => v * 0.01, s => s * 100, 0.01, 10.0, v => { state.do_ = v; render(); });
+  const ctlHo = bindControl("slHo", "numHo", v => v * 0.01, s => s * 100, 0.005, 1.0, v => { state.ho = v; render(); });
+
+  function setElement(el) {
+    state.element = el === "mirror" ? "mirror" : "lens";
+    btnLens.setAttribute("aria-pressed", String(state.element === "lens"));
+    btnMirror.setAttribute("aria-pressed", String(state.element === "mirror"));
+    render();
+  }
+
+  btnLens.addEventListener("click", () => setElement("lens"));
+  btnMirror.addEventListener("click", () => setElement("mirror"));
+
+  btnCompare.addEventListener("click", () => {
+    state.compare = !state.compare;
+    btnCompare.classList.toggle("on", state.compare);
+    btnCompare.setAttribute("aria-pressed", String(state.compare));
+    render();
+  });
+
+  document.getElementById("preConv").addEventListener("click", () => {
+    setElement("lens"); ctlF.setSI(0.15); ctlDo.setSI(0.35); ctlHo.setSI(0.05);
+  });
+  document.getElementById("preDiv").addEventListener("click", () => {
+    setElement("lens"); ctlF.setSI(-0.15); ctlDo.setSI(0.30); ctlHo.setSI(0.06);
+  });
+  document.getElementById("preMag").addEventListener("click", () => {
+    setElement("lens"); ctlF.setSI(0.20); ctlDo.setSI(0.12); ctlHo.setSI(0.04);
+  });
+  document.getElementById("preMir").addEventListener("click", () => {
+    setElement("mirror"); ctlF.setSI(0.16); ctlDo.setSI(0.38); ctlHo.setSI(0.05);
+  });
+
+  function resetAll() {
+    state.compare = false;
+    btnCompare.classList.remove("on");
+    btnCompare.setAttribute("aria-pressed", "false");
+    state.element = DEFAULTS.element;
+    btnLens.setAttribute("aria-pressed", "true");
+    btnMirror.setAttribute("aria-pressed", "false");
+    ctlF.setSI(DEFAULTS.f);
+    ctlDo.setSI(DEFAULTS.do_);
+    ctlHo.setSI(DEFAULTS.ho);
+  }
+  btnReset.addEventListener("click", resetAll);
+
+  // Viewport transform stored for drag mapping
+  let viewMeta = { cx: 300, cy: 200, sx: 400, sy: 1000 };
+
+  function drawVerticalArrow(ctx, x, y0, y1, color, width, dashed, label) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = width;
+    if (dashed) ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, y0);
+    ctx.lineTo(x, y1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const dir = y1 < y0 ? -1 : 1;
+    const head = Math.min(10, Math.max(5, Math.abs(y1 - y0) * 0.35));
+    ctx.beginPath();
+    ctx.moveTo(x, y1);
+    ctx.lineTo(x - head * 0.55, y1 - dir * head);
+    ctx.lineTo(x + head * 0.55, y1 - dir * head);
+    ctx.closePath();
+    ctx.fill();
+
+    if (label) {
+      ctx.font = "700 10.5px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(label, x, y1 + (dir < 0 ? -7 : 13));
+    }
+    ctx.restore();
+  }
+
+  function drawRaySegment(ctx, x1, y1, x2, y2, color, width, dashed) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    if (dashed) ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLensShape(ctx, cx, cy, halfH, isConv) {
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 105, 161, 0.14)";
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (isConv) {
+      ctx.moveTo(cx, cy - halfH);
+      ctx.quadraticCurveTo(cx + 18, cy, cx, cy + halfH);
+      ctx.quadraticCurveTo(cx - 18, cy, cx, cy - halfH);
+    } else {
+      const wTop = 10, wMid = 3;
+      ctx.moveTo(cx - wTop, cy - halfH);
+      ctx.lineTo(cx + wTop, cy - halfH);
+      ctx.quadraticCurveTo(cx + wMid, cy, cx + wTop, cy + halfH);
+      ctx.lineTo(cx - wTop, cy + halfH);
+      ctx.quadraticCurveTo(cx - wMid, cy, cx - wTop, cy - halfH);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Principal plane dashed line
+    ctx.strokeStyle = "rgba(3, 105, 161, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - halfH - 8);
+    ctx.lineTo(cx, cy + halfH + 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMirrorShape(ctx, cx, cy, halfH, isConcave) {
+    ctx.save();
+    const sag = isConcave ? -16 : 16; // concave curves left at top/bottom toward object
+    // Paraxial plane
+    ctx.strokeStyle = "rgba(88, 84, 78, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - halfH - 8);
+    ctx.lineTo(cx, cy + halfH + 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Reflective surface
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(cx + sag, cy - halfH);
+    ctx.quadraticCurveTo(cx - sag * 0.5, cy, cx + sag, cy + halfH);
+    ctx.stroke();
+
+    // Back hatching
+    ctx.strokeStyle = "#8a857d";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14;
+      const omt = 1 - t;
+      const bx = omt * omt * (cx + sag) + 2 * omt * t * (cx - sag * 0.5) + t * t * (cx + sag);
+      const by = (cy - halfH) + t * (2 * halfH);
+      ctx.beginPath();
+      ctx.moveTo(bx + 1, by);
+      ctx.lineTo(bx + 8, by + 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    const ph = computeOptics(state.element, state.f, state.do_, state.ho);
+
+    // Readouts
+    roDi.textContent = ph.atFocus ? "∞ (at focus)" : `${(ph.di * 100).toFixed(1)} cm (${ph.di.toFixed(3)} m)`;
+    roMag.textContent = ph.atFocus ? "∞" : `${ph.m >= 0 ? "+" : ""}${ph.m.toFixed(2)}×`;
+    roHi.textContent = ph.atFocus ? "∞" : `${(ph.hi * 100).toFixed(2)} cm`;
+    roType.textContent = ph.atFocus ? "AT INFINITY" : (ph.isReal ? "REAL" : "VIRTUAL");
+    roType.className = "ro-v " + (ph.isReal ? "real" : "virt");
+    roOrient.textContent = ph.atFocus ? "—" : (ph.isUpright ? "UPRIGHT" : "INVERTED");
+    roPow.textContent = `${ph.powerD >= 0 ? "+" : ""}${ph.powerD.toFixed(2)} D`;
+
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    // Compute world bounds in meters
+    const xImg = ph.element === "lens" ? ph.di : -ph.di;
+    const xImgVis = Math.max(-1.8, Math.min(1.8, xImg));
+    const maxSpanX = Math.max(
+      0.55,
+      ph.do_ * 1.25,
+      Math.abs(ph.f) * 2.4,
+      Math.abs(ph.atFocus ? 0.6 : xImgVis) * 1.22
+    );
+    const cx = ph.element === "lens" ? w * 0.50 : w * 0.55;
+    const cy = h * 0.52;
+    const sx = Math.min((cx - 28) / maxSpanX, (w - cx - 28) / maxSpanX);
+    const maxY = Math.max(0.08, ph.ho * 2.1, Math.min(0.45, Math.abs(ph.atFocus ? ph.ho : ph.hi) * 1.45));
+    const sy = Math.min((h * 0.40) / maxY, sx * 3.0);
+    viewMeta = { cx, cy, sx, sy };
+
+    const toX = xm => cx + xm * sx;
+    const toY = ym => cy - ym * sy;
+
+    // Subtle vertical grid lines every 10cm or 20cm
+    const tickCm = maxSpanX > 1.2 ? 20 : 10;
+    const tickM = tickCm * 0.01;
+    ctx.save();
+    ctx.strokeStyle = "#eceae3";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#7a756c";
+    ctx.font = "500 9.5px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    const maxN = Math.ceil(maxSpanX / tickM) + 2;
+    for (let k = -maxN; k <= maxN; k++) {
+      const gx = toX(k * tickM);
+      if (gx < 16 || gx > w - 16) continue;
+      ctx.beginPath();
+      ctx.moveTo(gx, 28);
+      ctx.lineTo(gx, h - 18);
+      ctx.stroke();
+      if (k !== 0) {
+        ctx.fillText(`${k * tickCm}`, gx, h - 6);
+      }
+    }
+    ctx.fillText("0 cm", cx, h - 6);
+    ctx.restore();
+
+    // Optical axis
+    ctx.strokeStyle = "#58544e";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(8, cy);
+    ctx.lineTo(w - 8, cy);
+    ctx.stroke();
+
+    // Draw element
+    const elHalfH = Math.min(h * 0.39, Math.max(44, sy * ph.ho * 1.55));
+    if (ph.element === "lens") {
+      drawLensShape(ctx, cx, cy, elHalfH, ph.f > 0);
+    } else {
+      drawMirrorShape(ctx, cx, cy, elHalfH, ph.f > 0);
+    }
+
+    // Focal points and 2F/C markers
+    function drawMarker(xm, label, color) {
+      const px = toX(xm);
+      if (px < 12 || px > w - 12) return;
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(px, cy, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "700 10px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(label, px, cy + 15);
+      ctx.restore();
+    }
+
+    if (ph.element === "lens") {
+      drawMarker(-Math.abs(ph.f), ph.f > 0 ? "F" : "F'", "#b91c1c");
+      drawMarker(+Math.abs(ph.f), ph.f > 0 ? "F'" : "F", "#b91c1c");
+      drawMarker(-2 * Math.abs(ph.f), "2F", "#7a756c");
+      drawMarker(+2 * Math.abs(ph.f), "2F'", "#7a756c");
+    } else {
+      drawMarker(-ph.f, "F", "#b91c1c");
+      drawMarker(-2 * ph.f, "C", "#7a756c");
+    }
+
+    // Optional Compare -f ghost image
+    if (state.compare) {
+      const phB = computeOptics(state.element, -state.f, state.do_, state.ho);
+      if (!phB.atFocus) {
+        const xImgB = phB.element === "lens" ? phB.di : -phB.di;
+        const pxB = toX(xImgB);
+        if (pxB > 12 && pxB < w - 12) {
+          drawVerticalArrow(ctx, pxB, cy, toY(phB.hi), "rgba(109, 40, 217, 0.55)", 2, true, `Case B (−f)`);
+        }
+      }
+      ctx.fillStyle = "#6d28d9";
+      ctx.font = "600 10px ui-monospace, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(`Compare −f: d_i=${(phB.di * 100).toFixed(1)} cm, m=${phB.m.toFixed(2)}× (${phB.isReal ? "Real" : "Virt"})`, w - 10, h - 22);
+    }
+
+    // World horizontal edge coordinates for extending rays
+    const worldLeft = (8 - cx) / sx;
+    const worldRight = (w - 8 - cx) / sx;
+
+    const xo = -ph.do_;
+    const yo = ph.ho;
+
+    // --- Principal Ray 1 (Parallel -> Focus): Blue ---
+    drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(yo), "#0369a1", 2.0, false);
+    if (ph.element === "lens") {
+      // Transmitted right side from (0, yo) with slope s1 = -yo / f
+      const s1 = -yo / ph.f;
+      const xr = worldRight;
+      drawRaySegment(ctx, toX(0), toY(yo), toX(xr), toY(yo + s1 * xr), "#0369a1", 2.0, false);
+      if (!ph.isReal && !ph.atFocus) {
+        drawRaySegment(ctx, toX(0), toY(yo), toX(xImg), toY(ph.hi), "#0369a1", 1.5, true);
+      }
+    } else {
+      // Reflected left side from (0, yo) with slope s1 = +yo / f
+      const s1 = yo / ph.f;
+      const xl = worldLeft;
+      drawRaySegment(ctx, toX(0), toY(yo), toX(xl), toY(yo + s1 * xl), "#0369a1", 2.0, false);
+      if (!ph.isReal && !ph.atFocus) {
+        drawRaySegment(ctx, toX(0), toY(yo), toX(xImg), toY(ph.hi), "#0369a1", 1.5, true);
+      }
+    }
+
+    // --- Principal Ray 2 (Center / Vertex): Orange ---
+    drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(0), "#c2410c", 2.0, false);
+    if (ph.element === "lens") {
+      const s2 = -yo / ph.do_;
+      const xr = worldRight;
+      drawRaySegment(ctx, toX(0), toY(0), toX(xr), toY(s2 * xr), "#c2410c", 2.0, false);
+      if (!ph.isReal && !ph.atFocus) {
+        drawRaySegment(ctx, toX(0), toY(0), toX(xImg), toY(ph.hi), "#c2410c", 1.5, true);
+      }
+    } else {
+      const s2 = yo / ph.do_;
+      const xl = worldLeft;
+      drawRaySegment(ctx, toX(0), toY(0), toX(xl), toY(s2 * xl), "#c2410c", 2.0, false);
+      if (!ph.isReal && !ph.atFocus) {
+        drawRaySegment(ctx, toX(0), toY(0), toX(xImg), toY(ph.hi), "#c2410c", 1.5, true);
+      }
+    }
+
+    // --- Principal Ray 3 (Focus -> Parallel): Green ---
+    if (!ph.atFocus && Math.abs(ph.hi) < ph.ho * 6.5) {
+      drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(ph.hi), "#15803d", 1.8, false);
+      if (ph.element === "lens") {
+        drawRaySegment(ctx, toX(0), toY(ph.hi), toX(worldRight), toY(ph.hi), "#15803d", 1.8, false);
+        if (!ph.isReal) {
+          drawRaySegment(ctx, toX(0), toY(ph.hi), toX(xImg), toY(ph.hi), "#15803d", 1.4, true);
+        }
+      } else {
+        drawRaySegment(ctx, toX(0), toY(ph.hi), toX(worldLeft), toY(ph.hi), "#15803d", 1.8, false);
+        if (!ph.isReal) {
+          drawRaySegment(ctx, toX(0), toY(ph.hi), toX(xImg), toY(ph.hi), "#15803d", 1.4, true);
+        }
+      }
+    }
+
+    // Object arrow (with drag handle at tip)
+    const objX = toX(xo);
+    const objTipY = toY(yo);
+    drawVerticalArrow(ctx, objX, cy, objTipY, "#0369a1", 3.2, false, "Object");
+    ctx.save();
+    ctx.fillStyle = "#0369a1";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(objX, objTipY, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Image arrow
+    if (!ph.atFocus) {
+      const imgPx = toX(xImg);
+      const imgTipY = toY(ph.hi);
+      if (imgPx >= 10 && imgPx <= w - 10) {
+        const col = ph.isReal ? "#15803d" : "#6d28d9";
+        const lbl = ph.isReal ? "Real Image" : "Virtual Image";
+        drawVerticalArrow(ctx, imgPx, cy, imgTipY, col, 3.2, !ph.isReal, lbl);
+      }
+    }
+
+    // Top-left status badge
+    const kindLabel = ph.element === "lens"
+      ? (ph.f > 0 ? "Converging Lens (+f)" : "Diverging Lens (−f)")
+      : (ph.f > 0 ? "Concave Mirror (+f)" : "Convex Mirror (−f)");
+    const imgSummary = ph.atFocus
+      ? "Rays Parallel (Image at ∞)"
+      : `${ph.isReal ? "Real" : "Virtual"}, ${ph.isUpright ? "Upright" : "Inverted"}`;
+    const badgeText = `${kindLabel}  •  ${imgSummary}`;
+    ctx.save();
+    ctx.font = "700 11px ui-monospace, monospace";
+    const bw = ctx.measureText(badgeText).width + 16;
+    ctx.fillStyle = ph.isReal ? "#dcfce7" : "#f3e8ff";
+    ctx.strokeStyle = ph.isReal ? "#15803d" : "#6d28d9";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(10, 8, bw, 22, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ph.isReal ? "#15803d" : "#6d28d9";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(badgeText, 18, 19);
+    ctx.restore();
+
+    // Legend top-right
+    if (w > 460) {
+      ctx.save();
+      ctx.font = "600 10px ui-monospace, monospace";
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#0369a1"; ctx.fillText("— Ray 1 (Parallel)", w - 12, 16);
+      ctx.fillStyle = "#c2410c"; ctx.fillText("— Ray 2 (Center)", w - 12, 29);
+      ctx.fillStyle = "#15803d"; ctx.fillText("— Ray 3 (Focus)", w - 12, 42);
+      ctx.restore();
+    }
+  }
+
+  // Drag object arrow directly on canvas
+  let dragging = false;
+  function handleDrag(e) {
+    const rect = cv.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const xm = (px - viewMeta.cx) / viewMeta.sx;
+    const ym = (viewMeta.cy - py) / viewMeta.sy;
+    const newDo = Math.min(1.0, Math.max(0.03, -xm));
+    const newHo = Math.min(0.15, Math.max(0.01, ym));
+    ctlDo.setSI(Math.round(newDo * 200) / 200);
+    ctlHo.setSI(Math.round(newHo * 500) / 500);
+  }
+
+  cv.addEventListener("pointerdown", e => {
+    dragging = true;
+    cv.setPointerCapture(e.pointerId);
+    handleDrag(e);
+  });
+  cv.addEventListener("pointermove", e => { if (dragging) handleDrag(e); });
+  cv.addEventListener("pointerup", () => { dragging = false; });
+  cv.addEventListener("pointercancel", () => { dragging = false; });
+
+  new ResizeObserver(() => render()).observe(cv.parentElement);
+
+  window.demo = {
+    setElement(el) { setElement(el); },
+    setF(m) { ctlF.setSI(m); },
+    setDo(m) { ctlDo.setSI(m); },
+    setHo(m) { ctlHo.setSI(m); },
+    reset() { resetAll(); },
+    getState() {
+      const ph = computeOptics(state.element, state.f, state.do_, state.ho);
+      return {
+        element: ph.element,
+        f: ph.f,
+        do_: ph.do_,
+        di: ph.di,
+        m: ph.m,
+        hi: ph.hi,
+        isReal: ph.isReal,
+        isUpright: ph.isUpright
+      };
+    }
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>

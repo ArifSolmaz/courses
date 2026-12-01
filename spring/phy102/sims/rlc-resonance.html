@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Series RLC Resonance &amp; Damping — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 2px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 15px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W10</span>
+      <h1>Series RLC Resonance &amp; Damping</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnTune">Tune f₀</button>
+      <button type="button" class="hbtn on" id="btnCmp" aria-pressed="true">Compare</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage">
+      <canvas id="cv" aria-label="Series RLC steady-state resonance curve, phase shift, and free-oscillation damping transient"></canvas>
+    </section>
+
+    <section class="readouts" aria-live="polite">
+      <div class="ro"><span class="ro-k">Resonant f₀ / Q</span><span class="ro-v" id="roF0Q">0 Hz</span></div>
+      <div class="ro"><span class="ro-k">Impedance Z</span><span class="ro-v" id="roZ">0 Ω</span></div>
+      <div class="ro"><span class="ro-k">Current I_rms</span><span class="ro-v" id="roIrms">0 A</span></div>
+      <div class="ro"><span class="ro-k">Phase φ / PF</span><span class="ro-v" id="roPhi">0°</span></div>
+      <div class="ro"><span class="ro-k">Avg Power P_avg</span><span class="ro-v" id="roPavg">0 W</span></div>
+      <div class="ro"><span class="ro-k">Free Regime</span><span class="ro-v" id="roReg">Underdamped</span></div>
+    </section>
+
+    <aside class="ctrl">
+      <div class="seg-row" role="group" aria-label="Plot mode">
+        <button type="button" class="seg-btn" id="btnBoth" aria-pressed="true">Split View</button>
+        <button type="button" class="seg-btn" id="btnBode" aria-pressed="false">AC Bode</button>
+        <button type="button" class="seg-btn" id="btnFree" aria-pressed="false">Free Damping</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR">Resistance R</label>
+          <span class="ctl-num-wrap"><input type="number" id="numR" min="2" max="300" step="2" value="20"><span class="ctl-u">Ω</span></span>
+        </div>
+        <input type="range" id="slR" min="2" max="300" step="2" value="20">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slL">Inductance L</label>
+          <span class="ctl-num-wrap"><input type="number" id="numL" min="5" max="200" step="5" value="50"><span class="ctl-u">mH</span></span>
+        </div>
+        <input type="range" id="slL" min="5" max="200" step="5" value="50">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slC">Capacitance C</label>
+          <span class="ctl-num-wrap"><input type="number" id="numC" min="1" max="100" step="1" value="10"><span class="ctl-u">µF</span></span>
+        </div>
+        <input type="range" id="slC" min="1" max="100" step="1" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slV">Source V_rms</label>
+          <span class="ctl-num-wrap"><input type="number" id="numV" min="1" max="120" step="1" value="10"><span class="ctl-u">V</span></span>
+        </div>
+        <input type="range" id="slV" min="1" max="120" step="1" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slF">Drive freq f</label>
+          <span class="ctl-num-wrap"><input type="number" id="numF" min="20" max="1000" step="5" value="225"><span class="ctl-u">Hz</span></span>
+        </div>
+        <input type="range" id="slF" min="20" max="1000" step="5" value="225">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slT">Free time t</label>
+          <span class="ctl-num-wrap"><input type="number" id="numT" min="0" max="25" step="0.2" value="3.5"><span class="ctl-u">ms</span></span>
+        </div>
+        <input type="range" id="slT" min="0" max="25" step="0.2" value="3.5">
+      </div>
+
+      <div class="note">
+        <strong>Resonance &amp; damping:</strong> At f<sub>0</sub> = 1/(2π√LC), X<sub>L</sub> = X<sub>C</sub> so Z = R, φ = 0°, and I<sub>rms</sub> peaks. Free response switches at R<sub>crit</sub> = 2√(L/C) (Q = 0.5).
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  const DEFAULTS = {
+    R: 20,
+    L: 0.050,
+    C: 10e-6,
+    Vrms: 10,
+    freq: 225
+  };
+
+  const state = {
+    R: DEFAULTS.R,
+    L: DEFAULTS.L,
+    C: DEFAULTS.C,
+    Vrms: DEFAULTS.Vrms,
+    freq: DEFAULTS.freq,
+    dt: 3e-5,
+    dtPinned: false,
+    t: 0,
+    q: DEFAULTS.C * DEFAULTS.Vrms,
+    I: 0,
+    view: "both", // "both" | "bode" | "free"
+    compare: true
+  };
+
+  function evalAC(f = state.freq, R = state.R) {
+    const omega0 = 1 / Math.sqrt(state.L * state.C);
+    const f0 = omega0 / (2 * Math.PI);
+    const Q = (omega0 * state.L) / R;
+    const Rcrit = 2 * Math.sqrt(state.L / state.C);
+    const omega = 2 * Math.PI * f;
+    const XL = omega * state.L;
+    const XC = 1 / Math.max(omega * state.C, 1e-18);
+    const Z = Math.hypot(R, XL - XC);
+    const Irms = state.Vrms / Z;
+    const phaseDeg = Math.atan2(XL - XC, R) * (180 / Math.PI);
+    const powerFactor = R / Z;
+    const Pavg = Irms * state.Vrms * powerFactor;
+    return { omega0, f0, Q, Rcrit, XL, XC, Z, Irms, phaseDeg, powerFactor, Pavg };
+  }
+
+  function autoDt() {
+    if (state.dtPinned) return;
+    const T0 = 2 * Math.PI * Math.sqrt(state.L * state.C);
+    const tauFast = state.L / Math.max(state.R, 1e-6);
+    state.dt = Math.max(1e-8, Math.min(T0 / 120, tauFast / 40));
+  }
+
+  function freeDeriv(q, I, R = state.R) {
+    const dq = I;
+    const dI = -(R / state.L) * I - q / (state.L * state.C);
+    return [dq, dI];
+  }
+
+  function rk4Step(dt) {
+    const q = state.q, I = state.I;
+    const [k1q, k1I] = freeDeriv(q, I);
+    const [k2q, k2I] = freeDeriv(q + 0.5 * dt * k1q, I + 0.5 * dt * k1I);
+    const [k3q, k3I] = freeDeriv(q + 0.5 * dt * k2q, I + 0.5 * dt * k2I);
+    const [k4q, k4I] = freeDeriv(q + dt * k3q, I + dt * k3I);
+    state.q = q + (dt / 6) * (k1q + 2 * k2q + 2 * k3q + k4q);
+    state.I = I + (dt / 6) * (k1I + 2 * k2I + 2 * k3I + k4I);
+    state.t += dt;
+  }
+
+  function freeAnalyticVc(t, R) {
+    // Exact free response Vc(t) = q(t)/C starting from Vc(0) = Vrms, I(0) = 0
+    const alpha = R / (2 * state.L);
+    const w0 = 1 / Math.sqrt(state.L * state.C);
+    const disc = w0 * w0 - alpha * alpha;
+    if (disc > 1e-6 * w0 * w0) {
+      const wd = Math.sqrt(disc);
+      return state.Vrms * Math.exp(-alpha * t) * (Math.cos(wd * t) + (alpha / wd) * Math.sin(wd * t));
+    } else if (disc < -1e-6 * w0 * w0) {
+      const b = Math.sqrt(-disc);
+      return state.Vrms * Math.exp(-alpha * t) * (Math.cosh(b * t) + (alpha / b) * Math.sinh(b * t));
+    }
+    return state.Vrms * (1 + alpha * t) * Math.exp(-alpha * t);
+  }
+
+  function freeSpan() {
+    const T0 = 2 * Math.PI * Math.sqrt(state.L * state.C);
+    return Math.max(0.002, Math.min(0.25, 5.5 * T0));
+  }
+
+  function syncTimeRange() {
+    const spanMs = Math.max(2, Math.round(freeSpan() * 1000 * 10) / 10);
+    const sl = document.getElementById("slT");
+    const num = document.getElementById("numT");
+    sl.max = spanMs;
+    num.max = spanMs;
+    const ms = Math.min(spanMs, Math.max(0, state.t * 1000));
+    sl.value = ms;
+    num.value = Number(ms.toFixed(2));
+  }
+
+  function integrateTo(tEnd) {
+    const target = Math.max(0, Number(tEnd) || 0);
+    state.t = 0;
+    state.q = state.C * state.Vrms;
+    state.I = 0;
+    if (target > 0) {
+      const dt = state.dt;
+      let nFull = Math.floor(target / dt);
+      let rem = target - nFull * dt;
+      if (Math.abs(rem - dt) <= 1e-12 * Math.max(1, dt)) {
+        nFull += 1;
+        rem = 0;
+      }
+      const maxSteps = 2000000;
+      if (nFull > maxSteps) {
+        const adj = target / maxSteps;
+        for (let i = 0; i < maxSteps; i++) rk4Step(adj);
+      } else {
+        for (let i = 0; i < nFull; i++) rk4Step(dt);
+        if (rem > 1e-12 * Math.max(1, target)) rk4Step(rem);
+      }
+      state.t = target;
+    }
+    syncTimeRange();
+    updateUI();
+  }
+
+  function stepN(n = 1) {
+    const count = Math.max(0, Math.floor(Number(n) || 0));
+    for (let i = 0; i < count; i++) rk4Step(state.dt);
+    syncTimeRange();
+    updateUI();
+  }
+
+  function fmtSI(val, unit) {
+    if (!isFinite(val)) return "0 " + unit;
+    const a = Math.abs(val);
+    if (a === 0) return "0 " + unit;
+    const p = [[1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "\u00b5"]];
+    for (const [s, pre] of p) {
+      if (a >= s * 0.999 || s === 1e-6) {
+        const n = val / s;
+        const txt = Math.abs(n) >= 100 ? n.toFixed(1) : Math.abs(n) >= 10 ? n.toFixed(2) : n.toFixed(3);
+        return txt + " " + pre + unit;
+      }
+    }
+    return val.toExponential(2) + " " + unit;
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawBodeCurrent(ctx, x0, y0, pw, ph, compact, m) {
+    const fMin = Math.max(5, Math.min(state.freq * 0.4, m.f0 * 0.15));
+    const fMax = Math.max(m.f0 * 2.5, state.freq * 1.35, fMin + 100);
+    const iPeak = state.Vrms / state.R;
+    const iLim = iPeak * (state.compare ? 2.12 : 1.15);
+
+    const fToX = ff => x0 + Math.min(1, Math.max(0, (ff - fMin) / (fMax - fMin))) * pw;
+    const iToY = iv => y0 + ph - Math.min(1, Math.max(0, iv / iLim)) * ph;
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(x0, y0, pw, ph);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(x0, y0, pw, ph);
+
+    // Half-power (-3 dB) bandwidth shading around f0
+    const df = m.f0 / Math.max(m.Q, 0.05);
+    const fLow = Math.max(fMin, m.f0 - df / 2);
+    const fHigh = Math.min(fMax, m.f0 + df / 2);
+    ctx.fillStyle = "rgba(3,105,161,0.09)";
+    ctx.fillRect(fToX(fLow), y0, Math.max(1, fToX(fHigh) - fToX(fLow)), ph);
+
+    // Resonant vertical line f0
+    const xf0 = fToX(m.f0);
+    ctx.strokeStyle = "rgba(3,105,161,0.45)";
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(xf0, y0); ctx.lineTo(xf0, y0 + ph); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const Np = 200;
+    // Compare 0.5*R curve (doubles peak current & doubles Q, same f0!)
+    if (state.compare) {
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      for (let i = 0; i <= Np; i++) {
+        const ff = fMin + (i / Np) * (fMax - fMin);
+        const iv = evalAC(ff, state.R * 0.5).Irms;
+        const px = fToX(ff), py = iToY(iv);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Main I_rms(f) resonance curve
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const ff = fMin + (i / Np) * (fMax - fMin);
+      const iv = evalAC(ff, state.R).Irms;
+      const px = fToX(ff), py = iToY(iv);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Live operating point at drive freq f
+    const xf = fToX(state.freq);
+    ctx.fillStyle = "#0369a1";
+    ctx.beginPath(); ctx.arc(xf, iToY(m.Irms), 4.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.2; ctx.stroke();
+
+    // Labels
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Resonance I_rms(f)", x0 + 2, y0 - 4);
+    ctx.textAlign = "right";
+    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.fillStyle = state.compare ? "#c2410c" : "#0369a1";
+    ctx.fillText(state.compare ? "f\u2080=" + m.f0.toFixed(1) + "Hz  --R/2 (2Q)" : "f\u2080=" + m.f0.toFixed(1) + "Hz  \u0394f=" + df.toFixed(1) + "Hz", x0 + pw, y0 - 4);
+    ctx.fillStyle = "#58544e";
+    ctx.fillText(fmtSI(iLim, "A"), x0 - 4, y0 + 7);
+    ctx.fillText("0", x0 - 4, y0 + ph);
+    ctx.textAlign = "left"; ctx.fillText(fMin.toFixed(0) + " Hz", x0, y0 + ph + (compact ? 10 : 12));
+    ctx.textAlign = "center"; ctx.fillText("f\u2080=" + m.f0.toFixed(0), Math.min(x0 + pw - 22, Math.max(x0 + 22, xf0)), y0 + ph + (compact ? 10 : 12));
+    ctx.textAlign = "right"; ctx.fillText(fMax.toFixed(0) + " Hz", x0 + pw, y0 + ph + (compact ? 10 : 12));
+  }
+
+  function drawBodePhase(ctx, x0, y0, pw, ph, compact, m) {
+    const fMin = Math.max(5, Math.min(state.freq * 0.4, m.f0 * 0.15));
+    const fMax = Math.max(m.f0 * 2.5, state.freq * 1.35, fMin + 100);
+    const fToX = ff => x0 + Math.min(1, Math.max(0, (ff - fMin) / (fMax - fMin))) * pw;
+    const midY = y0 + ph / 2;
+    const phToY = deg => midY - (deg / 95) * (ph * 0.46);
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(x0, y0, pw, ph);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(x0, y0, pw, ph);
+
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.beginPath(); ctx.moveTo(x0, midY); ctx.lineTo(x0 + pw, midY); ctx.stroke();
+
+    const xf0 = fToX(m.f0);
+    ctx.strokeStyle = "rgba(3,105,161,0.4)";
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(xf0, y0); ctx.lineTo(xf0, y0 + ph); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const Np = 180;
+    if (state.compare) {
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      for (let i = 0; i <= Np; i++) {
+        const ff = fMin + (i / Np) * (fMax - fMin);
+        const deg = evalAC(ff, state.R * 0.5).phaseDeg;
+        const px = fToX(ff), py = phToY(deg);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.strokeStyle = "#6d28d9";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const ff = fMin + (i / Np) * (fMax - fMin);
+      const deg = evalAC(ff, state.R).phaseDeg;
+      const px = fToX(ff), py = phToY(deg);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = "#6d28d9";
+    ctx.beginPath(); ctx.arc(fToX(state.freq), phToY(m.phaseDeg), 4.2, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Phase \u03c6(f) = atan((X_L \u2212 X_C)/R)", x0 + 2, y0 - 4);
+    ctx.fillStyle = "#58544e"; ctx.textAlign = "right";
+    ctx.font = "600 " + (compact ? 8 : 9) + "px ui-monospace, monospace";
+    ctx.fillText("+90\u00b0", x0 - 4, y0 + 8);
+    ctx.fillText("0\u00b0", x0 - 4, midY + 3);
+    ctx.fillText("-90\u00b0", x0 - 4, y0 + ph);
+    ctx.textAlign = "left"; ctx.fillText(fMin.toFixed(0) + " Hz", x0, y0 + ph + (compact ? 10 : 12));
+    ctx.textAlign = "right"; ctx.fillText(fMax.toFixed(0) + " Hz", x0 + pw, y0 + ph + (compact ? 10 : 12));
+  }
+
+  function drawFreeTransient(ctx, x0, y0, pw, ph, compact, m) {
+    const tSpan = freeSpan();
+    const tToX = tt => x0 + Math.min(1, Math.max(0, tt / tSpan)) * pw;
+    const midY = y0 + ph / 2;
+    const vLim = Math.max(1, state.Vrms * 1.15);
+    const vToY = vv => midY - (vv / vLim) * (ph * 0.45);
+    const Np = 200;
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(x0, y0, pw, ph);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(x0, y0, pw, ph);
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.beginPath(); ctx.moveTo(x0, midY); ctx.lineTo(x0 + pw, midY); ctx.stroke();
+
+    // Compare 3 damping regimes: Critically damped (R_crit) & Overdamped (2*R_crit)
+    if (state.compare) {
+      // Critical (green dashed)
+      ctx.strokeStyle = "#15803d";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      for (let i = 0; i <= Np; i++) {
+        const tt = (i / Np) * tSpan;
+        const px = tToX(tt), py = vToY(freeAnalyticVc(tt, m.Rcrit));
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Overdamped (orange dotted)
+      ctx.strokeStyle = "#c2410c";
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      for (let i = 0; i <= Np; i++) {
+        const tt = (i / Np) * tSpan;
+        const px = tToX(tt), py = vToY(freeAnalyticVc(tt, m.Rcrit * 2.2));
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Active free response V_C(t) = q(t)/C
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const tt = (i / Np) * tSpan;
+      const px = tToX(tt), py = vToY(freeAnalyticVc(tt, state.R));
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // RK4 live dot from actual state.q / state.C!
+    const vcNow = state.q / state.C;
+    const tx = tToX(state.t);
+    ctx.strokeStyle = "rgba(30,28,26,0.25)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(tx, y0); ctx.lineTo(tx, y0 + ph); ctx.stroke();
+    ctx.fillStyle = "#0369a1";
+    ctx.beginPath(); ctx.arc(tx, vToY(vcNow), 4.3, 0, Math.PI * 2); ctx.fill();
+
+    // Labels
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Free ODE V_C(t) = q(t)/C", x0 + 2, y0 - 4);
+    ctx.textAlign = "right";
+    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    if (state.compare) {
+      ctx.fillStyle = "#15803d";
+      ctx.fillText("--Crit(" + m.Rcrit.toFixed(0) + "\u03a9) ", x0 + pw - (compact ? 50 : 66), y0 - 4);
+      ctx.fillStyle = "#c2410c";
+      ctx.fillText("\u00b7\u00b7Over", x0 + pw, y0 - 4);
+    } else {
+      ctx.fillStyle = "#0369a1";
+      ctx.fillText("R_crit=" + m.Rcrit.toFixed(1) + "\u03a9", x0 + pw, y0 - 4);
+    }
+    ctx.fillStyle = "#58544e";
+    ctx.fillText("+" + state.Vrms.toFixed(0) + "V", x0 - 4, y0 + 8);
+    ctx.fillText("0", x0 - 4, midY + 3);
+    ctx.fillText("-" + state.Vrms.toFixed(0) + "V", x0 - 4, y0 + ph);
+    ctx.textAlign = "left"; ctx.fillText("0 ms", x0, y0 + ph + (compact ? 10 : 12));
+    ctx.textAlign = "right"; ctx.fillText((tSpan * 1000).toFixed(1) + " ms", x0 + pw, y0 + ph + (compact ? 10 : 12));
+  }
+
+  function draw() {
+    const cv = document.getElementById("cv");
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = w < 460 || h < 250;
+    const m = evalAC();
+    const x0 = compact ? 38 : 54;
+    const x1 = w - (compact ? 10 : 16);
+    const pw = Math.max(60, x1 - x0);
+    const topM = compact ? 16 : 22;
+    const botM = compact ? 15 : 20;
+    const gapY = compact ? 22 : 30;
+    const halfH = Math.max(44, Math.floor((h - topM - botM - gapY) / 2));
+
+    if (state.view === "both") {
+      drawBodeCurrent(ctx, x0, topM, pw, halfH, compact, m);
+      drawFreeTransient(ctx, x0, topM + halfH + gapY, pw, halfH, compact, m);
+    } else if (state.view === "bode") {
+      drawBodeCurrent(ctx, x0, topM, pw, halfH, compact, m);
+      drawBodePhase(ctx, x0, topM + halfH + gapY, pw, halfH, compact, m);
+    } else {
+      drawFreeTransient(ctx, x0, topM, pw, h - topM - botM, compact, m);
+    }
+  }
+
+  function updateUI() {
+    const m = evalAC();
+    const regime = Math.abs(state.R - m.Rcrit) / m.Rcrit < 0.03
+      ? "Critical"
+      : (state.R < m.Rcrit ? "Underdamped" : "Overdamped");
+    document.getElementById("roF0Q").textContent = m.f0.toFixed(1) + " Hz / Q=" + m.Q.toFixed(2);
+    document.getElementById("roZ").textContent = fmtSI(m.Z, "\u03a9");
+    document.getElementById("roIrms").textContent = fmtSI(m.Irms, "A");
+    document.getElementById("roPhi").textContent = (m.phaseDeg >= 0 ? "+" : "") + m.phaseDeg.toFixed(1) + "\u00b0 / " + m.powerFactor.toFixed(2);
+    document.getElementById("roPavg").textContent = fmtSI(m.Pavg, "W");
+    document.getElementById("roReg").textContent = regime;
+    draw();
+  }
+
+  function onParamChanged(reintegrate = true) {
+    const curT = state.t;
+    autoDt();
+    if (reintegrate) {
+      integrateTo(curT);
+    } else {
+      updateUI();
+    }
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, onChange, decimals) {
+    const sl = document.getElementById(slId), num = document.getElementById(numId);
+    const clamp = v => Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), v));
+    const fmt = v => typeof decimals === "number" ? Number(v.toFixed(decimals)) : Number(Number(v).toPrecision(5));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = fmt(v);
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = fmt(c);
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const d = scaleFromSI(si);
+        sl.value = clamp(d);
+        num.value = fmt(d);
+        onChange(si);
+      }
+    };
+  }
+
+  const ctlR = bindControl("slR", "numR", v => v, si => si, si => { state.R = Math.max(1e-4, si); onParamChanged(true); }, 1);
+  const ctlL = bindControl("slL", "numL", v => v * 1e-3, si => si * 1e3, si => { state.L = Math.max(1e-7, si); onParamChanged(true); }, 2);
+  const ctlC = bindControl("slC", "numC", v => v * 1e-6, si => si * 1e6, si => { state.C = Math.max(1e-11, si); onParamChanged(true); }, 2);
+  const ctlV = bindControl("slV", "numV", v => v, si => si, si => { state.Vrms = Math.max(0, si); onParamChanged(true); }, 1);
+  const ctlF = bindControl("slF", "numF", v => v, si => si, si => { state.freq = Math.max(0.1, si); onParamChanged(false); }, 1);
+  bindControl("slT", "numT", v => v * 1e-3, si => si * 1e3, si => { integrateTo(Math.max(0, si)); }, 2);
+
+  const btnBoth = document.getElementById("btnBoth");
+  const btnBode = document.getElementById("btnBode");
+  const btnFree = document.getElementById("btnFree");
+  function setView(v) {
+    state.view = v;
+    btnBoth.setAttribute("aria-pressed", String(v === "both"));
+    btnBode.setAttribute("aria-pressed", String(v === "bode"));
+    btnFree.setAttribute("aria-pressed", String(v === "free"));
+    draw();
+  }
+  btnBoth.addEventListener("click", () => setView("both"));
+  btnBode.addEventListener("click", () => setView("bode"));
+  btnFree.addEventListener("click", () => setView("free"));
+
+  document.getElementById("btnTune").addEventListener("click", () => {
+    const f0 = evalAC().f0;
+    ctlF.setSI(f0);
+  });
+
+  document.getElementById("btnCmp").addEventListener("click", () => {
+    state.compare = !state.compare;
+    const b = document.getElementById("btnCmp");
+    b.classList.toggle("on", state.compare);
+    b.setAttribute("aria-pressed", String(state.compare));
+    draw();
+  });
+
+  function resetAll() {
+    state.dtPinned = false;
+    state.R = DEFAULTS.R;
+    state.L = DEFAULTS.L;
+    state.C = DEFAULTS.C;
+    state.Vrms = DEFAULTS.Vrms;
+    state.freq = DEFAULTS.freq;
+    ctlR.setSI(DEFAULTS.R);
+    ctlL.setSI(DEFAULTS.L);
+    ctlC.setSI(DEFAULTS.C);
+    ctlV.setSI(DEFAULTS.Vrms);
+    ctlF.setSI(DEFAULTS.freq);
+    state.dtPinned = false;
+    autoDt();
+    integrateTo(0);
+  }
+
+  document.getElementById("btnReset").addEventListener("click", () => {
+    resetAll();
+    integrateTo(0.0035);
+  });
+
+  window.demo = {
+    setR(Ohm) { ctlR.setSI(Number(Ohm)); },
+    setL(H) { ctlL.setSI(Number(H)); },
+    setC(F) { ctlC.setSI(Number(F)); },
+    setVrms(V) { ctlV.setSI(Number(V)); },
+    setFreq(Hz) { ctlF.setSI(Number(Hz)); },
+    setDt(dt) {
+      const v = Number(dt);
+      if (isFinite(v) && v > 0) { state.dt = v; state.dtPinned = true; }
+    },
+    step(n = 1) { stepN(n); },
+    runTo(tEnd) { integrateTo(tEnd); },
+    reset() { resetAll(); },
+    getState() {
+      const m = evalAC();
+      return {
+        R: state.R,
+        L: state.L,
+        C: state.C,
+        Vrms: state.Vrms,
+        freq: state.freq,
+        f0: m.f0,
+        Q: m.Q,
+        Z: m.Z,
+        Irms: m.Irms,
+        phaseDeg: m.phaseDeg,
+        powerFactor: m.powerFactor,
+        Pavg: m.Pavg,
+        dt: state.dt,
+        t: state.t,
+        q: state.q,
+        I: state.I
+      };
+    }
+  };
+
+  autoDt();
+  integrateTo(0.0035);
+
+  const stageEl = document.querySelector(".stage");
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => draw()).observe(stageEl);
+  }
+  window.addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>

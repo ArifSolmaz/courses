@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Point Charges &amp; 2D Electric Field — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    touch-action: none; cursor: grab;
+  }
+  .stage canvas:active { cursor: grabbing; }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W1</span>
+      <h1>Point Charges &amp; 2D Electric Field</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn on" id="btnLines" aria-pressed="true">Lines</button>
+      <button type="button" class="hbtn on" id="btnVecs" aria-pressed="true">Vectors</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage" aria-label="2D electric field canvas">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Probe electric field readouts">
+      <div class="ro"><span class="ro-k">|E| at Probe</span><span class="ro-v" id="roEmag">—</span></div>
+      <div class="ro"><span class="ro-k">E<sub>x</sub></span><span class="ro-v" id="roEx">—</span></div>
+      <div class="ro"><span class="ro-k">E<sub>y</sub></span><span class="ro-v" id="roEy">—</span></div>
+      <div class="ro"><span class="ro-k">Angle &phi;</span><span class="ro-v" id="roAng">—</span></div>
+      <div class="ro"><span class="ro-k">Probe (x, y)</span><span class="ro-v" id="roPos">—</span></div>
+      <div class="ro"><span class="ro-k">Air Breakdown</span><span class="ro-v" id="roEsd">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Charge and probe controls">
+      <div class="seg-row" role="group" aria-label="Charge presets">
+        <button type="button" class="seg-btn" id="preDipole" aria-pressed="true">Dipole</button>
+        <button type="button" class="seg-btn" id="preSame" aria-pressed="false">Same (+/+)</button>
+        <button type="button" class="seg-btn" id="preQuad" aria-pressed="false">4-Charge ESD</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ1">Charge q<sub>1</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ1" step="0.1" min="-20" max="20"><span class="ctl-u">&mu;C</span></span>
+        </div>
+        <input type="range" id="slQ1" min="-10" max="10" step="0.1" value="3.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ2">Charge q<sub>2</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ2" step="0.1" min="-20" max="20"><span class="ctl-u">&mu;C</span></span>
+        </div>
+        <input type="range" id="slQ2" min="-10" max="10" step="0.1" value="-3.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slSep">Separation d</label>
+          <span class="ctl-num-wrap"><input type="number" id="numSep" step="0.02" min="0.04" max="1.6"><span class="ctl-u">m</span></span>
+        </div>
+        <input type="range" id="slSep" min="0.10" max="1.00" step="0.02" value="0.40">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slPx">Probe x</label>
+          <span class="ctl-num-wrap"><input type="number" id="numPx" step="0.01" min="-1.0" max="1.0"><span class="ctl-u">m</span></span>
+        </div>
+        <input type="range" id="slPx" min="-0.60" max="0.60" step="0.01" value="0.00">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slPy">Probe y</label>
+          <span class="ctl-num-wrap"><input type="number" id="numPy" step="0.01" min="-0.8" max="0.8"><span class="ctl-u">m</span></span>
+        </div>
+        <input type="range" id="slPy" min="-0.40" max="0.40" step="0.01" value="0.20">
+      </div>
+
+      <div class="note">
+        <strong>Drag</strong> the orange probe <strong>P</strong> or any charge on the canvas. Dry air breaks down near <strong>3 MV/m</strong> (ESD hazard near sharp pins or clustered charges).
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const K_E = 8.9875517923e9;
+  const E_AIR_BREAK = 3.0e6;
+
+  const DEFAULTS = {
+    q1: 3.0e-6,
+    q2: -3.0e-6,
+    sep: 0.40,
+    x: 0.0,
+    y: 0.20
+  };
+
+  const state = {
+    charges: [
+      { id: "q1", x: -0.20, y: 0, q: DEFAULTS.q1, active: true },
+      { id: "q2", x:  0.20, y: 0, q: DEFAULTS.q2, active: true },
+      { id: "q3", x:  0.00, y: 0.24, q: 0, active: false },
+      { id: "q4", x:  0.00, y: -0.24, q: 0, active: false }
+    ],
+    sep: DEFAULTS.sep,
+    x: DEFAULTS.x,
+    y: DEFAULTS.y,
+    Ex: 0,
+    Ey: 0,
+    Emag: 0,
+    showLines: true,
+    showVecs: true,
+    preset: "dipole"
+  };
+
+  function fieldAt(px, py) {
+    let ex = 0, ey = 0;
+    for (let i = 0; i < state.charges.length; i++) {
+      const c = state.charges[i];
+      if (!c.active || c.q === 0) continue;
+      const dx = px - c.x;
+      const dy = py - c.y;
+      const r2 = dx * dx + dy * dy;
+      if (r2 < 1e-12) return { ex: 0, ey: 0, mag: 0, singular: true };
+      const r = Math.sqrt(r2);
+      const fac = (K_E * c.q) / (r2 * r);
+      ex += fac * dx;
+      ey += fac * dy;
+    }
+    return { ex: ex, ey: ey, mag: Math.hypot(ex, ey), singular: false };
+  }
+
+  function fmtSI(val, unit, sig) {
+    sig = sig || 3;
+    if (!isFinite(val)) return "—";
+    if (Math.abs(val) < 1e-18) return "0 " + unit;
+    const abs = Math.abs(val);
+    const prefixes = [
+      [1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""],
+      [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"], [1e-12, "p"]
+    ];
+    for (let i = 0; i < prefixes.length; i++) {
+      if (abs >= prefixes[i][0] * 0.9999) {
+        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+      }
+    }
+    return val.toExponential(sig - 1) + " " + unit;
+  }
+
+  function fmtNum(v, decimals) {
+    if (!isFinite(v)) return "0";
+    return String(Number(v.toFixed(decimals)));
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw, headLen) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(headLen || 8, len * 0.45);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lw || 2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.6, y2 - Math.sin(ang) * hl * 0.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.38), y2 - hl * Math.sin(ang - 0.38));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.38), y2 - hl * Math.sin(ang + 0.38));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const cv = document.getElementById("cv");
+  let view = { w: 400, h: 300, scale: 300, ox: 200, oy: 150, halfX: 0.7, halfY: 0.48 };
+
+  function computeView(w, h) {
+    // Dynamic viewport ensuring charges & probe fit comfortably
+    let maxExtentX = Math.max(0.68, Math.abs(state.x) + 0.14);
+    let maxExtentY = Math.max(0.44, Math.abs(state.y) + 0.12);
+    for (let i = 0; i < state.charges.length; i++) {
+      const c = state.charges[i];
+      if (!c.active) continue;
+      maxExtentX = Math.max(maxExtentX, Math.abs(c.x) + 0.22);
+      maxExtentY = Math.max(maxExtentY, Math.abs(c.y) + 0.18);
+    }
+    const sx = (w - 36) / (2 * maxExtentX);
+    const sy = (h - 28) / (2 * maxExtentY);
+    const scale = Math.max(40, Math.min(sx, sy));
+    view = {
+      w: w, h: h, scale: scale,
+      ox: w * 0.5, oy: h * 0.5,
+      halfX: (w * 0.5) / scale,
+      halfY: (h * 0.5) / scale
+    };
+  }
+
+  function toPx(x, y) { return [view.ox + x * view.scale, view.oy - y * view.scale]; }
+  function toWorld(px, py) { return [(px - view.ox) / view.scale, (view.oy - py) / view.scale]; }
+
+  function recompute() {
+    const f = fieldAt(state.x, state.y);
+    state.Ex = f.ex;
+    state.Ey = f.ey;
+    state.Emag = f.mag;
+    updateReadouts();
+    draw();
+  }
+
+  function updateReadouts() {
+    document.getElementById("roEmag").textContent = fmtSI(state.Emag, "V/m", 3);
+    document.getElementById("roEx").textContent = fmtSI(state.Ex, "V/m", 3);
+    document.getElementById("roEy").textContent = fmtSI(state.Ey, "V/m", 3);
+    const ang = state.Emag > 1e-12 ? Math.atan2(state.Ey, state.Ex) * 180 / Math.PI : 0;
+    document.getElementById("roAng").textContent = ang.toFixed(1) + "\u00b0";
+    document.getElementById("roPos").textContent = "(" + state.x.toFixed(2) + ", " + state.y.toFixed(2) + ") m";
+    const pct = (state.Emag / E_AIR_BREAK) * 100;
+    const roEsd = document.getElementById("roEsd");
+    roEsd.textContent = pct >= 100 ? "ARC (" + Math.round(pct) + "%)" : pct.toFixed(1) + "% air";
+    roEsd.style.color = pct >= 100 ? "#b91c1c" : (pct >= 50 ? "#c2410c" : "#15803d");
+  }
+
+  function traceLine(x0, y0, dir, stepM, maxSteps) {
+    const pts = [[x0, y0]];
+    let x = x0, y = y0;
+    const active = state.charges.filter(c => c.active && c.q !== 0);
+    for (let s = 0; s < maxSteps; s++) {
+      const f1 = fieldAt(x, y);
+      if (f1.mag < 1e-9 || f1.singular) break;
+      const vx1 = dir * f1.ex / f1.mag, vy1 = dir * f1.ey / f1.mag;
+      const xm = x + 0.5 * stepM * vx1, ym = y + 0.5 * stepM * vy1;
+      const f2 = fieldAt(xm, ym);
+      if (f2.mag < 1e-9 || f2.singular) break;
+      const vx2 = dir * f2.ex / f2.mag, vy2 = dir * f2.ey / f2.mag;
+      x += stepM * vx2;
+      y += stepM * vy2;
+      pts.push([x, y]);
+      if (Math.abs(x) > view.halfX * 1.15 || Math.abs(y) > view.halfY * 1.15) break;
+      let hit = false;
+      for (let i = 0; i < active.length; i++) {
+        if (Math.hypot(x - active[i].x, y - active[i].y) < 0.028) {
+          pts.push([active[i].x, active[i].y]);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) break;
+    }
+    return pts;
+  }
+
+  function draw() {
+    const fitted = fitCanvas(cv);
+    const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
+    computeView(w, h);
+    ctx.clearRect(0, 0, w, h);
+
+    // Coordinate grid
+    const gridStep = view.halfX > 1.2 ? 0.4 : 0.2;
+    ctx.save();
+    ctx.strokeStyle = "#efece5";
+    ctx.lineWidth = 1;
+    for (let gx = -Math.ceil(view.halfX / gridStep) * gridStep; gx <= view.halfX; gx += gridStep) {
+      const p = toPx(gx, 0);
+      ctx.beginPath(); ctx.moveTo(p[0], 0); ctx.lineTo(p[0], h); ctx.stroke();
+    }
+    for (let gy = -Math.ceil(view.halfY / gridStep) * gridStep; gy <= view.halfY; gy += gridStep) {
+      const p = toPx(0, gy);
+      ctx.beginPath(); ctx.moveTo(0, p[1]); ctx.lineTo(w, p[1]); ctx.stroke();
+    }
+    // Axes
+    ctx.strokeStyle = "#cbc5b9";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, view.oy); ctx.lineTo(w, view.oy);
+    ctx.moveTo(view.ox, 0); ctx.lineTo(view.ox, h);
+    ctx.stroke();
+
+    // Axis ticks
+    ctx.fillStyle = "#78736a";
+    ctx.font = "500 9.5px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    for (let gx = -Math.floor(view.halfX / gridStep) * gridStep; gx <= view.halfX; gx += gridStep) {
+      if (Math.abs(gx) < 1e-6) continue;
+      const p = toPx(gx, 0);
+      if (p[0] > 18 && p[0] < w - 18) ctx.fillText(gx.toFixed(1) + "m", p[0], Math.min(h - 4, view.oy + 12));
+    }
+    ctx.restore();
+
+    const active = state.charges.filter(c => c.active && Math.abs(c.q) > 1e-12);
+
+    // Field lines
+    if (state.showLines && active.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(3, 105, 161, 0.42)";
+      ctx.fillStyle = "rgba(3, 105, 161, 0.72)";
+      ctx.lineWidth = 1.3;
+      const stepM = Math.max(0.012, Math.min(0.03, view.halfX * 0.02));
+      const anyPos = active.some(c => c.q > 0);
+      const anyNeg = active.some(c => c.q < 0);
+
+      for (let i = 0; i < active.length; i++) {
+        const c = active[i];
+        // Trace outward from positive charges; trace inward from negative charges if no positive or extra neg flux
+        const shouldTrace = c.q > 0 || !anyPos || (anyNeg && active.length <= 4);
+        if (!shouldTrace) continue;
+        const nLines = Math.max(8, Math.min(16, Math.round(6 + Math.abs(c.q) * 1.6e6)));
+        const dir = c.q > 0 ? 1 : -1;
+        // Avoid double-drawing dipole lines heavily by reducing count from neg when pos exists
+        const count = (c.q < 0 && anyPos) ? Math.min(8, Math.round(nLines * 0.5)) : nLines;
+        for (let k = 0; k < count; k++) {
+          const ang = (k + 0.5) * (2 * Math.PI / count);
+          const x0 = c.x + 0.032 * Math.cos(ang);
+          const y0 = c.y + 0.032 * Math.sin(ang);
+          const pts = traceLine(x0, y0, dir, stepM, 140);
+          if (pts.length < 3) continue;
+          ctx.beginPath();
+          const p0 = toPx(pts[0][0], pts[0][1]);
+          ctx.moveTo(p0[0], p0[1]);
+          for (let j = 1; j < pts.length; j++) {
+            const pj = toPx(pts[j][0], pts[j][1]);
+            ctx.lineTo(pj[0], pj[1]);
+          }
+          ctx.stroke();
+
+          // Midpoint directional arrow
+          const midIdx = Math.min(pts.length - 2, Math.max(2, Math.floor(pts.length * 0.45)));
+          const pa = toPx(pts[midIdx][0], pts[midIdx][1]);
+          const pb = toPx(pts[midIdx + 1][0], pts[midIdx + 1][1]);
+          const vx = dir > 0 ? pb[0] - pa[0] : pa[0] - pb[0];
+          const vy = dir > 0 ? pb[1] - pa[1] : pa[1] - pb[1];
+          const a = Math.atan2(vy, vx);
+          const ah = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(pa[0] + Math.cos(a) * ah, pa[1] + Math.sin(a) * ah);
+          ctx.lineTo(pa[0] - Math.cos(a - 0.55) * ah, pa[1] - Math.sin(a - 0.55) * ah);
+          ctx.lineTo(pa[0] - Math.cos(a + 0.55) * ah, pa[1] - Math.sin(a + 0.55) * ah);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Vector arrow grid
+    if (state.showVecs && active.length > 0) {
+      const nx = w < 380 ? 11 : 17;
+      const ny = h < 230 ? 7 : 11;
+      const dxPx = w / (nx + 1);
+      const dyPx = h / (ny + 1);
+      const maxLen = Math.min(dxPx, dyPx) * 0.52;
+
+      for (let ix = 1; ix <= nx; ix++) {
+        for (let iy = 1; iy <= ny; iy++) {
+          const px = ix * dxPx, py = iy * dyPx;
+          const pt = toWorld(px, py);
+          let near = false;
+          for (let k = 0; k < active.length; k++) {
+            if (Math.hypot(pt[0] - active[k].x, pt[1] - active[k].y) < 0.065) { near = true; break; }
+          }
+          if (near) continue;
+          const f = fieldAt(pt[0], pt[1]);
+          if (f.mag < 1e-6) continue;
+          const ux = f.ex / f.mag, uy = -f.ey / f.mag; // canvas y down
+          const strength = Math.min(1, Math.log10(1 + f.mag / 1e4) / 3.2);
+          const len = maxLen * (0.45 + 0.55 * strength);
+          const alpha = 0.28 + 0.52 * strength;
+          drawArrow(ctx, px - ux * len * 0.45, py - uy * len * 0.45,
+            px + ux * len * 0.55, py + uy * len * 0.55,
+            "rgba(30, 64, 175, " + alpha.toFixed(2) + ")", 1.3, 4.5);
+        }
+      }
+    }
+
+    // Charges
+    const chargeR = h < 230 ? 10 : 13;
+    for (let i = 0; i < state.charges.length; i++) {
+      const c = state.charges[i];
+      if (!c.active) continue;
+      const cp = toPx(c.x, c.y);
+      const col = c.q > 0 ? "#b91c1c" : (c.q < 0 ? "#0369a1" : "#6b7280");
+      const bg = c.q > 0 ? "#fee2e2" : (c.q < 0 ? "#e0f2fe" : "#f3f4f6");
+      ctx.save();
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(cp[0], cp[1], chargeR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.font = "700 " + (h < 230 ? "11px" : "13px") + " ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(c.q > 0 ? "+" : (c.q < 0 ? "\u2212" : "0"), cp[0], cp[1] + 0.5);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "600 10px ui-monospace, monospace";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(c.id + " (" + (c.q * 1e6).toFixed(1) + "\u00b5C)", cp[0], cp[1] + chargeR + 12);
+      ctx.restore();
+    }
+
+    // Draggable Probe P + E vector + Ex/Ey component dashes
+    const pp = toPx(state.x, state.y);
+    if (state.Emag > 1e-6) {
+      const ux = state.Ex / state.Emag;
+      const uy = state.Ey / state.Emag;
+      const vecLen = h < 230 ? 40 : 62;
+      const vxPx = ux * vecLen;
+      const vyPx = -uy * vecLen;
+
+      // Component dashed projections
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = "rgba(194, 65, 12, 0.6)";
+      ctx.beginPath();
+      ctx.moveTo(pp[0], pp[1]); ctx.lineTo(pp[0] + vxPx, pp[1]);
+      ctx.lineTo(pp[0] + vxPx, pp[1] + vyPx);
+      ctx.stroke();
+      ctx.restore();
+
+      drawArrow(ctx, pp[0], pp[1], pp[0] + vxPx, pp[1] + vyPx, "#c2410c", 2.8, 9);
+      ctx.save();
+      ctx.fillStyle = "#c2410c";
+      ctx.font = "700 11px ui-monospace, monospace";
+      ctx.textAlign = vxPx >= 0 ? "left" : "right";
+      ctx.fillText("E", pp[0] + vxPx + (vxPx >= 0 ? 5 : -5), pp[1] + vyPx + 3);
+      ctx.restore();
+    }
+
+    // Probe circle
+    ctx.save();
+    ctx.fillStyle = "#fff7ed";
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(pp[0], pp[1], 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(pp[0], pp[1], 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "700 10.5px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("P", pp[0] + 9, pp[1] - 6);
+    ctx.restore();
+  }
+
+  // Pointer drag for probe and active charges
+  let dragging = null;
+  function getCanvasPos(e) {
+    const r = cv.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+  cv.addEventListener("pointerdown", function (e) {
+    const pos = getCanvasPos(e);
+    const pp = toPx(state.x, state.y);
+    if (Math.hypot(pos[0] - pp[0], pos[1] - pp[1]) < 20) {
+      dragging = { type: "probe" };
+      cv.setPointerCapture(e.pointerId);
+      return;
+    }
+    for (let i = 0; i < state.charges.length; i++) {
+      const c = state.charges[i];
+      if (!c.active) continue;
+      const cp = toPx(c.x, c.y);
+      if (Math.hypot(pos[0] - cp[0], pos[1] - cp[1]) < 20) {
+        dragging = { type: "charge", idx: i };
+        cv.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    // Click anywhere else moves probe directly
+    const wpt = toWorld(pos[0], pos[1]);
+    ctlPx.setSI(wpt[0]);
+    ctlPy.setSI(wpt[1]);
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    const pos = getCanvasPos(e);
+    const wpt = toWorld(pos[0], pos[1]);
+    const wx = Math.max(-0.9, Math.min(0.9, wpt[0]));
+    const wy = Math.max(-0.6, Math.min(0.6, wpt[1]));
+    if (dragging.type === "probe") {
+      ctlPx.setSI(wx);
+      ctlPy.setSI(wy);
+    } else if (dragging.type === "charge") {
+      state.charges[dragging.idx].x = wx;
+      state.charges[dragging.idx].y = wy;
+      state.sep = Math.hypot(state.charges[1].x - state.charges[0].x, state.charges[1].y - state.charges[0].y);
+      document.getElementById("slSep").value = Math.min(1.0, Math.max(0.1, state.sep));
+      document.getElementById("numSep").value = fmtNum(state.sep, 2);
+      recompute();
+    }
+  });
+  cv.addEventListener("pointerup", function () { dragging = null; });
+  cv.addEventListener("pointercancel", function () { dragging = null; });
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const minSl = parseFloat(sl.min), maxSl = parseFloat(sl.max);
+    const minNum = parseFloat(num.min), maxNum = parseFloat(num.max);
+    const clampSl = v => Math.min(maxSl, Math.max(minSl, v));
+    const clampNum = v => Math.min(maxNum, Math.max(minNum, v));
+    sl.addEventListener("input", function () {
+      const v = parseFloat(sl.value);
+      num.value = fmtNum(v, decimals);
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", function () {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clampNum(v);
+        sl.value = clampSl(c);
+        onSI(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", function () {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clampNum(v) : parseFloat(sl.value);
+      num.value = fmtNum(c, decimals);
+      sl.value = clampSl(c);
+      onSI(scaleToSI(c));
+    });
+    return {
+      setSI: function (siVal) {
+        const si = Number(siVal);
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = fmtNum(disp, decimals);
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlQ1  = bindControl("slQ1",  "numQ1",  v => v * 1e-6, si => si * 1e6, 2, si => { state.charges[0].q = si; recompute(); });
+  const ctlQ2  = bindControl("slQ2",  "numQ2",  v => v * 1e-6, si => si * 1e6, 2, si => { state.charges[1].q = si; recompute(); });
+  const ctlSep = bindControl("slSep", "numSep", v => v,        si => si,       2, si => {
+    state.sep = Math.max(1e-4, si);
+    state.charges[0].x = -state.sep / 2; state.charges[0].y = 0;
+    state.charges[1].x =  state.sep / 2; state.charges[1].y = 0;
+    recompute();
+  });
+  const ctlPx = bindControl("slPx", "numPx", v => v, si => si, 2, si => { state.x = si; recompute(); });
+  const ctlPy = bindControl("slPy", "numPy", v => v, si => si, 2, si => { state.y = si; recompute(); });
+
+  function setPresetUI(name) {
+    state.preset = name;
+    document.getElementById("preDipole").setAttribute("aria-pressed", String(name === "dipole"));
+    document.getElementById("preSame").setAttribute("aria-pressed", String(name === "same"));
+    document.getElementById("preQuad").setAttribute("aria-pressed", String(name === "quad"));
+  }
+
+  document.getElementById("preDipole").addEventListener("click", function () {
+    state.charges[2].active = false; state.charges[2].q = 0;
+    state.charges[3].active = false; state.charges[3].q = 0;
+    setPresetUI("dipole");
+    ctlSep.setSI(0.40);
+    ctlQ1.setSI(3.0e-6);
+    ctlQ2.setSI(-3.0e-6);
+  });
+  document.getElementById("preSame").addEventListener("click", function () {
+    state.charges[2].active = false; state.charges[2].q = 0;
+    state.charges[3].active = false; state.charges[3].q = 0;
+    setPresetUI("same");
+    ctlSep.setSI(0.40);
+    ctlQ1.setSI(3.0e-6);
+    ctlQ2.setSI(3.0e-6);
+  });
+  document.getElementById("preQuad").addEventListener("click", function () {
+    state.charges[2].active = true; state.charges[2].x = 0; state.charges[2].y = 0.22; state.charges[2].q = -2.5e-6;
+    state.charges[3].active = true; state.charges[3].x = 0; state.charges[3].y = -0.22; state.charges[3].q = 2.5e-6;
+    setPresetUI("quad");
+    ctlSep.setSI(0.44);
+    ctlQ1.setSI(3.0e-6);
+    ctlQ2.setSI(-3.0e-6);
+  });
+
+  const btnLines = document.getElementById("btnLines");
+  btnLines.addEventListener("click", function () {
+    state.showLines = !state.showLines;
+    btnLines.classList.toggle("on", state.showLines);
+    btnLines.setAttribute("aria-pressed", String(state.showLines));
+    draw();
+  });
+  const btnVecs = document.getElementById("btnVecs");
+  btnVecs.addEventListener("click", function () {
+    state.showVecs = !state.showVecs;
+    btnVecs.classList.toggle("on", state.showVecs);
+    btnVecs.setAttribute("aria-pressed", String(state.showVecs));
+    draw();
+  });
+
+  function resetAll() {
+    state.charges[2].active = false; state.charges[2].q = 0;
+    state.charges[3].active = false; state.charges[3].q = 0;
+    state.showLines = true;
+    state.showVecs = true;
+    btnLines.classList.add("on"); btnLines.setAttribute("aria-pressed", "true");
+    btnVecs.classList.add("on"); btnVecs.setAttribute("aria-pressed", "true");
+    setPresetUI("dipole");
+    ctlSep.setSI(DEFAULTS.sep);
+    ctlQ1.setSI(DEFAULTS.q1);
+    ctlQ2.setSI(DEFAULTS.q2);
+    ctlPx.setSI(DEFAULTS.x);
+    ctlPy.setSI(DEFAULTS.y);
+  }
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setQ1: function (c) { ctlQ1.setSI(c); },
+    setQ2: function (c) { ctlQ2.setSI(c); },
+    setSep: function (m) {
+      state.charges[2].active = false; state.charges[2].q = 0;
+      state.charges[3].active = false; state.charges[3].q = 0;
+      ctlSep.setSI(m);
+    },
+    setProbe: function (x, y) {
+      ctlPx.setSI(x);
+      ctlPy.setSI(y);
+    },
+    reset: resetAll,
+    getState: function () {
+      return {
+        q1: state.charges[0].q,
+        q2: state.charges[1].q,
+        sep: state.sep,
+        x: state.x,
+        y: state.y,
+        Ex: state.Ex,
+        Ey: state.Ey,
+        Emag: state.Emag
+      };
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { draw(); }).observe(cv.parentElement);
+  }
+  window.addEventListener("resize", draw);
+
+  resetAll();
+})();
+</script>
+</body>
+</html>

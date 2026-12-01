@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Battery Internal Resistance — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W5</span>
+      <h1>Battery Internal Resistance &amp; Max Power</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnCompare">Compare 2×r</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="Battery internal resistance circuit and power efficiency graph"></canvas>
+    </div>
+
+    <section class="readouts" aria-label="Battery readouts">
+      <div class="ro"><span class="ro-k">Current I</span><span class="ro-v" id="roI">—</span></div>
+      <div class="ro"><span class="ro-k">Terminal V</span><span class="ro-v" id="roVt">—</span></div>
+      <div class="ro"><span class="ro-k">Load P_L</span><span class="ro-v" id="roPl">—</span></div>
+      <div class="ro"><span class="ro-k">Max P (R=r)</span><span class="ro-v" id="roPm">—</span></div>
+      <div class="ro"><span class="ro-k">Efficiency η</span><span class="ro-v" id="roEff">—</span></div>
+      <div class="ro"><span class="ro-k">Internal Heat</span><span class="ro-v" id="roPint">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Battery parameters">
+      <div class="seg-row" role="group" aria-label="Operating presets">
+        <button type="button" class="seg-btn" data-preset="match" aria-pressed="false">Max P (R=r)</button>
+        <button type="button" class="seg-btn" data-preset="higheff" aria-pressed="true">Efficient (4r)</button>
+        <button type="button" class="seg-btn" data-preset="sag" aria-pressed="false">Heavy Load</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slEmf">Battery EMF ε</label>
+          <span class="ctl-num-wrap"><input id="numEmf" type="number" min="1" max="24" step="0.5" value="12"><span class="ctl-u">V</span></span>
+        </div>
+        <input id="slEmf" type="range" min="1" max="24" step="0.5" value="12">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slRint">Internal r_int</label>
+          <span class="ctl-num-wrap"><input id="numRint" type="number" min="0.1" max="10" step="0.1" value="1.5"><span class="ctl-u">Ω</span></span>
+        </div>
+        <input id="slRint" type="range" min="0.1" max="10" step="0.1" value="1.5">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slRload">Load R_L</label>
+          <span class="ctl-num-wrap"><input id="numRload" type="number" min="0.1" max="40" step="0.1" value="6.0"><span class="ctl-u">Ω</span></span>
+        </div>
+        <input id="slRload" type="range" min="0.1" max="40" step="0.1" value="6.0">
+      </div>
+
+      <div class="note">
+        <strong>Max Power vs. Efficiency:</strong> Maximum power transfer occurs at <em>R<sub>L</sub> = r<sub>int</sub></em> (only <strong>50%</strong> efficient!). Robot power buses run at <em>R<sub>L</sub> ≫ r<sub>int</sub></em> so voltage sag <em>I r<sub>int</sub></em> stays small and efficiency approaches 100%.
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const DEFAULTS = { emf: 12, rInt: 1.5, rLoad: 6.0 };
+  const state = { ...DEFAULTS };
+  let showAged = false;
+
+  const cv = document.getElementById("cv");
+  const stage = document.getElementById("stage");
+  const btnCompare = document.getElementById("btnCompare");
+  const btnReset = document.getElementById("btnReset");
+  const presetBtns = Array.from(document.querySelectorAll("[data-preset]"));
+
+  function compute(emf, rInt, rLoad) {
+    const ri = Math.max(1e-6, rInt);
+    const rl = Math.max(0, rLoad);
+    const I = emf / (ri + rl);
+    const Vterm = emf - I * ri;
+    const Pload = I * I * rl;
+    const Pint = I * I * ri;
+    const Pmax = (emf * emf) / (4 * ri);
+    const efficiency = (ri + rl) > 0 ? rl / (ri + rl) : 0;
+    return { emf, rInt: ri, rLoad: rl, I, Vterm, Pload, Pint, Pmax, efficiency };
+  }
+
+  function fmtNum(v, d) { return Number(v.toFixed(d)).toString(); }
+
+  function bindControl(slId, numId, minVal, onChange) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const min = parseFloat(sl.min), max = parseFloat(sl.max);
+    const clamp = v => Math.min(max, Math.max(min, v));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      clearPresets();
+      onChange(v);
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        clearPresets();
+        onChange(c);
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = c;
+      onChange(c);
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const val = Math.max(minVal, si);
+        sl.value = clamp(val);
+        num.value = fmtNum(val, 4);
+        onChange(val);
+      }
+    };
+  }
+
+  function clearPresets() {
+    presetBtns.forEach(b => b.setAttribute("aria-pressed", "false"));
+  }
+
+  const ctlEmf = bindControl("slEmf", "numEmf", 0, v => { state.emf = v; update(); });
+  const ctlRint = bindControl("slRint", "numRint", 1e-6, v => { state.rInt = v; update(); });
+  const ctlRload = bindControl("slRload", "numRload", 0, v => { state.rLoad = v; update(); });
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawMiniCircuit(ctx, x, y, w, h, res) {
+    ctx.save();
+    ctx.fillStyle = "#fbfaf8";
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.stroke();
+
+    const bx1 = x + 12, by1 = y + 20, bw = w * 0.44, bh = h - 32;
+    // Dashed real battery enclosure
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = "#0369a1";
+    ctx.fillStyle = "rgba(3,105,161,0.05)";
+    ctx.beginPath(); ctx.roundRect(bx1, by1, bw, bh, 5); ctx.fill(); ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "#0369a1";
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("Real Battery (ε=" + res.emf.toFixed(1) + "V, r=" + res.rInt.toFixed(1) + "Ω)", bx1 + 2, by1 - 5);
+
+    const midY = by1 + bh * 0.5;
+    const topY = by1 + 12, botY = by1 + bh - 12;
+    const loadX = x + w - 26;
+    const batX = bx1 + 26;
+    const rIntX1 = batX + 18, rIntX2 = bx1 + bw - 14;
+
+    ctx.strokeStyle = "#1e1c1a";
+    ctx.lineWidth = 1.8;
+    // Loop wires
+    ctx.beginPath();
+    ctx.moveTo(batX, botY); ctx.lineTo(loadX, botY); ctx.lineTo(loadX, topY);
+    ctx.moveTo(batX, topY); ctx.lineTo(rIntX1, topY);
+    ctx.moveTo(rIntX2, topY); ctx.lineTo(loadX, topY);
+    ctx.stroke();
+
+    // Battery plates
+    ctx.beginPath();
+    ctx.moveTo(batX, topY); ctx.lineTo(batX, midY - 6);
+    ctx.moveTo(batX, midY + 6); ctx.lineTo(batX, botY);
+    ctx.stroke();
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(batX - 10, midY - 6); ctx.lineTo(batX + 10, midY - 6); ctx.stroke();
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(batX - 5, midY + 6); ctx.lineTo(batX + 5, midY + 6); ctx.stroke();
+
+    // Internal resistor zigzag (glows warmer with Pint)
+    const heat = Math.min(1, res.Pint / Math.max(1e-3, res.Pmax * 2));
+    ctx.strokeStyle = heat > 0.35 ? "#b91c1c" : "#c2410c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(rIntX1, topY);
+    const segs = 6;
+    for (let i = 0; i < segs; i++) {
+      const sx = rIntX1 + (i + 0.5) * (rIntX2 - rIntX1) / segs;
+      ctx.lineTo(sx, topY + (i % 2 === 0 ? -5 : 5));
+    }
+    ctx.lineTo(rIntX2, topY);
+    ctx.stroke();
+
+    // Load resistor box on right
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#15803d";
+    ctx.lineWidth = 2;
+    ctx.fillRect(loadX - 9, midY - 16, 18, 32);
+    ctx.strokeRect(loadX - 9, midY - 16, 18, 32);
+
+    // Terminal dots & V_term label
+    const termX = bx1 + bw;
+    ctx.fillStyle = "#1e1c1a";
+    ctx.beginPath(); ctx.arc(termX, topY, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(termX, botY, 3.2, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#c2410c";
+    ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("V_term = " + res.Vterm.toFixed(2) + " V", (termX + loadX) / 2, midY - 2);
+    ctx.fillStyle = "#15803d";
+    ctx.fillText("R_L=" + res.rLoad.toFixed(1) + "Ω", (termX + loadX) / 2, midY + 13);
+    ctx.restore();
+  }
+
+  function draw() {
+    const { ctx, w, h } = fitCanvas(cv);
+    const res = compute(state.emf, state.rInt, state.rLoad);
+    ctx.clearRect(0, 0, w, h);
+
+    const showSchem = h >= 290;
+    const schemH = showSchem ? 92 : 0;
+    if (showSchem) {
+      drawMiniCircuit(ctx, 12, 10, w - 24, schemH, res);
+    }
+
+    // Main shared plot: P_load(R_L), V_term(R_L), eta(R_L)
+    const ml = 48, mr = 46, mt = showSchem ? schemH + 30 : 24, mb = 32;
+    const pw = Math.max(80, w - ml - mr);
+    const ph = Math.max(80, h - mt - mb);
+
+    const rMax = Math.max(res.rInt * 6, res.rLoad * 1.25, 10);
+    const pScale = Math.max(res.Pmax * 1.18, 1);
+
+    const xOf = rl => ml + (rl / rMax) * pw;
+    const yOfP = p => mt + ph - (p / pScale) * ph;
+    const yOfNorm = f => mt + ph - f * ph; // 0..1 for V_term/emf and efficiency
+
+    // Grid
+    ctx.strokeStyle = "#ece9e1";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const gy = mt + (i / 4) * ph;
+      ctx.beginPath(); ctx.moveTo(ml, gy); ctx.lineTo(ml + pw, gy); ctx.stroke();
+      const gx = ml + (i / 4) * pw;
+      ctx.beginPath(); ctx.moveTo(gx, mt); ctx.lineTo(gx, mt + ph); ctx.stroke();
+    }
+
+    // Axes
+    ctx.strokeStyle = "#8a847a";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ml, mt); ctx.lineTo(ml, mt + ph); ctx.lineTo(ml + pw, mt + ph);
+    ctx.moveTo(ml + pw, mt); ctx.lineTo(ml + pw, mt + ph);
+    ctx.stroke();
+
+    // Vertical guide at R_L = r_int
+    const xMatch = xOf(res.rInt);
+    if (xMatch >= ml && xMatch <= ml + pw) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(3,105,161,0.5)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(xMatch, mt); ctx.lineTo(xMatch, mt + ph); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("R_L=r_int", Math.min(ml + pw - 28, Math.max(ml + 28, xMatch)), mt - 5);
+    }
+
+    const N = 160;
+    // Aged battery (2x rInt) comparison curve if toggled
+    if (showAged) {
+      const rAged = res.rInt * 2;
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#6d28d9";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const rl = (i / N) * rMax;
+        const p = (res.emf * res.emf * rl) / Math.pow(rAged + rl, 2);
+        const x = xOf(rl), y = yOfP(p);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Efficiency eta(R_L) = R_L / (R_L + r_int) (same normalized curve as V_term/emf!)
+    // Draw V_term/emf as solid orange and eta as dashed green slightly visible
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const rl = (i / N) * rMax;
+      const frac = rl / (res.rInt + rl);
+      const x = xOf(rl), y = yOfNorm(frac);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = "#15803d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const rl = (i / N) * rMax;
+      const frac = rl / (res.rInt + rl);
+      const x = xOf(rl), y = yOfNorm(frac);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // P_load(R_L) primary curve (blue)
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const rl = (i / N) * rMax;
+      const p = (res.emf * res.emf * rl) / Math.pow(res.rInt + rl, 2);
+      const x = xOf(rl), y = yOfP(p);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Peak marker at R_L = r_int
+    if (xMatch >= ml && xMatch <= ml + pw) {
+      const yPeak = yOfP(res.Pmax);
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#0369a1";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(xMatch, yPeak, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    // Current operating point marker
+    const xCur = xOf(Math.min(rMax, res.rLoad));
+    const yCurP = yOfP(res.Pload);
+    const yCurEff = yOfNorm(res.efficiency);
+
+    ctx.strokeStyle = "rgba(30,28,26,0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(xCur, mt); ctx.lineTo(xCur, mt + ph); ctx.stroke();
+
+    ctx.fillStyle = "#0369a1";
+    ctx.beginPath(); ctx.arc(xCur, yCurP, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(xCur, yCurEff, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    // Axis ticks & labels
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    for (let i = 0; i <= 4; i++) {
+      const rv = (i / 4) * rMax;
+      ctx.fillText(rv.toFixed(1), ml + (i / 4) * pw, mt + ph + 13);
+    }
+    ctx.fillText("Load Resistance R_L (Ω)", ml + pw / 2, mt + ph + 26);
+
+    // Left Y-axis: Power (W)
+    ctx.fillStyle = "#0369a1";
+    ctx.textAlign = "right";
+    for (let i = 0; i <= 4; i++) {
+      const pv = (1 - i / 4) * pScale;
+      ctx.fillText(pv.toFixed(pv >= 10 ? 0 : 1) + "W", ml - 5, mt + (i / 4) * ph + 3);
+    }
+
+    // Right Y-axis: V_term / ε and η (%)
+    ctx.fillStyle = "#15803d";
+    ctx.textAlign = "left";
+    for (let i = 0; i <= 4; i++) {
+      const pct = Math.round((1 - i / 4) * 100);
+      ctx.fillText(pct + "%", ml + pw + 5, mt + (i / 4) * ph + 3);
+    }
+
+    // Compact legend
+    const lx = ml + pw - 8, ly = mt + 12;
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("— P_load(R_L)", lx, ly);
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText("— V_term/ε & η", lx, ly + 13);
+    if (showAged) {
+      ctx.fillStyle = "#6d28d9";
+      ctx.fillText("--- Aged (2×r_int)", lx, ly + 26);
+    }
+  }
+
+  function update() {
+    const r = compute(state.emf, state.rInt, state.rLoad);
+    document.getElementById("roI").textContent = r.I.toFixed(3) + " A";
+    document.getElementById("roVt").textContent = r.Vterm.toFixed(2) + " V";
+    document.getElementById("roPl").textContent = r.Pload.toFixed(2) + " W";
+    document.getElementById("roPm").textContent = r.Pmax.toFixed(2) + " W";
+    document.getElementById("roEff").textContent = (r.efficiency * 100).toFixed(1) + " %";
+    document.getElementById("roPint").textContent = r.Pint.toFixed(2) + " W";
+    draw();
+  }
+
+  function applyPreset(p) {
+    presetBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.preset === p)));
+    if (p === "match") {
+      ctlRload.setSI(state.rInt);
+    } else if (p === "higheff") {
+      ctlEmf.setSI(12); ctlRint.setSI(1.5); ctlRload.setSI(6.0);
+    } else if (p === "sag") {
+      ctlEmf.setSI(12); ctlRint.setSI(1.5); ctlRload.setSI(0.5);
+    }
+  }
+
+  presetBtns.forEach(b => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
+
+  btnCompare.addEventListener("click", () => {
+    showAged = !showAged;
+    btnCompare.classList.toggle("on", showAged);
+    draw();
+  });
+
+  function reset() {
+    showAged = false;
+    btnCompare.classList.remove("on");
+    applyPreset("higheff");
+  }
+  btnReset.addEventListener("click", reset);
+
+  new ResizeObserver(() => draw()).observe(stage);
+
+  window.demo = {
+    setEmf(v) { ctlEmf.setSI(Number(v)); },
+    setRint(v) { ctlRint.setSI(Number(v)); },
+    setRload(v) { ctlRload.setSI(Number(v)); },
+    reset,
+    getState() {
+      const r = compute(state.emf, state.rInt, state.rLoad);
+      return {
+        emf: r.emf, rInt: r.rInt, rLoad: r.rLoad,
+        I: r.I, Vterm: r.Vterm, Pload: r.Pload,
+        Pmax: r.Pmax, efficiency: r.efficiency
+      };
+    }
+  };
+
+  update();
+})();
+</script>
+</body>
+</html>
