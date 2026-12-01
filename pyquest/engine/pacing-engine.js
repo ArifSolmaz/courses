@@ -789,7 +789,8 @@
       policy,
       checkpointsByWeek,
       grade: (raw && raw.grade) || null,
-      diagnostics: (raw && Array.isArray(raw.diagnostics)) ? raw.diagnostics : []
+      diagnostics: (raw && Array.isArray(raw.diagnostics)) ? raw.diagnostics : [],
+      grantingClasses: (raw && Array.isArray(raw.granting_classes)) ? raw.granting_classes : []
     };
   }
 
@@ -1038,21 +1039,53 @@
       cards.push(card);
     };
 
-    // Hook for Step 4 cross-course prerequisite review suggestions
-    const cross = ctx && Array.isArray(ctx.crossCourseReviewSuggestions)
-      ? ctx.crossCourseReviewSuggestions
-      : [];
+    // Step 4: Cross-course prerequisite review suggestions (highest priority inside Priority 4)
+    let cross = [];
+    if (ctx && Array.isArray(ctx.crossCourseReviewSuggestions)) {
+      cross = ctx.crossCourseReviewSuggestions;
+    } else if (!eff.isReview && globalThis.PQReviewBridge && typeof PQReviewBridge.buildCrossCourseSuggestions === "function") {
+      try {
+        cross = PQReviewBridge.buildCrossCourseSuggestions({
+          courseId: eff.courseId,
+          classId: eff.classId,
+          pack: pk,
+          catalog: C,
+          state: st,
+          pacing: getCachedServerPacing(ctx),
+          isReview: eff.isReview,
+          reviewCourses: ctx && ctx.reviewCourses,
+          reviewPacks: ctx && ctx.reviewPacks
+        }) || [];
+      } catch {}
+    }
     for (const sug of cross) {
       if (!sug || typeof sug !== "object") continue;
+      const revCourseId = sug.reviewCourseId || sug.courseId || null;
+      const revShort = sug.reviewCourseShortTitle || (revCourseId ? String(revCourseId).toUpperCase() : "Review");
       pushCard({
-        key: "cross:" + (sug.courseId || "") + ":" + (sug.skillId || sug.id || sug.title || ""),
+        key: "cross:" + (revCourseId || "") + ":" + (sug.skillId || "") + ":" + (sug.itemId || sug.id || sug.title || ""),
         source: "cross_course",
-        courseId: sug.courseId || null,
+        isCrossCourse: true,
+        courseId: revCourseId,
+        reviewCourseId: revCourseId,
+        reviewCourseShortTitle: revShort,
+        reviewCourseTitle: sug.reviewCourseTitle || revShort,
+        itemId: sug.itemId || sug.id || null,
         skillId: sug.skillId || null,
+        skillLabel: sug.skillLabel || sug.skillId || null,
+        triggerSource: sug.triggerSource || "cross_course",
         week: sug.week || null,
         title: sug.title || "Prerequisite review",
-        reason: sug.reason || "Review prerequisite skill",
+        reason: sug.reason || ("Review " + (sug.skillLabel || "prerequisite skill") + " in " + revShort),
         route: sug.route || null,
+        returnCourseId: sug.returnCourseId || eff.courseId,
+        returnCourseShortTitle: sug.returnCourseShortTitle || null,
+        returnCourseTitle: sug.returnCourseTitle || null,
+        returnClassId: sug.returnClassId || eff.classId || null,
+        returnItemId: sug.returnItemId || null,
+        returnItemTitle: sug.returnItemTitle || null,
+        returnHash: sug.returnHash || "#home",
+        suggestion: sug,
         item: sug.item || null
       });
     }
@@ -1244,7 +1277,20 @@
       locksByWeek[wk] = isWeekUnlocked(wk, { ...ctx, _eff: eff });
     }
 
-    const curWk = Math.max(1, Math.min(totalWeeks, eff.currentWeek));
+    const pk = getActivePack(ctx);
+    const C = getCatalog(ctx);
+    const builtSummary = (globalThis.PQReviewBridge && typeof PQReviewBridge.getBuiltWeeksSummary === "function")
+      ? PQReviewBridge.getBuiltWeeksSummary(pk, C)
+      : null;
+
+    let curWk = Math.max(1, Math.min(totalWeeks, eff.currentWeek));
+    if (eff.isReview && builtSummary && builtSummary.builtWeekNums.length > 0) {
+      const firstIncompleteBuilt = builtSummary.builtWeekNums.find((wk) => {
+        const p = partsByWeek[wk];
+        return p && p.coreTotal > 0 && p.coreDone < p.coreTotal;
+      });
+      curWk = firstIncompleteBuilt || builtSummary.builtWeekNums[0];
+    }
     const curParts = partsByWeek[curWk] || getWeekParts(curWk, ctx);
     const curLock = locksByWeek[curWk] || isWeekUnlocked(curWk, { ...ctx, _eff: eff });
 
@@ -1407,6 +1453,10 @@
       isReview: eff.isReview,
       isTeacher: eff.isTeacher,
       checkpointsEnabled: eff.checkpointsEnabled,
+      grantingClasses: eff.grantingClasses || [],
+      builtWeeks: builtSummary ? builtSummary.builtWeekNums : [],
+      builtWeeksCount: builtSummary ? builtSummary.builtCount : totalWeeks,
+      hasUnbuiltWeeks: builtSummary ? builtSummary.hasUnbuiltWeeks : false,
       policy: eff.policy,
       statusLabel,
       statusTone,
@@ -1541,22 +1591,38 @@
       });
     }
 
-    // Priority 4: Review of weak skills, recorded misconceptions, spaced-review cards & Step 4 cross-course hook
+    // Priority 4: Review of weak skills, recorded misconceptions, spaced-review cards & Step 4 cross-course suggestions
     for (const rc of prog.reviewCards) {
+      const isCross = Boolean(rc.isCrossCourse || rc.source === "cross_course");
       pushAction({
         key: rc.key || ("review:" + (rc.route || rc.title)),
         priority: 4,
         kind: "review",
         part: "practice",
         source: rc.source,
+        isCrossCourse: isCross,
         week: rc.week,
-        courseId: rc.courseId || null,
+        courseId: rc.courseId || rc.reviewCourseId || null,
+        reviewCourseId: rc.reviewCourseId || rc.courseId || null,
+        reviewCourseShortTitle: rc.reviewCourseShortTitle || null,
+        reviewCourseTitle: rc.reviewCourseTitle || null,
+        itemId: rc.itemId || (rc.item && canonicalIdOf(rc.item)) || null,
         skillId: rc.skillId || null,
+        skillLabel: rc.skillLabel || null,
+        triggerSource: rc.triggerSource || null,
+        returnCourseId: rc.returnCourseId || null,
+        returnCourseShortTitle: rc.returnCourseShortTitle || null,
+        returnCourseTitle: rc.returnCourseTitle || null,
+        returnClassId: rc.returnClassId || null,
+        returnItemId: rc.returnItemId || null,
+        returnItemTitle: rc.returnItemTitle || null,
+        returnHash: rc.returnHash || null,
+        suggestion: rc.suggestion || null,
         misconceptionTag: rc.misconceptionTag || null,
         item: rc.item || null,
         title: rc.title,
         reason: rc.reason,
-        cta: "Start",
+        cta: isCross ? ("Review in " + (rc.reviewCourseShortTitle || String(rc.reviewCourseId || rc.courseId || "").toUpperCase())) : "Start",
         route: rc.route || (rc.item ? routeForItem(rc.item) : "home")
       });
     }

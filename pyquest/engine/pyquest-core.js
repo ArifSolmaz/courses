@@ -1776,7 +1776,7 @@ kook..kook..kook
     leagueScore: 0, explorerRank: "Rookie", explorerTier: 1, leagueBreakdown: {},
     week: { key: PQ.weekInfo().key, xp: 0, solved: 0, bugs: 0, wins: 0 }, lastWeek: null,
     streak: { last: null, count: 0, best: 0, freezeWeek: null },
-    done: {}, evidence: {}, skills: {}, mis: {}, misconceptions: {}, coreByWeek: {}, badges: {}, meaningfulBadges: {}, daily: {}, bosses: {},
+    done: {}, evidence: {}, skills: {}, mis: {}, misconceptions: {}, coreByWeek: {}, itemFailures: {}, reviewActivity: {}, badges: {}, meaningfulBadges: {}, daily: {}, bosses: {},
     arena: { rating: 1000, wins: 0, losses: 0, log: [], broke: {}, fast: false, beatAlgo: false },
     bots: {}, golf: {}, prof: {}, rooms: {}, mockFinals: [],
     counters: { noHintRun: 0, noHintBest: 0, mystery: 0 },
@@ -2869,6 +2869,113 @@ kook..kook..kook
     }
   }
 
+  function isActiveReviewCourse() {
+    if (isTeacherDemo()) return false;
+    const cid = stateCourseId || PQ.getActiveCourseId();
+    if (!cid) return false;
+    if (globalThis.PQCloud && typeof PQCloud.isReviewOnlyCourse === "function") {
+      if (PQCloud.isReviewOnlyCourse(cid)) return true;
+    }
+    if (globalThis.PQPacing && typeof PQPacing.getEffectivePacing === "function") {
+      try {
+        const eff = PQPacing.getEffectivePacing({ courseId: cid, state: S });
+        if (eff && eff.isReview === true) return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  function recordItemFailure(itemId) {
+    if (isTeacherDemo() || !itemId) return 0;
+    const raw = String(itemId).trim();
+    if (!raw) return 0;
+    const cid = canonicalActivityId(raw) || raw;
+    if (S.done[cid] || S.done[raw]) return 0;
+    S.itemFailures = (S.itemFailures && typeof S.itemFailures === "object") ? S.itemFailures : {};
+    const next = Math.max(Number(S.itemFailures[cid]) || 0, Number(S.itemFailures[raw]) || 0) + 1;
+    S.itemFailures[cid] = next;
+    if (raw !== cid) S.itemFailures[raw] = next;
+    save();
+    return next;
+  }
+
+  function clearItemFailure(itemId) {
+    if (isTeacherDemo() || !itemId || !S.itemFailures || typeof S.itemFailures !== "object") return;
+    const raw = String(itemId).trim();
+    if (!raw) return;
+    const cid = canonicalActivityId(raw) || raw;
+    let changed = false;
+    if (Object.prototype.hasOwnProperty.call(S.itemFailures, cid)) { delete S.itemFailures[cid]; changed = true; }
+    if (Object.prototype.hasOwnProperty.call(S.itemFailures, raw)) { delete S.itemFailures[raw]; changed = true; }
+    if (changed) save();
+  }
+
+  function getItemFailures(itemId) {
+    if (!itemId || !S.itemFailures || typeof S.itemFailures !== "object") return 0;
+    const raw = String(itemId).trim();
+    const cid = canonicalActivityId(raw) || raw;
+    if (S.done[cid] || S.done[raw]) return 0;
+    return Math.max(Number(S.itemFailures[cid]) || 0, Number(S.itemFailures[raw]) || 0);
+  }
+
+  const lastReviewOpenSent = new Map();
+  function trackReviewActivity(itemOrId, { completed = false, skillId = null } = {}) {
+    if (isTeacherDemo() || !itemOrId) return;
+    if (!isActiveReviewCourse()) return;
+    const activeCid = stateCourseId || PQ.getActiveCourseId();
+    const item = typeof itemOrId === "object" ? itemOrId : (itemById[itemOrId] || { id: String(itemOrId) });
+    const rawId = item && item.id ? String(item.id).trim() : "";
+    if (!rawId) return;
+    const cid = canonicalActivityId(rawId) || rawId;
+
+    // Deduplicate rapid duplicate open notifications within 1.5s; always send completions
+    if (!completed) {
+      const prevTs = lastReviewOpenSent.get(activeCid + ":" + cid) || 0;
+      if (Date.now() - prevTs < 1500) return;
+      lastReviewOpenSent.set(activeCid + ":" + cid, Date.now());
+    }
+
+    const retCtx = (globalThis.PQReviewBridge && typeof PQReviewBridge.getReturnContext === "function")
+      ? PQReviewBridge.getReturnContext(activeCid)
+      : null;
+    const itemSkills = Array.isArray(item.skills) ? item.skills.filter(Boolean).map(String) : [];
+    let resolvedSkill = skillId ? String(skillId) : null;
+    if (!resolvedSkill) {
+      if (retCtx && retCtx.skillId && (!itemSkills.length || itemSkills.includes(retCtx.skillId))) {
+        resolvedSkill = retCtx.skillId;
+      } else if (itemSkills.length) {
+        resolvedSkill = itemSkills[0];
+      } else if (retCtx && retCtx.skillId) {
+        resolvedSkill = retCtx.skillId;
+      }
+    }
+
+    S.reviewActivity = (S.reviewActivity && typeof S.reviewActivity === "object") ? S.reviewActivity : {};
+    const prev = S.reviewActivity[cid] && typeof S.reviewActivity[cid] === "object" ? S.reviewActivity[cid] : {};
+    S.reviewActivity[cid] = {
+      itemId: cid,
+      skillId: resolvedSkill || prev.skillId || null,
+      visited: (Number(prev.visited) || 0) + (completed ? (prev.visited ? 0 : 1) : 1),
+      completed: Boolean(prev.completed || completed),
+      lastAt: Date.now()
+    };
+    save();
+
+    if (globalThis.PQCloud && typeof PQCloud.recordReviewActivity === "function") {
+      const granting = typeof PQCloud.getGrantingClassForReview === "function"
+        ? PQCloud.getGrantingClassForReview(activeCid)
+        : null;
+      PQCloud.recordReviewActivity({
+        reviewCourseId: activeCid,
+        itemId: cid,
+        skillId: resolvedSkill,
+        completed: !!completed,
+        sourceCourseId: (retCtx && retCtx.fromCourseId) || (granting && granting.course_id) || null,
+        sourceClassId: (retCtx && retCtx.fromClassId) || (granting && granting.class_id) || null
+      }).catch(() => {});
+    }
+  }
+
   function recordLearningOutcome(item, {
     solved = false,
     attempts = 1,
@@ -2902,8 +3009,16 @@ kook..kook..kook
       });
     }
 
-    if (!solved && misconception) {
-      mis(misconception, 1, item.week || item.w || null);
+    if (!solved) {
+      recordItemFailure(item.id || id);
+      if (misconception) {
+        mis(misconception, 1, item.week || item.w || null);
+      }
+    } else {
+      clearItemFailure(item.id || id);
+      if (isActiveReviewCourse()) {
+        trackReviewActivity(item, { completed: true });
+      }
     }
 
     let gain = 0;
@@ -2947,6 +3062,8 @@ kook..kook..kook
     const prev = S.done[cid] || S.done[id];
     const bestHints = prev && prev.hints != null ? Math.min(Number(prev.hints), hints) : hints;
     S.done[cid] = { t: (prev && prev.t) || Date.now(), stars: Math.max(stars, prev ? prev.stars : 0), hints: bestHints, tries, n: (prev ? prev.n : 0) + 1 };
+    clearItemFailure(cid);
+    if (id && id !== cid) clearItemFailure(id);
     rollWeek();
     if (!prev) S.week.solved++;
     checkBadges();
@@ -3225,6 +3342,7 @@ kook..kook..kook
     beginAttempt, getActiveAttempt, clearActiveAttempt,
     applyAuthoritativeMetrics, getLeagueMetrics, canonicalActivityId, canonicalIdOf,
     recordLearningOutcome, checkMeaningfulBadges, syncCoreByWeek,
+    recordItemFailure, clearItemFailure, getItemFailures, trackReviewActivity, isActiveReviewCourse,
     skill, skillStars, skillPct, mis, ease, topMis, misFromError, recommend,
     levelOf, levelInfo, xpAt, leagueRows, rankBy, rollWeek, hitBoss, bossState, missionDamage, checkBadges, skinOpen, skin,
     backup, restore, reset, resetInMemory, rebuildLookups, getStateKey, getGuestKey,
@@ -3778,6 +3896,7 @@ kook..kook..kook
         : kind === "bug" ? "bug"
         : PQ.resolveActivityFamily({ ...opt, id: canonicalItemId }, "code");
       St.beginAttempt(canonicalItemId, attFam, opt.variantId || null).catch(() => {});
+      St.trackReviewActivity({ id: canonicalItemId, skills: opt.skills || [] }, { completed: false });
     }
     const isItemSolved = () => !PQ.isTeacherDemo() && kind !== "duel" && !!(
       canonicalItemId && (
@@ -3854,9 +3973,17 @@ kook..kook..kook
       }
     }, "Reset code");
     const panel = h("div.stack");
+    const prereqReviewHost = h("div.stack");
     const nextActionsHost = h("div.stack");
     const coachHost = h("div.stack");
     const teacherHost = h("div.stack");
+    const prereqReview = PQ.mountPrereqReviewCard(prereqReviewHost, {
+      id: canonicalItemId || itemId,
+      title: opt.title,
+      skills: opt.skills || [],
+      prerequisites: opt.prerequisites || opt.prereqs || [],
+      week: opt.week || opt.w
+    });
 
     const setBusy = (b, text) => {
       if (destroyed) return;
@@ -4096,6 +4223,7 @@ kook..kook..kook
           errorType: firstErrType || "wrong_output"
         });
       }
+      prereqReview.refresh();
 
       if (isDemo) {
         if (opt.onSubmit) {
@@ -4166,6 +4294,7 @@ kook..kook..kook
       con.el,
       plotBox,
       traceHost,
+      prereqReviewHost,
       panel,
       nextActionsHost,
       h("div.stack",
@@ -4218,6 +4347,7 @@ kook..kook..kook
         if (ed.destroy) ed.destroy();
         if (tp) tp.destroy();
         if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+        prereqReview.destroy();
         coach.destroy();
         teacherBar.destroy();
       }
@@ -4241,14 +4371,17 @@ kook..kook..kook
         St.beginAttempt("daily:" + PQ.utcDayKey(), "daily_bite", item.id).catch(() => {});
       } else {
         St.beginAttempt(item.id, "quiz", seed != null ? String(seed) : null).catch(() => {});
+        St.trackReviewActivity(item, { completed: false });
       }
     }
     const after = h("div.stack");
+    const prereqReviewHost = h("div.stack");
     const runCompareHost = h("div.stack");
     const traceHost = h("div.stack");
     const nextActionsHost = h("div.stack");
     const coachHost = h("div.stack");
     const teacherHost = h("div.stack");
+    const prereqReview = PQ.mountPrereqReviewCard(prereqReviewHost, item);
     const quizCode = item.code !== undefined ? item.code : (item.starter_code || "");
     const quizQ = item.q || item.prompt || "";
     const quizKind = item.kind || item.activity_type || "predict";
@@ -4485,7 +4618,7 @@ kook..kook..kook
       }
 
       if (onAnswer) {
-        onAnswer({
+        await onAnswer({
           correct,
           choice: oi,
           ms: performance.now() - started,
@@ -4496,6 +4629,7 @@ kook..kook..kook
           demo: PQ.isTeacherDemo()
         });
       }
+      prereqReview.refresh();
     }
 
     const onKey = (e) => {
@@ -4520,7 +4654,7 @@ kook..kook..kook
     }
 
     const question = item.q || (item.kind === "predict" ? "What does this program print?" : "What happens when this runs?");
-    const el = h("div.stack", bar, h(big ? "h2" : "h3", PQ.rich(question)), view ? view.el : null, h("div.opts", btns), coachHost, teacherHost, after);
+    const el = h("div.stack", bar, h(big ? "h2" : "h3", PQ.rich(question)), view ? view.el : null, h("div.opts", btns), prereqReviewHost, coachHost, teacherHost, after);
 
     const teacherBar = globalThis.PQTeacher && PQTeacher.mountBar
       ? PQTeacher.mountBar(teacherHost, {
@@ -4571,6 +4705,7 @@ kook..kook..kook
         document.removeEventListener("keydown", onKey);
         if (tp) tp.destroy();
         if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+        prereqReview.destroy();
         coach.destroy();
         teacherBar.destroy();
       }
@@ -4578,21 +4713,108 @@ kook..kook..kook
     return api;
   };
 
-  PQ.clearPanel = ({ title = "Mission clear", stars, gain, xpLabel, practice = false, dmg, bossName, lines = [], actions = [] }) => h("div.card.clear.pq-celebrate", { role: "status" },
-    h("div.row",
-      h("h2", title),
-      practice && !PQ.isTeacherDemo() ? h("span.pill.pq-practice-badge", "COMPLETED · PRACTICE MODE") : null,
-      stars ? PQ.stars(stars, 3, "lg") : null
-    ),
-    h("div.gain",
-      xpLabel ? h("span", xpLabel)
-        : gain > 0 ? h("span", "+" + gain + " XP")
-        : h("span.dim", PQ.isTeacherDemo() ? "Teacher demo (0 XP)" : "+0 XP · Practice mode (already completed)"),
-      dmg ? h("span", "−" + PQ.fmtNum(dmg) + " HP " + bossName) : null
-    ),
-    lines.map((l) => (typeof l === "string" ? h("div", l) : l)),
-    actions.length ? h("div.row", actions) : null
-  );
+  PQ.isReviewMode = () => !!(St && typeof St.isActiveReviewCourse === "function" && St.isActiveReviewCourse());
+
+  PQ.renderReturnAfterSolve = () => {
+    if (!PQ.isReviewMode()) return null;
+    if (!globalThis.PQReviewBridge || typeof PQReviewBridge.getReturnContext !== "function") return null;
+    const retCtx = PQReviewBridge.getReturnContext(PQ.getActiveCourseId());
+    if (!retCtx || !retCtx.fromCourseId) return null;
+    const fromShort = retCtx.fromCourseShortTitle || retCtx.fromCourseId.toUpperCase();
+    const rawItemTitle = retCtx.fromItemTitle ? String(retCtx.fromItemTitle).trim() : "";
+    const distinctTitle = rawItemTitle && rawItemTitle.toLowerCase() !== fromShort.toLowerCase() ? rawItemTitle : "";
+    const labelTarget = fromShort + (distinctTitle ? (": " + distinctTitle) : "");
+    return h("div.pq-review-return-solve", { data: { pqReturnAfterSolveBox: "true" } },
+      h("button.btn.blue", {
+        type: "button",
+        data: { pqReturnAfterSolve: "true" },
+        onclick: () => PQReviewBridge.returnToMainCourse(retCtx)
+      }, "Ready to go back? Return to " + labelTarget)
+    );
+  };
+
+  PQ.mountPrereqReviewCard = (host, item) => {
+    if (!host || !item || typeof item !== "object") {
+      return { refresh: () => {}, destroy: () => {} };
+    }
+    let destroyed = false;
+    const paint = () => {
+      if (destroyed || !host) return;
+      if (PQ.isTeacherDemo() || PQ.isReviewMode()) {
+        host.textContent = "";
+        return;
+      }
+      if (!globalThis.PQReviewBridge || typeof PQReviewBridge.buildItemReviewSuggestions !== "function") {
+        host.textContent = "";
+        return;
+      }
+      const itemId = item.id || item.answerKeyId || item.draftKey;
+      const fails = itemId && St && typeof St.getItemFailures === "function" ? St.getItemFailures(itemId) : 0;
+      if (fails < 2) {
+        host.textContent = "";
+        return;
+      }
+      const suggestions = PQReviewBridge.buildItemReviewSuggestions(item, {
+        state: St.s,
+        returnHash: location.hash || "#home"
+      });
+      if (!suggestions.length) {
+        host.textContent = "";
+        return;
+      }
+      const skillNames = [...new Set(suggestions.map((s) => s.skillLabel).filter(Boolean))];
+      const courseShort = suggestions[0].reviewCourseShortTitle || String(suggestions[0].reviewCourseId || "").toUpperCase();
+      host.replaceChildren(
+        h("div.card.stack.pq-prereq-review-card", { role: "region", "aria-label": "Prerequisite review suggestion", data: { pqPrereqReview: "true" } },
+          h("div.row", { style: { gap: "8px" } },
+            h("span.pill.blue", courseShort + " Review"),
+            h("strong", "Need a quick review first?")
+          ),
+          h("p.small.dim", "This item uses " + skillNames.join(" and ") + " from " + courseShort + ". Practice one quick problem there, then return right here."),
+          h("div.row", { style: { gap: "8px", flexWrap: "wrap" } },
+            suggestions.slice(0, 2).map((sug) =>
+              h("button.btn.sm.blue", {
+                type: "button",
+                data: { pqJumpReview: sug.reviewCourseId + ":" + sug.itemId },
+                onclick: () => PQReviewBridge.jumpToReviewSuggestion(sug)
+              }, "Review " + sug.skillLabel + " in " + sug.reviewCourseShortTitle + " · " + sug.title)
+            )
+          )
+        )
+      );
+    };
+    const offPack = PQ.on("pack-loaded", paint);
+    paint();
+    return {
+      refresh: paint,
+      destroy: () => {
+        destroyed = true;
+        offPack();
+        host.textContent = "";
+      }
+    };
+  };
+
+  PQ.clearPanel = ({ title = "Mission clear", stars, gain, xpLabel, practice = false, dmg, bossName, lines = [], actions = [] }) => {
+    const returnSolveEl = PQ.renderReturnAfterSolve();
+    const inReview = PQ.isReviewMode();
+    return h("div.card.clear.pq-celebrate", { role: "status" },
+      h("div.row",
+        h("h2", title),
+        practice && !PQ.isTeacherDemo() ? h("span.pill.pq-practice-badge", "COMPLETED · PRACTICE MODE") : null,
+        stars ? PQ.stars(stars, 3, "lg") : null
+      ),
+      h("div.gain",
+        xpLabel ? h("span", xpLabel)
+          : gain > 0 ? h("span", "+" + gain + " XP")
+          : h("span.dim", PQ.isTeacherDemo() ? "Teacher demo (0 XP)" : inReview ? "Review practice saved" : "+0 XP · Practice mode (already completed)"),
+        dmg && !inReview ? h("span", "−" + PQ.fmtNum(dmg) + " HP " + bossName) : null
+      ),
+      lines.map((l) => (typeof l === "string" ? h("div", l) : l)),
+      returnSolveEl,
+      actions.length ? h("div.row", actions) : null
+    );
+  };
 
   // Follow-up explanation question (server-graded via gradeQuizAnswer, zero options[0] hardcoding).
   PQ.explainCard = (ex, id, skills = []) => {
@@ -4735,9 +4957,12 @@ kook..kook..kook
     if (!bug.symptom) bug.symptom = "bug";
     const host = h("div.stack");
     let misses = 0, timer = null, task = null, found = false, destroyed = false, busyRun1 = false;
-    let offPy1 = null, coach1 = null, teacher1 = null, tp1 = null;
+    let offPy1 = null, coach1 = null, teacher1 = null, tp1 = null, prereqReview1 = null;
     const t0 = performance.now();
-    if (bug && bug.id) St.beginAttempt(bug.id, "bug", null).catch(() => {});
+    if (bug && bug.id) {
+      St.beginAttempt(bug.id, "bug", null).catch(() => {});
+      St.trackReviewActivity(bug, { completed: false });
+    }
 
     function cleanupStage1() {
       clearInterval(timer); timer = null;
@@ -4746,6 +4971,7 @@ kook..kook..kook
       if (coach1) { coach1.destroy(); coach1 = null; }
       if (teacher1) { teacher1.destroy(); teacher1 = null; }
       if (tp1) { tp1.destroy(); tp1 = null; }
+      if (prereqReview1) { prereqReview1.destroy(); prereqReview1 = null; }
     }
 
     function stage1() {
@@ -4759,6 +4985,8 @@ kook..kook..kook
       con.clear();
       con.sys("Press Run it to observe the bug in action.");
       const traceHost = h("div.stack");
+      const prereqReviewHost1 = h("div.stack");
+      prereqReview1 = PQ.mountPrereqReviewCard(prereqReviewHost1, bug);
       const coachHost = h("div.stack");
       const teacherHost = h("div.stack");
       const nextHost = h("div.row");
@@ -4857,10 +5085,12 @@ kook..kook..kook
             } else {
               triedLines.add(line);
               misses++;
+              if (!PQ.isTeacherDemo()) St.recordItemFailure(bug.id);
               view.addMark(line, "miss", "Not this line");
               msg.className = "note warn";
               msg.textContent = "Line " + line + " is doing its job. Look closely at what causes the " + bug.symptom + ".";
               coach1 && coach1.notifyAttempt({ ok: false, errorType: "wrong_line", detail: "Line " + line + " was not the faulty line." });
+              if (prereqReview1) prereqReview1.refresh();
               if (misses >= 3) {
                 nextHost.replaceChildren(h("button.btn.plain", { type: "button", onclick: () => stage2() }, "Skip to Repair (Stage 2) →"));
               }
@@ -4920,6 +5150,7 @@ kook..kook..kook
         bar,
         view.el,
         msg,
+        prereqReviewHost1,
         nextHost,
         h("div.row", runBtn, stopBtn1, pyHint),
         con.el,
@@ -5031,6 +5262,7 @@ kook..kook..kook
         tests: bug.tests,
         files: bug.files,
         skills: bug.skills,
+        prerequisites: bug.prerequisites || bug.prereqs || [],
         answerKeyId: bug.id,
         hints: (Array.isArray(bug.hints) && bug.hints.length) ? bug.hints : [
           "Focus on the reported symptom (" + bug.symptom + ") and trace a small concrete input line by line.",
@@ -5231,7 +5463,10 @@ kook..kook..kook
     const S = St.s;
     const swap = Sprites.skinSwap(St.skin());
     let mapIdx = 0, speed = 1, runs = 0, hintsUsed = 0, busy = false, destroyed = false;
-    if (level && level.id) St.beginAttempt(level.id, "codebots", null).catch(() => {});
+    if (level && level.id) {
+      St.beginAttempt(level.id, "codebots", null).catch(() => {});
+      St.trackReviewActivity(level, { completed: false });
+    }
     const views = level.maps.map((m) => PQ.BotView(m, swap));
     const stageBox = h("div");
     const isBotSolved = () => !PQ.isTeacherDemo() && !!(S.done[level.id] || St.isClaimed(level.id, "first_solve", 1, "codebots"));
@@ -5585,16 +5820,21 @@ kook..kook..kook
       : C.rng(C.hash(item.id + ":ui")).shuffle(rawPool.map((t, idx) => ({ t, k: idx })));
     let bank = all.slice(), sol = [], tries = 0, hintsUsed = 0, busy = false, destroyed = false, nextActHandle = null;
     const startedAt = performance.now();
-    if (item && item.id) St.beginAttempt(item.id, "parsons", null).catch(() => {});
+    if (item && item.id) {
+      St.beginAttempt(item.id, "parsons", null).catch(() => {});
+      St.trackReviewActivity(item, { completed: false });
+    }
     const isParsonsSolved = () => !PQ.isTeacherDemo() && !!(St.s.done[item.id] || St.isClaimed(item.id, "first_solve", 1, "parsons"));
     const practiceBadge = h("span.pill.pq-practice-badge" + (isParsonsSolved() ? "" : ".hide"), "COMPLETED · PRACTICE MODE");
     const syncPracticeBadge = () => { practiceBadge.classList.toggle("hide", !isParsonsSolved()); };
     const bankEl = h("div.strips", { "aria-label": "Available code strips" });
     const solEl = h("div.strips.sol", { "aria-label": "Your assembled program" });
     const result = h("div.stack");
+    const prereqReviewHost = h("div.stack");
     const nextActionsHost = h("div.stack");
     const coachHost = h("div.stack");
     const teacherHost = h("div.stack");
+    const prereqReview = PQ.mountPrereqReviewCard(prereqReviewHost, item);
     const checkBtn = h("button.btn", { type: "button" }, "Check");
     const stopBtn = h("button.btn.danger.sm", { type: "button", disabled: true, onclick: () => { if (busy) Py.cancel(); } }, "Stop");
     const resetPuzzleBtn = h("button.btn.plain.sm", {
@@ -5798,6 +6038,7 @@ kook..kook..kook
           if (!PQ.isTeacherDemo()) {
             St.recordLearningOutcome({ ...item, kind: "parsons" }, { solved: false, attempts: tries, hintsUsed, errorType: errKind });
           }
+          prereqReview.refresh();
           result.replaceChildren(h("div.note.bad", { style: { whiteSpace: "pre-wrap" } }, why));
           mountNext(false, errKind);
         }
@@ -5818,6 +6059,7 @@ kook..kook..kook
       coachHost,
       teacherHost,
       h("div.row", checkBtn, stopBtn, resetPuzzleBtn, status),
+      prereqReviewHost,
       result,
       nextActionsHost
     ));
@@ -5863,6 +6105,7 @@ kook..kook..kook
         if (busy) Py.cancel();
         offPy();
         if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+        prereqReview.destroy();
         coach.destroy();
         teacherBar.destroy();
       }
@@ -5914,7 +6157,7 @@ kook..kook..kook
   Object.defineProperty(PQ, "isTeacherDemo", { value: checkTeacherDemo, writable: false, configurable: false, enumerable: true });
 
   // ------------------------------------------------------------ shell
-  let main, hud, pyStat, hudPy, hudHelpBtn, demoBannerHost, current = null, lastTeacherState = null, lastAccessState = null, hasRenderedOnce = false;
+  let main, hud, pyStat, hudPy, hudHelpBtn, demoBannerHost, reviewBannerHost, current = null, lastTeacherState = null, lastAccessState = null, hasRenderedOnce = false;
   let shellUnsubs = [];
   let railSwitcherHandle = null;
 
@@ -5999,8 +6242,9 @@ kook..kook..kook
     );
     hud = h("header.hud");
     demoBannerHost = h("div.pq-demo-banner-host");
+    reviewBannerHost = h("div.pq-review-banner-host");
     main = h("main.view", { id: "main", tabindex: "-1" });
-    root.replaceChildren(skip, h("div.shell", rail, h("div.stage", hud, demoBannerHost, main)), h("div", { id: "toasts", "aria-live": "polite" }));
+    root.replaceChildren(skip, h("div.shell", rail, h("div.stage", hud, demoBannerHost, reviewBannerHost, main)), h("div", { id: "toasts", "aria-live": "polite" }));
     shellUnsubs.push(PQ.on("py", paintPy));
     paintPy();
     shellUnsubs.push(PQ.on("change", paintHud));
@@ -6009,6 +6253,44 @@ kook..kook..kook
       if (!allCoursesLink || !allCoursesLink.isConnected) return;
       allCoursesLink.classList.toggle("hide", !canShowAllCourses());
     };
+
+    const paintReviewBanner = () => {
+      if (!reviewBannerHost || !reviewBannerHost.isConnected) return;
+      if (!PQ.isReviewMode()) {
+        reviewBannerHost.textContent = "";
+        return;
+      }
+      const activeCid = PQ.getActiveCourseId();
+      const courseTitle = PQ.getActiveCourseTitle();
+      const topBanner = h("div.pq-review-banner", { role: "region", "aria-label": "Review mode notice", data: { pqReviewBanner: "true" } },
+        h("span",
+          h("strong", "Review mode · " + courseTitle),
+          " — Practice only (all built weeks unlocked, no checkpoints or grades, not ranked in this course's league)"
+        )
+      );
+      const retCtx = (globalThis.PQReviewBridge && typeof PQReviewBridge.getReturnContext === "function")
+        ? PQReviewBridge.getReturnContext(activeCid)
+        : null;
+      const fromShort = retCtx && retCtx.fromCourseId ? (retCtx.fromCourseShortTitle || retCtx.fromCourseId.toUpperCase()) : "";
+      const rawRetTitle = retCtx && retCtx.fromItemTitle ? String(retCtx.fromItemTitle).trim() : "";
+      const distinctRetTitle = rawRetTitle && rawRetTitle.toLowerCase() !== fromShort.toLowerCase() ? rawRetTitle : "";
+      const returnBar = retCtx && retCtx.fromCourseId
+        ? h("div.pq-review-return-bar", { role: "region", "aria-label": "Return to main course", data: { pqReturnBar: "true" } },
+            h("span.pq-review-return-text",
+              "Reviewing ", h("strong", retCtx.skillLabel || "prerequisite skill"),
+              " for ", h("strong", fromShort),
+              distinctRetTitle ? (": " + distinctRetTitle) : ""
+            ),
+            h("button.btn.sm.blue", {
+              type: "button",
+              data: { pqReturnMain: "true" },
+              onclick: () => PQReviewBridge.returnToMainCourse(retCtx)
+            }, "Return to " + fromShort)
+          )
+        : null;
+      reviewBannerHost.replaceChildren(...[topBanner, returnBar].filter(Boolean));
+    };
+    PQ._paintReviewBanner = paintReviewBanner;
 
     const paintTeacherAccess = () => {
       if (!main || !main.isConnected) return;
@@ -6054,17 +6336,26 @@ kook..kook..kook
         PQ.render();
       }
     };
-    shellUnsubs.push(PQ.on("auth-role", paintTeacherAccess));
-    shellUnsubs.push(PQ.on("auth-access", paintAccessState));
-    shellUnsubs.push(PQ.on("class-status", paintAllCoursesLink));
+    shellUnsubs.push(PQ.on("auth-role", () => { paintTeacherAccess(); paintReviewBanner(); }));
+    shellUnsubs.push(PQ.on("auth-access", (info) => { paintAccessState(info); paintReviewBanner(); }));
+    shellUnsubs.push(PQ.on("class-status", () => { paintAllCoursesLink(); paintReviewBanner(); }));
     shellUnsubs.push(PQ.on("pacing-updated", () => {
       if (!main || !main.isConnected) return;
+      paintReviewBanner();
       const curHash = decodeURIComponent(location.hash.slice(1)) || "home";
       if (curHash === "home" || curHash === "progress" || curHash.startsWith("world-")) {
         PQ.render();
       }
     }));
+    shellUnsubs.push(PQ.on("pack-loaded", () => {
+      if (!main || !main.isConnected) return;
+      const curHash = decodeURIComponent(location.hash.slice(1)) || "home";
+      if (curHash === "home" || curHash === "progress") {
+        PQ.render();
+      }
+    }));
     paintTeacherAccess();
+    paintReviewBanner();
   };
 
   function paintPy() {
@@ -6090,12 +6381,13 @@ kook..kook..kook
   function paintHud() {
     if (!hud || !hud.isConnected) return;
     const s = S(), L = St.levelInfo(), sk = St.skin(), lm = St.getLeagueMetrics();
+    const inReview = PQ.isReviewMode();
     const title = h("div.hud-title", crumbs.map((c, i) => [i ? h("span.sep", "/") : null, c[1] && i < crumbs.length - 1 ? PQ.link(c[1], null, c[0]) : h("span", c[0])]));
-    hud.replaceChildren(
+    hud.replaceChildren(...[
       title,
       hudHelpBtn,
       hudPy,
-      PQ.link("league", {
+      inReview ? null : PQ.link("league", {
         class: "hud-chip hud-league",
         title: "League Score: " + PQ.fmtNum(lm.league_score) + " / 1,000 (" + lm.explorer_rank + ")",
         "aria-label": "League Score " + PQ.fmtNum(lm.league_score) + ", " + lm.explorer_rank
@@ -6106,7 +6398,7 @@ kook..kook..kook
         Sprites.img("avatar", 34, Sprites.skinSwap(sk)),
         h("div.hud-me-t", h("div.hud-me-n", h("span", s.name || (PQ.isTeacher() ? "Teacher" : PQ.isRoster() ? ((globalThis.PQCloud && PQCloud.getRosterIdentity && PQCloud.getRosterIdentity() && (PQCloud.getRosterIdentity().fullName || PQCloud.getRosterIdentity().studentNo)) || "Student") : PQ.isGuest() ? "Guest" : "Player")), h("span.dim", "Lv " + L.level)), PQ.bar(L.frac, "thin", "XP progress to next level"))
       )
-    );
+    ].filter(Boolean));
   }
 
   PQ.render = () => {
@@ -6179,6 +6471,7 @@ kook..kook..kook
       else a.removeAttribute("aria-current");
     });
     paintHud();
+    if (typeof PQ._paintReviewBanner === "function") PQ._paintReviewBanner();
     window.scrollTo(0, 0);
     if (hasRenderedOnce) {
       try { main.focus({ preventScroll: true }); } catch {}
@@ -6267,25 +6560,59 @@ kook..kook..kook
     return "pill";
   }
 
+  function openNextAction(act) {
+    if (act && (act.isCrossCourse || act.source === "cross_course") && globalThis.PQReviewBridge && typeof PQReviewBridge.jumpToReviewSuggestion === "function") {
+      const sug = act.suggestion || {
+        reviewCourseId: act.reviewCourseId || act.courseId,
+        reviewCourseShortTitle: act.reviewCourseShortTitle,
+        reviewCourseTitle: act.reviewCourseTitle,
+        itemId: act.itemId,
+        title: act.title,
+        week: act.week,
+        route: act.route,
+        skillId: act.skillId,
+        skillLabel: act.skillLabel,
+        returnCourseId: act.returnCourseId || PQ.getActiveCourseId(),
+        returnCourseShortTitle: act.returnCourseShortTitle || PQ.getActiveCourseShortTitle(),
+        returnCourseTitle: act.returnCourseTitle || PQ.getActiveCourseTitle(),
+        returnClassId: act.returnClassId,
+        returnItemId: act.returnItemId,
+        returnItemTitle: act.returnItemTitle,
+        returnHash: act.returnHash || (location.hash || "#home")
+      };
+      PQReviewBridge.jumpToReviewSuggestion(sug);
+      return;
+    }
+    PQ.go((act && act.route) || "home");
+  }
+
   function renderNextForYouCard(prog) {
     if (!prog || !prog.nextForYou || !prog.nextForYou.primary) return null;
     const primary = prog.nextForYou.primary;
     const upNext = (prog.nextForYou.queue || []).slice(1, 4);
+    const isCross = Boolean(primary.isCrossCourse || primary.source === "cross_course");
     const partLabel = primary.kind === "checkpoint"
       ? "CHECKPOINT"
       : primary.kind === "core" || primary.kind === "catchup"
         ? "CORE"
         : primary.kind === "review"
-          ? "REVIEW"
+          ? (isCross && primary.reviewCourseShortTitle ? (primary.reviewCourseShortTitle + " REVIEW") : "REVIEW")
           : primary.kind === "challenge"
             ? "CHALLENGE"
             : "PRACTICE";
-    return h("section.card.pq-next-card", { "aria-label": "Next for you", data: { pqNextKind: primary.kind, pqNextWeek: String(primary.week || "") } },
+    return h("section.card.pq-next-card", {
+      "aria-label": "Next for you",
+      data: {
+        pqNextKind: primary.kind,
+        pqNextWeek: String(primary.week || ""),
+        pqNextCrossCourse: isCross ? String(primary.reviewCourseId || primary.courseId || "") : ""
+      }
+    },
       h("div.pq-next-main",
         h("div.row", { style: { gap: "8px" } },
           h("span.eyebrow", "Next for you"),
-          h("span", { class: partPillClass(primary.part || primary.kind) }, partLabel),
-          primary.week ? h("span.pill", "Week " + primary.week) : null,
+          h("span", { class: isCross ? "pill blue" : partPillClass(primary.part || primary.kind) }, partLabel),
+          primary.week ? h("span.pill", (isCross && primary.reviewCourseShortTitle ? (primary.reviewCourseShortTitle + " ") : "") + "Week " + primary.week) : null,
           prog.isReview ? h("span.pill.blue", "Open for review") : null
         ),
         h("h2.pq-next-title", primary.title),
@@ -6295,15 +6622,23 @@ kook..kook..kook
         h("button.btn.big", {
           type: "button",
           data: { pqNextAction: "primary" },
-          onclick: () => PQ.go(primary.route || "home")
+          onclick: () => openNextAction(primary)
         }, primary.cta || "Start")
       ),
       upNext.length
         ? h("div.pq-next-queue",
             h("span.small.dim", "Up next: "),
-            upNext.map((q) => h("a.pq-next-chip", { href: "#" + (q.route || "home") },
-              (q.week ? ("W" + q.week + " · ") : "") + q.title
-            ))
+            upNext.map((q) => {
+              const qCross = Boolean(q.isCrossCourse || q.source === "cross_course");
+              return h("a.pq-next-chip", {
+                href: "#" + (q.route || "home"),
+                onclick: qCross ? (e) => { e.preventDefault(); openNextAction(q); } : null
+              },
+                qCross
+                  ? ((q.reviewCourseShortTitle || String(q.reviewCourseId || q.courseId || "Review").toUpperCase()) + " · " + q.title)
+                  : ((q.week ? ("W" + q.week + " · ") : "") + q.title)
+              );
+            })
           )
         : null
     );
@@ -6313,9 +6648,10 @@ kook..kook..kook
     if (!prog) return null;
     const tw = prog.thisWeek;
     const cp = tw.checkpoint;
-    const statusCls = "pill" + (prog.statusTone ? (" " + prog.statusTone) : "");
+    const statusCls = prog.isReview ? "pill blue" : ("pill" + (prog.statusTone ? (" " + prog.statusTone) : ""));
+    const statusText = prog.isReview ? "Practice only" : prog.statusLabel;
     const cpSummary = prog.isReview
-      ? "Review course"
+      ? "All built weeks unlocked · No checkpoints or grades"
       : cp
         ? (cp.excused
             ? "Checkpoint excused"
@@ -6323,12 +6659,12 @@ kook..kook..kook
               ? ("Checkpoint " + Math.round(cp.effectiveScore) + "%" + (cp.isLate ? " (Late)" : ""))
               : (cp.dueHint ? ("Checkpoint · " + cp.dueHint) : "Checkpoint open"))
         : (tw.isExamWeek ? "Exam week" : "No checkpoint due");
-    return h("section.card.pq-progress-strip", { "aria-label": "Weekly progress summary", data: { pqStatusLabel: prog.statusLabel } },
+    return h("section.card.pq-progress-strip", { "aria-label": "Weekly progress summary", data: { pqStatusLabel: statusText } },
       h("div.pq-progress-strip-top",
         h("div.row", { style: { gap: "8px" } },
           h("strong", "Week " + tw.week + " CORE"),
           h("span.num.small", tw.coreDone + "/" + tw.coreTotal),
-          h("span", { class: statusCls, data: { pqStatusPill: "true" } }, prog.statusLabel)
+          h("span", { class: statusCls, data: { pqStatusPill: "true" } }, statusText)
         ),
         h("div.row", { style: { gap: "8px" } },
           h("span.small.dim", cpSummary),
@@ -6343,26 +6679,45 @@ kook..kook..kook
   PQ.route(/^home$/, "home", () => {
     const pack = PQ.getActivePack();
     const idMeta = (pack && pack.identity) || {};
-    const worlds = Array.isArray(C.worlds) ? C.worlds : [];
+    const allWorlds = Array.isArray(C.worlds) ? C.worlds : [];
+    const isReviewMode = PQ.isReviewMode();
+    const builtSummary = (globalThis.PQReviewBridge && typeof PQReviewBridge.getBuiltWeeksSummary === "function")
+      ? PQReviewBridge.getBuiltWeeksSummary(pack, C)
+      : null;
+    const builtWeekSet = builtSummary ? new Set(builtSummary.builtWeekNums) : null;
+    const worlds = (isReviewMode && builtWeekSet)
+      ? allWorlds.filter((w) => builtWeekSet.has(Number(w.n || w.week)))
+      : allWorlds;
     const total = worlds.reduce((a, w) => a + ((w.missions && w.missions.length) || 0), 0);
     const doneN = worlds.reduce((a, w) => a + St.progress(w).n, 0);
-    const isComingSoon = !!(pack && pack.status === "coming_soon") || (worlds.length > 0 && total === 0);
-    const wkCount = worlds.length || (pack && Array.isArray(pack.weeks) ? pack.weeks.length : 0);
+    const isComingSoon = !isReviewMode && (Boolean(pack && pack.status === "coming_soon") || (allWorlds.length > 0 && total === 0));
+    const wkCount = worlds.length || (isReviewMode ? 0 : (pack && Array.isArray(pack.weeks) ? pack.weeks.length : 0));
     const numWords = { 1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten", 11: "Eleven", 12: "Twelve", 13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen" };
     const worldWord = numWords[wkCount] || String(wkCount);
     const eyebrowTxt = idMeta.campaignEyebrow || idMeta.footerLabel || ((wkCount ? wkCount + " weeks · " : "") + PQ.getActiveCourseTitle());
-    const headingTxt = idMeta.campaignTitle || (wkCount > 0 ? (worldWord + (wkCount === 1 ? " world, one course" : " worlds, one course")) : PQ.getActiveCourseTitle());
+    const headingTxt = isReviewMode
+      ? (PQ.getActiveCourseShortTitle() + " Review Practice")
+      : (idMeta.campaignTitle || (wkCount > 0 ? (worldWord + (wkCount === 1 ? " world, one course" : " worlds, one course")) : PQ.getActiveCourseTitle()));
 
     if (!worlds.length) {
+      const retCtx = (isReviewMode && globalThis.PQReviewBridge && PQReviewBridge.getReturnContext)
+        ? PQReviewBridge.getReturnContext(PQ.getActiveCourseId())
+        : null;
       const emptyMap = h("section.map.stack",
         h("div.map-head",
           h("div", h("div.eyebrow", eyebrowTxt), h("h1", PQ.getActiveCourseTitle())),
-          h("span.pill.blue", "Coming soon")
+          h("span.pill.blue", isReviewMode ? "Open for review" : "Coming soon")
         ),
+        isReviewMode
+          ? h("div.note", { data: { pqBuiltWeeksNote: "true" } }, "Showing built weeks only. More weeks appear as they are added.")
+          : null,
         h("div.card.stack",
-          h("h2", PQ.getActiveCourseShortTitle() + " content is on the way"),
-          h("p", (pack && pack.tagline) || "Weekly worlds and missions for this course are being prepared. Use the Python Sandbox anytime."),
+          h("h2", isReviewMode ? ("No built weeks in " + PQ.getActiveCourseShortTitle() + " yet") : (PQ.getActiveCourseShortTitle() + " content is on the way")),
+          h("p", isReviewMode
+            ? "More weeks will appear here as they are added. You can still use the Python Sandbox anytime."
+            : ((pack && pack.tagline) || "Weekly worlds and missions for this course are being prepared. Use the Python Sandbox anytime.")),
           h("div.row",
+            retCtx ? h("button.btn.blue", { type: "button", onclick: () => PQReviewBridge.returnToMainCourse(retCtx) }, "Return to " + (retCtx.fromCourseShortTitle || retCtx.fromCourseId.toUpperCase())) : null,
             h("button.btn", { type: "button", onclick: () => PQ.go("sandbox") }, "Open Sandbox"),
             canShowAllCourses() ? h("button.btn.plain", { type: "button", onclick: () => globalThis.PQPlatform && PQPlatform.showCourseHome && PQPlatform.showCourseHome() }, "← All courses") : null
           )
@@ -6382,12 +6737,12 @@ kook..kook..kook
         : (globalThis.PQPacing ? PQPacing.isWeekUnlocked(w.n, { state: S() }) : null);
       const parts = prog && prog.partsByWeek && prog.partsByWeek[w.n] ? prog.partsByWeek[w.n] : null;
       const p = parts && parts.coreTotal > 0 ? { n: parts.coreDone, total: parts.coreTotal } : St.progress(w);
-      const open = lock ? lock.unlocked : St.unlocked(w);
+      const open = isReviewMode ? true : (lock ? lock.unlocked : St.unlocked(w));
       const done = p.total > 0 && p.n === p.total;
-      const upcoming = p.total === 0 && (!lock || !lock.hasCalendar);
-      const boss = w.boss ? (C.bosses || []).find((b) => b.id === w.boss) : null;
+      const upcoming = !isReviewMode && p.total === 0 && (!lock || !lock.hasCalendar);
+      const boss = !isReviewMode && w.boss ? (C.bosses || []).find((b) => b.id === w.boss) : null;
       const bs = boss ? St.bossState(boss) : null;
-      const cpRow = prog && prog.checkpoints ? prog.checkpoints.find((c) => c.week === w.n) : null;
+      const cpRow = !isReviewMode && prog && prog.checkpoints ? prog.checkpoints.find((c) => c.week === w.n) : null;
       const spot = h("span.node-spot", safeArt(w.sprite, 56, null, ""), h("span.node-n", w.n), (!isComingSoon && w === cur) ? h("span.node-bot", Sprites.img("avatar", 30, Sprites.skinSwap(St.skin()))) : null);
       const prevW = worldOf(w.n - 1);
       const openDateShort = lock && lock.openDate && globalThis.PQPacing ? PQPacing.formatDateShort(lock.openDate) : "";
@@ -6407,8 +6762,10 @@ kook..kook..kook
           ? h("span.pill", "Coming soon")
           : open
             ? [
-                "CORE " + p.n + "/" + p.total,
-                cpRow && cpRow.effectiveScore != null
+                isReviewMode && p.total === 0
+                  ? ((parts ? parts.all.length : 0) + " practice items")
+                  : ("CORE " + p.n + "/" + p.total),
+                !isReviewMode && cpRow && cpRow.effectiveScore != null
                   ? h("span.pill." + (cpRow.isLate ? "warn" : "ok"), Math.round(cpRow.effectiveScore) + "%")
                   : (bs ? (bs.down ? h("span.pill.ok", "boss down") : h("span.pill", boss.name.split(" ")[0] + " " + Math.round(bs.frac * 100) + "%")) : null)
               ]
@@ -6431,13 +6788,18 @@ kook..kook..kook
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
         const my = (y0 + y1) / 2;
         path.setAttribute("d", y0 === y1 ? `M${x0} ${y0} L${x1} ${y1}` : `M${x0} ${y0} C${x0} ${my} ${x1} ${my} ${x1} ${y1}`);
-        if (St.unlocked(worlds[i])) path.setAttribute("class", "walked");
+        if (isReviewMode || St.unlocked(worlds[i])) path.setAttribute("class", "walked");
         svg.append(path);
       }
     };
     const ro = new ResizeObserver(() => layout());
     ro.observe(grid);
     const totalCatalog = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems().length : total;
+    const builtWeeksNote = (isReviewMode && builtSummary && builtSummary.hasUnbuiltWeeks)
+      ? h("div.note", { style: { marginBottom: "14px" }, data: { pqBuiltWeeksNote: "true" } },
+          "Showing built weeks only. More weeks appear as they are added."
+        )
+      : null;
     const comingSoonBanner = isComingSoon
       ? h("div.note", { style: { marginBottom: "14px" } },
           h("b", PQ.getActiveCourseTitle() + " (" + PQ.getActiveCourseShortTitle() + ") · Roadmap preview. "),
@@ -6449,8 +6811,13 @@ kook..kook..kook
     const map = h("section.map",
       h("div.map-head",
         h("div", h("div.eyebrow", eyebrowTxt), h("h1", headingTxt)),
-        h("div.small.dim", isComingSoon ? (wkCount + "-week syllabus roadmap") : (doneN + " of " + total + " campaign missions · " + totalCatalog + " total activities"))
+        h("div.small.dim", isComingSoon
+          ? (wkCount + "-week syllabus roadmap")
+          : isReviewMode
+            ? (worlds.length + " built week" + (worlds.length === 1 ? "" : "s") + " unlocked · " + totalCatalog + " practice activities")
+            : (doneN + " of " + total + " campaign missions · " + totalCatalog + " total activities"))
       ),
+      builtWeeksNote,
       comingSoonBanner,
       grid
     );
@@ -6471,13 +6838,14 @@ kook..kook..kook
   function homeSide() {
     const s = S(), L = St.levelInfo(), lm = St.getLeagueMetrics();
     const pack = PQ.getActivePack();
+    const inReview = PQ.isReviewMode();
     const wkTotal = weekCountOrDefault();
     const totalMissions = (C.worlds || []).reduce((a, w) => a + ((w.missions && w.missions.length) || 0), 0);
     const nameIn = h("input.input", { id: "hero-name", maxlength: "24", placeholder: "Your name or a nickname", value: s.name });
     const me = h("div.card.me-card",
-      h("div.me-top", Sprites.img("avatar", 56, Sprites.skinSwap(St.skin())), h("div.grow", h("div.me-lv", "Level " + L.level + (s.title ? " · " + s.title : "")), h("div.me-name", s.name || (PQ.isTeacher() ? "Teacher" : "New player")), h("div.row", { style: { marginTop: "4px", gap: "6px" } }, PQ.explorerRankBadge(lm.explorer_rank, lm.explorer_tier)))),
+      h("div.me-top", Sprites.img("avatar", 56, Sprites.skinSwap(St.skin())), h("div.grow", h("div.me-lv", "Level " + L.level + (s.title ? " · " + s.title : "")), h("div.me-name", s.name || (PQ.isTeacher() ? "Teacher" : "New player")), h("div.row", { style: { marginTop: "4px", gap: "6px" } }, inReview ? h("span.pill.blue", "Review practice") : PQ.explorerRankBadge(lm.explorer_rank, lm.explorer_tier)))),
       h("div.pq-me-metrics",
-        PQ.link("league", { class: "pq-me-metric" },
+        inReview ? null : PQ.link("league", { class: "pq-me-metric" },
           h("span.small.dim", "League Score"),
           h("b.num", PQ.fmtNum(lm.league_score), h("small.dim", " / 1,000")),
           h("span.small.dim", lm.weeks_covered + "/" + wkTotal + " weeks")
@@ -6489,8 +6857,8 @@ kook..kook..kook
         )
       ),
       h("div", PQ.bar(L.frac, "", "Level XP progress")),
-      h("div.row.small", h("span.hud-chip.fire", Sprites.icon("flame", 16), s.streak.count + "-day streak"), h("span.dim", "Arena rating " + Math.round(s.arena.rating))),
-      (s.name || PQ.isTeacherDemo()) ? null : h("form.stack", { onsubmit: (e) => { e.preventDefault(); s.name = nameIn.value.trim().slice(0, 24); St.save(); PQ.render(); } },
+      h("div.row.small", h("span.hud-chip.fire", Sprites.icon("flame", 16), s.streak.count + "-day streak"), inReview ? h("span.dim", "Practice only") : h("span.dim", "Arena rating " + Math.round(s.arena.rating))),
+      (s.name || PQ.isTeacherDemo() || inReview) ? null : h("form.stack", { onsubmit: (e) => { e.preventDefault(); s.name = nameIn.value.trim().slice(0, 24); St.save(); PQ.render(); } },
         h("label.field", { for: "hero-name" }, "What should the league call you?", nameIn), h("button.btn.sm.blue", { type: "submit" }, "Save name"))
     );
     let smartRecCard = null;
@@ -6527,7 +6895,7 @@ kook..kook..kook
       h("div.row", rec.items.length ? h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("drill") }, "3-question drill") : null,
         rec.bug ? h("button.btn.sm.plain", { type: "button", onclick: () => PQ.go("play-bug-" + rec.bug) }, "Bug hunt on it") : null)) : null;
 
-    const navItems = PQ.getActiveNavigation().filter((n) => n && !n.teacherOnly && n.route !== "home" && n.route !== "profile" && n.route !== "sandbox");
+    const navItems = PQ.getActiveNavigation().filter((n) => n && !n.teacherOnly && n.route !== "home" && n.route !== "profile" && n.route !== "sandbox" && (!inReview || n.route !== "league"));
     const explicitTiles = navItems.filter((n) => n.showTile === true || (n.showTile !== false && typeof n.tileSub === "string" && n.tileSub.length > 0));
     const tileList = (explicitTiles.length ? explicitTiles : navItems.filter((n) => n.tile !== false)).slice(0, 8);
     const tilesEl = tileList.length
@@ -6577,7 +6945,19 @@ kook..kook..kook
       || (globalThis.PQPacing ? PQPacing.isWeekUnlocked(w.n, { state: S() }) : null);
     const cpSpec = globalThis.PQPacing ? PQPacing.getWeekCheckpointSpec(w.n, { state: S() }) : null;
     const cpRow = prog && prog.checkpoints ? prog.checkpoints.find((c) => c.week === w.n) : null;
-    const isReview = !!(prog && prog.isReview);
+    const isReview = !!(prog && prog.isReview) || PQ.isReviewMode();
+
+    if (isReview && parts && parts.all.length === 0) {
+      return {
+        el: h("div.card.stack",
+          h("div.eyebrow", "Week " + w.n + " · Review mode"),
+          h("h1", w.name),
+          h("div.note", { data: { pqBuiltWeeksNote: "true" } }, "Showing built weeks only. More weeks appear as they are added."),
+          h("div.row", h("button.btn", { type: "button", onclick: () => PQ.go("home") }, "Back to built weeks"))
+        ),
+        crumbs: [["Campaign", "home"], ["Week " + w.n + " · " + w.name]]
+      };
+    }
 
     const p = parts && parts.coreTotal > 0 ? { n: parts.coreDone, total: parts.coreTotal } : St.progress(w);
     const open = lock ? lock.unlocked : St.unlocked(w);
@@ -6780,13 +7160,13 @@ kook..kook..kook
           }
         }, "Draw random Week " + w.n + " practice");
 
-        tabHost.replaceChildren(
+        tabHost.replaceChildren(...[
           h("div.pq-part-intro.small.dim", h("strong", "PRACTICE: "), "Extra repetition on Week " + w.n + " skills."),
           pracList.length ? h("div.row", filterBar, quickBtn) : null,
           filtered.length
             ? h("div.mlist", filtered.map((it) => activityRow(it, "practice")))
             : h("div.note", pracList.length ? ("No practice activities in this filter for Week " + w.n + ".") : ("Practice activities for Week " + w.n + " are coming soon."))
-        );
+        ].filter(Boolean));
         return;
       }
 
@@ -6899,17 +7279,20 @@ kook..kook..kook
 
     const tw = prog.thisWeek;
     const cp = tw.checkpoint;
-    const statusCls = "pill" + (prog.statusTone ? (" " + prog.statusTone) : "");
+    const statusCls = prog.isReview ? "pill blue" : ("pill" + (prog.statusTone ? (" " + prog.statusTone) : ""));
+    const statusText = prog.isReview ? "Practice only" : prog.statusLabel;
     const nextCard = renderNextForYouCard(prog);
 
     const head = h("div.stack", { style: { gap: "6px" } },
       h("div.row", { style: { gap: "10px" } },
         h("div.eyebrow.grow", PQ.getActiveCourseShortTitle() + " · Personal Weekly Progress"),
-        h("span", { class: statusCls, data: { pqStatusPill: "true" } }, prog.statusLabel)
+        h("span", { class: statusCls, data: { pqStatusPill: "true" } }, statusText)
       ),
       h("h1", "Weekly Progress"),
-      h("p.small.dim", "Your own weekly pace, core completion, checkpoints, review cards, and open challenges."),
-      prog.isReview ? h("div.note", "Review course — all built weeks are unlocked and checkpoints are hidden.") : null
+      h("p.small.dim", prog.isReview
+        ? "Practice any built week at your own pace. Review mode has no checkpoints, grades, or rankings."
+        : "Your own weekly pace, core completion, checkpoints, review cards, and open challenges."),
+      prog.isReview ? h("div.note", "Review course — all built weeks are unlocked, with no checkpoints or grades.") : null
     );
 
     const curW = worldOf(tw.week);
@@ -6921,7 +7304,7 @@ kook..kook..kook
       PQ.bar(tw.coreTotal > 0 ? (tw.coreDone / tw.coreTotal) : 0, tw.coreTotal > 0 && tw.coreDone >= tw.coreTotal ? "ok" : "blue", "This week CORE progress"),
       h("div.statgrid",
         h("div.statbox", h("b", tw.coreDone + "/" + tw.coreTotal), h("span", "Week " + tw.week + " CORE")),
-        h("div.statbox", h("b", prog.statusLabel), h("span", "Status")),
+        h("div.statbox", h("b", statusText), h("span", "Status")),
         !prog.isReview
           ? h("div.statbox",
               h("b", cp && cp.effectiveScore != null ? (Math.round(cp.effectiveScore) + "%") : (cp ? cp.statusLabel : "—")),
@@ -6998,11 +7381,24 @@ kook..kook..kook
         h("span.pill", String(prog.reviewCards.length) + " due")
       ),
       prog.reviewCards.length
-        ? h("div.mlist", prog.reviewCards.slice(0, 8).map((rc) => h("a.mrow", { href: "#" + (rc.route || "home") },
-            h("span.mrow-k", Sprites.icon("bulb", 20)),
-            h("span", h("div.mrow-t", rc.title), h("div.mrow-s", rc.week ? h("span.pill", "Week " + rc.week) : null, rc.reason)),
-            h("span.mrow-r", h("span.btn.plain.sm", "Review"))
-          )))
+        ? h("div.mlist", prog.reviewCards.slice(0, 8).map((rc) => {
+            const isCross = Boolean(rc.isCrossCourse || rc.source === "cross_course");
+            return h("a.mrow", {
+              href: "#" + (rc.route || "home"),
+              onclick: isCross ? (e) => { e.preventDefault(); openNextAction(rc); } : null
+            },
+              h("span.mrow-k", Sprites.icon("bulb", 20)),
+              h("span",
+                h("div.mrow-t", rc.title),
+                h("div.mrow-s",
+                  isCross && rc.reviewCourseShortTitle ? h("span.pill.blue", rc.reviewCourseShortTitle + " Review") : null,
+                  rc.week ? h("span.pill", "Week " + rc.week) : null,
+                  rc.reason
+                )
+              ),
+              h("span.mrow-r", h("span.btn.plain.sm", isCross ? ("Review in " + (rc.reviewCourseShortTitle || "Review")) : "Review"))
+            );
+          }))
         : h("p.small.dim", "No review cards due right now.")
     );
 
@@ -7656,6 +8052,10 @@ kook..kook..kook
       const decKey = St.keyOf(m);
       const wasSolvedBefore = !!(S().done[decKey] || St.isClaimed(decKey, "first_solve", 1, "decompose"));
       let dealtDamage = false;
+      St.trackReviewActivity(decItem, { completed: false });
+      const prereqHost = h("div.stack");
+      const returnHost = h("div.stack");
+      const prereqHandle = PQ.mountPrereqReviewCard(prereqHost, decItem);
       const g = PQFinalExam.mountDecomposeGame(decItem, {
         state: S(),
         onOpenItem: PQ.openItemRoute,
@@ -7664,12 +8064,18 @@ kook..kook..kook
           if (correct && !demo && !PQ.isTeacherDemo()) {
             if (!wasSolvedBefore && !dealtDamage) { dealtDamage = true; St.missionDamage(w.id, {}); }
             St.complete(decKey, { stars: 3, tries: 1 });
+            St.trackReviewActivity(decItem, { completed: true });
+            const retEl = PQ.renderReturnAfterSolve();
+            if (retEl) returnHost.replaceChildren(retEl);
+          } else if (!correct && !demo && !PQ.isTeacherDemo()) {
+            St.recordItemFailure(decItem.id || decKey);
           }
+          prereqHandle.refresh();
         }
       });
       v = {
-        el: h("div.bench.one", h("div.stack", g.el, h("div.row", PQ.nextButtons(m.id)))),
-        destroy: g.destroy
+        el: h("div.bench.one", h("div.stack", g.el, prereqHost, returnHost, h("div.row", PQ.nextButtons(m.id)))),
+        destroy: () => { prereqHandle.destroy(); if (g.destroy) g.destroy(); }
       };
     }
     else if (mt === "parsons") v = PQ.Parsons({ item: m, eyebrow, onDone: ({ first }) => { if (first && !PQ.isTeacherDemo()) St.missionDamage(w.id, {}); return PQ.nextButtons(m.id); } });
@@ -7812,6 +8218,10 @@ kook..kook..kook
       return { el: h("div.note.warn", "Decomposition game module not loaded."), crumbs: [["Plan & Build", "decompose"]] };
     }
     const allItems = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems() : [];
+    St.trackReviewActivity(item, { completed: false });
+    const prereqHost = h("div.stack");
+    const returnHost = h("div.stack");
+    const prereqHandle = PQ.mountPrereqReviewCard(prereqHost, item);
     const g = PQFinalExam.mountDecomposeGame(item, {
       allItems,
       state: S(),
@@ -7820,15 +8230,22 @@ kook..kook..kook
       onDone: ({ correct, demo }) => {
         if (correct && !demo && !PQ.isTeacherDemo()) {
           if (!S().done[item.id]) S().done[item.id] = { t: Date.now(), stars: 3, n: 1 };
+          St.clearItemFailure(item.id);
+          St.trackReviewActivity(item, { completed: true });
           St.checkMeaningfulBadges();
           St.save();
+          const retEl = PQ.renderReturnAfterSolve();
+          if (retEl) returnHost.replaceChildren(retEl);
+        } else if (!correct && !demo && !PQ.isTeacherDemo()) {
+          St.recordItemFailure(item.id);
         }
+        prereqHandle.refresh();
       }
     });
     const wk = item.week || item.w || 1;
     return {
-      el: h("div.bench.one", h("div.stack", g.el, h("div.row", h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("decompose") }, "All Plan & Build"), h("button.btn.plain.sm", { type: "button", onclick: () => { const wObj = worldOf(wk); PQ.go("world-" + (wObj ? wObj.id : ("w" + wk))); } }, "Back to Week " + wk)))),
-      destroy: g.destroy,
+      el: h("div.bench.one", h("div.stack", g.el, prereqHost, returnHost, h("div.row", h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("decompose") }, "All Plan & Build"), h("button.btn.plain.sm", { type: "button", onclick: () => { const wObj = worldOf(wk); PQ.go("world-" + (wObj ? wObj.id : ("w" + wk))); } }, "Back to Week " + wk)))),
+      destroy: () => { prereqHandle.destroy(); if (g.destroy) g.destroy(); },
       crumbs: [["Plan & Build", "decompose"], [item.title || item.id]]
     };
   });
@@ -8168,6 +8585,30 @@ kook..kook..kook
     const s = S(), wi = PQ.weekInfo();
     const wkTotal = weekCountOrDefault();
     const courseShort = PQ.getActiveCourseShortTitle();
+    if (PQ.isReviewMode()) {
+      const retCtx = (globalThis.PQReviewBridge && typeof PQReviewBridge.getReturnContext === "function")
+        ? PQReviewBridge.getReturnContext(PQ.getActiveCourseId())
+        : null;
+      return {
+        el: h("div.stack",
+          h("div",
+            h("div.eyebrow", courseShort + " · Review mode"),
+            h("h1", "League")
+          ),
+          h("div.card.stack", { data: { pqReviewLeagueNote: "true" } },
+            h("div.note", "Review practice is not shown in this course's league"),
+            h("p.small.dim", "You are practicing " + courseShort + " in review mode. All built weeks are unlocked for practice only, with no checkpoints, grades, or league rankings."),
+            h("div.row",
+              h("button.btn", { type: "button", onclick: () => PQ.go("home") }, "Back to " + courseShort + " practice"),
+              retCtx && retCtx.fromCourseId
+                ? h("button.btn.plain", { type: "button", onclick: () => PQReviewBridge.returnToMainCourse(retCtx) }, "Return to " + (retCtx.fromCourseShortTitle || retCtx.fromCourseId.toUpperCase()))
+                : null
+            )
+          )
+        ),
+        crumbs: [["League"]]
+      };
+    }
     const myMetrics = St.getLeagueMetrics();
     const isAnonGuest = PQ.isAnonymousGuest();
     const isRosterUser = PQ.isRoster();
@@ -10440,11 +10881,13 @@ kook..kook..kook
     );
 
     let activeTab = "progress";
+    let pendingTabOpts = null;
     let classMgrHandle = null;
     let currDashHandle = null;
     let leagueHandle = null;
     let pacingHandle = null;
     let calendarHandle = null;
+    let reviewHandle = null;
     let cachedRows = [];
     let cachedVault = null;
     let loaded = false;
@@ -10455,6 +10898,7 @@ kook..kook..kook
       if (leagueHandle && leagueHandle.destroy) { leagueHandle.destroy(); leagueHandle = null; }
       if (pacingHandle && pacingHandle.destroy) { pacingHandle.destroy(); pacingHandle = null; }
       if (calendarHandle && calendarHandle.destroy) { calendarHandle.destroy(); calendarHandle = null; }
+      if (reviewHandle && reviewHandle.destroy) { reviewHandle.destroy(); reviewHandle = null; }
       if (!keepSwitcher && switcherHandle && typeof switcherHandle.destroy === "function") {
         try { switcherHandle.destroy(); } catch {}
         switcherHandle = null;
@@ -10484,25 +10928,29 @@ kook..kook..kook
       ["progress", "Class Progress"],
       ["pacing", "Pacing & Grades"],
       ["calendar", "Calendar & Policy"],
+      ["review", "Review Access"],
       ["league", "League"],
       ["access", "Class Access"],
       ["curriculum", wkTotal + "-Week Curriculum"],
       ["vault", "Vault & Backup"]
     ];
+    function switchTeacherTab(tid, opts = null) {
+      if (!tabsDef.some(([id]) => id === tid)) return;
+      activeTab = tid;
+      pendingTabOpts = (opts && typeof opts === "object") ? opts : null;
+      [...tabBar.children].forEach((b, idx) => {
+        const on = tabsDef[idx][0] === activeTab;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", String(on));
+      });
+      paintTab();
+    }
     const tabBar = h("div.seg", { role: "tablist", "aria-label": "Teacher dashboard sections" }, tabsDef.map(([tid, lbl]) => h("button", {
       type: "button",
       role: "tab",
       class: tid === activeTab ? "on" : "",
       "aria-selected": String(tid === activeTab),
-      onclick: () => {
-        activeTab = tid;
-        [...tabBar.children].forEach((b, idx) => {
-          const on = tabsDef[idx][0] === activeTab;
-          b.classList.toggle("on", on);
-          b.setAttribute("aria-selected", String(on));
-        });
-        paintTab();
-      }
+      onclick: () => switchTeacherTab(tid, null)
     }, lbl)));
     const tabPanel = h("div.stack");
 
@@ -10626,8 +11074,10 @@ kook..kook..kook
       if (activeTab === "pacing") {
         const box = h("div.stack");
         tabPanel.replaceChildren(box);
+        const tabOpts = pendingTabOpts;
+        pendingTabOpts = null;
         if (globalThis.PQTeacher && typeof PQTeacher.renderPacingGrades === "function") {
-          pacingHandle = PQTeacher.renderPacingGrades(box) || null;
+          pacingHandle = PQTeacher.renderPacingGrades(box, { ...(tabOpts || {}), onOpenTab: switchTeacherTab }) || null;
         } else {
           box.replaceChildren(h("div.note.warn", "Pacing & Grades view is loading or unavailable."));
         }
@@ -10636,10 +11086,24 @@ kook..kook..kook
       if (activeTab === "calendar") {
         const box = h("div.stack");
         tabPanel.replaceChildren(box);
+        const tabOpts = pendingTabOpts;
+        pendingTabOpts = null;
         if (globalThis.PQTeacher && typeof PQTeacher.renderCalendarPolicy === "function") {
-          calendarHandle = PQTeacher.renderCalendarPolicy(box) || null;
+          calendarHandle = PQTeacher.renderCalendarPolicy(box, { ...(tabOpts || {}), onOpenTab: switchTeacherTab }) || null;
         } else {
           box.replaceChildren(h("div.note.warn", "Calendar & Policy editor is loading or unavailable."));
+        }
+        return;
+      }
+      if (activeTab === "review") {
+        const box = h("div.stack");
+        tabPanel.replaceChildren(box);
+        const tabOpts = pendingTabOpts;
+        pendingTabOpts = null;
+        if (globalThis.PQTeacher && typeof PQTeacher.renderReviewAccess === "function") {
+          reviewHandle = PQTeacher.renderReviewAccess(box, { ...(tabOpts || {}), onOpenTab: switchTeacherTab }) || null;
+        } else {
+          box.replaceChildren(h("div.note.warn", "Review Access view is loading or unavailable."));
         }
         return;
       }
@@ -11398,7 +11862,7 @@ kook..kook..kook
     PQ.Py.warm();
 
     try {
-      if (globalThis.PQHelp && typeof PQHelp.shouldAutoShowOnboarding === "function" && PQHelp.shouldAutoShowOnboarding(PQ.State.s)) {
+      if (!PQ.isReviewMode() && globalThis.PQHelp && typeof PQHelp.shouldAutoShowOnboarding === "function" && PQHelp.shouldAutoShowOnboarding(PQ.State.s)) {
         PQHelp.openOnboarding({
           onFinish: (rec) => {
             try {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * PyQuest Arena — Comprehensive Step 1 + Step 2 + Step 3 Multi-Course Platform Playwright E2E Suite
+ * PyQuest Arena — Comprehensive Step 1 + Step 2 + Step 3 + Step 4 Multi-Course Platform Playwright E2E Suite
  *
  * Exclusively owned by Platform QA (`tools/platform-tests/e2e-platform.mjs`).
  * Serves the repository on a strict GitHub-Pages-subpath static HTTP server (`/courses/`)
@@ -46,6 +46,21 @@
  *      - `"Pacing & Grades"` tab: Student × Week grid, Excuse/Unexcuse with server-recalculated
  *        grade updates, Who Is Behind, Most Common Mistakes, Diagnostic Results per Skill, Review
  *        Activity panels, and Download Pacing & Grades CSV (UTF-8 BOM + formula-injection safe).
+ *   8. Step 4 Student Cross-Course Review Access & Prerequisite Jump/Return:
+ *      - Course Home separation: `"Your courses"` (DSA) vs `"Review"` (CP1, CP2) with
+ *        `"Practice only · All built weeks unlocked"`.
+ *      - CP1 Review Mode: banner, all 14 built weeks unlocked, hidden `CHECKPOINT` tab/grades,
+ *        `"Review practice is not shown in this course's league"` on `#league`, and `:cp1` vs
+ *        `:dsa` localStorage isolation.
+ *      - CP2 (unbuilt stub) Review Mode: hides unbuilt weeks cleanly with `"Showing built weeks only"`.
+ *      - Prerequisite jump & return flow: DSA diagnostic weak skill (`cp1:lists`) & repeated failure
+ *        trigger CP1 review suggestion -> jump shows `"Reviewing ... for DSA"` return bar ->
+ *        `record_review_activity` fires on open & solve -> post-solve `"Ready to go back?"` returns to DSA.
+ *   9. Step 4 Teacher Mode Review Access & Activity Tracking:
+ *      - `#teacher` `"Review Access"` tab renders DSA recommended grants (`CP1`, `CP2`), toggling calls
+ *        `teacher_set_review_grant`, `"Enable recommended"` enables remaining recommended courses,
+ *        KPI cards + 7-column student table show skills visited & items visited/completed, and
+ *        `"Manage review access"` in `"Pacing & Grades"` jumps directly to `"Review Access"`.
  *
  * Usage:
  *   node tools/platform-tests/e2e-platform.mjs [--screenshots-dir /abs/path/outside/repo]
@@ -70,6 +85,7 @@ const MOCK_ANON_KEY = "mock_platform_anon_key_step2_qa";
 const LAZY_APP_OR_PACK_MARKERS = [
   "/packs/registry.js",
   "/engine/pyquest-core.js",
+  "/engine/review-bridge.js",
   "/engine/pacing-engine.js",
   "/engine/learning-coach.js",
   "/engine/teacher-mode.js",
@@ -249,6 +265,7 @@ function createStep2MockSupabase() {
     cp1OnlyGoogle: "11111111-1111-4111-8111-000000000002",
     googleToLink: "11111111-1111-4111-8111-000000000003",
     pinReturnGoogle: "11111111-1111-4111-8111-000000000004",
+    dsaReviewGoogle: "11111111-1111-4111-8111-000000000005",
     teacher: "44444444-4444-4444-8444-000000000099",
   };
 
@@ -257,6 +274,7 @@ function createStep2MockSupabase() {
     cp1OnlyGoogle: makeFakeSession(UIDS.cp1OnlyGoogle, "ali.cp1@example.test", "Ali Single"),
     googleToLink: makeFakeSession(UIDS.googleToLink, "zeynep.google@example.test", "Zeynep Kaya"),
     pinReturnGoogle: makeFakeSession(UIDS.pinReturnGoogle, "mert.newgoogle@example.test", "Mert Demir"),
+    dsaReviewGoogle: makeFakeSession(UIDS.dsaReviewGoogle, "selin.dsa@example.test", "Selin Arslan"),
     teacher: makeFakeSession(UIDS.teacher, "prof.ada@example.test", "Prof. Ada"),
   };
 
@@ -374,6 +392,28 @@ function createStep2MockSupabase() {
         review_courses: [],
       },
     ],
+    [
+      "cccc0006-0006-4006-8006-000000000006",
+      {
+        id: "cccc0006-0006-4006-8006-000000000006",
+        class_id: "cccc0006-0006-4006-8006-000000000006",
+        course_id: "dsa",
+        course_key: "DSA",
+        display_name: "DSA — Spring Review Lab",
+        academic_year: "2025-26 Spring",
+        sign_in_method: "google",
+        roster_required: false,
+        enrollment_open: true,
+        active: true,
+        active_code: "DSA-REV-26",
+        code_expired: false,
+        code_expires_at: null,
+        enrolled_count: 1,
+        roster_count: 0,
+        active_guest_grants: 0,
+        review_courses: ["cp1", "cp2"],
+      },
+    ],
   ]);
 
   // Unified students table (keyed by student_id)
@@ -476,6 +516,20 @@ function createStep2MockSupabase() {
         classIds: new Set(["cccc0003-0003-4003-8003-000000000003"]),
       },
     ],
+    [
+      "s-dsa-review",
+      {
+        student_id: "s-dsa-review",
+        student_no: "2026301",
+        full_name: "Selin Arslan",
+        pin: null,
+        auth_user_id: UIDS.dsaReviewGoogle,
+        failed_count: 0,
+        locked_until: null,
+        last_login_at: new Date().toISOString(),
+        classIds: new Set(["cccc0006-0006-4006-8006-000000000006"]),
+      },
+    ],
   ]);
 
   // Active PIN/roster guest tokens: token -> { student_id, class_id, expires_at }
@@ -513,7 +567,140 @@ function createStep2MockSupabase() {
         updated_at: new Date().toISOString(),
       },
     ],
+    [
+      "s-dsa-review:cp1",
+      {
+        state: {
+          v: 1,
+          xp: 0,
+          name: "Selin Arslan",
+          // Pre-mark the 2 alphabetically-earlier Week 6 code items so PQReviewBridge selects
+          // the Week 6 Lists quiz (`q-range-len-crash`) for headless open + solve verification.
+          done: {
+            "c-w06-mm-to-meters": true,
+            "c-w06-count-out-of-tol": true,
+          },
+          evidence: {},
+          settings: { onboarded: true },
+        },
+        version: 1,
+        updated_at: new Date().toISOString(),
+      },
+    ],
   ]);
+
+  // Step 4 per-(student_id, course_id) placement diagnostics (ungraded)
+  const studentDiagnostics = new Map([
+    [
+      "s-dsa-review:dsa",
+      [
+        {
+          diagnostic_id: "dsa-placement-1",
+          overall_score: 52,
+          skill_scores: { "cp1:lists": { score: 40 } },
+          weak_skills: ["cp1:lists"],
+          counts_toward_grade: false,
+          completed_at: new Date().toISOString(),
+        },
+      ],
+    ],
+  ]);
+
+  // Step 4 stateful review_activity records: key `${student_id}:${source_class_id}:${review_course_id}:${item_id}`
+  const reviewActivities = new Map();
+  const DSA_HYBRID_CLASS_ID = "cccc0004-0004-4004-8004-000000000004";
+  const DSA_REVIEW_CLASS_ID = "cccc0006-0006-4006-8006-000000000006";
+
+  const COURSES_META = [
+    { id: "cp1", course_key: "CP1", title: "Computer Programming I", tagline: "Learn to program" },
+    { id: "cp2", course_key: "CP2", title: "Computer Programming II", tagline: "Build larger programs" },
+    { id: "dsa", course_key: "DSA", title: "Data Structures and Algorithms", tagline: "Think algorithmically" },
+  ];
+
+  // Seed realistic DSA Hybrid Section students & review activity for Teacher Mode Suite 9
+  const dsaTeacherReviewStudents = [
+    {
+      student_id: "s-dsa-t1",
+      student_no: "2026301",
+      full_name: "Selin Arslan",
+      courses: ["cp1", "cp2"],
+      skills_visited: ["list", "dict", "adv_funcs"],
+      items_visited: 6,
+      completed_count: 4,
+      last_activity_at: new Date(Date.now() - 2 * 3600000).toISOString(),
+    },
+    {
+      student_id: "s-dsa-t2",
+      student_no: "2026302",
+      full_name: "Kerem Yildiz",
+      courses: ["cp1"],
+      skills_visited: ["list"],
+      items_visited: 3,
+      completed_count: 2,
+      last_activity_at: new Date(Date.now() - 18 * 3600000).toISOString(),
+    },
+    {
+      student_id: "s-dsa-t3",
+      student_no: "2026303",
+      full_name: "Nehir Demir",
+      courses: [],
+      skills_visited: [],
+      items_visited: 0,
+      completed_count: 0,
+      last_activity_at: null,
+    },
+  ];
+
+  const dsaTeacherGridStudents = [
+    {
+      student_id: "s-dsa-t1",
+      student_no: "2026301",
+      full_name: "Selin Arslan",
+      status_label: "On track",
+      behind_weeks: 0,
+      missed_core_weeks: [],
+      progress_core_by_week: { "1": { done: 4, total: 4 } },
+      checkpoints_by_week: {},
+      diagnostic: { diagnostic_id: "dsa-diag", overall_score: 72, counts_toward_grade: false },
+      review_activity: {
+        courses: ["cp1", "cp2"],
+        skills_visited: ["list", "dict", "adv_funcs"],
+        items_visited: 6,
+        completed_count: 4,
+        last_activity_at: new Date(Date.now() - 2 * 3600000).toISOString(),
+      },
+    },
+    {
+      student_id: "s-dsa-t2",
+      student_no: "2026302",
+      full_name: "Kerem Yildiz",
+      status_label: "On track",
+      behind_weeks: 0,
+      missed_core_weeks: [],
+      progress_core_by_week: { "1": { done: 3, total: 4 } },
+      checkpoints_by_week: {},
+      diagnostic: { diagnostic_id: "dsa-diag", overall_score: 60, counts_toward_grade: false },
+      review_activity: {
+        courses: ["cp1"],
+        skills_visited: ["list"],
+        items_visited: 3,
+        completed_count: 2,
+        last_activity_at: new Date(Date.now() - 18 * 3600000).toISOString(),
+      },
+    },
+    {
+      student_id: "s-dsa-t3",
+      student_no: "2026303",
+      full_name: "Nehir Demir",
+      status_label: "On track",
+      behind_weeks: 0,
+      missed_core_weeks: [],
+      progress_core_by_week: { "1": { done: 4, total: 4 } },
+      checkpoints_by_week: {},
+      diagnostic: null,
+      review_activity: { courses: [], skills_visited: [], items_visited: 0, completed_count: 0, last_activity_at: null },
+    },
+  ];
   const rpcLog = [];
   const oauthRedirects = [];
 
@@ -790,7 +977,12 @@ function createStep2MockSupabase() {
     };
     const schedule = buildMockSchedule(cal, 2);
     const hasCal = Boolean(cal && cal.term_start);
-    const rows = cls.class_id === CP1_CLASS_ID ? teacherGridStudents : [];
+    const rows =
+      cls.class_id === CP1_CLASS_ID
+        ? teacherGridStudents
+        : cls.class_id === DSA_HYBRID_CLASS_ID
+          ? dsaTeacherGridStudents
+          : [];
     let onTrack = 0;
     let catchingUp = 0;
     let behind = 0;
@@ -825,6 +1017,7 @@ function createStep2MockSupabase() {
       schedule,
       policy: pol,
       current_week: hasCal ? 2 : null,
+      review_courses: Array.isArray(cls.review_courses) ? cls.review_courses.slice() : [],
       summary: {
         enrolled_count: enrichedStudents.length,
         on_track_count: onTrack,
@@ -1598,7 +1791,7 @@ function createStep2MockSupabase() {
 
           const isReview = reviewCoursesForStudent(st).includes(cid);
           const enrolledCls = enrolledClassesForStudent(st).find((c) => c.course_id === cid) || null;
-          const classId = body?.p_class_id || (enrolledCls ? enrolledCls.class_id : null);
+          const classId = isReview ? null : (body?.p_class_id || (enrolledCls ? enrolledCls.class_id : null));
           const cal = classId ? classCalendars.get(classId) || null : null;
           const pol = (classId && classPolicies.get(classId)) || {
             grade_weight_pct: 20,
@@ -1608,11 +1801,38 @@ function createStep2MockSupabase() {
             retry_new_variant: true,
           };
           const hasCal = !isReview && Boolean(cal && cal.term_start);
-          const schedule = hasCal ? buildMockSchedule(cal, 2) : [];
+          const schedule = isReview
+            ? Array.from({ length: 14 }, (_, idx) => ({
+                week: idx + 1,
+                open_date: null,
+                open_at: null,
+                due_date: null,
+                due_at: null,
+                is_exam_week: false,
+                override: null,
+                unlocked: true,
+                is_current: false,
+                is_past: false,
+                is_future: false,
+              }))
+            : hasCal
+              ? buildMockSchedule(cal, 2)
+              : [];
+          const grantingClasses = isReview
+            ? enrolledClassesForStudent(st)
+                .filter((c) => (c.review_courses || []).includes(cid))
+                .map((c) => ({
+                  class_id: c.class_id,
+                  course_id: c.course_id,
+                  course_key: c.course_key,
+                  display_name: c.display_name,
+                }))
+            : [];
           const cpMap = (!isReview && classId && studentCheckpoints.get(`${classId}:${st.student_id}`)) || {};
           const cpList = Object.values(cpMap).sort((a, b) => a.week - b.week);
           const countable = cpList.filter((c) => c.effective_score != null || c.excused || c.is_missing).map((c) => c.week);
           const grade = !isReview && countable.length ? computeServerGradeFromCheckpoints(cpMap, pol, countable) : null;
+          const diagnostics = isReview ? [] : (studentDiagnostics.get(`${st.student_id}:${cid}`) || []);
 
           return json(200, {
             ok: true,
@@ -1628,7 +1848,8 @@ function createStep2MockSupabase() {
             checkpoints: isReview ? [] : cpList,
             checkpoints_by_week: isReview ? {} : cpMap,
             grade,
-            diagnostics: [],
+            diagnostics,
+            granting_classes: grantingClasses,
           });
         }
 
@@ -1861,6 +2082,160 @@ function createStep2MockSupabase() {
           });
         }
 
+        // --- Step 4 Cross-Course Review Access, Grading & Activity RPCs ---
+        if (rpcName === "grade_quiz_answer") {
+          return json(200, {
+            ok: true,
+            correct: true,
+            explanation: "Verified by mock server grader.",
+          });
+        }
+
+        if (rpcName === "claim_activity_reward") {
+          return json(200, {
+            ok: true,
+            awarded: true,
+            already_claimed: false,
+            awarded_xp: 30,
+            authoritative_xp: 30,
+            total_xp: 30,
+            authoritative_level: 1,
+            level: 1,
+            league_score: 0,
+            explorer_rank: "Rookie",
+            explorer_tier: 1,
+          });
+        }
+
+        if (rpcName === "record_review_activity") {
+          if (caller.isTeacher) {
+            return json(200, {
+              ok: true,
+              demo: true,
+              review_course_id: String(body?.p_review_course_id || "").toLowerCase(),
+              item_id: String(body?.p_item_id || ""),
+              skill_id: body?.p_skill_id || null,
+              visited_count: 1,
+              completed: Boolean(body?.p_completed),
+              last_visited_at: new Date().toISOString(),
+              completed_at: body?.p_completed ? new Date().toISOString() : null,
+            });
+          }
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "class_required", code: "CLASS_REQUIRED" });
+          const revCid = String(body?.p_review_course_id || "").trim().toLowerCase();
+          const itemId = String(body?.p_item_id || "").trim();
+          const skillId = body?.p_skill_id ? String(body.p_skill_id).trim() : null;
+          const completed = Boolean(body?.p_completed);
+          const enrolled = enrolledClassesForStudent(st);
+          const srcCls =
+            enrolled.find((c) => body?.p_source_class_id && c.class_id === body.p_source_class_id && (c.review_courses || []).includes(revCid)) ||
+            enrolled.find((c) => body?.p_source_course_id && c.course_id === String(body.p_source_course_id).toLowerCase() && (c.review_courses || []).includes(revCid)) ||
+            enrolled.find((c) => (c.review_courses || []).includes(revCid)) ||
+            null;
+          if (!srcCls) {
+            return json(200, {
+              ok: false,
+              error: "review_access_not_granted",
+              code: "REVIEW_ACCESS_NOT_GRANTED",
+              message: "Review access is not enabled for this course.",
+            });
+          }
+          const nowIso = new Date().toISOString();
+          const raKey = `${st.student_id}:${srcCls.class_id}:${revCid}:${itemId}`;
+          const prev = reviewActivities.get(raKey);
+          const nextRec = {
+            student_id: st.student_id,
+            source_class_id: srcCls.class_id,
+            source_course_id: srcCls.course_id,
+            review_course_id: revCid,
+            item_id: itemId,
+            skill_id: skillId || (prev && prev.skill_id) || null,
+            visited_count: (prev ? prev.visited_count : 0) + 1,
+            completed: Boolean((prev && prev.completed) || completed),
+            last_visited_at: nowIso,
+            completed_at: (prev && prev.completed_at) || (completed ? nowIso : null),
+          };
+          reviewActivities.set(raKey, nextRec);
+          return json(200, { ok: true, ...nextRec });
+        }
+
+        if (rpcName === "teacher_set_review_grant") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const targetCid = String(body?.p_target_course_id || "").trim().toLowerCase();
+          const enabled = Boolean(body?.p_enabled);
+          if (!targetCid || targetCid === cls.course_id) {
+            return json(200, { ok: false, error: "Cannot grant a course review access to itself." });
+          }
+          const set = new Set(Array.isArray(cls.review_courses) ? cls.review_courses : []);
+          if (enabled) set.add(targetCid);
+          else set.delete(targetCid);
+          cls.review_courses = [...set].sort();
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            target_course_id: targetCid,
+            enabled,
+          });
+        }
+
+        if (rpcName === "teacher_get_review_grants") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const enabledSet = new Set(Array.isArray(cls.review_courses) ? cls.review_courses : []);
+          const grants = COURSES_META
+            .filter((co) => co.id !== cls.course_id)
+            .map((co) => ({
+              target_course_id: co.id,
+              course_key: co.course_key,
+              title: co.title,
+              tagline: co.tagline,
+              enabled: enabledSet.has(co.id),
+              recommended:
+                (cls.course_id === "dsa" && (co.id === "cp1" || co.id === "cp2")) ||
+                (cls.course_id === "cp2" && co.id === "cp1"),
+            }))
+            .sort((a, b) => Number(b.recommended) - Number(a.recommended) || a.target_course_id.localeCompare(b.target_course_id));
+
+          const stuRows = cls.class_id === DSA_HYBRID_CLASS_ID ? dsaTeacherReviewStudents : [];
+          const activeCount = stuRows.filter((s) => s.items_visited > 0).length;
+          const totalVisited = stuRows.reduce((acc, s) => acc + (s.items_visited || 0), 0);
+          const totalCompleted = stuRows.reduce((acc, s) => acc + (s.completed_count || 0), 0);
+          const topSkills =
+            cls.class_id === DSA_HYBRID_CLASS_ID
+              ? [
+                  { skill_id: "list", review_course_id: "cp1", students_count: 2, items_visited: 5, completed_count: 4 },
+                  { skill_id: "dict", review_course_id: "cp1", students_count: 1, items_visited: 2, completed_count: 1 },
+                  { skill_id: "adv_funcs", review_course_id: "cp2", students_count: 1, items_visited: 2, completed_count: 1 },
+                ]
+              : [];
+
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            course_key: cls.course_key,
+            display_name: cls.display_name,
+            academic_year: cls.academic_year,
+            grants,
+            summary: {
+              active_students_count: activeCount,
+              total_items_visited: totalVisited,
+              total_items_completed: totalCompleted,
+              top_skills: topSkills,
+            },
+            students: stuRows,
+          });
+        }
+
         return json(200, { ok: true });
       }
 
@@ -1868,7 +2243,18 @@ function createStep2MockSupabase() {
     });
   }
 
-  return { installOnContext, sessions, rpcLog, oauthRedirects, students, classes, progressStore };
+  return {
+    installOnContext,
+    sessions,
+    rpcLog,
+    oauthRedirects,
+    students,
+    classes,
+    progressStore,
+    reviewActivities,
+    DSA_HYBRID_CLASS_ID,
+    DSA_REVIEW_CLASS_ID,
+  };
 }
 
 function attachPageMonitors(page) {
@@ -3069,6 +3455,481 @@ async function main() {
           mon.consoleErrors.length === 0 &&
           mon.pageErrors.length === 0,
         `calSaved=${Boolean(saveCalRpc)}, polSaved=${Boolean(savePolRpc)}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+      );
+
+      await ctx.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // SUITE 8: Step 4 Student Cross-Course Review Access & Prerequisite Jump/Return
+    // -----------------------------------------------------------------------
+    console.log("\n=== SUITE 8: STEP 4 STUDENT CROSS-COURSE REVIEW ACCESS & PREREQUISITE JUMP/RETURN ===");
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1360, height: 920 } });
+      await mock.installOnContext(ctx, { sessionKey: "dsaReviewGoogle" });
+      const page = await ctx.newPage();
+      const mon = attachPageMonitors(page);
+
+      // 8A. Course Home cleanly separates "Your courses" (DSA) and "Review" (CP1, CP2)
+      await page.goto(`${baseOrigin}/courses/pyquest/`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#pq-your-courses-heading", { timeout: 12000 });
+      await page.waitForSelector("#pq-review-courses-heading", { timeout: 12000 });
+
+      const yourSecText = await page.locator('section[aria-labelledby="pq-your-courses-heading"]').innerText();
+      const reviewSecText = await page.locator('section[aria-labelledby="pq-review-courses-heading"]').innerText();
+      const yourCourseIds = await page.evaluate(() =>
+        [...document.querySelectorAll('section[aria-labelledby="pq-your-courses-heading"] article[data-course-id]')].map(
+          (el) => el.getAttribute("data-course-id")
+        )
+      );
+      const reviewCourseIds = await page.evaluate(() =>
+        [...document.querySelectorAll('section[aria-labelledby="pq-review-courses-heading"] article[data-course-id]')].map(
+          (el) => el.getAttribute("data-course-id")
+        )
+      );
+
+      check(
+        'step4-course-home: separates "Your courses" (DSA) and "Review" (CP1, CP2) with "Practice only · All built weeks unlocked"',
+        JSON.stringify(yourCourseIds) === JSON.stringify(["dsa"]) &&
+          JSON.stringify(reviewCourseIds.slice().sort()) === JSON.stringify(["cp1", "cp2"]) &&
+          yourSecText.includes("Your courses") &&
+          yourSecText.includes("Data Structures and Algorithms") &&
+          !yourSecText.includes("Computer Programming I") &&
+          reviewSecText.includes("Review") &&
+          reviewSecText.includes("Practice only · All built weeks unlocked") &&
+          reviewSecText.includes("Computer Programming I") &&
+          reviewSecText.includes("Computer Programming II") &&
+          reviewSecText.includes("Open for review"),
+        `your=[${yourCourseIds.join(",")}], review=[${reviewCourseIds.join(",")}]`
+      );
+
+      // 8B. Entering CP1 in review mode: banner, all 14 built weeks unlocked, hidden CHECKPOINT/grades, #league note, :cp1 storage
+      await page.locator('section[aria-labelledby="pq-review-courses-heading"] article[data-course-id="cp1"] button').click();
+      await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+      await page.waitForSelector('[data-pq-review-banner="true"]', { timeout: 10000 });
+      await dismissOnboardingIfOpen(page);
+
+      const cp1BannerText = (await page.locator('[data-pq-review-banner="true"]').innerText()).trim();
+      const cp1HudText = (await page.locator("header.hud").innerText()).trim();
+      const cp1WeekAudit = await page.evaluate(() => {
+        const nodes = [...document.querySelectorAll("[data-pq-week]")];
+        return {
+          count: nodes.length,
+          allUnlocked: nodes.length === 14 && nodes.every((n) => n.getAttribute("data-pq-unlocked") === "true" && n.tagName.toLowerCase() === "a"),
+        };
+      });
+
+      // Persist a CP1-only review draft to verify strict localStorage isolation against :dsa
+      await page.evaluate(() => {
+        PQ.State.s.drafts = Object.assign({}, PQ.State.s.drafts, { "cp1-rev-only": "ONLY_IN_CP1_REVIEW" });
+        PQ.State.persistNow();
+      });
+
+      // Week 6 in review mode hides CHECKPOINT tab
+      await page.evaluate(() => { location.hash = "#world-w6"; });
+      await page.waitForSelector(".pq-part-tabs", { timeout: 8000 });
+      const cp1W6Tabs = await page.evaluate(() =>
+        [...document.querySelectorAll(".pq-part-tabs [data-pq-part-tab]")].map((b) => b.dataset.pqPartTab)
+      );
+
+      // Direct #checkpoint-6 route in review mode is blocked cleanly
+      await page.evaluate(() => { location.hash = "#checkpoint-6"; });
+      await page.waitForFunction(() => document.body.innerText.includes("Checkpoints are hidden in review courses"), { timeout: 6000 });
+      const reviewChkBlocked = await page.evaluate(() =>
+        document.body.innerText.includes("Checkpoints are hidden in review courses")
+      );
+
+      // #progress in review mode hides My Checkpoint Scores / grades
+      await page.evaluate(() => { location.hash = "#progress"; });
+      await page.waitForSelector(".pq-progress-view", { timeout: 8000 });
+      const reviewProgressAudit = await page.evaluate(() => ({
+        hasCheckpointCard: document.querySelectorAll('[data-pq-my-checkpoints="true"]').length > 0,
+        text: document.querySelector(".pq-progress-view")?.innerText || "",
+      }));
+
+      // #league in review mode displays plain note
+      await page.evaluate(() => { location.hash = "#league"; });
+      await page.waitForFunction(
+        () => document.body.innerText.includes("Review practice is not shown in this course's league"),
+        { timeout: 6000 }
+      );
+      const reviewLeagueText = await page.locator("#main").innerText();
+
+      check(
+        'step4-cp1-review-mode: shows Review Mode banner, unlocks all 14 built weeks, hides CHECKPOINT/grades & displays plain #league note',
+        cp1BannerText.includes("Review mode · Computer Programming I") &&
+          /Practice only/i.test(cp1BannerText) &&
+          !/\bnull\b/i.test(cp1HudText) &&
+          cp1WeekAudit.count === 14 &&
+          cp1WeekAudit.allUnlocked &&
+          cp1W6Tabs.includes("core") &&
+          cp1W6Tabs.includes("practice") &&
+          cp1W6Tabs.includes("challenge") &&
+          !cp1W6Tabs.includes("checkpoint") &&
+          reviewChkBlocked &&
+          !reviewProgressAudit.hasCheckpointCard &&
+          /Practice only/i.test(reviewProgressAudit.text) &&
+          reviewLeagueText.includes("Review practice is not shown in this course's league"),
+        `builtWeeks=${cp1WeekAudit.count}, w6Tabs=[${cp1W6Tabs.join(",")}], hudClean=${!/\bnull\b/i.test(cp1HudText)}, leagueNote=ok`
+      );
+
+      // 8C. Entering CP2 (unbuilt stub) in review mode hides unbuilt weeks cleanly with "Showing built weeks only" note
+      await page.evaluate(() => PQPlatform.showCourseHome());
+      await page.waitForSelector("#pq-review-courses-heading", { timeout: 8000 });
+      await page.locator('section[aria-labelledby="pq-review-courses-heading"] article[data-course-id="cp2"] button').click();
+      await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+      await page.waitForSelector('[data-pq-built-weeks-note="true"]', { timeout: 8000 });
+
+      const cp2ReviewAudit = await page.evaluate(() => ({
+        courseId: PQPlatform.getActiveCourseId(),
+        banner: document.querySelector('[data-pq-review-banner="true"]')?.innerText || "",
+        note: document.querySelector('[data-pq-built-weeks-note="true"]')?.innerText || "",
+        weekNodes: document.querySelectorAll("[data-pq-week]").length,
+        mainText: document.querySelector("#main")?.innerText || "",
+      }));
+
+      check(
+        'step4-cp2-unbuilt-review: hides unbuilt weeks cleanly & displays "Showing built weeks only" note',
+        cp2ReviewAudit.courseId === "cp2" &&
+          cp2ReviewAudit.banner.includes("Review mode · Computer Programming II") &&
+          cp2ReviewAudit.weekNodes === 0 &&
+          cp2ReviewAudit.note.includes("Showing built weeks only") &&
+          cp2ReviewAudit.mainText.includes("No built weeks in CP2 yet"),
+        `weekNodes=${cp2ReviewAudit.weekNodes}, note="${cp2ReviewAudit.note}"`
+      );
+
+      // 8D. Switch to DSA: verify :cp1 vs :dsa localStorage isolation + repeated-failure & diagnostic triggers
+      await page.evaluate(() => PQPlatform.showCourseHome());
+      await page.waitForSelector("#pq-your-courses-heading", { timeout: 8000 });
+      await page.locator('section[aria-labelledby="pq-your-courses-heading"] article[data-course-id="dsa"] button').click();
+      await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+      await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "dsa", { timeout: 10000 });
+      await dismissOnboardingIfOpen(page);
+
+      await page.evaluate(() => {
+        PQ.State.s.drafts = Object.assign({}, PQ.State.s.drafts, { "dsa-main-only": "ONLY_IN_DSA_MAIN" });
+        PQ.State.persistNow();
+      });
+
+      const storageIsoAudit = await page.evaluate(() => {
+        const cp1Raw = localStorage.getItem("pyquest-platform-state-v1:cp1") || "";
+        const dsaRaw = localStorage.getItem("pyquest-platform-state-v1:dsa") || "";
+        return {
+          cp1HasOwn: cp1Raw.includes("ONLY_IN_CP1_REVIEW"),
+          cp1HasDsa: cp1Raw.includes("ONLY_IN_DSA_MAIN"),
+          dsaHasOwn: dsaRaw.includes("ONLY_IN_DSA_MAIN"),
+          dsaHasCp1: dsaRaw.includes("ONLY_IN_CP1_REVIEW"),
+        };
+      });
+
+      // Verify repeated-failure (>= 2 failures) triggers Priority 1 in PQReviewBridge & inline "Need a quick review first?" card
+      const repeatFailAudit = await page.evaluate(() => {
+        const synthItem = {
+          id: "dsa-w02-dynarray-probe",
+          title: "Growable Array Append",
+          week: 2,
+          prerequisites: ["cp1:lists"],
+          skills: ["dynamic_array"],
+        };
+        const sugs = PQReviewBridge.buildCrossCourseSuggestions({
+          courseId: "dsa",
+          items: [synthItem],
+          state: { itemFailures: { "dsa-w02-dynarray-probe": 2 }, done: {} },
+          pacing: PQCloud.getCachedPacing("dsa"),
+        });
+        const host = document.createElement("div");
+        PQ.State.s.itemFailures = Object.assign({}, PQ.State.s.itemFailures, { "dsa-w02-dynarray-probe": 2 });
+        const handle = PQ.mountPrereqReviewCard(host, synthItem);
+        const cardText = host.textContent || "";
+        const hasJumpBtn = Boolean(host.querySelector("[data-pq-jump-review]"));
+        handle.destroy();
+        delete PQ.State.s.itemFailures["dsa-w02-dynarray-probe"];
+        return {
+          first: sugs[0]
+            ? {
+                triggerSource: sugs[0].triggerSource,
+                reviewCourseId: sugs[0].reviewCourseId,
+                skillId: sugs[0].skillId,
+                skillLabel: sugs[0].skillLabel,
+                itemId: sugs[0].itemId,
+              }
+            : null,
+          cardText,
+          hasJumpBtn,
+        };
+      });
+
+      check(
+        'step4-storage-and-triggers: keeps :cp1 and :dsa localStorage strictly isolated & triggers CP1 review on repeated DSA failures',
+        storageIsoAudit.cp1HasOwn &&
+          !storageIsoAudit.cp1HasDsa &&
+          storageIsoAudit.dsaHasOwn &&
+          !storageIsoAudit.dsaHasCp1 &&
+          repeatFailAudit.first?.triggerSource === "repeated_failure" &&
+          repeatFailAudit.first?.reviewCourseId === "cp1" &&
+          repeatFailAudit.first?.skillId === "list" &&
+          repeatFailAudit.first?.skillLabel === "Lists" &&
+          repeatFailAudit.cardText.includes("Need a quick review first?") &&
+          repeatFailAudit.cardText.includes("Review Lists in CP1") &&
+          repeatFailAudit.hasJumpBtn,
+        `cp1/dsa isolated, repeatedFail=${repeatFailAudit.first?.itemId}`
+      );
+
+      // 8E. Prerequisite jump & return flow from DSA diagnostic weak skill ("cp1:lists") in "Next for you"
+      await page.evaluate(() => { location.hash = "#progress"; });
+      await page.waitForSelector('.pq-next-card[data-pq-next-kind="review"][data-pq-next-cross-course="cp1"]', { timeout: 10000 });
+      const dsaNextText = (await page.locator(".pq-next-card").textContent()) || "";
+
+      const rpcIdxBeforeJump = mock.rpcLog.length;
+      await page.click('.pq-next-card [data-pq-next-action="primary"]');
+
+      // Lands in CP1 Review Mode with Review Mode banner + "Reviewing Lists for DSA" return bar + CP1 Lists quiz
+      await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "cp1", { timeout: 12000 });
+      await page.waitForSelector('[data-pq-review-banner="true"]', { timeout: 10000 });
+      await page.waitForSelector('[data-pq-return-bar="true"]', { timeout: 10000 });
+      await page.waitForSelector("button.opt", { timeout: 10000 });
+
+      // Wait briefly for non-blocking open record_review_activity RPC to land
+      await page.waitForTimeout(300);
+      const returnBarText = ((await page.locator('[data-pq-return-bar="true"]').textContent()) || "").replace(/\s+/g, " ").trim();
+      const reviewHudText = (await page.locator("header.hud").innerText()).trim();
+      const openRevRpc = mock.rpcLog
+        .slice(rpcIdxBeforeJump)
+        .find((r) => r.rpcName === "record_review_activity" && r.body?.p_completed === false);
+
+      // Solve the CP1 Lists quiz -> fires record_review_activity (p_completed: true) & renders post-solve "Ready to go back?" button
+      await page.locator("button.opt").first().click();
+      await page.waitForSelector('[data-pq-return-after-solve="true"]', { timeout: 10000 });
+      await page.waitForTimeout(300);
+
+      const postSolveBtnText = ((await page.locator('[data-pq-return-after-solve="true"]').textContent()) || "").replace(/\s+/g, " ").trim();
+      const solveRevRpc = mock.rpcLog
+        .slice(rpcIdxBeforeJump)
+        .find((r) => r.rpcName === "record_review_activity" && r.body?.p_completed === true);
+
+      // Save clean visual screenshot of CP1 Review Mode (Review Mode banner + "Reviewing ... for DSA" return bar + post-solve return CTA)
+      if (SCREENSHOT_DIR) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const shotPath = path.join(SCREENSHOT_DIR, "step4-review-mode.png");
+        await page.screenshot({ path: shotPath, fullPage: true });
+        savedScreenshots.push(shotPath);
+      }
+
+      // Click post-solve "Ready to go back?" button -> returns cleanly to DSA & clears return context
+      await page.click('[data-pq-return-after-solve="true"]');
+      await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "dsa", { timeout: 12000 });
+      await page.waitForFunction(() => !document.querySelector('[data-pq-review-banner="true"]'), { timeout: 8000 });
+      const afterReturnAudit = await page.evaluate(() => ({
+        courseId: PQPlatform.getActiveCourseId(),
+        returnCtx: PQReviewBridge.getReturnContext(),
+        hasReviewBanner: Boolean(document.querySelector('[data-pq-review-banner="true"]')),
+        hasReturnBar: Boolean(document.querySelector('[data-pq-return-bar="true"]')),
+      }));
+
+      check(
+        'step4-prereq-jump-return: DSA "Next for you" (cp1:lists) -> CP1 return bar -> record_review_activity open & solve -> "Ready to go back?" returns cleanly to DSA',
+        /next for you/i.test(dsaNextText) &&
+          dsaNextText.includes("CP1 REVIEW") &&
+          dsaNextText.includes("Lists") &&
+          /Review in CP1/i.test(dsaNextText) &&
+          returnBarText.includes("Reviewing Lists for DSA") &&
+          !returnBarText.includes("DSA: DSA") &&
+          /Return to DSA/i.test(returnBarText) &&
+          !/\bnull\b/i.test(reviewHudText) &&
+          Boolean(openRevRpc) &&
+          openRevRpc.body?.p_review_course_id === "cp1" &&
+          openRevRpc.body?.p_item_id === "q-range-len-crash" &&
+          openRevRpc.body?.p_skill_id === "list" &&
+          openRevRpc.body?.p_source_course_id === "dsa" &&
+          openRevRpc.body?.p_source_class_id === mock.DSA_REVIEW_CLASS_ID &&
+          Boolean(solveRevRpc) &&
+          solveRevRpc.body?.p_review_course_id === "cp1" &&
+          solveRevRpc.body?.p_item_id === "q-range-len-crash" &&
+          solveRevRpc.body?.p_completed === true &&
+          /Ready to go back\?/i.test(postSolveBtnText) &&
+          /Return to DSA/i.test(postSolveBtnText) &&
+          !postSolveBtnText.includes("DSA: DSA") &&
+          afterReturnAudit.courseId === "dsa" &&
+          afterReturnAudit.returnCtx === null &&
+          !afterReturnAudit.hasReviewBanner &&
+          !afterReturnAudit.hasReturnBar &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `openRpc=${Boolean(openRevRpc)}, solveRpc=${Boolean(solveRevRpc)}, returnedCourse=${afterReturnAudit.courseId}, hudClean=${!/\bnull\b/i.test(reviewHudText)}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+      );
+
+      await ctx.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // SUITE 9: Step 4 Teacher Mode Review Access & Activity Tracking
+    // -----------------------------------------------------------------------
+    console.log("\n=== SUITE 9: STEP 4 TEACHER MODE (REVIEW ACCESS & ACTIVITY TRACKING) ===");
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+      await mock.installOnContext(ctx, { sessionKey: "teacher" });
+      const page = await ctx.newPage();
+      const mon = attachPageMonitors(page);
+
+      await page.goto(`${baseOrigin}/courses/pyquest/dsa/#teacher`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+      await page.waitForSelector('button[role="tab"]:has-text("Pacing & Grades")', { timeout: 10000 });
+
+      // 9A. "Pacing & Grades" "Manage review access" button jumps directly to "Review Access" tab
+      await page.click('button[role="tab"]:has-text("Pacing & Grades")');
+      await page.waitForSelector('button[data-action="manage-review-access"]', { timeout: 10000 });
+      const pacingReviewPanelText = await page.locator(".pq-pacing-review-panel").innerText();
+
+      await page.click('button[data-action="manage-review-access"]');
+      await page.waitForSelector(".pq-teacher-review .pq-review-grants-card", { timeout: 10000 });
+      const reviewTabActive = await page.evaluate(() => {
+        const activeTab = document.querySelector('button[role="tab"].on');
+        return Boolean(activeTab && activeTab.textContent.includes("Review Access"));
+      });
+
+      check(
+        'step4-teacher-manage-jump: "Manage review access" button in "Pacing & Grades" jumps directly to "Review Access" tab',
+        pacingReviewPanelText.includes("Review Activity in Other Courses") &&
+          pacingReviewPanelText.includes("Selin Arslan") &&
+          pacingReviewPanelText.includes("6 visited") &&
+          pacingReviewPanelText.includes("4 review items done") &&
+          reviewTabActive,
+        "jumped cleanly from Pacing & Grades -> Review Access"
+      );
+
+      // 9B. DSA recommended grants (CP1, CP2), toggle calls teacher_set_review_grant, & "Enable recommended" works
+      const cp1RowText = await page.locator('.pq-review-grant-row[data-review-course="cp1"]').innerText();
+      const cp2RowText = await page.locator('.pq-review-grant-row[data-review-course="cp2"]').innerText();
+      const cp1InitChecked = await page.locator('button[data-review-toggle="cp1"]').getAttribute("aria-checked");
+      const cp2InitChecked = await page.locator('button[data-review-toggle="cp2"]').getAttribute("aria-checked");
+      const enableRecInitiallyVisible = await page.locator('button[data-action="enable-recommended"]').isVisible();
+
+      const rpcIdxStartGrants = mock.rpcLog.length;
+
+      // Toggle CP1 ON -> calls teacher_set_review_grant(DSA_HYBRID_CLASS_ID, "cp1", true)
+      await page.click('button[data-review-toggle="cp1"]');
+      await page.waitForFunction(
+        () => document.querySelector('button[data-review-toggle="cp1"]')?.getAttribute("aria-checked") === "true",
+        { timeout: 8000 }
+      );
+      const kpiAfterOne = await page.locator(".pq-review-kpis").innerText();
+
+      // Click "Enable recommended" -> enables remaining recommended course (CP2) via teacher_set_review_grant
+      await page.click('button[data-action="enable-recommended"]');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('button[data-review-toggle="cp1"]')?.getAttribute("aria-checked") === "true" &&
+          document.querySelector('button[data-review-toggle="cp2"]')?.getAttribute("aria-checked") === "true" &&
+          !document.querySelector('button[data-action="enable-recommended"]'),
+        { timeout: 8000 }
+      );
+      const kpiAfterAll = await page.locator(".pq-review-kpis").innerText();
+
+      const grantRpcs = mock.rpcLog.slice(rpcIdxStartGrants).filter((r) => r.rpcName === "teacher_set_review_grant");
+      const cp1SetRpc = grantRpcs.find((r) => r.body?.p_target_course_id === "cp1" && r.body?.p_enabled === true);
+      const cp2SetRpc = grantRpcs.find((r) => r.body?.p_target_course_id === "cp2" && r.body?.p_enabled === true);
+
+      check(
+        'step4-teacher-review-grants: renders DSA recommended grants (CP1, CP2), toggle calls teacher_set_review_grant & "Enable recommended" works',
+        cp1RowText.includes("CP1") &&
+          cp1RowText.includes("Recommended") &&
+          cp2RowText.includes("CP2") &&
+          cp2RowText.includes("Recommended") &&
+          cp1InitChecked === "false" &&
+          cp2InitChecked === "false" &&
+          enableRecInitiallyVisible &&
+          Boolean(cp1SetRpc) &&
+          cp1SetRpc.body?.p_class_id === mock.DSA_HYBRID_CLASS_ID &&
+          Boolean(cp2SetRpc) &&
+          cp2SetRpc.body?.p_class_id === mock.DSA_HYBRID_CLASS_ID &&
+          kpiAfterOne.includes("1 / 2") &&
+          kpiAfterAll.includes("2 / 2"),
+        `cp1ToggleRpc=${Boolean(cp1SetRpc)}, enableRecCp2Rpc=${Boolean(cp2SetRpc)}, enabled=2/2`
+      );
+
+      // 9C. KPI cards, Top Revisited Prerequisite Skills & 7-column student table + clean visual screenshot
+      const reviewRootText = await page.locator(".pq-teacher-review").innerText();
+      const tableAudit = await page.evaluate(() => {
+        const headers = [...document.querySelectorAll(".pq-review-table thead th")].map((th) => th.textContent.trim());
+        const rows = [...document.querySelectorAll(".pq-review-table tbody tr")].map((tr) => ({
+          id: tr.getAttribute("data-review-student"),
+          cells: [...tr.querySelectorAll("td")].map((td) => td.innerText.replace(/\s+/g, " ").trim()),
+        }));
+        const kpis = [...document.querySelectorAll(".pq-review-kpis .statbox")].map((b) =>
+          b.innerText.replace(/\s+/g, " ").trim()
+        );
+        return { headers, rows, kpis };
+      });
+
+      // Capture clean visual screenshot of Teacher Mode DSA "Review Access" tab before testing filter/off-toggle
+      if (SCREENSHOT_DIR) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const shotPath = path.join(SCREENSHOT_DIR, "step4-teacher-review.png");
+        await page.screenshot({ path: shotPath, fullPage: true });
+        savedScreenshots.push(shotPath);
+      }
+
+      // Verify search filter works on skill label ("Dictionaries" -> filters down to Selin Arslan)
+      await page.fill('input[data-review-filter="search"]', "Dictionaries");
+      const filteredRowCount = await page.locator(".pq-review-table tbody tr").count();
+      await page.fill('input[data-review-filter="search"]', "");
+
+      // Verify toggling CP2 OFF also calls teacher_set_review_grant(p_enabled: false) and restores "Enable recommended"
+      const rpcIdxBeforeOff = mock.rpcLog.length;
+      await page.click('button[data-review-toggle="cp2"]');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('button[data-review-toggle="cp2"]')?.getAttribute("aria-checked") === "false" &&
+          Boolean(document.querySelector('button[data-action="enable-recommended"]')),
+        { timeout: 8000 }
+      );
+      const cp2OffRpc = mock.rpcLog
+        .slice(rpcIdxBeforeOff)
+        .find((r) => r.rpcName === "teacher_set_review_grant" && r.body?.p_target_course_id === "cp2" && r.body?.p_enabled === false);
+
+      const expectedHeaders = [
+        "Student No",
+        "Full Name",
+        "Review Courses Used",
+        "Prerequisite Skills Revisited",
+        "Items Visited",
+        "Items Completed",
+        "Last Review Activity",
+      ];
+      const selinRow = tableAudit.rows.find((r) => r.id === "s-dsa-t1");
+      const keremRow = tableAudit.rows.find((r) => r.id === "s-dsa-t2");
+
+      check(
+        'step4-teacher-review-activity-table: renders 4 KPI cards, Top Skills & 7-column student table with skills visited and items visited/completed',
+        tableAudit.kpis.length === 4 &&
+          tableAudit.kpis[0].includes("2") &&
+          tableAudit.kpis[0].includes("Students using review") &&
+          tableAudit.kpis[1].includes("9") &&
+          tableAudit.kpis[1].includes("Review items visited") &&
+          tableAudit.kpis[2].includes("6") &&
+          tableAudit.kpis[2].includes("Review items completed") &&
+          tableAudit.kpis[3].includes("2 / 2") &&
+          JSON.stringify(tableAudit.headers) === JSON.stringify(expectedHeaders) &&
+          tableAudit.rows.length === 3 &&
+          Boolean(selinRow) &&
+          selinRow.cells[0] === "2026301" &&
+          selinRow.cells[1].includes("Selin Arslan") &&
+          selinRow.cells[2].includes("CP1") &&
+          selinRow.cells[2].includes("CP2") &&
+          selinRow.cells[3].includes("Lists") &&
+          selinRow.cells[3].includes("Dictionaries") &&
+          selinRow.cells[4] === "6" &&
+          selinRow.cells[5] === "4" &&
+          Boolean(keremRow) &&
+          keremRow.cells[3].includes("Lists") &&
+          keremRow.cells[4] === "3" &&
+          keremRow.cells[5] === "2" &&
+          reviewRootText.includes("Top Revisited Prerequisite Skills") &&
+          filteredRowCount === 1 &&
+          Boolean(cp2OffRpc) &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `cols=${tableAudit.headers.length}, rows=${tableAudit.rows.length}, filtered=${filteredRowCount}, toggleOff=${Boolean(cp2OffRpc)}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
       );
 
       await ctx.close();

@@ -1131,3 +1131,387 @@ from jsonb_array_elements(public.teacher_get_class_pacing_grid((select id from t
 select 'teacher_pacing_grid_diag_skills',
   d ->> 'skill_id', d ->> 'avg_score', d ->> 'students_tested', d ->> 'weak_student_count'
 from jsonb_array_elements(public.teacher_get_class_pacing_grid((select id from t.cls where slug='dsa')) -> 'diagnostic_skill_summary') d;
+
+-- ============================================================================
+-- 19) Step 4: review_activity RLS, Privilege Lockdown & Teacher Authorization
+-- ============================================================================
+reset role;
+
+select 'step4_review_activity_rls_and_privs',
+  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity = false),
+  has_table_privilege('anon', 'public.review_activity', 'select'),
+  has_table_privilege('anon', 'public.review_activity', 'insert'),
+  has_table_privilege('authenticated', 'public.review_activity', 'select'),
+  has_table_privilege('authenticated', 'public.review_activity', 'insert'),
+  has_table_privilege('authenticated', 'public.review_activity', 'update'),
+  has_table_privilege('authenticated', 'public.review_activity', 'delete'),
+  has_function_privilege('anon', 'public.teacher_get_review_grants(uuid)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_set_review_grant(uuid,text,boolean)', 'execute'),
+  has_function_privilege('anon', 'public.record_review_activity(text,text,text,boolean,uuid,text,text)', 'execute'),
+  has_function_privilege('authenticated', 'public.record_review_activity(text,text,text,boolean,uuid,text,text)', 'execute');
+
+-- Non-teacher authenticated student (Bora) MUST be blocked from teacher_get_review_grants & teacher_set_review_grant
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+
+do $$
+declare
+  v_blocked integer := 0;
+  v_cid uuid;
+begin
+  select id into v_cid from t.cls where slug = 'dsa';
+  begin perform public.teacher_get_review_grants(v_cid); exception when others then v_blocked := v_blocked + 1; end;
+  begin perform public.teacher_set_review_grant(v_cid, 'cp2', true); exception when others then v_blocked := v_blocked + 1; end;
+  if v_blocked <> 2 then
+    raise exception 'Expected both Step 4 teacher RPCs to reject student, got %', v_blocked;
+  end if;
+end $$;
+select 'step4_student_blocked_from_teacher_rpcs', 'ok';
+
+-- ============================================================================
+-- 20) Step 4: Review Grants, Recommended Flags, Self-Grant Rejection & Toggle
+-- ============================================================================
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+-- Self-grant MUST be rejected
+select 'step4_self_grant_rejected',
+  j ->> 'ok', j ->> 'error'
+from (
+  select public.teacher_set_review_grant((select id from t.cls where slug='dsa'), 'dsa', true) j
+) x;
+
+-- DSA grants CP2 in addition to CP1; test idempotent on -> off -> on toggle
+select 'step4_dsa_grant_cp2_on',
+  j ->> 'ok', j ->> 'course_id', j ->> 'target_course_id', j ->> 'enabled'
+from (
+  select public.teacher_set_review_grant((select id from t.cls where slug='dsa'), 'cp2', true) j
+) x;
+
+select 'step4_dsa_grant_cp2_off',
+  j ->> 'ok', j ->> 'enabled'
+from (
+  select public.teacher_set_review_grant((select id from t.cls where slug='dsa'), 'cp2', false) j
+) x;
+
+select 'step4_dsa_grant_cp2_re_on',
+  j ->> 'ok', j ->> 'enabled'
+from (
+  select public.teacher_set_review_grant((select id from t.cls where slug='dsa'), 'cp2', true) j
+) x;
+
+-- Verify recommended defaults across DSA (cp1+cp2 recommended), CP2 (cp1 recommended), CP1 (none recommended)
+select 'step4_grants_dsa',
+  g ->> 'target_course_id', g ->> 'enabled', g ->> 'recommended'
+from jsonb_array_elements(public.teacher_get_review_grants((select id from t.cls where slug='dsa')) -> 'grants') g;
+
+select 'step4_grants_cp2',
+  g ->> 'target_course_id', g ->> 'enabled', g ->> 'recommended'
+from jsonb_array_elements(public.teacher_get_review_grants((select id from t.cls where slug='cp2')) -> 'grants') g;
+
+select 'step4_grants_cp1',
+  g ->> 'target_course_id', g ->> 'enabled', g ->> 'recommended'
+from jsonb_array_elements(public.teacher_get_review_grants((select id from t.cls where slug='cp1')) -> 'grants') g;
+
+-- ============================================================================
+-- 21) Step 4: Review Pacing (All Weeks Unlocked, Granting Classes) & Checkpoint Blocks
+-- ============================================================================
+-- Ece (DSA-enrolled, CP1 review-only) gets ALL 14 CP1 weeks unlocked despite CP1 calendar, grade=null, checkpoints=[], and granting_classes=[DSA]
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+select 'step4_ece_cp1_review_pacing',
+  j ->> 'ok',
+  j ->> 'is_review',
+  j ->> 'has_calendar',
+  coalesce(j ->> 'grade', 'NULL'),
+  jsonb_array_length(j -> 'checkpoints'),
+  (select count(*) from jsonb_array_elements(j -> 'schedule') e where (e ->> 'unlocked')::boolean = true),
+  jsonb_array_length(j -> 'schedule'),
+  jsonb_array_length(j -> 'granting_classes'),
+  (j -> 'granting_classes' -> 0 ->> 'course_id'),
+  (j -> 'granting_classes' -> 0 ->> 'display_name')
+from (
+  select public.get_my_course_pacing('cp1', null, (select token from t.tok where name='ece_dsa')) j
+) x;
+
+-- Bora (CP1-enrolled) starts a CP1 W1 checkpoint attempt; Ece (CP1 review-only) MUST be blocked from BOTH start & submit!
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='cp1'), 1, 3, '["cp1-test-q1"]'::jsonb, null
+  ) j
+)
+insert into t.chk select 'bora_cp1_w1_a1', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+select 'step4_review_student_start_cp1_blocked',
+  j ->> 'ok', j ->> 'error', j ->> 'code'
+from (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='cp1'), 1, 3, '["cp1-test-q1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+select 'step4_review_student_submit_cp1_blocked',
+  j ->> 'ok', j ->> 'error', j ->> 'code'
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='bora_cp1_w1_a1'),
+    '[{"item_id":"cp1-test-q1","mode":"quiz","answer":"A"}]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- ============================================================================
+-- 22) Step 4: Isolated Review Practice & STRICT Target Course Exclusion
+-- ============================================================================
+-- Ece solves a CP1 review item first (verified attempt), then claims CP1 review reward, then saves separate CP1 review progress
+select 'step4_ece_cp1_review_quiz',
+  public.grade_quiz_answer('cp1-test-q1', 'A', 'quiz', false, (select token from t.tok where name='ece_dsa')) ->> 'correct';
+
+select 'step4_ece_cp1_review_claim_and_save',
+  c ->> 'ok',
+  c ->> 'is_review',
+  c ->> 'awarded',
+  c ->> 'awarded_xp',
+  sv ->> 'ok',
+  sv ->> 'is_review'
+from (
+  select public.claim_activity_reward(
+    'cp1-test-q1', 'quiz', 'first_solve', 1::smallint, 'w01_vars', 'campaign', 1::smallint,
+    '{}'::jsonb, 1, null, null, 'cp1', null, (select token from t.tok where name='ece_dsa')
+  ) c,
+  public.save_player_progress(
+    '{"done":{"cp1-test-q1":1,"cp1-w04-lists-1":1},"reviewMarker":"cp1_only"}'::jsonb,
+    null, 'cp1', (select token from t.tok where name='ece_dsa')
+  ) sv
+) x;
+
+-- Confirm Ece's CP1 progress is saved separately with class_id=NULL, DSA XP/progress untouched, and ZERO CP1 league_evidence row!
+reset role;
+select 'step4_ece_progress_and_league_isolation',
+  (select pp.class_id is null from public.player_progress pp join public.students s on s.id = pp.student_id where s.student_no='2025003' and pp.course_id='cp1'),
+  (select pp.state ->> 'reviewMarker' from public.player_progress pp join public.students s on s.id = pp.student_id where s.student_no='2025003' and pp.course_id='cp1'),
+  (select (pp.state -> 'done' ? 'ece_dsa') from public.player_progress pp join public.students s on s.id = pp.student_id where s.student_no='2025003' and pp.course_id='dsa'),
+  (select le.authoritative_xp from public.league_evidence le join public.students s on s.id = le.student_id where s.student_no='2025003' and le.course_id='dsa'),
+  (select count(*) from public.league_evidence le join public.students s on s.id = le.student_id where s.student_no='2025003' and le.course_id='cp1');
+
+-- Confirm Ece is STRICTLY EXCLUDED from ALL CP1 target-course views:
+--   1) CP1 leaderboard
+--   2) CP1 teacher_get_class_progress (by class_id AND by course_id only!)
+--   3) CP1 teacher_get_league_analytics
+--   4) CP1 teacher_get_class_pacing_grid
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step4_cp1_strictly_excludes_review_ece',
+  (select count(*) from jsonb_array_elements(public.get_class_leaderboard((select id from t.cls where slug='cp1'), null) -> 'entries') e where e ->> 'name' like '%Ece%'),
+  (select count(*) from jsonb_array_elements(public.teacher_get_class_progress((select id from t.cls where slug='cp1'), null) -> 'rows') r where r ->> 'student_no' = '2025003'),
+  (select count(*) from jsonb_array_elements(public.teacher_get_class_progress(null, 'cp1') -> 'rows') r where r ->> 'student_no' = '2025003'),
+  (select count(*) from jsonb_array_elements(public.teacher_get_league_analytics((select id from t.cls where slug='cp1')) -> 'entries') e where e ->> 'student_no' = '2025003'),
+  (select count(*) from jsonb_array_elements(public.teacher_get_class_pacing_grid((select id from t.cls where slug='cp1')) -> 'students') s where s ->> 'student_no' = '2025003');
+
+-- ============================================================================
+-- 23) Step 4: record_review_activity -> teacher_get_review_grants & Pacing Grid
+-- ============================================================================
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+-- Visit -> Complete -> Re-visit (NEVER un-completes; visited_count increments 1 -> 2 -> 3)
+select 'step4_ece_ra_visit1',
+  j ->> 'ok', j ->> 'source_course_id', j ->> 'review_course_id', j ->> 'item_id', j ->> 'skill_id',
+  j ->> 'visited_count', j ->> 'completed', (j ->> 'completed_at' is not null)
+from (
+  select public.record_review_activity('cp1', 'cp1-w04-lists-1', 'lists', false, null, 'dsa', (select token from t.tok where name='ece_dsa')) j
+) x;
+
+select 'step4_ece_ra_complete',
+  j ->> 'ok', j ->> 'visited_count', j ->> 'completed', (j ->> 'completed_at' is not null)
+from (
+  select public.record_review_activity('cp1', 'cp1-w04-lists-1', 'lists', true, null, 'dsa', (select token from t.tok where name='ece_dsa')) j
+) x;
+
+select 'step4_ece_ra_revisit_stays_completed',
+  j ->> 'ok', j ->> 'visited_count', j ->> 'completed', (j ->> 'completed_at' is not null)
+from (
+  select public.record_review_activity('cp1', 'cp1-w04-lists-1', null, false, null, 'dsa', (select token from t.tok where name='ece_dsa')) j
+) x;
+
+-- Ece also completes a CP1 recursion item and visits a CP2 classes item
+select 'step4_ece_ra_more',
+  (public.record_review_activity('cp1', 'cp1-w08-rec-1', 'recursion', true, (select id from t.cls where slug='dsa'), 'dsa', (select token from t.tok where name='ece_dsa')) ->> 'ok'),
+  (public.record_review_activity('cp2', 'cp2-w03-oop-1', 'classes', false, (select id from t.cls where slug='dsa'), 'dsa', (select token from t.tok where name='ece_dsa')) ->> 'ok');
+
+-- Bora (Google student in DSA) visits CP1 recursion item attributed to DSA
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+
+select 'step4_bora_ra_visit',
+  j ->> 'ok', j ->> 'source_course_id', j ->> 'review_course_id', j ->> 'visited_count', j ->> 'completed'
+from (
+  select public.record_review_activity('cp1', 'cp1-w08-rec-1', 'recursion', false, null, 'dsa', null) j
+) x;
+
+-- Teacher verifies DSA teacher_get_review_grants summary, top_skills & student rows
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step4_teacher_review_grants_summary',
+  j ->> 'ok',
+  j ->> 'course_id',
+  j -> 'summary' ->> 'active_students_count',
+  j -> 'summary' ->> 'total_items_visited',
+  j -> 'summary' ->> 'total_items_completed',
+  (j -> 'summary' -> 'top_skills' -> 0 ->> 'skill_id'),
+  (j -> 'summary' -> 'top_skills' -> 0 ->> 'review_course_id'),
+  (j -> 'summary' -> 'top_skills' -> 0 ->> 'students_count'),
+  (j -> 'summary' -> 'top_skills' -> 0 ->> 'completed_count')
+from (
+  select public.teacher_get_review_grants((select id from t.cls where slug='dsa')) j
+) x;
+
+select 'step4_teacher_review_grants_ece',
+  s ->> 'student_no',
+  (s -> 'courses')::text,
+  (s -> 'skills_visited')::text,
+  s ->> 'items_visited',
+  s ->> 'completed_count',
+  (s ->> 'last_activity_at' is not null)
+from jsonb_array_elements(public.teacher_get_review_grants((select id from t.cls where slug='dsa')) -> 'students') s
+where s ->> 'student_no' = '2025003';
+
+-- Teacher verifies upgraded teacher_get_class_pacing_grid surfaces review_activity directly from public.review_activity!
+select 'step4_pacing_grid_review_activity_ece',
+  (g -> 'review_courses')::text,
+  (s -> 'review_activity' -> 'courses')::text,
+  (s -> 'review_activity' -> 'skills_visited')::text,
+  (s -> 'review_activity' ->> 'items_visited'),
+  (s -> 'review_activity' ->> 'completed_count'),
+  ((s -> 'review_activity' ->> 'last_activity_at') is not null)
+from (
+  select public.teacher_get_class_pacing_grid((select id from t.cls where slug='dsa')) g
+) x,
+jsonb_array_elements(x.g -> 'students') s
+where s ->> 'student_no' = '2025003';
+
+-- ============================================================================
+-- 24) Step 4: Revoking Review Grant Blocks New Activity While Keeping Progress Intact
+-- ============================================================================
+select 'step4_revoke_dsa_cp1',
+  public.teacher_set_review_grant((select id from t.cls where slug='dsa'), 'cp1', false) ->> 'enabled';
+
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+select 'step4_revoked_blocks_record_and_load',
+  (public.record_review_activity('cp1', 'cp1-w09-dict-1', 'dicts', false, null, 'dsa', (select token from t.tok where name='ece_dsa')) ->> 'ok'),
+  (public.record_review_activity('cp1', 'cp1-w09-dict-1', 'dicts', false, null, 'dsa', (select token from t.tok where name='ece_dsa')) ->> 'error'),
+  (public.load_course_progress('cp1', (select token from t.tok where name='ece_dsa')) ->> 'code');
+
+-- Existing CP1 review progress row stays intact in DB; re-enabling restores access immediately!
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select 'step4_reenable_dsa_cp1',
+  public.teacher_set_review_grant((select id from t.cls where slug='dsa'), 'cp1', true) ->> 'enabled';
+
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+select 'step4_reenable_restores_intact_cp1_progress',
+  j ->> 'ok', j ->> 'is_review', (j -> 'state' ->> 'reviewMarker')
+from (
+  select public.load_course_progress('cp1', (select token from t.tok where name='ece_dsa')) j
+) x;
+
+-- ============================================================================
+-- 25) Step 4: link_google_with_pin Merges review_activity & teacher_delete_roster Cleans source_class_id
+-- ============================================================================
+reset role;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-00000000000e', 'deniz.google@school.edu', '{"full_name":"Deniz Google"}');
+
+-- Teacher issues a fresh PIN for Deniz (2025004) so we can log in via PIN
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+with r as (
+  select public.teacher_reset_roster_pins((select id from t.cls where slug='dsa'), array['2025004']) j
+)
+insert into t.pins
+select e ->> 'student_no', e ->> 'pin'
+from r, jsonb_array_elements(r.j -> 'new_pins') e
+on conflict (student_no) do update set pin = excluded.pin;
+
+-- PIN Deniz (2025004) enters DSA via PIN, saves a state.reviewActivity fallback skill, and logs 2 visits (not completed) on cp1-w04-lists-1
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+with r as (
+  select public.enter_class_with_roster('SPRING-DSA', '2025004', (select pin from t.pins where student_no='2025004')) j
+)
+insert into t.tok select 'deniz_dsa', j ->> 'guest_token' from r;
+
+select 'step4_deniz_pin_ra',
+  (public.save_player_progress('{"reviewActivity":{"count":1,"skills":["functions"],"courses":["cp1"]}}'::jsonb, null, 'dsa', (select token from t.tok where name='deniz_dsa')) ->> 'ok'),
+  (public.record_review_activity('cp1', 'cp1-w04-lists-1', 'lists', false, null, 'dsa', (select token from t.tok where name='deniz_dsa')) ->> 'visited_count'),
+  (public.record_review_activity('cp1', 'cp1-w04-lists-1', 'lists', false, null, 'dsa', (select token from t.tok where name='deniz_dsa')) ->> 'visited_count');
+
+-- Google Deniz joins DSA separately and logs completed=true on cp1-w04-lists-1 + visit on cp1-w05-loops-1
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+
+select 'step4_deniz_google_join_and_ra',
+  (public.join_class_with_code('SPRING-DSA') ->> 'enrolled'),
+  (public.record_review_activity('cp1', 'cp1-w04-lists-1', 'lists', true, null, 'dsa', null) ->> 'completed'),
+  (public.record_review_activity('cp1', 'cp1-w05-loops-1', 'loops', false, null, 'dsa', null) ->> 'ok');
+
+-- Link Google Deniz onto PIN Deniz (2025004): MUST merge review_activity (visited_count = 2 + 1 = 3, completed = true, loops row moved!)
+select 'step4_deniz_link_merge_ok',
+  j ->> 'ok', j ->> 'merged', j ->> 'student_no'
+from (
+  select public.link_google_with_pin('2025004', (select pin from t.pins where student_no='2025004')) j
+) x;
+
+reset role;
+select 'step4_deniz_merged_review_activity',
+  ra.item_id, ra.skill_id, ra.visited_count, ra.completed, (ra.completed_at is not null)
+from public.review_activity ra
+join public.students s on s.id = ra.student_id
+where s.student_no = '2025004'
+order by ra.item_id asc;
+
+-- Confirm teacher_get_class_pacing_grid merges public.review_activity + state.reviewActivity fallback cleanly for Deniz!
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select 'step4_pacing_grid_deniz_merged_fallback',
+  (s -> 'review_activity' -> 'courses')::text,
+  (s -> 'review_activity' -> 'skills_visited')::text,
+  (s -> 'review_activity' ->> 'items_visited'),
+  (s -> 'review_activity' ->> 'completed_count')
+from jsonb_array_elements(public.teacher_get_class_pacing_grid((select id from t.cls where slug='dsa')) -> 'students') s
+where s ->> 'student_no' = '2025004';
+
+-- teacher_delete_roster on CP2 MUST delete CP2 source_class_id review_activity rows while preserving DSA rows!
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step4_reimport_ece_cp2',
+  public.teacher_import_roster((select id from t.cls where slug='cp2'), '[{"student_no":"2025003","full_name":"Ece Kaya"}]'::jsonb, false) ->> 'ok';
+
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+with r as (
+  select public.enter_class_with_roster('SPRING-CP2', '2025003', (select pin from t.pins where student_no='2025003')) j
+)
+insert into t.tok select 'ece_cp2_step4', j ->> 'guest_token' from r;
+
+select 'step4_ece_cp2_ra_recorded',
+  j ->> 'ok', j ->> 'source_course_id', j ->> 'review_course_id'
+from (
+  select public.record_review_activity('cp1', 'cp1-w02-cond-1', 'conditionals', true, (select id from t.cls where slug='cp2'), 'cp2', (select token from t.tok where name='ece_cp2_step4')) j
+) x;
+
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step4_delete_cp2_roster_ok',
+  public.teacher_delete_roster((select id from t.cls where slug='cp2'), 'DELETE') ->> 'ok';
+
+reset role;
+select 'step4_delete_cp2_cleans_source_class_ra',
+  (select count(*) from public.review_activity where source_class_id = (select id from t.cls where slug='cp2')),
+  (select count(*) from public.review_activity where source_class_id = (select id from t.cls where slug='dsa'));

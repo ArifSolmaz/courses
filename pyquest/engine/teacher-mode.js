@@ -3721,7 +3721,7 @@
     const style = document.createElement("style");
     style.id = "pq-teacher-pacing-style";
     style.textContent = [
-      ".pq-teacher-calpol,.pq-teacher-pacing{display:flex;flex-direction:column;gap:14px;min-width:0}",
+      ".pq-teacher-calpol,.pq-teacher-pacing,.pq-teacher-review{display:flex;flex-direction:column;gap:14px;min-width:0}",
       ".pq-class-picker-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 12px}",
       ".pq-class-picker-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
       ".pq-cal-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px 14px}",
@@ -3763,7 +3763,27 @@
       ".pq-pacing-panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}",
       ".pq-pacing-panel-list{display:flex;flex-direction:column;gap:8px}",
       ".pq-pacing-panel-row{padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--sunk);display:flex;flex-direction:column;gap:4px}",
-      "@media (max-width:640px){.pq-pacing-sticky-left,.pq-pacing-sticky-right{position:static;box-shadow:none}}"
+      ".pq-review-rules-list{display:grid;grid-template-columns:repeat(2,minmax(min(260px,100%),1fr));gap:6px 20px;margin:4px 0 0;padding-left:18px;font-size:13.5px}",
+      ".pq-review-grants-list{display:flex;flex-direction:column;gap:10px}",
+      ".pq-review-grant-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;padding:10px 12px;border-radius:8px;border:1.5px solid var(--line);background:var(--sunk)}",
+      ".pq-review-grant-row.is-enabled{border-color:var(--blue);background:var(--blue-soft)}",
+      ".pq-review-switch{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 6px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:700;cursor:pointer;min-height:32px}",
+      ".pq-review-switch:hover:not(:disabled){border-color:var(--blue)}",
+      ".pq-review-switch:disabled{opacity:.6;cursor:not-allowed}",
+      ".pq-review-switch[aria-checked=\"true\"]{border-color:var(--blue);background:var(--blue);color:var(--blue-ink)}",
+      ".pq-review-switch-track{position:relative;display:inline-block;width:30px;height:16px;border-radius:999px;background:var(--line);flex-shrink:0;transition:background .15s}",
+      ".pq-review-switch[aria-checked=\"true\"] .pq-review-switch-track{background:rgba(255,255,255,.35)}",
+      ".pq-review-switch-knob{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--card);transition:transform .15s}",
+      ".pq-review-switch[aria-checked=\"true\"] .pq-review-switch-knob{transform:translateX(14px);background:#fff}",
+      ".pq-review-top-skills{display:flex;flex-wrap:wrap;gap:6px}",
+      ".pq-review-skill-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:6px;border:1px solid var(--line);background:var(--sunk);font-size:12.5px}",
+      ".pq-review-table-wrap{overflow-x:auto;border:1.5px solid var(--line);border-radius:8px;background:var(--card)}",
+      ".pq-review-table{width:100%;border-collapse:collapse;font-size:13px}",
+      ".pq-review-table th,.pq-review-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}",
+      ".pq-review-table th{background:var(--sunk);font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2);white-space:nowrap}",
+      ".pq-review-table tr:last-child td{border-bottom:0}",
+      ".pq-review-table .r{text-align:right;font-variant-numeric:tabular-nums}",
+      "@media (max-width:640px){.pq-pacing-sticky-left,.pq-pacing-sticky-right{position:static;box-shadow:none}.pq-review-rules-list{grid-template-columns:1fr}}"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -3792,6 +3812,163 @@
       }
     }
     return map;
+  }
+
+  const KNOWN_SKILL_LABELS = Object.freeze({
+    vars: "Variables",
+    variables: "Variables",
+    io: "Input / Output",
+    cond: "Conditionals",
+    conditionals: "Conditionals",
+    for: "for Loops",
+    for_loops: "for Loops",
+    while: "while Loops",
+    while_loops: "while Loops",
+    loops: "Loops",
+    func: "Functions",
+    functions: "Functions",
+    str: "Strings",
+    strings: "Strings",
+    list: "Lists",
+    lists: "Lists",
+    dict: "Dictionaries",
+    dicts: "Dictionaries",
+    dictionaries: "Dictionaries",
+    file: "Files & errors",
+    files: "Files & errors",
+    refactor: "Refactoring",
+    config: "CONFIG Pattern",
+    adv_funcs: "Advanced Functions",
+    docstrings: "Docstrings",
+    decomposition: "Decomposition",
+    contracts: "I/O Contracts",
+    dict_pipeline: "Dict Pipelines",
+    csv_json: "CSV & JSON",
+    data_clean: "Data Cleaning",
+    numpy_vec: "NumPy Vectorization",
+    matplotlib: "Matplotlib Output",
+    assert_test: "Assert Testing",
+    profiling: "Timing & Profiling",
+    modules: "Modules & Imports",
+    sensor_pipeline: "Sensor Log Pipeline",
+    big_o: "Big-O Growth",
+    benchmark: "Benchmarking",
+    classes_primer: "Python Classes",
+    dynamic_array: "Growable Arrays",
+    linked_list: "Linked Lists",
+    stack_queue: "Stacks & Queues",
+    ring_buffer: "Ring Buffers",
+    recursion: "Recursion",
+    binary_search: "Binary Search",
+    sorting: "Sorting",
+    hashing: "Hash Tables",
+    heap_pq: "Heaps & PQ",
+    trees: "Trees & Traversals",
+    bst: "Binary Search Trees",
+    graphs: "Graphs (BFS/DFS)",
+    grid_bfs: "Grid BFS"
+  });
+
+  function resolveCrossCourseSkillLabel(rawSkillId, courseIdHint) {
+    const raw = String(rawSkillId || "").trim();
+    if (!raw) return "";
+    let cid = courseIdHint ? normalizeCourseSlug(courseIdHint) : "";
+    let bare = raw;
+    const colonIdx = raw.indexOf(":");
+    if (colonIdx > 0) {
+      const maybeCourse = normalizeCourseSlug(raw.slice(0, colonIdx));
+      if (maybeCourse) {
+        cid = cid || maybeCourse;
+        bare = raw.slice(colonIdx + 1).trim();
+      }
+    }
+    const bareLower = bare.toLowerCase();
+
+    try {
+      const bridge = globalThis.PQReviewBridge;
+      if (bridge && typeof bridge.getSkillLabel === "function") {
+        const fromBridge = bridge.getSkillLabel(cid || null, bare);
+        if (typeof fromBridge === "string" && fromBridge.trim() && fromBridge.trim().toLowerCase() !== bareLower) {
+          return fromBridge.trim();
+        }
+      }
+    } catch {}
+
+    const packs = globalThis.PQCoursePacks;
+    if (packs && typeof packs === "object") {
+      const orderedPacks = [];
+      if (cid && packs[cid]) orderedPacks.push(packs[cid]);
+      for (const p of Object.values(packs)) {
+        if (p && !orderedPacks.includes(p)) orderedPacks.push(p);
+      }
+      for (const p of orderedPacks) {
+        if (!p || !Array.isArray(p.skills)) continue;
+        const hit = p.skills.find((s) => s && String(s.id || "").toLowerCase() === bareLower);
+        if (hit && hit.name) {
+          return hit.group === "Loops" ? (hit.name + " Loops") : String(hit.name);
+        }
+      }
+    }
+
+    const activeSkills = getSkillMetaMap();
+    const activeHit = activeSkills.get(bare) || activeSkills.get(bareLower);
+    if (activeHit && activeHit.name) {
+      return activeHit.group === "Loops" ? (activeHit.name + " Loops") : String(activeHit.name);
+    }
+
+    if (Object.prototype.hasOwnProperty.call(KNOWN_SKILL_LABELS, bareLower)) {
+      return KNOWN_SKILL_LABELS[bareLower];
+    }
+
+    return humanizeKey(bare);
+  }
+
+  function isDefaultRecommendedReview(sourceCourseId, targetCourseId) {
+    const src = normalizeCourseSlug(sourceCourseId);
+    const tgt = normalizeCourseSlug(targetCourseId);
+    if (!src || !tgt || src === tgt) return false;
+    if (src === "dsa") return tgt === "cp1" || tgt === "cp2";
+    if (src === "cp2") return tgt === "cp1";
+    return false;
+  }
+
+  function formatReviewTimestamp(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    try {
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
+        ", " +
+        d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    } catch {
+      return d.toISOString().slice(0, 16).replace("T", " ");
+    }
+  }
+
+  function openTeacherHubTab(rootEl, opts, tabId, tabOpts) {
+    if (opts && typeof opts === "object" && typeof opts.onOpenTab === "function") {
+      try {
+        opts.onOpenTab(tabId, tabOpts || {});
+        return true;
+      } catch {}
+    }
+    try {
+      const scope = (rootEl && typeof rootEl.closest === "function" && rootEl.closest(".view, main, #main, #pq-app-root")) || document;
+      const tablist = scope.querySelector('[role="tablist"]');
+      if (tablist) {
+        const buttons = [...tablist.querySelectorAll('button[role="tab"]')];
+        const target = buttons.find((b) =>
+          b.getAttribute("data-tab") === tabId ||
+          (tabId === "review" && /review access/i.test(b.textContent || "")) ||
+          (tabId === "access" && /class access/i.test(b.textContent || ""))
+        );
+        if (target) {
+          target.click();
+          return true;
+        }
+      }
+    } catch {}
+    return false;
   }
 
   function getSkillMetaMap() {
@@ -5255,6 +5432,11 @@
 
       // 6. Review Activity in Other Courses Panel
       const grantedReviewCourses = new Set();
+      if (Array.isArray(gridData.review_courses)) {
+        for (const c of gridData.review_courses) {
+          if (c) grantedReviewCourses.add(String(c).toUpperCase());
+        }
+      }
       const reviewRows = students
         .map((s) => {
           const rev = (s.review_activity && typeof s.review_activity === "object") ? s.review_activity : {};
@@ -5264,47 +5446,76 @@
             ? rev.skills_visited
             : (Array.isArray(rev.skills) ? rev.skills : []);
           const skills = rawSkills.filter(Boolean);
-          const count = Math.max(0, Number(rev.completed_count ?? rev.count) || 0);
-          return { student: s, courses, skills, count };
+          const completedCount = Math.max(0, Number(rev.completed_count ?? rev.count) || 0);
+          const hasVisitedField = rev.items_visited !== undefined && rev.items_visited !== null;
+          const itemsVisited = hasVisitedField
+            ? Math.max(0, Number(rev.items_visited) || 0)
+            : completedCount;
+          const lastActivityAt = rev.last_activity_at || null;
+          return { student: s, courses, skills, itemsVisited, completedCount, lastActivityAt };
         })
-        .filter((r) => r.count > 0 || r.skills.length > 0);
+        .filter((r) => r.itemsVisited > 0 || r.completedCount > 0 || r.skills.length > 0);
 
       const reviewEmptyNote = grantedReviewCourses.size
         ? "No review activity in " + [...grantedReviewCourses].sort().join(", ") + " recorded yet."
         : "No cross-course review activity recorded yet.";
 
+      const manageReviewBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        "data-action": "manage-review-access",
+        onclick: () => {
+          const cid = selectedClass ? (selectedClass.class_id || selectedClass.id) : null;
+          if (cid) selectedClassIdByCourse.set(getActiveCourseId(), cid);
+          openTeacherHubTab(root, opts, "review", { classId: cid });
+        }
+      }, "Manage review access");
+
       const reviewPanel = el("section", { class: "card stack pq-pacing-review-panel", style: { gap: "8px" } },
-        el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+        el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" } },
           el("div", null,
             el("div", { class: "eyebrow" }, "Cross-Course Practice"),
             el("h3", null, "Review Activity in Other Courses")
           ),
-          el("span", { class: "pill" }, String(reviewRows.length))
+          el("div", { class: "row", style: { gap: "6px", alignItems: "center" } },
+            el("span", { class: "pill" }, String(reviewRows.length)),
+            manageReviewBtn
+          )
         ),
         reviewRows.length
           ? el("div", { class: "pq-pacing-panel-list" },
-              ...reviewRows.map((r) =>
-                el("div", { class: "pq-pacing-panel-row" },
+              ...reviewRows.map((r) => {
+                const courseHint = r.courses.length === 1 ? r.courses[0] : "";
+                const metaParts = [];
+                if (r.courses.length) {
+                  metaParts.push("Courses: " + r.courses.map((c) => getCourseShortTitle(c)).join(", "));
+                }
+                if (r.lastActivityAt) {
+                  metaParts.push("Last active: " + fmtAnalyticsDate(r.lastActivityAt));
+                }
+                return el("div", { class: "pq-pacing-panel-row" },
                   el("div", { class: "row", style: { justifyContent: "space-between", flexWrap: "wrap", gap: "6px", alignItems: "center" } },
                     el("span", null,
                       el("strong", null, r.student.full_name || "Student"),
                       r.student.student_no ? el("span", { class: "mono small dim", style: { marginLeft: "6px" } }, r.student.student_no) : null
                     ),
-                    el("span", { class: "pill blue" }, r.count + " review item" + (r.count === 1 ? "" : "s") + " done")
+                    el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px", alignItems: "center" } },
+                      el("span", { class: "pill" }, r.itemsVisited + " visited"),
+                      el("span", { class: "pill blue" }, r.completedCount + " review item" + (r.completedCount === 1 ? "" : "s") + " done")
+                    )
                   ),
-                  r.courses.length
-                    ? el("div", { class: "small dim" }, "Courses: " + r.courses.map((c) => String(c).toUpperCase()).join(", "))
+                  metaParts.length
+                    ? el("div", { class: "small dim" }, metaParts.join(" · "))
                     : null,
                   r.skills.length
                     ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px" } },
-                        ...r.skills.map((skId) => {
-                          const info = skillMap.get(skId);
-                          return el("span", { class: "pill" }, info ? info.name : humanizeKey(skId));
-                        })
+                        ...r.skills.map((skId) =>
+                          el("span", { class: "pill" }, resolveCrossCourseSkillLabel(skId, courseHint))
+                        )
                       )
                     : null
-                )
-              )
+                );
+              })
             )
           : el("div", { class: "small dim" }, reviewEmptyNote)
       );
@@ -5389,6 +5600,618 @@
   }
 
   // ------------------------------------------------------------------
+  // 10C. Teacher Mode: Cross-Course Review Access & Activity
+  // ------------------------------------------------------------------
+  function renderReviewAccess(container, opts = {}) {
+    ensureRoleHook();
+    ensurePacingStyles();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to manage cross-course review access.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        refresh: () => Promise.resolve(),
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    let loadSeq = 0;
+    let activeClasses = [];
+    let selectedClass = null;
+    let reviewData = null;
+    let filterText = "";
+    let filterScope = "all";
+    let bulkSaving = false;
+    const busyCourseIds = new Set();
+
+    const initialClassId = typeof opts === "string"
+      ? opts
+      : (opts && typeof opts === "object" && opts.classId ? opts.classId : null);
+
+    const root = el("section", {
+      class: "pq-teacher-review",
+      "aria-label": "Cross-course review access and activity"
+    });
+    const headerHost = el("div");
+    const statusBox = el("div", { class: "small hide", role: "status", "aria-live": "polite" });
+    const noticeHost = el("div");
+    const topHost = el("div", { class: "stack", style: { gap: "14px" } });
+
+    // Keep search input persistently mounted so focus is preserved across typing and server refreshes.
+    const studentTableHost = el("div");
+    const studentScopeHost = el("div");
+    const searchInput = el("input", {
+      type: "search",
+      class: "input",
+      placeholder: "Filter by name, number, or skill…",
+      "aria-label": "Filter students by name, number, or skill",
+      "data-review-filter": "search",
+      style: { width: "260px", maxWidth: "100%", minHeight: "34px" },
+      oninput: () => {
+        filterText = searchInput.value.trim();
+        renderStudentTable();
+      }
+    });
+    const studentCard = el("section", { class: "card stack pq-review-students-card hide", style: { gap: "10px" } },
+      el("div", { class: "pq-pacing-filter-bar" },
+        el("div", null,
+          el("div", { class: "eyebrow" }, "Student Activity"),
+          el("h3", null, "Class Review Activity")
+        ),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          searchInput,
+          studentScopeHost
+        )
+      ),
+      studentTableHost
+    );
+
+    root.append(headerHost, statusBox, noticeHost, topHost, studentCard);
+    container.replaceChildren(root);
+
+    function setMsg(text, tone = "info") {
+      if (!text) {
+        statusBox.className = "small hide";
+        statusBox.textContent = "";
+        return;
+      }
+      const cls = tone === "error" ? "note bad" : tone === "ok" ? "note ok" : tone === "warn" ? "note warn" : "note";
+      statusBox.className = cls + " small";
+      statusBox.textContent = text;
+    }
+
+    function normalizeGrants(data) {
+      const classCourseId = normalizeCourseSlug(
+        (data && data.course_id) || (selectedClass && (selectedClass.course_id || selectedClass.course_key)) || getActiveCourseId()
+      );
+      const rawGrants = Array.isArray(data && data.grants) ? data.grants : [];
+      if (rawGrants.length) {
+        return rawGrants
+          .map((g) => {
+            const targetId = normalizeCourseSlug(g.target_course_id || g.course_id || g.course_key);
+            if (!targetId || targetId === classCourseId) return null;
+            const reg = globalThis.PQCourseRegistry && typeof PQCourseRegistry.get === "function"
+              ? PQCourseRegistry.get(targetId)
+              : null;
+            return {
+              target_course_id: targetId,
+              course_key: String(g.course_key || (reg && reg.course_key) || targetId.toUpperCase()),
+              title: String(g.title || (reg && reg.title) || getCourseTitle(targetId)),
+              tagline: String(g.tagline || (reg && reg.tagline) || ""),
+              enabled: !!g.enabled,
+              recommended: g.recommended !== undefined
+                ? !!g.recommended
+                : isDefaultRecommendedReview(classCourseId, targetId)
+            };
+          })
+          .filter(Boolean);
+      }
+      return getRegisteredCourses()
+        .map((c) => {
+          const targetId = normalizeCourseSlug(c.course_id || c.course_key);
+          if (!targetId || targetId === classCourseId) return null;
+          return {
+            target_course_id: targetId,
+            course_key: String(c.course_key || c.shortTitle || targetId.toUpperCase()),
+            title: String(c.title || getCourseTitle(targetId)),
+            tagline: String(c.tagline || ""),
+            enabled: false,
+            recommended: isDefaultRecommendedReview(classCourseId, targetId)
+          };
+        })
+        .filter(Boolean);
+    }
+
+    function hasReviewActivity(student) {
+      if (!student || typeof student !== "object") return false;
+      const visited = Math.max(0, Number(student.items_visited) || 0);
+      const completed = Math.max(0, Number(student.completed_count) || 0);
+      const courses = Array.isArray(student.courses) ? student.courses.filter(Boolean) : [];
+      const skills = Array.isArray(student.skills_visited) ? student.skills_visited.filter(Boolean) : [];
+      return visited > 0 || completed > 0 || courses.length > 0 || skills.length > 0;
+    }
+
+    function paintHeader() {
+      const courseShort = getCourseShortTitle();
+      const refreshBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => loadAll(selectedClass ? (selectedClass.class_id || selectedClass.id) : initialClassId, { silent: true })
+      }, "Refresh");
+
+      headerHost.replaceChildren(
+        renderClassPickerHeader({
+          eyebrow: courseShort + " · Review Access",
+          title: "Review Access",
+          subtitle: "Allow this class to practice earlier courses without grades or rankings.",
+          classes: activeClasses,
+          selectedClass,
+          courseShort,
+          onSelectClass: (nextId) => {
+            const found = activeClasses.find((c) => (c.class_id || c.id) === nextId);
+            if (!found) return;
+            selectedClass = found;
+            selectedClassIdByCourse.set(getActiveCourseId(), nextId);
+            loadReviewData(nextId);
+          },
+          actions: [refreshBtn]
+        })
+      );
+    }
+
+    async function toggleGrant(grant, nextEnabled) {
+      if (!selectedClass || !grant) return;
+      const classId = selectedClass.class_id || selectedClass.id;
+      const targetId = grant.target_course_id;
+      if (busyCourseIds.has(targetId) || bulkSaving) return;
+      if (!globalThis.PQCloud || typeof PQCloud.teacherSetReviewGrant !== "function") {
+        setMsg("Review access update RPC is not available yet.", "error");
+        return;
+      }
+
+      const className = (reviewData && reviewData.display_name) || selectedClass.display_name || getCourseShortTitle();
+      busyCourseIds.add(targetId);
+      paintReviewView();
+      setMsg((nextEnabled ? "Enabling " : "Turning off ") + grant.course_key + " review access…", "info");
+      try {
+        const res = await PQCloud.teacherSetReviewGrant(classId, targetId, !!nextEnabled);
+        if (destroyed) return;
+        if (!res || res.ok === false) {
+          throw new Error((res && res.error) || "Could not update review access.");
+        }
+        const confirmed = res.enabled !== undefined ? !!res.enabled : !!nextEnabled;
+        if (reviewData && Array.isArray(reviewData.grants)) {
+          const hit = reviewData.grants.find((x) => normalizeCourseSlug(x.target_course_id) === targetId);
+          if (hit) hit.enabled = confirmed;
+        }
+        setMsg(
+          grant.course_key + " review access " + (confirmed ? "enabled" : "turned off") + " for " + className + ".",
+          "ok"
+        );
+        await loadReviewData(classId, { keepStatus: true, silent: true });
+      } catch (e) {
+        if (!destroyed) setMsg((e && e.message) || "Could not update review access.", "error");
+      } finally {
+        busyCourseIds.delete(targetId);
+        if (!destroyed) paintReviewView();
+      }
+    }
+
+    async function enableRecommendedGrants(grants) {
+      if (!selectedClass || bulkSaving || busyCourseIds.size > 0) return;
+      const missing = grants.filter((g) => g.recommended && !g.enabled);
+      if (!missing.length) return;
+      if (!globalThis.PQCloud || typeof PQCloud.teacherSetReviewGrant !== "function") {
+        setMsg("Review access update RPC is not available yet.", "error");
+        return;
+      }
+
+      const classId = selectedClass.class_id || selectedClass.id;
+      bulkSaving = true;
+      paintReviewView();
+      setMsg("Enabling recommended review courses…", "info");
+      const enabledNames = [];
+      try {
+        for (const g of missing) {
+          const res = await PQCloud.teacherSetReviewGrant(classId, g.target_course_id, true);
+          if (destroyed) return;
+          if (!res || res.ok === false) {
+            throw new Error((res && res.error) || ("Could not enable " + g.course_key + " review access."));
+          }
+          enabledNames.push(g.course_key);
+          if (reviewData && Array.isArray(reviewData.grants)) {
+            const hit = reviewData.grants.find((x) => normalizeCourseSlug(x.target_course_id) === g.target_course_id);
+            if (hit) hit.enabled = true;
+          }
+        }
+        setMsg("Enabled recommended review access: " + enabledNames.join(", ") + ".", "ok");
+        await loadReviewData(classId, { keepStatus: true, silent: true });
+      } catch (e) {
+        if (!destroyed) setMsg((e && e.message) || "Could not enable recommended review access.", "error");
+      } finally {
+        bulkSaving = false;
+        if (!destroyed) paintReviewView();
+      }
+    }
+
+    function renderStudentTable() {
+      if (destroyed || !reviewData) return;
+      const grants = normalizeGrants(reviewData);
+      const enabledCount = grants.filter((g) => g.enabled).length;
+      const allStudents = Array.isArray(reviewData.students) ? reviewData.students : [];
+      const activeStudents = allStudents.filter(hasReviewActivity);
+
+      // Update scope filter buttons (only shown when some students have review activity and some do not)
+      if (activeStudents.length > 0 && allStudents.length > activeStudents.length) {
+        const scopes = [
+          ["all", "All (" + allStudents.length + ")"],
+          ["active", "Used review (" + activeStudents.length + ")"]
+        ];
+        studentScopeHost.replaceChildren(
+          el("div", { class: "seg", role: "group", "aria-label": "Filter review activity scope" },
+            ...scopes.map(([id, label]) =>
+              el("button", {
+                type: "button",
+                class: filterScope === id ? "on" : "",
+                onclick: () => {
+                  filterScope = id;
+                  renderStudentTable();
+                }
+              }, label)
+            )
+          )
+        );
+      } else {
+        studentScopeHost.replaceChildren();
+      }
+
+      if (allStudents.length === 0) {
+        studentTableHost.replaceChildren(
+          el("div", { class: "note small" }, "No students are enrolled in this class yet.")
+        );
+        return;
+      }
+
+      if (activeStudents.length === 0) {
+        const emptyText = enabledCount > 0
+          ? "No students have visited review courses yet."
+          : "No students have visited review courses yet. Turn on a review course above to give this class practice access.";
+        studentTableHost.replaceChildren(
+          el("div", { class: "note small", "data-review-empty": "true" }, emptyText)
+        );
+        return;
+      }
+
+      const q = filterText.toLowerCase();
+      const baseList = filterScope === "active" ? activeStudents : allStudents;
+      const visible = baseList
+        .filter((s) => {
+          if (!q) return true;
+          const courses = Array.isArray(s.courses) ? s.courses.filter(Boolean) : [];
+          const courseHint = courses.length === 1 ? courses[0] : "";
+          const skills = Array.isArray(s.skills_visited) ? s.skills_visited.filter(Boolean) : [];
+          const skillLabels = skills.map((sk) => resolveCrossCourseSkillLabel(sk, courseHint));
+          const hay = [
+            s.student_no || "",
+            s.full_name || "",
+            courses.join(" "),
+            skills.join(" "),
+            skillLabels.join(" ")
+          ].join(" ").toLowerCase();
+          return hay.includes(q);
+        })
+        .slice()
+        .sort((a, b) => {
+          const actDiff = (hasReviewActivity(b) ? 1 : 0) - (hasReviewActivity(a) ? 1 : 0);
+          if (actDiff !== 0) return actDiff;
+          const compDiff = (Number(b.completed_count) || 0) - (Number(a.completed_count) || 0);
+          if (compDiff !== 0) return compDiff;
+          const visDiff = (Number(b.items_visited) || 0) - (Number(a.items_visited) || 0);
+          if (visDiff !== 0) return visDiff;
+          const tsA = a.last_activity_at ? Date.parse(a.last_activity_at) || 0 : 0;
+          const tsB = b.last_activity_at ? Date.parse(b.last_activity_at) || 0 : 0;
+          if (tsB !== tsA) return tsB - tsA;
+          return String(a.full_name || "").localeCompare(String(b.full_name || ""));
+        });
+
+      if (visible.length === 0) {
+        studentTableHost.replaceChildren(
+          el("div", { class: "note small" }, "No students match the current filter.")
+        );
+        return;
+      }
+
+      const rows = visible.map((s) => {
+        const courses = Array.isArray(s.courses) ? s.courses.filter(Boolean) : [];
+        const courseHint = courses.length === 1 ? courses[0] : "";
+        const skills = Array.isArray(s.skills_visited) ? s.skills_visited.filter(Boolean) : [];
+        const visited = Math.max(0, Number(s.items_visited) || 0);
+        const completed = Math.max(0, Number(s.completed_count) || 0);
+        const lastIso = s.last_activity_at || null;
+        const lastTitle = lastIso && !Number.isNaN(new Date(lastIso).getTime())
+          ? new Date(lastIso).toLocaleString()
+          : "";
+
+        return el("tr", { "data-review-student": String(s.student_id || "") },
+          el("td", { class: "mono small" }, s.student_no || "—"),
+          el("td", null, el("strong", null, s.full_name || "Student")),
+          el("td", null,
+            courses.length
+              ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px" } },
+                  ...courses.map((c) => el("span", { class: "pill blue" }, getCourseShortTitle(c)))
+                )
+              : el("span", { class: "small dim" }, "—")
+          ),
+          el("td", null,
+            skills.length
+              ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px" } },
+                  ...skills.map((skId) =>
+                    el("span", { class: "pill" }, resolveCrossCourseSkillLabel(skId, courseHint))
+                  )
+                )
+              : el("span", { class: "small dim" }, "—")
+          ),
+          el("td", { class: "r num" }, fmtAnalyticsNum(visited)),
+          el("td", { class: "r num" }, fmtAnalyticsNum(completed)),
+          el("td", { class: "small dim", title: lastTitle || null }, formatReviewTimestamp(lastIso))
+        );
+      });
+
+      studentTableHost.replaceChildren(
+        el("div", { class: "pq-review-table-wrap" },
+          el("table", { class: "pq-review-table" },
+            el("thead", null,
+              el("tr", null,
+                el("th", null, "Student No"),
+                el("th", null, "Full Name"),
+                el("th", null, "Review Courses Used"),
+                el("th", null, "Prerequisite Skills Revisited"),
+                el("th", { class: "r" }, "Items Visited"),
+                el("th", { class: "r" }, "Items Completed"),
+                el("th", null, "Last Review Activity")
+              )
+            ),
+            el("tbody", null, ...rows)
+          )
+        )
+      );
+    }
+
+    function paintReviewView() {
+      if (destroyed) return;
+      paintHeader();
+      if (!selectedClass) {
+        const courseShort = getCourseShortTitle();
+        topHost.replaceChildren();
+        studentCard.classList.add("hide");
+        noticeHost.replaceChildren(
+          el("div", { class: "note warn" }, "No class is set up for " + courseShort + " yet. Create a class in the Class Access tab first.")
+        );
+        return;
+      }
+      if (!reviewData) return;
+
+      noticeHost.replaceChildren();
+      studentCard.classList.remove("hide");
+
+      const grants = normalizeGrants(reviewData);
+      const summary = (reviewData.summary && typeof reviewData.summary === "object") ? reviewData.summary : {};
+      const topSkills = Array.isArray(summary.top_skills) ? summary.top_skills : [];
+      const enabledCount = grants.filter((g) => g.enabled).length;
+      const hasPendingRecommended = grants.some((g) => g.recommended && !g.enabled);
+      const classDisplayName = reviewData.display_name || selectedClass.display_name || getCourseShortTitle();
+
+      // 1. Plain Summary Banner Explaining Review Access Rules
+      const rulesBanner = el("section", { class: "note pq-review-rules-banner", role: "region", "aria-label": "Review access rules" },
+        el("div", { class: "eyebrow" }, "How Review Access Works"),
+        el("ul", { class: "pq-review-rules-list" },
+          el("li", null, "All built weeks unlocked (no calendar locks)"),
+          el("li", null, "Practice only (no checkpoints, no grades)"),
+          el("li", null, "Excluded from the target course's league and class statistics"),
+          el("li", null, "Separate saved progress per course")
+        )
+      );
+
+      // 2. Per-Course Review Access Toggles
+      const enableRecBtn = hasPendingRecommended
+        ? el("button", {
+            type: "button",
+            class: "btn blue sm",
+            disabled: bulkSaving || busyCourseIds.size > 0,
+            "data-action": "enable-recommended",
+            onclick: () => enableRecommendedGrants(grants)
+          }, bulkSaving ? "Enabling…" : "Enable recommended")
+        : null;
+
+      const grantRows = grants.map((g) => {
+        const isBusy = busyCourseIds.has(g.target_course_id);
+        return el("div", {
+          class: "pq-review-grant-row" + (g.enabled ? " is-enabled" : ""),
+          "data-review-course": g.target_course_id
+        },
+          el("div", { class: "stack grow", style: { gap: "3px", minWidth: "200px" } },
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", alignItems: "center" } },
+              el("span", { class: "pill blue" }, g.course_key),
+              el("strong", null, g.title),
+              g.recommended ? el("span", { class: "pill ok" }, "Recommended") : null,
+              el("span", { class: g.enabled ? "pill ok" : "pill" }, g.enabled ? "Enabled" : "Off")
+            ),
+            g.tagline ? el("div", { class: "small dim" }, g.tagline) : null
+          ),
+          el("button", {
+            type: "button",
+            role: "switch",
+            class: "pq-review-switch",
+            "aria-checked": String(!!g.enabled),
+            "aria-label": "Review access to " + g.course_key + " for " + classDisplayName,
+            "data-review-toggle": g.target_course_id,
+            "data-enabled": String(!!g.enabled),
+            disabled: isBusy || bulkSaving,
+            onclick: () => toggleGrant(g, !g.enabled)
+          },
+            el("span", { class: "pq-review-switch-track", "aria-hidden": "true" },
+              el("span", { class: "pq-review-switch-knob" })
+            ),
+            el("span", null, isBusy ? "Saving…" : (g.enabled ? "On" : "Off"))
+          )
+        );
+      });
+
+      const grantsCard = el("section", { class: "card stack pq-review-grants-card", "data-section": "review-grants", style: { gap: "10px" } },
+        el("div", { class: "row", style: { flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+          el("div", null,
+            el("div", { class: "eyebrow" }, "Allowed Courses"),
+            el("h3", null, "Review Courses for " + classDisplayName)
+          ),
+          enableRecBtn
+        ),
+        grantRows.length
+          ? el("div", { class: "pq-review-grants-list" }, ...grantRows)
+          : el("div", { class: "small dim" }, "No other courses are configured for review access.")
+      );
+
+      // 3. Class Review Activity KPIs
+      const kpiGrid = el("div", { class: "pq-pacing-kpis pq-review-kpis" },
+        el("div", { class: "statbox" },
+          el("b", null, fmtAnalyticsNum(Number(summary.active_students_count) || 0)),
+          el("span", null, "Students using review")
+        ),
+        el("div", { class: "statbox" },
+          el("b", null, fmtAnalyticsNum(Number(summary.total_items_visited) || 0)),
+          el("span", null, "Review items visited")
+        ),
+        el("div", { class: "statbox" },
+          el("b", null, fmtAnalyticsNum(Number(summary.total_items_completed) || 0)),
+          el("span", null, "Review items completed")
+        ),
+        el("div", { class: "statbox" },
+          el("b", null, enabledCount + " / " + grants.length),
+          el("span", null, "Review courses enabled")
+        )
+      );
+
+      // 4. Top Revisited Prerequisite Skills
+      const topSkillsCard = el("section", { class: "card stack pq-review-top-skills-card", style: { gap: "8px" } },
+        el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+          el("div", null,
+            el("div", { class: "eyebrow" }, "Prerequisite Skills"),
+            el("h3", null, "Top Revisited Prerequisite Skills")
+          ),
+          el("span", { class: "pill" }, String(topSkills.length))
+        ),
+        topSkills.length
+          ? el("div", { class: "pq-review-top-skills" },
+              ...topSkills.map((sk) => {
+                const cid = sk.review_course_id ? normalizeCourseSlug(sk.review_course_id) : "";
+                const label = resolveCrossCourseSkillLabel(sk.skill_id, cid);
+                const stuCount = Math.max(0, Number(sk.students_count) || 0);
+                const visCount = Math.max(0, Number(sk.items_visited) || 0);
+                const compCount = Math.max(0, Number(sk.completed_count) || 0);
+                const detailParts = [stuCount + " student" + (stuCount === 1 ? "" : "s")];
+                if (visCount > 0 && visCount !== compCount) detailParts.push(visCount + " visited");
+                if (compCount > 0) detailParts.push(compCount + " completed");
+                return el("span", { class: "pq-review-skill-chip" },
+                  cid ? el("span", { class: "pill blue", style: { fontSize: "10.5px", padding: "1px 6px" } }, getCourseShortTitle(cid)) : null,
+                  el("strong", null, label),
+                  el("span", { class: "small dim" }, detailParts.join(" · "))
+                );
+              })
+            )
+          : el("div", { class: "small dim" }, "No prerequisite skills revisited yet.")
+      );
+
+      topHost.replaceChildren(rulesBanner, grantsCard, kpiGrid, topSkillsCard);
+      renderStudentTable();
+    }
+
+    async function loadReviewData(classId, optsLoad = {}) {
+      if (destroyed) return;
+      if (!globalThis.PQCloud || typeof PQCloud.teacherGetReviewGrants !== "function") {
+        topHost.replaceChildren();
+        studentCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "note warn" }, "Review access RPC client is not available yet."));
+        return;
+      }
+      const reqId = ++loadSeq;
+      if (!optsLoad.keepStatus) setMsg("");
+      if (!optsLoad.silent) {
+        topHost.replaceChildren();
+        studentCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "small dim", role: "status" }, "Loading review access and activity…"));
+      }
+      try {
+        const res = await PQCloud.teacherGetReviewGrants(classId);
+        if (destroyed || reqId !== loadSeq) return;
+        if (!res || res.ok === false) {
+          throw new Error((res && res.error) || "Could not load review access.");
+        }
+        reviewData = res;
+        paintReviewView();
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        if (optsLoad.silent && reviewData) {
+          paintReviewView();
+          return;
+        }
+        reviewData = null;
+        paintHeader();
+        topHost.replaceChildren();
+        studentCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "note bad" }, "Review access error: " + ((e && e.message) || e)));
+      }
+    }
+
+    async function loadAll(preferredClassId, optsAll = {}) {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        topHost.replaceChildren();
+        studentCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+        return;
+      }
+      const silent = !!(optsAll && optsAll.silent && reviewData);
+      const reqId = ++loadSeq;
+      if (!silent) {
+        reviewData = null;
+        topHost.replaceChildren();
+        studentCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "small dim", role: "status" }, "Loading classes…"));
+      }
+      try {
+        const ctx = await resolveCourseClassesForTeacher(preferredClassId || initialClassId);
+        if (destroyed || reqId !== loadSeq) return;
+        activeClasses = ctx.classes;
+        selectedClass = ctx.selectedClass;
+        paintHeader();
+        if (!selectedClass) {
+          paintReviewView();
+          return;
+        }
+        await loadReviewData(selectedClass.class_id || selectedClass.id, { silent });
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        if (silent && reviewData) return;
+        noticeHost.replaceChildren(el("div", { class: "note bad" }, "Could not load classes: " + ((e && e.message) || e)));
+      }
+    }
+
+    loadAll(initialClassId);
+
+    return Object.freeze({
+      el: root,
+      refresh: () => loadAll(selectedClass ? (selectedClass.class_id || selectedClass.id) : initialClassId, { silent: true }),
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
   // 11. Frozen Public Export: window.PQTeacher
   // ------------------------------------------------------------------
   const PQTeacher = Object.freeze({
@@ -5405,6 +6228,7 @@
     renderLeagueAnalytics,
     renderCalendarPolicy,
     renderPacingGrades,
+    renderReviewAccess,
     fetchAnswerKey,
     clearCache: clearPrivateCache,
     Projector
