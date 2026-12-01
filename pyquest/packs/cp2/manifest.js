@@ -1,5 +1,5 @@
 // PyQuest Platform — Computer Programming II (CP2) Course Pack Manifest
-// Step 1 valid schema stub (Weeks 1-4 content populated in Step 5).
+// Weeks 1-4 + CP1 Placement Diagnostic ready; Weeks 5-14 roadmap coming soon.
 // PUBLIC REPOSITORY FILE: ZERO answers, solutions, hidden tests, or class codes.
 (() => {
   "use strict";
@@ -37,7 +37,7 @@
     requireSubstantive: true
   };
 
-  const DEFAULT_ACTIVITY_TYPES = ["predict", "bug", "code", "decompose", "concept"];
+  const DEFAULT_ACTIVITY_TYPES = ["predict", "bug", "code", "refactor", "write_tests", "decompose", "concept"];
 
   const SKILLS = [
     { id: "refactor", name: "Refactoring", group: "Clean Code", week: 1 },
@@ -125,7 +125,7 @@
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -153,7 +153,7 @@
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -181,7 +181,7 @@
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -209,7 +209,7 @@
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -539,7 +539,7 @@
   };
 
   const MATRIX = deepFreeze({
-    VERSION: "2026-cp2-14w-stub",
+    VERSION: "2026-cp2-w01-w04",
     COURSE: "CP2",
     COURSE_TITLE: "Computer Programming II",
     COURSE_OUTCOMES,
@@ -598,39 +598,126 @@
   const weekOrder = Object.freeze(WEEKS.map((w) => w.topicId));
   const weekNumToTopicId = Object.freeze([""].concat(WEEKS.map((w) => w.topicId)));
 
+  const bankData =
+    (globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.cp2 && globalThis.__PQ_PACK_DATA__.cp2.bankW01W04) ||
+    { diagnostic: null, items: [], coach: { topics: {}, weekToTopics: {} } };
+
+  const rawCoachTopics = (bankData.coach && bankData.coach.topics) || {};
+  const coachTopics = Object.freeze(
+    Object.fromEntries(
+      Object.entries(rawCoachTopics).map(([k, v]) => [k, Object.freeze({ id: k, ...v })])
+    )
+  );
+  const rawWeekToTopics = (bankData.coach && bankData.coach.weekToTopics) || {};
+  const coachWeekMap = Object.freeze(
+    Object.fromEntries(
+      Object.entries(rawWeekToTopics).map(([k, arr]) => [k, Object.freeze(Array.isArray(arr) ? arr.slice() : [])])
+    )
+  );
+
   const coach = Object.freeze({
-    TOPICS: Object.freeze({}),
-    WEEK_TO_TOPICS: Object.freeze({}),
-    WEEK_TOPIC_MAP: Object.freeze({}),
+    TOPICS: coachTopics,
+    WEEK_TO_TOPICS: coachWeekMap,
+    WEEK_TOPIC_MAP: coachWeekMap,
     WEEK_ORDER: weekOrder,
     WEEK_NUM_TO_TOPIC_ID: weekNumToTopicId,
-    topics: Object.freeze({}),
-    weekToTopics: Object.freeze({}),
+    topics: coachTopics,
+    weekToTopics: coachWeekMap,
     weekOrder,
     weekNumToTopicId
   });
 
-  const weeks = WEEKS.map((w) => ({
-    week: w.week,
-    n: w.week,
-    id: w.worldId,
-    worldId: w.worldId,
-    topicId: w.topicId,
-    name: w.worldName,
-    title: w.title,
-    shortTitle: w.shortTitle,
-    topic: w.title,
-    sprite: w.sprite,
-    boss: w.boss,
-    intro: w.intro,
-    engineeringFocus: w.engineeringFocus,
-    prereqs: w.prereqs.slice(),
-    skills: w.skills.slice(),
-    outcomes: w.outcomes.slice(),
-    examWeight: w.examWeight,
-    status: w.status,
-    missions: []
-  }));
+  const QUIZ_TYPES = new Set(["quiz", "predict", "concept", "exception", "detective", "trace"]);
+  const CODE_TYPES = new Set(["code", "refactor", "write_tests"]);
+
+  const allItems = Array.isArray(bankData.items) ? deepClone(bankData.items) : [];
+  const diagnostic = bankData.diagnostic ? deepClone(bankData.diagnostic) : null;
+
+  const bankItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && QUIZ_TYPES.has(it.activity_type));
+  const bugItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && it.activity_type === "bug");
+  const decomposeItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && it.activity_type === "decompose");
+  const codeBankItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && CODE_TYPES.has(it.activity_type));
+
+  const toCampaignMission = (it) => {
+    const t = it.activity_type;
+    if (QUIZ_TYPES.has(t)) {
+      return {
+        id: it.id,
+        type: "quiz",
+        item: it.id,
+        title: it.title,
+        story: it.story || "",
+        week: it.week,
+        w: it.week,
+        part: it.part,
+        topic: it.topic,
+        topicId: it.topicId,
+        skills: it.skills.slice(),
+        diff: it.diff,
+        estimated_minutes: it.estimated_minutes
+      };
+    }
+    if (t === "bug") {
+      return {
+        id: it.id,
+        type: "bug",
+        bug: it.id,
+        title: it.title,
+        story: it.story || "",
+        week: it.week,
+        w: it.week,
+        part: it.part,
+        topic: it.topic,
+        topicId: it.topicId,
+        skills: it.skills.slice(),
+        diff: it.diff,
+        estimated_minutes: it.estimated_minutes
+      };
+    }
+    if (t === "decompose") {
+      return {
+        id: it.id,
+        type: "decompose",
+        decompose: it.id,
+        title: it.title,
+        story: it.story || "",
+        week: it.week,
+        w: it.week,
+        part: it.part,
+        topic: it.topic,
+        topicId: it.topicId,
+        skills: it.skills.slice(),
+        diff: it.diff,
+        estimated_minutes: it.estimated_minutes
+      };
+    }
+    return { ...deepClone(it), type: t };
+  };
+
+  const weeks = WEEKS.map((w) => {
+    const coreItems = allItems.filter((it) => it && Number(it.week) === w.week && String(it.part || "").toUpperCase() === "CORE");
+    return {
+      week: w.week,
+      n: w.week,
+      id: w.worldId,
+      worldId: w.worldId,
+      topicId: w.topicId,
+      name: w.worldName,
+      title: w.title,
+      shortTitle: w.shortTitle,
+      topic: w.title,
+      sprite: w.sprite,
+      boss: w.boss,
+      intro: w.intro,
+      engineeringFocus: w.engineeringFocus,
+      prereqs: w.prereqs.slice(),
+      skills: w.skills.slice(),
+      outcomes: w.outcomes.slice(),
+      examWeight: w.examWeight,
+      status: w.status,
+      missions: coreItems.map(toCampaignMission)
+    };
+  });
 
   const duelCats = [
     { id: "refactor", name: "Refactoring" },
@@ -672,8 +759,8 @@
     shortTitle: "CP2",
     tagline: "Build larger programs",
     summary: "Refactoring, modular functions, data pipelines, testing, and projects.",
-    version: "2026-cp2-14w-stub",
-    status: "coming_soon",
+    version: "2026-cp2-w01-w04",
+    status: "ready",
     review_eligible: true,
 
     identity: {
@@ -681,7 +768,9 @@
       brandAccent: "CP2",
       accentHex: "#0f766e",
       badgeIcon: "factory",
-      footerLabel: "14 weeks · CP2 Curriculum",
+      campaignEyebrow: "CP2 · 14 weeks (Weeks 1–4 live)",
+      campaignTitle: "Build larger programs",
+      footerLabel: "14 weeks · CP2 Curriculum (Weeks 1–4 live)",
       outcomes: COURSE_OUTCOMES.slice(),
       sandboxExamples: deepClone(SANDBOX_EXAMPLES)
     },
@@ -691,7 +780,8 @@
     skills: deepClone(SKILLS),
     misconceptions: deepClone(MISCONCEPTIONS),
     weeks,
-    items: [],
+    items: deepClone(allItems),
+    diagnostic,
 
     modes: {
       botApi: {},
@@ -731,10 +821,12 @@
         PQC.skills = deepClone(SKILLS);
         PQC.mis = deepClone(MISCONCEPTIONS);
         PQC.worlds = deepClone(weeks);
-        PQC.bank = [];
-        PQC.bugs = [];
-        PQC.codeBank = [];
-        PQC.decompose = [];
+        PQC.bank = deepClone(bankItems);
+        PQC.bugs = deepClone(bugItems);
+        PQC.codeBank = deepClone(codeBankItems);
+        PQC.decompose = deepClone(decomposeItems);
+        PQC.items = deepClone(allItems);
+        PQC.diagnostic = diagnostic ? deepClone(diagnostic) : null;
         PQC.explain = [];
         PQC.botApi = {};
         PQC.botLevels = [];
@@ -756,16 +848,40 @@
         PQC.QUIZ_ALIAS_MAP = {};
         PQC.TEACHER_SANDBOX_EXAMPLES = deepClone(SANDBOX_EXAMPLES);
         PQC.mergeExpandedBanks = () => ({
-          worlds: PQC.worlds.length, bank: 0, bugs: 0, codeBank: 0, decompose: 0,
-          parsons: 0, botLevels: 0, bugbot: 0, golf: 0, professor: 0, rooms: 0, explain: 0, bosses: 0
+          worlds: PQC.worlds.length,
+          bank: PQC.bank.length,
+          bugs: PQC.bugs.length,
+          codeBank: PQC.codeBank.length,
+          decompose: PQC.decompose.length,
+          parsons: 0,
+          botLevels: 0,
+          bugbot: 0,
+          golf: 0,
+          professor: 0,
+          rooms: 0,
+          explain: 0,
+          bosses: 0
         });
         PQC.getWeekCatalog = (wk) => {
           const n = Number(wk) || 1;
+          const world = PQC.worlds.find((w) => w.n === n) || null;
+          const code = PQC.codeBank.filter((it) => Number(it.week || it.w) === n);
+          const bugs = PQC.bugs.filter((it) => Number(it.week || it.w) === n);
+          const decompose = PQC.decompose.filter((it) => Number(it.week || it.w) === n);
+          const quiz = PQC.bank.filter((it) => Number(it.week || it.w) === n);
+          const all = [].concat(code, bugs, decompose, quiz);
           return {
             week: n,
-            world: PQC.worlds.find((w) => w.n === n) || null,
+            world,
             meta: BY_WEEK[n] || null,
-            campaign: [], code: [], bugs: [], decompose: [], quiz: [], parsons: [], bots: [], all: []
+            campaign: world && Array.isArray(world.missions) ? world.missions : [],
+            code,
+            bugs,
+            decompose,
+            quiz,
+            parsons: [],
+            bots: [],
+            all
           };
         };
         return PQC;
@@ -803,7 +919,11 @@
       },
 
       badgePredicates() {
-        return {};
+        return {
+          "first-mission": (s) => Boolean(s && s.done && Object.keys(s.done).length >= 1),
+          "clean-refactor": (s) => Boolean(s && s.done && s.done["cp2-w01-refactor-alarm"]),
+          "pipeline-builder": (s) => Boolean(s && s.done && s.done["cp2-w03-dec-sensor-validator"])
+        };
       },
 
       resolveActivityFamily(item) {
@@ -821,7 +941,7 @@
   };
 
   const packData = globalThis.__PQ_PACK_DATA__ || (globalThis.__PQ_PACK_DATA__ = {});
-  packData.cp2 = { matrix: MATRIX, coach };
+  packData.cp2 = { ...(packData.cp2 || {}), matrix: MATRIX, coach };
 
   if (globalThis.PQPlatform && typeof PQPlatform.registerPack === "function") {
     PQPlatform.registerPack(manifest);

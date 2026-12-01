@@ -670,9 +670,87 @@ for (const entry of registeredEntries) {
     scanObjectForLeaks(it, `${cid}.items[${id}]`, itemLeakErrors);
   }
 
-  // Also check modes.pre does NOT leak trace answers
+  // Also check modes.pre does NOT leak trace answers, and scan pack.diagnostic if present
   if (pack.modes && pack.modes.pre && typeof pack.modes.pre === "object" && "trace" in pack.modes.pre) {
     itemLeakErrors.push(`${cid}.modes.pre.trace`);
+  }
+  if (pack.diagnostic && typeof pack.diagnostic === "object") {
+    scanObjectForLeaks(pack.diagnostic, `${cid}.diagnostic`, itemLeakErrors);
+  }
+
+  // Step 5: Validate write_tests, refactor & diagnostic item schemas across pack.items + checkpoint variants
+  const validRefactorMetrics = new Set([
+    "max_nesting",
+    "short_names",
+    "func_count",
+    "docstrings",
+    "mutable_defaults",
+    "global_writes",
+    "max_func_lines",
+    "lines",
+    "statements",
+  ]);
+  const validMetricOps = new Set(["<=", "<", ">=", ">", "==", "=", "!=", "<>"]);
+  const step5KindErrors = [];
+  let writeTestsCount = 0;
+  let refactorCount = 0;
+
+  const inspectStep5Item = (it, trail) => {
+    if (!it || typeof it !== "object") return;
+    const kind = String(it.activity_type || it.type || "").toLowerCase();
+    if (kind === "write_tests") {
+      writeTestsCount++;
+      const starter = it.starter_code || it.starter || "";
+      if (typeof starter !== "string" || !starter.trim()) step5KindErrors.push(`${trail}: missing starter`);
+      if (!it.signature && (!Array.isArray(it.contract) || it.contract.length === 0)) {
+        step5KindErrors.push(`${trail}: missing signature/contract`);
+      }
+      if ("cases" in it || "mutants" in it || "ref_code" in it) {
+        step5KindErrors.push(`${trail}: leaked mutant/reference code in public pack`);
+      }
+    } else if (kind === "refactor") {
+      refactorCount++;
+      const starter = it.starter_code || it.starter || "";
+      if (typeof starter !== "string" || !starter.trim()) step5KindErrors.push(`${trail}: missing starter`);
+      if (!Array.isArray(it.qualityGoals) || it.qualityGoals.length === 0) {
+        step5KindErrors.push(`${trail}: missing qualityGoals`);
+      } else {
+        for (const g of it.qualityGoals) {
+          if (
+            !g ||
+            !validRefactorMetrics.has(g.metric) ||
+            !validMetricOps.has(g.op) ||
+            typeof g.limit !== "number" ||
+            !Number.isFinite(g.limit)
+          ) {
+            step5KindErrors.push(`${trail}: invalid qualityGoal ${JSON.stringify(g)}`);
+          }
+        }
+      }
+    }
+  };
+
+  for (const it of pack.items || []) {
+    inspectStep5Item(it, `${cid}.${it?.id || "?"}`);
+    for (const v of it?.variants || []) {
+      for (const sub of v?.items || []) {
+        inspectStep5Item(sub, `${cid}.${it?.id || "?"}.${sub?.id || "?"}`);
+      }
+    }
+  }
+
+  const diagErrors = [];
+  if (pack.diagnostic && typeof pack.diagnostic === "object") {
+    if (pack.diagnostic.counts_toward_grade !== false) {
+      diagErrors.push("diagnostic.counts_toward_grade must be false");
+    }
+    const dItems = Array.isArray(pack.diagnostic.items) ? pack.diagnostic.items : [];
+    if (dItems.length === 0) diagErrors.push("diagnostic.items empty");
+    for (const di of dItems) {
+      if (!di?.id || !String(di.id).startsWith(`${cid}-`)) diagErrors.push(`bad diag id ${di?.id}`);
+      if (!Array.isArray(di?.skills) || di.skills.length === 0) diagErrors.push(`${di?.id} missing skills`);
+      if (di?.counts_toward_grade === true) diagErrors.push(`${di?.id} must not count toward grade`);
+    }
   }
 
   check(
@@ -687,6 +765,15 @@ for (const entry of registeredEntries) {
       ? [...itemSchemaErrors, ...itemPrereqErrors, ...itemSkillErrors].slice(0, 6).join(" | ")
       : `${pack.items.length} items schema-valid`
   );
+  if (writeTestsCount > 0 || refactorCount > 0 || pack.diagnostic) {
+    check(
+      `step5-kinds (${cid}): write_tests, refactor & ungraded diagnostic schemas valid with zero mutant/answer leaks`,
+      step5KindErrors.length === 0 && diagErrors.length === 0,
+      step5KindErrors.length || diagErrors.length
+        ? [...step5KindErrors, ...diagErrors].slice(0, 6).join(" | ")
+        : `write_tests=${writeTestsCount}, refactor=${refactorCount}, diagItems=${pack.diagnostic?.items?.length || 0}`
+    );
+  }
   if (itemSkillWarnings.length) {
     warn(`items (${cid}): legacy skill alias(es) outside manifest.skills`, itemSkillWarnings.join(", "));
   }
@@ -1021,6 +1108,44 @@ for (const entry of registeredEntries) {
       skills: pack.skills.length,
       misconceptions: Object.keys(pack.misconceptions).length,
     });
+  }
+
+  // Non-CP1 built pack private vault parity check (when platform-migration.sql is present locally)
+  if (cid !== "cp1" && vault.exists && pack.items.length > 0) {
+    const gradableMap = new Map();
+    for (const it of pack.items || []) {
+      const t = String(it.activity_type || it.type || "").toLowerCase();
+      if (t === "checkpoint" && Array.isArray(it.variants)) {
+        for (const v of it.variants) {
+          for (const sub of v.items || []) {
+            if (sub && sub.id) gradableMap.set(sub.id, String(sub.activity_type || sub.type || "quiz").toLowerCase());
+          }
+        }
+      } else if (it && it.id) {
+        gradableMap.set(it.id, t);
+      }
+    }
+    for (const di of pack.diagnostic?.items || []) {
+      if (di && di.id) gradableMap.set(di.id, "quiz");
+    }
+
+    const courseAk = vault.akByCourse.get(cid) || new Map();
+    const courseGc = vault.gcByCourse.get(cid) || new Map();
+    const gcKinds = new Set(["code", "bug", "refactor", "write_tests", "parsons", "golf", "bugbot", "professor"]);
+    const missingAk = [];
+    const missingGc = [];
+    for (const [gid, gkind] of gradableMap.entries()) {
+      if (!courseAk.has(gid)) missingAk.push(`${gid}(${gkind})`);
+      if (gcKinds.has(gkind) && !courseGc.has(gid)) missingGc.push(`${gid}(${gkind})`);
+    }
+    const orphanAk = [...courseAk.keys()].filter((id) => !gradableMap.has(id));
+    check(
+      `vault (${cid}): 100% private vault parity (${gradableMap.size} answer keys & ${courseGc.size} grader cases, 0 missing/orphan)`,
+      missingAk.length === 0 && orphanAk.length === 0 && missingGc.length === 0 && courseAk.size === gradableMap.size,
+      missingAk.length || orphanAk.length || missingGc.length
+        ? `missingAk=${missingAk.slice(0, 4).join(",")}, orphanAk=${orphanAk.slice(0, 4).join(",")}, missingGc=${missingGc.slice(0, 4).join(",")}`
+        : `ak=${courseAk.size}/${gradableMap.size}, gc=${courseGc.size}`
+    );
   }
 }
 
