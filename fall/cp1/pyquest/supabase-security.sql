@@ -1795,6 +1795,58 @@ for select
 to authenticated
 using ((select private.is_teacher()));
 
+-- Historical XP reconciliation audit ledger (teacher-only SELECT; zero client writes)
+create table if not exists public.xp_migration_audit (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  display_name text not null default '',
+  old_xp integer not null check (old_xp >= 0),
+  old_legacy_xp_offset integer not null default 0 check (old_legacy_xp_offset >= 0),
+  corrected_xp integer not null check (corrected_xp >= 0),
+  reconstructed_legacy_xp integer not null default 0 check (reconstructed_legacy_xp >= 0),
+  post_migration_xp integer not null default 0 check (post_migration_xp >= 0),
+  duplicate_xp_removed integer not null default 0 check (duplicate_xp_removed >= 0),
+  old_level integer not null default 1 check (old_level >= 1),
+  corrected_level integer not null default 1 check (corrected_level >= 1),
+  badges_removed text[] not null default '{}'::text[],
+  counters_adjusted jsonb not null default '{}'::jsonb,
+  reconstruction_confidence text not null default 'reliable'
+    check (reconstruction_confidence in ('exact', 'reliable', 'estimated')),
+  reason text not null default '',
+  evidence_snapshot jsonb not null default '{}'::jsonb,
+  migration_version text not null default 'v1_xp_reconciliation',
+  migrated_at timestamptz not null default now(),
+  unique (user_id, migration_version)
+);
+
+create index if not exists idx_xp_migration_audit_user_migrated
+  on public.xp_migration_audit (user_id, migrated_at desc);
+
+alter table public.xp_migration_audit enable row level security;
+
+revoke all on table public.xp_migration_audit from public, anon, authenticated;
+grant select on table public.xp_migration_audit to authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname
+    from pg_policies
+    where schemaname = 'public' and tablename = 'xp_migration_audit'
+  loop
+    execute format('drop policy %I on public.xp_migration_audit', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "teacher reads xp migration audit"
+on public.xp_migration_audit
+for select
+to authenticated
+using ((select private.is_teacher()));
+
 -- Advisory-locked RPC rate limiter returning true if allowed, false if blocked
 create or replace function private.check_rpc_rate_limit(
   p_bucket_key text,
@@ -5307,6 +5359,7 @@ begin
 
   v_patch := jsonb_build_object(
     'xp', v_auth_xp,
+    'level', v_auth_level,
     'leagueScore', v_league_score,
     'explorerRank', v_rank,
     'explorerTier', v_tier,
@@ -6487,9 +6540,10 @@ begin
   where rc.user_id = v_uid
     and to_char(rc.awarded_at at time zone 'UTC', 'IYYY-"W"IW') = to_char(now() at time zone 'UTC', 'IYYY-"W"IW');
 
-  -- Strip client-writable XP / League / creditedIds fields and inject server truth
+  -- Strip client-writable XP / Level / League / creditedIds fields and inject server truth
   v_clean_state := p_state
     - 'xp'
+    - 'level'
     - 'creditedIds'
     - 'leagueScore'
     - 'explorerRank'
@@ -6502,6 +6556,7 @@ begin
 
   v_clean_state := v_clean_state || jsonb_build_object(
     'xp', v_auth_xp,
+    'level', v_auth_level,
     'leagueScore', v_league_score,
     'explorerRank', v_rank,
     'explorerTier', v_tier,
@@ -6662,7 +6717,22 @@ begin
         then coalesce(audit_stats.near_zero_raw, 0)::integer
         else 0
       end as near_zero_duration_count,
-      coalesce(burst_stats.peak_claims_per_min, 0)::integer as peak_claims_per_min
+      coalesce(burst_stats.peak_claims_per_min, 0)::integer as peak_claims_per_min,
+      coalesce(mig.duplicate_xp_removed, 0)::integer as migration_duplicate_xp_removed,
+      case
+        when mig.migrated_at is not null then jsonb_build_object(
+          'old_xp', mig.old_xp,
+          'corrected_xp', mig.corrected_xp,
+          'duplicate_xp_removed', mig.duplicate_xp_removed,
+          'old_level', mig.old_level,
+          'corrected_level', mig.corrected_level,
+          'badges_removed', coalesce(to_jsonb(mig.badges_removed), '[]'::jsonb),
+          'reconstruction_confidence', mig.reconstruction_confidence,
+          'reason', mig.reason,
+          'migrated_at', mig.migrated_at
+        )
+        else null
+      end as xp_migration
     from public.class_memberships cm
     left join public.player_progress pp
       on pp.user_id = cm.user_id
@@ -6695,6 +6765,22 @@ begin
         group by date_trunc('minute', rc.awarded_at at time zone 'UTC')
       ) per_min
     ) burst_stats on true
+    left join lateral (
+      select
+        xma.old_xp,
+        xma.corrected_xp,
+        xma.duplicate_xp_removed,
+        xma.old_level,
+        xma.corrected_level,
+        xma.badges_removed,
+        xma.reconstruction_confidence,
+        xma.reason,
+        xma.migrated_at
+      from public.xp_migration_audit xma
+      where xma.user_id = cm.user_id
+      order by xma.migrated_at desc
+      limit 1
+    ) mig on true
     where cm.class_id = v_class.id
       and cm.active = true
       and cm.role = 'student'
@@ -6760,7 +6846,8 @@ begin
           'attempt_rejections', f.attempt_rejections,
           'near_zero_duration_count', f.near_zero_duration_count,
           'peak_claims_per_min', f.peak_claims_per_min,
-          'last_activity_at', f.last_activity_at
+          'last_activity_at', f.last_activity_at,
+          'xp_migration', f.xp_migration
         )
         order by f.rn asc
       ),
@@ -6784,7 +6871,9 @@ begin
       'avg_strong_topics', coalesce(round(avg(f.strong_topics), 1), 0),
       'flagged_count', count(*) filter (where jsonb_array_length(f.flags) > 0)::integer,
       'inflation_flagged_count', count(*) filter (where f.flags ? 'xp_inflation_flag')::integer,
-      'review_recommended_count', count(*) filter (where f.review_status = 'review_recommended')::integer
+      'review_recommended_count', count(*) filter (where f.review_status = 'review_recommended')::integer,
+      'xp_adjusted_students', count(*) filter (where f.migration_duplicate_xp_removed > 0)::integer,
+      'total_duplicate_xp_removed', coalesce(sum(greatest(0, f.migration_duplicate_xp_removed)), 0)::integer
     )
   into v_entries, v_rank_dist, v_summary
   from flagged f;
@@ -7065,6 +7154,7 @@ where n.nspname = 'public'
     'challenge_attempts',
     'rpc_rate_limits',
     'competitive_audit_log',
+    'xp_migration_audit',
     'user_roles',
     'teacher_answer_keys',
     'quiz_attempts',
@@ -7085,7 +7175,7 @@ select
   has_table_privilege('authenticated', 'public.' || t.table_name, 'insert') as auth_insert,
   has_table_privilege('authenticated', 'public.' || t.table_name, 'update') as auth_update,
   has_table_privilege('authenticated', 'public.' || t.table_name, 'delete') as auth_delete
-from (values ('player_progress'), ('reward_claims'), ('challenge_attempts'), ('rpc_rate_limits'), ('competitive_audit_log')) as t(table_name);
+from (values ('player_progress'), ('reward_claims'), ('challenge_attempts'), ('rpc_rate_limits'), ('competitive_audit_log'), ('xp_migration_audit')) as t(table_name);
 
 select
   p.proname as rpc_name,

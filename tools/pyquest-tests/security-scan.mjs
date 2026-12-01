@@ -334,6 +334,34 @@ function listPublicFiles(dir) {
     }
   }
 
+  // Student-facing files must NOT render user-visible "legacy XP" labels
+  const studentFacingFiles = [
+    "index.html",
+    "onboarding-help.js",
+    "final-exam.js",
+    "pyquest-core.js",
+  ];
+  const allowedInternalLegacyStrings = new Set([
+    "legacy_backfill",
+    "legacy_xp_offset",
+    "legacyXpOffset",
+  ]);
+  for (const rel of studentFacingFiles) {
+    const src = read(rel);
+    const legacyXpMatches = [...src.matchAll(/\blegacy\s+xp\b|\+\s*legacy\b|legacy\s+offset/gi)];
+    const legacyStringLiterals = [...src.matchAll(/(["'`])([^"'`\n]*\blegacy\b[^"'`\n]*)\1/gi)].filter(
+      (m) => !allowedInternalLegacyStrings.has(m[2].trim())
+    );
+    const badLines = [...legacyXpMatches, ...legacyStringLiterals].map(
+      (m) => src.slice(0, m.index).split("\n").length
+    );
+    check(
+      `student-ui (${rel}): ZERO user-visible "legacy XP" labels`,
+      legacyXpMatches.length === 0 && legacyStringLiterals.length === 0,
+      badLines.length ? `found at line(s) ${badLines.slice(0, 8).join(", ")}` : "clean"
+    );
+  }
+
   // Public supabase-security.sql must have ZERO top-level seeded solutions, grader cases, or class codes
   const pubSql = fs.readFileSync(PUBLIC_SQL, "utf8");
   const sqlLeakMatches =
@@ -522,7 +550,7 @@ function listPublicFiles(dir) {
   check("sql: atomic begin; ... commit; transaction", /\bbegin;/i.test(sql) && /\bcommit;/i.test(sql));
   check("sql: enables pgcrypto extension for salted SHA-256 class codes & guest tokens", /create\s+extension\s+if\s+not\s+exists\s+pgcrypto/i.test(sql));
 
-  // ALL 16 Required Tables: idempotent creation + RLS enabled + revoke all from public, anon, authenticated + ZERO anon table grants
+  // ALL 17 Required Tables: idempotent creation + RLS enabled + revoke all from public, anon, authenticated + ZERO anon table grants
   const requiredTables = [
     "public.user_roles",
     "public.player_progress",
@@ -540,6 +568,7 @@ function listPublicFiles(dir) {
     "public.challenge_attempts",
     "public.rpc_rate_limits",
     "public.competitive_audit_log",
+    "public.xp_migration_audit",
   ];
   for (const tbl of requiredTables) {
     const escaped = tbl.replace(".", "\\.");
@@ -808,6 +837,54 @@ function listPublicFiles(dir) {
     );
   }
 
+  // Verify public.xp_migration_audit table RLS, REVOKE ALL, teacher-only SELECT policy, ZERO client write grants,
+  // and verify public.get_class_leaderboard does NOT leak legacy_xp_offset or xp_migration_audit to students.
+  function verifyXpMigrationAuditAndLeaderboard(sqlText, label) {
+    const startIdx = sqlText.indexOf("create table if not exists public.xp_migration_audit");
+    const nextFnIdx = startIdx >= 0
+      ? sqlText.indexOf("create or replace function", startIdx)
+      : -1;
+    const auditBlock = startIdx >= 0
+      ? sqlText.slice(startIdx, nextFnIdx > startIdx ? nextFnIdx : startIdx + 3500)
+      : "";
+
+    const hasCreate = /create\s+table\s+if\s+not\s+exists\s+public\.xp_migration_audit\b/i.test(auditBlock);
+    const hasRls = /alter\s+table\s+public\.xp_migration_audit\s+enable\s+row\s+level\s+security/i.test(auditBlock);
+    const hasRevokeAll = /revoke\s+all\s+on\s+table\s+public\.xp_migration_audit\s+from\s+public,\s*anon,\s*authenticated/i.test(auditBlock);
+    const hasTeacherSelectPolicy =
+      /create\s+policy\s+[^;]+\s+on\s+public\.xp_migration_audit\s+for\s+select\s+to\s+authenticated\s+using\s*\(\s*\(\s*select\s+private\.is_teacher\(\)\s*\)\s*\)/i.test(auditBlock) &&
+      !/using\s*\(\s*true\s*\)/i.test(auditBlock);
+    const hasZeroClientWrites =
+      !/grant\s+[^;]*\b(?:insert|update|delete|all)\b[^;]*on\s+table\s+public\.xp_migration_audit/i.test(sqlText) &&
+      !/grant\s+[^;]+on\s+table\s+public\.xp_migration_audit\s+to\s+[^;]*\banon\b/i.test(sqlText) &&
+      !/create\s+policy\s+[^;]+\s+on\s+public\.xp_migration_audit\s+for\s+(?:insert|update|delete|all)\b/i.test(sqlText);
+
+    check(
+      `${label}: public.xp_migration_audit exists with RLS ON, REVOKE ALL, teacher-only SELECT policy (private.is_teacher()), and ZERO client INSERT/UPDATE/DELETE grants`,
+      hasCreate && hasRls && hasRevokeAll && hasTeacherSelectPolicy && hasZeroClientWrites,
+      `create=${hasCreate}, rls=${hasRls}, revokeAll=${hasRevokeAll}, teacherSelect=${hasTeacherSelectPolicy}, zeroClientWrites=${hasZeroClientWrites}`
+    );
+
+    const lbStart = sqlText.indexOf("create or replace function public.get_class_leaderboard");
+    const lbEnd = lbStart >= 0
+      ? sqlText.indexOf("grant execute on function public.get_class_leaderboard", lbStart)
+      : -1;
+    const lbBlock = lbStart >= 0 && lbEnd > lbStart ? sqlText.slice(lbStart, lbEnd + 120) : "";
+    const noLegacyLeak =
+      lbBlock.length > 0 &&
+      !/legacy_xp_offset/i.test(lbBlock) &&
+      !/xp_migration_audit/i.test(lbBlock) &&
+      !/xp_migration/i.test(lbBlock);
+
+    check(
+      `${label}: public.get_class_leaderboard does NOT leak legacy_xp_offset or xp_migration_audit to students`,
+      noLegacyLeak,
+      lbBlock.length ? (noLegacyLeak ? "0 legacy/migration leaks" : "LEAK DETECTED") : "function block not found"
+    );
+  }
+
+  verifyXpMigrationAuditAndLeaderboard(sql, "public-sql");
+
   // Verify private migration SQL (if present) has balanced $$ and expanded row counts (>=597 keys, >=270 cases)
   if (fs.existsSync(PRIVATE_SQL)) {
     const priv = fs.readFileSync(PRIVATE_SQL, "utf8");
@@ -820,6 +897,9 @@ function listPublicFiles(dir) {
       privBad.length === 0 && privDd % 2 === 0 && akInserts >= 597 && gcInserts >= 270,
       `$$=${privDd}, ak_inserts=${akInserts}, gc_inserts=${gcInserts}`
     );
+    verifyXpMigrationAuditAndLeaderboard(priv, "private-sql");
+  } else {
+    check("private-sql: .private/supabase-complete-migration.sql present for xp_migration_audit check", false, "file missing");
   }
 }
 

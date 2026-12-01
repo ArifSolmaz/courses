@@ -1525,6 +1525,7 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
               near_zero_duration_count: 0,
               peak_claims_per_min: 3,
               last_activity_at: new Date().toISOString(),
+              xp_migration: null,
             },
             {
               rank: 2,
@@ -1554,6 +1555,17 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
               near_zero_duration_count: 0,
               peak_claims_per_min: 2,
               last_activity_at: new Date().toISOString(),
+              xp_migration: {
+                old_xp: 2450,
+                corrected_xp: 2062,
+                duplicate_xp_removed: 388,
+                old_level: 10,
+                corrected_level: 9,
+                badges_removed: [],
+                reconstruction_confidence: "reliable",
+                reason: "One-time automated correction for an earlier duplicate-reward software bug where repeating solved items re-awarded XP.",
+                migrated_at: "2026-12-01T15:00:00Z",
+              },
             },
             {
               rank: 3,
@@ -1562,9 +1574,9 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
               league_score: 106,
               explorer_rank: "Rookie",
               explorer_tier: 1,
-              xp: 4862,
-              legacy_xp_offset: 4500,
-              level: 14,
+              xp: 363,
+              legacy_xp_offset: 363,
+              level: 4,
               weeks_covered: 1,
               strong_topics: 0,
               mastered_topics: 0,
@@ -1583,6 +1595,17 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
               near_zero_duration_count: 11,
               peak_claims_per_min: 18,
               last_activity_at: new Date().toISOString(),
+              xp_migration: {
+                old_xp: 10529,
+                corrected_xp: 363,
+                duplicate_xp_removed: 10166,
+                old_level: 21,
+                corrected_level: 4,
+                badges_removed: ["level-10"],
+                reconstruction_confidence: "exact",
+                reason: "One-time automated correction for an earlier duplicate-reward software bug where repeating solved items re-awarded XP. Levels were recalculated consistently from corrected XP; this is a system data adjustment only.",
+                migrated_at: "2026-12-01T15:00:00Z",
+              },
             },
           ];
           return json(200, {
@@ -1598,11 +1621,13 @@ function createMockSupabaseBackend({ preEnrollStudent = false, oauthUserKey = "s
               active_students: 3,
               avg_league_score: 521.7,
               avg_weeks_covered: 7.0,
-              avg_xp: 3847,
+              avg_xp: 2348,
               avg_strong_topics: 5.3,
               flagged_count: 1,
               inflation_flagged_count: 1,
               review_recommended_count: 1,
+              xp_adjusted_students: 2,
+              total_duplicate_xp_removed: 10554,
             },
             entries,
           });
@@ -4780,6 +4805,21 @@ async function main() {
           const tbl = wrap?.querySelector("table");
           const noHorizClip = !wrap || !tbl || tbl.scrollWidth <= wrap.clientWidth + 2;
           const reviewPill = document.querySelector('[data-review-status="review_recommended"]');
+          const migBanner = document.querySelector(".pq-league-migration-banner");
+          const migBannerTxt = migBanner ? migBanner.innerText : "";
+          const xpSubTexts = [...document.querySelectorAll(".pq-league-xp-sub")].map((el) => el.innerText.trim());
+          const migAudit = document.querySelector(".pq-league-detail-row:not(.hide) .pq-league-migration-audit");
+          const migAuditTxt = migAudit ? migAudit.innerText : "";
+          const detailInner = document.querySelector(".pq-league-detail-row:not(.hide) .pq-league-detail-inner");
+          const wr = wrap ? wrap.getBoundingClientRect() : null;
+          const ar = migAudit ? migAudit.getBoundingClientRect() : null;
+          const dr = detailInner ? detailInner.getBoundingClientRect() : null;
+          const auditNoClip1280 = Boolean(
+            migAudit && wr && ar && dr &&
+            dr.right <= wr.right + 4 &&
+            ar.right <= wr.right + 4 &&
+            migAudit.scrollWidth <= migAudit.clientWidth + 2
+          );
           return {
             hasTitle: /Class League Analytics/i.test(txt),
             hasReadOnly: /Read-only/i.test(txt),
@@ -4788,11 +4828,33 @@ async function main() {
             noCheaterAccusation: !/\bCHEATER\b/i.test(txt) && !/AI-generated|AI detector/i.test(txt),
             hasTechAuditSummary: /Duplicate claims blocked/i.test(txt) && /Rate-limit hits/i.test(txt) && /Attempt rejections/i.test(txt) && /Peak claims\/min/i.test(txt),
             hasRanks: /Rookie/i.test(txt) && /Investigator/i.test(txt) && /Code Adventurer/i.test(txt) && /Master Explorer/i.test(txt),
-            hasFlags: /Narrow weeks/i.test(txt) && /Single mode/i.test(txt) && /XP inflation review/i.test(txt),
+            hasFlags: /Narrow weeks/i.test(txt) && /Single mode/i.test(txt) && /XP audit note/i.test(txt),
             hasExpandedPillars: /\/350/.test(txt) && /\/300/.test(txt) && /\/200/.test(txt),
+            hasMigrationBanner: Boolean(
+              migBanner &&
+              migBanner.getAttribute("data-xp-adjusted-students") === "2" &&
+              migBanner.getAttribute("data-duplicate-xp-removed") === "10554" &&
+              /Historical XP Audit/i.test(migBannerTxt) &&
+              /duplicate-reward software bug/i.test(migBannerTxt) &&
+              /League Score remains 100% independent of historical XP/i.test(migBannerTxt)
+            ),
+            hasXpAdjSubline:
+              xpSubTexts.some((s) => /Was 10,529 \(−10,166 adj\.\)/.test(s)) &&
+              xpSubTexts.some((s) => /Was 2,450 \(−388 adj\.\)/.test(s)),
+            hasMigrationAuditDrawer: Boolean(
+              migAudit &&
+              /Historical XP Correction Audit \(Earlier Software Bug\)/i.test(migAuditTxt) &&
+              /Pre-correction XP:\s*10,529/i.test(migAuditTxt) &&
+              /Corrected XP:\s*363/i.test(migAuditTxt) &&
+              /Duplicate XP removed:\s*10,166/i.test(migAuditTxt) &&
+              /Level:\s*Lvl 21\s*→\s*Lvl 4/i.test(migAuditTxt) &&
+              /Adjusted badges:\s*Double Digits \(level-10\)/i.test(migAuditTxt)
+            ),
+            auditNoClip1280,
             noHorizClip,
             tblW: tbl?.scrollWidth || 0,
             wrapW: wrap?.clientWidth || 0,
+            xpSubTexts,
           };
         });
         await tPage.evaluate(() => {
@@ -4800,10 +4862,62 @@ async function main() {
           if (t) t.textContent = "";
           window.scrollTo(0, 0);
         });
-        await saveShot(tPage, "phase3-teacher-league-analytics.png", "Teacher Mode Explorer League analytics and audit summary", true);
+        await saveShot(tPage, "phase3-teacher-league-analytics.png", "Teacher League Historical XP Audit banner and drawer", true);
+
+        // Verify 0 horizontal clipping of expanded .pq-league-migration-audit drawer at 880px medium width too
+        await tPage.setViewportSize({ width: 880, height: 800 });
+        await tPage.waitForTimeout(150);
+        const audit880Check = await tPage.evaluate(() => {
+          const wrap = document.querySelector(".pq-teacher-league .scroll-x");
+          const inner = document.querySelector(".pq-league-detail-row:not(.hide) .pq-league-detail-inner");
+          const migAudit = document.querySelector(".pq-league-detail-row:not(.hide) .pq-league-migration-audit");
+          if (!wrap || !inner || !migAudit) return { ok: false };
+          const wr = wrap.getBoundingClientRect();
+          const ir = inner.getBoundingClientRect();
+          const ar = migAudit.getBoundingClientRect();
+          return {
+            ok:
+              ir.right <= wr.right + 4 &&
+              ir.width <= wr.width + 4 &&
+              ar.right <= wr.right + 4 &&
+              migAudit.scrollWidth <= migAudit.clientWidth + 2,
+            wrapW: Math.round(wr.width),
+            innerW: Math.round(ir.width),
+            auditW: Math.round(ar.width),
+            auditScrollW: migAudit.scrollWidth,
+            auditClientW: migAudit.clientWidth,
+          };
+        });
+        await tPage.setViewportSize({ width: 1280, height: 800 });
+        await tPage.waitForTimeout(100);
+
+        // Verify PROJECT TOP 3 classroom podium leaks 0 xp_migration / adj. / XP audit note / legacy strings
+        await tPage.click(".pq-league-project-top3-btn");
+        await tPage.waitForSelector(".pq-top3-projector .pq-top3-card", { timeout: 10000 });
+        await tPage.waitForTimeout(150);
+        const podiumLeakCheck = await tPage.evaluate(() => {
+          const modal = document.querySelector(".pq-top3-projector");
+          const txt = modal ? modal.innerText : "";
+          const html = modal ? modal.innerHTML : "";
+          const combined = txt + "\n" + html;
+          return {
+            isOpen: Boolean(modal),
+            zeroMigrationLeak:
+              !/xp_migration/i.test(combined) &&
+              !/adj\./i.test(txt) &&
+              !/XP audit note/i.test(combined) &&
+              !/legacy/i.test(combined) &&
+              !/Pre-correction/i.test(combined) &&
+              !/Duplicate XP/i.test(combined) &&
+              !/Review recommended/i.test(combined) &&
+              !/\bCHEATER\b/i.test(combined),
+          };
+        });
+        await tPage.keyboard.press("Escape");
+        await tPage.waitForFunction(() => !document.querySelector(".pq-top3-projector"), { timeout: 5000 });
 
         assertCheck(
-          "P3-8 [Teacher League Analytics + Phase 4 Recompute & Neutral Audit]: RECOMPUTE LEAGUE button, neutral 'Review recommended' pill, Technical Audit Summary, 0 'CHEATER' labels, 0 horiz clipping at 1280px & 0 writes",
+          "P3-8 [Teacher League Analytics + Historical XP Audit + Phase 4 Recompute & Podium Zero-Leak]: neutral XP Audit banner, Was X (−Y adj.) subline, 5-pillars Historical XP Audit drawer (0 clip at 1280px & 880px), 'XP audit note', 0 'CHEATER', 0 podium leaks & 0 writes",
           hasRecomputeBtn &&
             recomputeRpcHit &&
             tLeagueCheck.hasTitle &&
@@ -4815,9 +4929,16 @@ async function main() {
             tLeagueCheck.hasRanks &&
             tLeagueCheck.hasFlags &&
             tLeagueCheck.hasExpandedPillars &&
+            tLeagueCheck.hasMigrationBanner &&
+            tLeagueCheck.hasXpAdjSubline &&
+            tLeagueCheck.hasMigrationAuditDrawer &&
+            tLeagueCheck.auditNoClip1280 &&
             tLeagueCheck.noHorizClip &&
+            audit880Check.ok &&
+            podiumLeakCheck.isOpen &&
+            podiumLeakCheck.zeroMigrationLeak &&
             tMock.audit.teacherProgressWrites.length === 0,
-          JSON.stringify({ hasRecomputeBtn, recomputeRpcHit, ...tLeagueCheck })
+          JSON.stringify({ hasRecomputeBtn, recomputeRpcHit, ...tLeagueCheck, audit880Check, podiumLeakCheck })
         );
 
         await tCtx.close();
@@ -5017,7 +5138,16 @@ async function main() {
             hasLiveLabel: /LIVE CLASSROOM PODIUM/i.test(txt),
             hasRefreshBtn: Boolean(modal && modal.querySelector(".pq-top3-refresh-btn")),
             hasNoGmailLeak: !/@gmail\.com/i.test(txt) && !/@/.test(txt),
-            hasNoPrivateFlags: !/Review recommended/i.test(txt) && !/XP inflation/i.test(txt) && !/cheater/i.test(txt) && !/legacy/i.test(txt)
+            hasNoPrivateFlags:
+              !/Review recommended/i.test(txt) &&
+              !/XP inflation/i.test(txt) &&
+              !/XP audit note/i.test(txt) &&
+              !/xp_migration/i.test(txt) &&
+              !/adj\./i.test(txt) &&
+              !/Pre-correction/i.test(txt) &&
+              !/Duplicate XP/i.test(txt) &&
+              !/cheater/i.test(txt) &&
+              !/legacy/i.test(txt)
           };
         });
 

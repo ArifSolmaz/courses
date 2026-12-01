@@ -2206,10 +2206,11 @@ kook..kook..kook
     if (bd && typeof bd === "object") {
       S.leagueBreakdown = bd;
     }
+    enforceUnlockedCosmetics();
     const afterLevel = levelOf(S.xp);
     if (opts.toastLevelUp !== false && afterLevel > beforeLevel) {
-      const skin = C.skins.find((k) => k.level > beforeLevel && k.level <= afterLevel);
-      PQ.toast("Level " + afterLevel, skin ? "New CodeBot paint job: " + skin.name : "Keep going.", Sprites.img("avatar", 36, Sprites.skinSwap(C.skins.find((k) => k.id === S.skin))));
+      const unlockedSkin = C.skins.find((k) => k.level > beforeLevel && k.level <= afterLevel);
+      PQ.toast("Level " + afterLevel, unlockedSkin ? "New CodeBot paint job: " + unlockedSkin.name : "Keep going.", Sprites.img("avatar", 36, Sprites.skinSwap(skin())));
     }
     if (opts.persist !== false) persist();
     if (opts.emit !== false) PQ.emit("change");
@@ -2230,6 +2231,7 @@ kook..kook..kook
       } catch {}
     }
     S.xp = totalXp;
+    enforceUnlockedCosmetics();
     rollWeek();
     S.week.xp = weekXp;
     const metrics = getLeagueMetrics();
@@ -2239,8 +2241,8 @@ kook..kook..kook
     S.leagueBreakdown = metrics.breakdown || {};
     const afterLevel = levelOf(S.xp);
     if (toastLevelUp && afterLevel > beforeLevel) {
-      const skin = C.skins.find((k) => k.level > beforeLevel && k.level <= afterLevel);
-      PQ.toast("Level " + afterLevel, skin ? "New CodeBot paint job: " + skin.name : "Keep going.", Sprites.img("avatar", 36, Sprites.skinSwap(C.skins.find((k) => k.id === S.skin))));
+      const unlockedSkin = C.skins.find((k) => k.level > beforeLevel && k.level <= afterLevel);
+      PQ.toast("Level " + afterLevel, unlockedSkin ? "New CodeBot paint job: " + unlockedSkin.name : "Keep going.", Sprites.img("avatar", 36, Sprites.skinSwap(skin())));
     }
     return metrics;
   }
@@ -2758,8 +2760,28 @@ kook..kook..kook
       }
     }
   }
-  const skinOpen = (k) => (isTeacherDemo() ? true : k.badge ? !!S.badges[k.badge] : levelOf(S.xp) >= k.level);
-  const skin = () => C.skins.find((k) => k.id === S.skin) || C.skins[0];
+  function skinOpen(k) {
+    if (!k) return false;
+    return isTeacherDemo() ? true : k.badge ? !!(S.badges && S.badges[k.badge]) : levelOf(S.xp) >= k.level;
+  }
+  function skin() {
+    const classic = C.skins.find((k) => k.id === "classic") || C.skins[0];
+    const equipped = C.skins.find((k) => k.id === S.skin);
+    return (equipped && skinOpen(equipped)) ? equipped : classic;
+  }
+  function enforceUnlockedCosmetics() {
+    if (isTeacherDemo()) return;
+    const equipped = C.skins.find((k) => k.id === S.skin);
+    if (!equipped || !skinOpen(equipped)) {
+      S.skin = "classic";
+    }
+    if (S.title) {
+      const hasTitleBadge = (C.badges || []).some((b) => b && b.title === S.title && S.badges && S.badges[b.id]);
+      if (!hasTitleBadge) {
+        S.title = null;
+      }
+    }
+  }
 
   const backup = () => "PQB." + PQ.pack(S);
   function sanitizeGuestBackupClaims(rawClaims) {
@@ -2826,6 +2848,7 @@ kook..kook..kook
       }
       recomputeGuestMetrics({ toastLevelUp: false });
     }
+    enforceUnlockedCosmetics();
     persist();
     PQ.emit("change");
   }
@@ -2873,6 +2896,7 @@ kook..kook..kook
         S.leagueBreakdown = m.breakdown || {};
       }
     }
+    enforceUnlockedCosmetics();
     if (!isTeacherDemo() && loaded && loaded.v === 1) {
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
     }
@@ -7350,14 +7374,15 @@ kook..kook..kook
       top.length ? top.slice(0, 5).map((t) => h("div.row", h("span.pill.warn", "×" + s.mis[t].n), h("div.grow", h("b", C.mis[t].name), h("div.small", C.mis[t].fix)))) : h("p.small.dim", "Nothing repeated yet. When you make the same kind of slip twice it shows up here, with a drill to fix it."),
       top.length ? h("div", h("button.btn.sm.blue", { type: "button", onclick: () => PQ.go("drill") }, "Practise the top one")) : null);
     const badges = h("div.badges", C.badges.map((b) => h("div.badge" + (s.badges[b.id] ? "" : ".off"), Sprites.img("medal", 34), h("div", h("b", b.name), b.desc, b.title ? h("div.dim", "Title: " + b.title) : null))));
+    const activeSkinId = St.skin().id;
     const skins = h("div.skins", C.skins.map((k) => {
       const open = St.skinOpen(k);
-      const on = s.skin === k.id;
+      const on = open && activeSkinId === k.id;
       return h("button.skin" + (on ? ".on" : ""), {
         type: "button",
         disabled: !open || isT || null,
         "aria-pressed": String(on),
-        onclick: () => { if (PQ.isTeacherDemo()) return; s.skin = k.id; St.save(); PQ.render(); }
+        onclick: () => { if (PQ.isTeacherDemo() || !St.skinOpen(k)) return; s.skin = k.id; St.save(); PQ.render(); }
       }, Sprites.img("bot", 40, Sprites.skinSwap(k)), h("span", k.name), h("span.dim", open ? (on ? "In use" : "Use") : k.badge ? "Badge: " + (C.badges.find((b) => b.id === k.badge) || { name: k.badge }).name : "Level " + k.level));
     }));
 

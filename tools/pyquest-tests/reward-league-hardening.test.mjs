@@ -2046,6 +2046,178 @@ async function main() {
   });
 
   // =========================================================================
+  // 15. HISTORICAL XP RECONCILIATION INVARIANTS (Phase 3 XP Audit)
+  //     - XP -> Level exact consistency across 0..50,000 XP (10,529 -> 363 lowers L21 -> L4)
+  //     - Equipped skin fallback ("classic") & orphaned S.title guard
+  //     - League Score & Explorer Rank 100% independence from legacy_xp_offset (0 vs 50,000)
+  // =========================================================================
+  {
+    const auditEnv = await createPyQuestEnv({ mode: "guest" });
+    const ASt = auditEnv.PQ.State;
+    const AC = auditEnv.PQC;
+
+    // 15a. XP -> Level exact consistency across 0..50,000 XP
+    const closedFormLevelFromXp = (xp) => {
+      const clean = Math.max(0, Math.floor(Number(xp) || 0));
+      return Math.max(1, Math.floor((1 + Math.sqrt(1 + (4 * clean) / 25)) / 2));
+    };
+    let levelMismatch = null;
+    for (let xp = 0; xp <= 50000; xp++) {
+      const lCore = ASt.levelOf(xp);
+      const lClosed = closedFormLevelFromXp(xp);
+      const lo = 25 * lCore * (lCore - 1);
+      const hi = 25 * (lCore + 1) * lCore;
+      if (lCore !== lClosed || !(lo <= xp && xp < hi)) {
+        levelMismatch = { xp, lCore, lClosed, lo, hi };
+        break;
+      }
+    }
+    const boundaryXps = [
+      0, 49, 50, 149, 150, 299, 300, 363, 499, 500, 749, 750,
+      1049, 1050, 1399, 1400, 2249, 2250, 2417, 3299, 3300, 10529, 50000,
+    ];
+    let masteryBoundaryMismatch = null;
+    for (const xp of boundaryXps) {
+      const mLvl = PQMastery.computeLeagueMetrics([], {}, { now: NOW_MS, legacyXpOffset: xp }).level;
+      const cLvl = ASt.levelOf(xp);
+      if (mLvl !== cLvl) {
+        masteryBoundaryMismatch = { xp, mLvl, cLvl };
+        break;
+      }
+    }
+    // Verify real state reconciliation: 10,529 XP (Level 21) -> 363 XP (Level 4)
+    ASt.applyAuthoritativeMetrics(
+      { authoritative_xp: 10529, legacy_xp_offset: 10529, league_score: 157, explorer_rank: "Wanderer", explorer_tier: 2 },
+      { toastLevelUp: false, persist: false, emit: false }
+    );
+    const beforeCorrXp = ASt.s.xp;
+    const beforeCorrLvl = ASt.levelInfo().level;
+    ASt.applyAuthoritativeMetrics(
+      { authoritative_xp: 363, legacy_xp_offset: 363, league_score: 157, explorer_rank: "Wanderer", explorer_tier: 2 },
+      { toastLevelUp: false, persist: false, emit: false }
+    );
+    const afterCorrXp = ASt.s.xp;
+    const afterCorrLvl = ASt.levelInfo().level;
+
+    assertCheck(
+      "xp-audit (XP -> Level consistency 0..50,000): levelOf(xp) === levelFromXp(xp) everywhere & correcting 10,529 -> 363 XP lowers Level 21 -> Level 4",
+      levelMismatch === null &&
+        masteryBoundaryMismatch === null &&
+        beforeCorrXp === 10529 &&
+        beforeCorrLvl === 21 &&
+        afterCorrXp === 363 &&
+        afterCorrLvl === 4 &&
+        ASt.levelOf(363) === 4 &&
+        ASt.levelOf(10529) === 21,
+      levelMismatch
+        ? `mismatch=${JSON.stringify(levelMismatch)}`
+        : masteryBoundaryMismatch
+          ? `masteryMismatch=${JSON.stringify(masteryBoundaryMismatch)}`
+          : `50,001/50,001 exact; 10,529(L${beforeCorrLvl}) -> 363(L${afterCorrLvl})`
+    );
+
+    // 15b. Equipped skin fallback ("classic") & orphaned S.title guard
+    const skinEnv = await createPyQuestEnv({ mode: "guest" });
+    const SSt = skinEnv.PQ.State;
+    const SC = skinEnv.PQC;
+    const sunnySkin = SC.skins.find((k) => k.id === "sunny");
+    const mintSkin = SC.skins.find((k) => k.id === "mint");
+    const coralSkin = SC.skins.find((k) => k.id === "coral");
+    const nightSkin = SC.skins.find((k) => k.id === "night");
+    const goldSkin = SC.skins.find((k) => k.id === "gold");
+
+    // Start at 10,529 XP (L21) with "night" equipped (L12 skin) + "edge-finder" title equipped
+    SSt.applyAuthoritativeMetrics(
+      { authoritative_xp: 10529, legacy_xp_offset: 10529, league_score: 157, explorer_rank: "Wanderer", explorer_tier: 2 },
+      { toastLevelUp: false, persist: false, emit: false }
+    );
+    SSt.s.skin = "night";
+    SSt.s.badges["edge-finder"] = Date.now();
+    SSt.s.title = "Edge Finder";
+    const equippedAtL21 = SSt.skin().id;
+
+    // Simulate historical correction dropping XP to 363 (L4) and revoking "edge-finder" badge
+    delete SSt.s.badges["edge-finder"];
+    SSt.applyAuthoritativeMetrics(
+      { authoritative_xp: 363, legacy_xp_offset: 363, league_score: 157, explorer_rank: "Wanderer", explorer_tier: 2 },
+      { toastLevelUp: false, persist: false, emit: false }
+    );
+    const skinAfterDrop = SSt.s.skin;
+    const skinObjAfterDrop = SSt.skin().id;
+    const titleAfterRevoke = SSt.s.title;
+
+    // Even if S.skin is mutated directly to a locked level/badge skin, skin() MUST return "classic"
+    SSt.s.skin = "coral";
+    const lockedLevelFallback = SSt.skin().id;
+    SSt.s.skin = "gold";
+    const lockedBadgeFallback = SSt.skin().id;
+
+    // Valid title whose badge is still present MUST be preserved across applyAuthoritativeMetrics
+    const keptBadge = SC.badges.find((b) => b && b.id === "world-2" && b.title);
+    SSt.s.badges[keptBadge.id] = Date.now();
+    SSt.s.title = keptBadge.title;
+    SSt.applyAuthoritativeMetrics(
+      { authoritative_xp: 363, legacy_xp_offset: 363, league_score: 157, explorer_rank: "Wanderer", explorer_tier: 2 },
+      { toastLevelUp: false, persist: false, emit: false }
+    );
+    const validTitlePreserved = SSt.s.title;
+
+    assertCheck(
+      "xp-audit (Equipped skin & orphaned title guard): skin() falls back to 'classic' when XP drops below unlock level or badge missing; applyAuthoritativeMetrics clears orphaned S.title & keeps valid title",
+      equippedAtL21 === "night" &&
+        skinAfterDrop === "classic" &&
+        skinObjAfterDrop === "classic" &&
+        SSt.skinOpen(sunnySkin) === true &&
+        SSt.skinOpen(mintSkin) === false &&
+        SSt.skinOpen(coralSkin) === false &&
+        SSt.skinOpen(nightSkin) === false &&
+        SSt.skinOpen(goldSkin) === false &&
+        lockedLevelFallback === "classic" &&
+        lockedBadgeFallback === "classic" &&
+        titleAfterRevoke === null &&
+        validTitlePreserved === keptBadge.title,
+      `atL21=${equippedAtL21}, afterDrop=${skinAfterDrop}/${skinObjAfterDrop}, lockedLevel=${lockedLevelFallback}, lockedBadge=${lockedBadgeFallback}, revokedTitle=${titleAfterRevoke}, keptTitle=${validTitlePreserved}`
+    );
+
+    // 15c. League Score 100% independence from historical XP (legacy_xp_offset = 0 vs 50,000)
+    const indepClaims = [
+      makeClaim("w1-greeting", "code", 1, { diff: 1, daysAgo: 8 }),
+      makeClaim("w1-thermo", "code", 1, { diff: 1, daysAgo: 7 }),
+      makeClaim("b-input-add", "bug", 1, { diff: 1, daysAgo: 7 }),
+      makeClaim("q-copy-int", "quiz", 1, { diff: 1, daysAgo: 6 }),
+      makeClaim("bot-first-steps", "codebots", 1, { diff: 1, daysAgo: 6 }),
+      makeClaim("w2-gate", "code", 2, { diff: 1, daysAgo: 5 }),
+      makeClaim("b-elif-order", "bug", 2, { diff: 2, daysAgo: 5 }),
+      makeClaim("q-elif-chain", "quiz", 2, { diff: 1, daysAgo: 4 }),
+      makeClaim("w3-countdown", "code", 3, { diff: 1, daysAgo: 3 }),
+      makeClaim("w3-staircase", "parsons", 3, { diff: 1, daysAgo: 2 }),
+      makeClaim("w4-stamper", "code", 4, { diff: 1, daysAgo: 1 }),
+      makeClaim("boss:slime", "boss_defeat", 1, { diff: 3, rewardType: "boss_defeat", daysAgo: 0 }),
+    ];
+    const mLegacy0 = PQMastery.computeLeagueMetrics(indepClaims, {}, { now: NOW_MS, legacyXpOffset: 0 });
+    const mLegacy50k = PQMastery.computeLeagueMetrics(indepClaims, {}, { now: NOW_MS, legacyXpOffset: 50000 });
+    const samePillars =
+      mLegacy0.breakdown.p1_breadth === mLegacy50k.breakdown.p1_breadth &&
+      mLegacy0.breakdown.p2_mastery === mLegacy50k.breakdown.p2_mastery &&
+      mLegacy0.breakdown.p3_diversity === mLegacy50k.breakdown.p3_diversity &&
+      mLegacy0.breakdown.p4_consistency === mLegacy50k.breakdown.p4_consistency &&
+      mLegacy0.breakdown.p5_volume === mLegacy50k.breakdown.p5_volume;
+
+    assertCheck(
+      "xp-audit (League Score 100% independence from historical XP): legacy_xp_offset=0 vs 50,000 produce IDENTICAL League Score, Explorer Rank, Tier & 5 pillars",
+      mLegacy0.leagueScore === mLegacy50k.leagueScore &&
+        mLegacy0.explorerRank === mLegacy50k.explorerRank &&
+        mLegacy0.explorerTier === mLegacy50k.explorerTier &&
+        mLegacy0.weeksCovered === mLegacy50k.weeksCovered &&
+        mLegacy0.strongTopics === mLegacy50k.strongTopics &&
+        mLegacy0.masteredTopics === mLegacy50k.masteredTopics &&
+        samePillars &&
+        mLegacy50k.totalXp === mLegacy0.totalXp + 50000,
+      `score=${mLegacy0.leagueScore}/${mLegacy50k.leagueScore}, rank=${mLegacy0.explorerRank}/${mLegacy50k.explorerRank}, xp=${mLegacy0.totalXp} vs ${mLegacy50k.totalXp}`
+    );
+  }
+
+  // =========================================================================
   // Print Synthetic Explorer League Comparison Table (Section 55 Final Report)
   // =========================================================================
   const rankedRows = [

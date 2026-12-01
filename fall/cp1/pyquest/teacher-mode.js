@@ -1881,9 +1881,9 @@
       title: "Activity is limited to a single practice mode — suggest trying Code, Bug Hunt, Quiz, or Decompose."
     }),
     xp_inflation_flag: Object.freeze({
-      label: "XP inflation review",
-      pillClass: "pill bad",
-      title: "Total XP is unusually high relative to distinct verified claims — review for legacy XP offset or repeat farming."
+      label: "XP audit note",
+      pillClass: "pill warn",
+      title: "Total XP is unusually high relative to distinct verified claims — inspect technical audit and historical XP correction details in 5 pillars."
     })
   });
 
@@ -1986,6 +1986,98 @@
     return found;
   }
 
+  const DEFAULT_MIGRATION_REASON =
+    "One-time automated correction for an earlier duplicate-reward software bug where repeating solved items re-awarded XP. Levels were recalculated consistently from corrected XP; this is a system data adjustment only.";
+
+  function formatAuditBadgeLabel(badgeId) {
+    const id = String(badgeId || "").trim();
+    if (!id) return "";
+    try {
+      const list = globalThis.PQC && Array.isArray(PQC.badges) ? PQC.badges : [];
+      const found = list.find((b) => b && b.id === id);
+      if (found && found.name) return found.name + " (" + id + ")";
+    } catch {}
+    return id;
+  }
+
+  function normalizeXpMigration(entry) {
+    if (!entry || typeof entry !== "object") return null;
+    const raw = (entry.xp_migration && typeof entry.xp_migration === "object" && !Array.isArray(entry.xp_migration))
+      ? entry.xp_migration
+      : null;
+    const src = raw || entry;
+    const hasMigrationData = raw
+      ? (
+          raw.old_xp != null ||
+          raw.corrected_xp != null ||
+          raw.duplicate_xp_removed != null ||
+          raw.migrated_at != null ||
+          (Array.isArray(raw.badges_removed) && raw.badges_removed.length > 0)
+        )
+      : (
+          entry.old_xp != null ||
+          entry.corrected_xp != null ||
+          entry.duplicate_xp_removed != null ||
+          entry.migrated_at != null
+        );
+    if (!hasMigrationData) return null;
+
+    const currentXp = Math.max(0, Math.round(Number(entry.xp) || 0));
+    const currentLevel = Math.max(1, Math.round(Number(entry.level) || 1));
+    const correctedXp = src.corrected_xp != null && Number.isFinite(Number(src.corrected_xp))
+      ? Math.max(0, Math.round(Number(src.corrected_xp)))
+      : currentXp;
+    const oldXp = src.old_xp != null && Number.isFinite(Number(src.old_xp))
+      ? Math.max(0, Math.round(Number(src.old_xp)))
+      : correctedXp;
+    const dupRemoved = src.duplicate_xp_removed != null && Number.isFinite(Number(src.duplicate_xp_removed))
+      ? Math.max(0, Math.round(Number(src.duplicate_xp_removed)))
+      : Math.max(0, oldXp - correctedXp);
+    const oldLevel = src.old_level != null && Number.isFinite(Number(src.old_level))
+      ? Math.max(1, Math.round(Number(src.old_level)))
+      : currentLevel;
+    const correctedLevel = src.corrected_level != null && Number.isFinite(Number(src.corrected_level))
+      ? Math.max(1, Math.round(Number(src.corrected_level)))
+      : currentLevel;
+    const badgesRemoved = Array.isArray(src.badges_removed)
+      ? src.badges_removed.map((b) => String(b || "").trim()).filter(Boolean)
+      : [];
+    const confidence = String(src.reconstruction_confidence || "").trim();
+    const rawReason = String(src.reason || src.note || src.migration_note || "").trim();
+    const migratedAt = src.migrated_at || null;
+
+    return {
+      old_xp: oldXp,
+      corrected_xp: correctedXp,
+      duplicate_xp_removed: dupRemoved,
+      old_level: oldLevel,
+      corrected_level: correctedLevel,
+      badges_removed: badgesRemoved,
+      reconstruction_confidence: confidence,
+      reason: rawReason || DEFAULT_MIGRATION_REASON,
+      migrated_at: migratedAt,
+      has_adjustment: dupRemoved > 0 || badgesRemoved.length > 0 || oldLevel !== correctedLevel
+    };
+  }
+
+  function normalizeXpMigrationSummary(summary, migrations) {
+    const list = Array.isArray(migrations) ? migrations.filter(Boolean) : [];
+    const derivedStudents = list.reduce((acc, m) => acc + (m.duplicate_xp_removed > 0 ? 1 : 0), 0);
+    const derivedDuplicateXp = list.reduce((acc, m) => acc + Math.max(0, m.duplicate_xp_removed || 0), 0);
+
+    const rawStudents = summary && summary.xp_adjusted_students != null && Number.isFinite(Number(summary.xp_adjusted_students))
+      ? Math.max(0, Math.round(Number(summary.xp_adjusted_students)))
+      : null;
+    const rawDuplicateXp = summary && summary.total_duplicate_xp_removed != null && Number.isFinite(Number(summary.total_duplicate_xp_removed))
+      ? Math.max(0, Math.round(Number(summary.total_duplicate_xp_removed)))
+      : null;
+
+    return {
+      xp_adjusted_students: rawStudents !== null ? Math.max(rawStudents, derivedStudents) : derivedStudents,
+      total_duplicate_xp_removed: rawDuplicateXp !== null ? Math.max(rawDuplicateXp, derivedDuplicateXp) : derivedDuplicateXp
+    };
+  }
+
   function normalizeRankDistribution(rawDist, entries) {
     const counts = {};
     for (const def of EXPLORER_RANK_DEFS) counts[def.name] = 0;
@@ -2033,13 +2125,18 @@
       ".pq-teacher-league-tbl th{font-size:11px;letter-spacing:.03em;line-height:1.2}",
       ".pq-teacher-league-tbl td.num,.pq-teacher-league-tbl td.pq-league-nowrap{white-space:nowrap}",
       ".pq-teacher-league-tbl td.pq-league-student-col{min-width:96px;max-width:148px;overflow-wrap:anywhere}",
+      ".pq-teacher-league-tbl td.pq-league-xp-col{text-align:right;white-space:normal}",
+      ".pq-league-xp-sub{font-size:10.5px;line-height:1.2;white-space:normal}",
       ".pq-teacher-league-tbl td.pq-league-flags-col{min-width:108px}",
       ".pq-teacher-league-tbl .pill{font-size:11px;padding:2px 6px;white-space:nowrap}",
       ".pq-league-score-stack{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px}",
       ".pq-league-pillar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr));gap:8px;min-width:0}",
       ".pq-league-pillar-card{min-width:0;padding:8px 10px;border-radius:6px;background:var(--card);border:1px solid var(--line)}",
       ".pq-league-detail-row td{padding:10px;white-space:normal;background:var(--sunk)}",
-      ".pq-league-detail-inner{position:sticky;left:0;max-width:min(100%,calc(100vw - 312px));box-sizing:border-box}",
+      ".pq-league-detail-inner{position:sticky;left:0;max-width:min(100%,calc(100vw - 312px));min-width:0;box-sizing:border-box;overflow-wrap:anywhere}",
+      ".pq-league-migration-audit{min-width:0;max-width:100%}",
+      ".pq-league-migration-audit .pill{white-space:normal;overflow-wrap:anywhere;max-width:100%;line-height:1.3}",
+      ".pq-league-migration-note{min-width:0;overflow-wrap:anywhere;line-height:1.4}",
       "@media (max-width:820px){.pq-league-detail-inner{max-width:min(100%,calc(100vw - 64px))}}"
     ].join("\n");
     document.head.appendChild(style);
@@ -2081,11 +2178,33 @@
       class: "btn blue sm pq-league-project-top3-btn",
       onclick: () => {
         if (globalThis.PQHelp && typeof PQHelp.openTop3Spotlight === "function") {
+          const safeTop3Entries = Array.isArray(lastLoadedEntries)
+            ? lastLoadedEntries.map((e) => ({
+                rank: e && e.rank,
+                name: e && e.name,
+                league_score: e && e.league_score,
+                explorer_rank: e && e.explorer_rank,
+                explorer_tier: e && e.explorer_tier,
+                weeks_covered: e && e.weeks_covered,
+                strong_topics: e && e.strong_topics,
+                mastered_topics: e && e.mastered_topics,
+                bosses_defeated: e && e.bosses_defeated,
+                is_me: Boolean(e && e.is_me)
+              }))
+            : undefined;
+          const safeTop3Meta = lastLoadedMeta
+            ? {
+                class_id: lastLoadedMeta.class_id,
+                course_key: lastLoadedMeta.course_key,
+                display_name: lastLoadedMeta.display_name,
+                academic_year: lastLoadedMeta.academic_year
+              }
+            : undefined;
           PQHelp.openTop3Spotlight({
             mode: "projector",
             classId: classId || resolvedClassId || null,
-            initialEntries: Array.isArray(lastLoadedEntries) ? lastLoadedEntries : undefined,
-            meta: lastLoadedMeta || undefined,
+            initialEntries: safeTop3Entries,
+            meta: safeTop3Meta,
             triggerEl: projectTop3Btn
           });
         } else {
@@ -2146,7 +2265,8 @@
       );
     }
 
-    function renderBreakdownDetailRow(entry, pillars, flags, colSpan) {
+    function renderBreakdownDetailRow(entry, pillars, flags, colSpan, xpMigration) {
+      const migration = xpMigration !== undefined ? xpMigration : normalizeXpMigration(entry);
       const pillarCards = pillars.map((p) => {
         const frac = p.max > 0 ? Math.min(1, p.score / p.max) : 0;
         const barNode = (globalThis.PQ && typeof PQ.bar === "function")
@@ -2190,7 +2310,11 @@
         el("span", { class: "pill" }, "Solved: " + fmtAnalyticsNum(entry.solved_count || 0)),
         el("span", { class: "pill" }, "Streak: " + (Number(entry.streak) || 0) + "d"),
         entry.last_activity_at ? el("span", { class: "pill" }, "Last active: " + fmtAnalyticsDate(entry.last_activity_at)) : null,
-        legacyOffset > 0 ? el("span", { class: "pill warn" }, "Legacy XP offset: +" + fmtAnalyticsNum(legacyOffset)) : null
+        legacyOffset > 0
+          ? (migration && migration.duplicate_xp_removed > 0
+              ? el("span", { class: "pill" }, "Reconstructed base XP: +" + fmtAnalyticsNum(legacyOffset))
+              : el("span", { class: "pill warn" }, "Legacy XP offset: +" + fmtAnalyticsNum(legacyOffset)))
+          : null
       ].filter(Boolean);
 
       const flagNotes = flags.length
@@ -2198,6 +2322,37 @@
             el("strong", null, "Coaching notes: "),
             flags.map((f) => f.label + " — " + f.title).join(" · ")
           )
+        : null;
+
+      const migrationSection = migration
+        ? (() => {
+            const migPills = [
+              el("span", { class: "pill" }, "Pre-correction XP: " + fmtAnalyticsNum(migration.old_xp)),
+              el("span", { class: "pill blue" }, "Corrected XP: " + fmtAnalyticsNum(migration.corrected_xp)),
+              el("span", { class: migration.duplicate_xp_removed > 0 ? "pill warn" : "pill" }, "Duplicate XP removed: " + fmtAnalyticsNum(migration.duplicate_xp_removed)),
+              el("span", { class: "pill" }, "Level: Lvl " + migration.old_level + " \u2192 Lvl " + migration.corrected_level),
+              migration.badges_removed.length > 0
+                ? el("span", { class: "pill" }, "Adjusted badges: " + migration.badges_removed.map(formatAuditBadgeLabel).join(", "))
+                : null,
+              migration.migrated_at
+                ? el("span", { class: "pill" }, "Audited: " + fmtAnalyticsDate(migration.migrated_at))
+                : null
+            ].filter(Boolean);
+
+            return el("div", {
+              class: "stack pq-league-migration-audit",
+              style: {
+                gap: "5px",
+                paddingTop: "6px",
+                borderTop: "1px solid var(--line)",
+                minWidth: "0"
+              }
+            },
+              el("div", { class: "eyebrow" }, "Historical XP Correction Audit (Earlier Software Bug)"),
+              el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", minWidth: "0" } }, ...migPills),
+              el("div", { class: "small dim pq-league-migration-note" }, migration.reason)
+            );
+          })()
         : null;
 
       const reviewRecommended = String(entry.review_status || "").trim().toLowerCase() === "review_recommended";
@@ -2228,7 +2383,7 @@
         }
       },
         el("div", { class: "eyebrow" }, "Technical Audit Summary (Server ledger counts — neutral review indicator)"),
-        el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px" } }, ...auditChips)
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", minWidth: "0" } }, ...auditChips)
       );
 
       return el("tr", { class: "pq-league-detail-row hide" },
@@ -2236,7 +2391,8 @@
           el("div", { class: "stack pq-league-detail-inner", style: { gap: "8px", minWidth: "0" } },
             el("div", { class: "eyebrow" }, "5-Pillar League Score Breakdown · " + (entry.name || "Student")),
             el("div", { class: "pq-league-pillar-grid" }, ...pillarCards),
-            el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px" } }, ...metaChips),
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", minWidth: "0" } }, ...metaChips),
+            migrationSection,
             auditSection,
             flagNotes
           )
@@ -2305,10 +2461,30 @@
         )
       );
 
+      const entryMigrations = entries.map((e) => normalizeXpMigration(e));
+      const migrationSummary = normalizeXpMigrationSummary(summary, entryMigrations);
+      const migrationBanner = (migrationSummary.xp_adjusted_students > 0 || migrationSummary.total_duplicate_xp_removed > 0)
+        ? el("div", {
+            class: "note small pq-league-migration-banner",
+            role: "note",
+            "data-xp-adjusted-students": String(migrationSummary.xp_adjusted_students),
+            "data-duplicate-xp-removed": String(migrationSummary.total_duplicate_xp_removed)
+          },
+            el("strong", null, "Historical XP Audit: "),
+            (migrationSummary.xp_adjusted_students === 1
+              ? "1 student account was"
+              : fmtAnalyticsNum(migrationSummary.xp_adjusted_students) + " student accounts were") +
+              " corrected for an earlier duplicate-reward software bug (\u2212" +
+              fmtAnalyticsNum(migrationSummary.total_duplicate_xp_removed) +
+              " duplicate XP removed). Levels were recalculated consistently, and League Score remains 100% independent of historical XP."
+          )
+        : null;
+
       if (!entries.length) {
         bodyHost.replaceChildren(
           kpiGrid,
           rankChips,
+          ...(migrationBanner ? [migrationBanner] : []),
           el("div", { class: "note small" },
             "No enrolled students have recorded League activity in this class yet. Once students solve activities across CP1 weeks, their 5-pillar League Scores, Explorer Ranks, and coaching flags will appear here."
           )
@@ -2325,6 +2501,7 @@
         const leagueScore = Math.max(0, Math.round(Number(entry.league_score) || 0));
         const xpVal = Math.max(0, Math.round(Number(entry.xp) || 0));
         const legacyOffset = Math.max(0, Math.round(Number(entry.legacy_xp_offset) || 0));
+        const xpMigration = entryMigrations[idx] || null;
         const weeksCovered = Math.max(0, Math.min(14, Number(entry.weeks_covered) || 0));
         const strongSkills = Math.max(0, Number(entry.strong_topics) || 0);
         const masteredSkills = Math.max(0, Number(entry.mastered_topics) || 0);
@@ -2334,7 +2511,7 @@
         const flags = normalizeAnomalyFlags(entry.flags);
 
         const tooltipSummary = pillars.map((p) => p.label + " " + p.score + "/" + p.max).join(" · ");
-        const detailRow = renderBreakdownDetailRow(entry, pillars, flags, colCount);
+        const detailRow = renderBreakdownDetailRow(entry, pillars, flags, colCount, xpMigration);
 
         const toggleDetailBtn = el("button", {
           type: "button",
@@ -2350,15 +2527,27 @@
           }
         }, "5 pillars");
 
-        const xpCell = el("td", { class: "r num" },
-          el("div", null, fmtAnalyticsNum(xpVal)),
-          legacyOffset > 0
+        const xpSubline = (xpMigration && xpMigration.duplicate_xp_removed > 0)
+          ? el("div", {
+              class: "small dim pq-league-xp-sub",
+              title:
+                "Pre-correction XP: " + fmtAnalyticsNum(xpMigration.old_xp) +
+                " \u2192 Corrected XP: " + fmtAnalyticsNum(xpMigration.corrected_xp) +
+                " (Lvl " + xpMigration.old_level + " \u2192 Lvl " + xpMigration.corrected_level + ")" +
+                " \u00b7 Automated adjustment for an earlier duplicate-reward software bug."
+            },
+              "Was " + fmtAnalyticsNum(xpMigration.old_xp) + " (\u2212" + fmtAnalyticsNum(xpMigration.duplicate_xp_removed) + " adj.)"
+            )
+          : legacyOffset > 0
             ? el("div", {
-                class: "small dim",
-                style: { fontSize: "10.5px", lineHeight: "1.2" },
+                class: "small dim pq-league-xp-sub",
                 title: "Includes +" + fmtAnalyticsNum(legacyOffset) + " preserved historical pre-hardening XP (not counted as League Score)."
               }, "+" + fmtAnalyticsNum(legacyOffset) + " legacy")
-            : null
+            : null;
+
+        const xpCell = el("td", { class: "r pq-league-xp-col" },
+          el("div", { class: "num pq-league-nowrap" }, el("strong", null, fmtAnalyticsNum(xpVal))),
+          xpSubline
         );
 
         const strongCell = el("td", { class: "r num" },
@@ -2445,7 +2634,13 @@
         " on any student row to inspect their pillar breakdown, mode diversity, and coaching notes."
       );
 
-      bodyHost.replaceChildren(kpiGrid, rankChips, legendNote, tableWrap);
+      bodyHost.replaceChildren(
+        kpiGrid,
+        rankChips,
+        ...(migrationBanner ? [migrationBanner] : []),
+        legendNote,
+        tableWrap
+      );
     }
 
     async function loadAnalytics() {
