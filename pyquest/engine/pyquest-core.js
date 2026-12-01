@@ -305,6 +305,8 @@ const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once 
     return false;
   };
   PQ.isGuest = () => !!(globalThis.PQCloud && typeof PQCloud.isGuest === "function" && PQCloud.isGuest() === true);
+  PQ.isRoster = () => !!(globalThis.PQCloud && typeof PQCloud.isRosterStudent === "function" && PQCloud.isRosterStudent() === true);
+  PQ.isAnonymousGuest = () => PQ.isGuest() && !PQ.isRoster();
   PQ.signInNotice = (msg) => h("div.pq-signin-gate",
     h("div", h("b", "Sign in with Google"), h("div.small", msg || "Sign in with Google to sync progress across devices and appear on the class leaderboard.")),
     h("div", h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, "Save Progress with Google"))
@@ -2144,6 +2146,7 @@ kook..kook..kook
     const cl = globalThis.PQCloud;
     if (!cl) return false;
     if (typeof cl.isTeacher === "function" && cl.isTeacher()) return false;
+    if (typeof cl.isRosterStudent === "function" && cl.isRosterStudent()) return true;
     if (typeof cl.isGuest === "function" && cl.isGuest()) return false;
     return !!(typeof cl.getSession === "function" && cl.getSession());
   }
@@ -6056,7 +6059,7 @@ kook..kook..kook
       h("span.hud-chip", { title: "Total XP", "aria-label": PQ.fmtNum(s.xp) + " total XP" }, Sprites.icon("bolt", 18), h("span", PQ.fmtNum(s.xp))),
       PQ.link("profile", { class: "hud-me", "aria-label": "Your profile, Level " + L.level + ", " + lm.explorer_rank },
         Sprites.img("avatar", 34, Sprites.skinSwap(sk)),
-        h("div.hud-me-t", h("div.hud-me-n", h("span", s.name || (PQ.isTeacher() ? "Teacher" : PQ.isGuest() ? "Guest" : "Player")), h("span.dim", "Lv " + L.level)), PQ.bar(L.frac, "thin", "XP progress to next level"))
+        h("div.hud-me-t", h("div.hud-me-n", h("span", s.name || (PQ.isTeacher() ? "Teacher" : PQ.isRoster() ? ((globalThis.PQCloud && PQCloud.getRosterIdentity && PQCloud.getRosterIdentity() && (PQCloud.getRosterIdentity().fullName || PQCloud.getRosterIdentity().studentNo)) || "Student") : PQ.isGuest() ? "Guest" : "Player")), h("span.dim", "Lv " + L.level)), PQ.bar(L.frac, "thin", "XP progress to next level"))
       )
     );
   }
@@ -7239,8 +7242,16 @@ kook..kook..kook
     const wkTotal = weekCountOrDefault();
     const courseShort = PQ.getActiveCourseShortTitle();
     const myMetrics = St.getLeagueMetrics();
-    const isGuestUser = PQ.isGuest();
-    const isEnrolledOrTeacher = !isGuestUser && (PQ.isTeacher() || !!(globalThis.PQCloud && PQCloud.isEnrolled && PQCloud.isEnrolled()));
+    const isAnonGuest = PQ.isAnonymousGuest();
+    const isRosterUser = PQ.isRoster();
+    const activeClassId = globalThis.PQCloud && typeof PQCloud.getActiveClassId === "function"
+      ? PQCloud.getActiveClassId()
+      : null;
+    const isEnrolledOrTeacher = !isAnonGuest && (
+      PQ.isTeacher() ||
+      (isRosterUser && !!activeClassId) ||
+      !!(globalThis.PQCloud && PQCloud.isEnrolled && PQCloud.isEnrolled() && activeClassId)
+    );
     let mode = isEnrolledOrTeacher ? "class" : "bots";
     const boards = [["league_score", "League Score"], ["xp", "Total XP"], ["solved", "Solved this week"], ["bugs", "Bugs fixed"], ["wins", "Duel wins"]];
     let key = "league_score";
@@ -7266,34 +7277,47 @@ kook..kook..kook
       }
     }, label)));
 
+    const switchToPracticeBtn = () => h("button.btn.sm.plain", {
+      type: "button",
+      onclick: () => {
+        mode = "bots";
+        [...modeSeg.children].forEach((b, idx) => {
+          const on = idx === 1;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+        paintMode();
+      }
+    }, "View Practice League");
+
     async function loadClassBoard(target) {
-      if (PQ.isGuest() || !globalThis.PQCloud || !PQCloud.getSession || !PQCloud.getSession()) {
+      const hasSessionOrRoster = !!(globalThis.PQCloud && ((PQCloud.getSession && PQCloud.getSession()) || (PQCloud.isRosterStudent && PQCloud.isRosterStudent())));
+      if (isAnonGuest || !hasSessionOrRoster) {
         target.replaceChildren(PQ.guestUpgradeCard({
           title: "Practice freely as Guest · Join the Official Class League",
           message: "Guest practice stays local on this device — you never have to log in to learn. Sign in with Google anytime to join the official Class League and sync progress across devices.",
           buttonLabel: "SIGN IN WITH GOOGLE",
-          extra: h("button.btn.sm.plain", {
-            type: "button",
-            onclick: () => {
-              mode = "bots";
-              [...modeSeg.children].forEach((b, idx) => {
-                const on = idx === 1;
-                b.classList.toggle("on", on);
-                b.setAttribute("aria-selected", String(on));
-              });
-              paintMode();
-            }
-          }, "View Practice League")
+          extra: switchToPracticeBtn()
         }));
         return;
       }
-      if (!PQ.isTeacher() && PQCloud.isClassReady && PQCloud.isClassReady() && !PQCloud.isEnrolled()) {
+      if (!PQ.isTeacher() && !isRosterUser && PQCloud.isClassReady && PQCloud.isClassReady() && !PQCloud.isEnrolled()) {
         target.replaceChildren(PQ.classEnrollmentCard({ inline: true, reason: "Join your " + courseShort + " class to see your Class Explorer League." }));
+        return;
+      }
+      if (!PQ.isTeacher() && !activeClassId) {
+        target.replaceChildren(
+          h("div.card.stack",
+            h("div.eyebrow", courseShort + " · Open for review"),
+            h("p.small.dim", "You are practicing " + courseShort + " in review mode. The official Class Explorer League is shown for your enrolled courses."),
+            h("div", switchToPracticeBtn())
+          )
+        );
         return;
       }
       target.replaceChildren(h("div.note", "Loading Class Explorer League…"));
       try {
-        const res = await PQCloud.getClassLeaderboard();
+        const res = await PQCloud.getClassLeaderboard(activeClassId || undefined);
         if (!res || !res.ok) {
           PQ.handleGradingError(res || { error: "Could not load class leaderboard." }, target);
           return;
@@ -7423,7 +7447,7 @@ kook..kook..kook
       };
       paintBots();
       modeHost.replaceChildren(...[
-        PQ.isGuest() ? PQ.guestUpgradeCard({
+        isAnonGuest ? PQ.guestUpgradeCard({
           compact: true,
           title: "Guest practice stays local · Official Class League",
           message: "You can practice all " + courseShort + " activities freely as Guest on this device. Signing in with Google joins the official Class League and syncs your Explorer standing across devices.",
@@ -7431,7 +7455,7 @@ kook..kook..kook
         }) : null,
         seg,
         h("div.card", table),
-        h("div.note", "Practice League previews your Explorer League Score locally against steady " + courseShort + " practice bots. Sign in with Google to compete on the live Class Explorer League.")
+        h("div.note", "Practice League previews your Explorer League Score locally against steady " + courseShort + " practice bots.")
       ].filter(Boolean));
     }
     paintMode();
@@ -7839,18 +7863,167 @@ kook..kook..kook
     ) : null;
 
     const classStatusObj = globalThis.PQCloud && PQCloud.getClassStatus ? PQCloud.getClassStatus() : null;
-    const classNames = (classStatusObj && Array.isArray(classStatusObj.classes)) ? classStatusObj.classes.map((c) => c.display_name || c.course_key).filter(Boolean) : [];
+    const enrolledList = globalThis.PQCloud && PQCloud.getEnrolledCourses ? PQCloud.getEnrolledCourses() : [];
+    const classNames = enrolledList.length
+      ? enrolledList.map((c) => c.display_name || c.course_key).filter(Boolean)
+      : ((classStatusObj && Array.isArray(classStatusObj.classes)) ? classStatusObj.classes.map((c) => c.display_name || c.course_key).filter(Boolean) : []);
     const guestGrant = globalThis.PQCloud && PQCloud.getGuestGrant ? PQCloud.getGuestGrant() : null;
+    const isAnonGuest = PQ.isAnonymousGuest();
+    const isRosterUser = PQ.isRoster();
+    const identity = globalThis.PQCloud && typeof PQCloud.getStudentIdentity === "function"
+      ? PQCloud.getStudentIdentity()
+      : null;
+    const pendingLink = globalThis.PQCloud && typeof PQCloud.getPendingGoogleLink === "function"
+      ? PQCloud.getPendingGoogleLink()
+      : null;
+
     const classCard = isT
       ? null
-      : PQ.isGuest()
+      : isAnonGuest
         ? PQ.guestUpgradeCard({
             title: "Playing as Guest · Progress saved on this device",
             message: "Class access active" + (guestGrant && guestGrant.displayName ? " (" + guestGrant.displayName + ")" : "") + ". Your XP, level, mastery map, badges, and personal bests are saved on this device. Sign in with Google anytime to back up and sync across devices."
           })
-        : (globalThis.PQCloud && PQCloud.getSession && PQCloud.getSession() && PQCloud.isEnrolled && PQCloud.isEnrolled())
-          ? h("div.note.ok", h("b", "Enrolled in class: "), classNames.length ? classNames.join(", ") : (courseShort + " — " + courseTitle))
-          : null;
+        : isRosterUser
+          ? h("div.note.ok", h("b", "Enrolled in class: "), classNames.length ? classNames.join(", ") : ((guestGrant && guestGrant.displayName) || (courseShort + " — " + courseTitle)))
+          : (globalThis.PQCloud && PQCloud.getSession && PQCloud.getSession() && PQCloud.isEnrolled && PQCloud.isEnrolled())
+            ? h("div.note.ok", h("b", "Enrolled in class: "), classNames.length ? classNames.join(", ") : (courseShort + " — " + courseTitle))
+            : null;
+
+    const accountLinkingCard = (() => {
+      if (isT || isAnonGuest || !identity || (identity.authMode !== "google" && identity.authMode !== "pin")) {
+        return null;
+      }
+      const hasStudentNo = !!(identity.studentNo || (identity.authMode === "pin"));
+      const hasGoogle = !!identity.hasGoogle;
+      const statusRow = h("div.pq-link-status-row",
+        h("span.pill" + (hasStudentNo ? ".ok" : ""), hasStudentNo
+          ? ("Student number linked" + (identity.studentNo ? " · " + identity.studentNo : ""))
+          : "Student number not linked"),
+        h("span.pill" + (hasGoogle ? ".ok" : ""), hasGoogle
+          ? ("Google linked" + (identity.email ? " · " + identity.email : ""))
+          : "Google not linked")
+      );
+
+      let body = null;
+      if (hasStudentNo && hasGoogle) {
+        body = h("div.note.ok.small",
+          "Your student number" + (identity.studentNo ? " (" + identity.studentNo + ")" : "") +
+          " and Google account are linked. Sign in with either method to reach the same progress across your courses."
+        );
+      } else if (identity.authMode === "google" && !hasStudentNo) {
+        const linkSnoIn = h("input.input.mono", {
+          id: "p-link-student-no",
+          type: "text",
+          autocomplete: "username",
+          autocapitalize: "characters",
+          spellcheck: "false",
+          maxlength: "24",
+          value: (pendingLink && pendingLink.studentNo) || "",
+          placeholder: "Student number"
+        });
+        const linkPinIn = h("input.input.mono.pq-link-pin-input", {
+          id: "p-link-pin",
+          type: "password",
+          inputmode: "numeric",
+          autocomplete: "current-password",
+          maxlength: "6",
+          placeholder: "6-digit PIN"
+        });
+        const linkMsg = h("div.small.pq-link-msg", { id: "p-link-msg", role: "status", "aria-live": "polite" });
+        const linkBtn = h("button.btn.sm.blue", { type: "submit" }, "Link student number & PIN");
+
+        const setLinkMsg = (text, tone) => {
+          linkMsg.textContent = text || "";
+          linkMsg.className = text ? ("note " + (tone || "bad") + " small pq-link-msg") : "small pq-link-msg";
+        };
+
+        body = h("form.pq-link-form", {
+          novalidate: true,
+          onsubmit: async (ev) => {
+            ev.preventDefault();
+            if (!globalThis.PQCloud || typeof PQCloud.linkGoogleWithPin !== "function") {
+              setLinkMsg("Account linking is not available right now.", "warn");
+              return;
+            }
+            const sno = linkSnoIn.value.trim();
+            const pin = linkPinIn.value.trim();
+            if (!sno || !pin) {
+              setLinkMsg("Enter your student number and 6-digit PIN.", "warn");
+              (!sno ? linkSnoIn : linkPinIn).focus();
+              return;
+            }
+            linkSnoIn.disabled = true;
+            linkPinIn.disabled = true;
+            linkBtn.disabled = true;
+            linkBtn.textContent = "Linking…";
+            setLinkMsg("", "");
+            try {
+              const res = await PQCloud.linkGoogleWithPin(sno, pin);
+              if (res && res.ok) {
+                PQ.toast("Accounts linked", "Both Google and your student PIN now open the same record.");
+                PQ.render();
+                return;
+              }
+              const waitSecs = res && Number(res.retry_after_seconds) || 0;
+              const waitText = waitSecs > 60
+                ? " Please wait about " + Math.ceil(waitSecs / 60) + " minute(s)."
+                : waitSecs > 0
+                  ? " Please wait " + Math.ceil(waitSecs) + " seconds."
+                  : "";
+              setLinkMsg(((res && res.error) || "Student number or PIN did not match.") + waitText, (res && (res.locked || res.rate_limited)) ? "warn" : "bad");
+            } catch (err) {
+              setLinkMsg((err && err.message) || "Could not link your student number right now.", "bad");
+            }
+            linkSnoIn.disabled = false;
+            linkPinIn.disabled = false;
+            linkBtn.disabled = false;
+            linkBtn.textContent = "Link student number & PIN";
+            linkPinIn.value = "";
+            linkPinIn.focus();
+          }
+        },
+          h("p.small.dim", pendingLink && pendingLink.studentNo
+            ? "Google signed in. Enter your 6-digit PIN once to finish linking your accounts."
+            : "Link your student number and teacher-issued PIN so both Google and PIN reach the same student record."),
+          h("div.pq-link-fields",
+            h("label.field", { for: "p-link-student-no" }, "Student number", linkSnoIn),
+            h("label.field", { for: "p-link-pin" }, "6-digit PIN", linkPinIn)
+          ),
+          h("div.row", { style: { gap: "8px", flexWrap: "wrap" } }, linkBtn),
+          linkMsg
+        );
+      } else if (identity.authMode === "pin" && !hasGoogle) {
+        const googleLinkBtn = h("button.btn.sm.blue", {
+          type: "button",
+          onclick: async () => {
+            if (!globalThis.PQCloud || typeof PQCloud.startLinkGoogleAccount !== "function") return;
+            googleLinkBtn.disabled = true;
+            googleLinkBtn.textContent = "Opening Google sign-in…";
+            try {
+              await PQCloud.startLinkGoogleAccount();
+            } catch {
+              googleLinkBtn.disabled = false;
+              googleLinkBtn.textContent = "Link Google account";
+            }
+          }
+        }, "Link Google account");
+
+        body = h("div.pq-link-google-panel",
+          h("div.stack.grow", { style: { gap: "3px", minWidth: "200px" } },
+            h("strong", "Link Google account"),
+            h("p.small.dim", "Sign in with Google so both Google and your student PIN reach the same progress. You will confirm your PIN once after Google sign-in.")
+          ),
+          googleLinkBtn
+        );
+      }
+
+      return h("section.card.pq-link-card", { id: "pq-account-linking", "aria-label": "Account linking" },
+        h("div.eyebrow", "Account Linking"),
+        statusRow,
+        body
+      );
+    })();
 
     const tree = h("div.stack", { style: { gap: "6px" } });
     let group = null;
@@ -7919,7 +8092,7 @@ kook..kook..kook
     );
 
     return {
-      el: h("div.stack", head, classCard, helpQuickCard, personalBestsCard, masteryBadgesCard,
+      el: h("div.stack", head, classCard, accountLinkingCard, helpQuickCard, personalBestsCard, masteryBadgesCard,
         h("div.grid2", h("div.card.stack", h("div.eyebrow", "Skill tree"), h("p", summary), tree), misCard),
         (C.badges || []).length ? h("div.card.stack", h("div.eyebrow", "Badges · " + Object.keys(s.badges).length + " of " + C.badges.length), badges) : null,
         (C.skins || []).length ? h("div.card.stack", h("div.eyebrow", PQ.hasNavRoute("bots") ? "CodeBot paint jobs" : "Avatar themes"), skins) : null,
@@ -7927,10 +8100,12 @@ kook..kook..kook
           h("div.card.stack", h("div.eyebrow", "Cloud progress"),
             h("p.small", isT
               ? "Signed in as verified Teacher. Demo runs never overwrite student or cloud progress."
-              : PQ.isGuest()
-                ? "Playing as Guest · Progress saved on this device. Sign in with Google anytime to keep your XP and mastery synced across school and home devices."
-                : "Your progress is linked to your Google account and syncs automatically across your devices."),
-            PQ.isGuest() ? h("div", h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, "Save Progress with Google")) : null),
+              : isRosterUser
+                ? "Your progress is saved to your student account across lab computers. Use Sign out when leaving a shared computer."
+                : isAnonGuest
+                  ? "Playing as Guest · Progress saved on this device. Sign in with Google anytime to keep your XP and mastery synced across school and home devices."
+                  : "Your progress is linked to your Google account and syncs automatically across your devices."),
+            isAnonGuest ? h("div", h("button.btn.sm.blue", { type: "button", onclick: () => globalThis.PQCloud && PQCloud.signIn && PQCloud.signIn() }, "Save Progress with Google")) : null),
           isT ? null : h("div.card.stack", h("div.eyebrow", "Manual backup"), h("p.small", "Cloud sync is the normal method. This backup code is only an extra safety copy."),
             h("div.row", PQ.copyBtn(() => St.backup(), "Copy backup code")),
             h("label.field", { for: "p-restore" }, "Restore from a backup code", restoreIn),

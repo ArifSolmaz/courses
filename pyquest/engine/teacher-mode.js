@@ -1486,7 +1486,7 @@
   }
 
   // ------------------------------------------------------------------
-  // 7. Teacher-Only Class Access Management Panel (Part V)
+  // 7. Teacher-Only Class Access, Sign-In Method & Class List Management
   // ------------------------------------------------------------------
   function generateReadableCode() {
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -1501,6 +1501,562 @@
       body += alphabet[bytes[i] % alphabet.length];
     }
     return "PYQ-" + body.slice(0, 3) + "-" + body.slice(3, 6);
+  }
+
+  // Accepts pasted or uploaded CSV/TSV/semicolon lines: "number, full name"
+  // or "number; first name; last name". A first row without digits is treated as a header.
+  function parseRosterText(text) {
+    const rows = [];
+    const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    lines.forEach((line, i) => {
+      const cells = line.split(/\t|;|,/).map((c) => c.trim().replace(/^"|"$/g, "")).filter((c) => c !== "");
+      if (cells.length < 2) return;
+      if (i === 0 && !/\d/.test(cells[0])) return; // header row
+      rows.push({
+        student_no: cells[0].replace(/\s+/g, ""),
+        full_name: cells.slice(1).join(" ").replace(/\s+/g, " ")
+      });
+    });
+    return rows;
+  }
+
+  // Formula-injection-safe CSV cell encoder (prefixes leading = + - @ \t \r with ')
+  function csvCell(v) {
+    let s = v === null || v === undefined ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",;\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function downloadCsv(filename, header, rows) {
+    const body = [header].concat(rows).map((r) => r.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + body], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  function printPinSlips(cls, activeCode, pins) {
+    const w = window.open("", "_blank");
+    if (!w) return false;
+    const courseSlug = normalizeCourseSlug(cls.course_id || cls.course_key || getActiveCourseId()) || getActiveCourseId();
+    const courseShort = cls.course_key || getCourseShortTitle(courseSlug);
+    const url = getCourseLaunchUrl(courseSlug);
+    const slips = pins.map((p) =>
+      '<div class="slip">' +
+        '<div class="cls">' + escHtml(cls.display_name || courseShort || "") + '</div>' +
+        '<div class="name">' + escHtml(p.full_name || p.student_no || "") + '</div>' +
+        '<table>' +
+          '<tr><td>Address</td><td class="url">' + escHtml(url) + '</td></tr>' +
+          (activeCode ? '<tr><td>Class code</td><td><b>' + escHtml(activeCode) + '</b></td></tr>' : '') +
+          '<tr><td>Student number</td><td><b>' + escHtml(p.student_no || "") + '</b></td></tr>' +
+          '<tr><td>PIN</td><td><b class="pin">' + escHtml(p.pin || "") + '</b></td></tr>' +
+        '</table>' +
+        '<div class="note">Keep your PIN private. Ask your instructor for a new PIN if you lose it.</div>' +
+      '</div>'
+    ).join("");
+    w.document.write(
+      '<!doctype html><html><head><meta charset="utf-8"><title>PIN slips · ' + escHtml(courseShort || "") + '</title><style>' +
+      'body{font-family:system-ui,-apple-system,sans-serif;margin:12mm;color:#111}' +
+      '.noprint{margin:0 0 10px;display:flex;align-items:center;gap:10px;font-size:13px;color:#444}' +
+      '.noprint button{padding:6px 14px;font:600 13px system-ui,sans-serif;cursor:pointer}' +
+      '.grid{display:grid;grid-template-columns:1fr 1fr;gap:0}' +
+      '.slip{border:1px dashed #888;padding:5mm;break-inside:avoid;page-break-inside:avoid;font-size:10.5pt}' +
+      '.cls{font-size:8.5pt;color:#555;font-weight:600}.name{font-weight:700;font-size:11.5pt;margin:1.5mm 0 2mm}' +
+      'table{width:100%;border-collapse:collapse}' +
+      'td{padding:0.8mm 3mm 0.8mm 0;vertical-align:top;overflow-wrap:anywhere}' +
+      'td:first-child{color:#555;white-space:nowrap;width:1%}' +
+      '.url{font-family:monospace;font-size:9pt}' +
+      '.pin{font-family:monospace;font-size:14pt;letter-spacing:.14em}' +
+      '.note{font-size:8pt;color:#555;margin-top:2.5mm}' +
+      '@media print{.noprint{display:none}body{margin:8mm}}' +
+      '</style></head><body>' +
+      '<p class="noprint"><button type="button" onclick="window.print()">Print PIN slips</button> Cut along the dashed lines and hand one slip to each student.</p>' +
+      '<div class="grid">' + slips + '</div></body></html>'
+    );
+    w.document.close();
+    return true;
+  }
+
+  function resolveClassSignInMethod(cls) {
+    const raw = cls && typeof cls.sign_in_method === "string" ? cls.sign_in_method.trim().toLowerCase() : "";
+    if (raw === "pin" || raw === "google" || raw === "both") return raw;
+    return cls && cls.roster_required ? "pin" : "google";
+  }
+
+  function signInMethodLabel(method) {
+    if (method === "pin") return "Student number + PIN";
+    if (method === "both") return "Both (PIN or Google)";
+    return "Google + class code";
+  }
+
+  function renderSignInMethodControl(cls, setMsg, reloadOverview) {
+    const classId = cls.class_id || cls.id;
+    const current = resolveClassSignInMethod(cls);
+    const options = [
+      { id: "pin", label: "PIN" },
+      { id: "google", label: "Google" },
+      { id: "both", label: "Both" }
+    ];
+
+    const descMap = {
+      pin: "Students enter the class code, then sign in with their student number and 6-digit PIN (Google hidden).",
+      google: "Students enter the class code, then sign in with Google.",
+      both: "Students enter the class code, then choose either student number + PIN or Google."
+    };
+
+    const buttons = [];
+    const seg = el("div", {
+      class: "pq-signin-seg",
+      role: "group",
+      "aria-label": "Class sign-in method"
+    });
+
+    for (const opt of options) {
+      const isOn = current === opt.id;
+      const btn = el("button", {
+        type: "button",
+        class: isOn ? "on" : "",
+        "aria-pressed": String(isOn),
+        "data-signin-method": opt.id,
+        onclick: async () => {
+          if (opt.id === current) return;
+          if (!globalThis.PQCloud || typeof PQCloud.teacherSetClassSignInMethod !== "function") {
+            setMsg("Sign-in method RPC is not available yet.", "error");
+            return;
+          }
+          if (opt.id === "pin" && Number(cls.active_guest_grants || 0) > 0 && typeof window !== "undefined" && typeof window.confirm === "function") {
+            const ok = window.confirm(
+              "Switch this class to Student number + PIN? Existing anonymous guest passes for this class will be revoked."
+            );
+            if (!ok) return;
+          }
+          buttons.forEach((b) => { b.disabled = true; });
+          setMsg("Updating sign-in method to " + signInMethodLabel(opt.id) + "…", "info");
+          try {
+            const res = await PQCloud.teacherSetClassSignInMethod(classId, opt.id);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not update sign-in method.");
+            setMsg("Sign-in method updated to " + signInMethodLabel(opt.id) + ".", "ok");
+            await reloadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to update sign-in method.", "error");
+            buttons.forEach((b) => { b.disabled = false; });
+          }
+        }
+      }, opt.label);
+      buttons.push(btn);
+      seg.append(btn);
+    }
+
+    return el("div", { class: "pq-signin-method-row" },
+      el("div", { class: "stack grow", style: { gap: "2px", minWidth: "200px" } },
+        el("div", { class: "eyebrow" }, "Sign-in Method · " + signInMethodLabel(current)),
+        el("div", { class: "small dim" }, descMap[current])
+      ),
+      seg
+    );
+  }
+
+  function renderRosterSection(cls, activeCode, setMsg, reloadOverview) {
+    const classId = cls.class_id || cls.id;
+    const method = resolveClassSignInMethod(cls);
+    const courseSlug = normalizeCourseSlug(cls.course_id || cls.course_key || getActiveCourseId()) || getActiveCourseId();
+    const count = Number(cls.roster_count) || 0;
+    const wrap = el("div", { class: "pq-roster-panel" });
+    const pinHost = el("div", { class: "stack", style: { gap: "6px" } });
+    const tableHost = el("div", { class: "stack", style: { gap: "6px" } });
+    let lastRoster = null;
+
+    function showPins(pins, title) {
+      if (!pins || !pins.length) {
+        pinHost.replaceChildren();
+        return;
+      }
+      const printBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        onclick: () => {
+          if (!printPinSlips(cls, activeCode, pins)) {
+            setMsg("Allow pop-ups for this page to print PIN slips.", "error");
+          }
+        }
+      }, "Print PIN slips");
+      const csvBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => {
+          downloadCsv(
+            courseSlug + "-pins.csv",
+            ["student_no", "full_name", "pin"],
+            pins.map((p) => [p.student_no, p.full_name, p.pin])
+          );
+        }
+      }, "Download PINs (CSV)");
+      pinHost.replaceChildren(
+        el("div", { class: "pq-roster-pins-banner" },
+          el("div", { class: "small" },
+            el("strong", null, title + ": "),
+            pins.length + " PIN" + (pins.length === 1 ? "" : "s") +
+              " generated. PINs are shown only once (the server stores only a bcrypt hash). Print or download them before leaving this page."
+          ),
+          el("div", { class: "row", style: { gap: "8px", flexWrap: "wrap" } }, printBtn, csvBtn)
+        )
+      );
+    }
+
+    async function loadRoster() {
+      tableHost.replaceChildren(el("div", { class: "small dim" }, "Loading class list…"));
+      try {
+        const res = await PQCloud.teacherGetRoster(classId);
+        if (!res || !res.ok) throw new Error((res && res.error) || "Could not load the class list.");
+        lastRoster = res;
+        const students = Array.isArray(res.students) ? res.students : [];
+        if (!students.length) {
+          tableHost.replaceChildren(el("div", { class: "small dim" }, "No students on the class list yet."));
+          return;
+        }
+        const fmt = (t) => {
+          if (!t) return "—";
+          try { return new Date(t).toLocaleString(); } catch { return String(t); }
+        };
+        const rows = students.map((s) => {
+          const resetBtn = el("button", {
+            type: "button",
+            class: "btn plain sm",
+            disabled: !s.active,
+            onclick: async () => {
+              if (typeof window !== "undefined" && typeof window.confirm === "function") {
+                const ok = window.confirm(
+                  "Create a new PIN for " + (s.full_name || s.student_no) + "? Their old PIN stops working immediately, any lockout is cleared, and open sessions are signed out."
+                );
+                if (!ok) return;
+              }
+              resetBtn.disabled = true;
+              try {
+                const r = await PQCloud.teacherResetRosterPins(classId, [s.student_no]);
+                if (!r || !r.ok) throw new Error((r && r.error) || "Could not reset the PIN.");
+                showPins(r.new_pins || [], "New PIN for " + (s.full_name || s.student_no));
+                setMsg("New PIN created for " + (s.full_name || s.student_no) + ".", "ok");
+                await loadRoster();
+              } catch (e) {
+                setMsg((e && e.message) || "Could not reset the PIN.", "error");
+                resetBtn.disabled = false;
+              }
+            }
+          }, "New PIN");
+
+          const statusPill = !s.active
+            ? el("span", { class: "pill" }, "Removed")
+            : s.locked
+              ? el("span", { class: "pill bad" }, "Locked (wrong PINs)")
+              : s.last_login_at
+                ? el("span", { class: "pill ok" }, "Active")
+                : el("span", { class: "pill warn" }, "Not signed in yet");
+
+          const statusExtra = [];
+          if (s.has_google) {
+            statusExtra.push(el("span", { class: "pill blue", style: { marginLeft: "4px" } }, "Google linked"));
+          }
+          if (Number(s.other_active_classes) > 0) {
+            statusExtra.push(el("span", { class: "pill", style: { marginLeft: "4px" }, title: "Enrolled in another active class" }, "+" + s.other_active_classes + " class"));
+          }
+
+          return el("tr", { class: s.active ? "" : "pq-roster-inactive" },
+            el("td", { class: "mono" }, s.student_no || ""),
+            el("td", null, s.full_name || ""),
+            el("td", { class: "small" }, statusPill, ...statusExtra),
+            el("td", { class: "small" }, fmt(s.last_login_at)),
+            el("td", { class: "mono num" }, String(s.graded_solved ?? s.solved ?? 0)),
+            el("td", { class: "mono num" }, String(s.xp || 0)),
+            el("td", null, resetBtn)
+          );
+        });
+
+        tableHost.replaceChildren(
+          el("div", { class: "scroll-x" },
+            el("table", { class: "pq-roster-table" },
+              el("thead", null,
+                el("tr", null,
+                  el("th", null, "Student No"),
+                  el("th", null, "Name"),
+                  el("th", null, "Status"),
+                  el("th", null, "Last sign-in"),
+                  el("th", { class: "num" }, "Solved"),
+                  el("th", { class: "num" }, "XP"),
+                  el("th", null, "PIN")
+                )
+              ),
+              el("tbody", null, ...rows)
+            )
+          )
+        );
+      } catch (e) {
+        tableHost.replaceChildren(el("div", { class: "note bad small" }, (e && e.message) || "Could not load the class list."));
+      }
+    }
+
+    const listInput = el("textarea", {
+      class: "input mono",
+      rows: "4",
+      spellcheck: "false",
+      placeholder: "Paste from Excel, CSV, or TSV — one student per line:\n2025001, Ada Yilmaz\n2025002; Can; Demir",
+      "aria-label": "Class list to upload",
+      style: { width: "100%", minHeight: "88px" }
+    });
+
+    const fileMetaEl = el("span", { class: "small dim" }, "");
+    const fileInput = el("input", {
+      type: "file",
+      accept: ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain",
+      "aria-label": "Upload CSV or TSV class list file",
+      onchange: async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          listInput.value = text;
+          const parsed = parseRosterText(text);
+          fileMetaEl.textContent = file.name + " (" + parsed.length + " student" + (parsed.length === 1 ? "" : "s") + " detected)";
+        } catch {
+          setMsg("Could not read the selected file.", "error");
+        }
+        fileInput.value = "";
+      }
+    });
+
+    const replaceBox = el("input", { type: "checkbox", id: "pq-roster-replace-" + classId });
+    const countText = el("div", { class: "small dim" }, count + " student" + (count === 1 ? "" : "s") + " on the list");
+    const showBtn = el("button", { type: "button", class: "btn plain sm", disabled: count === 0, onclick: () => loadRoster() }, "Show class list");
+
+    const exportBtn = el("button", {
+      type: "button",
+      class: "btn plain sm",
+      onclick: async () => {
+        if (!lastRoster) await loadRoster();
+        const students = (lastRoster && lastRoster.students) || [];
+        downloadCsv(
+          courseSlug + "-results.csv",
+          ["student_no", "full_name", "active", "last_sign_in", "graded_solved", "graded_attempts", "items_done", "xp"],
+          students.map((s) => [
+            s.student_no,
+            s.full_name,
+            s.active ? "yes" : "no",
+            s.last_login_at || "",
+            s.graded_solved || 0,
+            s.graded_attempts || 0,
+            s.solved || 0,
+            s.xp || 0
+          ])
+        );
+      }
+    }, "Download results (CSV)");
+
+    const deleteBtn = el("button", {
+      type: "button",
+      class: "btn plain sm",
+      disabled: count === 0,
+      onclick: async () => {
+        if (typeof window === "undefined" || typeof window.prompt !== "function") return;
+        const typed = window.prompt(
+          "End of term cleanup: this deletes this class's roster memberships, passes, progress, and graded attempts.\n" +
+          "Students who are still enrolled in another active class keep their PIN and their data in other classes.\n\n" +
+          "Type DELETE to confirm."
+        );
+        if (typed === null) return;
+        deleteBtn.disabled = true;
+        try {
+          const res = await PQCloud.teacherDeleteRoster(classId, typed.trim());
+          if (!res || !res.ok) throw new Error((res && res.error) || "Could not delete the class list.");
+          const deletedN = Number(res.deleted) || 0;
+          const keptN = Number(res.kept_other_classes ?? res.preserved_students) || 0;
+          setMsg(
+            "Removed " + deletedN + " student" + (deletedN === 1 ? "" : "s") + " from this class" +
+              (keptN > 0 ? " (" + keptN + " kept their PIN and data for other active classes)." : "."),
+            "ok"
+          );
+          pinHost.replaceChildren();
+          tableHost.replaceChildren();
+          await reloadOverview();
+        } catch (e) {
+          setMsg((e && e.message) || "Could not delete the class list.", "error");
+          deleteBtn.disabled = false;
+        }
+      }
+    }, "Delete class list…");
+
+    const uploadBtn = el("button", {
+      type: "button",
+      class: "btn blue sm",
+      onclick: async () => {
+        const rows = parseRosterText(listInput.value);
+        if (!rows.length) {
+          setMsg("No students found. Enter one line per student: student_no, full_name.", "error");
+          return;
+        }
+        uploadBtn.disabled = true;
+        setMsg("Uploading " + rows.length + " student" + (rows.length === 1 ? "" : "s") + "…", "info");
+        try {
+          const res = await PQCloud.teacherImportRoster(classId, rows, replaceBox.checked);
+          if (!res || !res.ok) throw new Error((res && res.error) || "Could not upload the class list.");
+          const rejected = Array.isArray(res.rejected) ? res.rejected : [];
+          const reused = Number(res.reused_existing_pin) || 0;
+          setMsg(
+            "Class list saved: " + (res.inserted || 0) + " new, " + (res.updated || 0) + " updated" +
+            (res.deactivated ? ", " + res.deactivated + " removed" : "") +
+            (reused > 0 ? " (" + reused + " kept existing PIN from another course)" : "") +
+            (rejected.length ? ". Skipped " + rejected.length + " invalid line(s): " + rejected.map((r) => r.student_no || "?").join(", ") : "") + ".",
+            rejected.length ? "error" : "ok"
+          );
+          listInput.value = "";
+          fileMetaEl.textContent = "";
+          showPins(res.new_pins || [], "New student PINs");
+          await loadRoster();
+          const activeCount = ((lastRoster && lastRoster.students) || []).filter((x) => x.active).length;
+          countText.textContent = activeCount + " student" + (activeCount === 1 ? "" : "s") + " on the list";
+          const hasAny = !!(lastRoster && lastRoster.students && lastRoster.students.length);
+          showBtn.disabled = !hasAny;
+          deleteBtn.disabled = !hasAny;
+        } catch (e) {
+          setMsg((e && e.message) || "Could not upload the class list.", "error");
+        } finally {
+          uploadBtn.disabled = false;
+        }
+      }
+    }, "Upload class list");
+
+    wrap.append(
+      el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+        el("div", { class: "grow" },
+          el("div", { class: "eyebrow" }, "Class List · Student Number + PIN"),
+          countText
+        ),
+        el("span", { class: method === "pin" || method === "both" ? "pill ok" : "pill" },
+          method === "pin" ? "PIN required" : method === "both" ? "PIN or Google" : "Google only"
+        )
+      ),
+      el("div", { class: "pq-roster-upload-row" },
+        el("label", { class: "pq-roster-file-label" }, fileInput, "Upload CSV / TSV file"),
+        fileMetaEl
+      ),
+      listInput,
+      el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px 12px", alignItems: "center" } },
+        uploadBtn,
+        el("label", { class: "small dim", for: "pq-roster-replace-" + classId }, replaceBox, " Remove students who are not in this list")
+      ),
+      el("div", { class: "small dim" }, "Brand-new students get a 6-digit PIN shown once. Students already in another active course keep their existing PIN; use New PIN if one is lost."),
+      pinHost,
+      el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
+        showBtn,
+        exportBtn,
+        deleteBtn
+      ),
+      tableHost
+    );
+    return wrap;
+  }
+
+  function renderCreateClassForm(setMsg, reloadOverview) {
+    const activeSlug = getActiveCourseId();
+    const activeShort = getCourseShortTitle(activeSlug);
+    const activeFull = getCourseTitle(activeSlug);
+
+    const nameInput = el("input", {
+      type: "text",
+      class: "input",
+      maxlength: "120",
+      placeholder: activeShort + " — " + activeFull,
+      "aria-label": "Class display name"
+    });
+    const yearInput = el("input", {
+      type: "text",
+      class: "input",
+      maxlength: "40",
+      placeholder: "e.g. 2025-26 Spring",
+      "aria-label": "Academic year or term"
+    });
+    const methodSel = el("select", {
+      class: "input",
+      "aria-label": "Initial sign-in method"
+    },
+      el("option", { value: "pin", selected: true }, "Student number + PIN (spring default)"),
+      el("option", { value: "google" }, "Google + class code"),
+      el("option", { value: "both" }, "Both (PIN or Google)")
+    );
+    const codeInput = el("input", {
+      type: "text",
+      class: "input mono grow",
+      maxlength: "40",
+      autocomplete: "off",
+      placeholder: "Optional initial class code",
+      "aria-label": "Optional initial class code"
+    });
+    const genBtn = el("button", {
+      type: "button",
+      class: "btn plain sm",
+      onclick: () => { codeInput.value = generateReadableCode(); }
+    }, "Generate");
+    const createBtn = el("button", { type: "submit", class: "btn blue sm" }, "Create " + activeShort + " class");
+
+    return el("form", {
+      class: "pq-create-class-card",
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (!globalThis.PQCloud || typeof PQCloud.teacherCreateClass !== "function") {
+          setMsg("Create class RPC is not available yet.", "error");
+          return;
+        }
+        const displayName = nameInput.value.trim() || (activeShort + " — " + activeFull);
+        const academicYear = yearInput.value.trim() || "2025-26 Spring";
+        const signInMethod = methodSel.value || "pin";
+        const initialCode = codeInput.value.trim();
+        if (initialCode && (initialCode.length < 4 || initialCode.length > 40 || /\s/.test(initialCode))) {
+          setMsg("Initial class code must be 4–40 characters with no spaces.", "error");
+          return;
+        }
+        createBtn.disabled = true;
+        createBtn.textContent = "Creating…";
+        setMsg("Creating " + activeShort + " class…", "info");
+        try {
+          const res = await PQCloud.teacherCreateClass({
+            courseId: activeSlug,
+            displayName,
+            academicYear,
+            signInMethod,
+            initialCode: initialCode || null
+          });
+          if (!res || !res.ok) throw new Error((res && res.error) || "Could not create class.");
+          nameInput.value = "";
+          yearInput.value = "";
+          codeInput.value = "";
+          setMsg("Created class \"" + displayName + "\" (" + signInMethodLabel(signInMethod) + ").", "ok");
+          await reloadOverview();
+        } catch (e) {
+          setMsg((e && e.message) || "Failed to create class.", "error");
+        } finally {
+          createBtn.disabled = false;
+          createBtn.textContent = "Create " + activeShort + " class";
+        }
+      }
+    },
+      el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+        el("div", { class: "grow" },
+          el("div", { class: "eyebrow" }, "Create Class · " + activeShort),
+          el("div", { class: "small dim" }, "Creates a new class section under " + activeShort + " (" + activeFull + "). Switch courses above to create a class for another course.")
+        )
+      ),
+      el("div", { class: "pq-create-class-grid" },
+        el("label", { class: "field" }, "Display name", nameInput),
+        el("label", { class: "field" }, "Academic year / term", yearInput),
+        el("label", { class: "field" }, "Sign-in method", methodSel),
+        el("div", { class: "field" },
+          el("span", null, "Initial class code (optional)"),
+          el("div", { class: "row", style: { gap: "6px" } }, codeInput, genBtn)
+        )
+      ),
+      el("div", { class: "row", style: { justifyContent: "flex-end" } }, createBtn)
+    );
   }
 
   function renderClassManager(container) {
@@ -1521,13 +2077,22 @@
     let destroyed = false;
     let showAllCourses = false;
     let lastClasses = [];
+    let renderedCreateCourseId = null;
     const root = el("section", {
       class: "card stack",
       "aria-label": "Class access management"
     });
-    const statusBox = el("div", { class: "small", role: "status", "aria-live": "polite" });
+    const statusBox = el("div", { class: "small hide", role: "status", "aria-live": "polite" });
     const scopeToggleHost = el("div", { class: "seg" });
+    const createHost = el("div", { class: "stack" });
     const listHost = el("div", { class: "stack" });
+
+    function ensureCreateForm() {
+      const activeId = getActiveCourseId();
+      if (renderedCreateCourseId === activeId && createHost.childNodes.length) return;
+      renderedCreateCourseId = activeId;
+      createHost.replaceChildren(renderCreateClassForm(setMsg, loadOverview));
+    }
 
     function setMsg(text, tone = "info") {
       if (!text) {
@@ -1542,10 +2107,12 @@
     function renderClassCard(cls) {
       const classId = cls.class_id || cls.id;
       const open = !!cls.enrollment_open;
+      const method = resolveClassSignInMethod(cls);
       const activeCode = cls.active_code && String(cls.active_code).trim() ? String(cls.active_code).trim() : null;
       const expired = !!cls.code_expired;
       const enrolledCount = Number(cls.enrolled_count) || 0;
       const activeGuestGrants = Number(cls.active_guest_grants) || 0;
+      const rosterCount = Number(cls.roster_count) || 0;
       const ps = (cls.progress_summary && typeof cls.progress_summary === "object") ? cls.progress_summary : null;
 
       const copyBtn = activeCode
@@ -1591,29 +2158,29 @@
         onclick: async () => {
           if (typeof window !== "undefined" && typeof window.confirm === "function") {
             const ok = window.confirm(
-              "Revoke all active guest passes for this class? Guest browsers will be asked to re-enter the current class code, while signed-in enrolled students stay enrolled."
+              "Revoke all active session passes for this class? Students using passes will be asked to sign in again, while Google-enrolled students remain enrolled."
             );
             if (!ok) return;
           }
           revokeGuestsBtn.disabled = true;
-          setMsg("Revoking active guest passes…", "info");
+          setMsg("Revoking active passes…", "info");
           try {
             const res = await PQCloud.teacherRevokeGuestGrants(classId);
-            if (!res || !res.ok) throw new Error((res && res.error) || "Could not revoke active guest passes.");
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not revoke active passes.");
             const count = Number(res.revoked_count) || 0;
             setMsg(
               count > 0
-                ? "Revoked " + count + " active guest pass" + (count === 1 ? "" : "es") + ". Signed-in students remain enrolled."
-                : "No active guest passes needed revocation. Signed-in students remain enrolled.",
+                ? "Revoked " + count + " active pass" + (count === 1 ? "" : "es") + "."
+                : "No active passes needed revocation.",
               "ok"
             );
             await loadOverview();
           } catch (e) {
-            setMsg((e && e.message) || "Failed to revoke guest passes.", "error");
+            setMsg((e && e.message) || "Failed to revoke passes.", "error");
             revokeGuestsBtn.disabled = false;
           }
         }
-      }, "Revoke active guest passes");
+      }, "Revoke active passes");
 
       const deactivateBtn = el("button", {
         type: "button",
@@ -1621,7 +2188,7 @@
         disabled: !activeCode,
         onclick: async () => {
           if (typeof window !== "undefined" && typeof window.confirm === "function") {
-            const ok = window.confirm("Deactivate the current access code? Existing signed-in students stay enrolled, and new guest passes or enrollments with the old code will stop until you set a new code.");
+            const ok = window.confirm("Deactivate the current access code? Existing enrolled students stay enrolled, and new sign-ins with the old code stop until you set a new code.");
             if (!ok) return;
           }
           deactivateBtn.disabled = true;
@@ -1629,7 +2196,7 @@
           try {
             const res = await PQCloud.teacherDeactivateClassCodes(classId);
             if (!res || !res.ok) throw new Error((res && res.error) || "Could not deactivate access code.");
-            setMsg("Access code deactivated. Existing signed-in student memberships were preserved.", "ok");
+            setMsg("Access code deactivated. Existing student memberships were preserved.", "ok");
             await loadOverview();
           } catch (e) {
             setMsg((e && e.message) || "Failed to deactivate code.", "error");
@@ -1681,7 +2248,7 @@
             if (!res || !res.ok) throw new Error((res && res.error) || "Could not rotate class code.");
             codeInput.value = "";
             expiryInput.value = "";
-            setMsg("Access code rotated! Old code stops new guest passes and new enrollments while existing signed-in students remain enrolled.", "ok");
+            setMsg("Access code rotated! Old code stops working for new sign-ins while existing enrolled students stay enrolled.", "ok");
             await loadOverview();
           } catch (e) {
             setMsg((e && e.message) || "Failed to rotate access code.", "error");
@@ -1695,7 +2262,7 @@
           el("label", { class: "small dim" }, "Optional expiration: ", expiryInput),
           rotateSubmit
         ),
-        el("div", { class: "small dim" }, "Rotating the code stops new guest passes and new enrollments with the old code while keeping existing signed-in students enrolled.")
+        el("div", { class: "small dim" }, "Rotating the code stops new sign-ins with the old code while keeping existing enrolled students in the class.")
       );
 
       const codeBanner = el("div", { class: "note row", style: { flexWrap: "wrap", gap: "10px", alignItems: "center" } },
@@ -1718,7 +2285,8 @@
 
       const stats = el("div", { class: "statgrid" },
         el("div", { class: "statbox" }, el("b", null, String(enrolledCount)), el("span", null, "Enrolled students")),
-        el("div", { class: "statbox" }, el("b", null, String(activeGuestGrants)), el("span", null, "Active guest passes")),
+        el("div", { class: "statbox" }, el("b", null, String(rosterCount)), el("span", null, "On class list")),
+        el("div", { class: "statbox" }, el("b", null, String(activeGuestGrants)), el("span", null, "Active passes")),
         ps ? el("div", { class: "statbox" }, el("b", null, String(ps.recent_active_7d || 0)), el("span", null, "Active (7 days)")) : null,
         ps ? el("div", { class: "statbox" }, el("b", null, String(Math.round(Number(ps.avg_solved) || 0))), el("span", null, "Avg items solved")) : null
       );
@@ -1729,13 +2297,17 @@
       const launchUrl = getCourseLaunchUrl(clsCourseSlug);
       const liveCodeForShare = activeCode && !expired ? activeCode : "[your active class code]";
       const courseLabel = cls.display_name || clsDefaultDisplay;
+      const step3Text = method === "pin"
+        ? "3. Enter your student number and the 6-digit PIN from your slip."
+        : method === "google"
+          ? "3. Sign in with your Google account to join the class and save progress."
+          : "3. Sign in with your student number and 6-digit PIN, or continue with Google.";
       const announcementText = [
         "PyQuest Arena is open for " + courseLabel + "!",
         "",
         "1. Open: " + launchUrl,
         "2. Enter the class code: " + liveCodeForShare,
-        "3. Start playing right away as a guest (progress saves on your device).",
-        "4. Optional: sign in with Google anytime to save and sync your progress across devices."
+        step3Text
       ].join("\n");
 
       const copyAnnouncementBtn = el("button", {
@@ -1826,8 +2398,10 @@
           toggleBtn
         ),
         stats,
+        renderSignInMethodControl(cls, setMsg, loadOverview),
         codeBanner,
         rotateForm,
+        renderRosterSection(cls, activeCode && !expired ? activeCode : null, setMsg, loadOverview),
         announceCard
       );
     }
@@ -1859,8 +2433,10 @@
     function paintClassList() {
       const activeId = getActiveCourseId();
       const activeShort = getCourseShortTitle();
+      ensureCreateForm();
+
       if (!lastClasses.length) {
-        listHost.replaceChildren(el("div", { class: "note warn" }, "No active classes configured yet. Run the private Supabase migration to seed your course classes."));
+        listHost.replaceChildren(el("div", { class: "note warn" }, "No active classes configured yet. Use Create Class above to open your first class."));
         return;
       }
       const visible = showAllCourses
@@ -1870,7 +2446,7 @@
       if (!visible.length) {
         listHost.replaceChildren(
           el("div", { class: "note row", style: { flexWrap: "wrap", gap: "10px", alignItems: "center" } },
-            el("span", { class: "grow small" }, "No active class is configured for " + activeShort + " yet."),
+            el("span", { class: "grow small" }, "No active class is configured for " + activeShort + " yet. Create one above or view all courses."),
             el("button", {
               type: "button",
               class: "btn plain sm",
@@ -1898,6 +2474,7 @@
         return;
       }
       renderScopeToggle();
+      ensureCreateForm();
       listHost.replaceChildren(el("div", { class: "small dim" }, "Loading class overview…"));
       try {
         const res = await PQCloud.teacherGetClassOverview();
@@ -1919,13 +2496,13 @@
     const header = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
       el("div", { class: "grow" },
         el("div", { class: "eyebrow" }, "Teacher Class Access Management"),
-        el("h2", null, "Class Enrollment & Access Codes")
+        el("h2", null, "Class Enrollment, Access Codes & Class Lists")
       ),
       scopeToggleHost,
       el("button", { type: "button", class: "btn plain sm", onclick: () => loadOverview() }, "Refresh")
     );
 
-    root.append(header, statusBox, listHost);
+    root.append(header, statusBox, createHost, listHost);
     container.replaceChildren(root);
     loadOverview();
 
