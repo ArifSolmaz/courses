@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Symmetric E(r) Field Profiles — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W2</span>
+      <h1>Symmetric E(r) Field Profiles — Gauss&rsquo;s Law</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnCompare" aria-pressed="false">Compare Overlay</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage" aria-label="Cross-section and E(r) profile canvas">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Field profile readouts">
+      <div class="ro"><span class="ro-k">Field E(r)</span><span class="ro-v" id="roE">—</span></div>
+      <div class="ro"><span class="ro-k">Probe r</span><span class="ro-v" id="roR">—</span></div>
+      <div class="ro"><span class="ro-k">Region</span><span class="ro-v" id="roReg">—</span></div>
+      <div class="ro"><span class="ro-k">Scaling Law</span><span class="ro-v" id="roLaw">—</span></div>
+      <div class="ro"><span class="ro-k" id="lblPeak">Peak Field</span><span class="ro-v" id="roPeak">—</span></div>
+      <div class="ro"><span class="ro-k">EMI Shielding</span><span class="ro-v" id="roShield">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Geometry and probe controls">
+      <div class="seg-row" role="group" aria-label="Symmetric geometry">
+        <button type="button" class="seg-btn" id="gSphere" aria-pressed="true">Insul. Sphere</button>
+        <button type="button" class="seg-btn" id="gShell" aria-pressed="false">Cond. Shell</button>
+        <button type="button" class="seg-btn" id="gCoax" aria-pressed="false">Coax Cable</button>
+        <button type="button" class="seg-btn" id="gPlates" aria-pressed="false">Plates</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ" id="lblQ">Total Charge Q</label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ" step="0.5" min="-200" max="200"><span class="ctl-u" id="uQ">nC</span></span>
+        </div>
+        <input type="range" id="slQ" min="1" max="50" step="0.5" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR1" id="lblR1">Radius R<sub>1</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numR1" step="0.5" min="0.5" max="30"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slR1" min="1" max="10" step="0.5" value="5.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR2" id="lblR2">Outer Radius R<sub>2</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numR2" step="0.5" min="1" max="40"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slR2" min="3" max="14" step="0.5" value="9.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slProbe" id="lblProbe">Probe Radius r</label>
+          <span class="ctl-num-wrap"><input type="number" id="numProbe" step="0.2" min="0" max="50"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slProbe" min="0.2" max="18" step="0.2" value="3.0">
+      </div>
+
+      <div class="note" id="noteBox">
+        <strong>Insulating sphere:</strong> Uniform volume density &rho; gives linear rise <em>E</em> &prop; <em>r</em> inside (<em>r</em> &lt; <em>R</em><sub>1</sub>), peaking at <em>r</em> = <em>R</em><sub>1</sub>, then inverse-square <em>E</em> &prop; 1/<em>r</em>&sup2; outside.
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const K_E = 8.9875517923e9;
+  const EPS0 = 8.8541878128e-12;
+
+  const VALID_GEOMS = ["insulating_sphere", "conducting_shell", "coax_cylinder", "parallel_plates"];
+
+  const DEFAULTS = {
+    geometry: "insulating_sphere",
+    Q: 10e-9,
+    R1: 0.05,
+    R2: 0.09,
+    r: 0.03
+  };
+
+  const state = {
+    geometry: DEFAULTS.geometry,
+    Q: DEFAULTS.Q,
+    R1: DEFAULTS.R1,
+    R2: DEFAULTS.R2,
+    r: DEFAULTS.r,
+    E: 0,
+    compareGhost: null
+  };
+
+  function evalE(geom, Q, R1, R2, rv) {
+    const r1 = Math.max(1e-9, R1);
+    const r2 = Math.max(r1, R2);
+    const r = Math.max(0, rv);
+    if (geom === "insulating_sphere") {
+      if (r < r1) return (K_E * Q * r) / (r1 * r1 * r1);
+      return r > 0 ? (K_E * Q) / (r * r) : 0;
+    } else if (geom === "conducting_shell") {
+      if (r < r2) return 0;
+      return r > 0 ? (K_E * Q) / (r * r) : 0;
+    } else if (geom === "coax_cylinder") {
+      // Q is linear charge density lambda (C/m)
+      if (r < r1 || r >= r2) return 0;
+      return Q / (2 * Math.PI * EPS0 * r);
+    } else {
+      // parallel_plates: gap R1 (plates at 0 and R1), Q is surface charge density sigma (C/m^2)
+      return (r > 0 && r < r1) ? (Q / EPS0) : 0;
+    }
+  }
+
+  function regionInfo() {
+    const r = state.r, r1 = state.R1, r2 = Math.max(state.R1, state.R2);
+    if (state.geometry === "insulating_sphere") {
+      if (r < r1) return { reg: "Inside Sphere", law: "E \u221d r (linear)", shield: "Unshielded" };
+      return { reg: "Outside Sphere", law: "E \u221d 1/r\u00b2", shield: "Unshielded" };
+    } else if (state.geometry === "conducting_shell") {
+      if (r < r1) return { reg: "Inner Cavity", law: "E = 0 (Faraday)", shield: "Shielded (E=0)" };
+      if (r < r2) return { reg: "Metal Wall", law: "E = 0 (conductor)", shield: "Shielded (E=0)" };
+      return { reg: "Outside Shell", law: "E \u221d 1/r\u00b2", shield: "External field" };
+    } else if (state.geometry === "coax_cylinder") {
+      if (r < r1) return { reg: "Inner Core", law: "E = 0 (copper)", shield: "Conductor" };
+      if (r < r2) return { reg: "Dielectric Gap", law: "E \u221d 1/r", shield: "Confined" };
+      return { reg: "Outside Shield", law: "E = 0 (coax)", shield: "EMI Shielded" };
+    } else {
+      if (r > 0 && r < r1) return { reg: "Between Plates", law: "E = \u03c3/\u03b50 (const)", shield: "Confined" };
+      return { reg: "Outside Plates", law: "E = 0 (cancels)", shield: "Zero external" };
+    }
+  }
+
+  function peakField(geom, Q, R1, R2) {
+    const r1 = Math.max(1e-9, R1);
+    const r2 = Math.max(r1, R2);
+    if (geom === "insulating_sphere") return Math.abs((K_E * Q) / (r1 * r1));
+    if (geom === "conducting_shell") return Math.abs((K_E * Q) / (r2 * r2));
+    if (geom === "coax_cylinder") return r2 > r1 ? Math.abs(Q / (2 * Math.PI * EPS0 * r1)) : 0;
+    return Math.abs(Q / EPS0);
+  }
+
+  function recompute() {
+    state.E = evalE(state.geometry, state.Q, state.R1, state.R2, state.r);
+    updateReadouts();
+    draw();
+  }
+
+  function fmtSI(val, unit, sig) {
+    sig = sig || 3;
+    if (!isFinite(val)) return "—";
+    if (val === 0) return "0 " + unit;
+    const abs = Math.abs(val);
+    const prefixes = [
+      [1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""],
+      [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"], [1e-12, "p"]
+    ];
+    for (let i = 0; i < prefixes.length; i++) {
+      if (abs >= prefixes[i][0] * 0.9999) {
+        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+      }
+    }
+    return val.toExponential(sig - 1) + " " + unit;
+  }
+
+  function fmtNum(v, decimals) {
+    if (!isFinite(v)) return "0";
+    return String(Number(v.toFixed(decimals)));
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function updateReadouts() {
+    const info = regionInfo();
+    const pk = peakField(state.geometry, state.Q, state.R1, state.R2);
+    document.getElementById("roE").textContent = fmtSI(state.E, "V/m", 3);
+    document.getElementById("roR").textContent = (state.r * 100).toFixed(2) + " cm";
+    document.getElementById("roReg").textContent = info.reg;
+    document.getElementById("roLaw").textContent = info.law;
+    document.getElementById("roPeak").textContent = fmtSI(pk, "V/m", 3);
+    document.getElementById("roShield").textContent = info.shield;
+  }
+
+  const cv = document.getElementById("cv");
+
+  function draw() {
+    const fitted = fitCanvas(cv);
+    const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = h < 240;
+    const leftW = w * 0.42;
+    const rightX = leftW + 6;
+    const rightW = w - rightX - 10;
+
+    const r1 = Math.max(1e-6, state.R1);
+    const r2 = Math.max(r1, state.R2);
+    const rMax = Math.max(0.18, r2 * 1.45, state.r * 1.15);
+
+    // --- LEFT: Cross-Section Diagram ---
+    const cx = leftW * 0.5;
+    const cy = h * 0.53;
+    const maxRadPx = Math.min(leftW * 0.43, (h - (compact ? 30 : 48)) * 0.45);
+    const radScale = maxRadPx / rMax;
+
+    ctx.save();
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? "9.5px" : "11px") + " system-ui, sans-serif";
+    ctx.textAlign = "center";
+    const titles = {
+      insulating_sphere: "Insulating Sphere (R1)",
+      conducting_shell: "Conducting Shell (R1\u2013R2)",
+      coax_cylinder: "Coaxial Cable (R1, R2)",
+      parallel_plates: "Parallel Plates (Gap R1)"
+    };
+    ctx.fillText(titles[state.geometry], cx, compact ? 14 : 20);
+
+    if (state.geometry === "parallel_plates") {
+      const pTop = compact ? 28 : 44;
+      const pBot = h - (compact ? 22 : 34);
+      const xStart = leftW * 0.22;
+      const xEnd = leftW * 0.86;
+      const xScale = (xEnd - xStart) / rMax;
+      const xGap = xStart + r1 * xScale;
+
+      // Uniform field shading between x=0 and x=R1
+      ctx.fillStyle = "rgba(3, 105, 161, 0.10)";
+      ctx.fillRect(xStart, pTop, Math.max(2, xGap - xStart), pBot - pTop);
+      // Plates
+      ctx.fillStyle = "#b91c1c";
+      ctx.fillRect(xStart - 5, pTop, 5, pBot - pTop);
+      ctx.fillStyle = "#0369a1";
+      ctx.fillRect(xGap, pTop, 5, pBot - pTop);
+      // Probe vertical dashed line at r
+      const px = Math.min(leftW - 10, xStart + state.r * xScale);
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(px, pTop - 6); ctx.lineTo(px, pBot + 6); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#c2410c";
+      ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+      ctx.fillText("r", px, pTop - 9);
+      ctx.fillStyle = "#b91c1c"; ctx.fillText("+\u03c3", xStart - 3, pBot + 12);
+      ctx.fillStyle = "#0369a1"; ctx.fillText("\u2212\u03c3", xGap + 3, pBot + 12);
+    } else {
+      if (state.geometry === "insulating_sphere") {
+        ctx.fillStyle = "rgba(3, 105, 161, 0.22)";
+        ctx.strokeStyle = "#0369a1";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, r1 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (state.geometry === "conducting_shell") {
+        // Outer metallic shell annulus [R1, R2]
+        ctx.fillStyle = "rgba(100, 116, 139, 0.34)";
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, r2 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(cx, cy, r1 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Surface charge ring on outer edge R2
+        ctx.strokeStyle = "#b91c1c";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, r2 * radScale, 0, Math.PI * 2); ctx.stroke();
+      } else if (state.geometry === "coax_cylinder") {
+        // Dielectric between R1 and R2
+        ctx.fillStyle = "rgba(3, 105, 161, 0.12)";
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(cx, cy, r2 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Copper inner conductor core
+        ctx.fillStyle = "#c2410c";
+        ctx.strokeStyle = "#9a3412";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(cx, cy, r1 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+
+      // Gaussian probe dashed circle at state.r
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(2, state.r * radScale), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Radius indicator
+      ctx.fillStyle = "#c2410c";
+      ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+      ctx.fillText("Gaussian r = " + (state.r * 100).toFixed(1) + " cm", cx, h - (compact ? 6 : 10));
+    }
+    ctx.restore();
+
+    // Vertical divider
+    ctx.save();
+    ctx.strokeStyle = "#e7e4dc";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+    ctx.restore();
+
+    // --- RIGHT: E(r) Profile Plot ---
+    const pL = rightX + (compact ? 38 : 50);
+    const pR = w - 12;
+    const pT = compact ? 22 : 30;
+    const pB = h - (compact ? 22 : 32);
+    const pW = Math.max(40, pR - pL);
+    const pH = Math.max(40, pB - pT);
+
+    let yMax = Math.max(100, peakField(state.geometry, state.Q, state.R1, state.R2));
+    if (state.compareGhost) {
+      yMax = Math.max(yMax, peakField(state.compareGhost.geometry, state.compareGhost.Q, state.compareGhost.R1, state.compareGhost.R2));
+    }
+    yMax *= 1.18;
+
+    const rToPx = rv => pL + (rv / rMax) * pW;
+    const eToPx = ev => pB - (Math.min(yMax, Math.abs(ev)) / yMax) * pH;
+
+    ctx.save();
+    // Grid lines
+    ctx.strokeStyle = "#efece5";
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 4; i++) {
+      const gy = pB - (i / 4) * pH;
+      ctx.beginPath(); ctx.moveTo(pL, gy); ctx.lineTo(pR, gy); ctx.stroke();
+    }
+
+    // Boundary markers R1 and R2
+    ctx.strokeStyle = "#a8a29e";
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1.2;
+    const xR1 = rToPx(r1);
+    ctx.beginPath(); ctx.moveTo(xR1, pT); ctx.lineTo(xR1, pB); ctx.stroke();
+    if (state.geometry === "conducting_shell" || state.geometry === "coax_cylinder") {
+      const xR2 = rToPx(r2);
+      ctx.beginPath(); ctx.moveTo(xR2, pT); ctx.lineTo(xR2, pB); ctx.stroke();
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("R2", xR2, pT - 4);
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("R1", xR1, pT - 4);
+
+    // Axes
+    ctx.strokeStyle = "#b8b2a6";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(pL, pT); ctx.lineTo(pL, pB); ctx.lineTo(pR, pB); ctx.stroke();
+
+    function plotProfile(geom, Q, R1v, R2v, color, dashed, fill) {
+      const N = 220;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = dashed ? 1.7 : 2.5;
+      if (dashed) ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const rv = (i / N) * rMax;
+        const ev = evalE(geom, Q, R1v, R2v, rv);
+        const gx = rToPx(rv), gy = eToPx(ev);
+        if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+      }
+      ctx.stroke();
+      if (fill) {
+        ctx.lineTo(pR, pB); ctx.lineTo(pL, pB); ctx.closePath();
+        ctx.fillStyle = "rgba(3, 105, 161, 0.10)";
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (state.compareGhost) {
+      const g = state.compareGhost;
+      plotProfile(g.geometry, g.Q, g.R1, g.R2, "#6d28d9", true, false);
+    }
+    plotProfile(state.geometry, state.Q, state.R1, state.R2, "#0369a1", false, true);
+
+    // Probe vertical line & dot
+    const prPx = rToPx(state.r);
+    const pePx = eToPx(state.E);
+    ctx.strokeStyle = "rgba(194, 65, 12, 0.5)";
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath(); ctx.moveTo(prPx, pT); ctx.lineTo(prPx, pB); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(prPx, pePx, 5, 0, Math.PI * 2); ctx.fill();
+
+    // Axis labels
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(fmtSI(yMax, "", 2), pL - 4, pT + 6);
+    ctx.fillText(fmtSI(yMax * 0.5, "", 2), pL - 4, pT + pH * 0.5 + 3);
+    ctx.fillText("0", pL - 4, pB + 3);
+
+    ctx.textAlign = "center";
+    for (let i = 0; i <= 4; i++) {
+      const rv = (i / 4) * rMax;
+      ctx.fillText((rv * 100).toFixed(0), rToPx(rv), pB + (compact ? 10 : 13));
+    }
+    ctx.fillText("Distance r (cm)", pL + pW / 2, h - (compact ? 2 : 5));
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? "9px" : "10.5px") + " system-ui, sans-serif";
+    ctx.fillText("|E(r)| Profile (V/m)" + (state.compareGhost ? "  [purple = Saved]" : ""), pL + 4, compact ? 13 : 17);
+    ctx.restore();
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const minSl = parseFloat(sl.min), maxSl = parseFloat(sl.max);
+    const minNum = parseFloat(num.min), maxNum = parseFloat(num.max);
+    const clampSl = v => Math.min(maxSl, Math.max(minSl, v));
+    const clampNum = v => Math.min(maxNum, Math.max(minNum, v));
+    sl.addEventListener("input", function () {
+      const v = parseFloat(sl.value);
+      num.value = fmtNum(v, decimals);
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", function () {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clampNum(v);
+        sl.value = clampSl(c);
+        onSI(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", function () {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clampNum(v) : parseFloat(sl.value);
+      num.value = fmtNum(c, decimals);
+      sl.value = clampSl(c);
+      onSI(scaleToSI(c));
+    });
+    return {
+      setSI: function (siVal) {
+        const si = Number(siVal);
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = fmtNum(disp, decimals);
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlQ     = bindControl("slQ",     "numQ",     v => v * 1e-9, si => si * 1e9, 2, si => { state.Q = si; recompute(); });
+  const ctlR1    = bindControl("slR1",    "numR1",    v => v * 1e-2, si => si * 1e2, 2, si => { state.R1 = Math.max(1e-6, si); recompute(); });
+  const ctlR2    = bindControl("slR2",    "numR2",    v => v * 1e-2, si => si * 1e2, 2, si => { state.R2 = Math.max(1e-6, si); recompute(); });
+  const ctlProbe = bindControl("slProbe", "numProbe", v => v * 1e-2, si => si * 1e2, 2, si => { state.r = Math.max(0, si); recompute(); });
+
+  function setGeometry(mode) {
+    const g = VALID_GEOMS.indexOf(mode) >= 0 ? mode : "insulating_sphere";
+    state.geometry = g;
+    document.getElementById("gSphere").setAttribute("aria-pressed", String(g === "insulating_sphere"));
+    document.getElementById("gShell").setAttribute("aria-pressed", String(g === "conducting_shell"));
+    document.getElementById("gCoax").setAttribute("aria-pressed", String(g === "coax_cylinder"));
+    document.getElementById("gPlates").setAttribute("aria-pressed", String(g === "parallel_plates"));
+
+    const lblQ = document.getElementById("lblQ");
+    const uQ = document.getElementById("uQ");
+    const lblR1 = document.getElementById("lblR1");
+    const lblR2 = document.getElementById("lblR2");
+    const note = document.getElementById("noteBox");
+
+    if (g === "insulating_sphere") {
+      lblQ.textContent = "Total Charge Q"; uQ.textContent = "nC";
+      lblR1.innerHTML = "Sphere Radius R<sub>1</sub>"; lblR2.innerHTML = "Ref Radius R<sub>2</sub>";
+      note.innerHTML = "<strong>Insulating sphere:</strong> Uniform volume density &rho; gives linear rise <em>E</em> &prop; <em>r</em> inside (<em>r</em> &lt; <em>R</em><sub>1</sub>), peaking at <em>R</em><sub>1</sub>, then 1/<em>r</em>&sup2; outside.";
+    } else if (g === "conducting_shell") {
+      lblQ.textContent = "Shell Charge Q"; uQ.textContent = "nC";
+      lblR1.innerHTML = "Inner Radius R<sub>1</sub>"; lblR2.innerHTML = "Outer Radius R<sub>2</sub>";
+      note.innerHTML = "<strong>Conducting shell (Faraday cage):</strong> Charge sits on outer surface <em>R</em><sub>2</sub>; <em>E</em> = 0 throughout the cavity and metal wall (<em>r</em> &lt; <em>R</em><sub>2</sub>), shielding electronics from EMI.";
+    } else if (g === "coax_cylinder") {
+      lblQ.textContent = "Linear Density \u03bb"; uQ.textContent = "nC/m";
+      lblR1.innerHTML = "Core Radius R<sub>1</sub>"; lblR2.innerHTML = "Shield Radius R<sub>2</sub>";
+      note.innerHTML = "<strong>Coaxial cable:</strong> <em>E</em> = &lambda;/(2&pi;&epsilon;<sub>0</sub><em>r</em>) between core <em>R</em><sub>1</sub> and shield <em>R</em><sub>2</sub>, and <em>E</em> = 0 outside <em>R</em><sub>2</sub> because inner +&lambda; and outer &minus;&lambda; cancel!";
+    } else {
+      lblQ.textContent = "Surface Density \u03c3"; uQ.textContent = "nC/m\u00b2";
+      lblR1.innerHTML = "Plate Gap R<sub>1</sub>"; lblR2.innerHTML = "Ref Span R<sub>2</sub>";
+      note.innerHTML = "<strong>Parallel plates:</strong> Superposition of +&sigma; and &minus;&sigma; sheets gives uniform <em>E</em> = &sigma;/&epsilon;<sub>0</sub> inside (0 &lt; <em>r</em> &lt; <em>R</em><sub>1</sub>) and <em>E</em> = 0 outside.";
+    }
+    recompute();
+  }
+
+  document.getElementById("gSphere").addEventListener("click", () => setGeometry("insulating_sphere"));
+  document.getElementById("gShell").addEventListener("click", () => setGeometry("conducting_shell"));
+  document.getElementById("gCoax").addEventListener("click", () => setGeometry("coax_cylinder"));
+  document.getElementById("gPlates").addEventListener("click", () => setGeometry("parallel_plates"));
+
+  const btnCompare = document.getElementById("btnCompare");
+  btnCompare.addEventListener("click", function () {
+    if (state.compareGhost) {
+      state.compareGhost = null;
+      btnCompare.classList.remove("on");
+      btnCompare.setAttribute("aria-pressed", "false");
+    } else {
+      state.compareGhost = { geometry: state.geometry, Q: state.Q, R1: state.R1, R2: state.R2 };
+      btnCompare.classList.add("on");
+      btnCompare.setAttribute("aria-pressed", "true");
+    }
+    draw();
+  });
+
+  function resetAll() {
+    state.compareGhost = null;
+    btnCompare.classList.remove("on");
+    btnCompare.setAttribute("aria-pressed", "false");
+    setGeometry(DEFAULTS.geometry);
+    ctlQ.setSI(DEFAULTS.Q);
+    ctlR1.setSI(DEFAULTS.R1);
+    ctlR2.setSI(DEFAULTS.R2);
+    ctlProbe.setSI(DEFAULTS.r);
+  }
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setGeometry: setGeometry,
+    setQ: function (q) { ctlQ.setSI(q); },
+    setR1: function (r) { ctlR1.setSI(r); },
+    setR2: function (r) { ctlR2.setSI(r); },
+    setProbeR: function (r) { ctlProbe.setSI(r); },
+    reset: resetAll,
+    getState: function () {
+      return {
+        geometry: state.geometry,
+        Q: state.Q,
+        R1: state.R1,
+        R2: state.R2,
+        r: state.r,
+        E: state.E
+      };
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { draw(); }).observe(cv.parentElement);
+  }
+  window.addEventListener("resize", draw);
+
+  resetAll();
+})();
+</script>
+</body>
+</html>

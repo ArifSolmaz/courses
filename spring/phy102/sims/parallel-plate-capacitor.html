@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parallel-Plate Capacitor &amp; Dielectric — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W4</span>
+      <h1>Parallel-Plate Capacitor &amp; Dielectric</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn on" id="btnBoth" aria-pressed="true">Before/After</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage" aria-label="Parallel-plate capacitor visualization">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Capacitor physical readouts">
+      <div class="ro"><span class="ro-k">Capacitance C</span><span class="ro-v" id="roC">—</span></div>
+      <div class="ro"><span class="ro-k">Charge Q</span><span class="ro-v" id="roQ">—</span></div>
+      <div class="ro"><span class="ro-k">Voltage V</span><span class="ro-v" id="roV">—</span></div>
+      <div class="ro"><span class="ro-k">Field E</span><span class="ro-v" id="roE">—</span></div>
+      <div class="ro"><span class="ro-k">Stored Energy U</span><span class="ro-v" id="roU">—</span></div>
+      <div class="ro"><span class="ro-k">Air Breakdown</span><span class="ro-v" id="roBrk">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Capacitor controls">
+      <div class="seg-row" role="group" aria-label="Battery connection mode">
+        <button type="button" class="seg-btn" id="btnConstV" aria-pressed="true">Battery ON (const V)</button>
+        <button type="button" class="seg-btn" id="btnConstQ" aria-pressed="false">Isolated (const Q)</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slA">Plate Area A</label>
+          <span class="ctl-num-wrap"><input type="number" id="numA" step="10" min="10" max="2000"><span class="ctl-u">cm&sup2;</span></span>
+        </div>
+        <input type="range" id="slA" min="50" max="600" step="10" value="400">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slD">Plate Gap d</label>
+          <span class="ctl-num-wrap"><input type="number" id="numD" step="0.1" min="0.1" max="20"><span class="ctl-u">mm</span></span>
+        </div>
+        <input type="range" id="slD" min="0.2" max="4.0" step="0.1" value="1.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slV0">Initial Voltage V<sub>0</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numV0" step="5" min="1" max="5000"><span class="ctl-u">V</span></span>
+        </div>
+        <input type="range" id="slV0" min="10" max="500" step="5" value="100">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slK">Dielectric &kappa;</label>
+          <span class="ctl-num-wrap"><input type="number" id="numK" step="0.1" min="1" max="20"><span class="ctl-u"></span></span>
+        </div>
+        <input type="range" id="slK" min="1.0" max="8.0" step="0.1" value="4.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slF">Insertion Fraction f</label>
+          <span class="ctl-num-wrap"><input type="number" id="numF" step="1" min="0" max="100"><span class="ctl-u">%</span></span>
+        </div>
+        <input type="range" id="slF" min="0" max="100" step="1" value="100">
+      </div>
+
+      <div class="note">
+        <strong>Dielectric effect:</strong> <em>C</em>(<em>f</em>) = <em>C</em><sub>0</sub>[(1&minus;<em>f</em>)+&kappa;<em>f</em>]. With battery ON, <em>Q</em> and <em>U</em> rise linearly; when isolated, <em>V</em>, <em>E</em>, and <em>U</em> drop as 1/<em>C</em> (field pulls slab inward).
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const EPS0 = 8.8541878128e-12;
+  const E_AIR_BREAK = 3.0e6;
+
+  const DEFAULTS = {
+    mode: "constV",
+    A: 0.040,   // 400 cm^2
+    d: 0.001,   // 1.0 mm
+    kappa: 4.0,
+    f: 1.0,
+    V0: 100
+  };
+
+  const state = {
+    mode: DEFAULTS.mode,
+    A: DEFAULTS.A,
+    d: DEFAULTS.d,
+    kappa: DEFAULTS.kappa,
+    f: DEFAULTS.f,
+    V0: DEFAULTS.V0,
+    C0: 0, Q0: 0, U0: 0, E0: 0,
+    C: 0, Q: 0, V: 0, E: 0, U: 0,
+    showCompare: true
+  };
+
+  function recompute() {
+    const A = Math.max(1e-9, state.A);
+    const d = Math.max(1e-9, state.d);
+    const kap = Math.max(1, state.kappa);
+    const f = Math.min(1, Math.max(0, state.f));
+    const V0 = Math.max(0, state.V0);
+
+    const C0 = (EPS0 * A) / d;
+    const Q0 = C0 * V0;
+    const E0 = V0 / d;
+    const U0 = 0.5 * C0 * V0 * V0;
+
+    const factor = (1 - f) + kap * f;
+    const C = C0 * factor;
+    let V, Q, E, U;
+    if (state.mode === "constV") {
+      V = V0;
+      Q = C * V0;
+      E = V / d;
+      U = 0.5 * C * V0 * V0;
+    } else {
+      Q = Q0;
+      V = C > 0 ? Q0 / C : 0;
+      E = V / d;
+      U = C > 0 ? (Q0 * Q0) / (2 * C) : 0;
+    }
+
+    state.C0 = C0; state.Q0 = Q0; state.E0 = E0; state.U0 = U0;
+    state.C = C; state.Q = Q; state.V = V; state.E = E; state.U = U;
+    updateReadouts();
+    draw();
+  }
+
+  function fmtSI(val, unit, sig) {
+    sig = sig || 3;
+    if (!isFinite(val)) return "—";
+    if (val === 0) return "0 " + unit;
+    const abs = Math.abs(val);
+    const prefixes = [
+      [1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""],
+      [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"], [1e-12, "p"]
+    ];
+    for (let i = 0; i < prefixes.length; i++) {
+      if (abs >= prefixes[i][0] * 0.9999) {
+        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+      }
+    }
+    return val.toExponential(sig - 1) + " " + unit;
+  }
+
+  function fmtNum(v, decimals) {
+    if (!isFinite(v)) return "0";
+    return String(Number(v.toFixed(decimals)));
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw, headLen) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(headLen || 6, len * 0.45);
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    ctx.lineWidth = lw || 1.6;
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.6, y2 - Math.sin(ang) * hl * 0.6);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.42), y2 - hl * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.42), y2 - hl * Math.sin(ang + 0.42));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function updateReadouts() {
+    document.getElementById("roC").textContent = fmtSI(state.C, "F", 3);
+    document.getElementById("roQ").textContent = fmtSI(state.Q, "C", 3);
+    document.getElementById("roV").textContent = fmtSI(state.V, "V", 3);
+    document.getElementById("roE").textContent = fmtSI(state.E, "V/m", 3);
+    document.getElementById("roU").textContent = fmtSI(state.U, "J", 3);
+    const pct = (state.E / E_AIR_BREAK) * 100;
+    const el = document.getElementById("roBrk");
+    el.textContent = pct >= 100 ? "BREAK (" + Math.round(pct) + "%)" : pct.toFixed(1) + "% air";
+    el.style.color = pct >= 100 ? "#b91c1c" : (pct >= 50 ? "#c2410c" : "#15803d");
+  }
+
+  const cv = document.getElementById("cv");
+
+  function draw() {
+    const fitted = fitCanvas(cv);
+    const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = h < 240;
+    const leftW = w * 0.50;
+    const rightX = leftW + 8;
+    const rightW = w - rightX - 10;
+
+    // --- LEFT: Physical Plate Cross-Section + Battery Circuit ---
+    const capCx = leftW * 0.56;
+    const capCy = h * 0.50;
+    const plateW = Math.max(60, Math.min(leftW * 0.62, 240 * Math.sqrt(Math.max(0.15, Math.min(1.5, state.A / 0.04)))));
+    const gapPx = Math.max(compact ? 26 : 36, Math.min(compact ? 74 : 126, (compact ? 38 : 66) * Math.min(2.2, Math.max(0.5, state.d / 0.001))));
+    const xL = capCx - plateW / 2;
+    const xR = capCx + plateW / 2;
+    const yTop = capCy - gapPx / 2;
+    const yBot = capCy + gapPx / 2;
+    const pThick = compact ? 7 : 9;
+
+    // Battery & switch wires on left side of plates
+    const wireX = Math.max(18, xL - (compact ? 28 : 48));
+    ctx.save();
+    ctx.strokeStyle = "#58544e";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    // Top wire from plate center-left
+    ctx.moveTo(xL + 8, yTop - pThick / 2);
+    ctx.lineTo(wireX, yTop - pThick / 2);
+    ctx.lineTo(wireX, capCy - 18);
+    // Bottom wire
+    ctx.moveTo(xL + 8, yBot + pThick / 2);
+    ctx.lineTo(wireX, yBot + pThick / 2);
+    ctx.lineTo(wireX, capCy + 10);
+    ctx.stroke();
+
+    // Switch symbol in top branch
+    const swX = wireX + (xL - wireX) * 0.45;
+    const swY = yTop - pThick / 2;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(swX - 10, swY - 5, 20, 10);
+    ctx.strokeStyle = state.mode === "constV" ? "#15803d" : "#b91c1c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(swX - 10, swY);
+    if (state.mode === "constV") {
+      ctx.lineTo(swX + 10, swY);
+    } else {
+      ctx.lineTo(swX + 8, swY - 10);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#1e1c1a";
+    ctx.beginPath(); ctx.arc(swX - 10, swY, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(swX + 10, swY, 2.5, 0, Math.PI * 2); ctx.fill();
+
+    // Battery symbol
+    ctx.strokeStyle = state.mode === "constV" ? "#1e1c1a" : "#a8a29e";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(wireX - 10, capCy - 8); ctx.lineTo(wireX + 10, capCy - 8); ctx.stroke();
+    ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(wireX - 5, capCy + 2); ctx.lineTo(wireX + 5, capCy + 2); ctx.stroke();
+    ctx.strokeStyle = "#58544e";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(wireX, capCy - 18); ctx.lineTo(wireX, capCy - 8); ctx.moveTo(wireX, capCy + 2); ctx.lineTo(wireX, capCy + 10); ctx.stroke();
+
+    if (!compact) {
+      ctx.fillStyle = state.mode === "constV" ? "#15803d" : "#b91c1c";
+      ctx.font = "700 9.5px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(state.mode === "constV" ? "CLOSED" : "OPEN", swX, swY - 12);
+      ctx.fillStyle = "#58544e";
+      ctx.fillText("V0=" + state.V0.toFixed(0) + "V", wireX, capCy + 24);
+    }
+    ctx.restore();
+
+    // Dielectric slab sliding in from right
+    const slabW = plateW * state.f;
+    const slabX = xR - slabW;
+    if (slabW > 1) {
+      ctx.save();
+      const alphaFill = Math.min(0.45, 0.14 + (state.kappa - 1) * 0.045);
+      ctx.fillStyle = "rgba(194, 65, 12, " + alphaFill.toFixed(2) + ")";
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(slabX, yTop + 2, slabW, gapPx - 4);
+      ctx.strokeRect(slabX, yTop + 2, slabW, gapPx - 4);
+
+      // Bound surface charge signs inside dielectric if kappa > 1
+      if (state.kappa > 1.05 && slabW > 18) {
+        const nb = Math.max(2, Math.min(7, Math.floor(slabW / 24)));
+        ctx.fillStyle = "#9a3412";
+        ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+        ctx.textAlign = "center";
+        for (let i = 0; i < nb; i++) {
+          const bx = slabX + (i + 0.5) * (slabW / nb);
+          ctx.fillText("\u2212", bx, yTop + (compact ? 10 : 13));
+          ctx.fillText("+", bx, yBot - (compact ? 3 : 5));
+        }
+      }
+      ctx.restore();
+    }
+
+    // Electric field lines inside gap (density/opacity reflects E/E0)
+    const eRatio = state.E0 > 0 ? state.E / state.E0 : 1;
+    const nE = compact ? 5 : 7;
+    for (let i = 0; i < nE; i++) {
+      const fx = xL + (i + 0.5) * (plateW / nE);
+      const col = "rgba(3, 105, 161, " + Math.max(0.22, Math.min(0.85, 0.2 + 0.65 * eRatio)).toFixed(2) + ")";
+      drawArrow(ctx, fx, yTop + 5, fx, yBot - 5, col, 1.5, 5.5);
+    }
+
+    // Plates (+Q top, -Q bottom)
+    ctx.save();
+    ctx.fillStyle = "#b91c1c";
+    ctx.fillRect(xL, yTop - pThick, plateW, pThick);
+    ctx.fillStyle = "#0369a1";
+    ctx.fillRect(xL, yBot, plateW, pThick);
+
+    // Free charge indicators scaled with Q/Q0
+    const qRatio = state.Q0 > 0 ? state.Q / state.Q0 : 1;
+    const nCh = Math.max(3, Math.min(12, Math.round(4 * Math.sqrt(qRatio))));
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < nCh; i++) {
+      const qx = xL + (i + 0.5) * (plateW / nCh);
+      ctx.fillText("+", qx, yTop - pThick / 2 + 0.5);
+      ctx.fillText("\u2212", qx, yBot + pThick / 2 + 0.5);
+    }
+
+    // Titles & slab tag
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? "10px" : "11.5px") + " system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.mode === "constV" ? "Battery Connected (V = V0)" : "Isolated Plates (Q = Q0)", leftW * 0.52, compact ? 14 : 20);
+
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+    ctx.fillText("\u03ba = " + state.kappa.toFixed(1) + "  (" + Math.round(state.f * 100) + "% inserted)", capCx, yBot + pThick + (compact ? 14 : 18));
+    ctx.restore();
+
+    // Vertical divider
+    ctx.save();
+    ctx.strokeStyle = "#e7e4dc";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+    ctx.restore();
+
+    // --- RIGHT: Top = Before vs After Ratio Bars, Bottom = U(f) Curves ---
+    if (state.showCompare) {
+      const topBoxH = compact ? h * 0.46 : h * 0.45;
+      const barTop = compact ? 20 : 28;
+      const barBot = topBoxH - (compact ? 14 : 18);
+      const barH = Math.max(24, barBot - barTop);
+
+      ctx.save();
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 " + (compact ? "9.5px" : "11px") + " system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("After / Before Ratio (Air = 1.0\u00d7)", rightX + 4, compact ? 13 : 19);
+
+      const items = [
+        { k: "C", r: state.C0 > 0 ? state.C / state.C0 : 1, col: "#0369a1" },
+        { k: "Q", r: state.Q0 > 0 ? state.Q / state.Q0 : 1, col: "#b91c1c" },
+        { k: "V", r: state.V0 > 0 ? state.V / state.V0 : 1, col: "#6d28d9" },
+        { k: "E", r: state.E0 > 0 ? state.E / state.E0 : 1, col: "#0f766e" },
+        { k: "U", r: state.U0 > 0 ? state.U / state.U0 : 1, col: "#c2410c" }
+      ];
+      const maxRatio = Math.max(2.0, state.kappa, ...items.map(it => it.r)) * 1.12;
+      const yOne = barBot - (1 / maxRatio) * barH;
+
+      // Baseline 1.0x dashed line
+      ctx.strokeStyle = "#a8a29e";
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(rightX + 4, yOne); ctx.lineTo(rightX + rightW - 4, yOne); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const slotW = (rightW - 12) / items.length;
+      const bw = Math.min(28, slotW * 0.62);
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const bx = rightX + 6 + i * slotW + (slotW - bw) / 2;
+        const bh = Math.max(2, (it.r / maxRatio) * barH);
+        ctx.fillStyle = it.col;
+        ctx.fillRect(bx, barBot - bh, bw, bh);
+
+        ctx.fillStyle = "#1e1c1a";
+        ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(it.k, bx + bw / 2, barBot + (compact ? 10 : 13));
+        ctx.fillStyle = it.col;
+        ctx.font = "600 " + (compact ? "8px" : "9.5px") + " ui-monospace, monospace";
+        ctx.fillText(it.r.toFixed(2) + "\u00d7", bx + bw / 2, Math.max(barTop + 8, barBot - bh - 3));
+      }
+      ctx.restore();
+
+      // Bottom-Right: U(f) vs insertion fraction (active mode solid, opposite mode dashed)
+      const pL = rightX + (compact ? 30 : 40);
+      const pR = rightX + rightW - 8;
+      const pT = topBoxH + (compact ? 16 : 22);
+      const pB = h - (compact ? 16 : 24);
+      const pW = Math.max(30, pR - pL);
+      const pH = Math.max(24, pB - pT);
+
+      const uMax = Math.max(1e-18, state.U0 * state.kappa) * 1.15;
+      ctx.save();
+      ctx.strokeStyle = "#cbc5b9";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(pL, pT); ctx.lineTo(pL, pB); ctx.lineTo(pR, pB); ctx.stroke();
+
+      function drawUCurve(modeName, color, dashed) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = dashed ? 1.4 : 2.2;
+        if (dashed) ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (let i = 0; i <= 50; i++) {
+          const fv = i / 50;
+          const fac = (1 - fv) + state.kappa * fv;
+          const uv = modeName === "constV" ? state.U0 * fac : state.U0 / fac;
+          const gx = pL + fv * pW;
+          const gy = pB - (uv / uMax) * pH;
+          if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawUCurve("constV", state.mode === "constV" ? "#c2410c" : "rgba(194,65,12,0.45)", state.mode !== "constV");
+      drawUCurve("constQ", state.mode === "constQ" ? "#0369a1" : "rgba(3,105,161,0.45)", state.mode !== "constQ");
+
+      // Active point dot
+      const dx = pL + state.f * pW;
+      const dy = pB - (state.U / uMax) * pH;
+      ctx.fillStyle = state.mode === "constV" ? "#c2410c" : "#0369a1";
+      ctx.beginPath(); ctx.arc(dx, dy, 4.5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("Energy U(f): const-V vs const-Q", pL, pT - 4);
+      ctx.textAlign = "center";
+      ctx.fillText("Insertion f (0% \u2192 100%)", pL + pW / 2, pB + (compact ? 11 : 15));
+      ctx.textAlign = "right";
+      ctx.fillText(fmtSI(uMax, "J", 2), pL - 3, pT + 6);
+      ctx.restore();
+    }
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const minSl = parseFloat(sl.min), maxSl = parseFloat(sl.max);
+    const minNum = parseFloat(num.min), maxNum = parseFloat(num.max);
+    const clampSl = v => Math.min(maxSl, Math.max(minSl, v));
+    const clampNum = v => Math.min(maxNum, Math.max(minNum, v));
+    sl.addEventListener("input", function () {
+      const v = parseFloat(sl.value);
+      num.value = fmtNum(v, decimals);
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", function () {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clampNum(v);
+        sl.value = clampSl(c);
+        onSI(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", function () {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clampNum(v) : parseFloat(sl.value);
+      num.value = fmtNum(c, decimals);
+      sl.value = clampSl(c);
+      onSI(scaleToSI(c));
+    });
+    return {
+      setSI: function (siVal) {
+        const si = Number(siVal);
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = fmtNum(disp, decimals);
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlA  = bindControl("slA",  "numA",  v => v * 1e-4, si => si * 1e4, 1, si => { state.A = Math.max(1e-9, si); recompute(); });
+  const ctlD  = bindControl("slD",  "numD",  v => v * 1e-3, si => si * 1e3, 2, si => { state.d = Math.max(1e-9, si); recompute(); });
+  const ctlV0 = bindControl("slV0", "numV0", v => v,        si => si,       1, si => { state.V0 = Math.max(0, si); recompute(); });
+  const ctlK  = bindControl("slK",  "numK",  v => v,        si => si,       2, si => { state.kappa = Math.max(1, si); recompute(); });
+  const ctlF  = bindControl("slF",  "numF",  v => v / 100,  si => si * 100, 0, si => { state.f = Math.min(1, Math.max(0, si)); recompute(); });
+
+  function setMode(m) {
+    state.mode = m === "constQ" ? "constQ" : "constV";
+    document.getElementById("btnConstV").setAttribute("aria-pressed", String(state.mode === "constV"));
+    document.getElementById("btnConstQ").setAttribute("aria-pressed", String(state.mode === "constQ"));
+    recompute();
+  }
+  document.getElementById("btnConstV").addEventListener("click", () => setMode("constV"));
+  document.getElementById("btnConstQ").addEventListener("click", () => setMode("constQ"));
+
+  const btnBoth = document.getElementById("btnBoth");
+  btnBoth.addEventListener("click", function () {
+    state.showCompare = !state.showCompare;
+    btnBoth.classList.toggle("on", state.showCompare);
+    btnBoth.setAttribute("aria-pressed", String(state.showCompare));
+    draw();
+  });
+
+  function resetAll() {
+    state.showCompare = true;
+    btnBoth.classList.add("on");
+    btnBoth.setAttribute("aria-pressed", "true");
+    setMode(DEFAULTS.mode);
+    ctlA.setSI(DEFAULTS.A);
+    ctlD.setSI(DEFAULTS.d);
+    ctlV0.setSI(DEFAULTS.V0);
+    ctlK.setSI(DEFAULTS.kappa);
+    ctlF.setSI(DEFAULTS.f);
+  }
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setMode: setMode,
+    setA: function (a) { ctlA.setSI(a); },
+    setD: function (d) { ctlD.setSI(d); },
+    setKappa: function (k) { ctlK.setSI(k); },
+    setFraction: function (f) { ctlF.setSI(f); },
+    setV0: function (v) { ctlV0.setSI(v); },
+    reset: resetAll,
+    getState: function () {
+      return {
+        mode: state.mode,
+        A: state.A,
+        d: state.d,
+        kappa: state.kappa,
+        f: state.f,
+        C: state.C,
+        Q: state.Q,
+        V: state.V,
+        E: state.E,
+        U: state.U
+      };
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { draw(); }).observe(cv.parentElement);
+  }
+  window.addEventListener("resize", draw);
+
+  resetAll();
+})();
+</script>
+</body>
+</html>

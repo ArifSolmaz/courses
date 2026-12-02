@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AC Generator: Flux Linkage &amp; Induced EMF — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W9</span>
+      <h1>AC Generator: Flux Linkage &amp; Induced EMF</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnPlay">Spin</button>
+      <button type="button" class="hbtn on" id="btnCmp" aria-pressed="true">Compare 2f</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage">
+      <canvas id="cv" aria-label="Rotating AC generator coil with magnetic flux, induced EMF, and load power waveforms"></canvas>
+    </section>
+
+    <section class="readouts" aria-live="polite">
+      <div class="ro"><span class="ro-k">Flux Φ_B(t)</span><span class="ro-v" id="roPhi">0 mWb</span></div>
+      <div class="ro"><span class="ro-k">EMF ε(t)</span><span class="ro-v" id="roEmf">0 V</span></div>
+      <div class="ro"><span class="ro-k">Peak ε_max</span><span class="ro-v" id="roMax">0 V</span></div>
+      <div class="ro"><span class="ro-k">RMS ε_rms</span><span class="ro-v" id="roRms">0 V</span></div>
+      <div class="ro"><span class="ro-k">Current I(t)</span><span class="ro-v" id="roI">0 A</span></div>
+      <div class="ro"><span class="ro-k">Avg Power P_avg</span><span class="ro-v" id="roPavg">0 W</span></div>
+    </section>
+
+    <aside class="ctrl">
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slN">Coil turns N</label>
+          <span class="ctl-num-wrap"><input type="number" id="numN" min="10" max="500" step="10" value="200"><span class="ctl-u">turns</span></span>
+        </div>
+        <input type="range" id="slN" min="10" max="500" step="10" value="200">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slA">Coil area A</label>
+          <span class="ctl-num-wrap"><input type="number" id="numA" min="10" max="250" step="5" value="50"><span class="ctl-u">cm²</span></span>
+        </div>
+        <input type="range" id="slA" min="10" max="250" step="5" value="50">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slB">Magnetic field B</label>
+          <span class="ctl-num-wrap"><input type="number" id="numB" min="0.05" max="1.20" step="0.05" value="0.30"><span class="ctl-u">T</span></span>
+        </div>
+        <input type="range" id="slB" min="0.05" max="1.20" step="0.05" value="0.30">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slF">Rotation freq f</label>
+          <span class="ctl-num-wrap"><input type="number" id="numF" min="5" max="120" step="1" value="50"><span class="ctl-u">Hz</span></span>
+        </div>
+        <input type="range" id="slF" min="5" max="120" step="1" value="50">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR">Load resistance R</label>
+          <span class="ctl-num-wrap"><input type="number" id="numR" min="2" max="200" step="2" value="20"><span class="ctl-u">Ω</span></span>
+        </div>
+        <input type="range" id="slR" min="2" max="200" step="2" value="20">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slT">Time t</label>
+          <span class="ctl-num-wrap"><input type="number" id="numT" min="0" max="40" step="0.5" value="5.0"><span class="ctl-u">ms</span></span>
+        </div>
+        <input type="range" id="slT" min="0" max="40" step="0.5" value="5.0">
+      </div>
+
+      <div class="note">
+        <strong>90° phase shift:</strong> Φ<sub>B</sub> = BA cos(ωt) peaks when the coil faces B, where dΦ/dt = 0 so ε = 0. Peak ε<sub>max</sub> = NBAω occurs as Φ<sub>B</sub> crosses zero; P<sub>avg</sub> = ε<sub>rms</sub>²/R.
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  const DEFAULTS = {
+    N: 200,
+    A: 50e-4,   // 50 cm^2 = 0.005 m^2 (matches W9 Ex 9.2)
+    B: 0.30,
+    freq: 50,
+    R: 20,
+    t: 0.005
+  };
+
+  const state = {
+    N: DEFAULTS.N,
+    A: DEFAULTS.A,
+    B: DEFAULTS.B,
+    freq: DEFAULTS.freq,
+    R: DEFAULTS.R,
+    t: DEFAULTS.t,
+    compare: true,
+    playing: false
+  };
+
+  let rafId = null;
+  let lastFrame = 0;
+
+  function compute() {
+    const omega = 2 * Math.PI * state.freq;
+    const theta = omega * state.t;
+    const flux = state.B * state.A * Math.cos(theta);
+    const fluxLinkage = state.N * flux;
+    const emfMax = state.N * state.B * state.A * omega;
+    const emf = emfMax * Math.sin(theta);
+    const emfRms = emfMax / Math.SQRT2;
+    const I = emf / state.R;
+    const Pinst = emf * I;
+    const Pavg = (emfRms * emfRms) / state.R;
+    return { omega, theta, flux, fluxLinkage, emfMax, emf, emfRms, I, Pinst, Pavg };
+  }
+
+  function fmtSI(val, unit) {
+    if (!isFinite(val)) return "0 " + unit;
+    const a = Math.abs(val);
+    if (a === 0) return "0 " + unit;
+    const p = [[1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "\u00b5"]];
+    for (const [s, pre] of p) {
+      if (a >= s * 0.999 || s === 1e-6) {
+        const n = val / s;
+        const txt = Math.abs(n) >= 100 ? n.toFixed(1) : Math.abs(n) >= 10 ? n.toFixed(2) : n.toFixed(3);
+        return txt + " " + pre + unit;
+      }
+    }
+    return val.toExponential(2) + " " + unit;
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw = 2) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ux = dx / len, uy = dy / len;
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    const ah = Math.min(8, len * 0.4);
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - ah * ux + ah * 0.45 * uy, y2 - ah * uy - ah * 0.45 * ux);
+    ctx.lineTo(x2 - ah * ux - ah * 0.45 * uy, y2 - ah * uy + ah * 0.45 * ux);
+    ctx.closePath(); ctx.fill();
+  }
+
+  function draw() {
+    const cv = document.getElementById("cv");
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = w < 460 || h < 240;
+    const m = compute();
+    const splitX = Math.round(w * (compact ? 0.37 : 0.36));
+
+    // Divider
+    ctx.strokeStyle = "#e6e2d8";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(splitX, 8); ctx.lineTo(splitX, h - 8); ctx.stroke();
+
+    // --- LEFT: ROTATING COIL CROSS-SECTION (END VIEW) ---
+    const cx = splitX * 0.5;
+    const cy = h * 0.47;
+    const poleGap = Math.min(splitX * 0.66, h * 0.58);
+    const poleW = compact ? 16 : 24;
+    const poleH = poleGap * 0.92;
+    const coilR = poleGap * 0.36;
+
+    // N (left, red) & S (right, blue) magnet poles
+    const nX = cx - poleGap * 0.5 - poleW;
+    const sX = cx + poleGap * 0.5;
+    ctx.fillStyle = "#fee2e2";
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(nX, cy - poleH / 2, poleW, poleH);
+    ctx.strokeRect(nX, cy - poleH / 2, poleW, poleH);
+
+    ctx.fillStyle = "#dbeafe";
+    ctx.strokeStyle = "#1d4ed8";
+    ctx.fillRect(sX, cy - poleH / 2, poleW, poleH);
+    ctx.strokeRect(sX, cy - poleH / 2, poleW, poleH);
+
+    ctx.font = "700 " + (compact ? 11 : 14) + "px ui-monospace, monospace";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#b91c1c"; ctx.fillText("N", nX + poleW / 2, cy);
+    ctx.fillStyle = "#1d4ed8"; ctx.fillText("S", sX + poleW / 2, cy);
+
+    // Uniform horizontal B-field lines from N to S
+    const nField = compact ? 5 : 7;
+    for (let i = 0; i < nField; i++) {
+      const fy = cy - poleH * 0.40 + (i / (nField - 1)) * (poleH * 0.80);
+      drawArrow(ctx, nX + poleW + 3, fy, sX - 3, fy, "rgba(3,105,161,0.28)", 1.3);
+    }
+
+    // Coil plane orientation:
+    // Normal vector n_hat makes angle theta = omega*t with +x (B direction).
+    // So coil plane lies along (-sin theta, cos theta).
+    const th = m.theta;
+    const nx = Math.cos(th), ny = -Math.sin(th); // normal vector (CCW rotation)
+    const tx = Math.sin(th), ty = Math.cos(th);  // coil plane tangent
+
+    // Reference rotation circle
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, coilR, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Coil bar (copper)
+    const xA = cx + tx * coilR, yA = cy + ty * coilR;
+    const xB = cx - tx * coilR, yB = cy - ty * coilR;
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = compact ? 4 : 5.5;
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(xA, yA); ctx.lineTo(xB, yB); ctx.stroke();
+    ctx.lineCap = "butt";
+
+    // Wire conductors at tips showing induced current direction (dot vs cross)
+    const curSign = m.emf >= 0 ? 1 : -1;
+    const tipR = compact ? 5.5 : 7;
+    const drawConductor = (px, py, outOfPage) => {
+      ctx.fillStyle = Math.abs(m.emf) < 0.02 * m.emfMax ? "#94a3b8" : (outOfPage ? "#0369a1" : "#c2410c");
+      ctx.beginPath(); ctx.arc(px, py, tipR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.4;
+      if (outOfPage) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(px - 3, py - 3); ctx.lineTo(px + 3, py + 3);
+        ctx.moveTo(px + 3, py - 3); ctx.lineTo(px - 3, py + 3);
+        ctx.stroke();
+      }
+    };
+    drawConductor(xA, yA, curSign > 0);
+    drawConductor(xB, yB, curSign <= 0);
+
+    // Area normal vector n_hat (blue arrow)
+    drawArrow(ctx, cx, cy, cx + nx * (coilR * 0.92), cy + ny * (coilR * 0.92), "#0369a1", 2.2);
+
+    // Center shaft dot
+    ctx.fillStyle = "#1e1c1a";
+    ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+
+    // Angle & status labels
+    const degNorm = ((th * 180 / Math.PI) % 360 + 360) % 360;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9.5 : 11) + "px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Coil End View (B \u2192)", cx, compact ? 13 : 18);
+
+    ctx.fillStyle = "#0369a1";
+    ctx.font = "600 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
+    ctx.fillText("\u03b8=\u03c9t=" + degNorm.toFixed(0) + "\u00b0  \u03c9=" + m.omega.toFixed(0) + " rad/s", cx, h - (compact ? 6 : 12));
+
+    // --- RIGHT: TWO SYNCHRONIZED WAVEFORM PLOTS (2 PERIODS) ---
+    const spanT = 2 / Math.max(state.freq, 0.1);
+    const rx0 = splitX + (compact ? 30 : 44);
+    const rx1 = w - (compact ? 8 : 14);
+    const rw = Math.max(40, rx1 - rx0);
+    const gapY = compact ? 18 : 26;
+    const pTop1 = compact ? 16 : 22;
+    const pH = Math.max(42, Math.floor((h - pTop1 - gapY - (compact ? 16 : 24)) / 2));
+    const pBot1 = pTop1 + pH;
+    const pTop2 = pBot1 + gapY;
+    const pBot2 = pTop2 + pH;
+
+    const tMod = ((state.t % spanT) + spanT) % spanT;
+    const tToX = tt => rx0 + (tt / spanT) * rw;
+    const Np = 180;
+
+    // Plot 1: EMF ε(t) & Flux Φ(t) (normalized) + optional 2f Compare
+    const emfLim = Math.max(1e-6, m.emfMax * (state.compare ? 2.15 : 1.18));
+    const midY1 = pTop1 + pH / 2;
+    const emfToY = ev => midY1 - (ev / emfLim) * (pH * 0.45);
+    const phiMax = Math.max(1e-12, state.B * state.A);
+    const phiToY = pv => midY1 - (pv / phiMax) * (pH * 0.40);
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(rx0, pTop1, rw, pH);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(rx0, pTop1, rw, pH);
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.beginPath(); ctx.moveTo(rx0, midY1); ctx.lineTo(rx1, midY1); ctx.stroke();
+
+    // 2f comparison curve (2x frequency AND 2x amplitude!)
+    if (state.compare) {
+      ctx.strokeStyle = "rgba(109,40,217,0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i <= Np; i++) {
+        const tt = (i / Np) * spanT;
+        const ev2 = 2 * m.emfMax * Math.sin(2 * m.omega * tt);
+        const px = tToX(tt), py = emfToY(ev2);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Flux Φ_B(t) dashed blue curve
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 1.7;
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const tt = (i / Np) * spanT;
+      const pv = state.B * state.A * Math.cos(m.omega * tt);
+      const px = tToX(tt), py = phiToY(pv);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // EMF ε(t) solid orange curve
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const tt = (i / Np) * spanT;
+      const ev = m.emfMax * Math.sin(m.omega * tt);
+      const px = tToX(tt), py = emfToY(ev);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Live vertical cursor & dots on Plot 1
+    const txNow = tToX(tMod);
+    ctx.strokeStyle = "rgba(30,28,26,0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(txNow, pTop1); ctx.lineTo(txNow, pBot1); ctx.stroke();
+    ctx.fillStyle = "#0369a1";
+    ctx.beginPath(); ctx.arc(txNow, phiToY(m.flux), 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(txNow, emfToY(m.emf), 4.2, 0, Math.PI * 2); ctx.fill();
+
+    // Plot 1 Labels
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("\u03b5(t) & \u03a6_B(t) (90\u00b0 shift)", rx0 + 2, pTop1 - 4);
+    ctx.textAlign = "right";
+    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText(state.compare ? "\u2014\u03b5  --\u03a6  \u00b7\u00b72f" : "\u2014\u03b5(t)  --\u03a6_B(t)", rx1, pTop1 - 4);
+    ctx.fillStyle = "#58544e";
+    ctx.fillText("+" + fmtSI(emfLim, "V"), rx0 - 4, pTop1 + 7);
+    ctx.fillText("0", rx0 - 4, midY1 + 3);
+    ctx.fillText("-" + fmtSI(emfLim, "V"), rx0 - 4, pBot1);
+
+    // Plot 2: Instantaneous Power P(t) & Average Power P_avg
+    const pPeak = Math.max(1e-6, (m.emfMax * m.emfMax) / state.R);
+    const pLim = pPeak * 1.15;
+    const pToY = pv => pBot2 - (pv / pLim) * pH;
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(rx0, pTop2, rw, pH);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(rx0, pTop2, rw, pH);
+
+    // Filled area under P(t)
+    ctx.fillStyle = "rgba(21,128,61,0.14)";
+    ctx.beginPath();
+    ctx.moveTo(rx0, pBot2);
+    for (let i = 0; i <= Np; i++) {
+      const tt = (i / Np) * spanT;
+      const ev = m.emfMax * Math.sin(m.omega * tt);
+      ctx.lineTo(tToX(tt), pToY((ev * ev) / state.R));
+    }
+    ctx.lineTo(rx1, pBot2);
+    ctx.closePath(); ctx.fill();
+
+    // P(t) stroke
+    ctx.strokeStyle = "#15803d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const tt = (i / Np) * spanT;
+      const ev = m.emfMax * Math.sin(m.omega * tt);
+      const px = tToX(tt), py = pToY((ev * ev) / state.R);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // P_avg dashed horizontal line
+    const yAvg = pToY(m.Pavg);
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath(); ctx.moveTo(rx0, yAvg); ctx.lineTo(rx1, yAvg); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Cursor & live dot on Plot 2
+    ctx.strokeStyle = "rgba(30,28,26,0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(txNow, pTop2); ctx.lineTo(txNow, pBot2); ctx.stroke();
+    ctx.fillStyle = "#15803d";
+    ctx.beginPath(); ctx.arc(txNow, pToY(m.Pinst), 4, 0, Math.PI * 2); ctx.fill();
+
+    // Plot 2 Labels
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Load Power P(t) = \u03b5\u00b2/R", rx0 + 2, pTop2 - 4);
+    ctx.textAlign = "right";
+    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("--P_avg = " + fmtSI(m.Pavg, "W"), rx1, pTop2 - 4);
+    ctx.fillStyle = "#58544e";
+    ctx.fillText(fmtSI(pLim, "W"), rx0 - 4, pTop2 + 7);
+    ctx.fillText("0", rx0 - 4, pBot2);
+
+    ctx.textAlign = "left";
+    ctx.fillText("0 ms", rx0, pBot2 + (compact ? 11 : 13));
+    ctx.textAlign = "center";
+    ctx.fillText("1T (" + (1000 / state.freq).toFixed(1) + " ms)", rx0 + rw / 2, pBot2 + (compact ? 11 : 13));
+    ctx.textAlign = "right";
+    ctx.fillText("2T (" + (2000 / state.freq).toFixed(1) + " ms)", rx1, pBot2 + (compact ? 11 : 13));
+  }
+
+  function updateUI() {
+    const m = compute();
+    document.getElementById("roPhi").textContent = fmtSI(m.flux, "Wb");
+    document.getElementById("roEmf").textContent = fmtSI(m.emf, "V");
+    document.getElementById("roMax").textContent = fmtSI(m.emfMax, "V");
+    document.getElementById("roRms").textContent = fmtSI(m.emfRms, "V");
+    document.getElementById("roI").textContent = fmtSI(m.I, "A");
+    document.getElementById("roPavg").textContent = fmtSI(m.Pavg, "W");
+    draw();
+  }
+
+  function stopAnim() {
+    state.playing = false;
+    if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    const b = document.getElementById("btnPlay");
+    b.textContent = "Spin";
+    b.classList.remove("on");
+  }
+
+  function syncTimeRange() {
+    const spanMs = Math.max(5, Math.round((2000 / state.freq) * 10) / 10);
+    const sl = document.getElementById("slT");
+    const num = document.getElementById("numT");
+    sl.max = spanMs;
+    num.max = spanMs;
+    const ms = Math.min(spanMs, Math.max(0, state.t * 1000));
+    sl.value = ms;
+    num.value = Number(ms.toFixed(2));
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, onChange, decimals) {
+    const sl = document.getElementById(slId), num = document.getElementById(numId);
+    const clamp = v => Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), v));
+    const fmt = v => typeof decimals === "number" ? Number(v.toFixed(decimals)) : Number(Number(v).toPrecision(5));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = fmt(v);
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = fmt(c);
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const d = scaleFromSI(si);
+        sl.value = clamp(d);
+        num.value = fmt(d);
+        onChange(si);
+      }
+    };
+  }
+
+  const ctlN = bindControl("slN", "numN", v => v, si => si, si => { state.N = Math.max(1, si); updateUI(); }, 0);
+  const ctlA = bindControl("slA", "numA", v => v * 1e-4, si => si * 1e4, si => { state.A = Math.max(1e-7, si); updateUI(); }, 1);
+  const ctlB = bindControl("slB", "numB", v => v, si => si, si => { state.B = Math.max(0, si); updateUI(); }, 2);
+  const ctlF = bindControl("slF", "numF", v => v, si => si, si => { state.freq = Math.max(0.1, si); syncTimeRange(); updateUI(); }, 1);
+  const ctlR = bindControl("slR", "numR", v => v, si => si, si => { state.R = Math.max(1e-3, si); updateUI(); }, 1);
+  const ctlT = bindControl("slT", "numT", v => v * 1e-3, si => si * 1e3, si => { stopAnim(); state.t = Math.max(0, si); updateUI(); }, 2);
+
+  document.getElementById("btnPlay").addEventListener("click", () => {
+    if (state.playing) { stopAnim(); return; }
+    state.playing = true;
+    const b = document.getElementById("btnPlay");
+    b.textContent = "Pause";
+    b.classList.add("on");
+    lastFrame = performance.now();
+    function tick(now) {
+      if (!state.playing) return;
+      const realDt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      // Rotate smoothly at 0.45 visual revolutions per second regardless of f
+      const visualAdvance = realDt * 0.45 / state.freq;
+      const spanT = 2 / state.freq;
+      state.t = (state.t + visualAdvance) % spanT;
+      syncTimeRange();
+      updateUI();
+      rafId = requestAnimationFrame(tick);
+    }
+    rafId = requestAnimationFrame(tick);
+  });
+
+  document.getElementById("btnCmp").addEventListener("click", () => {
+    state.compare = !state.compare;
+    const b = document.getElementById("btnCmp");
+    b.classList.toggle("on", state.compare);
+    b.setAttribute("aria-pressed", String(state.compare));
+    draw();
+  });
+
+  function resetAll() {
+    stopAnim();
+    ctlN.setSI(DEFAULTS.N);
+    ctlA.setSI(DEFAULTS.A);
+    ctlB.setSI(DEFAULTS.B);
+    ctlF.setSI(DEFAULTS.freq);
+    ctlR.setSI(DEFAULTS.R);
+    ctlT.setSI(DEFAULTS.t);
+    syncTimeRange();
+    updateUI();
+  }
+
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setN(n) { ctlN.setSI(Number(n)); },
+    setA(m2) { ctlA.setSI(Number(m2)); },
+    setB(T) { ctlB.setSI(Number(T)); },
+    setFreq(Hz) { ctlF.setSI(Number(Hz)); },
+    setR(Ohm) { ctlR.setSI(Number(Ohm)); },
+    setT(s) {
+      stopAnim();
+      const v = Number(s);
+      if (!isFinite(v)) return;
+      state.t = v;
+      syncTimeRange();
+      updateUI();
+    },
+    reset() { resetAll(); },
+    getState() {
+      const m = compute();
+      return {
+        N: state.N,
+        A: state.A,
+        B: state.B,
+        freq: state.freq,
+        omega: m.omega,
+        t: state.t,
+        flux: m.flux,
+        fluxLinkage: m.fluxLinkage,
+        emf: m.emf,
+        emfMax: m.emfMax,
+        emfRms: m.emfRms,
+        R: state.R,
+        I: m.I,
+        Pinst: m.Pinst,
+        Pavg: m.Pavg
+      };
+    }
+  };
+
+  syncTimeRange();
+  updateUI();
+
+  const stageEl = document.querySelector(".stage");
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => draw()).observe(stageEl);
+  }
+  window.addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>

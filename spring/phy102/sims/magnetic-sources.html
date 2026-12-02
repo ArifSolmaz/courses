@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magnetic Field Sources (Wire, Loop, Solenoid, Toroid) — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W8</span>
+      <h1>Magnetic Field Sources &amp; Core Amplification</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn on" id="btnCompare">Overlay Ref</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="Magnetic source cross-section and B(r) or B(z) field profile"></canvas>
+    </div>
+
+    <section class="readouts" aria-label="Magnetic field readouts">
+      <div class="ro"><span class="ro-k">Field B</span><span class="ro-v" id="roB">—</span></div>
+      <div class="ro"><span class="ro-k" id="roRefK">Finite / Air</span><span class="ro-v" id="roRef">—</span></div>
+      <div class="ro"><span class="ro-k">Probe Pos</span><span class="ro-v" id="roPrb">—</span></div>
+      <div class="ro"><span class="ro-k">Core κ_m</span><span class="ro-v" id="roKm">—</span></div>
+      <div class="ro"><span class="ro-k">Turns / n</span><span class="ro-v" id="roN">—</span></div>
+      <div class="ro"><span class="ro-k">Source Law</span><span class="ro-v" id="roLaw">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Source parameters">
+      <div class="seg-row" role="group" aria-label="Magnetic field source">
+        <button type="button" class="seg-btn" data-src="wire" aria-pressed="false">Wire</button>
+        <button type="button" class="seg-btn" data-src="loop" aria-pressed="false">Loop</button>
+        <button type="button" class="seg-btn" data-src="solenoid" aria-pressed="true">Solenoid</button>
+        <button type="button" class="seg-btn" data-src="toroid" aria-pressed="false">Toroid</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slI">Current I</label>
+          <span class="ctl-num-wrap"><input id="numI" type="number" min="0.5" max="20" step="0.5" value="5"><span class="ctl-u">A</span></span>
+        </div>
+        <input id="slI" type="range" min="0.5" max="20" step="0.5" value="5">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR" id="lblR">Coil Radius R</label>
+          <span class="ctl-num-wrap"><input id="numR" type="number" min="1" max="20" step="0.5" value="5"><span class="ctl-u">cm</span></span>
+        </div>
+        <input id="slR" type="range" min="1" max="20" step="0.5" value="5">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slN" id="lblN">Turn Density n</label>
+          <span class="ctl-num-wrap"><input id="numN" type="number" min="1" max="1000" step="10" value="400"><span class="ctl-u" id="uN">/m</span></span>
+        </div>
+        <input id="slN" type="range" min="1" max="1000" step="10" value="400">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slKm">Core Perm. κ_m</label>
+          <span class="ctl-num-wrap"><input id="numKm" type="number" min="1" max="500" step="1" value="1"><span class="ctl-u">×μ₀</span></span>
+        </div>
+        <input id="slKm" type="range" min="1" max="500" step="1" value="1">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slP" id="lblP">Axial Probe z</label>
+          <span class="ctl-num-wrap"><input id="numP" type="number" min="0" max="25" step="0.5" value="5"><span class="ctl-u">cm</span></span>
+        </div>
+        <input id="slP" type="range" min="0" max="25" step="0.5" value="5">
+      </div>
+
+      <div class="note">
+        <strong>Mechatronics tie:</strong> Solenoid valves &amp; toroidal inductors use ferromagnetic cores (<em>κ<sub>m</sub> ≫ 1</em>) to boost <em>B</em> while confining stray flux away from nearby sensor circuits.
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const MU0 = 4e-7 * Math.PI;
+  const DEFAULTS = { source: "solenoid", I: 5.0, R: 0.05, N: 400, kappaM: 1, probe: 0.05 };
+  const state = { ...DEFAULTS };
+  let showRef = true;
+
+  const cv = document.getElementById("cv");
+  const stage = document.getElementById("stage");
+  const btnCompare = document.getElementById("btnCompare");
+  const btnReset = document.getElementById("btnReset");
+  const srcBtns = Array.from(document.querySelectorAll("[data-src]"));
+
+  function fieldAt(src, I, R, N, kappaM, pos) {
+    const mu = kappaM * MU0;
+    const r = Math.abs(pos);
+    if (src === "wire") {
+      return r > 1e-6 ? (mu * I) / (2 * Math.PI * r) : 0;
+    }
+    if (src === "loop") {
+      return (mu * N * I * R * R) / (2 * Math.pow(R * R + pos * pos, 1.5));
+    }
+    if (src === "solenoid") {
+      // Ideal solenoid formula with n = N (turns/m)
+      return mu * N * I;
+    }
+    if (src === "toroid") {
+      return r > 1e-6 ? (mu * N * I) / (2 * Math.PI * r) : 0;
+    }
+    return 0;
+  }
+
+  // Exact Biot-Savart finite solenoid (length L = 6*R centered at z = 0)
+  function finiteSolenoidAt(I, R, n, kappaM, z) {
+    const L = Math.max(0.20, 6 * R);
+    const half = L * 0.5;
+    const t1 = (z + half) / Math.hypot(z + half, R);
+    const t2 = (z - half) / Math.hypot(z - half, R);
+    return 0.5 * kappaM * MU0 * n * I * (t1 - t2);
+  }
+
+  function fmtNum(v, d) { return Number(v.toFixed(d)).toString(); }
+
+  function fmtB(b) {
+    const a = Math.abs(b);
+    if (a >= 1) return b.toFixed(3) + " T";
+    if (a >= 1e-3) return (b * 1e3).toFixed(3) + " mT";
+    if (a >= 1e-6) return (b * 1e6).toFixed(2) + " µT";
+    return b.toExponential(2) + " T";
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, minSI, onChange) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const min = parseFloat(sl.min), max = parseFloat(sl.max);
+    const clamp = v => Math.min(max, Math.max(min, v));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = c;
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const val = Math.max(minSI, si);
+        const disp = scaleFromSI(val);
+        sl.value = clamp(disp);
+        num.value = fmtNum(disp, 4);
+        onChange(val);
+      }
+    };
+  }
+
+  const ctlI = bindControl("slI", "numI", v => v, si => si, 0, v => { state.I = v; update(); });
+  const ctlR = bindControl("slR", "numR", v => v * 1e-2, si => si * 1e2, 1e-4, v => { state.R = v; update(); });
+  const ctlN = bindControl("slN", "numN", v => v, si => si, 1, v => { state.N = v; update(); });
+  const ctlKm = bindControl("slKm", "numKm", v => v, si => si, 1, v => { state.kappaM = v; update(); });
+  const ctlP = bindControl("slP", "numP", v => v * 1e-2, si => si * 1e2, 0, v => { state.probe = v; update(); });
+
+  function setSource(src) {
+    if (!["wire", "loop", "solenoid", "toroid"].includes(src)) return;
+    state.source = src;
+    srcBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.src === src)));
+    document.getElementById("lblN").textContent = src === "solenoid" ? "Turn Density n" : "Turns N";
+    document.getElementById("uN").textContent = src === "solenoid" ? "/m" : "turns";
+    document.getElementById("lblR").textContent = src === "toroid" ? "Mean Radius R" : "Coil Radius R";
+    document.getElementById("lblP").textContent = (src === "wire" || src === "toroid") ? "Radial Probe r" : "Axial Probe z";
+    update();
+  }
+  srcBtns.forEach(b => b.addEventListener("click", () => setSource(b.dataset.src)));
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawSchematic(ctx, x, y, w, h) {
+    ctx.save();
+    ctx.fillStyle = "#fbfaf8";
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.stroke();
+
+    const cx = x + w * 0.5, cy = y + h * 0.52;
+    const coreTint = state.kappaM > 1.5 ? "rgba(109, 40, 217, 0.16)" : "rgba(3, 105, 161, 0.05)";
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(state.source.toUpperCase() + (state.kappaM > 1 ? " (κ_m=" + state.kappaM.toFixed(0) + ")" : " (air)"), x + 8, y + 16);
+
+    if (state.source === "wire") {
+      // Concentric circular B field lines around wire at center
+      const maxRad = Math.min(w, h) * 0.36;
+      for (let k = 1; k <= 3; k++) {
+        const rr = (k / 3) * maxRad;
+        ctx.strokeStyle = "rgba(3, 105, 161, " + (0.65 - k * 0.14) + ")";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = "#c2410c";
+      ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.fill();
+      // Probe dot
+      const pr = Math.min(maxRad, (state.probe / 0.25) * maxRad);
+      ctx.fillStyle = "#15803d";
+      ctx.beginPath(); ctx.arc(cx + pr, cy, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (state.source === "loop") {
+      // Edge-on loop + on-axis field line
+      const radPx = Math.min(h * 0.30, 44);
+      ctx.strokeStyle = "#0369a1";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(x + 14, cy); ctx.lineTo(x + w - 14, cy); ctx.stroke();
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(cx - 24, cy, 8, radPx, 0, 0, Math.PI * 2); ctx.stroke();
+      const px = cx - 24 + Math.min(w * 0.42, (state.probe / 0.25) * w * 0.42);
+      ctx.fillStyle = "#15803d";
+      ctx.beginPath(); ctx.arc(px, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+    } else if (state.source === "solenoid") {
+      const sw = w * 0.62, sh = Math.min(h * 0.40, 56);
+      ctx.fillStyle = coreTint;
+      ctx.fillRect(cx - sw / 2, cy - sh / 2, sw, sh);
+      // Field lines through core
+      ctx.strokeStyle = "rgba(3, 105, 161, 0.55)";
+      ctx.lineWidth = 1.4;
+      for (let k = -1; k <= 1; k++) {
+        const ly = cy + k * sh * 0.28;
+        ctx.beginPath(); ctx.moveTo(cx - sw * 0.68, ly); ctx.lineTo(cx + sw * 0.68, ly); ctx.stroke();
+      }
+      // Windings top & bottom dots/crosses
+      const turns = 9;
+      for (let i = 0; i < turns; i++) {
+        const tx = cx - sw / 2 + (i + 0.5) * (sw / turns);
+        ctx.fillStyle = "#c2410c";
+        ctx.beginPath(); ctx.arc(tx, cy - sh / 2, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#0369a1";
+        ctx.beginPath(); ctx.arc(tx, cy + sh / 2, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+      // Probe along axis
+      const L = Math.max(0.20, 6 * state.R);
+      const px = cx + Math.min(sw * 0.72, (state.probe / (L * 0.5)) * (sw * 0.5));
+      ctx.fillStyle = "#15803d";
+      ctx.beginPath(); ctx.arc(px, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+    } else if (state.source === "toroid") {
+      const rOut = Math.min(w, h) * 0.36;
+      const rIn = rOut * 0.52;
+      const rMean = 0.5 * (rOut + rIn);
+      ctx.fillStyle = coreTint;
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(cx, cy, rOut, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fbfaf8";
+      ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "#0369a1";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(cx, cy, rMean, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      const pr = Math.min(rOut * 1.15, (state.probe / Math.max(0.01, state.R)) * rMean);
+      ctx.fillStyle = "#15803d";
+      ctx.beginPath(); ctx.arc(cx + pr, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const sideBySide = w >= 490;
+    const schW = sideBySide ? Math.floor(w * 0.34) : 0;
+    if (sideBySide) {
+      drawSchematic(ctx, 10, 10, schW - 14, h - 20);
+    }
+
+    const gx0 = sideBySide ? schW + 52 : 52;
+    const gr = 16, gt = 26, gb = 32;
+    const pw = Math.max(80, w - gx0 - gr);
+    const ph = Math.max(70, h - gt - gb);
+
+    const src = state.source;
+    const Lsol = Math.max(0.20, 6 * state.R);
+    const xMin = src === "solenoid" ? -Lsol : (src === "wire" || src === "toroid" ? 0.01 : 0);
+    const xMax = src === "solenoid" ? Lsol : Math.max(0.25, state.probe * 1.15, state.R * 2.5);
+
+    const Npts = 160;
+    let bMax = 1e-9;
+    const vals = [];
+    const refVals = [];
+    for (let i = 0; i <= Npts; i++) {
+      const xv = xMin + (i / Npts) * (xMax - xMin);
+      const bv = fieldAt(src, state.I, state.R, state.N, state.kappaM, xv);
+      const rv = src === "solenoid"
+        ? finiteSolenoidAt(state.I, state.R, state.N, state.kappaM, xv)
+        : fieldAt(src, state.I, state.R, state.N, 1, xv);
+      vals.push({ x: xv, b: bv });
+      refVals.push({ x: xv, b: rv });
+      if (bv > bMax) bMax = bv;
+      if (showRef && rv > bMax) bMax = rv;
+    }
+    bMax *= 1.12;
+
+    const xOf = xv => gx0 + ((xv - xMin) / (xMax - xMin)) * pw;
+    const yOf = bv => gt + ph - (Math.min(bMax, Math.max(0, bv)) / bMax) * ph;
+
+    // Grid
+    ctx.strokeStyle = "#ece9e1";
+    ctx.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) {
+      const gy = gt + (k / 4) * ph;
+      ctx.beginPath(); ctx.moveTo(gx0, gy); ctx.lineTo(gx0 + pw, gy); ctx.stroke();
+      const gx = gx0 + (k / 4) * pw;
+      ctx.beginPath(); ctx.moveTo(gx, gt); ctx.lineTo(gx, gt + ph); ctx.stroke();
+    }
+
+    // Solenoid physical extent shaded region [-L/2, +L/2]
+    if (src === "solenoid") {
+      const xl = xOf(-Lsol / 2), xr = xOf(Lsol / 2);
+      ctx.fillStyle = "rgba(3, 105, 161, 0.06)";
+      ctx.fillRect(xl, gt, xr - xl, ph);
+    } else if (src === "toroid") {
+      const xl = xOf(Math.max(xMin, state.R * 0.7)), xr = xOf(Math.min(xMax, state.R * 1.3));
+      ctx.fillStyle = "rgba(3, 105, 161, 0.07)";
+      ctx.fillRect(xl, gt, xr - xl, ph);
+    }
+
+    // Axes
+    ctx.strokeStyle = "#8a847a";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(gx0, gt); ctx.lineTo(gx0, gt + ph); ctx.lineTo(gx0 + pw, gt + ph);
+    ctx.stroke();
+
+    // Primary curve
+    ctx.save();
+    if (src === "solenoid") ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    vals.forEach((p, i) => {
+      const px = xOf(p.x), py = yOf(p.b);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.restore();
+
+    // Comparison / Reference curve (Finite Biot-Savart on solenoid, Air core on others)
+    if (showRef) {
+      ctx.save();
+      if (src !== "solenoid") ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = src === "solenoid" ? 2.6 : 1.9;
+      ctx.beginPath();
+      refVals.forEach((p, i) => {
+        const px = xOf(p.x), py = yOf(p.b);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Probe vertical line & dot
+    const pClamped = Math.max(xMin, Math.min(xMax, state.probe));
+    const px = xOf(pClamped);
+    const bNow = fieldAt(src, state.I, state.R, state.N, state.kappaM, state.probe);
+    ctx.strokeStyle = "rgba(21,128,61,0.5)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(px, gt); ctx.lineTo(px, gt + ph); ctx.stroke();
+    ctx.fillStyle = "#15803d";
+    ctx.beginPath(); ctx.arc(px, yOf(bNow), 5, 0, Math.PI * 2); ctx.fill();
+
+    if (src === "solenoid" && showRef) {
+      const bf = finiteSolenoidAt(state.I, state.R, state.N, state.kappaM, state.probe);
+      ctx.fillStyle = "#c2410c";
+      ctx.beginPath(); ctx.arc(px, yOf(bf), 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Ticks & labels
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    for (let k = 0; k <= 4; k++) {
+      const xv = xMin + (k / 4) * (xMax - xMin);
+      ctx.fillText((xv * 100).toFixed(0), xOf(xv), gt + ph + 13);
+    }
+    ctx.fillText((src === "wire" || src === "toroid" ? "Radial distance r (cm)" : "Axial position z (cm)"), gx0 + pw / 2, gt + ph + 26);
+
+    ctx.textAlign = "right";
+    for (let k = 0; k <= 4; k++) {
+      const bv = (1 - k / 4) * bMax;
+      const lbl = bMax >= 1 ? bv.toFixed(2) + "T" : bMax >= 1e-3 ? (bv * 1e3).toFixed(1) + "mT" : (bv * 1e6).toFixed(0) + "µT";
+      ctx.fillText(lbl, gx0 - 4, gt + (k / 4) * ph + 3);
+    }
+
+    // Legend
+    ctx.textAlign = "left";
+    ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText(src === "solenoid" ? "--- Ideal κ_m μ₀nI" : "— B (κ_m=" + state.kappaM.toFixed(0) + ")", gx0 + 6, gt - 8);
+    if (showRef) {
+      ctx.fillStyle = "#c2410c";
+      ctx.fillText(src === "solenoid" ? "— Finite Biot-Savart" : "--- Air core (κ_m=1)", gx0 + 126, gt - 8);
+    }
+  }
+
+  function update() {
+    const B = fieldAt(state.source, state.I, state.R, state.N, state.kappaM, state.probe);
+    document.getElementById("roB").textContent = fmtB(B);
+    if (state.source === "solenoid") {
+      const bf = finiteSolenoidAt(state.I, state.R, state.N, state.kappaM, state.probe);
+      document.getElementById("roRefK").textContent = "Finite B(z)";
+      document.getElementById("roRef").textContent = fmtB(bf);
+      document.getElementById("roLaw").textContent = "κ_m μ₀ n I";
+      document.getElementById("roN").textContent = state.N.toFixed(0) + " /m";
+    } else {
+      const bair = fieldAt(state.source, state.I, state.R, state.N, 1, state.probe);
+      document.getElementById("roRefK").textContent = "Air B (κ=1)";
+      document.getElementById("roRef").textContent = fmtB(bair);
+      document.getElementById("roLaw").textContent =
+        state.source === "wire" ? "κ_m μ₀I / 2πr" :
+        state.source === "loop" ? "κ_m μ₀NIR² / 2(R²+z²)^1.5" :
+        "κ_m μ₀NI / 2πr";
+      document.getElementById("roN").textContent = state.source === "wire" ? "1 wire" : state.N.toFixed(0) + " turns";
+    }
+    document.getElementById("roPrb").textContent = (state.probe * 100).toFixed(1) + " cm";
+    document.getElementById("roKm").textContent = state.kappaM.toFixed(0) + " ×";
+    draw();
+  }
+
+  btnCompare.addEventListener("click", () => {
+    showRef = !showRef;
+    btnCompare.classList.toggle("on", showRef);
+    draw();
+  });
+
+  function reset() {
+    showRef = true;
+    btnCompare.classList.add("on");
+    state.source = DEFAULTS.source;
+    ctlI.setSI(DEFAULTS.I);
+    ctlR.setSI(DEFAULTS.R);
+    ctlN.setSI(DEFAULTS.N);
+    ctlKm.setSI(DEFAULTS.kappaM);
+    ctlP.setSI(DEFAULTS.probe);
+    setSource(DEFAULTS.source);
+  }
+  btnReset.addEventListener("click", reset);
+
+  new ResizeObserver(() => draw()).observe(stage);
+
+  window.demo = {
+    setSource(s) { setSource(s); },
+    setI(v) { ctlI.setSI(Number(v)); },
+    setR(v) { ctlR.setSI(Number(v)); },
+    setN(v) { ctlN.setSI(Number(v)); },
+    setKappaM(v) { ctlKm.setSI(Number(v)); },
+    setProbe(v) { ctlP.setSI(Number(v)); },
+    reset,
+    getState() {
+      const B = fieldAt(state.source, state.I, state.R, state.N, state.kappaM, state.probe);
+      return {
+        source: state.source,
+        I: state.I,
+        R: state.R,
+        N: state.N,
+        kappaM: state.kappaM,
+        probe: state.probe,
+        B
+      };
+    }
+  };
+
+  setSource(DEFAULTS.source);
+})();
+</script>
+</body>
+</html>

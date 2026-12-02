@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parallel-Plate Particle Accelerator — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W3</span>
+      <h1>Parallel-Plate Particle Accelerator</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnCompare" aria-pressed="false">Compare B</button>
+      <button type="button" class="hbtn" id="btnPlay" aria-pressed="false">Launch</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage" aria-label="Particle accelerator visualization">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Kinematics and energy readouts">
+      <div class="ro"><span class="ro-k">Uniform Field E</span><span class="ro-v" id="roE">—</span></div>
+      <div class="ro"><span class="ro-k">Final Speed v</span><span class="ro-v" id="roV">—</span></div>
+      <div class="ro"><span class="ro-k">Kinetic Energy (eV)</span><span class="ro-v" id="roKeEv">—</span></div>
+      <div class="ro"><span class="ro-k">Kinetic Energy (J)</span><span class="ro-v" id="roKeJ">—</span></div>
+      <div class="ro"><span class="ro-k">Transit Time t</span><span class="ro-v" id="roT">—</span></div>
+      <div class="ro"><span class="ro-k">Acceleration a</span><span class="ro-v" id="roA">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Accelerator controls">
+      <div class="seg-row" role="group" aria-label="Particle type">
+        <button type="button" class="seg-btn" id="btnElectron" aria-pressed="true">Electron (e&minus;)</button>
+        <button type="button" class="seg-btn" id="btnProton" aria-pressed="false">Proton (p+)</button>
+        <button type="button" class="seg-btn" id="btnAlpha" aria-pressed="false">Alpha (&alpha;2+)</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slV">Plate Voltage V</label>
+          <span class="ctl-num-wrap"><input type="number" id="numV" step="10" min="1" max="50000"><span class="ctl-u">V</span></span>
+        </div>
+        <input type="range" id="slV" min="50" max="5000" step="10" value="1500">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slD">Plate Gap d</label>
+          <span class="ctl-num-wrap"><input type="number" id="numD" step="0.1" min="0.1" max="50"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slD" min="0.5" max="10" step="0.1" value="2.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slFrac">Progress x / d</label>
+          <span class="ctl-num-wrap"><input type="number" id="numFrac" step="1" min="0" max="100"><span class="ctl-u">%</span></span>
+        </div>
+        <input type="range" id="slFrac" min="0" max="100" step="1" value="65">
+      </div>
+
+      <div class="seg-row" role="group" aria-label="Quick comparison presets">
+        <button type="button" class="seg-btn" id="btnDoubleD">2&times; Gap d</button>
+        <button type="button" class="seg-btn" id="btnDoubleV">2&times; Voltage V</button>
+      </div>
+
+      <div class="note">
+        <strong>Energy conservation:</strong> &frac12;<em>mv</em>&sup2; = |<em>q</em>|<em>V</em>. Changing gap <em>d</em> at fixed <em>V</em> alters <em>E</em> = <em>V/d</em> and transit time <em>t</em>, but leaves exit speed <em>v</em> and kinetic energy unchanged!
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const E_CHARGE = 1.602176634e-19;
+  const M_E = 9.1093837015e-31;
+  const M_P = 1.67262192369e-27;
+  const M_ALPHA = 6.6446573357e-27;
+  const C_LIGHT = 2.99792458e8;
+
+  const PARTICLES = {
+    electron: { name: "Electron (e\u2212)", sym: "e\u2212", q: -E_CHARGE, m: M_E, color: "#0369a1" },
+    proton:   { name: "Proton (p+)",       sym: "p+",      q:  E_CHARGE, m: M_P, color: "#b91c1c" },
+    alpha:    { name: "Alpha (\u03b1 2+)", sym: "\u03b12+", q: 2 * E_CHARGE, m: M_ALPHA, color: "#6d28d9" }
+  };
+
+  const DEFAULTS = {
+    particle: "electron",
+    V: 1500,
+    d: 0.020,
+    frac: 0.65
+  };
+
+  const state = {
+    particle: DEFAULTS.particle,
+    V: DEFAULTS.V,
+    d: DEFAULTS.d,
+    frac: DEFAULTS.frac,
+    E: 0,
+    a: 0,
+    KE_J: 0,
+    KE_eV: 0,
+    speed: 0,
+    tTransit: 0,
+    ghost: null,
+    playing: false,
+    animId: null,
+    lastTs: 0
+  };
+
+  function solve(particle, V, d) {
+    const p = PARTICLES[particle] || PARTICLES.electron;
+    const qMag = Math.abs(p.q);
+    const vAbs = Math.max(0, Math.abs(V));
+    const dSafe = Math.max(1e-9, d);
+    const E = vAbs / dSafe;
+    const a = (qMag * E) / p.m;
+    const KE_J = qMag * vAbs;
+    const KE_eV = KE_J / E_CHARGE;
+    const speed = Math.sqrt((2 * KE_J) / p.m);
+    const tTransit = speed > 0 ? (2 * dSafe) / speed : 0;
+    return { E: E, a: a, KE_J: KE_J, KE_eV: KE_eV, speed: speed, tTransit: tTransit };
+  }
+
+  function fmtSI(val, unit, sig) {
+    sig = sig || 3;
+    if (!isFinite(val)) return "—";
+    if (val === 0) return "0 " + unit;
+    const abs = Math.abs(val);
+    if (abs >= 1e9 || abs < 1e-12) {
+      return val.toExponential(sig - 1) + " " + unit;
+    }
+    const prefixes = [
+      [1e6, "M"], [1e3, "k"], [1, ""],
+      [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"], [1e-12, "p"]
+    ];
+    for (let i = 0; i < prefixes.length; i++) {
+      if (abs >= prefixes[i][0] * 0.9999) {
+        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+      }
+    }
+    return val.toExponential(sig - 1) + " " + unit;
+  }
+
+  function fmtNum(v, decimals) {
+    if (!isFinite(v)) return "0";
+    return String(Number(v.toFixed(decimals)));
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw, headLen) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(headLen || 8, len * 0.45);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lw || 2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.6, y2 - Math.sin(ang) * hl * 0.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.38), y2 - hl * Math.sin(ang - 0.38));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.38), y2 - hl * Math.sin(ang + 0.38));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const cv = document.getElementById("cv");
+
+  function recompute() {
+    const res = solve(state.particle, state.V, state.d);
+    state.E = res.E;
+    state.a = res.a;
+    state.KE_J = res.KE_J;
+    state.KE_eV = res.KE_eV;
+    state.speed = res.speed;
+    state.tTransit = res.tTransit;
+    updateReadouts();
+    draw();
+  }
+
+  function updateReadouts() {
+    document.getElementById("roE").textContent = fmtSI(state.E, "V/m", 3);
+    document.getElementById("roV").textContent = fmtSI(state.speed, "m/s", 3);
+    document.getElementById("roKeEv").textContent = fmtSI(state.KE_eV, "eV", 3);
+    document.getElementById("roKeJ").textContent = state.KE_J.toExponential(2) + " J";
+    document.getElementById("roT").textContent = fmtSI(state.tTransit, "s", 3);
+    document.getElementById("roA").textContent = state.a.toExponential(2) + " m/s\u00b2";
+  }
+
+  function draw() {
+    const fitted = fitCanvas(cv);
+    const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
+    ctx.clearRect(0, 0, w, h);
+
+    const pInfo = PARTICLES[state.particle] || PARTICLES.electron;
+    const isNeg = pInfo.q < 0;
+    const compact = h < 240;
+
+    // Split top (plates schematic) and bottom (speed/energy chart)
+    const topH = compact ? h * 0.56 : h * 0.52;
+    const botY = topH + (compact ? 6 : 12);
+    const botH = h - botY - (compact ? 8 : 14);
+
+    // --- TOP: Parallel-Plate Accelerator Schematic ---
+    const padX = compact ? 24 : 46;
+    const maxGapPx = w - 2 * padX - 24;
+    const gapFrac = Math.max(0.28, Math.min(1.0, state.d / 0.10));
+    const gapPx = maxGapPx * (0.42 + 0.58 * gapFrac);
+    const cx = w * 0.5;
+    const xL = cx - gapPx / 2;
+    const xR = cx + gapPx / 2;
+    const plateTop = compact ? 16 : 26;
+    const plateBot = topH - (compact ? 18 : 26);
+    const plateMid = 0.5 * (plateTop + plateBot);
+
+    // Left plate is source (0 V for e-, +V for p+/alpha) so particle always accelerates left -> right!
+    const leftSign = isNeg ? "\u2212" : "+";
+    const rightSign = isNeg ? "+" : "\u2212";
+    const leftCol = isNeg ? "#0369a1" : "#b91c1c";
+    const rightCol = isNeg ? "#b91c1c" : "#0369a1";
+
+    // Uniform E-field arrows (always from + plate toward - plate)
+    const nField = compact ? 4 : 6;
+    for (let i = 0; i < nField; i++) {
+      const fy = plateTop + 12 + (i + 0.5) * ((plateBot - plateTop - 24) / nField);
+      if (isNeg) {
+        // + is on right, so E points right -> left
+        drawArrow(ctx, xR - 10, fy, xL + 10, fy, "rgba(3, 105, 161, 0.28)", 1.3, 6);
+      } else {
+        // + is on left, so E points left -> right
+        drawArrow(ctx, xL + 10, fy, xR - 10, fy, "rgba(185, 28, 28, 0.25)", 1.3, 6);
+      }
+    }
+
+    // Plates
+    const pw = compact ? 8 : 11;
+    ctx.save();
+    ctx.fillStyle = leftCol;
+    ctx.fillRect(xL - pw, plateTop, pw, plateBot - plateTop);
+    ctx.fillStyle = rightCol;
+    ctx.fillRect(xR, plateTop, pw, plateBot - plateTop);
+
+    // Exit aperture slit in right plate
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(xR - 1, plateMid - 9, pw + 2, 18);
+
+    // Plate polarity symbols
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 " + (compact ? "10px" : "11px") + " ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let k = 0; k < 3; k++) {
+      const sy = plateTop + 14 + k * ((plateBot - plateTop - 28) / 2);
+      ctx.fillText(leftSign, xL - pw / 2, sy);
+      if (Math.abs(sy - plateMid) > 10) ctx.fillText(rightSign, xR + pw / 2, sy);
+    }
+
+    // Labels above plates
+    ctx.textBaseline = "alphabetic";
+    ctx.font = "600 " + (compact ? "9.5px" : "11px") + " ui-monospace, monospace";
+    ctx.fillStyle = leftCol;
+    ctx.fillText(isNeg ? "0 V (Cathode)" : "+" + state.V.toFixed(0) + " V", xL - pw / 2, plateTop - 4);
+    ctx.fillStyle = rightCol;
+    ctx.fillText(isNeg ? "+" + state.V.toFixed(0) + " V (Anode)" : "0 V", xR + pw / 2, plateTop - 4);
+
+    // E-field label & gap dimension
+    ctx.fillStyle = "#58544e";
+    ctx.fillText("d = " + fmtSI(state.d, "m", 3) + "   E = " + fmtSI(state.E, "V/m", 3) + (isNeg ? " (\u2190)" : " (\u2192)"), cx, plateBot + (compact ? 12 : 16));
+    ctx.restore();
+
+    // Particle trajectory dashed track
+    ctx.save();
+    ctx.strokeStyle = "rgba(194, 65, 12, 0.35)";
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(xL + 2, plateMid);
+    ctx.lineTo(xR + pw + 18, plateMid);
+    ctx.stroke();
+    ctx.restore();
+
+    // Particle position at frac
+    const px = xL + 4 + state.frac * (gapPx - 8);
+    const vCur = state.speed * Math.sqrt(state.frac);
+    const arrowLen = Math.max(0, Math.sqrt(state.frac) * Math.min(72, gapPx * 0.34));
+    if (arrowLen > 4) {
+      drawArrow(ctx, px, plateMid, px + arrowLen, plateMid, "#c2410c", 2.6, 8);
+    }
+
+    // Particle circle
+    const pr = compact ? 8 : 11;
+    ctx.save();
+    ctx.fillStyle = pInfo.color;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, plateMid, pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pInfo.sym, px, plateMid + 0.5);
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "600 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText("v = " + fmtSI(vCur, "m/s", 3), px, plateMid - pr - 5);
+    ctx.restore();
+
+    // Relativistic check badge if v/c > 0.1
+    const beta = state.speed / C_LIGHT;
+    if (beta > 0.1 && !compact) {
+      ctx.save();
+      ctx.fillStyle = "#fef3c7";
+      ctx.strokeStyle = "#d97706";
+      ctx.lineWidth = 1;
+      const msg = "v/c = " + beta.toFixed(2) + " (classical model shown)";
+      ctx.font = "600 10px ui-monospace, monospace";
+      const mw = ctx.measureText(msg).width + 12;
+      ctx.fillRect(w - mw - 10, plateTop + 2, mw, 18);
+      ctx.strokeRect(w - mw - 10, plateTop + 2, mw, 18);
+      ctx.fillStyle = "#92400e";
+      ctx.textAlign = "right";
+      ctx.fillText(msg, w - 16, plateTop + 14);
+      ctx.restore();
+    }
+
+    // --- BOTTOM: Speed v(x) curve & Energy Conversion Bars ---
+    const splitX = w * 0.62;
+    const plotL = compact ? 38 : 54;
+    const plotR = splitX - 10;
+    const plotT = botY + (compact ? 12 : 16);
+    const plotB = botY + botH - (compact ? 14 : 22);
+    const plotW = Math.max(40, plotR - plotL);
+    const plotH = Math.max(30, plotB - plotT);
+
+    // Axes for v(x)
+    ctx.save();
+    ctx.strokeStyle = "#cbc5b9";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(plotL, plotT); ctx.lineTo(plotL, plotB); ctx.lineTo(plotR, plotB);
+    ctx.stroke();
+
+    const maxD = state.ghost ? Math.max(state.d, state.ghost.d) : state.d;
+    const maxV = Math.max(1, state.ghost ? Math.max(state.speed, state.ghost.speed) : state.speed) * 1.15;
+
+    // Ghost Case B curve
+    if (state.ghost) {
+      ctx.strokeStyle = "#6d28d9";
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const f = i / 60;
+        const xVal = f * state.ghost.d;
+        const vVal = state.ghost.speed * Math.sqrt(f);
+        const gx = plotL + (xVal / maxD) * plotW;
+        const gy = plotB - (vVal / maxV) * plotH;
+        if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Active v(x) curve
+    ctx.strokeStyle = pInfo.color;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i <= 60; i++) {
+      const f = i / 60;
+      const xVal = f * state.d;
+      const vVal = state.speed * Math.sqrt(f);
+      const gx = plotL + (xVal / maxD) * plotW;
+      const gy = plotB - (vVal / maxV) * plotH;
+      if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+    }
+    ctx.stroke();
+
+    // Current marker on v(x)
+    const mx = plotL + ((state.frac * state.d) / maxD) * plotW;
+    const my = plotB - (vCur / maxV) * plotH;
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(mx, my, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    // Labels
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("Speed v(x) = \u221a(2ax)" + (state.ghost ? "  [purple = Case B]" : ""), plotL + 2, plotT - 3);
+    ctx.textAlign = "center";
+    ctx.fillText("Position x (0 to " + fmtSI(maxD, "m", 2) + ")", plotL + plotW / 2, plotB + (compact ? 11 : 15));
+    ctx.textAlign = "right";
+    ctx.fillText(fmtSI(maxV, "m/s", 2), plotL - 4, plotT + 6);
+    ctx.fillText("0", plotL - 4, plotB + 3);
+    ctx.restore();
+
+    // --- RIGHT BOTTOM: Energy Bar Chart (K vs U) ---
+    const barL = splitX + 12;
+    const barW = Math.max(50, w - barL - 12);
+    const kFrac = state.frac;
+    const uFrac = 1 - state.frac;
+
+    ctx.save();
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("Energy (K + U = " + fmtSI(state.KE_eV, "eV", 3) + ")", barL, plotT - 3);
+
+    const colW = Math.min(44, (barW - 24) / 3);
+    const gapB = Math.min(18, (barW - colW * 3) / 2);
+    const bars = [
+      { label: "K", frac: kFrac, col: "#15803d" },
+      { label: "U", frac: uFrac, col: "#0369a1" },
+      { label: "Tot", frac: 1.0, col: "#58544e" }
+    ];
+    for (let i = 0; i < bars.length; i++) {
+      const bx = barL + i * (colW + gapB);
+      const bh = Math.max(1, bars[i].frac * plotH);
+      ctx.fillStyle = "#f0ede6";
+      ctx.fillRect(bx, plotT, colW, plotH);
+      ctx.fillStyle = bars[i].col;
+      ctx.fillRect(bx, plotB - bh, colW, bh);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 " + (compact ? "9px" : "10px") + " ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(bars[i].label, bx + colW / 2, plotB + (compact ? 11 : 15));
+    }
+    ctx.restore();
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const minSl = parseFloat(sl.min), maxSl = parseFloat(sl.max);
+    const minNum = parseFloat(num.min), maxNum = parseFloat(num.max);
+    const clampSl = v => Math.min(maxSl, Math.max(minSl, v));
+    const clampNum = v => Math.min(maxNum, Math.max(minNum, v));
+    sl.addEventListener("input", function () {
+      const v = parseFloat(sl.value);
+      num.value = fmtNum(v, decimals);
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", function () {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clampNum(v);
+        sl.value = clampSl(c);
+        onSI(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", function () {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clampNum(v) : parseFloat(sl.value);
+      num.value = fmtNum(c, decimals);
+      sl.value = clampSl(c);
+      onSI(scaleToSI(c));
+    });
+    return {
+      setSI: function (siVal) {
+        const si = Number(siVal);
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = fmtNum(disp, decimals);
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlV    = bindControl("slV",    "numV",    v => v,        si => si,       0, si => { state.V = Math.max(0, si); recompute(); });
+  const ctlD    = bindControl("slD",    "numD",    v => v * 1e-2, si => si * 1e2, 2, si => { state.d = Math.max(1e-6, si); recompute(); });
+  const ctlFrac = bindControl("slFrac", "numFrac", v => v / 100,  si => si * 100, 0, si => { state.frac = Math.min(1, Math.max(0, si)); draw(); });
+
+  function setParticle(p) {
+    const key = PARTICLES[p] ? p : "electron";
+    state.particle = key;
+    document.getElementById("btnElectron").setAttribute("aria-pressed", String(key === "electron"));
+    document.getElementById("btnProton").setAttribute("aria-pressed", String(key === "proton"));
+    document.getElementById("btnAlpha").setAttribute("aria-pressed", String(key === "alpha"));
+    recompute();
+  }
+
+  document.getElementById("btnElectron").addEventListener("click", () => setParticle("electron"));
+  document.getElementById("btnProton").addEventListener("click", () => setParticle("proton"));
+  document.getElementById("btnAlpha").addEventListener("click", () => setParticle("alpha"));
+
+  const btnCompare = document.getElementById("btnCompare");
+  function saveGhost() {
+    state.ghost = { particle: state.particle, V: state.V, d: state.d, speed: state.speed, tTransit: state.tTransit };
+    btnCompare.classList.add("on");
+    btnCompare.setAttribute("aria-pressed", "true");
+  }
+  btnCompare.addEventListener("click", function () {
+    if (state.ghost) {
+      state.ghost = null;
+      btnCompare.classList.remove("on");
+      btnCompare.setAttribute("aria-pressed", "false");
+    } else {
+      saveGhost();
+    }
+    draw();
+  });
+
+  document.getElementById("btnDoubleD").addEventListener("click", function () {
+    if (!state.ghost) saveGhost();
+    ctlD.setSI(state.d * 2);
+  });
+  document.getElementById("btnDoubleV").addEventListener("click", function () {
+    if (!state.ghost) saveGhost();
+    ctlV.setSI(state.V * 2);
+  });
+
+  const btnPlay = document.getElementById("btnPlay");
+  function stopAnim() {
+    state.playing = false;
+    if (state.animId) cancelAnimationFrame(state.animId);
+    state.animId = null;
+    btnPlay.classList.remove("on");
+    btnPlay.setAttribute("aria-pressed", "false");
+  }
+  let simTau = 0;
+  function tick(ts) {
+    if (!state.playing) return;
+    if (!state.lastTs) state.lastTs = ts;
+    const dt = Math.min(0.05, (ts - state.lastTs) / 1000);
+    state.lastTs = ts;
+    // Uniform acceleration: frac = tau^2 over 1.6s normalized transit
+    simTau = (simTau + dt / 1.5) % 1.05;
+    const f = Math.min(1, simTau * simTau);
+    ctlFrac.setSI(f);
+    state.animId = requestAnimationFrame(tick);
+  }
+  btnPlay.addEventListener("click", function () {
+    if (state.playing) {
+      stopAnim();
+    } else {
+      state.playing = true;
+      simTau = 0;
+      state.lastTs = 0;
+      btnPlay.classList.add("on");
+      btnPlay.setAttribute("aria-pressed", "true");
+      state.animId = requestAnimationFrame(tick);
+    }
+  });
+
+  function resetAll() {
+    stopAnim();
+    state.ghost = null;
+    btnCompare.classList.remove("on");
+    btnCompare.setAttribute("aria-pressed", "false");
+    setParticle(DEFAULTS.particle);
+    ctlV.setSI(DEFAULTS.V);
+    ctlD.setSI(DEFAULTS.d);
+    ctlFrac.setSI(DEFAULTS.frac);
+  }
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setParticle: setParticle,
+    setV: function (v) { ctlV.setSI(v); },
+    setD: function (d) { ctlD.setSI(d); },
+    reset: resetAll,
+    getState: function () {
+      return {
+        particle: state.particle,
+        V: state.V,
+        d: state.d,
+        E: state.E,
+        KE_J: state.KE_J,
+        KE_eV: state.KE_eV,
+        speed: state.speed,
+        tTransit: state.tTransit
+      };
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { draw(); }).observe(cv.parentElement);
+  }
+  window.addEventListener("resize", draw);
+
+  resetAll();
+})();
+</script>
+</body>
+</html>

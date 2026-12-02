@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EM Wave &amp; Polarizer Stack (Malus's Law) — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W11</span>
+      <h1>EM Wave &amp; Polarizer Stack (Malus's Law)</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnPlay">Wave</button>
+      <button type="button" class="hbtn on" id="btnCmp" aria-pressed="true">Compare 2/3</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage">
+      <canvas id="cv" aria-label="Transverse orthogonal E and B electromagnetic wave and 2- or 3-polarizer Malus law stack"></canvas>
+    </section>
+
+    <section class="readouts" aria-live="polite">
+      <div class="ro"><span class="ro-k">Wave B₀ = E₀/c</span><span class="ro-v" id="roB0">0 µT</span></div>
+      <div class="ro"><span class="ro-k">Poynting S_avg</span><span class="ro-v" id="roSavg">0 W/m²</span></div>
+      <div class="ro"><span class="ro-k">After P1 (I₁)</span><span class="ro-v" id="roI1">0 W/m²</span></div>
+      <div class="ro"><span class="ro-k">After Mid (I_mid)</span><span class="ro-v" id="roImid">0 W/m²</span></div>
+      <div class="ro"><span class="ro-k">Output I_out</span><span class="ro-v" id="roIout">0 W/m²</span></div>
+      <div class="ro"><span class="ro-k">Transmitted %</span><span class="ro-v" id="roPct">0%</span></div>
+    </section>
+
+    <aside class="ctrl">
+      <div class="seg-row" role="group" aria-label="Polarizer count">
+        <button type="button" class="seg-btn" id="btn2Pol" aria-pressed="false">2 Polarizers (P1→P2)</button>
+        <button type="button" class="seg-btn" id="btn3Pol" aria-pressed="true">3 Polarizers (+Mid θ₁)</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slI0">Unpolarized I₀</label>
+          <span class="ctl-num-wrap"><input type="number" id="numI0" min="5" max="200" step="5" value="80"><span class="ctl-u">W/m²</span></span>
+        </div>
+        <input type="range" id="slI0" min="5" max="200" step="5" value="80">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slTh1">Mid polarizer θ₁</label>
+          <span class="ctl-num-wrap"><input type="number" id="numTh1" min="0" max="180" step="1" value="45"><span class="ctl-u">°</span></span>
+        </div>
+        <input type="range" id="slTh1" min="0" max="180" step="1" value="45">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slTh2">Analyzer angle θ₂</label>
+          <span class="ctl-num-wrap"><input type="number" id="numTh2" min="0" max="180" step="1" value="90"><span class="ctl-u">°</span></span>
+        </div>
+        <input type="range" id="slTh2" min="0" max="180" step="1" value="90">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slE0">Wave amplitude E₀</label>
+          <span class="ctl-num-wrap"><input type="number" id="numE0" min="50" max="1200" step="10" value="300"><span class="ctl-u">V/m</span></span>
+        </div>
+        <input type="range" id="slE0" min="50" max="1200" step="10" value="300">
+      </div>
+
+      <div class="note">
+        <strong>Transverse EM &amp; Malus's law:</strong> E ⊥ B in phase with B<sub>0</sub> = E<sub>0</sub>/c and S<sub>avg</sub> = E<sub>0</sub>²/(2μ<sub>0</sub>c). Unpolarized light halves at P1 (I<sub>1</sub> = I<sub>0</sub>/2); each subsequent polarizer multiplies by cos²(Δθ).
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  const MU0 = 4e-7 * Math.PI;
+  const C = 2.99792458e8;
+  const DEG = Math.PI / 180;
+
+  const DEFAULTS = {
+    I0: 80,
+    theta1Deg: 45,
+    theta2Deg: 90,
+    useMid: true,
+    E0: 300
+  };
+
+  const state = {
+    I0: DEFAULTS.I0,
+    theta1Deg: DEFAULTS.theta1Deg,
+    theta2Deg: DEFAULTS.theta2Deg,
+    useMid: DEFAULTS.useMid,
+    E0: DEFAULTS.E0,
+    phase: 0.4,
+    compare: true,
+    playing: false
+  };
+
+  let rafId = null;
+  let lastFrame = 0;
+
+  function compute() {
+    const B0 = state.E0 / C;
+    const Savg = (state.E0 * state.E0) / (2 * MU0 * C);
+    const I1 = state.I0 / 2;
+    let Imid, Iout;
+    if (state.useMid) {
+      const c1 = Math.cos(state.theta1Deg * DEG);
+      const c2 = Math.cos((state.theta2Deg - state.theta1Deg) * DEG);
+      Imid = I1 * c1 * c1;
+      Iout = Imid * c2 * c2;
+    } else {
+      const c2 = Math.cos(state.theta2Deg * DEG);
+      Imid = I1;
+      Iout = I1 * c2 * c2;
+    }
+    const Iout2Only = I1 * Math.cos(state.theta2Deg * DEG) ** 2;
+    const Iout3Mid = I1 * (Math.cos(state.theta1Deg * DEG) ** 2) * (Math.cos((state.theta2Deg - state.theta1Deg) * DEG) ** 2);
+    return { B0, Savg, I1, Imid, Iout, Iout2Only, Iout3Mid };
+  }
+
+  function fmtSI(val, unit) {
+    if (!isFinite(val)) return "0 " + unit;
+    const a = Math.abs(val);
+    if (a === 0) return "0 " + unit;
+    const p = [[1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"]];
+    for (const [s, pre] of p) {
+      if (a >= s * 0.999 || s === 1e-9) {
+        const n = val / s;
+        const txt = Math.abs(n) >= 100 ? n.toFixed(1) : Math.abs(n) >= 10 ? n.toFixed(2) : n.toFixed(3);
+        return txt + " " + pre + unit;
+      }
+    }
+    return val.toExponential(2) + " " + unit;
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawPolarizerDisc(ctx, cx, cy, r, angleDeg, label, active, color) {
+    ctx.save();
+    ctx.globalAlpha = active ? 1.0 : 0.25;
+    // Perspective ellipse for polarizer sheet
+    const rx = r * 0.42;
+    const ry = r;
+    ctx.fillStyle = active ? "rgba(224,242,254,0.65)" : "rgba(148,163,184,0.2)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Transmission axis slit lines projected on ellipse
+    const rad = angleDeg * DEG;
+    const dy = -Math.cos(rad) * ry * 0.84;
+    const dx = Math.sin(rad) * rx * 0.84;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - dx, cy - dy);
+    ctx.lineTo(cx + dx, cy + dy);
+    ctx.stroke();
+
+    // Parallel thin polarizing grid lines
+    ctx.strokeStyle = "rgba(30,28,26,0.18)";
+    ctx.lineWidth = 1;
+    for (const s of [-0.45, 0.45]) {
+      const ox = Math.cos(rad) * rx * s;
+      const oy = Math.sin(rad) * ry * s * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(cx + ox - dx * 0.72, cy + oy - dy * 0.72);
+      ctx.lineTo(cx + ox + dx * 0.72, cy + oy + dy * 0.72);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+    ctx.fillStyle = active ? "#1e1c1a" : "#94a3b8";
+    ctx.font = "700 " + (r < 26 ? 8.5 : 10) + "px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(label, cx, cy + ry + (r < 26 ? 11 : 14));
+  }
+
+  function draw() {
+    const cv = document.getElementById("cv");
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = w < 460 || h < 250;
+    const m = compute();
+
+    // Top 42%: 3D Transverse Orthogonal E & B Wave; Bottom 58%: Polarizer Stack + Intensity Chart
+    const splitY = Math.round(h * (compact ? 0.42 : 0.43));
+
+    // --- TOP: SYNCHRONIZED TRANSVERSE E ⊥ B WAVE ---
+    const wx0 = compact ? 24 : 44;
+    const wx1 = w - (compact ? 18 : 30);
+    const ww = Math.max(80, wx1 - wx0);
+    const wy = splitY * 0.54;
+    const ampScale = Math.min(1, 0.42 + 0.58 * (state.E0 / 1200));
+    const ampE = (splitY * 0.34) * ampScale;
+    const ampBx = ampE * 0.52;
+    const ampBy = ampE * 0.36;
+
+    // Propagation axis +x
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(wx0, wy); ctx.lineTo(wx1, wy); ctx.stroke();
+    // Arrowhead for c direction
+    ctx.fillStyle = "#475569";
+    ctx.beginPath();
+    ctx.moveTo(wx1 + 6, wy); ctx.lineTo(wx1 - 2, wy - 4); ctx.lineTo(wx1 - 2, wy + 4);
+    ctx.closePath(); ctx.fill();
+
+    // Draw vertical E_y vectors (blue) and projected horizontal B_z vectors (orange)
+    const cycles = 2.5;
+    const nVecs = compact ? 26 : 38;
+    for (let i = 0; i <= nVecs; i++) {
+      const f = i / nVecs;
+      const px = wx0 + f * ww;
+      const val = Math.sin(f * cycles * 2 * Math.PI - state.phase);
+      // B_z projected diagonally into depth
+      ctx.strokeStyle = "rgba(194,65,12,0.48)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(px, wy);
+      ctx.lineTo(px - val * ampBx, wy + val * ampBy);
+      ctx.stroke();
+
+      // E_y strictly vertical
+      ctx.strokeStyle = "rgba(3,105,161,0.52)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(px, wy);
+      ctx.lineTo(px, wy - val * ampE);
+      ctx.stroke();
+    }
+
+    // Smooth envelopes for B (orange) and E (blue)
+    const nCurve = 160;
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    for (let i = 0; i <= nCurve; i++) {
+      const f = i / nCurve;
+      const px = wx0 + f * ww;
+      const val = Math.sin(f * cycles * 2 * Math.PI - state.phase);
+      const bx = px - val * ampBx, by = wy + val * ampBy;
+      if (i === 0) ctx.moveTo(bx, by); else ctx.lineTo(bx, by);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    for (let i = 0; i <= nCurve; i++) {
+      const f = i / nCurve;
+      const px = wx0 + f * ww;
+      const val = Math.sin(f * cycles * 2 * Math.PI - state.phase);
+      const ey = wy - val * ampE;
+      if (i === 0) ctx.moveTo(px, ey); else ctx.lineTo(px, ey);
+    }
+    ctx.stroke();
+
+    // Top labels
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 11) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Transverse EM Wave (E \u22a5 B \u22a5 c)", 10, compact ? 13 : 17);
+    ctx.textAlign = "right";
+    ctx.font = "600 " + (compact ? 8 : 10) + "px ui-monospace, monospace";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("E\u2080=" + state.E0.toFixed(0) + " V/m  ", w - (compact ? 84 : 116), compact ? 13 : 17);
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText("B\u2080=" + fmtSI(m.B0, "T"), w - 10, compact ? 13 : 17);
+
+    // Divider
+    ctx.strokeStyle = "#e6e2d8";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(8, splitY); ctx.lineTo(w - 8, splitY); ctx.stroke();
+
+    // --- BOTTOM LEFT: OPTICAL POLARIZER BENCH ---
+    const benchW = Math.round(w * (compact ? 0.62 : 0.64));
+    const bTop = splitY + (compact ? 14 : 20);
+    const bBot = h - (compact ? 10 : 14);
+    const bCy = (bTop + bBot) / 2 - (compact ? 2 : 4);
+    const discR = Math.min(compact ? 24 : 44, (bBot - bTop) * 0.36);
+
+    const xSrc = compact ? 18 : 30;
+    const xP1 = xSrc + (benchW - xSrc - 24) * 0.25;
+    const xPm = xSrc + (benchW - xSrc - 24) * 0.54;
+    const xP2 = xSrc + (benchW - xSrc - 24) * 0.83;
+    const xDet = benchW - 10;
+
+    // Beam segments with thickness & alpha proportional to intensity
+    const drawBeam = (xa, xb, inten, col) => {
+      const frac = Math.min(1, Math.max(0, inten / Math.max(1e-6, state.I0)));
+      const bh = Math.max(2, frac * (compact ? 16 : 26));
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.14 + 0.56 * Math.sqrt(frac);
+      ctx.fillRect(xa, bCy - bh / 2, Math.max(2, xb - xa), bh);
+      ctx.globalAlpha = 1;
+    };
+
+    drawBeam(xSrc, xP1, state.I0, "#f59e0b");
+    drawBeam(xP1, xPm, m.I1, "#0369a1");
+    drawBeam(xPm, xP2, m.Imid, "#6d28d9");
+    drawBeam(xP2, xDet, m.Iout, "#15803d");
+
+    // Unpolarized source icon (multi-angle spokes)
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 1.5;
+    const sr = compact ? 9 : 13;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(xSrc - Math.cos(a) * sr, bCy - Math.sin(a) * sr);
+      ctx.lineTo(xSrc + Math.cos(a) * sr, bCy + Math.sin(a) * sr);
+      ctx.stroke();
+    }
+
+    // Polarizers P1 (0°), P_mid (theta1), P2 (theta2)
+    drawPolarizerDisc(ctx, xP1, bCy, discR, 0, "P1 (0\u00b0)", true, "#0369a1");
+    drawPolarizerDisc(ctx, xPm, bCy, discR, state.theta1Deg, "Mid (" + state.theta1Deg.toFixed(0) + "\u00b0)", state.useMid, "#6d28d9");
+    drawPolarizerDisc(ctx, xP2, bCy, discR, state.theta2Deg, "P2 (" + state.theta2Deg.toFixed(0) + "\u00b0)", true, "#15803d");
+
+    // Stage intensity callouts above each beam segment
+    ctx.font = "700 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#b45309"; ctx.fillText("I\u2080", (xSrc + xP1) / 2, bCy - discR - 2);
+    ctx.fillStyle = "#0369a1"; ctx.fillText("I\u2081=" + m.I1.toFixed(1), (xP1 + xPm) / 2, bCy - discR - 2);
+    ctx.fillStyle = "#6d28d9"; ctx.fillText(state.useMid ? "I_m=" + m.Imid.toFixed(1) : "bypass", (xPm + xP2) / 2, bCy - discR - 2);
+    ctx.fillStyle = "#15803d"; ctx.fillText("I_out=" + m.Iout.toFixed(1), (xP2 + xDet) / 2, bCy - discR - 2);
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Polarizer Optical Bench", 10, splitY + (compact ? 12 : 16));
+
+    // --- BOTTOM RIGHT: INTENSITY STAGE BARS & 2- vs 3-POLARIZER COMPARE ---
+    const rL = benchW + (compact ? 4 : 10);
+    const rR = w - (compact ? 8 : 14);
+    const rW = Math.max(60, rR - rL);
+    const rTop = splitY + (compact ? 18 : 24);
+    const rBot = h - (compact ? 10 : 14);
+    const rH = Math.max(40, rBot - rTop);
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(rL, rTop, rW, rH);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(rL, rTop, rW, rH);
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Intensity & 2 vs 3 Compare", rL + 2, rTop - 4);
+
+    const bars = [
+      { lbl: "I\u2080 (unpol)", val: state.I0, col: "#d97706" },
+      { lbl: "I\u2081 = I\u2080/2", val: m.I1, col: "#0369a1" },
+      { lbl: state.useMid ? "I_mid" : "I_out (2P)", val: state.useMid ? m.Imid : m.Iout2Only, col: "#6d28d9" },
+      { lbl: state.compare ? "Out 3P vs 2P" : "I_out", val: m.Iout, col: "#15803d", cmp: state.compare ? (state.useMid ? m.Iout2Only : m.Iout3Mid) : null }
+    ];
+    const pad = compact ? 5 : 8;
+    const rowH = (rH - pad * 2) / bars.length;
+    const bW = Math.max(20, rW - pad * 2);
+
+    bars.forEach((b, idx) => {
+      const ry = rTop + pad + idx * rowH;
+      const bh = Math.max(6, rowH * 0.38);
+      ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+      ctx.fillStyle = "#1e1c1a";
+      ctx.textAlign = "left";
+      ctx.fillText(b.lbl, rL + pad, ry + 8);
+      ctx.textAlign = "right";
+      ctx.fillStyle = b.col;
+      const txt = b.cmp !== null && b.cmp !== undefined
+        ? b.val.toFixed(1) + " / " + b.cmp.toFixed(1)
+        : b.val.toFixed(1);
+      ctx.fillText(txt, rL + pad + bW, ry + 8);
+
+      const by = ry + (compact ? 10 : 12);
+      ctx.fillStyle = "#ece9e1";
+      ctx.fillRect(rL + pad, by, bW, bh);
+      const frac = Math.min(1, Math.max(0, b.val / Math.max(1e-6, state.I0)));
+      ctx.fillStyle = b.col;
+      ctx.fillRect(rL + pad, by, frac * bW, bh);
+
+      if (b.cmp !== null && b.cmp !== undefined) {
+        const cFrac = Math.min(1, Math.max(0, b.cmp / Math.max(1e-6, state.I0)));
+        const cxm = rL + pad + cFrac * bW;
+        ctx.strokeStyle = "#c2410c";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cxm, by - 1); ctx.lineTo(cxm, by + bh + 1); ctx.stroke();
+      }
+    });
+  }
+
+  function updateUI() {
+    const m = compute();
+    document.getElementById("roB0").textContent = fmtSI(m.B0, "T");
+    document.getElementById("roSavg").textContent = fmtSI(m.Savg, "W/m\u00b2");
+    document.getElementById("roI1").textContent = m.I1.toFixed(2) + " W/m\u00b2";
+    document.getElementById("roImid").textContent = m.Imid.toFixed(2) + " W/m\u00b2";
+    document.getElementById("roIout").textContent = m.Iout.toFixed(2) + " W/m\u00b2";
+    const pct = state.I0 > 1e-12 ? (m.Iout / state.I0) * 100 : 0;
+    document.getElementById("roPct").textContent = pct.toFixed(2) + "%";
+    draw();
+  }
+
+  function stopAnim() {
+    state.playing = false;
+    if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    const b = document.getElementById("btnPlay");
+    b.textContent = "Wave";
+    b.classList.remove("on");
+  }
+
+  function bindControl(slId, numId, onChange, decimals) {
+    const sl = document.getElementById(slId), num = document.getElementById(numId);
+    const clamp = v => Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), v));
+    const fmt = v => typeof decimals === "number" ? Number(v.toFixed(decimals)) : Number(Number(v).toPrecision(5));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = fmt(v);
+      onChange(v);
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(c);
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = fmt(c);
+      onChange(c);
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        sl.value = clamp(si);
+        num.value = fmt(si);
+        onChange(si);
+      }
+    };
+  }
+
+  const ctlI0 = bindControl("slI0", "numI0", v => { state.I0 = Math.max(0, v); updateUI(); }, 1);
+  const ctlTh1 = bindControl("slTh1", "numTh1", v => { state.theta1Deg = v; updateUI(); }, 1);
+  const ctlTh2 = bindControl("slTh2", "numTh2", v => { state.theta2Deg = v; updateUI(); }, 1);
+  const ctlE0 = bindControl("slE0", "numE0", v => { state.E0 = Math.max(0, v); updateUI(); }, 1);
+
+  const btn2Pol = document.getElementById("btn2Pol");
+  const btn3Pol = document.getElementById("btn3Pol");
+  function setUseMidUI(flag) {
+    state.useMid = Boolean(flag);
+    btn2Pol.setAttribute("aria-pressed", String(!state.useMid));
+    btn3Pol.setAttribute("aria-pressed", String(state.useMid));
+    updateUI();
+  }
+  btn2Pol.addEventListener("click", () => setUseMidUI(false));
+  btn3Pol.addEventListener("click", () => setUseMidUI(true));
+
+  document.getElementById("btnPlay").addEventListener("click", () => {
+    if (state.playing) { stopAnim(); return; }
+    state.playing = true;
+    const b = document.getElementById("btnPlay");
+    b.textContent = "Pause";
+    b.classList.add("on");
+    lastFrame = performance.now();
+    function tick(now) {
+      if (!state.playing) return;
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      state.phase = (state.phase + dt * 3.8) % (2 * Math.PI);
+      draw();
+      rafId = requestAnimationFrame(tick);
+    }
+    rafId = requestAnimationFrame(tick);
+  });
+
+  document.getElementById("btnCmp").addEventListener("click", () => {
+    state.compare = !state.compare;
+    const b = document.getElementById("btnCmp");
+    b.classList.toggle("on", state.compare);
+    b.setAttribute("aria-pressed", String(state.compare));
+    draw();
+  });
+
+  function resetAll() {
+    stopAnim();
+    ctlI0.setSI(DEFAULTS.I0);
+    ctlTh1.setSI(DEFAULTS.theta1Deg);
+    ctlTh2.setSI(DEFAULTS.theta2Deg);
+    ctlE0.setSI(DEFAULTS.E0);
+    setUseMidUI(DEFAULTS.useMid);
+  }
+
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setI0(W_m2) { ctlI0.setSI(Number(W_m2)); },
+    setTheta1Deg(deg) { ctlTh1.setSI(Number(deg)); },
+    setTheta2Deg(deg) { ctlTh2.setSI(Number(deg)); },
+    setUseMid(flag) { setUseMidUI(Boolean(flag)); },
+    setE0(V_m) { ctlE0.setSI(Number(V_m)); },
+    reset() { resetAll(); },
+    getState() {
+      const m = compute();
+      return {
+        I0: state.I0,
+        theta1Deg: state.theta1Deg,
+        theta2Deg: state.theta2Deg,
+        useMid: state.useMid,
+        E0: state.E0,
+        B0: m.B0,
+        I1: m.I1,
+        Imid: m.Imid,
+        Iout: m.Iout,
+        Savg: m.Savg
+      };
+    }
+  };
+
+  updateUI();
+
+  const stageEl = document.querySelector(".stage");
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => draw()).observe(stageEl);
+  }
+  window.addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>

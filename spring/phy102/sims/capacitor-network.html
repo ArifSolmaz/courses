@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Capacitor Network Solver — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W4</span>
+      <h1>Capacitor Network Solver</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage" aria-label="Capacitor network schematic and breakdown">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Network equivalent and branch readouts">
+      <div class="ro"><span class="ro-k">Equivalent C<sub>eq</sub></span><span class="ro-v" id="roCeq">—</span></div>
+      <div class="ro"><span class="ro-k">Total Q<sub>tot</sub></span><span class="ro-v" id="roQtot">—</span></div>
+      <div class="ro"><span class="ro-k">Total U<sub>tot</sub></span><span class="ro-v" id="roUtot">—</span></div>
+      <div class="ro"><span class="ro-k">C<sub>1</sub>: V<sub>1</sub> / Q<sub>1</sub></span><span class="ro-v" id="roC1">—</span></div>
+      <div class="ro"><span class="ro-k">C<sub>2</sub>: V<sub>2</sub> / Q<sub>2</sub></span><span class="ro-v" id="roC2">—</span></div>
+      <div class="ro"><span class="ro-k">C<sub>3</sub>: V<sub>3</sub> / Q<sub>3</sub></span><span class="ro-v" id="roC3">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Capacitor network controls">
+      <div class="seg-row" role="group" aria-label="Circuit topology">
+        <button type="button" class="seg-btn" id="btnSeries" aria-pressed="false">Series</button>
+        <button type="button" class="seg-btn" id="btnParallel" aria-pressed="false">Parallel</button>
+        <button type="button" class="seg-btn" id="btnMixed" aria-pressed="true">Mixed C1+(C2&#8741;C3)</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slC1">Capacitor C<sub>1</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numC1" step="0.5" min="0.1" max="500"><span class="ctl-u">&mu;F</span></span>
+        </div>
+        <input type="range" id="slC1" min="1" max="50" step="0.5" value="6">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slC2">Capacitor C<sub>2</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numC2" step="0.5" min="0.1" max="500"><span class="ctl-u">&mu;F</span></span>
+        </div>
+        <input type="range" id="slC2" min="1" max="50" step="0.5" value="4">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slC3">Capacitor C<sub>3</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numC3" step="0.5" min="0.1" max="500"><span class="ctl-u">&mu;F</span></span>
+        </div>
+        <input type="range" id="slC3" min="1" max="50" step="0.5" value="8">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slV">Supply Voltage V</label>
+          <span class="ctl-num-wrap"><input type="number" id="numV" step="1" min="1" max="1000"><span class="ctl-u">V</span></span>
+        </div>
+        <input type="range" id="slV" min="5" max="100" step="1" value="24">
+      </div>
+
+      <div class="note">
+        <strong>Check laws:</strong> Series shares <em>Q</em> (smallest <em>C</em> takes largest <em>V</em>). Parallel shares <em>V</em> (largest <em>C</em> stores most <em>Q</em>). Total energy always obeys <em>U</em><sub>tot</sub> = <em>U</em><sub>1</sub> + <em>U</em><sub>2</sub> + <em>U</em><sub>3</sub> = &frac12;<em>C</em><sub>eq</sub><em>V</em>&sup2;.
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const DEFAULTS = {
+    topology: "mixed",
+    C1: 6e-6,
+    C2: 4e-6,
+    C3: 8e-6,
+    V: 24
+  };
+
+  const state = {
+    topology: DEFAULTS.topology,
+    C1: DEFAULTS.C1,
+    C2: DEFAULTS.C2,
+    C3: DEFAULTS.C3,
+    V: DEFAULTS.V,
+    Ceq: 0, Qtot: 0, Utot: 0,
+    V1: 0, V2: 0, V3: 0,
+    Q1: 0, Q2: 0, Q3: 0,
+    U1: 0, U2: 0, U3: 0
+  };
+
+  function recompute() {
+    const C1 = Math.max(1e-15, state.C1);
+    const C2 = Math.max(1e-15, state.C2);
+    const C3 = Math.max(1e-15, state.C3);
+    const V = Math.max(0, state.V);
+
+    let Ceq, Qtot, V1, V2, V3, Q1, Q2, Q3;
+    if (state.topology === "series") {
+      Ceq = 1 / (1 / C1 + 1 / C2 + 1 / C3);
+      Qtot = Ceq * V;
+      Q1 = Qtot; Q2 = Qtot; Q3 = Qtot;
+      V1 = Q1 / C1; V2 = Q2 / C2; V3 = Q3 / C3;
+    } else if (state.topology === "parallel") {
+      Ceq = C1 + C2 + C3;
+      V1 = V; V2 = V; V3 = V;
+      Q1 = C1 * V; Q2 = C2 * V; Q3 = C3 * V;
+      Qtot = Q1 + Q2 + Q3;
+    } else {
+      // mixed: C1 in series with (C2 || C3)
+      const C23 = C2 + C3;
+      Ceq = (C1 * C23) / (C1 + C23);
+      Qtot = Ceq * V;
+      Q1 = Qtot;
+      V1 = Q1 / C1;
+      const V23 = Qtot / C23;
+      V2 = V23; V3 = V23;
+      Q2 = C2 * V2; Q3 = C3 * V3;
+    }
+
+    const U1 = 0.5 * C1 * V1 * V1;
+    const U2 = 0.5 * C2 * V2 * V2;
+    const U3 = 0.5 * C3 * V3 * V3;
+    const Utot = 0.5 * Ceq * V * V;
+
+    state.Ceq = Ceq; state.Qtot = Qtot; state.Utot = Utot;
+    state.V1 = V1; state.V2 = V2; state.V3 = V3;
+    state.Q1 = Q1; state.Q2 = Q2; state.Q3 = Q3;
+    state.U1 = U1; state.U2 = U2; state.U3 = U3;
+    updateReadouts();
+    draw();
+  }
+
+  function fmtSI(val, unit, sig) {
+    sig = sig || 3;
+    if (!isFinite(val)) return "—";
+    if (val === 0) return "0 " + unit;
+    const abs = Math.abs(val);
+    const prefixes = [
+      [1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""],
+      [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"], [1e-12, "p"]
+    ];
+    for (let i = 0; i < prefixes.length; i++) {
+      if (abs >= prefixes[i][0] * 0.9999) {
+        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+      }
+    }
+    return val.toExponential(sig - 1) + " " + unit;
+  }
+
+  function fmtNum(v, decimals) {
+    if (!isFinite(v)) return "0";
+    return String(Number(v.toFixed(decimals)));
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function updateReadouts() {
+    document.getElementById("roCeq").textContent = fmtSI(state.Ceq, "F", 3);
+    document.getElementById("roQtot").textContent = fmtSI(state.Qtot, "C", 3);
+    document.getElementById("roUtot").textContent = fmtSI(state.Utot, "J", 3);
+    document.getElementById("roC1").textContent = state.V1.toFixed(1) + "V / " + fmtSI(state.Q1, "C", 2);
+    document.getElementById("roC2").textContent = state.V2.toFixed(1) + "V / " + fmtSI(state.Q2, "C", 2);
+    document.getElementById("roC3").textContent = state.V3.toFixed(1) + "V / " + fmtSI(state.Q3, "C", 2);
+  }
+
+  const cv = document.getElementById("cv");
+
+  function drawCapSymbol(ctx, cx, cy, horiz, label, valText, color, compact) {
+    ctx.save();
+    const gap = compact ? 6 : 8;
+    const len = compact ? 13 : 18;
+    ctx.fillStyle = "#ffffff";
+    if (horiz) {
+      ctx.fillRect(cx - gap / 2, cy - len, gap, len * 2);
+    } else {
+      ctx.fillRect(cx - len, cy - gap / 2, len * 2, gap);
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = compact ? 2.5 : 3;
+    ctx.beginPath();
+    if (horiz) {
+      ctx.moveTo(cx - gap / 2, cy - len); ctx.lineTo(cx - gap / 2, cy + len);
+      ctx.moveTo(cx + gap / 2, cy - len); ctx.lineTo(cx + gap / 2, cy + len);
+    } else {
+      ctx.moveTo(cx - len, cy - gap / 2); ctx.lineTo(cx + len, cy - gap / 2);
+      ctx.moveTo(cx - len, cy + gap / 2); ctx.lineTo(cx + len, cy + gap / 2);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.font = "700 " + (compact ? "9.5px" : "11px") + " ui-monospace, monospace";
+    ctx.textAlign = "center";
+    if (horiz) {
+      ctx.fillText(label, cx, cy - len - 4);
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+      ctx.fillText(valText, cx, cy + len + (compact ? 11 : 13));
+    } else {
+      ctx.textAlign = "left";
+      ctx.fillText(label, cx + len + 4, cy - 1);
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+      ctx.fillText(valText, cx + len + 4, cy + 10);
+    }
+    ctx.restore();
+  }
+
+  function drawBattery(ctx, x, cy, V, compact) {
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x - 14, cy - 8, 28, 16);
+    ctx.strokeStyle = "#1e1c1a";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(x - 11, cy - 4); ctx.lineTo(x + 11, cy - 4); ctx.stroke();
+    ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.moveTo(x - 6, cy + 4); ctx.lineTo(x + 6, cy + 4); ctx.stroke();
+    ctx.fillStyle = "#b91c1c";
+    ctx.font = "700 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+    ctx.textAlign = "right";
+    ctx.fillText("+", x - 12, cy - 5);
+    ctx.fillStyle = "#1e1c1a";
+    ctx.textAlign = "center";
+    ctx.fillText(V.toFixed(0) + " V", x + (compact ? 20 : 25), cy + 3);
+    ctx.restore();
+  }
+
+  function draw() {
+    const fitted = fitCanvas(cv);
+    const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = h < 240;
+    const leftW = w * 0.58;
+    const rightX = leftW + 8;
+    const rightW = w - rightX - 10;
+
+    // --- LEFT: Circuit Schematic ---
+    const padL = compact ? 24 : 38;
+    const padR = compact ? 18 : 26;
+    const xBat = padL;
+    const xEnd = leftW - padR;
+    const yTop = compact ? 42 : Math.max(66, h * 0.22);
+    const yBot = h - (compact ? 26 : Math.max(54, h * 0.20));
+    const yMid = 0.5 * (yTop + yBot);
+
+    ctx.save();
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? "10px" : "12px") + " system-ui, sans-serif";
+    ctx.textAlign = "left";
+    const titleMap = {
+      series: "Series Network (same Q, voltages add)",
+      parallel: "Parallel Network (same V, charges add)",
+      mixed: "Mixed: C1 in series with (C2 \u2225 C3)"
+    };
+    ctx.fillText(titleMap[state.topology], 12, compact ? 15 : 22);
+
+    ctx.strokeStyle = "#44403c";
+    ctx.lineWidth = 1.8;
+
+    const col1 = "#0369a1", col2 = "#c2410c", col3 = "#15803d";
+
+    if (state.topology === "series") {
+      ctx.beginPath();
+      ctx.moveTo(xBat, yTop); ctx.lineTo(xEnd, yTop);
+      ctx.lineTo(xEnd, yBot); ctx.lineTo(xBat, yBot);
+      ctx.lineTo(xBat, yTop);
+      ctx.stroke();
+
+      const dx = (xEnd - xBat) / 4;
+      drawCapSymbol(ctx, xBat + dx * 1, yTop, true, "C1=" + fmtSI(state.C1, "F", 2), state.V1.toFixed(1) + "V", col1, compact);
+      drawCapSymbol(ctx, xBat + dx * 2, yTop, true, "C2=" + fmtSI(state.C2, "F", 2), state.V2.toFixed(1) + "V", col2, compact);
+      drawCapSymbol(ctx, xBat + dx * 3, yTop, true, "C3=" + fmtSI(state.C3, "F", 2), state.V3.toFixed(1) + "V", col3, compact);
+      drawBattery(ctx, xBat, yMid, state.V, compact);
+    } else if (state.topology === "parallel") {
+      const b1 = xBat + (xEnd - xBat) * 0.30;
+      const b2 = xBat + (xEnd - xBat) * 0.60;
+      const b3 = xBat + (xEnd - xBat) * 0.90;
+      ctx.beginPath();
+      ctx.moveTo(xBat, yTop); ctx.lineTo(b3, yTop);
+      ctx.moveTo(xBat, yBot); ctx.lineTo(b3, yBot);
+      ctx.moveTo(xBat, yTop); ctx.lineTo(xBat, yBot);
+      ctx.moveTo(b1, yTop); ctx.lineTo(b1, yBot);
+      ctx.moveTo(b2, yTop); ctx.lineTo(b2, yBot);
+      ctx.moveTo(b3, yTop); ctx.lineTo(b3, yBot);
+      ctx.stroke();
+
+      // Junction dots
+      ctx.fillStyle = "#1e1c1a";
+      [b1, b2].forEach(bx => {
+        ctx.beginPath(); ctx.arc(bx, yTop, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(bx, yBot, 3, 0, Math.PI * 2); ctx.fill();
+      });
+
+      drawCapSymbol(ctx, b1, yMid, false, "C1", fmtSI(state.Q1, "C", 2), col1, compact);
+      drawCapSymbol(ctx, b2, yMid, false, "C2", fmtSI(state.Q2, "C", 2), col2, compact);
+      drawCapSymbol(ctx, b3, yMid, false, "C3", fmtSI(state.Q3, "C", 2), col3, compact);
+      drawBattery(ctx, xBat, yMid, state.V, compact);
+    } else {
+      // Mixed: C1 along top left, then node splits into C2 and C3 in parallel to bottom rail
+      const xC1 = xBat + (xEnd - xBat) * 0.28;
+      const xB2 = xBat + (xEnd - xBat) * 0.56;
+      const xB3 = xBat + (xEnd - xBat) * 0.86;
+      ctx.beginPath();
+      ctx.moveTo(xBat, yTop); ctx.lineTo(xB3, yTop);
+      ctx.moveTo(xBat, yBot); ctx.lineTo(xB3, yBot);
+      ctx.moveTo(xBat, yTop); ctx.lineTo(xBat, yBot);
+      ctx.moveTo(xB2, yTop); ctx.lineTo(xB2, yBot);
+      ctx.moveTo(xB3, yTop); ctx.lineTo(xB3, yBot);
+      ctx.stroke();
+
+      ctx.fillStyle = "#1e1c1a";
+      ctx.beginPath(); ctx.arc(xB2, yTop, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(xB2, yBot, 3, 0, Math.PI * 2); ctx.fill();
+
+      drawCapSymbol(ctx, xC1, yTop, true, "C1=" + fmtSI(state.C1, "F", 2), state.V1.toFixed(1) + "V", col1, compact);
+      drawCapSymbol(ctx, xB2, yMid, false, "C2", state.V2.toFixed(1) + "V", col2, compact);
+      drawCapSymbol(ctx, xB3, yMid, false, "C3", state.V3.toFixed(1) + "V", col3, compact);
+      drawBattery(ctx, xBat, yMid, state.V, compact);
+    }
+
+    // Bottom conservation check note inside left panel
+    if (!compact) {
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 10px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      const sumU = state.U1 + state.U2 + state.U3;
+      ctx.fillText("Check: U1+U2+U3 = " + fmtSI(sumU, "J", 3) + " = \u00bdCeqV\u00b2 (" + fmtSI(state.Utot, "J", 3) + ")", 12, h - 10);
+    }
+    ctx.restore();
+
+    // Divider
+    ctx.save();
+    ctx.strokeStyle = "#e7e4dc";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+    ctx.restore();
+
+    // --- RIGHT: 3 Normalized Breakdown Strips (Voltage, Charge, Energy) ---
+    const groups = [
+      { title: "Voltage V_i (V)", vals: [state.V1, state.V2, state.V3], max: Math.max(1e-9, state.V), unit: "V" },
+      { title: "Charge Q_i",      vals: [state.Q1, state.Q2, state.Q3], max: Math.max(1e-18, state.Qtot), unit: "C" },
+      { title: "Energy U_i",      vals: [state.U1, state.U2, state.U3], max: Math.max(1e-18, state.Utot), unit: "J" }
+    ];
+    const colors = [col1, col2, col3];
+    const names = ["C1", "C2", "C3"];
+
+    const secH = (h - 14) / 3;
+    for (let g = 0; g < groups.length; g++) {
+      const grp = groups[g];
+      const gy = 8 + g * secH;
+      ctx.save();
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(grp.title, rightX + 2, gy + (compact ? 9 : 12));
+
+      const barStart = rightX + 24;
+      const barMaxW = Math.max(24, rightW - (compact ? 64 : 84));
+      const rowH = Math.max(8, (secH - (compact ? 14 : 20)) / 3);
+      for (let i = 0; i < 3; i++) {
+        const ry = gy + (compact ? 12 : 17) + i * rowH;
+        const frac = Math.min(1, grp.vals[i] / grp.max);
+        ctx.fillStyle = "#f0ede6";
+        ctx.fillRect(barStart, ry, barMaxW, rowH - 3);
+        ctx.fillStyle = colors[i];
+        ctx.fillRect(barStart, ry, Math.max(2, frac * barMaxW), rowH - 3);
+
+        ctx.fillStyle = colors[i];
+        ctx.font = "700 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(names[i], rightX + 2, ry + rowH - 4);
+
+        ctx.fillStyle = "#1e1c1a";
+        ctx.font = "600 " + (compact ? "8px" : "9px") + " ui-monospace, monospace";
+        const txt = grp.unit === "V" ? grp.vals[i].toFixed(1) + "V" : fmtSI(grp.vals[i], grp.unit, 2);
+        ctx.fillText(txt, barStart + barMaxW + 4, ry + rowH - 4);
+      }
+      ctx.restore();
+    }
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const minSl = parseFloat(sl.min), maxSl = parseFloat(sl.max);
+    const minNum = parseFloat(num.min), maxNum = parseFloat(num.max);
+    const clampSl = v => Math.min(maxSl, Math.max(minSl, v));
+    const clampNum = v => Math.min(maxNum, Math.max(minNum, v));
+    sl.addEventListener("input", function () {
+      const v = parseFloat(sl.value);
+      num.value = fmtNum(v, decimals);
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", function () {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clampNum(v);
+        sl.value = clampSl(c);
+        onSI(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", function () {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clampNum(v) : parseFloat(sl.value);
+      num.value = fmtNum(c, decimals);
+      sl.value = clampSl(c);
+      onSI(scaleToSI(c));
+    });
+    return {
+      setSI: function (siVal) {
+        const si = Number(siVal);
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = fmtNum(disp, decimals);
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlC1 = bindControl("slC1", "numC1", v => v * 1e-6, si => si * 1e6, 2, si => { state.C1 = Math.max(1e-15, si); recompute(); });
+  const ctlC2 = bindControl("slC2", "numC2", v => v * 1e-6, si => si * 1e6, 2, si => { state.C2 = Math.max(1e-15, si); recompute(); });
+  const ctlC3 = bindControl("slC3", "numC3", v => v * 1e-6, si => si * 1e6, 2, si => { state.C3 = Math.max(1e-15, si); recompute(); });
+  const ctlV  = bindControl("slV",  "numV",  v => v,        si => si,       1, si => { state.V = Math.max(0, si); recompute(); });
+
+  function setTopology(top) {
+    const t = (top === "series" || top === "parallel" || top === "mixed") ? top : "mixed";
+    state.topology = t;
+    document.getElementById("btnSeries").setAttribute("aria-pressed", String(t === "series"));
+    document.getElementById("btnParallel").setAttribute("aria-pressed", String(t === "parallel"));
+    document.getElementById("btnMixed").setAttribute("aria-pressed", String(t === "mixed"));
+    recompute();
+  }
+  document.getElementById("btnSeries").addEventListener("click", () => setTopology("series"));
+  document.getElementById("btnParallel").addEventListener("click", () => setTopology("parallel"));
+  document.getElementById("btnMixed").addEventListener("click", () => setTopology("mixed"));
+
+  function resetAll() {
+    setTopology(DEFAULTS.topology);
+    ctlC1.setSI(DEFAULTS.C1);
+    ctlC2.setSI(DEFAULTS.C2);
+    ctlC3.setSI(DEFAULTS.C3);
+    ctlV.setSI(DEFAULTS.V);
+  }
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setTopology: setTopology,
+    setC1: function (f) { ctlC1.setSI(f); },
+    setC2: function (f) { ctlC2.setSI(f); },
+    setC3: function (f) { ctlC3.setSI(f); },
+    setV: function (v) { ctlV.setSI(v); },
+    reset: resetAll,
+    getState: function () {
+      return {
+        topology: state.topology,
+        C1: state.C1,
+        C2: state.C2,
+        C3: state.C3,
+        V: state.V,
+        Ceq: state.Ceq,
+        Qtot: state.Qtot,
+        V1: state.V1,
+        V2: state.V2,
+        V3: state.V3,
+        Q1: state.Q1,
+        Q2: state.Q2,
+        Q3: state.Q3,
+        Utot: state.Utot
+      };
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { draw(); }).observe(cv.parentElement);
+  }
+  window.addEventListener("resize", draw);
+
+  resetAll();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RC Charge &amp; Discharge (RK4) — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W6</span>
+      <h1>RC Charge &amp; Discharge (RK4 ODE)</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnPlay">Play</button>
+      <button type="button" class="hbtn" id="btnCompare">Compare 2τ</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="RC capacitor voltage, current, and energy accounting curves"></canvas>
+    </div>
+
+    <section class="readouts" aria-label="RC circuit readouts">
+      <div class="ro"><span class="ro-k">τ = RC</span><span class="ro-v" id="roTau">—</span></div>
+      <div class="ro"><span class="ro-k">V_C (RK4)</span><span class="ro-v" id="roVc">—</span></div>
+      <div class="ro"><span class="ro-k">Current I</span><span class="ro-v" id="roI">—</span></div>
+      <div class="ro"><span class="ro-k">Stored U_C</span><span class="ro-v" id="roUc">—</span></div>
+      <div class="ro"><span class="ro-k">Heat E_R</span><span class="ro-v" id="roEr">—</span></div>
+      <div class="ro"><span class="ro-k">Source E_bat</span><span class="ro-v" id="roEbat">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="RC circuit controls">
+      <div class="seg-row" role="group" aria-label="Charge or discharge mode">
+        <button type="button" class="seg-btn" data-mode="charge" aria-pressed="true">Charge (0 → V₀)</button>
+        <button type="button" class="seg-btn" data-mode="discharge" aria-pressed="false">Discharge (V₀ → 0)</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR">Resistance R</label>
+          <span class="ctl-num-wrap"><input id="numR" type="number" min="0.1" max="100" step="0.1" value="1"><span class="ctl-u">kΩ</span></span>
+        </div>
+        <input id="slR" type="range" min="0.1" max="100" step="0.1" value="1">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slC">Capacitance C</label>
+          <span class="ctl-num-wrap"><input id="numC" type="number" min="1" max="1000" step="1" value="100"><span class="ctl-u">µF</span></span>
+        </div>
+        <input id="slC" type="range" min="1" max="1000" step="1" value="100">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slV0">Supply V₀</label>
+          <span class="ctl-num-wrap"><input id="numV0" type="number" min="1" max="24" step="0.5" value="10"><span class="ctl-u">V</span></span>
+        </div>
+        <input id="slV0" type="range" min="1" max="24" step="0.5" value="10">
+      </div>
+
+      <div class="note">
+        <strong>50% Charging Loss:</strong> Regardless of <em>R</em>, charging a capacitor from a constant voltage source dissipates exactly <em>½CV₀²</em> as heat in <em>R</em> and stores <em>½CV₀²</em> in <em>C</em> (<em>E<sub>bat</sub> = U<sub>C</sub> + E<sub>R</sub></em>).
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const DEFAULTS = { mode: "charge", R: 1000, C: 100e-6, V0: 10 };
+  const state = {
+    mode: DEFAULTS.mode,
+    R: DEFAULTS.R,
+    C: DEFAULTS.C,
+    V0: DEFAULTS.V0,
+    dt: (DEFAULTS.R * DEFAULTS.C) / 200,
+    t: 0,
+    Vc: 0,
+    Er: 0,
+    Ebat: 0
+  };
+
+  let dtUserSet = false;
+  let showCompare2Tau = false;
+  let playing = false;
+  let animRaf = 0;
+  let lastTs = 0;
+  let trace = [];
+
+  const cv = document.getElementById("cv");
+  const stage = document.getElementById("stage");
+  const btnPlay = document.getElementById("btnPlay");
+  const btnCompare = document.getElementById("btnCompare");
+  const btnReset = document.getElementById("btnReset");
+  const modeBtns = Array.from(document.querySelectorAll("[data-mode]"));
+
+  function tauOf() { return state.R * state.C; }
+  function vSrcOf() { return state.mode === "charge" ? state.V0 : 0; }
+  function currentOf(vc) { return (vSrcOf() - vc) / state.R; }
+  function analyticVc(t) {
+    const tau = tauOf();
+    const e = Math.exp(-t / tau);
+    return state.mode === "charge" ? state.V0 * (1 - e) : state.V0 * e;
+  }
+
+  function deriv(vc) {
+    const vSrc = vSrcOf();
+    const invTau = 1 / (state.R * state.C);
+    const i = (vSrc - vc) / state.R;
+    return {
+      dVc: (vSrc - vc) * invTau,
+      dEr: i * i * state.R,
+      dEbat: vSrc * i
+    };
+  }
+
+  function rk4Step(h) {
+    const k1 = deriv(state.Vc);
+    const k2 = deriv(state.Vc + 0.5 * h * k1.dVc);
+    const k3 = deriv(state.Vc + 0.5 * h * k2.dVc);
+    const k4 = deriv(state.Vc + h * k3.dVc);
+    state.Vc += (h / 6) * (k1.dVc + 2 * k2.dVc + 2 * k3.dVc + k4.dVc);
+    state.Er += (h / 6) * (k1.dEr + 2 * k2.dEr + 2 * k3.dEr + k4.dEr);
+    state.Ebat += (h / 6) * (k1.dEbat + 2 * k2.dEbat + 2 * k3.dEbat + k4.dEbat);
+    state.t += h;
+  }
+
+  function resetIntegrators() {
+    state.t = 0;
+    state.Vc = state.mode === "charge" ? 0 : state.V0;
+    state.Er = 0;
+    state.Ebat = 0;
+    trace = [{ t: 0, Vc: state.Vc, I: currentOf(state.Vc) }];
+  }
+
+  function stopPlay() {
+    playing = false;
+    if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
+    btnPlay.classList.remove("on");
+    btnPlay.textContent = "Play";
+  }
+
+  function step(n = 1) {
+    stopPlay();
+    const count = Math.max(0, Math.floor(Number(n) || 0));
+    const stride = Math.max(1, Math.floor(count / 400));
+    for (let i = 0; i < count; i++) {
+      rk4Step(state.dt);
+      if (i % stride === 0 || i === count - 1) {
+        trace.push({ t: state.t, Vc: state.Vc, I: currentOf(state.Vc) });
+      }
+    }
+    if (trace.length > 600) {
+      const keep = [];
+      const kStride = trace.length / 400;
+      for (let i = 0; i < 399; i++) keep.push(trace[Math.floor(i * kStride)]);
+      keep.push(trace[trace.length - 1]);
+      trace = keep;
+    }
+    updateUI();
+  }
+
+  function runTo(tEnd) {
+    stopPlay();
+    const target = Math.max(0, Number(tEnd) || 0);
+    resetIntegrators();
+    const h = Math.max(1e-12, state.dt);
+    const fullSteps = Math.floor(target / h + 1e-12);
+    const maxSteps = 2000000;
+    const steps = Math.min(fullSteps, maxSteps);
+    const stride = Math.max(1, Math.floor(steps / 350));
+    for (let i = 0; i < steps; i++) {
+      rk4Step(h);
+      if ((i + 1) % stride === 0 || i === steps - 1) {
+        trace.push({ t: state.t, Vc: state.Vc, I: currentOf(state.Vc) });
+      }
+    }
+    const rem = target - state.t;
+    if (rem > 1e-15 && steps < maxSteps) {
+      rk4Step(rem);
+      trace.push({ t: state.t, Vc: state.Vc, I: currentOf(state.Vc) });
+    }
+    updateUI();
+  }
+
+  function autoPreview() {
+    const tau = tauOf();
+    if (!dtUserSet) state.dt = tau / 200;
+    const target = 5 * tau;
+    if (target / state.dt <= 20000) {
+      runTo(target);
+    } else {
+      resetIntegrators();
+      updateUI();
+    }
+  }
+
+  function fmtNum(v, d) { return Number(v.toFixed(d)).toString(); }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, minSI, onChange) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const min = parseFloat(sl.min), max = parseFloat(sl.max);
+    const clamp = v => Math.min(max, Math.max(min, v));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = c;
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const val = Math.max(minSI, si);
+        const disp = scaleFromSI(val);
+        sl.value = clamp(disp);
+        num.value = fmtNum(disp, 4);
+        onChange(val);
+      }
+    };
+  }
+
+  const ctlR = bindControl("slR", "numR", v => v * 1e3, si => si * 1e-3, 1e-3, v => {
+    state.R = v;
+    if (!dtUserSet) state.dt = tauOf() / 200;
+    autoPreview();
+  });
+  const ctlC = bindControl("slC", "numC", v => v * 1e-6, si => si * 1e6, 1e-12, v => {
+    state.C = v;
+    if (!dtUserSet) state.dt = tauOf() / 200;
+    autoPreview();
+  });
+  const ctlV0 = bindControl("slV0", "numV0", v => v, si => si, 1e-3, v => {
+    state.V0 = v;
+    autoPreview();
+  });
+
+  function setMode(m) {
+    if (m !== "charge" && m !== "discharge") return;
+    state.mode = m;
+    modeBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+    autoPreview();
+  }
+  modeBtns.forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+
+  function fmtTime(t) {
+    if (t >= 1) return t.toFixed(3) + " s";
+    if (t >= 1e-3) return (t * 1e3).toFixed(2) + " ms";
+    return (t * 1e6).toFixed(1) + " µs";
+  }
+
+  function fmtEnergy(e) {
+    const a = Math.abs(e);
+    if (a >= 1) return e.toFixed(3) + " J";
+    if (a >= 1e-3) return (e * 1e3).toFixed(3) + " mJ";
+    return (e * 1e6).toFixed(2) + " µJ";
+  }
+
+  function fmtCurr(i) {
+    const a = Math.abs(i);
+    if (a >= 1) return i.toFixed(3) + " A";
+    if (a >= 1e-3) return (i * 1e3).toFixed(2) + " mA";
+    return (i * 1e6).toFixed(1) + " µA";
+  }
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function draw() {
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const tau = tauOf();
+    const tMax = Math.max(5 * tau, state.t);
+    const iMax = Math.max(1e-9, state.V0 / state.R);
+    const showEnergy = h >= 260;
+    const energyH = showEnergy ? 76 : 0;
+
+    const ml = 46, mr = 46, mt = 24, mb = showEnergy ? energyH + 38 : 30;
+    const pw = Math.max(80, w - ml - mr);
+    const ph = Math.max(70, h - mt - mb);
+
+    const xOf = t => ml + (t / tMax) * pw;
+    const yOfV = v => mt + ph - (v / (state.V0 * 1.08)) * ph;
+    const yOfI = i => mt + ph - (Math.abs(i) / (iMax * 1.08)) * ph;
+
+    // Grid
+    ctx.strokeStyle = "#ece9e1";
+    ctx.lineWidth = 1;
+    for (let k = 0; k <= 5; k++) {
+      const gx = xOf((k / 5) * tMax);
+      ctx.beginPath(); ctx.moveTo(gx, mt); ctx.lineTo(gx, mt + ph); ctx.stroke();
+    }
+    for (let k = 0; k <= 4; k++) {
+      const gy = mt + (k / 4) * ph;
+      ctx.beginPath(); ctx.moveTo(ml, gy); ctx.lineTo(ml + pw, gy); ctx.stroke();
+    }
+
+    // Axes
+    ctx.strokeStyle = "#8a847a";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ml, mt); ctx.lineTo(ml, mt + ph); ctx.lineTo(ml + pw, mt + ph);
+    ctx.moveTo(ml + pw, mt); ctx.lineTo(ml + pw, mt + ph);
+    ctx.stroke();
+
+    // Marker at t = tau
+    const xTau = xOf(tau);
+    if (xTau <= ml + pw) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(3,105,161,0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(xTau, mt); ctx.lineTo(xTau, mt + ph); ctx.stroke();
+      ctx.restore();
+      const yTau = yOfV(analyticVc(tau));
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(state.mode === "charge" ? "t=τ (63.2%)" : "t=τ (36.8%)", xTau + 4, Math.max(mt + 12, yTau - 6));
+    }
+
+    // Optional Compare 2*tau curve
+    if (showCompare2Tau) {
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#6d28d9";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 0; i <= 140; i++) {
+        const ti = (i / 140) * tMax;
+        const e = Math.exp(-ti / (2 * tau));
+        const vc2 = state.mode === "charge" ? state.V0 * (1 - e) : state.V0 * e;
+        const x = xOf(ti), y = yOfV(vc2);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Analytic V_C(t) dashed orange overlay across full 0..tMax
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= 140; i++) {
+      const ti = (i / 140) * tMax;
+      const x = xOf(ti), y = yOfV(analyticVc(ti));
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // RK4 |I(t)| trace (green)
+    if (trace.length > 1) {
+      ctx.strokeStyle = "#15803d";
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      trace.forEach((pt, idx) => {
+        const x = xOf(pt.t), y = yOfI(pt.I);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // RK4 V_C(t) trace (solid bold blue)
+      ctx.strokeStyle = "#0369a1";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      trace.forEach((pt, idx) => {
+        const x = xOf(pt.t), y = yOfV(pt.Vc);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    // Current time marker dot
+    const xNow = xOf(state.t);
+    ctx.fillStyle = "#0369a1";
+    ctx.beginPath(); ctx.arc(xNow, yOfV(state.Vc), 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#15803d";
+    ctx.beginPath(); ctx.arc(xNow, yOfI(currentOf(state.Vc)), 3.8, 0, Math.PI * 2); ctx.fill();
+
+    // Axis ticks & labels
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    for (let k = 0; k <= 5; k++) {
+      const tk = (k / 5) * tMax;
+      ctx.fillText((tk / tau).toFixed(1) + "τ", xOf(tk), mt + ph + 13);
+    }
+    ctx.fillText("Time t (t = " + fmtTime(state.t) + ")", ml + pw / 2, mt + ph + 25);
+
+    ctx.fillStyle = "#0369a1";
+    ctx.textAlign = "right";
+    for (let k = 0; k <= 4; k++) {
+      const vv = (1 - k / 4) * state.V0 * 1.08;
+      ctx.fillText(vv.toFixed(1) + "V", ml - 5, mt + (k / 4) * ph + 3);
+    }
+
+    ctx.fillStyle = "#15803d";
+    ctx.textAlign = "left";
+    for (let k = 0; k <= 4; k++) {
+      const iv = (1 - k / 4) * iMax * 1.08;
+      ctx.fillText((iv * 1e3).toFixed(iv * 1e3 >= 10 ? 0 : 1) + "mA", ml + pw + 4, mt + (k / 4) * ph + 3);
+    }
+
+    // Legend
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("— V_C (RK4)", ml + 6, mt - 8);
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText("--- Analytic", ml + 84, mt - 8);
+    ctx.fillStyle = "#15803d";
+    ctx.fillText("— |I(t)|", ml + 168, mt - 8);
+    if (showCompare2Tau) {
+      ctx.fillStyle = "#6d28d9";
+      ctx.fillText("--- 2τ", ml + 228, mt - 8);
+    }
+
+    // Energy accounting bar strip at bottom
+    if (showEnergy) {
+      const ey = h - energyH - 8;
+      const ex = 12, ew = w - 24, eh = energyH;
+      ctx.fillStyle = "#fbfaf8";
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(ex, ey, ew, eh, 6); ctx.fill(); ctx.stroke();
+
+      const Uc = 0.5 * state.C * state.Vc * state.Vc;
+      const Umax = 0.5 * state.C * state.V0 * state.V0;
+      const refE = Math.max(1e-12, state.mode === "charge" ? 2 * Umax : Umax);
+
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 10.5px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        state.mode === "charge"
+          ? "Energy Accounting: E_bat = U_C + E_R (50% stored, 50% dissipated as heat)"
+          : "Energy Accounting: U_C(0) = U_C(t) + E_R (100% converts to heat in R)",
+        ex + 10, ey + 15
+      );
+
+      const barX = ex + 62, barW = ew - 140;
+      const rows = state.mode === "charge"
+        ? [
+            { k: "E_bat", v: state.Ebat, c: "#6d28d9" },
+            { k: "U_C", v: Uc, c: "#0369a1" },
+            { k: "E_R", v: state.Er, c: "#c2410c" }
+          ]
+        : [
+            { k: "U_C(0)", v: Umax, c: "#6d28d9" },
+            { k: "U_C(t)", v: Uc, c: "#0369a1" },
+            { k: "E_R", v: state.Er, c: "#c2410c" }
+          ];
+
+      rows.forEach((row, idx) => {
+        const ry = ey + 24 + idx * 16;
+        ctx.fillStyle = row.c;
+        ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(row.k, ex + 10, ry + 9);
+
+        ctx.fillStyle = "#ece9e1";
+        ctx.fillRect(barX, ry + 1, barW, 10);
+        ctx.fillStyle = row.c;
+        const frac = Math.min(1, Math.max(0, row.v / refE));
+        ctx.fillRect(barX, ry + 1, barW * frac, 10);
+
+        ctx.fillStyle = "#1e1c1a";
+        ctx.textAlign = "right";
+        ctx.fillText(fmtEnergy(row.v), ex + ew - 10, ry + 9);
+      });
+    }
+  }
+
+  function updateUI() {
+    const tau = tauOf();
+    const I = currentOf(state.Vc);
+    const Uc = 0.5 * state.C * state.Vc * state.Vc;
+    document.getElementById("roTau").textContent = fmtTime(tau);
+    document.getElementById("roVc").textContent = state.Vc.toFixed(3) + " V";
+    document.getElementById("roI").textContent = fmtCurr(I);
+    document.getElementById("roUc").textContent = fmtEnergy(Uc);
+    document.getElementById("roEr").textContent = fmtEnergy(state.Er);
+    document.getElementById("roEbat").textContent = fmtEnergy(state.Ebat);
+    draw();
+  }
+
+  function animLoop(ts) {
+    if (!playing) return;
+    if (!lastTs) lastTs = ts;
+    const elapsedSec = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    const tau = tauOf();
+    const tEnd = 5 * tau;
+    // Complete 5*tau sweep in ~3.0 real seconds
+    const simAdvance = (elapsedSec / 3.0) * tEnd;
+    const stepsNeeded = Math.max(1, Math.round(simAdvance / state.dt));
+    for (let i = 0; i < Math.min(stepsNeeded, 500); i++) {
+      if (state.t >= tEnd) break;
+      rk4Step(Math.min(state.dt, tEnd - state.t));
+    }
+    trace.push({ t: state.t, Vc: state.Vc, I: currentOf(state.Vc) });
+    updateUI();
+    if (state.t >= tEnd - 1e-12) {
+      stopPlay();
+      return;
+    }
+    animRaf = requestAnimationFrame(animLoop);
+  }
+
+  btnPlay.addEventListener("click", () => {
+    if (playing) {
+      stopPlay();
+    } else {
+      resetIntegrators();
+      playing = true;
+      lastTs = 0;
+      btnPlay.classList.add("on");
+      btnPlay.textContent = "Pause";
+      animRaf = requestAnimationFrame(animLoop);
+    }
+  });
+
+  btnCompare.addEventListener("click", () => {
+    showCompare2Tau = !showCompare2Tau;
+    btnCompare.classList.toggle("on", showCompare2Tau);
+    draw();
+  });
+
+  function reset() {
+    stopPlay();
+    dtUserSet = false;
+    showCompare2Tau = false;
+    btnCompare.classList.remove("on");
+    state.mode = DEFAULTS.mode;
+    modeBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === DEFAULTS.mode)));
+    state.R = DEFAULTS.R;
+    state.C = DEFAULTS.C;
+    state.V0 = DEFAULTS.V0;
+    state.dt = (DEFAULTS.R * DEFAULTS.C) / 200;
+    document.getElementById("slR").value = 1;
+    document.getElementById("numR").value = 1;
+    document.getElementById("slC").value = 100;
+    document.getElementById("numC").value = 100;
+    document.getElementById("slV0").value = 10;
+    document.getElementById("numV0").value = 10;
+    runTo(5 * tauOf());
+  }
+  btnReset.addEventListener("click", reset);
+
+  new ResizeObserver(() => draw()).observe(stage);
+
+  window.demo = {
+    setMode(m) { setMode(m); },
+    setR(v) { ctlR.setSI(Number(v)); },
+    setC(v) { ctlC.setSI(Number(v)); },
+    setV0(v) { ctlV0.setSI(Number(v)); },
+    setDt(dt) {
+      stopPlay();
+      const val = Number(dt);
+      if (isFinite(val) && val > 0) {
+        state.dt = val;
+        dtUserSet = true;
+      }
+    },
+    step,
+    runTo,
+    reset,
+    getState() {
+      const tau = tauOf();
+      const I = currentOf(state.Vc);
+      const Uc = 0.5 * state.C * state.Vc * state.Vc;
+      return {
+        mode: state.mode,
+        R: state.R,
+        C: state.C,
+        V0: state.V0,
+        tau,
+        dt: state.dt,
+        t: state.t,
+        Vc: state.Vc,
+        I,
+        Uc,
+        Er: state.Er,
+        Ebat: state.Ebat,
+        VcAnalytic: analyticVc(state.t)
+      };
+    }
+  };
+
+  reset();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RC Filter &amp; Switch Debounce — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W6</span>
+      <h1>RC Filter &amp; Switch Debounce (RK4)</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnSignal">Sine Input</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="RC filter time-domain debounce waveform and Bode plot"></canvas>
+    </div>
+
+    <section class="readouts" aria-label="Filter readouts">
+      <div class="ro"><span class="ro-k">Cutoff f_c</span><span class="ro-v" id="roFc">—</span></div>
+      <div class="ro"><span class="ro-k">τ = RC</span><span class="ro-v" id="roTau">—</span></div>
+      <div class="ro"><span class="ro-k">Gain |H(f)|</span><span class="ro-v" id="roGain">—</span></div>
+      <div class="ro"><span class="ro-k">Gain (dB)</span><span class="ro-v" id="roDb">—</span></div>
+      <div class="ro"><span class="ro-k">Phase φ</span><span class="ro-v" id="roPh">—</span></div>
+      <div class="ro"><span class="ro-k">V_out(t)</span><span class="ro-v" id="roVout">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Filter controls">
+      <div class="seg-row" role="group" aria-label="Filter topology">
+        <button type="button" class="seg-btn" data-filter="lpf" aria-pressed="true">Low-Pass (LPF)</button>
+        <button type="button" class="seg-btn" data-filter="hpf" aria-pressed="false">High-Pass (HPF)</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR">Resistor R</label>
+          <span class="ctl-num-wrap"><input id="numR" type="number" min="0.5" max="100" step="0.5" value="10"><span class="ctl-u">kΩ</span></span>
+        </div>
+        <input id="slR" type="range" min="0.5" max="100" step="0.5" value="10">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slC">Capacitor C</label>
+          <span class="ctl-num-wrap"><input id="numC" type="number" min="0.05" max="20" step="0.05" value="1"><span class="ctl-u">µF</span></span>
+        </div>
+        <input id="slC" type="range" min="0.05" max="20" step="0.05" value="1">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slF">Input Freq f</label>
+          <span class="ctl-num-wrap"><input id="numF" type="number" min="1" max="500" step="1" value="15"><span class="ctl-u">Hz</span></span>
+        </div>
+        <input id="slF" type="range" min="1" max="500" step="1" value="15">
+      </div>
+
+      <div class="note">
+        <strong>Hardware Debounce:</strong> Tactile switches chatter for 1–5 ms on contact. A low-pass RC filter with <em>τ = RC ≈ 10 ms</em> (<em>f<sub>c</sub> ≈ 16 Hz</em>) smooths chatter before a 5 V microcontroller GPIO reads it.
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const V_AMP = 5.0;
+  const DEFAULTS = { filter: "lpf", R: 10000, C: 1e-6, freq: 15 };
+  const state = {
+    filter: DEFAULTS.filter,
+    R: DEFAULTS.R,
+    C: DEFAULTS.C,
+    freq: DEFAULTS.freq,
+    dt: 1e-4,
+    t: 0,
+    Vc: 0
+  };
+
+  let dtUserSet = false;
+  let signalMode = "bounce"; // "bounce" (smooth square + contact bounce) or "sine"
+  let trace = [];
+
+  const cv = document.getElementById("cv");
+  const stage = document.getElementById("stage");
+  const btnSignal = document.getElementById("btnSignal");
+  const btnReset = document.getElementById("btnReset");
+  const filterBtns = Array.from(document.querySelectorAll("[data-filter]"));
+
+  function tauOf() { return state.R * state.C; }
+  function fcOf() { return 1 / (2 * Math.PI * state.R * state.C); }
+
+  function defaultDt() {
+    const tau = tauOf();
+    const period = 1 / Math.max(0.1, state.freq);
+    return Math.min(period / 600, tau / 200);
+  }
+
+  function bodeAt(freq) {
+    const fc = fcOf();
+    const u = Math.max(0, freq) / fc;
+    if (state.filter === "lpf") {
+      const gain = 1 / Math.sqrt(1 + u * u);
+      const phaseDeg = -Math.atan(u) * (180 / Math.PI);
+      return { fc, gain, phaseDeg };
+    }
+    const gain = u / Math.sqrt(1 + u * u);
+    const phaseDeg = (Math.PI / 2 - Math.atan(u)) * (180 / Math.PI);
+    return { fc, gain, phaseDeg };
+  }
+
+  // C-infinity smooth periodic waveform: realistic 5 V bouncy switch square wave OR pure sine
+  function vInAt(t) {
+    const w = 2 * Math.PI * state.freq;
+    if (signalMode === "sine") {
+      return 0.5 * V_AMP * (1 + Math.sin(w * t));
+    }
+    const sq = 0.5 * (1 + Math.tanh(8 * Math.sin(w * t)));
+    // Smooth periodic damped contact bounce just after rising edge (zero at edges)
+    const ph = ((state.freq * t) % 1 + 1) % 1;
+    const d1 = (ph - 0.11) / 0.032;
+    const env = Math.exp(-d1 * d1);
+    const bounce = 0.42 * env * Math.sin(2 * Math.PI * 10 * ph);
+    return V_AMP * Math.max(0, Math.min(1.15, sq - bounce));
+  }
+
+  function vOutOf(t, vc) {
+    return state.filter === "lpf" ? vc : (vInAt(t) - vc);
+  }
+
+  function rk4Step(h) {
+    const invTau = 1 / (state.R * state.C);
+    const t0 = state.t, vc0 = state.Vc;
+    const k1 = (vInAt(t0) - vc0) * invTau;
+    const k2 = (vInAt(t0 + 0.5 * h) - (vc0 + 0.5 * h * k1)) * invTau;
+    const k3 = (vInAt(t0 + 0.5 * h) - (vc0 + 0.5 * h * k2)) * invTau;
+    const k4 = (vInAt(t0 + h) - (vc0 + h * k3)) * invTau;
+    state.Vc = vc0 + (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+    state.t = t0 + h;
+  }
+
+  function resetIntegrators() {
+    state.t = 0;
+    state.Vc = 0;
+    trace = [{ t: 0, vin: vInAt(0), vout: vOutOf(0, 0) }];
+  }
+
+  function step(n = 1) {
+    const count = Math.max(0, Math.floor(Number(n) || 0));
+    const stride = Math.max(1, Math.floor(count / 450));
+    for (let i = 0; i < count; i++) {
+      rk4Step(state.dt);
+      if (i % stride === 0 || i === count - 1) {
+        trace.push({ t: state.t, vin: vInAt(state.t), vout: vOutOf(state.t, state.Vc) });
+      }
+    }
+    if (trace.length > 700) {
+      const keep = [];
+      const kStride = trace.length / 450;
+      for (let i = 0; i < 449; i++) keep.push(trace[Math.floor(i * kStride)]);
+      keep.push(trace[trace.length - 1]);
+      trace = keep;
+    }
+    updateUI();
+  }
+
+  function runTo(tEnd) {
+    const target = Math.max(0, Number(tEnd) || 0);
+    resetIntegrators();
+    const h = Math.max(1e-12, state.dt);
+    const fullSteps = Math.floor(target / h + 1e-12);
+    const maxSteps = 2000000;
+    const steps = Math.min(fullSteps, maxSteps);
+    const stride = Math.max(1, Math.floor(steps / 420));
+    for (let i = 0; i < steps; i++) {
+      rk4Step(h);
+      if ((i + 1) % stride === 0 || i === steps - 1) {
+        trace.push({ t: state.t, vin: vInAt(state.t), vout: vOutOf(state.t, state.Vc) });
+      }
+    }
+    const rem = target - state.t;
+    if (rem > 1e-15 && steps < maxSteps) {
+      rk4Step(rem);
+      trace.push({ t: state.t, vin: vInAt(state.t), vout: vOutOf(state.t, state.Vc) });
+    }
+    updateUI();
+  }
+
+  function autoPreview() {
+    if (!dtUserSet) state.dt = defaultDt();
+    const span = 2.5 / Math.max(0.5, state.freq);
+    if (span / state.dt <= 30000) {
+      runTo(span);
+    } else {
+      resetIntegrators();
+      updateUI();
+    }
+  }
+
+  function fmtNum(v, d) { return Number(v.toFixed(d)).toString(); }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, minSI, onChange) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const min = parseFloat(sl.min), max = parseFloat(sl.max);
+    const clamp = v => Math.min(max, Math.max(min, v));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = c;
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const val = Math.max(minSI, si);
+        const disp = scaleFromSI(val);
+        sl.value = clamp(disp);
+        num.value = fmtNum(disp, 4);
+        onChange(val);
+      }
+    };
+  }
+
+  const ctlR = bindControl("slR", "numR", v => v * 1e3, si => si * 1e-3, 1e-3, v => {
+    state.R = v;
+    if (!dtUserSet) state.dt = defaultDt();
+    autoPreview();
+  });
+  const ctlC = bindControl("slC", "numC", v => v * 1e-6, si => si * 1e6, 1e-12, v => {
+    state.C = v;
+    if (!dtUserSet) state.dt = defaultDt();
+    autoPreview();
+  });
+  const ctlF = bindControl("slF", "numF", v => v, si => si, 0.01, v => {
+    state.freq = v;
+    if (!dtUserSet) state.dt = defaultDt();
+    autoPreview();
+  });
+
+  function setFilter(f) {
+    if (f !== "lpf" && f !== "hpf") return;
+    state.filter = f;
+    filterBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filter === f)));
+    autoPreview();
+  }
+  filterBtns.forEach(b => b.addEventListener("click", () => setFilter(b.dataset.filter)));
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function draw() {
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const showBode = h >= 260;
+    const topH = showBode ? Math.floor(h * 0.54) : h;
+    const ml = 44, mr = 18;
+
+    // --- TOP PLOT: Time-Domain Oscilloscope (Raw V_in vs Filtered V_out) ---
+    {
+      const mt = 22, mb = 24;
+      const pw = Math.max(80, w - ml - mr);
+      const ph = Math.max(60, topH - mt - mb);
+      const tMax = Math.max(1e-6, state.t, 2.5 / Math.max(0.5, state.freq));
+      const vMin = state.filter === "hpf" ? -V_AMP * 1.1 : -0.4;
+      const vMax = V_AMP * 1.15;
+
+      const xOf = t => ml + (t / tMax) * pw;
+      const yOf = v => mt + ph - ((v - vMin) / (vMax - vMin)) * ph;
+
+      // Grid
+      ctx.strokeStyle = "#ece9e1";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const gy = mt + (i / 4) * ph;
+        ctx.beginPath(); ctx.moveTo(ml, gy); ctx.lineTo(ml + pw, gy); ctx.stroke();
+        const gx = ml + (i / 4) * pw;
+        ctx.beginPath(); ctx.moveTo(gx, mt); ctx.lineTo(gx, mt + ph); ctx.stroke();
+      }
+
+      // Arduino Schmitt threshold band in LPF bounce mode
+      if (state.filter === "lpf" && signalMode === "bounce") {
+        ctx.fillStyle = "rgba(21, 128, 61, 0.07)";
+        const yHi = yOf(3.5), yLo = yOf(1.5);
+        ctx.fillRect(ml, yHi, pw, yLo - yHi);
+      }
+
+      // Zero line
+      ctx.strokeStyle = "#c8c3b8";
+      ctx.beginPath(); ctx.moveTo(ml, yOf(0)); ctx.lineTo(ml + pw, yOf(0)); ctx.stroke();
+
+      // Axes
+      ctx.strokeStyle = "#8a847a";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(ml, mt); ctx.lineTo(ml, mt + ph); ctx.lineTo(ml + pw, mt + ph);
+      ctx.stroke();
+
+      if (trace.length > 1) {
+        // Raw noisy input (orange)
+        ctx.strokeStyle = "rgba(194, 65, 12, 0.72)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        trace.forEach((pt, i) => {
+          const x = xOf(pt.t), y = yOf(pt.vin);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Filtered output (bold blue)
+        ctx.strokeStyle = "#0369a1";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        trace.forEach((pt, i) => {
+          const x = xOf(pt.t), y = yOf(pt.vout);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      const ticks = state.filter === "hpf" ? [5, 0, -5] : [5, 2.5, 0];
+      ticks.forEach(tv => {
+        ctx.fillText(tv.toFixed(1) + "V", ml - 5, yOf(tv) + 3);
+      });
+      ctx.textAlign = "center";
+      ctx.fillText("Time (0 to " + (tMax * 1e3).toFixed(1) + " ms)", ml + pw / 2, mt + ph + 16);
+
+      // Legend
+      ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#c2410c";
+      ctx.fillText("— Raw V_in (" + (signalMode === "bounce" ? "Switch Bounce" : "Sine") + ")", ml + 6, mt - 7);
+      ctx.fillStyle = "#0369a1";
+      ctx.textAlign = "right";
+      ctx.fillText("— Filtered V_out (" + state.filter.toUpperCase() + ")", ml + pw - 4, mt - 7);
+    }
+
+    // --- BOTTOM PLOT: Bode Magnitude (dB) + Cutoff f_c ---
+    if (showBode) {
+      const bt = topH + 18, bb = 26;
+      const pw = Math.max(80, w - ml - mr);
+      const ph = Math.max(55, h - bt - bb);
+      const fc = fcOf();
+      const logMin = Math.log10(Math.max(0.5, Math.min(state.freq, fc) / 25));
+      const logMax = Math.log10(Math.max(500, Math.max(state.freq, fc) * 25));
+
+      const xOfF = f => ml + ((Math.log10(Math.max(1e-3, f)) - logMin) / (logMax - logMin)) * pw;
+      const dbMin = -35, dbMax = 3;
+      const yOfDb = db => bt + ph - ((Math.max(dbMin, Math.min(dbMax, db)) - dbMin) / (dbMax - dbMin)) * ph;
+
+      // Grid
+      ctx.strokeStyle = "#ece9e1";
+      ctx.lineWidth = 1;
+      [0, -3, -10, -20, -30].forEach(db => {
+        const gy = yOfDb(db);
+        ctx.beginPath(); ctx.moveTo(ml, gy); ctx.lineTo(ml + pw, gy); ctx.stroke();
+      });
+
+      // Axes
+      ctx.strokeStyle = "#8a847a";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(ml, bt); ctx.lineTo(ml, bt + ph); ctx.lineTo(ml + pw, bt + ph);
+      ctx.stroke();
+
+      // -3 dB cutoff guide
+      const xFc = xOfF(fc);
+      if (xFc >= ml && xFc <= ml + pw) {
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = "#15803d";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.moveTo(xFc, bt); ctx.lineTo(xFc, bt + ph); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = "#15803d";
+        ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText("f_c (-3 dB)", Math.min(ml + pw - 62, xFc + 4), bt + 12);
+      }
+
+      // Compare opposite filter dashed curve
+      const N = 140;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(109, 40, 217, 0.55)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const fi = Math.pow(10, logMin + (i / N) * (logMax - logMin));
+        const u = fi / fc;
+        const gAlt = state.filter === "lpf" ? u / Math.sqrt(1 + u * u) : 1 / Math.sqrt(1 + u * u);
+        const db = 20 * Math.log10(Math.max(1e-4, gAlt));
+        const x = xOfF(fi), y = yOfDb(db);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Active filter Bode magnitude curve
+      ctx.strokeStyle = "#0369a1";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const fi = Math.pow(10, logMin + (i / N) * (logMax - logMin));
+        const b = bodeAt(fi);
+        const db = 20 * Math.log10(Math.max(1e-4, b.gain));
+        const x = xOfF(fi), y = yOfDb(db);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Operating dot at state.freq
+      const bNow = bodeAt(state.freq);
+      const xNow = xOfF(state.freq);
+      const yNow = yOfDb(20 * Math.log10(Math.max(1e-4, bNow.gain)));
+      ctx.fillStyle = "#c2410c";
+      ctx.beginPath(); ctx.arc(xNow, yNow, 4.5, 0, Math.PI * 2); ctx.fill();
+
+      // Labels
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      [0, -10, -20, -30].forEach(db => {
+        ctx.fillText(db + "dB", ml - 4, yOfDb(db) + 3);
+      });
+      ctx.textAlign = "center";
+      for (let p = Math.ceil(logMin); p <= Math.floor(logMax); p++) {
+        const fp = Math.pow(10, p);
+        const x = xOfF(fp);
+        if (x >= ml + 8 && x <= ml + pw - 8) {
+          ctx.fillText(fp >= 1000 ? (fp / 1000) + "k" : String(fp), x, bt + ph + 12);
+        }
+      }
+      ctx.fillText("Bode Magnitude vs Frequency (log Hz)", ml + pw / 2, bt + ph + 22);
+
+      ctx.textAlign = "left";
+      ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillStyle = "#0369a1";
+      ctx.fillText("— " + state.filter.toUpperCase() + " |H(f)|", ml + 6, bt - 5);
+      ctx.fillStyle = "#6d28d9";
+      ctx.fillText("--- " + (state.filter === "lpf" ? "HPF" : "LPF"), ml + 104, bt - 5);
+    }
+  }
+
+  function updateUI() {
+    const tau = tauOf();
+    const b = bodeAt(state.freq);
+    const db = 20 * Math.log10(Math.max(1e-6, b.gain));
+    const vo = vOutOf(state.t, state.Vc);
+    document.getElementById("roFc").textContent = b.fc >= 1000 ? (b.fc / 1000).toFixed(2) + " kHz" : b.fc.toFixed(2) + " Hz";
+    document.getElementById("roTau").textContent = tau >= 1 ? tau.toFixed(3) + " s" : (tau * 1e3).toFixed(2) + " ms";
+    document.getElementById("roGain").textContent = b.gain.toFixed(4);
+    document.getElementById("roDb").textContent = db.toFixed(2) + " dB";
+    document.getElementById("roPh").textContent = b.phaseDeg.toFixed(1) + " °";
+    document.getElementById("roVout").textContent = vo.toFixed(3) + " V";
+    draw();
+  }
+
+  btnSignal.addEventListener("click", () => {
+    signalMode = signalMode === "bounce" ? "sine" : "bounce";
+    btnSignal.classList.toggle("on", signalMode === "sine");
+    btnSignal.textContent = signalMode === "sine" ? "Bounce Sq" : "Sine Input";
+    autoPreview();
+  });
+
+  function reset() {
+    dtUserSet = false;
+    signalMode = "bounce";
+    btnSignal.classList.remove("on");
+    btnSignal.textContent = "Sine Input";
+    state.filter = DEFAULTS.filter;
+    filterBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filter === DEFAULTS.filter)));
+    state.R = DEFAULTS.R;
+    state.C = DEFAULTS.C;
+    state.freq = DEFAULTS.freq;
+    state.dt = defaultDt();
+    document.getElementById("slR").value = 10;
+    document.getElementById("numR").value = 10;
+    document.getElementById("slC").value = 1;
+    document.getElementById("numC").value = 1;
+    document.getElementById("slF").value = 15;
+    document.getElementById("numF").value = 15;
+    runTo(2.5 / state.freq);
+  }
+  btnReset.addEventListener("click", reset);
+
+  new ResizeObserver(() => draw()).observe(stage);
+
+  window.demo = {
+    setFilter(f) { setFilter(f); },
+    setR(v) { ctlR.setSI(Number(v)); },
+    setC(v) { ctlC.setSI(Number(v)); },
+    setFreq(v) { ctlF.setSI(Number(v)); },
+    setDt(dt) {
+      const val = Number(dt);
+      if (isFinite(val) && val > 0) {
+        state.dt = val;
+        dtUserSet = true;
+      }
+    },
+    step,
+    runTo,
+    reset,
+    getState() {
+      const b = bodeAt(state.freq);
+      return {
+        filter: state.filter,
+        R: state.R,
+        C: state.C,
+        freq: state.freq,
+        fc: b.fc,
+        gain: b.gain,
+        phaseDeg: b.phaseDeg,
+        dt: state.dt,
+        t: state.t,
+        vOut: vOutOf(state.t, state.Vc)
+      };
+    }
+  };
+
+  reset();
+})();
+</script>
+</body>
+</html>

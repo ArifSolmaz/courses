@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Charged Particle in B &amp; E Fields — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W7</span>
+      <h1>Charged Particle in Crossed E &amp; B Fields</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnPlay">Play</button>
+      <button type="button" class="hbtn" id="btnMassSpec">2m Isotope</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="2D charged particle trajectory in crossed electric and magnetic fields"></canvas>
+    </div>
+
+    <section class="readouts" aria-label="Particle readouts">
+      <div class="ro"><span class="ro-k">Cyclotron r</span><span class="ro-v" id="roR">—</span></div>
+      <div class="ro"><span class="ro-k">Period T_c</span><span class="ro-v" id="roT">—</span></div>
+      <div class="ro"><span class="ro-k">v_sel = E/B</span><span class="ro-v" id="roVsel">—</span></div>
+      <div class="ro"><span class="ro-k">Speed |v|</span><span class="ro-v" id="roSpd">—</span></div>
+      <div class="ro"><span class="ro-k">Energy KE</span><span class="ro-v" id="roKE">—</span></div>
+      <div class="ro"><span class="ro-k">ΔKE / KE₀</span><span class="ro-v" id="roDke">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Field and launch parameters">
+      <div class="seg-row" role="group" aria-label="Particle and presets">
+        <button type="button" class="seg-btn" data-particle="proton" aria-pressed="true">Proton (+e)</button>
+        <button type="button" class="seg-btn" data-particle="electron" aria-pressed="false">Electron (−e)</button>
+        <button type="button" class="seg-btn" id="btnVelSel" aria-pressed="false">Set v=E/B</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slB">Magnetic B_z</label>
+          <span class="ctl-num-wrap"><input id="numB" type="number" min="-1" max="1" step="0.02" value="0.2"><span class="ctl-u">T</span></span>
+        </div>
+        <input id="slB" type="range" min="-1" max="1" step="0.02" value="0.2">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slE">Electric E_y</label>
+          <span class="ctl-num-wrap"><input id="numE" type="number" min="-400" max="400" step="5" value="0"><span class="ctl-u">kV/m</span></span>
+        </div>
+        <input id="slE" type="range" min="-400" max="400" step="5" value="0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slV0">Launch Speed v₀</label>
+          <span class="ctl-num-wrap"><input id="numV0" type="number" min="0.1" max="5" step="0.05" value="1"><span class="ctl-u">Mm/s</span></span>
+        </div>
+        <input id="slV0" type="range" min="0.1" max="5" step="0.05" value="1">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slAng">Launch Angle θ₀</label>
+          <span class="ctl-num-wrap"><input id="numAng" type="number" min="-60" max="60" step="1" value="0"><span class="ctl-u">deg</span></span>
+        </div>
+        <input id="slAng" type="range" min="-60" max="60" step="1" value="0">
+      </div>
+
+      <div class="note">
+        <strong>Lorentz Force:</strong> <em>F = q(E + v × B)</em>. With <em>E = 0</em>, magnetic force is always perpendicular to <em>v</em> so <em>KE</em> stays strictly constant. At <em>v₀ = E/B</em>, electric and magnetic forces cancel (velocity selector!).
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const E_CHARGE = 1.602176634e-19;
+  const M_E = 9.1093837015e-31;
+  const M_P = 1.67262192369e-27;
+
+  const DEFAULTS = { particle: "proton", B: 0.2, E: 0, v0: 1e6, angleDeg: 0 };
+  const state = {
+    particle: DEFAULTS.particle,
+    B: DEFAULTS.B,
+    E: DEFAULTS.E,
+    v0: DEFAULTS.v0,
+    angleDeg: DEFAULTS.angleDeg,
+    q: E_CHARGE,
+    m: M_P,
+    dt: 1e-9,
+    t: 0,
+    x: 0, y: 0,
+    vx: DEFAULTS.v0, vy: 0
+  };
+
+  let dtUserSet = false;
+  let showMassSpec = false;
+  let playing = false;
+  let animRaf = 0;
+  let lastTs = 0;
+  let trail = [];
+  let ghostTrail = [];
+
+  const cv = document.getElementById("cv");
+  const stage = document.getElementById("stage");
+  const btnPlay = document.getElementById("btnPlay");
+  const btnMassSpec = document.getElementById("btnMassSpec");
+  const btnVelSel = document.getElementById("btnVelSel");
+  const btnReset = document.getElementById("btnReset");
+  const partBtns = Array.from(document.querySelectorAll("[data-particle]"));
+
+  function syncQM() {
+    if (state.particle === "electron") {
+      state.q = -E_CHARGE;
+      state.m = M_E;
+    } else {
+      state.q = E_CHARGE;
+      state.m = M_P;
+    }
+  }
+
+  function periodOf() {
+    const absB = Math.abs(state.B);
+    if (absB < 1e-12) return 0;
+    return (2 * Math.PI * state.m) / (Math.abs(state.q) * absB);
+  }
+
+  function rCycOf() {
+    const absB = Math.abs(state.B);
+    if (absB < 1e-12) return 0;
+    return (state.m * state.v0) / (Math.abs(state.q) * absB);
+  }
+
+  function vSelOf() {
+    if (Math.abs(state.B) < 1e-12) return 0;
+    return state.E / state.B;
+  }
+
+  function defaultDt() {
+    const T = periodOf();
+    if (T > 0) return T / 400;
+    return 1e-9;
+  }
+
+  function rk4One(st, qm, B, E, h) {
+    const ax1 = qm * st.vy * B;
+    const ay1 = qm * (E - st.vx * B);
+
+    const vx2 = st.vx + 0.5 * h * ax1, vy2 = st.vy + 0.5 * h * ay1;
+    const ax2 = qm * vy2 * B, ay2 = qm * (E - vx2 * B);
+
+    const vx3 = st.vx + 0.5 * h * ax2, vy3 = st.vy + 0.5 * h * ay2;
+    const ax3 = qm * vy3 * B, ay3 = qm * (E - vx3 * B);
+
+    const vx4 = st.vx + h * ax3, vy4 = st.vy + h * ay3;
+    const ax4 = qm * vy4 * B, ay4 = qm * (E - vx4 * B);
+
+    st.x += (h / 6) * (st.vx + 2 * vx2 + 2 * vx3 + vx4);
+    st.y += (h / 6) * (st.vy + 2 * vy2 + 2 * vy3 + vy4);
+    st.vx += (h / 6) * (ax1 + 2 * ax2 + 2 * ax3 + ax4);
+    st.vy += (h / 6) * (ay1 + 2 * ay2 + 2 * ay3 + ay4);
+  }
+
+  function resetParticle() {
+    const rad = state.angleDeg * (Math.PI / 180);
+    state.t = 0;
+    state.x = 0;
+    state.y = 0;
+    state.vx = state.v0 * Math.cos(rad);
+    state.vy = state.v0 * Math.sin(rad);
+    trail = [{ x: 0, y: 0 }];
+    ghostTrail = [];
+  }
+
+  function computeGhost(tEnd) {
+    ghostTrail = [];
+    if (!showMassSpec || tEnd <= 0) return;
+    const rad = state.angleDeg * (Math.PI / 180);
+    const gs = { x: 0, y: 0, vx: state.v0 * Math.cos(rad), vy: state.v0 * Math.sin(rad) };
+    const qm2 = state.q / (2 * state.m); // 2x mass isotope (e.g. deuteron vs proton)
+    const steps = 320;
+    const h = tEnd / steps;
+    ghostTrail.push({ x: 0, y: 0 });
+    for (let i = 0; i < steps; i++) {
+      rk4One(gs, qm2, state.B, state.E, h);
+      ghostTrail.push({ x: gs.x, y: gs.y });
+    }
+  }
+
+  function stopPlay() {
+    playing = false;
+    if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
+    btnPlay.classList.remove("on");
+    btnPlay.textContent = "Play";
+  }
+
+  function step(n = 1) {
+    stopPlay();
+    const count = Math.max(0, Math.floor(Number(n) || 0));
+    const qm = state.q / state.m;
+    const stride = Math.max(1, Math.floor(count / 450));
+    for (let i = 0; i < count; i++) {
+      rk4One(state, qm, state.B, state.E, state.dt);
+      state.t += state.dt;
+      if (i % stride === 0 || i === count - 1) {
+        trail.push({ x: state.x, y: state.y });
+      }
+    }
+    if (trail.length > 700) {
+      const keep = [];
+      const ks = trail.length / 450;
+      for (let i = 0; i < 449; i++) keep.push(trail[Math.floor(i * ks)]);
+      keep.push(trail[trail.length - 1]);
+      trail = keep;
+    }
+    computeGhost(state.t);
+    updateUI();
+  }
+
+  function runTo(tEnd) {
+    stopPlay();
+    const target = Math.max(0, Number(tEnd) || 0);
+    resetParticle();
+    const h = Math.max(1e-16, state.dt);
+    const qm = state.q / state.m;
+    const fullSteps = Math.floor(target / h + 1e-12);
+    const maxSteps = 2000000;
+    const steps = Math.min(fullSteps, maxSteps);
+    const stride = Math.max(1, Math.floor(steps / 420));
+    for (let i = 0; i < steps; i++) {
+      rk4One(state, qm, state.B, state.E, h);
+      state.t += h;
+      if ((i + 1) % stride === 0 || i === steps - 1) {
+        trail.push({ x: state.x, y: state.y });
+      }
+    }
+    const rem = target - state.t;
+    if (rem > 1e-18 && steps < maxSteps) {
+      rk4One(state, qm, state.B, state.E, rem);
+      state.t += rem;
+      trail.push({ x: state.x, y: state.y });
+    }
+    computeGhost(state.t);
+    updateUI();
+  }
+
+  function previewSpan() {
+    const T = periodOf();
+    return T > 0 ? 1.25 * T : 300 * state.dt;
+  }
+
+  function autoPreview() {
+    if (!dtUserSet) state.dt = defaultDt();
+    const span = previewSpan();
+    if (span / state.dt <= 30000) {
+      runTo(span);
+    } else {
+      resetParticle();
+      updateUI();
+    }
+  }
+
+  function fmtNum(v, d) { return Number(v.toFixed(d)).toString(); }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, onChange) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const min = parseFloat(sl.min), max = parseFloat(sl.max);
+    const clamp = v => Math.min(max, Math.max(min, v));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = v;
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = c;
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clamp(disp);
+        num.value = fmtNum(disp, 4);
+        onChange(si);
+      }
+    };
+  }
+
+  const ctlB = bindControl("slB", "numB", v => v, si => si, v => {
+    state.B = v;
+    if (!dtUserSet) state.dt = defaultDt();
+    autoPreview();
+  });
+  const ctlE = bindControl("slE", "numE", v => v * 1e3, si => si * 1e-3, v => {
+    state.E = v;
+    autoPreview();
+  });
+  const ctlV0 = bindControl("slV0", "numV0", v => v * 1e6, si => si * 1e-6, v => {
+    state.v0 = Math.max(0, v);
+    autoPreview();
+  });
+  const ctlAng = bindControl("slAng", "numAng", v => v, si => si, v => {
+    state.angleDeg = v;
+    autoPreview();
+  });
+
+  function setParticle(p) {
+    if (p !== "proton" && p !== "electron") return;
+    state.particle = p;
+    syncQM();
+    partBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.particle === p)));
+    if (!dtUserSet) state.dt = defaultDt();
+    autoPreview();
+  }
+  partBtns.forEach(b => b.addEventListener("click", () => setParticle(b.dataset.particle)));
+
+  btnVelSel.addEventListener("click", () => {
+    if (Math.abs(state.B) < 1e-6) ctlB.setSI(0.2);
+    ctlAng.setSI(0);
+    ctlE.setSI(state.v0 * state.B);
+  });
+
+  btnMassSpec.addEventListener("click", () => {
+    showMassSpec = !showMassSpec;
+    btnMassSpec.classList.toggle("on", showMassSpec);
+    computeGhost(state.t);
+    draw();
+  });
+
+  function fmtLen(m) {
+    const a = Math.abs(m);
+    if (a === 0) return "∞";
+    if (a >= 1) return m.toFixed(3) + " m";
+    if (a >= 1e-2) return (m * 100).toFixed(2) + " cm";
+    if (a >= 1e-3) return (m * 1e3).toFixed(2) + " mm";
+    return (m * 1e6).toFixed(1) + " µm";
+  }
+
+  function fmtPeriod(t) {
+    if (t <= 0) return "∞";
+    if (t >= 1e-6) return (t * 1e6).toFixed(2) + " µs";
+    if (t >= 1e-9) return (t * 1e9).toFixed(2) + " ns";
+    return (t * 1e12).toFixed(1) + " ps";
+  }
+
+  function fitCanvas(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(canvas.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function draw() {
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    // Compute symmetric world bounds around trail & ghostTrail
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    const rc = rCycOf();
+    const refScale = rc > 0 ? rc : Math.max(1e-6, state.v0 * Math.max(state.t, 1e-7));
+    minX = -0.4 * refScale; maxX = 1.6 * refScale;
+    minY = -1.2 * refScale; maxY = 1.2 * refScale;
+
+    trail.forEach(p => {
+      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+    });
+    ghostTrail.forEach(p => {
+      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+    });
+
+    const pad = 34;
+    const vw = Math.max(80, w - 2 * pad);
+    const vh = Math.max(80, h - 2 * pad);
+    const spanX = Math.max(1e-9, (maxX - minX) * 1.25);
+    const spanY = Math.max(1e-9, (maxY - minY) * 1.25);
+    const scale = Math.min(vw / spanX, vh / spanY);
+    const cxWorld = 0.5 * (minX + maxX);
+    const cyWorld = 0.5 * (minY + maxY);
+
+    const sx = x => w * 0.5 + (x - cxWorld) * scale;
+    const sy = y => h * 0.5 - (y - cyWorld) * scale;
+
+    // Background field symbols: B_z dots/crosses
+    if (Math.abs(state.B) > 1e-6) {
+      const outOfPage = state.B > 0;
+      ctx.strokeStyle = "rgba(3, 105, 161, 0.18)";
+      ctx.fillStyle = "rgba(3, 105, 161, 0.24)";
+      ctx.lineWidth = 1.1;
+      const stepPx = 44;
+      for (let gx = 28; gx < w - 18; gx += stepPx) {
+        for (let gy = 28; gy < h - 18; gy += stepPx) {
+          ctx.beginPath(); ctx.arc(gx, gy, 5.5, 0, Math.PI * 2); ctx.stroke();
+          if (outOfPage) {
+            ctx.beginPath(); ctx.arc(gx, gy, 1.8, 0, Math.PI * 2); ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(gx - 3.5, gy - 3.5); ctx.lineTo(gx + 3.5, gy + 3.5);
+            ctx.moveTo(gx + 3.5, gy - 3.5); ctx.lineTo(gx - 3.5, gy + 3.5);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    // Background E_y vertical field arrows
+    if (Math.abs(state.E) > 1e-3) {
+      const dir = state.E > 0 ? -1 : 1; // +y is UP on screen (-1 px)
+      ctx.strokeStyle = "rgba(194, 65, 12, 0.22)";
+      ctx.fillStyle = "rgba(194, 65, 12, 0.28)";
+      ctx.lineWidth = 1.4;
+      for (let gx = 48; gx < w - 36; gx += 76) {
+        ctx.beginPath();
+        ctx.moveTo(gx, h - 26); ctx.lineTo(gx, 26);
+        ctx.stroke();
+        const tipY = dir < 0 ? 26 : h - 26;
+        ctx.beginPath();
+        ctx.moveTo(gx, tipY);
+        ctx.lineTo(gx - 4, tipY - dir * 8);
+        ctx.lineTo(gx + 4, tipY - dir * 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Axes through origin (0, 0)
+    const ox = sx(0), oy = sy(0);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(10, oy); ctx.lineTo(w - 10, oy);
+    ctx.moveTo(ox, 10); ctx.lineTo(ox, h - 10);
+    ctx.stroke();
+
+    // Ghost 2m isotope trajectory (Mass Spectrometer comparison)
+    if (showMassSpec && ghostTrail.length > 1) {
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#6d28d9";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ghostTrail.forEach((p, i) => {
+        const px = sx(p.x), py = sy(p.y);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.restore();
+      const gl = ghostTrail[ghostTrail.length - 1];
+      ctx.fillStyle = "#6d28d9";
+      ctx.beginPath(); ctx.arc(sx(gl.x), sy(gl.y), 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Main particle trajectory
+    if (trail.length > 1) {
+      ctx.strokeStyle = state.q > 0 ? "#0369a1" : "#c2410c";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      trail.forEach((p, i) => {
+        const px = sx(p.x), py = sy(p.y);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+
+    // Origin launch marker
+    ctx.fillStyle = "#15803d";
+    ctx.beginPath(); ctx.arc(ox, oy, 4, 0, Math.PI * 2); ctx.fill();
+
+    // Current particle dot + velocity vector arrow
+    const px = sx(state.x), py = sy(state.y);
+    const spd = Math.hypot(state.vx, state.vy);
+    if (spd > 1e-6) {
+      const vxN = state.vx / spd, vyN = state.vy / spd;
+      const alen = 28;
+      const tx = px + vxN * alen, ty = py - vyN * alen;
+      ctx.strokeStyle = "#15803d";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+      const ang = Math.atan2(ty - py, tx - px);
+      ctx.fillStyle = "#15803d";
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - 7 * Math.cos(ang - 0.4), ty - 7 * Math.sin(ang - 0.4));
+      ctx.lineTo(tx - 7 * Math.cos(ang + 0.4), ty - 7 * Math.sin(ang + 0.4));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = state.q > 0 ? "#0369a1" : "#c2410c";
+    ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(state.q > 0 ? "+" : "−", px, py + 3.5);
+
+    // Top-left field & scale HUD badge
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(10, 10, 218, showMassSpec ? 42 : 26, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    const bTxt = state.B > 0 ? "B_z ⊙ (out)" : state.B < 0 ? "B_z ⊗ (in)" : "B_z = 0";
+    const eTxt = state.E > 0 ? "E_y ↑" : state.E < 0 ? "E_y ↓" : "E_y = 0";
+    ctx.fillText(bTxt + "   " + eTxt, 18, 26);
+    if (showMassSpec) {
+      ctx.fillStyle = "#6d28d9";
+      ctx.fillText("--- 2× mass isotope (r ∝ m)", 18, 42);
+    }
+
+    // Physical scale bar bottom-right
+    const barPx = 64;
+    const barWorld = barPx / scale;
+    ctx.strokeStyle = "#1e1c1a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w - 16 - barPx, h - 16);
+    ctx.lineTo(w - 16, h - 16);
+    ctx.stroke();
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(fmtLen(barWorld), w - 16 - barPx / 2, h - 22);
+  }
+
+  function updateUI() {
+    const rc = rCycOf();
+    const Tc = periodOf();
+    const vsel = vSelOf();
+    const spd = Math.hypot(state.vx, state.vy);
+    const KE = 0.5 * state.m * spd * spd;
+    const KE0 = 0.5 * state.m * state.v0 * state.v0;
+    const dKePct = KE0 > 0 ? ((KE - KE0) / KE0) * 100 : 0;
+    const keEv = KE / E_CHARGE;
+
+    document.getElementById("roR").textContent = fmtLen(rc);
+    document.getElementById("roT").textContent = fmtPeriod(Tc);
+    document.getElementById("roVsel").textContent = Math.abs(state.B) > 1e-12 ? (vsel / 1e6).toFixed(2) + " Mm/s" : "—";
+    document.getElementById("roSpd").textContent = (spd / 1e6).toFixed(3) + " Mm/s";
+    document.getElementById("roKE").textContent = keEv >= 1e3 ? (keEv / 1e3).toFixed(2) + " keV" : keEv.toFixed(1) + " eV";
+    document.getElementById("roDke").textContent = (dKePct >= 0 ? "+" : "") + dKePct.toFixed(3) + " %";
+    draw();
+  }
+
+  function animLoop(ts) {
+    if (!playing) return;
+    if (!lastTs) lastTs = ts;
+    const elapsedSec = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    const span = previewSpan();
+    const simAdvance = (elapsedSec / 3.0) * span;
+    const steps = Math.max(1, Math.min(400, Math.round(simAdvance / state.dt)));
+    const qm = state.q / state.m;
+    for (let i = 0; i < steps; i++) {
+      if (state.t >= span) break;
+      const h = Math.min(state.dt, span - state.t);
+      rk4One(state, qm, state.B, state.E, h);
+      state.t += h;
+    }
+    trail.push({ x: state.x, y: state.y });
+    computeGhost(state.t);
+    updateUI();
+    if (state.t >= span - 1e-18) {
+      stopPlay();
+      return;
+    }
+    animRaf = requestAnimationFrame(animLoop);
+  }
+
+  btnPlay.addEventListener("click", () => {
+    if (playing) {
+      stopPlay();
+    } else {
+      resetParticle();
+      playing = true;
+      lastTs = 0;
+      btnPlay.classList.add("on");
+      btnPlay.textContent = "Pause";
+      animRaf = requestAnimationFrame(animLoop);
+    }
+  });
+
+  function reset() {
+    stopPlay();
+    dtUserSet = false;
+    showMassSpec = false;
+    btnMassSpec.classList.remove("on");
+    state.particle = DEFAULTS.particle;
+    syncQM();
+    partBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.particle === DEFAULTS.particle)));
+    state.B = DEFAULTS.B;
+    state.E = DEFAULTS.E;
+    state.v0 = DEFAULTS.v0;
+    state.angleDeg = DEFAULTS.angleDeg;
+    state.dt = defaultDt();
+    document.getElementById("slB").value = 0.2; document.getElementById("numB").value = 0.2;
+    document.getElementById("slE").value = 0;   document.getElementById("numE").value = 0;
+    document.getElementById("slV0").value = 1;  document.getElementById("numV0").value = 1;
+    document.getElementById("slAng").value = 0; document.getElementById("numAng").value = 0;
+    runTo(previewSpan());
+  }
+  btnReset.addEventListener("click", reset);
+
+  new ResizeObserver(() => draw()).observe(stage);
+
+  window.demo = {
+    setParticle(p) { setParticle(p); },
+    setB(v) { ctlB.setSI(Number(v)); },
+    setE(v) { ctlE.setSI(Number(v)); },
+    setV0(v) { ctlV0.setSI(Number(v)); },
+    setAngleDeg(v) { ctlAng.setSI(Number(v)); },
+    setDt(dt) {
+      stopPlay();
+      const val = Number(dt);
+      if (isFinite(val) && val > 0) {
+        state.dt = val;
+        dtUserSet = true;
+      }
+    },
+    step,
+    runTo,
+    reset,
+    getState() {
+      const speed = Math.hypot(state.vx, state.vy);
+      const KE = 0.5 * state.m * speed * speed;
+      return {
+        particle: state.particle,
+        B: state.B,
+        E: state.E,
+        v0: state.v0,
+        q: state.q,
+        m: state.m,
+        rCyclotron: rCycOf(),
+        vSelect: vSelOf(),
+        dt: state.dt,
+        t: state.t,
+        x: state.x,
+        y: state.y,
+        vx: state.vx,
+        vy: state.vy,
+        speed,
+        KE
+      };
+    }
+  };
+
+  reset();
+})();
+</script>
+</body>
+</html>

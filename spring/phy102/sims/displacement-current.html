@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maxwell's Displacement Current &amp; B(r) — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W11</span>
+      <h1>Maxwell's Displacement Current &amp; B(r)</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn on" id="btnCmp" aria-pressed="true">Compare Wire</button>
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage">
+      <canvas id="cv" aria-label="Charging circular parallel-plate capacitor displacement current and magnetic field radial profile"></canvas>
+    </section>
+
+    <section class="readouts" aria-live="polite">
+      <div class="ro"><span class="ro-k">Wire I_c</span><span class="ro-v" id="roIc">0 A</span></div>
+      <div class="ro"><span class="ro-k">Enclosed I_d(r)</span><span class="ro-v" id="roId">0 A</span></div>
+      <div class="ro"><span class="ro-k">dΦ_E/dt = I/ε₀</span><span class="ro-v" id="roDphi">0 V·m/s</span></div>
+      <div class="ro"><span class="ro-k">dE/dt in gap</span><span class="ro-v" id="roDedt">0 V/(m·s)</span></div>
+      <div class="ro"><span class="ro-k">Field B(r)</span><span class="ro-v" id="roB">0 µT</span></div>
+      <div class="ro"><span class="ro-k">Peak B(R)</span><span class="ro-v" id="roBmax">0 µT</span></div>
+    </section>
+
+    <aside class="ctrl">
+      <div class="seg-row" role="group" aria-label="Quick probe positions">
+        <button type="button" class="seg-btn" id="btnPreIn" aria-pressed="true">Inside (r=0.6R)</button>
+        <button type="button" class="seg-btn" id="btnPreEdge" aria-pressed="false">Rim (r=R)</button>
+        <button type="button" class="seg-btn" id="btnPreOut" aria-pressed="false">Outside (r=2R)</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slIc">Wire current I_c</label>
+          <span class="ctl-num-wrap"><input type="number" id="numIc" min="0.2" max="10" step="0.2" value="2.0"><span class="ctl-u">A</span></span>
+        </div>
+        <input type="range" id="slIc" min="0.2" max="10" step="0.2" value="2.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR">Plate radius R</label>
+          <span class="ctl-num-wrap"><input type="number" id="numR" min="1.0" max="12.0" step="0.5" value="5.0"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slR" min="1.0" max="12.0" step="0.5" value="5.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slD">Plate gap d</label>
+          <span class="ctl-num-wrap"><input type="number" id="numD" min="0.5" max="5.0" step="0.1" value="1.5"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slD" min="0.5" max="5.0" step="0.1" value="1.5">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slProbe">Probe radius r</label>
+          <span class="ctl-num-wrap"><input type="number" id="numProbe" min="0.5" max="15.0" step="0.2" value="3.0"><span class="ctl-u">cm</span></span>
+        </div>
+        <input type="range" id="slProbe" min="0.5" max="15.0" step="0.2" value="3.0">
+      </div>
+
+      <div class="note">
+        <strong>Ampère–Maxwell law:</strong> Inside the air gap (r &lt; R), enclosed displacement current I<sub>d</sub> = I<sub>c</sub>(r/R)² makes B(r) grow linearly to its peak at r = R. Outside (r ≥ R), I<sub>d</sub> = I<sub>c</sub> identically matches the wire's μ<sub>0</sub>I<sub>c</sub>/(2πr).
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  const EPS0 = 8.8541878128e-12;
+  const MU0 = 4e-7 * Math.PI;
+
+  const DEFAULTS = {
+    Ic: 2.0,
+    Rplate: 0.050,
+    d: 0.015,
+    r: 0.030
+  };
+
+  const state = {
+    Ic: DEFAULTS.Ic,
+    Rplate: DEFAULTS.Rplate,
+    d: DEFAULTS.d,
+    r: DEFAULTS.r,
+    compare: true
+  };
+
+  function compute() {
+    const area = Math.PI * state.Rplate * state.Rplate;
+    const dEdt = state.Ic / (EPS0 * area);
+    const dPhiEdt = state.Ic / EPS0;
+    const inside = state.r < state.Rplate;
+    const Id = inside ? state.Ic * (state.r / state.Rplate) * (state.r / state.Rplate) : state.Ic;
+    let B = 0;
+    if (state.r > 1e-12) {
+      B = inside
+        ? (MU0 * state.Ic * state.r) / (2 * Math.PI * state.Rplate * state.Rplate)
+        : (MU0 * state.Ic) / (2 * Math.PI * state.r);
+    }
+    const Bmax = (MU0 * state.Ic) / (2 * Math.PI * state.Rplate);
+    const Bwire = state.r > 1e-12 ? (MU0 * state.Ic) / (2 * Math.PI * state.r) : 0;
+    return { dEdt, dPhiEdt, Id, B, Bmax, Bwire, inside };
+  }
+
+  function fmtSI(val, unit) {
+    if (!isFinite(val)) return "0 " + unit;
+    const a = Math.abs(val);
+    if (a === 0) return "0 " + unit;
+    if (a >= 1e6 || a < 1e-9) {
+      return val.toExponential(2) + " " + unit;
+    }
+    const p = [[1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"]];
+    for (const [s, pre] of p) {
+      if (a >= s * 0.999 || s === 1e-9) {
+        const n = val / s;
+        const txt = Math.abs(n) >= 100 ? n.toFixed(1) : Math.abs(n) >= 10 ? n.toFixed(2) : n.toFixed(3);
+        return txt + " " + pre + unit;
+      }
+    }
+    return val.toExponential(2) + " " + unit;
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw = 1.8) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ux = dx / len, uy = dy / len;
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    const ah = Math.min(7, len * 0.42);
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - ah * ux + ah * 0.45 * uy, y2 - ah * uy - ah * 0.45 * ux);
+    ctx.lineTo(x2 - ah * ux - ah * 0.45 * uy, y2 - ah * uy + ah * 0.45 * ux);
+    ctx.closePath(); ctx.fill();
+  }
+
+  function draw() {
+    const cv = document.getElementById("cv");
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = w < 460 || h < 250;
+    const m = compute();
+    const splitX = Math.round(w * (compact ? 0.45 : 0.46));
+
+    // Vertical divider
+    ctx.strokeStyle = "#e6e2d8";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(splitX, 8); ctx.lineTo(splitX, h - 8); ctx.stroke();
+
+    // --- LEFT TOP: SIDE VIEW OF CHARGING CAPACITOR ---
+    const topH = Math.round(h * 0.44);
+    const sCx = splitX * 0.50;
+    const sCy = topH * 0.54;
+    const gapPx = Math.max(compact ? 22 : 34, Math.min(compact ? 42 : 68, (state.d / 0.05) * (compact ? 42 : 68)));
+    const plateH = Math.max(compact ? 38 : 66, Math.min(topH - (compact ? 28 : 42), (state.Rplate / 0.12) * (compact ? 72 : 120) + (compact ? 20 : 32)));
+    const pLx = sCx - gapPx / 2;
+    const pRx = sCx + gapPx / 2;
+
+    // Wires & conduction current arrows
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(10, sCy); ctx.lineTo(pLx, sCy);
+    ctx.moveTo(pRx, sCy); ctx.lineTo(splitX - 10, sCy);
+    ctx.stroke();
+    drawArrow(ctx, 16, sCy - 9, pLx - 8, sCy - 9, "#c2410c", 1.8);
+    drawArrow(ctx, pRx + 8, sCy - 9, splitX - 16, sCy - 9, "#c2410c", 1.8);
+
+    // Plates (+Q left, -Q right)
+    ctx.fillStyle = "#b91c1c";
+    ctx.fillRect(pLx - 5, sCy - plateH / 2, 5, plateH);
+    ctx.fillStyle = "#1d4ed8";
+    ctx.fillRect(pRx, sCy - plateH / 2, 5, plateH);
+
+    // Growing E-field arrows across gap
+    const nE = compact ? 3 : 5;
+    for (let i = 0; i < nE; i++) {
+      const ey = sCy - plateH * 0.36 + (i / Math.max(1, nE - 1)) * (plateH * 0.72);
+      drawArrow(ctx, pLx + 4, ey, pRx - 4, ey, "#0369a1", 1.5);
+    }
+
+    // Amperian loop cross-section marker at radius r
+    const rRatio = Math.min(1.38, state.r / state.Rplate);
+    const loopHalfH = (plateH / 2) * rRatio;
+    ctx.strokeStyle = "#6d28d9";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(sCx, Math.max(14, sCy - loopHalfH));
+    ctx.lineTo(sCx, Math.min(topH - 6, sCy + loopHalfH));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Labels for Side View
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Side View: Wire I_c \u2192 Gap I_d", 8, compact ? 12 : 16);
+    ctx.font = "700 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.fillStyle = "#c2410c";
+    ctx.textAlign = "center";
+    ctx.fillText("I_c", (12 + pLx) / 2, sCy - 14);
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("dE/dt", sCx, sCy - plateH / 2 - 4);
+
+    // --- LEFT BOTTOM: GAP END-ON CROSS-SECTION ---
+    ctx.strokeStyle = "#ece9e1";
+    ctx.beginPath(); ctx.moveTo(8, topH); ctx.lineTo(splitX - 8, topH); ctx.stroke();
+
+    const endCy = topH + (h - topH) * 0.54;
+    const maxVisR = Math.min(splitX * 0.36, (h - topH) * 0.38);
+    const scaleR = maxVisR / Math.max(state.Rplate * 1.6, state.r * 1.15);
+    const rPlatePx = state.Rplate * scaleR;
+    const rProbePx = state.r * scaleR;
+
+    // Circular capacitor plate (filled soft blue = uniform dE/dt into page)
+    ctx.fillStyle = "rgba(3,105,161,0.12)";
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(sCx, endCy, rPlatePx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Shaded enclosed displacement-current area pi * min(r, R)^2
+    const rEncPx = Math.min(rProbePx, rPlatePx);
+    ctx.fillStyle = "rgba(109,40,217,0.22)";
+    ctx.beginPath(); ctx.arc(sCx, endCy, rEncPx, 0, Math.PI * 2); ctx.fill();
+
+    // Dashed Amperian loop at radius r
+    ctx.strokeStyle = "#6d28d9";
+    ctx.lineWidth = 2.0;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(sCx, endCy, rProbePx, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Tangential B arrows on Amperian loop (clockwise for +dE/dt into page)
+    if (rProbePx > 8) {
+      for (let k = 0; k < 4; k++) {
+        const ang = k * Math.PI / 2;
+        const bx = sCx + rProbePx * Math.cos(ang);
+        const by = endCy + rProbePx * Math.sin(ang);
+        const tx = -Math.sin(ang), ty = Math.cos(ang);
+        drawArrow(ctx, bx - tx * 5, by - ty * 5, bx + tx * 8, by + ty * 8, "#15803d", 1.8);
+      }
+    }
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Gap Cross-Section (End View)", 8, topH + (compact ? 12 : 16));
+    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#6d28d9";
+    const ratioPct = ((m.Id / Math.max(1e-9, state.Ic)) * 100).toFixed(0);
+    ctx.fillText(`I_d(r)/I_c = ${ratioPct}% (${m.inside ? "r < R" : "r \u2265 R"})`, sCx, h - (compact ? 5 : 10));
+
+    // --- RIGHT: RADIAL B(r) PROFILE PLOT + ENCLOSED CURRENT BAR ---
+    const rx0 = splitX + (compact ? 34 : 50);
+    const rx1 = w - (compact ? 10 : 16);
+    const rw = Math.max(60, rx1 - rx0);
+    const pTop = compact ? 20 : 28;
+    const barH = compact ? 38 : 52;
+    const pBot = h - barH - (compact ? 20 : 28);
+    const pH = Math.max(50, pBot - pTop);
+
+    const rMax = Math.max(state.Rplate * 2.6, state.r * 1.18, 0.05);
+    const bLim = m.Bmax * (state.compare ? 1.65 : 1.20);
+    const rToX = rr => rx0 + Math.min(1, Math.max(0, rr / rMax)) * rw;
+    const bToY = bb => pBot - Math.min(1, Math.max(0, bb / bLim)) * pH;
+
+    ctx.fillStyle = "#fcfbf9";
+    ctx.fillRect(rx0, pTop, rw, pH);
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.strokeRect(rx0, pTop, rw, pH);
+
+    // Inside plate region tint
+    const xR = rToX(state.Rplate);
+    ctx.fillStyle = "rgba(3,105,161,0.06)";
+    ctx.fillRect(rx0, pTop, Math.max(0, xR - rx0), pH);
+
+    // Vertical dashed boundary r = R
+    ctx.strokeStyle = "rgba(3,105,161,0.5)";
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(xR, pTop); ctx.lineTo(xR, pBot); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const Np = 180;
+    // Compare Wire B_wire(r) = mu0*Ic/(2*pi*r)
+    if (state.compare) {
+      ctx.strokeStyle = "#c2410c";
+      ctx.lineWidth = 1.7;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      let started = false;
+      for (let i = 1; i <= Np; i++) {
+        const rr = (i / Np) * rMax;
+        const bw = (MU0 * state.Ic) / (2 * Math.PI * rr);
+        if (bw > bLim * 1.02) continue;
+        const px = rToX(rr), py = bToY(bw);
+        if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Gap magnetic field B_gap(r)
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i <= Np; i++) {
+      const rr = (i / Np) * rMax;
+      const bg = rr < state.Rplate
+        ? (MU0 * state.Ic * rr) / (2 * Math.PI * state.Rplate * state.Rplate)
+        : (MU0 * state.Ic) / (2 * Math.PI * rr);
+      const px = rToX(rr), py = bToY(bg);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Probe vertical line & dot
+    const xrNow = rToX(state.r);
+    ctx.strokeStyle = "rgba(109,40,217,0.38)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(xrNow, pTop); ctx.lineTo(xrNow, pBot); ctx.stroke();
+    ctx.fillStyle = "#6d28d9";
+    ctx.beginPath(); ctx.arc(xrNow, bToY(m.B), 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.2; ctx.stroke();
+
+    // Plot labels
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Magnetic Field B(r)", rx0 + 2, pTop - 5);
+    ctx.textAlign = "right";
+    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("\u2014Gap B(r) ", rx1 - (state.compare ? (compact ? 48 : 66) : 0), pTop - 5);
+    if (state.compare) {
+      ctx.fillStyle = "#c2410c";
+      ctx.fillText("--Wire 1/r", rx1, pTop - 5);
+    }
+
+    ctx.fillStyle = "#58544e";
+    ctx.fillText(fmtSI(bLim, "T"), rx0 - 4, pTop + 7);
+    ctx.fillText("0", rx0 - 4, pBot);
+    ctx.textAlign = "left"; ctx.fillText("0", rx0, pBot + (compact ? 10 : 12));
+    ctx.fillStyle = "#0369a1"; ctx.textAlign = "center";
+    ctx.fillText("R=" + (state.Rplate * 100).toFixed(1) + "cm", xR, pBot + (compact ? 10 : 12));
+    ctx.fillStyle = "#58544e"; ctx.textAlign = "right";
+    ctx.fillText((rMax * 100).toFixed(1) + "cm", rx1, pBot + (compact ? 10 : 12));
+
+    // Bottom right comparison bars: Wire Conduction I_c vs Enclosed Displacement I_d(r)
+    const barTop = pBot + (compact ? 16 : 22);
+    const rowH = Math.max(14, (h - barTop - 6) / 2);
+    const drawCurBar = (idx, lbl, val, col) => {
+      const yy = barTop + idx * rowH;
+      const frac = Math.min(1, Math.max(0, val / Math.max(1e-9, state.Ic)));
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(lbl, rx0, yy + 8);
+      ctx.textAlign = "right";
+      ctx.fillStyle = col;
+      ctx.fillText(val.toFixed(3) + " A", rx1, yy + 8);
+      ctx.fillStyle = "#ece9e1";
+      ctx.fillRect(rx0, yy + 10, rw, Math.max(5, rowH * 0.34));
+      ctx.fillStyle = col;
+      ctx.fillRect(rx0, yy + 10, frac * rw, Math.max(5, rowH * 0.34));
+    };
+    drawCurBar(0, "Wire conduction I_c", state.Ic, "#c2410c");
+    drawCurBar(1, "Enclosed I_d(r)", m.Id, "#6d28d9");
+  }
+
+  function updateUI() {
+    const m = compute();
+    document.getElementById("roIc").textContent = state.Ic.toFixed(2) + " A";
+    document.getElementById("roId").textContent = m.Id.toFixed(3) + " A";
+    document.getElementById("roDphi").textContent = m.dPhiEdt.toExponential(2) + " V\u00b7m/s";
+    document.getElementById("roDedt").textContent = m.dEdt.toExponential(2) + " V/(m\u00b7s)";
+    document.getElementById("roB").textContent = fmtSI(m.B, "T");
+    document.getElementById("roBmax").textContent = fmtSI(m.Bmax, "T");
+    draw();
+  }
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, onChange, decimals) {
+    const sl = document.getElementById(slId), num = document.getElementById(numId);
+    const clamp = v => Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), v));
+    const fmt = v => typeof decimals === "number" ? Number(v.toFixed(decimals)) : Number(Number(v).toPrecision(5));
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      num.value = fmt(v);
+      onChange(scaleToSI(v));
+    });
+    num.addEventListener("input", () => {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clamp(v);
+        sl.value = c;
+        onChange(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", () => {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clamp(v) : parseFloat(sl.value);
+      sl.value = c; num.value = fmt(c);
+      onChange(scaleToSI(c));
+    });
+    return {
+      setSI(si) {
+        if (!isFinite(si)) return;
+        const d = scaleFromSI(si);
+        sl.value = clamp(d);
+        num.value = fmt(d);
+        onChange(si);
+      }
+    };
+  }
+
+  const ctlIc = bindControl("slIc", "numIc", v => v, si => si, si => { state.Ic = Math.max(0, si); updateUI(); }, 2);
+  const ctlR = bindControl("slR", "numR", v => v * 1e-2, si => si * 1e2, si => { state.Rplate = Math.max(1e-4, si); updateUI(); }, 2);
+  const ctlD = bindControl("slD", "numD", v => v * 1e-2, si => si * 1e2, si => { state.d = Math.max(1e-4, si); updateUI(); }, 2);
+  const ctlProbe = bindControl("slProbe", "numProbe", v => v * 1e-2, si => si * 1e2, si => { state.r = Math.max(0, si); updateUI(); }, 2);
+
+  const btnPreIn = document.getElementById("btnPreIn");
+  const btnPreEdge = document.getElementById("btnPreEdge");
+  const btnPreOut = document.getElementById("btnPreOut");
+  function setProbePreset(which) {
+    btnPreIn.setAttribute("aria-pressed", String(which === "in"));
+    btnPreEdge.setAttribute("aria-pressed", String(which === "edge"));
+    btnPreOut.setAttribute("aria-pressed", String(which === "out"));
+    if (which === "in") ctlProbe.setSI(state.Rplate * 0.6);
+    else if (which === "edge") ctlProbe.setSI(state.Rplate);
+    else ctlProbe.setSI(state.Rplate * 2.0);
+  }
+  btnPreIn.addEventListener("click", () => setProbePreset("in"));
+  btnPreEdge.addEventListener("click", () => setProbePreset("edge"));
+  btnPreOut.addEventListener("click", () => setProbePreset("out"));
+
+  document.getElementById("btnCmp").addEventListener("click", () => {
+    state.compare = !state.compare;
+    const b = document.getElementById("btnCmp");
+    b.classList.toggle("on", state.compare);
+    b.setAttribute("aria-pressed", String(state.compare));
+    draw();
+  });
+
+  function resetAll() {
+    ctlIc.setSI(DEFAULTS.Ic);
+    ctlR.setSI(DEFAULTS.Rplate);
+    ctlD.setSI(DEFAULTS.d);
+    ctlProbe.setSI(DEFAULTS.r);
+    btnPreIn.setAttribute("aria-pressed", "true");
+    btnPreEdge.setAttribute("aria-pressed", "false");
+    btnPreOut.setAttribute("aria-pressed", "false");
+  }
+
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setIc(A) { ctlIc.setSI(Number(A)); },
+    setRplate(m) { ctlR.setSI(Number(m)); },
+    setD(m) { ctlD.setSI(Number(m)); },
+    setProbeR(m) { ctlProbe.setSI(Number(m)); },
+    reset() { resetAll(); },
+    getState() {
+      const m = compute();
+      return {
+        Ic: state.Ic,
+        Rplate: state.Rplate,
+        d: state.d,
+        r: state.r,
+        Id: m.Id,
+        IdTotal: state.Ic,
+        dPhiEdt: m.dPhiEdt,
+        dEdt: m.dEdt,
+        B: m.B
+      };
+    }
+  };
+
+  updateUI();
+
+  const stageEl = document.querySelector(".stage");
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => draw()).observe(stageEl);
+  }
+  window.addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gaussian Flux Counter — PHY102</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --surface: #ffffff; --panel: #f4f3ee;
+    --border: #d8d4ca; --ink: #1e1c1a; --muted: #58544e;
+    --accent: #0369a1; --accent-soft: #e0f2fe; --accent2: #c2410c;
+    --green: #15803d; --red: #b91c1c; --purple: #6d28d9;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 13px; line-height: 1.3;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 36px minmax(0, 1fr);
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 0 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .wk {
+    flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    color: var(--accent); background: var(--accent-soft);
+    padding: 2px 6px; border-radius: 999px;
+  }
+  .hdr h1 {
+    margin: 0; font-size: 14px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-btns { display: flex; align-items: center; gap: 5px; flex: none; }
+  .hbtn {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .hbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(285px, 29vw, 340px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "stage ctrl" "readouts ctrl";
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .stage {
+    grid-area: stage; position: relative; min-height: 0; min-width: 0;
+    padding: 8px 10px 4px; background: var(--bg); overflow: hidden;
+  }
+  .stage canvas {
+    display: block; width: 100%; height: 100%;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    touch-action: none; cursor: grab;
+  }
+  .stage canvas:active { cursor: grabbing; }
+  .readouts {
+    grid-area: readouts;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 5px; padding: 4px 10px 8px; min-width: 0;
+  }
+  .ro {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; min-width: 0;
+  }
+  .ro-k {
+    display: block; font-family: var(--mono); font-size: 9.5px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v {
+    display: block; font-family: var(--mono); font-size: 12.5px;
+    font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctrl {
+    grid-area: ctrl; display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seg-btn {
+    flex: 1 1 auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .ctl {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; min-width: 0;
+  }
+  .ctl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; margin-bottom: 3px; min-width: 0;
+  }
+  .ctl label {
+    flex: 1; min-width: 0; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  .ctl input[type="number"] {
+    width: 62px; height: 22px; padding: 1px 4px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    text-align: right;
+  }
+  .ctl-u { font-family: var(--mono); font-size: 10px; color: var(--muted); flex: none; }
+  .ctl input[type="range"] {
+    display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--accent);
+  }
+  .note {
+    margin-top: auto; padding: 6px 8px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+
+  @media (max-width: 719px) {
+    .app { grid-template-rows: 30px minmax(0, 1fr); }
+    .hdr { padding: 0 7px; gap: 5px; }
+    .hdr h1 { font-size: 12px; }
+    .wk { font-size: 9.5px; padding: 1px 5px; }
+    .hbtn { font-size: 10px; padding: 2px 6px; }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-areas: "stage" "readouts" "ctrl";
+    }
+    .stage { padding: 4px 6px 2px; }
+    .readouts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px; padding: 2px 6px 4px;
+    }
+    .ro { padding: 2px 5px; }
+    .ro-k { font-size: 8.5px; }
+    .ro-v { font-size: 10.5px; }
+    .ctrl {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start; gap: 4px 5px;
+      padding: 4px 6px 6px;
+      border-left: 0; border-top: 1px solid var(--border);
+    }
+    .seg-row { grid-column: 1 / -1; gap: 3px; }
+    .seg-btn { font-size: 9.5px; padding: 3px 4px; }
+    .ctl { padding: 3px 5px; }
+    .ctl-top { margin-bottom: 1px; gap: 2px; }
+    .ctl label { font-size: 9.8px; }
+    .ctl input[type="number"] { width: 46px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl-u { font-size: 9px; }
+    .ctl input[type="range"] { height: 13px; }
+    .note { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-left">
+      <span class="wk">W2</span>
+      <h1>Gaussian Flux Counter (&oint; E&middot;dA = Q<sub>enc</sub>/&epsilon;<sub>0</sub>)</h1>
+    </div>
+    <div class="hdr-btns">
+      <button type="button" class="hbtn" id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage" aria-label="Gaussian surface flux canvas">
+      <canvas id="cv"></canvas>
+    </section>
+
+    <section class="readouts" aria-label="Gauss law flux readouts">
+      <div class="ro"><span class="ro-k">Enclosed Q<sub>enc</sub></span><span class="ro-v" id="roQenc">—</span></div>
+      <div class="ro"><span class="ro-k">Q<sub>enc</sub> / &epsilon;<sub>0</sub></span><span class="ro-v" id="roFlux">—</span></div>
+      <div class="ro"><span class="ro-k">Direct &oint; E&middot;dA</span><span class="ro-v" id="roNum">—</span></div>
+      <div class="ro"><span class="ro-k">Surface Center c<sub>x</sub></span><span class="ro-v" id="roCx">—</span></div>
+      <div class="ro"><span class="ro-k">Surface Radius R</span><span class="ro-v" id="roR">—</span></div>
+      <div class="ro"><span class="ro-k">Enclosed Charges</span><span class="ro-v" id="roInside">—</span></div>
+    </section>
+
+    <aside class="ctrl" aria-label="Gaussian surface and charge controls">
+      <div class="seg-row" role="group" aria-label="Gaussian surface shape">
+        <button type="button" class="seg-btn" id="btnSphere" aria-pressed="true">Sphere (R)</button>
+        <button type="button" class="seg-btn" id="btnBox" aria-pressed="false">Shifted Box</button>
+        <button type="button" class="seg-btn" id="btnDipoleZero">Zero-Flux Dipole</button>
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slR">Surface Radius R</label>
+          <span class="ctl-num-wrap"><input type="number" id="numR" step="0.01" min="0.05" max="1.20"><span class="ctl-u">m</span></span>
+        </div>
+        <input type="range" id="slR" min="0.06" max="0.60" step="0.01" value="0.22">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slCx">Surface Center c<sub>x</sub></label>
+          <span class="ctl-num-wrap"><input type="number" id="numCx" step="0.01" min="-0.80" max="0.80"><span class="ctl-u">m</span></span>
+        </div>
+        <input type="range" id="slCx" min="-0.45" max="0.45" step="0.01" value="0.00">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ1">q<sub>1</sub> at (&minus;0.30, 0)</label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ1" step="0.5" min="-50" max="50"><span class="ctl-u">nC</span></span>
+        </div>
+        <input type="range" id="slQ1" min="-10" max="10" step="0.5" value="4.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ2">q<sub>2</sub> at (0.00, 0)</label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ2" step="0.5" min="-50" max="50"><span class="ctl-u">nC</span></span>
+        </div>
+        <input type="range" id="slQ2" min="-10" max="10" step="0.5" value="-2.0">
+      </div>
+
+      <div class="ctl">
+        <div class="ctl-top">
+          <label for="slQ3">q<sub>3</sub> at (+0.30, 0)</label>
+          <span class="ctl-num-wrap"><input type="number" id="numQ3" step="0.5" min="-50" max="50"><span class="ctl-u">nC</span></span>
+        </div>
+        <input type="range" id="slQ3" min="-10" max="10" step="0.5" value="3.0">
+      </div>
+
+      <div class="note">
+        <strong>Drag</strong> the dashed orange Gaussian surface horizontally or drag its right handle to resize <em>R</em>. External charges contribute equal inward (&minus;) and outward (+) field crossings, giving zero net flux!
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const K_E = 8.9875517923e9;
+  const EPS0 = 8.8541878128e-12;
+
+  const DEFAULTS = {
+    radius: 0.22,
+    cx: 0.00,
+    q1: 4.0e-9,
+    q2: -2.0e-9,
+    q3: 3.0e-9
+  };
+
+  const state = {
+    radius: DEFAULTS.radius,
+    cx: DEFAULTS.cx,
+    shape: "sphere",
+    charges: [
+      { id: "q1", x: -0.30, y: 0, q: DEFAULTS.q1 },
+      { id: "q2", x:  0.00, y: 0, q: DEFAULTS.q2 },
+      { id: "q3", x:  0.30, y: 0, q: DEFAULTS.q3 }
+    ],
+    qEnc: 0,
+    flux: 0,
+    fluxIntegral: 0
+  };
+
+  function isEnclosed(c) {
+    if (state.shape === "box") {
+      return Math.abs(c.x - state.cx) < state.radius && Math.abs(c.y) < state.radius;
+    }
+    return Math.hypot(c.x - state.cx, c.y) < state.radius;
+  }
+
+  // Direct numerical 3D surface integral oint E.dA on sphere of radius R centered at (cx,0,0)
+  // Using smooth cosine-clustered quadrature around polar angle theta = 0 (u = cos(theta) = 1 - 2*t^2)
+  function computeNumericalFluxSphere() {
+    const R = Math.max(1e-6, state.radius);
+    let total = 0;
+    const N = 160;
+    for (let i = 0; i < state.charges.length; i++) {
+      const c = state.charges[i];
+      if (c.q === 0) continue;
+      const d = Math.hypot(c.x - state.cx, c.y);
+      if (Math.abs(d - R) < 1e-4) {
+        total += (d < R ? 1 : 0) * (c.q / EPS0);
+        continue;
+      }
+      // Integral over u in [-1, 1] of 2*pi*R^2 * K_E * q * (R - d*u) / (R^2 + d^2 - 2*R*d*u)^1.5 du
+      // Substitute u = 1 - 2*t^2, du = -4*t dt, t in [0, 1] to cluster points near u = 1 (closest pole)
+      let sum = 0;
+      const dt = 1 / N;
+      for (let k = 0; k < N; k++) {
+        const t = (k + 0.5) * dt;
+        const u = 1 - 2 * t * t;
+        const dist2 = Math.max(1e-12, R * R + d * d - 2 * R * d * u);
+        const integrand = (R - d * u) / (dist2 * Math.sqrt(dist2));
+        sum += integrand * (4 * t) * dt;
+      }
+      total += 2 * Math.PI * R * R * K_E * c.q * sum;
+    }
+    return total;
+  }
+
+  function field2D(x, y) {
+    let ex = 0, ey = 0;
+    for (let i = 0; i < state.charges.length; i++) {
+      const c = state.charges[i];
+      if (c.q === 0) continue;
+      const dx = x - c.x, dy = y - c.y;
+      const r2 = dx * dx + dy * dy;
+      if (r2 < 1e-8) return { ex: 0, ey: 0, mag: 0 };
+      const r = Math.sqrt(r2);
+      const fac = (K_E * c.q) / (r2 * r);
+      ex += fac * dx; ey += fac * dy;
+    }
+    return { ex: ex, ey: ey, mag: Math.hypot(ex, ey) };
+  }
+
+  function recompute() {
+    let qEnc = 0;
+    for (let i = 0; i < state.charges.length; i++) {
+      if (isEnclosed(state.charges[i])) qEnc += state.charges[i].q;
+    }
+    state.qEnc = qEnc;
+    state.flux = qEnc / EPS0;
+    state.fluxIntegral = computeNumericalFluxSphere();
+    updateReadouts();
+    draw();
+  }
+
+  function fmtSI(val, unit, sig) {
+    sig = sig || 3;
+    if (!isFinite(val)) return "—";
+    if (Math.abs(val) < 1e-18) return "0 " + unit;
+    const abs = Math.abs(val);
+    const prefixes = [
+      [1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""],
+      [1e-3, "m"], [1e-6, "\u00b5"], [1e-9, "n"], [1e-12, "p"]
+    ];
+    for (let i = 0; i < prefixes.length; i++) {
+      if (abs >= prefixes[i][0] * 0.9999) {
+        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+      }
+    }
+    return val.toExponential(sig - 1) + " " + unit;
+  }
+
+  function fmtNum(v, decimals) {
+    if (!isFinite(v)) return "0";
+    return String(Number(v.toFixed(decimals)));
+  }
+
+  function fitCanvas(cv) {
+    const rect = cv.parentElement.getBoundingClientRect();
+    const cs = getComputedStyle(cv.parentElement);
+    const w = Math.max(120, Math.floor(rect.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    const h = Math.max(120, Math.floor(rect.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, lw, headLen) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const ang = Math.atan2(dy, dx);
+    const hl = Math.min(headLen || 6, len * 0.45);
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    ctx.lineWidth = lw || 1.6;
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hl * 0.6, y2 - Math.sin(ang) * hl * 0.6);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.4), y2 - hl * Math.sin(ang - 0.4));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.4), y2 - hl * Math.sin(ang + 0.4));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function updateReadouts() {
+    document.getElementById("roQenc").textContent = fmtSI(state.qEnc, "C", 3);
+    document.getElementById("roFlux").textContent = fmtSI(state.flux, "V\u00b7m", 3);
+    document.getElementById("roNum").textContent = fmtSI(state.fluxIntegral, "V\u00b7m", 3);
+    document.getElementById("roCx").textContent = state.cx.toFixed(2) + " m";
+    document.getElementById("roR").textContent = state.radius.toFixed(2) + " m";
+    const encIds = state.charges.filter(c => isEnclosed(c) && Math.abs(c.q) > 1e-18).map(c => c.id);
+    document.getElementById("roInside").textContent = encIds.length ? encIds.join(", ") : "None";
+  }
+
+  const cv = document.getElementById("cv");
+  let view = { w: 400, h: 300, scale: 300, ox: 200, oy: 150, halfX: 0.75, halfY: 0.5 };
+
+  function computeView(w, h) {
+    const maxX = Math.max(0.75, Math.abs(state.cx) + state.radius + 0.12);
+    const maxY = Math.max(0.46, state.radius + 0.12);
+    const scale = Math.max(35, Math.min((w - 30) / (2 * maxX), (h - 28) / (2 * maxY)));
+    view = { w: w, h: h, scale: scale, ox: w * 0.5, oy: h * 0.5, halfX: (w * 0.5) / scale, halfY: (h * 0.5) / scale };
+  }
+  function toPx(x, y) { return [view.ox + x * view.scale, view.oy - y * view.scale]; }
+  function toWorld(px, py) { return [(px - view.ox) / view.scale, (view.oy - py) / view.scale]; }
+
+  function traceLine(x0, y0, dir, stepM, maxSteps) {
+    const pts = [[x0, y0]];
+    let x = x0, y = y0;
+    for (let s = 0; s < maxSteps; s++) {
+      const f = field2D(x, y);
+      if (f.mag < 1e-9) break;
+      const vx = dir * f.ex / f.mag, vy = dir * f.ey / f.mag;
+      const f2 = field2D(x + 0.5 * stepM * vx, y + 0.5 * stepM * vy);
+      if (f2.mag < 1e-9) break;
+      x += stepM * dir * f2.ex / f2.mag;
+      y += stepM * dir * f2.ey / f2.mag;
+      pts.push([x, y]);
+      if (Math.abs(x) > view.halfX * 1.15 || Math.abs(y) > view.halfY * 1.15) break;
+      let hit = false;
+      for (let i = 0; i < state.charges.length; i++) {
+        if (Math.abs(state.charges[i].q) > 1e-18 && Math.hypot(x - state.charges[i].x, y - state.charges[i].y) < 0.025) {
+          pts.push([state.charges[i].x, state.charges[i].y]);
+          hit = true; break;
+        }
+      }
+      if (hit) break;
+    }
+    return pts;
+  }
+
+  function draw() {
+    const fitted = fitCanvas(cv);
+    const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
+    computeView(w, h);
+    ctx.clearRect(0, 0, w, h);
+
+    const compact = h < 240;
+
+    // Grid & x-axis
+    ctx.save();
+    ctx.strokeStyle = "#f0ede6";
+    ctx.lineWidth = 1;
+    for (let gx = -1.0; gx <= 1.01; gx += 0.15) {
+      const p = toPx(gx, 0);
+      if (p[0] >= 0 && p[0] <= w) { ctx.beginPath(); ctx.moveTo(p[0], 0); ctx.lineTo(p[0], h); ctx.stroke(); }
+    }
+    for (let gy = -0.75; gy <= 0.76; gy += 0.15) {
+      const p = toPx(0, gy);
+      if (p[1] >= 0 && p[1] <= h) { ctx.beginPath(); ctx.moveTo(0, p[1]); ctx.lineTo(w, p[1]); ctx.stroke(); }
+    }
+    ctx.strokeStyle = "#cbc5b9";
+    ctx.beginPath(); ctx.moveTo(0, view.oy); ctx.lineTo(w, view.oy); ctx.stroke();
+    ctx.restore();
+
+    // Field lines from charges
+    ctx.save();
+    ctx.strokeStyle = "rgba(3, 105, 161, 0.36)";
+    ctx.lineWidth = 1.2;
+    const active = state.charges.filter(c => Math.abs(c.q) > 1e-18);
+    const anyPos = active.some(c => c.q > 0);
+    for (let i = 0; i < active.length; i++) {
+      const c = active[i];
+      const nL = Math.max(6, Math.min(14, Math.round(Math.abs(c.q) * 1.4e9)));
+      const dir = c.q > 0 ? 1 : -1;
+      const count = (c.q < 0 && anyPos) ? Math.min(8, Math.round(nL * 0.6)) : nL;
+      for (let k = 0; k < count; k++) {
+        const ang = (k + 0.5) * (2 * Math.PI / count);
+        const pts = traceLine(c.x + 0.026 * Math.cos(ang), c.y + 0.026 * Math.sin(ang), dir, 0.014, 130);
+        if (pts.length < 2) continue;
+        ctx.beginPath();
+        const p0 = toPx(pts[0][0], pts[0][1]);
+        ctx.moveTo(p0[0], p0[1]);
+        for (let j = 1; j < pts.length; j++) {
+          const pj = toPx(pts[j][0], pts[j][1]);
+          ctx.lineTo(pj[0], pj[1]);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Gaussian surface fill & border
+    const centerPx = toPx(state.cx, 0);
+    const radPx = state.radius * view.scale;
+    const fillCol = state.qEnc > 1e-18 ? "rgba(21, 128, 61, 0.08)" : (state.qEnc < -1e-18 ? "rgba(185, 28, 28, 0.08)" : "rgba(100, 116, 139, 0.08)");
+    ctx.save();
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    if (state.shape === "box") {
+      ctx.rect(centerPx[0] - radPx, centerPx[1] - radPx, radPx * 2, radPx * 2);
+    } else {
+      ctx.arc(centerPx[0], centerPx[1], radPx, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Sample E.n flux vectors around Gaussian boundary (green outward +, red inward -)
+    const nSamples = 20;
+    for (let k = 0; k < nSamples; k++) {
+      let sx, sy, nx, ny;
+      if (state.shape === "box") {
+        const side = Math.floor((k / nSamples) * 4);
+        const t = ((k / nSamples) * 4 - side) * 2 - 1;
+        if (side === 0) { sx = state.cx + state.radius; sy = t * state.radius; nx = 1; ny = 0; }
+        else if (side === 1) { sx = state.cx - t * state.radius; sy = state.radius; nx = 0; ny = 1; }
+        else if (side === 2) { sx = state.cx - state.radius; sy = -t * state.radius; nx = -1; ny = 0; }
+        else { sx = state.cx + t * state.radius; sy = -state.radius; nx = 0; ny = -1; }
+      } else {
+        const ang = (k / nSamples) * 2 * Math.PI;
+        nx = Math.cos(ang); ny = Math.sin(ang);
+        sx = state.cx + state.radius * nx; sy = state.radius * ny;
+      }
+      const f = field2D(sx, sy);
+      if (f.mag < 1e-6) continue;
+      const dot = f.ex * nx + f.ey * ny;
+      const sp = toPx(sx, sy);
+      const len = Math.min(22, Math.max(8, Math.log10(1 + Math.abs(dot) / 100) * 8));
+      const ux = f.ex / f.mag, uy = -f.ey / f.mag;
+      const col = dot >= 0 ? "#15803d" : "#b91c1c";
+      drawArrow(ctx, sp[0], sp[1], sp[0] + ux * len, sp[1] + uy * len, col, 1.5, 5);
+    }
+
+    // Center crosshair & resize handle on right edge
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath(); ctx.arc(centerPx[0], centerPx[1], 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(centerPx[0] + radPx, centerPx[1], 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // Charges
+    const cr = compact ? 10 : 13;
+    for (let i = 0; i < state.charges.length; i++) {
+      const c = state.charges[i];
+      const cp = toPx(c.x, c.y);
+      const inside = isEnclosed(c);
+      const col = c.q > 0 ? "#b91c1c" : (c.q < 0 ? "#0369a1" : "#6b7280");
+      const bg = c.q > 0 ? "#fee2e2" : (c.q < 0 ? "#e0f2fe" : "#f3f4f6");
+      ctx.save();
+      if (inside) {
+        ctx.strokeStyle = "rgba(194, 65, 12, 0.45)";
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(cp[0], cp[1], cr + 3, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(cp[0], cp[1], cr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.font = "700 " + (compact ? "11px" : "13px") + " ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(c.q > 0 ? "+" : (c.q < 0 ? "\u2212" : "0"), cp[0], cp[1] + 0.5);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "600 " + (compact ? "9px" : "10px") + " ui-monospace, monospace";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(c.id + " (" + (c.q * 1e9).toFixed(1) + "nC)", cp[0], cp[1] + cr + 12);
+      ctx.restore();
+    }
+
+    // Legend banner top-left
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    const msg = "Green arrows: outward (+flux)  |  Red arrows: inward (\u2212flux)";
+    ctx.font = "600 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+    const mw = Math.min(w - 16, ctx.measureText(msg).width + 14);
+    ctx.fillRect(8, 8, mw, compact ? 18 : 22);
+    ctx.strokeRect(8, 8, mw, compact ? 18 : 22);
+    ctx.fillStyle = "#1e1c1a";
+    ctx.textAlign = "left";
+    ctx.fillText(compact ? "Green: +flux  |  Red: \u2212flux" : msg, 15, compact ? 20 : 22);
+    ctx.restore();
+  }
+
+  // Dragging Gaussian surface center or resize handle
+  let dragMode = null;
+  let dragOffX = 0;
+  function getPos(e) {
+    const r = cv.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+  cv.addEventListener("pointerdown", function (e) {
+    const pos = getPos(e);
+    const cp = toPx(state.cx, 0);
+    const radPx = state.radius * view.scale;
+    if (Math.hypot(pos[0] - (cp[0] + radPx), pos[1] - cp[1]) < 18) {
+      dragMode = "resize";
+      cv.setPointerCapture(e.pointerId);
+      return;
+    }
+    const wpt = toWorld(pos[0], pos[1]);
+    if (Math.hypot(wpt[0] - state.cx, wpt[1]) <= state.radius + 0.06) {
+      dragMode = "move";
+      dragOffX = wpt[0] - state.cx;
+      cv.setPointerCapture(e.pointerId);
+    } else {
+      ctlCx.setSI(Math.max(-0.45, Math.min(0.45, wpt[0])));
+    }
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (!dragMode) return;
+    const pos = getPos(e);
+    const wpt = toWorld(pos[0], pos[1]);
+    if (dragMode === "move") {
+      ctlCx.setSI(Math.max(-0.45, Math.min(0.45, wpt[0] - dragOffX)));
+    } else if (dragMode === "resize") {
+      const nr = Math.max(0.06, Math.min(0.60, Math.hypot(wpt[0] - state.cx, wpt[1])));
+      ctlR.setSI(nr);
+    }
+  });
+  cv.addEventListener("pointerup", () => { dragMode = null; });
+  cv.addEventListener("pointercancel", () => { dragMode = null; });
+
+  function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    const minSl = parseFloat(sl.min), maxSl = parseFloat(sl.max);
+    const minNum = parseFloat(num.min), maxNum = parseFloat(num.max);
+    const clampSl = v => Math.min(maxSl, Math.max(minSl, v));
+    const clampNum = v => Math.min(maxNum, Math.max(minNum, v));
+    sl.addEventListener("input", function () {
+      const v = parseFloat(sl.value);
+      num.value = fmtNum(v, decimals);
+      onSI(scaleToSI(v));
+    });
+    num.addEventListener("input", function () {
+      const v = parseFloat(num.value);
+      if (isFinite(v)) {
+        const c = clampNum(v);
+        sl.value = clampSl(c);
+        onSI(scaleToSI(c));
+      }
+    });
+    num.addEventListener("change", function () {
+      const v = parseFloat(num.value);
+      const c = isFinite(v) ? clampNum(v) : parseFloat(sl.value);
+      num.value = fmtNum(c, decimals);
+      sl.value = clampSl(c);
+      onSI(scaleToSI(c));
+    });
+    return {
+      setSI: function (siVal) {
+        const si = Number(siVal);
+        if (!isFinite(si)) return;
+        const disp = scaleFromSI(si);
+        sl.value = clampSl(disp);
+        num.value = fmtNum(disp, decimals);
+        onSI(si);
+      }
+    };
+  }
+
+  const ctlR  = bindControl("slR",  "numR",  v => v,        si => si,       2, si => { state.radius = Math.max(1e-4, si); recompute(); });
+  const ctlCx = bindControl("slCx", "numCx", v => v,        si => si,       2, si => { state.cx = si; recompute(); });
+  const ctlQ1 = bindControl("slQ1", "numQ1", v => v * 1e-9, si => si * 1e9, 2, si => { state.charges[0].q = si; recompute(); });
+  const ctlQ2 = bindControl("slQ2", "numQ2", v => v * 1e-9, si => si * 1e9, 2, si => { state.charges[1].q = si; recompute(); });
+  const ctlQ3 = bindControl("slQ3", "numQ3", v => v * 1e-9, si => si * 1e9, 2, si => { state.charges[2].q = si; recompute(); });
+
+  function setShape(sh) {
+    state.shape = sh === "box" ? "box" : "sphere";
+    document.getElementById("btnSphere").setAttribute("aria-pressed", String(state.shape === "sphere"));
+    document.getElementById("btnBox").setAttribute("aria-pressed", String(state.shape === "box"));
+    recompute();
+  }
+  document.getElementById("btnSphere").addEventListener("click", () => setShape("sphere"));
+  document.getElementById("btnBox").addEventListener("click", () => setShape("box"));
+  document.getElementById("btnDipoleZero").addEventListener("click", function () {
+    ctlQ1.setSI(4e-9);
+    ctlQ2.setSI(0);
+    ctlQ3.setSI(-4e-9);
+    ctlCx.setSI(0);
+    ctlR.setSI(0.42);
+  });
+
+  function resetAll() {
+    setShape("sphere");
+    ctlR.setSI(DEFAULTS.radius);
+    ctlCx.setSI(DEFAULTS.cx);
+    ctlQ1.setSI(DEFAULTS.q1);
+    ctlQ2.setSI(DEFAULTS.q2);
+    ctlQ3.setSI(DEFAULTS.q3);
+  }
+  document.getElementById("btnReset").addEventListener("click", resetAll);
+
+  window.demo = {
+    setRadius: function (r) { ctlR.setSI(r); },
+    setCenterX: function (cx) { ctlCx.setSI(cx); },
+    setQ1: function (q) { ctlQ1.setSI(q); },
+    setQ2: function (q) { ctlQ2.setSI(q); },
+    setQ3: function (q) { ctlQ3.setSI(q); },
+    reset: resetAll,
+    getState: function () {
+      return {
+        radius: state.radius,
+        cx: state.cx,
+        qEnc: state.qEnc,
+        flux: state.flux
+      };
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(function () { draw(); }).observe(cv.parentElement);
+  }
+  window.addEventListener("resize", draw);
+
+  resetAll();
+})();
+</script>
+</body>
+</html>
