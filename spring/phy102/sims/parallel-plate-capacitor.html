@@ -392,40 +392,44 @@
     ctx.clearRect(0, 0, w, h);
 
     const compact = h < 240;
+    const narrowTall = !compact && state.showCompare && w < 640;
     const fSm = compact ? 8.5 : 12;
     const fMd = compact ? 9.5 : 12.5;
     const fTitle = compact ? 10 : 14;
 
-    const leftW = state.showCompare ? w * (compact ? 0.50 : 0.54) : w;
-    const rightX = leftW + 8;
-    const rightW = Math.max(60, w - rightX - 10);
+    const capAreaH = narrowTall ? Math.round(h * 0.455) : h;
+    const leftW = narrowTall ? w : (state.showCompare ? w * (compact ? 0.50 : 0.54) : w);
+    const rightX = narrowTall ? 10 : (leftW + 8);
+    const rightW = narrowTall ? Math.max(80, w - 20) : Math.max(60, w - rightX - 10);
 
-    // --- LEFT: LARGE Parallel-Plate Capacitor + Battery/Switch Circuit ---
-    const batZone = compact ? 38 : 88;
-    const rightPad = compact ? 12 : 28;
+    // --- LEFT (or TOP when narrowTall): LARGE Parallel-Plate Capacitor + Battery/Switch Circuit ---
+    const batZone = compact ? 38 : (narrowTall ? 78 : 88);
+    const rightPad = compact ? 12 : (narrowTall ? 20 : 28);
     const availCapW = Math.max(60, leftW - batZone - rightPad);
     const aScale = Math.sqrt(Math.max(0.20, Math.min(1.4, state.A / 0.04)));
     const plateW = Math.max(compact ? 70 : 160, Math.min(availCapW * 0.92, availCapW * (0.62 + 0.30 * Math.min(1, aScale))));
 
-    const maxGapPx = compact ? Math.min(92, h - 78) : Math.min(265, h - 190);
-    const minGapPx = compact ? 48 : 125;
+    const maxGapPx = compact
+      ? Math.min(92, capAreaH - 78)
+      : (narrowTall ? Math.min(116, capAreaH - 150) : Math.min(265, capAreaH - 190));
+    const minGapPx = compact ? 48 : (narrowTall ? 74 : 125);
     const dFactor = Math.min(1, Math.max(0, (state.d - 0.0002) / 0.0038));
-    const gapPx = minGapPx + (maxGapPx - minGapPx) * (0.28 + 0.72 * dFactor);
+    const gapPx = minGapPx + Math.max(0, maxGapPx - minGapPx) * (0.28 + 0.72 * dFactor);
 
     const xL = batZone + Math.max(4, (availCapW - plateW) * 0.45);
     const xR = xL + plateW;
     const capCx = 0.5 * (xL + xR);
-    const capCy = compact ? h * 0.52 : h * 0.50;
+    const capCy = compact ? capAreaH * 0.52 : (narrowTall ? capAreaH * 0.49 : capAreaH * 0.50);
     const yTop = capCy - gapPx / 2;
     const yBot = capCy + gapPx / 2;
-    const pThick = compact ? 11 : 22;
+    const pThick = compact ? 11 : (narrowTall ? 16 : 22);
 
     // Battery & switch wires on left side of plates
     const isConn = state.mode === "constV";
-    const wireX = Math.max(compact ? 16 : 30, xL - (compact ? 24 : 56));
+    const wireX = Math.max(compact ? 16 : 30, xL - (compact ? 24 : (narrowTall ? 48 : 56)));
     const topWireY = yTop - pThick / 2;
     const botWireY = yBot + pThick / 2;
-    const batHalf = compact ? 14 : 26;
+    const batHalf = compact ? 14 : (narrowTall ? 20 : 26);
 
     ctx.save();
     ctx.strokeStyle = isConn ? "#292524" : "#9ca3af";
@@ -509,7 +513,7 @@
       ctx.font = "700 12px ui-monospace, monospace";
       const stw = ctx.measureText(swTxt).width + 12;
       const sxBadge = Math.max(8, Math.min(xL - stw - 4, swMid - stw / 2));
-      const syBadge = topWireY - 42;
+      const syBadge = Math.max(28, topWireY - (narrowTall ? 36 : 42));
       ctx.fillStyle = isConn ? "#f0fdf4" : "#fef2f2";
       ctx.strokeStyle = isConn ? "#86efac" : "#fca5a5";
       ctx.lineWidth = 1.2;
@@ -673,41 +677,46 @@
     ctx.fillStyle = "#1e1c1a";
     ctx.font = "700 " + fTitle + "px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(isConn ? "Battery Connected (V = V0)" : "Isolated Plates (Q = Q0)", leftW * 0.50, compact ? 14 : 24);
+    ctx.fillText(isConn ? "Battery Connected (V = V0)" : "Isolated Plates (Q = Q0)", leftW * 0.50, compact ? 14 : (narrowTall ? 20 : 24));
 
     ctx.fillStyle = "#58544e";
     ctx.font = "600 " + fMd + "px ui-monospace, monospace";
     const capTxt = "\u03ba = " + state.kappa.toFixed(1) + "  (" + Math.round(state.f * 100) + "% inserted)";
-    ctx.fillText(capTxt, capCx, Math.min(h - (compact ? 6 : 30), yBot + pThick + (compact ? 15 : 24)));
+    ctx.fillText(capTxt, capCx, Math.min(capAreaH - (compact ? 6 : 26), yBot + pThick + (compact ? 15 : (narrowTall ? 18 : 24))));
 
     if (!compact) {
       ctx.font = "600 12px ui-monospace, monospace";
       ctx.fillStyle = "#78736a";
-      ctx.fillText("Plate: free +/\u2212 (Q)   |   Dielectric: bound \u2212/+", leftW * 0.50, h - 10);
+      ctx.fillText("Plate: free +/\u2212 (Q)   |   Dielectric: bound \u2212/+", leftW * 0.50, capAreaH - (narrowTall ? 8 : 10));
     }
     ctx.restore();
 
-    // Vertical divider
+    // Divider (horizontal in narrowTall, vertical in wide/compact)
     if (state.showCompare) {
       ctx.save();
       ctx.strokeStyle = "#e7e4dc";
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+      if (narrowTall) {
+        ctx.beginPath(); ctx.moveTo(10, capAreaH); ctx.lineTo(w - 10, capAreaH); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+      }
       ctx.restore();
     }
 
-    // --- RIGHT: Top = Before vs After Ratio Bars, Bottom = U(f) Curves ---
+    // --- RIGHT (or MIDDLE + BOTTOM in narrowTall): Ratio Bars + U(f) Curves ---
     if (state.showCompare) {
-      const topBoxH = compact ? h * 0.48 : h * 0.48;
-      const barTop = compact ? 28 : 48;
-      const barBot = topBoxH - (compact ? 15 : 24);
+      const barsAreaTop = narrowTall ? (capAreaH + 2) : 0;
+      const topBoxH = narrowTall ? Math.round(h * 0.725) : (compact ? h * 0.48 : h * 0.48);
+      const barTop = barsAreaTop + (compact ? 28 : (narrowTall ? 40 : 48));
+      const barBot = topBoxH - (compact ? 15 : (narrowTall ? 20 : 24));
       const barH = Math.max(24, barBot - barTop);
 
       ctx.save();
       ctx.fillStyle = "#1e1c1a";
       ctx.font = "700 " + (compact ? "9.5px" : "13.5px") + " system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText(compact ? "After / Before (Air=1\u00d7)" : "After / Before Ratio (Air = 1.0\u00d7)", rightX + 4, compact ? 13 : 24);
+      ctx.fillText(compact ? "After / Before (Air=1\u00d7)" : "After / Before Ratio (Air = 1.0\u00d7)", rightX + 4, barsAreaTop + (compact ? 13 : (narrowTall ? 19 : 24)));
 
       const items = [
         { k: "C", r: state.C0 > 0 ? state.C / state.C0 : 1, col: "#0369a1" },
@@ -745,11 +754,20 @@
       }
       ctx.restore();
 
-      // Bottom-Right: U(f) vs insertion fraction
+      // Subtle divider between Ratio Bars and U(f) in narrowTall
+      if (narrowTall) {
+        ctx.save();
+        ctx.strokeStyle = "#efece5";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(10, topBoxH + 2); ctx.lineTo(w - 10, topBoxH + 2); ctx.stroke();
+        ctx.restore();
+      }
+
+      // Bottom-Right (or Bottom in narrowTall): U(f) vs insertion fraction
       const pL = rightX + (compact ? 42 : 64);
       const pR = rightX + rightW - 8;
-      const pT = topBoxH + (compact ? 20 : 34);
-      const pB = h - (compact ? 18 : 34);
+      const pT = topBoxH + (compact ? 20 : (narrowTall ? 28 : 34));
+      const pB = h - (compact ? 18 : (narrowTall ? 28 : 34));
       const pW = Math.max(30, pR - pL);
       const pH = Math.max(24, pB - pT);
 
@@ -795,15 +813,15 @@
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(dx, dy, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-      // Inline mode curve labels on desktop (positioned cleanly above each curve end)
+      // Inline mode curve labels on desktop (positioned cleanly clear of active f=100% dot!)
       if (!compact) {
         const yQEnd = pB - ((state.U0 / state.kappa) / uMax) * pH;
         ctx.font = "700 12px ui-monospace, monospace";
         ctx.textAlign = "right";
         ctx.fillStyle = "#c2410c";
-        ctx.fillText("const V", pR - 6, pT + 18);
+        ctx.fillText("const V", pR - 18, pT + 15);
         ctx.fillStyle = "#0369a1";
-        ctx.fillText("const Q", pR - 6, Math.min(pB - 14, yQEnd - 8));
+        ctx.fillText("const Q", pR - 14, Math.min(pB - 14, yQEnd - 8));
       }
 
       // Plot title & axes (strictly inside right panel bounds, zero right-edge clipping!)

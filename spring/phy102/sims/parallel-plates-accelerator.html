@@ -631,11 +631,14 @@
     ctx.save();
     ctx.fillStyle = "#1e1c1a";
     ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+    const fullETitle = "Energy (K + U = " + fmtSI(state.KE_eV, "eV", 3) + ")";
+    const shortETitle = "Energy: " + fmtSI(state.KE_eV, "eV", 3);
+    const eTitle = (compact || ctx.measureText(fullETitle).width > (w - barL - 8))
+      ? shortETitle
+      : fullETitle;
+    const eTitleW = ctx.measureText(eTitle).width;
     ctx.textAlign = "left";
-    const eTitle = compact
-      ? ("Energy: " + fmtSI(state.KE_eV, "eV", 3))
-      : ("Energy (K + U = " + fmtSI(state.KE_eV, "eV", 3) + ")");
-    ctx.fillText(eTitle, barL, plotT - (compact ? 4 : 8));
+    ctx.fillText(eTitle, Math.max(splitX + 6, Math.min(barL, w - 8 - eTitleW)), plotT - (compact ? 4 : 8));
 
     const colW = Math.min(compact ? 32 : 70, (barW - (compact ? 14 : 28)) / 3);
     const gapB = Math.min(compact ? 10 : 22, (barW - colW * 3) / 2);

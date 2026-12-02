@@ -404,22 +404,24 @@
     ctx.clearRect(0, 0, w, h);
 
     const compact = h < 240;
+    const narrowTall = !compact && w < 620;
     const fSm = compact ? 8.5 : 12;
     const fMd = compact ? 9.5 : 12.5;
     const fTitle = compact ? 10 : 14;
 
-    const leftW = w * (compact ? 0.42 : 0.44);
-    const rightX = leftW + 8;
-    const rightW = w - rightX - 10;
+    const topH = narrowTall ? Math.round(h * 0.47) : h;
+    const leftW = narrowTall ? w : w * (compact ? 0.42 : 0.44);
+    const rightX = narrowTall ? 0 : (leftW + 8);
+    const rightW = narrowTall ? w : (w - rightX - 10);
 
     const r1 = Math.max(1e-6, state.R1);
     const r2 = Math.max(r1, state.R2);
     const rMax = Math.max(0.18, r2 * 1.45, state.r * 1.15);
 
-    // --- LEFT: Cross-Section Diagram (scaled generously to fill left panel!) ---
+    // --- LEFT (or TOP in narrowTall): Cross-Section Diagram ---
     const cx = leftW * 0.5;
-    const cy = h * (compact ? 0.52 : 0.51);
-    const maxRadPx = Math.min(leftW * 0.43, (h - (compact ? 42 : 92)) * 0.46);
+    const cy = topH * (compact ? 0.52 : (narrowTall ? 0.52 : 0.51));
+    const maxRadPx = Math.min(leftW * (narrowTall ? 0.34 : 0.43), (topH - (compact ? 42 : (narrowTall ? 78 : 92))) * 0.46);
     const visualMaxR = state.geometry === "insulating_sphere"
       ? Math.max(r1 * 1.55, state.r * 1.08, 0.085)
       : (state.geometry === "parallel_plates"
@@ -442,10 +444,10 @@
     ctx.fillText(titles[state.geometry], cx, compact ? 14 : 24);
 
     if (state.geometry === "parallel_plates") {
-      const pTop = compact ? 30 : 54;
-      const pBot = h - (compact ? 28 : 54);
-      const xStart = leftW * 0.18;
-      const xEnd = leftW * 0.86;
+      const pTop = compact ? 30 : (narrowTall ? 56 : 54);
+      const pBot = topH - (compact ? 28 : (narrowTall ? 32 : 54));
+      const xStart = leftW * (narrowTall ? 0.22 : 0.18);
+      const xEnd = leftW * (narrowTall ? 0.80 : 0.86);
       const xScale = (xEnd - xStart) / visualMaxR;
       const xGap = Math.min(xEnd - 8, xStart + r1 * xScale);
       const pThick = compact ? 6 : 10;
@@ -641,26 +643,31 @@
         ctx.fillText("E = 0", cx, cy + (compact ? 3.5 : 4.5));
       }
 
-      // Radius indicator at bottom of left panel
+      // Radius indicator at bottom of cross-section panel
       ctx.fillStyle = "#c2410c";
       ctx.font = "700 " + fMd + "px ui-monospace, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("Gaussian r = " + (state.r * 100).toFixed(1) + " cm", cx, h - (compact ? 7 : 14));
+      ctx.fillText("Gaussian r = " + (state.r * 100).toFixed(1) + " cm", cx, topH - (compact ? 7 : (narrowTall ? 10 : 14)));
       markDrawn("cross_section");
     }
     ctx.restore();
 
-    // Vertical divider
+    // Divider (horizontal in narrowTall, vertical in wide/compact)
     ctx.save();
     ctx.strokeStyle = "#e7e4dc";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+    if (narrowTall) {
+      ctx.beginPath(); ctx.moveTo(10, topH); ctx.lineTo(w - 10, topH); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+    }
     ctx.restore();
 
-    // --- RIGHT: E(r) Profile Plot ---
+    // --- RIGHT (or BOTTOM in narrowTall): E(r) Profile Plot ---
+    const plotAreaTop = narrowTall ? topH : 0;
     const pL = rightX + (compact ? 40 : 62);
     const pR = w - (compact ? 10 : 18);
-    const pT = compact ? 30 : 48;
+    const pT = plotAreaTop + (compact ? 30 : 48);
     const pB = h - (compact ? 24 : 44);
     const pW = Math.max(40, pR - pL);
     const pH = Math.max(40, pB - pT);
@@ -679,7 +686,7 @@
     ctx.textAlign = "left";
     ctx.fillStyle = "#1e1c1a";
     ctx.font = "700 " + fTitle + "px system-ui, sans-serif";
-    ctx.fillText("|E(r)| Profile (V/m)" + (state.compareGhost ? " [Saved]" : ""), compact ? rightX + 6 : pL, compact ? 13 : 24);
+    ctx.fillText("|E(r)| Profile (V/m)" + (state.compareGhost ? " [Saved]" : ""), compact ? rightX + 6 : pL, plotAreaTop + (compact ? 13 : 24));
 
     // Subtle shaded interior region bands on plot
     const xR1 = rToPx(r1);
@@ -759,7 +766,7 @@
     plotProfile(state.geometry, state.Q, state.R1, state.R2, "#0369a1", false, true);
     markDrawn("curve_er");
 
-    // Inline scaling-law hint on desktop where spacious (with crisp white backdrop)
+    // Inline scaling-law hint on desktop where spacious (strictly inside [pL+4, pR-4]!)
     if (!compact) {
       const hintMap = {
         insulating_sphere: "E \u221d r (r<R1) | E \u221d 1/r\u00b2 (r>R1)",
@@ -770,11 +777,23 @@
       const hTxt = hintMap[state.geometry];
       ctx.font = "600 12px ui-monospace, monospace";
       const htw = ctx.measureText(hTxt).width + 10;
-      ctx.fillStyle = "rgba(255,255,255,0.88)";
-      ctx.fillRect(pR - htw - 4, pT + 5, htw, 18);
-      ctx.fillStyle = "#0369a1";
-      ctx.textAlign = "right";
-      ctx.fillText(hTxt, pR - 8, pT + 18);
+      if (htw <= pW - 8) {
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
+        ctx.fillRect(pR - htw - 4, pT + 5, htw, 18);
+        ctx.fillStyle = "#0369a1";
+        ctx.textAlign = "right";
+        ctx.fillText(hTxt, pR - 8, pT + 18);
+      } else {
+        const parts = hTxt.split(" | ");
+        const maxPartW = Math.max(...parts.map(s => ctx.measureText(s).width)) + 10;
+        if (maxPartW <= pW - 8) {
+          ctx.fillStyle = "rgba(255,255,255,0.90)";
+          ctx.fillRect(pR - maxPartW - 4, pT + 4, maxPartW, parts.length * 15 + 5);
+          ctx.fillStyle = "#0369a1";
+          ctx.textAlign = "right";
+          parts.forEach((s, idx) => ctx.fillText(s, pR - 8, pT + 16 + idx * 15));
+        }
+      }
     }
 
     // Probe vertical line & dot

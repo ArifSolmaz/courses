@@ -437,21 +437,23 @@
     ctx.clearRect(0, 0, w, h);
 
     const compact = h < 240;
+    const narrowTall = !compact && w < 620;
     const fSm = compact ? 8.5 : 12;
     const fMd = compact ? 9 : 12.5;
     const fTitle = compact ? 10 : 14;
 
-    const leftW = w * (compact ? 0.56 : 0.56);
-    const rightX = leftW + 8;
-    const rightW = w - rightX - 10;
+    const circH = narrowTall ? Math.round(h * 0.50) : h;
+    const leftW = narrowTall ? w : w * (compact ? 0.56 : 0.56);
+    const rightX = narrowTall ? 10 : (leftW + 8);
+    const rightW = narrowTall ? (w - 20) : (w - rightX - 10);
 
-    // --- LEFT: Circuit Schematic ---
+    // --- LEFT (or TOP in narrowTall): Circuit Schematic ---
     const padL = compact ? 22 : 42;
     const padR = compact ? 30 : 80;
     const xBat = padL;
     const xEnd = leftW - padR;
-    const yTop = compact ? 48 : Math.max(82, h * 0.21);
-    const yBot = h - (compact ? 22 : Math.max(58, h * 0.17));
+    const yTop = compact ? 48 : (narrowTall ? 68 : Math.max(82, circH * 0.21));
+    const yBot = circH - (compact ? 22 : (narrowTall ? 50 : Math.max(58, circH * 0.17)));
     const yMid = 0.5 * (yTop + yBot);
 
     ctx.save();
@@ -536,13 +538,13 @@
     markDrawn("battery");
     markDrawn("capacitors");
 
-    // Bottom conservation check note inside left panel
+    // Bottom conservation check note inside circuit panel
     if (!compact) {
       ctx.fillStyle = "#58544e";
       ctx.font = "600 12px ui-monospace, monospace";
       ctx.textAlign = "left";
       const sumU = state.U1 + state.U2 + state.U3;
-      ctx.fillText("Check: U1+U2+U3 = " + fmtSI(sumU, "J", 3) + " = \u00bdCeqV\u00b2 (" + fmtSI(state.Utot, "J", 3) + ")", 12, h - 12);
+      ctx.fillText("Check: U1+U2+U3 = " + fmtSI(sumU, "J", 3) + " = \u00bdCeqV\u00b2 (" + fmtSI(state.Utot, "J", 3) + ")", 12, circH - 12);
     }
     ctx.restore();
 
@@ -550,10 +552,14 @@
     ctx.save();
     ctx.strokeStyle = "#e7e4dc";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+    if (narrowTall) {
+      ctx.beginPath(); ctx.moveTo(10, circH); ctx.lineTo(w - 10, circH); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+    }
     ctx.restore();
 
-    // --- RIGHT: 3 Normalized Breakdown Strips (Voltage, Charge, Energy) ---
+    // --- RIGHT (or BOTTOM in narrowTall): 3 Normalized Breakdown Strips (Voltage, Charge, Energy) ---
     const groups = [
       { title: "Voltage V_i (V)", vals: [state.V1, state.V2, state.V3], max: Math.max(1e-9, state.V), unit: "V" },
       { title: "Charge Q_i",      vals: [state.Q1, state.Q2, state.Q3], max: Math.max(1e-18, state.Qtot), unit: "C" },
@@ -562,10 +568,12 @@
     const colors = [col1, col2, col3];
     const names = ["C1", "C2", "C3"];
 
-    const secH = (h - (compact ? 12 : 20)) / 3;
+    const barsBaseY = narrowTall ? (circH + 8) : (compact ? 6 : 12);
+    const barsTotalH = narrowTall ? (h - circH - 14) : (h - (compact ? 12 : 20));
+    const secH = barsTotalH / 3;
     for (let g = 0; g < groups.length; g++) {
       const grp = groups[g];
-      const gy = (compact ? 6 : 12) + g * secH;
+      const gy = barsBaseY + g * secH;
       ctx.save();
       ctx.fillStyle = "#1e1c1a";
       ctx.font = "700 " + fMd + "px ui-monospace, monospace";

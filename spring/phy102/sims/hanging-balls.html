@@ -459,8 +459,10 @@
     const fMed = compact ? 10 : 12.5;
     const fLg = compact ? 11 : 13.5;
 
-    // Reserve right-side FBD Verification + Legend card on desktop
+    // Reserve right-side FBD Verification + Legend card on wide desktop, or bottom pair on narrow tall (760px)
     const showSidePanel = !compact && state.showFbd && w >= 520;
+    const showBottomPanel = !compact && state.showFbd && !showSidePanel && h >= 420;
+    const pendH = showBottomPanel ? Math.round(h * 0.56) : h;
     const panelW = showSidePanel ? Math.min(256, Math.max(210, Math.round(w * 0.285))) : 0;
     const panelX = showSidePanel ? w - panelW - 14 : w;
     const mainRight = showSidePanel ? panelX - 14 : w - 12;
@@ -468,7 +470,7 @@
     const mainW = Math.max(120, mainRight - mainLeft);
 
     const pivX = mainLeft + mainW * (compact ? 0.48 : 0.49);
-    const pivY = compact ? 20 : 38;
+    const pivY = compact ? 20 : (showBottomPanel ? 30 : 38);
 
     // Ceiling bar
     ctx.save();
@@ -502,19 +504,21 @@
 
     const lFactor = 0.58 + 0.42 * Math.min(1, Math.max(0.15, state.L / 1.0));
     const baseMaxStr = compact
-      ? Math.min(h - pivY - 58, mainW * 0.36)
-      : Math.min((h - pivY - 110) / Math.max(0.45, cosT * 0.82 + 0.22), mainW * 0.54);
-    let strLenPx = Math.max(compact ? 52 : 140, baseMaxStr * lFactor);
+      ? Math.min(pendH - pivY - 58, mainW * 0.36)
+      : Math.min((pendH - pivY - (showBottomPanel ? 82 : 110)) / Math.max(0.45, cosT * 0.82 + 0.22), mainW * 0.54);
+    let strLenPx = Math.max(compact ? 52 : (showBottomPanel ? 105 : 140), baseMaxStr * lFactor);
 
-    // Target generous force vector length (T = largest force) that also fits 1:1 inside side panel
+    // Target generous force vector length (T = largest force) that also fits 1:1 inside side/bottom panel
     let maxVecPx = compact
-      ? Math.min(54, h * 0.27)
-      : Math.min(185, h * 0.30, showSidePanel ? panelW - 58 : mainW * 0.26);
+      ? Math.min(54, pendH * 0.27)
+      : (showBottomPanel
+        ? Math.min(110, pendH * 0.31, mainW * 0.25)
+        : Math.min(185, pendH * 0.30, showSidePanel ? panelW - 58 : mainW * 0.26));
 
     // Enforce comfortable canvas bounds on left, right (including Fe), and bottom (including mg & r dim)
     const availL = Math.max(36, pivX - mainLeft - ballR - (compact ? 42 : 76));
     const availR = Math.max(46, mainRight - pivX - ballR - (compact ? 28 : 44));
-    const availY = Math.max(46, h - pivY - ballR - (compact ? 30 : 66));
+    const availY = Math.max(46, pendH - pivY - ballR - (compact ? 30 : (showBottomPanel ? 46 : 66)));
 
     if (sinT > 0.01 && strLenPx * sinT > availL) {
       strLenPx = availL / sinT;
@@ -541,7 +545,7 @@
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(pivX, pivY);
-    ctx.lineTo(pivX, Math.min(h - 14, pivY + strLenPx * Math.max(0.75, cosT) + (compact ? 22 : 44)));
+    ctx.lineTo(pivX, Math.min(pendH - 14, pivY + strLenPx * Math.max(0.75, cosT) + (compact ? 22 : 44)));
     ctx.stroke();
     ctx.restore();
 
@@ -588,7 +592,7 @@
       ctx.fillStyle = "#15803d";
       ctx.font = "600 " + fSz + "px ui-monospace, monospace";
       ctx.textAlign = "left";
-      ctx.fillText("Small-\u03b8 approx: " + (thSmall * 180 / Math.PI).toFixed(1) + "\u00b0", 14, h - (compact ? 8 : 14));
+      ctx.fillText("Small-\u03b8 approx: " + (thSmall * 180 / Math.PI).toFixed(1) + "\u00b0", 14, pendH - (compact ? 8 : 14));
       ctx.restore();
     }
 
@@ -655,8 +659,8 @@
     // Separation dimension line r (placed cleanly below balls or below mg tip if needed)
     if (state.thetaRad > 0.02 && (xR - xL) > 26) {
       const dimY = compact
-        ? Math.min(h - 12, yB + Math.max(ballR + 18, mgPx * 0.58 + 12))
-        : Math.min(h - 24, yB + Math.max(ballR + 40, mgPx + 30));
+        ? Math.min(pendH - 12, yB + Math.max(ballR + 18, mgPx * 0.58 + 12))
+        : Math.min(pendH - (showBottomPanel ? 16 : 24), yB + Math.max(ballR + 40, mgPx + 26));
       ctx.save();
       ctx.strokeStyle = "#58544e";
       ctx.lineWidth = 1.25;
@@ -715,7 +719,7 @@
         ctx.textAlign = "left";
         const mgLbl = compact ? "mg" : ("mg = " + fmtSI(mg, "N", 2));
         const mgX = Math.min(mainRight - ctx.measureText(mgLbl).width - 2, xR + 7);
-        ctx.fillText(mgLbl, mgX, Math.min(h - 8, yB + mgPx - 2));
+        ctx.fillText(mgLbl, mgX, Math.min(pendH - 8, yB + mgPx - 2));
       }
 
       // Fe label: below Fe arrow when mg is tall, above Fe arrow when mg is short (zero overlap at all angles!)
@@ -833,18 +837,18 @@
       const msg = "Opposite charges attract \u2014 balls meet at center (\u03b8 = 0\u00b0)";
       ctx.font = "600 " + fSz + "px system-ui, sans-serif";
       const mw = Math.min(mainW - 12, ctx.measureText(msg).width + 18);
-      ctx.fillRect(pivX - mw / 2, h - (compact ? 24 : 34), mw, compact ? 18 : 24);
-      ctx.strokeRect(pivX - mw / 2, h - (compact ? 24 : 34), mw, compact ? 18 : 24);
+      ctx.fillRect(pivX - mw / 2, pendH - (compact ? 24 : 34), mw, compact ? 18 : 24);
+      ctx.strokeRect(pivX - mw / 2, pendH - (compact ? 24 : 34), mw, compact ? 18 : 24);
       ctx.fillStyle = "#b91c1c";
       ctx.textAlign = "center";
-      ctx.fillText(msg, pivX, h - (compact ? 12 : 18));
+      ctx.fillText(msg, pivX, pendH - (compact ? 12 : 18));
       ctx.restore();
     } else if (state.q1 * state.q2 === 0) {
       ctx.save();
       ctx.fillStyle = "#58544e";
       ctx.font = "600 " + fSz + "px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Zero electrostatic repulsion (q1\u00b7q2 = 0) \u2192 \u03b8 = 0\u00b0", pivX, h - (compact ? 10 : 14));
+      ctx.fillText("Zero electrostatic repulsion (q1\u00b7q2 = 0) \u2192 \u03b8 = 0\u00b0", pivX, pendH - (compact ? 10 : 14));
       ctx.restore();
     }
 
@@ -1004,6 +1008,129 @@
       ctx.font = "700 12px ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.fillText("\u03a3F = 0 closed (" + triNote + ")", px + pw * 0.5, triY + triH - 18);
+      ctx.restore();
+    } else if (showBottomPanel) {
+      // Narrow-tall desktop (760px iframe): two clean bottom cards (Legend+Scale left, Closed Force Triangle right)
+      const cardY = pendH + 6;
+      const cardH = Math.max(150, h - cardY - 10);
+      const gapC = 8;
+      const leftCX = 10;
+      const leftCW = Math.floor((w - 20 - gapC) * 0.49);
+      const rightCX = leftCX + leftCW + gapC;
+      const rightCW = w - rightCX - 10;
+
+      // 1. Bottom-Left: Legend & Common Force Scale card
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(leftCX, cardY, leftCW, cardH);
+      ctx.strokeRect(leftCX, cardY, leftCW, cardH);
+
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.fillStyle = "#1e1c1a";
+      ctx.textAlign = "left";
+      ctx.fillText("Force Vectors", leftCX + 10, cardY + 22);
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.fillStyle = "#58544e";
+      ctx.fillText("Common px/N scale", leftCX + 10, cardY + 40);
+
+      ctx.fillStyle = "#0369a1"; ctx.fillText("\u2196 T  = " + fmtSI(state.T, "N", 3), leftCX + 10, cardY + 72);
+      ctx.fillStyle = "#c2410c"; ctx.fillText("\u2192 Fe = " + fmtSI(state.Fe, "N", 3), leftCX + 10, cardY + 96);
+      ctx.fillStyle = "#44403c"; ctx.fillText("\u2193 mg = " + fmtSI(mg, "N", 3), leftCX + 10, cardY + 120);
+
+      // Architectural Scale Bar matching exact px/N forceScale
+      const targetBarF = niceScaleValue((leftCW - 32) / Math.max(1e-9, forceScale) * 0.55);
+      let barPx = targetBarF * forceScale;
+      let barF = targetBarF;
+      if (barPx > leftCW - 30) { barF *= 0.5; barPx = barF * forceScale; }
+      if (barPx < 34 && barF * 2 * forceScale <= leftCW - 30) { barF *= 2; barPx = barF * forceScale; }
+      const sbX = leftCX + 12, sbY = cardY + cardH - 46;
+      ctx.strokeStyle = "#1e1c1a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sbX, sbY - 4); ctx.lineTo(sbX, sbY + 4);
+      ctx.moveTo(sbX, sbY); ctx.lineTo(sbX + barPx, sbY);
+      ctx.moveTo(sbX + barPx, sbY - 4); ctx.lineTo(sbX + barPx, sbY + 4);
+      ctx.stroke();
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("Scale: " + fmtSI(barF, "N", 2), sbX, sbY + 22);
+      ctx.restore();
+      markDrawn("scale_bar");
+
+      // 2. Bottom-Right: Closed Vector Triangle card
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(rightCX, cardY, rightCW, cardH);
+      ctx.strokeRect(rightCX, cardY, rightCW, cardH);
+
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("T + Fe + mg = 0", rightCX + 10, cardY + 22);
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.fillText("Head-to-tail sum", rightCX + 10, cardY + 40);
+
+      const innerT = cardY + 52;
+      const innerB = cardY + cardH - 44;
+      const innerH = Math.max(50, innerB - innerT);
+      const innerW = rightCW - 52;
+      let triScale = forceScale;
+      let triNote = "1:1";
+      if (fePx > innerW || mgPx > innerH) {
+        const k = Math.min(innerW / Math.max(1, fePx), innerH / Math.max(1, mgPx));
+        triScale = forceScale * k;
+        triNote = (k * 100).toFixed(0) + "%";
+      }
+      const tMg = mg * triScale;
+      const tFe = state.Fe * triScale;
+      const vx0 = rightCX + Math.round((rightCW - tFe) * 0.5) - 4;
+      const vy0 = innerT + Math.round((innerH - tMg) * 0.5);
+      const vx1 = vx0, vy1 = vy0 + tMg;
+      const vx2 = vx0 + tFe, vy2 = vy1;
+
+      if (tFe > 4 && tMg > 4) {
+        const sq = Math.min(10, tFe * 0.25, tMg * 0.25);
+        ctx.strokeStyle = "#a8a29e";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(vx1, vy1 - sq, sq, sq);
+        drawArrow(ctx, vx0, vy0, vx1, vy1, "#44403c", 2.6, 9);
+        drawArrow(ctx, vx1, vy1, vx2, vy2, "#c2410c", 2.6, 9);
+        drawArrow(ctx, vx2, vy2, vx0, vy0, "#0369a1", 2.6, 9);
+        ctx.fillStyle = "#15803d";
+        ctx.beginPath(); ctx.arc(vx0, vy0, 3.8, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.fillStyle = "#44403c"; ctx.textAlign = "right";
+        ctx.fillText("mg", vx0 - 6, vy0 + tMg * 0.5 + 4);
+        ctx.fillStyle = "#c2410c"; ctx.textAlign = "center";
+        ctx.fillText("Fe", vx1 + tFe * 0.5, vy1 + 15);
+        ctx.fillStyle = "#0369a1"; ctx.textAlign = "left";
+        ctx.fillText("T", vx0 + tFe * 0.5 + 7, vy0 + tMg * 0.5 - 4);
+        markDrawn("force_triangle");
+      } else {
+        drawArrow(ctx, rightCX + rightCW * 0.45, vy0, rightCX + rightCW * 0.45, vy1, "#44403c", 2.6, 9);
+        drawArrow(ctx, rightCX + rightCW * 0.55, vy1, rightCX + rightCW * 0.55, vy0, "#0369a1", 2.6, 9);
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.fillStyle = "#44403c"; ctx.textAlign = "right";
+        ctx.fillText("mg", rightCX + rightCW * 0.45 - 6, vy0 + tMg * 0.5 + 4);
+        ctx.fillStyle = "#0369a1"; ctx.textAlign = "left";
+        ctx.fillText("T", rightCX + rightCW * 0.55 + 6, vy0 + tMg * 0.5 + 4);
+      }
+
+      ctx.fillStyle = "#f0fdf4";
+      ctx.strokeStyle = "#86efac";
+      ctx.lineWidth = 1;
+      ctx.fillRect(rightCX + 8, cardY + cardH - 32, rightCW - 16, 22);
+      ctx.strokeRect(rightCX + 8, cardY + cardH - 32, rightCW - 16, 22);
+      ctx.fillStyle = "#15803d";
+      ctx.font = "700 12px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("\u03a3F = 0 closed (" + triNote + ")", rightCX + rightCW * 0.5, cardY + cardH - 17);
       ctx.restore();
     } else if (compact && state.showFbd) {
       // Compact scale bar in bottom-left on phone (fully inside margins)

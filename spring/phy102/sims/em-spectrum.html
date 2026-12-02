@@ -346,16 +346,17 @@
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
 
-    const compact = w < 460 || h < 250;
+    const compact = h < 250;
+    const narrowTall = !compact && w < 560;
     const m = compute();
 
-    const padX = compact ? 10 : 20;
+    const padX = compact ? 10 : (narrowTall ? 14 : 20);
     const barW = Math.max(80, w - padX * 2);
     const loF = 1, hiF = 22;
     const lfToX = lf => padX + Math.min(1, Math.max(0, (lf - loF) / (hiF - loF))) * barW;
 
     // --- 1. MAIN LOGARITHMIC SPECTRUM RIBBON ---
-    const ribTop = compact ? 29 : 50;
+    const ribTop = compact ? 29 : 56;
     const ribH = compact ? 28 : 54;
 
     ctx.fillStyle = "#1e1c1a";
@@ -407,14 +408,14 @@
     // Frequency decade ticks above ribbon
     ctx.font = "600 " + (compact ? 7.5 : 12) + "px ui-monospace, monospace";
     ctx.fillStyle = "#58544e";
-    const stepDec = compact ? 3 : 2;
+    const stepDec = narrowTall ? 4 : (compact ? 3 : 2);
     for (let dec = 2; dec <= 22; dec += stepDec) {
       const tx = lfToX(dec);
       ctx.strokeStyle = "#94a3b8";
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(tx, ribTop - 4); ctx.lineTo(tx, ribTop); ctx.stroke();
       ctx.textAlign = dec >= 22 ? "right" : (dec <= 2 ? "left" : "center");
-      ctx.fillText("10^" + dec, dec >= 22 ? Math.min(w - 4, tx + 2) : tx, ribTop - 6);
+      ctx.fillText("10^" + dec, dec >= 22 ? Math.min(w - 4, tx + 2) : tx, ribTop - (compact ? 6 : 12));
     }
 
     // Marker A (active) & Compare Marker B
@@ -458,10 +459,10 @@
     markDrawn("marker");
 
     // --- 2. VISIBLE SPECTRUM ZOOM STRIP (380-750 nm) ---
-    const visTop = ribTop + ribH + (compact ? 25 : 46);
+    const visTop = ribTop + ribH + (compact ? 25 : (narrowTall ? 38 : 46));
     const visH = compact ? 15 : 28;
-    const visX1 = padX + barW * 0.16;
-    const visX2 = padX + barW * 0.84;
+    const visX1 = narrowTall ? (padX + 54) : (padX + barW * 0.16);
+    const visX2 = narrowTall ? (padX + barW - 54) : (padX + barW * 0.84);
     const visW = Math.max(60, visX2 - visX1);
 
     // Connector rays from visible sliver on main ribbon
@@ -507,27 +508,30 @@
     ctx.textAlign = "center";
     ctx.fillText("Visible Light Zoom (400\u2013750 nm)", (visX1 + visX2) / 2, visTop + visH * 0.72);
 
-    // --- 3. BOTTOM PANEL: WAVE PREVIEW (LEFT) + ENGINEERING & COMPARISON CARD (RIGHT) ---
-    const botTop = visTop + visH + (compact ? 9 : 20);
-    const botH = Math.max(50, h - botTop - (compact ? 7 : 14));
+    // --- 3. BOTTOM PANEL: WAVE PREVIEW + ENGINEERING & COMPARISON CARD ---
+    const botTop = visTop + visH + (compact ? 9 : (narrowTall ? 14 : 20));
+    const botH = Math.max(50, h - botTop - (compact ? 7 : 12));
     const midX = padX + barW * 0.45;
     const gapX = compact ? 6 : 14;
 
-    // Left Box: Wave Visualization
-    const wBoxW = Math.max(60, midX - padX - gapX / 2);
+    // Wave Visualization box (top full-width strip in narrowTall; left box otherwise)
+    const wBoxX = padX;
+    const wBoxY = botTop;
+    const wBoxW = narrowTall ? barW : Math.max(60, midX - padX - gapX / 2);
+    const wBoxH = narrowTall ? Math.round(botH * 0.34) : botH;
     ctx.fillStyle = "#fcfbf9";
-    ctx.fillRect(padX, botTop, wBoxW, botH);
+    ctx.fillRect(wBoxX, wBoxY, wBoxW, wBoxH);
     ctx.strokeStyle = "#d8d4ca";
-    ctx.strokeRect(padX, botTop, wBoxW, botH);
+    ctx.strokeRect(wBoxX, wBoxY, wBoxW, wBoxH);
 
     const waveColor = (lamNm >= 380 && lamNm <= 750) ? wavelengthToRGB(lamNm) : m.band.col;
-    const wCy = botTop + botH * 0.56;
-    const wAmp = Math.max(10, botH * 0.28);
+    const wCy = wBoxY + wBoxH * 0.56;
+    const wAmp = Math.max(10, wBoxH * (narrowTall ? 0.22 : 0.28));
     // Cycles visually increase smoothly with logFreq (1.2 cycles at 10 Hz up to 15 cycles at gamma)
     const cycles = 1.2 + ((m.logFreq - 1) / 21) * 13.8;
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(padX + 10, wCy); ctx.lineTo(padX + wBoxW - 10, wCy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(wBoxX + 10, wCy); ctx.lineTo(wBoxX + wBoxW - 10, wCy); ctx.stroke();
 
     ctx.strokeStyle = waveColor;
     ctx.lineWidth = compact ? 2.2 : 2.8;
@@ -535,7 +539,7 @@
     const nW = 180;
     for (let i = 0; i <= nW; i++) {
       const f = i / nW;
-      const px = padX + 10 + f * (wBoxW - 20);
+      const px = wBoxX + 10 + f * (wBoxW - 20);
       const py = wCy - Math.sin(f * cycles * 2 * Math.PI) * wAmp;
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
@@ -544,10 +548,10 @@
     // One-wavelength bracket on desktop
     if (!compact && cycles >= 1.5) {
       const lamPx = (wBoxW - 20) / cycles;
-      const bx0 = padX + 10 + lamPx * 0.25;
+      const bx0 = wBoxX + 10 + lamPx * 0.25;
       const bx1 = bx0 + lamPx;
-      const by = wCy - wAmp - 14;
-      if (bx1 < padX + wBoxW - 14 && lamPx > 14) {
+      const by = Math.max(wBoxY + 34, wCy - wAmp - 12);
+      if (bx1 < wBoxX + wBoxW - 14 && lamPx > 14 && by > wBoxY + 26) {
         ctx.strokeStyle = "#58544e";
         ctx.lineWidth = 1.4;
         ctx.beginPath();
@@ -558,30 +562,32 @@
         ctx.fillStyle = "#58544e";
         ctx.font = "700 12px ui-monospace, monospace";
         ctx.textAlign = "center";
-        ctx.fillText("\u03bb", (bx0 + bx1) / 2, by - 5);
+        ctx.fillText("\u03bb", (bx0 + bx1) / 2, by - 4);
       }
     }
 
     ctx.fillStyle = "#1e1c1a";
     ctx.font = "700 " + (compact ? 8.5 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Wave Preview  (\u03bb = " + fmtSI(m.lambda, "m") + ")", padX + 10, botTop + (compact ? 12 : 22));
+    ctx.fillText("Wave Preview  (\u03bb = " + fmtSI(m.lambda, "m") + ")", wBoxX + 10, wBoxY + (compact ? 12 : 21));
     if (!compact) {
       ctx.fillStyle = "#58544e";
       ctx.font = "600 12px ui-monospace, monospace";
-      ctx.fillText("f = " + fmtSI(m.freq, "Hz") + "   E = " + fmtSI(m.energyEV, "eV"), padX + 10, botTop + botH - 12);
+      ctx.fillText("f = " + fmtSI(m.freq, "Hz") + "   E = " + fmtSI(m.energyEV, "eV"), wBoxX + 10, wBoxY + wBoxH - 10);
     }
 
-    // Right Box: Engineering, Scale & Live Comparison Card
-    const eBoxX = midX + gapX / 2;
-    const eBoxW = Math.max(80, padX + barW - eBoxX);
+    // Engineering, Scale & Live Comparison Card (bottom full-width in narrowTall; right box otherwise)
+    const eBoxX = narrowTall ? padX : (midX + gapX / 2);
+    const eBoxY = narrowTall ? (wBoxY + wBoxH + 10) : botTop;
+    const eBoxW = narrowTall ? barW : Math.max(80, padX + barW - eBoxX);
+    const eBoxH = narrowTall ? Math.max(80, botTop + botH - eBoxY) : botH;
     ctx.fillStyle = "#fcfbf9";
-    ctx.fillRect(eBoxX, botTop, eBoxW, botH);
+    ctx.fillRect(eBoxX, eBoxY, eBoxW, eBoxH);
     ctx.strokeStyle = "#d8d4ca";
-    ctx.strokeRect(eBoxX, botTop, eBoxW, botH);
+    ctx.strokeRect(eBoxX, eBoxY, eBoxW, eBoxH);
     // Left color accent bar
     ctx.fillStyle = waveColor;
-    ctx.fillRect(eBoxX, botTop, 5, botH);
+    ctx.fillRect(eBoxX, eBoxY, 5, eBoxH);
 
     const tx = eBoxX + (compact ? 10 : 16);
     const maxTxtW = eBoxW - (compact ? 16 : 26);
@@ -589,7 +595,7 @@
     ctx.font = "700 " + (compact ? 9.5 : 15) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     const ionizing = m.energyEV >= 10 ? " (Ionizing)" : " (Non-ionizing)";
-    ctx.fillText(m.band.name + ionizing, tx, botTop + (compact ? 12 : 24));
+    ctx.fillText(m.band.name + ionizing, tx, eBoxY + (compact ? 12 : 23));
 
     // Word-wrap helper for compact & desktop card text
     function drawWrapped(text, startY, lineH, font, color) {
@@ -602,34 +608,34 @@
           ctx.fillText(line, tx, y);
           line = word;
           y += lineH;
-          if (y > botTop + botH - 6) return y;
+          if (y > eBoxY + eBoxH - 6) return y;
         } else {
           line = test;
         }
       }
-      if (line && y <= botTop + botH - 4) ctx.fillText(line, tx, y);
+      if (line && y <= eBoxY + eBoxH - 4) ctx.fillText(line, tx, y);
       return y + lineH;
     }
 
     const yNext = drawWrapped(
       "Applications: " + m.band.apps,
-      botTop + (compact ? 24 : 46),
-      compact ? 11 : 19,
+      eBoxY + (compact ? 24 : 43),
+      compact ? 11 : 18,
       (compact ? "600 8px " : "600 13px ") + "system-ui, sans-serif",
       "#1e1c1a"
     );
-    if (!compact && yNext < botTop + botH - 20) {
+    if (!compact && yNext < eBoxY + eBoxH - 20) {
       const yScale = drawWrapped(
         "Wavelength scale: " + m.band.scale,
-        yNext + 6,
-        18,
+        yNext + 4,
+        17,
         "600 12.5px ui-monospace, monospace",
         "#58544e"
       );
 
       // Live Physics Summary & Marker A vs B comparison table filling remaining desktop card cleanly!
-      const tblTop = Math.max(yScale + 12, botTop + botH * 0.44);
-      const tblH = botTop + botH - tblTop - 12;
+      const tblTop = Math.max(yScale + 8, eBoxY + eBoxH * (narrowTall ? 0.36 : 0.44));
+      const tblH = eBoxY + eBoxH - tblTop - 10;
       if (tblH >= 74) {
         ctx.fillStyle = "#f4f3ee";
         ctx.strokeStyle = "#d8d4ca";
