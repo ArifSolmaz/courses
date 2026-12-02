@@ -104,7 +104,10 @@ PQC._defaultGetWeekCatalog = function defaultGetWeekCatalog(weekNum) {
     }
     return out;
   };
-  const campaignCodes = w ? (w.missions || []).filter((m) => (m.type || m.activity_type) === "code" || (!m.type && !m.activity_type && (m.task || m.prompt))) : [];
+  const campaignCodes = w ? (w.missions || []).filter((m) => {
+    const t = m.type || m.activity_type;
+    return t === "code" || t === "refactor" || t === "write_tests" || (!t && (m.task || m.prompt));
+  }) : [];
   const code = dedup([...campaignCodes, ...(PQC.codeBank || []).filter((x) => (x.week || x.w) === wk)]);
   const bugs = dedup((PQC.bugs || []).filter((x) => (x.week || x.w) === wk));
   const decompose = dedup((PQC.decompose || []).filter((x) => (x.week || x.w) === wk));
@@ -156,6 +159,8 @@ PQC._resetToDefaults = function resetPQCToDefaults() {
   PQC.decompose = [];
   PQC.codeBank = [];
   PQC.explain = [];
+  PQC.checkpoints = [];
+  PQC.diagnostic = null;
   PQC.items = [];
   PQC.quizAliases = {};
   PQC.sandboxExamples = PQC_DEFAULT_SANDBOX_EXAMPLES.map((x) => x.slice());
@@ -172,7 +177,7 @@ PQC._resetToDefaults = function resetPQCToDefaults() {
 };
 PQC._resetToDefaults();
 
-const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once into Pyodide.\n# Everything a student writes is run from here, so that it can be measured,\n# traced, fed input, plot-captured, and stopped when it runs away.\nimport ast\nimport base64\nimport builtins\nimport copy\nimport io\nimport json\nimport math\nimport os\nimport random\nimport re\nimport shutil\nimport sys\nimport time\nimport traceback\nimport types\nimport warnings\n\nos.environ[\"MPLBACKEND\"] = \"Agg\"\n\nSTUDENT = \"\u003cstudent>\"\nRUN_DIR = \"/pq_run\"\nBLOCKED = {\"js\", \"pyodide\", \"pyodide_js\", \"_pyodide\", \"micropip\", \"pyodide_kernel\"}\n\n_real_import = builtins.__import__\n_real_monotonic = time.monotonic\ntime.sleep = lambda seconds=0: None  # waiting is instant here\n\n\ndef _prime_opcode_tracing():\n    # CPython only delivers per-operation events to sys.settrace() once some\n    # frame has asked for them; ask once now so the first measured run counts.\n    sys._getframe().f_trace_opcodes = True\n\n\n_prime_opcode_tracing()\n\n\nclass PQStop(BaseException):\n    \"\"\"Control flow the student's `except Exception:` cannot swallow.\"\"\"\n\n\nclass StepLimit(PQStop):\n    pass\n\n\nclass TimeBudgetExceeded(PQStop):\n    pass\n\n\nclass OutputLimit(PQStop):\n    pass\n\n\nclass NeedInput(PQStop):\n    pass\n\n\nclass BotHalt(PQStop):\n    def __init__(self, reason):\n        super().__init__(reason)\n        self.reason = reason\n\n\nclass Console:\n    \"\"\"`out` is stdout (graded). `err` is stderr (warnings/errors). `log` is combined stdout+prompts.\"\"\"\n\n    def __init__(self, cap=30000):\n        self.out = []\n        self.err = []\n        self.log = []\n        self.chunks = []\n        self.size = 0\n        self.cap = cap\n\n    def _add_chunk(self, kind, s):\n        if not s:\n            return\n        if self.chunks and self.chunks[-1][0] == kind:\n            self.chunks[-1][1] += s\n        else:\n            self.chunks.append([kind, s])\n\n    def write(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.out.append(s)\n        self.log.append(s)\n        self._add_chunk(\"out\", s)\n        return len(s)\n\n    def write_err(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.err.append(s)\n        self._add_chunk(\"err\", s)\n        return len(s)\n\n    def echo(self, s):\n        self.log.append(s)\n        self._add_chunk(\"echo\", s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n    @property\n    def text(self):\n        return \"\".join(self.out)\n\n    @property\n    def err_text(self):\n        return \"\".join(self.err)\n\n    @property\n    def shown(self):\n        return \"\".join(self.log)\n\n\nclass ErrStream:\n    def __init__(self, console):\n        self.console = console\n\n    def write(self, s):\n        return self.console.write_err(s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n\ndef short_repr(value, limit=80):\n    try:\n        r = repr(value)\n    except BaseException:  # a broken __repr__ must not break the game\n        r = \"\u003c\" + type(value).__name__ + \">\"\n    if len(r) > limit:\n        r = r[: limit - 1] + \"…\"\n    return r\n\n\ndef _to_json_value(value, depth=0):\n    \"\"\"Convert common Python & NumPy values to JSON-safe form for server grading.\"\"\"\n    if depth > 12:\n        return False, None\n    # Handle NumPy arrays and scalars cleanly without importing numpy eagerly\n    if type(value).__module__.startswith(\"numpy\"):\n        if hasattr(value, \"tolist\") and callable(value.tolist):\n            if getattr(value, \"size\", 1) > 5000:\n                return False, None\n            try:\n                value = value.tolist()\n            except Exception:\n                return False, None\n        elif hasattr(value, \"item\") and callable(value.item):\n            try:\n                value = value.item()\n            except Exception:\n                return False, None\n    if value is None or isinstance(value, (bool, int, str)):\n        return True, value\n    if isinstance(value, float):\n        if math.isfinite(value):\n            return True, value\n        return False, None\n    if isinstance(value, (list, tuple)):\n        if len(value) > 500:\n            return False, None\n        out = []\n        for item in value:\n            ok, conv = _to_json_value(item, depth + 1)\n            if not ok:\n                return False, None\n            out.append(conv)\n        return True, out\n    if isinstance(value, dict):\n        if len(value) > 200:\n            return False, None\n        if all(isinstance(k, str) for k in value.keys()):\n            out = {}\n            for k, v in value.items():\n                ok, conv = _to_json_value(v, depth + 1)\n                if not ok:\n                    return False, None\n                out[k] = conv\n            return True, out\n        pairs = []\n        for k, v in value.items():\n            ok_k, ck = _to_json_value(k, depth + 1)\n            ok_v, cv = _to_json_value(v, depth + 1)\n            if not ok_k or not ok_v:\n                return False, None\n            pairs.append([ck, cv])\n        pairs.sort(key=lambda kv: json.dumps(kv[0], sort_keys=True))\n        return True, {\"__dict_non_str__\": pairs}\n    return False, None\n\n\ndef _value_type_name(value):\n    if type(value).__module__.startswith(\"numpy\"):\n        if hasattr(value, \"tolist\") and callable(value.tolist):\n            if getattr(value, \"size\", 1) <= 5000:\n                try:\n                    return type(value.tolist()).__name__\n                except Exception:\n                    pass\n        elif hasattr(value, \"item\") and callable(value.item):\n            try:\n                return type(value.item()).__name__\n            except Exception:\n                pass\n    return type(value).__name__\n\n\n_HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)\n\n\nclass Snap:\n    \"\"\"Records what changed before each line runs, for the step-through view.\"\"\"\n\n    def __init__(self, console, cap=400):\n        self.console = console\n        self.cap = cap\n        self.steps = []\n        self.truncated = False\n        self.stack = []\n        self.seen = {}\n        self.global_seen = {}\n        self.out_pos = 0\n\n    def _vars_from(self, src):\n        res = {}\n        for k, v in list(src.items()):\n            if k.startswith(\"__\") or isinstance(v, _HIDDEN_TYPES):\n                continue\n            res[k] = short_repr(v, 60)\n        return res\n\n    def _emit(self, frame, extra=None):\n        if len(self.steps) >= self.cap:\n            self.truncated = True\n            return\n        fid = id(frame)\n        is_mod = frame.f_code.co_name == \"\u003cmodule>\"\n        cur = self._vars_from(frame.f_globals if is_mod else frame.f_locals)\n        prev = self.seen.get(fid, {})\n        changed = {k: v for k, v in cur.items() if prev.get(k) != v}\n        removed = [k for k in prev if k not in cur]\n        self.seen[fid] = cur\n\n        # Track global variable mutations even while inside a function\n        g_cur = cur if is_mod else self._vars_from(frame.f_globals)\n        g_changed = {}\n        g_removed = []\n        if not is_mod:\n            g_changed = {k: v for k, v in g_cur.items() if self.global_seen.get(k) != v}\n            g_removed = [k for k in self.global_seen if k not in g_cur]\n        self.global_seen = g_cur\n\n        shown = self.console.shown\n        step = {\n            \"l\": frame.f_lineno,\n            \"d\": max(0, len(self.stack) - 1),\n            \"f\": frame.f_code.co_name,\n            \"v\": changed,\n            \"o\": shown[self.out_pos:],\n        }\n        if removed:\n            step[\"del\"] = removed\n        if g_changed:\n            step[\"gv\"] = g_changed\n        if g_removed:\n            step[\"gdel\"] = g_removed\n        self.out_pos = len(shown)\n        if extra:\n            step.update(extra)\n        self.steps.append(step)\n\n    def enter(self, frame):\n        self.stack.append(id(frame))\n\n    def line(self, frame):\n        self._emit(frame)\n\n    def leave(self, frame, value):\n        extra = {\"end\": 1}\n        if frame.f_code.co_name != \"\u003cmodule>\":\n            extra[\"r\"] = short_repr(value, 60)\n        self._emit(frame, extra)\n        self.seen.pop(id(frame), None)\n        if self.stack:\n            self.stack.pop()\n\n\nclass Meter:\n    \"\"\"Counts executed lines, ops, and wall-clock time to halt runaway student code cleanly.\"\"\"\n\n    def __init__(self, line_budget=200000, count_ops=False, op_budget=1500000, snap=None, time_budget=4.5):\n        self.lines = 0\n        self.ops = 0\n        self.line_budget = line_budget\n        self.op_budget = op_budget\n        self.count_ops = count_ops\n        self.snap = snap\n        self.time_budget = time_budget\n        self.start_time = _real_monotonic()\n\n    def start(self):\n        self.start_time = _real_monotonic()\n        sys.settrace(self._global)\n\n    @staticmethod\n    def stop():\n        sys.settrace(None)\n\n    def _global(self, frame, event, arg):\n        if frame.f_code.co_filename != STUDENT:\n            return None\n        if self.count_ops:\n            frame.f_trace_opcodes = True\n        if self.snap is not None:\n            self.snap.enter(frame)\n        return self._local\n\n    def _local(self, frame, event, arg):\n        if event == \"line\":\n            self.lines += 1\n            if self.lines > self.line_budget:\n                raise StepLimit()\n            if self.time_budget is not None and (self.lines & 511) == 0:\n                if _real_monotonic() - self.start_time > self.time_budget:\n                    raise TimeBudgetExceeded()\n            if self.snap is not None:\n                self.snap.line(frame)\n        elif event == \"opcode\":\n            self.ops += 1\n            if self.ops > self.op_budget:\n                raise StepLimit()\n        elif event == \"return\":\n            if self.snap is not None:\n                self.snap.leave(frame, arg)\n        return self._local\n\n\ndef _prepare_fs(files):\n    try:\n        os.chdir(\"/\")\n        shutil.rmtree(RUN_DIR, ignore_errors=True)\n        os.makedirs(RUN_DIR, exist_ok=True)\n        for name, text in (files or {}).items():\n            path = os.path.join(RUN_DIR, name)\n            os.makedirs(os.path.dirname(path), exist_ok=True)\n            with open(path, \"w\", encoding=\"utf-8\") as fh:\n                fh.write(text)\n        os.chdir(RUN_DIR)\n    except OSError:\n        pass\n\n\ndef _stdin_lines(stdin):\n    if stdin is None:\n        return []\n    if isinstance(stdin, str):\n        norm = stdin.replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\\n\")\n        text = norm[:-1] if norm.endswith(\"\\n\") else norm\n        return text.split(\"\\n\") if text != \"\" or norm == \"\\n\" else []\n    return [str(x).replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\") for x in stdin]\n\n\ndef _close_plots():\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is not None:\n        try:\n            plt.close(\"all\")\n        except Exception:\n            pass\n\n\ndef _capture_plots(limit=4):\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is None:\n        return []\n    plots = []\n    try:\n        figs = list(plt.get_fignums())[:limit]\n        for num in figs:\n            fig = plt.figure(num)\n            buf = io.BytesIO()\n            fig.savefig(buf, format=\"png\", dpi=110, bbox_inches=\"tight\")\n            b64 = base64.b64encode(buf.getvalue()).decode(\"ascii\")\n            plots.append(\"data:image/png;base64,\" + b64)\n    except Exception:\n        pass\n    finally:\n        _close_plots()\n    return plots\n\n\ndef _namespace(console, stdin, interactive, extra):\n    b = dict(builtins.__dict__)\n    queue = _stdin_lines(stdin)\n    last_prompt = [\"\"]\n\n    def _input(prompt=\"\"):\n        p = str(prompt)\n        last_prompt[0] = p\n        console.echo(p)\n        if not queue:\n            if interactive:\n                raise NeedInput()\n            raise EOFError(\"EOF when reading a line\")\n        line = queue.pop(0)\n        console.echo(line + \"\\n\")\n        return line\n\n    def _import(name, globals=None, locals=None, fromlist=(), level=0):\n        if name.split(\".\")[0] in BLOCKED:\n            raise ModuleNotFoundError(\"No module named '\" + name + \"'\")\n        return _real_import(name, globals, locals, fromlist, level)\n\n    def _help(*args, **kwargs):\n        print(\"help() is not available here. Use the Learning Coach instead.\")\n\n    b[\"input\"] = _input\n    b[\"__import__\"] = _import\n    b[\"help\"] = _help\n    b.pop(\"breakpoint\", None)\n    ns = {\"__name__\": \"__main__\", \"__builtins__\": b}\n    if extra:\n        ns.update(extra)\n    return ns, last_prompt\n\n\ndef _syntax_error(e):\n    text = (e.text or \"\").rstrip(\"\\n\")\n    lines = [\"  line %s\" % e.lineno]\n    if text:\n        stripped = text.lstrip()\n        pad = len(text) - len(stripped)\n        lines.append(\"    \" + stripped)\n        if e.offset:\n            lines.append(\"    \" + \" \" * max(0, e.offset - 1 - pad) + \"^\")\n    lines.append(\"%s: %s\" % (type(e).__name__, e.msg))\n    return {\n        \"type\": type(e).__name__,\n        \"msg\": e.msg,\n        \"line\": e.lineno,\n        \"col\": e.offset,\n        \"tb\": \"\\n\".join(lines),\n        \"syntax\": True,\n    }\n\n\ndef _runtime_error(e):\n    frames = []\n    tb = e.__traceback__\n    while tb is not None:\n        code = tb.tb_frame.f_code\n        if code.co_filename == STUDENT:\n            frames.append((tb.tb_lineno, code.co_name))\n        tb = tb.tb_next\n    if isinstance(e, SyntaxError):\n        return _syntax_error(e)\n    msg = str(e)\n    name = type(e).__name__\n    lines = [\"Traceback (most recent call last):\"]\n    lines += [\"  line %d, in %s\" % (ln, fn) for ln, fn in frames]\n    lines.append(name + (\": \" + msg if msg else \"\"))\n    return {\"type\": name, \"msg\": msg, \"line\": frames[-1][0] if frames else None, \"tb\": \"\\n\".join(lines)}\n\n\nclass Result:\n    __slots__ = (\"stdout\", \"stderr\", \"shown\", \"chunks\", \"error\", \"lines\", \"ops\", \"need_input\",\n                 \"input_prompt\", \"value\", \"has_value\", \"expr_printed\", \"halt\", \"steps\",\n                 \"truncated\", \"plots\")\n\n    def __init__(self):\n        self.stdout = \"\"\n        self.stderr = \"\"\n        self.shown = \"\"\n        self.chunks = []\n        self.error = None\n        self.lines = 0\n        self.ops = 0\n        self.need_input = False\n        self.input_prompt = \"\"\n        self.value = None\n        self.has_value = False\n        self.expr_printed = \"\"\n        self.halt = None\n        self.steps = None\n        self.truncated = False\n        self.plots = []\n\n\ndef _execute(code, stdin=None, files=None, expr=None, interactive=False, line_budget=200000,\n             count_ops=False, want_trace=False, extra=None, seed=0, time_budget=4.5,\n             capture_plots=False):\n    res = Result()\n    console = Console()\n    err_stream = ErrStream(console)\n    _prepare_fs(files)\n    _close_plots()\n    if seed is not None:\n        random.seed(seed)\n    snap = Snap(console) if want_trace else None\n    meter = Meter(line_budget, count_ops, snap=snap, time_budget=time_budget)\n    ns, last_prompt = _namespace(console, stdin, interactive, extra)\n    old_out, old_err = sys.stdout, sys.stderr\n    old_showwarning = warnings.showwarning\n    def _pq_showwarning(message, category, filename, lineno, file=None, line=None):\n        target = file if file is not None else err_stream\n        try:\n            target.write(warnings.formatwarning(message, category, filename, lineno, line))\n        except Exception:\n            pass\n    sys.stdout = console\n    sys.stderr = err_stream\n    warnings.showwarning = _pq_showwarning\n    try:\n        try:\n            compiled = compile(code, STUDENT, \"exec\")\n        except SyntaxError as e:\n            res.error = _syntax_error(e)\n            compiled = None\n        except (ValueError, OverflowError) as e:\n            res.error = {\"type\": type(e).__name__, \"msg\": str(e), \"line\": None, \"tb\": str(e)}\n            compiled = None\n        if compiled is not None:\n            expr_code = compile(expr, \"\u003ctest>\", \"eval\") if expr is not None else None\n            meter.start()\n            try:\n                exec(compiled, ns)\n                if expr_code is not None:\n                    mark = len(console.out)\n                    res.value = eval(expr_code, ns)\n                    res.has_value = True\n                    res.expr_printed = \"\".join(console.out[mark:])\n            finally:\n                meter.stop()\n    except SystemExit:\n        pass\n    except NeedInput:\n        res.need_input = True\n        res.input_prompt = last_prompt[0]\n    except StepLimit:\n        res.error = {\"type\": \"StepLimit\", \"msg\": \"The program ran for too many steps.\", \"line\": None,\n                     \"tb\": \"Stopped: too many steps. Is there a loop that never ends?\"}\n    except TimeBudgetExceeded:\n        res.error = {\"type\": \"TimeLimit\", \"msg\": \"The program took too long and was stopped.\", \"line\": None,\n                     \"tb\": \"Stopped: the program ran for too long. Is there a loop that never ends?\"}\n    except OutputLimit:\n        res.error = {\"type\": \"OutputLimit\", \"msg\": \"The program printed too much.\", \"line\": None,\n                     \"tb\": \"Stopped: too much output. Is a loop printing forever?\"}\n    except BotHalt as h:\n        res.halt = h.reason\n    except BaseException as e:\n        res.error = _runtime_error(e)\n    finally:\n        sys.stdout, sys.stderr = old_out, old_err\n        warnings.showwarning = old_showwarning\n        if capture_plots and not res.need_input:\n            res.plots = _capture_plots()\n        else:\n            _close_plots()\n    res.stdout = console.text\n    res.stderr = console.err_text\n    res.shown = console.shown\n    res.chunks = console.chunks\n    res.lines = meter.lines\n    res.ops = meter.ops\n    if snap is not None:\n        res.steps = snap.steps\n        res.truncated = snap.truncated\n    return res\n\n\n# ---------------------------------------------------------------- commands\n\ndef cmd_run(spec):\n    r = _execute(\n        spec[\"code\"],\n        stdin=spec.get(\"stdin\"),\n        files=spec.get(\"files\"),\n        interactive=bool(spec.get(\"interactive\")),\n        line_budget=spec.get(\"budget\", 200000),\n        count_ops=bool(spec.get(\"ops\")),\n        want_trace=bool(spec.get(\"trace\")),\n        seed=spec.get(\"seed\", 0),\n        time_budget=spec.get(\"time_budget\", 4.5),\n        capture_plots=bool(spec.get(\"plots\")),\n    )\n    out = {\n        \"stdout\": r.stdout,\n        \"stderr\": r.stderr,\n        \"shown\": r.shown,\n        \"chunks\": r.chunks,\n        \"error\": r.error,\n        \"lines\": r.lines,\n        \"ops\": r.ops,\n        \"need_input\": r.need_input,\n        \"input_prompt\": r.input_prompt,\n    }\n    if r.plots:\n        out[\"plots\"] = r.plots\n    if r.steps is not None:\n        out[\"steps\"] = r.steps\n        out[\"truncated\"] = r.truncated\n    return out\n\n\ndef cmd_run_harness(spec):\n    \"\"\"Run ONLY student code against public/harness test inputs; server grades outputs.\"\"\"\n    results = []\n    ops = 0\n    lines = 0\n    tests = spec.get(\"tests\") or []\n    budget = spec.get(\"budget\", 200000)\n    count_ops = bool(spec.get(\"ops\"))\n    time_budget = spec.get(\"time_budget\", 6.0)\n    for i, t in enumerate(tests):\n        idx = t.get(\"idx\", i)\n        got = _execute(\n            spec[\"code\"],\n            stdin=t.get(\"stdin\"),\n            files=t.get(\"files\", spec.get(\"files\")),\n            expr=t.get(\"expr\"),\n            line_budget=budget,\n            count_ops=count_ops,\n            time_budget=time_budget,\n        )\n        ops += got.ops\n        lines += got.lines\n        row = {\"idx\": idx}\n        if got.error:\n            row[\"err\"] = got.error[\"type\"] + (\": \" + got.error[\"msg\"] if got.error.get(\"msg\") else \"\")\n            row[\"error\"] = got.error\n            row[\"out\"] = got.shown[-600:]\n        elif t.get(\"expr\") is not None:\n            row[\"val\"] = short_repr(got.value, 500)\n            row[\"val_type\"] = _value_type_name(got.value)\n            ok_json, jval = _to_json_value(got.value)\n            if ok_json:\n                row[\"val_json\"] = jval\n            if got.value is None and got.expr_printed.strip():\n                row[\"printed\"] = True\n        else:\n            row[\"out\"] = got.stdout[:3000]\n        results.append(row)\n    return {\"results\": results, \"ops\": ops, \"lines\": lines}\n\n\ndef cmd_run_buggy(spec):\n    \"\"\"Run ONLY public BugBot buggy function on student's arguments; server verifies counterexample.\"\"\"\n    try:\n        args = ast.literal_eval(\"(\" + spec[\"args\"].strip() + \",)\")\n    except Exception as e:\n        return {\"ok\": False, \"reason\": \"parse\", \"msg\": type(e).__name__}\n    call = spec[\"fn\"] + \"(*__args)\"\n    bug = _execute(spec[\"buggy\"], expr=call, extra={\"__args\": copy.deepcopy(args)}, line_budget=50000, time_budget=3.0)\n    err_txt = (bug.error[\"type\"] + (\": \" + bug.error[\"msg\"] if bug.error.get(\"msg\") else \"\")) if bug.error else None\n    return {\n        \"ok\": True,\n        \"args\": short_repr(args, 120)[1:-1].rstrip(\",\"),\n        \"got\": err_txt if err_txt else short_repr(bug.value, 180),\n        \"err\": err_txt,\n    }\n\n\nDIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # north, east, south, west\n\n\nclass Bot:\n    def __init__(self, level):\n        self.grid = [list(row) for row in level[\"grid\"]]\n        self.h = len(self.grid)\n        self.w = max(len(r) for r in self.grid)\n        self.x = self.y = 0\n        self.d = 1\n        for y, row in enumerate(self.grid):\n            for x, c in enumerate(row):\n                if c in \"^>v\u003c\":\n                    self.x, self.y, self.d = x, y, \"^>v\u003c\".index(c)\n                    row[x] = \".\"\n        self.energy = int(level.get(\"energy\", 60))\n        self.max_actions = int(level.get(\"maxActions\", 400))\n        self.actions = 0\n        self.got = 0\n        self.events = []\n\n    def cell(self, x, y):\n        if y \u003c 0 or y >= self.h or x \u003c 0 or x >= len(self.grid[y]):\n            return \"#\"\n        return self.grid[y][x]\n\n    def _ahead(self, turn=0):\n        dx, dy = DIRS[(self.d + turn) % 4]\n        return self.x + dx, self.y + dy\n\n    @staticmethod\n    def _line():\n        f = sys._getframe(1)\n        while f is not None and f.f_code.co_filename != STUDENT:\n            f = f.f_back\n        return f.f_lineno if f is not None else 0\n\n    def _ev(self, kind, extra=None):\n        self.events.append([kind, self.x, self.y, self.d, self.energy, self._line(), extra])\n\n    def _act(self):\n        self.actions += 1\n        if self.actions > self.max_actions:\n            raise BotHalt(\"actions\")\n\n    def move(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        c = self.cell(nx, ny)\n        if c == \"#\":\n            self._ev(\"bump\")\n            raise BotHalt(\"wall\")\n        if c == \"E\":\n            self._ev(\"bump\")\n            raise BotHalt(\"enemy\")\n        self.x, self.y = nx, ny\n        self.energy -= 1\n        if c == \"c\":\n            self.grid[ny][nx] = \".\"\n            self.got += 1\n            self._ev(\"move\", \"coin\")\n        else:\n            self._ev(\"move\")\n\n    def turn_left(self):\n        self._act()\n        self.d = (self.d + 3) % 4\n        self._ev(\"turn\")\n\n    def turn_right(self):\n        self._act()\n        self.d = (self.d + 1) % 4\n        self._ev(\"turn\")\n\n    def attack(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        self.energy -= 1\n        if self.cell(nx, ny) == \"E\":\n            self.grid[ny][nx] = \".\"\n            self._ev(\"attack\", \"hit\")\n        else:\n            self._ev(\"attack\", \"miss\")\n\n    def say(self, *things):\n        self._ev(\"say\", \" \".join(str(t) for t in things)[:60])\n\n    def wall_ahead(self):\n        return self.cell(*self._ahead()) == \"#\"\n\n    def enemy_ahead(self):\n        return self.cell(*self._ahead()) == \"E\"\n\n    def path_ahead(self):\n        return self.cell(*self._ahead()) not in \"#E\"\n\n    def path_left(self):\n        return self.cell(*self._ahead(3)) not in \"#E\"\n\n    def path_right(self):\n        return self.cell(*self._ahead(1)) not in \"#E\"\n\n    def coin_ahead(self):\n        return self.cell(*self._ahead()) == \"c\"\n\n    def at_goal(self):\n        return self.cell(self.x, self.y) == \"G\"\n\n    def get_energy(self):\n        return self.energy\n\n    def coins_left(self):\n        return sum(row.count(\"c\") for row in self.grid)\n\n    def enemies_left(self):\n        return sum(row.count(\"E\") for row in self.grid)\n\n    def api(self):\n        return {\n            \"move\": self.move,\n            \"turn_left\": self.turn_left,\n            \"turn_right\": self.turn_right,\n            \"attack\": self.attack,\n            \"say\": self.say,\n            \"wall_ahead\": self.wall_ahead,\n            \"enemy_ahead\": self.enemy_ahead,\n            \"path_ahead\": self.path_ahead,\n            \"path_left\": self.path_left,\n            \"path_right\": self.path_right,\n            \"coin_ahead\": self.coin_ahead,\n            \"at_goal\": self.at_goal,\n            \"energy\": self.get_energy,\n            \"coins_left\": self.coins_left,\n            \"enemies_left\": self.enemies_left,\n        }\n\n\ndef _count_statements(tree):\n    n = 0\n    for node in ast.walk(tree):\n        if isinstance(node, ast.stmt):\n            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):\n                continue\n            if isinstance(node, ast.Pass):\n                continue\n            n += 1\n    return n\n\n\ndef cmd_bot(spec):\n    runs = []\n    statements = None\n    try:\n        statements = _count_statements(ast.parse(spec[\"code\"]))\n    except SyntaxError:\n        pass\n    for level in spec[\"maps\"]:\n        bot = Bot(level)\n        r = _execute(spec[\"code\"], extra=bot.api(), line_budget=spec.get(\"budget\", 60000), time_budget=4.0)\n        reason = \"goal\"\n        if r.error:\n            reason = \"error\"\n        elif r.halt:\n            reason = r.halt\n        elif not bot.at_goal():\n            reason = \"nogoal\"\n        elif spec.get(\"coins\") and bot.coins_left():\n            reason = \"coins\"\n        elif spec.get(\"clear\") and bot.enemies_left():\n            reason = \"enemies\"\n        runs.append({\n            \"events\": bot.events,\n            \"win\": reason == \"goal\",\n            \"reason\": reason,\n            \"error\": r.error,\n            \"energyUsed\": int(level.get(\"energy\", 60)) - bot.energy,\n            \"actions\": bot.actions,\n            \"coins\": bot.got,\n            \"shown\": r.shown[-400:],\n        })\n    return {\"runs\": runs, \"win\": all(x[\"win\"] for x in runs), \"statements\": statements}\n\n\ndef cmd_analyze(spec):\n    code = spec[\"code\"]\n    try:\n        tree = ast.parse(code)\n    except SyntaxError as e:\n        return {\"ok\": False, \"error\": _syntax_error(e)}\n\n    def depth_of(node, d=0):\n        best = d\n        for child in ast.iter_child_nodes(node):\n            nd = d + 1 if isinstance(child, (ast.For, ast.While, ast.If, ast.With, ast.Try)) else d\n            best = max(best, depth_of(child, nd))\n        return best\n\n    names = set()\n    for node in ast.walk(tree):\n        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):\n            names.add(node.id)\n        elif isinstance(node, ast.arg):\n            names.add(node.arg)\n    code_lines = [ln for ln in code.split(\"\\n\") if ln.strip() and not ln.strip().startswith(\"#\")]\n    loop_vars = set(\"ijknxy_\")\n    return {\n        \"ok\": True,\n        \"statements\": _count_statements(tree),\n        \"chars\": len(\"\".join(ln.strip() for ln in code_lines)),\n        \"lines\": len(code_lines),\n        \"maxLine\": max((len(ln) for ln in code.split(\"\\n\")), default=0),\n        \"depth\": depth_of(tree),\n        \"shortNames\": sorted(n for n in names if len(n) == 1 and n not in loop_vars),\n        \"semicolons\": any(\";\" in ln.split(\"#\")[0] and \"'\" not in ln and '\"' not in ln for ln in code_lines),\n        \"functions\": [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)],\n    }\n\n\n_COMMANDS = {\n    \"run\": cmd_run,\n    \"run_harness\": cmd_run_harness,\n    \"run_buggy\": cmd_run_buggy,\n    \"bot\": cmd_bot,\n    \"analyze\": cmd_analyze,\n}\n\n\ndef pq_dispatch(cmd, payload):\n    try:\n        return json.dumps(_COMMANDS[cmd](json.loads(payload)))\n    except BaseException as e:  # a bug in the harness itself, never the student's fault\n        sys.settrace(None)\n        return json.dumps({\"harness_error\": type(e).__name__ + \": \" + str(e), \"tb\": traceback.format_exc()[-1500:]})\n";
+const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once into Pyodide.\n# Everything a student writes is run from here, so that it can be measured,\n# traced, fed input, plot-captured, and stopped when it runs away.\nimport ast\nimport base64\nimport builtins\nimport copy\nimport io\nimport json\nimport math\nimport os\nimport random\nimport re\nimport shutil\nimport sys\nimport time\nimport traceback\nimport types\nimport warnings\n\nos.environ[\"MPLBACKEND\"] = \"Agg\"\n\nSTUDENT = \"\u003cstudent>\"\nTARGET = \"\u003ctarget>\"\nRUN_DIR = \"/pq_run\"\nBLOCKED = {\"js\", \"pyodide\", \"pyodide_js\", \"_pyodide\", \"micropip\", \"pyodide_kernel\"}\n\n_real_import = builtins.__import__\n_real_monotonic = time.monotonic\ntime.sleep = lambda seconds=0: None  # waiting is instant here\n\n\ndef _prime_opcode_tracing():\n    # CPython only delivers per-operation events to sys.settrace() once some\n    # frame has asked for them; ask once now so the first measured run counts.\n    sys._getframe().f_trace_opcodes = True\n\n\n_prime_opcode_tracing()\n\n\nclass PQStop(BaseException):\n    \"\"\"Control flow the student's `except Exception:` cannot swallow.\"\"\"\n\n\nclass StepLimit(PQStop):\n    pass\n\n\nclass TimeBudgetExceeded(PQStop):\n    pass\n\n\nclass OutputLimit(PQStop):\n    pass\n\n\nclass NeedInput(PQStop):\n    pass\n\n\nclass BotHalt(PQStop):\n    def __init__(self, reason):\n        super().__init__(reason)\n        self.reason = reason\n\n\nclass Console:\n    \"\"\"`out` is stdout (graded). `err` is stderr (warnings/errors). `log` is combined stdout+prompts.\"\"\"\n\n    def __init__(self, cap=30000):\n        self.out = []\n        self.err = []\n        self.log = []\n        self.chunks = []\n        self.size = 0\n        self.cap = cap\n\n    def _add_chunk(self, kind, s):\n        if not s:\n            return\n        if self.chunks and self.chunks[-1][0] == kind:\n            self.chunks[-1][1] += s\n        else:\n            self.chunks.append([kind, s])\n\n    def write(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.out.append(s)\n        self.log.append(s)\n        self._add_chunk(\"out\", s)\n        return len(s)\n\n    def write_err(self, s):\n        if not isinstance(s, str):\n            raise TypeError(\"write() argument must be str, not \" + type(s).__name__)\n        self.size += len(s)\n        if self.size > self.cap:\n            raise OutputLimit()\n        self.err.append(s)\n        self._add_chunk(\"err\", s)\n        return len(s)\n\n    def echo(self, s):\n        self.log.append(s)\n        self._add_chunk(\"echo\", s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n    @property\n    def text(self):\n        return \"\".join(self.out)\n\n    @property\n    def err_text(self):\n        return \"\".join(self.err)\n\n    @property\n    def shown(self):\n        return \"\".join(self.log)\n\n\nclass ErrStream:\n    def __init__(self, console):\n        self.console = console\n\n    def write(self, s):\n        return self.console.write_err(s)\n\n    def flush(self):\n        pass\n\n    def isatty(self):\n        return False\n\n\ndef short_repr(value, limit=80):\n    try:\n        r = repr(value)\n    except BaseException:  # a broken __repr__ must not break the game\n        r = \"\u003c\" + type(value).__name__ + \">\"\n    if len(r) > limit:\n        r = r[: limit - 1] + \"…\"\n    return r\n\n\ndef _to_json_value(value, depth=0):\n    \"\"\"Convert common Python & NumPy values to JSON-safe form for server grading.\"\"\"\n    if depth > 12:\n        return False, None\n    # Handle NumPy arrays and scalars cleanly without importing numpy eagerly\n    if type(value).__module__.startswith(\"numpy\"):\n        if hasattr(value, \"tolist\") and callable(value.tolist):\n            if getattr(value, \"size\", 1) > 5000:\n                return False, None\n            try:\n                value = value.tolist()\n            except Exception:\n                return False, None\n        elif hasattr(value, \"item\") and callable(value.item):\n            try:\n                value = value.item()\n            except Exception:\n                return False, None\n    if value is None or isinstance(value, (bool, int, str)):\n        return True, value\n    if isinstance(value, float):\n        if math.isfinite(value):\n            return True, value\n        return False, None\n    if isinstance(value, (list, tuple)):\n        if len(value) > 500:\n            return False, None\n        out = []\n        for item in value:\n            ok, conv = _to_json_value(item, depth + 1)\n            if not ok:\n                return False, None\n            out.append(conv)\n        return True, out\n    if isinstance(value, dict):\n        if len(value) > 200:\n            return False, None\n        if all(isinstance(k, str) for k in value.keys()):\n            out = {}\n            for k, v in value.items():\n                ok, conv = _to_json_value(v, depth + 1)\n                if not ok:\n                    return False, None\n                out[k] = conv\n            return True, out\n        pairs = []\n        for k, v in value.items():\n            ok_k, ck = _to_json_value(k, depth + 1)\n            ok_v, cv = _to_json_value(v, depth + 1)\n            if not ok_k or not ok_v:\n                return False, None\n            pairs.append([ck, cv])\n        pairs.sort(key=lambda kv: json.dumps(kv[0], sort_keys=True))\n        return True, {\"__dict_non_str__\": pairs}\n    return False, None\n\n\ndef _value_type_name(value):\n    if type(value).__module__.startswith(\"numpy\"):\n        if hasattr(value, \"tolist\") and callable(value.tolist):\n            if getattr(value, \"size\", 1) <= 5000:\n                try:\n                    return type(value.tolist()).__name__\n                except Exception:\n                    pass\n        elif hasattr(value, \"item\") and callable(value.item):\n            try:\n                return type(value.item()).__name__\n            except Exception:\n                pass\n    return type(value).__name__\n\n\n_HIDDEN_TYPES = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)\n\n\nclass Snap:\n    \"\"\"Records what changed before each line runs, for the step-through view.\"\"\"\n\n    def __init__(self, console, cap=400):\n        self.console = console\n        self.cap = cap\n        self.steps = []\n        self.truncated = False\n        self.stack = []\n        self.seen = {}\n        self.global_seen = {}\n        self.out_pos = 0\n\n    def _vars_from(self, src):\n        res = {}\n        for k, v in list(src.items()):\n            if k.startswith(\"__\") or isinstance(v, _HIDDEN_TYPES):\n                continue\n            res[k] = short_repr(v, 60)\n        return res\n\n    def _emit(self, frame, extra=None):\n        if len(self.steps) >= self.cap:\n            self.truncated = True\n            return\n        fid = id(frame)\n        is_mod = frame.f_code.co_name == \"\u003cmodule>\"\n        cur = self._vars_from(frame.f_globals if is_mod else frame.f_locals)\n        prev = self.seen.get(fid, {})\n        changed = {k: v for k, v in cur.items() if prev.get(k) != v}\n        removed = [k for k in prev if k not in cur]\n        self.seen[fid] = cur\n\n        # Track global variable mutations even while inside a function\n        g_cur = cur if is_mod else self._vars_from(frame.f_globals)\n        g_changed = {}\n        g_removed = []\n        if not is_mod:\n            g_changed = {k: v for k, v in g_cur.items() if self.global_seen.get(k) != v}\n            g_removed = [k for k in self.global_seen if k not in g_cur]\n        self.global_seen = g_cur\n\n        shown = self.console.shown\n        step = {\n            \"l\": frame.f_lineno,\n            \"d\": max(0, len(self.stack) - 1),\n            \"f\": frame.f_code.co_name,\n            \"v\": changed,\n            \"o\": shown[self.out_pos:],\n        }\n        if removed:\n            step[\"del\"] = removed\n        if g_changed:\n            step[\"gv\"] = g_changed\n        if g_removed:\n            step[\"gdel\"] = g_removed\n        self.out_pos = len(shown)\n        if extra:\n            step.update(extra)\n        self.steps.append(step)\n\n    def enter(self, frame):\n        self.stack.append(id(frame))\n\n    def line(self, frame):\n        self._emit(frame)\n\n    def leave(self, frame, value):\n        extra = {\"end\": 1}\n        if frame.f_code.co_name != \"\u003cmodule>\":\n            extra[\"r\"] = short_repr(value, 60)\n        self._emit(frame, extra)\n        self.seen.pop(id(frame), None)\n        if self.stack:\n            self.stack.pop()\n\n\nclass Meter:\n    \"\"\"Counts executed lines, ops, and wall-clock time to halt runaway student code cleanly.\"\"\"\n\n    def __init__(self, line_budget=200000, count_ops=False, op_budget=1500000, snap=None, time_budget=4.5):\n        self.lines = 0\n        self.ops = 0\n        self.line_budget = line_budget\n        self.op_budget = op_budget\n        self.count_ops = count_ops\n        self.snap = snap\n        self.time_budget = time_budget\n        self.start_time = _real_monotonic()\n\n    def start(self):\n        self.start_time = _real_monotonic()\n        sys.settrace(self._global)\n\n    @staticmethod\n    def stop():\n        sys.settrace(None)\n\n    def _global(self, frame, event, arg):\n        if frame.f_code.co_filename not in (STUDENT, TARGET):\n            return None\n        if self.count_ops and frame.f_code.co_filename == STUDENT:\n            frame.f_trace_opcodes = True\n        if self.snap is not None and frame.f_code.co_filename == STUDENT:\n            self.snap.enter(frame)\n        return self._local\n\n    def _local(self, frame, event, arg):\n        if event == \"line\":\n            self.lines += 1\n            if self.lines > self.line_budget:\n                raise StepLimit()\n            if self.time_budget is not None and (self.lines & 511) == 0:\n                if _real_monotonic() - self.start_time > self.time_budget:\n                    raise TimeBudgetExceeded()\n            if self.snap is not None:\n                self.snap.line(frame)\n        elif event == \"opcode\":\n            self.ops += 1\n            if self.ops > self.op_budget:\n                raise StepLimit()\n        elif event == \"return\":\n            if self.snap is not None:\n                self.snap.leave(frame, arg)\n        return self._local\n\n\ndef _prepare_fs(files):\n    try:\n        os.chdir(\"/\")\n        shutil.rmtree(RUN_DIR, ignore_errors=True)\n        os.makedirs(RUN_DIR, exist_ok=True)\n        for name, text in (files or {}).items():\n            path = os.path.join(RUN_DIR, name)\n            os.makedirs(os.path.dirname(path), exist_ok=True)\n            with open(path, \"w\", encoding=\"utf-8\") as fh:\n                fh.write(text)\n        os.chdir(RUN_DIR)\n    except OSError:\n        pass\n\n\ndef _stdin_lines(stdin):\n    if stdin is None:\n        return []\n    if isinstance(stdin, str):\n        norm = stdin.replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\\n\")\n        text = norm[:-1] if norm.endswith(\"\\n\") else norm\n        return text.split(\"\\n\") if text != \"\" or norm == \"\\n\" else []\n    return [str(x).replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\") for x in stdin]\n\n\ndef _close_plots():\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is not None:\n        try:\n            plt.close(\"all\")\n        except Exception:\n            pass\n\n\ndef _capture_plots(limit=4):\n    plt = sys.modules.get(\"matplotlib.pyplot\")\n    if plt is None:\n        return []\n    plots = []\n    try:\n        figs = list(plt.get_fignums())[:limit]\n        for num in figs:\n            fig = plt.figure(num)\n            buf = io.BytesIO()\n            fig.savefig(buf, format=\"png\", dpi=110, bbox_inches=\"tight\")\n            b64 = base64.b64encode(buf.getvalue()).decode(\"ascii\")\n            plots.append(\"data:image/png;base64,\" + b64)\n    except Exception:\n        pass\n    finally:\n        _close_plots()\n    return plots\n\n\ndef _namespace(console, stdin, interactive, extra):\n    b = dict(builtins.__dict__)\n    queue = _stdin_lines(stdin)\n    last_prompt = [\"\"]\n\n    def _input(prompt=\"\"):\n        p = str(prompt)\n        last_prompt[0] = p\n        console.echo(p)\n        if not queue:\n            if interactive:\n                raise NeedInput()\n            raise EOFError(\"EOF when reading a line\")\n        line = queue.pop(0)\n        console.echo(line + \"\\n\")\n        return line\n\n    def _import(name, globals=None, locals=None, fromlist=(), level=0):\n        if name.split(\".\")[0] in BLOCKED:\n            raise ModuleNotFoundError(\"No module named '\" + name + \"'\")\n        return _real_import(name, globals, locals, fromlist, level)\n\n    def _help(*args, **kwargs):\n        print(\"help() is not available here. Use the Learning Coach instead.\")\n\n    b[\"input\"] = _input\n    b[\"__import__\"] = _import\n    b[\"help\"] = _help\n    b.pop(\"breakpoint\", None)\n    ns = {\"__name__\": \"__main__\", \"__builtins__\": b}\n    if extra:\n        ns.update(extra)\n    return ns, last_prompt\n\n\ndef _syntax_error(e):\n    text = (e.text or \"\").rstrip(\"\\n\")\n    lines = [\"  line %s\" % e.lineno]\n    if text:\n        stripped = text.lstrip()\n        pad = len(text) - len(stripped)\n        lines.append(\"    \" + stripped)\n        if e.offset:\n            lines.append(\"    \" + \" \" * max(0, e.offset - 1 - pad) + \"^\")\n    lines.append(\"%s: %s\" % (type(e).__name__, e.msg))\n    return {\n        \"type\": type(e).__name__,\n        \"msg\": e.msg,\n        \"line\": e.lineno,\n        \"col\": e.offset,\n        \"tb\": \"\\n\".join(lines),\n        \"syntax\": True,\n    }\n\n\ndef _runtime_error(e):\n    frames = []\n    tb = e.__traceback__\n    while tb is not None:\n        code = tb.tb_frame.f_code\n        if code.co_filename == STUDENT:\n            frames.append((tb.tb_lineno, code.co_name))\n        tb = tb.tb_next\n    if isinstance(e, SyntaxError):\n        return _syntax_error(e)\n    msg = str(e)\n    name = type(e).__name__\n    lines = [\"Traceback (most recent call last):\"]\n    lines += [\"  line %d, in %s\" % (ln, fn) for ln, fn in frames]\n    lines.append(name + (\": \" + msg if msg else \"\"))\n    return {\"type\": name, \"msg\": msg, \"line\": frames[-1][0] if frames else None, \"tb\": \"\\n\".join(lines)}\n\n\nclass Result:\n    __slots__ = (\"stdout\", \"stderr\", \"shown\", \"chunks\", \"error\", \"lines\", \"ops\", \"need_input\",\n                 \"input_prompt\", \"value\", \"has_value\", \"expr_printed\", \"halt\", \"steps\",\n                 \"truncated\", \"plots\")\n\n    def __init__(self):\n        self.stdout = \"\"\n        self.stderr = \"\"\n        self.shown = \"\"\n        self.chunks = []\n        self.error = None\n        self.lines = 0\n        self.ops = 0\n        self.need_input = False\n        self.input_prompt = \"\"\n        self.value = None\n        self.has_value = False\n        self.expr_printed = \"\"\n        self.halt = None\n        self.steps = None\n        self.truncated = False\n        self.plots = []\n\n\ndef _execute(code, stdin=None, files=None, expr=None, interactive=False, line_budget=200000,\n             count_ops=False, want_trace=False, extra=None, seed=0, time_budget=4.5,\n             capture_plots=False):\n    res = Result()\n    console = Console()\n    err_stream = ErrStream(console)\n    _prepare_fs(files)\n    _close_plots()\n    if seed is not None:\n        random.seed(seed)\n    snap = Snap(console) if want_trace else None\n    meter = Meter(line_budget, count_ops, snap=snap, time_budget=time_budget)\n    ns, last_prompt = _namespace(console, stdin, interactive, extra)\n    old_out, old_err = sys.stdout, sys.stderr\n    old_showwarning = warnings.showwarning\n    def _pq_showwarning(message, category, filename, lineno, file=None, line=None):\n        target = file if file is not None else err_stream\n        try:\n            target.write(warnings.formatwarning(message, category, filename, lineno, line))\n        except Exception:\n            pass\n    sys.stdout = console\n    sys.stderr = err_stream\n    warnings.showwarning = _pq_showwarning\n    try:\n        try:\n            compiled = compile(code, STUDENT, \"exec\")\n        except SyntaxError as e:\n            res.error = _syntax_error(e)\n            compiled = None\n        except (ValueError, OverflowError) as e:\n            res.error = {\"type\": type(e).__name__, \"msg\": str(e), \"line\": None, \"tb\": str(e)}\n            compiled = None\n        if compiled is not None:\n            expr_code = compile(expr, \"\u003ctest>\", \"eval\") if expr is not None else None\n            meter.start()\n            try:\n                exec(compiled, ns)\n                if expr_code is not None:\n                    mark = len(console.out)\n                    res.value = eval(expr_code, ns)\n                    res.has_value = True\n                    res.expr_printed = \"\".join(console.out[mark:])\n            finally:\n                meter.stop()\n    except SystemExit:\n        pass\n    except NeedInput:\n        res.need_input = True\n        res.input_prompt = last_prompt[0]\n    except StepLimit:\n        res.error = {\"type\": \"StepLimit\", \"msg\": \"The program ran for too many steps.\", \"line\": None,\n                     \"tb\": \"Stopped: too many steps. Is there a loop that never ends?\"}\n    except TimeBudgetExceeded:\n        res.error = {\"type\": \"TimeLimit\", \"msg\": \"The program took too long and was stopped.\", \"line\": None,\n                     \"tb\": \"Stopped: the program ran for too long. Is there a loop that never ends?\"}\n    except OutputLimit:\n        res.error = {\"type\": \"OutputLimit\", \"msg\": \"The program printed too much.\", \"line\": None,\n                     \"tb\": \"Stopped: too much output. Is a loop printing forever?\"}\n    except BotHalt as h:\n        res.halt = h.reason\n    except BaseException as e:\n        res.error = _runtime_error(e)\n    finally:\n        sys.stdout, sys.stderr = old_out, old_err\n        warnings.showwarning = old_showwarning\n        if capture_plots and not res.need_input:\n            res.plots = _capture_plots()\n        else:\n            _close_plots()\n    res.stdout = console.text\n    res.stderr = console.err_text\n    res.shown = console.shown\n    res.chunks = console.chunks\n    res.lines = meter.lines\n    res.ops = meter.ops\n    if snap is not None:\n        res.steps = snap.steps\n        res.truncated = snap.truncated\n    return res\n\n\n# ---------------------------------------------------------------- commands\n\ndef cmd_run(spec):\n    r = _execute(\n        spec[\"code\"],\n        stdin=spec.get(\"stdin\"),\n        files=spec.get(\"files\"),\n        interactive=bool(spec.get(\"interactive\")),\n        line_budget=spec.get(\"budget\", 200000),\n        count_ops=bool(spec.get(\"ops\")),\n        want_trace=bool(spec.get(\"trace\")),\n        seed=spec.get(\"seed\", 0),\n        time_budget=spec.get(\"time_budget\", 4.5),\n        capture_plots=bool(spec.get(\"plots\")),\n    )\n    out = {\n        \"stdout\": r.stdout,\n        \"stderr\": r.stderr,\n        \"shown\": r.shown,\n        \"chunks\": r.chunks,\n        \"error\": r.error,\n        \"lines\": r.lines,\n        \"ops\": r.ops,\n        \"need_input\": r.need_input,\n        \"input_prompt\": r.input_prompt,\n    }\n    if r.plots:\n        out[\"plots\"] = r.plots\n    if r.steps is not None:\n        out[\"steps\"] = r.steps\n        out[\"truncated\"] = r.truncated\n    return out\n\n\ndef cmd_run_harness(spec):\n    \"\"\"Run ONLY student code against public/harness test inputs; server grades outputs.\"\"\"\n    results = []\n    ops = 0\n    lines = 0\n    tests = spec.get(\"tests\") or []\n    budget = spec.get(\"budget\", 200000)\n    count_ops = bool(spec.get(\"ops\"))\n    time_budget = spec.get(\"time_budget\", 6.0)\n    for i, t in enumerate(tests):\n        idx = t.get(\"idx\", i)\n        got = _execute(\n            spec[\"code\"],\n            stdin=t.get(\"stdin\"),\n            files=t.get(\"files\", spec.get(\"files\")),\n            expr=t.get(\"expr\"),\n            line_budget=budget,\n            count_ops=count_ops,\n            time_budget=time_budget,\n        )\n        ops += got.ops\n        lines += got.lines\n        row = {\"idx\": idx}\n        if got.error:\n            row[\"err\"] = got.error[\"type\"] + (\": \" + got.error[\"msg\"] if got.error.get(\"msg\") else \"\")\n            row[\"error\"] = got.error\n            row[\"out\"] = got.shown[-600:]\n        elif t.get(\"expr\") is not None:\n            row[\"val\"] = short_repr(got.value, 500)\n            row[\"val_type\"] = _value_type_name(got.value)\n            ok_json, jval = _to_json_value(got.value)\n            if ok_json:\n                row[\"val_json\"] = jval\n            if got.value is None and got.expr_printed.strip():\n                row[\"printed\"] = True\n        else:\n            row[\"out\"] = got.stdout[:3000]\n        results.append(row)\n    return {\"results\": results, \"ops\": ops, \"lines\": lines}\n\n\ndef cmd_run_buggy(spec):\n    \"\"\"Run ONLY public BugBot buggy function on student's arguments; server verifies counterexample.\"\"\"\n    try:\n        args = ast.literal_eval(\"(\" + spec[\"args\"].strip() + \",)\")\n    except Exception as e:\n        return {\"ok\": False, \"reason\": \"parse\", \"msg\": type(e).__name__}\n    call = spec[\"fn\"] + \"(*__args)\"\n    bug = _execute(spec[\"buggy\"], expr=call, extra={\"__args\": copy.deepcopy(args)}, line_budget=50000, time_budget=3.0)\n    err_txt = (bug.error[\"type\"] + (\": \" + bug.error[\"msg\"] if bug.error.get(\"msg\") else \"\")) if bug.error else None\n    return {\n        \"ok\": True,\n        \"args\": short_repr(args, 120)[1:-1].rstrip(\",\"),\n        \"got\": err_txt if err_txt else short_repr(bug.value, 180),\n        \"err\": err_txt,\n    }\n\n\nDIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # north, east, south, west\n\n\nclass Bot:\n    def __init__(self, level):\n        self.grid = [list(row) for row in level[\"grid\"]]\n        self.h = len(self.grid)\n        self.w = max(len(r) for r in self.grid)\n        self.x = self.y = 0\n        self.d = 1\n        for y, row in enumerate(self.grid):\n            for x, c in enumerate(row):\n                if c in \"^>v\u003c\":\n                    self.x, self.y, self.d = x, y, \"^>v\u003c\".index(c)\n                    row[x] = \".\"\n        self.energy = int(level.get(\"energy\", 60))\n        self.max_actions = int(level.get(\"maxActions\", 400))\n        self.actions = 0\n        self.got = 0\n        self.events = []\n\n    def cell(self, x, y):\n        if y \u003c 0 or y >= self.h or x \u003c 0 or x >= len(self.grid[y]):\n            return \"#\"\n        return self.grid[y][x]\n\n    def _ahead(self, turn=0):\n        dx, dy = DIRS[(self.d + turn) % 4]\n        return self.x + dx, self.y + dy\n\n    @staticmethod\n    def _line():\n        f = sys._getframe(1)\n        while f is not None and f.f_code.co_filename != STUDENT:\n            f = f.f_back\n        return f.f_lineno if f is not None else 0\n\n    def _ev(self, kind, extra=None):\n        self.events.append([kind, self.x, self.y, self.d, self.energy, self._line(), extra])\n\n    def _act(self):\n        self.actions += 1\n        if self.actions > self.max_actions:\n            raise BotHalt(\"actions\")\n\n    def move(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        c = self.cell(nx, ny)\n        if c == \"#\":\n            self._ev(\"bump\")\n            raise BotHalt(\"wall\")\n        if c == \"E\":\n            self._ev(\"bump\")\n            raise BotHalt(\"enemy\")\n        self.x, self.y = nx, ny\n        self.energy -= 1\n        if c == \"c\":\n            self.grid[ny][nx] = \".\"\n            self.got += 1\n            self._ev(\"move\", \"coin\")\n        else:\n            self._ev(\"move\")\n\n    def turn_left(self):\n        self._act()\n        self.d = (self.d + 3) % 4\n        self._ev(\"turn\")\n\n    def turn_right(self):\n        self._act()\n        self.d = (self.d + 1) % 4\n        self._ev(\"turn\")\n\n    def attack(self):\n        self._act()\n        if self.energy \u003c= 0:\n            self._ev(\"tired\")\n            raise BotHalt(\"energy\")\n        nx, ny = self._ahead()\n        self.energy -= 1\n        if self.cell(nx, ny) == \"E\":\n            self.grid[ny][nx] = \".\"\n            self._ev(\"attack\", \"hit\")\n        else:\n            self._ev(\"attack\", \"miss\")\n\n    def say(self, *things):\n        self._ev(\"say\", \" \".join(str(t) for t in things)[:60])\n\n    def wall_ahead(self):\n        return self.cell(*self._ahead()) == \"#\"\n\n    def enemy_ahead(self):\n        return self.cell(*self._ahead()) == \"E\"\n\n    def path_ahead(self):\n        return self.cell(*self._ahead()) not in \"#E\"\n\n    def path_left(self):\n        return self.cell(*self._ahead(3)) not in \"#E\"\n\n    def path_right(self):\n        return self.cell(*self._ahead(1)) not in \"#E\"\n\n    def coin_ahead(self):\n        return self.cell(*self._ahead()) == \"c\"\n\n    def at_goal(self):\n        return self.cell(self.x, self.y) == \"G\"\n\n    def get_energy(self):\n        return self.energy\n\n    def coins_left(self):\n        return sum(row.count(\"c\") for row in self.grid)\n\n    def enemies_left(self):\n        return sum(row.count(\"E\") for row in self.grid)\n\n    def api(self):\n        return {\n            \"move\": self.move,\n            \"turn_left\": self.turn_left,\n            \"turn_right\": self.turn_right,\n            \"attack\": self.attack,\n            \"say\": self.say,\n            \"wall_ahead\": self.wall_ahead,\n            \"enemy_ahead\": self.enemy_ahead,\n            \"path_ahead\": self.path_ahead,\n            \"path_left\": self.path_left,\n            \"path_right\": self.path_right,\n            \"coin_ahead\": self.coin_ahead,\n            \"at_goal\": self.at_goal,\n            \"energy\": self.get_energy,\n            \"coins_left\": self.coins_left,\n            \"enemies_left\": self.enemies_left,\n        }\n\n\ndef _count_statements(tree):\n    n = 0\n    for node in ast.walk(tree):\n        if isinstance(node, ast.stmt):\n            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):\n                continue\n            if isinstance(node, ast.Pass):\n                continue\n            n += 1\n    return n\n\n\ndef cmd_bot(spec):\n    runs = []\n    statements = None\n    try:\n        statements = _count_statements(ast.parse(spec[\"code\"]))\n    except SyntaxError:\n        pass\n    for level in spec[\"maps\"]:\n        bot = Bot(level)\n        r = _execute(spec[\"code\"], extra=bot.api(), line_budget=spec.get(\"budget\", 60000), time_budget=4.0)\n        reason = \"goal\"\n        if r.error:\n            reason = \"error\"\n        elif r.halt:\n            reason = r.halt\n        elif not bot.at_goal():\n            reason = \"nogoal\"\n        elif spec.get(\"coins\") and bot.coins_left():\n            reason = \"coins\"\n        elif spec.get(\"clear\") and bot.enemies_left():\n            reason = \"enemies\"\n        runs.append({\n            \"events\": bot.events,\n            \"win\": reason == \"goal\",\n            \"reason\": reason,\n            \"error\": r.error,\n            \"energyUsed\": int(level.get(\"energy\", 60)) - bot.energy,\n            \"actions\": bot.actions,\n            \"coins\": bot.got,\n            \"shown\": r.shown[-400:],\n        })\n    return {\"runs\": runs, \"win\": all(x[\"win\"] for x in runs), \"statements\": statements}\n\n\ndef _tb_last_file_and_student_line(tb):\n    last_file = None\n    student_line = None\n    cur = tb\n    while cur is not None:\n        fn = cur.tb_frame.f_code.co_filename\n        if fn in (STUDENT, TARGET):\n            last_file = fn\n        if fn == STUDENT:\n            student_line = cur.tb_lineno\n        cur = cur.tb_next\n    return last_file, student_line\n\n\ndef cmd_run_write_tests(spec):\n    \"\"\"Run student assert suite in an isolated namespace against reference & mutant implementations.\"\"\"\n    code = spec.get(\"code\") or \"\"\n    cases = spec.get(\"cases\") or []\n    files = spec.get(\"files\")\n    budget = spec.get(\"budget\", 120000)\n    time_budget = spec.get(\"time_budget\", 4.0)\n    try:\n        tree = ast.parse(code)\n        student_compiled = compile(code, STUDENT, \"exec\")\n    except SyntaxError as e:\n        syn = _syntax_error(e)\n        err_str = syn[\"type\"] + (\": \" + syn[\"msg\"] if syn.get(\"msg\") else \"\")\n        rows = []\n        for i, c in enumerate(cases):\n            rows.append({\n                \"idx\": c.get(\"idx\", i),\n                \"id\": c.get(\"id\", \"case_\" + str(i)),\n                \"role\": (c.get(\"role\") or (\"reference\" if i == 0 else \"mutant\")).lower(),\n                \"label\": c.get(\"label\") or c.get(\"name\") or (\"Case \" + str(i + 1)),\n                \"verdict\": \"ERROR\",\n                \"assert_count\": 0,\n                \"err\": err_str,\n                \"error\": syn,\n                \"detail\": err_str,\n            })\n        return {\"ok\": False, \"assert_count\": 0, \"syntax_error\": syn, \"results\": rows, \"ops\": 0, \"lines\": 0}\n\n    assert_count = sum(1 for n in ast.walk(tree) if isinstance(n, ast.Assert))\n    results = []\n    total_ops = 0\n    total_lines = 0\n\n    for i, c in enumerate(cases):\n        idx = c.get(\"idx\", i)\n        cid = c.get(\"id\", \"case_\" + str(i))\n        role = (c.get(\"role\") or (\"reference\" if i == 0 else \"mutant\")).lower()\n        label = c.get(\"label\") or c.get(\"name\") or (\"Correct implementation\" if role == \"reference\" else \"Bug \" + str(i))\n        target_src = c.get(\"code\") or \"\"\n        console = Console()\n        err_stream = ErrStream(console)\n        _prepare_fs(files)\n        _close_plots()\n        random.seed(0)\n        meter = Meter(budget, count_ops=False, time_budget=time_budget)\n        ns, _ = _namespace(console, None, False, None)\n        old_out, old_err = sys.stdout, sys.stderr\n        sys.stdout = console\n        sys.stderr = err_stream\n        verdict = \"PASS\" if role == \"reference\" else \"MISSED\"\n        detail = \"All assertions passed.\" if role == \"reference\" else \"Assertions passed without catching this bug.\"\n        err_txt = None\n        err_obj = None\n        try:\n            target_compiled = compile(target_src, TARGET, \"exec\")\n            exec(target_compiled, ns)\n            meter.start()\n            try:\n                exec(student_compiled, ns)\n            finally:\n                meter.stop()\n        except SystemExit:\n            pass\n        except AssertionError as e:\n            _, st_line = _tb_last_file_and_student_line(e.__traceback__)\n            verdict = \"CAUGHT\"\n            msg = str(e).strip()\n            if role == \"reference\":\n                detail = (\"Assertion failed on line %d\" % st_line if st_line else \"Assertion failed\") + (\": \" + msg if msg else \"\")\n                err_obj = {\"type\": \"AssertionError\", \"msg\": msg, \"line\": st_line, \"tb\": detail}\n            else:\n                detail = (\"Caught by assert on line %d\" % st_line if st_line else \"Caught by assertion\") + (\": \" + msg if msg else \"\")\n        except (StepLimit, TimeBudgetExceeded, OutputLimit) as e:\n            last_file, _ = _tb_last_file_and_student_line(e.__traceback__)\n            if role == \"mutant\" and last_file == TARGET:\n                verdict = \"CAUGHT\"\n                detail = \"Caught runaway bug (\" + type(e).__name__ + \").\"\n            else:\n                verdict = \"ERROR\"\n                err_txt = type(e).__name__ + \": Execution limit reached\"\n                err_obj = {\"type\": type(e).__name__, \"msg\": \"Execution limit reached\", \"line\": None, \"tb\": err_txt}\n                detail = err_txt\n        except BaseException as e:\n            last_file, st_line = _tb_last_file_and_student_line(e.__traceback__)\n            if role == \"mutant\" and last_file == TARGET:\n                verdict = \"CAUGHT\"\n                msg = str(e).strip()\n                detail = \"Mutant crashed with \" + type(e).__name__ + (\": \" + msg if msg else \"\")\n            else:\n                verdict = \"ERROR\"\n                err_obj = _runtime_error(e)\n                err_txt = err_obj[\"type\"] + (\": \" + err_obj[\"msg\"] if err_obj.get(\"msg\") else \"\")\n                detail = err_txt\n        finally:\n            sys.stdout, sys.stderr = old_out, old_err\n            _close_plots()\n        total_ops += meter.ops\n        total_lines += meter.lines\n        row = {\n            \"idx\": idx,\n            \"id\": cid,\n            \"role\": role,\n            \"label\": label,\n            \"verdict\": verdict,\n            \"assert_count\": assert_count,\n            \"detail\": detail,\n        }\n        if err_txt:\n            row[\"err\"] = err_txt\n        if err_obj:\n            row[\"error\"] = err_obj\n        if console.shown:\n            row[\"shown\"] = console.shown[-400:]\n        results.append(row)\n    return {\"ok\": True, \"assert_count\": assert_count, \"results\": results, \"ops\": total_ops, \"lines\": total_lines}\n\n\ndef _is_mutable_default(node):\n    if isinstance(node, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)):\n        return True\n    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in (\"list\", \"dict\", \"set\", \"bytearray\"):\n        return True\n    return False\n\n\ndef _collect_target_names(target, out):\n    if isinstance(target, ast.Name):\n        out.add(target.id)\n    elif isinstance(target, (ast.Tuple, ast.List)):\n        for elt in target.elts:\n            _collect_target_names(elt, out)\n    elif isinstance(target, ast.Starred):\n        _collect_target_names(target.value, out)\n\n\ndef _base_name(node):\n    cur = node\n    while isinstance(cur, ast.Subscript):\n        cur = cur.value\n    return cur.id if isinstance(cur, ast.Name) else None\n\n\n_MUTATING_METHODS = {\n    \"append\", \"extend\", \"insert\", \"pop\", \"remove\", \"clear\",\n    \"update\", \"setdefault\", \"add\", \"discard\", \"sort\", \"reverse\", \"popitem\",\n}\n\n\ndef cmd_analyze(spec):\n    code = spec[\"code\"]\n    try:\n        tree = ast.parse(code)\n    except SyntaxError as e:\n        return {\"ok\": False, \"error\": _syntax_error(e)}\n\n    control_nodes = (ast.For, ast.AsyncFor, ast.While, ast.If, ast.With, ast.AsyncWith, ast.Try)\n    if hasattr(ast, \"TryStar\"):\n        control_nodes = control_nodes + (ast.TryStar,)\n\n    def depth_of(node, d=0):\n        best = d\n        if isinstance(node, ast.If):\n            for child in node.body:\n                nd = d + 1 if isinstance(child, control_nodes) else d\n                best = max(best, depth_of(child, nd))\n            if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If) and getattr(node.orelse[0], \"col_offset\", -1) == getattr(node, \"col_offset\", -2):\n                best = max(best, depth_of(node.orelse[0], d))\n            else:\n                for child in node.orelse:\n                    nd = d + 1 if isinstance(child, control_nodes) else d\n                    best = max(best, depth_of(child, nd))\n            return best\n        for child in ast.iter_child_nodes(node):\n            nd = d + 1 if isinstance(child, control_nodes) else d\n            best = max(best, depth_of(child, nd))\n        return best\n\n    names = set()\n    for node in ast.walk(tree):\n        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):\n            names.add(node.id)\n        elif isinstance(node, ast.arg):\n            names.add(node.arg)\n        elif isinstance(node, ast.ExceptHandler) and isinstance(node.name, str):\n            names.add(node.name)\n\n    fn_nodes = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]\n    docstrings = sum(1 for fn in fn_nodes if bool((ast.get_docstring(fn) or \"\").strip()))\n    mutable_defaults = 0\n    for fn in fn_nodes:\n        for d in (fn.args.defaults or []):\n            if _is_mutable_default(d):\n                mutable_defaults += 1\n        for d in (fn.args.kw_defaults or []):\n            if d is not None and _is_mutable_default(d):\n                mutable_defaults += 1\n\n    module_names = set()\n    def _walk_top_bindings(stmts):\n        for st in stmts:\n            if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):\n                continue\n            if isinstance(st, ast.Assign):\n                for t in st.targets:\n                    _collect_target_names(t, module_names)\n            elif isinstance(st, ast.AnnAssign):\n                _collect_target_names(st.target, module_names)\n            elif isinstance(st, ast.AugAssign):\n                _collect_target_names(st.target, module_names)\n            elif isinstance(st, (ast.For, ast.AsyncFor)):\n                _collect_target_names(st.target, module_names)\n                _walk_top_bindings(st.body)\n                _walk_top_bindings(st.orelse)\n            elif isinstance(st, ast.If):\n                _walk_top_bindings(st.body)\n                _walk_top_bindings(st.orelse)\n            elif isinstance(st, (ast.With, ast.AsyncWith)):\n                for item in st.items:\n                    if item.optional_vars is not None:\n                        _collect_target_names(item.optional_vars, module_names)\n                _walk_top_bindings(st.body)\n            elif isinstance(st, ast.Try):\n                _walk_top_bindings(st.body)\n                _walk_top_bindings(st.orelse)\n                _walk_top_bindings(st.finalbody)\n                for h in st.handlers:\n                    _walk_top_bindings(h.body)\n    _walk_top_bindings(tree.body)\n\n    global_writes = 0\n    for fn in fn_nodes:\n        fn_params = set()\n        for a in (getattr(fn.args, \"posonlyargs\", []) + fn.args.args + fn.args.kwonlyargs):\n            fn_params.add(a.arg)\n        if fn.args.vararg:\n            fn_params.add(fn.args.vararg.arg)\n        if fn.args.kwarg:\n            fn_params.add(fn.args.kwarg.arg)\n        declared_globals = set()\n        local_binds = set(fn_params)\n\n        def _scan_fn_nodes(node, collect_only=False):\n            nonlocal global_writes\n            for child in ast.iter_child_nodes(node):\n                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):\n                    continue\n                if collect_only:\n                    if isinstance(child, ast.Global):\n                        for gn in child.names:\n                            declared_globals.add(gn)\n                    elif isinstance(child, ast.Assign):\n                        for t in child.targets:\n                            _collect_target_names(t, local_binds)\n                    elif isinstance(child, ast.AnnAssign):\n                        _collect_target_names(child.target, local_binds)\n                    elif isinstance(child, (ast.For, ast.AsyncFor)):\n                        _collect_target_names(child.target, local_binds)\n                    elif isinstance(child, (ast.With, ast.AsyncWith)):\n                        for itm in child.items:\n                            if itm.optional_vars is not None:\n                                _collect_target_names(itm.optional_vars, local_binds)\n                    elif isinstance(child, ast.ExceptHandler) and isinstance(child.name, str):\n                        local_binds.add(child.name)\n                    _scan_fn_nodes(child, True)\n                else:\n                    if isinstance(child, ast.Global):\n                        global_writes += max(1, len(child.names))\n                    elif isinstance(child, ast.AugAssign) and isinstance(child.target, ast.Name):\n                        nm = child.target.id\n                        if nm in module_names and nm not in local_binds and nm not in declared_globals:\n                            global_writes += 1\n                    elif isinstance(child, ast.Subscript) and isinstance(child.ctx, (ast.Store, ast.Del)):\n                        bn = _base_name(child.value)\n                        if bn and bn in module_names and bn not in local_binds and bn not in declared_globals:\n                            global_writes += 1\n                    elif isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute) and child.func.attr in _MUTATING_METHODS:\n                        bn = _base_name(child.func.value)\n                        if bn and bn in module_names and bn not in local_binds and bn not in declared_globals:\n                            global_writes += 1\n                    _scan_fn_nodes(child, False)\n\n        _scan_fn_nodes(fn, True)\n        local_binds -= declared_globals\n        _scan_fn_nodes(fn, False)\n\n    max_func_lines = max(((getattr(fn, \"end_lineno\", fn.lineno) - fn.lineno + 1) for fn in fn_nodes), default=0)\n    assert_count = sum(1 for n in ast.walk(tree) if isinstance(n, ast.Assert))\n    code_lines = [ln for ln in code.split(\"\\n\") if ln.strip() and not ln.strip().startswith(\"#\")]\n    loop_vars = set(\"ijknxy_\")\n    short_name_list = sorted(n for n in names if len(n) == 1 and n not in loop_vars)\n    max_nesting = depth_of(tree)\n    return {\n        \"ok\": True,\n        \"statements\": _count_statements(tree),\n        \"chars\": len(\"\".join(ln.strip() for ln in code_lines)),\n        \"lines\": len(code_lines),\n        \"maxLine\": max((len(ln) for ln in code.split(\"\\n\")), default=0),\n        \"depth\": max_nesting,\n        \"max_nesting\": max_nesting,\n        \"shortNames\": short_name_list,\n        \"short_name_list\": short_name_list,\n        \"short_names\": len(short_name_list),\n        \"func_count\": len(fn_nodes),\n        \"docstrings\": docstrings,\n        \"mutable_defaults\": mutable_defaults,\n        \"global_writes\": global_writes,\n        \"max_func_lines\": max_func_lines,\n        \"assert_count\": assert_count,\n        \"semicolons\": any(\";\" in ln.split(\"#\")[0] and \"'\" not in ln and '\"' not in ln for ln in code_lines),\n        \"functions\": [n.name for n in fn_nodes],\n    }\n\n\n_COMMANDS = {\n    \"run\": cmd_run,\n    \"run_harness\": cmd_run_harness,\n    \"run_buggy\": cmd_run_buggy,\n    \"run_write_tests\": cmd_run_write_tests,\n    \"bot\": cmd_bot,\n    \"analyze\": cmd_analyze,\n}\n\n\ndef pq_dispatch(cmd, payload):\n    try:\n        return json.dumps(_COMMANDS[cmd](json.loads(payload)))\n    except BaseException as e:  # a bug in the harness itself, never the student's fault\n        sys.settrace(None)\n        return json.dumps({\"harness_error\": type(e).__name__ + \": \" + str(e), \"tb\": traceback.format_exc()[-1500:]})\n";
 // Small helpers shared by the whole page.
 (() => {
   const PQ = {};
@@ -538,6 +543,10 @@ const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once 
     });
   };
   PQ.hasNavRoute = (routeName) => PQ.getActiveNavigation().some((n) => n && n.route === routeName);
+  PQ.getNavLabel = (routeName, fallback = "") => {
+    const entry = PQ.getActiveNavigation().find((n) => n && n.route === routeName);
+    return (entry && entry.label) || fallback;
+  };
   PQ.resolveActivityFamily = (item, fallback = "code") => {
     const pk = PQ.getActivePack();
     if (pk && pk.hooks && typeof pk.hooks.resolveActivityFamily === "function") {
@@ -592,6 +601,9 @@ const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once 
       }
     }
     if (!item.prompt) item.prompt = item.task || item.q || item.story || "";
+    if (actType === "bug" && item.buggy !== undefined && item.code === undefined) {
+      item.code = item.buggy;
+    }
     if (item.starter_code !== undefined) {
       if (isQuizLike || actType === "bug") {
         if (item.code === undefined) item.code = item.starter_code;
@@ -618,9 +630,12 @@ const PQ_HARNESS = "# PyQuest Arena: the Python half of the engine. Loaded once 
   };
   PQ.openItemRoute = (item) => {
     if (!item || !item.id) return;
+    const rawType = String(item.activity_type || item.kind || item.type || "").toLowerCase();
+    if (rawType === "write_tests") { PQ.go("play-write-tests-" + item.id); return; }
+    if (rawType === "refactor") { PQ.go("play-refactor-" + item.id); return; }
     const fmt = (globalThis.PQMastery && PQMastery.resolveItemFormat)
       ? PQMastery.resolveItemFormat(item)
-      : (item.activity_type || item.kind || item.type || "code");
+      : (rawType || "code");
     if (fmt === "decompose") PQ.go("play-dec-" + item.id);
     else if (fmt === "bug") PQ.go("play-bug-" + item.id);
     else if (fmt === "parsons") PQ.go("play-parsons-" + item.id);
@@ -1693,6 +1708,35 @@ kook..kook..kook
     }
   };
 
+  Py.runWriteTests = async (spec) => {
+    try {
+      const scientific = needsScientific((spec && spec.code) || "") || (Array.isArray(spec && spec.cases) && spec.cases.some((c) => needsScientific(c && c.code)));
+      return await Py.call("run_write_tests", { ...spec, time_budget: scientific ? 12.0 : 4.5 }, scientific ? 90000 : 25000);
+    } catch (e) {
+      if (e && e.cancelled) {
+        return { ok: false, cancelled: true, assert_count: 0, results: [], ops: 0, lines: 0, error: CANCELLED };
+      }
+      if (!e || !e.timeout) throw e;
+      return {
+        ok: false,
+        assert_count: 0,
+        results: (spec.cases || []).map((c, i) => ({
+          idx: c.idx !== undefined ? c.idx : i,
+          id: c.id || ("case_" + i),
+          role: c.role || (i === 0 ? "reference" : "mutant"),
+          label: c.label || ("Case " + (i + 1)),
+          verdict: "ERROR",
+          assert_count: 0,
+          err: "TimeLimit: " + SLOW.msg,
+          error: SLOW,
+          detail: "TimeLimit: " + SLOW.msg
+        })),
+        ops: 0,
+        lines: 0
+      };
+    }
+  };
+
   Py.runBuggy = async (spec) => {
     try {
       return await Py.call("run_buggy", spec, 8000);
@@ -1776,7 +1820,7 @@ kook..kook..kook
     leagueScore: 0, explorerRank: "Rookie", explorerTier: 1, leagueBreakdown: {},
     week: { key: PQ.weekInfo().key, xp: 0, solved: 0, bugs: 0, wins: 0 }, lastWeek: null,
     streak: { last: null, count: 0, best: 0, freezeWeek: null },
-    done: {}, evidence: {}, skills: {}, mis: {}, misconceptions: {}, coreByWeek: {}, itemFailures: {}, reviewActivity: {}, badges: {}, meaningfulBadges: {}, daily: {}, bosses: {},
+    done: {}, evidence: {}, skills: {}, mis: {}, misconceptions: {}, coreByWeek: {}, diagnostics: {}, itemFailures: {}, reviewActivity: {}, badges: {}, meaningfulBadges: {}, daily: {}, bosses: {},
     arena: { rating: 1000, wins: 0, losses: 0, log: [], broke: {}, fast: false, beatAlgo: false },
     bots: {}, golf: {}, prof: {}, rooms: {}, mockFinals: [],
     counters: { noHintRun: 0, noHintBest: 0, mystery: 0 },
@@ -1951,6 +1995,14 @@ kook..kook..kook
     if (mt === "parsons") {
       const diff = m.diff || m.difficulty || 1;
       return { title: m.title || "Guess the Code", diff, skills: m.skills || [], kind: "Guess the code", icon: "puzzles", xp: [40, 55, 70, 90][diff - 1] || 55 };
+    }
+    if (mt === "write_tests") {
+      const diff = m.diff || m.difficulty || 1;
+      return { title: m.title || m.id || "Write the Tests", diff, skills: m.skills || [], kind: "Write the tests", icon: "check", xp: [45, 70, 95, 130][diff - 1] || 70 };
+    }
+    if (mt === "refactor") {
+      const diff = m.diff || m.difficulty || 1;
+      return { title: m.title || m.id || "Refactor Code", diff, skills: m.skills || [], kind: "Refactor", icon: "sandbox", xp: [50, 75, 105, 140][diff - 1] || 75 };
     }
     const diff = m.diff || m.difficulty || 1;
     return { title: m.title || m.id || "Code Challenge", diff, skills: m.skills || [], kind: mt === "measure" ? "Benchmark" : "Code", icon: "sandbox", xp: [40, 70, 100, 140][diff - 1] || 70 };
@@ -3873,10 +3925,26 @@ kook..kook..kook
     return { el, show, reset: () => buildRows(initialTests || []) };
   }
 
+  PQ.evalMetricOp = (measured, op, limit) => {
+    const a = Number(measured);
+    const b = Number(limit);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+    const o = String(op || "<=").trim();
+    if (o === "<=") return a <= b;
+    if (o === "<") return a < b;
+    if (o === ">=") return a >= b;
+    if (o === ">") return a > b;
+    if (o === "==" || o === "=") return a === b;
+    if (o === "!=" || o === "<>") return a !== b;
+    return false;
+  };
+
   PQ.CodeTask = (opt) => {
     const mode = opt.mode || (opt.grader && opt.grader.mode) || "function";
     const isExprMode = mode === "function" || mode === "class";
     const kind = opt.kind || opt.activity_type || "code";
+    const isRefactor = kind === "refactor" || opt.activity_type === "refactor" || (Array.isArray(opt.qualityGoals) && opt.qualityGoals.length > 0);
+    const qualityGoals = Array.isArray(opt.qualityGoals) ? opt.qualityGoals : [];
     const starterText = opt.starter !== undefined ? opt.starter : (opt.starter_code || "");
     const taskText = opt.task !== undefined ? opt.task : (opt.prompt || "");
     const S = St.s;
@@ -3885,7 +3953,7 @@ kook..kook..kook
       ? S.drafts[opt.draftKey]
       : (opt.initialCode !== undefined ? opt.initialCode : starterText);
     const visibleTests = opt.tests || (opt.grader && opt.grader.visible_tests) || [];
-    let tries = 0, hintsUsed = 0, busy = false, destroyed = false, tp = null, nextActHandle = null;
+    let tries = 0, hintsUsed = 0, busy = false, destroyed = false, tp = null, nextActHandle = null, liveAnalyzeTimer = null;
     const startedAt = performance.now();
     const noted = new Set();
     const note = (tag) => { if (!PQ.isTeacherDemo() && tag && !noted.has(tag)) { noted.add(tag); St.mis(tag); } };
@@ -3894,6 +3962,7 @@ kook..kook..kook
       const attFam = kind === "golf" ? "golf"
         : kind === "professor" ? "professor"
         : kind === "bug" ? "bug"
+        : kind === "refactor" ? "refactor"
         : PQ.resolveActivityFamily({ ...opt, id: canonicalItemId }, "code");
       St.beginAttempt(canonicalItemId, attFam, opt.variantId || null).catch(() => {});
       St.trackReviewActivity({ id: canonicalItemId, skills: opt.skills || [] }, { completed: false });
@@ -3912,10 +3981,91 @@ kook..kook..kook
       practiceBadge.classList.toggle("hide", !isItemSolved());
     };
 
+    const qualityHost = isRefactor ? h("div.card.flat.stack.pq-quality-card", { data: { pqQualityChecklist: "true" } }) : null;
+    const formatQualityLabel = (g) => {
+      if (g.label) return String(g.label);
+      const names = {
+        max_nesting: "Max nesting",
+        short_names: "1-letter variable names",
+        func_count: "Functions",
+        docstrings: "Docstrings",
+        mutable_defaults: "Mutable defaults",
+        global_writes: "Global writes",
+        max_func_lines: "Max function lines"
+      };
+      return (names[g.metric] || g.metric || "Quality rule") + " " + (g.op || "<=") + " " + g.limit;
+    };
+    const renderQualityChecklist = (analysis, serverMetricResults) => {
+      if (!qualityHost) return;
+      const srvById = new Map();
+      const srvByMetric = new Map();
+      for (const r of serverMetricResults || []) {
+        if (r && r.id) srvById.set(r.id, r);
+        if (r && r.metric) srvByMetric.set(r.metric, r);
+      }
+      const rows = qualityGoals.length
+        ? qualityGoals
+        : (serverMetricResults || []).map((r) => ({ id: r.id, label: r.name, metric: r.metric, op: "", limit: "" }));
+      let metCount = 0;
+      const listItems = rows.map((g) => {
+        const srv = (g.id && srvById.get(g.id)) || (g.metric && srvByMetric.get(g.metric)) || null;
+        let state = "pending";
+        let detail = "Not checked yet";
+        if (srv) {
+          state = srv.ok ? "ok" : "bad";
+          detail = srv.measured !== undefined && srv.measured !== null
+            ? ("Measured: " + srv.measured)
+            : (srv.message || (srv.ok ? "Passed" : "Needs work"));
+        } else if (analysis && analysis.ok && g.metric && analysis[g.metric] !== undefined) {
+          const val = analysis[g.metric];
+          const met = PQ.evalMetricOp(val, g.op, g.limit);
+          state = met ? "ok" : "bad";
+          detail = "Measured: " + val;
+          if (g.metric === "short_names" && Array.isArray(analysis.short_name_list) && analysis.short_name_list.length) {
+            detail += " (" + analysis.short_name_list.join(", ") + ")";
+          }
+        } else if (analysis && !analysis.ok && analysis.error) {
+          state = "bad";
+          detail = "Syntax error on line " + (analysis.error.line || "?");
+        }
+        if (state === "ok") metCount++;
+        const pillCls = state === "ok" ? "pill ok" : state === "bad" ? "pill bad" : "pill";
+        const pillTxt = state === "ok" ? "Pass ✓" : state === "bad" ? "Needs work" : "Pending";
+        return h("div.pq-quality-row." + state,
+          h("span.grow", h("div.pq-quality-lbl", formatQualityLabel(g)), h("div.small.dim", detail)),
+          h("span", { class: pillCls }, pillTxt)
+        );
+      });
+      const summaryPill = rows.length
+        ? h("span", { class: "pill" + (metCount === rows.length && (analysis || (serverMetricResults && serverMetricResults.length)) ? " ok" : "") },
+            (analysis || (serverMetricResults && serverMetricResults.length)) ? (metCount + " / " + rows.length + " met") : (rows.length + " goals"))
+        : null;
+      qualityHost.replaceChildren(
+        h("div.row", h("div.eyebrow.grow", "Code Quality Checklist"), summaryPill),
+        rows.length
+          ? h("div.pq-quality-list", listItems)
+          : h("div.small.dim", "Keep all tests passing while improving code structure.")
+      );
+    };
+    if (isRefactor) renderQualityChecklist(null, null);
+
+    const scheduleLiveQualityCheck = () => {
+      if (!isRefactor || !qualityHost) return;
+      clearTimeout(liveAnalyzeTimer);
+      liveAnalyzeTimer = setTimeout(async () => {
+        if (destroyed || busy || Py.status !== "ready") return;
+        try {
+          const a = await Py.analyze(ed.get());
+          if (!destroyed) renderQualityChecklist(a, null);
+        } catch {}
+      }, 650);
+    };
+
     const ed = PQ.Editor({
       value: initialVal,
       minLines: opt.minLines || 10,
       onChange: (v) => {
+        scheduleLiveQualityCheck();
         if (PQ.isTeacherDemo() || !opt.draftKey) return;
         if (v.length < 4000) S.drafts[opt.draftKey] = v;
         clearTimeout(ed._t);
@@ -3938,7 +4088,7 @@ kook..kook..kook
         PQHelp.attachOneTimeTip(runBtn, "run");
       }
     } catch {}
-    const subBtn = h("button.btn", { type: "button" }, opt.submitLabel || "Submit");
+    const subBtn = h("button.btn", { type: "button" }, opt.submitLabel || (isRefactor ? "Run & Check" : "Submit"));
     const stopBtn = h("button.btn.danger.sm", { type: "button", disabled: true, onclick: () => { if (busy) Py.cancel(); } }, "Stop");
     const clearOutBtn = h("button.btn.plain.sm", {
       type: "button",
@@ -3965,6 +4115,7 @@ kook..kook..kook
         con.sys("Output appears here.");
         renderPlots(plotBox, []);
         foes.reset();
+        if (isRefactor) renderQualityChecklist(null, null);
         panel.textContent = "";
         nextActionsHost.textContent = "";
         if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
@@ -3982,6 +4133,7 @@ kook..kook..kook
       title: opt.title,
       skills: opt.skills || [],
       prerequisites: opt.prerequisites || opt.prereqs || [],
+      review_prerequisites: opt.review_prerequisites || [],
       week: opt.week || opt.w
     });
 
@@ -4039,6 +4191,12 @@ kook..kook..kook
         }
         con.result(r);
         renderPlots(plotBox, r.plots);
+        if (isRefactor) {
+          try {
+            const a = await Py.analyze(code);
+            if (!destroyed) renderQualityChecklist(a, null);
+          } catch {}
+        }
         if (r.error && !r.cancelled) {
           note(C.errorMis[r.error.type]);
           if (r.error.line) ed.mark(r.error.line);
@@ -4095,7 +4253,7 @@ kook..kook..kook
       ed.clearMarks();
       const code = ed.get();
       const isDemo = PQ.isTeacherDemo();
-      let harness, runRes, graded;
+      let harness, runRes, graded, analysis = null;
       try {
         harness = await PQCloud.getActivityTestHarness(itemId);
         if (destroyed) return;
@@ -4107,14 +4265,18 @@ kook..kook..kook
           }
           throw new Error((harness && harness.error) || "Protected test harness is not ready for this task.");
         }
-        setBusy(true, "Running tests in Python…");
-        runRes = await Py.runHarness({
-          code,
-          tests: harness.tests,
-          files: harness.files || opt.files,
-          ops: !!(opt.ops || kind === "golf" || kind === "professor" || kind === "duel"),
-          budget: opt.budget
-        });
+        const behavTests = harness.tests.filter((t) => t && t.kind !== "metric");
+        const metricTests = harness.tests.filter((t) => t && t.kind === "metric");
+        setBusy(true, metricTests.length ? "Running tests and checking code quality…" : "Running tests in Python…");
+        runRes = behavTests.length
+          ? await Py.runHarness({
+              code,
+              tests: behavTests,
+              files: harness.files || opt.files,
+              ops: !!(opt.ops || kind === "golf" || kind === "professor" || kind === "duel"),
+              budget: opt.budget
+            })
+          : { results: [], ops: 0, lines: 0 };
         if (destroyed) return;
         if (runRes && runRes.cancelled) {
           con.clear();
@@ -4122,7 +4284,7 @@ kook..kook..kook
           setBusy(false, "Stopped");
           return;
         }
-        const subPayload = runRes.results.map((r) => {
+        const subPayload = (runRes.results || []).map((r) => {
           const item = { idx: r.idx };
           if (r.out !== undefined) item.out = r.out;
           if (r.val !== undefined) item.val = r.val;
@@ -4132,6 +4294,28 @@ kook..kook..kook
           if (r.err) item.err = r.err;
           return item;
         });
+        if (metricTests.length || isRefactor) {
+          analysis = await Py.analyze(code);
+          if (destroyed) return;
+          for (const mt of metricTests) {
+            const mIdx = mt.idx !== undefined ? mt.idx : subPayload.length;
+            if (!analysis || !analysis.ok) {
+              const errMsg = (analysis && analysis.error && (analysis.error.type + ": " + (analysis.error.msg || ""))) || "SyntaxError";
+              subPayload.push({ idx: mIdx, id: mt.id, err: errMsg });
+            } else {
+              const measured = Number(analysis[mt.metric]);
+              const okVal = Number.isFinite(measured) && PQ.evalMetricOp(measured, mt.op, mt.limit);
+              subPayload.push({
+                idx: mIdx,
+                id: mt.id,
+                val: okVal ? "PASS" : "FAIL",
+                val_json: Number.isFinite(measured) ? measured : null,
+                val_type: "int"
+              });
+            }
+          }
+          subPayload.sort((a, b) => (Number(a.idx) || 0) - (Number(b.idx) || 0));
+        }
         setBusy(true, "Verifying results…");
         graded = await PQCloud.gradeCodeSubmission(itemId, subPayload, runRes.ops, { demo: isDemo });
         if (destroyed) return;
@@ -4151,7 +4335,7 @@ kook..kook..kook
       }
 
       tries++;
-      const runByIdx = new Map(runRes.results.map((r) => [r.idx, r]));
+      const runByIdx = new Map((runRes.results || []).map((r) => [r.idx, r]));
       const hByIdx = new Map(harness.tests.map((t, i) => [t.idx !== undefined ? t.idx : i, t]));
       const combined = (graded.results || []).map((gr) => {
         const local = runByIdx.get(gr.idx) || {};
@@ -4165,7 +4349,12 @@ kook..kook..kook
         };
       });
 
-      foes.show(combined, tries, (line) => {
+      const behavioralCombined = combined.filter((r) => r.kind !== "metric");
+      const metricCombined = combined.filter((r) => r.kind === "metric");
+      if (isRefactor) {
+        renderQualityChecklist(analysis, metricCombined);
+      }
+      foes.show(behavioralCombined.length ? behavioralCombined : combined, tries, (line) => {
         ed.onlyMark(line, "err");
         ed.el.scrollIntoView({ block: "nearest", behavior: "smooth" });
       });
@@ -4282,6 +4471,7 @@ kook..kook..kook
       taskText ? PQ.md(taskText) : null,
       examples,
       filesEl,
+      qualityHost,
       opt.briefExtra || null,
       coachHost,
       teacherHost
@@ -4298,7 +4488,7 @@ kook..kook..kook
       panel,
       nextActionsHost,
       h("div.stack",
-        h("div.row", h("div.eyebrow", "Tests to beat"), h("span.small.dim", "Submit checks all tests including hidden edge cases.")),
+        h("div.row", h("div.eyebrow", isRefactor ? "Behavior tests" : "Tests to beat"), h("span.small.dim", isRefactor ? "Run & Check verifies behavior and code quality goals." : "Submit checks all tests including hidden edge cases.")),
         foes.el
       )
     );
@@ -4325,6 +4515,7 @@ kook..kook..kook
             nextActionsHost.textContent = "";
             if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
             foes.reset();
+            if (isRefactor) renderQualityChecklist(null, null);
             if (tp) { tp.destroy(); tp = null; traceHost.textContent = ""; }
             coach.reset();
           },
@@ -4344,8 +4535,438 @@ kook..kook..kook
         if (busy) Py.cancel();
         offPy();
         clearTimeout(ed._t);
+        clearTimeout(liveAnalyzeTimer);
         if (ed.destroy) ed.destroy();
         if (tp) tp.destroy();
+        if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
+        prereqReview.destroy();
+        coach.destroy();
+        teacherBar.destroy();
+      }
+    };
+    return api;
+  };
+
+  // ---------------------------------------------------------------- Write the Tests ("write_tests")
+  // Student writes Python assert statements against a function contract; Pyodide executes them
+  // against server-supplied reference + hidden mutant implementations, and server grades verdicts!
+  PQ.WriteTestsTask = (opt) => {
+    const kind = "write_tests";
+    const starterText = opt.starter !== undefined ? opt.starter : (opt.starter_code || "");
+    const taskText = opt.task !== undefined ? opt.task : (opt.prompt || "");
+    const S = St.s;
+    const itemId = opt.answerKeyId || opt.draftKey || opt.id || null;
+    const minAsserts = Math.max(1, Number(opt.minAsserts || opt.min_asserts || 1) || 1);
+    const initialVal = (!PQ.isTeacherDemo() && opt.draftKey && S.drafts[opt.draftKey] && S.drafts[opt.draftKey].trim())
+      ? S.drafts[opt.draftKey]
+      : (opt.initialCode !== undefined ? opt.initialCode : starterText);
+    let tries = 0, hintsUsed = 0, busy = false, destroyed = false, nextActHandle = null;
+    const startedAt = performance.now();
+    const noted = new Set();
+    const note = (tag) => { if (!PQ.isTeacherDemo() && tag && !noted.has(tag)) { noted.add(tag); St.mis(tag); } };
+    const canonicalItemId = itemId ? St.canonicalActivityId(itemId, kind) : null;
+    if (canonicalItemId) {
+      St.beginAttempt(canonicalItemId, "write_tests", opt.variantId || null).catch(() => {});
+      St.trackReviewActivity({ id: canonicalItemId, skills: opt.skills || [] }, { completed: false });
+    }
+
+    const isItemSolved = () => !PQ.isTeacherDemo() && !!(
+      canonicalItemId && (
+        S.done[canonicalItemId] ||
+        S.done[itemId] ||
+        St.isClaimed(canonicalItemId, "first_solve", 1, "write_tests")
+      )
+    );
+    const practiceBadge = h("span.pill.pq-practice-badge" + (isItemSolved() ? "" : ".hide"), "COMPLETED · PRACTICE MODE");
+    const syncPracticeBadge = () => { practiceBadge.classList.toggle("hide", !isItemSolved()); };
+
+    const ed = PQ.Editor({
+      value: initialVal,
+      minLines: opt.minLines || 10,
+      label: "Python assert test suite editor",
+      onChange: (v) => {
+        if (PQ.isTeacherDemo() || !opt.draftKey) return;
+        if (v.length < 4000) S.drafts[opt.draftKey] = v;
+        clearTimeout(ed._t);
+        ed._t = setTimeout(() => St.save(), 800);
+      }
+    });
+    const con = PQ.Console();
+    const boardHost = h("div.card.flat.stack.pq-wt-board", { data: { pqWriteTestsBoard: "true" } });
+    const status = h("span.small.dim", { role: "status", "aria-live": "polite" });
+    const checkBtn = h("button.btn", { type: "button", data: { pqRunWriteTests: "true" } }, opt.submitLabel || "Run & Check");
+    const stopBtn = h("button.btn.danger.sm", { type: "button", disabled: true, onclick: () => { if (busy) Py.cancel(); } }, "Stop");
+    const resetBtn = h("button.btn.plain.sm", {
+      type: "button",
+      onclick: () => {
+        if (busy) return;
+        ed.set(starterText);
+        ed.clearMarks();
+        if (!PQ.isTeacherDemo() && opt.draftKey) {
+          delete S.drafts[opt.draftKey];
+          St.save();
+        }
+        con.clear();
+        con.sys("Write Python assert statements above, then click Run & Check.");
+        renderBoard(null, 0, minAsserts);
+        panel.textContent = "";
+        nextActionsHost.textContent = "";
+        if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
+        status.textContent = "Tests reset to starter.";
+      }
+    }, "Reset code");
+
+    const panel = h("div.stack");
+    const prereqReviewHost = h("div.stack");
+    const nextActionsHost = h("div.stack");
+    const coachHost = h("div.stack");
+    const teacherHost = h("div.stack");
+    const prereqReview = PQ.mountPrereqReviewCard(prereqReviewHost, {
+      id: canonicalItemId || itemId,
+      title: opt.title,
+      skills: opt.skills || [],
+      prerequisites: opt.prerequisites || opt.prereqs || [],
+      review_prerequisites: opt.review_prerequisites || [],
+      week: opt.week || opt.w
+    });
+
+    function renderBoard(results, assertCount, reqAsserts) {
+      const req = Math.max(1, Number(reqAsserts || minAsserts) || 1);
+      if (!Array.isArray(results) || !results.length) {
+        boardHost.replaceChildren(
+          h("div.row",
+            h("div.eyebrow.grow", "Test Coverage"),
+            h("span.pill", "Not checked")
+          ),
+          h("div.small.dim", "Click Run & Check to test your asserts against the correct implementation and hidden bugs.")
+        );
+        return;
+      }
+      const mutants = results.filter((r) => r.role === "mutant");
+      const caughtCount = mutants.filter((r) => r.ok).length;
+      const allOk = results.every((r) => r.ok);
+      const summaryTxt = mutants.length
+        ? (caughtCount + " / " + mutants.length + " bugs caught")
+        : (results.filter((r) => r.ok).length + " / " + results.length + " passed");
+      const assertWarning = (assertCount < req)
+        ? h("div.note.warn.small", "Found " + assertCount + " assert statement(s). Write at least " + req + " assert statement(s) to check the function.")
+        : null;
+      let bugNum = 0;
+      const rows = results.map((r) => {
+        const isRef = r.role === "reference";
+        if (!isRef) bugNum++;
+        const title = isRef
+          ? (r.label || "Correct implementation")
+          : ("Bug " + bugNum + (r.label ? (" · " + r.label) : ""));
+        let pillTxt = "";
+        let pillCls = "pill ";
+        if (r.verdict === "ERROR" || r.error) {
+          pillTxt = "Error";
+          pillCls += "warn";
+        } else if (isRef) {
+          pillTxt = r.ok ? "Passed ✓" : "Failed ✗";
+          pillCls += r.ok ? "ok" : "bad";
+        } else {
+          pillTxt = r.ok ? "Caught ✓" : "Missed ✗";
+          pillCls += r.ok ? "ok" : "bad";
+        }
+        const detailTxt = r.detail || r.message || "";
+        return h("div.pq-wt-row." + (r.ok ? "ok" : "bad"),
+          h("div.grow",
+            h("div.pq-wt-title", title),
+            detailTxt ? h("div.small.dim", detailTxt) : null
+          ),
+          h("span", { class: pillCls }, pillTxt)
+        );
+      });
+      boardHost.replaceChildren(...[
+        h("div.row",
+          h("div.eyebrow.grow", "Test Coverage"),
+          h("span.pill", "Asserts: " + assertCount),
+          h("span", { class: "pill " + (allOk ? "ok" : "warn") }, summaryTxt)
+        ),
+        assertWarning,
+        h("div.pq-wt-list", rows)
+      ].filter(Boolean));
+    }
+    con.sys("Write Python assert statements above, then click Run & Check.");
+    renderBoard(null, 0, minAsserts);
+
+    const setBusy = (b, text) => {
+      if (destroyed) return;
+      busy = b;
+      const pyReady = Py.status === "ready";
+      checkBtn.disabled = b || !pyReady;
+      stopBtn.disabled = !b;
+      resetBtn.disabled = b;
+      status.textContent = text || (pyReady ? (Py.detail || "") : Py.status === "error" ? "Python could not start." : (Py.detail || "Python is starting…"));
+    };
+    const offPy = PQ.on("py", () => setBusy(busy));
+
+    const coach = globalThis.PQCoach && PQCoach.mount
+      ? PQCoach.mount(coachHost, {
+          itemId,
+          kind,
+          week: opt.week || opt.w,
+          topicId: opt.topicId,
+          skills: opt.skills || [],
+          hints: opt.hints || [],
+          prompt: taskText || opt.story || "",
+          starterCode: starterText,
+          state: S,
+          onHintUsed: () => { hintsUsed++; },
+          getContext: () => ({ code: ed.get() })
+        })
+      : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
+
+    async function checkTests(codeOverride) {
+      if (busy) return { skipped: true, reason: "busy" };
+      if (destroyed) return { skipped: true, reason: "destroyed" };
+      if (!PQ.hasAppAccess()) {
+        panel.replaceChildren(PQ.classAccessNotice("Enter your class code to check your tests."));
+        return;
+      }
+      setBusy(true, "Loading test targets…");
+      ed.clearMarks();
+      con.clear();
+      const code = codeOverride !== undefined ? codeOverride : ed.get();
+      const isDemo = PQ.isTeacherDemo();
+      let harness, runRes, graded;
+      try {
+        harness = await PQCloud.getActivityTestHarness(itemId);
+        if (destroyed) return;
+        if (!harness || !harness.ok || !Array.isArray(harness.cases) || !harness.cases.length) {
+          if (harness && harness.code === "CLASS_REQUIRED") {
+            PQ.handleGradingError(harness, panel);
+            setBusy(false);
+            return;
+          }
+          throw new Error((harness && harness.error) || "Test targets are not configured for this item.");
+        }
+        const reqAsserts = Math.max(1, Number(harness.min_asserts || minAsserts) || 1);
+        setBusy(true, "Running your tests against reference & hidden bugs…");
+        runRes = await Py.runWriteTests({
+          code,
+          cases: harness.cases,
+          min_asserts: reqAsserts,
+          files: harness.files || opt.files,
+          budget: opt.budget
+        });
+        if (destroyed) return;
+        if (runRes && runRes.cancelled) {
+          con.sys("Stopped by user. Python is restarting cleanly…");
+          setBusy(false, "Stopped");
+          return;
+        }
+        const assertCount = Number(runRes.assert_count) || 0;
+        if (runRes.syntax_error) {
+          con.error(runRes.syntax_error);
+          if (runRes.syntax_error.line) ed.mark(runRes.syntax_error.line);
+        } else {
+          const refLocal = (runRes.results || []).find((r) => r.role === "reference");
+          if (refLocal && refLocal.error) {
+            con.error(refLocal.error);
+            if (refLocal.error.line) ed.mark(refLocal.error.line);
+          } else if (refLocal && refLocal.shown) {
+            con.sys(refLocal.shown);
+          } else {
+            con.sys("Ran " + assertCount + " assert statement(s) against " + harness.cases.length + " target(s).");
+          }
+        }
+        const subPayload = (runRes.results || []).map((r) => {
+          const row = {
+            idx: r.idx,
+            id: r.id,
+            val: r.verdict,
+            verdict: r.verdict,
+            assert_count: assertCount,
+            val_json: assertCount,
+            val_type: "write_tests"
+          };
+          if (r.err) row.err = r.err;
+          return row;
+        });
+        setBusy(true, "Verifying coverage on server…");
+        graded = await PQCloud.gradeCodeSubmission(itemId, subPayload, runRes.ops || 0, { demo: isDemo });
+        if (destroyed) return;
+        if (!graded || !graded.ok) {
+          if (graded && graded.code === "CLASS_REQUIRED") {
+            PQ.handleGradingError(graded, panel);
+            setBusy(false);
+            return;
+          }
+          throw new Error((graded && graded.error) || "Server grading failed.");
+        }
+
+        tries++;
+        const localById = new Map((runRes.results || []).map((r) => [r.id || String(r.idx), r]));
+        const combined = (graded.results || []).map((gr) => {
+          const loc = localById.get(gr.id || String(gr.idx)) || {};
+          return {
+            ...gr,
+            detail: gr.ok ? (loc.detail || gr.message) : (gr.message || loc.detail),
+            error: loc.error || null
+          };
+        });
+        renderBoard(combined, assertCount, reqAsserts);
+
+        let firstErrType = null;
+        for (const r of combined) {
+          if (r.ok) continue;
+          note(r.mis);
+          if (r.error && !firstErrType) firstErrType = r.error.type;
+        }
+        const passed = !!graded.all_passed;
+        coach.notifyAttempt({
+          ok: passed,
+          errorType: passed ? null : (firstErrType || "untested_edge"),
+          detail: passed ? "" : (graded.passed + " of " + graded.total + " targets matched")
+        });
+        setBusy(false, passed ? "All targets matched." : graded.passed + " of " + graded.total + " targets matched.");
+
+        const elapsedSec = (performance.now() - startedAt) / 1000;
+        const itemMetaObj = {
+          id: itemId,
+          kind,
+          type: kind,
+          week: opt.week || opt.w,
+          topicId: opt.topicId,
+          diff: opt.diff || 1,
+          skills: opt.skills || [],
+          title: opt.title
+        };
+        if (!isDemo && !passed) {
+          St.recordLearningOutcome(itemMetaObj, {
+            solved: false,
+            attempts: tries,
+            hintsUsed,
+            errorType: firstErrType || "untested_edge"
+          });
+        }
+        prereqReview.refresh();
+
+        const resCompat = {
+          results: combined,
+          passed: graded.passed,
+          total: graded.total,
+          ops: runRes.ops || 0,
+          first_solve: !!graded.first_solve,
+          demo: isDemo
+        };
+        if (isDemo) {
+          if (opt.onSubmit) {
+            await opt.onSubmit({ res: resCompat, passed, tries, hints: hintsUsed, code, mystery: 0, demo: true, elapsedSec }, api);
+          }
+          if (!panel.childNodes.length) {
+            panel.replaceChildren(PQ.demoNotice("Teaching demo: " + graded.passed + " of " + graded.total + " targets matched. No XP or progress was changed."));
+          }
+        } else if (opt.onSubmit) {
+          await opt.onSubmit({ res: resCompat, passed, tries, hints: hintsUsed, code, mystery: 0, demo: false, elapsedSec }, api);
+        }
+
+        if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
+        nextActionsHost.textContent = "";
+        const alreadyHasNext = Boolean(
+          panel.querySelector(".pq-fe-next-actions") ||
+          (el.parentElement && el.parentElement.querySelector(".pq-fe-next-actions"))
+        );
+        if (!opt.disableNextActions && !alreadyHasNext && globalThis.PQFinalExam && typeof PQFinalExam.renderNextActions === "function") {
+          nextActHandle = PQFinalExam.renderNextActions(nextActionsHost, {
+            item: itemMetaObj,
+            correct: passed,
+            lastError: passed ? null : (firstErrType || "untested_edge"),
+            state: S,
+            onOpenItem: PQ.openItemRoute,
+            onLaunchPractice: PQ.launchPracticeRoute,
+            onOpenCoach: () => coach.openTopic && coach.openTopic(opt.topicId || (opt.skills && opt.skills[0]))
+          });
+        }
+      } catch (e) {
+        if (destroyed) return;
+        PQ.handleGradingError(e, panel, "Tests could not be graded right now. Your code is still safe in the editor.");
+        setBusy(false);
+      }
+    }
+
+    checkBtn.addEventListener("click", () => checkTests());
+    ed.ta.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        checkTests();
+      }
+    });
+
+    const contractBox = (opt.signature || (Array.isArray(opt.contract) && opt.contract.length))
+      ? h("div.card.flat.stack.pq-wt-contract",
+          h("div.eyebrow", "Function Contract"),
+          opt.signature ? PQ.CodeView(opt.signature).el : null,
+          Array.isArray(opt.contract) && opt.contract.length
+            ? h("ul.pq-teacher-list", opt.contract.map((c) => h("li", String(c))))
+            : null,
+          h("div.small.dim", "Write at least " + minAsserts + " assert statement" + (minAsserts === 1 ? "" : "s") + " calling the function directly.")
+        )
+      : null;
+
+    const brief = h("div.brief",
+      h("div.row", opt.eyebrow ? h("div.eyebrow.grow", opt.eyebrow) : null, practiceBadge),
+      h("h1", opt.title || "Write the Tests"),
+      opt.story ? h("p.story", PQ.rich(opt.story)) : null,
+      taskText ? PQ.md(taskText) : null,
+      contractBox,
+      opt.briefExtra || null,
+      coachHost,
+      teacherHost
+    );
+
+    const work = h("div.work",
+      ed.el,
+      h("div.toolbar", checkBtn, stopBtn, resetBtn, status),
+      boardHost,
+      con.el,
+      prereqReviewHost,
+      panel,
+      nextActionsHost
+    );
+    const el = h("div.bench", brief, work);
+
+    const teacherBar = globalThis.PQTeacher && PQTeacher.mountBar
+      ? PQTeacher.mountBar(teacherHost, {
+          itemId,
+          kind,
+          title: opt.title,
+          prompt: taskText || opt.story || "",
+          starterCode: starterText,
+          getEditorCode: () => ed.get(),
+          onUseSolution: (sol) => { ed.set(sol); },
+          onRunSolution: async (sol) => checkTests(sol),
+          onResetDemo: () => {
+            ed.set(starterText);
+            ed.clearMarks();
+            con.clear();
+            con.sys("Write Python assert statements above, then click Run & Check.");
+            renderBoard(null, 0, minAsserts);
+            panel.textContent = "";
+            nextActionsHost.textContent = "";
+            if (nextActHandle && nextActHandle.destroy) { nextActHandle.destroy(); nextActHandle = null; }
+            coach.reset();
+          },
+          projectRoot: el
+        })
+      : { destroy: () => {} };
+
+    setBusy(false);
+    const api = {
+      el, ed, con, panel, brief, work,
+      tries: () => tries,
+      hints: () => hintsUsed,
+      isDestroyed: () => destroyed,
+      markCompleted: syncPracticeBadge,
+      destroy: () => {
+        destroyed = true;
+        if (busy) Py.cancel();
+        offPy();
+        clearTimeout(ed._t);
+        if (ed.destroy) ed.destroy();
         if (nextActHandle && nextActHandle.destroy) nextActHandle.destroy();
         prereqReview.destroy();
         coach.destroy();
@@ -5256,13 +5877,14 @@ kook..kook..kook
         topicId: bug.topicId,
         diff: bug.diff || 1,
         cognitive: bug.cognitive,
-        mode: firstT.expr ? "function" : "program",
+        mode: bug.mode || (firstT.expr ? "function" : "program"),
         starter: bug.code,
         initialCode: prefillCode || bug.code,
         tests: bug.tests,
         files: bug.files,
         skills: bug.skills,
         prerequisites: bug.prerequisites || bug.prereqs || [],
+        review_prerequisites: bug.review_prerequisites || [],
         answerKeyId: bug.id,
         hints: (Array.isArray(bug.hints) && bug.hints.length) ? bug.hints : [
           "Focus on the reported symptom (" + bug.symptom + ") and trace a small concrete input line by line.",
@@ -6589,8 +7211,15 @@ kook..kook..kook
   function renderNextForYouCard(prog) {
     if (!prog || !prog.nextForYou || !prog.nextForYou.primary) return null;
     const primary = prog.nextForYou.primary;
-    const upNext = (prog.nextForYou.queue || []).slice(1, 4);
+    const queue = Array.isArray(prog.nextForYou.queue) ? prog.nextForYou.queue : [];
     const isCross = Boolean(primary.isCrossCourse || primary.source === "cross_course");
+    let upNext = queue.slice(1, 4);
+    if (!isCross && !upNext.some((q) => q && (q.isCrossCourse || q.source === "cross_course"))) {
+      const topCross = queue.slice(4).find((q) => q && (q.isCrossCourse || q.source === "cross_course"));
+      if (topCross) {
+        upNext = upNext.slice(0, 2).concat([topCross]);
+      }
+    }
     const partLabel = primary.kind === "checkpoint"
       ? "CHECKPOINT"
       : primary.kind === "core" || primary.kind === "catchup"
@@ -6672,6 +7301,64 @@ kook..kook..kook
         )
       ),
       h("div.pq-progress-strip-bar", PQ.bar(tw.coreTotal > 0 ? (tw.coreDone / tw.coreTotal) : 0, tw.coreTotal > 0 && tw.coreDone >= tw.coreTotal ? "ok" : "blue", "Week " + tw.week + " CORE progress"))
+    );
+  }
+
+  function getActiveDiagnostic() {
+    const pk = PQ.getActivePack();
+    const diag = (pk && pk.diagnostic) || (C && C.diagnostic) || null;
+    if (!diag || typeof diag !== "object" || !Array.isArray(diag.items) || !diag.items.length) return null;
+    return diag;
+  }
+
+  function getSavedDiagnosticResult(diagId) {
+    if (!diagId) return null;
+    const cid = PQ.getActiveCourseId();
+    const pacing = (globalThis.PQCloud && typeof PQCloud.getCachedPacing === "function")
+      ? PQCloud.getCachedPacing(cid)
+      : null;
+    if (pacing && Array.isArray(pacing.diagnostics)) {
+      const hit = pacing.diagnostics.find((d) => d && d.diagnostic_id === diagId);
+      if (hit) return hit;
+    }
+    const st = S();
+    if (st && st.diagnostics && st.diagnostics[diagId]) return st.diagnostics[diagId];
+    return null;
+  }
+
+  function renderDiagnosticBanner(weekContext) {
+    const diag = getActiveDiagnostic();
+    if (!diag || PQ.isReviewMode()) return null;
+    if (weekContext !== "home" && weekContext !== 1) return null;
+    const saved = getSavedDiagnosticResult(diag.id);
+    const skillScores = (saved && saved.skill_scores && typeof saved.skill_scores === "object") ? saved.skill_scores : null;
+    const totalSkills = skillScores ? Object.keys(skillScores).length : (Array.isArray(diag.skills) ? diag.skills.length : 0);
+    const weakList = (saved && Array.isArray(saved.weak_skills)) ? saved.weak_skills : [];
+    const strongCount = skillScores ? Math.max(0, totalSkills - weakList.length) : 0;
+
+    const titleTxt = diag.bannerTitle || "CP1 Placement Check (Not graded)";
+    let bodyTxt = diag.bannerBody || "Quick check of CP1 Python foundations. Does not count toward your grade.";
+    if (saved) {
+      bodyTxt = weakList.length > 0
+        ? ("Completed · " + strongCount + " of " + totalSkills + " strong · Review suggested for " + weakList.length + " skill" + (weakList.length === 1 ? "" : "s") + ".")
+        : ("Completed · Strong across all " + totalSkills + " CP1 skills.");
+    }
+    return h("section.card.pq-diag-banner", { data: { pqDiagnosticBanner: diag.id } },
+      h("div.grow.stack", { style: { gap: "4px" } },
+        h("div.row", { style: { gap: "8px" } },
+          h("span.pill.blue", "Not graded"),
+          saved ? h("span.pill.ok", "Completed") : h("span.pill", diag.items.length + " questions")
+        ),
+        h("h3", titleTxt),
+        h("p.small.dim", bodyTxt)
+      ),
+      h("div.row",
+        h("button.btn" + (saved ? ".plain" : ".blue"), {
+          type: "button",
+          data: { pqDiagnosticCta: "true" },
+          onclick: () => PQ.go("diagnostic")
+        }, saved ? "View results / Retake" : "Start diagnostic")
+      )
     );
   }
 
@@ -6806,11 +7493,22 @@ kook..kook..kook
           (pack && pack.tagline ? pack.tagline + " — " : "") + "Interactive missions for these weeks are coming soon. Click any week to inspect its syllabus outcomes or open the Python Sandbox."
         )
       : null;
+    const diagBanner = renderDiagnosticBanner("home");
     const nextCard = prog ? renderNextForYouCard(prog) : null;
     const progressStrip = prog ? renderWeeklyProgressStrip(prog) : null;
+    const rawTagline = (!isReviewMode && !isComingSoon && pack && pack.tagline) ? String(pack.tagline).trim() : "";
+    const taglineTxt = (rawTagline
+      && rawTagline.toLowerCase() !== String(headingTxt || "").trim().toLowerCase()
+      && rawTagline.toLowerCase() !== String(eyebrowTxt || "").trim().toLowerCase())
+      ? rawTagline
+      : null;
     const map = h("section.map",
       h("div.map-head",
-        h("div", h("div.eyebrow", eyebrowTxt), h("h1", headingTxt)),
+        h("div",
+          h("div.eyebrow", eyebrowTxt),
+          h("h1", headingTxt),
+          taglineTxt ? h("p.small.dim", { style: { margin: "4px 0 0" } }, taglineTxt) : null
+        ),
         h("div.small.dim", isComingSoon
           ? (wkCount + "-week syllabus roadmap")
           : isReviewMode
@@ -6821,10 +7519,305 @@ kook..kook..kook
       comingSoonBanner,
       grid
     );
-    const mainColumn = (nextCard || progressStrip)
-      ? h("div.stack", nextCard, progressStrip, map)
+    const mainColumn = (diagBanner || nextCard || progressStrip)
+      ? h("div.stack", ...[diagBanner, nextCard, progressStrip, map].filter(Boolean))
       : map;
     return { el: h("div.home", mainColumn, homeSide()), crumbs: [["Campaign"]], destroy: () => ro.disconnect(), after: layout };
+  });
+
+  // ------------------------------------------------------------ Ungraded Placement Diagnostic (#diagnostic)
+  PQ.route(/^diagnostic$/, "home", () => {
+    const diag = getActiveDiagnostic();
+    const crumbs = [["Campaign", "home"], [diag ? (diag.title || "Placement Check") : "Placement Check"]];
+    if (!diag) {
+      return {
+        el: h("div.card.stack",
+          h("div.eyebrow", PQ.getActiveCourseShortTitle() + " · Placement Check"),
+          h("h1", "No placement check in this course"),
+          h("p.small.dim", "This course does not include a placement check."),
+          h("div.row", h("button.btn", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign"))
+        ),
+        crumbs
+      };
+    }
+
+    const host = h("div.stack.pq-diagnostic-view", { data: { pqDiagnosticId: diag.id } });
+    const skillLabelById = new Map();
+    for (const sk of (Array.isArray(diag.skills) ? diag.skills : [])) {
+      if (sk && sk.id) skillLabelById.set(String(sk.id).toLowerCase(), sk.label || sk.name || sk.id);
+    }
+    const labelForSkill = (skId) => {
+      const k = String(skId || "").toLowerCase();
+      if (skillLabelById.has(k)) return skillLabelById.get(k);
+      if (globalThis.PQReviewBridge && typeof PQReviewBridge.getSkillLabel === "function") {
+        return PQReviewBridge.getSkillLabel(skId);
+      }
+      return String(skId || "Skill").replace(/^cp1:/i, "").replace(/[_-]+/g, " ");
+    };
+
+    let destroyed = false;
+    let lastResult = null;
+
+    function renderResultsView(res) {
+      lastResult = res;
+      const skillScores = (res && res.skill_scores && typeof res.skill_scores === "object") ? res.skill_scores : {};
+      const weakSkills = (res && Array.isArray(res.weak_skills)) ? res.weak_skills : [];
+      const orderedSkillKeys = [];
+      const seenSk = new Set();
+      for (const sk of (Array.isArray(diag.skills) ? diag.skills : [])) {
+        const k = String(sk && sk.id || "").toLowerCase();
+        if (k && Object.prototype.hasOwnProperty.call(skillScores, k) && !seenSk.has(k)) {
+          seenSk.add(k);
+          orderedSkillKeys.push(k);
+        }
+      }
+      for (const k of Object.keys(skillScores)) {
+        if (!seenSk.has(k)) { seenSk.add(k); orderedSkillKeys.push(k); }
+      }
+
+      const skillCards = orderedSkillKeys.map((skKey) => {
+        const row = skillScores[skKey] || { correct: 0, total: 0, score: 0 };
+        const pct = Math.max(0, Math.min(100, Math.round(Number(row.score) || 0)));
+        const isStrong = pct >= 70;
+        return h("div.pq-diag-skill-row", { data: { pqDiagSkill: skKey } },
+          h("div.row",
+            h("strong.grow", labelForSkill(skKey)),
+            h("span.small.dim", (row.correct || 0) + "/" + (row.total || 0)),
+            h("span", { class: "pill " + (isStrong ? "ok" : "warn") }, isStrong ? "Strong" : "Review recommended")
+          ),
+          PQ.bar(pct / 100, isStrong ? "ok" : "warn", labelForSkill(skKey) + " score")
+        );
+      });
+
+      const reviewSuggestions = [];
+      if (weakSkills.length && globalThis.PQReviewBridge && typeof PQReviewBridge.findReviewItemsForSkill === "function") {
+        const revCourses = (globalThis.PQCloud && typeof PQCloud.getReviewCourses === "function")
+          ? PQCloud.getReviewCourses().map((rc) => String(rc && (rc.course_id || rc.course_key) || "").toLowerCase())
+          : [];
+        const hasCp1Review = revCourses.includes("cp1");
+        if (hasCp1Review) {
+          for (const wsk of weakSkills) {
+            const parsed = PQReviewBridge.parsePrerequisite
+              ? PQReviewBridge.parsePrerequisite(wsk, { defaultCourseId: "cp1" })
+              : null;
+            const targetCid = (parsed && parsed.courseId) || "cp1";
+            const targetSkill = (parsed && parsed.skillId) || wsk;
+            const matches = PQReviewBridge.findReviewItemsForSkill(targetCid, targetSkill, { limit: 1 });
+            if (matches && matches[0]) {
+              const m = matches[0];
+              reviewSuggestions.push({
+                reviewCourseId: targetCid,
+                reviewCourseShortTitle: targetCid.toUpperCase(),
+                itemId: m.itemId,
+                title: m.title,
+                week: m.week,
+                route: m.route,
+                skillId: targetSkill,
+                skillLabel: labelForSkill(wsk),
+                returnCourseId: PQ.getActiveCourseId(),
+                returnHash: "#diagnostic"
+              });
+            }
+          }
+        }
+      }
+
+      const reviewBox = weakSkills.length
+        ? h("div.card.stack",
+            h("div.eyebrow", "Recommended Review (Weeks 1–3)"),
+            h("p.small.dim", "These skills are added to your \"Next for you\" path during Weeks 1–3 so you can refresh them anytime."),
+            reviewSuggestions.length
+              ? h("div.mlist", reviewSuggestions.map((sug) => h("div.mrow",
+                  h("span.mrow-k", Sprites.icon("puzzles", 18)),
+                  h("span.grow",
+                    h("div.mrow-t", sug.title),
+                    h("div.mrow-s", h("span.pill.blue", sug.skillLabel), "CP1 · Week " + sug.week)
+                  ),
+                  h("button.btn.sm.blue", {
+                    type: "button",
+                    onclick: () => PQReviewBridge.jumpToReviewSuggestion(sug)
+                  }, "Review in CP1")
+                )))
+              : h("div.row", { style: { flexWrap: "wrap", gap: "6px" } },
+                  weakSkills.map((sk) => h("span.pill.warn", labelForSkill(sk)))
+                )
+          )
+        : h("div.note.ok", "All CP1 foundation skills look strong. You are ready for Week 1.");
+
+      const passedItems = res && res.passed_items != null ? res.passed_items : null;
+      const totalItems = res && res.total_items != null ? res.total_items : diag.items.length;
+      const overallPct = res && res.overall_score != null ? Math.round(Number(res.overall_score)) : null;
+
+      host.replaceChildren(
+        h("div.card.stack.pq-diag-results", { data: { pqDiagResults: "true" } },
+          h("div.row",
+            h("div.eyebrow.grow", PQ.getActiveCourseShortTitle() + " · " + (diag.title || "CP1 Placement Check")),
+            h("span.pill.blue", "Not graded")
+          ),
+          h("h1", "Placement Check Results"),
+          h("p.small.dim", "This check never counts toward your course grade. It only personalizes your review suggestions."),
+          h("div.statgrid",
+            h("div.statbox", h("b", overallPct != null ? (overallPct + "%") : "—"), h("span", passedItems != null ? (passedItems + " of " + totalItems + " correct") : "Overall")),
+            h("div.statbox", h("b", String(Math.max(0, orderedSkillKeys.length - weakSkills.length))), h("span", "Strong skills")),
+            h("div.statbox", h("b", String(weakSkills.length)), h("span", "Review recommended")),
+            h("div.statbox", h("b", "0%"), h("span", "Grade weight"))
+          ),
+          h("div.stack.pq-diag-skill-grid", skillCards),
+          h("div.row",
+            h("button.btn.blue", { type: "button", onclick: () => PQ.go("world-w1") }, "Go to Week 1"),
+            h("button.btn.plain", { type: "button", onclick: () => renderQuizView() }, "Retake diagnostic"),
+            h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")
+          )
+        ),
+        reviewBox
+      );
+    }
+
+    function renderQuizView() {
+      lastResult = null;
+      const answers = new Map(); // item_id -> answer string
+      const progressText = h("span.small.dim", "0 / " + diag.items.length + " answered");
+      const updateProgress = () => {
+        progressText.textContent = answers.size + " / " + diag.items.length + " answered";
+      };
+
+      const cards = diag.items.map((it, idx) => {
+        const badge = h("span.pill", "Not answered");
+        const opts = Array.isArray(it.options) ? it.options : [];
+        const btnEls = [];
+        const optGrid = h("div.opts", opts.map((optText, oi) => {
+          const b = h("button.opt" + (String(optText).length > 36 ? ".text" : ""), {
+            type: "button",
+            "aria-pressed": "false",
+            onclick: () => {
+              answers.set(it.id, String(optText));
+              btnEls.forEach((x, j) => {
+                const on = j === oi;
+                x.classList.toggle("pq-chk-selected", on);
+                x.setAttribute("aria-pressed", String(on));
+              });
+              badge.className = "pill blue";
+              badge.textContent = "Selected";
+              updateProgress();
+            }
+          }, h("kbd", String.fromCharCode(65 + oi)), h("span", String(optText)));
+          btnEls.push(b);
+          return b;
+        }));
+        const skillTag = Array.isArray(it.skills) && it.skills[0] ? labelForSkill(it.skills[0]) : "";
+        return h("section.card.stack.pq-diag-item", { data: { pqDiagItemId: it.id } },
+          h("div.row",
+            h("span.eyebrow.grow", "Question " + (idx + 1) + " of " + diag.items.length + (skillTag ? (" · " + skillTag) : "")),
+            badge
+          ),
+          it.title ? h("h3", it.title) : null,
+          it.code ? PQ.CodeView(it.code).el : null,
+          h("p", PQ.rich(it.q || it.prompt || "Choose the best answer.")),
+          optGrid
+        );
+      });
+
+      const statusBox = h("div.small", { role: "status", "aria-live": "polite" });
+      const submitBtn = h("button.btn.big", {
+        type: "button",
+        data: { pqSubmitDiagnostic: "true" },
+        onclick: async () => {
+          if (!PQ.hasAppAccess()) {
+            statusBox.replaceChildren(PQ.classAccessNotice("Enter your class code to run the placement check."));
+            return;
+          }
+          if (answers.size < diag.items.length) {
+            statusBox.replaceChildren(h("div.note.warn", "Please answer all " + diag.items.length + " questions before submitting (" + answers.size + " answered)."));
+            return;
+          }
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Checking your skills…";
+          statusBox.replaceChildren(h("div.note", "Grading placement check on server (not graded for course score)…"));
+          try {
+            const cid = PQ.getActiveCourseId();
+            const classId = (globalThis.PQCloud && typeof PQCloud.getActiveClassId === "function")
+              ? PQCloud.getActiveClassId(cid)
+              : null;
+            const submissions = diag.items.map((it) => ({
+              item_id: it.id,
+              mode: "quiz",
+              answer: answers.get(it.id) || "",
+              skills: Array.isArray(it.skills) ? it.skills : []
+            }));
+            const res = await PQCloud.submitPlacementDiagnostic(classId, cid, diag.id, submissions);
+            if (destroyed) return;
+            if (!res || !res.ok) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = "Check my skills";
+              statusBox.replaceChildren(h("div.note.bad", (res && (res.message || res.error)) || "Could not submit diagnostic right now."));
+              return;
+            }
+            if (!PQ.isTeacherDemo()) {
+              const st = S();
+              if (!st.diagnostics || typeof st.diagnostics !== "object") st.diagnostics = {};
+              st.diagnostics[diag.id] = {
+                diagnostic_id: diag.id,
+                overall_score: res.overall_score,
+                passed_items: res.passed_items,
+                total_items: res.total_items,
+                skill_scores: res.skill_scores || {},
+                weak_skills: Array.isArray(res.weak_skills) ? res.weak_skills : [],
+                counts_toward_grade: false,
+                completed_at: res.completed_at || new Date().toISOString()
+              };
+              St.save();
+            }
+            renderResultsView(res);
+          } catch (err) {
+            if (destroyed) return;
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Check my skills";
+            statusBox.replaceChildren(h("div.note.bad", (err && err.message) || "Submission failed. Your selections are still here."));
+          }
+        }
+      }, "Check my skills");
+
+      const prevSaved = getSavedDiagnosticResult(diag.id);
+      host.replaceChildren(
+        h("div.card.stack",
+          h("div.row",
+            h("div.eyebrow.grow", PQ.getActiveCourseShortTitle() + " · Placement Check"),
+            h("span.pill.blue", "Not graded"),
+            progressText
+          ),
+          h("h1", diag.title || "CP1 Placement Check"),
+          h("p.small.dim", diag.bannerBody || "Answer these short CP1 review questions. Results never affect your grade — they only highlight topics to refresh during Weeks 1–3."),
+          PQ.isTeacherDemo() ? PQ.demoNotice("Teacher demo: you can run the check and preview results without saving a student record.") : null
+        ),
+        ...cards,
+        statusBox,
+        h("div.row",
+          submitBtn,
+          prevSaved ? h("button.btn.plain", { type: "button", onclick: () => renderResultsView(prevSaved) }, "View previous results") : null,
+          h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")
+        )
+      );
+    }
+
+    const onReviewContextReady = () => {
+      if (!destroyed && lastResult) renderResultsView(lastResult);
+    };
+    const offPack = PQ.on("pack-loaded", onReviewContextReady);
+    const offAccess = PQ.on("access", onReviewContextReady);
+
+    const existing = getSavedDiagnosticResult(diag.id);
+    if (existing) renderResultsView(existing);
+    else renderQuizView();
+
+    return {
+      el: host,
+      crumbs,
+      destroy: () => {
+        destroyed = true;
+        offPack();
+        offAccess();
+      }
+    };
   });
 
   PQ.route(/^courses$/, "home", () => {
@@ -7038,9 +8031,12 @@ kook..kook..kook
     }
 
     function iconForItem(it) {
+      const rawType = String(it.activity_type || it.kind || it.type || "").toLowerCase();
+      if (rawType === "write_tests") return "check";
+      if (rawType === "refactor") return "sandbox";
       const fmt = (globalThis.PQMastery && PQMastery.resolveItemFormat)
         ? PQMastery.resolveItemFormat(it)
-        : String(it.activity_type || it.kind || it.type || "code").toLowerCase();
+        : (rawType || "code");
       if (fmt === "bug" || fmt === "bugbot") return "bughunt";
       if (fmt === "decompose") return "bulb";
       if (fmt === "bot") return "codebots";
@@ -7114,12 +8110,18 @@ kook..kook..kook
       }
 
       if (activeTab === "practice") {
-        const formatOf = (it) => (globalThis.PQMastery && PQMastery.resolveItemFormat)
-          ? PQMastery.resolveItemFormat(it)
-          : String(it.activity_type || it.kind || it.type || "code").toLowerCase();
+        const formatOf = (it) => {
+          const raw = String(it.activity_type || it.kind || it.type || "").toLowerCase();
+          if (raw === "write_tests" || raw === "refactor") return raw;
+          return (globalThis.PQMastery && PQMastery.resolveItemFormat)
+            ? PQMastery.resolveItemFormat(it)
+            : (raw || "code");
+        };
         const isQuizFmt = (f) => ["predict", "exception", "concept", "explain", "detective", "trace", "quiz", "pattern"].includes(f);
         const counts = {
           code: pracList.filter((it) => formatOf(it) === "code" || formatOf(it) === "measure").length,
+          refactor: pracList.filter((it) => formatOf(it) === "refactor").length,
+          write_tests: pracList.filter((it) => formatOf(it) === "write_tests").length,
           bug: pracList.filter((it) => formatOf(it) === "bug").length,
           decompose: pracList.filter((it) => formatOf(it) === "decompose").length,
           quiz: pracList.filter((it) => isQuizFmt(formatOf(it))).length,
@@ -7128,6 +8130,8 @@ kook..kook..kook
         const groups = [
           ["all", "All (" + pracList.length + ")"],
           ["code", "Code (" + counts.code + ")"],
+          ["refactor", "Refactor (" + counts.refactor + ")"],
+          ["write_tests", "Write Tests (" + counts.write_tests + ")"],
           ["bug", "Bug Hunt (" + counts.bug + ")"],
           ["decompose", "Plan & Build (" + counts.decompose + ")"],
           ["quiz", "Predict & Quiz (" + counts.quiz + ")"],
@@ -7261,8 +8265,9 @@ kook..kook..kook
     }
 
     paintTab();
+    const wkDiagBanner = renderDiagnosticBanner(w.n);
     return {
-      el: h("div.stack", head, bossEl, tabBar, tabHost),
+      el: h("div.stack", ...[wkDiagBanner, head, bossEl, tabBar, tabHost].filter(Boolean)),
       crumbs: [["Campaign", "home"], ["Week " + w.n + " · " + w.name]]
     };
   });
@@ -7588,7 +8593,7 @@ kook..kook..kook
           if (r.mode === "quiz" && r.answer) answered++;
           else if (r.mode === "bug" && r.line > 0) answered++;
           else if (r.mode === "decompose" && Array.isArray(r.steps) && r.steps.length > 0) answered++;
-          else if (r.mode === "code" && typeof r.code === "string" && r.code.trim().length > 0) answered++;
+          else if ((r.mode === "code" || r.mode === "refactor" || r.mode === "write_tests") && typeof r.code === "string" && r.code.trim().length > 0) answered++;
         }
         progressText.textContent = answered + " / " + items.length + " answered";
       };
@@ -7641,7 +8646,7 @@ kook..kook..kook
           });
           body.append(pickedNote, cv.el);
         } else if (mode === "decompose") {
-          const stepsPool = Array.isArray(it.steps) ? it.steps : [];
+          const stepsPool = Array.isArray(it.pool) ? it.pool : (Array.isArray(it.steps) ? it.steps : []);
           const chosen = [];
           const chosenHost = h("div.stack", { style: { gap: "6px" } });
           const promptTxt = it.prompt || it.story || it.task || "Order the steps for this algorithm.";
@@ -7672,14 +8677,15 @@ kook..kook..kook
           repaintSteps();
           body.append(h("p", PQ.rich(promptTxt)), chosenHost, poolButtons);
         } else {
+          const editorMode = (mode === "write_tests" || mode === "refactor") ? mode : "code";
           const starter = it.starter || it.starter_code || (it.fn ? ("def " + it.fn + "():\n    pass\n") : "");
-          responses.set(cid, { mode: "code", code: starter });
+          responses.set(cid, { mode: editorMode, code: starter });
           const ed = PQ.Editor({
             value: starter,
             minLines: 7,
             label: "Checkpoint code editor for item " + (idx + 1),
             onChange: (val) => {
-              responses.set(cid, { mode: "code", code: val });
+              responses.set(cid, { mode: editorMode, code: val });
               badge.className = val.trim() ? "pill blue" : "pill";
               badge.textContent = val.trim() ? "Code entered" : "Not answered";
               refreshAnsweredCount();
@@ -7703,12 +8709,18 @@ kook..kook..kook
               runBtn.disabled = false;
             }
           }, "Run locally");
-          body.append(
-            h("p", PQ.rich(it.task || it.prompt || "Write Python to solve this task.")),
+          const contractEl = (editorMode === "write_tests" && it.signature) ? PQ.CodeView(it.signature).el : null;
+          const goalsEl = (editorMode === "refactor" && Array.isArray(it.qualityGoals) && it.qualityGoals.length)
+            ? h("div.small.dim", h("strong", "Quality goals: "), it.qualityGoals.map((g) => g.label || (g.metric + " " + g.op + " " + g.limit)).join(" · "))
+            : null;
+          body.append(...[
+            h("p", PQ.rich(it.task || it.prompt || (editorMode === "write_tests" ? "Write Python assert statements for this function." : "Write Python to solve this task."))),
+            contractEl,
+            goalsEl,
             ed.el,
             h("div.row", runBtn),
             outConsole
-          );
+          ].filter(Boolean));
         }
 
         return h("section.card.stack.pq-chk-item", { data: { pqChkItemId: cid } },
@@ -7736,20 +8748,71 @@ kook..kook..kook
               const cid = PQPacing.canonicalIdOf(it);
               const mode = PQPacing.checkpointSubmissionMode(it);
               const resp = responses.get(cid) || { mode };
-              if (mode === "code") {
+              if (mode === "write_tests") {
+                let results = [];
+                let ops = 0;
+                try {
+                  const harness = await PQCloud.getActivityTestHarness(cid);
+                  if (harness && harness.ok && Array.isArray(harness.cases)) {
+                    const runRes = await Py.runWriteTests({
+                      code: resp.code || "",
+                      cases: harness.cases,
+                      min_asserts: harness.min_asserts || it.minAsserts || 1,
+                      files: harness.files || it.files
+                    });
+                    if (runRes && Array.isArray(runRes.results)) {
+                      const ac = Number(runRes.assert_count) || 0;
+                      results = runRes.results.map((r) => ({
+                        idx: r.idx,
+                        val: r.verdict,
+                        val_json: ac,
+                        val_type: "write_tests",
+                        err: r.err || undefined
+                      }));
+                      ops = runRes.ops || 0;
+                    }
+                  }
+                } catch (hErr) {
+                  console.warn("Checkpoint write_tests run warning:", hErr);
+                }
+                submissions.push(PQPacing.buildCheckpointSubmissionItem(it, { results, ops }));
+              } else if (mode === "code" || mode === "refactor") {
                 let results = [];
                 let ops = 0;
                 try {
                   const harness = await PQCloud.getActivityTestHarness(cid);
                   if (harness && harness.ok && Array.isArray(harness.tests)) {
-                    const runRes = await Py.runHarness({
-                      code: resp.code || "",
-                      tests: harness.tests,
-                      files: harness.files || it.files
-                    });
+                    const behavTests = harness.tests.filter((t) => t && t.kind !== "metric");
+                    const metricTests = harness.tests.filter((t) => t && t.kind === "metric");
+                    const runRes = behavTests.length
+                      ? await Py.runHarness({
+                          code: resp.code || "",
+                          tests: behavTests,
+                          files: harness.files || it.files
+                        })
+                      : { results: [], ops: 0 };
                     if (runRes && Array.isArray(runRes.results)) {
-                      results = runRes.results;
+                      results = runRes.results.slice();
                       ops = runRes.ops || 0;
+                    }
+                    if (metricTests.length) {
+                      const analysis = await Py.analyze(resp.code || "");
+                      for (const mt of metricTests) {
+                        const mIdx = mt.idx !== undefined ? mt.idx : results.length;
+                        if (!analysis || !analysis.ok) {
+                          results.push({ idx: mIdx, err: "SyntaxError" });
+                        } else {
+                          const measured = Number(analysis[mt.metric]);
+                          const okVal = Number.isFinite(measured) && PQ.evalMetricOp(measured, mt.op, mt.limit);
+                          results.push({
+                            idx: mIdx,
+                            val: okVal ? "PASS" : "FAIL",
+                            val_json: Number.isFinite(measured) ? measured : null,
+                            val_type: "int"
+                          });
+                        }
+                      }
+                      results.sort((a, b) => (Number(a.idx) || 0) - (Number(b.idx) || 0));
                     }
                   }
                 } catch (hErr) {
@@ -7877,7 +8940,9 @@ kook..kook..kook
     const s = S();
     const wk = m.week || (w ? w.n : 1);
     const topic = m.topicId || (w ? w.topicId : null);
-    const family = PQ.resolveActivityFamily(m, "code");
+    const rawKind = String(m.activity_type || m.kind || m.type || "code").toLowerCase();
+    const fallbackFam = (rawKind === "write_tests" || rawKind === "refactor") ? rawKind : "code";
+    const family = PQ.resolveActivityFamily(m, fallbackFam);
     const stars = tries === 1 && hints === 0 ? 3 : tries <= 3 && hints <= 1 ? 2 : 1;
     const first = !s.done[m.id] && !St.isClaimed(m.id, "first_solve", 1, family);
 
@@ -7919,10 +8984,10 @@ kook..kook..kook
         s.counters.mystery += mystery;
       }
       St.recordLearningOutcome(
-        { ...m, kind: "code", week: wk, topicId: topic },
+        { ...m, kind: fallbackFam, week: wk, topicId: topic },
         { solved: true, attempts: tries, hintsUsed: hints || 0, firstSolve: first, elapsedSec, doneKey: m.id }
       );
-      if (globalThis.PQDeck) PQDeck.recordSeen("code", m.id);
+      if (globalThis.PQDeck) PQDeck.recordSeen(fallbackFam, m.id);
       St.skill(m.skills, stars === 3 ? 1 : stars === 2 ? 0.75 : 0.5);
       St.complete(m.id, { stars, hints, tries, rewardGain: gain });
       if (api.markCompleted) api.markCompleted();
@@ -8079,6 +9144,8 @@ kook..kook..kook
       };
     }
     else if (mt === "parsons") v = PQ.Parsons({ item: m, eyebrow, onDone: ({ first }) => { if (first && !PQ.isTeacherDemo()) St.missionDamage(w.id, {}); return PQ.nextButtons(m.id); } });
+    else if (mt === "write_tests") v = PQ.WriteTestsTask({ ...m, kind: "write_tests", answerKeyId: m.id, eyebrow: eyebrow + " · Write the Tests", draftKey: m.id, onSubmit: (r, api) => rewardCode(m, w, r, api) });
+    else if (mt === "refactor") v = PQ.CodeTask({ ...m, kind: "refactor", submitLabel: "Run & Check", answerKeyId: m.id, eyebrow: eyebrow + " · Refactor", draftKey: m.id, examples: m.examples || (C.pre && C.pre.examples && C.pre.examples[m.id]), onSubmit: (r, api) => rewardCode(m, w, r, api) });
     else v = PQ.CodeTask({ ...m, kind: "code", answerKeyId: m.id, eyebrow, draftKey: m.id, examples: m.examples || (C.pre && C.pre.examples && C.pre.examples[m.id]), onSubmit: (r, api) => rewardCode(m, w, r, api) });
     return { el: v.el, destroy: v.destroy, crumbs };
   });
@@ -8183,24 +9250,25 @@ kook..kook..kook
       }
     } catch {}
 
+    const decLabel = PQ.getNavLabel("decompose", "Plan & Build");
     return {
       el: h("div.stack",
         h("div",
           h("div.eyebrow", "Problem Decomposition · Weeks 1–" + wkTotal),
-          h("h1", "Plan & Build"),
+          h("h1", decLabel),
           h("p", list.length
-            ? ("Decompose " + courseShort + " problems into clean algorithmic steps before translating to Python. " + solvedTotal + " of " + list.length + " plans completed.")
-            : ("Plan & Build activities for " + courseShort + " are coming soon."))
+            ? ("Decompose " + courseShort + " problems into clean algorithmic stages before translating to Python. " + solvedTotal + " of " + list.length + " plans completed.")
+            : (decLabel + " activities for " + courseShort + " are coming soon."))
         ),
         decTip,
         list.length ? h("div.row", weekSel, diffSeg, quickBtn) : null,
         list.length ? listHost : h("div.note", "No decomposition activities are published for " + courseShort + " yet.")
       ),
-      crumbs: [["Plan & Build"]]
+      crumbs: [[decLabel]]
     };
   });
 
-  // ------------------------------------------------------------ Unified direct activity routes (#play-code-*, #play-quiz-*, #play-bug-*, #play-dec-*, #play-parsons-*)
+  // ------------------------------------------------------------ Unified direct activity routes (#play-code-*, #play-quiz-*, #play-bug-*, #play-dec-*, #play-parsons-*, #play-write-tests-*, #play-refactor-*)
   const findCatalogItem = (id) => {
     if (St.itemById[id]) return St.itemById[id];
     if (globalThis.PQMastery && PQMastery.collectAllItems) {
@@ -8210,12 +9278,13 @@ kook..kook..kook
   };
 
   PQ.route(/^play-dec-([a-z0-9_-]+)$/, "decompose", (id) => {
+    const decLabel = PQ.getNavLabel("decompose", "Plan & Build");
     const item = St.decomposeById[id] || findCatalogItem(id);
-    if (!item) return { el: h("div.note.warn", "Decomposition activity not found."), crumbs: [["Plan & Build", "decompose"]] };
-    const decLock = lockedWeekView(item.week || item.w || 1, [["Plan & Build", "decompose"], [item.title || item.id]]);
+    if (!item) return { el: h("div.note.warn", "Decomposition activity not found."), crumbs: [[decLabel, "decompose"]] };
+    const decLock = lockedWeekView(item.week || item.w || 1, [[decLabel, "decompose"], [item.title || item.id]]);
     if (decLock) return decLock;
     if (!globalThis.PQFinalExam || !PQFinalExam.mountDecomposeGame) {
-      return { el: h("div.note.warn", "Decomposition game module not loaded."), crumbs: [["Plan & Build", "decompose"]] };
+      return { el: h("div.note.warn", "Decomposition game module not loaded."), crumbs: [[decLabel, "decompose"]] };
     }
     const allItems = globalThis.PQMastery && PQMastery.collectAllItems ? PQMastery.collectAllItems() : [];
     St.trackReviewActivity(item, { completed: false });
@@ -8244,15 +9313,66 @@ kook..kook..kook
     });
     const wk = item.week || item.w || 1;
     return {
-      el: h("div.bench.one", h("div.stack", g.el, prereqHost, returnHost, h("div.row", h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("decompose") }, "All Plan & Build"), h("button.btn.plain.sm", { type: "button", onclick: () => { const wObj = worldOf(wk); PQ.go("world-" + (wObj ? wObj.id : ("w" + wk))); } }, "Back to Week " + wk)))),
+      el: h("div.bench.one", h("div.stack", g.el, prereqHost, returnHost, h("div.row", h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("decompose") }, "All " + decLabel), h("button.btn.plain.sm", { type: "button", onclick: () => { const wObj = worldOf(wk); PQ.go("world-" + (wObj ? wObj.id : ("w" + wk))); } }, "Back to Week " + wk)))),
       destroy: () => { prereqHandle.destroy(); if (g.destroy) g.destroy(); },
-      crumbs: [["Plan & Build", "decompose"], [item.title || item.id]]
+      crumbs: [[decLabel, "decompose"], [item.title || item.id]]
+    };
+  });
+
+  PQ.route(/^play-write-tests-([a-z0-9_-]+)$/, "home", (id) => {
+    const item = St.codeById[id] || St.missionById[id] || findCatalogItem(id);
+    if (!item) return { el: h("div.note.warn", "Write-the-tests activity not found."), crumbs: [["Campaign", "home"]] };
+    const wk = item.week || item.w || 1;
+    const wtLock = lockedWeekView(wk, [["Campaign", "home"], [item.title || item.id]]);
+    if (wtLock) return wtLock;
+    const w = C.worlds.find((x) => x.n === wk) || null;
+    const task = PQ.WriteTestsTask({
+      ...item,
+      kind: "write_tests",
+      answerKeyId: item.id,
+      draftKey: item.id,
+      eyebrow: "Week " + wk + (w ? " · " + w.name : "") + " · Write the Tests",
+      task: item.task || item.prompt || "",
+      onSubmit: (r, api) => rewardCode(item, w, r, api)
+    });
+    return {
+      el: task.el,
+      destroy: task.destroy,
+      crumbs: [["Campaign", "home"], w ? ["Week " + w.n + " · " + w.name, "world-" + w.id] : ["Practice"], [item.title || item.id]]
+    };
+  });
+
+  PQ.route(/^play-refactor-([a-z0-9_-]+)$/, "home", (id) => {
+    const item = St.codeById[id] || St.missionById[id] || findCatalogItem(id);
+    if (!item) return { el: h("div.note.warn", "Refactor activity not found."), crumbs: [["Campaign", "home"]] };
+    const wk = item.week || item.w || 1;
+    const refLock = lockedWeekView(wk, [["Campaign", "home"], [item.title || item.id]]);
+    if (refLock) return refLock;
+    const w = C.worlds.find((x) => x.n === wk) || null;
+    const task = PQ.CodeTask({
+      ...item,
+      kind: "refactor",
+      submitLabel: "Run & Check",
+      answerKeyId: item.id,
+      draftKey: item.id,
+      eyebrow: "Week " + wk + (w ? " · " + w.name : "") + " · Refactor",
+      task: item.task || item.prompt || "",
+      examples: item.examples || (C.pre && C.pre.examples && C.pre.examples[item.id]) || (item.visibleExample ? [item.visibleExample] : []),
+      onSubmit: (r, api) => rewardCode(item, w, r, api)
+    });
+    return {
+      el: task.el,
+      destroy: task.destroy,
+      crumbs: [["Campaign", "home"], w ? ["Week " + w.n + " · " + w.name, "world-" + w.id] : ["Practice"], [item.title || item.id]]
     };
   });
 
   PQ.route(/^play-code-([a-z0-9_-]+)$/, "home", (id) => {
     const item = St.codeById[id] || St.missionById[id] || findCatalogItem(id);
     if (!item) return { el: h("div.note.warn", "Coding activity not found."), crumbs: [["Campaign", "home"]] };
+    const rawTyp = String(item.activity_type || item.kind || item.type || "code").toLowerCase();
+    if (rawTyp === "write_tests") { setTimeout(() => PQ.go("play-write-tests-" + id), 0); return { el: h("div.small.dim", "Opening activity…"), crumbs: [["Campaign", "home"]] }; }
+    if (rawTyp === "refactor") { setTimeout(() => PQ.go("play-refactor-" + id), 0); return { el: h("div.small.dim", "Opening activity…"), crumbs: [["Campaign", "home"]] }; }
     const wk = item.week || item.w || 1;
     const codeLock = lockedWeekView(wk, [["Campaign", "home"], [item.title || item.id]]);
     if (codeLock) return codeLock;
@@ -8299,16 +9419,17 @@ kook..kook..kook
   });
 
   PQ.route(/^play-bug-([a-z0-9_-]+)$/, "bugs", (id) => {
+    const bugLabel = PQ.getNavLabel("bugs", "Bug Hunt");
     const bug = St.bugById[id] || findCatalogItem(id);
-    if (!bug) return { el: h("div.note.warn", "Bug Hunt item not found."), crumbs: [["Bug Hunt", "bugs"]] };
-    const bugLock = lockedWeekView(bug.week || bug.w || 1, [["Bug Hunt", "bugs"], [bug.title || bug.id]]);
+    if (!bug) return { el: h("div.note.warn", bugLabel + " item not found."), crumbs: [[bugLabel, "bugs"]] };
+    const bugLock = lockedWeekView(bug.week || bug.w || 1, [[bugLabel, "bugs"], [bug.title || bug.id]]);
     if (bugLock) return bugLock;
     const v = PQ.BugGame({
       bug,
-      eyebrow: "Bug Hunt · Week " + (bug.week || bug.w || 1),
+      eyebrow: bugLabel + " · Week " + (bug.week || bug.w || 1),
       onDone: () => [h("button.btn", { type: "button", onclick: () => PQ.go("bugs") }, "More bugs")]
     });
-    return { el: v.el, destroy: v.destroy, crumbs: [["Bug Hunt", "bugs"], [bug.title || bug.id]] };
+    return { el: v.el, destroy: v.destroy, crumbs: [[bugLabel, "bugs"], [bug.title || bug.id]] };
   });
 
   PQ.route(/^play-parsons-([a-z0-9_-]+)$/, "lab", (id) => {
@@ -8396,15 +9517,16 @@ kook..kook..kook
     }
     paint();
 
+    const bugLabel = PQ.getNavLabel("bugs", "Bug Hunt");
     return {
       el: h("div.stack",
-        h("div", h("div.eyebrow", "Bug Hunt · All " + wkTotal + " Weeks"), h("h1", "Find it. Fix it."), h("p", (C.bugs || []).length
-          ? ("Each program is broken. First select the faulty line, then repair it until every test passes. " + n + " of " + C.bugs.length + " squashed.")
+        h("div", h("div.eyebrow", bugLabel + " · All " + wkTotal + " Weeks"), h("h1", "Find it. Fix it."), h("p", (C.bugs || []).length
+          ? ("Each program is broken. First select the faulty line, then repair it until every test passes. " + n + " of " + C.bugs.length + " fixed.")
           : ("Debugging challenges for " + courseShort + " are coming soon."))),
         (C.bugs || []).length ? h("div.row", quickPlayBtn, weekSel) : null,
-        (C.bugs || []).length ? listHost : h("div.note", "No Bug Hunt challenges are published for " + courseShort + " yet.")
+        (C.bugs || []).length ? listHost : h("div.note", "No " + bugLabel + " challenges are published for " + courseShort + " yet.")
       ),
-      crumbs: [["Bug Hunt"]]
+      crumbs: [[bugLabel]]
     };
   });
 
@@ -9497,7 +10619,15 @@ kook..kook..kook
   PQ.on("pack-hydrated", () => { duelSetup = null; });
   PQ.on("course-change", () => { duelSetup = null; });
   const catName = (id) => ((C.duelCats || []).find((c) => c.id === id) || { name: "Random" }).name;
-  const DEFAULT_DUEL_SKILL_MAP = { loops: ["for", "while"], functions: ["func"], lists: ["list"], strings: ["str"], dicts: ["dict"] };
+  const DEFAULT_DUEL_SKILL_MAP = {
+    loops: ["for", "while"],
+    functions: ["func", "adv_funcs", "docstrings"],
+    lists: ["list"],
+    strings: ["str"],
+    dicts: ["dict", "dict_pipeline"],
+    refactor: ["refactor", "config"],
+    pipelines: ["decomposition", "contracts"]
+  };
   const getDuelSkillMap = () => {
     const pk = PQ.getActivePack();
     return (pk && pk.modes && pk.modes.duelSkillMap) || DEFAULT_DUEL_SKILL_MAP;
@@ -9508,7 +10638,12 @@ kook..kook..kook
     const seen = new Set();
     const consider = (m, world) => {
       if (!m || !m.id || seen.has(m.id)) return;
-      if ((m.type && m.type !== "code") || !Array.isArray(m.tests) || !m.tests.length) return;
+      const rawTyp = String(m.activity_type || m.kind || m.type || "code").toLowerCase();
+      if (rawTyp !== "code") return;
+      const partLow = String(m.part || "").toLowerCase();
+      if (partLow === "checkpoint") return;
+      const hasContent = Boolean((Array.isArray(m.tests) && m.tests.length) || m.task || m.prompt || m.starter || m.starter_code);
+      if (!hasContent) return;
       if ((m.diff || 1) > tier) return;
       const skills = m.skills || [];
       if (cat !== "random" && cat !== "debugging") {
@@ -9527,16 +10662,20 @@ kook..kook..kook
   function missionProblem(entry, cat) {
     const m = entry.mission;
     return {
-      cat, title: m.title, prompt: m.task || m.prompt || "", starter: m.starter, tests: m.tests, files: m.files,
+      cat, title: m.title, prompt: m.task || m.prompt || "", starter: m.starter !== undefined ? m.starter : (m.starter_code || ""), tests: Array.isArray(m.tests) ? m.tests : [], files: m.files,
       mode: m.mode || "function", skills: m.skills || [], tpl: "mission:" + m.id, answerKeyId: m.id
     };
   }
 
   function makeProblem(cat, tier, seed, isSharedFriend = false) {
     const r = C.rng(seed);
-    if (cat === "random") cat = r.pick(C.duelCats.filter((x) => x.id !== "debugging")).id;
-    if (cat === "debugging") {
-      const pool = C.bugs.filter((b) => (b.diff || 1) <= Math.min(3, tier));
+    if (cat === "random") {
+      const nonDbg = (C.duelCats || []).filter((x) => x.id !== "debugging");
+      cat = nonDbg.length ? r.pick(nonDbg).id : "random";
+    }
+    if (cat === "debugging" && (C.bugs || []).length) {
+      let pool = C.bugs.filter((b) => (b.diff || 1) <= Math.min(3, tier));
+      if (!pool.length) pool = C.bugs.slice();
       const best = Math.max(...pool.map((b) => b.diff || 1));
       const topPool = pool.filter((x) => (x.diff || 1) === best);
       let b;
@@ -9547,10 +10686,11 @@ kook..kook..kook
         )[0];
       }
       if (!b) b = r.pick(topPool);
+      const bTests = Array.isArray(b.tests) ? b.tests : [];
       return {
-        cat, title: b.title, prompt: b.story + " Repair the program so every test passes.",
-        starter: b.code, tests: b.tests, files: b.files,
-        mode: b.tests[0] && b.tests[0].expr ? "function" : "program",
+        cat, title: b.title, prompt: (b.story || b.prompt || "") + " Repair the program so every test passes.",
+        starter: b.code || b.buggy || b.starter_code || "", tests: bTests, files: b.files,
+        mode: b.mode || (bTests[0] && bTests[0].expr ? "function" : "program"),
         skills: b.skills || [], tpl: "bug:" + b.id, answerKeyId: b.id
       };
     }
@@ -9573,10 +10713,12 @@ kook..kook..kook
   function problemFromTpl(tpl) {
     if (tpl.startsWith("bug:")) {
       const b = St.bugById[tpl.slice(4)];
+      if (!b) throw new Error("Challenge bug is no longer available.");
+      const bTests = Array.isArray(b.tests) ? b.tests : [];
       return {
-        cat: "debugging", title: b.title, prompt: b.story + " Repair the program so every test passes.",
-        starter: b.code, tests: b.tests, files: b.files,
-        mode: b.tests[0] && b.tests[0].expr ? "function" : "program",
+        cat: "debugging", title: b.title, prompt: (b.story || b.prompt || "") + " Repair the program so every test passes.",
+        starter: b.code || b.buggy || b.starter_code || "", tests: bTests, files: b.files,
+        mode: b.mode || (bTests[0] && bTests[0].expr ? "function" : "program"),
         skills: b.skills || [], tpl, answerKeyId: b.id
       };
     }
@@ -11608,7 +12750,11 @@ kook..kook..kook
         existingIds.add(item.id);
         const fam = String(item.activity_family || item.family || "");
         const typ = String(item.activity_type || item.kind || item.type || "code");
-        if (fam === "bugbot") PQC.bugbot.push(item);
+        const itemPartLow = String(item.part || "").trim().toLowerCase();
+        if (typ === "checkpoint" || fam === "checkpoint" || itemPartLow === "checkpoint") {
+          if (!Array.isArray(PQC.checkpoints)) PQC.checkpoints = [];
+          PQC.checkpoints.push(item);
+        } else if (fam === "bugbot") PQC.bugbot.push(item);
         else if (fam === "professor") PQC.professor.push(item);
         else if (fam === "golf") PQC.golf.push(item);
         else if (fam === "escape") PQC.rooms.push(item);
@@ -11620,12 +12766,11 @@ kook..kook..kook
         else if ((typ === "predict" || typ === "exception" || typ === "detective" || typ === "concept" || typ === "quiz" || typ === "trace") && Array.isArray(item.options)) {
           PQC.bank.push(item);
         } else {
-          if (!item.type) item.type = "code";
+          if (!item.type) item.type = (typ === "write_tests" || typ === "refactor") ? typ : "code";
           PQC.codeBank.push(item);
         }
 
         // Attach campaign & core items to their matching world if not already listed (never checkpoints)
-        const itemPartLow = String(item.part || "").trim().toLowerCase();
         if (itemPartLow === "campaign" || itemPartLow === "core") {
           const w = (PQC.worlds || []).find((x) => x.n === item.week);
           if (w && Array.isArray(w.missions) && !w.missions.some((m) => m && (m.id === item.id || m.item === item.id || m.bug === item.id || m.level === item.id || m.decompose === item.id))) {
@@ -11635,7 +12780,8 @@ kook..kook..kook
             else if ((typ === "predict" || typ === "exception" || typ === "detective" || typ === "concept" || typ === "quiz" || typ === "trace") && Array.isArray(item.options)) {
               w.missions.push({ id: item.id, type: "quiz", item: item.id, week: item.week, w: item.week, topicId: item.topicId, title: item.title, story: item.story || item.prompt });
             } else {
-              w.missions.push({ ...item, type: typ === "parsons" ? "parsons" : "code" });
+              const mType = (typ === "parsons" || typ === "write_tests" || typ === "refactor") ? typ : "code";
+              w.missions.push({ ...item, type: mType });
             }
           }
         }
@@ -11740,6 +12886,7 @@ kook..kook..kook
     if (!PQC.getWeekCatalog) PQC.getWeekCatalog = PQC._defaultGetWeekCatalog;
 
     // 5. Project unified schema items (deduplicated against hooks.hydrate collections)
+    PQC.diagnostic = pack.diagnostic ? cloneData(pack.diagnostic) : null;
     projectUnifiedItems(pack);
 
     // 6. Load Learning Coach pack lessons

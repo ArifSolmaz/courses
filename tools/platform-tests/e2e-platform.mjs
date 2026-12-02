@@ -266,6 +266,7 @@ function createStep2MockSupabase() {
     googleToLink: "11111111-1111-4111-8111-000000000003",
     pinReturnGoogle: "11111111-1111-4111-8111-000000000004",
     dsaReviewGoogle: "11111111-1111-4111-8111-000000000005",
+    cp2Step5Google: "11111111-1111-4111-8111-000000000006",
     teacher: "44444444-4444-4444-8444-000000000099",
   };
 
@@ -275,6 +276,7 @@ function createStep2MockSupabase() {
     googleToLink: makeFakeSession(UIDS.googleToLink, "zeynep.google@example.test", "Zeynep Kaya"),
     pinReturnGoogle: makeFakeSession(UIDS.pinReturnGoogle, "mert.newgoogle@example.test", "Mert Demir"),
     dsaReviewGoogle: makeFakeSession(UIDS.dsaReviewGoogle, "selin.dsa@example.test", "Selin Arslan"),
+    cp2Step5Google: makeFakeSession(UIDS.cp2Step5Google, "emre.cp2@example.test", "Emre Yildiz"),
     teacher: makeFakeSession(UIDS.teacher, "prof.ada@example.test", "Prof. Ada"),
   };
 
@@ -528,6 +530,20 @@ function createStep2MockSupabase() {
         locked_until: null,
         last_login_at: new Date().toISOString(),
         classIds: new Set(["cccc0006-0006-4006-8006-000000000006"]),
+      },
+    ],
+    [
+      "s-cp2-step5",
+      {
+        student_id: "s-cp2-step5",
+        student_no: "2026401",
+        full_name: "Emre Yildiz",
+        pin: null,
+        auth_user_id: UIDS.cp2Step5Google,
+        failed_count: 0,
+        locked_until: null,
+        last_login_at: new Date().toISOString(),
+        classIds: new Set(["cccc0003-0003-4003-8003-000000000003"]),
       },
     ],
   ]);
@@ -1987,6 +2003,55 @@ function createStep2MockSupabase() {
             item_results: itemResults,
             grade_summary: gradeSummary,
           });
+        }
+
+        if (rpcName === "submit_placement_diagnostic") {
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "unauthorized" });
+          const cid = String(body?.p_course_id || "cp2").toLowerCase();
+          const diagId = String(body?.p_diagnostic_id || "cp2-diag-cp1");
+          const subs = Array.isArray(body?.p_submissions) ? body.p_submissions : [];
+          // Synthetic deterministic mock diagnostic grading (ZERO real answers):
+          // marks cp1:loops & cp1:dicts as weak skills and never touches public.grades
+          const simulatedWeakIds = new Set(["cp2-diag-03", "cp2-diag-07"]);
+          const skillBuckets = {};
+          let passed = 0;
+          for (const sub of subs) {
+            const okItem = !simulatedWeakIds.has(sub?.item_id);
+            if (okItem) passed++;
+            const sks = Array.isArray(sub?.skills) && sub.skills.length ? sub.skills : ["cp1:variables"];
+            for (const sk of sks) {
+              const k = String(sk).toLowerCase();
+              if (!skillBuckets[k]) skillBuckets[k] = { correct: 0, total: 0, score: 0 };
+              skillBuckets[k].total++;
+              if (okItem) skillBuckets[k].correct++;
+            }
+          }
+          const weakSkills = [];
+          for (const [sk, b] of Object.entries(skillBuckets)) {
+            b.score = b.total > 0 ? Math.round((b.correct / b.total) * 100) : 0;
+            if (b.score < 70) weakSkills.push(sk);
+          }
+          const totalItems = subs.length;
+          const overallScore = totalItems > 0 ? Math.round((passed / totalItems) * 100) : 0;
+          const completedAt = new Date().toISOString();
+          const record = {
+            diagnostic_id: diagId,
+            course_id: cid,
+            overall_score: overallScore,
+            passed_items: passed,
+            total_items: totalItems,
+            skill_scores: skillBuckets,
+            weak_skills: weakSkills,
+            counts_toward_grade: false,
+            completed_at: completedAt,
+          };
+          studentDiagnostics.set(`${st.student_id}:${cid}`, [record]);
+          return json(200, { ok: true, ...record });
         }
 
         if (rpcName === "teacher_get_class_pacing_grid") {
@@ -3573,7 +3638,7 @@ async function main() {
         `builtWeeks=${cp1WeekAudit.count}, w6Tabs=[${cp1W6Tabs.join(",")}], hudClean=${!/\bnull\b/i.test(cp1HudText)}, leagueNote=ok`
       );
 
-      // 8C. Entering CP2 (unbuilt stub) in review mode hides unbuilt weeks cleanly with "Showing built weeks only" note
+      // 8C. Entering CP2 in review mode displays the 4 built weeks (W1-W4), hiding unbuilt Weeks 5-14 with "Showing built weeks only" note
       await page.evaluate(() => PQPlatform.showCourseHome());
       await page.waitForSelector("#pq-review-courses-heading", { timeout: 8000 });
       await page.locator('section[aria-labelledby="pq-review-courses-heading"] article[data-course-id="cp2"] button').click();
@@ -3585,17 +3650,18 @@ async function main() {
         banner: document.querySelector('[data-pq-review-banner="true"]')?.innerText || "",
         note: document.querySelector('[data-pq-built-weeks-note="true"]')?.innerText || "",
         weekNodes: document.querySelectorAll("[data-pq-week]").length,
+        weekNums: [...document.querySelectorAll("[data-pq-week]")].map((el) => Number(el.getAttribute("data-pq-week"))),
         mainText: document.querySelector("#main")?.innerText || "",
       }));
 
       check(
-        'step4-cp2-unbuilt-review: hides unbuilt weeks cleanly & displays "Showing built weeks only" note',
+        'step4-cp2-unbuilt-review: displays 4 built CP2 weeks (hiding unbuilt Weeks 5-14) with "Showing built weeks only. More weeks appear as they are added." note',
         cp2ReviewAudit.courseId === "cp2" &&
           cp2ReviewAudit.banner.includes("Review mode · Computer Programming II") &&
-          cp2ReviewAudit.weekNodes === 0 &&
-          cp2ReviewAudit.note.includes("Showing built weeks only") &&
-          cp2ReviewAudit.mainText.includes("No built weeks in CP2 yet"),
-        `weekNodes=${cp2ReviewAudit.weekNodes}, note="${cp2ReviewAudit.note}"`
+          cp2ReviewAudit.weekNodes === 4 &&
+          JSON.stringify(cp2ReviewAudit.weekNums) === JSON.stringify([1, 2, 3, 4]) &&
+          cp2ReviewAudit.note.includes("Showing built weeks only. More weeks appear as they are added."),
+        `weekNodes=${cp2ReviewAudit.weekNodes}, weeks=[${cp2ReviewAudit.weekNums.join(",")}], note="${cp2ReviewAudit.note}"`
       );
 
       // 8D. Switch to DSA: verify :cp1 vs :dsa localStorage isolation + repeated-failure & diagnostic triggers
@@ -3930,6 +3996,301 @@ async function main() {
           mon.consoleErrors.length === 0 &&
           mon.pageErrors.length === 0,
         `cols=${tableAudit.headers.length}, rows=${tableAudit.rows.length}, filtered=${filteredRowCount}, toggleOff=${Boolean(cp2OffRpc)}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+      );
+
+      await ctx.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // SUITE 10: Step 5 — CP2 Weeks 1–4, Placement Diagnostic, write_tests, refactor, Pipeline Builder & Spring CP2 Fixes
+    // -----------------------------------------------------------------------
+    console.log("\n=== SUITE 10: STEP 5 (CP2 WEEKS 1–4, DIAGNOSTIC, WRITE_TESTS, REFACTOR, PIPELINE BUILDER & SPRING CP2) ===");
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+      await mock.installOnContext(ctx, { sessionKey: "cp2Step5Google" });
+      const page = await ctx.newPage();
+      const mon = attachPageMonitors(page);
+
+      // 10A. Open /courses/pyquest/cp2/ as CP2 student with CP1 review access
+      await page.goto(`${baseOrigin}/courses/pyquest/cp2/`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+      await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "cp2", { timeout: 10000 });
+      await dismissOnboardingIfOpen(page);
+      await page.waitForSelector('[data-pq-diagnostic-banner="cp2-diag-cp1"]', { timeout: 10000 });
+
+      const cp2HomeAudit = await page.evaluate(() => {
+        const weekEls = [...document.querySelectorAll("[data-pq-week]")];
+        const readyWeeks = weekEls
+          .filter((el) => {
+            const wk = Number(el.getAttribute("data-pq-week"));
+            return wk >= 1 && wk <= 4 && !/coming soon/i.test(el.innerText || "");
+          })
+          .map((el) => Number(el.getAttribute("data-pq-week")));
+        return {
+          courseId: PQPlatform.getActiveCourseId(),
+          bodyText: document.querySelector("#main")?.innerText || "",
+          bannerText: document.querySelector('[data-pq-diagnostic-banner="cp2-diag-cp1"]')?.innerText || "",
+          totalWeeks: weekEls.length,
+          readyWeeks,
+        };
+      });
+
+      // Navigate into Week 1 (#world-w1): verify CP2 identity, Placement Check banner & 4-part tabs + capture step5-cp2-workspace.png
+      await page.evaluate(() => { location.hash = "#world-w1"; });
+      await page.waitForSelector(".pq-part-tabs", { timeout: 10000 });
+      await page.waitForSelector('[data-pq-diagnostic-banner="cp2-diag-cp1"]', { timeout: 8000 });
+
+      const cp2W1Audit = await page.evaluate(() => ({
+        tabs: [...document.querySelectorAll(".pq-part-tabs [data-pq-part-tab]")].map((b) => b.dataset.pqPartTab),
+        bannerText: document.querySelector('[data-pq-diagnostic-banner="cp2-diag-cp1"]')?.innerText || "",
+        mainText: document.querySelector("#main")?.innerText || "",
+        hudText: document.querySelector("header.hud")?.innerText || "",
+      }));
+
+      if (SCREENSHOT_DIR) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const shotPath = path.join(SCREENSHOT_DIR, "step5-cp2-workspace.png");
+        await page.screenshot({ path: shotPath, fullPage: true });
+        savedScreenshots.push(shotPath);
+      }
+
+      check(
+        'step5-cp2-home-and-w1: displays "Build larger programs", Weeks 1-4 ready cards, "CP1 Placement Check (Not graded)" banner & 4-part tabs',
+        cp2HomeAudit.courseId === "cp2" &&
+          cp2HomeAudit.bodyText.includes("Build larger programs") &&
+          JSON.stringify(cp2HomeAudit.readyWeeks) === JSON.stringify([1, 2, 3, 4]) &&
+          cp2HomeAudit.bannerText.includes("CP1 Placement Check (Not graded)") &&
+          cp2W1Audit.bannerText.includes("CP1 Placement Check (Not graded)") &&
+          ["core", "practice", "challenge", "checkpoint"].every((t) => cp2W1Audit.tabs.includes(t)) &&
+          !/\bnull\b/i.test(cp2W1Audit.hudText),
+        `readyWeeks=[${cp2HomeAudit.readyWeeks.join(",")}], w1Tabs=[${cp2W1Audit.tabs.join(",")}]`
+      );
+
+      // 10B. Complete #diagnostic -> verifies counts_toward_grade = false & weak cp1:* skills route into "Next for you" CP1 review suggestion
+      const rpcIdxBeforeDiag = mock.rpcLog.length;
+      await page.click('[data-pq-diagnostic-cta="true"]');
+      await page.waitForSelector('.pq-diagnostic-view[data-pq-diagnostic-id="cp2-diag-cp1"]', { timeout: 10000 });
+      const diagItemCount = await page.locator(".pq-diag-item").count();
+
+      // Answer all 8 diagnostic questions & submit
+      for (let i = 0; i < diagItemCount; i++) {
+        await page.locator(".pq-diag-item").nth(i).locator("button.opt").first().click();
+      }
+      await page.click('[data-pq-submit-diagnostic="true"]');
+      await page.waitForSelector('[data-pq-diag-results="true"]', { timeout: 10000 });
+      // Wait for lazy CP1 review pack to load & upgrade #diagnostic Recommended Review into clickable "Review in CP1" buttons
+      await page
+        .waitForFunction(
+          () => [...document.querySelectorAll(".pq-diagnostic-view button")].some((b) => /Review in CP1/i.test(b.textContent || "")),
+          { timeout: 4000 }
+        )
+        .catch(() => {});
+
+      const diagRpc = mock.rpcLog
+        .slice(rpcIdxBeforeDiag)
+        .find((r) => r.rpcName === "submit_placement_diagnostic");
+      const diagResultsAudit = await page.evaluate(() => ({
+        text: document.querySelector(".pq-diagnostic-view")?.innerText || "",
+        hasReviewInCp1Btn: [...document.querySelectorAll(".pq-diagnostic-view button")].some((b) =>
+          /Review in CP1/i.test(b.textContent || "")
+        ),
+        cp1Loaded: Boolean(globalThis.PQCoursePacks && PQCoursePacks.cp1),
+        gradeAfterDiag: PQCloud.getCachedPacing("cp2")?.grade ?? null,
+        savedDiag: PQ.State.s?.diagnostics?.["cp2-diag-cp1"] || null,
+      }));
+
+      // Navigate back to #home; wait for lazy CP1 review pack to populate cross-course review suggestions in "Next for you"
+      await page.evaluate(async () => {
+        const pack = PQ.getActivePack();
+        for (const it of (pack && pack.items) || []) {
+          if (Number(it.week) === 1 && String(it.part || "").toLowerCase() === "core") {
+            PQ.State.s.done[it.id] = 1;
+          }
+        }
+        await PQCloud.getMyCoursePacing("cp2", { force: true });
+        location.hash = "#home";
+      });
+      await page.waitForSelector(".pq-next-card", { timeout: 10000 });
+      await page
+        .waitForFunction(
+          () => {
+            const prog = PQPacing.computeStudentProgress({ courseId: "cp2" });
+            return (prog?.nextForYou?.queue || []).some(
+              (a) => a && (a.isCrossCourse || a.source === "cross_course") && a.reviewCourseId === "cp1"
+            );
+          },
+          { timeout: 8000 }
+        )
+        .catch(() => {});
+
+      const nextForYouDiagAudit = await page.evaluate(() => {
+        const prog = PQPacing.computeStudentProgress({ courseId: "cp2" });
+        const crossInQueue = (prog?.nextForYou?.queue || []).filter(
+          (a) => a && (a.isCrossCourse || a.source === "cross_course") && a.reviewCourseId === "cp1"
+        );
+        return {
+          bannerText: document.querySelector('[data-pq-diagnostic-banner="cp2-diag-cp1"]')?.innerText || "",
+          nextCardText: document.querySelector(".pq-next-card")?.innerText || "",
+          crossQueueCount: crossInQueue.length,
+          crossSkills: crossInQueue.map((c) => c.skillId),
+        };
+      });
+
+      check(
+        'step5-cp2-diagnostic: completes #diagnostic with counts_toward_grade=false, 0 grade impact & routes weak cp1:* skills into "Next for you" CP1 review suggestion',
+        diagItemCount === 8 &&
+          Boolean(diagRpc) &&
+          diagRpc.body?.p_diagnostic_id === "cp2-diag-cp1" &&
+          Array.isArray(diagRpc.body?.p_submissions) &&
+          diagRpc.body.p_submissions.length === 8 &&
+          diagResultsAudit.savedDiag?.counts_toward_grade === false &&
+          diagResultsAudit.gradeAfterDiag === null &&
+          diagResultsAudit.text.includes("Not graded") &&
+          diagResultsAudit.text.includes("0%") &&
+          diagResultsAudit.text.includes("Review recommended") &&
+          diagResultsAudit.hasReviewInCp1Btn &&
+          nextForYouDiagAudit.bannerText.includes("Completed") &&
+          nextForYouDiagAudit.crossQueueCount >= 2 &&
+          nextForYouDiagAudit.nextCardText.includes("CP1"),
+        `diagItems=${diagItemCount}, cp1Loaded=${diagResultsAudit.cp1Loaded}, reviewBtn=${diagResultsAudit.hasReviewInCp1Btn}, crossQueue=${nextForYouDiagAudit.crossQueueCount}, skills=[${nextForYouDiagAudit.crossSkills.join(",")}]`
+      );
+
+      // 10C. Open CP2 "write_tests" activity (Function Contract card & Mutant Catch Board) + capture step5-cp2-write-tests.png
+      await page.evaluate(() => { location.hash = "#play-write-tests-cp2-w02-tests-clamp-pwm"; });
+      await page.waitForSelector(".pq-wt-contract", { timeout: 10000 });
+      await page.waitForSelector('[data-pq-write-tests-board="true"]', { timeout: 10000 });
+
+      const writeTestsAudit = await page.evaluate(() => ({
+        contractText: document.querySelector(".pq-wt-contract")?.textContent || "",
+        boardText: document.querySelector('[data-pq-write-tests-board="true"]')?.textContent || "",
+        hasRunBtn: Boolean(document.querySelector('[data-pq-run-write-tests="true"]')),
+        editorVal: document.querySelector("textarea")?.value || "",
+      }));
+
+      if (SCREENSHOT_DIR) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const shotPath = path.join(SCREENSHOT_DIR, "step5-cp2-write-tests.png");
+        await page.screenshot({ path: shotPath, fullPage: true });
+        savedScreenshots.push(shotPath);
+      }
+
+      // Open CP2 "refactor" activity (Code Quality Checklist / qualityGoals)
+      await page.evaluate(() => { location.hash = "#play-refactor-cp2-w01-refactor-alarm"; });
+      await page.waitForSelector('[data-pq-quality-checklist="true"]', { timeout: 10000 });
+      const refactorAudit = await page.evaluate(() => ({
+        checklistText: document.querySelector('[data-pq-quality-checklist="true"]')?.textContent || "",
+        mainText: document.querySelector("#main")?.textContent || "",
+        editorVal: document.querySelector("textarea")?.value || "",
+      }));
+
+      // Open #decompose Pipeline Builder -> shows CP2 Week 3 decomposition missions
+      await page.evaluate(() => { location.hash = "#decompose"; });
+      await page.waitForFunction(
+        () => {
+          const t = document.querySelector("#main")?.textContent || "";
+          return /Pipeline Builder|Decompose/i.test(t) && t.length > 80;
+        },
+        { timeout: 10000 }
+      );
+      const decomposeAudit = await page.evaluate(() => {
+        const pack = PQ.getActivePack();
+        const w3DecomposeTitles = ((pack && pack.items) || [])
+          .filter((it) => Number(it.week) === 3 && it.activity_type === "decompose")
+          .map((it) => it.title);
+        const mainText = document.querySelector("#main")?.textContent || "";
+        return {
+          mainText,
+          w3Count: w3DecomposeTitles.length,
+          w3VisibleCount: w3DecomposeTitles.filter((t) => mainText.includes(t)).length,
+        };
+      });
+
+      check(
+        'step5-cp2-activities: renders write_tests (Function Contract + Mutant Catch Board), refactor (Code Quality Checklist) & #decompose CP2 Week 3 missions',
+        /Function Contract/i.test(writeTestsAudit.contractText) &&
+          writeTestsAudit.contractText.includes("clamp_pwm") &&
+          /Test Coverage/i.test(writeTestsAudit.boardText) &&
+          writeTestsAudit.hasRunBtn &&
+          writeTestsAudit.editorVal.includes("assert") &&
+          /Code Quality Checklist/i.test(refactorAudit.checklistText) &&
+          /Max nesting/i.test(refactorAudit.checklistText) &&
+          refactorAudit.editorVal.includes("def check_alarms") &&
+          decomposeAudit.w3Count >= 3 &&
+          decomposeAudit.w3VisibleCount >= 1 &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `wt=ok, refactor=ok, w3Decompose=${decomposeAudit.w3VisibleCount}/${decomposeAudit.w3Count}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+      );
+
+      await ctx.close();
+    }
+
+    // 10D. Spring CP2 static pages: CP2_Course_Dashboard.html (W01..W14 + #week-4 fix) & CP2_Syllabus.html (ISTUN footer fix)
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+      await ctx.route(/https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i, (r) =>
+        r.fulfill({ status: 200, contentType: "text/css", body: "" })
+      );
+      const page = await ctx.newPage();
+      const mon = attachPageMonitors(page);
+
+      await page.goto(`${baseOrigin}/courses/spring/cp2/web/CP2_Course_Dashboard.html`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(".week-btn", { timeout: 8000 });
+
+      const weekChecks = [];
+      for (let w = 1; w <= 14; w++) {
+        await page.locator(".week-btn").nth(w - 1).click();
+        const info = await page.evaluate((wk) => {
+          const panel = document.getElementById(`week-${wk}`);
+          const text = panel ? panel.innerText.trim() : "";
+          return {
+            wk,
+            exists: Boolean(panel),
+            active: Boolean(panel && panel.classList.contains("active")),
+            len: text.length,
+            hasOwnNotebook: text.includes(`Week_${String(wk).padStart(2, "0")}.ipynb`),
+            hasW4LeakInW3: wk === 3 ? text.includes("Week_04.ipynb") : false,
+            textSnippet: text.slice(0, 140),
+          };
+        }, w);
+        weekChecks.push(info);
+      }
+
+      // Explicitly re-click W04 and inspect #week-4 content
+      await page.locator(".week-btn").nth(3).click();
+      const w4Text = (await page.locator("#week-4").innerText()).trim();
+      const dashZeroBareIU = await page.evaluate(() => !/\bIstanbul University\b/.test(document.body.innerText));
+
+      await page.goto(`${baseOrigin}/courses/spring/cp2/web/CP2_Syllabus.html`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("footer", { timeout: 8000 });
+      const sylAudit = await page.evaluate(() => {
+        const footerText = document.querySelector("footer")?.innerText || "";
+        const bodyText = document.body.innerText || "";
+        const pyquestLinks = [...document.querySelectorAll('a[href*="pyquest"]')].map((a) => a.getAttribute("href"));
+        return {
+          footerText,
+          hasIstun: footerText.includes("Istanbul Health and Technology University (ISTUN)"),
+          hasBareIstanbulUniv: /\bIstanbul University\b/.test(bodyText),
+          pyquestLinks,
+        };
+      });
+
+      const blankWeeks = weekChecks.filter((w) => !w.exists || !w.active || w.len < 80);
+      const w3Leaked = weekChecks.find((w) => w.wk === 3)?.hasW4LeakInW3;
+
+      check(
+        'step5-spring-cp2-pages: CP2_Course_Dashboard renders #week-4 & 14/14 non-blank weeks; CP2_Syllabus shows ISTUN footer with zero bare "Istanbul University"',
+        blankWeeks.length === 0 &&
+          !w3Leaked &&
+          /Dictionaries/i.test(w4Text) &&
+          w4Text.includes("Week_04.ipynb") &&
+          dashZeroBareIU &&
+          sylAudit.hasIstun &&
+          !sylAudit.hasBareIstanbulUniv &&
+          sylAudit.pyquestLinks.some((h) => h && h.includes("pyquest/cp2/")) &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `populatedWeeks=${14 - blankWeeks.length}/14, w4Ok=${/Dictionaries/i.test(w4Text)}, istun=${sylAudit.hasIstun}, bareIU=${sylAudit.hasBareIstanbulUniv}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
       );
 
       await ctx.close();

@@ -713,6 +713,8 @@ cross join (values
   ('algo_arena', 'Algorithm Arena', 15),
   ('trace', 'Trace It', 15),
   ('measure', 'Complexity Measure', 15),
+  ('write_tests', 'Write the Tests', 15),
+  ('refactor', 'Refactor', 15),
   ('checkpoint', 'Weekly Checkpoint', 15),
   ('diagnostic', 'Diagnostic Check', 15),
   ('project', 'Course Project', 15)
@@ -786,7 +788,7 @@ create table if not exists public.challenge_attempts (
     'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
     'output_race', 'detective', 'daily_bite', 'drill',
     'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-    'algo_arena', 'trace', 'measure', 'checkpoint', 'diagnostic', 'project'
+    'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
   )),
   variant_id text,
   nonce text not null check (length(btrim(nonce)) between 16 and 128),
@@ -797,6 +799,15 @@ create table if not exists public.challenge_attempts (
   duration_ms integer check (duration_ms is null or duration_ms >= 0),
   metadata jsonb not null default '{}'::jsonb check (pg_catalog.pg_column_size(metadata) <= 4096)
 );
+
+alter table public.challenge_attempts drop constraint if exists challenge_attempts_activity_family_check;
+alter table public.challenge_attempts add constraint challenge_attempts_activity_family_check check (activity_family in (
+  'code', 'quiz', 'bug', 'codebots', 'decompose', 'parsons', 'explain',
+  'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
+  'output_race', 'detective', 'daily_bite', 'drill',
+  'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
+  'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+));
 
 create index if not exists idx_challenge_attempts_student_course_act
   on public.challenge_attempts (student_id, course_id, activity_id, finalized, expires_at);
@@ -842,7 +853,7 @@ create table if not exists public.reward_claims (
     'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
     'output_race', 'detective', 'daily_bite', 'drill',
     'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-    'algo_arena', 'trace', 'measure', 'checkpoint', 'diagnostic', 'project'
+    'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
   )),
   reward_type text not null check (reward_type in (
     'first_solve', 'first_no_hint', 'first_harder_variant', 'first_transfer',
@@ -865,6 +876,15 @@ create table if not exists public.reward_claims (
   awarded_at timestamptz not null default now(),
   constraint reward_claims_unique_claim unique (student_id, course_id, activity_id, reward_type, reward_version)
 );
+
+alter table public.reward_claims drop constraint if exists reward_claims_activity_family_check;
+alter table public.reward_claims add constraint reward_claims_activity_family_check check (activity_family in (
+  'code', 'quiz', 'bug', 'codebots', 'decompose', 'parsons', 'explain',
+  'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
+  'output_race', 'detective', 'daily_bite', 'drill',
+  'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
+  'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+));
 
 create index if not exists idx_reward_claims_student_course_awarded
   on public.reward_claims (student_id, course_id, awarded_at desc);
@@ -1302,7 +1322,7 @@ create table if not exists public.teacher_answer_keys (
   kind text not null default 'code' check (kind in (
     'code', 'quiz', 'bug', 'parsons', 'bot', 'bugbot',
     'golf', 'professor', 'escape', 'explain', 'decompose',
-    'trace', 'measure', 'algo_arena'
+    'trace', 'measure', 'algo_arena', 'write_tests', 'refactor', 'diagnostic'
   )),
   title text,
   solution text,
@@ -1319,6 +1339,13 @@ create table if not exists public.teacher_answer_keys (
   updated_by uuid references auth.users(id) on delete set null,
   updated_at timestamptz not null default now()
 );
+
+alter table public.teacher_answer_keys drop constraint if exists teacher_answer_keys_kind_check;
+alter table public.teacher_answer_keys add constraint teacher_answer_keys_kind_check check (kind in (
+  'code', 'quiz', 'bug', 'parsons', 'bot', 'bugbot',
+  'golf', 'professor', 'escape', 'explain', 'decompose',
+  'trace', 'measure', 'algo_arena', 'write_tests', 'refactor', 'diagnostic'
+));
 
 create index if not exists idx_teacher_answer_keys_course_kind
   on public.teacher_answer_keys (course_id, kind);
@@ -1368,12 +1395,20 @@ create table if not exists public.grader_cases (
   course_id text not null default 'cp1' references public.courses(id),
   kind text not null default 'code' check (kind in (
     'code', 'bug', 'parsons', 'bot', 'bugbot', 'golf',
-    'professor', 'decompose', 'trace', 'measure', 'algo_arena'
+    'professor', 'decompose', 'trace', 'measure', 'algo_arena',
+    'write_tests', 'refactor'
   )),
   payload jsonb not null default '{}'::jsonb,
   specs jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
+
+alter table public.grader_cases drop constraint if exists grader_cases_kind_check;
+alter table public.grader_cases add constraint grader_cases_kind_check check (kind in (
+  'code', 'bug', 'parsons', 'bot', 'bugbot', 'golf',
+  'professor', 'decompose', 'trace', 'measure', 'algo_arena',
+  'write_tests', 'refactor'
+));
 
 create index if not exists idx_grader_cases_course_kind
   on public.grader_cases (course_id, kind);
@@ -3049,7 +3084,7 @@ begin
 
   if v_kind is not null then
     if v_kind = 'bot' then return 'codebots'; end if;
-    if v_kind in ('code','quiz','bug','decompose','parsons','explain','bugbot','professor','golf','escape','algo_arena','trace','measure') then
+    if v_kind in ('code','quiz','bug','decompose','parsons','explain','bugbot','professor','golf','escape','algo_arena','trace','measure','write_tests','refactor') then
       return v_kind;
     end if;
   end if;
@@ -3061,7 +3096,7 @@ begin
     'arena_duel','bugbot','professor','golf','escape',
     'output_race','detective','daily_bite','drill',
     'boss_defeat','boss_raid','mock_final','sensor_project','class_battle',
-    'algo_arena','trace','measure','checkpoint','diagnostic','project'
+    'algo_arena','trace','measure','write_tests','refactor','checkpoint','diagnostic','project'
   ) then
     return v_mode;
   end if;
@@ -3171,6 +3206,8 @@ begin
       when 'algo_arena' then (array[40, 60, 80, 100])[v_d]
       when 'trace' then (array[30, 45, 55, 65])[v_d]
       when 'measure' then (array[40, 55, 70, 85])[v_d]
+      when 'write_tests' then (array[45, 70, 95, 130])[v_d]
+      when 'refactor' then (array[50, 75, 105, 140])[v_d]
       when 'checkpoint' then 50
       when 'diagnostic' then 30
       when 'quiz' then 30
@@ -3337,7 +3374,7 @@ begin
       di.week,
       count(*)::integer as n_w,
       count(distinct di.activity_family)::integer as fam_w,
-      count(*) filter (where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure'))::integer as sub_w
+      count(*) filter (where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'write_tests', 'refactor'))::integer as sub_w
     from distinct_items di
     where di.week between 1 and 20
     group by di.week
@@ -3395,7 +3432,7 @@ begin
       ia.topic_id,
       count(*)::integer as n_t,
       count(distinct ia.activity_family)::integer as fmt_t,
-      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure'))::integer as sub_t,
+      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'write_tests', 'refactor'))::integer as sub_t,
       count(*) filter (where ia.difficulty >= 3)::integer as chal_t,
       coalesce(avg(ia.acc), 0::numeric) as acc_t
     from item_acc ia
@@ -3437,8 +3474,8 @@ begin
   from (
     select
       case
-        when rc.activity_family = 'code' then 'code'
-        when rc.activity_family = 'bug' then 'bug'
+        when rc.activity_family in ('code', 'refactor') then 'code'
+        when rc.activity_family in ('bug', 'write_tests') then 'bug'
         when rc.activity_family in ('quiz', 'daily_bite', 'output_race', 'detective', 'drill', 'explain', 'class_battle', 'trace', 'diagnostic') then 'quiz'
         when rc.activity_family = 'decompose' then 'decompose'
         when rc.activity_family in ('codebots', 'algo_arena') then 'codebots'
@@ -3495,8 +3532,8 @@ begin
     (select count(distinct di.week)::integer from distinct_items di where di.difficulty >= 3),
     (select count(*)::integer from distinct_items di where di.difficulty >= 3),
     (select count(*)::integer from distinct_items di where di.activity_family in ('sensor_project', 'project') or di.activity_id like 'sp-%'),
-    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'sensor_project', 'project', 'algo_arena')),
-    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure')),
+    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'sensor_project', 'project', 'algo_arena', 'write_tests', 'refactor')),
+    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'write_tests', 'refactor')),
     (select count(*)::integer from distinct_items di where di.activity_family = 'bug'),
     (select count(distinct di.week)::integer from distinct_items di where di.activity_family = 'bug'),
     coalesce((
@@ -3785,7 +3822,7 @@ begin
       ia.topic_id,
       count(*)::integer as n_t,
       count(distinct ia.activity_family)::integer as fmt_t,
-      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure'))::integer as sub_t,
+      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'write_tests', 'refactor'))::integer as sub_t,
       count(*) filter (where ia.difficulty >= 3)::integer as chal_t,
       round(coalesce(avg(ia.acc), 0::numeric) * 100, 2)::numeric(5,2) as acc_pct
     from item_acc ia
@@ -3918,21 +3955,70 @@ begin
   end if;
 
   v_spec := coalesce(nullif(v_gc.specs, '{}'::jsonb), v_gc.payload);
+
+  if v_gc.kind = 'write_tests' or coalesce(v_spec ->> 'kind', '') = 'write_tests' then
+    if jsonb_typeof(v_spec -> 'cases') = 'array' then
+      for v_t in select value from jsonb_array_elements(v_spec -> 'cases') loop
+        v_tests := v_tests || jsonb_build_array(
+          jsonb_strip_nulls(
+            jsonb_build_object(
+              'idx', coalesce((v_t ->> 'idx')::integer, v_i),
+              'id', coalesce(v_t ->> 'id', 'case_' || v_i),
+              'role', coalesce(v_t ->> 'role', case when v_i = 0 then 'reference' else 'mutant' end),
+              'label', coalesce(v_t ->> 'label', v_t ->> 'name', case when v_i = 0 then 'Correct implementation' else 'Bug ' || v_i end),
+              'code', v_t ->> 'code'
+            )
+          )
+        );
+        v_i := v_i + 1;
+      end loop;
+    end if;
+
+    return jsonb_build_object(
+      'ok', true,
+      'item_id', v_gc.item_id,
+      'course_id', v_gc.course_id,
+      'kind', v_gc.kind,
+      'mode', 'write_tests',
+      'min_asserts', greatest(1, coalesce((v_spec ->> 'min_asserts')::integer, 1)),
+      'files', v_spec -> 'files',
+      'cases', v_tests,
+      'tests', '[]'::jsonb
+    );
+  end if;
+
   if jsonb_typeof(v_spec -> 'tests') = 'array' then
     for v_t in select value from jsonb_array_elements(v_spec -> 'tests') loop
       v_hidden := coalesce((v_t ->> 'hidden')::boolean, false);
-      v_tests := v_tests || jsonb_build_array(
-        jsonb_strip_nulls(
-          jsonb_build_object(
-            'idx', coalesce((v_t ->> 'idx')::integer, v_i),
-            'name', case when v_hidden then 'Mystery test' else coalesce(v_t ->> 'name', 'Test ' || (v_i + 1)) end,
-            'stdin', v_t -> 'stdin',
-            'expr', v_t -> 'expr',
-            'files', v_t -> 'files',
-            'hidden', v_hidden
+      if coalesce(v_t ->> 'kind', '') = 'metric' then
+        v_tests := v_tests || jsonb_build_array(
+          jsonb_strip_nulls(
+            jsonb_build_object(
+              'idx', coalesce((v_t ->> 'idx')::integer, v_i),
+              'id', v_t ->> 'id',
+              'name', case when v_hidden then 'Quality check' else coalesce(v_t ->> 'name', 'Quality check ' || (v_i + 1)) end,
+              'kind', 'metric',
+              'metric', v_t ->> 'metric',
+              'op', v_t ->> 'op',
+              'limit', v_t -> 'limit',
+              'hidden', v_hidden
+            )
           )
-        )
-      );
+        );
+      else
+        v_tests := v_tests || jsonb_build_array(
+          jsonb_strip_nulls(
+            jsonb_build_object(
+              'idx', coalesce((v_t ->> 'idx')::integer, v_i),
+              'name', case when v_hidden then 'Mystery test' else coalesce(v_t ->> 'name', 'Test ' || (v_i + 1)) end,
+              'stdin', v_t -> 'stdin',
+              'expr', v_t -> 'expr',
+              'files', v_t -> 'files',
+              'hidden', v_hidden
+            )
+          )
+        );
+      end if;
       v_i := v_i + 1;
     end loop;
   end if;
@@ -3999,6 +4085,16 @@ declare
   v_first_solve boolean := false;
   v_attempt_count integer := 0;
   v_ops_clean integer;
+  v_is_write_tests boolean := false;
+  v_min_asserts integer := 1;
+  v_assert_cnt integer := 0;
+  v_got_verdict text;
+  v_exp_verdict text;
+  v_role text;
+  v_case_id text;
+  v_case_label text;
+  v_metric_op text;
+  v_metric_measured numeric;
 begin
   if not private.has_class_access(p_guest_token) then
     return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
@@ -4051,122 +4147,264 @@ begin
   end if;
 
   v_spec := coalesce(nullif(v_gc.specs, '{}'::jsonb), v_gc.payload);
-  v_tests := v_spec -> 'tests';
-  if v_tests is null or jsonb_typeof(v_tests) <> 'array' then
-    return jsonb_build_object('ok', false, 'error', 'Grader specification has no tests');
-  end if;
+  v_is_write_tests := (v_gc.kind = 'write_tests' or coalesce(v_spec ->> 'kind', '') = 'write_tests');
 
-  v_total := jsonb_array_length(v_tests);
-
-  for v_i in 0..(v_total - 1) loop
-    v_exp := v_tests -> v_i;
-    v_hidden := coalesce((v_exp ->> 'hidden')::boolean, false);
-    v_kind := coalesce(v_exp ->> 'kind', 'output');
-
-    select elem into v_res
-    from jsonb_array_elements(p_results) as elem
-    where (elem ->> 'idx') ~ '^\d+$' and (elem ->> 'idx')::integer = v_i
-    limit 1;
-
-    if v_res is null then v_res := p_results -> v_i; end if;
-    if v_res is not null and jsonb_typeof(v_res) <> 'object' then v_res := null; end if;
-
-    v_ok := false;
-    v_msg := '';
-    v_err := null;
-    if v_res is not null then
-      if jsonb_typeof(v_res -> 'error') = 'object' then
-        v_err := coalesce(v_res -> 'error' ->> 'type', 'RuntimeError');
-      elsif (v_res ->> 'err') is not null and length(v_res ->> 'err') > 0 then
-        v_err := v_res ->> 'err';
-      end if;
+  if v_is_write_tests then
+    v_tests := v_spec -> 'cases';
+    if v_tests is null or jsonb_typeof(v_tests) <> 'array' or jsonb_array_length(v_tests) = 0 then
+      return jsonb_build_object('ok', false, 'error', 'Write-tests grader specification has no cases');
     end if;
 
-    if v_res is null then
-      v_ok := false;
-      v_msg := case when v_hidden then 'Mystery test did not run.' else 'Test result missing.' end;
-    elsif v_err is not null then
-      v_ok := false;
-      v_msg := case when v_hidden then 'Your code stopped with an error on a mystery test.' else 'Error: ' || left(v_err, 120) end;
-    elsif v_kind = 'output' then
-      v_got_out := coalesce(v_res ->> 'out', '');
-      v_exp_str := coalesce(v_exp ->> 'exp', '');
-      v_ok := private.same_text(v_exp_str, v_got_out);
-      if v_ok then v_msg := 'Passed';
-      elsif v_hidden then v_msg := 'Mystery test failed. Check edge cases.';
-      else v_msg := 'Output did not match expected output.';
-      end if;
-    elsif v_kind = 'value' then
-      v_exp_str := coalesce(v_exp ->> 'exp', '');
-      v_exp_type := coalesce(v_exp ->> 'exp_type', '');
-      v_got_val := coalesce(v_res ->> 'val', '');
-      v_got_type := coalesce(v_res ->> 'val_type', '');
+    v_min_asserts := greatest(1, coalesce((v_spec ->> 'min_asserts')::integer, 1));
+    v_total := jsonb_array_length(v_tests);
 
-      if (v_res ? 'val_json') and (v_exp ? 'exp_json')
-         and not (jsonb_typeof(v_res -> 'val_json') = 'null' and v_got_type <> '' and v_got_type <> 'NoneType')
-         and not (jsonb_typeof(v_exp -> 'exp_json') = 'null' and v_exp_type <> '' and v_exp_type <> 'NoneType')
-         and not (
-           pg_catalog.strpos((v_res -> 'val_json')::text, '"__dict_non_str__"') > 0
-           and pg_catalog.strpos((v_exp -> 'exp_json')::text, '"__dict_non_str__"') = 0
-         ) then
-        if (v_exp_type = 'bool' and v_got_type <> '' and v_got_type <> 'bool')
-           or (v_exp_type <> 'bool' and v_got_type = 'bool')
-           or (v_exp_type = 'tuple' and v_got_type = 'list')
-           or (v_exp_type = 'list' and v_got_type = 'tuple') then
-          v_ok := false;
+    for v_i in 0..(v_total - 1) loop
+      v_exp := v_tests -> v_i;
+      v_case_id := coalesce(v_exp ->> 'id', 'case_' || v_i);
+      v_role := lower(coalesce(v_exp ->> 'role', case when v_i = 0 then 'reference' else 'mutant' end));
+      v_case_label := coalesce(v_exp ->> 'label', v_exp ->> 'name', case when v_role = 'reference' then 'Correct implementation' else 'Bug ' || v_i end);
+      v_exp_verdict := upper(btrim(coalesce(v_exp ->> 'expected', case when v_role = 'reference' then 'PASS' else 'CAUGHT' end)));
+
+      select elem into v_res
+      from jsonb_array_elements(p_results) as elem
+      where (elem ->> 'id') = v_case_id
+         or ((elem ->> 'idx') ~ '^\d+$' and (elem ->> 'idx')::integer = v_i)
+      order by case when (elem ->> 'id') = v_case_id then 0 else 1 end
+      limit 1;
+
+      if v_res is null then v_res := p_results -> v_i; end if;
+      if v_res is not null and jsonb_typeof(v_res) <> 'object' then v_res := null; end if;
+
+      v_ok := false;
+      v_msg := '';
+      v_err := null;
+      v_got_verdict := '';
+      v_assert_cnt := 0;
+
+      if v_res is not null then
+        if jsonb_typeof(v_res -> 'error') = 'object' then
+          v_err := coalesce(v_res -> 'error' ->> 'type', 'RuntimeError');
+        elsif (v_res ->> 'err') is not null and length(v_res ->> 'err') > 0 then
+          v_err := v_res ->> 'err';
+        end if;
+        v_got_verdict := upper(btrim(coalesce(v_res ->> 'verdict', v_res ->> 'val', '')));
+        if coalesce(v_res ->> 'assert_count', '') ~ '^\d+$' then
+          v_assert_cnt := (v_res ->> 'assert_count')::integer;
+        elsif jsonb_typeof(v_res -> 'val_json') = 'number' then
+          v_assert_cnt := floor((v_res ->> 'val_json')::numeric)::integer;
+        end if;
+      end if;
+
+      if v_res is null then
+        v_ok := false;
+        v_msg := 'Case did not run.';
+      elsif v_err is not null or v_got_verdict = 'ERROR' then
+        v_ok := false;
+        v_msg := case when v_err is not null then 'Error: ' || left(v_err, 120) else 'Your test code raised an error.' end;
+      elsif v_assert_cnt < v_min_asserts then
+        v_ok := false;
+        v_msg := format('Write at least %s assert statement(s).', v_min_asserts);
+      elsif v_got_verdict = v_exp_verdict then
+        v_ok := true;
+        v_msg := case when v_role = 'reference' then 'Passed' else 'Caught' end;
+      else
+        v_ok := false;
+        if v_role = 'reference' then
+          v_msg := 'Your tests failed on the correct implementation.';
+        elsif v_got_verdict in ('MISSED', 'PASS') then
+          v_msg := 'Missed this bug. Add an assert for this case.';
         else
-          v_ok := private.same_json_value(v_exp -> 'exp_json', v_res -> 'val_json', 0);
+          v_msg := 'Test result did not match expected behavior.';
+        end if;
+      end if;
+
+      if v_ok then v_passed := v_passed + 1; end if;
+
+      v_out_results := v_out_results || jsonb_build_array(
+        jsonb_strip_nulls(
+          jsonb_build_object(
+            'idx', v_i,
+            'id', v_case_id,
+            'role', v_role,
+            'label', v_case_label,
+            'name', v_case_label,
+            'ok', v_ok,
+            'hidden', false,
+            'kind', 'write_tests',
+            'verdict', nullif(v_got_verdict, ''),
+            'message', v_msg,
+            'mis', case when not v_ok then v_exp ->> 'mis' else null end
+          )
+        )
+      );
+    end loop;
+  else
+    v_tests := v_spec -> 'tests';
+    if v_tests is null or jsonb_typeof(v_tests) <> 'array' then
+      return jsonb_build_object('ok', false, 'error', 'Grader specification has no tests');
+    end if;
+
+    v_total := jsonb_array_length(v_tests);
+
+    for v_i in 0..(v_total - 1) loop
+      v_exp := v_tests -> v_i;
+      v_hidden := coalesce((v_exp ->> 'hidden')::boolean, false);
+      v_kind := coalesce(v_exp ->> 'kind', 'output');
+
+      select elem into v_res
+      from jsonb_array_elements(p_results) as elem
+      where (elem ->> 'idx') ~ '^\d+$' and (elem ->> 'idx')::integer = v_i
+      limit 1;
+
+      if v_res is null and (v_exp ->> 'id') is not null then
+        select elem into v_res
+        from jsonb_array_elements(p_results) as elem
+        where (elem ->> 'id') = (v_exp ->> 'id')
+        limit 1;
+      end if;
+
+      if v_res is null then v_res := p_results -> v_i; end if;
+      if v_res is not null and jsonb_typeof(v_res) <> 'object' then v_res := null; end if;
+
+      v_ok := false;
+      v_msg := '';
+      v_err := null;
+      v_metric_measured := null;
+      if v_res is not null then
+        if jsonb_typeof(v_res -> 'error') = 'object' then
+          v_err := coalesce(v_res -> 'error' ->> 'type', 'RuntimeError');
+        elsif (v_res ->> 'err') is not null and length(v_res ->> 'err') > 0 then
+          v_err := v_res ->> 'err';
+        end if;
+      end if;
+
+      if v_res is null then
+        v_ok := false;
+        v_msg := case when v_hidden then 'Mystery test did not run.' else 'Test result missing.' end;
+      elsif v_err is not null then
+        v_ok := false;
+        v_msg := case when v_hidden then 'Your code stopped with an error on a mystery test.' else 'Error: ' || left(v_err, 120) end;
+      elsif v_kind = 'output' then
+        v_got_out := coalesce(v_res ->> 'out', '');
+        v_exp_str := coalesce(v_exp ->> 'exp', '');
+        v_ok := private.same_text(v_exp_str, v_got_out);
+        if v_ok then v_msg := 'Passed';
+        elsif v_hidden then v_msg := 'Mystery test failed. Check edge cases.';
+        else v_msg := 'Output did not match expected output.';
+        end if;
+      elsif v_kind = 'value' then
+        v_exp_str := coalesce(v_exp ->> 'exp', '');
+        v_exp_type := coalesce(v_exp ->> 'exp_type', '');
+        v_got_val := coalesce(v_res ->> 'val', '');
+        v_got_type := coalesce(v_res ->> 'val_type', '');
+
+        if (v_res ? 'val_json') and (v_exp ? 'exp_json')
+           and not (jsonb_typeof(v_res -> 'val_json') = 'null' and v_got_type <> '' and v_got_type <> 'NoneType')
+           and not (jsonb_typeof(v_exp -> 'exp_json') = 'null' and v_exp_type <> '' and v_exp_type <> 'NoneType')
+           and not (
+             pg_catalog.strpos((v_res -> 'val_json')::text, '"__dict_non_str__"') > 0
+             and pg_catalog.strpos((v_exp -> 'exp_json')::text, '"__dict_non_str__"') = 0
+           ) then
+          if (v_exp_type = 'bool' and v_got_type <> '' and v_got_type <> 'bool')
+             or (v_exp_type <> 'bool' and v_got_type = 'bool')
+             or (v_exp_type = 'tuple' and v_got_type = 'list')
+             or (v_exp_type = 'list' and v_got_type = 'tuple') then
+            v_ok := false;
+          else
+            v_ok := private.same_json_value(v_exp -> 'exp_json', v_res -> 'val_json', 0);
+          end if;
+        else
+          if btrim(v_got_val) = btrim(v_exp_str) then
+            v_ok := true;
+          elsif v_exp_type in ('dict_non_str', 'dict') and v_got_type in ('dict_non_str', 'dict', '') then
+            v_ok := (private.canonical_py_dict(v_exp_str) is not null and private.canonical_py_dict(v_exp_str) = private.canonical_py_dict(v_got_val));
+          elsif v_exp_type in ('int', 'float') then
+            begin
+              v_na := btrim(v_exp_str)::numeric;
+              v_nb := btrim(v_got_val)::numeric;
+              v_ok := abs(v_na - v_nb) <= greatest(1e-5::numeric, 1e-5::numeric * greatest(abs(v_na), abs(v_nb)));
+            exception when others then
+              v_ok := false;
+            end;
+          elsif (v_exp ? 'exp_json') and jsonb_typeof(v_exp -> 'exp_json') <> 'null' then
+            begin
+              v_ok := private.same_json_value(v_exp -> 'exp_json', v_got_val::jsonb, 0);
+            exception when others then
+              v_ok := false;
+            end;
+          end if;
+        end if;
+
+        if v_ok then v_msg := 'Passed';
+        elsif v_hidden then v_msg := 'Mystery test failed. Check edge cases.';
+        elsif coalesce((v_res ->> 'printed')::boolean, false) then v_msg := 'Printed a value instead of returning it.';
+        else v_msg := 'Returned value did not match expected value.';
+        end if;
+      elsif v_kind = 'metric' then
+        v_metric_op := btrim(coalesce(v_exp ->> 'op', '<='));
+        begin
+          v_na := (v_exp ->> 'limit')::numeric;
+          if jsonb_typeof(v_res -> 'val_json') = 'number' then
+            v_nb := (v_res ->> 'val_json')::numeric;
+          elsif (v_res ->> 'metric_value') is not null and btrim(v_res ->> 'metric_value') ~ '^-?\d+(?:\.\d+)?$' then
+            v_nb := btrim(v_res ->> 'metric_value')::numeric;
+          else
+            v_nb := null;
+          end if;
+        exception when others then
+          v_na := null;
+          v_nb := null;
+        end;
+
+        v_metric_measured := v_nb;
+        if v_na is null or v_nb is null then
+          v_ok := false;
+          v_msg := 'Could not measure code quality metric.';
+        else
+          v_ok := case v_metric_op
+            when '<=' then v_nb <= v_na
+            when '<' then v_nb < v_na
+            when '>=' then v_nb >= v_na
+            when '>' then v_nb > v_na
+            when '==' then v_nb = v_na
+            when '=' then v_nb = v_na
+            when '!=' then v_nb <> v_na
+            when '<>' then v_nb <> v_na
+            else false
+          end;
+          if v_ok then
+            v_msg := format('Passed (%s %s %s)', v_nb, v_metric_op, v_na);
+          else
+            v_msg := format('Measured %s (goal: %s %s).', v_nb, v_metric_op, v_na);
+          end if;
         end if;
       else
-        if btrim(v_got_val) = btrim(v_exp_str) then
-          v_ok := true;
-        elsif v_exp_type in ('dict_non_str', 'dict') and v_got_type in ('dict_non_str', 'dict', '') then
-          v_ok := (private.canonical_py_dict(v_exp_str) is not null and private.canonical_py_dict(v_exp_str) = private.canonical_py_dict(v_got_val));
-        elsif v_exp_type in ('int', 'float') then
-          begin
-            v_na := btrim(v_exp_str)::numeric;
-            v_nb := btrim(v_got_val)::numeric;
-            v_ok := abs(v_na - v_nb) <= greatest(1e-5::numeric, 1e-5::numeric * greatest(abs(v_na), abs(v_nb)));
-          exception when others then
-            v_ok := false;
-          end;
-        elsif (v_exp ? 'exp_json') and jsonb_typeof(v_exp -> 'exp_json') <> 'null' then
-          begin
-            v_ok := private.same_json_value(v_exp -> 'exp_json', v_got_val::jsonb, 0);
-          exception when others then
-            v_ok := false;
-          end;
-        end if;
+        v_ok := false;
+        v_msg := 'Unsupported test specification.';
       end if;
 
-      if v_ok then v_msg := 'Passed';
-      elsif v_hidden then v_msg := 'Mystery test failed. Check edge cases.';
-      elsif coalesce((v_res ->> 'printed')::boolean, false) then v_msg := 'Printed a value instead of returning it.';
-      else v_msg := 'Returned value did not match expected value.';
-      end if;
-    else
-      v_ok := false;
-      v_msg := 'Unsupported test specification.';
-    end if;
+      if v_ok then v_passed := v_passed + 1; end if;
 
-    if v_ok then v_passed := v_passed + 1; end if;
-
-    v_out_results := v_out_results || jsonb_build_array(
-      jsonb_strip_nulls(
-        jsonb_build_object(
-          'idx', v_i,
-          'name', case when v_hidden then 'Mystery test' else coalesce(v_exp ->> 'name', 'Test ' || (v_i + 1)) end,
-          'ok', v_ok,
-          'hidden', v_hidden,
-          'kind', v_kind,
-          'message', v_msg,
-          'mis', case when not v_ok then v_exp ->> 'mis' else null end,
-          'printed', case when not v_ok and coalesce((v_res ->> 'printed')::boolean, false) then true else null end,
-          'expected', case when (not v_hidden) and (not v_ok) then v_exp ->> 'exp' else null end
+      v_out_results := v_out_results || jsonb_build_array(
+        jsonb_strip_nulls(
+          jsonb_build_object(
+            'idx', v_i,
+            'id', v_exp ->> 'id',
+            'name', case when v_hidden then 'Mystery test' else coalesce(v_exp ->> 'name', 'Test ' || (v_i + 1)) end,
+            'ok', v_ok,
+            'hidden', v_hidden,
+            'kind', v_kind,
+            'metric', case when v_kind = 'metric' then v_exp ->> 'metric' else null end,
+            'measured', case when v_kind = 'metric' then v_metric_measured else null end,
+            'message', v_msg,
+            'mis', case when not v_ok then v_exp ->> 'mis' else null end,
+            'printed', case when not v_ok and coalesce((v_res ->> 'printed')::boolean, false) then true else null end,
+            'expected', case when (not v_hidden) and (not v_ok) and v_kind <> 'metric' then v_exp ->> 'exp' else null end
+          )
         )
-      )
-    );
-  end loop;
+      );
+    end loop;
+  end if;
 
   v_all_passed := (v_total > 0 and v_passed = v_total);
   v_ref_ops := coalesce((v_spec ->> 'ref_ops')::integer, 0);
@@ -4285,7 +4523,7 @@ begin
   select * into v_key
   from public.teacher_answer_keys
   where item_id = p_item_id
-    and kind in ('quiz', 'explain', 'escape', 'trace');
+    and kind in ('quiz', 'explain', 'escape', 'trace', 'diagnostic');
 
   if not found then
     return jsonb_build_object('ok', false, 'error', 'Quiz answer key is not ready for this item');
@@ -6465,7 +6703,7 @@ begin
     'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
     'output_race', 'detective', 'daily_bite', 'drill',
     'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-    'algo_arena', 'trace', 'measure', 'checkpoint', 'diagnostic', 'project'
+    'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
   ) then
     return jsonb_build_object('ok', false, 'error', 'Invalid activity family');
   end if;
@@ -6657,7 +6895,7 @@ begin
     'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
     'output_race', 'detective', 'daily_bite', 'drill',
     'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-    'algo_arena', 'trace', 'measure', 'checkpoint', 'diagnostic', 'project'
+    'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
   ) then
     return jsonb_build_object('ok', false, 'error', 'Invalid activity family');
   end if;
@@ -6903,7 +7141,7 @@ begin
   -- Server-side proof verification against public.attempts for server-graded families
   if v_family in (
     'code', 'sensor_project', 'quiz', 'bug', 'decompose', 'parsons',
-    'bugbot', 'professor', 'golf', 'escape', 'explain'
+    'bugbot', 'professor', 'golf', 'escape', 'explain', 'write_tests', 'refactor'
   ) then
     if not exists (
       select 1
@@ -7151,7 +7389,7 @@ begin
       'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
       'output_race', 'detective', 'daily_bite', 'drill',
       'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-      'algo_arena', 'trace', 'measure', 'checkpoint', 'diagnostic', 'project'
+      'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
     ) then continue; end if;
 
     v_reward_type := lower(btrim(coalesce(v_elem ->> 'reward_type', v_elem ->> 'rewardType', 'first_solve')));
@@ -9304,6 +9542,11 @@ declare
   v_elem jsonb;
   v_skills jsonb := '[]'::jsonb;
   v_act_skills text[];
+  v_min_asserts integer := 1;
+  v_assert_cnt integer := 0;
+  v_got_verdict text;
+  v_exp_verdict text;
+  v_metric_op text;
 begin
   v_cid := lower(btrim(coalesce(p_course_id, '')));
   v_raw_id := left(btrim(coalesce(p_item_id, '')), 120);
@@ -9350,13 +9593,86 @@ begin
     end if;
   end if;
 
-  -- 1) Code / Harness-graded item (grader_cases)
+  -- 1) Code / Harness-graded item (grader_cases, incl. refactor & write_tests)
   if v_has_gc and (
-    v_mode in ('code', 'golf', 'professor', 'bot', 'codebots', 'parsons', 'algo_arena', 'measure', 'bug_fix')
+    v_mode in ('code', 'refactor', 'write_tests', 'golf', 'professor', 'bot', 'codebots', 'parsons', 'algo_arena', 'measure', 'bug_fix')
     or (v_mode = 'bug' and jsonb_typeof(v_sub -> 'results') = 'array')
     or (not v_has_key and jsonb_typeof(v_sub -> 'results') = 'array')
   ) then
     v_spec := coalesce(nullif(v_gc.specs, '{}'::jsonb), v_gc.payload);
+    v_results := v_sub -> 'results';
+
+    -- 1a) Write-the-tests mutant-catch grading
+    if v_gc.kind = 'write_tests' or coalesce(v_spec ->> 'kind', '') = 'write_tests' then
+      v_tests := v_spec -> 'cases';
+      if v_tests is null or jsonb_typeof(v_tests) <> 'array' or jsonb_array_length(v_tests) = 0 then
+        return jsonb_build_object(
+          'item_id', v_raw_id, 'mode', 'write_tests', 'correct', false, 'score', 0,
+          'passed_tests', 0, 'total_tests', 0, 'skills', v_skills, 'misconception', null,
+          'message', 'Grader cases are not configured for this item.'
+        );
+      end if;
+      v_total := jsonb_array_length(v_tests);
+      v_min_asserts := greatest(1, coalesce((v_spec ->> 'min_asserts')::integer, 1));
+      if v_results is null or jsonb_typeof(v_results) <> 'array' then
+        return jsonb_build_object(
+          'item_id', v_raw_id, 'mode', 'write_tests', 'correct', false, 'score', 0,
+          'passed_tests', 0, 'total_tests', v_total, 'skills', v_skills, 'misconception', null,
+          'message', 'No test results submitted.'
+        );
+      end if;
+
+      for v_i in 0..(v_total - 1) loop
+        v_exp := v_tests -> v_i;
+        v_exp_verdict := upper(btrim(coalesce(v_exp ->> 'expected', case when lower(coalesce(v_exp ->> 'role', '')) = 'reference' then 'PASS' else 'CAUGHT' end)));
+
+        select elem into v_res
+        from jsonb_array_elements(v_results) as elem
+        where (elem ->> 'idx') ~ '^\d+$' and (elem ->> 'idx')::integer = v_i
+        limit 1;
+        if v_res is null then v_res := v_results -> v_i; end if;
+        if v_res is not null and jsonb_typeof(v_res) <> 'object' then v_res := null; end if;
+
+        v_ok := false;
+        v_err := null;
+        v_got_verdict := '';
+        v_assert_cnt := 0;
+        if v_res is not null then
+          if jsonb_typeof(v_res -> 'error') = 'object' then
+            v_err := coalesce(v_res -> 'error' ->> 'type', 'RuntimeError');
+          elsif (v_res ->> 'err') is not null and length(v_res ->> 'err') > 0 then
+            v_err := v_res ->> 'err';
+          end if;
+          v_got_verdict := upper(btrim(coalesce(v_res ->> 'verdict', v_res ->> 'val', '')));
+          if coalesce(v_res ->> 'assert_count', '') ~ '^\d+$' then
+            v_assert_cnt := (v_res ->> 'assert_count')::integer;
+          elsif jsonb_typeof(v_res -> 'val_json') = 'number' then
+            v_assert_cnt := floor((v_res -> 'val_json')::numeric)::integer;
+          end if;
+        end if;
+
+        if v_res is not null and v_err is null and v_got_verdict <> 'ERROR' and v_assert_cnt >= v_min_asserts and v_got_verdict = v_exp_verdict then
+          v_ok := true;
+        end if;
+
+        if v_ok then
+          v_passed := v_passed + 1;
+        elsif v_mis is null and nullif(btrim(coalesce(v_exp ->> 'mis', '')), '') is not null then
+          v_mis := btrim(v_exp ->> 'mis');
+        end if;
+      end loop;
+
+      v_all_passed := (v_total > 0 and v_passed = v_total);
+      return jsonb_build_object(
+        'item_id', v_raw_id, 'mode', 'write_tests', 'correct', v_all_passed,
+        'score', case when v_all_passed then 100 else 0 end,
+        'passed_tests', v_passed, 'total_tests', v_total,
+        'skills', v_skills, 'misconception', case when not v_all_passed then v_mis else null end,
+        'message', case when v_all_passed then 'All targets matched.' else format('Matched %s of %s targets.', v_passed, v_total) end
+      );
+    end if;
+
+    -- 1b) Standard behavioral + refactor metric grading
     v_tests := v_spec -> 'tests';
     if jsonb_typeof(v_spec -> 'variants') = 'array' and jsonb_array_length(v_spec -> 'variants') > 0 then
       v_var_obj := (v_spec -> 'variants') -> (v_vidx % jsonb_array_length(v_spec -> 'variants'));
@@ -9365,7 +9681,6 @@ begin
       end if;
     end if;
 
-    v_results := v_sub -> 'results';
     if v_tests is null or jsonb_typeof(v_tests) <> 'array' or jsonb_array_length(v_tests) = 0 then
       return jsonb_build_object(
         'item_id', v_raw_id, 'mode', v_gc.kind, 'correct', false, 'score', 0,
@@ -9451,6 +9766,34 @@ begin
               v_ok := false;
             end;
           end if;
+        end if;
+      elsif v_kind = 'metric' then
+        v_metric_op := btrim(coalesce(v_exp ->> 'op', '<='));
+        begin
+          v_na := (v_exp ->> 'limit')::numeric;
+          if jsonb_typeof(v_res -> 'val_json') = 'number' then
+            v_nb := (v_res -> 'val_json')::numeric;
+          elsif (v_res ->> 'metric_value') is not null and btrim(v_res ->> 'metric_value') ~ '^-?\d+(?:\.\d+)?$' then
+            v_nb := btrim(v_res ->> 'metric_value')::numeric;
+          else
+            v_nb := null;
+          end if;
+        exception when others then
+          v_na := null;
+          v_nb := null;
+        end;
+        if v_na is not null and v_nb is not null then
+          v_ok := case v_metric_op
+            when '<=' then v_nb <= v_na
+            when '<' then v_nb < v_na
+            when '>=' then v_nb >= v_na
+            when '>' then v_nb > v_na
+            when '==' then v_nb = v_na
+            when '=' then v_nb = v_na
+            when '!=' then v_nb <> v_na
+            when '<>' then v_nb <> v_na
+            else false
+          end;
         end if;
       end if;
 

@@ -1515,3 +1515,330 @@ reset role;
 select 'step4_delete_cp2_cleans_source_class_ra',
   (select count(*) from public.review_activity where source_class_id = (select id from t.cls where slug='cp2')),
   (select count(*) from public.review_activity where source_class_id = (select id from t.cls where slug='dsa'));
+
+-- ============================================================================
+-- 26) Step 5: write_tests, refactor (Metric Anti-Tamper) & CP2 Placement Diagnostic
+-- ============================================================================
+reset role;
+
+-- Verify 'write_tests' and 'refactor' families are registered for CP2
+select 'step5_activity_families_registered',
+  (select count(*) from public.activity_families where course_id = 'cp2' and id in ('write_tests', 'refactor'));
+
+-- Insert synthetic Step 5 CP2 items (ZERO real curriculum answers or mutants)
+insert into public.teacher_answer_keys (item_id, course_id, kind, title, solution, explanation, step_meta) values
+  ('cp2-step5-wt1', 'cp2', 'write_tests', 'Synthetic Write-Tests Item', 'assert f(0) == 0\nassert f(5) == 10', 'Synthetic write_tests explanation', '{"week":1,"diff":2,"skills":["assert_test"]}'::jsonb),
+  ('cp2-step5-rf1', 'cp2', 'refactor', 'Synthetic Refactor Item', 'def clean(v):\n    return v * 2', 'Synthetic refactor explanation', '{"week":1,"diff":2,"skills":["refactor"]}'::jsonb);
+
+insert into public.teacher_answer_keys (item_id, course_id, kind, correct_option, explanation, step_meta) values
+  ('cp2-step5-diag1', 'cp2', 'quiz', 'A', 'Synthetic diag 1 explanation', '{"week":1,"diff":1,"skills":["cp1:loops"]}'::jsonb),
+  ('cp2-step5-diag2', 'cp2', 'quiz', 'B', 'Synthetic diag 2 explanation', '{"week":1,"diff":1,"skills":["cp1:dicts"]}'::jsonb);
+
+insert into public.grader_cases (item_id, course_id, kind, specs) values
+  ('cp2-step5-wt1', 'cp2', 'write_tests', '{
+    "kind": "write_tests",
+    "min_asserts": 2,
+    "cases": [
+      {"id": "ref", "role": "reference", "label": "Correct implementation", "code": "def f(x): return x * 2", "expected": "PASS"},
+      {"id": "m1", "role": "mutant", "label": "Zero boundary bug", "code": "def f(x): return 1 if x == 0 else x * 2", "expected": "CAUGHT", "mis": "untested_edge"},
+      {"id": "m2", "role": "mutant", "label": "Off-by-one bug", "code": "def f(x): return x * 2 + 1", "expected": "CAUGHT", "mis": "off_by_one"}
+    ]
+  }'::jsonb),
+  ('cp2-step5-rf1', 'cp2', 'refactor', '{
+    "mode": "function",
+    "ref_ops": 40,
+    "tests": [
+      {"idx": 0, "name": "Normal value", "hidden": false, "kind": "value", "expr": "clean(3)", "exp": "6", "exp_type": "int", "exp_json": 6},
+      {"idx": 1, "name": "Secret edge", "hidden": true, "kind": "value", "expr": "clean(0)", "exp": "0", "exp_type": "int", "exp_json": 0, "mis": "edge_case"},
+      {"idx": 2, "id": "q_nesting", "name": "Max nesting <= 2", "hidden": false, "kind": "metric", "metric": "max_nesting", "op": "<=", "limit": 2, "exp": "PASS", "mis": "god_function"},
+      {"idx": 3, "id": "q_short", "name": "No 1-letter names", "hidden": false, "kind": "metric", "metric": "short_names", "op": "==", "limit": 0, "exp": "PASS", "mis": "magic_numbers"}
+    ]
+  }'::jsonb);
+
+-- Re-enroll Ece (2025003) into CP2 and configure an open CP2 calendar & policy
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step5_setup_cp2_ece_and_calendar',
+  (public.teacher_import_roster((select id from t.cls where slug='cp2'), '[{"student_no":"2025003","full_name":"Ece Kaya"}]'::jsonb, false) ->> 'ok'),
+  (public.teacher_set_class_calendar((select id from t.cls where slug='cp2'), '{"term_start":"2026-02-16","class_days":[1,3],"timezone":"Europe/Istanbul","open_all_weeks":true}'::jsonb) ->> 'ok'),
+  (public.teacher_set_checkpoint_policy((select id from t.cls where slug='cp2'), '{"weight_pct":20,"late_penalty_pct":0,"drop_lowest":0,"max_attempts":2,"allow_late":true}'::jsonb) ->> 'ok');
+
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+with r as (
+  select public.enter_class_with_roster('SPRING-CP2', '2025003', (select pin from t.pins where student_no='2025003')) j
+)
+insert into t.tok select 'ece_cp2_step5', j ->> 'guest_token' from r;
+
+-- 26a) write_tests harness strips expected & mis while returning id/role/label/code & min_asserts
+select 'step5_wt_harness_strips_secrets',
+  j ->> 'ok',
+  j ->> 'kind',
+  j ->> 'min_asserts',
+  jsonb_array_length(j -> 'cases'),
+  ((j -> 'cases' -> 0) ? 'expected'),
+  ((j -> 'cases' -> 1) ? 'expected'),
+  ((j -> 'cases' -> 1) ? 'mis'),
+  (j -> 'cases' -> 0 ->> 'role'),
+  (j -> 'cases' -> 1 ->> 'id')
+from (
+  select public.get_activity_test_harness('cp2-step5-wt1', (select token from t.tok where name='ece_cp2_step5')) j
+) x;
+
+-- 26b) write_tests server grading: missed mutant MUST FAIL and report server misconception
+select 'step5_wt_missed_mutant_fails',
+  j ->> 'ok',
+  j ->> 'all_passed',
+  j ->> 'passed',
+  j ->> 'total',
+  (j -> 'results' -> 2 ->> 'ok'),
+  (j -> 'results' -> 2 ->> 'mis')
+from (
+  select public.grade_code_submission(
+    'cp2-step5-wt1',
+    '[
+      {"idx":0,"id":"ref","verdict":"PASS","assert_count":3},
+      {"idx":1,"id":"m1","verdict":"CAUGHT","assert_count":3},
+      {"idx":2,"id":"m2","verdict":"MISSED","assert_count":3}
+    ]'::jsonb,
+    12, false, (select token from t.tok where name='ece_cp2_step5')
+  ) j
+) x;
+
+-- 26c) write_tests server grading: failing reference implementation MUST FAIL
+select 'step5_wt_failed_ref_fails',
+  j ->> 'ok',
+  j ->> 'all_passed',
+  j ->> 'passed',
+  (j -> 'results' -> 0 ->> 'ok')
+from (
+  select public.grade_code_submission(
+    'cp2-step5-wt1',
+    '[
+      {"idx":0,"id":"ref","verdict":"CAUGHT","assert_count":3},
+      {"idx":1,"id":"m1","verdict":"CAUGHT","assert_count":3},
+      {"idx":2,"id":"m2","verdict":"CAUGHT","assert_count":3}
+    ]'::jsonb,
+    10, false, (select token from t.tok where name='ece_cp2_step5')
+  ) j
+) x;
+
+-- 26d) write_tests server grading: too few asserts (< min_asserts) MUST FAIL even if verdicts match
+select 'step5_wt_too_few_asserts_fails',
+  j ->> 'ok',
+  j ->> 'all_passed',
+  j ->> 'passed',
+  (j -> 'results' -> 0 ->> 'message')
+from (
+  select public.grade_code_submission(
+    'cp2-step5-wt1',
+    '[
+      {"idx":0,"id":"ref","verdict":"PASS","assert_count":1},
+      {"idx":1,"id":"m1","verdict":"CAUGHT","assert_count":1},
+      {"idx":2,"id":"m2","verdict":"CAUGHT","assert_count":1}
+    ]'::jsonb,
+    10, false, (select token from t.tok where name='ece_cp2_step5')
+  ) j
+) x;
+
+-- 26e) Unverified write_tests reward claim MUST be rejected
+select 'step5_wt_unverified_claim_blocked',
+  public.claim_activity_reward(
+    'cp2-step5-wt1', 'write_tests', 'first_solve', 1::smallint, 'cp2_w01_refactor', 'campaign', 2::smallint,
+    '{}'::jsonb, 1, null, null, 'cp2', null, (select token from t.tok where name='ece_cp2_step5')
+  ) ->> 'code';
+
+-- 26f) write_tests server grading: passing ref + all mutants caught + enough asserts PASSES & unlocks reward
+select 'step5_wt_all_caught_passes_and_claims',
+  g ->> 'ok',
+  g ->> 'all_passed',
+  g ->> 'passed',
+  g ->> 'total',
+  c ->> 'ok',
+  c ->> 'awarded',
+  c ->> 'awarded_xp'
+from (
+  select public.grade_code_submission(
+    'cp2-step5-wt1',
+    '[
+      {"idx":0,"id":"ref","verdict":"PASS","assert_count":3},
+      {"idx":1,"id":"m1","verdict":"CAUGHT","assert_count":3},
+      {"idx":2,"id":"m2","verdict":"CAUGHT","assert_count":3}
+    ]'::jsonb,
+    15, false, (select token from t.tok where name='ece_cp2_step5')
+  ) g
+) x,
+lateral (
+  select public.claim_activity_reward(
+    'cp2-step5-wt1', 'write_tests', 'first_solve', 1::smallint, 'cp2_w01_refactor', 'campaign', 2::smallint,
+    '{}'::jsonb, 1, null, null, 'cp2', null, (select token from t.tok where name='ece_cp2_step5')
+  ) c
+) y;
+
+-- 26g) refactor harness returns behavioral tests (hidden masked) + metric rules WITHOUT exp/mis
+select 'step5_refactor_harness_strips_secrets',
+  j ->> 'ok',
+  j ->> 'kind',
+  jsonb_array_length(j -> 'tests'),
+  (j -> 'tests' -> 1 ->> 'name'),
+  ((j -> 'tests' -> 1) ? 'exp'),
+  (j -> 'tests' -> 2 ->> 'kind'),
+  (j -> 'tests' -> 2 ->> 'metric'),
+  (j -> 'tests' -> 2 ->> 'op'),
+  (j -> 'tests' -> 2 ->> 'limit'),
+  ((j -> 'tests' -> 2) ? 'exp'),
+  ((j -> 'tests' -> 2) ? 'mis')
+from (
+  select public.get_activity_test_harness('cp2-step5-rf1', (select token from t.tok where name='ece_cp2_step5')) j
+) x;
+
+-- 26h) refactor server grading REJECTS spoofed PASS when measured value violates server op/limit
+select 'step5_refactor_spoofed_pass_rejected',
+  j ->> 'ok',
+  j ->> 'all_passed',
+  j ->> 'passed',
+  j ->> 'total',
+  (j -> 'results' -> 2 ->> 'ok'),
+  (j -> 'results' -> 2 ->> 'measured'),
+  (j -> 'results' -> 2 ->> 'mis'),
+  (j -> 'results' -> 3 ->> 'ok'),
+  (j -> 'results' -> 3 ->> 'measured')
+from (
+  select public.grade_code_submission(
+    'cp2-step5-rf1',
+    '[
+      {"idx":0,"val":"6","val_type":"int","val_json":6},
+      {"idx":1,"val":"0","val_type":"int","val_json":0},
+      {"idx":2,"id":"q_nesting","val":"PASS","ok":true,"val_json":4},
+      {"idx":3,"id":"q_short","val":"PASS","ok":true,"val_json":2}
+    ]'::jsonb,
+    20, false, (select token from t.tok where name='ece_cp2_step5')
+  ) j
+) x;
+
+-- 26i) refactor server grading REJECTS spoofed PASS with missing numeric measurement
+select 'step5_refactor_missing_metric_rejected',
+  j ->> 'all_passed',
+  j ->> 'passed',
+  (j -> 'results' -> 2 ->> 'ok')
+from (
+  select public.grade_code_submission(
+    'cp2-step5-rf1',
+    '[
+      {"idx":0,"val":"6","val_type":"int","val_json":6},
+      {"idx":1,"val":"0","val_type":"int","val_json":0},
+      {"idx":2,"id":"q_nesting","val":"PASS","ok":true},
+      {"idx":3,"id":"q_short","val":"PASS","ok":true,"val_json":0}
+    ]'::jsonb,
+    20, false, (select token from t.tok where name='ece_cp2_step5')
+  ) j
+) x;
+
+-- 26j) refactor server grading PASSES when behavioral outputs AND measured metrics satisfy server rules
+select 'step5_refactor_valid_passes_and_claims',
+  g ->> 'ok',
+  g ->> 'all_passed',
+  g ->> 'passed',
+  g ->> 'total',
+  (g -> 'results' -> 2 ->> 'measured'),
+  (g -> 'results' -> 3 ->> 'measured'),
+  c ->> 'ok',
+  c ->> 'awarded',
+  c ->> 'awarded_xp'
+from (
+  select public.grade_code_submission(
+    'cp2-step5-rf1',
+    '[
+      {"idx":0,"val":"6","val_type":"int","val_json":6},
+      {"idx":1,"val":"0","val_type":"int","val_json":0},
+      {"idx":2,"id":"q_nesting","val":"PASS","val_json":2},
+      {"idx":3,"id":"q_short","val":"PASS","val_json":0}
+    ]'::jsonb,
+    20, false, (select token from t.tok where name='ece_cp2_step5')
+  ) g
+) x,
+lateral (
+  select public.claim_activity_reward(
+    'cp2-step5-rf1', 'refactor', 'first_solve', 1::smallint, 'cp2_w01_refactor', 'campaign', 2::smallint,
+    '{}'::jsonb, 1, null, null, 'cp2', null, (select token from t.tok where name='ece_cp2_step5')
+  ) c
+) y;
+
+-- 26k) Checkpoint grading also enforces write_tests & refactor metric rules authoritatively
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='cp2'), 1, 3, '["cp2-step5-wt1","cp2-step5-rf1"]'::jsonb,
+    (select token from t.tok where name='ece_cp2_step5')
+  ) j
+)
+insert into t.chk select 'ece_cp2_w1_step5', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+select 'step5_checkpoint_wt_and_spoofed_refactor',
+  j ->> 'ok',
+  j ->> 'raw_score',
+  j ->> 'effective_score',
+  (j -> 'item_results' -> 0 ->> 'correct'),
+  (j -> 'item_results' -> 1 ->> 'correct'),
+  (j -> 'item_results' -> 1 ->> 'misconception')
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_cp2_w1_step5'),
+    '[
+      {"item_id":"cp2-step5-wt1","mode":"write_tests","results":[
+        {"idx":0,"id":"ref","verdict":"PASS","assert_count":3},
+        {"idx":1,"id":"m1","verdict":"CAUGHT","assert_count":3},
+        {"idx":2,"id":"m2","verdict":"CAUGHT","assert_count":3}
+      ]},
+      {"item_id":"cp2-step5-rf1","mode":"refactor","results":[
+        {"idx":0,"val":"6","val_type":"int","val_json":6},
+        {"idx":1,"val":"0","val_type":"int","val_json":0},
+        {"idx":2,"val":"PASS","val_json":5},
+        {"idx":3,"val":"PASS","val_json":0}
+      ]}
+    ]'::jsonb,
+    (select token from t.tok where name='ece_cp2_step5')
+  ) j
+) x;
+
+-- 26l) CP2 Placement Diagnostic (cp2-diag-cp1): counts_toward_grade = false, weak_skills returned, ZERO impact on public.grades
+reset role;
+create temp table t_cp2_grade_before as
+  select component, score, weighted_score
+  from public.grades g
+  join public.students s on s.id = g.student_id
+  where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='cp2');
+
+set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+select 'step5_cp2_placement_diagnostic_submit',
+  j ->> 'ok',
+  j ->> 'counts_toward_grade',
+  j ->> 'overall_score',
+  (j -> 'weak_skills')::text,
+  (j -> 'skill_scores' -> 'cp1:loops' ->> 'score'),
+  (j -> 'skill_scores' -> 'cp1:dicts' ->> 'score')
+from (
+  select public.submit_placement_diagnostic(
+    (select id from t.cls where slug='cp2'),
+    'cp2',
+    'cp2-diag-cp1',
+    '[
+      {"item_id":"cp2-step5-diag1","mode":"quiz","answer":"A"},
+      {"item_id":"cp2-step5-diag2","mode":"quiz","answer":"WRONG","score":100,"correct":true}
+    ]'::jsonb,
+    (select token from t.tok where name='ece_cp2_step5')
+  ) j
+) x;
+
+reset role;
+select 'step5_cp2_diagnostic_zero_grade_impact',
+  (select dr.counts_toward_grade
+     from public.diagnostic_results dr
+     join public.students s on s.id = dr.student_id
+     where s.student_no = '2025003' and dr.course_id = 'cp2' and dr.diagnostic_id = 'cp2-diag-cp1'),
+  (select count(*) from public.grades g join public.students s on s.id = g.student_id where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='cp2') and g.component ilike '%diag%'),
+  (select count(*) = 0 from (
+    (select component, score, weighted_score from t_cp2_grade_before except select g.component, g.score, g.weighted_score from public.grades g join public.students s on s.id = g.student_id where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='cp2'))
+    union all
+    (select g.component, g.score, g.weighted_score from public.grades g join public.students s on s.id = g.student_id where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='cp2') except select component, score, weighted_score from t_cp2_grade_before)
+  ) diff_rows);

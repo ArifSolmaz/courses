@@ -213,6 +213,7 @@ function listPublicFiles(dir) {
     "packs/cp1/bank-w08-w14.js",
     "packs/cp1/coach-lessons.js",
     "packs/cp2/manifest.js",
+    "packs/cp2/bank-w01-w04.js",
     "packs/dsa/manifest.js",
   ];
   const missingFiles = requiredPlatformFiles.filter((f) => !fs.existsSync(path.join(PYQUEST_DIR, f)));
@@ -276,6 +277,7 @@ function listPublicFiles(dir) {
       "registry.js",
       "bank-w01-w07.js",
       "bank-w08-w14.js",
+      "bank-w01-w04.js",
       "curriculum-matrix.js",
       "curriculum-expansion.js",
       "core-catalog.js",
@@ -1075,6 +1077,34 @@ function listPublicFiles(dir) {
       /private\.recompute_student_checkpoint_grade\s*\(/i.test(subChkBlock) &&
       !/p_score|client_score|v_elem\s*->>\s*'(?:score|raw_score|effective_score|grade)'/i.test(subChkBlock),
     "server-authoritative grading verified"
+  );
+
+  // 6m. Step 5 write_tests & refactor authoritative server grading & harness secret stripping
+  const harnessStart = sql.indexOf("create or replace function public.get_activity_test_harness");
+  const harnessEnd = sql.indexOf("create or replace function public.grade_code_submission");
+  const harnessBlock = harnessStart >= 0 && harnessEnd > harnessStart ? sql.slice(harnessStart, harnessEnd) : "";
+  const gradeCodeStart = harnessEnd;
+  const gradeCodeEnd = sql.indexOf("create or replace function public.grade_quiz_answer");
+  const gradeCodeBlock = gradeCodeStart >= 0 && gradeCodeEnd > gradeCodeStart ? sql.slice(gradeCodeStart, gradeCodeEnd) : "";
+
+  check(
+    "sql: Step 5 get_activity_test_harness handles write_tests & metric rules WITHOUT projecting expected/exp/mis",
+    harnessBlock.length > 0 &&
+      /write_tests/.test(harnessBlock) &&
+      /'kind',\s*'metric'/.test(harnessBlock) &&
+      !/'expected'\s*,/.test(harnessBlock) &&
+      !/'exp'\s*,/.test(harnessBlock) &&
+      !/'mis'\s*,/.test(harnessBlock),
+    "write_tests & metric rules stripped of server secrets"
+  );
+  check(
+    "sql: Step 5 grade_code_submission authoritatively grades write_tests (verdict + min_asserts) & refactor metrics (numeric op/limit)",
+    gradeCodeBlock.length > 0 &&
+      /v_is_write_tests/.test(gradeCodeBlock) &&
+      /v_min_asserts/.test(gradeCodeBlock) &&
+      /elsif\s+v_kind\s*=\s*'metric'/.test(gradeCodeBlock) &&
+      /v_metric_op/.test(gradeCodeBlock),
+    "authoritative write_tests & metric grading verified"
   );
 }
 

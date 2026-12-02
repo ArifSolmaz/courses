@@ -48,7 +48,7 @@
       shortTitle: "CP2",
       tagline: "Build larger programs",
       accentHex: "#0f766e",
-      status: "coming_soon",
+      status: "ready",
       review_eligible: true,
       weeksCount: 14
     }),

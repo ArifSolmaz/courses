@@ -45,10 +45,11 @@
       tagline: "Build larger programs",
       summary: "Refactoring, modular functions, data pipelines, testing, and projects.",
       accentHex: "#0f766e",
-      status: "coming_soon",
+      status: "ready",
       review_eligible: true,
       weeksCount: 14,
       scripts: [
+        "packs/cp2/bank-w01-w04.js",
         "packs/cp2/manifest.js"
       ]
     },

@@ -224,9 +224,12 @@
     if (item._missionId) return "mission-" + item._missionId;
     const id = canonicalIdOf(item) || item.id;
     if (!id) return "home";
+    const rawType = String(item.activity_type || item.kind || item.type || "").toLowerCase();
+    if (rawType === "write_tests") return "play-write-tests-" + id;
+    if (rawType === "refactor") return "play-refactor-" + id;
     const fmt = (globalThis.PQMastery && typeof PQMastery.resolveItemFormat === "function")
       ? PQMastery.resolveItemFormat(item)
-      : String(item.activity_type || item.kind || item.type || "code").toLowerCase();
+      : (rawType || "code");
     if (fmt === "decompose") return "play-dec-" + id;
     if (fmt === "bug") return "play-bug-" + id;
     if (fmt === "parsons") return "play-parsons-" + id;
@@ -248,9 +251,12 @@
 
   function itemKindLabel(item) {
     if (!item || typeof item !== "object") return "Activity";
+    const rawType = String(item.activity_type || item.kind || item.type || "").toLowerCase();
+    if (rawType === "write_tests") return "Write the tests";
+    if (rawType === "refactor") return "Refactor";
     const fmt = (globalThis.PQMastery && typeof PQMastery.resolveItemFormat === "function")
       ? PQMastery.resolveItemFormat(item)
-      : String(item.activity_type || item.kind || item.type || "code").toLowerCase();
+      : (rawType || "code");
     if (fmt === "bug") return "Bug Hunt";
     if (fmt === "decompose") return "Plan & Build";
     if (fmt === "parsons") return "Parsons";
@@ -497,9 +503,16 @@
     if (fam === "codebots" || fam === "golf" || fam === "escape" || fam === "bugbot" || fam === "professor" || fam === "boss") {
       return false;
     }
+    const rawType = String(item.activity_type || item.kind || item.type || "").toLowerCase();
+    if (rawType === "write_tests") {
+      return Boolean(item.prompt || item.task || item.signature || item.starter || item.starter_code);
+    }
+    if (rawType === "refactor") {
+      return Boolean(item.task || item.prompt || item.starter || item.starter_code || (Array.isArray(item.qualityGoals) && item.qualityGoals.length));
+    }
     const fmt = (globalThis.PQMastery && typeof PQMastery.resolveItemFormat === "function")
       ? PQMastery.resolveItemFormat(item)
-      : String(item.activity_type || item.kind || item.type || "").toLowerCase();
+      : rawType;
     if (fmt === "bot" || fmt === "golf" || fmt === "escape" || fmt === "bugbot" || fmt === "professor") return false;
     if (QUIZ_TYPES.has(fmt)) {
       return Array.isArray(item.options) && item.options.length >= 2;
@@ -508,7 +521,7 @@
       return Boolean(item.buggy || item.code || item.starter_code);
     }
     if (fmt === "decompose") {
-      return Array.isArray(item.steps) && item.steps.length >= 2;
+      return (Array.isArray(item.pool) && item.pool.length >= 2) || (Array.isArray(item.steps) && item.steps.length >= 2);
     }
     if (fmt === "code" || fmt === "parsons" || fmt === "measure") {
       return Boolean(item.task || item.prompt || item.fn || item.starter || item.starter_code || item.pool);
@@ -543,9 +556,12 @@
   }
 
   function checkpointSubmissionMode(item) {
+    const rawType = String(item.activity_type || item.kind || item.type || "").toLowerCase();
+    if (rawType === "write_tests") return "write_tests";
+    if (rawType === "refactor") return "refactor";
     const fmt = (globalThis.PQMastery && typeof PQMastery.resolveItemFormat === "function")
       ? PQMastery.resolveItemFormat(item)
-      : String(item.activity_type || item.kind || item.type || "code").toLowerCase();
+      : (rawType || "code");
     if (fmt === "bug") return "bug";
     if (fmt === "decompose") return "decompose";
     if (QUIZ_TYPES.has(fmt)) return "quiz";
@@ -553,17 +569,42 @@
     return "code";
   }
 
+  function extractVariantItemList(rawVariant, wk, cid, parentTopicId) {
+    const normalizeSub = (sub) => {
+      if (!sub || typeof sub !== "object") return null;
+      return {
+        ...sub,
+        course_id: sub.course_id || cid,
+        week: sub.week || wk,
+        w: sub.w || sub.week || wk,
+        topicId: sub.topicId || sub.topic || parentTopicId || undefined
+      };
+    };
+    if (Array.isArray(rawVariant)) {
+      return rawVariant.map(normalizeSub).filter(isServerGradableCheckpointItem);
+    }
+    if (rawVariant && typeof rawVariant === "object") {
+      if (Array.isArray(rawVariant.items)) {
+        return rawVariant.items.map(normalizeSub).filter(isServerGradableCheckpointItem);
+      }
+      const single = normalizeSub(rawVariant);
+      if (isServerGradableCheckpointItem(single)) return [single];
+    }
+    return [];
+  }
+
   function getWeekCheckpointSpec(weekNum, ctx = {}) {
     const wk = Math.max(1, Math.round(Number(weekNum) || 1));
     const cid = getActiveCourseId(ctx);
     const parts = getWeekParts(wk, ctx);
     const w = parts.world;
+    const parentTopicId = (w && w.topicId) || null;
     const title = "Week " + wk + " Checkpoint" + (w && w.shortTitle ? (" · " + w.shortTitle) : "");
 
-    // Case A: Explicit checkpoint items or week.checkpoint.variants declared in the pack
+    // Case A1: Explicit week.checkpoint.variants declared on the week object
     if (w && w.checkpoint && Array.isArray(w.checkpoint.variants) && w.checkpoint.variants.length) {
       const variants = w.checkpoint.variants
-        .map((v) => (Array.isArray(v) ? v.filter(isServerGradableCheckpointItem) : []))
+        .map((v) => extractVariantItemList(v, wk, cid, parentTopicId))
         .filter((v) => v.length > 0);
       if (variants.length > 0) {
         return {
@@ -578,6 +619,27 @@
       }
     }
 
+    // Case A2: Explicit CHECKPOINT container item(s) with item.variants[] array
+    const variantContainers = parts.checkpoint.filter((it) => it && Array.isArray(it.variants) && it.variants.length > 0);
+    if (variantContainers.length > 0) {
+      const primary = variantContainers[0];
+      const variants = primary.variants
+        .map((v) => extractVariantItemList(v, wk, cid, primary.topicId || primary.topic || parentTopicId))
+        .filter((v) => v.length > 0);
+      if (variants.length > 0) {
+        return {
+          week: wk,
+          title: primary.title || title,
+          explicit: true,
+          hasItems: true,
+          variantCount: variants.length,
+          getItemsForVariant: (idx = 0) => variants[((Math.round(Number(idx) || 0) % variants.length) + variants.length) % variants.length].slice(),
+          allCandidateIds: [...new Set(variants.flat().map((it) => canonicalIdOf(it)))]
+        };
+      }
+    }
+
+    // Case A3: Separate explicit CHECKPOINT items grouped by variant_index
     const explicitItems = parts.checkpoint.filter(isServerGradableCheckpointItem);
     if (explicitItems.length > 0) {
       const grouped = new Map();
@@ -772,6 +834,28 @@
     const classId = (raw && raw.class_id)
       || (globalThis.PQCloud && typeof PQCloud.getActiveClassId === "function" ? PQCloud.getActiveClassId(cid) : null);
 
+    // Merge server diagnostics with locally saved diagnostics (for immediate "Next for you" updates before server refetch)
+    const mergedDiagnostics = [];
+    const seenDiagIds = new Set();
+    if (raw && Array.isArray(raw.diagnostics)) {
+      for (const d of raw.diagnostics) {
+        if (!d || typeof d !== "object") continue;
+        const did = String(d.diagnostic_id || "");
+        if (did) seenDiagIds.add(did);
+        mergedDiagnostics.push(d);
+      }
+    }
+    const localSt = getState(ctx);
+    if (localSt && localSt.diagnostics && typeof localSt.diagnostics === "object") {
+      for (const [did, d] of Object.entries(localSt.diagnostics)) {
+        if (!d || typeof d !== "object") continue;
+        const key = String(d.diagnostic_id || did || "");
+        if (key && seenDiagIds.has(key)) continue;
+        if (key) seenDiagIds.add(key);
+        mergedDiagnostics.push(d);
+      }
+    }
+
     return {
       courseId: cid,
       classId,
@@ -789,7 +873,7 @@
       policy,
       checkpointsByWeek,
       grade: (raw && raw.grade) || null,
-      diagnostics: (raw && Array.isArray(raw.diagnostics)) ? raw.diagnostics : [],
+      diagnostics: mergedDiagnostics,
       grantingClasses: (raw && Array.isArray(raw.granting_classes)) ? raw.granting_classes : []
     };
   }
@@ -1052,6 +1136,9 @@
           catalog: C,
           state: st,
           pacing: getCachedServerPacing(ctx),
+          diagnostics: eff.diagnostics,
+          currentWeek: eff.currentWeek,
+          hasCalendar: eff.hasCalendar,
           isReview: eff.isReview,
           reviewCourses: ctx && ctx.reviewCourses,
           reviewPacks: ctx && ctx.reviewPacks

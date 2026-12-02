@@ -34,7 +34,7 @@
   // Used for reliable resolution even before a target course pack is loaded.
   const COURSE_SKILL_DEFS = Object.freeze({
     cp1: Object.freeze([
-      { id: "vars", name: "Variables", week: 1, aliases: ["variables", "variable", "var", "data_types", "types", "basics", "w01", "w01_vars"] },
+      { id: "vars", name: "Variables", week: 1, aliases: ["variables", "variable", "var", "data_types", "types", "vars_types", "variables_types", "basics", "w01", "w01_vars"] },
       { id: "notebooks", name: "Notebooks", week: 1, aliases: ["notebook", "colab", "cells"] },
       { id: "io", name: "Input / Output", week: 1, aliases: ["input_output", "input", "output", "print", "printing", "fstrings", "f_strings", "fstring", "formatting"] },
       { id: "types_ops", name: "Types & Operators", week: 2, aliases: ["operators", "ops", "arithmetic", "expressions", "type_conversion", "casting", "w02", "w02_ops"] },
@@ -51,7 +51,7 @@
       { id: "scope", name: "Scope", week: 10, aliases: ["variable_scope", "local_global", "composition", "w10", "w10_scope"] },
       { id: "exceptions", name: "Exceptions", week: 11, aliases: ["exception", "errors", "error_handling", "try_except", "try", "w11", "w11_errors"] },
       { id: "debug", name: "Debugging", week: 11, aliases: ["debugging", "bugs", "tracing"] },
-      { id: "file", name: "Files & CSV", week: 12, aliases: ["files", "file_io", "csv", "reading_files", "io_files", "w12", "w12_files"] },
+      { id: "file", name: "Files & CSV", week: 12, aliases: ["files", "file_io", "files_exceptions", "files_and_exceptions", "csv", "reading_files", "io_files", "w12", "w12_files"] },
       { id: "numpy", name: "NumPy", week: 13, aliases: ["numpy_arrays", "ndarray", "w13", "w13_numpy"] },
       { id: "plot", name: "Plotting", week: 13, aliases: ["matplotlib", "plots", "charts"] },
       { id: "sensors", name: "Sensor Pipeline", week: 14, aliases: ["sensor_pipeline", "capstone", "w14", "w14_capstone"] }
@@ -633,6 +633,8 @@
     if (fam === "decompose" || actType === "decompose") return "play-dec-" + id;
     if (fam === "bug" || actType === "bug") return "play-bug-" + id;
     if (fam === "parsons" || actType === "parsons") return "play-parsons-" + id;
+    if (fam === "write_tests" || actType === "write_tests") return "play-write-tests-" + id;
+    if (fam === "refactor" || actType === "refactor") return "play-refactor-" + id;
     if (fam === "codebots" || actType === "bot") return "play-" + id;
     if (fam === "quiz" || fam === "explain" || QUIZ_TYPES.has(actType)) return "play-quiz-" + id;
     return "play-code-" + id;
@@ -690,7 +692,7 @@
       const diff = Math.max(1, Math.min(4, Math.round(Number(it.diff || it.difficulty) || 1)));
       const solved = doneSet.has(it.id);
       const isCoreOrPractice = part === "campaign" || part === "core" || part === "practice";
-      const isDirectPracticeType = actType === "code" || actType === "bug" || actType === "parsons" || QUIZ_TYPES.has(actType);
+      const isDirectPracticeType = actType === "code" || actType === "bug" || actType === "parsons" || actType === "write_tests" || actType === "refactor" || QUIZ_TYPES.has(actType);
 
       let score = 0;
       if (!solved) score += 100;
@@ -953,28 +955,56 @@
       }
     }
 
-    // Priority 2: Diagnostic weak skills (pacing.diagnostics[].weak_skills)
-    const diagnostics = (pacing && Array.isArray(pacing.diagnostics)) ? pacing.diagnostics : [];
-    for (const diag of diagnostics) {
-      if (!diag || !Array.isArray(diag.weak_skills)) continue;
-      for (const rawSk of diag.weak_skills) {
-        const parsed = parsePrerequisite(rawSk, {
-          allowBare: true,
-          targetCourseIds: eligibleReviewIds,
-          reviewPacks: ctx.reviewPacks
-        });
-        if (!parsed || !eligibleSet.has(parsed.courseId)) continue;
-        const revMeta = getCourseMetaSafe(parsed.courseId);
-        pushNeed({
-          reviewCourseId: parsed.courseId,
-          skillId: parsed.skillId,
-          skillLabel: parsed.skillLabel,
-          triggerSource: "diagnostic",
-          reason: "From placement check: review " + parsed.skillLabel + " in " + (revMeta.shortTitle || parsed.courseId.toUpperCase()),
-          returnItemId: null,
-          returnItemTitle: null,
-          returnHash: "#home"
-        });
+    // Priority 2: Diagnostic weak skills (pacing.diagnostics + ctx.diagnostics + local state.diagnostics)
+    const mergedDiagnostics = [];
+    const seenDiag = new Set();
+    const addDiag = (d) => {
+      if (!d || typeof d !== "object" || !Array.isArray(d.weak_skills)) return;
+      const key = String(d.diagnostic_id || "");
+      if (key && seenDiag.has(key)) return;
+      if (key) seenDiag.add(key);
+      mergedDiagnostics.push(d);
+    };
+    if (Array.isArray(ctx.diagnostics)) ctx.diagnostics.forEach(addDiag);
+    if (pacing && Array.isArray(pacing.diagnostics)) pacing.diagnostics.forEach(addDiag);
+    if (state && state.diagnostics && typeof state.diagnostics === "object") {
+      Object.values(state.diagnostics).forEach(addDiag);
+    }
+
+    const activePackForDiag = (ctx && ctx.pack) || getRegisteredPack(activeCid, ctx);
+    const diagWeeksWindow = activePackForDiag && activePackForDiag.diagnostic && Array.isArray(activePackForDiag.diagnostic.weeksShown)
+      ? activePackForDiag.diagnostic.weeksShown.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n >= 1)
+      : null;
+    const effCurrentWeek = Number(ctx.currentWeek || (pacing && pacing.current_week) || 0);
+    const enforceDiagWindow = Boolean(
+      diagWeeksWindow &&
+      diagWeeksWindow.length > 0 &&
+      (ctx.hasCalendar === true || (pacing && pacing.has_calendar === true)) &&
+      effCurrentWeek >= 1
+    );
+    const allowDiagSuggestions = !enforceDiagWindow || diagWeeksWindow.includes(effCurrentWeek);
+
+    if (allowDiagSuggestions) {
+      for (const diag of mergedDiagnostics) {
+        for (const rawSk of diag.weak_skills) {
+          const parsed = parsePrerequisite(rawSk, {
+            allowBare: true,
+            targetCourseIds: eligibleReviewIds,
+            reviewPacks: ctx.reviewPacks
+          });
+          if (!parsed || !eligibleSet.has(parsed.courseId)) continue;
+          const revMeta = getCourseMetaSafe(parsed.courseId);
+          pushNeed({
+            reviewCourseId: parsed.courseId,
+            skillId: parsed.skillId,
+            skillLabel: parsed.skillLabel,
+            triggerSource: "diagnostic",
+            reason: "From placement check: review " + parsed.skillLabel + " in " + (revMeta.shortTitle || parsed.courseId.toUpperCase()),
+            returnItemId: null,
+            returnItemTitle: null,
+            returnHash: "#home"
+          });
+        }
       }
     }
 
