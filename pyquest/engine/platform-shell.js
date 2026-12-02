@@ -548,6 +548,14 @@
   let lastPayload = null;
   let currentGateView = "";
   let activationGen = 0;
+  let gateLockoutTimer = null;
+
+  function clearGateLockout() {
+    if (gateLockoutTimer) {
+      clearInterval(gateLockoutTimer);
+      gateLockoutTimer = null;
+    }
+  }
 
   function el(tag, attrs, ...kids) {
     const node = document.createElement(tag);
@@ -582,7 +590,16 @@
     return " Please wait " + n + " seconds.";
   }
 
+  function formatCountdown(secs) {
+    const n = Math.max(0, Math.ceil(Number(secs) || 0));
+    const mins = Math.floor(n / 60);
+    const rem = n % 60;
+    if (mins > 0) return mins + "m " + String(rem).padStart(2, "0") + "s";
+    return rem + "s";
+  }
+
   function showOnlySurface(which) {
+    if (which !== "gate") clearGateLockout();
     if (gateRoot) gateRoot.classList.toggle("hide", which !== "gate");
     if (courseHomeRoot) courseHomeRoot.classList.toggle("hide", which !== "courses");
     if (appRoot) appRoot.classList.toggle("hide", which !== "app");
@@ -621,16 +638,161 @@
 
   function renderEntranceGate(state, payload) {
     showOnlySurface("gate");
+    clearGateLockout();
     const entryMeta = ENTRY_COURSE ? getCourseMeta(ENTRY_COURSE) : null;
     document.title = entryMeta ? (entryMeta.shortTitle + " · " + getPlatformName()) : getPlatformName();
 
     const uName = state === "signed_in_no_class" ? userDisplayName(payload && payload.user) : "";
-    const viewKey = "gate:" + state + ":" + uName + ":" + (ENTRY_COURSE || "");
-    if (currentGateView === viewKey && gateRoot && gateRoot.querySelector("#pq-gate-code")) return;
+    const pendingLink = state === "signed_in_no_class" && payload && payload.pendingGoogleLink
+      ? payload.pendingGoogleLink
+      : null;
+    const viewKey = "gate:" + state + ":" + uName + ":" + (pendingLink ? ("link:" + (pendingLink.studentNo || "")) : "") + ":" + (ENTRY_COURSE || "");
+    if (currentGateView === viewKey && gateRoot && gateRoot.querySelector("#pq-gate-code, #pq-gate-link-student-no")) return;
     currentGateView = viewKey;
     if (!gateRoot) return;
 
     const privacyHref = resolvePlatformUrl("privacy.html");
+
+    // Dedicated completion card when a PIN student just returned from Google OAuth to link accounts
+    if (pendingLink && state === "signed_in_no_class") {
+      const linkStudentIn = el("input", {
+        id: "pq-gate-link-student-no",
+        class: "input mono pq-gate-input",
+        type: "text",
+        autocomplete: "username",
+        autocapitalize: "characters",
+        spellcheck: "false",
+        maxlength: "24",
+        value: pendingLink.studentNo || "",
+        placeholder: "Student number"
+      });
+      const linkPinIn = el("input", {
+        id: "pq-gate-link-pin",
+        class: "input mono pq-gate-input pq-gate-pin-input",
+        type: "password",
+        inputmode: "numeric",
+        autocomplete: "current-password",
+        maxlength: "6",
+        placeholder: "6-digit PIN"
+      });
+      const linkSubmit = el("button", { type: "submit", class: "btn pq-gate-submit" }, "LINK ACCOUNT");
+      const linkLockoutEl = el("div", { class: "pq-gate-lockout hide", role: "status", "aria-live": "polite" });
+      const linkStatusEl = el("div", { class: "pq-gate-status", role: "status", "aria-live": "polite" });
+
+      const setLinkStatus = (text, tone) => {
+        if (!text) {
+          linkStatusEl.textContent = "";
+          linkStatusEl.className = "pq-gate-status";
+          return;
+        }
+        linkStatusEl.className = "pq-gate-status pq-gate-notice " + (tone || "bad");
+        linkStatusEl.textContent = text;
+      };
+
+      const startLinkLockout = (secs, baseMsg) => {
+        clearGateLockout();
+        let remaining = Math.max(0, Math.ceil(Number(secs) || 0));
+        if (!remaining) {
+          linkLockoutEl.classList.add("hide");
+          linkLockoutEl.textContent = "";
+          return;
+        }
+        const prefix = baseMsg || "Too many wrong PIN attempts.";
+        const tick = () => {
+          if (remaining <= 0) {
+            clearGateLockout();
+            linkLockoutEl.classList.add("hide");
+            linkLockoutEl.textContent = "";
+            return;
+          }
+          linkLockoutEl.classList.remove("hide");
+          linkLockoutEl.textContent = prefix + " Try again in " + formatCountdown(remaining) + ".";
+          remaining--;
+        };
+        tick();
+        gateLockoutTimer = setInterval(tick, 1000);
+      };
+
+      const linkForm = el("form", {
+        class: "pq-gate-form",
+        novalidate: true,
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          const sno = linkStudentIn.value.trim();
+          const pin = linkPinIn.value.trim();
+          if (!sno || !pin) {
+            setLinkStatus("Enter your student number and 6-digit PIN.", "warn");
+            (!sno ? linkStudentIn : linkPinIn).focus();
+            return;
+          }
+          clearGateLockout();
+          linkLockoutEl.classList.add("hide");
+          linkStudentIn.disabled = true;
+          linkPinIn.disabled = true;
+          linkSubmit.disabled = true;
+          linkSubmit.textContent = "Linking…";
+          setLinkStatus("", "");
+          try {
+            const res = await PQCloud.linkGoogleWithPin(sno, pin);
+            if (res && res.ok) {
+              return;
+            }
+            if (res && (res.locked || res.rate_limited) && Number(res.retry_after_seconds) > 0) {
+              startLinkLockout(res.retry_after_seconds, res.error || "Too many wrong PIN attempts.");
+            } else {
+              setLinkStatus((res && res.error) || "Student number or PIN did not match.", "bad");
+            }
+          } catch (err) {
+            setLinkStatus((err && err.message) || "Could not link accounts right now. Please try again.", "bad");
+          }
+          linkStudentIn.disabled = false;
+          linkPinIn.disabled = false;
+          linkSubmit.disabled = false;
+          linkSubmit.textContent = "LINK ACCOUNT";
+          linkPinIn.value = "";
+          linkPinIn.focus();
+        }
+      },
+        el("div", { class: "pq-gate-field" },
+          el("label", { class: "pq-gate-label", for: "pq-gate-link-student-no" }, "Student number"),
+          linkStudentIn
+        ),
+        el("div", { class: "pq-gate-field" },
+          el("label", { class: "pq-gate-label", for: "pq-gate-link-pin" }, "6-digit PIN"),
+          linkPinIn
+        ),
+        linkSubmit,
+        linkLockoutEl,
+        linkStatusEl
+      );
+
+      gateRoot.replaceChildren(
+        el("main", { class: "pq-gate-card", "aria-label": "Link Google account with student number and PIN" },
+          renderBrandHeader("Confirm your PIN to finish linking Google"),
+          el("div", { class: "pq-gate-notice ok", role: "status" },
+            "Signed in with Google as ", el("strong", null, uName), ". Enter your 6-digit PIN once to link your Google account to your student record."
+          ),
+          linkForm,
+          el("footer", { class: "pq-gate-footer" },
+            el("div", { class: "pq-gate-footer-links" },
+              el("button", {
+                type: "button",
+                class: "linkish",
+                onclick: () => { if (globalThis.PQCloud && PQCloud.clearPendingGoogleLink) PQCloud.clearPendingGoogleLink(); }
+              }, "Enter a class code instead"),
+              el("button", {
+                type: "button",
+                class: "linkish",
+                onclick: () => { if (globalThis.PQCloud && PQCloud.signOut) PQCloud.signOut(); }
+              }, "Sign out"),
+              el("a", { class: "pq-gate-privacy-link", href: privacyHref }, "Privacy Policy")
+            )
+          )
+        )
+      );
+      linkPinIn.focus();
+      return;
+    }
 
     const notice = state === "expired"
       ? el("div", { class: "pq-gate-notice", role: "status" },
@@ -638,7 +800,7 @@
         )
       : state === "signed_in_no_class"
         ? el("div", { class: "pq-gate-notice warn", role: "status" },
-            el("div", null, "Signed in as ", el("strong", null, uName), ". Google sign-in saves your progress, but a valid class code is required to join your class."),
+            el("div", null, "Signed in as ", el("strong", null, uName), ". Enter a class code to join your class."),
             el("div", null, el("button", {
               type: "button",
               class: "btn plain sm",
@@ -647,7 +809,7 @@
           )
         : null;
 
-    let rosterStep = null; // { code, displayName, courseKey }
+    let step2 = null; // { code, method: 'pin' | 'google' | 'both', displayName, courseKey }
 
     const codeInput = el("input", {
       id: "pq-gate-code",
@@ -681,35 +843,39 @@
       placeholder: "6-digit PIN"
     });
 
-    const rosterHeadLabel = el("strong", null, "");
-    const rosterContainer = el("div", { class: "pq-gate-roster hide" },
-      el("div", { class: "pq-gate-roster-head" },
-        el("span", null, "Class list: ", rosterHeadLabel),
-        el("button", {
-          type: "button",
-          class: "linkish small",
-          onclick: () => {
-            rosterStep = null;
-            codeInput.readOnly = false;
-            rosterContainer.classList.add("hide");
-            if (googleFooterRow) googleFooterRow.classList.remove("hide");
-            submitBtn.textContent = "ENTER ARENA";
-            setStatus("", "");
-            codeInput.focus();
-          }
-        }, "Change code")
-      ),
+    const step2HeadLabel = el("strong", null, "");
+    const pinFieldsWrap = el("div", { class: "stack", style: "gap:12px" },
       el("div", { class: "pq-gate-field" },
         el("label", { class: "pq-gate-label", for: "pq-gate-student-no" }, "Student number"),
         studentNoInput
       ),
       el("div", { class: "pq-gate-field" },
-        el("label", { class: "pq-gate-label", for: "pq-gate-pin" }, "PIN"),
+        el("label", { class: "pq-gate-label", for: "pq-gate-pin" }, "6-digit PIN"),
         pinInput
-      )
+      ),
+      el("p", { class: "small dim" }, "Your PIN is on the slip your teacher gave you.")
+    );
+
+    const orDivider = el("div", { class: "pq-gate-or hide", "aria-hidden": "true" }, "or");
+    const googleStep2Note = el("p", { class: "small dim" }, "");
+    const googleStep2Btn = el("button", {
+      type: "button",
+      class: "btn blue pq-gate-google-btn",
+      onclick: () => {
+        if (!globalThis.PQCloud || typeof PQCloud.signIn !== "function") return;
+        const code = step2 ? step2.code : codeInput.value.trim();
+        googleStep2Btn.disabled = true;
+        googleStep2Btn.textContent = "Opening Google sign-in…";
+        PQCloud.signIn({ pendingClassCode: code || null });
+      }
+    }, "Continue with Google");
+    const googleStep2Wrap = el("div", { class: "pq-gate-google-box hide" },
+      googleStep2Note,
+      googleStep2Btn
     );
 
     const submitBtn = el("button", { type: "submit", class: "btn pq-gate-submit" }, "ENTER ARENA");
+    const lockoutEl = el("div", { id: "pq-gate-lockout", class: "pq-gate-lockout hide", role: "status", "aria-live": "polite" });
     const statusEl = el("div", { id: "pq-gate-status", class: "pq-gate-status", role: "status", "aria-live": "polite" });
 
     const setStatus = (text, tone) => {
@@ -722,19 +888,124 @@
       statusEl.textContent = text;
     };
 
-    const googleFooterRow = state !== "signed_in_no_class"
-      ? el("div", { class: "pq-gate-footer-google" },
-          el("div", null, "Already enrolled with Google or an instructor?"),
-          el("div", { class: "pq-gate-footer-links" },
-            el("button", {
-              type: "button",
-              class: "linkish pq-gate-google-link",
-              onclick: () => { if (globalThis.PQCloud && PQCloud.signIn) PQCloud.signIn(); }
-            }, "Sign in with Google"),
-            el("a", { class: "pq-gate-privacy-link", href: privacyHref }, "Privacy Policy")
-          )
-        )
+    const startLockout = (secs, baseMessage) => {
+      clearGateLockout();
+      let remaining = Math.max(0, Math.ceil(Number(secs) || 0));
+      if (!remaining) {
+        lockoutEl.classList.add("hide");
+        lockoutEl.textContent = "";
+        return;
+      }
+      const prefix = baseMessage || "Too many wrong attempts.";
+      const tick = () => {
+        if (remaining <= 0) {
+          clearGateLockout();
+          lockoutEl.classList.add("hide");
+          lockoutEl.textContent = "";
+          return;
+        }
+        lockoutEl.classList.remove("hide");
+        lockoutEl.textContent = prefix + " Try again in " + formatCountdown(remaining) + ".";
+        remaining--;
+      };
+      tick();
+      gateLockoutTimer = setInterval(tick, 1000);
+    };
+
+    const googleFooterPrompt = state !== "signed_in_no_class"
+      ? el("div", { class: "pq-gate-google-note" }, "Already enrolled with Google or an instructor?")
       : null;
+    const googleFooterBtn = state !== "signed_in_no_class"
+      ? el("button", {
+          type: "button",
+          class: "linkish pq-gate-google-link",
+          onclick: () => { if (globalThis.PQCloud && PQCloud.signIn) PQCloud.signIn(); }
+        }, "Sign in with Google")
+      : null;
+
+    const resetToStep1 = () => {
+      clearGateLockout();
+      lockoutEl.classList.add("hide");
+      lockoutEl.textContent = "";
+      step2 = null;
+      codeInput.readOnly = false;
+      codeInput.disabled = false;
+      pinInput.value = "";
+      step2Container.classList.add("hide");
+      pinFieldsWrap.classList.remove("hide");
+      orDivider.classList.add("hide");
+      googleStep2Wrap.classList.add("hide");
+      submitBtn.classList.remove("hide");
+      submitBtn.disabled = false;
+      submitBtn.textContent = "ENTER ARENA";
+      if (googleFooterPrompt) googleFooterPrompt.classList.remove("hide");
+      if (googleFooterBtn) googleFooterBtn.classList.remove("hide");
+      setStatus("", "");
+      codeInput.focus();
+    };
+
+    const enterStep2 = (info) => {
+      clearGateLockout();
+      lockoutEl.classList.add("hide");
+      lockoutEl.textContent = "";
+      step2 = info;
+      codeInput.disabled = false;
+      codeInput.readOnly = true;
+      step2HeadLabel.textContent = info.displayName;
+      step2Container.classList.remove("hide");
+
+      // Hide bottom Google link during Step 2 (Google is either forbidden for 'pin' or shown prominently in Step 2 for 'google'/'both')
+      if (googleFooterPrompt) googleFooterPrompt.classList.add("hide");
+      if (googleFooterBtn) googleFooterBtn.classList.add("hide");
+
+      if (info.method === "pin") {
+        pinFieldsWrap.classList.remove("hide");
+        orDivider.classList.add("hide");
+        googleStep2Wrap.classList.add("hide");
+        submitBtn.classList.remove("hide");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "SIGN IN";
+        setStatus("Class found: " + info.displayName + ". Enter your student number and PIN.", "ok");
+        studentNoInput.focus();
+      } else if (info.method === "google") {
+        pinFieldsWrap.classList.add("hide");
+        orDivider.classList.add("hide");
+        googleStep2Wrap.classList.remove("hide");
+        googleStep2Note.textContent = "This class uses Google sign-in. Sign in with Google to join " + info.displayName + ".";
+        googleStep2Btn.className = "btn blue pq-gate-google-btn";
+        googleStep2Btn.disabled = false;
+        googleStep2Btn.textContent = "Continue with Google";
+        submitBtn.classList.add("hide");
+        setStatus("", "");
+        googleStep2Btn.focus();
+      } else {
+        // 'both': offers Student Number + PIN AND Continue with Google
+        pinFieldsWrap.classList.remove("hide");
+        orDivider.classList.remove("hide");
+        googleStep2Wrap.classList.remove("hide");
+        googleStep2Note.textContent = "Have a Google account? Sign in with Google instead.";
+        googleStep2Btn.className = "btn plain pq-gate-google-btn";
+        googleStep2Btn.disabled = false;
+        googleStep2Btn.textContent = "Continue with Google";
+        submitBtn.classList.remove("hide");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "SIGN IN WITH PIN";
+        setStatus("Class found: " + info.displayName + ". Sign in with your student number and PIN, or continue with Google.", "ok");
+        studentNoInput.focus();
+      }
+    };
+
+    const step2Container = el("div", { class: "pq-gate-roster pq-gate-step2 hide" },
+      el("div", { class: "pq-gate-roster-head" },
+        el("span", null, "Class: ", step2HeadLabel),
+        el("button", {
+          type: "button",
+          class: "linkish small",
+          onclick: resetToStep1
+        }, "Change code")
+      ),
+      pinFieldsWrap
+    );
 
     const form = el("form", {
       class: "pq-gate-form",
@@ -746,7 +1017,13 @@
           return;
         }
 
-        if (rosterStep) {
+        if (step2) {
+          if (step2.method === "google") {
+            if (typeof PQCloud.signIn === "function") {
+              PQCloud.signIn({ pendingClassCode: step2.code });
+            }
+            return;
+          }
           const sno = studentNoInput.value.trim();
           const pin = pinInput.value.trim();
           if (!sno || !pin) {
@@ -754,6 +1031,8 @@
             (!sno ? studentNoInput : pinInput).focus();
             return;
           }
+          clearGateLockout();
+          lockoutEl.classList.add("hide");
           submittingGateCode = true;
           studentNoInput.disabled = true;
           pinInput.disabled = true;
@@ -761,7 +1040,7 @@
           submitBtn.textContent = "Signing in…";
           setStatus("", "");
           try {
-            const res = await PQCloud.enterClassWithRoster(rosterStep.code, sno, pin);
+            const res = await PQCloud.enterClassWithRoster(step2.code, sno, pin);
             submittingGateCode = false;
             if (res && res.ok) {
               pendingWelcome = null;
@@ -769,7 +1048,12 @@
               return;
             }
             if (res && (res.locked || res.rate_limited)) {
-              setStatus((res.error || "Too many wrong PIN attempts.") + formatWait(res.retry_after_seconds), "warn");
+              const waitSec = Number(res.retry_after_seconds) || 0;
+              if (waitSec > 0) {
+                startLockout(waitSec, res.error || "Too many wrong PIN attempts.");
+              } else {
+                setStatus((res.error || "Too many wrong PIN attempts.") + formatWait(waitSec), "warn");
+              }
             } else {
               setStatus((res && res.error) || "Student number or PIN did not match.", "bad");
             }
@@ -780,7 +1064,8 @@
           studentNoInput.disabled = false;
           pinInput.disabled = false;
           submitBtn.disabled = false;
-          submitBtn.textContent = "SIGN IN";
+          submitBtn.textContent = step2.method === "both" ? "SIGN IN WITH PIN" : "SIGN IN";
+          pinInput.value = "";
           pinInput.focus();
           return;
         }
@@ -791,6 +1076,8 @@
           codeInput.focus();
           return;
         }
+        clearGateLockout();
+        lockoutEl.classList.add("hide");
         submittingGateCode = true;
         codeInput.disabled = true;
         submitBtn.disabled = true;
@@ -816,25 +1103,35 @@
             await enterPlatformAfterAccess(lastPayload || payload);
             return;
           }
-          if (res && res.needs_roster) {
-            rosterStep = {
+
+          const rawMethod = res && typeof res.sign_in_method === "string"
+            ? res.sign_in_method.trim().toLowerCase()
+            : "";
+          const nextMethod = (rawMethod === "pin" || rawMethod === "google" || rawMethod === "both")
+            ? rawMethod
+            : (res && res.needs_roster)
+              ? "pin"
+              : (res && res.requires_google)
+                ? "google"
+                : null;
+
+          if (nextMethod) {
+            enterStep2({
               code: raw,
-              displayName: res.display_name || res.course_key || "Your class",
-              courseKey: res.course_key || ""
-            };
-            codeInput.disabled = false;
-            codeInput.readOnly = true;
-            rosterHeadLabel.textContent = rosterStep.displayName;
-            rosterContainer.classList.remove("hide");
-            if (googleFooterRow) googleFooterRow.classList.add("hide");
-            submitBtn.disabled = false;
-            submitBtn.textContent = "SIGN IN";
-            setStatus(res.error || "Enter your student number and PIN to sign in.", "ok");
-            studentNoInput.focus();
+              method: nextMethod,
+              displayName: (res && (res.display_name || res.course_key)) || "Your class",
+              courseKey: (res && res.course_key) || ""
+            });
             return;
           }
+
           if (res && res.rate_limited) {
-            setStatus((res.error || "Too many incorrect class code attempts.") + formatWait(res.retry_after_seconds), "warn");
+            const waitSec = Number(res.retry_after_seconds) || 0;
+            if (waitSec > 0) {
+              startLockout(waitSec, res.error || "Too many incorrect class code attempts.");
+            } else {
+              setStatus((res.error || "Too many incorrect class code attempts.") + formatWait(waitSec), "warn");
+            }
           } else {
             setStatus((res && res.error) || "That class code is not valid. Check the code your teacher gave you and try again.", "bad");
           }
@@ -856,21 +1153,19 @@
         el("label", { class: "pq-gate-label", for: "pq-gate-code" }, "Class code"),
         codeInput
       ),
-      rosterContainer,
+      step2Container,
       submitBtn,
+      orDivider,
+      googleStep2Wrap,
+      lockoutEl,
       statusEl
     );
 
-    const footerChildren = [];
-    if (googleFooterRow) {
-      footerChildren.push(googleFooterRow);
-    } else {
-      footerChildren.push(
-        el("div", { class: "pq-gate-footer-links" },
-          el("a", { class: "pq-gate-privacy-link", href: privacyHref }, "Privacy Policy")
-        )
-      );
-    }
+    const footerLinks = el("div", { class: "pq-gate-footer-links" },
+      googleFooterBtn,
+      el("a", { class: "pq-gate-privacy-link", href: privacyHref }, "Privacy Policy")
+    );
+    const footerChildren = [googleFooterPrompt, footerLinks].filter(Boolean);
 
     gateRoot.replaceChildren(
       el("main", { class: "pq-gate-card", "aria-label": getPlatformName() + " entrance gate" },
@@ -1053,16 +1348,29 @@
       );
     } else if (roster) {
       const id = cloud.getRosterIdentity && cloud.getRosterIdentity();
+      const fName = (id && id.fullName) || "";
+      const sNo = (id && id.studentNo) || "";
+      const label = fName && sNo ? (fName + " · " + sNo) : (fName || sNo || "Student");
+      const signOutBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: async () => {
+          signOutBtn.disabled = true;
+          signOutBtn.textContent = "Signing out…";
+          try {
+            await cloud.signOut();
+          } catch {
+            signOutBtn.disabled = false;
+            signOutBtn.textContent = "Sign out";
+          }
+        }
+      }, "Sign out");
       accountChildren.push(
         el("div", { class: "pq-courses-who" },
-          el("strong", null, (id && (id.fullName || id.studentNo)) || "Student"),
-          el("span", null, "Class list account")
+          el("strong", null, label),
+          el("span", null, id && id.hasGoogle ? "Student number & Google linked" : "Saved to your student account")
         ),
-        el("button", {
-          type: "button",
-          class: "btn plain sm",
-          onclick: () => cloud.signOut()
-        }, "Sign out")
+        signOutBtn
       );
     } else if (guest) {
       accountChildren.push(

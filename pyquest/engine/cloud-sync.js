@@ -33,10 +33,12 @@
   let classReady = false;
   let accessState = "loading"; // 'loading' | 'no_access' | 'expired' | 'signed_in_no_class' | 'guest' | 'student' | 'teacher'
   let activeGuestToken = null;
-  let guestGrantMeta = null; // { classId, courseId, courseKey, displayName, academicYear, expiresAt, roster, studentNo, fullName, enrolledCourses, reviewCourses }
+  let guestGrantMeta = null; // { classId, courseId, courseKey, displayName, academicYear, expiresAt, roster, studentId, studentNo, fullName, hasGoogle, hasPin, enrolledCourses, reviewCourses }
   let activeCourseId = null;
   let pendingReturnHash = "";
   let pendingRestoredState = null;
+  let pendingGoogleLink = null; // { studentNo, courseId } set after PIN -> Google OAuth return
+  let suppressSignOutScrub = false;
   let appAttached = false;
   let applyingRemote = false;
   let syncTimer = null;
@@ -49,6 +51,7 @@
   let syncInFlight = false;
   let pendingSync = false;
   let lastKnownVersion = null;
+  const lastKnownVersionByCourse = new Map();
   let syncStatus = "idle"; // 'idle' | 'syncing' | 'synced' | 'offline-retry' | 'conflict-retry' | 'error'
   const inFlightClaims = new Map();
   const activeAttempts = new Map();
@@ -158,6 +161,57 @@
     return USER_DIRTY_PREFIX + uid + ":" + resolveEffectiveCourseId(cid);
   }
 
+  function getVersionForCourse(cid) {
+    const norm = resolveEffectiveCourseId(cid);
+    return lastKnownVersionByCourse.has(norm) ? lastKnownVersionByCourse.get(norm) : null;
+  }
+
+  function setVersionForCourse(cid, ver) {
+    const norm = resolveEffectiveCourseId(cid);
+    const val = ver == null ? null : Number(ver);
+    if (val == null || Number.isNaN(val)) {
+      lastKnownVersionByCourse.delete(norm);
+    } else {
+      lastKnownVersionByCourse.set(norm, val);
+    }
+    if (norm === resolveEffectiveCourseId(null)) {
+      lastKnownVersion = val == null || Number.isNaN(val) ? null : val;
+    }
+  }
+
+  function getKnownCourseIds() {
+    const seen = new Set(DEFAULT_COURSE_LIST);
+    if (globalThis.PQCourseRegistry && typeof PQCourseRegistry.list === "function") {
+      try {
+        for (const c of PQCourseRegistry.list()) {
+          const id = normalizeCourseId(c && (c.course_id || c.course_key));
+          if (id) seen.add(id);
+        }
+      } catch {}
+    }
+    for (const c of getEnrolledCourses()) {
+      if (c && c.course_id) seen.add(c.course_id);
+    }
+    for (const c of getReviewCourses()) {
+      if (c && c.course_id) seen.add(c.course_id);
+    }
+    if (activeCourseId) seen.add(activeCourseId);
+    return [...seen];
+  }
+
+  function getActiveClassId(courseIdOverride) {
+    const cid = resolveEffectiveCourseId(courseIdOverride);
+    if (!cid) return null;
+    const enrolled = getEnrolledCourses();
+    const match = enrolled.find((c) => c && c.course_id === cid && c.class_id);
+    if (match && match.class_id) return String(match.class_id);
+    if (accessState === "guest" && guestGrantMeta && guestGrantMeta.classId) {
+      const gCid = normalizeCourseId(guestGrantMeta.courseId || guestGrantMeta.courseKey);
+      if (gCid === cid) return String(guestGrantMeta.classId);
+    }
+    return null;
+  }
+
   function getActiveCourseId() {
     return activeCourseId;
   }
@@ -185,12 +239,12 @@
           persistGuestProgress(snapshot(prev), prev);
         }
       }
-      lastKnownVersion = null;
       inFlightClaims.clear();
       activeAttempts.clear();
       inFlightAttempts.clear();
     }
     activeCourseId = norm;
+    lastKnownVersion = norm ? getVersionForCourse(norm) : null;
     renderUi();
     if (globalThis.PQ && typeof PQ.emit === "function") {
       try { PQ.emit("cloud-course-change", { courseId: activeCourseId }); } catch {}
@@ -299,6 +353,17 @@
     }
   }
 
+  function scrubCourseLocalState(courseIds) {
+    const ids = Array.isArray(courseIds) && courseIds.length ? courseIds : getKnownCourseIds();
+    for (const cid of ids) {
+      removeKey(coreKey(cid));
+      removeKey(guestStateKey(cid));
+      removeKey(guestClaimsKey(cid));
+      removeKey(pendingClaimsKey(cid));
+      removeKey(recentKey(cid));
+    }
+  }
+
   function scrubAllPersonalAndGuestStorage(uid) {
     try {
       const toRemove = [
@@ -318,7 +383,7 @@
         }
       }
       if (uid) {
-        for (const cid of DEFAULT_COURSE_LIST) {
+        for (const cid of getKnownCourseIds()) {
           toRemove.push(userStateKey(uid, cid), userTsKey(uid, cid), userDirtyKey(uid, cid));
         }
       }
@@ -440,10 +505,14 @@
 
     if (
       (accessState === "student" || (session && session.user && classStatus && classStatus.enrolled === true)) &&
-      classStatus &&
-      Array.isArray(classStatus.classes)
+      classStatus
     ) {
-      for (const c of classStatus.classes) pushUnique(c);
+      const list = Array.isArray(classStatus.enrolled_courses) && classStatus.enrolled_courses.length
+        ? classStatus.enrolled_courses
+        : Array.isArray(classStatus.classes)
+          ? classStatus.classes
+          : [];
+      for (const c of list) pushUnique(c);
       return out;
     }
 
@@ -779,9 +848,12 @@
       displayName: raw.displayName || raw.display_name || null,
       academicYear: raw.academicYear || raw.academic_year || null,
       expiresAt: raw.expiresAt || raw.expires_at || null,
-      roster: raw.roster === true,
+      roster: raw.roster === true || !!(raw.studentNo || raw.student_no),
+      studentId: raw.studentId || raw.student_id || null,
       studentNo: raw.studentNo || raw.student_no || null,
       fullName: raw.fullName || raw.full_name || null,
+      hasGoogle: raw.hasGoogle === true || raw.has_google === true,
+      hasPin: raw.hasPin === true || raw.has_pin === true || raw.roster === true || !!(raw.studentNo || raw.student_no),
       enrolledCourses: Array.isArray(raw.enrolledCourses || raw.enrolled_courses)
         ? (raw.enrolledCourses || raw.enrolled_courses)
         : null,
@@ -801,9 +873,12 @@
       displayName: grant.displayName || grant.display_name || null,
       academicYear: grant.academicYear || grant.academic_year || null,
       expiresAt: grant.expiresAt || grant.expires_at || null,
-      roster: grant.roster === true,
+      roster: grant.roster === true || !!(grant.studentNo || grant.student_no),
+      studentId: grant.studentId || grant.student_id || null,
       studentNo: grant.studentNo || grant.student_no || null,
       fullName: grant.fullName || grant.full_name || null,
+      hasGoogle: grant.hasGoogle === true || grant.has_google === true,
+      hasPin: grant.hasPin === true || grant.has_pin === true || grant.roster === true || !!(grant.studentNo || grant.student_no),
       enrolledCourses: Array.isArray(grant.enrolledCourses || grant.enrolled_courses)
         ? (grant.enrolledCourses || grant.enrolled_courses)
         : null,
@@ -836,6 +911,13 @@
       hash: typeof raw.hash === "string" ? raw.hash : "",
       guestToken: typeof raw.guestToken === "string" && raw.guestToken.trim() ? raw.guestToken.trim() : null,
       courseId: normalizeCourseId(raw.courseId),
+      pendingClassCode: typeof raw.pendingClassCode === "string" && raw.pendingClassCode.trim()
+        ? raw.pendingClassCode.trim()
+        : null,
+      linkRoster: raw.linkRoster === true,
+      linkStudentNo: typeof raw.linkStudentNo === "string" && raw.linkStudentNo.trim()
+        ? raw.linkStudentNo.trim()
+        : "",
       ts
     };
   }
@@ -1281,15 +1363,91 @@
   }
 
   function isRosterStudent() {
-    return !!(accessState === "guest" && guestGrantMeta && guestGrantMeta.roster === true);
+    return !!(accessState === "guest" && guestGrantMeta && (guestGrantMeta.roster === true || !!guestGrantMeta.studentNo));
+  }
+
+  function isIdentifiedStudent() {
+    if (isTeacher()) return false;
+    return !!(isRosterStudent() || (session && session.user));
   }
 
   function getRosterIdentity() {
     if (!isRosterStudent() || !guestGrantMeta) return null;
     return {
+      studentId: guestGrantMeta.studentId || null,
       studentNo: guestGrantMeta.studentNo || "",
-      fullName: guestGrantMeta.fullName || ""
+      fullName: guestGrantMeta.fullName || "",
+      hasGoogle: guestGrantMeta.hasGoogle === true,
+      hasPin: guestGrantMeta.hasPin !== false
     };
+  }
+
+  function getStudentIdentity() {
+    if (isTeacher() && session && session.user) {
+      return {
+        authMode: "teacher",
+        studentId: null,
+        studentNo: null,
+        fullName: googleName(session.user) || session.user.email || "Teacher",
+        email: session.user.email || "",
+        hasGoogle: true,
+        hasPin: false
+      };
+    }
+    if (session && session.user) {
+      const sno = (classStatus && classStatus.student_no) || null;
+      const fname = (classStatus && classStatus.full_name) || googleName(session.user) || "";
+      const hasPin = !!(classStatus && (classStatus.has_pin === true || sno));
+      return {
+        authMode: "google",
+        studentId: (classStatus && classStatus.student_id) || null,
+        studentNo: sno,
+        fullName: fname,
+        email: session.user.email || "",
+        hasGoogle: true,
+        hasPin
+      };
+    }
+    if (isRosterStudent() && guestGrantMeta) {
+      return {
+        authMode: "pin",
+        studentId: guestGrantMeta.studentId || null,
+        studentNo: guestGrantMeta.studentNo || "",
+        fullName: guestGrantMeta.fullName || "",
+        email: "",
+        hasGoogle: guestGrantMeta.hasGoogle === true,
+        hasPin: true
+      };
+    }
+    if (accessState === "guest") {
+      return {
+        authMode: "guest",
+        studentId: null,
+        studentNo: null,
+        fullName: "",
+        email: "",
+        hasGoogle: false,
+        hasPin: false
+      };
+    }
+    return {
+      authMode: "none",
+      studentId: null,
+      studentNo: null,
+      fullName: "",
+      email: "",
+      hasGoogle: false,
+      hasPin: false
+    };
+  }
+
+  function getPendingGoogleLink() {
+    return pendingGoogleLink ? { ...pendingGoogleLink } : null;
+  }
+
+  function clearPendingGoogleLink() {
+    pendingGoogleLink = null;
+    notifyAccessChange();
   }
 
   function getAccessState() {
@@ -1352,6 +1510,8 @@
       backendConfigured,
       user: u,
       rosterIdentity: getRosterIdentity(),
+      identity: getStudentIdentity(),
+      pendingGoogleLink: getPendingGoogleLink(),
       classInfo: buildClassInfo(),
       guestGrant: getGuestGrant(),
       activeCourseId,
@@ -1691,13 +1851,95 @@
     }
   }
 
+  function isRpcMissingError(err) {
+    if (!err) return false;
+    const code = String(err.code || "");
+    const msg = String(err.message || err.details || err.hint || "");
+    return (
+      code === "PGRST202" ||
+      code === "42883" ||
+      /could not find the function|function .* does not exist/i.test(msg)
+    );
+  }
+
   function guestTokenParam() {
     return (!session || !session.user) && activeGuestToken ? activeGuestToken : null;
   }
 
   // -------------------------------------------------------------------------
-  // Class-Code, Roster PIN, Verification & Claim RPC Wrappers
+  // Class-Code, Roster PIN, Account Linking & Verification RPC Wrappers
   // -------------------------------------------------------------------------
+
+  function applyEnrolledClassResult(data) {
+    activeGuestToken = null;
+    guestGrantMeta = null;
+    removeKey(GUEST_GRANT_KEY);
+
+    const serverClasses = Array.isArray(data.enrolled_courses) && data.enrolled_courses.length
+      ? data.enrolled_courses
+      : Array.isArray(data.classes) && data.classes.length
+        ? data.classes
+        : null;
+
+    let classes;
+    if (serverClasses) {
+      classes = serverClasses.slice();
+    } else {
+      const existingClasses = (classStatus && Array.isArray(classStatus.classes)) ? classStatus.classes.slice() : [];
+      const joinedEntry = {
+        class_id: data.class_id,
+        course_id: normalizeCourseId(data.course_id || data.course_key),
+        course_key: data.course_key,
+        display_name: data.display_name,
+        academic_year: data.academic_year,
+        sign_in_method: data.sign_in_method || null,
+        review_courses: normalizeReviewList(data.review_courses),
+        role: isTeacher() ? "teacher" : "student",
+        joined_at: new Date().toISOString()
+      };
+      classes = existingClasses.filter((c) => c && c.class_id !== data.class_id);
+      classes.push(joinedEntry);
+    }
+
+    const prevStatus = classStatus && typeof classStatus === "object" ? classStatus : {};
+    publishClassStatus({
+      ...prevStatus,
+      ok: true,
+      is_teacher: isTeacher(),
+      enrolled: true,
+      enrollment_required: false,
+      student_id: data.student_id || prevStatus.student_id || null,
+      student_no: data.student_no !== undefined ? data.student_no : (prevStatus.student_no || null),
+      full_name: data.full_name !== undefined ? data.full_name : (prevStatus.full_name || null),
+      has_google: true,
+      has_pin: data.has_pin !== undefined ? !!data.has_pin : !!(prevStatus.has_pin || prevStatus.student_no),
+      classes,
+      enrolled_courses: classes,
+      review_courses: normalizeReviewList(
+        data.review_courses !== undefined ? data.review_courses : prevStatus.review_courses
+      )
+    }, true);
+
+    setAccessState(isTeacher() ? "teacher" : "student", true);
+
+    fetchClassStatus(role).then((fresh) => {
+      if (fresh && fresh.ok && fresh.data) {
+        publishClassStatus(fresh.data, true);
+      }
+    }).catch(() => {});
+
+    if (!isTeacher() && session && session.user) {
+      const cid = resolveEffectiveCourseId(data.course_id || data.course_key);
+      if (readPendingClaims(cid).length > 0) {
+        flushPendingClaims().catch(() => {});
+      }
+      if (isDirty(session.user.id, cid)) {
+        pushCloud(snapshot(cid), cid);
+      } else {
+        setSyncState("synced", "✓ Synced", "ok");
+      }
+    }
+  }
 
   async function enterClassWithCode(code) {
     if (!client) {
@@ -1720,6 +1962,19 @@
     );
 
     if (!data || !data.ok) {
+      // If caller is already signed in with Google and the server signaled google/both, enroll via join_class_with_code
+      if (
+        data &&
+        session &&
+        session.user &&
+        !isTeacher() &&
+        (data.requires_google === true || data.sign_in_method === "google" || data.sign_in_method === "both")
+      ) {
+        try {
+          const joined = await joinClassWithCode(code);
+          if (joined && joined.ok) return joined;
+        } catch {}
+      }
       return data || { ok: false, error: "Could not verify class code." };
     }
 
@@ -1733,15 +1988,18 @@
         displayName: data.display_name || null,
         academicYear: data.academic_year || null,
         expiresAt: data.expires_at || null,
-        roster: data.roster === true,
+        roster: data.roster === true || !!data.student_no,
+        studentId: data.student_id || null,
         studentNo: data.student_no || null,
         fullName: data.full_name || null,
+        hasGoogle: data.has_google === true,
+        hasPin: data.has_pin === true || data.roster === true || !!data.student_no,
         enrolledCourses: Array.isArray(data.enrolled_courses) ? data.enrolled_courses : null,
         reviewCourses: normalizeReviewList(data.review_courses)
       };
       saveStoredGuestGrant({ token: activeGuestToken, ...guestGrantMeta });
       setStatus(
-        guestGrantMeta.roster ? "Progress saved to class list" : "Progress saved on this device",
+        guestGrantMeta.roster ? "✓ Saved" : "Progress saved on this device",
         guestGrantMeta.roster ? "ok" : "local"
       );
       setAccessState("guest", true);
@@ -1749,49 +2007,7 @@
     }
 
     if (data.enrolled) {
-      activeGuestToken = null;
-      guestGrantMeta = null;
-      removeKey(GUEST_GRANT_KEY);
-
-      const existingClasses = (classStatus && Array.isArray(classStatus.classes)) ? classStatus.classes.slice() : [];
-      const joinedEntry = {
-        class_id: data.class_id,
-        course_id: normalizeCourseId(data.course_id || data.course_key),
-        course_key: data.course_key,
-        display_name: data.display_name,
-        academic_year: data.academic_year,
-        review_courses: normalizeReviewList(data.review_courses),
-        role: isTeacher() ? "teacher" : "student",
-        joined_at: new Date().toISOString()
-      };
-      const filtered = existingClasses.filter((c) => c && c.class_id !== data.class_id);
-      filtered.push(joinedEntry);
-      publishClassStatus({
-        ok: true,
-        is_teacher: isTeacher(),
-        enrolled: true,
-        enrollment_required: false,
-        classes: filtered
-      }, true);
-
-      setAccessState(isTeacher() ? "teacher" : "student", true);
-
-      fetchClassStatus(role).then((fresh) => {
-        if (fresh && fresh.ok && fresh.data) {
-          publishClassStatus(fresh.data, true);
-        }
-      }).catch(() => {});
-
-      if (!isTeacher() && session && session.user) {
-        if (readPendingClaims().length > 0) {
-          flushPendingClaims().catch(() => {});
-        }
-        if (isDirty(session.user.id)) {
-          pushCloud(snapshot());
-        } else {
-          setSyncState("synced", "✓ Synced", "ok");
-        }
-      }
+      applyEnrolledClassResult(data);
     }
 
     return data;
@@ -1805,7 +2021,12 @@
         error: "This PyQuest platform backend is not connected yet."
       };
     }
-    const cid = getOrCreateClientId();
+    const wasGoogle = !!(session && session.user);
+    if (wasGoogle && isTeacher()) {
+      return { ok: false, error: "Teachers sign in with Google. Sign out first to test a student account." };
+    }
+
+    const cid = wasGoogle ? null : getOrCreateClientId();
     const data = await callProtectedRpc(
       "enter_class_with_roster",
       {
@@ -1822,13 +2043,33 @@
     }
 
     if (data.guest_token) {
-      const courseId = normalizeCourseId(data.course_id || data.course_key);
-      // Shared lab PC hygiene: never carry over an earlier anonymous guest's local state
-      for (const id of DEFAULT_COURSE_LIST) {
-        removeKey(coreKey(id));
-        removeKey(guestStateKey(id));
-        removeKey(guestClaimsKey(id));
+      // If a non-teacher Google user signed in via PIN, clear Google auth locally without wiping the new roster token.
+      if (wasGoogle && client && session && session.user) {
+        suppressSignOutScrub = true;
+        try {
+          await client.auth.signOut({ scope: "local" });
+        } catch {}
+        session = null;
+        reconciledUid = null;
+        activeReconcileUid = null;
+        publishRole("student", false);
+        publishClassStatus(null, false);
+        setTimeout(() => { suppressSignOutScrub = false; }, 120);
       }
+
+      clearTimeout(syncTimer);
+      clearTimeout(rosterSyncTimer);
+      clearTimeout(retryTimer);
+      lastKnownVersionByCourse.clear();
+      lastKnownVersion = null;
+      pendingGoogleLink = null;
+
+      // Shared lab PC hygiene: strictly zero cross-student local guest merging.
+      // Scrub all local per-course state & guest keys and reset in-memory state BEFORE loading server state.
+      scrubCourseLocalState();
+      resetState({ memoryOnly: true });
+
+      const courseId = normalizeCourseId(data.course_id || data.course_key);
       activeGuestToken = String(data.guest_token);
       guestGrantMeta = {
         classId: data.class_id || null,
@@ -1838,17 +2079,110 @@
         academicYear: data.academic_year || null,
         expiresAt: data.expires_at || null,
         roster: true,
+        studentId: data.student_id || null,
         studentNo: data.student_no || null,
         fullName: data.full_name || null,
+        hasGoogle: data.has_google === true,
+        hasPin: true,
         enrolledCourses: Array.isArray(data.enrolled_courses) ? data.enrolled_courses : null,
         reviewCourses: normalizeReviewList(data.review_courses)
       };
       saveStoredGuestGrant({ token: activeGuestToken, ...guestGrantMeta });
       setStatus("✓ Saved", "ok");
+
+      // Preload this student's server progress for the target course before mounting app
+      const targetCid = resolveEffectiveCourseId(courseId);
+      await loadCourseProgress(targetCid).catch(() => {});
       setAccessState("guest", true);
     }
 
     return data;
+  }
+
+  async function linkGoogleWithPin(studentNo, pin) {
+    requireSignedIn("Sign in with Google first to link your student number.");
+    if (isTeacher()) {
+      return { ok: false, error: "Teacher accounts cannot be linked to a student number." };
+    }
+    const cleanNo = String(studentNo == null ? "" : studentNo).trim();
+    const cleanPin = String(pin == null ? "" : pin).trim();
+    if (!cleanNo || !cleanPin) {
+      return { ok: false, error: "Enter your student number and 6-digit PIN." };
+    }
+
+    const data = await callProtectedRpc(
+      "link_google_with_pin",
+      {
+        p_student_no: cleanNo,
+        p_pin: cleanPin
+      },
+      "Offline — could not link your student number and Google account right now."
+    );
+
+    if (!data || !data.ok) {
+      return data || { ok: false, error: "Could not link your student number and PIN." };
+    }
+
+    pendingGoogleLink = null;
+    activeGuestToken = null;
+    guestGrantMeta = null;
+    removeKey(GUEST_GRANT_KEY);
+    removeSessionKey(OAUTH_RETURN_KEY);
+
+    const fresh = await fetchClassStatus(role);
+    if (fresh && fresh.ok && fresh.data) {
+      publishClassStatus(fresh.data, true);
+    } else {
+      const prev = classStatus && typeof classStatus === "object" ? classStatus : {};
+      const nextClasses = Array.isArray(data.enrolled_courses) && data.enrolled_courses.length
+        ? data.enrolled_courses
+        : (Array.isArray(prev.classes) ? prev.classes : []);
+      publishClassStatus({
+        ...prev,
+        ok: true,
+        is_teacher: false,
+        enrolled: nextClasses.length > 0 || prev.enrolled === true,
+        enrollment_required: false,
+        student_id: data.student_id || prev.student_id || null,
+        student_no: data.student_no || cleanNo,
+        full_name: data.full_name || prev.full_name || null,
+        has_google: true,
+        has_pin: true,
+        classes: nextClasses,
+        enrolled_courses: nextClasses,
+        review_courses: normalizeReviewList(
+          data.review_courses !== undefined ? data.review_courses : prev.review_courses
+        )
+      }, true);
+    }
+
+    const targetCid = resolveEffectiveCourseId(activeCourseId);
+    lastKnownVersionByCourse.delete(targetCid);
+    const mergedState = await loadCourseProgress(targetCid).catch(() => null);
+    if (mergedState && typeof mergedState === "object") {
+      restoreState(mergedState, { trustedRemote: true, courseId: targetCid });
+    }
+
+    setAccessState(isEnrolled() ? "student" : "signed_in_no_class", true);
+    setSyncState("synced", "✓ Synced", "ok");
+    return data;
+  }
+
+  async function startLinkGoogleAccount() {
+    if (!isRosterStudent() || !guestGrantMeta || !guestGrantMeta.studentNo) {
+      return { ok: false, error: "Sign in with your student number and PIN first." };
+    }
+    if (client && activeGuestToken && !isBrowserOffline()) {
+      clearTimeout(rosterSyncTimer);
+      rosterSyncTimer = null;
+      await pushRosterProgress(snapshot(), rosterDirtyCourseId || activeCourseId).catch(() => {});
+    }
+    await signIn({
+      returnHash: "#profile",
+      linkRoster: true,
+      linkStudentNo: guestGrantMeta.studentNo
+    });
+    return { ok: true };
   }
 
   async function verifyGuestGrant(tokenOverride) {
@@ -1876,6 +2210,7 @@
     if (data && data.ok && data.valid === true) {
       const courseKey = data.course_key || (stored && stored.courseKey) || null;
       const courseId = normalizeCourseId(data.course_id || courseKey || (stored && stored.courseId));
+      const isRoster = data.roster === true || !!(stored && stored.roster) || !!(data.student_no);
       activeGuestToken = token;
       guestGrantMeta = {
         classId: data.class_id || (stored && stored.classId) || null,
@@ -1884,9 +2219,12 @@
         displayName: data.display_name || (stored && stored.displayName) || null,
         academicYear: data.academic_year || (stored && stored.academicYear) || null,
         expiresAt: data.expires_at || (stored && stored.expiresAt) || null,
-        roster: data.roster === true || !!(stored && stored.roster) || !!(data.student_no),
+        roster: isRoster,
+        studentId: data.student_id || (stored && stored.studentId) || null,
         studentNo: data.student_no || (stored && stored.studentNo) || null,
         fullName: data.full_name || (stored && stored.fullName) || null,
+        hasGoogle: data.has_google === true || (data.has_google === undefined && !!(stored && stored.hasGoogle)),
+        hasPin: data.has_pin === true || isRoster,
         enrolledCourses: Array.isArray(data.enrolled_courses)
           ? data.enrolled_courses
           : (stored && stored.enrolledCourses) || null,
@@ -1920,7 +2258,7 @@
     const oauthRet = readOAuthReturn();
     const token = typeof tokenOverride === "string" && tokenOverride.trim()
       ? tokenOverride.trim()
-      : (activeGuestToken || (oauthRet && oauthRet.guestToken) || (stored && stored.token) || "");
+      : (activeGuestToken || (oauthRet && oauthRet.guestToken) || (stored && !stored.roster && stored.token) || "");
 
     if (!token) {
       return { ok: false, error: "No guest class pass to claim." };
@@ -1933,30 +2271,7 @@
     );
 
     if (data && data.ok && data.enrolled) {
-      activeGuestToken = null;
-      guestGrantMeta = null;
-      removeKey(GUEST_GRANT_KEY);
-
-      const existingClasses = (classStatus && Array.isArray(classStatus.classes)) ? classStatus.classes.slice() : [];
-      const joinedEntry = {
-        class_id: data.class_id,
-        course_id: normalizeCourseId(data.course_id || data.course_key),
-        course_key: data.course_key,
-        display_name: data.display_name,
-        academic_year: data.academic_year,
-        review_courses: normalizeReviewList(data.review_courses),
-        role: isTeacher() ? "teacher" : "student",
-        joined_at: new Date().toISOString()
-      };
-      const filtered = existingClasses.filter((c) => c && c.class_id !== data.class_id);
-      filtered.push(joinedEntry);
-      publishClassStatus({
-        ok: true,
-        is_teacher: isTeacher(),
-        enrolled: true,
-        enrollment_required: false,
-        classes: filtered
-      }, true);
+      applyEnrolledClassResult(data);
     }
 
     return data || { ok: false, error: "Guest class pass is invalid or expired." };
@@ -1964,30 +2279,106 @@
 
   async function joinClassWithCode(code) {
     requireSignedIn("Sign in with Google to join your class.");
+    try {
+      const data = await callProtectedRpc(
+        "join_class_with_code",
+        { p_code: String(code == null ? "" : code) },
+        "Offline — could not join your class right now."
+      );
+      if (data && data.ok && data.enrolled) {
+        applyEnrolledClassResult(data);
+        return data;
+      }
+      if (data && (data.ok || data.error || data.sign_in_method || data.needs_roster || data.rate_limited)) {
+        return data;
+      }
+    } catch (err) {
+      if (!isRpcMissingError(err)) throw err;
+    }
     return enterClassWithCode(code);
   }
 
   async function getClassLeaderboard(classId) {
-    requireSignedIn("Sign in with Google to view the class leaderboard.");
-    if (!isTeacher() && classReady && !isEnrolled()) {
-      const err = new Error("Join your class with Google to view the official Class League.");
+    requireAppAccess("Enter your class code to view the class leaderboard.");
+    if (!isTeacher() && !isRosterStudent() && (!session || !session.user)) {
+      const err = new Error("Sign in to view the official Class League.");
+      err.code = "AUTH_REQUIRED";
+      throw err;
+    }
+    if (!isTeacher() && !isRosterStudent() && classReady && !isEnrolled()) {
+      const err = new Error("Join your class to view the official Class League.");
       err.code = "CLASS_REQUIRED";
       throw err;
     }
+    const targetClassId = classId ? String(classId) : getActiveClassId();
+    const params = { p_class_id: targetClassId || null };
+    const gt = guestTokenParam();
+    if (gt) params.p_guest_token = gt;
     return callProtectedRpc(
       "get_class_leaderboard",
-      { p_class_id: classId ? String(classId) : null },
+      params,
       "Offline — class leaderboard is temporarily unavailable."
     );
   }
 
   // -------------------------------------------------------------------------
-  // Roster Progress Sync (PR #42 Multi-Course)
+  // Per-Course Progress Sync (Unified load_course_progress & save_player_progress)
   // -------------------------------------------------------------------------
+
+  async function fetchServerCourseProgress(cid) {
+    if (!client) return { supported: false, data: null };
+    if (!isRosterStudent() && (!session || !session.user)) return { supported: false, data: null };
+    const targetCid = resolveEffectiveCourseId(cid);
+    try {
+      const res = await client.rpc("load_course_progress", {
+        p_course_id: targetCid,
+        p_guest_token: guestTokenParam()
+      });
+      if (res.error) {
+        if (isRpcMissingError(res.error)) return { supported: false, data: null };
+        throw res.error;
+      }
+      const data = res.data;
+      if (!data || typeof data !== "object") return { supported: false, data: null };
+      // Step 1 mock returns `{ ok: true }` without `state` for unrecognized RPCs; treat as unsupported fallback
+      if (!Object.prototype.hasOwnProperty.call(data, "state") && data.ok === true) {
+        return { supported: false, data: null };
+      }
+      if (data.ok === false && data.code === "CLASS_REQUIRED") {
+        handleMidSessionClassRequired();
+      }
+      return { supported: true, data };
+    } catch (err) {
+      if (isRpcMissingError(err)) return { supported: false, data: null };
+      throw err;
+    }
+  }
 
   async function fetchRosterProgress(cid) {
     if (!client || !activeGuestToken || !isRosterStudent()) return null;
-    const courseKey = courseKeyOf(resolveEffectiveCourseId(cid));
+    const targetCid = resolveEffectiveCourseId(cid);
+    try {
+      const serverRes = await fetchServerCourseProgress(targetCid);
+      if (serverRes.supported && serverRes.data && serverRes.data.ok) {
+        if (serverRes.data.state_version != null) {
+          setVersionForCourse(targetCid, Number(serverRes.data.state_version));
+        }
+        const st = serverRes.data.state && typeof serverRes.data.state === "object"
+          ? cloneState(serverRes.data.state)
+          : {};
+        const metrics = extractAuthoritativeMetrics(serverRes.data);
+        if (metrics) applyAuthoritativeMetricsToStateObj(st, metrics);
+        return st;
+      }
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        console.warn("PyQuest load_course_progress (roster) warning:", err);
+      } else {
+        throw err;
+      }
+    }
+
+    const courseKey = courseKeyOf(targetCid);
     try {
       const data = await callProtectedRpc(
         "roster_get_progress",
@@ -2011,7 +2402,7 @@
     if (!client || !activeGuestToken || !isRosterStudent() || isTeacher()) return;
     const targetCid = resolveEffectiveCourseId(cid);
     const courseKey = courseKeyOf(targetCid);
-    const payload = cloneState(state || snapshot(targetCid));
+    let payload = cloneState(state || snapshot(targetCid));
 
     if (isBrowserOffline()) {
       rosterDirtyCourseId = targetCid;
@@ -2025,20 +2416,72 @@
     rosterSyncInFlight = true;
     setStatus("Saving…", "local");
     try {
-      const data = await callProtectedRpc(
-        "roster_save_progress",
-        {
-          p_guest_token: activeGuestToken,
+      let usedUnified = false;
+      let data = null;
+      try {
+        let expectedVer = getVersionForCourse(targetCid);
+        let res = await client.rpc("save_player_progress", {
           p_state: payload,
-          p_course_key: courseKey
-        },
-        "Offline — could not save progress right now."
-      );
+          p_expected_version: expectedVer,
+          p_course_id: targetCid,
+          p_guest_token: activeGuestToken
+        });
+        if (!res.error) {
+          usedUnified = true;
+          data = res.data || null;
+          if (data && data.ok === false && data.code === "VERSION_CONFLICT") {
+            if (data.state_version != null) {
+              expectedVer = Number(data.state_version);
+              setVersionForCourse(targetCid, expectedVer);
+            }
+            const serverState = data.server_state && typeof data.server_state === "object" ? data.server_state : {};
+            payload = mergeConflictState(serverState, payload);
+            res = await client.rpc("save_player_progress", {
+              p_state: payload,
+              p_expected_version: expectedVer,
+              p_course_id: targetCid,
+              p_guest_token: activeGuestToken
+            });
+            if (res.error) throw res.error;
+            data = res.data || null;
+            if (data && data.ok && targetCid === resolveEffectiveCourseId()) {
+              const mergedMetrics = extractAuthoritativeMetrics(data);
+              if (mergedMetrics) applyAuthoritativeMetricsToStateObj(payload, mergedMetrics);
+              restoreState(payload, { trustedRemote: true, courseId: targetCid });
+            }
+          }
+        } else if (!isRpcMissingError(res.error)) {
+          throw res.error;
+        }
+      } catch (err) {
+        if (isNetworkError(err)) throw err;
+        usedUnified = false;
+      }
+
+      if (!usedUnified) {
+        data = await callProtectedRpc(
+          "roster_save_progress",
+          {
+            p_guest_token: activeGuestToken,
+            p_state: payload,
+            p_course_key: courseKey
+          },
+          "Offline — could not save progress right now."
+        );
+      }
+
       if (data && data.ok) {
+        if (data.state_version != null) {
+          setVersionForCourse(targetCid, Number(data.state_version));
+        }
+        syncServerMetricsIntoState(data);
         rosterDirtyCourseId = null;
         setStatus("✓ Saved", "ok");
       } else {
-        setStatus("Could not save progress", "warn");
+        if (data && data.code === "CLASS_REQUIRED") {
+          handleMidSessionClassRequired();
+        }
+        setStatus((data && data.error) || "Could not save progress", "warn");
       }
     } catch (err) {
       console.warn("PyQuest roster save failed:", err);
@@ -2075,9 +2518,12 @@
     if (isRosterStudent()) {
       const serverState = await fetchRosterProgress(cid);
       if (serverState && typeof serverState === "object") {
+        // Never write to guestStateKey on shared lab PCs
         writeJson(coreKey(cid), serverState);
         return serverState;
       }
+      // Clean empty course state so previous user data never bleeds across courses
+      removeKey(coreKey(cid));
       return null;
     }
 
@@ -2091,7 +2537,44 @@
     }
 
     if (session && session.user) {
-      const local = readUserLocal(session.user.id, cid);
+      const uid = session.user.id;
+      const local = readUserLocal(uid, cid);
+      const hasDirty = isDirty(uid, cid);
+      try {
+        const serverRes = await fetchServerCourseProgress(cid);
+        if (serverRes.supported && serverRes.data && serverRes.data.ok) {
+          if (serverRes.data.state_version != null) {
+            setVersionForCourse(cid, Number(serverRes.data.state_version));
+          }
+          const serverState = serverRes.data.state && typeof serverRes.data.state === "object"
+            ? cloneState(serverRes.data.state)
+            : {};
+          const metrics = extractAuthoritativeMetrics(serverRes.data);
+          if (metrics) applyAuthoritativeMetricsToStateObj(serverState, metrics);
+
+          let chosen = serverState;
+          let needsUpload = false;
+          if (hasDirty && local && local.state) {
+            chosen = mergeConflictState(serverState, local.state);
+            needsUpload = true;
+          } else if (local && local.state) {
+            const cloudTs = Date.parse(serverRes.data.updated_at || "") || 0;
+            if (local.timestamp > cloudTs + 1500 && meaningful(local.state)) {
+              chosen = mergeConflictState(serverState, local.state);
+              needsUpload = true;
+            }
+          }
+          writeJson(coreKey(cid), chosen);
+          writeUserLocal(uid, chosen, Date.parse(serverRes.data.updated_at || "") || Date.now(), cid);
+          if (needsUpload && !isBrowserOffline()) {
+            pushCloud(chosen, cid).catch(() => {});
+          }
+          return chosen;
+        }
+      } catch (err) {
+        console.warn("PyQuest load_course_progress warning:", err);
+      }
+
       if (local && local.state) {
         writeJson(coreKey(cid), local.state);
         return local.state;
@@ -2200,7 +2683,8 @@
     if (isTeacher()) {
       return { ok: true, demo: true, attempt_id: null, nonce: null, attemptId: null, attemptNonce: null };
     }
-    if (!client || !session || !session.user) {
+    const identified = !!((session && session.user) || isRosterStudent());
+    if (!client || !identified) {
       return { ok: true, guest: true, attempt_id: null, nonce: null, attemptId: null, attemptNonce: null };
     }
     const cleanId = String(payload.activityId || payload.activity_id || "").trim().slice(0, 120);
@@ -2212,6 +2696,7 @@
     const cleanVariant = variantId != null && String(variantId).trim() ? String(variantId).trim().slice(0, 120) : null;
     const ttlSeconds = Math.max(60, Math.min(7200, Math.round(Number(payload.ttlSeconds ?? payload.ttl_seconds) || 3600)));
     const forceNew = payload.forceNew === true || cleanFamily === "mock_final";
+    const targetCid = resolveEffectiveCourseId(payload.courseId || payload.course_id);
 
     if (!forceNew) {
       const cached = getCachedAttempt(cleanId);
@@ -2232,7 +2717,7 @@
       }
     }
 
-    const inflightKey = cleanId + "|" + (cleanVariant || "");
+    const inflightKey = targetCid + "|" + cleanId + "|" + (cleanVariant || "");
     if (!forceNew && inFlightAttempts.has(inflightKey)) {
       return inFlightAttempts.get(inflightKey);
     }
@@ -2247,7 +2732,9 @@
           p_activity_family: cleanFamily,
           p_variant_id: cleanVariant,
           p_ttl_seconds: ttlSeconds,
-          p_metadata: sanitizeClaimMetadata(payload.metadata)
+          p_metadata: sanitizeClaimMetadata(payload.metadata),
+          p_course_id: targetCid,
+          p_guest_token: guestTokenParam()
         });
         if (res.error) {
           if (isNetworkError(res.error)) {
@@ -2321,24 +2808,29 @@
     if (!norm) {
       return { ok: false, awarded: false, awarded_xp: 0, error: "Invalid reward claim payload." };
     }
-    if (!client || !session || !session.user) {
+    const identified = !!((session && session.user) || isRosterStudent());
+    if (!client || !identified) {
       return { ok: false, guest: true, code: "GUEST_LOCAL", awarded: false, awarded_xp: 0 };
     }
 
+    const targetCid = resolveEffectiveCourseId(payload && (payload.courseId || payload.course_id));
+    const targetClassId = (payload && (payload.classId || payload.class_id))
+      ? String(payload.classId || payload.class_id)
+      : getActiveClassId(targetCid);
     const explicitAttemptId = payload && (payload.attemptId || payload.attempt_id) ? String(payload.attemptId || payload.attempt_id) : null;
     const explicitAttemptNonce = payload && (payload.attemptNonce || payload.attempt_nonce) ? String(payload.attemptNonce || payload.attempt_nonce) : null;
     const cachedAttempt = (!explicitAttemptId && !explicitAttemptNonce) ? getCachedAttempt(norm.activity_id) : null;
     const attemptId = explicitAttemptId || (cachedAttempt ? cachedAttempt.attempt_id : null);
     const attemptNonce = explicitAttemptNonce || (cachedAttempt ? cachedAttempt.nonce : null);
 
-    const dedupKey = claimKeyOf(norm);
+    const dedupKey = targetCid + "|" + claimKeyOf(norm);
     if (inFlightClaims.has(dedupKey)) {
       return inFlightClaims.get(dedupKey);
     }
 
     const runPromise = (async () => {
       if (isBrowserOffline()) {
-        enqueuePendingClaim(norm);
+        enqueuePendingClaim(norm, targetCid);
         noteOfflineFailure();
         return {
           ok: false,
@@ -2362,12 +2854,15 @@
           p_metadata: sanitizeClaimMetadata(norm.metadata),
           p_reward_version: norm.reward_version,
           p_attempt_id: attemptId,
-          p_attempt_nonce: attemptNonce
+          p_attempt_nonce: attemptNonce,
+          p_course_id: targetCid,
+          p_class_id: targetClassId,
+          p_guest_token: guestTokenParam()
         });
 
         if (res.error) {
           if (isNetworkError(res.error)) {
-            enqueuePendingClaim(norm);
+            enqueuePendingClaim(norm, targetCid);
             noteOfflineFailure();
             return {
               ok: false,
@@ -2413,9 +2908,10 @@
           }
         };
 
+        const rawClaimKey = claimKeyOf(norm);
         if (data && data.ok === false && PERMANENT_ATTEMPT_REJECTION_CODES.has(data.code)) {
           clearAttemptEverywhere(data.activity_id);
-          removePendingClaimByKey(dedupKey);
+          removePendingClaimByKey(rawClaimKey, targetCid);
           const msgMap = {
             ATTEMPT_EXPIRED: "This activity session expired before submission — your code is preserved, please run it again to record your attempt.",
             ATTEMPT_ALREADY_FINALIZED: "This attempt was already recorded — repeating it awards +0 XP.",
@@ -2434,13 +2930,13 @@
         }
         if (data && data.ok) {
           clearAttemptEverywhere(data.activity_id);
-          removePendingClaimByKey(dedupKey);
+          removePendingClaimByKey(rawClaimKey, targetCid);
           syncServerMetricsIntoState(data);
         }
         return data;
       } catch (err) {
         if (isNetworkError(err)) {
-          enqueuePendingClaim(norm);
+          enqueuePendingClaim(norm, targetCid);
           noteOfflineFailure();
           return {
             ok: false,
@@ -2465,11 +2961,12 @@
     }
   }
 
-  async function syncGuestRewardClaims(claims, guestToken) {
+  async function syncGuestRewardClaims(claims, guestToken, courseIdOverride) {
     if (isTeacher()) {
       return { ok: true, demo: true, accepted_count: 0, skipped_duplicates: 0, added_xp: 0 };
     }
     requireSignedIn("Sign in with Google to sync guest rewards.");
+    const targetCid = resolveEffectiveCourseId(courseIdOverride);
     const list = Array.isArray(claims) ? claims : [];
     const seen = new Set();
     const sanitized = [];
@@ -2508,7 +3005,8 @@
         "sync_guest_reward_claims",
         {
           p_claims: batch,
-          p_guest_token: guestToken ? String(guestToken) : null
+          p_guest_token: guestToken ? String(guestToken) : null,
+          p_course_id: targetCid
         },
         "Offline — could not sync guest reward claims right now."
       );
@@ -2534,7 +3032,8 @@
   }
 
   async function flushPendingClaims() {
-    if (!client || !session || !session.user || isTeacher() || !roleReady || isBrowserOffline()) {
+    const canFlush = !!((session && session.user && roleReady) || isRosterStudent());
+    if (!client || !canFlush || isTeacher() || isBrowserOffline()) {
       return { ok: false, skipped: true, flushed: 0 };
     }
     const queue = readPendingClaims();
@@ -2608,12 +3107,72 @@
   // Teacher-Only Class Management, Roster, Vault & Dashboard Methods
   // -------------------------------------------------------------------------
 
-  async function teacherGetClassOverview() {
+  async function teacherGetClassOverview(courseId) {
     requireTeacher();
+    const cid = courseId ? normalizeCourseId(courseId) : null;
+    const params = cid ? { p_course_id: cid } : {};
     return callProtectedRpc(
       "teacher_get_class_overview",
-      {},
+      params,
       "Offline — could not load class overview right now."
+    );
+  }
+
+  async function teacherCreateClass(courseIdOrOpts, displayName, academicYear, signInMethod, initialCode) {
+    requireTeacher();
+    const opts = (courseIdOrOpts && typeof courseIdOrOpts === "object")
+      ? courseIdOrOpts
+      : {
+          courseId: courseIdOrOpts,
+          displayName,
+          academicYear,
+          signInMethod,
+          initialCode
+        };
+    const cid = normalizeCourseId(opts.courseId || opts.course_id || activeCourseId) || "cp1";
+    const dName = String(opts.displayName ?? opts.display_name ?? "").trim();
+    const aYear = String(opts.academicYear ?? opts.academic_year ?? "").trim();
+    const rawMethod = String(opts.signInMethod ?? opts.sign_in_method ?? "pin").trim().toLowerCase();
+    const method = (rawMethod === "google" || rawMethod === "both" || rawMethod === "pin") ? rawMethod : "pin";
+    const initCode = opts.initialCode ?? opts.initial_code;
+    const cleanCode = initCode != null && String(initCode).trim() ? String(initCode).trim() : null;
+    return callProtectedRpc(
+      "teacher_create_class",
+      {
+        p_course_id: cid,
+        p_display_name: dName,
+        p_academic_year: aYear,
+        p_sign_in_method: method,
+        p_initial_code: cleanCode
+      },
+      "Offline — could not create the class right now."
+    );
+  }
+
+  async function teacherSetClassSignInMethod(classId, method) {
+    requireTeacher();
+    const clean = String(method || "pin").trim().toLowerCase();
+    const valid = (clean === "google" || clean === "both" || clean === "pin") ? clean : "pin";
+    return callProtectedRpc(
+      "teacher_set_class_signin_method",
+      {
+        p_class_id: String(classId),
+        p_method: valid
+      },
+      "Offline — could not update the class sign-in method right now."
+    );
+  }
+
+  async function teacherSetReviewGrant(classId, targetCourseId, enabled = true) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_set_review_grant",
+      {
+        p_class_id: String(classId),
+        p_target_course_id: normalizeCourseId(targetCourseId) || String(targetCourseId || ""),
+        p_enabled: !!enabled
+      },
+      "Offline — could not update review access right now."
     );
   }
 
@@ -2736,15 +3295,50 @@
     );
   }
 
-  async function getClassProgress() {
+  async function teacherGetClassProgress(classId, courseId) {
     requireTeacher();
+    return callProtectedRpc(
+      "teacher_get_class_progress",
+      {
+        p_class_id: classId ? String(classId) : null,
+        p_course_id: courseId ? normalizeCourseId(courseId) : resolveEffectiveCourseId()
+      },
+      "Offline — could not load class progress right now."
+    );
+  }
+
+  async function getClassProgress(opts) {
+    requireTeacher();
+    const classId = opts && opts.classId ? String(opts.classId) : null;
+    const courseId = opts && opts.courseId ? normalizeCourseId(opts.courseId) : resolveEffectiveCourseId();
+    try {
+      const rpcRes = await client.rpc("teacher_get_class_progress", {
+        p_class_id: classId,
+        p_course_id: courseId
+      });
+      if (!rpcRes.error && rpcRes.data) {
+        if (Array.isArray(rpcRes.data)) return rpcRes.data;
+        if (Array.isArray(rpcRes.data.rows)) return rpcRes.data.rows;
+        if (Array.isArray(rpcRes.data.students)) return rpcRes.data.students;
+        if (Array.isArray(rpcRes.data.progress)) return rpcRes.data.progress;
+      }
+    } catch (err) {
+      if (!isRpcMissingError(err) && isNetworkError(err)) throw err;
+    }
     const res = await client
+      .from("player_progress")
+      .select("student_id,course_id,state,updated_at")
+      .order("updated_at", { ascending: false });
+    if (!res.error) {
+      return (res.data || []).filter((row) => !courseId || !row.course_id || normalizeCourseId(row.course_id) === courseId);
+    }
+    const legacyRes = await client
       .from("player_progress")
       .select("user_id,state,updated_at")
       .order("updated_at", { ascending: false });
-    if (res.error) throw res.error;
+    if (legacyRes.error) throw legacyRes.error;
     const myUid = session.user.id;
-    return (res.data || []).filter((row) => row && row.user_id !== myUid);
+    return (legacyRes.data || []).filter((row) => row && row.user_id !== myUid);
   }
 
   async function getTeacherAnswerKey(itemId) {
@@ -2773,9 +3367,10 @@
     return res.data || null;
   }
 
-  async function getVaultStatus() {
+  async function getVaultStatus(courseId) {
     requireTeacher();
-    const res = await client.rpc("get_vault_status");
+    const cid = courseId ? normalizeCourseId(courseId) : null;
+    const res = await client.rpc("get_vault_status", cid ? { p_course_id: cid } : {});
     if (res.error) throw res.error;
     return res.data || null;
   }
@@ -2910,7 +3505,9 @@
     st.setAttribute("aria-atomic", "true");
 
     if (isRosterStudent()) {
-      title.textContent = (guestGrantMeta && (guestGrantMeta.fullName || guestGrantMeta.studentNo)) || "Student";
+      const fName = (guestGrantMeta && guestGrantMeta.fullName) || "";
+      const sNo = (guestGrantMeta && guestGrantMeta.studentNo) || "";
+      title.textContent = fName && sNo ? (fName + " · " + sNo) : (fName || sNo || "Student");
       st.textContent = statusText || "✓ Saved";
       main.append(head, st);
       box.appendChild(main);
@@ -3089,7 +3686,35 @@
     }
   }
 
-  async function fetchCloud(uid) {
+  async function fetchCloud(uid, cid) {
+    const targetCid = resolveEffectiveCourseId(cid);
+    const serverRes = await fetchServerCourseProgress(targetCid);
+    if (serverRes.supported && serverRes.data) {
+      if (!serverRes.data.ok) {
+        if (serverRes.data.code === "CLASS_REQUIRED") return null;
+        throw new Error(serverRes.data.error || "Could not load course progress.");
+      }
+      if (serverRes.data.state_version != null) {
+        setVersionForCourse(targetCid, Number(serverRes.data.state_version));
+      } else {
+        setVersionForCourse(targetCid, null);
+      }
+      const st = serverRes.data.state && typeof serverRes.data.state === "object"
+        ? cloneState(serverRes.data.state)
+        : {};
+      const metrics = extractAuthoritativeMetrics(serverRes.data);
+      if (metrics) applyAuthoritativeMetricsToStateObj(st, metrics);
+      const hasContent = meaningful(st) || hasHelpPrefs(st) || Object.keys(st).length > 0;
+      if (!hasContent && serverRes.data.state_version == null && !serverRes.data.updated_at) {
+        return null;
+      }
+      return {
+        ...serverRes.data,
+        state: st
+      };
+    }
+
+    // Legacy Step 1 mock fallback (pre-Step 2 table shape)
     let res = await client
       .from("player_progress")
       .select("state,updated_at,state_version,authoritative_xp,authoritative_level,league_score,explorer_rank,explorer_tier,league_breakdown,legacy_xp_offset")
@@ -3107,9 +3732,9 @@
     if (res.error) throw res.error;
     const row = res.data || null;
     if (row && row.state_version != null) {
-      lastKnownVersion = Number(row.state_version);
+      setVersionForCourse(targetCid, Number(row.state_version));
     } else if (!row) {
-      lastKnownVersion = null;
+      setVersionForCourse(targetCid, null);
     }
     if (row && row.state && typeof row.state === "object") {
       const metrics = extractAuthoritativeMetrics(row);
@@ -3144,9 +3769,12 @@
     setSyncState("syncing", "Syncing…", "local");
 
     try {
+      let expectedVer = getVersionForCourse(targetCid);
       let res = await client.rpc("save_player_progress", {
         p_state: payload,
-        p_expected_version: lastKnownVersion
+        p_expected_version: expectedVer,
+        p_course_id: targetCid,
+        p_guest_token: null
       });
 
       if (res.error) throw res.error;
@@ -3159,14 +3787,17 @@
       if (data && data.ok === false && data.code === "VERSION_CONFLICT") {
         setSyncState("conflict-retry", "Syncing changes from another tab…", "local");
         if (data.state_version != null) {
-          lastKnownVersion = Number(data.state_version);
+          expectedVer = Number(data.state_version);
+          setVersionForCourse(targetCid, expectedVer);
         }
         const serverState = data.server_state && typeof data.server_state === "object" ? data.server_state : {};
         payload = mergeConflictState(serverState, payload);
 
         res = await client.rpc("save_player_progress", {
           p_state: payload,
-          p_expected_version: lastKnownVersion
+          p_expected_version: expectedVer,
+          p_course_id: targetCid,
+          p_guest_token: null
         });
         if (res.error) throw res.error;
         data = res.data || null;
@@ -3196,7 +3827,7 @@
       }
 
       if (data.state_version != null) {
-        lastKnownVersion = Number(data.state_version);
+        setVersionForCourse(targetCid, Number(data.state_version));
       }
 
       const syncedMetrics = syncServerMetricsIntoState(data);
@@ -3322,6 +3953,8 @@
     reconciledUid = null;
     activeReconcileUid = null;
     lastKnownVersion = null;
+    lastKnownVersionByCourse.clear();
+    pendingGoogleLink = null;
     inFlightClaims.clear();
     activeAttempts.clear();
     inFlightAttempts.clear();
@@ -3355,6 +3988,10 @@
           }
           setStatus("Progress saved on this device", "local");
         } else {
+          // Shared lab PC hygiene: pull authoritative server progress for this PIN student
+          const targetCid = resolveEffectiveCourseId(guestGrantMeta && guestGrantMeta.courseId);
+          await loadCourseProgress(targetCid).catch(() => {});
+          if (gen !== reconcileGen) return;
           setStatus("✓ Saved", "ok");
         }
         setAccessState("guest", true);
@@ -3388,6 +4025,7 @@
     const user = session.user;
     activeReconcileUid = uid;
     lastKnownVersion = null;
+    lastKnownVersionByCourse.clear();
 
     publishRole("student", false);
     publishClassStatus(null, false);
@@ -3400,13 +4038,25 @@
     if (oauthRet && oauthRet.courseId && !activeCourseId) {
       activeCourseId = oauthRet.courseId;
     }
+    const isLinkingFromPin = !!(oauthRet && oauthRet.linkRoster);
+    if (isLinkingFromPin) {
+      pendingGoogleLink = {
+        studentNo: oauthRet.linkStudentNo || "",
+        courseId: oauthRet.courseId || activeCourseId || null
+      };
+      if (!pendingReturnHash) pendingReturnHash = "#profile";
+      removeSessionKey(OAUTH_RETURN_KEY);
+    }
 
     const storedGrant = readStoredGuestGrant();
-    const guestTokenCandidate =
-      activeGuestToken ||
-      (oauthRet && oauthRet.guestToken) ||
-      (storedGrant && !storedGrant.roster && storedGrant.token) ||
-      null;
+    const guestTokenCandidate = isLinkingFromPin
+      ? null
+      : (
+          (!isRosterStudent() && activeGuestToken) ||
+          (oauthRet && oauthRet.guestToken) ||
+          (storedGrant && !storedGrant.roster && storedGrant.token) ||
+          null
+        );
 
     const resolvedRole = await fetchRole(uid);
     if (gen !== reconcileGen) return;
@@ -3421,8 +4071,10 @@
       clearTimeout(rosterSyncTimer);
       clearTimeout(retryTimer);
       pendingSync = false;
+      pendingGoogleLink = null;
       activeGuestToken = null;
       guestGrantMeta = null;
+      removeSessionKey(OAUTH_RETURN_KEY);
       const classRes = await fetchClassStatus("teacher");
       if (gen !== reconcileGen) return;
       publishClassStatus(classRes.data, classRes.ok);
@@ -3431,9 +4083,47 @@
       return;
     }
 
-    // Student account: check class status & auto-claim any valid anonymous guest pass
+    // Student account: check class status & auto-join pending class code or claim anonymous guest pass
     let classRes = await fetchClassStatus("student");
     if (gen !== reconcileGen) return;
+
+    if (
+      pendingGoogleLink &&
+      classRes &&
+      classRes.ok &&
+      classRes.data &&
+      classRes.data.student_no &&
+      (!pendingGoogleLink.studentNo ||
+        String(classRes.data.student_no).toUpperCase() === String(pendingGoogleLink.studentNo).toUpperCase())
+    ) {
+      // Already linked to this student number!
+      pendingGoogleLink = null;
+      removeKey(GUEST_GRANT_KEY);
+      activeGuestToken = null;
+      guestGrantMeta = null;
+    }
+
+    if (oauthRet && oauthRet.pendingClassCode) {
+      const codeToJoin = oauthRet.pendingClassCode;
+      removeSessionKey(OAUTH_RETURN_KEY);
+      try {
+        const joinRes = await client.rpc("join_class_with_code", { p_code: codeToJoin });
+        if (gen !== reconcileGen) return;
+        if (joinRes && !joinRes.error && joinRes.data && joinRes.data.ok && joinRes.data.enrolled) {
+          classRes = await fetchClassStatus("student");
+          if (gen !== reconcileGen) return;
+        } else if (joinRes && joinRes.error && isRpcMissingError(joinRes.error)) {
+          const enterRes = await client.rpc("enter_class_with_code", { p_code: codeToJoin, p_client_id: null });
+          if (gen !== reconcileGen) return;
+          if (enterRes && !enterRes.error && enterRes.data && enterRes.data.ok && enterRes.data.enrolled) {
+            classRes = await fetchClassStatus("student");
+            if (gen !== reconcileGen) return;
+          }
+        }
+      } catch (err) {
+        console.warn("PyQuest pending class-code join warning", err);
+      }
+    }
 
     const alreadyEnrolled = !!(classRes && classRes.ok && classRes.data && classRes.data.enrolled === true);
     if (!alreadyEnrolled && guestTokenCandidate) {
@@ -3463,7 +4153,7 @@
 
     let cloudRow = null;
     try {
-      cloudRow = await fetchCloud(uid);
+      cloudRow = await fetchCloud(uid, reconcileCid);
     } catch (err) {
       if (gen !== reconcileGen) return;
       console.error("PyQuest cloud load failed", err);
@@ -3512,20 +4202,20 @@
       }
     }
 
-    let guestProgress = readGuestProgress(reconcileCid);
-    if (!meaningful(guestProgress) && !hasHelpPrefs(guestProgress) && guestTokenCandidate) {
+    let guestProgress = isLinkingFromPin ? null : readGuestProgress(reconcileCid);
+    if (!isLinkingFromPin && !meaningful(guestProgress) && !hasHelpPrefs(guestProgress) && guestTokenCandidate) {
       const browserSnap = snapshot(reconcileCid);
       if (!activeUser && (meaningful(browserSnap) || hasHelpPrefs(browserSnap))) {
         guestProgress = browserSnap;
       }
     }
 
-    const storedGuestClaims = getGuestClaims(reconcileCid);
+    const storedGuestClaims = isLinkingFromPin ? [] : getGuestClaims(reconcileCid);
     const legacyGuestClaims = guestProgress ? extractLegacyGuestClaims(guestProgress, storedGuestClaims) : [];
     const guestClaimsToSync = [...storedGuestClaims, ...legacyGuestClaims];
 
     let chosen = null;
-    const hasGuestToMerge = !!(
+    const hasGuestToMerge = !isLinkingFromPin && !!(
       (guestProgress && (meaningful(guestProgress) || hasHelpPrefs(guestProgress))) ||
       guestClaimsToSync.length > 0
     );
@@ -3645,8 +4335,15 @@
       const currentHash = (opts && typeof opts.returnHash === "string")
         ? opts.returnHash
         : (location.hash || "");
+      const linkRoster = !!(opts && opts.linkRoster);
+      const linkStudentNo = (opts && typeof opts.linkStudentNo === "string" && opts.linkStudentNo.trim())
+        ? opts.linkStudentNo.trim()
+        : (linkRoster && guestGrantMeta && guestGrantMeta.studentNo ? guestGrantMeta.studentNo : "");
+      const pendingClassCode = (opts && typeof opts.pendingClassCode === "string" && opts.pendingClassCode.trim())
+        ? opts.pendingClassCode.trim()
+        : null;
 
-      if (!isTeacher() && !isRosterStudent()) {
+      if (!isTeacher() && !isRosterStudent() && !linkRoster) {
         const snap = snapshot();
         if (meaningful(snap) || hasHelpPrefs(snap)) {
           writeJson(coreKey(), snap);
@@ -3657,11 +4354,14 @@
       }
 
       const stored = readStoredGuestGrant();
-      const guestToken = (!isRosterStudent() && (activeGuestToken || (stored && !stored.roster && stored.token))) || null;
+      const guestToken = (!linkRoster && !isRosterStudent() && (activeGuestToken || (stored && !stored.roster && stored.token))) || null;
       writeSessionJson(OAUTH_RETURN_KEY, {
         hash: currentHash,
         guestToken,
         courseId: activeCourseId,
+        pendingClassCode,
+        linkRoster,
+        linkStudentNo,
         ts: Date.now()
       });
 
@@ -3692,6 +4392,9 @@
     rosterPendingSync = false;
 
     if (wasRoster && client && activeGuestToken && !isBrowserOffline()) {
+      if (readPendingClaims().length > 0) {
+        await flushPendingClaims().catch(() => {});
+      }
       await pushRosterProgress(snapshot(), rosterDirtyCourseId || activeCourseId).catch(() => {});
     } else if (client && session && session.user && !wasTeacher && roleReady && !isBrowserOffline()) {
       if (readPendingClaims().length > 0) {
@@ -3708,6 +4411,8 @@
     activeReconcileUid = null;
     reconciledUid = null;
     lastKnownVersion = null;
+    lastKnownVersionByCourse.clear();
+    pendingGoogleLink = null;
     inFlightClaims.clear();
     activeAttempts.clear();
     inFlightAttempts.clear();
@@ -3749,7 +4454,12 @@
       hasAppAccess,
       isGuest,
       isRosterStudent,
+      isRosterGuest: isRosterStudent,
+      isIdentifiedStudent,
       getRosterIdentity,
+      getStudentIdentity,
+      getPendingGoogleLink,
+      clearPendingGoogleLink,
       isSignedIn,
       isEnrolled,
       isClassReady,
@@ -3760,9 +4470,10 @@
       getGuestGrant,
       getSession: () => session,
       getSyncStatus,
-      getLastKnownVersion: () => lastKnownVersion,
+      getLastKnownVersion: (cid) => (cid ? getVersionForCourse(cid) : lastKnownVersion),
       isBackendConfigured: () => backendConfigured,
       getPlatformName: () => platformName,
+      getRedirectUrl: () => REDIRECT_URL,
       onAccessChange,
       consumeReturnHash,
       attachApp,
@@ -3770,14 +4481,18 @@
       // Multi-course scoping & course lists
       getActiveCourseId,
       setActiveCourseId,
+      getActiveClassId,
       getEnrolledCourses,
       getReviewCourses,
       hasCourseAccess,
       loadCourseProgress,
-      // Auth & Class-Code / Roster flows
+      // Auth, Class-Code, Roster PIN & Account Linking flows
       enterClassWithCode,
       enterClassWithRoster,
+      linkGoogleWithPin,
+      startLinkGoogleAccount,
       verifyGuestGrant,
+      verifySessionToken: verifyGuestGrant,
       claimGuestGrant,
       joinClassWithCode,
       refreshClassStatus,
@@ -3804,6 +4519,10 @@
       getClassLeaderboard,
       // Teacher-only class management, roster, answer vault & dashboard wrappers
       teacherGetClassOverview,
+      teacherCreateClass,
+      teacherSetClassSignInMethod,
+      teacherSetReviewGrant,
+      teacherGetClassProgress,
       teacherGetLeagueAnalytics,
       teacherRecomputeClassLeague,
       teacherRotateClassCode,
@@ -3957,11 +4676,14 @@
     client.auth.onAuthStateChange((event, nextSession) => {
       setTimeout(() => {
         if (event === "SIGNED_OUT") {
+          if (suppressSignOutScrub) return;
           const prevUid = session && session.user ? session.user.id : reconciledUid;
           reconcileGen++;
           activeReconcileUid = null;
           reconciledUid = null;
           lastKnownVersion = null;
+          lastKnownVersionByCourse.clear();
+          pendingGoogleLink = null;
           inFlightClaims.clear();
           activeAttempts.clear();
           inFlightAttempts.clear();
