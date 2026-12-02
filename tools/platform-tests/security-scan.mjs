@@ -30,7 +30,8 @@
  *      - ZERO user-visible `"legacy XP"` labels in student-facing engine/HTML files
  *   5. Client Hardening:
  *      - Frozen non-writable globals (`PQPlatform`, `PQCoursePacks`, `PQCloud`, `PQTeacher`,
- *        `PQCoach`, `PQDeck`, `PQMastery`, `PQFinalExam`, `PQHelp`, `PQCourseRegistry`),
+ *        `PQCoach`, `PQDeck`, `PQMastery`, `PQPacing`, `PQReviewBridge`, `PQFinalExam`,
+ *        `PQHelp`, `PQCourseRegistry`),
  *        non-configurable `PQC_MATRIX` getter, zero direct `player_progress.upsert`,
  *        lab-PC state scrubbing, formula-safe UTF-8 BOM CSV exports
  *   6. Complete `pyquest/supabase-schema.sql` Security Audit:
@@ -39,8 +40,10 @@
  *      - 100% of `CREATE TABLE` statements use `IF NOT EXISTS`, enable RLS, revoke all from
  *        `public, anon, authenticated`, and grant ZERO `anon` table privileges
  *      - `public.students` & `pin_hash` are NEVER selectable by `anon` or `authenticated`
+ *      - `public.review_activity` RLS-enabled & write-locked
  *      - 100% of `SECURITY DEFINER` functions explicitly set `search_path = ''`
- *      - Teacher-only & authenticated-only RPCs NEVER granted to `anon`
+ *      - Teacher-only & authenticated-only RPCs (`teacher_get_review_grants`, etc.) NEVER granted to `anon`
+ *      - Guest+Auth RPCs (`record_review_activity`, etc.) granted to `anon, authenticated`
  *
  * Exits 0 on 100% pass, non-zero on any failure.
  */
@@ -193,6 +196,7 @@ function listPublicFiles(dir) {
     "engine/pyquest-ui.css",
     "engine/cloud-sync.js",
     "engine/platform-shell.js",
+    "engine/review-bridge.js",
     "engine/pacing-engine.js",
     "engine/pyquest-core.js",
     "engine/deck-mastery.js",
@@ -267,6 +271,7 @@ function listPublicFiles(dir) {
     const staticSrcs = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].map((m) => m[1]);
     const forbiddenEager = [
       "pyquest-core.js",
+      "review-bridge.js",
       "pacing-engine.js",
       "registry.js",
       "bank-w01-w07.js",
@@ -342,6 +347,7 @@ function listPublicFiles(dir) {
       rel === "cp2/index.html" ||
       rel === "dsa/index.html" ||
       rel === "engine/pyquest-core.js" ||
+      rel === "engine/review-bridge.js" ||
       rel === "engine/pacing-engine.js" ||
       rel === "engine/onboarding-help.js"
     );
@@ -465,6 +471,7 @@ function listPublicFiles(dir) {
     "cp2/index.html",
     "dsa/index.html",
     "engine/platform-shell.js",
+    "engine/review-bridge.js",
     "engine/pacing-engine.js",
     "engine/onboarding-help.js",
     "engine/final-exam.js",
@@ -539,13 +546,14 @@ function listPublicFiles(dir) {
       /["']load_course_progress["']/.test(cloudSrc)
   );
   check(
-    "cloud-sync: enforces lab-PC hygiene (scrubCourseLocalState on PIN sign-in & scrubAllPersonalAndGuestStorage on sign-out)",
+    "cloud-sync: enforces lab-PC hygiene (scrubCourseLocalState on PIN sign-in, scrubAllPersonalAndGuestStorage on sign-out & clears review return ctx)",
     /scrubCourseLocalState\(\)/.test(cloudSrc) &&
       /scrubAllPersonalAndGuestStorage\(/.test(cloudSrc) &&
-      /GUEST_GRANT_KEY/.test(cloudSrc)
+      /GUEST_GRANT_KEY/.test(cloudSrc) &&
+      /pq_review_return_ctx_v1/.test(cloudSrc)
   );
   check(
-    "cloud-sync: exports all Step 2 + Step 3 auth, linking, pacing, checkpoint & teacher RPC wrappers",
+    "cloud-sync: exports all Step 2 + Step 3 + Step 4 auth, linking, pacing, checkpoint, review & teacher RPC wrappers",
     [
       "enterClassWithCode",
       "enterClassWithRoster",
@@ -573,6 +581,11 @@ function listPublicFiles(dir) {
       "teacherSetCheckpointPolicy",
       "teacherSetCheckpointExcused",
       "teacherGetClassPacingGrid",
+      "recordReviewActivity",
+      "teacherGetReviewGrants",
+      "teacherSetReviewGrant",
+      "isReviewOnlyCourse",
+      "getGrantingClassForReview",
     ].every((fn) => new RegExp(`\\b${fn}\\b`).test(cloudSrc))
   );
   check(
@@ -580,6 +593,18 @@ function listPublicFiles(dir) {
     /function\s+sanitizeServerSubmissions\b/.test(cloudSrc) &&
       /sanitizeServerSubmissions\s*\(\s*submissions/.test(cloudSrc) &&
       !/clean\.(?:score|raw_score|effective_score|grade)\s*=/.test(cloudSrc)
+  );
+
+  const reviewBridgeSrc = read("engine/review-bridge.js");
+  check(
+    "review-bridge: freezes non-writable globalThis.PQReviewBridge, loads lazily via platform-shell.js & uses tab-scoped sessionStorage",
+    /Object\.defineProperty\(globalThis,\s*["']PQReviewBridge["']/.test(reviewBridgeSrc) &&
+      /Object\.freeze\(\{[\s\S]*buildCrossCourseSuggestions[\s\S]*returnToMainCourse/.test(reviewBridgeSrc) &&
+      /writable:\s*false/.test(reviewBridgeSrc) &&
+      /configurable:\s*false/.test(reviewBridgeSrc) &&
+      /engine\/review-bridge\.js/.test(shellSrc) &&
+      /pq_review_return_ctx_v1/.test(reviewBridgeSrc) &&
+      /sessionStorage/.test(reviewBridgeSrc)
   );
 
   const pacingSrc = read("engine/pacing-engine.js");
@@ -595,9 +620,10 @@ function listPublicFiles(dir) {
 
   const teacherSrc = read("engine/teacher-mode.js");
   check(
-    "teacher-mode: freezes non-writable PQTeacher & checks PQCloud.isTeacher() (never localStorage/URL)",
+    "teacher-mode: freezes non-writable PQTeacher (incl. renderReviewAccess) & checks PQCloud.isTeacher() (never localStorage/URL)",
     /Object\.defineProperty\(globalThis,\s*["']PQTeacher["']/.test(teacherSrc) &&
-      /Object\.freeze\(\{[\s\S]*isTeacher/.test(teacherSrc) &&
+      /Object\.freeze\(\{[\s\S]*isTeacher[\s\S]*renderReviewAccess/.test(teacherSrc) &&
+      /function\s+renderReviewAccess\b/.test(teacherSrc) &&
       /cloud\.isTeacher\(\)\s*===\s*true/.test(teacherSrc) &&
       !/localStorage|URLSearchParams/.test(teacherSrc)
   );
@@ -729,7 +755,7 @@ function listPublicFiles(dir) {
       : `${discoveredTables.length}/${discoveredTables.length} locked down`
   );
 
-  // Confirm core Step 2 + Step 3 tables exist
+  // Confirm core Step 2 + Step 3 + Step 4 tables exist
   const requiredCoreTables = [
     "public.courses",
     "public.user_roles",
@@ -740,6 +766,7 @@ function listPublicFiles(dir) {
     "public.class_memberships",
     "public.class_guest_grants",
     "public.review_grants",
+    "public.review_activity",
     "public.class_code_rate_limits",
     "public.rpc_rate_limits",
     "public.activities",
@@ -762,7 +789,7 @@ function listPublicFiles(dir) {
   const discoveredSet = new Set(discoveredTables.map((t) => t.toLowerCase()));
   const missingCore = requiredCoreTables.filter((t) => !discoveredSet.has(t));
   check(
-    `sql: all ${requiredCoreTables.length} required Step 2 + Step 3 multi-course tables defined`,
+    `sql: all ${requiredCoreTables.length} required Step 2 + Step 3 + Step 4 multi-course tables defined`,
     missingCore.length === 0,
     missingCore.length ? `missing: ${missingCore.join(", ")}` : `${requiredCoreTables.length}/${requiredCoreTables.length} present`
   );
@@ -838,6 +865,7 @@ function listPublicFiles(dir) {
     "public.checkpoint_attempts",
     "public.diagnostic_results",
     "public.grades",
+    "public.review_activity",
   ];
   const badWriteTables = [];
   for (const tbl of noClientWriteTables) {
@@ -898,6 +926,7 @@ function listPublicFiles(dir) {
     "public.teacher_set_enrollment_open",
     "public.teacher_deactivate_class_codes",
     "public.teacher_revoke_guest_grants",
+    "public.teacher_get_review_grants",
     "public.teacher_set_review_grant",
     "public.teacher_get_class_overview",
     "public.teacher_get_class_progress",
@@ -958,6 +987,7 @@ function listPublicFiles(dir) {
     "public.submit_checkpoint_attempt",
     "public.submit_placement_diagnostic",
     "public.get_my_course_pacing",
+    "public.record_review_activity",
   ];
   const badGuestAuthRpcs = [];
   for (const rpc of guestAndAuthRpcs) {

@@ -496,6 +496,53 @@ using (
   )
 );
 
+-- Cross-course review practice activity log (written & read ONLY via SECURITY DEFINER RPCs; zero direct client access)
+create table if not exists public.review_activity (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  source_class_id uuid not null references public.classes(id) on delete cascade,
+  source_course_id text not null references public.courses(id),
+  review_course_id text not null references public.courses(id),
+  item_id text not null check (length(btrim(item_id)) between 1 and 120),
+  skill_id text check (skill_id is null or length(btrim(skill_id)) <= 80),
+  visited_count integer not null default 1 check (visited_count >= 1),
+  completed boolean not null default false,
+  first_visited_at timestamptz not null default now(),
+  last_visited_at timestamptz not null default now(),
+  completed_at timestamptz,
+  constraint review_activity_student_source_course_item_uniq
+    unique (student_id, source_class_id, review_course_id, item_id)
+);
+
+create index if not exists idx_review_activity_source_class_student
+  on public.review_activity (source_class_id, student_id);
+
+create index if not exists idx_review_activity_student_review_course
+  on public.review_activity (student_id, review_course_id);
+
+alter table public.review_activity enable row level security;
+revoke all on table public.review_activity from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'review_activity'
+  loop
+    execute format('drop policy %I on public.review_activity', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to review activity"
+on public.review_activity
+for all
+to authenticated
+using (false)
+with check (false);
+
 -- Dual-bucket rate limits for class-code entry (internal only; zero client access)
 create table if not exists public.class_code_rate_limits (
   bucket_key text primary key,
@@ -3766,30 +3813,33 @@ begin
     accuracy = excluded.accuracy,
     updated_at = now();
 
-  -- Upsert league_evidence for (student_id, course_id)
-  insert into public.league_evidence (
-    student_id, course_id, class_id, authoritative_xp, authoritative_level,
-    league_score, explorer_rank, explorer_tier,
-    weeks_covered, strong_topics, mastered_topics, bosses_defeated, league_breakdown
-  )
-  values (
-    p_student_id, v_cid, v_class_id, v_auth_xp, v_auth_level,
-    v_league_score, v_rank, v_tier,
-    v_weeks_cov, v_strong, v_mastered, v_bosses, v_breakdown
-  )
-  on conflict (student_id, course_id) do update set
-    class_id = coalesce(excluded.class_id, public.league_evidence.class_id),
-    authoritative_xp = excluded.authoritative_xp,
-    authoritative_level = excluded.authoritative_level,
-    league_score = excluded.league_score,
-    explorer_rank = excluded.explorer_rank,
-    explorer_tier = excluded.explorer_tier,
-    weeks_covered = excluded.weeks_covered,
-    strong_topics = excluded.strong_topics,
-    mastered_topics = excluded.mastered_topics,
-    bosses_defeated = excluded.bosses_defeated,
-    league_breakdown = excluded.league_breakdown,
-    updated_at = now();
+  -- Upsert league_evidence ONLY when student is actively enrolled in a class for this course
+  -- (review-only practice NEVER pollutes target course league_evidence!)
+  if v_class_id is not null then
+    insert into public.league_evidence (
+      student_id, course_id, class_id, authoritative_xp, authoritative_level,
+      league_score, explorer_rank, explorer_tier,
+      weeks_covered, strong_topics, mastered_topics, bosses_defeated, league_breakdown
+    )
+    values (
+      p_student_id, v_cid, v_class_id, v_auth_xp, v_auth_level,
+      v_league_score, v_rank, v_tier,
+      v_weeks_cov, v_strong, v_mastered, v_bosses, v_breakdown
+    )
+    on conflict (student_id, course_id) do update set
+      class_id = coalesce(excluded.class_id, public.league_evidence.class_id),
+      authoritative_xp = excluded.authoritative_xp,
+      authoritative_level = excluded.authoritative_level,
+      league_score = excluded.league_score,
+      explorer_rank = excluded.explorer_rank,
+      explorer_tier = excluded.explorer_tier,
+      weeks_covered = excluded.weeks_covered,
+      strong_topics = excluded.strong_topics,
+      mastered_topics = excluded.mastered_topics,
+      bosses_defeated = excluded.bosses_defeated,
+      league_breakdown = excluded.league_breakdown,
+      updated_at = now();
+  end if;
 
   -- Patch authoritative metrics into player_progress.state
   v_patch := jsonb_build_object(
@@ -5599,6 +5649,30 @@ begin
 
     delete from public.grades where student_id = v_google_stu.id;
 
+    -- 6b) Merge Step 4 cross-course review_activity cleanly (preserving completed & summing visited_count)
+    insert into public.review_activity (
+      student_id, source_class_id, source_course_id, review_course_id,
+      item_id, skill_id, visited_count, completed,
+      first_visited_at, last_visited_at, completed_at
+    )
+    select
+      v_target.id, ra.source_class_id, ra.source_course_id, ra.review_course_id,
+      ra.item_id, ra.skill_id, ra.visited_count, ra.completed,
+      ra.first_visited_at, ra.last_visited_at, ra.completed_at
+    from public.review_activity ra
+    where ra.student_id = v_google_stu.id
+    on conflict (student_id, source_class_id, review_course_id, item_id) do update set
+      skill_id = coalesce(nullif(btrim(public.review_activity.skill_id), ''), excluded.skill_id),
+      visited_count = public.review_activity.visited_count + excluded.visited_count,
+      completed = (public.review_activity.completed or excluded.completed),
+      first_visited_at = least(public.review_activity.first_visited_at, excluded.first_visited_at),
+      last_visited_at = greatest(public.review_activity.last_visited_at, excluded.last_visited_at),
+      completed_at = case
+        when public.review_activity.completed_at is null then excluded.completed_at
+        when excluded.completed_at is null then public.review_activity.completed_at
+        else least(public.review_activity.completed_at, excluded.completed_at)
+      end;
+
     -- 7) Move active grants & audit rows, then remove the merged Google-only row
     update public.class_guest_grants set student_id = v_target.id where student_id = v_google_stu.id;
     update public.competitive_audit_log set student_id = v_target.id where student_id = v_google_stu.id;
@@ -6226,38 +6300,42 @@ begin
     returning state_version, updated_at into v_new_version, v_updated_at;
   end if;
 
-  -- Ensure league_evidence stays materialized for this course
-  insert into public.league_evidence (
-    student_id, course_id, class_id, authoritative_xp, authoritative_level,
-    league_score, explorer_rank, explorer_tier,
-    weeks_covered, strong_topics, mastered_topics, bosses_defeated, league_breakdown
-  )
-  values (
-    v_caller.student_id, v_cid, v_access.class_id, v_auth_xp, v_auth_level,
-    v_league_score, v_rank, v_tier,
-    coalesce((v_metrics ->> 'weeks_covered')::integer, 0),
-    coalesce((v_metrics ->> 'strong_topics')::integer, 0),
-    coalesce((v_metrics ->> 'mastered_topics')::integer, 0),
-    coalesce((v_metrics ->> 'bosses_defeated')::integer, 0),
-    v_breakdown
-  )
-  on conflict (student_id, course_id) do update set
-    class_id = coalesce(excluded.class_id, public.league_evidence.class_id),
-    authoritative_xp = excluded.authoritative_xp,
-    authoritative_level = excluded.authoritative_level,
-    league_score = excluded.league_score,
-    explorer_rank = excluded.explorer_rank,
-    explorer_tier = excluded.explorer_tier,
-    weeks_covered = excluded.weeks_covered,
-    strong_topics = excluded.strong_topics,
-    mastered_topics = excluded.mastered_topics,
-    bosses_defeated = excluded.bosses_defeated,
-    league_breakdown = excluded.league_breakdown,
-    updated_at = now();
+  -- Ensure league_evidence stays materialized ONLY for actively enrolled courses
+  -- (review-only progress saves cleanly under (student_id, review_course_id) without polluting target course league_evidence!)
+  if not coalesce(v_access.is_review, false) and v_access.class_id is not null then
+    insert into public.league_evidence (
+      student_id, course_id, class_id, authoritative_xp, authoritative_level,
+      league_score, explorer_rank, explorer_tier,
+      weeks_covered, strong_topics, mastered_topics, bosses_defeated, league_breakdown
+    )
+    values (
+      v_caller.student_id, v_cid, v_access.class_id, v_auth_xp, v_auth_level,
+      v_league_score, v_rank, v_tier,
+      coalesce((v_metrics ->> 'weeks_covered')::integer, 0),
+      coalesce((v_metrics ->> 'strong_topics')::integer, 0),
+      coalesce((v_metrics ->> 'mastered_topics')::integer, 0),
+      coalesce((v_metrics ->> 'bosses_defeated')::integer, 0),
+      v_breakdown
+    )
+    on conflict (student_id, course_id) do update set
+      class_id = coalesce(excluded.class_id, public.league_evidence.class_id),
+      authoritative_xp = excluded.authoritative_xp,
+      authoritative_level = excluded.authoritative_level,
+      league_score = excluded.league_score,
+      explorer_rank = excluded.explorer_rank,
+      explorer_tier = excluded.explorer_tier,
+      weeks_covered = excluded.weeks_covered,
+      strong_topics = excluded.strong_topics,
+      mastered_topics = excluded.mastered_topics,
+      bosses_defeated = excluded.bosses_defeated,
+      league_breakdown = excluded.league_breakdown,
+      updated_at = now();
+  end if;
 
   return jsonb_build_object(
     'ok', true,
     'course_id', v_cid,
+    'is_review', coalesce(v_access.is_review, false),
     'state_version', v_new_version,
     'updated_at', v_updated_at,
     'authoritative_xp', v_auth_xp,
@@ -6936,6 +7014,7 @@ begin
   return jsonb_build_object(
     'ok', true,
     'course_id', v_cid,
+    'is_review', coalesce(v_access.is_review, false),
     'awarded', v_awarded,
     'already_claimed', (not v_awarded),
     'activity_id', v_activity_id,
@@ -7983,10 +8062,11 @@ begin
   -- Remove passes issued for this class
   delete from public.class_guest_grants where class_id = p_class_id;
 
-  -- Remove class-scoped checkpoints, attempts & grades
+  -- Remove class-scoped checkpoints, attempts, grades & review activity attributed to this source class
   delete from public.checkpoint_attempts where class_id = p_class_id;
   delete from public.checkpoints where class_id = p_class_id;
   delete from public.grades where class_id = p_class_id;
+  delete from public.review_activity where source_class_id = p_class_id;
 
   -- Remove course-scoped data for students whose only class in this course was p_class_id
   if cardinality(v_course_only_sids) > 0 then
@@ -8194,6 +8274,7 @@ begin
   return jsonb_build_object(
     'ok', true,
     'class_id', p_class_id,
+    'course_id', v_class.course_id,
     'target_course_id', v_target,
     'enabled', coalesce(p_enabled, true)
   );
@@ -8399,7 +8480,13 @@ begin
     from public.class_memberships cm
     join public.students s on s.id = cm.student_id
     left join public.player_progress pp on pp.student_id = s.id and pp.course_id = v_cid
-    where cm.class_id = p_class_id and cm.active = true and cm.role = 'student';
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (
+        s.auth_user_id is null
+        or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher')
+      );
   else
     v_cid := nullif(lower(btrim(coalesce(p_course_id, ''))), '');
 
@@ -8418,7 +8505,21 @@ begin
     into v_rows
     from public.player_progress pp
     join public.students s on s.id = pp.student_id
-    where (v_cid is null or pp.course_id = v_cid);
+    where (v_cid is null or pp.course_id = v_cid)
+      and exists (
+        select 1
+        from public.class_memberships cm
+        join public.classes c on c.id = cm.class_id
+        where cm.student_id = pp.student_id
+          and cm.active = true
+          and cm.role = 'student'
+          and c.active = true
+          and c.course_id = pp.course_id
+      )
+      and (
+        s.auth_user_id is null
+        or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher')
+      );
   end if;
 
   return jsonb_build_object('ok', true, 'rows', v_rows);
@@ -10450,6 +10551,7 @@ declare
   v_grade_summary jsonb;
   v_chk public.checkpoints%rowtype;
   v_rl_bucket text;
+  v_other_course text;
 begin
   select * into v_caller from private.resolve_caller_student(p_guest_token);
 
@@ -10490,6 +10592,39 @@ begin
   for update;
 
   if not found then
+    -- If caller only has review access to this attempt's target course (and is not enrolled), return review_mode_no_checkpoints
+    select ca.course_id into v_other_course
+    from public.checkpoint_attempts ca
+    where ca.id = p_attempt_id
+    limit 1;
+
+    if v_other_course is not null
+       and not exists (
+         select 1
+         from public.class_memberships cm
+         join public.classes c on c.id = cm.class_id
+         where cm.student_id = v_caller.student_id
+           and cm.active = true
+           and c.active = true
+           and c.course_id = v_other_course
+       )
+       and exists (
+         select 1
+         from public.class_memberships cm
+         join public.classes c on c.id = cm.class_id
+         join public.review_grants rg on rg.class_id = c.id
+         where cm.student_id = v_caller.student_id
+           and cm.active = true
+           and c.active = true
+           and rg.enabled = true
+           and rg.target_course_id = v_other_course
+       ) then
+      return jsonb_build_object(
+        'ok', false, 'error', 'review_mode_no_checkpoints', 'code', 'REVIEW_MODE_NO_CHECKPOINTS',
+        'message', 'Checkpoints are only available in your enrolled classes, not in review courses.'
+      );
+    end if;
+
     return jsonb_build_object('ok', false, 'error', 'attempt_not_found', 'code', 'ATTEMPT_NOT_FOUND', 'message', 'Checkpoint attempt not found.');
   end if;
 
@@ -10512,6 +10647,36 @@ begin
 
   if not found then
     return jsonb_build_object('ok', false, 'error', 'class_not_found', 'code', 'CLASS_NOT_FOUND', 'message', 'Class not found.');
+  end if;
+
+  -- Re-verify ACTIVE enrollment in v_att.class_id (review-only access MUST NEVER submit checkpoints!)
+  if not exists (
+    select 1 from public.class_memberships cm
+    where cm.class_id = v_att.class_id
+      and cm.student_id = v_caller.student_id
+      and cm.role = 'student'
+      and cm.active = true
+  ) then
+    if exists (
+      select 1
+      from public.class_memberships cm
+      join public.classes c on c.id = cm.class_id
+      join public.review_grants rg on rg.class_id = c.id
+      where cm.student_id = v_caller.student_id
+        and cm.active = true
+        and c.active = true
+        and rg.enabled = true
+        and rg.target_course_id = v_class.course_id
+    ) then
+      return jsonb_build_object(
+        'ok', false, 'error', 'review_mode_no_checkpoints', 'code', 'REVIEW_MODE_NO_CHECKPOINTS',
+        'message', 'Checkpoints are only available in your enrolled classes, not in review courses.'
+      );
+    end if;
+    return jsonb_build_object(
+      'ok', false, 'error', 'not_enrolled', 'code', 'NOT_ENROLLED',
+      'message', 'You are not enrolled in this class.'
+    );
   end if;
 
   v_cal := private.normalize_class_calendar(v_class.calendar);
@@ -10858,6 +11023,7 @@ declare
   v_has_chk boolean;
   v_is_missing boolean;
   v_chk_obj jsonb;
+  v_granting_classes jsonb := '[]'::jsonb;
   v_now timestamptz := now();
 begin
   select * into v_caller from private.resolve_caller_student(p_guest_token);
@@ -10897,7 +11063,8 @@ begin
       'checkpoints', '[]'::jsonb,
       'checkpoints_by_week', '{}'::jsonb,
       'grade', null,
-      'diagnostics', '[]'::jsonb
+      'diagnostics', '[]'::jsonb,
+      'granting_classes', '[]'::jsonb
     );
   end if;
 
@@ -10927,10 +11094,33 @@ begin
   where dr.student_id = v_caller.student_id
     and dr.course_id = v_cid;
 
-  -- Review-only mode: all built weeks unlocked, NO checkpoints, NO grade!
+  -- Review-only mode: all built weeks unlocked, NO checkpoints, NO grade, lists granting_classes!
   if coalesce(v_access.is_review, false) then
     v_cal := private.normalize_class_calendar('{"open_all_weeks":true,"total_weeks":14}'::jsonb);
     v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+
+    select coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'class_id', c.id,
+          'course_id', c.course_id,
+          'course_key', c.course_key,
+          'display_name', c.display_name
+        )
+        order by cm.joined_at desc, c.created_at asc
+      ),
+      '[]'::jsonb
+    )
+    into v_granting_classes
+    from public.class_memberships cm
+    join public.classes c on c.id = cm.class_id
+    join public.review_grants rg on rg.class_id = c.id
+    where cm.student_id = v_caller.student_id
+      and cm.active = true
+      and c.active = true
+      and rg.enabled = true
+      and rg.target_course_id = v_cid;
+
     return jsonb_build_object(
       'ok', true,
       'course_id', v_cid,
@@ -10945,7 +11135,8 @@ begin
       'checkpoints', '[]'::jsonb,
       'checkpoints_by_week', '{}'::jsonb,
       'grade', null,
-      'diagnostics', v_diags
+      'diagnostics', v_diags,
+      'granting_classes', v_granting_classes
     );
   end if;
 
@@ -11051,7 +11242,8 @@ begin
     'checkpoints', v_chks,
     'checkpoints_by_week', v_chks_by_week,
     'grade', v_grade,
-    'diagnostics', v_diags
+    'diagnostics', v_diags,
+    'granting_classes', '[]'::jsonb
   );
 end;
 $$;
@@ -11100,8 +11292,23 @@ declare
   v_act_done integer;
   v_diag jsonb;
   v_rev_courses text[];
+  v_rev_used_courses jsonb;
   v_rev_skills jsonb;
-  v_rev_count integer;
+  v_rev_visited integer;
+  v_rev_completed integer;
+  v_rev_last_at timestamptz;
+  v_ra_courses text[];
+  v_ra_skills text[];
+  v_ra_visited integer;
+  v_ra_completed integer;
+  v_ra_last_at timestamptz;
+  v_st_rev jsonb;
+  v_st_courses text[];
+  v_st_skills text[];
+  v_st_visited integer;
+  v_st_completed integer;
+  v_st_last_at timestamptz;
+  v_st_last_txt text;
   v_rev_activity jsonb;
   v_students jsonb := '[]'::jsonb;
   v_enrolled_count integer := 0;
@@ -11314,45 +11521,107 @@ begin
     order by dr.completed_at desc
     limit 1;
 
-    -- Review activity in other courses (combines state.reviewActivity hook + granted review courses progress/attempts)
-    v_rev_skills := '[]'::jsonb;
-    v_rev_count := 0;
+    -- Review activity in other courses: aggregates directly from public.review_activity + state.reviewActivity fallback
+    select
+      coalesce(array_agg(distinct ra.review_course_id order by ra.review_course_id), array[]::text[]),
+      coalesce(array_agg(distinct btrim(ra.skill_id) order by btrim(ra.skill_id)) filter (where nullif(btrim(coalesce(ra.skill_id, '')), '') is not null), array[]::text[]),
+      count(*)::integer,
+      count(*) filter (where ra.completed)::integer,
+      max(ra.last_visited_at)
+    into v_ra_courses, v_ra_skills, v_ra_visited, v_ra_completed, v_ra_last_at
+    from public.review_activity ra
+    where ra.source_class_id = p_class_id
+      and ra.student_id = v_stu.student_id;
+
+    v_st_courses := array[]::text[];
+    v_st_skills := array[]::text[];
+    v_st_visited := 0;
+    v_st_completed := 0;
+    v_st_last_at := null;
+
     if jsonb_typeof(v_stu.state -> 'reviewActivity') = 'object' then
-      if coalesce(v_stu.state -> 'reviewActivity' ->> 'count', '') ~ '^\d+$' then
-        v_rev_count := (v_stu.state -> 'reviewActivity' ->> 'count')::integer;
+      v_st_rev := v_stu.state -> 'reviewActivity';
+
+      if coalesce(v_st_rev ->> 'items_visited', '') ~ '^\d+$' then
+        v_st_visited := (v_st_rev ->> 'items_visited')::integer;
+      elsif coalesce(v_st_rev ->> 'visited_count', '') ~ '^\d+$' then
+        v_st_visited := (v_st_rev ->> 'visited_count')::integer;
+      elsif coalesce(v_st_rev ->> 'count', '') ~ '^\d+$' then
+        v_st_visited := (v_st_rev ->> 'count')::integer;
       end if;
-      if jsonb_typeof(v_stu.state -> 'reviewActivity' -> 'skills') = 'array' then
-        v_rev_skills := v_stu.state -> 'reviewActivity' -> 'skills';
+
+      if coalesce(v_st_rev ->> 'completed_count', '') ~ '^\d+$' then
+        v_st_completed := (v_st_rev ->> 'completed_count')::integer;
+      elsif coalesce(v_st_rev ->> 'count', '') ~ '^\d+$' then
+        v_st_completed := (v_st_rev ->> 'count')::integer;
+      end if;
+
+      if jsonb_typeof(v_st_rev -> 'courses') = 'array' then
+        select coalesce(array_agg(distinct lower(btrim(val)) order by lower(btrim(val))), array[]::text[])
+        into v_st_courses
+        from (select value #>> '{}' as val from jsonb_array_elements(v_st_rev -> 'courses')) t
+        where nullif(btrim(coalesce(val, '')), '') is not null;
+      end if;
+
+      if jsonb_typeof(v_st_rev -> 'skills_visited') = 'array' or jsonb_typeof(v_st_rev -> 'skills') = 'array' then
+        select coalesce(array_agg(distinct btrim(val) order by btrim(val)), array[]::text[])
+        into v_st_skills
+        from (
+          select value #>> '{}' as val
+          from jsonb_array_elements(
+            case when jsonb_typeof(v_st_rev -> 'skills_visited') = 'array' then v_st_rev -> 'skills_visited' else '[]'::jsonb end
+          )
+          union
+          select value #>> '{}' as val
+          from jsonb_array_elements(
+            case when jsonb_typeof(v_st_rev -> 'skills') = 'array' then v_st_rev -> 'skills' else '[]'::jsonb end
+          )
+        ) t
+        where nullif(btrim(coalesce(val, '')), '') is not null;
+      end if;
+
+      v_st_last_txt := nullif(btrim(coalesce(v_st_rev ->> 'last_activity_at', v_st_rev ->> 'last_at', '')), '');
+      if v_st_last_txt is not null then
+        begin
+          v_st_last_at := v_st_last_txt::timestamptz;
+        exception when others then
+          v_st_last_at := null;
+        end;
       end if;
     end if;
 
-    if coalesce(cardinality(v_rev_courses), 0) > 0 then
-      select
-        greatest(v_rev_count, count(distinct a.item_id)::integer)
-      into v_rev_count
-      from public.attempts a
-      where a.student_id = v_stu.student_id
-        and a.course_id = any(v_rev_courses)
-        and a.solved_at is not null;
+    select coalesce(jsonb_agg(distinct c order by c), '[]'::jsonb)
+    into v_rev_used_courses
+    from (
+      select unnest(coalesce(v_ra_courses, array[]::text[])) as c
+      union
+      select unnest(coalesce(v_st_courses, array[]::text[])) as c
+    ) rc
+    where nullif(btrim(coalesce(c, '')), '') is not null;
 
-      select coalesce(jsonb_agg(distinct sk order by sk), '[]'::jsonb)
-      into v_rev_skills
-      from (
-        select value #>> '{}' as sk from jsonb_array_elements(v_rev_skills)
-        union
-        select m.topic as sk
-        from public.mastery m
-        where m.student_id = v_stu.student_id
-          and m.course_id = any(v_rev_courses)
-          and m.distinct_solved > 0
-      ) rsk
-      where nullif(btrim(coalesce(sk, '')), '') is not null;
-    end if;
+    select coalesce(jsonb_agg(distinct sk order by sk), '[]'::jsonb)
+    into v_rev_skills
+    from (
+      select unnest(coalesce(v_ra_skills, array[]::text[])) as sk
+      union
+      select unnest(coalesce(v_st_skills, array[]::text[])) as sk
+    ) rsk
+    where nullif(btrim(coalesce(sk, '')), '') is not null;
+
+    v_rev_completed := greatest(coalesce(v_ra_completed, 0), coalesce(v_st_completed, 0));
+    v_rev_visited := greatest(coalesce(v_ra_visited, 0), coalesce(v_st_visited, 0), v_rev_completed);
+    v_rev_last_at := case
+      when v_ra_last_at is null then v_st_last_at
+      when v_st_last_at is null then v_ra_last_at
+      else greatest(v_ra_last_at, v_st_last_at)
+    end;
 
     v_rev_activity := jsonb_build_object(
-      'courses', coalesce(to_jsonb(v_rev_courses), '[]'::jsonb),
+      'courses', coalesce(v_rev_used_courses, '[]'::jsonb),
       'skills_visited', coalesce(v_rev_skills, '[]'::jsonb),
-      'completed_count', coalesce(v_rev_count, 0)
+      'items_visited', v_rev_visited,
+      'completed_count', v_rev_completed,
+      'last_activity_at', v_rev_last_at
     );
 
     v_students := v_students || jsonb_build_array(
@@ -11537,6 +11806,7 @@ begin
     'schedule', v_sched,
     'policy', v_pol,
     'current_week', v_current_week,
+    'review_courses', coalesce(to_jsonb(v_rev_courses), '[]'::jsonb),
     'summary', jsonb_build_object(
       'enrolled_count', v_enrolled_count,
       'on_track_count', v_on_track_count,
@@ -11555,6 +11825,423 @@ $$;
 
 revoke all on function public.teacher_get_class_pacing_grid(uuid) from public, anon, authenticated;
 grant execute on function public.teacher_get_class_pacing_grid(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 13) Step 4: Cross-Course Review Access & Prerequisite Activity RPCs
+-- ---------------------------------------------------------------------------
+
+-- 13a) record_review_activity (Google & PIN students; verifies active review_grant; upserts review_activity)
+create or replace function public.record_review_activity(
+  p_review_course_id text,
+  p_item_id text,
+  p_skill_id text default null,
+  p_completed boolean default false,
+  p_source_class_id uuid default null,
+  p_source_course_id text default null,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_caller record;
+  v_rev_cid text;
+  v_item_id text;
+  v_skill_id text;
+  v_src_cid_filter text;
+  v_completed boolean;
+  v_src_class_id uuid := null;
+  v_src_course_id text := null;
+  v_rl_bucket text;
+  v_now timestamptz := now();
+  v_row record;
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+
+  v_rev_cid := lower(btrim(coalesce(p_review_course_id, '')));
+  v_item_id := left(btrim(coalesce(p_item_id, '')), 120);
+  v_skill_id := nullif(left(btrim(coalesce(p_skill_id, '')), 80), '');
+  v_src_cid_filter := nullif(lower(btrim(coalesce(p_source_course_id, ''))), '');
+  v_completed := coalesce(p_completed, false);
+
+  if v_caller.is_teacher then
+    return jsonb_build_object(
+      'ok', true,
+      'demo', true,
+      'source_class_id', p_source_class_id,
+      'source_course_id', v_src_cid_filter,
+      'review_course_id', v_rev_cid,
+      'item_id', v_item_id,
+      'skill_id', v_skill_id,
+      'visited_count', 1,
+      'completed', v_completed,
+      'last_visited_at', v_now,
+      'completed_at', case when v_completed then v_now else null end
+    );
+  end if;
+
+  if v_caller.student_id is null then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'class_required',
+      'code', 'CLASS_REQUIRED',
+      'message', 'Class pass is invalid or expired.'
+    );
+  end if;
+
+  v_rl_bucket := 'rev_act:stu:' || v_caller.student_id::text;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 120, 30) then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'rate_limited',
+      'code', 'RATE_LIMITED',
+      'message', 'Too many review activity requests. Please wait a moment.',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
+  end if;
+
+  if v_item_id = '' then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'invalid_item_id',
+      'code', 'INVALID_ITEM_ID',
+      'message', 'Item ID is required.'
+    );
+  end if;
+
+  if v_rev_cid = '' or not exists (
+    select 1 from public.courses co where co.id = v_rev_cid and co.active = true
+  ) then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'review_access_not_granted',
+      'code', 'REVIEW_ACCESS_NOT_GRANTED',
+      'message', 'Review access is not enabled for this course.'
+    );
+  end if;
+
+  -- Priority 1: explicit p_source_class_id if student is actively enrolled AND class holds active review_grant
+  if p_source_class_id is not null then
+    select c.id, c.course_id
+    into v_src_class_id, v_src_course_id
+    from public.class_memberships cm
+    join public.classes c on c.id = cm.class_id
+    join public.review_grants rg on rg.class_id = c.id
+    where cm.student_id = v_caller.student_id
+      and cm.class_id = p_source_class_id
+      and cm.active = true
+      and c.active = true
+      and c.course_id <> v_rev_cid
+      and rg.target_course_id = v_rev_cid
+      and rg.enabled = true
+    limit 1;
+  end if;
+
+  -- Priority 2: matching enrolled class for p_source_course_id holding active review_grant
+  if v_src_class_id is null and v_src_cid_filter is not null then
+    select c.id, c.course_id
+    into v_src_class_id, v_src_course_id
+    from public.class_memberships cm
+    join public.classes c on c.id = cm.class_id
+    join public.review_grants rg on rg.class_id = c.id
+    where cm.student_id = v_caller.student_id
+      and cm.active = true
+      and c.active = true
+      and c.course_id = v_src_cid_filter
+      and c.course_id <> v_rev_cid
+      and rg.target_course_id = v_rev_cid
+      and rg.enabled = true
+    order by cm.joined_at desc, c.created_at desc
+    limit 1;
+  end if;
+
+  -- Priority 3: PIN session's own token class if it holds active review_grant
+  if v_src_class_id is null and v_caller.token_class_id is not null then
+    select c.id, c.course_id
+    into v_src_class_id, v_src_course_id
+    from public.class_memberships cm
+    join public.classes c on c.id = cm.class_id
+    join public.review_grants rg on rg.class_id = c.id
+    where cm.student_id = v_caller.student_id
+      and cm.class_id = v_caller.token_class_id
+      and cm.active = true
+      and c.active = true
+      and c.course_id <> v_rev_cid
+      and rg.target_course_id = v_rev_cid
+      and rg.enabled = true
+    limit 1;
+  end if;
+
+  -- Priority 4: any active enrolled class granting p_review_course_id
+  if v_src_class_id is null then
+    select c.id, c.course_id
+    into v_src_class_id, v_src_course_id
+    from public.class_memberships cm
+    join public.classes c on c.id = cm.class_id
+    join public.review_grants rg on rg.class_id = c.id
+    where cm.student_id = v_caller.student_id
+      and cm.active = true
+      and c.active = true
+      and c.course_id <> v_rev_cid
+      and rg.target_course_id = v_rev_cid
+      and rg.enabled = true
+    order by cm.joined_at desc, c.created_at desc
+    limit 1;
+  end if;
+
+  if v_src_class_id is null then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'review_access_not_granted',
+      'code', 'REVIEW_ACCESS_NOT_GRANTED',
+      'message', 'Review access is not enabled for this course.'
+    );
+  end if;
+
+  insert into public.review_activity (
+    student_id, source_class_id, source_course_id, review_course_id,
+    item_id, skill_id, visited_count, completed,
+    first_visited_at, last_visited_at, completed_at
+  )
+  values (
+    v_caller.student_id, v_src_class_id, v_src_course_id, v_rev_cid,
+    v_item_id, v_skill_id, 1, v_completed,
+    v_now, v_now, case when v_completed then v_now else null end
+  )
+  on conflict (student_id, source_class_id, review_course_id, item_id) do update set
+    skill_id = coalesce(excluded.skill_id, public.review_activity.skill_id),
+    visited_count = public.review_activity.visited_count + 1,
+    completed = (public.review_activity.completed or excluded.completed),
+    last_visited_at = v_now,
+    completed_at = case
+      when public.review_activity.completed_at is not null then public.review_activity.completed_at
+      when excluded.completed then v_now
+      else null
+    end
+  returning visited_count, completed, skill_id, last_visited_at, completed_at
+  into v_row;
+
+  return jsonb_build_object(
+    'ok', true,
+    'source_class_id', v_src_class_id,
+    'source_course_id', v_src_course_id,
+    'review_course_id', v_rev_cid,
+    'item_id', v_item_id,
+    'skill_id', v_row.skill_id,
+    'visited_count', v_row.visited_count,
+    'completed', v_row.completed,
+    'last_visited_at', v_row.last_visited_at,
+    'completed_at', v_row.completed_at
+  );
+end;
+$$;
+
+revoke all on function public.record_review_activity(text, text, text, boolean, uuid, text, text) from public, anon, authenticated;
+grant execute on function public.record_review_activity(text, text, text, boolean, uuid, text, text) to anon, authenticated;
+
+-- 13b) teacher_get_review_grants (teacher-only; grants + recommended flags + class review summary & per-student activity)
+create or replace function public.teacher_get_review_grants(p_class_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_grants jsonb := '[]'::jsonb;
+  v_top_skills jsonb := '[]'::jsonb;
+  v_students jsonb := '[]'::jsonb;
+  v_active_students integer := 0;
+  v_total_visited integer := 0;
+  v_total_completed integer := 0;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id, course_key, display_name, academic_year
+  into v_class
+  from public.classes
+  where id = p_class_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  -- All other active courses with enabled state and default recommended hints
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'target_course_id', g.target_course_id,
+        'course_key', g.course_key,
+        'title', g.title,
+        'tagline', g.tagline,
+        'enabled', g.enabled,
+        'recommended', g.recommended
+      )
+      order by g.recommended desc, g.target_course_id asc
+    ),
+    '[]'::jsonb
+  )
+  into v_grants
+  from (
+    select
+      co.id as target_course_id,
+      co.course_key,
+      co.title,
+      co.tagline,
+      coalesce(rg.enabled, false) as enabled,
+      (
+        (v_class.course_id = 'dsa' and co.id in ('cp1', 'cp2'))
+        or (v_class.course_id = 'cp2' and co.id = 'cp1')
+      ) as recommended
+    from public.courses co
+    left join public.review_grants rg
+      on rg.class_id = v_class.id
+     and rg.target_course_id = co.id
+    where co.active = true
+      and co.id <> v_class.course_id
+  ) g;
+
+  -- Per-student review activity for active students of this class
+  with active_students as (
+    select
+      s.id as student_id,
+      s.student_no,
+      s.full_name
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (
+        s.auth_user_id is null
+        or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher')
+      )
+  ),
+  stu_agg as (
+    select
+      st.student_id,
+      st.student_no,
+      st.full_name,
+      coalesce(
+        (select jsonb_agg(distinct ra.review_course_id order by ra.review_course_id)
+         from public.review_activity ra
+         where ra.source_class_id = p_class_id and ra.student_id = st.student_id),
+        '[]'::jsonb
+      ) as courses,
+      coalesce(
+        (select jsonb_agg(distinct btrim(ra.skill_id) order by btrim(ra.skill_id))
+         from public.review_activity ra
+         where ra.source_class_id = p_class_id
+           and ra.student_id = st.student_id
+           and nullif(btrim(coalesce(ra.skill_id, '')), '') is not null),
+        '[]'::jsonb
+      ) as skills_visited,
+      coalesce(
+        (select count(*)::integer
+         from public.review_activity ra
+         where ra.source_class_id = p_class_id and ra.student_id = st.student_id),
+        0
+      ) as items_visited,
+      coalesce(
+        (select count(*) filter (where ra.completed)::integer
+         from public.review_activity ra
+         where ra.source_class_id = p_class_id and ra.student_id = st.student_id),
+        0
+      ) as completed_count,
+      (select max(ra.last_visited_at)
+       from public.review_activity ra
+       where ra.source_class_id = p_class_id and ra.student_id = st.student_id) as last_activity_at
+    from active_students st
+  )
+  select
+    coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'student_id', sa.student_id,
+          'student_no', sa.student_no,
+          'full_name', sa.full_name,
+          'courses', sa.courses,
+          'skills_visited', sa.skills_visited,
+          'items_visited', sa.items_visited,
+          'completed_count', sa.completed_count,
+          'last_activity_at', sa.last_activity_at
+        )
+        order by sa.items_visited desc, sa.completed_count desc, sa.last_activity_at desc nulls last, sa.full_name asc, sa.student_no asc, sa.student_id asc
+      ),
+      '[]'::jsonb
+    ),
+    count(*) filter (where sa.items_visited > 0)::integer,
+    coalesce(sum(sa.items_visited)::integer, 0),
+    coalesce(sum(sa.completed_count)::integer, 0)
+  into v_students, v_active_students, v_total_visited, v_total_completed
+  from stu_agg sa;
+
+  -- Top revisited prerequisite skills across active students in this class
+  with skill_agg as (
+    select
+      btrim(ra.skill_id) as skill_id,
+      ra.review_course_id,
+      count(distinct ra.student_id)::integer as students_count,
+      count(*)::integer as items_visited,
+      count(*) filter (where ra.completed)::integer as completed_count
+    from public.review_activity ra
+    join public.class_memberships cm
+      on cm.class_id = p_class_id
+     and cm.student_id = ra.student_id
+     and cm.active = true
+     and cm.role = 'student'
+    join public.students s on s.id = cm.student_id
+    where ra.source_class_id = p_class_id
+      and nullif(btrim(coalesce(ra.skill_id, '')), '') is not null
+      and (
+        s.auth_user_id is null
+        or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher')
+      )
+    group by btrim(ra.skill_id), ra.review_course_id
+    order by count(distinct ra.student_id) desc, count(*) filter (where ra.completed) desc, count(*) desc, btrim(ra.skill_id) asc, ra.review_course_id asc
+    limit 15
+  )
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'skill_id', sk.skill_id,
+        'review_course_id', sk.review_course_id,
+        'students_count', sk.students_count,
+        'items_visited', sk.items_visited,
+        'completed_count', sk.completed_count
+      )
+      order by sk.students_count desc, sk.completed_count desc, sk.items_visited desc, sk.skill_id asc, sk.review_course_id asc
+    ),
+    '[]'::jsonb
+  )
+  into v_top_skills
+  from skill_agg sk;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', v_class.id,
+    'course_id', v_class.course_id,
+    'course_key', v_class.course_key,
+    'display_name', v_class.display_name,
+    'academic_year', v_class.academic_year,
+    'grants', v_grants,
+    'summary', jsonb_build_object(
+      'active_students_count', v_active_students,
+      'total_items_visited', v_total_visited,
+      'total_items_completed', v_total_completed,
+      'top_skills', v_top_skills
+    ),
+    'students', v_students
+  );
+end;
+$$;
+
+revoke all on function public.teacher_get_review_grants(uuid) from public, anon, authenticated;
+grant execute on function public.teacher_get_review_grants(uuid) to authenticated;
 
 -- Harden Supabase's pre-installed event trigger helper if present
 do $$

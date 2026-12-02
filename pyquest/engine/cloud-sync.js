@@ -364,6 +364,12 @@
       removeKey(pendingClaimsKey(cid));
       removeKey(recentKey(cid));
     }
+    removeSessionKey("pq_review_return_ctx_v1");
+    try {
+      if (globalThis.PQReviewBridge && typeof PQReviewBridge.clearReturnContext === "function") {
+        PQReviewBridge.clearReturnContext();
+      }
+    } catch {}
   }
 
   function scrubAllPersonalAndGuestStorage(uid) {
@@ -394,6 +400,12 @@
       }
     } catch {}
     removeSessionKey(OAUTH_RETURN_KEY);
+    removeSessionKey("pq_review_return_ctx_v1");
+    try {
+      if (globalThis.PQReviewBridge && typeof PQReviewBridge.clearReturnContext === "function") {
+        PQReviewBridge.clearReturnContext();
+      }
+    } catch {}
   }
 
   // -------------------------------------------------------------------------
@@ -569,6 +581,101 @@
     if (enrolled.some((c) => c.course_id === cid)) return true;
     const review = getReviewCourses();
     return review.some((c) => c.course_id === cid);
+  }
+
+  function isReviewOnlyCourse(courseId) {
+    if (!hasAppAccess() || isTeacher()) return false;
+    const cid = normalizeCourseId(courseId || activeCourseId);
+    if (!cid) return false;
+    const enrolled = getEnrolledCourses();
+    if (enrolled.some((c) => c.course_id === cid)) return false;
+    const cachedPacing = pacingCacheByCourse.get(cid);
+    if (cachedPacing && cachedPacing.is_review === true) return true;
+    const review = getReviewCourses();
+    return review.some((c) => c.course_id === cid);
+  }
+
+  function getGrantingClassForReview(reviewCourseId) {
+    const cid = normalizeCourseId(reviewCourseId || activeCourseId);
+    if (!cid || isTeacher()) return null;
+    const enrolled = getEnrolledCourses();
+    const cachedPacing = pacingCacheByCourse.get(cid);
+    const serverGranting = (cachedPacing && Array.isArray(cachedPacing.granting_classes))
+      ? cachedPacing.granting_classes
+      : [];
+
+    // 1. Prefer the active return-context source class/course if the student jumped from it
+    try {
+      if (globalThis.PQReviewBridge && typeof PQReviewBridge.getReturnContext === "function") {
+        const ret = PQReviewBridge.getReturnContext(cid);
+        if (ret) {
+          if (ret.fromClassId) {
+            const matchSrv = serverGranting.find((g) => g && String(g.class_id) === String(ret.fromClassId));
+            if (matchSrv) return { ...matchSrv };
+            const matchEnr = enrolled.find((c) => c && String(c.class_id) === String(ret.fromClassId));
+            if (matchEnr && (!matchEnr.review_courses.length || matchEnr.review_courses.includes(cid))) {
+              return {
+                class_id: matchEnr.class_id,
+                course_id: matchEnr.course_id,
+                course_key: matchEnr.course_key,
+                display_name: matchEnr.display_name
+              };
+            }
+          }
+          if (ret.fromCourseId) {
+            const matchSrv = serverGranting.find((g) => g && normalizeCourseId(g.course_id) === normalizeCourseId(ret.fromCourseId));
+            if (matchSrv) return { ...matchSrv };
+            const matchEnr = enrolled.find((c) => c && c.course_id === normalizeCourseId(ret.fromCourseId));
+            if (matchEnr && matchEnr.class_id) {
+              return {
+                class_id: matchEnr.class_id,
+                course_id: matchEnr.course_id,
+                course_key: matchEnr.course_key,
+                display_name: matchEnr.display_name
+              };
+            }
+          }
+        }
+      }
+    } catch {}
+
+    // 2. Server-confirmed granting_classes from get_my_course_pacing
+    if (serverGranting.length && serverGranting[0] && serverGranting[0].class_id) {
+      const g = serverGranting[0];
+      return {
+        class_id: g.class_id,
+        course_id: normalizeCourseId(g.course_id) || g.course_id,
+        course_key: g.course_key || courseKeyOf(g.course_id),
+        display_name: g.display_name || null
+      };
+    }
+
+    // 3. Enrolled course carrying review_courses grant for cid
+    for (const c of enrolled) {
+      if (c && c.class_id && Array.isArray(c.review_courses) && c.review_courses.includes(cid)) {
+        return {
+          class_id: c.class_id,
+          course_id: c.course_id,
+          course_key: c.course_key,
+          display_name: c.display_name
+        };
+      }
+    }
+
+    // 4. Fallback when review grant came from top-level review_courses list
+    const review = getReviewCourses();
+    if (review.some((r) => r.course_id === cid)) {
+      const firstWithClass = enrolled.find((c) => c && c.class_id);
+      if (firstWithClass) {
+        return {
+          class_id: firstWithClass.class_id,
+          course_id: firstWithClass.course_id,
+          course_key: firstWithClass.course_key,
+          display_name: firstWithClass.display_name
+        };
+      }
+    }
+    return null;
   }
 
   // -------------------------------------------------------------------------
@@ -1210,6 +1317,19 @@
       if (!cv || typeof cv !== "object") return cloneState(gv);
       if (!gv || typeof gv !== "object") return cloneState(cv);
       return (Number(gv.t) || 0) > (Number(cv.t) || 0) ? cloneState(gv) : cloneState(cv);
+    });
+
+    merged.itemFailures = mergePlainMap(c.itemFailures, g.itemFailures, (cv, gv) => Math.max(Number(cv) || 0, Number(gv) || 0));
+    merged.reviewActivity = mergePlainMap(c.reviewActivity, g.reviewActivity, (cv, gv) => {
+      if (!cv || typeof cv !== "object") return cloneState(gv);
+      if (!gv || typeof gv !== "object") return cloneState(cv);
+      return {
+        ...cloneState(gv),
+        ...cloneState(cv),
+        visited: Math.max(Number(cv.visited) || 0, Number(gv.visited) || 0),
+        completed: Boolean(cv.completed || gv.completed),
+        lastAt: Math.max(Number(cv.lastAt) || 0, Number(gv.lastAt) || 0)
+      };
     });
 
     const cs = c.streak && typeof c.streak === "object" ? c.streak : {};
@@ -2836,6 +2956,62 @@
   }
 
   // -------------------------------------------------------------------------
+  // Step 4: Cross-Course Review Activity Recording (Non-Blocking)
+  // -------------------------------------------------------------------------
+
+  async function recordReviewActivity(spec = {}) {
+    if (!client || !hasAppAccess()) {
+      return { ok: false, skipped: true };
+    }
+    if (isTeacher()) {
+      return { ok: true, demo: true };
+    }
+    const revCid = normalizeCourseId(spec.reviewCourseId || spec.review_course_id || activeCourseId);
+    const itemId = String(spec.itemId || spec.item_id || "").trim().slice(0, 120);
+    if (!revCid || !itemId) {
+      return { ok: false, error: "Missing review course or item ID." };
+    }
+    const rawSkill = spec.skillId || spec.skill_id || null;
+    const skillId = rawSkill ? String(rawSkill).trim().slice(0, 80) : null;
+    const completed = !!(spec.completed);
+    const granting = getGrantingClassForReview(revCid);
+    const sourceClassId = spec.sourceClassId || spec.source_class_id || (granting && granting.class_id) || null;
+    const sourceCourseId = normalizeCourseId(
+      spec.sourceCourseId || spec.source_course_id || (granting && granting.course_id) || null
+    );
+    if (isBrowserOffline()) {
+      return { ok: false, offline: true };
+    }
+    try {
+      const res = await client.rpc("record_review_activity", {
+        p_review_course_id: revCid,
+        p_item_id: itemId,
+        p_skill_id: skillId,
+        p_completed: completed,
+        p_source_class_id: sourceClassId ? String(sourceClassId) : null,
+        p_source_course_id: sourceCourseId || null,
+        p_guest_token: guestTokenParam()
+      });
+      if (res.error) {
+        if (isRpcMissingError(res.error) || isNetworkError(res.error)) {
+          return { ok: false, offline: true };
+        }
+        return { ok: false, error: res.error.message || "Could not record review activity." };
+      }
+      const data = res.data || { ok: false };
+      if (data && data.ok && globalThis.PQ && typeof PQ.emit === "function") {
+        try { PQ.emit("review-activity", data); } catch {}
+      }
+      return data;
+    } catch (err) {
+      if (isRpcMissingError(err) || isNetworkError(err)) {
+        return { ok: false, offline: true };
+      }
+      return { ok: false, error: (err && err.message) || "Could not record review activity." };
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // Server-Issued Challenge Attempts, Authoritative Reward Claims & Guest Sync
   // -------------------------------------------------------------------------
 
@@ -3338,6 +3514,17 @@
         p_method: valid
       },
       "Offline — could not update the class sign-in method right now."
+    );
+  }
+
+  async function teacherGetReviewGrants(classId) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_get_review_grants",
+      {
+        p_class_id: String(classId)
+      },
+      "Offline — could not load review access right now."
     );
   }
 
@@ -4723,6 +4910,8 @@
       getEnrolledCourses,
       getReviewCourses,
       hasCourseAccess,
+      isReviewOnlyCourse,
+      getGrantingClassForReview,
       loadCourseProgress,
       // Auth, Class-Code, Roster PIN & Account Linking flows
       enterClassWithCode,
@@ -4761,10 +4950,13 @@
       startCheckpointAttempt,
       submitCheckpointAttempt,
       submitPlacementDiagnostic,
+      // Step 4: Cross-course review activity tracking
+      recordReviewActivity,
       // Teacher-only class management, roster, answer vault & dashboard wrappers
       teacherGetClassOverview,
       teacherCreateClass,
       teacherSetClassSignInMethod,
+      teacherGetReviewGrants,
       teacherSetReviewGrant,
       teacherGetClassProgress,
       teacherSetClassCalendar,

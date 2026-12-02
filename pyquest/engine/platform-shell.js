@@ -20,6 +20,7 @@
     "engine/learning-coach.js",
     "engine/teacher-mode.js",
     "engine/deck-mastery.js",
+    "engine/review-bridge.js",
     "engine/pacing-engine.js",
     "engine/final-exam.js",
     "engine/onboarding-help.js"
@@ -522,6 +523,28 @@
 
     packLoadPromises.set(cid, p);
     return p;
+  }
+
+  async function ensurePackLoaded(courseId) {
+    const cid = normalizeCourseId(courseId);
+    if (!cid) return null;
+    if (registeredPacks[cid]) return registeredPacks[cid];
+    const cloud = globalThis.PQCloud;
+    if (!cloud || typeof cloud.hasAppAccess !== "function" || !cloud.hasAppAccess()) {
+      return null;
+    }
+    if (typeof cloud.hasCourseAccess === "function" && !cloud.hasCourseAccess(cid)) {
+      return null;
+    }
+    try {
+      const pack = await loadPackScripts(cid);
+      if (pack && globalThis.PQ && typeof PQ.emit === "function") {
+        try { PQ.emit("pack-loaded", { courseId: cid, pack }); } catch {}
+      }
+      return pack;
+    } catch {
+      return null;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -1227,11 +1250,35 @@
   // Course Home ("Your courses" & "Review")
   // -------------------------------------------------------------------------
 
+  function getCourseBuiltWeeksCount(cid, meta) {
+    const pack = registeredPacks[cid];
+    if (pack) {
+      if (globalThis.PQReviewBridge && typeof PQReviewBridge.getBuiltWeeksSummary === "function") {
+        return PQReviewBridge.getBuiltWeeksSummary(pack);
+      }
+      const weeks = Array.isArray(pack.weeks) ? pack.weeks : [];
+      const itemWeeks = new Set();
+      for (const it of (Array.isArray(pack.items) ? pack.items : [])) {
+        const wk = Number(it && (it.week || it.w));
+        if (wk >= 1) itemWeeks.add(wk);
+      }
+      for (const w of weeks) {
+        const wk = Number(w && (w.week || w.n));
+        if (wk >= 1 && Array.isArray(w.missions) && w.missions.length > 0) itemWeeks.add(wk);
+      }
+      return { builtCount: itemWeeks.size, totalCount: weeks.length || (meta && meta.weeksCount) || 14 };
+    }
+    const total = (meta && meta.weeksCount) || 14;
+    const ready = Boolean(meta && meta.status === "ready");
+    return { builtCount: ready ? total : 0, totalCount: total };
+  }
+
   function renderCourseCard(courseEntry, { isReview = false, isTeacher = false } = {}) {
     const cid = normalizeCourseId(courseEntry && (courseEntry.course_id || courseEntry.course_key));
     const meta = getCourseMeta(cid);
     const isComingSoon = meta.status === "coming_soon";
     const progress = getCourseProgressSummary(cid);
+    const builtInfo = getCourseBuiltWeeksCount(cid, meta);
 
     const statusPill = isReview
       ? el("span", { class: "pill pq-course-pill-review" }, "Open for review")
@@ -1239,20 +1286,30 @@
         ? el("span", { class: "pill pq-course-pill-coming" }, "Coming soon")
         : el("span", { class: "pill blue" }, courseEntry.academic_year || (meta.weeksCount + " weeks"));
 
-    const subtitleText = meta.tagline || meta.summary || "Interactive Python practice";
+    const subtitleText = isReview
+      ? "Practice only · All built weeks unlocked"
+      : (meta.tagline || meta.summary || "Interactive Python practice");
     let metaLine = "";
     if (isTeacher) {
       metaLine = isComingSoon
         ? "Teacher preview · stub pack"
         : ("Teacher mode · " + meta.weeksCount + " weeks");
+    } else if (isReview) {
+      const weeksTxt = builtInfo.builtCount > 0
+        ? (builtInfo.builtCount === builtInfo.totalCount
+            ? (builtInfo.builtCount + " built weeks")
+            : (builtInfo.builtCount + " of " + builtInfo.totalCount + " weeks built"))
+        : "0 built weeks yet";
+      const progTxt = progress.missionsCompleted > 0
+        ? (" · " + progress.missionsCompleted + (progress.missionsCompleted === 1 ? " item done" : " items done"))
+        : "";
+      metaLine = weeksTxt + progTxt;
     } else if (progress.missionsCompleted > 0) {
       metaLine = progress.missionsCompleted === 1
         ? "1 mission completed"
         : (progress.missionsCompleted + " missions completed");
     } else if (isComingSoon) {
       metaLine = "Opening soon for this term";
-    } else if (isReview) {
-      metaLine = "Practice at your own pace";
     } else {
       metaLine = "Ready to start";
     }
@@ -1422,7 +1479,7 @@
       ? el("section", { class: "pq-courses-section", "aria-labelledby": "pq-review-courses-heading" },
           el("div", { class: "pq-courses-section-head" },
             el("h2", { id: "pq-review-courses-heading", class: "pq-courses-section-title" }, "Review"),
-            el("span", { class: "pq-courses-section-sub" }, "Earlier course material open for revision")
+            el("span", { class: "pq-courses-section-sub" }, "Practice only · All built weeks unlocked")
           ),
           el("div", { class: "pq-courses-grid" },
             review.map((c) => renderCourseCard(c, { isReview: true, isTeacher: teacher }))
@@ -1541,7 +1598,17 @@
       }
     }
 
-    let targetHash = opts.returnHash || null;
+    // Clear stale return context whenever opening a non-matching course
+    try {
+      if (globalThis.PQReviewBridge && typeof PQReviewBridge.getReturnContext === "function") {
+        const retCtx = PQReviewBridge.getReturnContext();
+        if (retCtx && retCtx.reviewCourseId !== cid) {
+          PQReviewBridge.clearReturnContext();
+        }
+      }
+    } catch {}
+
+    let targetHash = opts.returnHash || opts.hash || null;
     if (!targetHash) {
       if (opts.preserveHash && location.hash && location.hash !== "#courses") {
         targetHash = location.hash;
@@ -1702,6 +1769,11 @@
     } catch {}
 
     if (clearInMemory) {
+      try {
+        if (globalThis.PQReviewBridge && typeof PQReviewBridge.clearReturnContext === "function") {
+          PQReviewBridge.clearReturnContext();
+        }
+      } catch {}
       if (globalThis.PQ && PQ.State && typeof PQ.State.resetInMemory === "function") {
         PQ.State.resetInMemory();
       }
@@ -1724,13 +1796,22 @@
   // Public Frozen API (`window.PQPlatform`) & Gate Compatibility Hook
   // -------------------------------------------------------------------------
 
+  function openCourse(courseId, opts = {}) {
+    const cleanOpts = opts && typeof opts === "object"
+      ? { ...opts, returnHash: opts.returnHash || opts.hash || null }
+      : {};
+    return activateCourse(courseId, cleanOpts);
+  }
+
   const platformApi = Object.freeze({
     registerPack,
     getPack,
+    ensurePackLoaded,
     getActivePack,
     getActiveCourseId,
     getActiveCourseKey,
     activateCourse,
+    openCourse,
     showCourseHome,
     canShowCourseHome,
     getCourseUrl,
