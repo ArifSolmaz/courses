@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 07: Greenhouse Controller Log Analyzer — CP2</title>
+  <meta name="description" content="CP2 Project 07 specification: Greenhouse Controller Log Analyzer data pipeline, weekly milestones, JSON schema, public sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 07</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 07 of 12</p>
+      <h1 id="page-title">Greenhouse Controller Log Analyzer</h1>
+      <p class="lede">Build a JSON data pipeline that validates automated greenhouse sensor and actuator logs, computes vapor pressure deficit (VPD) and setpoint compliance with NumPy, detects actuator conflicts and relay chattering, and plots a climate dashboard.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: JSON</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>An automated agricultural greenhouse logs air temperature, relative humidity, soil moisture, photosynthetically active radiation (PAR), and binary relay states (exhaust fan, misting valve, electric heater) every 10 minutes. Poor hysteresis tuning causes relay chattering or wasteful conflicts where heater and exhaust fan run simultaneously.</p>
+      <p>Your pipeline turns raw JSON climate captures into agronomic and control diagnostics:</p>
+      <ul>
+        <li><strong>Cleaned climate records:</strong> Validated sensor readings and binary actuator flags with impossible humidity, bad flags, and null values counted and excluded.</li>
+        <li><strong>Agronomic KPIs:</strong> Vapor pressure deficit <code>VPD = es(T) * (1 - RH / 100)</code> in kPa (using the Tetens saturation vapor pressure formula), daily mean/min/max per sensor, and percentage of time inside target temperature and humidity bands.</li>
+        <li><strong>Actuator audit:</strong> Duty cycle (% on-time) and on/off toggle count (chattering index) for fan, mist, and heater, plus simultaneous <code>heater == 1 and fan == 1</code> conflict count.</li>
+        <li><strong>Climate dashboard &amp; report:</strong> A two-panel Matplotlib PNG showing temperature and humidity over time with shaded comfort band and a bar chart of actuator duty cycles, paired with a structured text summary.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Submit each step before the next class in <a href="/courses/pyquest/cp2/">PyQuest</a> using your individual greenhouse log JSON.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Decompose the analyzer into 7 pure functions (<code>read_greenhouse_json</code>, <code>clean_climate_records</code>, <code>compute_vpd_series</code>, <code>compute_band_compliance</code>, <code>analyze_actuator_duty</code>, <code>plot_climate_dashboard</code>, <code>write_greenhouse_report</code>) with contracts and a dependency diagram.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Load JSON and validate top-level metadata (<code>bay</code>, <code>setpoints</code>, <code>records</code>). Filter out-of-range temperature, humidity (<code>0..100%</code>), soil moisture (<code>0..100%</code>), negative PAR, missing timestamps, and non-binary relay flags (<code>not in {0, 1}</code>) without mutating raw input.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Vectorize Tetens VPD computation, comfort-band boolean masks, actuator duty cycles, state-change toggle counts, and heater+fan conflict counts with NumPy. Save a two-panel Matplotlib PNG with shaded target band, axis units, grid, and legend.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Write <code>assert</code> tests checking VPD at 100% RH equals <code>0.0 kPa</code>, VPD increases as RH drops at constant temperature, heater+fan conflict counts match hand-crafted logs, toggle counts catch rapid <code>0,1,0,1</code> chattering, and missing top-level keys raise <code>ValueError</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Profile stages with <code>time.perf_counter()</code> on a multi-week climate capture (compare loop vs NumPy VPD computation). Split functions into clean <code>src/</code> modules with an <code>if __name__ == "__main__":</code> entry point.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Extend the pipeline with daytime vs nighttime (<code>par &gt; 20</code> vs <code>&le; 20</code>) split metrics, an optional CO2 channel, or CLI flags (<code>--temp-min</code>, <code>--temp-max</code>). Run live on an unseen bay log in Week 14 with one live change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Input files are UTF-8 JSON documents containing bay metadata, target setpoint ranges, and an ordered list of sensor/actuator records.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>JSON Field</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>bay</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td>Non-empty string</td>
+              <td>Greenhouse bay name</td>
+            </tr>
+            <tr>
+              <td><code>setpoints</code></td>
+              <td><code>dict</code></td>
+              <td>&deg;C, %</td>
+              <td><code>temp_min</code>, <code>temp_max</code>, <code>rh_min</code>, <code>rh_max</code></td>
+              <td>Target comfort band bounds</td>
+            </tr>
+            <tr>
+              <td><code>records[].ts</code></td>
+              <td><code>str</code></td>
+              <td>ISO-8601</td>
+              <td>Non-empty <code>YYYY-MM-DDTHH:MM</code></td>
+              <td>Timestamp of controller sample</td>
+            </tr>
+            <tr>
+              <td><code>records[].temp_c</code></td>
+              <td><code>float</code></td>
+              <td>&deg;C</td>
+              <td><code>-15.0 &le; T &le; 65.0</code></td>
+              <td>Canopy air temperature</td>
+            </tr>
+            <tr>
+              <td><code>records[].rh_pct</code></td>
+              <td><code>float</code></td>
+              <td>%</td>
+              <td><code>0.0 &le; RH &le; 100.0</code></td>
+              <td>Relative humidity</td>
+            </tr>
+            <tr>
+              <td><code>records[].soil_pct</code></td>
+              <td><code>float</code></td>
+              <td>%</td>
+              <td><code>0.0 &le; soil &le; 100.0</code></td>
+              <td>Volumetric soil moisture</td>
+            </tr>
+            <tr>
+              <td><code>records[].par</code></td>
+              <td><code>float</code></td>
+              <td>&mu;mol/m&sup2;/s</td>
+              <td><code>0.0 &le; PAR &le; 2500.0</code></td>
+              <td>Photosynthetically active light</td>
+            </tr>
+            <tr>
+              <td><code>fan</code>, <code>mist</code>, <code>heater</code></td>
+              <td><code>int</code></td>
+              <td>&mdash;</td>
+              <td><code>0</code> (off) or <code>1</code> (on)</td>
+              <td>Actuator relay command states</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Record &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>Humidity / moisture bounds:</strong> Reject rows with <code>rh_pct &gt; 100</code> or <code>&lt; 0</code>, or <code>soil_pct</code> outside <code>[0, 100]</code>.</li>
+        <li><strong>Non-binary relay values:</strong> Reject records where <code>fan</code>, <code>mist</code>, or <code>heater</code> is not strictly <code>0</code> or <code>1</code> (and reject booleans or strings like <code>"ON"</code> unless normalized per explicit rule).</li>
+        <li><strong>Missing or null sensor values:</strong> Count and drop incomplete records under <code>"parse_error"</code> or <code>"missing_field"</code>.</li>
+        <li><strong>Controller conflict (valid row, fault metric!):</strong> Simultaneous <code>heater == 1</code> and <code>fan == 1</code> is a real controller bug—keep the row in cleaned data and increment the conflict counter.</li>
+        <li><strong>Empty cleaned records guard:</strong> If all records fail validation, return safe empty/<code>None</code> metrics instead of dividing by zero.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Save this snippet as <code>sample_greenhouse.json</code> for local testing. Your graded PyQuest file covers a multi-day bay schedule with different faults.</p>
+        <pre><code>{
+  "bay": "BAY-NORTH-2",
+  "setpoints": {"temp_min": 18.0, "temp_max": 26.0, "rh_min": 55.0, "rh_max": 75.0},
+  "records": [
+    {"ts": "2026-04-12T06:00", "temp_c": 16.8, "rh_pct": 78.0, "soil_pct": 44.0, "par": 15,   "fan": 0, "mist": 0, "heater": 1},
+    {"ts": "2026-04-12T06:10", "temp_c": 18.2, "rh_pct": 73.5, "soil_pct": 43.8, "par": 45,   "fan": 0, "mist": 0, "heater": 1},
+    {"ts": "2026-04-12T06:20", "temp_c": 19.6, "rh_pct": 70.0, "soil_pct": 43.5, "par": 120,  "fan": 0, "mist": 0, "heater": 0},
+    {"ts": "2026-04-12T08:00", "temp_c": 22.4, "rh_pct": 64.0, "soil_pct": 42.9, "par": 410,  "fan": 0, "mist": 0, "heater": 0},
+    {"ts": "2026-04-12T10:00", "temp_c": 25.8, "rh_pct": 58.0, "soil_pct": 41.2, "par": 780,  "fan": 1, "mist": 0, "heater": 0},
+    {"ts": "2026-04-12T10:10", "temp_c": 26.5, "rh_pct": 115.0,"soil_pct": 41.0, "par": 810,  "fan": 1, "mist": 0, "heater": 0},
+    {"ts": "2026-04-12T12:00", "temp_c": 28.1, "rh_pct": 49.0, "soil_pct": 39.5, "par": 1120, "fan": 1, "mist": 1, "heater": 0},
+    {"ts": "2026-04-12T12:10", "temp_c": 27.2, "rh_pct": 53.0, "soil_pct": 40.1, "par": 1090, "fan": 1, "mist": 1, "heater": 1},
+    {"ts": "2026-04-12T14:00", "temp_c": 25.4, "rh_pct": 61.0, "soil_pct": 40.8, "par": 930,  "fan": 1, "mist": 0, "heater": 0},
+    {"ts": "2026-04-12T16:00", "temp_c": null, "rh_pct": 63.0, "soil_pct": 41.0, "par": 510,  "fan": 0, "mist": 0, "heater": 0},
+    {"ts": "2026-04-12T18:00", "temp_c": 21.5, "rh_pct": 67.0, "soil_pct": 41.5, "par": 95,   "fan": 2, "mist": 0, "heater": 0},
+    {"ts": "2026-04-12T20:00", "temp_c": 18.9, "rh_pct": 72.0, "soil_pct": 42.0, "par": 0,    "fan": 0, "mist": 0, "heater": 0}
+  ]
+}</code></pre>
+      </div>
+      <p>Notice what this sample tests: <code>10:10</code> has an impossible <code>rh_pct = 115.0</code>, <code>12:10</code> shows a real <code>fan == 1</code> and <code>heater == 1</code> controller conflict, <code>16:00</code> has <code>temp_c: null</code>, and <code>18:00</code> has an invalid relay state <code>fan: 2</code>.</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Implement each pure function below and confirm VPD math, actuator auditing, and JSON validation with Week 09 assertions.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 07: Greenhouse Controller Log Analyzer (starter skeleton)."""
+
+from pathlib import Path
+from typing import Any
+import json
+import numpy as np
+import matplotlib.pyplot as plt
+
+REQUIRED_TOP_KEYS = ("bay", "setpoints", "records")
+REQUIRED_RECORD_KEYS = (
+    "ts", "temp_c", "rh_pct", "soil_pct", "par", "fan", "mist", "heater",
+)
+
+CONFIG: dict[str, Any] = {
+    "min_temp_c": -15.0,
+    "max_temp_c": 65.0,
+    "max_par": 2500.0,
+    "day_par_threshold": 20.0,
+    "vpd_warn_kpa": 1.6,
+}
+
+
+def read_greenhouse_json(json_path: Path) -&gt; dict[str, Any]:
+    """Load greenhouse JSON file and validate REQUIRED_TOP_KEYS."""
+    # TODO (Week 05): Read JSON and raise ValueError if schema is invalid.
+    raise NotImplementedError("Implement read_greenhouse_json in Week 05")
+
+
+def clean_climate_records(
+    raw_records: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
+    """Filter corrupt sensor readings and non-binary relays without mutating."""
+    # TODO (Weeks 05-06): Validate keys, bounds, and 0/1 relay integers.
+    raise NotImplementedError("Implement clean_climate_records in Weeks 05-06")
+
+
+def compute_vpd_series(clean_records: list[dict[str, Any]]) -&gt; np.ndarray:
+    """Compute Vapor Pressure Deficit (kPa) with NumPy Tetens formula.
+
+    Formula: es = 0.6108 * exp((17.27 * T) / (T + 237.3))
+             vpd = es * (1.0 - RH / 100.0)
+    """
+    # TODO (Week 07): Vectorize Tetens formula over clean_records.
+    raise NotImplementedError("Implement compute_vpd_series in Week 07")
+
+
+def compute_band_compliance(
+    clean_records: list[dict[str, Any]],
+    setpoints: dict[str, float],
+    vpd_kpa: np.ndarray,
+) -&gt; dict[str, float | None]:
+    """Compute % time in temp band, RH band, both bands, and mean/max VPD."""
+    # TODO (Week 07): Use NumPy boolean masks; handle empty record list safely.
+    raise NotImplementedError("Implement compute_band_compliance in Week 07")
+
+
+def analyze_actuator_duty(
+    clean_records: list[dict[str, Any]],
+) -&gt; dict[str, Any]:
+    """Compute duty cycle %, toggle counts per actuator, and heater+fan conflicts."""
+    # TODO (Week 07): Calculate on-fractions, state transitions, conflict count.
+    raise NotImplementedError("Implement analyze_actuator_duty in Week 07")
+
+
+def plot_climate_dashboard(
+    clean_records: list[dict[str, Any]],
+    setpoints: dict[str, float],
+    actuator_stats: dict[str, Any],
+    output_png: Path,
+) -&gt; None:
+    """Save 2-panel dashboard: Temp/RH with comfort band and actuator duty bars."""
+    # TODO (Week 08): Plot time series with shaded target band and duty bar chart.
+    raise NotImplementedError("Implement plot_climate_dashboard in Week 08")
+
+
+def write_greenhouse_report(
+    bay: str,
+    compliance: dict[str, float | None],
+    actuator_stats: dict[str, Any],
+    rejected: dict[str, int],
+) -&gt; str:
+    """Format a plain-text greenhouse climate and actuator report."""
+    # TODO (Week 08): Summarize comfort compliance, VPD, conflicts, rejections.
+    raise NotImplementedError("Implement write_greenhouse_report in Week 08")
+
+
+def run_pipeline(json_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all greenhouse analysis stages cleanly."""
+    # TODO (Weeks 03-11): Connect stages without embedding domain logic here.
+    raise NotImplementedError("Wire stages in run_pipeline")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>Be ready to explain VPD computation, relay toggle detection, and JSON validation during random 3&ndash;4 minute checks and your midterm / Week 14 live demos.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>How does <code>clean_climate_records</code> catch a Python boolean <code>True</code> or string <code>"1"</code> if someone puts it in the <code>fan</code> field?</li>
+        <li>Explain how you count relay toggles (chattering) using NumPy on a binary array like <code>[0, 1, 1, 0, 1]</code>.</li>
+        <li>Why is a simultaneous <code>heater == 1</code> and <code>fan == 1</code> record kept in the cleaned list instead of discarded?</li>
+        <li>What should <code>compute_vpd_series</code> return when <code>rh_pct == 100.0</code> at any temperature?</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Split the temperature and VPD averages into daytime (<code>par &gt; 20</code>) versus nighttime (<code>par &le; 20</code>) periods in the summary report.</li>
+        <li>Add a warning flag whenever <code>soil_pct &lt; 35.0%</code> for three or more consecutive valid samples.</li>
+        <li>Add a VPD subplot or overlay showing the <code>CONFIG["vpd_warn_kpa"]</code> horizontal stress threshold.</li>
+        <li>Run live on the instructor&rsquo;s unseen bay JSON with overridden temperature setpoints and verify all Week 09 assertions pass.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="conveyor-jam.html">&larr; Project 06: Conveyor Jam Detector</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="imu-vibration.html">Project 08: IMU Vibration Report &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 07 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 04: Warehouse Robot Item Lookup + Shortest Grid Path — DSA Projects</title>
+  <meta name="description" content="DSA Project 04: Build a Warehouse Robot system with hash SKU lookup, priority pick heap, BST stock queries, and unweighted BFS shortest path on an occupancy grid.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 04</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="index.html">All Projects</a>
+        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">DSA Project 04 of 12 &middot; Hash Lookup, Heap &amp; 2D Grid BFS</p>
+      <h1 id="page-title">Warehouse Robot Item Lookup + Shortest Grid Path</h1>
+      <p class="lede">Locate SKUs in a warehouse bin catalog, prioritize pick orders, and route an Autonomous Mobile Robot (AMR) around shelves using unweighted BFS on a 2D occupancy grid.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">List &rarr; Hash &rarr; Min-Heap &rarr; 2D Grid BFS</span>
+        <span class="chip">SKU CSV + ASCII floor grid</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
+        <a class="btn btn-ghost" href="../index.html">DSA Home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="Project sections">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#goal">1. Goal &amp; complexity trajectory</a></li>
+        <li><a href="#steps">2. Weekly steps</a></li>
+        <li><a href="#data-format">3. Data format &amp; operation counting</a></li>
+        <li><a href="#sample-data">4. Public practice sample</a></li>
+        <li><a href="#starter-code">5. Starter code skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; live presentation focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="h-goal">
+      <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
+      <p>A warehouse robot receives pick orders naming a SKU (such as <code>SKU-BRG-608</code>) and a priority level. To fulfill an order, the robot must (1) resolve the SKU to its bin grid coordinates <code>(row, col)</code> and verify stock, (2) select the highest-urgency order next, and (3) compute a shortest collision-free unweighted grid path from its current cell to an adjacent access cell of the target bin and then to the packing station <code>P</code>.</p>
+      <p>You will measure naive list scanning and naive <code>list.pop(0)</code> queue shifts first, then upgrade to hashing, a binary min-heap, and a <code>deque</code>-backed grid BFS. <em>(All grid moves have equal step cost 1; weighted floor costs and A* heuristics are covered in third-year <a href="../../../aa/">Algorithm Analysis</a>.)</em></p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Week 4 Naive List</th>
+              <th>W7&ndash;8 Hash + Binary Search</th>
+              <th>W9&ndash;11 Min-Heap + BST</th>
+              <th>W12&ndash;13 Grid BFS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Locate SKU bin</td>
+              <td><code>O(n)</code> list scan</td>
+              <td><code>O(1)</code> average hash map</td>
+              <td><code>O(1)</code> average hash map</td>
+              <td><code>O(1)</code></td>
+            </tr>
+            <tr>
+              <td>Pick next urgent order</td>
+              <td><code>O(m)</code> scan + shift</td>
+              <td><code>O(m log m)</code> re-sort</td>
+              <td><code>O(log m)</code> heap pop</td>
+              <td><code>O(log m)</code></td>
+            </tr>
+            <tr>
+              <td>Low-stock threshold query</td>
+              <td><code>O(n)</code> scan</td>
+              <td><code>O(log n + k)</code> sorted qty</td>
+              <td><code>O(h + k)</code> BST walk</td>
+              <td><code>O(h + k)</code></td>
+            </tr>
+            <tr>
+              <td>Shortest grid path (<code>R &times; C</code>)</td>
+              <td><code>O((RC)&sup2;)</code> with <code>list.pop(0)</code></td>
+              <td>Queue cost baseline</td>
+              <td>Order batch dispatch</td>
+              <td><code>O(R &middot; C)</code> <code>deque</code> BFS</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="steps" aria-labelledby="h-steps">
+      <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
+      <p>Submit each step in <a href="/courses/pyquest/dsa/">PyQuest</a> before the next class on your individual dataset.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Catalog &amp; Queue Shift Baseline</div>
+          <div class="step-body">
+            <p>Implement <code>NaiveWarehouseIndex</code> storing <code>BinItem</code> records and incoming pick orders in plain Python lists. Measure <code>O(n)</code> SKU lookups and <code>O(m&sup2;)</code> priority/FIFO order dispatch with <code>list.pop(0)</code> across growing catalog sizes <code>n = 200..3000</code>.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Hash SKU Table &amp; Sorted Aisle Search</div>
+          <div class="step-body">
+            <p>Replace linear SKU search with a hash table (<a href="../w8/">Week 08</a>) mapping <code>sku &rarr; BinItem</code> in <code>O(1)</code> average. Sort items by stock quantity (<a href="../w7/">Week 07</a>) and query low-stock SKUs via binary search (<a href="../w6/">Week 06</a>), comparing measured operations against Week 4.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Priority Pick Heap &amp; Stock BST</div>
+          <div class="step-body">
+            <p>Add a binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to dispatch pick orders by <code>(priority, order_id)</code> in <code>O(log m)</code>. Maintain a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>qty</code> (with SKU lists at each node) so live stock decrements after each pick still support fast low-stock alerts.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Occupancy Grid Shortest Path (BFS)</div>
+          <div class="step-body">
+            <p>Build <code>WarehouseRobotGrid</code> (<a href="../w13/">Week 13</a>) over the 2D occupancy map using 4-neighbor moves (Up, Down, Left, Right). Implement unweighted <strong>BFS</strong> with <code>collections.deque</code> and a <code>parent</code> dictionary to reconstruct the shortest collision-free path from robot pose &rarr; target bin &rarr; packing station <code>P</code>. Also benchmark <code>deque.popleft()</code> vs <code>list.pop(0)</code> on large grids to prove <code>O(R &middot; C)</code> vs <code>O((R &middot; C)&sup2;)</code>.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
+          <div class="step-body">
+            <p>Plot operation counts across growing catalog sizes <code>n</code> and grid dimensions <code>R &times; C</code>. Run your full lookup + dispatch + BFS planner live on a new warehouse map and order batch, and perform one live code change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="h-data">
+      <h2 id="h-data"><span class="sec-num">03</span>Data Format &amp; Operation-Counting Rules</h2>
+      <ul>
+        <li><strong>Floor grid (ASCII text):</strong> rectangular matrix of characters:
+          <ul>
+            <li><code>.</code> &mdash; drivable aisle cell.</li>
+            <li><code>#</code> &mdash; shelf or obstacle (impassable).</li>
+            <li><code>S</code> &mdash; robot starting dock <code>(row, col)</code>.</li>
+            <li><code>P</code> &mdash; packing station target <code>(row, col)</code>.</li>
+          </ul>
+        </li>
+        <li><strong>Inventory CSV:</strong> <code>sku,name,row,col,qty</code> &mdash; <code>(row, col)</code> is the drivable pickup cell directly in front of the SKU's bin (or a shelf cell if your rule specifies reaching an adjacent <code>.</code> cell; see PyQuest header for exact coordinate convention).</li>
+        <li><strong>Orders CSV:</strong> <code>order_id,priority,sku,req_qty</code> &mdash; lower <code>priority</code> is more urgent.</li>
+        <li><strong>Edge cases:</strong> unknown SKU, insufficient stock (<code>req_qty &gt; qty</code>), blocked/unreachable bin (BFS returns <code>None</code>), start equal to goal (path of length 0: <code>[start]</code>), and out-of-bounds grid coordinates.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Operation-Counting Contract (<code>self.ops</code>)</span>
+        <p>Count every list comparison/shift, hash lookup, heap comparison/swap, BST comparison, and every BFS cell pop + neighbor check (4 directions per popped cell).</p>
+      </div>
+    </section>
+
+    <section id="sample-data" aria-labelledby="h-sample">
+      <h2 id="h-sample"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <pre><code># warehouse_grid.txt (6 rows x 10 cols, 0-indexed)
+S...#....P
+.##.#.##..
+....#.....
+.###.###.#
+..........
+..#...#...
+
+# inventory.csv (sku,name,row,col,qty)
+SKU-BRG-608,Ball Bearing 608,0,2,40
+SKU-BLT-GT2,GT2 Timing Belt,2,3,12
+SKU-MTR-N17,NEMA17 Stepper,2,8,6
+SKU-SNS-IND,Inductive Sensor,4,5,3
+SKU-DRV-A49,Stepper Driver,4,9,18
+SKU-CPL-5X8,Shaft Coupler 5x8,5,1,0
+SKU-PSW-24V,24V Power Supply,0,7,9
+SKU-LMT-SW1,Limit Switch,5,8,15
+
+# orders.csv (order_id,priority,sku,req_qty)
+ORD-01,3,SKU-BLT-GT2,2
+ORD-02,1,SKU-SNS-IND,2
+ORD-03,2,SKU-MTR-N17,1
+ORD-04,1,SKU-CPL-5X8,1
+ORD-05,2,SKU-999-BAD,1
+ORD-06,3,SKU-BRG-608,5</code></pre>
+      </div>
+    </section>
+
+    <section id="starter-code" aria-labelledby="h-starter">
+      <h2 id="h-starter"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <pre><code>"""DSA Project 04: Warehouse Robot Lookup &amp; Grid BFS — Starter Skeleton."""
+
+from collections import deque
+
+
+class BinItem:
+    """Warehouse SKU entry with pickup coordinates and stock count."""
+
+    def __init__(self, sku, name, row, col, qty):
+        self.sku = sku
+        self.name = name
+        self.row = int(row)
+        self.col = int(col)
+        self.qty = int(qty)
+
+    def __repr__(self):
+        return f"BinItem({self.sku!r}, pos=({self.row},{self.col}), qty={self.qty})"
+
+
+class WarehouseIndex:
+    """SKU lookup + order priority dispatch (naive list vs hash + heap)."""
+
+    def __init__(self, use_fast=True):
+        self.use_fast = use_fast
+        self.items_list = []     # Week 4 naive store
+        self.items_by_sku = {}   # Week 8 hash store
+        self.order_heap = []     # Week 9 binary min-heap
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def add_item(self, item):
+        """Insert BinItem into naive list or hash table."""
+        # TODO (Weeks 4 & 8): store item and count ops
+        raise NotImplementedError
+
+    def find_sku(self, sku):
+        """Return BinItem for sku, or None if missing."""
+        # TODO (Weeks 4 & 8): linear scan if not use_fast, else O(1) hash lookup
+        raise NotImplementedError
+
+    def submit_order(self, order_id, priority, sku, req_qty):
+        """Enqueue a pick order ordered by (priority, order_id)."""
+        # TODO (Weeks 4 & 9): list append (naive) or min-heap push (fast)
+        raise NotImplementedError
+
+    def pop_next_order(self):
+        """Remove and return highest-priority order, or None if empty."""
+        # TODO (Weeks 4 & 9): linear min scan (naive) or min-heap pop (fast)
+        raise NotImplementedError
+
+    def __repr__(self):
+        mode = "fast" if self.use_fast else "naive"
+        return f"WarehouseIndex(mode={mode}, ops={self.ops})"
+
+
+class WarehouseRobotGrid:
+    """2D occupancy grid with unweighted 4-neighbor BFS pathfinding."""
+
+    DIRS = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+    def __init__(self, grid_lines):
+        self.grid = [list(line.strip()) for line in grid_lines if line.strip()]
+        self.rows = len(self.grid)
+        self.cols = len(self.grid[0]) if self.rows else 0
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def is_free(self, r, c):
+        """Return True if (r, c) is inside bounds and not '#'."""
+        # TODO (Week 13): bounds check + obstacle check
+        raise NotImplementedError
+
+    def shortest_path(self, start, goal):
+        """Return shortest list of (r, c) from start to goal via BFS, or None."""
+        # TODO (Week 13): BFS using collections.deque + parent map + path rebuild
+        raise NotImplementedError
+
+    def plan_pick_trip(self, robot_pos, bin_pos, pack_pos):
+        """Plan robot_pos -> bin_pos -> pack_pos; return combined path or None."""
+        # TODO (Week 13): run two BFS legs and join without duplicating bin_pos
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"WarehouseRobotGrid({self.rows}x{self.cols}, ops={self.ops})"</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="h-demo">
+      <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Why must BFS mark a grid cell as <code>visited</code> when it is <em>enqueued</em> rather than when it is <em>popped</em>? Show what happens to your <code>self.ops</code> count if you mark on pop instead.</li>
+        <li>Explain why BFS guarantees the fewest steps on this grid, and explain what assumption would break if some floor aisles were "slow ramp" cells costing 3 units.</li>
+        <li>How does <code>plan_pick_trip</code> avoid counting <code>bin_pos</code> twice when concatenating the two BFS paths?</li>
+        <li>Compare the operation count of finding 500 SKUs in your Week 4 list vs your Week 8 hash map.</li>
+      </ul>
+
+      <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li><strong>Dynamic obstacle:</strong> Block two aisle cells mid-run and re-plan the robot's path around the temporary blockage (or report unreachable cleanly).</li>
+        <li><strong>Nearest of multiple packing stations:</strong> Support two packing stations <code>P</code> on the grid and modify BFS to stop at whichever <code>P</code> is fewest steps away.</li>
+        <li><strong>Multi-bin batching:</strong> Allow a single pick trip to check if a bin has enough stock; if not, skip it and move to the next heap order without moving the robot.</li>
+        <li><strong>Step-order tie-break:</strong> Change <code>DIRS</code> order and show how the shortest path length stays identical even when the chosen path shape changes.</li>
+      </ul>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="sensor-indexer.html">&larr; Project 03: Sensor Event Indexer</a>
+      <a href="index.html">All DSA Projects</a>
+      <a href="vibration-spike.html">Project 05: Vibration Spike Detector &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Data Structures and Algorithms &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">DSA Projects</a> &middot; <a href="../index.html">DSA home</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

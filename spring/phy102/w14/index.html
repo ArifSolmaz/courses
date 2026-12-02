@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 14: Capstone Review — PHY102</title>
+  <meta name="description" content="PHY102 Week 14: full-course synthesis across electrostatics, circuits, magnetism, induction, Maxwell's equations, and optics, plus three mechatronics capstone mini-projects and live design verifiers.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 14</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="../exam-prep/">Exam Prep</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 14 &middot; Phase 7: Synthesis &amp; Capstone</p>
+      <h1>Capstone Review: Configuration &rarr; Law &rarr; Predict &rarr; Verify</h1>
+      <p class="lede">Real mechatronics systems never arrive labeled with a chapter number. This final week unifies all thirteen weeks of electricity, magnetism, circuits, electromagnetic waves, and optics into one law-selection workflow and three engineering capstone projects.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Full-Course Review &middot; Weeks 1&ndash;13</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_14.ipynb" target="_blank" rel="noopener">Open Week 14 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Identify the governing physical law from any unlabeled electromagnetic, circuit, or optical configuration without guessing by chapter number.</li>
+        <li>Verify symbolic and numerical predictions using dimensional analysis, limiting cases, sign checks, and energy conservation.</li>
+        <li>Design, predict, and verify one complete mechatronics capstone system: an RC/RLC sensor filter, an AC induction generator, or a two-lens camera.</li>
+        <li>Combine laws from multiple weeks to solve multi-stage engineering problems in preparation for the comprehensive final exam.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Course mastery summary</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Every problem in Physics II starts with the physical geometry (charges, conductors, loops, moving rods, waves, or optical surfaces). Once the configuration picks the law, algebra produces a symbolic equation, limiting cases catch errors before numbers enter, and a simulation or measurement confirms the prediction.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 14 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-master-map">1. Master 14-week law-selection map</a></li>
+        <li><a href="#sec-verify">2. The five-point verification toolkit</a></li>
+        <li><a href="#sec-capstone">3. Mechatronics capstone mini-projects &amp; demo rubric</a></li>
+        <li><a href="#sec-examples">4. Integrated worked examples</a></li>
+        <li><a href="#sec-labs">5. Interactive capstone labs</a></li>
+        <li><a href="#sec-exercises">6. Cross-topic practice exercises</a></li>
+        <li><a href="#sec-selfcheck">7. Capstone self-check</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-master-map">
+      <h2><span class="sec-num">14.1</span>Master 14-Week Law-Selection Map</h2>
+      <p>On the final exam and in engineering work, choosing the right starting law takes 15 seconds if you classify the physical configuration first. Use the master table below to connect every configuration to its governing law and primary equation.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Week</th>
+              <th>Physical Configuration</th>
+              <th>Governing Law</th>
+              <th>Primary Equation</th>
+              <th>Mechatronics Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="week-num"><a href="../w1/">W01</a></td>
+              <td>Discrete charges or dipoles</td>
+              <td>Coulomb's Law &amp; Superposition</td>
+              <td>$\vec{E} = \sum k_e \frac{q_i}{r_i^2}\hat{r}_i$</td>
+              <td>ESD forces, inkjet deflection</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w2/">W02</a></td>
+              <td>Symmetric charge or conductor cavity</td>
+              <td>Gauss's Law (Electric)</td>
+              <td>$\oint \vec{E}\cdot d\vec{A} = Q_{\text{enc}}/\varepsilon_0$</td>
+              <td>Coaxial cables, EMI Faraday cages</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w3/">W03</a></td>
+              <td>Work, speed, or voltage between points</td>
+              <td>Electric Potential &amp; Energy</td>
+              <td>$\Delta V = -\int \vec{E}\cdot d\vec{l},\; \Delta U = q\Delta V$</td>
+              <td>Sensor voltage levels, beam optics</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w4/">W04</a></td>
+              <td>Two conductors separated by insulator</td>
+              <td>Capacitance &amp; Dielectrics</td>
+              <td>$C = \kappa\varepsilon_0 A/d,\; u_E = \tfrac{1}{2}\kappa\varepsilon_0 E^2$</td>
+              <td>Touch &amp; gap capacitive sensors</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w5/">W05</a></td>
+              <td>Steady-state multi-branch DC network</td>
+              <td>Ohm's Law &amp; Kirchhoff's Rules</td>
+              <td>$\sum I_{\text{in}} = \sum I_{\text{out}},\; \sum \Delta V = 0$</td>
+              <td>Dividers, Wheatstone bridges</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w6/">W06</a></td>
+              <td>Switched resistor-capacitor network</td>
+              <td>RC Transient / First-Order Filter</td>
+              <td>$\tau = RC,\; f_c = \frac{1}{2\pi RC}$</td>
+              <td>Debounce &amp; anti-aliasing filters</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w7/">W07</a></td>
+              <td>Moving charge or wire inside $\vec{B}$</td>
+              <td>Lorentz Force &amp; Loop Torque</td>
+              <td>$\vec{F} = q(\vec{E}+\vec{v}\times\vec{B}),\; \vec{\tau} = \vec{\mu}\times\vec{B}$</td>
+              <td>DC motors, Hall-effect encoders</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w8/">W08</a></td>
+              <td>Steady current producing $\vec{B}$</td>
+              <td>Biot&ndash;Savart &amp; Amp&egrave;re's Law</td>
+              <td>$\oint \vec{B}\cdot d\vec{l} = \mu_0 I_{\text{enc}},\; B = \mu_0 n I$</td>
+              <td>Solenoid actuators, toroid chokes</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w9/">W09</a></td>
+              <td>Changing magnetic flux or moving bar</td>
+              <td>Faraday's &amp; Lenz's Laws</td>
+              <td>$\mathcal{E} = -N\frac{d\Phi_B}{dt},\; \mathcal{E} = BLv$</td>
+              <td>Generators, transformers, brakes</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w10/">W10</a></td>
+              <td>Inductor transient or driven AC RLC</td>
+              <td>RL/RLC Impedance &amp; Resonance</td>
+              <td>$\tau_L = \frac{L}{R},\; Z = \sqrt{R^2 + (X_L - X_C)^2},\; \omega_0 = \frac{1}{\sqrt{LC}}$</td>
+              <td>Flyback protection, tuned filters</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w11/">W11</a></td>
+              <td>Propagating fields, power, polarizers</td>
+              <td>Maxwell's Equations &amp; Poynting</td>
+              <td>$c = \frac{1}{\sqrt{\mu_0\varepsilon_0}} = \frac{E}{B},\; I = \frac{E_0^2}{2\mu_0 c}$</td>
+              <td>RF telemetry, optical polarizers</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w12/">W12</a></td>
+              <td>Interfaces, fibers, mirrors, thin lenses</td>
+              <td>Snell's Law &amp; Thin-Lens Equation</td>
+              <td>$n_1\sin\theta_1 = n_2\sin\theta_2,\; \frac{1}{d_o} + \frac{1}{d_i} = \frac{1}{f}$</td>
+              <td>Fiber-optic sensors, camera lenses</td>
+            </tr>
+            <tr>
+              <td class="week-num"><a href="../w13/">W13</a></td>
+              <td>Slits, gratings, thin films, apertures</td>
+              <td>Wave Interference &amp; Diffraction</td>
+              <td>$d\sin\theta = m\lambda,\; a\sin\theta = m\lambda,\; \theta_{\min} = \frac{1.22\lambda}{D}$</td>
+              <td>Spectrometers, AR coatings, optics limits</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Fast diagnostic question</span>
+        <p>Ask three quick questions before writing an equation: <strong>(1) Static or changing in time?</strong> Static fields obey separate electric and magnetic laws; changing fields couple through Faraday and Maxwell&ndash;Amp&egrave;re. <strong>(2) Finding a field from a source, or a force on a test object?</strong> Sources use Coulomb/Gauss/Biot&ndash;Savart/Amp&egrave;re; effects on probes use Lorentz/Faraday. <strong>(3) Rays or waves?</strong> If aperture size $D \gg \lambda$ and no coatings/slits interfere, use Week 12 rays; if $D$ or $t$ is comparable to $\lambda$, use Week 13 waves.</p>
+      </div>
+    </section>
+
+    <section id="sec-verify">
+      <h2><span class="sec-num">14.2</span>The Five-Point Verification Toolkit</h2>
+      <p>Numerical mistakes in engineering calculations are almost always caught before building hardware if you apply five quick checks to every symbolic and numerical result.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Check</th>
+              <th>What to Test</th>
+              <th>Concrete Example</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Units &amp; Dimensions</strong></td>
+              <td>Verify SI unit cancellation before substituting numbers.</td>
+              <td>$\tau = RC$: $\Omega \cdot \mathrm{F} = (\mathrm{V/A})(\mathrm{C/V}) = \mathrm{C/(C/s)} = \mathrm{s}$. Likewise $\tau_L = L/R$: $\mathrm{H/\Omega} = \mathrm{s}$.</td>
+            </tr>
+            <tr>
+              <td><strong>2. Limiting Cases</strong></td>
+              <td>Push one parameter to $0$ or $\infty$ and see if physics agrees.</td>
+              <td>Thin lens as $d_o \to \infty$: $1/d_i = 1/f \implies d_i = f$ (distant object focuses at focal point).</td>
+            </tr>
+            <tr>
+              <td><strong>3. Sign &amp; Direction</strong></td>
+              <td>Re-check right-hand rule, Lenz opposition, or optical sign table.</td>
+              <td>Induced current must oppose $\Delta\Phi_B$; virtual image from a lens must give $d_i &lt; 0$ and upright $m &gt; 0$.</td>
+            </tr>
+            <tr>
+              <td><strong>4. Energy &amp; Power</strong></td>
+              <td>Confirm conservation: input power equals stored rate plus heat/work.</td>
+              <td>In an RC charge, the battery supplies $CV_0^2$, the capacitor stores $\tfrac{1}{2}CV_0^2$, and the resistor dissipates $\tfrac{1}{2}CV_0^2$.</td>
+            </tr>
+            <tr>
+              <td><strong>5. Order of Magnitude</strong></td>
+              <td>Compare against physical benchmarks (breakdown, $c$, visible $\lambda$).</td>
+              <td>If a room-temperature optical wavelength computes to $5.5\ \mathrm{m}$ instead of $550\ \mathrm{nm}$, a $10^{-9}$ prefix was dropped.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-capstone">
+      <h2><span class="sec-num">14.3</span>Mechatronics Capstone Mini-Projects &amp; Demo Rubric</h2>
+      <p>Choose one of the three capstone options below (matching <code>Week_14.ipynb</code>) to design, calculate analytically, simulate in Python or the interactive verifier below, and defend live during your in-class demonstration (25% of the course grade).</p>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <span class="label">Option 1 &middot; Weeks 4, 6, 10</span>
+          <span class="value"><strong>RC/RLC Sensor Filter Design.</strong> Pick a target cutoff or passband frequency $f_0$ and quality factor $Q$ (for example, isolating a 1 kHz ultrasonic/vibration sensor signal from 50 Hz mains hum and high-frequency PWM noise). Derive $R, L, C$, compute bandwidth $\Delta f$, and plot the gain $|H(f)|$.</span>
+        </div>
+        <div class="info-card">
+          <span class="label">Option 2 &middot; Weeks 7, 8, 9, 10</span>
+          <span class="value"><strong>Electromagnetic Induction Generator.</strong> Model a rotating $N$-turn coil of area $A$ in a stator field $B$ at speed $\omega$ feeding a resistive load $R_{\text{load}}$. Predict $\mathcal{E}_0$, $\mathcal{E}_{\text{rms}}$, $I_{\text{rms}}$, average power $P_{\text{avg}}$, and braking torque $\tau_{\text{brake}}$ required from the prime mover.</span>
+        </div>
+        <div class="info-card">
+          <span class="label">Option 3 &middot; Weeks 12, 13</span>
+          <span class="value"><strong>Two-Lens Machine-Vision Camera.</strong> Design a two-lens imaging relay ($f_1, f_2$, separation $L$) to form an upright real image on a CMOS sensor. Trace intermediate and final image locations ($d_{i1}, d_{o2}, d_{i2}$), total magnification $m_{\text{tot}}$, and verify whether the aperture $D$ is diffraction-limited via Rayleigh's criterion.</span>
+        </div>
+      </div>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">In-class demonstration rubric (25% of course grade)</span>
+        <p>Your live demonstration is scored equally across four criteria matching the <a href="../syllabus.html#assessment">syllabus rubric</a>: <strong>(1) Configuration &amp; assumptions (25%)</strong> &mdash; clean labeled schematic, axes, and realistic component values; <strong>(2) Law &amp; symbolic model (25%)</strong> &mdash; correct governing law rearranged symbolically before plugging in numbers; <strong>(3) Prediction &amp; units (25%)</strong> &mdash; numerical calculation with SI units and one limiting-case check; <strong>(4) Verification &amp; live "what-if" explanation (25%)</strong> &mdash; agreement between analytical math and simulation plot, plus accurate live answers when a parameter (such as $L$, $\omega$, or $f_2$) is doubled or halved.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">14.4</span>Integrated Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.1</span>
+          <h3>Capstone Option 1: Designing a 1.00 kHz RLC Bandpass Sensor Filter</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A vibration sensor outputs a target tone at $f_0 = 1.00\ \mathrm{kHz}$ buried in low-frequency drift and high-frequency motor switching noise. Using a stock inductor $L = 10.0\ \mathrm{mH}$, design a series RLC bandpass filter (output taken across $R$) with resonance at $f_0 = 1.00\ \mathrm{kHz}$ and quality factor $Q = 5.0$. Find the required capacitance $C$, resistance $R$, and $-3\ \mathrm{dB}$ bandwidth $\Delta f$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law:</strong> Driven series RLC network with output across $R$. Resonance occurs when $X_L = X_C$, giving $\omega_0 = 2\pi f_0 = 1/\sqrt{LC}$, quality factor $Q = \omega_0 L / R$, and bandwidth $\Delta f = f_0 / Q$.</p>
+            <p><strong>2. Symbolic equations:</strong></p>
+            <p>$$C = \frac{1}{\omega_0^2 L} = \frac{1}{(2\pi f_0)^2 L}, \qquad R = \frac{\omega_0 L}{Q}, \qquad \Delta f = \frac{f_0}{Q}$$</p>
+            <p><strong>3. Numerical prediction:</strong> First compute $\omega_0 = 2\pi(1000\ \mathrm{Hz}) = 6283\ \mathrm{rad/s}$.</p>
+            <p>$$C = \frac{1}{(6283\ \mathrm{rad/s})^2 (10.0 \times 10^{-3}\ \mathrm{H})} = 2.53 \times 10^{-6}\ \mathrm{F} = 2.53\ \mu\mathrm{F}$$</p>
+            <p>$$R = \frac{(6283\ \mathrm{rad/s})(10.0 \times 10^{-3}\ \mathrm{H})}{5.0} = 12.6\ \Omega, \qquad \Delta f = \frac{1000\ \mathrm{Hz}}{5.0} = 200\ \mathrm{Hz}$$</p>
+            <p><strong>4. Verify:</strong> Check $X_L = \omega_0 L = 62.8\ \Omega$ and $X_C = 1/(\omega_0 C) = 62.8\ \Omega$ ($X_L = X_C$, so phase shift $\phi = 0^\circ$ and gain $|H(f_0)| = R/Z = 1.00$). Limiting check: as $f \to 0$, $X_C \to \infty$ (blocks DC drift); as $f \to \infty$, $X_L \to \infty$ (blocks high-frequency PWM noise).</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.2</span>
+          <h3>Capstone Option 2: Output and Power of an AC Induction Generator</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A compact backup generator has a $N = 300$-turn rectangular coil of area $A = 40.0\ \mathrm{cm^2}$ spinning at $1500\ \mathrm{rpm}$ inside a uniform magnetic field $B = 0.250\ \mathrm{T}$. It powers a resistive load $R_{\text{load}} = 50.0\ \Omega$ (negligible coil resistance). Find (a) the electrical frequency $f$, (b) peak EMF $\mathcal{E}_0$ and RMS voltage $\mathcal{E}_{\text{rms}}$, and (c) RMS current and average power delivered.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law:</strong> Rotating planar coil in steady uniform $\vec{B}$: flux linkage is $N\Phi_B(t) = NBA\cos(\omega t)$. Faraday's law gives $\mathcal{E}(t) = -N\,d\Phi_B/dt = NBA\omega\sin(\omega t)$.</p>
+            <p><strong>2. Angular frequency:</strong></p>
+            <p>$$f = \frac{1500\ \mathrm{rev/min}}{60\ \mathrm{s/min}} = 25.0\ \mathrm{Hz}, \qquad \omega = 2\pi f = 157.1\ \mathrm{rad/s}$$</p>
+            <p><strong>3. EMF, current, and power:</strong> Convert $A = 40.0 \times 10^{-4}\ \mathrm{m^2} = 4.00 \times 10^{-3}\ \mathrm{m^2}$.</p>
+            <p>$$\mathcal{E}_0 = NBA\omega = (300)(0.250)(4.00 \times 10^{-3})(157.1) = 47.1\ \mathrm{V}$$</p>
+            <p>$$\mathcal{E}_{\text{rms}} = \frac{\mathcal{E}_0}{\sqrt{2}} = 33.3\ \mathrm{V}, \qquad I_{\text{rms}} = \frac{\mathcal{E}_{\text{rms}}}{R_{\text{load}}} = 0.666\ \mathrm{A}$$</p>
+            <p>$$P_{\text{avg}} = \frac{\mathcal{E}_{\text{rms}}^2}{R_{\text{load}}} = \frac{(33.3\ \mathrm{V})^2}{50.0\ \Omega} = 22.2\ \mathrm{W}$$</p>
+            <p><strong>4. Verify:</strong> By energy conservation, the mechanical drive shaft must supply average torque $\tau_{\text{avg}} = P_{\text{avg}}/\omega = 22.2 / 157.1 = 0.141\ \mathrm{N\cdot m}$ to overcome Lenz's-law magnetic braking. If $R_{\text{load}} \to \infty$ (open circuit), $I_{\text{rms}} \to 0$ and $P_{\text{avg}} \to 0$ while $\mathcal{E}_0$ stays $47.1\ \mathrm{V}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.3</span>
+          <h3>Capstone Option 3: Two-Lens Relay Camera Producing an Upright Real Image</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A machine-vision optical relay uses two converging lenses: Lens 1 has $f_1 = 12.0\ \mathrm{cm}$ and Lens 2 has $f_2 = 6.0\ \mathrm{cm}$, separated by $L = 30.0\ \mathrm{cm}$. A circuit board component stands $d_{o1} = 36.0\ \mathrm{cm}$ to the left of Lens 1. Find the position of the final image relative to Lens 2, the total magnification $m_{\text{tot}}$, and whether the final image is real or virtual, upright or inverted.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Lens 1 image:</strong> Apply the thin-lens equation $1/d_{o1} + 1/d_{i1} = 1/f_1$:</p>
+            <p>$$\frac{1}{d_{i1}} = \frac{1}{12.0} - \frac{1}{36.0} = \frac{2}{36.0} \implies d_{i1} = +18.0\ \mathrm{cm}, \qquad m_1 = -\frac{18.0}{36.0} = -0.50$$</p>
+            <p>The intermediate image is real, inverted, and located $18.0\ \mathrm{cm}$ to the right of Lens 1.</p>
+            <p><strong>2. Lens 2 object &amp; image:</strong> Since $d_{i1} &lt; L$, the intermediate image sits in front of Lens 2 at distance:</p>
+            <p>$$d_{o2} = L - d_{i1} = 30.0 - 18.0 = +12.0\ \mathrm{cm}$$</p>
+            <p>Notice $d_{o2} = 2f_2$, so Lens 2 images it symmetrically at $2f_2$:</p>
+            <p>$$\frac{1}{d_{i2}} = \frac{1}{6.0} - \frac{1}{12.0} = \frac{1}{12.0} \implies d_{i2} = +12.0\ \mathrm{cm}, \qquad m_2 = -\frac{12.0}{12.0} = -1.00$$</p>
+            <p><strong>3. Total magnification &amp; classification:</strong></p>
+            <p>$$m_{\text{tot}} = m_1 m_2 = (-0.50)(-1.00) = +0.50$$</p>
+            <p>The final image is <strong>real</strong> ($d_{i2} = +12.0\ \mathrm{cm}$ right of Lens 2, where a CMOS sensor can capture it), <strong>upright</strong> ($m_{\text{tot}} &gt; 0$ because two inversions cancel), and half the object height.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-labs">
+      <h2><span class="sec-num">14.5</span>Interactive Capstone Labs</h2>
+
+      <div id="viz-w14-capstone" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w14-capstone", {
+          tag: "Interactive lab 14.1",
+          title: "Capstone Design Verifier (Filter, Generator, or Two-Lens Camera)",
+          description: "Switch between the three mechatronics capstone projects to test your symbolic equations against live plots and ray diagrams."
+        });
+        var mode = w.segmented({
+          label: "Capstone",
+          options: [
+            { value: "rlc", label: "1 · RLC Filter" },
+            { value: "gen", label: "2 · AC Generator" },
+            { value: "opt", label: "3 · Two-Lens Camera" }
+          ],
+          value: "rlc"
+        });
+        var slA = w.slider({ label: "Param A (R / N / f1)", min: 5, max: 100, step: 1, value: 13, unit: "" });
+        var slB = w.slider({ label: "Param B (L mH / rpm×100 / f2)", min: 2, max: 30, step: 1, value: 10, unit: "" });
+        var slC = w.slider({ label: "Param C (C µF / B×10 mT / sep)", min: 1, max: 50, step: 0.5, value: 2.5, unit: "" });
+        w.button("Preset: Worked Ex", function () {
+          var m = mode.value();
+          if (m === "rlc") { slA.set(13); slB.set(10); slC.set(2.5); }
+          else if (m === "gen") { slA.set(30); slB.set(15); slC.set(25); }
+          else { slA.set(12); slB.set(6); slC.set(30); }
+          w.update();
+        });
+        w.button("Reset", function () { w.reset(); });
+
+        var ro1 = w.readout("Primary output", "");
+        var ro2 = w.readout("Secondary output", "");
+        var ro3 = w.readout("Design metric", "");
+
+        var sc = w.canvas({ height: 290, alt: "Capstone system verification plot for RLC filter, AC generator, or two-lens camera" });
+        sc.onDraw(function (s) {
+          var m = mode.value();
+          var A = slA.value(), B = slB.value(), C = slC.value();
+          var colAcc = s.col("--accent", "#0369a1");
+          var colAcc2 = s.col("--purple", "#6d28d9");
+          var colMuted = s.col("--muted", "#64748b");
+
+          if (m === "rlc") {
+            var R = A;
+            var L = B * 1e-3;
+            var Cap = C * 1e-6;
+            var w0 = 1 / Math.sqrt(L * Cap);
+            var f0 = w0 / (2 * Math.PI);
+            var Q = w0 * L / R;
+            var df = f0 / Q;
+            ro1.set("f\u2080 = " + SpringPhy.fmtSI(f0, "Hz", 3));
+            ro2.set("Q = " + SpringPhy.fmt(Q, 2));
+            ro3.set("\u0394f = " + SpringPhy.fmtSI(df, "Hz", 3) + " (R=" + R + "\u03a9, L=" + B + "mH, C=" + C + "\u00b5F)");
+
+            var fMax = Math.max(500, Math.min(20000, f0 * 3));
+            var p = s.plot({
+              xlim: [0, fMax], ylim: [0, 1.15],
+              xticks: [0, Math.round(fMax / 3), Math.round(2 * fMax / 3), Math.round(fMax)],
+              yticks: [0, 0.5, 0.707, 1.0],
+              xlabel: "Frequency f (Hz)", ylabel: "Gain |H(f)| = R/Z",
+              title: "Series RLC Bandpass Response (A=R \u03a9, B=L mH, C=C \u00b5F)"
+            });
+            p.frame();
+            p.hline(0.707, { dash: [4, 4], color: colMuted });
+            var pts = SpringPhy.linspace(Math.max(1, fMax * 0.005), fMax, 220).map(function (f) {
+              var om = 2 * Math.PI * f;
+              var Z = Math.hypot(R, om * L - 1 / (om * Cap));
+              return [f, R / Z];
+            });
+            p.fillUnder(pts);
+            p.curve(pts);
+            if (f0 <= fMax) {
+              p.vline(f0, { color: colAcc2, dash: [4, 4] });
+              p.dot(f0, 1.0, { color: colAcc2, label: "f\u2080" });
+            }
+          } else if (m === "gen") {
+            var N = A * 10;
+            var rpm = B * 100;
+            var Bfield = C * 0.01;
+            var area = 0.004;
+            var Rload = 50;
+            var f = rpm / 60;
+            var om = 2 * Math.PI * f;
+            var E0 = N * Bfield * area * om;
+            var Erms = E0 / Math.SQRT2;
+            var Pavg = Erms * Erms / Rload;
+            ro1.set("\u2130\u2080 = " + SpringPhy.fmt(E0, 1) + " V (" + SpringPhy.fmt(Erms, 1) + " V rms)");
+            ro2.set("f = " + SpringPhy.fmt(f, 1) + " Hz (" + rpm + " rpm)");
+            ro3.set("P_avg (50\u03a9) = " + SpringPhy.fmt(Pavg, 1) + " W (N=" + N + ", B=" + SpringPhy.fmt(Bfield, 2) + " T)");
+
+            var tMax = 0.08;
+            var yLim = Math.max(20, E0 * 1.25);
+            var p = s.plot({
+              xlim: [0, tMax * 1000], ylim: [-yLim, yLim],
+              xticks: [0, 20, 40, 60, 80],
+              yticks: [-Math.round(yLim * 0.8), 0, Math.round(yLim * 0.8)],
+              xlabel: "Time t (ms)", ylabel: "EMF \u2130(t) (V)",
+              title: "AC Generator Waveform (A\u00d710=N, B\u00d7100=rpm, C\u00d70.01=B T, A=40 cm\u00b2)"
+            });
+            p.frame();
+            p.hline(0, { color: colMuted, dash: [3, 3] });
+            var pts = SpringPhy.linspace(0, tMax, 220).map(function (t) {
+              return [t * 1000, E0 * Math.sin(om * t)];
+            });
+            p.curve(pts);
+            p.hline(Erms, { color: colAcc2, dash: [5, 4] });
+            p.text(77, Erms * 1.06, "\u2130_rms", { align: "right", color: colAcc2 });
+          } else {
+            var f1 = Math.max(5, Math.min(25, A));
+            var f2 = Math.max(3, Math.min(20, B));
+            var sep = Math.max(12, Math.min(45, C));
+            var do1 = 36;
+            var di1 = (Math.abs(do1 - f1) < 0.2) ? 999 : 1 / (1 / f1 - 1 / do1);
+            var do2 = sep - di1;
+            var di2 = (Math.abs(do2 - f2) < 0.2) ? 999 : 1 / (1 / f2 - 1 / do2);
+            var m1 = -di1 / do1;
+            var m2 = (Math.abs(do2) < 0.01) ? 1 : -di2 / do2;
+            var mtot = m1 * m2;
+
+            ro1.set("d_i1 = " + SpringPhy.fmt(di1, 1) + " cm, d_o2 = " + SpringPhy.fmt(do2, 1) + " cm");
+            ro2.set("d_i2 = " + SpringPhy.fmt(di2, 1) + " cm (" + (di2 > 0 ? "real" : "virtual") + ")");
+            ro3.set("m_tot = " + SpringPhy.fmt(mtot, 2) + " (" + (mtot > 0 ? "upright" : "inverted") + ", f1=" + f1 + ", f2=" + f2 + ", L=" + sep + " cm)");
+
+            var xMin = -42, xMax = Math.max(sep + 30, Math.min(sep + 45, sep + Math.abs(di2) + 10));
+            var p = s.plot({
+              xlim: [xMin, xMax], ylim: [-10, 10],
+              xticks: [-36, 0, Math.round(sep), Math.round(xMax)],
+              yticks: [-8, 0, 8],
+              xlabel: "Optical axis x (cm)  [Lens 1 at x=0]", ylabel: "Height y (cm)",
+              title: "Two-Lens Optical Relay (d_o1=36 cm, A=f1, B=f2, C=sep)"
+            });
+            p.frame();
+            p.hline(0, { color: colMuted, dash: [4, 4] });
+            p.drawLens(0, 0, 15, f1);
+            p.drawLens(sep, 0, 15, f2);
+            var h0 = 4.0;
+            p.arrow(-do1, 0, -do1, h0, { color: colAcc, width: 2.5 });
+            p.text(-do1, h0 + 1.2, "Obj", { align: "center", color: colAcc });
+
+            if (Math.abs(di1) < 120) {
+              var h1 = h0 * m1;
+              p.arrow(di1, 0, di1, h1, { color: colMuted, width: 2 });
+              p.ray([[-do1, h0], [0, h0], [di1, h1]], { color: colAcc });
+              p.ray([[-do1, h0], [0, 0], [di1, h1]], { color: colAcc2 });
+              if (Math.abs(di2) < 120) {
+                var h2 = h1 * m2;
+                var xFinal = sep + di2;
+                if (xFinal >= xMin && xFinal <= xMax) {
+                  p.arrow(xFinal, 0, xFinal, h2, { color: colAcc2, width: 2.5 });
+                  p.text(xFinal, h2 + (h2 >= 0 ? 1.2 : -1.4), "Img", { align: "center", color: colAcc2 });
+                }
+                p.ray([[di1, h1], [sep, h1], [xFinal, h2]], { color: colAcc, dash: di2 < 0 ? [4, 4] : null });
+                p.ray([[di1, h1], [sep, 0], [xFinal, h2]], { color: colAcc2, dash: di2 < 0 ? [4, 4] : null });
+              }
+            }
+          }
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w14-energy" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w14-energy", {
+          tag: "Interactive lab 14.2",
+          title: "Electric vs. Magnetic Energy Density Comparator",
+          description: "Compare electrostatic energy density u_E = (1/2) \u03ba \u03b5\u2080 E\u00b2 against magnetic energy density u_B = B\u00b2/(2\u03bc\u2080) to see why actuators rely on magnetic air gaps rather than electric plates."
+        });
+        var slE = w.slider({ label: "Electric field E", min: 0.1, max: 3.0, step: 0.1, value: 3.0, unit: "MV/m" });
+        var slK = w.slider({ label: "Dielectric \u03ba", min: 1, max: 10, step: 0.5, value: 1.0, unit: "" });
+        var slB = w.slider({ label: "Magnetic field B", min: 0.05, max: 1.5, step: 0.05, value: 0.50, unit: "T" });
+        w.button("Reset", function () { w.reset(); });
+
+        var roUE = w.readout("Electric u_E", "");
+        var roUB = w.readout("Magnetic u_B", "");
+        var roRatio = w.readout("Ratio u_B / u_E", "");
+        var roWave = w.readout("EM wave equiv. B = E/c", "");
+
+        var sc = w.canvas({ height: 240, alt: "Log-scale comparison of electric and magnetic field energy densities" });
+        sc.onDraw(function (s) {
+          var E = slE.value() * 1e6;
+          var K = slK.value();
+          var B = slB.value();
+          var colAcc = s.col("--accent", "#0369a1");
+          var colAcc2 = s.col("--purple", "#6d28d9");
+          var uE = 0.5 * K * SpringPhy.constants.EPS0 * E * E;
+          var uB = (B * B) / (2 * SpringPhy.constants.MU0);
+          var ratio = uB / uE;
+          var Bwave = E / SpringPhy.constants.C;
+
+          roUE.set(SpringPhy.fmt(uE, 1) + " J/m\u00b3");
+          roUB.set(SpringPhy.fmtSI(uB, "J/m\u00b3", 3));
+          roRatio.set(SpringPhy.fmt(ratio, 0) + "\u00d7");
+          roWave.set(SpringPhy.fmtSI(Bwave, "T", 3));
+
+          var logUE = Math.log10(Math.max(0.01, uE));
+          var logUB = Math.log10(Math.max(0.01, uB));
+          var p = s.plot({
+            xlim: [0, 3], ylim: [-1, 6.5],
+            xticks: [0.8, 2.2],
+            yticks: [0, 2, 4, 6],
+            xlabel: "Field storage mechanism (left: u_E, right: u_B)", ylabel: "log\u2081\u2080(u in J/m\u00b3)",
+            title: "Log-Scale Energy Density Comparison (Air breakdown E = 3 MV/m)"
+          });
+          p.frame();
+          var barE = [[0.45, -1], [0.45, logUE], [1.15, logUE], [1.15, -1]];
+          var barB = [[1.85, -1], [1.85, logUB], [2.55, logUB], [2.55, -1]];
+          p.fillUnder(barE, { base: -1, color: "rgba(3,105,161,0.22)" });
+          p.curve(barE, { color: colAcc, width: 2.5 });
+          p.fillUnder(barB, { base: -1, color: "rgba(109,40,217,0.22)" });
+          p.curve(barB, { color: colAcc2, width: 2.5 });
+          p.text(0.8, Math.min(6.1, logUE + 0.35), "u_E = " + SpringPhy.fmt(uE, 1) + " J/m\u00b3", { align: "center", color: colAcc });
+          p.text(2.2, Math.min(6.1, logUB + 0.35), "u_B = " + SpringPhy.fmtSI(uB, "J/m\u00b3", 3), { align: "center", color: colAcc2 });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">14.6</span>Cross-Topic Practice Exercises</h2>
+      <p>Every problem below blends two or more weeks. Before writing equations, name the weeks and laws involved.</p>
+
+      <section class="exercise-bank" aria-label="Week 14 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 14.1: Field and Potential of a Point Charge (W1 + W3)</h3>
+          </div>
+          <p>A point charge $q = +4.0\ \mu\mathrm{C}$ sits at the origin. Find both the electric field magnitude $E$ and the electric potential $V$ (relative to $V(\infty) = 0$) at distance $r = 0.60\ \mathrm{m}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$E = k_e \frac{q}{r^2} = (8.99 \times 10^9)\frac{4.0 \times 10^{-6}}{0.60^2} = 1.00 \times 10^5\ \mathrm{N/C}$$
+            $$V = k_e \frac{q}{r} = (8.99 \times 10^9)\frac{4.0 \times 10^{-6}}{0.60} = 5.99 \times 10^4\ \mathrm{V} = 59.9\ \mathrm{kV}$$</p>
+            <p><em>Check:</em> $V / r = 5.99 \times 10^4 / 0.60 = 1.00 \times 10^5\ \mathrm{V/m} = E$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 14.2: RC Anti-Aliasing Filter (W5 + W6)</h3>
+          </div>
+          <p>A sensor ADC input uses a low-pass RC filter with $R = 2.0\ \mathrm{k\Omega}$ and $C = 0.10\ \mu\mathrm{F}$. Compute the time constant $\tau$ and the $-3\ \mathrm{dB}$ cutoff frequency $f_c$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$\tau = RC = (2.0 \times 10^3\ \Omega)(0.10 \times 10^{-6}\ \mathrm{F}) = 0.200\ \mathrm{ms}$$
+            $$f_c = \frac{1}{2\pi RC} = \frac{1}{2\pi(2.00 \times 10^{-4}\ \mathrm{s})} = 796\ \mathrm{Hz}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 14.3: Force on a Wire Inside a Solenoid (W7 + W8)</h3>
+          </div>
+          <p>A long solenoid with $n = 800\ \mathrm{turns/m}$ carries $I_s = 2.5\ \mathrm{A}$. A straight wire segment of length $L = 0.10\ \mathrm{m}$ carrying $I_w = 3.0\ \mathrm{A}$ sits inside the solenoid perpendicular to its axis. Find the solenoid field $B$ and the magnetic force $F$ on the wire.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Amp&egrave;re's law (W8): $B = \mu_0 n I_s = (4\pi \times 10^{-7})(800)(2.5) = 2.51\ \mathrm{mT}$.</p>
+            <p>Lorentz force (W7): $F = I_w L B \sin 90^\circ = (3.0)(0.10)(2.51 \times 10^{-3}) = 7.54 \times 10^{-4}\ \mathrm{N} = 0.754\ \mathrm{mN}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 14.4: Electron Gun and Magnetic Deflection (W3 + W7)</h3>
+          </div>
+          <p>An electron ($q = -e$, $m_e = 9.11 \times 10^{-31}\ \mathrm{kg}$) is accelerated from rest through a potential difference $\Delta V = +450\ \mathrm{V}$ and then enters a uniform magnetic field $B = 0.020\ \mathrm{T}$ perpendicular to its velocity. Find (a) its speed $v$ and (b) its circular orbit radius $r$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Energy conservation (W3): $\tfrac{1}{2}m_e v^2 = e\Delta V \implies v = \sqrt{\frac{2e\Delta V}{m_e}} = \sqrt{\frac{2(1.602 \times 10^{-19})(450)}{9.109 \times 10^{-31}}} = 1.26 \times 10^7\ \mathrm{m/s}$.</p>
+            <p>Cyclotron radius (W7): $r = \frac{m_e v}{e B} = \frac{(9.109 \times 10^{-31})(1.258 \times 10^7)}{(1.602 \times 10^{-19})(0.020)} = 3.58\ \mathrm{mm}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 14.5: Displacement Current in a Charging Capacitor (W4 + W11)</h3>
+          </div>
+          <p>An air-filled parallel-plate capacitor with plate area $A = 0.040\ \mathrm{m^2}$ is charged by a steady wire current $I = 0.50\ \mathrm{A}$. Find the displacement current $I_d$ between the plates and the rate of change of the electric field $dE/dt$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>By Maxwell&ndash;Amp&egrave;re (W11), $I_d = I = 0.50\ \mathrm{A}$ everywhere in the air gap. Since $\Phi_E = EA$:</p>
+            <p>$$I_d = \varepsilon_0 A \frac{dE}{dt} \implies \frac{dE}{dt} = \frac{I_d}{\varepsilon_0 A} = \frac{0.50}{(8.854 \times 10^{-12})(0.040)} = 1.41 \times 10^{12}\ \mathrm{V/(m\cdot s)}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 14.6: Diffraction-Limited Machine-Vision Camera (W12 + W13)</h3>
+          </div>
+          <p>A robot inspection camera uses a circular aperture of diameter $D = 12.0\ \mathrm{mm}$ under green LED illumination ($\lambda = 550\ \mathrm{nm}$). What is the minimum resolvable angle $\theta_{\min}$, and what is the smallest feature spacing resolvable on a PCB located $5.0\ \mathrm{m}$ away?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Rayleigh criterion (W13): $\theta_{\min} = \frac{1.22\lambda}{D} = \frac{1.22(550 \times 10^{-9})}{12.0 \times 10^{-3}} = 5.59 \times 10^{-5}\ \mathrm{rad} = 55.9\ \mu\mathrm{rad}$.</p>
+            <p>Minimum object separation at $L = 5.0\ \mathrm{m}$: $s_{\min} = L\theta_{\min} = (5.0)(5.59 \times 10^{-5}) = 0.280\ \mathrm{mm}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 14.7: Solenoid Coil Flyback Surge (W9 + W10)</h3>
+          </div>
+          <p>A $24.0\ \mathrm{V}$ industrial solenoid valve has $L = 40.0\ \mathrm{mH}$ and winding resistance $R = 8.0\ \Omega$. Find (a) its RL time constant $\tau_L$, (b) steady current $I_{\max}$, (c) stored magnetic energy $U_B$, and (d) the peak inductive voltage spike if the control transistor opens abruptly into a $800\ \Omega$ snubber path without a flyback diode.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$\tau_L = \frac{L}{R} = \frac{40.0 \times 10^{-3}}{8.0} = 5.00\ \mathrm{ms}, \qquad I_{\max} = \frac{24.0}{8.0} = 3.00\ \mathrm{A}$$
+            $$U_B = \frac{1}{2}L I_{\max}^2 = \frac{1}{2}(0.040)(3.00)^2 = 0.180\ \mathrm{J}$$
+            At the instant of opening, inductor current stays $3.00\ \mathrm{A}$, forcing $V_{\text{spike}} = I_{\max} R_{\text{open}} = (3.00)(800) = 2400\ \mathrm{V}$&mdash;which destroys unprotected MOSFETs unless a flyback diode provides a low-voltage recirculation path.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 14.8: Tuning an FM Telemetry Receiver (W10 + W11)</h3>
+          </div>
+          <p>An RF telemetry receiver front end uses a fixed inductor $L = 0.50\ \mu\mathrm{H}$ in a series RLC tank tuned to $f_0 = 100\ \mathrm{MHz}$. Find (a) the required tuning capacitance $C$ and (b) the free-space wavelength $\lambda$ of the incoming radio wave.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>RLC resonance (W10): $C = \frac{1}{(2\pi f_0)^2 L} = \frac{1}{(2\pi \times 10^8)^2 (0.50 \times 10^{-6})} = 5.07\ \mathrm{pF}$.</p>
+            <p>EM wave speed (W11): $\lambda = \frac{c}{f_0} = \frac{3.00 \times 10^8}{1.00 \times 10^8} = 3.00\ \mathrm{m}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 14.9: Why Motors Are Magnetic Rather Than Electrostatic (W4 + W8 + W11)</h3>
+          </div>
+          <p>Compare the maximum practical air-gap electrostatic energy density at dielectric breakdown ($E = 3.0 \times 10^6\ \mathrm{V/m}$ in air) against a routine iron-core motor air-gap magnetic field ($B = 1.0\ \mathrm{T}$). Compute $u_E$, $u_B$, and the ratio $u_B/u_E$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$u_E = \frac{1}{2}\varepsilon_0 E^2 = \frac{1}{2}(8.854 \times 10^{-12})(3.0 \times 10^6)^2 = 39.8\ \mathrm{J/m^3}$$
+            $$u_B = \frac{B^2}{2\mu_0} = \frac{(1.0)^2}{2(4\pi \times 10^{-7})} = 3.98 \times 10^5\ \mathrm{J/m^3}$$
+            $$\frac{u_B}{u_E} \approx 1.0 \times 10^4$$</p>
+            <p>A $1\ \mathrm{T}$ magnetic gap stores roughly $10{,}000\times$ more force-producing energy density than air at the brink of sparking, which is why macroscopic actuators and motors are magnetic while electrostatic actuation dominates only at MEMS micrometer scales.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">14.7</span>Capstone Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w14-heading">
+        <div class="sc-head">
+          <h3 id="sc-w14-heading">Week 14 Synthesis Self-Check</h3>
+          <p>Test your cross-topic law selection and capstone calculations. Click Check all when done.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="2.53" data-tol="0.06" data-unit="µF">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> An RLC bandpass filter uses $L = 40.0\ \mathrm{mH}$ and must resonate at $f_0 = 500\ \mathrm{Hz}$. What capacitance $C$ (in $\mu\mathrm{F}$) is required?</p>
+          <div class="sc-solution"><p>$$C = \frac{1}{(2\pi f_0)^2 L} = \frac{1}{(2\pi \cdot 500)^2 (40.0 \times 10^{-3})} = 2.53\ \mu\mathrm{F}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="75.4" data-tol="1.2" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> An AC generator coil with $N = 150$ turns and area $A = 0.010\ \mathrm{m^2}$ spins at $f = 20.0\ \mathrm{Hz}$ in a uniform $B = 0.40\ \mathrm{T}$ field. Compute the peak EMF $\mathcal{E}_0$ in volts.</p>
+          <div class="sc-solution"><p>$$\mathcal{E}_0 = NBA(2\pi f) = (150)(0.40)(0.010)(40\pi) = 75.4\ \mathrm{V}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="-1.0" data-tol="0.05" data-unit="">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Two identical converging lenses ($f_1 = f_2 = 20\ \mathrm{cm}$) are separated by $40\ \mathrm{cm}$. An object sits $60\ \mathrm{cm}$ in front of Lens 1. Compute the signed total magnification $m_{\text{tot}}$.</p>
+          <div class="sc-solution"><p>Lens 1: $d_{i1} = 30\ \mathrm{cm}$, $m_1 = -30/60 = -0.50$. Lens 2: $d_{o2} = 40 - 30 = 10\ \mathrm{cm}$, so $1/d_{i2} = 1/20 - 1/10 = -1/20 \implies d_{i2} = -20\ \mathrm{cm}$ and $m_2 = -(-20)/10 = +2.0$. Thus $m_{\text{tot}} = (-0.50)(+2.0) = -1.0$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="99.5" data-tol="1.5" data-unit="kJ/m³">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the magnetic energy density $u_B = B^2/(2\mu_0)$ inside a $0.50\ \mathrm{T}$ motor air gap, in $\mathrm{kJ/m^3}$?</p>
+          <div class="sc-solution"><p>$$u_B = \frac{(0.50)^2}{2(4\pi \times 10^{-7})} = 9.95 \times 10^4\ \mathrm{J/m^3} = 99.5\ \mathrm{kJ/m^3}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> You need the electric field at radius $r$ inside an infinitely long insulating cylinder with uniform volume charge density $\rho$. Which law yields the fastest exact symbolic formula?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14q5" value="a"> Direct vector integration of Coulomb's law over the infinite volume</label>
+            <label class="sc-choice"><input type="radio" name="w14q5" value="b"> Amp&egrave;re's law on a circular loop</label>
+            <label class="sc-choice"><input type="radio" name="w14q5" value="c"> Gauss's law using a coaxial cylindrical Gaussian surface of radius $r$</label>
+            <label class="sc-choice"><input type="radio" name="w14q5" value="d"> Faraday's law of induction</label>
+          </div>
+          <div class="sc-solution"><p>Cylindrical symmetry makes $\vec{E}$ radial and uniform on the curved cylinder wall, so Gauss's law gives $E(2\pi r L) = \rho(\pi r^2 L)/\varepsilon_0 \implies E = \rho r/(2\varepsilon_0)$ in two lines.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="displacement current|maxwell|maxwell-ampere|ampere-maxwell" data-match="contains">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What term did James Clerk Maxwell add to Amp&egrave;re's law so that a time-varying electric flux produces a magnetic field and allows electromagnetic waves to travel through vacuum?</p>
+          <div class="sc-solution"><p>The <strong>displacement current</strong> term $\mu_0 \varepsilon_0 \frac{d\Phi_E}{dt}$ (completing the Amp&egrave;re&ndash;Maxwell law).</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w13/">&larr; Week 13: Interference &amp; Diffraction</a>
+      <a href="../">Course home</a>
+      <a href="../exam-prep/">Exam Prep &amp; Formula Sheet &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 14 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../exam-prep/">Exam prep</a> &middot; <a href="../print.html">Print view</a></span>
+  </footer>
+</body>
+</html>

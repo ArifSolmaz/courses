@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Full-Course Print Packet (Weeks 1–14) — DSA</title>
+  <meta name="description" content="Complete 14-week printable reference packet for DSA (Data Structures and Algorithms) at ISTUN: goals, key Python class patterns, Big-O summaries, and review checkpoints.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../assets/spring-ui.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Full Print Packet</span></span></a>
+      <nav class="topbar-nav" aria-label="Print packet navigation">
+        <a class="nav-link" href="./">Home</a>
+        <a class="nav-link" href="syllabus.html">Syllabus</a>
+        <a class="nav-link" href="projects/">Projects</a>
+        <a class="nav-link" href="exam-prep/">Exam prep</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <div class="print-toolbar no-print">
+      <button type="button" class="btn btn-sm" data-print-page>Print full course</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+      <a class="btn btn-ghost btn-sm" href="./">Back to course home</a>
+    </div>
+
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">DSA &middot; Spring 2026&ndash;27 &middot; Dr. Arif Solmaz &middot; ISTUN Mechatronics Engineering</p>
+      <h1 id="page-title">Data Structures and Algorithms &mdash; 14-Week Print Packet</h1>
+      <p class="lede">Self-contained reference notes for all 14 weeks: core class patterns, exact Big-O costs, worked summaries, and practice checkpoints. Check &ldquo;Include solutions when printing&rdquo; above if you want checkpoint answers printed on paper.</p>
+    </section>
+
+    <section aria-labelledby="cheat-heading">
+      <h2 id="cheat-heading">Master 14-Week Big-O Reference</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Structure / Algorithm</th>
+              <th>Key Operations</th>
+              <th>Typical Cost</th>
+              <th>Watch Out For</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Dynamic Array (<code>list</code> / <code>GrowableArray</code>)</td><td><code>a[i]</code>, <code>append</code> / <code>insert(0)</code></td><td><code>O(1)</code> / <code>O(n)</code></td><td>Additive resize or front shifts &rarr; $O(n^2)$</td></tr>
+            <tr><td>Singly <code>LinkedList</code> (with <code>tail</code>)</td><td><code>prepend</code>, <code>append</code>, <code>delete_first</code> / <code>get(i)</code></td><td><code>O(1)</code> / <code>O(n)</code></td><td>Update <code>new.next</code> before <code>head</code>; sync <code>tail</code></td></tr>
+            <tr><td><code>Stack</code>, <code>RingBuffer</code>, <code>deque</code></td><td><code>push</code>/<code>pop</code>, <code>enqueue</code>/<code>dequeue</code></td><td><code>O(1)</code></td><td>Never use <code>list.pop(0)</code> as a FIFO queue</td></tr>
+            <tr><td>Recursion &amp; Memoization</td><td>Call stack depth $d$; cached subproblems</td><td>$O(n)$ with cache</td><td>Always use <code>memo=None</code>, never <code>memo={}</code></td></tr>
+            <tr><td>Binary Search &amp; <code>bisect</code></td><td>Exact lookup, range <code>[lo, hi]</code></td><td><code>O(log n)</code></td><td>Input must be sorted &amp; indexable</td></tr>
+            <tr><td>Insertion Sort vs Merge Sort</td><td>Compare &amp; order $n$ items</td><td>$O(n)$/$O(n^2)$ vs $O(n\log n)$</td><td>Merge sort uses $O(n)$ extra space</td></tr>
+            <tr><td>Hash Tables (Chaining &amp; Probing)</td><td><code>put</code>, <code>get</code>, <code>delete</code></td><td><code>O(1)</code> avg / <code>O(n)</code> worst</td><td>Keep $\alpha$ low; use <code>_DELETED</code> tombstones</td></tr>
+            <tr><td>Binary <code>MinHeap</code> / <code>heapq</code></td><td><code>peek</code>, <code>push</code>/<code>pop</code>, <code>heapify</code></td><td>$O(1)$, $O(\log n)$, $O(n)$</td><td>No ordering between left &amp; right subtrees</td></tr>
+            <tr><td>Binary Trees &amp; BST</td><td>Traversals; BST <code>insert</code>/<code>search</code>/<code>delete</code></td><td>$O(n)$; $O(\log n)$ bal / $O(n)$ worst</td><td>Sorted insert creates degenerate $O(n)$ chain</td></tr>
+            <tr><td>Graphs &amp; Robot Grid BFS</td><td>Adjacency list / implicit grid BFS &amp; DFS</td><td>$O(V+E)$ / $O(R \cdot C)$</td><td>Mark visited on enqueue; weighted paths &rarr; AA</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- WEEK 01 -->
+    <section class="print-week" id="week-01">
+      <h2>Week 01: Measuring Cost &amp; Growth <a class="no-print link-pill subtle" href="w1/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Refresh Python (<code>list</code>, <code>set</code>, <code>dict</code>, <code>time.perf_counter()</code>), count dominant operations, read linear vs log-log plots, and compare <code>list</code> ($O(n)$) vs <code>set</code> ($O(1)$ avg) lookup.</p>
+      <p><strong>Key concepts:</strong> Doubling $n$ multiplies $O(1)$ by $\times 1$, adds $+1$ to $O(\log n)$, multiplies $O(n)$ by $\times 2$, and multiplies $O(n^2)$ by $\times 4$. Converting a list to a <code>set</code> once costs $O(n)$ upfront and drops $m$ queries from $O(m \cdot n)$ to $O(n + m)$.</p>
+      <pre><code>def has_duplicate_fast(ids):
+    seen = set()
+    for sid in ids:
+        if sid in seen: return True
+        seen.add(sid)
+    return False</code></pre>
+      <p><strong>Checkpoint 1:</strong> A nested pair check on $n = 20$ distinct sensor IDs makes how many comparisons?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>$n(n - 1)/2 = 20 \times 19 / 2 = 190$ comparisons ($O(n^2)$).</p></details>
+    </section>
+
+    <!-- WEEK 02 -->
+    <section class="print-week" id="week-02">
+      <h2>Week 02: Arrays &amp; Python Built-in Costs <a class="no-print link-pill subtle" href="w2/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Write Python classes (<code>__init__</code>, attributes, methods, <code>__repr__</code>), build <code>GrowableArray</code> with capacity doubling, and contrast amortized $O(1)$ <code>append</code> against $O(n)$ <code>insert(0, x)</code>.</p>
+      <p><strong>Key concepts:</strong> Contiguous memory computes <code>base + i * w</code> in $O(1)$. Doubling capacity on $n = 2^k$ appends does $1 + 2 + \dots + n/2 = n - 1$ copies plus $n$ writes $= 2n - 1$ total writes (amortized $O(1)$). Fixed additive growth ($+c$) and repeated <code>insert(0, x)</code> both degrade to $O(n^2)$.</p>
+      <pre><code>def append(self, value):
+    if self._size == self._capacity:
+        self._resize(self._capacity * 2)
+    self._data[self._size] = value
+    self._size += 1</code></pre>
+      <p><strong>Checkpoint 2:</strong> Starting from capacity $1$ with doubling, how many total writes occur across $16$ appends?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>Copies ($1+2+4+8 = 15$) + $16$ writes $= 31 = 2n - 1$ writes.</p></details>
+    </section>
+
+    <!-- WEEK 03 -->
+    <section class="print-week" id="week-03">
+      <h2>Week 03: Linked Lists <a class="no-print link-pill subtle" href="w3/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Build <code>Node</code> and singly <code>LinkedList</code> (with <code>head</code> and <code>tail</code>), rewire references safely on insert/delete, apply to <code>RobotUndoTrail</code>, and compare with dynamic arrays.</p>
+      <p><strong>Key concepts:</strong> Prepending sets <code>node.next = self.head</code> BEFORE <code>self.head = node</code> ($O(1)$). Deleting a node rewires <code>prev.next = curr.next</code> and updates <code>tail</code> if removing the last node. Random access <code>get(i)</code> walks $i$ links ($O(n)$).</p>
+      <pre><code>def prepend(self, value):
+    node = Node(value, self.head)
+    self.head = node
+    if self.tail is None: self.tail = node
+    self._size += 1</code></pre>
+      <p><strong>Checkpoint 3:</strong> Why is removing the <em>last</em> node of a singly linked list still $O(n)$ even with a <code>tail</code> pointer?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>Because links point forward only; finding the predecessor of <code>tail</code> requires walking $n - 1$ hops from <code>head</code>.</p></details>
+    </section>
+
+    <!-- WEEK 04 -->
+    <section class="print-week" id="week-04">
+      <h2>Week 04: Stack, Queue &amp; Deque <a class="no-print link-pill subtle" href="w4/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Separate LIFO/FIFO/Deque ADTs from backing structures, validate CNC G-code brackets with <code>Stack</code>, build a bounded-RAM <code>RingBuffer</code>, and prove why <code>list.pop(0)</code> is $O(n^2)$ over $n$ items.</p>
+      <p><strong>Key concepts:</strong> Circular wrap-around uses <code>(idx + 1) % capacity</code> and tracks <code>_size</code> to distinguish empty from full. <code>collections.deque</code> gives $O(1)$ <code>append</code> and <code>popleft</code> in Python.</p>
+      <pre><code>def enqueue(self, item):
+    if self._size == self._capacity: raise OverflowError("full")
+    self._data[self._tail] = item
+    self._tail = (self._tail + 1) % self._capacity
+    self._size += 1</code></pre>
+      <p><strong>Checkpoint 4:</strong> A <code>RingBuffer</code> has <code>capacity=8</code>, <code>_head=6</code>, <code>_size=5</code>. What is <code>_tail</code>?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p><code>(6 + 5) % 8 = 3</code>; valid items sit at indices <code>6, 7, 0, 1, 2</code>.</p></details>
+    </section>
+
+    <!-- WEEK 05 -->
+    <section class="print-week" id="week-05">
+      <h2>Week 05: Recursion &amp; the Call Stack <a class="no-print link-pill subtle" href="w5/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Write base cases and shrinking recursive steps, trace stack frames ($O(d)$ space), diagnose exponential tree blowup, and apply safe <code>memo=None</code> dictionary caching (first look; deeper DP in AA).</p>
+      <pre><code>def fib_memo(n, memo=None):
+    if memo is None: memo = {}
+    if n &lt;= 1: return n
+    if n not in memo:
+        memo[n] = fib_memo(n - 1, memo) + fib_memo(n - 2, memo)
+    return memo[n]</code></pre>
+      <p><strong>Checkpoint 5:</strong> Why is <code>def f(n, memo={}):</code> a bug in Python?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>Default mutable dicts are allocated once at function definition time and shared across independent top-level calls.</p></details>
+    </section>
+
+    <!-- WEEK 06 -->
+    <section class="print-week" id="week-06">
+      <h2>Week 06: Searching &mdash; Linear vs Binary <a class="no-print link-pill subtle" href="w6/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Write bug-free iterative binary search ($O(\log n)$), query sensor time windows with <code>bisect_left</code>/<code>bisect_right</code>, and compute the &ldquo;sort once, search many times&rdquo; break-even point.</p>
+      <p><strong>Key concepts:</strong> Worst-case binary search makes $\lfloor \log_2 n \rfloor + 1$ checks (doubling $n$ adds $+1$). Requires sorted order AND $O(1)$ random indexing (fails to reach $O(\log n)$ on linked lists).</p>
+      <pre><code>lo, hi = 0, len(arr) - 1
+while lo &lt;= hi:
+    mid = lo + (hi - lo) // 2
+    if arr[mid] == target: return mid
+    elif arr[mid] &lt; target: lo = mid + 1
+    else: hi = mid - 1</code></pre>
+      <p><strong>Checkpoint 6:</strong> Maximum binary-search comparisons on $n = 1{,}024$ sorted items?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>$\lfloor \log_2(1{,}024) \rfloor + 1 = 10 + 1 = 11$ comparisons.</p></details>
+    </section>
+
+    <!-- WEEK 07 -->
+    <section class="print-week" id="week-07">
+      <h2>Week 07: Sorting &mdash; Insertion &amp; Merge Sort <a class="no-print link-pill subtle" href="w7/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Implement <code>insertion_sort</code> and <code>merge_sort</code> with comparison counters, verify stability, and understand Python's Timsort hybrid. <em>(Midterm covers Weeks 1&ndash;7.)</em></p>
+      <p><strong>Key concepts:</strong> Insertion sort runs in $O(n)$ on sorted/nearly-sorted logs, $O(n^2)$ worst-case, $O(1)$ space. Merge sort guarantees $O(n \log n)$ always with $O(n)$ extra space; using <code>&lt;=</code> preserves stability.</p>
+      <p><strong>Checkpoint 7:</strong> Compare insertion sort comparisons on sorted vs reverse-sorted lists of length $n = 20$.</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>Sorted: $n - 1 = 19$. Reversed: $n(n - 1)/2 = 190$.</p></details>
+    </section>
+
+    <!-- WEEK 08 -->
+    <section class="print-week" id="week-08">
+      <h2>Week 08: Hash Tables &mdash; Chaining &amp; Linear Probing <a class="no-print link-pill subtle" href="w8/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Compute bucket indices <code>h(k) % m</code>, manage load factor $\alpha = n/m$, build <code>ChainingHashTable</code> and <code>LinearProbingHashTable</code> with <code>_DELETED</code> tombstones, and diagnose primary clustering.</p>
+      <p><strong>Key concepts:</strong> Rehash at $\alpha &gt; 0.75$ (chaining) or $\alpha &gt; 0.5$ (linear probing). Never clear a deleted linear-probing slot to <code>None</code> or later colliding keys become invisible. Keys must be immutable (hashable).</p>
+      <p><strong>Checkpoint 8:</strong> With $m = 7$ and $h(k) = k \bmod 7$, if slots $3$ and $4$ are occupied, where does linear probing place key $24$?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>$24 \bmod 7 = 3$; probe $3 \to 4 \to 5$, so key $24$ lands in slot $5$.</p></details>
+    </section>
+
+    <!-- WEEK 09 -->
+    <section class="print-week" id="week-09">
+      <h2>Week 09: Heap &amp; Priority Queue <a class="no-print link-pill subtle" href="w9/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Store a complete binary tree in a flat list, build <code>MinHeap</code> (<code>push</code>, <code>pop</code>, <code>peek</code>, bottom-up <code>heapify</code> in $O(n)$), and build <code>WeldingTaskScheduler</code> using <code>heapq</code>.</p>
+      <p><strong>Key formulas:</strong> $\text{parent}(i) = (i - 1) // 2$, $\text{left}(i) = 2i + 1$, $\text{right}(i) = 2i + 2$. Use an arrival counter <code>(priority, seq, payload)</code> for FIFO tie-breaking.</p>
+      <p><strong>Checkpoint 9:</strong> What are the complexities of <code>peek</code>, <code>push</code>, <code>pop</code>, and bottom-up <code>heapify</code>?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p><code>peek</code>: $O(1)$; <code>push</code> &amp; <code>pop</code>: $O(\log n)$; bottom-up <code>heapify</code>: $O(n)$.</p></details>
+    </section>
+
+    <!-- WEEK 10 -->
+    <section class="print-week" id="week-10">
+      <h2>Week 10: Trees &amp; Traversals <a class="no-print link-pill subtle" href="w10/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Build <code>TreeNode</code> hierarchies, trace pre-order (N-L-R), in-order (L-N-R), post-order (L-R-N), and BFS level-order (<code>deque</code>), and analyze $O(n)$ time vs $O(h)$/$O(w)$ space.</p>
+      <p><strong>Key concepts:</strong> Every $n$-node tree has $n - 1$ edges. Post-order evaluates children before parents (expression trees, BOM mass sums). Maximum nodes at height $h$ is $2^{h+1} - 1$.</p>
+      <p><strong>Checkpoint 10:</strong> For root <code>10</code> with left <code>5</code> and right <code>15</code>, write pre-, in-, and post-order outputs.</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>Pre: <code>10, 5, 15</code>; In: <code>5, 10, 15</code>; Post: <code>5, 15, 10</code>.</p></details>
+    </section>
+
+    <!-- WEEK 11 -->
+    <section class="print-week" id="week-11">
+      <h2>Week 11: Binary Search Trees <a class="no-print link-pill subtle" href="w11/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Enforce the global BST invariant, implement <code>insert</code>, <code>search</code>, and 3-case <code>delete</code> (leaf, 1-child, 2-child via in-order successor), and demonstrate balanced vs degenerate insertion order.</p>
+      <p><strong>Key concepts:</strong> All BST operations run in $O(h)$ time. Balanced height is $\lfloor \log_2 n \rfloor$; inserting sorted timestamps creates a chain of height $n - 1$ ($O(n)$ per search). In-order traversal emits sorted keys.</p>
+      <p><strong>Checkpoint 11:</strong> When deleting a 2-child BST node, where is its in-order successor found?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>The leftmost (minimum) node in its right subtree.</p></details>
+    </section>
+
+    <!-- WEEK 12 -->
+    <section class="print-week" id="week-12">
+      <h2>Week 12: Graphs &mdash; Representations, BFS &amp; DFS <a class="no-print link-pill subtle" href="w12/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Compare adjacency list ($O(V+E)$ space &amp; BFS/DFS) vs adjacency matrix ($O(V^2)$ space &amp; traversal), mark <code>visited</code> on enqueue in BFS, and find connected components.</p>
+      <pre><code>visited = {start}; q = deque([start])
+while q:
+    u = q.popleft()
+    for nb in adj[u]:
+        if nb not in visited:
+            visited.add(nb); q.append(nb)</code></pre>
+      <p><strong>Checkpoint 12:</strong> Why must sparse graphs use adjacency lists instead of adjacency matrices?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>A matrix uses $O(V^2)$ memory and scans $V$ columns per vertex during BFS, whereas an adjacency list uses $O(V+E)$ time and memory.</p></details>
+    </section>
+
+    <!-- WEEK 13 -->
+    <section class="print-week" id="week-13">
+      <h2>Week 13: Grid Paths for a Robot <a class="no-print link-pill subtle" href="w13/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Model a 2D occupancy grid as an implicit 4-neighbor graph, compute unweighted shortest paths with BFS + <code>parent</code> reconstruction in $O(R \cdot C)$, and know when weighted terrain requires Dijkstra/A* in third-year Algorithm Analysis (AA).</p>
+      <p><strong>Checkpoint 13:</strong> Shortest 4-directional move count on an empty grid from <code>(2, 1)</code> to <code>(6, 6)</code>?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>Manhattan distance $|6 - 2| + |6 - 1| = 9$ moves.</p></details>
+    </section>
+
+    <!-- WEEK 14 -->
+    <section class="print-week" id="week-14">
+      <h2>Week 14: Capstone &mdash; Fast Log Indexer &amp; Projects <a class="no-print link-pill subtle" href="w14/">Interactive lesson</a></h2>
+      <p><strong>Goals:</strong> Combine complementary structures (<code>dict</code> ID index + sorted timestamp array with <code>bisect</code> + <code>heapq</code> top-$k$ alerts), benchmark against brute force across input sizes, and justify memory vs query-speed trade-offs.</p>
+      <p><strong>Semester projects:</strong> 12 random-draw mechatronics projects (naive list baseline &rarr; improved structures proven by operation counts &rarr; final benchmark report &amp; live presentation; see <a href="projects/">Projects Hub</a>).</p>
+      <p><strong>Checkpoint 14:</strong> Why does <code>FastLogIndexer</code> combine a <code>dict</code> and a sorted list instead of using only a <code>dict</code>?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>A <code>dict</code> gives $O(1)$ exact ID lookup but cannot answer sorted time-range queries <code>[t1, t2]</code> efficiently; adding a sorted timestamp index + <code>bisect</code> answers ranges in $O(\log n + k)$.</p></details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Full Print Packet &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="./">DSA home</a> &middot; <a href="exam-prep/">Exam prep</a> &middot; <a href="../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

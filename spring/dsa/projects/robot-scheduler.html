@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 01: Robot Task Scheduler — DSA Projects</title>
+  <meta name="description" content="DSA Project 01: Build a Robot Task Scheduler starting with a naive Python list, then upgrade with hashing, a binary min-heap, BST completion log, and zone BFS.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 01</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="index.html">All Projects</a>
+        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">DSA Project 01 of 12 &middot; Queue &rarr; Heap &amp; Zone BFS</p>
+      <h1 id="page-title">Robot Task Scheduler</h1>
+      <p class="lede">Schedule autonomous workcell robot jobs by priority and arrival tick. Start with a naive Python list, measure its quadratic slowdown, and upgrade to a hash task index, binary min-heap, BST completion log, and unweighted zone reachability BFS.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">List &rarr; Hash &rarr; Min-Heap &rarr; BFS</span>
+        <span class="chip">CSV task stream + zone edges</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
+        <a class="btn btn-ghost" href="../index.html">DSA Home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="Project sections">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#goal">1. Goal &amp; complexity trajectory</a></li>
+        <li><a href="#steps">2. Weekly steps</a></li>
+        <li><a href="#data-format">3. Data format &amp; operation counting</a></li>
+        <li><a href="#sample-data">4. Public practice sample</a></li>
+        <li><a href="#starter-code">5. Starter code skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; live presentation focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="h-goal">
+      <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
+      <p>A mobile workcell robot receives a continuous stream of tasks: safety stops, part picks, inspection scans, welding assists, and battery dock requests. Each task has an integer priority (<code>1</code> = highest urgency, <code>5</code> = lowest), an arrival tick, a target workcell zone, and a duration in seconds. Operators can also query or cancel a pending task by its <code>task_id</code>.</p>
+      <p>Your goal is to build a scheduler class that handles thousands of arriving, cancelled, and dispatched tasks cleanly &mdash; and proves with measured operation counts why a naive list fails as backlog size <code>n</code> grows.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Week 4 Naive List</th>
+              <th>W7&ndash;8 Hash + Sorted</th>
+              <th>W9&ndash;11 Min-Heap + BST</th>
+              <th>W12&ndash;13 + Zone BFS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Add task</td>
+              <td><code>O(n)</code> dup check + <code>O(1)</code> append</td>
+              <td><code>O(1)</code> hash dup + <code>O(n)</code> sorted insert</td>
+              <td><code>O(1)</code> hash + <code>O(log n)</code> heap push</td>
+              <td><code>O(log n)</code></td>
+            </tr>
+            <tr>
+              <td>Dispatch highest priority</td>
+              <td><code>O(n)</code> scan + shift</td>
+              <td><code>O(1)</code> tail pop (reverse sorted)</td>
+              <td><code>O(log n)</code> heap pop</td>
+              <td><code>O(log n + V + E)</code> reach check</td>
+            </tr>
+            <tr>
+              <td>Lookup / cancel by ID</td>
+              <td><code>O(n)</code> linear scan</td>
+              <td><code>O(1)</code> average hash table</td>
+              <td><code>O(1)</code> lazy-cancel flag</td>
+              <td><code>O(1)</code> average</td>
+            </tr>
+            <tr>
+              <td>Completed tasks in <code>[t1, t2]</code></td>
+              <td><code>O(n)</code> linear scan</td>
+              <td><code>O(log n + k)</code> bisect (static)</td>
+              <td><code>O(h + k)</code> BST range walk</td>
+              <td><code>O(h + k)</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="steps" aria-labelledby="h-steps">
+      <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
+      <p>Each step is due before the next class and checked in <a href="/courses/pyquest/dsa/">PyQuest</a> on your own dataset. No solutions are posted.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Baseline</div>
+          <div class="step-body">
+            <p>Implement <code>NaiveTaskScheduler</code> backed only by Python lists. Support FIFO baseline dispatch (<code>list.pop(0)</code>) and priority dispatch (scan the list for minimum <code>(priority, arrival_tick, task_id)</code> and remove it). Count every comparison and list shift in <code>self.ops</code> and measure growth across <code>n = 100, 300, 600, 1200</code> to show the <code>O(n&sup2;)</code> bottleneck.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; First Improvement (Hash Index &amp; Sorting)</div>
+          <div class="step-body">
+            <p>Add a hash table (<code>ChainingHashTable</code> or <code>dict</code>) keyed by <code>task_id</code> so duplicate rejection, status lookup, and task cancellation drop from <code>O(n)</code> to <code>O(1)</code> average. Compare batch sorting (<a href="../w7/">Week 07</a> merge sort) + binary search (<a href="../w6/">Week 06</a>) for static backlog queries against the naive list baseline, recording operation-count ratios for your midterm live demo.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Second Improvement (Min-Heap &amp; BST)</div>
+          <div class="step-body">
+            <p>Replace linear priority scans with a custom binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) ordering keys by <code>(priority, arrival_tick, task_id)</code> with lazy cancellation via the hash table so each push and pop costs <code>O(log n)</code>. Store completed tasks in a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by completion tick so range queries <code>[t1, t2]</code> avoid full scans. Measure balanced vs monotonic-tick BST behavior.</p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Zone Reachability Graph (BFS)</div>
+          <div class="step-body">
+            <p>Model workcell zones and connecting aisles as an unweighted adjacency-list <code>Graph</code> (<a href="../w12/">Week 12</a>). Before dispatching a popped task, run unweighted BFS (<a href="../w12/">W12</a>/<a href="../w13/">W13</a>) using <code>collections.deque</code> from the robot's current zone to compute minimum aisle hops while skipping closed zones. Defer tasks in disconnected zones instead of dispatching impossible moves. <em>(Unweighted hops only; weighted travel-time shortest paths belong to third-year <a href="../../../aa/">Algorithm Analysis</a>.)</em></p>
+          </div>
+        </li>
+        <li class="step-item">
+          <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
+          <div class="step-body">
+            <p>Produce before-vs-after operation-count plots (linear and log-log) across growing <code>n</code> comparing <code>NaiveTaskScheduler</code> and <code>IndexedHeapScheduler</code>. Present live on an unseen dataset given in class and apply one live code modification.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="h-data">
+      <h2 id="h-data"><span class="sec-num">03</span>Data Format &amp; Operation-Counting Rules</h2>
+      <p>Input consists of two plain-text CSV sections: a task/event stream and a workcell zone-link list.</p>
+      <ul>
+        <li><strong>Event rows:</strong> <code>tick,action,task_id,priority,zone,duration_s</code>
+          <ul>
+            <li><code>tick</code> (int &ge; 0): simulation clock step.</li>
+            <li><code>action</code>: <code>ADD</code>, <code>CANCEL</code>, <code>DISPATCH</code>, <code>CLOSE_ZONE</code>, or <code>OPEN_ZONE</code>.</li>
+            <li><code>task_id</code> (str): unique task ID such as <code>T-104</code> (empty on <code>DISPATCH</code>/zone actions).</li>
+            <li><code>priority</code> (int <code>1..5</code>): lower number means higher urgency.</li>
+            <li><code>zone</code> (str): workcell station ID (e.g., <code>DOCK</code>, <code>CNC_A</code>, <code>WELD_B</code>).</li>
+            <li><code>duration_s</code> (int &gt; 0): estimated execution time in seconds.</li>
+          </ul>
+        </li>
+        <li><strong>Zone links:</strong> undirected pairs <code>zone_u,zone_v</code> representing open robot aisles.</li>
+        <li><strong>Edge cases you must handle:</strong> duplicate <code>task_id</code> on <code>ADD</code> (reject without crashing), <code>CANCEL</code> for an unknown or already-dispatched ID (ignore cleanly), <code>DISPATCH</code> when queue is empty (return <code>None</code>), ties broken strictly by <code>(priority, arrival_tick, task_id)</code>, and unreachable zones when an aisle or station is closed.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Operation-Counting Contract (<code>self.ops</code>)</span>
+        <p>Increment <code>self.ops += 1</code> on every key comparison, list element shift during <code>pop(i)</code>, hash probe/lookup, heap parent-child comparison or swap, BST node visit, and BFS vertex visit or edge check. Never hide an <code>O(n)</code> Python built-in (such as <code>min(list)</code>, <code>x in list</code>, or <code>list.pop(0)</code>) without adding its exact linear work to <code>self.ops</code>.</p>
+      </div>
+    </section>
+
+    <section id="sample-data" aria-labelledby="h-sample">
+      <h2 id="h-sample"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <p>Use this small sample to verify parsing, tie-breaks, duplicate rejection, cancellation, and closed-zone deferral before running against your private PyQuest dataset.</p>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <pre><code># zone_links.csv (zone_u,zone_v)
+DOCK,STAGING
+STAGING,CNC_A
+STAGING,INSPECT
+CNC_A,WELD_B
+INSPECT,PACK_C
+WELD_B,PACK_C
+
+# task_events.csv (tick,action,task_id,priority,zone,duration_s)
+0,ADD,T-101,3,CNC_A,45
+1,ADD,T-102,1,WELD_B,30
+2,ADD,T-103,2,INSPECT,20
+3,ADD,T-102,1,WELD_B,30
+4,ADD,T-104,2,PACK_C,25
+5,DISPATCH,,,,
+6,CANCEL,T-103,,,
+7,ADD,T-105,1,CNC_A,15
+8,CLOSE_ZONE,,,CNC_A,
+9,DISPATCH,,,,
+10,OPEN_ZONE,,,CNC_A,
+11,DISPATCH,,,,
+12,CANCEL,T-999,,,
+13,DISPATCH,,,,</code></pre>
+      </div>
+    </section>
+
+    <section id="starter-code" aria-labelledby="h-starter">
+      <h2 id="h-starter"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <p>Copy this skeleton into your local Python file (or Colab notebook) and implement each <code># TODO</code> method week by week. Keep the method signatures and <code>self.ops</code> counter intact.</p>
+      <pre><code>"""DSA Project 01: Robot Task Scheduler — Starter Skeleton (No Solutions)."""
+
+from collections import deque
+
+
+class RobotTask:
+    """Single task record for the workcell robot."""
+
+    def __init__(self, task_id, priority, arrival_tick, zone, duration_s):
+        self.task_id = task_id
+        self.priority = int(priority)
+        self.arrival_tick = int(arrival_tick)
+        self.zone = zone
+        self.duration_s = int(duration_s)
+        self.status = "PENDING"  # PENDING | DONE | CANCELLED
+
+    def sort_key(self):
+        return (self.priority, self.arrival_tick, self.task_id)
+
+    def __repr__(self):
+        return (
+            f"RobotTask(id={self.task_id!r}, prio={self.priority}, "
+            f"tick={self.arrival_tick}, zone={self.zone!r}, status={self.status!r})"
+        )
+
+
+class NaiveTaskScheduler:
+    """Week 4 baseline using plain Python lists only."""
+
+    def __init__(self):
+        self.pending = []
+        self.completed = []
+        self.ops = 0
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def add_task(self, task):
+        """Reject duplicate task_id via list scan; otherwise append."""
+        # TODO (Week 4): scan self.pending and self.completed, increment self.ops
+        raise NotImplementedError
+
+    def cancel_task(self, task_id):
+        """Find task_id in self.pending by linear scan and remove it."""
+        # TODO (Week 4): scan and shift elements, count comparisons + shifts
+        raise NotImplementedError
+
+    def dispatch_next(self, current_tick):
+        """Scan self.pending for smallest sort_key(), pop it, log completion."""
+        # TODO (Week 4): linear min scan + pop(idx), count all ops
+        raise NotImplementedError
+
+    def completed_in_range(self, t_start, t_end):
+        """Return completed tasks with t_start <= completion_tick <= t_end."""
+        # TODO (Week 4): linear scan over self.completed
+        raise NotImplementedError
+
+    def __repr__(self):
+        return f"NaiveTaskScheduler(pending={len(self.pending)}, ops={self.ops})"
+
+
+class IndexedHeapScheduler:
+    """Upgraded scheduler: hash table (W8) + MinHeap/BST (W9-11) + Zone BFS (W12-13)."""
+
+    def __init__(self, zone_edges=None, start_zone="DOCK"):
+        self.tasks_by_id = {}       # Hash map: task_id -> RobotTask
+        self.heap = []              # Binary min-heap array (implement push/pop)
+        self.completed_bst = None   # BST root keyed by completion_tick
+        self.graph = {}             # Adjacency list: zone -> list of neighbor zones
+        self.closed_zones = set()
+        self.current_zone = start_zone
+        self.ops = 0
+        if zone_edges:
+            for u, v in zone_edges:
+                self.add_zone_link(u, v)
+
+    def reset_ops(self):
+        self.ops = 0
+
+    def add_zone_link(self, zone_u, zone_v):
+        """Register an undirected aisle between two workcell zones."""
+        # TODO (Week 12): populate self.graph adjacency list
+        raise NotImplementedError
+
+    def add_task(self, task):
+        """O(1) duplicate check + O(log n) binary min-heap push."""
+        # TODO (Weeks 8-9): insert into self.tasks_by_id and sift up in self.heap
+        raise NotImplementedError
+
+    def cancel_task(self, task_id):
+        """O(1) lazy cancellation via hash map status flag."""
+        # TODO (Week 8): mark task status = "CANCELLED" without scanning heap
+        raise NotImplementedError
+
+    def shortest_hops(self, src_zone, dst_zone):
+        """Return min unweighted hops via BFS skipping closed_zones, or None."""
+        # TODO (Weeks 12-13): BFS with collections.deque, increment self.ops
+        raise NotImplementedError
+
+    def dispatch_next(self, current_tick):
+        """Pop highest-priority active & reachable task; insert into BST."""
+        # TODO (Weeks 9-13): heap pop, skip cancelled, check shortest_hops, log BST
+        raise NotImplementedError
+
+    def completed_in_range(self, t_start, t_end):
+        """Pruned in-order BST range traversal for [t_start, t_end]."""
+        # TODO (Week 11): prune subtrees outside [t_start, t_end]
+        raise NotImplementedError
+
+    def __repr__(self):
+        return (
+            f"IndexedHeapScheduler(heap_len={len(self.heap)}, "
+            f"zone={self.current_zone!r}, ops={self.ops})"
+        )
+
+
+def run_benchmark(sizes):
+    """Week 14 harness: compare NaiveTaskScheduler vs IndexedHeapScheduler."""
+    # TODO (Week 14): generate workloads for each n in sizes, return op-count dict
+    raise NotImplementedError</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="h-demo">
+      <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
+      <p>Remember: every class features random 3&ndash;4 minute demos (30%), and midterm week + Week 14 require running your project live on a brand-new dataset plus making one live code change (40%; mandatory to pass).</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Point to the exact line in <code>NaiveTaskScheduler.dispatch_next</code> that creates <code>O(n&sup2;)</code> total work across <code>n</code> dispatches, and show how your <code>self.ops</code> count confirms it.</li>
+        <li>Explain why lazy cancellation leaves stale entries in <code>self.heap</code> and what happens to heap height if half of all tasks are cancelled before dispatch.</li>
+        <li>Why does your completion-time BST degrade if tasks complete at strictly increasing ticks, and how did you observe that in your Week 11 operation counts?</li>
+        <li>Why does <code>shortest_hops</code> use <code>collections.deque</code> instead of <code>list.pop(0)</code>, and what is its worst-case operation count in terms of <code>V</code> and <code>E</code>?</li>
+      </ul>
+
+      <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li><strong>Tie-break change:</strong> Break equal-priority ties by shortest <code>duration_s</code> first instead of earliest <code>arrival_tick</code>, and re-run on the new dataset.</li>
+        <li><strong>Hop limit filter:</strong> Defer any task whose BFS hop distance from <code>self.current_zone</code> exceeds <code>max_hops = 3</code> unless its priority is <code>1</code> (emergency).</li>
+        <li><strong>Zone summary query:</strong> Add an <code>O(1)</code> method <code>pending_count_in_zone(zone)</code> without scanning the heap.</li>
+        <li><strong>Live workload scale check:</strong> Double the dataset size during the demo and verify whether your heap vs list operation-count ratio matches <code>O(n log n)</code> vs <code>O(n&sup2;)</code>.</li>
+      </ul>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="index.html">&larr; All DSA Projects</a>
+      <a href="../index.html">DSA Course Home</a>
+      <a href="gcode-editor.html">Project 02: G-Code Editor &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Data Structures and Algorithms &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">DSA Projects</a> &middot; <a href="../index.html">DSA home</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

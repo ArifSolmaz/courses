@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 10: Inductance, RL, and RLC Circuits — PHY102</title>
+  <meta name="description" content="PHY102 Week 10: self- and mutual inductance, solenoid L, magnetic energy density, RL rise and decay, flyback diodes, LC oscillation, damped RLC circuits, resonance, Q factor, and AC power factor.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 10</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 10 &middot; Phase 4: Inductance, AC &amp; Resonance</p>
+      <h1>Inductance, RL, and RLC Circuits</h1>
+      <p class="lede">Inductors store energy in a magnetic field and oppose rapid changes in current. Combining $R$, $L$, and $C$ creates exponential transients, damped oscillations, sharp bandpass resonance, and AC phase shifts.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 31&ndash;32 &middot; Y&amp;F 15e Ch. 30&ndash;31</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_10.ipynb" target="_blank" rel="noopener">Open Week 10 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Define self-inductance ($L = N\Phi_B/I$), derive solenoid inductance $L = \mu_0 n^2 A \ell$, and compute stored magnetic energy $U_L = \frac{1}{2}LI^2$ and energy density $u_B = B^2/(2\mu_0)$.</li>
+        <li>Analyze RL current rise and decay with time constant $\tau = L/R$ and explain why inductive loads need flyback diodes.</li>
+        <li>Classify free RLC circuits as underdamped, critically damped, or overdamped and connect them to mechanical mass-spring-damper systems.</li>
+        <li>Calculate AC impedance $Z$, phase angle $\phi$, resonant frequency $f_0 = 1/(2\pi\sqrt{LC})$, quality factor $Q$, RMS values, and average power $P_{\text{avg}} = I_{\text{rms}} V_{\text{rms}}\cos\phi$.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> For a coil geometry, find $B$ via Amp&egrave;re's law &rarr; flux $\Phi_B$ &rarr; $L = N\Phi_B/I$. For a circuit, write KVL including $V_L = L\,dI/dt$ (remember: inductor <em>current</em> cannot jump instantaneously!) &rarr; solve for transient $\tau = L/R$ or AC impedance $Z$ &rarr; check DC ($\omega\to 0$), high-frequency ($\omega\to\infty$), and resonance ($\omega = \omega_0$) limits.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 10 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-ind">1. Self-inductance, mutual inductance &amp; $u_B$</a></li>
+        <li><a href="#sec-rl">2. RL transients &amp; flyback protection</a></li>
+        <li><a href="#sec-rlc-free">3. LC &amp; damped RLC oscillations</a></li>
+        <li><a href="#sec-ac">4. Driven AC RLC resonance &amp; power factor</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-ind">
+      <h2><span class="sec-num">10.1</span>Self-Inductance, Mutual Inductance &amp; Magnetic Energy Density</h2>
+      <p>When current $I(t)$ changes in a coil, the coil's own magnetic flux changes, inducing a <strong>self-induced EMF</strong> that opposes the change in current (Faraday + Lenz). Define <strong>self-inductance</strong> $L$ (SI unit: <strong>henry</strong>, $1\ \mathrm{H} = 1\ \mathrm{V\cdot s/A} = 1\ \Omega\cdot\mathrm{s}$):</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Self-Inductance, Solenoid Formula &amp; Magnetic Energy Density</div>
+        <div class="key-eq-body">$$L = \frac{N\Phi_B}{I}, \qquad \mathcal{E}_L = -L\frac{dI}{dt}, \qquad L_{\text{sol}} = \kappa_m \mu_0 n^2 A \ell, \qquad U_L = \frac{1}{2}L I^2, \qquad u_B = \frac{B^2}{2\mu_0}$$</div>
+      </div>
+      <p><strong>Deriving solenoid inductance:</strong> From Week 8, $B = \mu_0 n I$ inside an air-core solenoid of length $\ell$, area $A$, and $N = n\ell$ turns. Flux per turn is $\Phi_B = BA = \mu_0 n A I$, so $L = N\Phi_B / I = \mu_0 n^2 A \ell = \mu_0 N^2 A / \ell$. Notice $L$ depends purely on geometry (and core permeability $\kappa_m$), exactly like capacitance $C$!</p>
+      <p><strong>Magnetic energy density:</strong> Dividing $U_L = \frac{1}{2}(\mu_0 n^2 A \ell)I^2$ by volume $A\ell$ and substituting $B = \mu_0 n I$ gives $u_B = B^2/(2\mu_0)$ ($\mathrm{J/m^3}$)—valid for <em>any</em> magnetic field in vacuum, and a key ingredient for electromagnetic wave energy in Week 11.</p>
+      <p><strong>Mutual inductance $M$:</strong> When changing current $I_1$ in coil 1 changes flux $\Phi_{21}$ through coil 2, $\mathcal{E}_2 = -M\,dI_1/dt$, where $M = N_2\Phi_{21}/I_1 = N_1\Phi_{12}/I_2 \le \sqrt{L_1 L_2}$ (the foundation of transformers and wireless inductive chargers).</p>
+    </section>
+
+    <section id="sec-rl">
+      <h2><span class="sec-num">10.2</span>RL Circuit Rise, Decay &amp; Flyback Diodes</h2>
+      <p>Closing a switch on a DC supply $\mathcal{E}$ in series with $R$ and $L$ yields KVL: $\mathcal{E} - IR - L\,dI/dt = 0$. Solving with $I(0) = 0$ gives the rise response; shorting out the supply once current reaches $I_0$ gives exponential decay—both controlled by the <strong>RL time constant</strong> $\tau = L/R$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">RL Current Rise &amp; Decay ($\tau = L/R$)</div>
+        <div class="key-eq-body">$$I_{\text{rise}}(t) = \frac{\mathcal{E}}{R}\left(1 - e^{-t/\tau}\right), \qquad V_L(t) = \mathcal{E}\,e^{-t/\tau}, \qquad I_{\text{decay}}(t) = I_0\,e^{-t/\tau}$$</div>
+      </div>
+      <ul>
+        <li><strong>At $t = 0^+$:</strong> An unenergized inductor blocks sudden current change—it behaves like an <strong>open circuit</strong> ($I = 0$, $V_L = \mathcal{E}$).</li>
+        <li><strong>At $t \gg \tau$ (DC steady state):</strong> $dI/dt \to 0$, so an ideal inductor acts like a <strong>short circuit</strong> ($V_L = 0$, $I = \mathcal{E}/R$).</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Flyback diodes on relays &amp; solenoid valves</span>
+        <p>If a MOSFET suddenly opens the circuit to a $12\ \mathrm{V}$ relay or solenoid coil carrying $1\ \mathrm{A}$, $dI/dt$ becomes huge and negative, so $V_L = -L\,dI/dt$ spikes to hundreds of volts and destroys the switching transistor! Wiring a <strong>flyback (freewheeling) diode</strong> anti-parallel across the coil gives the decaying current a safe loop ($I(t) = I_0 e^{-t/\tau}$) to dissipate $\frac{1}{2}LI_0^2$ smoothly without voltage spikes.</p>
+      </div>
+    </section>
+
+    <section id="sec-rlc-free">
+      <h2><span class="sec-num">10.3</span>LC &amp; Free Damped RLC Oscillations</h2>
+      <p>Connect an initially charged capacitor $C$ directly to an ideal inductor $L$ ($R = 0$). Energy sloshes back and forth between electric field energy $\frac{1}{2}Q^2/C$ and magnetic field energy $\frac{1}{2}LI^2$ at the <strong>natural angular frequency</strong> $\omega_0 = 1/\sqrt{LC}$. Adding resistance $R$ gives the damped harmonic oscillator equation:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Free Series RLC ODE &amp; Damping Regimes</div>
+        <div class="key-eq-body">$$L\frac{d^2 q}{dt^2} + R\frac{dq}{dt} + \frac{q}{C} = 0, \qquad \omega_0 = \frac{1}{\sqrt{LC}}, \qquad \gamma = \frac{R}{2L}, \qquad R_{\text{crit}} = 2\sqrt{\frac{L}{C}}$$</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Regime</th><th>Condition</th><th>Transient behavior</th><th>Mechanical analog ($m \leftrightarrow L, b \leftrightarrow R, k \leftrightarrow 1/C$)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Underdamped</strong></td><td>$R < 2\sqrt{L/C}$ ($\gamma < \omega_0$)</td><td>Decaying oscillation at $\omega_d = \sqrt{\omega_0^2 - \gamma^2}$</td><td>Lightly damped spring-mass ringing</td></tr>
+            <tr><td><strong>Critically damped</strong></td><td>$R = 2\sqrt{L/C}$ ($\gamma = \omega_0$)</td><td>Fastest return to zero without overshoot</td><td>Tuned servo/suspension shock absorber</td></tr>
+            <tr><td><strong>Overdamped</strong></td><td>$R > 2\sqrt{L/C}$ ($\gamma > \omega_0$)</td><td>Sluggish non-oscillatory decay</td><td>Heavy oil damper</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-ac">
+      <h2><span class="sec-num">10.4</span>Driven AC RLC Circuits, Resonance &amp; Power Factor</h2>
+      <p>Drive a series RLC circuit with a sinusoidal voltage $v(t) = V_0 \sin(\omega t)$ ($\omega = 2\pi f$, RMS value $V_{\text{rms}} = V_0/\sqrt{2}$). Because the inductor voltage leads current by $90^\circ$ ($X_L = \omega L$) and the capacitor voltage lags current by $90^\circ$ ($X_C = \frac{1}{\omega C}$), their phasors oppose directly, yielding total <strong>impedance</strong> $Z$ and <strong>phase angle</strong> $\phi$ (voltage relative to current):</p>
+      <div class="key-eq">
+        <div class="key-eq-head">AC Impedance, Resonance, Quality Factor &amp; Average Power</div>
+        <div class="key-eq-body">$$Z = \sqrt{R^2 + (X_L - X_C)^2}, \qquad \tan\phi = \frac{X_L - X_C}{R}, \qquad f_0 = \frac{1}{2\pi\sqrt{LC}}, \qquad Q = \frac{\omega_0 L}{R} = \frac{f_0}{\Delta f}$$
+        $$I_{\text{rms}} = \frac{V_{\text{rms}}}{Z}, \qquad P_{\text{avg}} = I_{\text{rms}} V_{\text{rms}}\cos\phi = I_{\text{rms}}^2 R$$</div>
+      </div>
+      <ul>
+        <li><strong>Resonance ($f = f_0$, $X_L = X_C$):</strong> Impedance drops to its minimum $Z = R$, current peaks at $I_{\max} = V/R$, $\phi = 0$, and the <strong>power factor</strong> $\cos\phi = R/Z = 1$ (100% real power transfer). Note that $V_L$ and $V_C$ can individually exceed $V_0$ by a factor of $Q$ (voltage magnification!), while cancelling each other in the loop sum.</li>
+        <li><strong>Power factor correction:</strong> Industrial AC induction motors are inductive ($X_L > 0$, $\cos\phi < 1$), drawing extra reactive current that heats supply cables without doing mechanical work. Adding shunt power-factor capacitors cancels $X_L$, bringing $\cos\phi$ close to $1$.</li>
+      </ul>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">10.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 10.1</span>
+          <h3>Solenoid Inductance, Magnetic Energy Density &amp; RL Transient</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> (a) An air-core solenoid has $N = 500$ turns, length $\ell = 10.0\ \mathrm{cm}$, area $A = 4.00\ \mathrm{cm^2}$, and carries $I = 2.00\ \mathrm{A}$. Compute its inductance $L$, energy density $u_B$, and total stored energy $U_L$. (b) A separate coil ($L = 40.0\ \mathrm{mH}$, $R = 8.00\ \Omega$) connects to $24.0\ \mathrm{V}$ at $t = 0$. Find $\tau$, steady current $I_\infty$, and $I$ and $V_L$ at $t = 5.00\ \mathrm{ms}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Uniform solenoid ($n = N/\ell = 5000\ \mathrm{m^{-1}}$, volume $\mathcal{V} = A\ell = 4.00 \times 10^{-5}\ \mathrm{m^3}$) and series RL rise circuit.</p>
+            <p><strong>2. Law.</strong> $L = \mu_0 n^2 A \ell$, $u_B = B^2/(2\mu_0)$, $U_L = \frac{1}{2}LI^2$, and $I(t) = (V_0/R)(1 - e^{-t/\tau})$ with $\tau = L/R$.</p>
+            <p><strong>3. Prediction with SI units.</strong></p>
+            <p>$$L = (4\pi \times 10^{-7})(5000)^2(4.00 \times 10^{-4})(0.100) = 1.26\ \mathrm{mH}$$
+            $$B = \mu_0 n I = 12.6\ \mathrm{mT}, \qquad u_B = \frac{(12.57 \times 10^{-3})^2}{2(4\pi \times 10^{-7})} = 62.8\ \mathrm{J/m^3}$$
+            $$U_L = \frac{1}{2}(1.257 \times 10^{-3})(2.00)^2 = 2.51\ \mathrm{mJ} \quad (= u_B \mathcal{V} = 62.83 \times 4.00 \times 10^{-5})$$
+            For part (b): $\tau = L/R = 0.0400/8.00 = 5.00\ \mathrm{ms}$, $I_\infty = 24.0/8.00 = 3.00\ \mathrm{A}$. At $t = 5.00\ \mathrm{ms} = \tau$:
+            $$I(\tau) = 3.00(1 - e^{-1}) = 1.90\ \mathrm{A}, \qquad V_L(\tau) = 24.0\,e^{-1} = 8.83\ \mathrm{V}$$</p>
+            <p><strong>4. Verify.</strong> At $t = \tau$, $V_R + V_L = (1.896)(8.00) + 8.83 = 15.17 + 8.83 = 24.0\ \mathrm{V}$ (KVL satisfied exactly), and $U_L = u_B \mathcal{V}$ agrees to 4 significant digits.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 10.2</span>
+          <h3>Series RLC Natural Frequency, Damping &amp; Quality Factor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A series RLC filter has $R = 10.0\ \Omega$, $L = 25.0\ \mathrm{mH}$, and $C = 100\ \mu\mathrm{F}$. Determine (a) $\omega_0$ and $f_0$, (b) the critical damping resistance $R_{\text{crit}}$ and damping regime, (c) the damped angular frequency $\omega_d$, and (d) the quality factor $Q$ and half-power bandwidth $\Delta f$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> Series RLC with $\omega_0 = 1/\sqrt{LC}$, $R_{\text{crit}} = 2\sqrt{L/C}$, $Q = \omega_0 L / R$, $\Delta f = f_0 / Q$.</p>
+            <p><strong>2. Prediction with SI units.</strong></p>
+            <p>$$\omega_0 = \frac{1}{\sqrt{(25.0 \times 10^{-3})(100 \times 10^{-6})}} = 632\ \mathrm{rad/s}, \qquad f_0 = \frac{\omega_0}{2\pi} = 101\ \mathrm{Hz}$$
+            $$R_{\text{crit}} = 2\sqrt{\frac{25.0 \times 10^{-3}}{100 \times 10^{-6}}} = 31.6\ \Omega$$
+            Since $R = 10.0\ \Omega < 31.6\ \Omega$, the circuit is <strong>underdamped</strong> with $\gamma = R/(2L) = 200\ \mathrm{s^{-1}}$ and $\omega_d = \sqrt{632.5^2 - 200^2} = 600\ \mathrm{rad/s}$.
+            $$Q = \frac{(632.5)(0.0250)}{10.0} = 1.58, \qquad \Delta f = \frac{100.7\ \mathrm{Hz}}{1.581} = 63.7\ \mathrm{Hz}$$</p>
+            <p><strong>3. Verify.</strong> Check $Q > 0.5$ matches the underdamped condition ($1.58 > 0.5$), and $\omega_d < \omega_0$ as damping slows oscillation slightly.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 10.3</span>
+          <h3>Driven 60 Hz AC Series RLC Circuit &amp; Power Factor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A $120\ \mathrm{V}_{\text{rms}}$, $60.0\ \mathrm{Hz}$ AC source drives a series RLC load with $R = 30.0\ \Omega$, $L = 0.150\ \mathrm{H}$, and $C = 100\ \mu\mathrm{F}$. Compute $X_L$, $X_C$, impedance $Z$, $I_{\text{rms}}$, phase angle $\phi$, power factor $\cos\phi$, and average power $P_{\text{avg}}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> $\omega = 2\pi(60.0) = 377.0\ \mathrm{rad/s}$; $X_L = \omega L$, $X_C = 1/(\omega C)$, $Z = \sqrt{R^2 + (X_L - X_C)^2}$.</p>
+            <p><strong>2. Prediction with SI units.</strong></p>
+            <p>$$X_L = (377.0)(0.150) = 56.55\ \Omega, \qquad X_C = \frac{1}{(377.0)(100 \times 10^{-6})} = 26.53\ \Omega$$
+            $$X_L - X_C = +30.02\ \Omega \implies Z = \sqrt{30.0^2 + 30.02^2} = 42.4\ \Omega$$
+            $$I_{\text{rms}} = \frac{120\ \mathrm{V}}{42.44\ \Omega} = 2.83\ \mathrm{A}, \qquad \phi = \arctan\!\left(\frac{30.02}{30.0}\right) = +45.0^\circ\text{ (voltage leads current)}$$
+            $$\cos\phi = \frac{R}{Z} = 0.707, \qquad P_{\text{avg}} = I_{\text{rms}} V_{\text{rms}}\cos\phi = (2.828)(120)(0.707) = 240\ \mathrm{W}$$</p>
+            <p><strong>3. Verify.</strong> Check $I_{\text{rms}}^2 R = (2.828)^2(30.0) = 240\ \mathrm{W}$—identical! Only the resistor dissipates average power; $L$ and $C$ return stored energy every quarter cycle.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">10.6</span>Interactive Labs</h2>
+
+      <div id="viz-w10-rl" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w10-rl", {
+          tag: "Interactive lab 10.1",
+          title: "RL Transient Lab: Current Rise & Inductive Decay",
+          description: "Compare RL current buildup and flyback-diode decay; inspect tau = L/R and stored magnetic energy 1/2 L I^2.",
+          caption: "Larger inductance L slows the transient; larger resistance R speeds up the time constant tau = L/R."
+        });
+        var segMode = w.segmented({
+          label: "Mode",
+          value: "rise",
+          options: [
+            ["rise", "Switch-on rise"],
+            ["decay", "Flyback decay"]
+          ]
+        });
+        var slL = w.slider({ label: "L", min: 5, max: 100, step: 5, value: 40, unit: "mH", digits: 0 });
+        var slR = w.slider({ label: "R", min: 2, max: 20, step: 1, value: 8, unit: "\u03a9", digits: 0 });
+        var slV = w.slider({ label: "V0", min: 5, max: 36, step: 1, value: 24, unit: "V", digits: 0 });
+        var slT = w.slider({ label: "Probe t", min: 0, max: 5, step: 0.1, value: 1.0, unit: "\u03c4", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roTau = w.readout("Time constant \u03c4", "");
+        var roI   = w.readout("I(t)", "");
+        var roVL  = w.readout("|V_L(t)|", "");
+        var roU   = w.readout("Stored U_L(t)", "");
+
+        var sc = w.canvas({ height: 250, alt: "RL circuit current transient waveform" });
+        sc.onDraw(function (s) {
+          var mode = segMode.value();
+          var L = slL.value() * 1e-3, R = slR.value(), V0 = slV.value();
+          var tau = L / R, Imax = V0 / R, tn = slT.value();
+          var Icur = mode === "rise" ? Imax * (1 - Math.exp(-tn)) : Imax * Math.exp(-tn);
+          var VL = V0 * Math.exp(-tn);
+          var UL = 0.5 * L * Icur * Icur;
+
+          roTau.set(SpringPhy.fmtSI(tau, "s", 3));
+          roI.set(SpringPhy.fmt(Icur, 2) + " A (I_max=" + SpringPhy.fmt(Imax, 2) + " A)");
+          roVL.set(SpringPhy.fmt(VL, 2) + " V");
+          roU.set(SpringPhy.fmtSI(UL, "J", 3));
+
+          var tMaxMs = 5 * tau * 1e3;
+          var p = s.plot({
+            xlim: [0, tMaxMs], ylim: [0, Imax * 1.15],
+            xticks: [0, Number((tMaxMs * 0.2).toFixed(1)), Number((tMaxMs * 0.4).toFixed(1)), Number((tMaxMs * 0.6).toFixed(1)), Number((tMaxMs * 0.8).toFixed(1)), Number(tMaxMs.toFixed(1))],
+            yticks: [0, Number((Imax * 0.5).toFixed(2)), Number(Imax.toFixed(2))],
+            xlabel: "Time t (ms)", ylabel: "Current I (A)",
+            title: mode === "rise" ? "RL Switch-On: I(t) = (V0/R)(1 - e^(-t/\u03c4))" : "RL Decay: I(t) = I0 e^(-t/\u03c4)"
+          });
+          p.frame();
+          var pts = SpringPhy.linspace(0, tMaxMs, 120).map(function (tms) {
+            var u = (tms * 1e-3) / tau;
+            return [tms, mode === "rise" ? Imax * (1 - Math.exp(-u)) : Imax * Math.exp(-u)];
+          });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.vline(tau * 1e3, { color: s.col("--muted", "#57534d") });
+          p.dot(tn * tau * 1e3, Icur, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "t" });
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w10-rlc" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w10-rlc", {
+          tag: "Interactive lab 10.2",
+          title: "Series RLC Resonance, Q Factor & Damped Free Response",
+          description: "Toggle between driven AC resonance curve I_rms(f) and free damped transient q(t); vary R to watch Q sharpen or damp.",
+          caption: "Lower R sharpens the AC resonance peak (higher Q) and prolongs underdamped ringing."
+        });
+        var segView = w.segmented({
+          label: "View",
+          value: "ac",
+          options: [
+            ["ac", "AC Resonance I(f)"],
+            ["free", "Free Damped q(t)"]
+          ]
+        });
+        var slR = w.slider({ label: "R", min: 2, max: 60, step: 2, value: 10, unit: "\u03a9", digits: 0 });
+        var slL = w.slider({ label: "L", min: 5, max: 50, step: 5, value: 25, unit: "mH", digits: 0 });
+        var slC = w.slider({ label: "C", min: 20, max: 200, step: 10, value: 100, unit: "\u00b5F", digits: 0 });
+        var slF = w.slider({ label: "Drive f", min: 20, max: 300, step: 5, value: 100, unit: "Hz", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roF0  = w.readout("Resonant f0", "");
+        var roQ   = w.readout("Q / Regime", "");
+        var roZ   = w.readout("Z(f)", "");
+        var roPhi = w.readout("Phase \u03c6 / pf", "");
+
+        var sc = w.canvas({ height: 260, alt: "Series RLC resonance curve and damped transient oscillation" });
+        sc.onDraw(function (s) {
+          var view = segView.value();
+          var R = slR.value(), L = slL.value() * 1e-3, C = slC.value() * 1e-6, f = slF.value();
+          var w0 = 1 / Math.sqrt(L * C);
+          var f0 = w0 / (2 * Math.PI);
+          var Q = (w0 * L) / R;
+          var regime = Q > 0.505 ? "Underdamped" : (Q < 0.495 ? "Overdamped" : "Critical");
+          var wf = 2 * Math.PI * f;
+          var XL = wf * L, XC = 1 / (wf * C);
+          var Z = Math.hypot(R, XL - XC);
+          var phiDeg = Math.atan2(XL - XC, R) * 180 / Math.PI;
+          var pf = R / Z;
+
+          roF0.set(SpringPhy.fmt(f0, 1) + " Hz");
+          roQ.set("Q=" + SpringPhy.fmt(Q, 2) + " (" + regime + ")");
+          roZ.set(SpringPhy.fmt(Z, 1) + " \u03a9");
+          roPhi.set(SpringPhy.fmt(phiDeg, 1) + "\u00b0 (pf=" + SpringPhy.fmt(pf, 2) + ")");
+
+          if (view === "ac") {
+            var Vrms = 10; // 10 V drive
+            var Ipeak = Vrms / R;
+            var p = s.plot({
+              xlim: [20, 300], ylim: [0, Ipeak * 1.15],
+              xticks: [20, 60, 100, 150, 200, 250, 300],
+              yticks: [0, Number((Ipeak * 0.5).toFixed(2)), Number(Ipeak.toFixed(2))],
+              xlabel: "Driving frequency f (Hz)", ylabel: "I_rms (A) for 10 V",
+              title: "Driven RLC resonance curve (peak at f0 = " + SpringPhy.fmt(f0, 1) + " Hz)"
+            });
+            p.frame();
+            var pts = SpringPhy.linspace(20, 300, 180).map(function (fv) {
+              var ww = 2 * Math.PI * fv;
+              var zv = Math.hypot(R, ww * L - 1 / (ww * C));
+              return [fv, Vrms / zv];
+            });
+            p.fillUnder(pts);
+            p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+            if (f0 >= 20 && f0 <= 300) p.vline(f0, { color: s.col("--muted", "#57534d") });
+            p.dot(f, Vrms / Z, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "f" });
+          } else {
+            // Free damped RK4 for normalized q(0)=1, i(0)=0
+            var T0 = 1 / f0;
+            var tEnd = Math.min(0.15, Math.max(0.03, 5 * T0));
+            var sol = SpringPhy.rk4(function (t, y) {
+              return [y[1], -(R / L) * y[1] - (1 / (L * C)) * y[0]];
+            }, [1, 0], 0, tEnd, 260);
+            var pF = s.plot({
+              xlim: [0, tEnd * 1e3], ylim: [-1.1, 1.1],
+              xticks: [0, Number((tEnd * 500).toFixed(1)), Number((tEnd * 1e3).toFixed(1))],
+              yticks: [-1, 0, 1],
+              xlabel: "Time t (ms)", ylabel: "q(t) / Q0",
+              title: "Free RLC response (" + regime + ", R_crit = " + SpringPhy.fmt(2 * Math.sqrt(L / C), 1) + " \u03a9)"
+            });
+            pF.frame();
+            var qpts = sol.map(function (st) { return [st.t * 1e3, st.y[0]]; });
+            pF.curve(qpts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          }
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">10.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 10 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 10.1: Self-Induced EMF Spike</h3></div>
+          <p>Current through a $25\ \mathrm{mH}$ solenoid coil drops linearly from $2.0\ \mathrm{A}$ to $0$ in $0.50\ \mathrm{ms}$. What magnitude of back-EMF appears across the coil?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$|\mathcal{E}_L| = L\left|\frac{\Delta I}{\Delta t}\right| = (0.025\ \mathrm{H})\frac{2.0\ \mathrm{A}}{5.0 \times 10^{-4}\ \mathrm{s}} = 100\ \mathrm{V}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 10.2: Undamped LC Oscillator Frequency</h3></div>
+          <p>A resonant inductive proximity probe uses $L = 100\ \mu\mathrm{H}$ and $C = 250\ \mathrm{pF}$. Compute its natural oscillation frequency $f_0$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$f_0 = \frac{1}{2\pi\sqrt{(100 \times 10^{-6})(250 \times 10^{-12})}} = 1.01\ \mathrm{MHz}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 10.3: Magnetic Energy Density of a Neodymium Magnet</h3></div>
+          <p>Compute the magnetic energy density $u_B$ inside an air gap where $B = 1.00\ \mathrm{T}$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$u_B = \frac{B^2}{2\mu_0} = \frac{1.00^2}{2(4\pi \times 10^{-7})} = 3.98 \times 10^5\ \mathrm{J/m^3}$$ (almost $10^5$ times higher than our Week 4 air electric-field energy density! That is why actuators are magnetic rather than electrostatic at macro scales.)</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 10.4: Tuning an RLC Bandpass Filter</h3></div>
+          <p>Design a series RLC bandpass filter centered at $f_0 = 1.00\ \mathrm{kHz}$ with quality factor $Q = 5.0$ using an $L = 10.0\ \mathrm{mH}$ inductor. Find $C$, $R$, and the $-3\ \mathrm{dB}$ bandwidth $\Delta f$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$C = \frac{1}{(2\pi f_0)^2 L} = \frac{1}{(6283)^2(0.010)} = 2.53\ \mu\mathrm{F}, \qquad R = \frac{\omega_0 L}{Q} = \frac{62.83}{5.0} = 12.6\ \Omega, \qquad \Delta f = \frac{1000}{5.0} = 200\ \mathrm{Hz}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 10.5: Voltage Magnification at Resonance</h3></div>
+          <p>A series RLC circuit with $Q = 10$ is driven at its resonant frequency $f_0$ by a $12.0\ \mathrm{V}_{\text{rms}}$ source. Find the RMS voltages across $R$, $L$, and $C$ at resonance, and explain why they do not violate KVL.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>At resonance, $I_{\text{rms}} = V_{\text{rms}}/R$, so $V_R = 12.0\ \mathrm{V}_{\text{rms}}$, while $V_L = I_{\text{rms}}\omega_0 L = Q V_{\text{rms}} = 120\ \mathrm{V}_{\text{rms}}$ and $V_C = Q V_{\text{rms}} = 120\ \mathrm{V}_{\text{rms}}$. Because $v_L(t)$ and $v_C(t)$ are $180^\circ$ out of phase, $v_L(t) + v_C(t) = 0$ at every instant, satisfying KVL identically.</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 10.6: Power Factor Correction for an AC Motor</h3></div>
+          <p>An AC motor modeled as $R = 20\ \Omega$ in series with $X_L = 15\ \Omega$ operates at $f = 50\ \mathrm{Hz}$. What series capacitor $C$ cancels $X_L$ to raise the power factor to $1.00$?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Set $X_C = X_L = 15\ \Omega \implies C = \frac{1}{2\pi(50)(15)} = 212\ \mu\mathrm{F}$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 10.7: Inductance per Unit Length of a Coaxial Cable</h3></div>
+          <p>Using $B(r) = \mu_0 I/(2\pi r)$ between inner radius $a$ and outer shield radius $b$ (Week 8), integrate magnetic flux through a strip of length $\ell$ and width $dr$ to derive $L/\ell = \frac{\mu_0}{2\pi}\ln(b/a)$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$\Phi_B = \int_a^b B(r)(\ell\,dr) = \frac{\mu_0 I \ell}{2\pi}\ln\!\left(\frac{b}{a}\right) \implies \frac{L}{\ell} = \frac{\Phi_B}{I\ell} = \frac{\mu_0}{2\pi}\ln\!\left(\frac{b}{a}\right)$$
+          Combine this with Week 4's $C/\ell = \frac{2\pi\varepsilon_0}{\ln(b/a)}$: the product $(L/\ell)(C/\ell) = \mu_0\varepsilon_0 = 1/c^2$ gives the electromagnetic signal speed down the cable!</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 10.8: Inductance of a Rectangular-Cross-Section Toroid</h3></div>
+          <p>A toroid of $N$ turns has inner radius $a$, outer radius $b$, and axial height $h$. Integrate $B(r) = \mu_0 N I/(2\pi r)$ across the rectangular cross-section to derive $L = \frac{\mu_0 N^2 h}{2\pi}\ln(b/a)$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$\Phi_B = \int_a^b \frac{\mu_0 N I}{2\pi r}(h\,dr) = \frac{\mu_0 N I h}{2\pi}\ln\!\left(\frac{b}{a}\right) \implies L = \frac{N\Phi_B}{I} = \frac{\mu_0 N^2 h}{2\pi}\ln\!\left(\frac{b}{a}\right)$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 10.9: Energy Decay Rate in Underdamped RLC</h3></div>
+          <p>In a lightly damped RLC circuit ($Q \gg 1$), the envelope of charge oscillation decays as $e^{-\gamma t}$ with $\gamma = R/(2L)$. Show that stored energy decays as $e^{-2\gamma t} = e^{-Rt/L}$, and find how many cycles $N_{\text{cyc}}$ it takes for energy to drop by $1/e$ in terms of $Q$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Since $U \propto q_{\max}^2 \propto e^{-2\gamma t}$, energy drops to $1/e$ at $t_e = 1/(2\gamma) = L/R$. One period is $T_0 = 2\pi/\omega_0$, so $N_{\text{cyc}} = \frac{t_e}{T_0} = \frac{\omega_0 L}{2\pi R} = \frac{Q}{2\pi}$.</p></details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">10.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w10-heading">
+        <div class="sc-head">
+          <h3 id="sc-w10-heading">Week 10 Self-Check</h3>
+          <p>Check each question individually or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="4.0" data-tol="0.1" data-unit="ms">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Compute the RL time constant $\tau$ (in milliseconds) for $L = 80.0\ \mathrm{mH}$ and $R = 20.0\ \Omega$.</p>
+          <div class="sc-solution"><p>$$\tau = \frac{L}{R} = \frac{0.0800\ \mathrm{H}}{20.0\ \Omega} = 4.00 \times 10^{-3}\ \mathrm{s} = 4.0\ \mathrm{ms}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="318" data-tol="5" data-unit="Hz">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Find the resonant frequency $f_0$ (in Hz) of a series RLC circuit with $L = 10.0\ \mathrm{mH}$ and $C = 25.0\ \mu\mathrm{F}$.</p>
+          <div class="sc-solution"><p>$$f_0 = \frac{1}{2\pi\sqrt{(10.0 \times 10^{-3})(25.0 \times 10^{-6})}} = \frac{1}{2\pi(5.00 \times 10^{-4})} = 318\ \mathrm{Hz}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="400" data-tol="5" data-unit="mJ">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> How much magnetic energy (in $\mathrm{mJ}$) is stored in a $50.0\ \mathrm{mH}$ inductor carrying $I = 4.00\ \mathrm{A}$?</p>
+          <div class="sc-solution"><p>$$U_L = \frac{1}{2}L I^2 = \frac{1}{2}(0.0500)(4.00)^2 = 0.400\ \mathrm{J} = 400\ \mathrm{mJ}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="50.0" data-tol="0.5" data-unit="Ω">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A driven AC series RLC circuit has $R = 40.0\ \Omega$, $X_L = 90.0\ \Omega$, and $X_C = 60.0\ \Omega$. Compute its total impedance $Z$.</p>
+          <div class="sc-solution"><p>$$Z = \sqrt{R^2 + (X_L - X_C)^2} = \sqrt{40^2 + (90 - 60)^2} = \sqrt{1600 + 900} = 50.0\ \Omega$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> In the mechanical-to-electrical analogy for a series RLC circuit ($L\ddot{q} + R\dot{q} + q/C = V$), which electrical component plays the exact mathematical role of mechanical <strong>mass $m$</strong>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w10q5" value="a"> Resistance $R$</label>
+            <label class="sc-choice"><input type="radio" name="w10q5" value="b"> Capacitance $C$</label>
+            <label class="sc-choice"><input type="radio" name="w10q5" value="c"> Inductance $L$</label>
+            <label class="sc-choice"><input type="radio" name="w10q5" value="d"> Impedance $Z$</label>
+          </div>
+          <div class="sc-solution"><p><strong>Inductance $L$</strong> provides electrical inertia opposing changes in current ($\dot{I} = \ddot{q}$), exactly as mass $m$ opposes changes in velocity.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="1|1.0|unity|one">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the numerical value of the power factor $\cos\phi$ of a driven series RLC circuit operating exactly at resonance ($X_L = X_C$)?</p>
+          <div class="sc-solution"><p><strong>$1$</strong> ($\phi = 0^\circ$, $Z = R$, so $\cos\phi = R/Z = 1$).</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w9/">&larr; Week 09: Faraday's &amp; Lenz's Laws</a>
+      <a href="../">Course home</a>
+      <a href="../w11/">Week 11: Maxwell's Equations &amp; EM Waves &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 10 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

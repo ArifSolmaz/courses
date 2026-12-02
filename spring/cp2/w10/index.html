@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 10: Measuring Performance — CP2</title>
+  <meta name="description" content="CP2 Week 10: Measuring Python function speed with time.perf_counter(), multi-trial benchmarking, O(n) vs O(n^2) growth experiments, per-stage pipeline profiling, and NumPy speedups.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 10</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 6: Scaling Your Pipeline &middot; Week 10</p>
+      <h1 id="page-title">Measuring Performance</h1>
+      <p class="lede">Never guess which part of a pipeline is slow. Measure each stage with <code>time.perf_counter()</code>, run multiple trials, find the real bottleneck, and verify that any faster version still produces the exact same result.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">time.perf_counter()</span>
+        <span class="chip">Benchmarking</span>
+        <span class="chip">Stage profiling</span>
+        <span class="chip">O(n) vs O(n&sup2;)</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_10.ipynb" target="_blank" rel="noopener">Open Week 10 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 10</span>
+      <ul>
+        <li>Measure elapsed execution time accurately with <code>time.perf_counter()</code> and explain why it is preferred over <code>time.time()</code>.</li>
+        <li>Write a reusable <code>benchmark(func, *args, runs=7)</code> helper that reports mean, min, and max milliseconds across repeated trials.</li>
+        <li>Measure the practical difference between linear <code>O(n)</code> algorithms (using <code>set</code> / <code>dict</code> / <code>numpy</code>) and quadratic <code>O(n&sup2;)</code> nested loops.</li>
+        <li>Profile every stage of a decomposed pipeline independently to identify the true bottleneck before optimising.</li>
+        <li>Apply the engineering optimisation rule: <strong>correct first &rarr; measure &rarr; optimise only the hotspot &rarr; re-verify with <code>assert</code></strong>.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>Decomposing your program into 6 to 8 small functions (<strong>read &rarr; clean &rarr; process &rarr; output</strong>) makes performance engineering straightforward: you can time each stage in isolation, see which stage takes 85% of the runtime, and swap only that function without rewriting the rest of the pipeline.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#perf-counter">10.1 Timing with <code>time.perf_counter()</code></a></li>
+        <li><a href="#benchmark-helper">10.2 Multi-Trial <code>benchmark()</code> Helper</a></li>
+        <li><a href="#scaling-experiments">10.3 Linear vs. Quadratic Growth Experiments</a></li>
+        <li><a href="#stage-profiling">10.4 Profiling a Multi-Stage Sensor Pipeline</a></li>
+        <li><a href="#when-to-optimize">10.5 When to Optimise (and When Not To)</a></li>
+        <li><a href="#worked-examples">10.6 Worked Examples</a></li>
+        <li><a href="#exercises">10.7 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">10.8 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 10.1 -->
+    <section id="perf-counter">
+      <h2><span class="sec-num">10.1</span>Timing with <code>time.perf_counter()</code></h2>
+      <p>Use <code>time.perf_counter()</code> to measure elapsed intervals in seconds:</p>
+      <pre><code>import time
+
+start = time.perf_counter()
+result = process_signal(data)
+elapsed_ms = (time.perf_counter() - start) * 1000.0</code></pre>
+      <p>Why <code>perf_counter()</code> instead of <code>time.time()</code>? <code>time.time()</code> reads the system wall clock, which has lower resolution on some systems and can jump backward if the operating system syncs with an NTP clock. <code>time.perf_counter()</code> is guaranteed to be <strong>monotonic</strong> (never moves backward) and uses the highest-resolution timer available.</p>
+      <p>Always run <strong>multiple trials</strong> (for example, 5 to 10 runs) and report both mean and min/max: background OS tasks can add brief spikes to any single run.</p>
+    </section>
+
+    <!-- SECTION 10.2 -->
+    <section id="benchmark-helper">
+      <h2><span class="sec-num">10.2</span>Multi-Trial <code>benchmark()</code> Helper</h2>
+      <p>Package timing into one reusable helper function so you never paste <code>start = time.perf_counter()</code> around every experiment. Run Cell 10.1 to compare three ways of building a formatted report string on 15,000 log lines (note how <code>str +=</code> vs <code>"\n".join(...)</code> behaves).</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 10.1: Reusable benchmark() helper — loop vs sum() vs join()">
+        <pre><code>import time
+
+
+def benchmark(func, *args, runs=7):
+    """Run func(*args) `runs` times and return timing stats plus last result."""
+    if runs &lt; 1:
+        raise ValueError("runs must be &gt;= 1")
+    times_ms = []
+    result = None
+    for _ in range(runs):
+        t0 = time.perf_counter()
+        result = func(*args)
+        times_ms.append((time.perf_counter() - t0) * 1000.0)
+    return {
+        "mean_ms": sum(times_ms) / len(times_ms),
+        "min_ms": min(times_ms),
+        "max_ms": max(times_ms),
+        "result": result,
+    }
+
+
+def sum_manual_loop(values):
+    total = 0.0
+    for v in values:
+        total += v
+    return total
+
+
+def sum_builtin(values):
+    return sum(values)
+
+
+def build_lines_join(values):
+    return "\n".join(f"v={v:.1f}" for v in values)
+
+
+samples = [float(i % 100) for i in range(40_000)]
+
+r_loop = benchmark(sum_manual_loop, samples, runs=5)
+r_built = benchmark(sum_builtin, samples, runs=5)
+r_join = benchmark(build_lines_join, samples[:5000], runs=5)
+
+assert r_loop["result"] == r_built["result"]
+assert r_join["result"].count("\n") == 4999
+
+print(f"Manual loop sum (40k): mean={r_loop['mean_ms']:.2f} ms (min={r_loop['min_ms']:.2f} ms)")
+print(f"Built-in sum    (40k): mean={r_built['mean_ms']:.2f} ms (min={r_built['min_ms']:.2f} ms)")
+print(f"str.join report (5k) : mean={r_join['mean_ms']:.2f} ms")
+print("Equivalence and benchmark checks passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 10.3 -->
+    <section id="scaling-experiments">
+      <h2><span class="sec-num">10.3</span>Linear vs. Quadratic Growth Experiments</h2>
+      <p>When input size <code>n</code> doubles:</p>
+      <ul>
+        <li>An <strong><code>O(n)</code> (linear)</strong> function takes roughly <strong>2&times;</strong> as long (e.g., scanning a list once or checking membership in a <code>set</code>).</li>
+        <li>An <strong><code>O(n&sup2;)</code> (quadratic)</strong> function takes roughly <strong>4&times;</strong> as long (e.g., nested loops checking every pair, or repeatedly searching a growing <code>list</code> with <code>if x in seen_list:</code>).</li>
+      </ul>
+      <p>Run Cell 10.2 to measure duplicate-timestamp detection using a nested list scan vs. a Python <code>set</code> across browser-safe sizes <code>n = 250, 500, 1000, 2000</code>.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 10.2: Browser-safe O(n^2) vs O(n) duplicate-timestamp benchmark">
+        <pre><code>import time
+
+
+def has_duplicate_quadratic(items):
+    """O(n^2) nested comparison checking for any duplicate timestamp."""
+    n = len(items)
+    for i in range(n):
+        for j in range(i + 1, n):
+            if items[i] == items[j]:
+                return True
+    return False
+
+
+def has_duplicate_set(items):
+    """O(n) hash-set scan checking for any duplicate timestamp."""
+    seen = set()
+    for item in items:
+        if item in seen:
+            return True
+        seen.add(item)
+    return False
+
+
+print(f"{'n':&gt;6} | {'O(n^2) ms':&gt;10} | {'O(n) set ms':&gt;12} | {'Speedup':&gt;9}")
+print("-" * 46)
+
+for n in (250, 500, 1000, 2000):
+    # Worst case: all unique timestamps so both functions inspect all items
+    timestamps = [f"T{i:05d}" for i in range(n)]
+
+    t0 = time.perf_counter()
+    a = has_duplicate_quadratic(timestamps)
+    dt_quad = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    b = has_duplicate_set(timestamps)
+    dt_set = (time.perf_counter() - t0) * 1000.0
+
+    assert a is False and b is False
+    ratio = dt_quad / max(dt_set, 1e-6)
+    print(f"{n:&gt;6} | {dt_quad:&gt;10.2f} | {dt_set:&gt;12.4f} | {ratio:&gt;8.1f}x")
+
+assert has_duplicate_quadratic([1, 2, 3, 2]) is True
+assert has_duplicate_set([1, 2, 3, 2]) is True
+print("Both implementations agree; notice O(n^2) ~4x jump each time n doubles.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 10.4 -->
+    <section id="stage-profiling">
+      <h2><span class="sec-num">10.4</span>Profiling a Multi-Stage Sensor Pipeline</h2>
+      <p>In a decomposed pipeline, wrap each stage call in <code>time.perf_counter()</code> and compute its percentage share of total runtime. That tells you immediately where optimisation effort actually pays off (Amdahl's rule: speeding up a stage that takes 2% of total runtime can never save more than 2%).</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Real-time vibration logger</span>
+        <p>Suppose a 5-stage vibration analyzer runs in 120&nbsp;ms per batch: Read takes 12&nbsp;ms (10%), Clean takes 8&nbsp;ms (7%), Moving Average takes 94&nbsp;ms (78%), and Summary + Export take 6&nbsp;ms (5%). Replacing only the Moving Average loop with <code>np.convolve</code> cuts total batch time from 120&nbsp;ms to under 30&nbsp;ms without touching the other four stages.</p>
+      </div>
+
+      <p>Run Cell 10.3 to profile all four stages of a sensor pipeline and watch the bottleneck share drop after vectorising just the slow smoothing stage with NumPy.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 10.3: Per-stage pipeline profiler — finding and fixing the hotspot" data-packages="numpy">
+        <pre><code>import time
+import numpy as np
+
+
+def stage_clean(raw_arr):
+    return np.clip(raw_arr, -50.0, 150.0)
+
+
+def stage_smooth_loop(arr, window=15):
+    """Pure Python sliding-window mean (slow on larger traces)."""
+    vals = arr.tolist()
+    n = len(vals)
+    half = window // 2
+    out = []
+    for i in range(n):
+        lo = max(0, i - half)
+        hi = min(n, i + half + 1)
+        out.append(sum(vals[lo:hi]) / (hi - lo))
+    return np.array(out)
+
+
+def stage_smooth_numpy(arr, window=15):
+    """Vectorised centered moving average via padded np.convolve."""
+    half = window // 2
+    padded = np.pad(arr, half, mode="edge")
+    kernel = np.ones(window) / window
+    return np.convolve(padded, kernel, mode="valid")
+
+
+def stage_summarize(arr):
+    return {"min": float(arr.min()), "max": float(arr.max()), "mean": float(arr.mean())}
+
+
+def profile_pipeline(raw_arr, smoother_fn):
+    timings = {}
+    t0 = time.perf_counter()
+    clean = stage_clean(raw_arr)
+    timings["1_clean"] = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    smooth = smoother_fn(clean, 15)
+    timings["2_smooth"] = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    summary = stage_summarize(smooth)
+    timings["3_summary"] = (time.perf_counter() - t0) * 1000.0
+
+    total = sum(timings.values())
+    return timings, total, summary, smooth
+
+
+rng = np.random.default_rng(10)
+raw = 25.0 + rng.normal(0.0, 2.0, size=15_000)
+
+t_slow, tot_slow, sum_slow, sm_slow = profile_pipeline(raw, stage_smooth_loop)
+t_fast, tot_fast, sum_fast, sm_fast = profile_pipeline(raw, stage_smooth_numpy)
+
+# Interior elements (away from edge padding) must match closely
+assert np.allclose(sm_slow[10:-10], sm_fast[10:-10], atol=1e-9)
+
+print(f"--- BEFORE (loop smoother): total = {tot_slow:.2f} ms ---")
+for k, ms in t_slow.items():
+    print(f"  {k:&lt;12}: {ms:6.2f} ms ({100 * ms / max(tot_slow, 1e-9):5.1f}%)")
+
+print(f"\n--- AFTER (NumPy smoother): total = {tot_fast:.2f} ms ---")
+for k, ms in t_fast.items():
+    print(f"  {k:&lt;12}: {ms:6.2f} ms ({100 * ms / max(tot_fast, 1e-9):5.1f}%)")
+print(f"\nEnd-to-end speedup: {tot_slow / max(tot_fast, 1e-9):.1f}x")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 10.5 -->
+    <section id="when-to-optimize">
+      <h2><span class="sec-num">10.5</span>When to Optimise (and When Not To)</h2>
+      <p>Clean, readable Python is already fast enough for many engineering tasks. Follow four practical rules:</p>
+      <ol>
+        <li><strong>Make it correct and tested first.</strong> Fast code that outputs wrong answers is useless.</li>
+        <li><strong>Check if runtime actually matters.</strong> If a weekly report script already finishes in 40&nbsp;ms, spending an hour rewriting it into unreadable micro-optimisations wastes engineering time.</li>
+        <li><strong>Algorithmic fixes beat micro-tweaks.</strong> Replacing an <code>O(n&sup2;)</code> list membership scan with an <code>O(n)</code> <code>set</code> or <code>dict</code> gives 100&times; speedups while staying clean.</li>
+        <li><strong>Re-run your entire <code>assert</code> suite after optimising.</strong></li>
+      </ol>
+
+      <p>Run Cell 10.4 to compare list lookup vs. set lookup when filtering sensor IDs against an allow-list.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 10.4: Allow-list filtering — list membership vs. set membership">
+        <pre><code>import time
+
+
+def filter_using_list(records, allowed_list):
+    return [r for r in records if r in allowed_list]
+
+
+def filter_using_set(records, allowed_list):
+    allowed_set = set(allowed_list)  # O(m) once, then O(1) per lookup
+    return [r for r in records if r in allowed_set]
+
+
+allowed = [f"S{i:04d}" for i in range(1500)]
+stream = [f"S{i % 3000:04d}" for i in range(4000)]
+
+t0 = time.perf_counter()
+out_list = filter_using_list(stream, allowed)
+ms_list = (time.perf_counter() - t0) * 1000.0
+
+t0 = time.perf_counter()
+out_set = filter_using_set(stream, allowed)
+ms_set = (time.perf_counter() - t0) * 1000.0
+
+assert out_list == out_set
+print(f"Matched records: {len(out_set)}")
+print(f"list lookup    : {ms_list:.2f} ms")
+print(f"set lookup     : {ms_set:.3f} ms")
+print(f"Speedup        : {ms_list / max(ms_set, 1e-6):.1f}x")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 10.6 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">10.6</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 10.1</span>
+          <h3>Predicting Runtime from Doubling Measurements</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> You benchmark a pairwise-distance function on sensor nodes and observe: <code>n = 500</code> takes <code>8 ms</code>, <code>n = 1000</code> takes <code>32 ms</code>, <code>n = 2000</code> takes <code>128 ms</code>. Identify the growth behaviour and estimate how long <code>n = 4000</code> and <code>n = 10,000</code> will take.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Check doubling ratios.</strong> <code>32 / 8 = 4.0</code> and <code>128 / 32 = 4.0</code>. Each doubling of <code>n</code> quadruples the runtime &rarr; quadratic <code>O(n&sup2;)</code> growth (<code>T(n) &approx; c &middot; n&sup2;</code>).</p>
+            <p><strong>Step 2 &mdash; Extrapolate.</strong></p>
+            <ul>
+              <li><code>n = 4000</code> (2&times; larger than 2000): <code>128 ms &times; 4 = 512 ms</code> (~0.5 s).</li>
+              <li><code>n = 10,000</code> (5&times; larger than 2000): <code>128 ms &times; 5&sup2; = 128 &times; 25 = 3200 ms</code> (~3.2 s).</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 10.2</span>
+          <h3>Using Amdahl's Intuition to Pick the Right Stage to Optimise</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A 4-stage pipeline takes <code>200 ms</code> total: Read = <code>10 ms</code>, Clean = <code>15 ms</code>, Process = <code>165 ms</code>, Output = <code>10 ms</code>. If you make Read 10&times; faster, what is the new total time? What if you make Process 5&times; faster instead?</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ul>
+              <li><strong>Optimising Read (10&times;):</strong> Read drops from <code>10 ms</code> to <code>1 ms</code>. Total becomes <code>1 + 15 + 165 + 10 = 191 ms</code> (only 1.05&times; overall speedup!).</li>
+              <li><strong>Optimising Process (5&times;):</strong> Process drops from <code>165 ms</code> to <code>33 ms</code>. Total becomes <code>10 + 15 + 33 + 10 = 68 ms</code> (nearly <strong>3&times;</strong> faster end-to-end).</li>
+            </ul>
+            <p>Always profile first and target the stage holding the largest share of runtime.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 10.7 -->
+    <section id="exercises">
+      <h2><span class="sec-num">10.7</span>Exercises</h2>
+      <p>Practice measuring, profiling, and optimising cleanly with assertions.</p>
+
+      <section class="exercise-bank" aria-label="Week 10 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Measure a Single Call</h3>
+          </div>
+          <p>Write <code>time_call(func, *args)</code> returning <code>(result, elapsed_ms)</code> using <code>time.perf_counter()</code> and assert <code>elapsed_ms &gt;= 0.0</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import time
+
+def time_call(func, *args):
+    t0 = time.perf_counter()
+    res = func(*args)
+    return res, (time.perf_counter() - t0) * 1000.0
+
+val, ms = time_call(sum, range(10_000))
+assert val == 49_995_000 and ms &gt;= 0.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Fix an Accidental O(n&sup2;) String Builder</h3>
+          </div>
+          <p>Rewrite <code>s = ""; for x in items: s += str(x) + ","</code> using <code>",".join(...)</code> and verify identical output (without a trailing comma or with matching format).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def format_csv_line(items):
+    return ",".join(str(x) for x in items)
+
+assert format_csv_line([10, 20, 30]) == "10,20,30"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Interpret Doubling Ratios</h3>
+          </div>
+          <p>A function takes <code>5 ms</code> at <code>n = 1000</code> and <code>10 ms</code> at <code>n = 2000</code>. Estimate its runtime at <code>n = 8000</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Doubling <code>n</code> doubles time &rarr; linear <code>O(n)</code>. At <code>n = 8000</code> (4&times; larger than 2000), runtime is approximately <code>4 &times; 10 ms = 40 ms</code>.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Median-of-Trials Benchmark</h3>
+          </div>
+          <p>Why is the median time across 7 trials often cleaner than the mean time? Write <code>median_ms(func, *args, runs=7)</code> returning the median elapsed milliseconds.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import time
+
+def median_ms(func, *args, runs=7):
+    times = []
+    for _ in range(runs):
+        t0 = time.perf_counter()
+        func(*args)
+        times.append((time.perf_counter() - t0) * 1000.0)
+    times.sort()
+    return times[len(times) // 2]
+
+assert median_ms(sum, range(5000), runs=5) &gt;= 0.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Replace Repeated <code>list.count()</code> with a Counter Dict</h3>
+          </div>
+          <p>Writing <code>{x: items.count(x) for x in items}</code> is <code>O(n&sup2;)</code> because <code>items.count(x)</code> scans the whole list for every element. Replace it with an <code>O(n)</code> dict counter and verify identical output on 500 items.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def fast_counts(items):
+    counts = {}
+    for x in items:
+        counts[x] = counts.get(x, 0) + 1
+    return counts
+
+data = [f"E{i % 10}" for i in range(500)]
+assert fast_counts(data) == {k: data.count(k) for k in set(data)}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Compare Two Candidate Functions Automatically</h3>
+          </div>
+          <p>Write <code>compare_two(fn_a, fn_b, arg, runs=5)</code> that asserts <code>fn_a(arg) == fn_b(arg)</code> first and then returns a dict with <code>a_ms</code>, <code>b_ms</code>, and <code>faster_name</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import time
+
+def compare_two(fn_a, fn_b, arg, runs=5):
+    assert fn_a(arg) == fn_b(arg), "Functions returned different answers"
+    def avg_ms(fn):
+        t0 = time.perf_counter()
+        for _ in range(runs):
+            fn(arg)
+        return ((time.perf_counter() - t0) * 1000.0) / runs
+    a_ms, b_ms = avg_ms(fn_a), avg_ms(fn_b)
+    faster = fn_a.__name__ if a_ms &lt;= b_ms else fn_b.__name__
+    return {"a_ms": a_ms, "b_ms": b_ms, "faster": faster}
+
+def slow_max(xs):
+    return sorted(xs)[-1]
+
+res = compare_two(slow_max, max, list(range(2000)), runs=3)
+assert res["a_ms"] &gt;= 0.0 and res["b_ms"] &gt;= 0.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Generic Stage Profiler Function</h3>
+          </div>
+          <p>Write <code>run_profiled_pipeline(data, stages)</code> taking a list of <code>(stage_name, fn)</code> tuples, threading output from each stage into the next, and returning <code>(final_output, [(name, ms, pct), ...])</code>. Verify percentages sum to 100%.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import time
+
+def run_profiled_pipeline(data, stages):
+    cur = data
+    raw_times = []
+    for name, fn in stages:
+        t0 = time.perf_counter()
+        cur = fn(cur)
+        raw_times.append((name, (time.perf_counter() - t0) * 1000.0))
+    total = sum(ms for _, ms in raw_times) or 1e-9
+    profile = [(name, ms, 100.0 * ms / total) for name, ms in raw_times]
+    return cur, profile
+
+out, prof = run_profiled_pipeline([1, -2, 3, 4], [
+    ("clean", lambda xs: [x for x in xs if x &gt; 0]),
+    ("scale", lambda xs: [x * 10 for x in xs]),
+    ("total", sum),
+])
+assert out == 80
+assert abs(sum(p[2] for p in prof) - 100.0) &lt; 1e-6</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: O(n) Sliding-Window Sum vs. O(n&middot;w) Re-Sum</h3>
+          </div>
+          <p>Computing a window-<code>w</code> moving average by calling <code>sum(vals[i:i+w])</code> at every index costs <code>O(n&middot;w)</code>. Write an <code>O(n)</code> running-sum version (add entering element, subtract leaving element) and assert both match via <code>math.isclose</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def ma_naive(vals, w):
+    return [sum(vals[i:i + w]) / w for i in range(len(vals) - w + 1)]
+
+def ma_running_sum(vals, w):
+    if w &lt; 1 or w &gt; len(vals):
+        return []
+    win_sum = sum(vals[:w])
+    out = [win_sum / w]
+    for i in range(w, len(vals)):
+        win_sum += vals[i] - vals[i - w]
+        out.append(win_sum / w)
+    return out
+
+sig = [float(i % 17) for i in range(200)]
+a, b = ma_naive(sig, 15), ma_running_sum(sig, 15)
+assert len(a) == len(b) and all(math.isclose(x, y, abs_tol=1e-9) for x, y in zip(a, b))</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Find Matching Sensor Pairs in O(n) Instead of O(n&sup2;)</h3>
+          </div>
+          <p>Given two lists of sensor IDs <code>active_ids</code> and <code>calibrated_ids</code>, replace a nested loop with a set intersection <code>sorted(set(active_ids) &amp; set(calibrated_ids))</code> and verify equivalence with <code>assert</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def common_sensors_fast(active_ids, calibrated_ids):
+    return sorted(set(active_ids) &amp; set(calibrated_ids))
+
+a = ["S1", "S3", "S5", "S1"]
+b = ["S2", "S3", "S5", "S8"]
+assert common_sensors_fast(a, b) == ["S3", "S5"]</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 10.8 -->
+    <section id="self-check">
+      <h2><span class="sec-num">10.8</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w10-heading">
+        <div class="sc-head">
+          <h3 id="sc-w10-heading">Week 10 Self-Check</h3>
+          <p>Check your intuition for benchmarking, growth rates, and pipeline profiling.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Why is <code>time.perf_counter()</code> better than <code>time.time()</code> for benchmarking functions?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w10_q1" value="a"> It automatically optimises Python loops.</label>
+            <label class="sc-choice"><input type="radio" name="w10_q1" value="b"> It provides a high-resolution monotonic timer that never jumps backward if the system clock adjusts.</label>
+            <label class="sc-choice"><input type="radio" name="w10_q1" value="c"> It returns time directly in milliseconds.</label>
+            <label class="sc-choice"><input type="radio" name="w10_q1" value="d"> <code>time.time()</code> was removed in Python 3.</label>
+          </div>
+          <div class="sc-solution"><p><code>time.perf_counter()</code> uses the OS's highest-resolution monotonic counter (in seconds), making elapsed differences reliable for benchmarking.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="48" data-tol="0.5" data-unit="ms">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> An <code>O(n&sup2;)</code> function takes <code>12 ms</code> at <code>n = 1000</code>. Approximately how many milliseconds will it take at <code>n = 2000</code>?</p>
+          <div class="sc-solution"><p>Doubling <code>n</code> multiplies quadratic <code>O(n&sup2;)</code> runtime by <code>2&sup2; = 4</code>: <code>12 ms &times; 4 = 48 ms</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> What should you ALWAYS verify before reporting a speedup from optimising a function?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w10_q3" value="a"> That the new function has fewer comments.</label>
+            <label class="sc-choice"><input type="radio" name="w10_q3" value="b"> That it ran exactly once.</label>
+            <label class="sc-choice"><input type="radio" name="w10_q3" value="c"> That the optimised function still produces the same output (via <code>assert</code> or <code>np.allclose</code>).</label>
+            <label class="sc-choice"><input type="radio" name="w10_q3" value="d"> That it mutates the input list in place.</label>
+          </div>
+          <div class="sc-solution"><p>Speed without correctness is worthless. Always assert equivalence against the tested reference version before and after optimising.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="set" data-placeholder="Python built-in type">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Converting an allow-list of 2,000 sensor IDs from a <code>list</code> into which Python built-in collection changes membership testing <code>sid in allowed</code> from <code>O(n)</code> to <code>O(1)</code> average time?</p>
+          <div class="sc-solution"><p>Converting to a <strong><code>set</code></strong> uses hashing for <code>O(1)</code> average-time membership lookups.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="80" data-tol="0.5" data-unit="%">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> A 4-stage pipeline runs in <code>100 ms</code> total: Read = <code>5 ms</code>, Clean = <code>10 ms</code>, Smooth = <code>80 ms</code>, Output = <code>5 ms</code>. What percentage of total runtime is spent in the bottleneck stage?</p>
+          <div class="sc-solution"><p>The bottleneck stage is Smooth: <code>80 / 100 = 80%</code> of total runtime.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Why should a benchmark run a function 5 to 10 times rather than just once?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w10_q6" value="a"> Background OS activity and cache warm-up create noise on single runs; repeated trials reveal stable timing.</label>
+            <label class="sc-choice"><input type="radio" name="w10_q6" value="b"> <code>time.perf_counter()</code> only returns non-zero after 5 calls.</label>
+            <label class="sc-choice"><input type="radio" name="w10_q6" value="c"> Python compiles loops into C on the 5th iteration.</label>
+            <label class="sc-choice"><input type="radio" name="w10_q6" value="d"> Assertions only execute on repeated runs.</label>
+          </div>
+          <div class="sc-solution"><p>Single timings are easily skewed by OS scheduling pauses or cold caches. Reporting mean/median and min across multiple trials gives trustworthy comparisons.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="project-step-box" aria-labelledby="project-step-heading">
+      <div class="project-step-head">
+        <span class="project-step-tag">Project step &middot; Week 10</span>
+        <span class="project-step-due">Due before next class in PyQuest</span>
+      </div>
+      <h3 id="project-step-heading">Benchmark and Profile Your Project Stages</h3>
+      <p>Measure where your project actually spends runtime before tuning anything:</p>
+      <ul>
+        <li>Time each stage of your project across repeated trials with <code>time.perf_counter()</code> and compute each stage's share of total runtime.</li>
+        <li>Optimise any genuine bottleneck (for example, <code>list</code> scan &rarr; <code>set</code> or loop &rarr; <code>numpy</code>) and re-run every <code>assert</code> test to prove unchanged outputs.</li>
+      </ul>
+      <div class="project-step-actions">
+        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/cp2/">Submit step in PyQuest</a>
+      </div>
+      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w9/">&larr; Week 09: Testing with assert</a>
+      <a href="../">Course home</a>
+      <a href="../w11/">Week 11: Modules &amp; Structure &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 10 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

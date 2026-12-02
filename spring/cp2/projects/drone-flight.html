@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 10: Drone Flight Log Summarizer — CP2</title>
+  <meta name="description" content="CP2 Project 10 specification: Drone Flight Log Summarizer data pipeline, weekly milestones, telemetry CSV schema, public sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 10</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 10 of 12</p>
+      <h1 id="page-title">Drone Flight Log Summarizer</h1>
+      <p class="lede">Build a telemetry pipeline that cleans autonomous quadcopter flight CSV logs, rejects GPS glitch jumps, computes 3D path distance, ground speed, climb rate, and mode durations with NumPy, flags safety events, and plots the flight path.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: CSV</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>After an autonomous quadcopter test flight, engineers review onboard telemetry before clearing the aircraft for the next mission. Raw flight logs frequently contain single-frame GPS jumps, weak satellite locks, battery voltage sags during climbs, and sudden tilt angles.</p>
+      <p>Your pipeline turns raw flight CSV files into a post-flight debrief package:</p>
+      <ul>
+        <li><strong>Cleaned trajectory log:</strong> Validated samples with GPS teleport spikes (unrealistic horizontal step speeds), invalid modes, and corrupt sensor cells filtered and tallied by reason.</li>
+        <li><strong>Flight kinematics:</strong> Total 2D horizontal distance and 3D path distance (m), maximum altitude (m), max distance from home <code>(0, 0)</code>, peak ground speed (m/s), and peak climb/descent rates (m/s).</li>
+        <li><strong>Mode breakdown &amp; safety audit:</strong> Time spent in each flight mode (<code>dict</code>), total battery voltage sag, and timestamped alerts for low battery, excessive tilt, or weak GPS lock (<code>gps_sats &lt; 6</code>).</li>
+        <li><strong>Trajectory figure &amp; debrief:</strong> A two-panel Matplotlib PNG showing the top-down XY track (equal aspect, home and farthest point marked) and altitude &amp; battery voltage vs time, paired with a plain-text debrief report.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Submit each step before the next class in <a href="/courses/pyquest/cp2/">PyQuest</a> using your individual flight CSV.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Decompose the summarizer into 7 pure functions (<code>read_flight_csv</code>, <code>clean_flight_rows</code>, <code>compute_kinematics</code>, <code>summarize_flight_modes</code>, <code>detect_safety_events</code>, <code>plot_flight_summary</code>, <code>format_flight_debrief</code>) with explicit I/O contracts and a dependency diagram.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Verify all 8 CSV columns, parse numeric fields safely, enforce physical bounds on altitude, battery voltage, tilt angle, and satellite count, validate flight modes, enforce strictly increasing <code>t_s</code>, and reject GPS glitch jumps exceeding <code>CONFIG["max_glitch_speed_mps"]</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Use NumPy <code>np.diff</code> and <code>np.hypot</code> to compute step distances, velocities, climb rates, and range from home. Build mode-duration dictionaries and safety event lists, then save a labeled two-panel Matplotlib PNG.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Write <code>assert</code> tests verifying that a square <code>10 m &times; 10 m</code> horizontal path yields exactly <code>40.0 m</code> distance, sum of per-mode durations equals total flight duration, a 500 m single-second GPS spike is filtered out, and single-row flights do not crash.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Profile each stage with <code>time.perf_counter()</code> on a long high-rate flight log (compare loop vs NumPy 3D distance computation). Organize stages cleanly under <code>src/</code> with <code>if __name__ == "__main__":</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Add an extension: circular geofence violation detector (<code>radius &gt; CONFIG["geofence_m"]</code>), clean waypoint CSV export, or CLI options (<code>--geofence-m</code>, <code>--min-batt-v</code>). Run live on an unseen mission log in Week 14 with one live change.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Input logs are UTF-8 CSV files expressed in local East-North-Up coordinates relative to home <code>(0, 0, 0)</code>.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>t_s</code></td>
+              <td><code>float</code></td>
+              <td>s</td>
+              <td><code>&ge; 0.0</code>, strictly increasing</td>
+              <td>Flight controller timestamp</td>
+            </tr>
+            <tr>
+              <td><code>x_m</code>, <code>y_m</code></td>
+              <td><code>float</code></td>
+              <td>m</td>
+              <td>Finite float; step speed <code>&le; 35 m/s</code></td>
+              <td>Local East / North position from home</td>
+            </tr>
+            <tr>
+              <td><code>alt_m</code></td>
+              <td><code>float</code></td>
+              <td>m</td>
+              <td><code>-2.0 &le; alt &le; 500.0</code></td>
+              <td>Barometric altitude above home</td>
+            </tr>
+            <tr>
+              <td><code>batt_v</code></td>
+              <td><code>float</code></td>
+              <td>V</td>
+              <td><code>8.0 &le; V &le; 26.0</code></td>
+              <td>4S/6S flight pack voltage</td>
+            </tr>
+            <tr>
+              <td><code>tilt_deg</code></td>
+              <td><code>float</code></td>
+              <td>deg</td>
+              <td><code>0.0 &le; tilt &le; 90.0</code></td>
+              <td>Combined pitch/roll attitude angle</td>
+            </tr>
+            <tr>
+              <td><code>gps_sats</code></td>
+              <td><code>int</code></td>
+              <td>count</td>
+              <td><code>0 &le; sats &le; 32</code></td>
+              <td>Locked GNSS satellites</td>
+            </tr>
+            <tr>
+              <td><code>mode</code></td>
+              <td><code>str</code></td>
+              <td>&mdash;</td>
+              <td><code>ARM</code>, <code>TAKEOFF</code>, <code>AUTO</code>, <code>LOITER</code>, <code>RTL</code>, <code>LAND</code></td>
+              <td>Autopilot flight mode</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Row &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>GPS glitch spike rejection:</strong> Reject any sample whose implied horizontal speed from the previous valid point exceeds <code>CONFIG["max_glitch_speed_mps"]</code> (e.g. <code>35.0 m/s</code>) and count it under <code>"gps_glitch"</code>.</li>
+        <li><strong>Low satellite lock (valid row, safety warning!):</strong> Rows with <code>0 &le; gps_sats &lt; 6</code> are valid telemetry—keep them and log a <code>LOW_GPS</code> safety warning rather than dropping them.</li>
+        <li><strong>Negative sensor noise near ground:</strong> Allow slight barometric drift down to <code>-2.0 m</code>, but reject values below <code>-2.0 m</code> or above <code>500.0 m</code>.</li>
+        <li><strong>Mode normalization:</strong> Uppercase and strip <code>mode</code>; reject unknown modes.</li>
+        <li><strong>Short log guard:</strong> If fewer than 2 valid rows remain, return <code>0.0</code> distances and speeds safely without indexing errors.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Save this snippet as <code>sample_drone.csv</code> for local testing. Your graded PyQuest file represents a longer multi-waypoint survey mission.</p>
+        <pre><code>t_s,x_m,y_m,alt_m,batt_v,tilt_deg,gps_sats,mode
+0.0,0.0,0.0,0.0,16.60,1.2,11,ARM
+2.0,0.2,0.1,4.5,16.10,4.5,11,TAKEOFF
+4.0,0.5,0.4,12.0,15.85,6.8,11,TAKEOFF
+6.0,10.5,0.6,12.2,15.70,14.2,10,AUTO
+8.0,22.0,1.0,12.1,15.55,16.5,10,AUTO
+10.0,480.0,320.0,12.0,15.50,15.0,10,AUTO
+12.0,30.0,12.0,12.3,15.35,28.4,9,AUTO
+14.0,30.2,24.0,12.1,15.15,38.0,5,AUTO
+16.0,18.0,24.2,12.0,14.90,15.2,9,RTL
+18.0,5.0,10.0,11.8,14.55,12.0,10,RTL
+20.0,0.4,0.5,6.0,14.20,4.0,10,LAND
+22.0,0.1,0.1,0.1,14.15,1.0,11,LAND
+24.0,0.0,0.0,0.0,ERR,0.8,11,LAND
+26.0,0.0,0.0,-8.5,14.30,0.5,11,LAND</code></pre>
+      </div>
+      <p>Notice what this practice file checks: <code>10.0 s</code> contains an impossible GPS teleport spike to <code>(480, 320)</code>, <code>14.0 s</code> records both high tilt (<code>38.0&deg;</code>) and weak GPS (<code>5 sats</code>), <code>24.0 s</code> has <code>ERR</code> for battery voltage, and <code>26.0 s</code> has an impossible altitude of <code>-8.5 m</code>.</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Implement each pure telemetry function below and verify distance, mode-time conservation, and glitch rejection with Week 09 assertions.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 10: Drone Flight Log Summarizer (starter skeleton)."""
+
+from pathlib import Path
+from typing import Any
+import csv
+import numpy as np
+import matplotlib.pyplot as plt
+
+REQUIRED_COLUMNS = (
+    "t_s", "x_m", "y_m", "alt_m", "batt_v", "tilt_deg", "gps_sats", "mode",
+)
+VALID_MODES = {"ARM", "TAKEOFF", "AUTO", "LOITER", "RTL", "LAND"}
+
+CONFIG: dict[str, Any] = {
+    "min_alt_m": -2.0,
+    "max_alt_m": 500.0,
+    "min_batt_v": 8.0,
+    "max_batt_v": 26.0,
+    "max_glitch_speed_mps": 35.0,
+    "low_batt_warn_v": 14.4,
+    "max_safe_tilt_deg": 35.0,
+    "min_gps_sats": 6,
+    "geofence_radius_m": 120.0,
+}
+
+
+def read_flight_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+    """Read raw drone flight CSV rows and validate REQUIRED_COLUMNS."""
+    # TODO (Week 05): Read CSV via csv.DictReader and check required headers.
+    raise NotImplementedError("Implement read_flight_csv in Week 05")
+
+
+def clean_flight_rows(
+    raw_rows: list[dict[str, str]],
+    config: dict[str, Any],
+) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
+    """Validate rows, filter GPS teleport glitches, count rejections."""
+    # TODO (Weeks 05-06): Parse fields, check ranges/modes/monotonic t_s,
+    # reject horizontal step speed &gt; max_glitch_speed_mps.
+    raise NotImplementedError("Implement clean_flight_rows in Weeks 05-06")
+
+
+def compute_kinematics(clean_rows: list[dict[str, Any]]) -&gt; dict[str, float]:
+    """Compute 2D/3D distance (m), max alt, max home range, peak speeds."""
+    # TODO (Week 07): Vectorize step displacements and speeds with NumPy.
+    raise NotImplementedError("Implement compute_kinematics in Week 07")
+
+
+def summarize_flight_modes(
+    clean_rows: list[dict[str, Any]],
+) -&gt; dict[str, float]:
+    """Compute seconds spent in each flight mode using interval dt values."""
+    # TODO (Week 07): Accumulate dt per mode so sum equals total flight time.
+    raise NotImplementedError("Implement summarize_flight_modes in Week 07")
+
+
+def detect_safety_events(
+    clean_rows: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; list[dict[str, Any]]:
+    """Flag low battery, high tilt, low GPS lock, or geofence alerts."""
+    # TODO (Week 07): Scan clean rows and return structured alert dicts.
+    raise NotImplementedError("Implement detect_safety_events in Week 07")
+
+
+def plot_flight_summary(
+    clean_rows: list[dict[str, Any]],
+    output_png: Path,
+) -&gt; None:
+    """Save 2-panel chart: top-down XY track (equal aspect) and Alt/Batt vs t."""
+    # TODO (Week 08): Mark home (0,0), farthest point, labels, units, grid.
+    raise NotImplementedError("Implement plot_flight_summary in Week 08")
+
+
+def format_flight_debrief(
+    kinematics: dict[str, float],
+    mode_times: dict[str, float],
+    alerts: list[dict[str, Any]],
+    rejected: dict[str, int],
+) -&gt; str:
+    """Format a plain-text post-flight debrief report."""
+    # TODO (Week 08): Summarize flight stats, modes, safety flags, rejections.
+    raise NotImplementedError("Implement format_flight_debrief in Week 08")
+
+
+def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all drone flight log analysis stages cleanly."""
+    # TODO (Weeks 03-11): Call leaf stages in order and return debrief text.
+    raise NotImplementedError("Wire stages in run_pipeline")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>Prepare to explain GPS glitch filtering, vector kinematics, and safety rules during random 3&ndash;4 minute class checks and your midterm / Week 14 live demos.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>When row <code>i</code> is rejected as a GPS glitch, which previous row do you compare row <code>i + 1</code> against—and why does that matter?</li>
+        <li>Explain the difference between your 2D horizontal distance and 3D path distance calculations in NumPy.</li>
+        <li>Show the Week 09 assertion proving that summing all durations in <code>summarize_flight_modes</code> equals <code>t_end - t_start</code>.</li>
+        <li>Why does the top-down XY flight track need equal x and y scaling?</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Tighten the geofence radius to <code>40.0 m</code> and add a <code>GEOFENCE</code> safety alert recording peak breach distance from home.</li>
+        <li>Add a new metric: maximum descent rate (most negative <code>dz/dt</code>) and flag any hard descent faster than <code>-4.0 m/s</code>.</li>
+        <li>Color the XY trajectory points by <code>alt_m</code> with a colorbar (or draw a dashed geofence circle centered at home).</li>
+        <li>Run live on the instructor&rsquo;s unseen mission CSV and confirm all Week 09 tests pass after your edit.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="energy-meter.html">&larr; Project 09: Energy Meter Summary</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="pid-tuning.html">Project 11: PID Tuning Comparison &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 10 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

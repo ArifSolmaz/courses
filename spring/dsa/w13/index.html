@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 13: Grid Paths for a Robot — DSA</title>
+  <meta name="description" content="DSA Week 13: 2D occupancy grids as implicit graphs, BFS shortest path and parent reconstruction for a mobile robot, and pointer to Algorithm Analysis (AA) for weighted terrain.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 13</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 13 &middot; Phase 5: Graphs, Robot Grids &amp; Capstone</p>
+      <h1 id="page-title">Grid Paths for a Robot</h1>
+      <p class="lede">Treat a 2D robot occupancy grid as an implicit graph, implement a <code>RobotGrid</code> BFS shortest-path planner with parent reconstruction, and see where weighted terrain hands off to Algorithm Analysis.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">Implicit 2D grid graph</span>
+        <span class="chip">BFS shortest path</span>
+        <span class="chip">Parent reconstruction</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_13.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 13</span>
+      <ul>
+        <li>Represent a 2D occupancy grid (free cells vs obstacles) as an <strong>implicit graph</strong> without building an explicit adjacency list.</li>
+        <li>Implement <code>RobotGrid.shortest_path(start, goal)</code> using BFS (<code>collections.deque</code>) and a <code>parent</code> dict to reconstruct the exact coordinate route.</li>
+        <li>Handle boundary checks, obstacles, start-equals-goal, and unreachable targets cleanly.</li>
+        <li>Explain why BFS guarantees the fewest steps on unweighted grids ($O(R \cdot C)$) and recognize when weighted terrain requires Dijkstra or A* in third-year Algorithm Analysis.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build and measure</span>
+      <p>Every tool from the semester meets here: a 2D array stores the floor map, a <code>deque</code> (Week 4) runs the BFS frontier in $O(1)$ per cell, a <code>dict</code> hash table (Week 8) records <code>parent</code> links in $O(1)$, and total runtime scales linearly with the number of grid cells $R \times C$.</p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#implicit">1. 2D occupancy grids as implicit graphs</a></li>
+        <li><a href="#bfs-grid">2. Grid BFS &amp; parent reconstruction</a></li>
+        <li><a href="#weighted-pointer">3. What if cells have different costs? (Pointer to AA)</a></li>
+        <li><a href="#examples">4. Worked examples</a></li>
+        <li><a href="#interactive">5. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">6. Exercises</a></li>
+        <li><a href="#self-check">7. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="implicit" aria-labelledby="h-implicit">
+      <h2 id="h-implicit"><span class="sec-num">01</span>2D Occupancy Grids as Implicit Graphs</h2>
+      <p>A mobile robot maps its workspace into an $R \times C$ <strong>occupancy grid</strong> where <code>0</code> (or <code>'.'</code>) means open floor and <code>1</code> (or <code>'#'</code>) means an obstacle. Each open cell <code>(r, c)</code> is a vertex, and its up to $4$ orthogonal neighbors &mdash; <code>(r-1, c)</code>, <code>(r+1, c)</code>, <code>(r, c-1)</code>, <code>(r, c+1)</code> &mdash; are its edges.</p>
+      <p>Because neighbors can be computed on the fly from four <code>(dr, dc)</code> offsets, we do <strong>not</strong> need to build a separate adjacency list or matrix! That saves memory and keeps graph setup $O(1)$:</p>
+      <pre><code>DIRS = [(-1, 0), (1, 0), (0, -1), (0, 1)]  # Up, Down, Left, Right
+
+def free_neighbors(grid, r, c):
+    rows, cols = len(grid), len(grid[0])
+    for dr, dc in DIRS:
+        nr, nc = r + dr, c + dc
+        if 0 &lt;= nr &lt; rows and 0 &lt;= nc &lt; cols and grid[nr][nc] == 0:
+            yield (nr, nc)</code></pre>
+      <p>Notice that an $R \times C$ grid has $V = R \cdot C$ vertices and at most $E \le 2 R C$ undirected edges, so BFS takes $O(V + E) = O(R \cdot C)$ time &mdash; linear in the number of cells (or $O(L^2)$ for an $L \times L$ square grid).</p>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="bfs-grid" aria-labelledby="h-bfs-grid">
+      <h2 id="h-bfs-grid"><span class="sec-num">02</span>Grid BFS &amp; Path Reconstruction</h2>
+      <p>Think of BFS as an expanding wavefront radiating outward from <code>start</code>. At wave $d = 0$, only <code>start</code> is reached; at wave $d = 1$, all free cells $1$ step away; at wave $d = 2$, all free cells $2$ steps away, and so on. The moment the wavefront touches <code>goal</code>, no shorter path can exist.</p>
+      <p>To recover the actual sequence of waypoints (not just the step count), record <code>parent[nxt] = curr</code> in a hash map the first time <code>nxt</code> is discovered. Note that <code>parent</code> serves double duty as <strong>both</strong> the <code>visited</code> set and the breadcrumb trail! Walking backward from <code>goal</code> to <code>start</code> and reversing yields the shortest path in $O(\text{path length})$:</p>
+      <pre><code>path = []
+curr = goal
+while curr is not None:
+    path.append(curr)
+    curr = parent[curr]
+path.reverse()</code></pre>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Warehouse AGV shortest move count</span>
+        <p>An autonomous guided vehicle (AGV) navigates a $40 \times 40$ floor grid ($1{,}600$ cells) cluttered with pallet racks. Grid BFS inspects at most $1{,}600$ cells and returns an obstacle-free shortest route in under $2\text{ ms}$ in pure Python &mdash; fast enough to replan immediately whenever a forklift blocks an aisle.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="weighted-pointer" aria-labelledby="h-weighted-pointer">
+      <h2 id="h-weighted-pointer"><span class="sec-num">03</span>What If Terrain Has Different Costs? (Next Year in AA)</h2>
+      <p>BFS works because every step costs the same ($1$ move). What if crossing smooth concrete costs $1\text{ s}$, a narrow doorway costs $3\text{ s}$, and a steep ramp costs $6\text{ s}$? A 2-step path across two ramps (cost $12$) is then <em>worse</em> than a 5-step detour on concrete (cost $5$) &mdash; so plain BFS is no longer optimal.</p>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Looking ahead &mdash; Third-Year Algorithm Analysis (AA)</span>
+        <p>Weighted shortest-path planning is covered in full depth in third-year <a href="../../../aa/">Algorithm Analysis (AA)</a>: <strong>Dijkstra's algorithm</strong> (replacing the BFS queue with Week 9's priority queue heap for terrain costs) and <strong>A* search</strong> (adding a lower-bound heuristic to reach the goal faster), followed by topological startup ordering, minimum spanning trees, dynamic programming, and tour heuristics.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">04</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 13.1</span>
+          <h3>Tracing BFS waves on a $4 \times 5$ robot grid</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Find the shortest number of moves from <code>S=(0,0)</code> to <code>G=(0,4)</code> on the grid below (<code>#</code> = wall, <code>.</code> = free):</p>
+          <pre><code>col:  0 1 2 3 4
+r=0:  S . # . G
+r=1:  . . # . .
+r=2:  . # # . .
+r=3:  . . . . .</code></pre>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>The vertical wall in column 2 blocks rows <code>0, 1, 2</code>, leaving only doorway <code>(3, 2)</code>.</li>
+              <li>Wave distances from <code>(0,0)</code> along the left side: <code>(1,0):1</code>, <code>(2,0):2</code>, <code>(3,0):3</code>, <code>(3,1):4</code>, doorway <code>(3,2):5</code>.</li>
+              <li>Right of doorway: <code>(3,3):6</code>, <code>(2,3):7</code>, <code>(1,3):8</code>, <code>(0,3):9</code>, <code>(0,4):10</code> (or via col 4: <code>(3,4):7, (2,4):8, (1,4):9, (0,4):10</code>).</li>
+              <li>Shortest path length = <strong>$10$ moves</strong> (11 cells including <code>S</code> and <code>G</code>).</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 13.2</span>
+          <h3>Detecting a trapped robot (unreachable goal)</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Suppose an obstacle is also placed at <code>(3, 2)</code> in Example 13.1, completely sealing column 2. What happens inside BFS?</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>BFS explores all $7$ reachable open cells in columns <code>0</code> and <code>1</code>.</li>
+              <li>Every neighbor of those $7$ cells is either out of bounds, an obstacle <code>#</code>, or already in <code>parent</code>.</li>
+              <li>The queue becomes empty without ever popping <code>G=(0,4)</code>.</li>
+              <li>The loop terminates cleanly and returns <code>None</code> (unreachable) after visiting only $7$ cells &mdash; zero infinite loops!</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">05</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+
+      <div class="py-cell" data-py-cell data-title="Lab 13.1: RobotGrid class with BFS shortest path &amp; ASCII visualization">
+        <pre><code>from collections import deque
+
+
+class RobotGrid:
+    DIRS = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+    def __init__(self, rows):
+        self.grid = [list(r) for r in rows]
+        self.rows = len(self.grid)
+        self.cols = len(self.grid[0])
+
+    def in_bounds(self, r, c):
+        return 0 <= r < self.rows and 0 <= c < self.cols
+
+    def is_free(self, r, c):
+        return self.in_bounds(r, c) and self.grid[r][c] != "#"
+
+    def shortest_path(self, start, goal):
+        if not self.is_free(*start) or not self.is_free(*goal):
+            return None, 0
+        parent = {start: None}
+        q = deque([start])
+        explored = 0
+
+        while q:
+            curr = q.popleft()
+            explored += 1
+            if curr == goal:
+                path = []
+                while curr is not None:
+                    path.append(curr)
+                    curr = parent[curr]
+                path.reverse()
+                return path, explored
+            r, c = curr
+            for dr, dc in self.DIRS:
+                nxt = (r + dr, c + dc)
+                if self.is_free(*nxt) and nxt not in parent:
+                    parent[nxt] = curr
+                    q.append(nxt)
+        return None, explored
+
+    def render(self, path, start, goal):
+        canvas = [row[:] for row in self.grid]
+        if path:
+            for r, c in path:
+                canvas[r][c] = "*"
+        canvas[start[0]][start[1]] = "S"
+        canvas[goal[0]][goal[1]] = "G"
+        return "\n".join(" ".join(row) for row in canvas)
+
+
+floor_map = [
+    "..#..",
+    "..#..",
+    ".##..",
+    ".....",
+]
+rg = RobotGrid(floor_map)
+path, explored = rg.shortest_path((0, 0), (0, 4))
+print(f"Shortest path = {len(path) - 1} moves | explored = {explored} cells")
+print(rg.render(path, (0, 0), (0, 4)))
+assert len(path) - 1 == 10
+
+# Test unreachable map
+blocked_map = ["..#..", "..#..", ".##..", "..#.."]
+rg_blocked = RobotGrid(blocked_map)
+path2, explored2 = rg_blocked.shortest_path((0, 0), (0, 4))
+print(f"\nBlocked map -> path={path2}, explored={explored2} cells")
+assert path2 is None and explored2 == 7
+print("RobotGrid BFS assertions passed.")
+</code></pre>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 13.2: Multi-source BFS distance map to nearest charging dock">
+        <pre><code>from collections import deque
+
+
+def distance_to_nearest_dock(grid, docks):
+    """Push all charging docks at dist=0 simultaneously -> O(R*C) total!"""
+    rows, cols = len(grid), len(grid[0])
+    dist = {}
+    q = deque()
+    for d in docks:
+        dist[d] = 0
+        q.append(d)
+    while q:
+        r, c = q.popleft()
+        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == "." and (nr, nc) not in dist:
+                dist[(nr, nc)] = dist[(r, c)] + 1
+                q.append((nr, nc))
+    return dist
+
+
+warehouse = [
+    ".....",
+    ".###.",
+    ".....",
+]
+dists = distance_to_nearest_dock(warehouse, docks=[(0, 0), (2, 4)])
+for r in range(len(warehouse)):
+    row_str = [f"{dists.get((r, c), -1):2d}" if warehouse[r][c] == "." else " #" for c in range(len(warehouse[0]))]
+    print(" ".join(row_str))
+
+assert dists[(0, 4)] == 2 and dists[(2, 0)] == 2
+print("Multi-source BFS verified.")
+</code></pre>
+      </div>
+
+      <h3>Operation-Counting Experiment: Grid Side Length $L$ vs Explored Area $L^2$</h3>
+      <p>Run the widget below on $n \times n$ occupancy grids (where input parameter $n$ is the grid side length $L = 4, 8, 12, 16, 20, 24$) with a barrier wall and doorway. Toggle <strong>Log-Log</strong>: the robot's shortest route grows linearly with side length $L$ (<code>shortest_path_steps</code> hugs $n$), while explored cells grow with total grid area $L^2$ (<code>bfs_cells_explored</code> hugs $n^2$ = linear in total cells $V = L^2$).</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 13 Op-Count: L x L Robot Grid — Path Steps O(L) vs BFS Cells Explored O(L²)"
+           data-fn="count_ops"
+           data-sizes="4, 8, 12, 16, 20, 24"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[4,8,12,16,20,24],"series":{"shortest_path_steps":[9,21,33,45,57,69],"bfs_cells_explored":[13,57,133,241,381,553]}}'>
+        <pre><code>from collections import deque
+
+
+def count_ops(n):
+    # n x n occupancy grid with a vertical wall having a doorway at row n - 1
+    wall_col = n // 2
+    obstacles = {(r, wall_col) for r in range(n - 1)}
+    start, goal = (0, 0), (0, n - 1)
+
+    q = deque([start])
+    dist = {start: 0}
+    visited_cells = 0
+
+    while q:
+        r, c = q.popleft()
+        visited_cells += 1
+        if (r, c) == goal:
+            break
+        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in obstacles and (nr, nc) not in dist:
+                dist[(nr, nc)] = dist[(r, c)] + 1
+                q.append((nr, nc))
+
+    return {
+        "shortest_path_steps": dist[goal],
+        "bfs_cells_explored": visited_cells,
+    }
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">06</span>Exercises</h2>
+
+      <section class="exercise-bank" aria-label="Week 13 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Manhattan lower bound on an empty grid</h3>
+          </div>
+          <p>On an obstacle-free grid with 4-directional (up/down/left/right) movement, what is the exact shortest-path length from <code>(1, 2)</code> to <code>(7, 10)</code>?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Each move changes either row or column by $1$, so the shortest path equals the Manhattan distance $|7 - 1| + |10 - 2| = 6 + 8 = 14$ moves.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Why is an explicit adjacency list unnecessary on a grid?</h3>
+          </div>
+          <p>Suppose a lidar occupancy grid is $500 \times 500$ ($250{,}000$ cells). Explain why computing neighbors dynamically with 4 offsets beats storing an explicit adjacency dictionary.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>An explicit adjacency dict would allocate $250{,}000$ Python list objects and $\approx 1{,}000{,}000$ tuple entries just to duplicate <code>(r ± 1, c)</code> and <code>(r, c ± 1)</code>. Generating neighbors implicitly from the 2D array uses zero extra graph memory and zero setup time.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Allow 8-directional (diagonal) robot moves</h3>
+          </div>
+          <p>Modify <code>RobotGrid.DIRS</code> to allow diagonal moves (8 neighbors), while disallowing &ldquo;corner-cutting&rdquo; when both adjacent orthogonal cells <code>(r + dr, c)</code> and <code>(r, c + dc)</code> are walls. What is the new shortest move count from <code>(0, 0)</code> to <code>(3, 3)</code> on an empty $4 \times 4$ grid?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Add <code>(-1,-1), (-1,1), (1,-1), (1,1)</code> to <code>DIRS</code> and when <code>dr != 0 and dc != 0</code> require <code>self.is_free(r + dr, c) and self.is_free(r, c + dc)</code>. On an empty grid, moving diagonally from <code>(0, 0)</code> to <code>(3, 3)</code> takes $3$ moves (Chebyshev distance $\max(|\Delta r|, |\Delta c|)$).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Count connected obstacle islands</h3>
+          </div>
+          <p>Given an $R \times C$ binary grid where <code>'#'</code> marks obstacles, write a function <code>count_obstacles(grid)</code> using BFS or DFS to count how many separate 4-connected obstacle clusters exist on the warehouse floor.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Loop over all <code>(r, c)</code>; whenever <code>grid[r][c] == '#'</code> and <code>(r, c) not in visited</code>, increment <code>islands += 1</code> and run BFS/DFS across 4-connected <code>'#'</code> neighbors to mark the whole cluster visited. Total runtime: $O(R \cdot C)$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Robot with 1 safety-buffer clearance</h3>
+          </div>
+          <p>A wide mobile robot must never occupy any cell orthogonally adjacent to an obstacle <code>'#'</code>. Show how running 1-step multi-source BFS from all <code>'#'</code> cells inflates obstacles in $O(R \cdot C)$ before calling <code>RobotGrid.shortest_path</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Mark every cell with distance $\le 1$ from any <code>'#'</code> as blocked (creating a configuration-space / inflated costmap) in one $O(R \cdot C)$ scan, then run standard unweighted BFS on the inflated grid.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: Counterexample where BFS fails on weighted terrain</h3>
+          </div>
+          <p>Construct a tiny $2 \times 3$ grid where every cell has a positive integer traversal time (1 for concrete, 10 for mud) such that the fewest-steps BFS path is strictly slower than a longer detour.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Row 0: <code>S(1) &mdash; mud(10) &mdash; G(1)</code> (2 steps, cost 11). Row 1: <code>concrete(1) &mdash; concrete(1) &mdash; concrete(1)</code> (4 steps via Row 1, cost 4). BFS picks Row 0 (2 steps, cost 11) instead of Row 1 (4 steps, cost 4) — proving why weighted terrain needs Dijkstra/A* in AA!</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w13-heading">
+        <div class="sc-head">
+          <h3 id="sc-w13-heading">Week 13 Self-Check</h3>
+          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="9" data-tol="0" data-unit="moves">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> On an obstacle-free grid with 4-directional moves, what is the shortest number of moves from <code>(2, 1)</code> to <code>(6, 6)</code>?</p>
+          <div class="sc-solution">
+            <p>Manhattan distance $= |6 - 2| + |6 - 1| = 4 + 5 = 9$ moves.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> What is the worst-case time complexity of 4-directional BFS on an $R \times C$ occupancy grid?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w13_q2" value="a"> $O(R + C)$</label>
+            <label class="sc-choice"><input type="radio" name="w13_q2" value="b"> $O(R \cdot C)$</label>
+            <label class="sc-choice"><input type="radio" name="w13_q2" value="c"> $O((R \cdot C)^2)$</label>
+          </div>
+          <div class="sc-solution">
+            <p>The grid has $V = R \cdot C$ cells and at most $4$ neighbor checks per cell, so BFS runs in $O(V + E) = O(R \cdot C)$.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> How does <code>RobotGrid.shortest_path</code> reconstruct the actual path coordinates after BFS reaches <code>goal</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w13_q3" value="a"> Follow <code>parent[curr]</code> backward from <code>goal</code> to <code>start</code>, then reverse the list.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q3" value="b"> Return the entire <code>visited</code> set in insertion order.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q3" value="c"> Sort the queue coordinates alphabetically.</label>
+          </div>
+          <div class="sc-solution">
+            <p>Recording <code>parent[nxt] = curr</code> when discovering each cell builds a shortest-path tree; backtracking from <code>goal</code> to <code>None</code> and reversing recovers the exact path.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Why can plain unweighted BFS fail to find the cheapest path when terrain cells have different traversal costs (e.g. smooth floor = 1, steep ramp = 8)?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w13_q4" value="a"> BFS cannot run on grids larger than $10 \times 10$.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q4" value="b"> BFS ignores obstacles.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q4" value="c"> BFS minimizes the number of steps (edges), not the sum of edge weights.</label>
+          </div>
+          <div class="sc-solution">
+            <p>BFS expands in order of hop count, so a 2-step high-cost route beats a 4-step low-cost route. Weighted graphs need Dijkstra's algorithm or A* (taught in third-year AA).</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="deque|collections.deque|queue">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which Python container should store the BFS frontier so popping the next cell takes $O(1)$ time?</p>
+          <div class="sc-solution">
+            <p>Use <code>collections.deque</code> (with <code>append</code> and <code>popleft</code>) so every frontier pop is $O(1)$ rather than $O(n)$ with <code>list.pop(0)</code>.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="4" data-tol="0" data-unit="neighbors">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the maximum number of orthogonal (non-diagonal) neighbors a single interior cell can have on a 2D occupancy grid?</p>
+          <div class="sc-solution">
+            <p>Every interior cell has at most $4$ orthogonal neighbors (up, down, left, right).</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+
+    <section class="project-step-box" aria-labelledby="project-step-heading">
+      <div class="project-step-head">
+        <span class="project-step-tag">Project step &middot; Week 13</span>
+        <span class="project-step-due">Due before next class in PyQuest</span>
+      </div>
+      <h3 id="project-step-heading">Milestone 4 (Complete): Robot grid BFS / full integration</h3>
+      <p>Finish the graph or occupancy-grid BFS component and verify end-to-end correctness:</p>
+      <ul>
+        <li>Implement unweighted shortest-path BFS with <code>parent</code> path reconstruction (or complete your project's Week 12&ndash;13 integration milestone) and test unreachable/edge cases.</li>
+        <li>Confirm your full pipeline runs cleanly from raw input to final query/route output with zero unhandled errors.</li>
+      </ul>
+      <div class="project-step-actions">
+        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+      </div>
+      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../w12/">&larr; Week 12: Graphs</a>
+      <a href="../">Course home</a>
+      <a href="../w14/">Week 14: Capstone Project &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 13 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 14: Capstone Project — Fast Log Indexer &amp; Synthesis — DSA</title>
+  <meta name="description" content="DSA Week 14: Capstone project building and benchmarking a Fast Log Indexer or expanding the mechatronics project ideas, plus the 14-week data-structure selection cheat sheet.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 14</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 14 &middot; Phase 5: Graphs, Robot Grids &amp; Capstone</p>
+      <h1 id="page-title">Capstone Project: Fast Log Indexer &amp; Synthesis</h1>
+      <p class="lede">Combine multiple data structures into one engineered Python system, benchmark it against a brute-force baseline, and defend every structure choice with operation counts and plots.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">FastLogIndexer class</span>
+        <span class="chip">12 random-draw projects</span>
+        <span class="chip">14-week synthesis</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_14.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="../projects/">Open Projects Hub</a>
+        <a class="btn btn-ghost" href="../exam-prep/">Exam Prep</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 14</span>
+      <ul>
+        <li>Combine complementary data structures (<code>dict</code> hash index + sorted timestamp array with <code>bisect</code> + min-heap for top-$k$ spikes) inside a single clean Python class.</li>
+        <li>Compare indexed queries against brute-force scans using both operation counts and <code>time.perf_counter()</code> plots.</li>
+        <li>Choose the right data structure for any mechatronics problem using our complete 14-week decision table.</li>
+        <li>Deliver the final benchmark report and live presentation for your random-draw project from the <a href="../projects/">12-project DSA Projects Hub</a>.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build, measure, and prove</span>
+      <p>Real systems rarely use just one structure. Your capstone proves mastery of DSA's central loop: <strong>identify the query bottlenecks &rarr; pick and build the matching data structures &rarr; measure operation counts against brute force &rarr; explain why your choice wins.</strong></p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#architecture">1. Fast Log Indexer architecture</a></li>
+        <li><a href="#tracks">2. Twelve random-draw project tracks</a></li>
+        <li><a href="#cheat-sheet">3. 14-week data-structure selection guide</a></li>
+        <li><a href="#examples">4. Worked examples</a></li>
+        <li><a href="#interactive">5. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">6. Exercises</a></li>
+        <li><a href="#self-check">7. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="architecture" aria-labelledby="h-architecture">
+      <h2 id="h-architecture"><span class="sec-num">01</span>Fast Log Indexer Architecture</h2>
+      <p>A factory telemetry log contains $n$ records of the form <code>(timestamp_ms, sensor_id, value, level)</code>. Engineers run four different queries interactively during fault investigations:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Query Type</th>
+              <th>Brute-Force Scan</th>
+              <th>Indexed Structure</th>
+              <th>Indexed Query Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>All readings for <code>sensor_id</code></td>
+              <td><code>O(n)</code></td>
+              <td><code>dict[sensor_id, list]</code> (Week 8)</td>
+              <td><code>O(1)</code> to locate list</td>
+            </tr>
+            <tr>
+              <td>Is <code>sensor_id</code> active?</td>
+              <td><code>O(n)</code></td>
+              <td><code>set</code> of active IDs (Week 1/8)</td>
+              <td><code>O(1)</code> average</td>
+            </tr>
+            <tr>
+              <td>Readings in time window <code>[t1, t2]</code></td>
+              <td><code>O(n)</code></td>
+              <td>Sorted timestamps + <code>bisect</code> (Week 6/7)</td>
+              <td><code>O(log n + k)</code></td>
+            </tr>
+            <tr>
+              <td>Top-$k$ highest temperature spikes</td>
+              <td><code>O(n log n)</code> sort</td>
+              <td>Size-$k$ <code>MinHeap</code> / <code>heapq.nlargest</code> (Week 9)</td>
+              <td><code>O(n log k)</code> or pre-indexed</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Notice the fundamental space-time trade-off: maintaining extra indexes costs $O(n)$ extra RAM and $O(n \log n)$ upfront build time once, in exchange for turning hundreds of slow $O(n)$ scans into instant $O(1)$ and $O(\log n)$ queries.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Shop-floor fault replay</span>
+        <p>When a 6-axis welding cell trips an overcurrent alarm at 14:32:08, a control engineer pulls 500,000 telemetry rows from the PLC logger and runs dozens of follow-up queries: isolate motor <code>M3</code> (hash index, $O(1)$), zoom into the 500 ms window around the trip (sorted timestamps + <code>bisect</code>, $O(\log n + k)$), and rank the top 5 current spikes (size-$k$ min-heap, $O(n \log k)$). Without indexes, every query re-scans half a million rows.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="tracks" aria-labelledby="h-tracks">
+      <h2 id="h-tracks"><span class="sec-num">02</span>Twelve Random-Draw Project Tracks</h2>
+      <p>Every student is assigned one of <strong>12 engineering projects</strong> by random draw on the <a href="../projects/">DSA Projects Hub</a>. All 12 projects follow the exact same build-and-measure trajectory: start with a naive Python <code>list</code> baseline in Week 4, upgrade it step by step with faster structures (sorting + binary search or hash tables in Weeks 7&ndash;8, heaps or BSTs in Weeks 9&ndash;11, graph/BFS or multi-structure integration in Weeks 12&ndash;13), and present a final before-vs-after benchmark report in Week 14.</p>
+      <ul>
+        <li><strong>Live evaluation:</strong> In Week 14, every student runs their project live on an unseen dataset given at presentation time and makes one live code change. Passing the final live presentation is required to pass the project (project grading: <strong>weekly steps 30%</strong>, <strong>random class demos 30%</strong>, <strong>final live presentation 40%</strong>).</li>
+        <li><strong>Archived reference notebooks:</strong> Four legacy Week 5 starter notebooks (<a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P1_GCodeValidator.ipynb" target="_blank" rel="noopener">G-Code Validator</a>, <a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P2_VibrationSpikeDetector.ipynb" target="_blank" rel="noopener">Vibration Spike Detector</a>, <a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P3_RoboticArmUndoRedo.ipynb" target="_blank" rel="noopener">Robotic Arm Undo/Redo</a>, and <a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P4_WeldingTaskScheduler.ipynb" target="_blank" rel="noopener">Welding Task Scheduler</a>) remain available for background reading; your graded project specification and public practice sample live on the <a href="../projects/">Projects Hub</a>.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="cheat-sheet" aria-labelledby="h-cheat-sheet">
+      <h2 id="h-cheat-sheet"><span class="sec-num">03</span>14-Week Data-Structure Selection Guide</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Need / Access Pattern</th>
+              <th>Choose</th>
+              <th>Key Cost</th>
+              <th>Week</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Fast index <code>a[i]</code> &amp; tail <code>append</code></td>
+              <td>Dynamic Array (<code>list</code> / <code>GrowableArray</code>)</td>
+              <td><code>O(1)</code> index &amp; amortized append</td>
+              <td><a href="../w2/">W02</a></td>
+            </tr>
+            <tr>
+              <td>Deterministic <code>O(1)</code> head insert/undo</td>
+              <td>Linked List (<code>Node</code>)</td>
+              <td><code>O(1)</code> head push/pop, <code>O(n)</code> index</td>
+              <td><a href="../w3/">W03</a></td>
+            </tr>
+            <tr>
+              <td>Nested matching / LIFO history</td>
+              <td><code>Stack</code></td>
+              <td><code>O(1)</code> push/pop/peek</td>
+              <td><a href="../w4/">W04</a></td>
+            </tr>
+            <tr>
+              <td>Bounded-RAM FIFO sensor stream</td>
+              <td><code>RingBuffer</code> / <code>collections.deque</code></td>
+              <td><code>O(1)</code> enqueue/dequeue, <code>O(C)</code> RAM</td>
+              <td><a href="../w4/">W04</a></td>
+            </tr>
+            <tr>
+              <td>Static range queries <code>[t1, t2]</code></td>
+              <td>Sorted Array + Binary Search (<code>bisect</code>)</td>
+              <td><code>O(n log n)</code> sort, <code>O(log n + k)</code> range</td>
+              <td><a href="../w6/">W06</a>/<a href="../w7/">W07</a></td>
+            </tr>
+            <tr>
+              <td>Instant exact key/membership lookup</td>
+              <td>Hash Table (<code>dict</code> / <code>set</code>)</td>
+              <td><code>O(1)</code> average lookup/insert</td>
+              <td><a href="../w8/">W08</a></td>
+            </tr>
+            <tr>
+              <td>Repeatedly dispatch min/max priority</td>
+              <td>Binary Heap (<code>MinHeap</code> / <code>heapq</code>)</td>
+              <td><code>O(1)</code> peek, <code>O(log n)</code> push/pop, <code>O(n)</code> heapify</td>
+              <td><a href="../w9/">W09</a></td>
+            </tr>
+            <tr>
+              <td>Hierarchical BOM / expression trees</td>
+              <td>Binary Tree (<code>TreeNode</code>)</td>
+              <td><code>O(n)</code> DFS &amp; BFS traversals</td>
+              <td><a href="../w10/">W10</a></td>
+            </tr>
+            <tr>
+              <td>Dynamic ordered set + range queries</td>
+              <td>Balanced BST</td>
+              <td><code>O(log n)</code> insert/search/delete (avoid sorted insert on plain BST!)</td>
+              <td><a href="../w11/">W11</a></td>
+            </tr>
+            <tr>
+              <td>Sparse networks &amp; unweighted robot grids</td>
+              <td>Adjacency List / Implicit Grid + BFS/DFS</td>
+              <td><code>O(V + E)</code> / <code>O(R &middot; C)</code></td>
+              <td><a href="../w12/">W12</a>/<a href="../w13/">W13</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">04</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.1</span>
+          <h3>Designing indexes for a $100{,}000$-line telemetry archive</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A wind-turbine log has $n = 100{,}000$ lines (unsorted timestamps across $50$ sensors). An analyst runs $m = 500$ sensor-ID lookups and $m = 500$ timestamp-range lookups. Estimate operations for (a) brute-force linear scans vs (b) building a <code>dict</code> index + sorted timestamp array once.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li><strong>Brute force:</strong> Each of the $1{,}000$ queries scans all $100{,}000$ lines: $1{,}000 \times 100{,}000 = 10^8$ comparisons.</li>
+              <li><strong>Indexed build:</strong> Sort once ($\approx n \log_2 n \approx 1.7 \times 10^6$ ops) and populate <code>by_sensor</code> dict ($10^5$ ops) $\approx 1.8 \times 10^6$ upfront ops.</li>
+              <li><strong>Indexed queries:</strong> $500$ dict lookups ($\approx 500$ ops) + $500$ pairs of binary searches ($500 \times 34 \approx 17{,}000$ ops). Total $\approx 1.82 \times 10^6$ ops &mdash; <strong>$55\times$ fewer operations</strong>!</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.2</span>
+          <h3>Writing an evidence-backed conclusion paragraph</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> What makes a strong capstone benchmark conclusion?</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p>Include four concrete facts: (1) <strong>Bottleneck</strong> (&ldquo;Brute-force querying scaled as $O(m \cdot n)$, reaching $262{,}144$ checks at $n=512$&rdquo;), (2) <strong>Structure chosen</strong> (&ldquo;We indexed sensor IDs in a hash <code>dict</code> and timestamps in a sorted array queried with <code>bisect</code>&rdquo;), (3) <strong>Measured improvement</strong> (&ldquo;Total work dropped to $5{,}634$ operations at $n=512$, a $46.5\times$ reduction matching $O((n+m)\log n)$&rdquo;), and (4) <strong>Trade-off</strong> (&ldquo;This costs $O(n)$ extra RAM for the secondary index and $O(n \log n)$ upfront build time, which pays off whenever $m \gtrsim 20$&rdquo;).</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">05</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+
+      <div class="py-cell" data-py-cell data-title="Lab 14.1: FastLogIndexer class vs brute-force benchmark">
+        <pre><code>import bisect
+import heapq
+import time
+
+
+class FastLogIndexer:
+    """Multi-index engine for (timestamp_ms, sensor_id, temp_c, level) records."""
+
+    def __init__(self, records):
+        # 1. Sort once by timestamp for O(log n + k) range queries
+        self._ordered = sorted(records, key=lambda r: r[0])
+        self._times = [r[0] for r in self._ordered]
+        # 2. Hash indexes for O(1) lookup by sensor_id and alert level
+        self._by_sensor = {}
+        self._by_level = {}
+        for rec in self._ordered:
+            self._by_sensor.setdefault(rec[1], []).append(rec)
+            self._by_level.setdefault(rec[3], []).append(rec)
+
+    def by_sensor(self, sensor_id):
+        return self._by_sensor.get(sensor_id, [])
+
+    def by_level(self, level):
+        return self._by_level.get(level, [])
+
+    def in_time_range(self, t_start, t_end):
+        lo = bisect.bisect_left(self._times, t_start)
+        hi = bisect.bisect_right(self._times, t_end)
+        return self._ordered[lo:hi]
+
+    def top_k_hottest(self, k):
+        return heapq.nlargest(k, self._ordered, key=lambda r: r[2])
+
+
+# Build 4,000 synthetic factory logs
+n = 4000
+logs = [
+    ((i * 37) % (n * 10), f"S{i % 40}", round(25.0 + (i * 13) % 70 + (i % 10) * 0.1, 1), "CRIT" if i % 50 == 0 else "OK")
+    for i in range(n)
+]
+
+t0 = time.perf_counter()
+idx = FastLogIndexer(logs)
+build_ms = (time.perf_counter() - t0) * 1000.0
+
+# Compare 100 sensor + range queries
+queries = 100
+t0 = time.perf_counter()
+for q in range(queries):
+    _ = idx.by_sensor(f"S{q % 40}")
+    _ = idx.in_time_range(q * 200, q * 200 + 500)
+fast_ms = (time.perf_counter() - t0) * 1000.0
+
+t0 = time.perf_counter()
+for q in range(queries):
+    sid = f"S{q % 40}"
+    lo_t, hi_t = q * 200, q * 200 + 500
+    _ = [r for r in logs if r[1] == sid]
+    _ = [r for r in logs if lo_t <= r[0] <= hi_t]
+brute_ms = (time.perf_counter() - t0) * 1000.0
+
+print(f"Index build ({n} logs): {build_ms:.2f} ms")
+print(f"{queries} mixed queries -> Indexed: {fast_ms:.3f} ms | Brute-force: {brute_ms:.2f} ms ({brute_ms / fast_ms:.1f}x faster)")
+print("Top 3 hottest readings:", idx.top_k_hottest(3))
+assert len(idx.by_level("CRIT")) == n // 50
+assert idx.in_time_range(0, 100) == sorted([r for r in logs if 0 <= r[0] <= 100], key=lambda r: r[0])
+print("FastLogIndexer verification passed.")
+</code></pre>
+      </div>
+
+      <h3>Operation-Counting Experiment: Indexed Engine $O(n \log n)$ vs Brute-Force Scan $O(n^2)$</h3>
+      <p>Run the widget below for $n$ logs and $n$ mixed sensor-ID + timestamp queries. Toggle <strong>Log-Log</strong> to confirm that <code>indexed_total</code> (including upfront index build!) tracks $n \log n$, while <code>bruteforce_scan</code> climbs straight up $n^2$.</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 14 Op-Count: Fast Log Indexer O(n log n) vs Brute-Force Scan O(n²)"
+           data-fn="count_ops"
+           data-sizes="16, 32, 64, 128, 256, 512"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[16,32,64,128,256,512],"series":{"indexed_total":[98,226,514,1154,2562,5634],"bruteforce_scan":[256,1024,4096,16384,65536,262144]}}'>
+        <pre><code>def count_ops(n):
+    logs = [(i * 10, f"S{i % 16}", 20.0 + (i % 50)) for i in range(n)]
+    times = [t for t, _, _ in logs]
+
+    # 1. Build dict index + answer n mixed queries (dict lookup + binary search)
+    by_sensor = {}
+    indexed_ops = 0
+    for rec in logs:
+        indexed_ops += 1
+        by_sensor.setdefault(rec[1], []).append(rec)
+
+    for q in range(n):
+        _ = by_sensor.get(f"S{q % 16}", [])
+        indexed_ops += 1
+        lo, hi = 0, n
+        target_t = (q * 10) % (n * 10)
+        while lo < hi:
+            indexed_ops += 1
+            mid = (lo + hi) // 2
+            if times[mid] < target_t:
+                lo = mid + 1
+            else:
+                hi = mid
+
+    # 2. Brute-force linear scan across all n logs for each of n queries
+    brute_ops = 0
+    for q in range(n):
+        sid = f"S{q % 16}"
+        for rec in logs:
+            brute_ops += 1
+            _ = (rec[1] == sid)
+
+    return {
+        "indexed_total": indexed_ops,
+        "bruteforce_scan": brute_ops,
+    }
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">06</span>Exercises</h2>
+
+      <section class="exercise-bank" aria-label="Week 14 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Match four mechatronics tasks to structures</h3>
+          </div>
+          <p>Pick the best primary data structure for: (a) keeping the last 128 ADC samples in fixed RAM, (b) matching CNC brackets, (c) dispatching the lowest-deadline weld job next, and (d) checking if a serial ID is already registered.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>(a) Fixed-capacity <code>RingBuffer</code>, (b) <code>Stack</code>, (c) Binary <code>MinHeap</code> / priority queue, (d) Hash <code>set</code>.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Add a threshold filter to <code>FastLogIndexer</code></h3>
+          </div>
+          <p>Add a method <code>above_threshold(self, min_temp)</code> to <code>FastLogIndexer</code> by keeping a second list sorted by temperature so returning the $k$ overheating records takes $O(\log n + k)$ instead of $O(n)$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>During <code>__init__</code>, store <code>self._by_temp = sorted(records, key=lambda r: r[2])</code> and <code>self._temps = [r[2] for r in self._by_temp]</code>. Then <code>idx = bisect.bisect_right(self._temps, min_temp)</code> returns <code>self._by_temp[idx:]</code> in $O(\log n + k)$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Compound query (sensor ID AND time window)</h3>
+          </div>
+          <p>In <code>FastLogIndexer</code>, every list inside <code>self._by_sensor[sid]</code> is already sorted by timestamp (because we populated it from <code>self._ordered</code>!). Write <code>sensor_in_range(sid, t1, t2)</code> in $O(\log n_s + k)$ time.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Maintain parallel timestamp lists <code>self._sensor_times[sid]</code> alongside <code>self._by_sensor[sid]</code>. Call <code>bisect_left</code> and <code>bisect_right</code> on <code>self._sensor_times[sid]</code> to slice only that sensor's readings inside <code>[t1, t2]</code>.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Memory budget estimate for multiple indexes</h3>
+          </div>
+          <p>If <code>FastLogIndexer</code> maintains 3 sorted views of $n$ records (by time, by sensor, by temperature), does total memory stay $O(n)$ or become $O(n^2)$? Explain.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Still $O(n)$! Keeping 3 lists of references to the same $n$ record tuples uses $\approx 3n$ references (a constant $3\times$ factor, not quadratic).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Streaming log ingestion</h3>
+          </div>
+          <p>What breaks in <code>FastLogIndexer</code> if new out-of-order logs keep arriving after <code>__init__</code>? Propose a data structure from Weeks 8&ndash;11 that supports both fast insertions and fast range queries.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Inserting out-of-order into <code>self._ordered</code> costs $O(n)$ array shifts. Replacing the sorted array with a <strong>self-balancing BST</strong> (Week 11) supports $O(\log n)$ dynamic inserts AND $O(\log n + k)$ time-range queries while the hash <code>dict</code> continues handling $O(1)$ ID lookups.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: End-to-end capstone benchmark report</h3>
+          </div>
+          <p>Choose one track from the <a href="../projects/">Projects Hub</a>, run your implementation across at least $5$ input sizes $n$, produce a linear + log-log plot comparing your indexed/optimized solution against a naive baseline, and write a 6-sentence proof defending your data-structure choice.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Follow the four-part checklist from Worked Example 14.2: state the baseline Big-O, name your classes and operations, report measured counts/timings at the largest $n$ with exact speedup ratio, and note memory/upfront-build trade-offs.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w14-heading">
+        <div class="sc-head">
+          <h3 id="sc-w14-heading">Week 14 Self-Check</h3>
+          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> In <code>FastLogIndexer</code>, why do we keep BOTH a <code>dict</code> keyed by <code>sensor_id</code> AND a sorted timestamp list with <code>bisect</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14_q1" value="a"> Because Python dicts cannot store numbers.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q1" value="b"> The <code>dict</code> gives $O(1)$ exact ID lookup, while the sorted list + <code>bisect</code> gives $O(\log n + k)$ time-range queries (which a hash table cannot do).</label>
+            <label class="sc-choice"><input type="radio" name="w14_q1" value="c"> To reduce memory usage below $O(n)$.</label>
+          </div>
+          <div class="sc-solution">
+            <p>Hash tables excel at exact keys ($O(1)$) but scatter nearby timestamps; sorted arrays excel at ordered range slices ($O(\log n + k)$). Pairing them handles both workloads fast.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Which combination of data structures best fits a streaming vibration monitor that keeps the last $64$ samples in fixed RAM and reports the window peak in $O(1)$ amortized per sample?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14_q2" value="a"> Adjacency matrix + bubble sort</label>
+            <label class="sc-choice"><input type="radio" name="w14_q2" value="b"> Unbalanced BST + linear search</label>
+            <label class="sc-choice"><input type="radio" name="w14_q2" value="c"> <code>RingBuffer</code> + monotonic <code>deque</code></label>
+          </div>
+          <div class="sc-solution">
+            <p>A <code>RingBuffer</code> guarantees fixed $O(64)$ RAM, and a monotonic <code>deque</code> tracks the sliding-window maximum in $O(1)$ amortized time per sample.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="1000" data-tol="0" data-unit="times">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Suppose an $O(n^2)$ baseline takes $1{,}000{,}000$ checks at $n = 1{,}000$ while an $O(n)$ solution takes $1{,}000$ checks. What is the speedup factor (baseline / optimized)?</p>
+          <div class="sc-solution">
+            <p>$1{,}000{,}000 / 1{,}000 = 1{,}000\times$ fewer operations.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> You must find the $5$ largest anomaly scores out of $n = 500{,}000$ readings without sorting the entire dataset. Which approach is best?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14_q4" value="a"> A size-$5$ min-heap (<code>heapq.nlargest(5, scores)</code>) in $O(n \log 5)$ time.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q4" value="b"> Insertion sort on all $500{,}000$ readings.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q4" value="c"> Push all readings into a linked list and scan $5$ times.</label>
+          </div>
+          <div class="sc-solution">
+            <p>A bounded min-heap of size $k = 5$ uses $O(k)$ memory and runs in $O(n \log k) = O(n)$ time for small fixed $k$.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="O(n)|n">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Maintaining a constant number of secondary indexes (e.g., by sensor ID and by alert level) over $n$ log records uses how much extra memory in Big-O notation?</p>
+          <div class="sc-solution">
+            <p>A constant number $c$ of indexes storing references to $n$ records uses $O(c \cdot n) = O(n)$ extra memory.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which course follows DSA in third year to cover Dijkstra, A*, topological sort, minimum spanning trees, and dynamic programming in depth?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14_q6" value="a"> Computer Programming I (CP1)</label>
+            <label class="sc-choice"><input type="radio" name="w14_q6" value="b"> Algorithm Analysis (AA)</label>
+            <label class="sc-choice"><input type="radio" name="w14_q6" value="c"> Physics II (PHY102)</label>
+          </div>
+          <div class="sc-solution">
+            <p>Third-year <a href="../../../aa/">Algorithm Analysis (AA)</a> builds directly on DSA's data structures to cover weighted graph search, MSTs, DP, and NP-hardness.</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+
+    <section class="project-step-box" aria-labelledby="project-step-heading">
+      <div class="project-step-head">
+        <span class="project-step-tag">Project step &middot; Week 14</span>
+        <span class="project-step-due">Due before next class in PyQuest</span>
+      </div>
+      <h3 id="project-step-heading">Milestone 5: Final benchmark report &amp; live presentation</h3>
+      <p>Deliver the complete before-vs-after proof and prepare for your live Week 14 evaluation:</p>
+      <ul>
+        <li>Compile your final benchmark report comparing your Week 4 naive list baseline against every improved version with operation-count tables and linear/log-log plots across growing <code>n</code>.</li>
+        <li>Practice running your code on an unseen dataset and explaining or modifying any class method live (passing the live presentation is required to pass the project).</li>
+      </ul>
+      <div class="project-step-actions">
+        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+      </div>
+      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../w13/">&larr; Week 13: Grid Paths for a Robot</a>
+      <a href="../">Course home</a>
+      <a href="../projects/">Projects Hub &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 14 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../exam-prep/">Exam prep</a> &middot; <a href="../print.html">Full print view</a></span>
+  </footer>
+</body>
+</html>

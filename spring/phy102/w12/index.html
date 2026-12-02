@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 12: Geometric Optics — PHY102</title>
+  <meta name="description" content="PHY102 Week 12: law of reflection, Snell's law, total internal reflection and optical fibers, mirrors, thin lenses, explicit sign conventions, ray tracing, and two-lens imaging systems.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 12</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 12 &middot; Phase 6: Optics</p>
+      <h1>Geometric Optics</h1>
+      <p class="lede">When lenses, mirrors, and optical fibers are much larger than the wavelength of light, electromagnetic waves travel along straight rays. Master Snell's law, total internal reflection, sign conventions, and multi-lens image formation.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 34&ndash;35 &middot; Y&amp;F 15e Ch. 33&ndash;34</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_12.ipynb" target="_blank" rel="noopener">Open Week 12 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Apply the law of reflection and Snell's law ($n_1\sin\theta_1 = n_2\sin\theta_2$) at optical interfaces, measuring all angles from the surface normal.</li>
+        <li>Calculate the critical angle $\theta_c$ for total internal reflection and numerical aperture of an optical fiber.</li>
+        <li>Use the thin-lens and mirror equation ($1/d_o + 1/d_i = 1/f$) and magnification ($m = -d_i/d_o$) with explicit sign conventions to locate real and virtual images.</li>
+        <li>Trace the three principal rays through converging and diverging lenses, and analyze two-lens optical systems sequentially.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Sketch the optical axis, normal lines, and focal points &rarr; select Snell's law or the thin-lens/mirror equation &rarr; record every sign explicitly before solving &rarr; verify your numerical $d_i$ and $m$ against a quick 3-ray sketch so sign errors are caught immediately.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 12 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-snell">1. Reflection, Snell's law &amp; optical fibers</a></li>
+        <li><a href="#sec-lenses">2. Thin lenses, mirrors &amp; sign conventions</a></li>
+        <li><a href="#sec-rays">3. Principal rays &amp; two-lens systems</a></li>
+        <li><a href="#sec-examples">4. Worked examples</a></li>
+        <li><a href="#sec-interactive">5. Interactive labs</a></li>
+        <li><a href="#sec-exercises">6. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">7. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-snell">
+      <h2><span class="sec-num">12.1</span>Reflection, Snell's Law &amp; Total Internal Reflection</h2>
+      <p>Inside a transparent material of <strong>index of refraction</strong> $n = c/v \ge 1$, light slows down while its frequency $f$ stays fixed, shortening its wavelength to $\lambda_n = \lambda_0 / n$. When a ray strikes a smooth boundary between media $n_1$ and $n_2$ (all angles measured from the <strong>surface normal</strong>):</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Law of Reflection, Snell's Law &amp; Critical Angle</div>
+        <div class="key-eq-body">$$\theta_r = \theta_i, \qquad n_1 \sin\theta_1 = n_2 \sin\theta_2, \qquad \sin\theta_c = \frac{n_2}{n_1} \;\;(n_1 > n_2)$$</div>
+      </div>
+      <ul>
+        <li>Entering a denser medium ($n_2 > n_1$): the ray bends <strong>toward</strong> the normal ($\theta_2 < \theta_1$).</li>
+        <li>Entering a less dense medium ($n_2 < n_1$): the ray bends <strong>away</strong> from the normal ($\theta_2 > \theta_1$). Whenever $\theta_1 \ge \theta_c$, no refracted ray exists and 100% of the light reflects back into medium 1—<strong>total internal reflection (TIR)</strong>.</li>
+        <li><strong>Dispersion:</strong> Glass index $n(\lambda)$ is slightly higher for blue light than red light, so a prism bends blue light more sharply than red light.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Optical fibers &amp; industrial optical encoders</span>
+        <p>Step-index optical fibers guide laser pulses around sharp bends by TIR between a high-index core ($n_1$) and lower-index cladding ($n_2 < n_1$), immune to the electrical EMI that plagues copper cables near welding robots. Optical encoders and machine-vision cameras rely on thin-lens imaging ($1/d_o + 1/d_i = 1/f$) to focus LED patterns onto photodiode arrays and CMOS sensors.</p>
+      </div>
+    </section>
+
+    <section id="sec-lenses">
+      <h2><span class="sec-num">12.2</span>Thin Lenses, Spherical Mirrors &amp; Explicit Sign Conventions</h2>
+      <p>Both thin lenses and spherical mirrors (in the paraxial small-angle approximation) obey the exact same imaging equations. Note on textbook notation: these notes and the Week 12 notebook use $(d_o, d_i)$, which corresponds directly to $(p, q)$ in Serway &amp; Jewett and $(s, s')$ in Young &amp; Freedman.</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Thin-Lens / Mirror Equation, Magnification &amp; Lensmaker's Equation</div>
+        <div class="key-eq-body">$$\frac{1}{d_o} + \frac{1}{d_i} = \frac{1}{f}, \qquad m = \frac{h_i}{h_o} = -\frac{d_i}{d_o}, \qquad f_{\text{mirror}} = \frac{R}{2}, \qquad \frac{1}{f_{\text{lens}}} = (n - 1)\!\left(\frac{1}{R_1} - \frac{1}{R_2}\right)$$</div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Quantity</th><th>Positive ($+$)</th><th>Negative ($-$)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Focal length $f$</strong></td><td>Converging (convex) lens or concave mirror</td><td>Diverging (concave) lens or convex mirror</td></tr>
+            <tr><td><strong>Object distance $d_o$</strong></td><td>Real object on the incoming-light side</td><td>Virtual object (behind element, in multi-lens systems)</td></tr>
+            <tr><td><strong>Image distance $d_i$</strong></td><td><strong>Real image</strong> (outgoing-light side: behind lens / in front of mirror; can project onto a sensor)</td><td><strong>Virtual image</strong> (incoming side of lens / behind mirror; rays only appear to diverge from it)</td></tr>
+            <tr><td><strong>Magnification $m$</strong></td><td>Upright image (for a real object, implies virtual $d_i < 0$)</td><td>Inverted image (for a real object, implies real $d_i > 0$)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-rays">
+      <h2><span class="sec-num">12.3</span>Principal Ray Tracing &amp; Two-Lens Systems</h2>
+      <p>To verify any thin-lens calculation graphically, trace three principal rays from the tip of the object:</p>
+      <ol>
+        <li><strong>Parallel ray:</strong> Enters parallel to the optical axis &rarr; refracts through the far focal point $F$ (converging) or appears to diverge from the near focal point $F$ (diverging).</li>
+        <li><strong>Center ray:</strong> Passes straight through the center of the thin lens with zero deflection.</li>
+        <li><strong>Focal ray:</strong> Passes through (or aims toward) the near focal point $F$ &rarr; exits parallel to the optical axis.</li>
+      </ol>
+      <p><strong>Two-lens systems (microscopes, telescopes, telephoto cameras):</strong> Solve sequentially! First find $d_{i1}$ and $m_1$ for Lens 1 alone (ignoring Lens 2). Then treat Image 1 as the object for Lens 2 separated by distance $L$: $d_{o2} = L - d_{i1}$ (if $d_{i1} > L$, Image 1 lies past Lens 2 and becomes a <em>virtual object</em> with $d_{o2} < 0$!). Solve Lens 2 for $d_{i2}$ and $m_2$. Total magnification is the product:</p>
+      <p>$$m_{\text{total}} = m_1 \cdot m_2$$</p>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">12.4</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 12.1</span>
+          <h3>Optical Fiber Critical Angle &amp; Maximum Acceptance Angle</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A silica optical fiber has core index $n_1 = 1.48$ and cladding index $n_2 = 1.44$, launching from air ($n_0 = 1.00$). Find (a) the critical angle $\theta_c$ at the core-cladding wall, and (b) the fiber's numerical aperture $\mathrm{NA} = \sqrt{n_1^2 - n_2^2}$ and maximum entrance acceptance angle $\theta_{\text{acc}}$ in air.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> Light enters the fiber end at angle $\theta_{\text{acc}}$ from air, refracts to $\theta_r$ inside the core, and hits the core-cladding wall at $90^\circ - \theta_r \ge \theta_c$.</p>
+            <p><strong>2. Symbolic derivation.</strong> $\sin\theta_c = n_2/n_1$, so $\cos\theta_c = \sqrt{1 - (n_2/n_1)^2}$. At the air-core end face, $n_0\sin\theta_{\text{acc}} = n_1\sin(90^\circ - \theta_c) = n_1\cos\theta_c = \sqrt{n_1^2 - n_2^2} = \mathrm{NA}$.</p>
+            <p><strong>3. Prediction with SI units.</strong></p>
+            <p>$$\theta_c = \arcsin\!\left(\frac{1.44}{1.48}\right) = 76.7^\circ$$
+            $$\mathrm{NA} = \sqrt{1.48^2 - 1.44^2} = 0.342, \qquad \theta_{\text{acc}} = \arcsin(0.342) = 20.0^\circ$$</p>
+            <p><strong>4. Verify.</strong> Any ray entering within a $\pm 20.0^\circ$ cone of the fiber axis strikes the cladding wall at $\ge 76.7^\circ$ and remains trapped by TIR.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 12.2</span>
+          <h3>Machine-Vision Camera Lens vs. Diverging Lens</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> (a) An inspection camera uses a converging thin lens ($f = +50.0\ \mathrm{mm}$) to image a $25.0\ \mathrm{mm}$ tall bracket located $d_o = 300\ \mathrm{mm}$ in front of the lens. Find the required lens-to-CMOS sensor distance $d_i$, magnification $m$, and image height $h_i$. (b) Repeat for a diverging lens ($f = -100\ \mathrm{mm}$) with an object at $d_o = 150\ \mathrm{mm}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> $\frac{1}{d_i} = \frac{1}{f} - \frac{1}{d_o}$ and $m = -d_i / d_o$.</p>
+            <p><strong>2. Prediction.</strong></p>
+            <p><strong>(a) Converging camera lens:</strong>
+            $$\frac{1}{d_i} = \frac{1}{50.0} - \frac{1}{300} = \frac{5}{300} \implies d_i = +60.0\ \mathrm{mm}\text{ (real image on sensor)}$$
+            $$m = -\frac{60.0}{300} = -0.200, \qquad h_i = (-0.200)(25.0\ \mathrm{mm}) = -5.00\ \mathrm{mm}\text{ (inverted, reduced)}$$</p>
+            <p><strong>(b) Diverging lens:</strong>
+            $$\frac{1}{d_i} = \frac{1}{-100} - \frac{1}{150} = -\frac{5}{300} \implies d_i = -60.0\ \mathrm{mm}\text{ (virtual, on object side)}$$
+            $$m = -\frac{-60.0}{150} = +0.400\text{ (upright, reduced)}$$</p>
+            <p><strong>3. Verify.</strong> In (a), $d_o = 6f > 2f$, so a converging lens must produce a real, inverted, reduced image between $f$ and $2f$ ($50 < 60 < 100\ \mathrm{mm}$). In (b), a diverging lens with a real object <em>always</em> produces a virtual, upright, reduced image inside $|f|$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 12.3</span>
+          <h3>Two-Lens Compound Optical System</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Two converging lenses with $f_1 = +10.0\ \mathrm{cm}$ and $f_2 = +15.0\ \mathrm{cm}$ are separated by $L = 35.0\ \mathrm{cm}$. An object sits $d_{o1} = 15.0\ \mathrm{cm}$ to the left of Lens 1. Find the final image position relative to Lens 2, whether it is real or virtual, and the total magnification $m_{\text{tot}}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Lens 1 alone:</strong>
+            $$\frac{1}{d_{i1}} = \frac{1}{10.0} - \frac{1}{15.0} = \frac{1}{30.0} \implies d_{i1} = +30.0\ \mathrm{cm}\text{ (real, right of L1)}, \qquad m_1 = -\frac{30.0}{15.0} = -2.00$$</p>
+            <p><strong>2. Lens 2 (using Image 1 as Object 2):</strong> Image 1 lies $30.0\ \mathrm{cm}$ right of Lens 1, which is $d_{o2} = L - d_{i1} = 35.0 - 30.0 = +5.0\ \mathrm{cm}$ to the left of Lens 2 (inside $f_2 = 15.0\ \mathrm{cm}$!):</p>
+            <p>$$\frac{1}{d_{i2}} = \frac{1}{15.0} - \frac{1}{5.0} = -\frac{2}{15.0} \implies d_{i2} = -7.50\ \mathrm{cm}\text{ (virtual, } 7.50\ \mathrm{cm}\text{ left of L2)}$$
+            $$m_2 = -\frac{-7.50}{5.0} = +1.50, \qquad m_{\text{tot}} = m_1 m_2 = (-2.00)(+1.50) = -3.00$$</p>
+            <p><strong>3. Verify.</strong> Lens 1 acted as a microscope objective (real, inverted, $2\times$ enlarged), and Lens 2 acted as a magnifying eyepiece ($d_{o2} < f_2 \implies$ virtual, upright $1.5\times$ boost), giving a final virtual, inverted image enlarged by $3\times$.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">12.5</span>Interactive Labs</h2>
+
+      <div id="viz-w12-lens" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w12-lens", {
+          tag: "Interactive lab 12.1",
+          title: "Thin Lens Ray-Tracing & Image Formation Lab",
+          description: "Switch between converging and diverging lenses and move object distance d_o across 2f and f to watch the principal rays and image flip.",
+          caption: "Green arrow = object; blue/orange rays = principal rays (dashed = virtual back-extensions); orange arrow = image."
+        });
+        var segType = w.segmented({
+          label: "Lens",
+          value: "conv",
+          options: [
+            ["conv", "Converging (f > 0)"],
+            ["div", "Diverging (f < 0)"]
+          ]
+        });
+        var slF  = w.slider({ label: "|f|", min: 4, max: 14, step: 1, value: 8, unit: "cm", digits: 0 });
+        var slDo = w.slider({ label: "Object d_o", min: 3, max: 28, step: 0.5, value: 16, unit: "cm", digits: 1 });
+        var slHo = w.slider({ label: "Height h_o", min: 2, max: 6, step: 0.5, value: 4, unit: "cm", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roDi   = w.readout("Image d_i", "");
+        var roM    = w.readout("Mag m", "");
+        var roHi   = w.readout("Height h_i", "");
+        var roKind = w.readout("Image type", "");
+
+        var sc = w.canvas({ height: 285, alt: "Thin lens principal ray tracing diagram" });
+        sc.onDraw(function (s) {
+          var f = (segType.value() === "conv" ? 1 : -1) * slF.value();
+          var d0 = slDo.value();
+          var h0 = slHo.value();
+          var denom = (1 / f) - (1 / d0);
+          var atFocus = Math.abs(denom) < 1e-4;
+          var di = atFocus ? Infinity : 1 / denom;
+          var m = atFocus ? Infinity : -di / d0;
+          var hi = atFocus ? Infinity : m * h0;
+
+          if (atFocus) {
+            roDi.set("\u221e (at focus)");
+            roM.set("\u221e");
+            roHi.set("\u221e");
+            roKind.set("Parallel rays — no finite image");
+          } else {
+            roDi.set(SpringPhy.fmt(di, 2) + " cm");
+            roM.set(SpringPhy.fmt(m, 2) + "\u00d7");
+            roHi.set(SpringPhy.fmt(hi, 2) + " cm");
+            roKind.set((di > 0 ? "Real" : "Virtual") + ", " + (m > 0 ? "upright" : "inverted"));
+          }
+
+          var p = s.plot({
+            xlim: [-30, 30], ylim: [-10, 10],
+            xticks: [-30, -20, -10, 0, 10, 20, 30],
+            yticks: [-8, -4, 0, 4, 8],
+            xlabel: "Optical axis x (cm)", ylabel: "Height y (cm)",
+            title: "Thin Lens Ray Trace (f = " + (f > 0 ? "+" : "") + f + " cm)"
+          });
+          p.frame();
+          p.drawLens(0, 0, 16, f);
+          // Focal points
+          p.dot(-Math.abs(f), 0, { r: 3.5, color: s.col("--muted", "#57534d"), label: "F" });
+          p.dot( Math.abs(f), 0, { r: 3.5, color: s.col("--muted", "#57534d"), label: "F'" });
+
+          // Object arrow at x = -d0
+          p.arrow(-d0, 0, -d0, h0, { color: s.col("--green", "#15803d"), width: 3, head: 9 });
+          p.text(-d0, h0, "Obj", { dy: -10, align: "center", color: s.col("--green", "#15803d"), weight: 600 });
+
+          // Ray 1: parallel to lens at (0, h0), then through (f, 0)
+          var slope1 = -h0 / f; // passes through (0, h0) and (f, 0)
+          p.ray([[-d0, h0], [0, h0], [30, h0 + slope1 * 30]], { color: s.col("--accent", "#0369a1"), width: 1.7 });
+          if (di < 0 && isFinite(di)) {
+            p.ray([[0, h0], [di, hi]], { color: s.col("--accent", "#0369a1"), width: 1.3, dash: [4, 4] });
+          }
+
+          // Ray 2: straight through optical center (0, 0)
+          var slope2 = -h0 / d0;
+          p.ray([[-d0, h0], [30, slope2 * 30]], { color: s.col("--purple", "#6d28d9"), width: 1.7 });
+          if (di < 0 && isFinite(di)) {
+            p.ray([[0, 0], [di, hi]], { color: s.col("--purple", "#6d28d9"), width: 1.3, dash: [4, 4] });
+          }
+
+          // Draw image arrow if within view
+          if (isFinite(di) && Math.abs(di) <= 30 && Math.abs(hi) <= 10) {
+            p.arrow(di, 0, di, hi, { color: s.col("--accent-2", "#c2410c"), width: 3, head: 9 });
+            p.text(di, hi, di > 0 ? "Real" : "Virt", { dy: hi >= 0 ? -10 : 12, align: "center", color: s.col("--accent-2", "#c2410c"), weight: 600 });
+          }
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w12-snell" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w12-snell", {
+          tag: "Interactive lab 12.2",
+          title: "Snell's Law & Total Internal Reflection (TIR) Explorer",
+          description: "Set refractive indices n1 (top medium) and n2 (bottom medium) and sweep incident angle theta1 past the critical angle.",
+          caption: "When n1 > n2 and theta1 >= theta_c, the refracted ray disappears and 100% of the light reflects (TIR)."
+        });
+        var slN1 = w.slider({ label: "n1 (top)", min: 1.00, max: 2.00, step: 0.02, value: 1.50, unit: "", digits: 2 });
+        var slN2 = w.slider({ label: "n2 (bottom)", min: 1.00, max: 2.00, step: 0.02, value: 1.00, unit: "", digits: 2 });
+        var slT1 = w.slider({ label: "Incident \u03b81", min: 0, max: 85, step: 1, value: 35, unit: "\u00b0", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roT2 = w.readout("Refracted \u03b82", "");
+        var roTc = w.readout("Critical \u03b8_c", "");
+        var roSt = w.readout("Regime", "");
+
+        var sc = w.canvas({ height: 250, alt: "Refraction and total internal reflection ray diagram" });
+        sc.onDraw(function (s) {
+          var n1 = slN1.value(), n2 = slN2.value(), t1Deg = slT1.value();
+          var t1 = t1Deg * Math.PI / 180;
+          var sin2 = (n1 / n2) * Math.sin(t1);
+          var hasTc = n1 > n2;
+          var tcDeg = hasTc ? Math.asin(n2 / n1) * 180 / Math.PI : NaN;
+          var isTIR = sin2 > 1;
+
+          roTc.set(hasTc ? SpringPhy.fmt(tcDeg, 1) + "\u00b0" : "None (n1 \u2264 n2)");
+          if (isTIR) {
+            roT2.set("None (TIR)");
+            roSt.set("Total internal reflection");
+          } else {
+            var t2Deg = Math.asin(sin2) * 180 / Math.PI;
+            roT2.set(SpringPhy.fmt(t2Deg, 1) + "\u00b0");
+            roSt.set(n2 > n1 ? "Bends toward normal" : "Bends away from normal");
+          }
+
+          var p = s.plot({
+            xlim: [-1.4, 1.4], ylim: [-1.0, 1.0],
+            xticks: [-1, 0, 1], yticks: [-1, 0, 1],
+            grid: false, xlabel: "Interface (y = 0)", ylabel: "Normal (x = 0)",
+            title: "Ray refraction at n1 = " + SpringPhy.fmt(n1, 2) + " \u2192 n2 = " + SpringPhy.fmt(n2, 2)
+          });
+          // Tint denser medium subtly
+          var ctx = s.ctx;
+          ctx.save();
+          ctx.fillStyle = "rgba(3,105,161,0.08)";
+          if (n1 >= n2) ctx.fillRect(p.x0, p.y0, p.w, p.h / 2);
+          else ctx.fillRect(p.x0, p.y0 + p.h / 2, p.w, p.h / 2);
+          ctx.restore();
+          p.frame();
+          p.hline(0, { color: s.col("--fig-ink", "#222"), dash: false, width: 1.6 });
+          p.vline(0, { color: s.col("--muted", "#57534d") });
+
+          // Incident ray from top-left to (0,0)
+          var L = 0.92;
+          p.arrow(-L * Math.sin(t1), L * Math.cos(t1), 0, 0, { color: s.col("--accent", "#0369a1"), width: 2.5 });
+          // Reflected ray to top-right
+          p.arrow(0, 0, L * Math.sin(t1), L * Math.cos(t1), { color: isTIR ? s.col("--accent-2", "#c2410c") : s.col("--muted", "#777"), width: isTIR ? 2.8 : 1.5 });
+          // Refracted ray to bottom-right
+          if (!isTIR) {
+            var t2 = Math.asin(sin2);
+            p.arrow(0, 0, L * Math.sin(t2), -L * Math.cos(t2), { color: s.col("--accent-2", "#c2410c"), width: 2.5 });
+          }
+          p.text(-1.25, 0.82, "n1 = " + SpringPhy.fmt(n1, 2), { weight: 600 });
+          p.text(-1.25, -0.82, "n2 = " + SpringPhy.fmt(n2, 2), { weight: 600 });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">12.6</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 12 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 12.1: Speed &amp; Wavelength of Laser Light in Glass</h3></div>
+          <p>A $633\ \mathrm{nm}$ red HeNe laser enters optical glass with $n = 1.50$. Find its speed, wavelength, and frequency inside the glass.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$v = c/n = 2.00 \times 10^8\ \mathrm{m/s}$, $\lambda_n = 633/1.50 = 422\ \mathrm{nm}$, and frequency is unchanged: $f = c/\lambda_0 = 4.74 \times 10^{14}\ \mathrm{Hz}$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 12.2: Simple Magnifying Glass</h3></div>
+          <p>You hold a converging lens ($f = +10.0\ \mathrm{cm}$) $6.00\ \mathrm{cm}$ above a PCB solder joint to inspect it. Find the image distance $d_i$ and magnification $m$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$\frac{1}{d_i} = \frac{1}{10.0} - \frac{1}{6.00} = -\frac{1}{15.0} \implies d_i = -15.0\ \mathrm{cm}$ (virtual), $m = -(-15.0)/6.00 = +2.50$ (upright, $2.5\times$ enlarged).</p></details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 12.3: Convex Safety Mirror</h3></div>
+          <p>A convex wide-angle robot warehouse mirror has radius of curvature $R = -1.20\ \mathrm{m}$. A cart sits $d_o = 3.00\ \mathrm{m}$ in front of it. Find the image position and magnification.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$f = R/2 = -0.600\ \mathrm{m}$, $\frac{1}{d_i} = \frac{1}{-0.600} - \frac{1}{3.00} = -2.00\ \mathrm{m^{-1}} \implies d_i = -0.500\ \mathrm{m}$ (virtual, behind mirror), $m = +0.167$ (upright, reduced).</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 12.4: Plano-Convex Lensmaker Calculation</h3></div>
+          <p>A plano-convex BK7 glass lens ($n = 1.52$) has one flat face ($R_1 = \infty$) and one curved face ($R_2 = -13.0\ \mathrm{cm}$). Find its focal length $f$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$\frac{1}{f} = (1.52 - 1)\left(0 - \frac{1}{-13.0}\right) = \frac{0.52}{13.0} = \frac{1}{25.0} \implies f = +25.0\ \mathrm{cm}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 12.5: Apparent Depth Through an Acrylic Guard</h3></div>
+          <p>Looking straight down ($\theta \ll 1$) through a $15.0\ \mathrm{mm}$ thick acrylic window ($n = 1.49$) at a calibration mark underneath, show that apparent depth is $d_{\text{app}} = d/n$ and compute it.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>For small angles, $\tan\theta \approx \sin\theta$, so $n_1\sin\theta_1 = n_2\sin\theta_2 \implies d_{\text{app}} = d(n_2/n_1) = 15.0/1.49 = 10.1\ \mathrm{mm}$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 12.6: Minimum Object-to-Screen Distance for a Real Image</h3></div>
+          <p>Prove that a converging lens of focal length $f$ can form a real image on a screen only if the total object-to-screen distance $D = d_o + d_i$ satisfies $D \ge 4f$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Substitute $d_i = D - d_o$ into $1/d_o + 1/d_i = 1/f$: $d_o^2 - D d_o + D f = 0$. Real solutions exist iff the discriminant $D^2 - 4Df \ge 0 \implies D \ge 4f$, with the minimum occurring at $d_o = d_i = 2f$ ($m = -1$).</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 12.7: Lateral Beam Shift Through a Parallel Glass Slab</h3></div>
+          <p>A laser beam strikes a parallel glass plate ($n = 1.50$, thickness $t = 20.0\ \mathrm{mm}$) from air at $\theta_1 = 45.0^\circ$. Show that the emerging beam is parallel to the incident beam, shifted laterally by $\delta = t\frac{\sin(\theta_1 - \theta_2)}{\cos\theta_2}$, and evaluate $\delta$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$\theta_2 = \arcsin(\sin 45^\circ / 1.50) = 28.13^\circ$. By Snell's law at the second parallel face, exit angle equals $\theta_1 = 45^\circ$. Shift: $\delta = (20.0\ \mathrm{mm})\frac{\sin(16.87^\circ)}{\cos(28.13^\circ)} = 6.58\ \mathrm{mm}$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 12.8: Two Thin Lenses in Contact</h3></div>
+          <p>Place two thin lenses $f_1$ and $f_2$ directly touching ($L = 0$). Using $d_{o2} = -d_{i1}$, prove that the effective focal length satisfies $\frac{1}{f_{\text{eff}}} = \frac{1}{f_1} + \frac{1}{f_2}$ (optical powers in diopters add!).</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>From Lens 1, $1/d_{i1} = 1/f_1 - 1/d_{o1}$. For Lens 2 with $d_{o2} = -d_{i1}$: $1/d_{i2} = 1/f_2 - 1/d_{o2} = 1/f_2 + 1/d_{i1} = (1/f_1 + 1/f_2) - 1/d_{o1}$, which is a single lens with $1/f_{\text{eff}} = 1/f_1 + 1/f_2$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 12.9: Optical Laser Beam Expander (Keplerian)</h3></div>
+          <p>A collimated $2.0\ \mathrm{mm}$ diameter laser beam enters a two-lens beam expander with $f_1 = +25\ \mathrm{mm}$ and $f_2 = +100\ \mathrm{mm}$. What lens separation $L$ keeps the exiting beam collimated, and what is the exiting beam diameter?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Parallel rays focus at $f_1 = 25\ \mathrm{mm}$ after L1; to exit parallel from L2, that focus must sit at L2's focal point, so $L = f_1 + f_2 = 125\ \mathrm{mm}$. By similar triangles, the beam diameter scales by $f_2/f_1 = 4\times$ to $8.0\ \mathrm{mm}$.</p></details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">12.7</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w12-heading">
+        <div class="sc-head">
+          <h3 id="sc-w12-heading">Week 12 Self-Check</h3>
+          <p>Check each question individually or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="28.1" data-tol="0.4" data-unit="°">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Light travels from air ($n_1 = 1.00$) into glass ($n_2 = 1.50$) at an incident angle of $45.0^\circ$. Find the refracted angle $\theta_2$ in degrees.</p>
+          <div class="sc-solution"><p>$$\sin\theta_2 = \frac{1.00\sin 45^\circ}{1.50} = 0.4714 \implies \theta_2 = 28.1^\circ$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="41.1" data-tol="0.4" data-unit="°">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Compute the critical angle $\theta_c$ (in degrees) for total internal reflection from glass ($n_1 = 1.52$) into air ($n_2 = 1.00$).</p>
+          <div class="sc-solution"><p>$$\theta_c = \arcsin\!\left(\frac{1.00}{1.52}\right) = 41.1^\circ$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="18.0" data-tol="0.3" data-unit="cm">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> An object stands $d_o = 36.0\ \mathrm{cm}$ in front of a converging thin lens of focal length $f = +12.0\ \mathrm{cm}$. Find the image distance $d_i$ in cm.</p>
+          <div class="sc-solution"><p>$$\frac{1}{d_i} = \frac{1}{12.0} - \frac{1}{36.0} = \frac{2}{36.0} \implies d_i = +18.0\ \mathrm{cm}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="-20.0" data-tol="0.4" data-unit="cm">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> An object stands $d_o = 10.0\ \mathrm{cm}$ in front of a concave spherical mirror whose radius of curvature is $R = +40.0\ \mathrm{cm}$. Calculate the image distance $d_i$ (include the sign!) in cm.</p>
+          <div class="sc-solution"><p>$f = R/2 = +20.0\ \mathrm{cm}$. Then $\frac{1}{d_i} = \frac{1}{20.0} - \frac{1}{10.0} = -\frac{1}{20.0} \implies d_i = -20.0\ \mathrm{cm}$ (virtual, upright, $2\times$ magnified).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Total internal reflection can occur <strong>only</strong> when light travels from:</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w12q5" value="a"> A lower-index medium to a higher-index medium ($n_1 < n_2$).</label>
+            <label class="sc-choice"><input type="radio" name="w12q5" value="b"> Any two media at $45^\circ$.</label>
+            <label class="sc-choice"><input type="radio" name="w12q5" value="c"> A higher-index medium to a lower-index medium ($n_1 > n_2$) with $\theta_1 \ge \theta_c$.</label>
+            <label class="sc-choice"><input type="radio" name="w12q5" value="d"> Vacuum into glass at normal incidence.</label>
+          </div>
+          <div class="sc-solution"><p>Only when $n_1 > n_2$ does light bend <em>away</em> from the normal, allowing $\theta_2$ to reach $90^\circ$ at $\sin\theta_c = n_2/n_1$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="virtual|virtual upright|virtual and upright">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> For a real object placed anywhere in front of a diverging lens ($f < 0$), is the resulting image always <em>real</em> or <em>virtual</em>?</p>
+          <div class="sc-solution"><p><strong>Virtual</strong> (and upright and reduced), because $\frac{1}{d_i} = -\frac{1}{|f|} - \frac{1}{d_o} < 0$ for every $d_o > 0$.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w11/">&larr; Week 11: Maxwell &amp; EM Waves</a>
+      <a href="../">Course home</a>
+      <a href="../w13/">Week 13: Interference &amp; Diffraction &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 12 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 13: Mini Project — Improve and Extend — CP2</title>
+  <meta name="description" content="CP2 Week 13: Extending Sensor Log Analyzer to v2.1 with CONFIG filter dispatch, moving average and median filters, NumPy rolling alerts, Matplotlib diagnostic dashboard, and expanded assert tests.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 13</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 7: Proving Mastery &middot; Week 13 (Mini Project Extension)</p>
+      <h1 id="page-title">Mini Project: Improve and Extend</h1>
+      <p class="lede">The true test of good decomposition is extending your pipeline <em>without breaking existing functions</em>. Upgrade Sensor Log Analyzer to v2.1 with CONFIG-selected smoothing filters, NumPy anomaly alerts, a Matplotlib dashboard, and an expanded test suite.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">Moving average &amp; median</span>
+        <span class="chip">CONFIG dispatch</span>
+        <span class="chip">Diagnostic dashboard</span>
+        <span class="chip">Expanded tests</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_13.ipynb" target="_blank" rel="noopener">Open Week 13 in Colab</a>
+        <a class="btn btn-secondary" href="../projects/">Full project spec</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/cp2/">PyQuest practice</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 13</span>
+      <ul>
+        <li>Implement pure <code>moving_average(values, window)</code> and <code>median_filter(values, window)</code> stages and explain why median filtering beats moving average on single-sample spikes.</li>
+        <li>Wire a clean <strong>CONFIG dispatch dictionary</strong> (<code>SMOOTHERS = {"mean": moving_average, "median": median_filter}</code>) so changing one config string swaps algorithms with zero code edits.</li>
+        <li>Add a NumPy-backed anomaly/rolling-threshold alert stage checking values against <code>mean + k * std</code>.</li>
+        <li>Build a 2-panel <code>matplotlib</code> diagnostic dashboard showing raw, cleaned, and smoothed traces alongside per-sensor summaries.</li>
+        <li>Expand your <code>assert</code> suite to at least 12 tests covering new filter edge cases, invalid config keys, and regression checks.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>Notice what you did <em>not</em> rewrite this week: your Week 12 <code>read_sensor_csv</code>, <code>clean_records</code>, and <code>normalize_per_sensor</code> functions stay untouched! New smoothing, anomaly detection, and plotting stages plug right into the existing <strong>read &rarr; clean &rarr; process &rarr; output</strong> pipeline.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#filters-dispatch">13.1 Moving Average, Median Filter &amp; CONFIG Dispatch</a></li>
+        <li><a href="#dashboard">13.2 Diagnostic Dashboard with NumPy &amp; Matplotlib</a></li>
+        <li><a href="#hardening">13.3 Edge-Case Hardening &amp; Expanded Test Suite</a></li>
+        <li><a href="#worked-examples">13.4 Worked Examples</a></li>
+        <li><a href="#exercises">13.5 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">13.6 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 13.1 -->
+    <section id="filters-dispatch">
+      <h2><span class="sec-num">13.1</span>Moving Average, Median Filter &amp; CONFIG Dispatch</h2>
+      <p>Two lightweight signal smoothers handle very different kinds of sensor noise:</p>
+      <ul>
+        <li><strong>Moving average</strong> reduces random Gaussian jitter cleanly, but a single huge EMI spike smears across all <code>window</code> neighbouring points.</li>
+        <li><strong>Median filter</strong> takes the middle value of each local window, erasing isolated single-sample spikes completely while preserving sharp step transitions.</li>
+      </ul>
+      <p>Because Python functions are first-class objects, you can store both smoothers in a lookup dictionary <code>SMOOTHERS = {"mean": moving_average, "median": median_filter}</code> and select the active filter straight from <code>CONFIG["smoother"]</code>.</p>
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Relay switching spikes on an ADC line</span>
+        <p>When a nearby contactor or solenoid switches off, electromagnetic interference often injects a single-sample spike onto a thermistor ADC channel. A moving average smears that spike across adjacent samples and can trigger a false thermal shutdown, whereas a 3-point median filter drops the isolated spike while preserving genuine motor warm-up trends.</p>
+      </div>
+
+      <p>Run Cell 13.1 to compare both filters on a signal containing a single EMI spike and verify the CONFIG dispatch pattern.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 13.1: Moving average vs. median filter + CONFIG dispatch">
+        <pre><code>def moving_average(values, window=3):
+    """Centered shrinking-window moving average (pure, length-preserving)."""
+    if window &lt; 1:
+        raise ValueError("window must be &gt;= 1")
+    n = len(values)
+    half = window // 2
+    out = []
+    for i in range(n):
+        lo = max(0, i - half)
+        hi = min(n, i + half + 1)
+        out.append(sum(values[lo:hi]) / (hi - lo))
+    return out
+
+
+def median_filter(values, window=3):
+    """Centered shrinking-window median filter (pure, spike-resistant)."""
+    if window &lt; 1:
+        raise ValueError("window must be &gt;= 1")
+    n = len(values)
+    half = window // 2
+    out = []
+    for i in range(n):
+        lo = max(0, i - half)
+        hi = min(n, i + half + 1)
+        win = sorted(values[lo:hi])
+        m = len(win) // 2
+        med = float(win[m]) if len(win) % 2 == 1 else (win[m - 1] + win[m]) / 2.0
+        out.append(med)
+    return out
+
+
+SMOOTHERS = {
+    "mean": moving_average,
+    "median": median_filter,
+}
+
+
+def apply_smoother(values, cfg):
+    """Dispatch smoother selected in cfg['smoother'] with cfg['window']."""
+    name = cfg.get("smoother", "mean")
+    if name not in SMOOTHERS:
+        raise ValueError(f"Unknown smoother '{name}'. Expected one of {sorted(SMOOTHERS)}")
+    return SMOOTHERS[name](values, window=cfg.get("window", 3))
+
+
+# Signal with one sharp EMI spike at index 4 (85.0 C)
+signal = [24.0, 24.2, 24.1, 24.3, 85.0, 24.4, 24.2, 24.5, 24.3]
+ma = apply_smoother(signal, {"smoother": "mean", "window": 3})
+med = apply_smoother(signal, {"smoother": "median", "window": 3})
+
+assert len(ma) == len(signal) and len(med) == len(signal)
+assert med[4] == 24.4  # spike completely removed by median filter!
+assert ma[4] &gt; 40.0    # moving average gets pulled up by spike
+
+print("Raw signal   :", signal)
+print("Moving avg   :", [round(x, 2) for x in ma])
+print("Median filter:", [round(x, 2) for x in med])
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 13.2 -->
+    <section id="dashboard">
+      <h2><span class="sec-num">13.2</span>Diagnostic Dashboard with NumPy &amp; Matplotlib</h2>
+      <p>Combine NumPy anomaly detection (flagging residuals exceeding <code>mean + 2.5 * std</code>) with a clean 2-panel Matplotlib dashboard: Panel 1 overlays raw, moving average, and median filtered curves with flagged spikes; Panel 2 shows residual magnitudes against the alert threshold.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 13.2: Sensor Log Analyzer v2.1 — live 2-panel diagnostic dashboard" data-packages="numpy,matplotlib">
+        <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+
+
+def moving_average_np(arr, window=5):
+    half = window // 2
+    padded = np.pad(arr, half, mode="edge")
+    return np.convolve(padded, np.ones(window) / window, mode="valid")
+
+
+def median_filter_1d(arr, window=5):
+    n = len(arr)
+    half = window // 2
+    return np.array([
+        np.median(arr[max(0, i - half):min(n, i + half + 1)])
+        for i in range(n)
+    ])
+
+
+def detect_spike_alerts(raw, baseline, k_sigma=2.5):
+    """Flag points where |raw - baseline| exceeds mean + k_sigma * std."""
+    resid = np.abs(raw - baseline)
+    thresh = float(resid.mean() + k_sigma * resid.std())
+    alert_idx = np.where(resid &gt; thresh)[0]
+    return resid, thresh, alert_idx
+
+
+# Synthetic 60-sample spindle temperature trace with jitter + 2 EMI spikes
+rng = np.random.default_rng(21)
+t_s = np.arange(60, dtype=float)
+raw = 35.0 + 0.35 * t_s + rng.normal(0.0, 0.9, size=60)
+raw[18] += 18.0
+raw[44] -= 15.0
+
+ma = moving_average_np(raw, window=5)
+med = median_filter_1d(raw, window=5)
+resid, thresh, alerts = detect_spike_alerts(raw, med, k_sigma=2.5)
+
+assert 18 in alerts and 44 in alerts
+
+fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, figsize=(7.6, 5.2))
+
+ax1.plot(t_s, raw, color="#94a3b8", linewidth=1.1, label="Raw")
+ax1.plot(t_s, ma, color="#b45309", linewidth=1.6, linestyle="--", label="Moving avg (w=5)")
+ax1.plot(t_s, med, color="#2f6f1b", linewidth=2.1, label="Median filter (w=5)")
+ax1.scatter(t_s[alerts], raw[alerts], color="#b91c1c", s=45, zorder=5, label=f"Alerts ({len(alerts)})")
+ax1.set_title("Sensor Log Analyzer v2.1 — Filter &amp; Spike Diagnostic Dashboard")
+ax1.set_ylabel("Temperature (C)")
+ax1.grid(True, alpha=0.35)
+ax1.legend(loc="upper left")
+
+ax2.bar(t_s, resid, color="#0369a1", alpha=0.8, label="|Raw - Median| residual")
+ax2.axhline(thresh, color="#b91c1c", linestyle="--", linewidth=1.5, label=f"Alert threshold ({thresh:.2f} C)")
+ax2.set_xlabel("Time (s)")
+ax2.set_ylabel("Residual (C)")
+ax2.grid(True, alpha=0.35)
+ax2.legend(loc="upper right")
+
+fig.tight_layout()
+plt.show()
+
+print(f"Detected {len(alerts)} spike alert(s) at t = {alerts.tolist()} s (threshold = {thresh:.2f} C)")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 13.3 -->
+    <section id="hardening">
+      <h2><span class="sec-num">13.3</span>Edge-Case Hardening &amp; Expanded Test Suite</h2>
+      <p>Every new feature in v2.1 needs matching tests: empty lists, single values, windows wider than the list, even windows, invalid smoother names in <code>CONFIG</code>, and immutability checks. Run Cell 13.3 to execute a 12-test hardening suite for v2.1.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 13.3: Expanded 12-test v2.1 regression and edge-case suite">
+        <pre><code>import math
+
+
+def moving_average(values, window=3):
+    if window &lt; 1:
+        raise ValueError("window must be &gt;= 1")
+    n, half = len(values), window // 2
+    return [sum(values[max(0, i - half):min(n, i + half + 1)]) / (min(n, i + half + 1) - max(0, i - half)) for i in range(n)]
+
+
+def median_filter(values, window=3):
+    if window &lt; 1:
+        raise ValueError("window must be &gt;= 1")
+    n, half = len(values), window // 2
+    out = []
+    for i in range(n):
+        w = sorted(values[max(0, i - half):min(n, i + half + 1)])
+        m = len(w) // 2
+        out.append(float(w[m]) if len(w) % 2 == 1 else (w[m - 1] + w[m]) / 2.0)
+    return out
+
+
+SMOOTHERS = {"mean": moving_average, "median": median_filter}
+
+
+def validate_config(cfg):
+    """Validate required v2.1 CONFIG keys and value ranges."""
+    if not isinstance(cfg, dict):
+        raise ValueError("CONFIG must be a dict")
+    if cfg.get("smoother") not in SMOOTHERS:
+        raise ValueError(f"Unsupported smoother: {cfg.get('smoother')}")
+    w = cfg.get("window")
+    if not isinstance(w, int) or isinstance(w, bool) or w &lt; 1:
+        raise ValueError("window must be a positive integer")
+    if cfg.get("min_val", 0) &gt;= cfg.get("max_val", 0):
+        raise ValueError("min_val must be strictly less than max_val")
+    return True
+
+
+def assert_raises(exc_type, fn, *args, **kwargs):
+    try:
+        fn(*args, **kwargs)
+    except exc_type:
+        return
+    raise AssertionError(f"Expected {exc_type.__name__} from {fn.__name__}")
+
+
+def run_v21_tests():
+    tests = []
+    # 1-4: Moving average edge cases
+    assert moving_average([], 3) == []; tests.append("ma_empty")
+    assert moving_average([9.0], 5) == [9.0]; tests.append("ma_single")
+    assert moving_average([4.0, 4.0, 4.0], 3) == [4.0, 4.0, 4.0]; tests.append("ma_constant")
+    assert math.isclose(moving_average([10.0, 20.0, 30.0], 3)[1], 20.0); tests.append("ma_center")
+
+    # 5-8: Median filter edge cases &amp; spike immunity
+    assert median_filter([], 3) == []; tests.append("med_empty")
+    assert median_filter([7.0], 3) == [7.0]; tests.append("med_single")
+    assert median_filter([10.0, 999.0, 12.0], 3)[1] == 12.0; tests.append("med_spike_removed")
+    src = [3.0, 1.0, 2.0]
+    snap = list(src)
+    median_filter(src, 3)
+    assert src == snap; tests.append("med_pure_no_mutation")
+
+    # 9-12: Config validation &amp; explicit exceptions
+    assert validate_config({"smoother": "median", "window": 5, "min_val": 0, "max_val": 100}); tests.append("cfg_valid")
+    assert_raises(ValueError, validate_config, {"smoother": "kalman", "window": 3, "min_val": 0, "max_val": 100}); tests.append("cfg_bad_smoother")
+    assert_raises(ValueError, validate_config, {"smoother": "mean", "window": 0, "min_val": 0, "max_val": 100}); tests.append("cfg_bad_window")
+    assert_raises(ValueError, moving_average, [1.0, 2.0], 0); tests.append("ma_bad_window")
+    return tests
+
+
+passed = run_v21_tests()
+print(f"v2.1 hardening suite: {len(passed)}/12 tests passed -> {', '.join(passed)}")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 13.4 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">13.4</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 13.1</span>
+          <h3>Comparing Moving Average vs. Median Filter on a Step + Spike Signal</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Trace both 3-point filters at index <code>i = 2</code> on <code>[20.0, 20.0, 80.0, 20.0, 20.0]</code>.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p>Window around <code>i = 2</code> is <code>[20.0, 80.0, 20.0]</code>:</p>
+            <ul>
+              <li><strong>Moving average:</strong> <code>(20 + 80 + 20) / 3 = 40.0</code> &mdash; still distorted by <code>+20.0</code>, and neighbours <code>i = 1</code> and <code>i = 3</code> are also pulled up to <code>40.0</code>!</li>
+              <li><strong>Median filter:</strong> sorted window is <code>[20.0, 20.0, 80.0]</code> &rarr; median is <strong><code>20.0</code></strong> at <code>i = 1, 2, 3</code>. The spike vanishes completely.</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 13.2</span>
+          <h3>Adding a Third Filter Without Modifying Pipeline Wiring</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Show how to add an exponential moving average (<code>"ema"</code>) to v2.1 using the dispatch dictionary pattern.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <pre><code>def ema_filter(values, window=3):
+    alpha = 2.0 / (window + 1.0)
+    if not values:
+        return []
+    out = [float(values[0])]
+    for x in values[1:]:
+        out.append(alpha * x + (1.0 - alpha) * out[-1])
+    return out
+
+SMOOTHERS["ema"] = ema_filter  # Zero edits needed in run_analyzer!</code></pre>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 13.5 -->
+    <section id="exercises">
+      <h2><span class="sec-num">13.5</span>Exercises</h2>
+      <p>Practice extending and hardening Sensor Log Analyzer v2.1.</p>
+
+      <section class="exercise-bank" aria-label="Week 13 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Add a Sensor Allow-List to CONFIG</h3>
+          </div>
+          <p>Write <code>filter_selected_sensors(records, sensor_filter=None)</code> that returns all records when <code>sensor_filter</code> is <code>None</code>, or only records whose <code>sensor_id</code> is in <code>set(sensor_filter)</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def filter_selected_sensors(records, sensor_filter=None):
+    if sensor_filter is None:
+        return [dict(r) for r in records]
+    allowed = set(sensor_filter)
+    return [dict(r) for r in records if r["sensor_id"] in allowed]
+
+recs = [{"sensor_id": "S1"}, {"sensor_id": "S2"}, {"sensor_id": "S3"}]
+assert len(filter_selected_sensors(recs, ["S1", "S3"])) == 2
+assert len(filter_selected_sensors(recs, None)) == 3</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Mean Squared Error Between Raw and Smoothed</h3>
+          </div>
+          <p>Write <code>filter_mse(raw, smoothed)</code> raising <code>ValueError</code> on mismatched lengths and returning <code>0.0</code> for empty inputs.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def filter_mse(raw, smoothed):
+    if len(raw) != len(smoothed):
+        raise ValueError("Series lengths must match")
+    if not raw:
+        return 0.0
+    return sum((a - b) ** 2 for a, b in zip(raw, smoothed)) / len(raw)
+
+assert filter_mse([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]) == 0.0
+assert filter_mse([1.0, 3.0], [2.0, 2.0]) == 1.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Downsample a Sensor Stream</h3>
+          </div>
+          <p>Write <code>downsample(values, factor=2)</code> returning every <code>factor</code>-th element (raising <code>ValueError</code> if <code>factor &lt; 1</code>).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def downsample(values, factor=2):
+    if factor &lt; 1:
+        raise ValueError("factor must be &gt;= 1")
+    return list(values[::factor])
+
+assert downsample([10, 20, 30, 40, 50], factor=2) == [10, 30, 50]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Exponential Moving Average (EMA)</h3>
+          </div>
+          <p>Implement <code>ema_filter(values, alpha=0.3)</code> where <code>y[0] = values[0]</code> and <code>y[t] = alpha * values[t] + (1 - alpha) * y[t-1]</code>, validating <code>0 &lt; alpha &lt;= 1</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def ema_filter(values, alpha=0.3):
+    if not (0.0 &lt; alpha &lt;= 1.0):
+        raise ValueError("alpha must be in (0, 1]")
+    if not values:
+        return []
+    out = [float(values[0])]
+    for x in values[1:]:
+        out.append(alpha * x + (1.0 - alpha) * out[-1])
+    return out
+
+assert ema_filter([10.0, 20.0], alpha=0.5) == [10.0, 15.0]
+assert math.isclose(ema_filter([5.0, 5.0, 5.0], alpha=0.2)[-1], 5.0)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Apply Smoother Independently Per Sensor</h3>
+          </div>
+          <p>Write <code>smooth_per_sensor(records, smoother_fn, window=3)</code> that smooths each sensor's timeline separately (preserving original record order) and attaches <code>"smoothed"</code> to copied row dicts.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def smooth_per_sensor(records, smoother_fn, window=3):
+    idx_by_sid = {}
+    for i, r in enumerate(records):
+        idx_by_sid.setdefault(r["sensor_id"], []).append(i)
+    out = [dict(r) for r in records]
+    for sid, idxs in idx_by_sid.items():
+        vals = [records[i]["value"] for i in idxs]
+        sm = smoother_fn(vals, window=window)
+        for i, s_val in zip(idxs, sm):
+            out[i]["smoothed"] = s_val
+    return out
+
+recs = [
+    {"sensor_id": "S1", "value": 10.0},
+    {"sensor_id": "S2", "value": 100.0},
+    {"sensor_id": "S1", "value": 20.0},
+]
+res = smooth_per_sensor(recs, lambda xs, window=3: [sum(xs)/len(xs)] * len(xs))
+assert res[0]["smoothed"] == 15.0 and res[1]["smoothed"] == 100.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Flag Rolling Anomalies Without NumPy</h3>
+          </div>
+          <p>Write <code>flag_anomalies(values, threshold_sigma=2.0)</code> returning indices where <code>|v - mean| &gt; threshold_sigma * std</code>, guarding against empty or zero-std inputs.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def flag_anomalies(values, threshold_sigma=2.0):
+    if len(values) &lt; 2:
+        return []
+    m = sum(values) / len(values)
+    sd = math.sqrt(sum((v - m) ** 2 for v in values) / len(values))
+    if sd == 0:
+        return []
+    return [i for i, v in enumerate(values) if abs(v - m) &gt; threshold_sigma * sd]
+
+assert flag_anomalies([20, 21, 20, 21, 20, 21, 95], threshold_sigma=2.0) == [6]
+assert flag_anomalies([5, 5, 5]) == []</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Merge Two CSV Batches and Deduplicate</h3>
+          </div>
+          <p>Write <code>merge_sensor_csvs(csv1, csv2)</code> combining rows from two CSV strings, removing duplicate <code>(timestamp, sensor_id)</code> keys, and sorting chronologically by <code>timestamp</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import csv, io
+
+def merge_sensor_csvs(csv1, csv2):
+    seen, merged = set(), []
+    for text in (csv1, csv2):
+        if not text.strip():
+            continue
+        for row in csv.DictReader(io.StringIO(text.strip())):
+            key = (row["timestamp"], row["sensor_id"])
+            if key not in seen:
+                seen.add(key)
+                merged.append(row)
+    return sorted(merged, key=lambda r: (r["timestamp"], r["sensor_id"]))
+
+c1 = "timestamp,sensor_id,value\n08:02,S1,22\n08:00,S1,20"
+c2 = "timestamp,sensor_id,value\n08:00,S1,99\n08:01,S1,21"
+res = merge_sensor_csvs(c1, c2)
+assert [r["timestamp"] for r in res] == ["08:00", "08:01", "08:02"]
+assert res[0]["value"] == "20"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Stage-Snapshot Debugging Pipeline</h3>
+          </div>
+          <p>Design a wrapper <code>run_with_snapshots(raw, stages)</code> returning a dict <code>{stage_name: snapshot_copy}</code> so you can inspect the exact data leaving every stage when hunting a bug.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def run_with_snapshots(raw, stages):
+    cur = list(raw)
+    snaps = {"input": list(cur)}
+    for name, fn in stages:
+        cur = fn(cur)
+        snaps[name] = list(cur) if isinstance(cur, list) else cur
+    return snaps
+
+snaps = run_with_snapshots([-5, 10, 20], [
+    ("clean", lambda xs: [x for x in xs if x &gt;= 0]),
+    ("scale", lambda xs: [x / 20.0 for x in xs]),
+])
+assert snaps["input"] == [-5, 10, 20]
+assert snaps["clean"] == [10, 20]
+assert snaps["scale"] == [0.5, 1.0]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Benchmark v2.1 Pipeline Over 5 Trials</h3>
+          </div>
+          <p>Write <code>benchmark_v21(fn, *args, runs=5)</code> using <code>time.perf_counter()</code> returning <code>{"runs": runs, "mean_ms": ..., "max_ms": ...}</code> and assert <code>mean_ms &lt;= max_ms</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import time
+
+def benchmark_v21(fn, *args, runs=5):
+    ts = []
+    for _ in range(runs):
+        t0 = time.perf_counter()
+        fn(*args)
+        ts.append((time.perf_counter() - t0) * 1000.0)
+    return {"runs": runs, "mean_ms": sum(ts) / len(ts), "max_ms": max(ts)}
+
+rep = benchmark_v21(sum, range(10_000), runs=5)
+assert rep["runs"] == 5 and rep["mean_ms"] &lt;= rep["max_ms"] + 1e-9</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 13.6 -->
+    <section id="self-check">
+      <h2><span class="sec-num">13.6</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w13-heading">
+        <div class="sc-head">
+          <h3 id="sc-w13-heading">Week 13 Self-Check</h3>
+          <p>Check your understanding of signal filters, CONFIG dispatch, and regression testing.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which filter removes an isolated single-sample EMI spike (e.g., <code>[24, 24, 95, 24, 24]</code>) most cleanly without smearing it into neighbouring samples?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w13_q1" value="a"> Moving average filter</label>
+            <label class="sc-choice"><input type="radio" name="w13_q1" value="b"> Median filter</label>
+            <label class="sc-choice"><input type="radio" name="w13_q1" value="c"> Min-max scaling</label>
+            <label class="sc-choice"><input type="radio" name="w13_q1" value="d"> Forward fill</label>
+          </div>
+          <div class="sc-solution"><p>Sorting a 3-point window <code>[24, 95, 24] &rarr; [24, 24, 95]</code> picks median <code>24</code>, eliminating the single-sample spike completely.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="24" data-tol="0.05">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Applying a 3-point centered <code>median_filter</code> to <code>[22.0, 24.0, 120.0, 24.0, 25.0]</code>, what is the filtered output at index 2?</p>
+          <div class="sc-solution"><p>The window around index 2 is <code>[24.0, 120.0, 24.0]</code>. Sorted: <code>[24.0, 24.0, 120.0]</code> &rarr; middle value is <strong><code>24.0</code></strong>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Why is storing <code>SMOOTHERS = {"mean": moving_average, "median": median_filter}</code> useful in a CONFIG-driven pipeline?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w13_q3" value="a"> Dictionaries execute arithmetic faster than floats.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q3" value="b"> It hides all errors from invalid config keys.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q3" value="c"> You can switch smoothing algorithms by changing one CONFIG string and add new filters without editing pipeline control flow.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q3" value="d"> It eliminates the need for unit tests.</label>
+          </div>
+          <div class="sc-solution"><p>Function dispatch via a dictionary keeps configuration declarative and makes adding a third filter (such as EMA) a one-line registration.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="15" data-tol="0.05">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> For a centered shrinking-window <code>moving_average([10.0, 20.0, 30.0, 40.0], window=3)</code>, what is the output at index 0?</p>
+          <div class="sc-solution"><p>At index 0 with <code>half = 3 // 2 = 1</code>, the slice is <code>values[0:2] = [10.0, 20.0]</code>, whose mean is <code>(10 + 20) / 2 = 15.0</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="valueerror" data-placeholder="exception type">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> What standard exception should <code>validate_config(cfg)</code> raise when <code>cfg["window"]</code> is <code>0</code> or <code>cfg["smoother"]</code> is unknown?</p>
+          <div class="sc-solution"><p>Raise <strong><code>ValueError</code></strong> with a clear message describing the invalid parameter.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What proves your Week 12 decomposition was well designed when you add Week 13 filters and plots?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w13_q6" value="a"> You plug in new filter/plot functions while Week 12's reading, cleaning, and normalisation functions stay untouched and keep passing tests.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q6" value="b"> You rewrite every function from scratch in a single 200-line loop.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q6" value="c"> You delete all Week 12 assertions.</label>
+            <label class="sc-choice"><input type="radio" name="w13_q6" value="d"> You hard-code the window size inside four different functions.</label>
+          </div>
+          <div class="sc-solution"><p>Good decomposition allows clean extension without disturbing already-verified stages.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="project-step-box" aria-labelledby="project-step-heading">
+      <div class="project-step-head">
+        <span class="project-step-tag">Project step &middot; Week 13</span>
+        <span class="project-step-due">Due before next class in PyQuest</span>
+      </div>
+      <h3 id="project-step-heading">Implement Your Extension &amp; Expand Regression Tests</h3>
+      <p>Build and verify your Weeks 12&ndash;14 project extension:</p>
+      <ul>
+        <li>Implement your chosen extension cleanly via <code>CONFIG</code> parameters or dispatch tables while keeping existing stages untouched.</li>
+        <li>Expand your <code>assert</code> test suite to verify the new feature's edge cases alongside all prior regression tests.</li>
+      </ul>
+      <div class="project-step-actions">
+        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/cp2/">Submit step in PyQuest</a>
+      </div>
+      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w12/">&larr; Week 12: Sensor Log Analyzer (Start)</a>
+      <a href="../">Course home</a>
+      <a href="../w14/">Week 14: Final Demo &amp; Reflection &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 13 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

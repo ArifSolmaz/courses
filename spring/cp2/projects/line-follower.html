@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project 04: Line-Follower Robot Run Analyzer — CP2</title>
+  <meta name="description" content="CP2 Project 04 specification: Line-Follower Robot Run Analyzer data pipeline, weekly milestones, IR and encoder CSV schema, public sample, starter stubs, and live demo focus.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Project 04</span></span></a>
+      <nav class="topbar-nav" aria-label="Project navigation">
+        <a class="nav-link" href="../index.html">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Semester Project 04 of 12</p>
+      <h1 id="page-title">Line-Follower Robot Run Analyzer</h1>
+      <p class="lede">Build a data pipeline that processes 5-channel IR reflectance sensor and wheel-encoder CSV logs from an autonomous line-follower robot, computes weighted line tracking error and wheel speeds with NumPy, and compares lap performance.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Input: CSV</span>
+        <span class="chip">7 pipeline functions</span>
+        <span class="chip">NumPy + Matplotlib</span>
+        <span class="chip">Graded in PyQuest</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="/courses/pyquest/cp2/">Practice &amp; submit in PyQuest</a>
+        <a class="btn btn-secondary" href="index.html">All CP2 projects</a>
+        <a class="btn btn-ghost" href="../index.html">CP2 course home</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#goal">1. Engineering Goal &amp; Outputs</a></li>
+        <li><a href="#weekly-steps">2. Weekly Project Steps</a></li>
+        <li><a href="#data-format">3. Data Format &amp; Edge Cases</a></li>
+        <li><a href="#sample-data">4. Public Practice Sample</a></li>
+        <li><a href="#starter-code">5. Starter Code Skeleton</a></li>
+        <li><a href="#demo-focus">6. Demo &amp; Live Presentation Focus</a></li>
+      </ol>
+    </nav>
+
+    <section id="goal" aria-labelledby="goal-heading">
+      <h2 id="goal-heading"><span class="sec-num">01</span>Engineering Goal &amp; Outputs</h2>
+      <p>Competition line-follower robots log a front 5-sensor infrared reflectance array, left/right motor PWM duty cycles, and wheel encoder ticks every 20&ndash;50 ms. Tuning speed and steering requires knowing where the robot oscillates, loses the black tape, or slips during sharp turns.</p>
+      <p>Your pipeline transforms raw run CSV logs into objective tuning diagnostics:</p>
+      <ul>
+        <li><strong>Cleaned telemetry &amp; rejection tally:</strong> Valid frames with saturated ADC glitches, out-of-range PWM values, and backward timestamps filtered out and counted by reason.</li>
+        <li><strong>Weighted line-center error:</strong> Normalized sensor centroid <code>e = sum(w_i * s_i) / sum(s_i)</code> using weights <code>[-2, -1, 0, +1, +2]</code>, plus safe detection of line-loss frames when total reflectance is near zero.</li>
+        <li><strong>Wheel kinematics &amp; per-lap summary:</strong> Left and right linear wheel speeds (m/s) derived from encoder deltas, lap completion times (s), RMS tracking error per lap, line-loss count, and average speed.</li>
+        <li><strong>Diagnostic charts &amp; run report:</strong> A two-panel Matplotlib PNG (line error vs time with line-loss markers and lap dividers; left vs right wheel speeds over time) and a concise text summary.</li>
+      </ul>
+    </section>
+
+    <section id="weekly-steps" aria-labelledby="steps-heading">
+      <h2 id="steps-heading"><span class="sec-num">02</span>Weekly Project Steps</h2>
+      <p>Submit each step before the next class in <a href="/courses/pyquest/cp2/">PyQuest</a> using your assigned robot run dataset.</p>
+
+      <ol class="step-timeline">
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 03 &middot; Decomposition plan</span>
+            <a class="link-pill" href="../w3/">Week 03 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Decompose the analyzer into 7 pure functions (<code>read_run_csv</code>, <code>clean_run_rows</code>, <code>compute_line_position</code>, <code>compute_wheel_speeds</code>, <code>summarize_laps</code>, <code>plot_run_diagnostics</code>, <code>format_run_report</code>) with explicit contracts and a dependency diagram.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 05&ndash;06 &middot; Read, validate, and clean</span>
+            <a class="link-pill" href="../w5/">Week 05 lesson</a>
+            <a class="link-pill" href="../w6/">Week 06 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Validate all 11 CSV columns, parse integers cleanly, reject out-of-range ADC readings (<code>0..1023</code>), invalid PWM values (<code>-255..255</code>), decreasing timestamps, or decreasing encoder counts. Normalize raw sensor channels cleanly to <code>[0.0, 1.0]</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 07&ndash;08 &middot; Compute with NumPy &amp; plot with Matplotlib</span>
+            <a class="link-pill" href="../w7/">Week 07 lesson</a>
+            <a class="link-pill" href="../w8/">Week 08 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Use NumPy matrix/vector operations to compute weighted line position for all frames (handling zero-sum line-loss frames safely), compute wheel speeds via <code>np.diff</code>, aggregate per-lap RMS error, and save a labeled two-panel Matplotlib figure.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Week 09 &middot; <code>assert</code> unit &amp; invariant tests</span>
+            <a class="link-pill" href="../w9/">Week 09 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Write <code>assert</code> tests verifying centered readings give <code>0.0</code> error, symmetric outer readings cancel to <code>0.0</code>, all-zero reflectance frames trigger line-loss without <code>ZeroDivisionError</code>, constant encoder ticks yield <code>0.0 m/s</code>, and bad schemas raise <code>ValueError</code>.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 10&ndash;11 &middot; Measure speed &amp; split into modules</span>
+            <a class="link-pill" href="../w10/">Week 10 lesson</a>
+            <a class="link-pill" href="../w11/">Week 11 lesson</a>
+          </div>
+          <div class="step-body">
+            <p>Time per-stage execution with <code>time.perf_counter()</code> (compare loop vs NumPy centroid math on a 10,000-frame log). Split your code into <code>src/</code> modules (<code>io_csv.py</code>, <code>clean.py</code>, <code>kinematics.py</code>, <code>plots.py</code>, <code>main.py</code>) with an <code>if __name__ == "__main__":</code> guard.</p>
+          </div>
+        </li>
+
+        <li class="step-item">
+          <div class="step-week">
+            <span>Weeks 12&ndash;14 &middot; Extend &amp; final live presentation</span>
+            <a class="link-pill" href="../w12/">Week 12</a>
+            <a class="link-pill" href="../w13/">Week 13</a>
+            <a class="link-pill" href="../w14/">Week 14</a>
+          </div>
+          <div class="step-body">
+            <p>Extend the analyzer to compare two robot runs side by side, add a sharp-turn yaw-rate indicator, or support CLI flags (<code>--wheel-radius-mm</code>, <code>--lap</code>). Run live on an unseen track log in Week 14 and perform one live edit.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section id="data-format" aria-labelledby="format-heading">
+      <h2 id="format-heading"><span class="sec-num">03</span>Data Format &amp; Edge Cases</h2>
+      <p>Input logs are UTF-8 CSV files sampled from the robot microcontroller during one or more track laps.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Units</th>
+              <th>Valid Range / Values</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>time_ms</code></td>
+              <td><code>int</code></td>
+              <td>ms</td>
+              <td><code>&ge; 0</code>, strictly increasing</td>
+              <td>Milliseconds since run start</td>
+            </tr>
+            <tr>
+              <td><code>lap</code></td>
+              <td><code>int</code></td>
+              <td>&mdash;</td>
+              <td><code>&ge; 1</code>, non-decreasing</td>
+              <td>Current track lap number</td>
+            </tr>
+            <tr>
+              <td><code>s0</code> &hellip; <code>s4</code></td>
+              <td><code>int</code></td>
+              <td>ADC counts</td>
+              <td><code>0 &le; s_i &le; 1023</code> (10-bit ADC)</td>
+              <td>Left-to-right IR reflectance (higher = darker line)</td>
+            </tr>
+            <tr>
+              <td><code>left_pwm</code>, <code>right_pwm</code></td>
+              <td><code>int</code></td>
+              <td>PWM</td>
+              <td><code>-255 &le; pwm &le; 255</code></td>
+              <td>Commanded motor drive signals</td>
+            </tr>
+            <tr>
+              <td><code>enc_left</code>, <code>enc_right</code></td>
+              <td><code>int</code></td>
+              <td>ticks</td>
+              <td><code>&ge; 0</code>, non-decreasing</td>
+              <td>Cumulative wheel encoder tick counts</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Corrupt-Row &amp; Edge-Case Rules</h3>
+      <ul>
+        <li><strong>Line-loss frames (valid, NOT corrupt!):</strong> When all five sensors read low values (<code>sum(s0..s4) &lt; CONFIG["min_line_sum"]</code>), the robot left the track. Keep the row, mark <code>line_lost = True</code>, set <code>line_error = None</code> (or <code>np.nan</code>), and never divide by zero.</li>
+        <li><strong>ADC &amp; PWM bounds:</strong> Reject rows with any <code>s_i</code> outside <code>[0, 1023]</code> or PWM outside <code>[-255, 255]</code>.</li>
+        <li><strong>Non-numeric or missing cells:</strong> Reject rows with empty values or <code>"ERR"</code> under <code>"parse_error"</code>.</li>
+        <li><strong>Duplicate or backward timestamps:</strong> Reject rows with <code>time_ms &lt;= prev_time_ms</code> so <code>dt</code> is strictly positive when computing wheel velocities.</li>
+        <li><strong>Encoder glitch:</strong> Reject rows where cumulative encoder ticks drop backward compared to the previous valid sample.</li>
+      </ul>
+    </section>
+
+    <section id="sample-data" aria-labelledby="sample-heading">
+      <h2 id="sample-heading"><span class="sec-num">04</span>Public Practice Sample</h2>
+      <div class="sample-data-box">
+        <span class="sample-data-banner">Public practice sample &mdash; NOT your graded PyQuest dataset</span>
+        <p>Save this snippet as <code>sample_line_follower.csv</code> for local practice. Your PyQuest dataset contains longer multi-lap runs with distinct track profiles.</p>
+        <pre><code>time_ms,lap,s0,s1,s2,s3,s4,left_pwm,right_pwm,enc_left,enc_right
+0,1,40,120,820,130,35,160,160,0,0
+50,1,35,280,710,90,30,145,175,18,21
+100,1,190,690,260,55,25,120,195,33,44
+150,1,30,110,850,115,40,165,165,52,63
+200,1,20,18,25,15,22,150,150,70,82
+250,1,45,105,790,180,50,170,150,89,100
+300,1,1200,90,740,160,40,165,155,108,118
+350,1,35,95,810,140,40,165,160,127,137
+400,2,40,100,835,125,35,180,180,148,158
+450,2,30,85,680,410,90,195,145,171,175
+500,2,ERR,90,760,190,45,180,165,192,194
+550,2,35,115,840,120,40,185,180,214,216
+600,2,40,130,815,115,35,310,180,236,238
+650,2,35,110,830,125,40,180,180,258,260</code></pre>
+      </div>
+      <p>Notice the practice cases: <code>200 ms</code> is a valid line-loss frame (very low reflectance on all 5 sensors), <code>300 ms</code> has an impossible <code>s0 = 1200</code> ADC count, <code>500 ms</code> has <code>ERR</code>, and <code>600 ms</code> has an out-of-range <code>left_pwm = 310</code>.</p>
+    </section>
+
+    <section id="starter-code" aria-labelledby="starter-heading">
+      <h2 id="starter-heading"><span class="sec-num">05</span>Starter Code Skeleton</h2>
+      <div class="callout callout-info">
+        <span class="callout-label">Starter skeleton only &mdash; no solutions</span>
+        <p>Implement each function below cleanly using pure inputs and outputs, keeping all robot geometry constants inside <code>CONFIG</code>.</p>
+      </div>
+
+      <pre><code>"""CP2 Project 04: Line-Follower Robot Run Analyzer (starter skeleton)."""
+
+from pathlib import Path
+from typing import Any
+import csv
+import math
+import numpy as np
+import matplotlib.pyplot as plt
+
+REQUIRED_COLUMNS = (
+    "time_ms", "lap", "s0", "s1", "s2", "s3", "s4",
+    "left_pwm", "right_pwm", "enc_left", "enc_right",
+)
+
+CONFIG: dict[str, Any] = {
+    "sensor_weights": (-2.0, -1.0, 0.0, 1.0, 2.0),
+    "adc_max": 1023,
+    "pwm_limit": 255,
+    "min_line_sum": 200,
+    "wheel_radius_m": 0.032,
+    "ticks_per_rev": 360,
+}
+
+
+def read_run_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+    """Read raw robot telemetry CSV and verify all REQUIRED_COLUMNS exist."""
+    # TODO (Week 05): Open CSV with csv.DictReader and validate header.
+    raise NotImplementedError("Implement read_run_csv in Week 05")
+
+
+def clean_run_rows(
+    raw_rows: list[dict[str, str]],
+    config: dict[str, Any],
+) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
+    """Validate and convert rows without mutating raw_rows."""
+    # TODO (Weeks 05-06): Check ADC bounds, PWM bounds, strictly increasing
+    # time_ms, and non-decreasing encoder counts; count rejected rows.
+    raise NotImplementedError("Implement clean_run_rows in Weeks 05-06")
+
+
+def compute_line_position(
+    clean_rows: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; tuple[np.ndarray, np.ndarray]:
+    """Compute weighted line error array and boolean line-loss mask.
+
+    Returns:
+        Tuple of (line_errors with np.nan where lost, line_lost_mask bool array).
+    """
+    # TODO (Week 07): Vectorize weighted centroid with safe zero-sum guard.
+    raise NotImplementedError("Implement compute_line_position in Week 07")
+
+
+def compute_wheel_speeds(
+    clean_rows: list[dict[str, Any]],
+    config: dict[str, Any],
+) -&gt; dict[str, np.ndarray]:
+    """Derive left and right wheel linear speeds (m/s) from encoder deltas."""
+    # TODO (Week 07): Convert tick deltas using wheel circumference and dt.
+    raise NotImplementedError("Implement compute_wheel_speeds in Week 07")
+
+
+def summarize_laps(
+    clean_rows: list[dict[str, Any]],
+    line_errors: np.ndarray,
+    line_lost: np.ndarray,
+    speeds: dict[str, np.ndarray],
+) -&gt; dict[int, dict[str, float]]:
+    """Compute per-lap duration (s), RMS error, line-loss count, mean speed."""
+    # TODO (Week 07): Aggregate lap statistics cleanly ignoring NaN errors.
+    raise NotImplementedError("Implement summarize_laps in Week 07")
+
+
+def plot_run_diagnostics(
+    clean_rows: list[dict[str, Any]],
+    line_errors: np.ndarray,
+    line_lost: np.ndarray,
+    speeds: dict[str, np.ndarray],
+    output_png: Path,
+) -&gt; None:
+    """Save 2-panel chart: line error vs time and left/right wheel speeds."""
+    # TODO (Week 08): Plot error, mark line-loss events, draw lap boundaries.
+    raise NotImplementedError("Implement plot_run_diagnostics in Week 08")
+
+
+def format_run_report(
+    lap_stats: dict[int, dict[str, float]],
+    rejected: dict[str, int],
+) -&gt; str:
+    """Format a plain-text per-lap tuning summary string."""
+    # TODO (Week 08): Present lap times, RMS errors, and rejected row counts.
+    raise NotImplementedError("Implement format_run_report in Week 08")
+
+
+def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
+    """Wire all line-follower analysis stages cleanly."""
+    # TODO (Weeks 03-11): Call leaf stages in order and return summary text.
+    raise NotImplementedError("Wire stages in run_pipeline")
+
+
+if __name__ == "__main__":
+    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
+    </section>
+
+    <section id="demo-focus" aria-labelledby="demo-heading">
+      <h2 id="demo-heading"><span class="sec-num">06</span>Demo &amp; Live Presentation Focus</h2>
+      <p>Expect live questions on sensor math, NaN handling, and kinematics during random class checks and your midterm / Week 14 presentations.</p>
+
+      <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
+      <ul>
+        <li>Why is an all-zero sensor frame kept as a line-loss event instead of rejected as a corrupt row?</li>
+        <li>How does <code>summarize_laps</code> calculate RMS tracking error without returning <code>NaN</code> when a lap includes two line-loss frames?</li>
+        <li>Explain the formula converting <code>delta_ticks</code> and <code>delta_time_ms</code> into wheel velocity in <code>m/s</code>.</li>
+        <li>Show the Week 09 assertion that guarantees <code>compute_wheel_speeds</code> never divides by zero on malformed timestamps.</li>
+      </ul>
+
+      <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
+      <ul>
+        <li>Change the wheel radius in <code>CONFIG</code> from <code>32 mm</code> to <code>40 mm</code> (or via CLI flag) and re-run on the fresh unseen track log.</li>
+        <li>Add a new per-lap metric: left-right speed asymmetry <code>mean(|v_left - v_right|)</code> to quantify turning intensity.</li>
+        <li>Highlight every frame where <code>|line_error| &gt; 1.2</code> on the tracking-error subplot with horizontal warning bands.</li>
+        <li>Add a summary line naming the fastest lap and the lowest-RMS-error lap cleanly.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Grading &amp; AI reminder</span>
+        <p>Project grading is <strong>30% weekly PyQuest steps, 30% random demos, 40% final live presentation</strong>. Without passing the final live presentation, the project does not pass. You may use AI tools to learn, but you must be able to explain and edit every line live.</p>
+      </div>
+    </section>
+
+    <nav class="week-nav" aria-label="Project sequence navigation">
+      <a href="cnc-gcode.html">&larr; Project 03: CNC G-Code Plotter</a>
+      <a href="index.html">All CP2 Projects</a>
+      <a href="battery-discharge.html">Project 05: Battery Discharge &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Project 04 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="index.html">All projects</a> &middot; <a href="../index.html">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

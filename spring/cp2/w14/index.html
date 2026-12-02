@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 14: Final — Demo and Reflection — CP2</title>
+  <meta name="description" content="CP2 Week 14: Complete end-to-end Sensor Log Analyzer v2.1 demo, Week 1 vs Week 14 refactoring comparison, explicit exception audit, test coverage report, and semester reflection.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 14</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 7: Proving Mastery &middot; Week 14 (Final Week)</p>
+      <h1 id="page-title">Final: Demo and Reflection</h1>
+      <p class="lede">Audit your complete Sensor Log Analyzer v2.1 from end to end: run a live CONFIG demo on fresh data, inspect stage timings and test coverage, compare your Week 01 and Week 14 habits, and prepare for the final exam.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">End-to-end demo</span>
+        <span class="chip">Code quality audit</span>
+        <span class="chip">Test report</span>
+        <span class="chip">Reflection</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_14.ipynb" target="_blank" rel="noopener">Open Week 14 in Colab</a>
+        <a class="btn btn-secondary" href="../exam-prep/final.html">Final exam review</a>
+        <a class="btn btn-ghost" href="../projects/">Projects hub</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/cp2/">PyQuest practice</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 14</span>
+      <ul>
+        <li>Demonstrate a complete, CONFIG-driven Sensor Log Analyzer v2.1 running cleanly on fresh input data with plots and timing profile.</li>
+        <li>Audit code quality across every function: docstrings, purity, zero global state, and explicit exception handling (zero bare <code>except:</code>).</li>
+        <li>Present a structured test report documenting how many assertions pass and which edge cases are covered.</li>
+        <li>Compare a Week 01 monolithic script with your Week 14 decomposed pipeline to articulate concrete engineering gains.</li>
+        <li>Write a concise three-paragraph reflection (what I built, what I learned, what I would improve next) and review for the final exam.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill achieved</span>
+      <p>Across 14 weeks you moved from writing scripts that run once to engineering modular Python pipelines: <strong>6 to 8 small, pure, documented, tested functions</strong> wired into <strong>read &rarr; clean &rarr; process &rarr; output</strong>, benchmarked with <code>time.perf_counter()</code> and verified with <code>assert</code>.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#end-to-end-demo">14.1 Complete End-to-End Pipeline Demo + Timing</a></li>
+        <li><a href="#w1-vs-w14">14.2 Week 01 vs. Week 14: What Changed</a></li>
+        <li><a href="#quality-audit">14.3 Code Quality &amp; Explicit Exception Audit</a></li>
+        <li><a href="#demo-reflection">14.4 Live Demo Checklist &amp; Reflection Guide</a></li>
+        <li><a href="#worked-examples">14.5 Worked Examples</a></li>
+        <li><a href="#exercises">14.6 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">14.7 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 14.1 -->
+    <section id="end-to-end-demo">
+      <h2><span class="sec-num">14.1</span>Complete End-to-End Pipeline Demo + Timing</h2>
+      <p>A live demo proves two things: (1) the pipeline runs cleanly on fresh input with zero manual hacks, and (2) changing a single parameter in <code>CONFIG</code> (for example, changing <code>"smoother": "median"</code> to <code>"mean"</code> or <code>"window": 3</code> to <code>5</code>) updates the summary and plot cleanly.</p>
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Acceptance test on an unseen shift log</span>
+        <p>Before deploying a diagnostics script to a factory bench, engineers run it unchanged on a brand-new shift CSV it has never seen. Any hard-coded threshold, hidden global state, or missing zero-range guard fails immediately on fresh hardware logs&mdash;which is exactly what your Week 14 live presentation verifies.</p>
+      </div>
+      <p>Run Cell 14.1 to execute the complete Sensor Log Analyzer v2.1 end to end, inspect the per-stage <code>time.perf_counter()</code> profile, and render the diagnostic comparison figure.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 14.1: Complete Sensor Log Analyzer v2.1 demo + timing + live plot" data-packages="numpy,matplotlib">
+        <pre><code>import csv
+import io
+import math
+import time
+import numpy as np
+import matplotlib.pyplot as plt
+
+# --- CONFIG (change any parameter and re-run live!) ---
+CONFIG = {
+    "min_val": 0.0,
+    "max_val": 140.0,
+    "smoother": "median",   # "median" or "mean"
+    "window": 3,
+    "warn_limit_c": 65.0,
+}
+
+FRESH_CSV = """timestamp,sensor_id,value,status
+00,S01,41.2,OK
+01,S01,43.0,OK
+02,S01,N/A,OK
+03,S01,45.8,OK
+04,S01,115.0,OK
+05,S01,49.5,OK
+06,S01,53.1,OK
+07,S01,58.4,OK
+08,S01,63.0,OK
+09,S01,67.5,WARN
+10,S01,69.2,WARN
+11,S01,-999.0,FAULT
+12,S01,70.1,WARN
+"""
+
+
+def read_rows(csv_text):
+    """Read CSV text into raw row dicts."""
+    if not csv_text.strip():
+        return []
+    return list(csv.DictReader(io.StringIO(csv_text.strip())))
+
+
+def clean_rows(raw_rows, min_val, max_val):
+    """Validate float values and split valid vs rejected rows."""
+    valid, rejected = [], []
+    for r in raw_rows:
+        try:
+            v = float(r.get("value", ""))
+        except ValueError:
+            rejected.append(r)
+            continue
+        if min_val &lt;= v &lt;= max_val:
+            valid.append({"t": int(r["timestamp"]), "sensor_id": r["sensor_id"], "value": v})
+        else:
+            rejected.append(r)
+    return valid, rejected
+
+
+def moving_average(vals, window):
+    n, h = len(vals), window // 2
+    return [sum(vals[max(0, i - h):min(n, i + h + 1)]) / (min(n, i + h + 1) - max(0, i - h)) for i in range(n)]
+
+
+def median_filter(vals, window):
+    n, h = len(vals), window // 2
+    out = []
+    for i in range(n):
+        w = sorted(vals[max(0, i - h):min(n, i + h + 1)])
+        m = len(w) // 2
+        out.append(float(w[m]) if len(w) % 2 == 1 else (w[m - 1] + w[m]) / 2.0)
+    return out
+
+
+SMOOTHERS = {"mean": moving_average, "median": median_filter}
+
+
+def smooth_values(vals, cfg):
+    name = cfg["smoother"]
+    if name not in SMOOTHERS:
+        raise ValueError(f"Unknown smoother: {name}")
+    return SMOOTHERS[name](vals, cfg["window"])
+
+
+def summarize(vals, limit_c):
+    if not vals:
+        return {"count": 0, "mean": 0.0, "max": 0.0, "warnings": 0}
+    return {
+        "count": len(vals),
+        "mean": round(sum(vals) / len(vals), 2),
+        "max": round(max(vals), 2),
+        "warnings": sum(1 for v in vals if v &gt; limit_c),
+    }
+
+
+def run_demo(csv_text, cfg):
+    timings = {}
+    t0 = time.perf_counter()
+    raw = read_rows(csv_text)
+    timings["read"] = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    valid, rejected = clean_rows(raw, cfg["min_val"], cfg["max_val"])
+    timings["clean"] = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    raw_vals = [r["value"] for r in valid]
+    sm_vals = smooth_values(raw_vals, cfg)
+    stats = summarize(sm_vals, cfg["warn_limit_c"])
+    timings["process"] = (time.perf_counter() - t0) * 1000.0
+
+    assert len(valid) + len(rejected) == len(raw)
+    return valid, rejected, raw_vals, sm_vals, stats, timings
+
+
+valid, rejected, raw_vals, sm_vals, stats, timings = run_demo(FRESH_CSV, CONFIG)
+times = [r["t"] for r in valid]
+
+fig, ax = plt.subplots(figsize=(7.2, 3.6))
+ax.plot(times, raw_vals, "o--", color="#64748b", alpha=0.75, label="Cleaned raw")
+ax.plot(times, sm_vals, "o-", color="#2f6f1b", linewidth=2.2, label=f"Smoothed ({CONFIG['smoother']}, w={CONFIG['window']})")
+ax.axhline(CONFIG["warn_limit_c"], color="#b91c1c", linestyle="--", label=f"Warn limit ({CONFIG['warn_limit_c']} C)")
+ax.set_title("Sensor Log Analyzer v2.1 — Live Final Demo")
+ax.set_xlabel("Sample Index")
+ax.set_ylabel("Temperature (C)")
+ax.grid(True, alpha=0.35)
+ax.legend()
+fig.tight_layout()
+plt.show()
+
+print(f"Summary (smoother={CONFIG['smoother']}): {stats} | rejected={len(rejected)}")
+print("Stage timings (ms):", {k: round(v, 3) for k, v in timings.items()})
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 14.2 -->
+    <section id="w1-vs-w14">
+      <h2><span class="sec-num">14.2</span>Week 01 vs. Week 14: What Changed</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th>Week 01 starting habit</th>
+              <th>Week 14 engineered pipeline</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Structure</strong></td>
+              <td>One 50-line script mixing input, math, and <code>print()</code>.</td>
+              <td>6&ndash;8 pure functions in <code>src/</code> modules wired by a zero-logic <code>main()</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Parameters</strong></td>
+              <td>Magic numbers typed inside loops.</td>
+              <td>Single top-level <code>CONFIG</code> dict passed explicitly as arguments.</td>
+            </tr>
+            <tr>
+              <td><strong>Data safety</strong></td>
+              <td>Assumes clean data; crashes on <code>"N/A"</code> or constant arrays.</td>
+              <td>Schema validation, zero-range guards, pure non-mutating cleaners, explicit <code>ValueError</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Verification</strong></td>
+              <td>Visual check of one printed line.</td>
+              <td>Automated <code>assert</code> suite testing normal, edge, invariant, and exception cases.</td>
+            </tr>
+            <tr>
+              <td><strong>Performance &amp; Output</strong></td>
+              <td>Untimed loops and unlabeled plots.</td>
+              <td><code>time.perf_counter()</code> stage profile, NumPy where needed, 5-element Matplotlib figures.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 14.3 -->
+    <section id="quality-audit">
+      <h2><span class="sec-num">14.3</span>Code Quality &amp; Explicit Exception Audit</h2>
+      <p>Before your final demo, run an automated quality audit over your functions: confirm every function has a non-empty docstring, confirm zero bare <code>except:</code> blocks exist (always catch explicit types like <code>except ValueError:</code>), and generate a clear pass/fail test report.</p>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Why bare <code>except:</code> fails code review</span>
+        <p>Writing <code>try: read_sensor_csv("") except: pass</code> catches <em>everything</em>&mdash;including typos (<code>NameError</code>), missing arguments (<code>TypeError</code>), and keyboard interrupts. Always catch the exact expected exception (e.g., <code>except ValueError:</code>) and verify that it was actually raised when expected.</p>
+      </div>
+
+      <p>Run Cell 14.2 to inspect a docstring &amp; source-code quality auditor, and Cell 14.3 to generate a formatted final test coverage report.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 14.2: Automated docstring and explicit-exception auditor">
+        <pre><code>import re
+
+
+def audit_docstrings(func_list):
+    """Return list of function names missing a non-empty docstring."""
+    return [fn.__name__ for fn in func_list if not (fn.__doc__ and fn.__doc__.strip())]
+
+
+def count_bare_excepts(source_code):
+    """Count occurrences of bare 'except:' clauses in Python source text."""
+    return len(re.findall(r"^\s*except\s*:", source_code, flags=re.MULTILINE))
+
+
+def good_stage(x):
+    """Convert raw volts to kPa."""
+    if x &lt; 0:
+        raise ValueError("Voltage cannot be negative")
+    return x * 50.0
+
+
+def undocumented_stage(x):
+    return x + 1
+
+
+bad_source = "try:\n    good_stage(-1)\nexcept:\n    pass\n"
+good_source = "try:\n    good_stage(-1)\nexcept ValueError:\n    raised = True\n"
+
+missing = audit_docstrings([good_stage, undocumented_stage])
+assert missing == ["undocumented_stage"]
+assert count_bare_excepts(bad_source) == 1
+assert count_bare_excepts(good_source) == 0
+
+print("Functions missing docstrings:", missing)
+print("Bare excepts in bad_source  :", count_bare_excepts(bad_source))
+print("Bare excepts in good_source :", count_bare_excepts(good_source))
+</code></pre>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Cell 14.3: Final test-coverage report generator">
+        <pre><code>def run_test_report(named_tests):
+    """Execute (category, fn) pairs and return structured pass/fail report."""
+    results = []
+    for category, fn in named_tests:
+        try:
+            fn()
+            results.append((category, fn.__name__, True, "OK"))
+        except AssertionError as err:
+            results.append((category, fn.__name__, False, str(err)))
+        except Exception as err:
+            results.append((category, fn.__name__, False, f"{type(err).__name__}: {err}"))
+    passed = sum(1 for _, _, ok, _ in results if ok)
+    return results, passed, len(results)
+
+
+def t_empty_input():
+    assert len([]) == 0
+
+def t_zero_range():
+    lo, hi = 42.0, 42.0
+    assert (0.0 if hi == lo else (42.0 - lo) / (hi - lo)) == 0.0
+
+def t_explicit_value_error():
+    raised = False
+    try:
+        float("N/A")
+    except ValueError:
+        raised = True
+    assert raised
+
+def t_purity():
+    src = [{"v": 1.0}]
+    copy = [dict(r) for r in src]
+    copy[0]["v"] = 9.0
+    assert src[0]["v"] == 1.0
+
+
+rows, ok_count, total = run_test_report([
+    ("Edge: empty", t_empty_input),
+    ("Edge: zero-range", t_zero_range),
+    ("Error: explicit ValueError", t_explicit_value_error),
+    ("Invariant: purity", t_purity),
+])
+
+assert ok_count == total
+print("===== CP2 Final Test Report =====")
+for cat, name, ok, msg in rows:
+    print(f"  [{'PASS' if ok else 'FAIL'}] {cat:&lt;28} ({name})")
+print(f"Total: {ok_count}/{total} passed (100%).")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 14.4 -->
+    <section id="demo-reflection">
+      <h2><span class="sec-num">14.4</span>Live Demo Checklist &amp; Reflection Guide</h2>
+      <p>Use this checklist to prepare for your required Week 14 live presentation (<strong>40% of the project grade; you must pass the final live presentation to pass the project</strong>). Every student runs their project live on a fresh dataset given on the spot and makes one live code change:</p>
+      <ol>
+        <li><strong>Dependency graph (30 s):</strong> Sketch your 6&ndash;8 functions and point out which are leaves.</li>
+        <li><strong>Fresh run (30 s):</strong> Run <code>main()</code> end to end on unseen sensor data and display the report and plot.</li>
+        <li><strong>Live CONFIG switch (30 s):</strong> Change <code>smoother</code> or <code>window</code> in <code>CONFIG</code>, re-run, and explain the visible change.</li>
+        <li><strong>Test report (30 s):</strong> Run your <code>assert</code> suite showing all edge cases passing.</li>
+      </ol>
+      <h3>Three-Paragraph Written Reflection</h3>
+      <ul>
+        <li><strong>Paragraph 1 &mdash; What I built:</strong> Describe your pipeline stages, inputs, outputs, and how your dependency graph kept stages independent.</li>
+        <li><strong>Paragraph 2 &mdash; What I learned:</strong> Name one bug that an <code>assert</code> test or pure-function rule caught (for example, zero-range division or in-place mutation).</li>
+        <li><strong>Paragraph 3 &mdash; What I would improve next:</strong> Describe one concrete next step (such as adding a new sensor channel, vectorising a slow filter, or packaging into a CLI tool).</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 14.5 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">14.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.1</span>
+          <h3>Refactoring a Week 14 Bare <code>except:</code> Test into an Explicit Check</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A student's final test suite contains <code>def test_empty(): try: read_data("") except: pass</code>. Explain two bugs in this test and fix it cleanly.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Bugs:</strong> (1) If <code>read_data("")</code> returns <code>[]</code> cleanly without raising, the test passes silently; if it was supposed to raise <code>ValueError</code>, the bug goes unnoticed. (2) Bare <code>except:</code> masks a typo like <code>read_dta("")</code> (<code>NameError</code>) as a passing test!</p>
+            <p><strong>Fix:</strong> Decide the contract first. If empty CSV returns <code>[]</code>, write <code>assert read_data("") == []</code>. If missing required headers must raise <code>ValueError</code>, catch only <code>ValueError</code> and assert <code>raised is True</code>.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.2</span>
+          <h3>Tracing a Full 14-Week Final Exam Decomposition Prompt</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Given a fresh exam problem (&ldquo;Read motor vibration CSV, drop missing/negative values, flag values above <code>CONFIG['limit']</code>, return per-motor stats and an alert count&rdquo;), show how to sketch a complete answer in 5 minutes.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>Write <code>CONFIG = {"limit": 4.5, "required": ("motor", "vib")}</code>.</li>
+              <li>List 6 small functions: <code>read_csv</code>, <code>clean_rows</code>, <code>group_by_motor</code>, <code>summarize_motors</code>, <code>count_alerts</code>, <code>run_pipeline</code>.</li>
+              <li>Code leaf functions first with zero-range/empty guards and explicit <code>ValueError</code>.</li>
+              <li>Add 4 concise <code>assert</code> tests (normal, empty, exact boundary <code>4.5</code>, conservation <code>valid + rejected == total</code>).</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 14.6 -->
+    <section id="exercises">
+      <h2><span class="sec-num">14.6</span>Exercises</h2>
+      <p>Final review exercises covering code auditing, testing, and synthesis.</p>
+
+      <section class="exercise-bank" aria-label="Week 14 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Count Function Definitions in Source Text</h3>
+          </div>
+          <p>Write <code>count_defs(source_text)</code> that counts lines starting with <code>def </code> (ignoring leading indentation).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def count_defs(source_text):
+    return sum(1 for ln in source_text.splitlines() if ln.lstrip().startswith("def "))
+
+assert count_defs("def a():\n    pass\n# def b():\ndef c(x):\n    return x") == 2</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Format Benchmark Duration</h3>
+          </div>
+          <p>Write <code>format_duration(seconds)</code> formatting values below 1 s in milliseconds (e.g., <code>"12.5 ms"</code>) and values &gt;= 1 s in seconds (e.g., <code>"2.35 s"</code>).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def format_duration(seconds):
+    if seconds &lt; 1.0:
+        return f"{seconds * 1000.0:.1f} ms"
+    return f"{seconds:.2f} s"
+
+assert format_duration(0.0125) == "12.5 ms"
+assert format_duration(2.349) == "2.35 s"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Count Non-Empty Code Lines</h3>
+          </div>
+          <p>Write <code>code_line_count(source_text)</code> counting lines that are neither blank nor comment-only (starting with <code>#</code>).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def code_line_count(source_text):
+    return sum(1 for ln in source_text.splitlines() if ln.strip() and not ln.strip().startswith("#"))
+
+assert code_line_count("# comment\n\nx = 1\n  y = 2  \n") == 2</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Synthetic CSV Test-Data Generator</h3>
+          </div>
+          <p>Write <code>generate_test_csv(sensor_ids, n_per_sensor)</code> producing a valid CSV string with columns <code>timestamp,sensor_id,value,status</code> for repeatable demo and benchmark runs.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import csv, io
+
+def generate_test_csv(sensor_ids, n_per_sensor):
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=["timestamp", "sensor_id", "value", "status"])
+    writer.writeheader()
+    for i in range(n_per_sensor):
+        for sid in sensor_ids:
+            writer.writerow({"timestamp": f"{i:02d}", "sensor_id": sid, "value": round(20.0 + i * 0.5, 2), "status": "OK"})
+    return buf.getvalue()
+
+text = generate_test_csv(["S1", "S2"], 3)
+rows = list(csv.DictReader(io.StringIO(text)))
+assert len(rows) == 6</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Score a Self-Audit Checklist Dict</h3>
+          </div>
+          <p>Write <code>score_checklist(checks_dict)</code> taking <code>{item: bool}</code> and returning <code>(passed_count, total_count, failed_items)</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def score_checklist(checks_dict):
+    failed = [k for k, ok in checks_dict.items() if not ok]
+    total = len(checks_dict)
+    return total - len(failed), total, failed
+
+assert score_checklist({"pure": True, "tests": True, "plot": False}) == (2, 3, ["plot"])</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Compare Two Pipeline Outputs for Regressions</h3>
+          </div>
+          <p>Write <code>diff_summaries(old_summary, new_summary, tol=1e-6)</code> returning a list of sensor IDs whose <code>mean</code> changed by more than <code>tol</code> or whose keys differ.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def diff_summaries(old_summary, new_summary, tol=1e-6):
+    changed = []
+    for sid in sorted(set(old_summary) | set(new_summary)):
+        if sid not in old_summary or sid not in new_summary:
+            changed.append(sid)
+        elif not math.isclose(old_summary[sid]["mean"], new_summary[sid]["mean"], abs_tol=tol):
+            changed.append(sid)
+    return changed
+
+assert diff_summaries({"S1": {"mean": 20.0}}, {"S1": {"mean": 20.0}, "S2": {"mean": 30.0}}) == ["S2"]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Verify Expected Output Files in a Temp Directory</h3>
+          </div>
+          <p>Write <code>validate_outputs(output_dir, expected_files)</code> using <code>pathlib.Path</code> that verifies every expected file exists AND is non-empty (<code>stat().st_size &gt; 0</code>), returning a list of problem descriptions.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import tempfile
+from pathlib import Path
+
+def validate_outputs(output_dir, expected_files):
+    root = Path(output_dir)
+    issues = []
+    for name in expected_files:
+        p = root / name
+        if not p.is_file():
+            issues.append(f"missing: {name}")
+        elif p.stat().st_size == 0:
+            issues.append(f"empty: {name}")
+    return issues
+
+with tempfile.TemporaryDirectory() as td:
+    (Path(td) / "report.txt").write_text("ok", encoding="utf-8")
+    (Path(td) / "cleaned.csv").write_text("", encoding="utf-8")
+    assert validate_outputs(td, ["report.txt", "cleaned.csv", "plot.png"]) == ["empty: cleaned.csv", "missing: plot.png"]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Automated Equivalence &amp; Speedup Verifier</h3>
+          </div>
+          <p>Write <code>verify_optimization(ref_fn, opt_fn, arg, runs=5)</code> that asserts <code>ref_fn(arg) == opt_fn(arg)</code> and returns <code>{"equal": True, "speedup": ref_ms / opt_ms}</code> using <code>time.perf_counter()</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import time
+
+def verify_optimization(ref_fn, opt_fn, arg, runs=5):
+    assert ref_fn(arg) == opt_fn(arg), "Optimized output differs from reference"
+    def time_runs(fn):
+        t0 = time.perf_counter()
+        for _ in range(runs):
+            fn(arg)
+        return (time.perf_counter() - t0) * 1000.0 / runs
+    ref_ms = time_runs(ref_fn)
+    opt_ms = time_runs(opt_fn)
+    return {"equal": True, "speedup": ref_ms / max(opt_ms, 1e-9)}
+
+res = verify_optimization(lambda xs: sorted(xs)[-1], max, list(range(1000)), runs=3)
+assert res["equal"] is True and res["speedup"] &gt; 0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Full Exam-Style 6-Function Battery Pack Pipeline</h3>
+          </div>
+          <p>From scratch, write a 6-function pipeline processing cell voltage CSV lines <code>cell,volts</code>: (1) parse CSV, (2) reject invalid/out-of-range voltages outside <code>[2.5, 4.3]</code>, (3) compute pack total voltage and imbalance <code>max - min</code>, (4) classify pack as <code>"BALANCED"</code> (imbalance &lt;= 0.05 V) or <code>"REBALANCE"</code>, (5) format summary, (6) wire in <code>analyze_pack(csv_text)</code> + 4 assertions.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import csv, io, math
+
+def parse_pack_csv(text):
+    return list(csv.DictReader(io.StringIO(text.strip()))) if text.strip() else []
+
+def clean_cells(rows, lo=2.5, hi=4.3):
+    valid, rej = [], []
+    for r in rows:
+        try:
+            v = float(r["volts"])
+        except (ValueError, KeyError):
+            rej.append(r); continue
+        if lo &lt;= v &lt;= hi:
+            valid.append((r["cell"].strip(), v))
+        else:
+            rej.append(r)
+    return valid, rej
+
+def pack_metrics(valid):
+    if not valid:
+        return {"total_v": 0.0, "imbalance_v": 0.0}
+    vs = [v for _, v in valid]
+    return {"total_v": round(sum(vs), 3), "imbalance_v": round(max(vs) - min(vs), 3)}
+
+def pack_status(imbalance_v, max_imbalance=0.05):
+    return "BALANCED" if imbalance_v &lt;= max_imbalance else "REBALANCE"
+
+def format_pack(metrics, status, valid_n, rej_n):
+    return f"[{status}] cells={valid_n} (rej={rej_n}) total={metrics['total_v']:.2f}V imb={metrics['imbalance_v']:.3f}V"
+
+def analyze_pack(csv_text):
+    raw = parse_pack_csv(csv_text)
+    valid, rej = clean_cells(raw)
+    m = pack_metrics(valid)
+    st = pack_status(m["imbalance_v"])
+    return format_pack(m, st, len(valid), len(rej))
+
+out = analyze_pack("cell,volts\nC1,3.70\nC2,3.72\nC3,ERR\nC4,3.71")
+assert "[BALANCED]" in out and "cells=3 (rej=1)" in out</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 14.7 -->
+    <section id="self-check">
+      <h2><span class="sec-num">14.7</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w14-heading">
+        <div class="sc-head">
+          <h3 id="sc-w14-heading">Week 14 Self-Check</h3>
+          <p>Final synthesis self-check across the complete CP2 pipeline mindset.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> What are the four canonical pipeline stages practised throughout CP2?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14_q1" value="a"> Print &rarr; Loop &rarr; Guess &rarr; Patch</label>
+            <label class="sc-choice"><input type="radio" name="w14_q1" value="b"> Import &rarr; Mutate &rarr; Sort &rarr; Delete</label>
+            <label class="sc-choice"><input type="radio" name="w14_q1" value="c"> Read &rarr; Clean &rarr; Process &rarr; Output</label>
+            <label class="sc-choice"><input type="radio" name="w14_q1" value="d"> Compile &rarr; Link &rarr; Flash &rarr; Reboot</label>
+          </div>
+          <div class="sc-solution"><p>Every CP2 tool serves one of the four pipeline stages: <strong>Read &rarr; Clean &rarr; Process &rarr; Output</strong>, verified with <code>assert</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Why should a final-project test suite never contain bare <code>except:</code> blocks?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14_q2" value="a"> Bare <code>except:</code> swallows unrelated bugs such as <code>NameError</code> or <code>TypeError</code>, creating false passes.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q2" value="b"> Bare <code>except:</code> disables NumPy.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q2" value="c"> Python 3 cannot run <code>try / except</code> inside functions.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q2" value="d"> Bare <code>except:</code> deletes CSV files.</label>
+          </div>
+          <div class="sc-solution"><p>Always catch the specific expected exception type (such as <code>ValueError</code> or <code>json.JSONDecodeError</code>) and assert that it occurred.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> During a live demo, you change <code>CONFIG["window"]</code> from <code>3</code> to <code>5</code> and re-run without editing any function body. Which CP2 design principle makes this possible?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14_q3" value="a"> Copying the same magic number into every function.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q3" value="b"> Using mutable default list arguments.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q3" value="c"> Printing inside leaf calculations.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q3" value="d"> Centralising parameters in a top-level <code>CONFIG</code> block and passing them explicitly into pure functions.</label>
+          </div>
+          <div class="sc-solution"><p>Parameterising stages through <code>CONFIG</code> separates tuning choices from function logic.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="40" data-tol="0.01" data-unit="%">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> In CP2's semester project grading breakdown (weekly steps 30%, random demos 30%, final live presentation 40%), what percentage of the project grade comes from the final live presentation?</p>
+          <div class="sc-solution"><p>The final live presentation counts for <strong>40%</strong> of the project grade (alongside 30% weekly PyQuest steps and 30% random 3&ndash;4 minute demos), and passing it is required to pass the project.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="__doc__|func.__doc__" data-placeholder="function attribute">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which attribute on a Python function object stores its docstring so an automated quality auditor can check whether documentation is present?</p>
+          <div class="sc-solution"><p>Python stores the docstring string (or <code>None</code>) in <strong><code>func.__doc__</code></strong>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which sequence represents the disciplined CP2 workflow when asked to speed up a slow, messy script?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w14_q6" value="a"> Optimise randomly &rarr; remove tests &rarr; print result.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q6" value="b"> Lock behaviour with <code>assert</code> &rarr; decompose into pure stages &rarr; profile with <code>time.perf_counter()</code> &rarr; optimise only the bottleneck &rarr; re-verify tests.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q6" value="c"> Merge all modules into one file &rarr; guess which line is slow.</label>
+            <label class="sc-choice"><input type="radio" name="w14_q6" value="d"> Replace <code>assert</code> with bare <code>except: pass</code>.</label>
+          </div>
+          <div class="sc-solution"><p>Always protect correctness with assertions first, measure to find the real bottleneck, optimise cleanly, and re-verify every test.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="project-step-box" aria-labelledby="project-step-heading">
+      <div class="project-step-head">
+        <span class="project-step-tag">Project step &middot; Week 14</span>
+        <span class="project-step-due">Required in Week 14 live session</span>
+      </div>
+      <h3 id="project-step-heading">Prepare for Your Final Live Presentation</h3>
+      <p>Get ready for the required Week 14 live presentation (40% of project grade; must pass to pass the project):</p>
+      <ul>
+        <li>Verify that your project runs cleanly end to end on an unseen dataset given on the spot, with all tests passing and clean figures generated.</li>
+        <li>Be ready to walk through your dependency graph, explain any line of your code, and make one live code change during your presentation.</li>
+      </ul>
+      <div class="project-step-actions">
+        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/cp2/">Submit step in PyQuest</a>
+      </div>
+      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w13/">&larr; Week 13: Improve &amp; Extend</a>
+      <a href="../">Course home</a>
+      <a href="../exam-prep/">Exam Prep &amp; Review &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 14 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>
