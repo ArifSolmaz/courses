@@ -382,7 +382,7 @@ footer {
       <div class="info-card"><div class="label">Course Code</div><div class="value">DSA</div></div>
       <div class="info-card"><div class="label">Semester</div><div class="value">Spring 2026-27</div></div>
       <div class="info-card"><div class="label">Credits / Hours</div><div class="value">3 hours/week</div></div>
-      <div class="info-card"><div class="label">Format</div><div class="value">Google Colab Notebooks</div></div>
+      <div class="info-card"><div class="label">Format</div><div class="value">Google Colab Notebooks (1 per week) + PyQuest Arena</div></div>
       <div class="info-card"><div class="label">Language</div><div class="value">Python 3</div></div>
       <div class="info-card"><div class="label">Office Hours</div><div class="value">Wednesday, 09:00–11:00 AM</div></div>
     </div>
@@ -392,10 +392,10 @@ footer {
   <div class="section">
     <h2 class="section-title">Course Description</h2>
     <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:1rem;">
-      This course teaches empirical complexity reasoning through Python. Given a performance problem, students learn to identify the bottleneck, choose the right data structure or algorithm, implement the solution, and benchmark to prove the choice was correct. Every week teaches a new data structure or algorithm but always in service of one core skill: <strong style="color:var(--text);">choosing the right tool and proving it was the right choice through measurement</strong>.
+      This course teaches empirical complexity reasoning through Python. Given a performance problem, students learn to identify the bottleneck, choose the right data structure or algorithm, implement it cleanly with Python classes, and prove the choice empirically using exact operation counting (<code style="color:var(--py-yellow);">count_ops</code>) and <code style="color:var(--py-yellow);">time.perf_counter()</code> benchmarks. Every week teaches a new data structure or algorithm in service of one core skill: <strong style="color:var(--text);">choosing the right tool and proving it was the right choice through measurement</strong>.
     </p>
     <p style="font-size:0.88rem; color:var(--text-muted);">
-      The course is delivered entirely through Google Colab notebooks. Each week uses one notebook containing the lesson and practice activities. Students work at their own pace within the weekly deadline.
+      The course combines weekly Google Colab notebooks (<code style="color:var(--py-yellow);">Week_01.ipynb</code>&ndash;<code style="color:var(--py-yellow);">Week_14.ipynb</code>) with interactive browser practice in <a href="../../../pyquest/dsa/" style="color:var(--py-blue-light);">PyQuest Arena</a> (including Week 1 onboarding, an ungraded CP1+CP2 warm-up diagnostic, and CP1/CP2 review access). Each week provides one notebook containing lessons, worked examples, and benchmarks. Weekly notebooks, PyQuest activities, the warm-up diagnostic, and projects are ungraded self-study with no weekly submission or weekly deadline required, following the 14-week topic sequence toward the midterm and final exams.
     </p>
   </div>
 
@@ -404,14 +404,14 @@ footer {
     <h2 class="section-title">Learning Outcomes</h2>
     <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:1rem;">Upon successful completion of this course, the student will be able to:</p>
     <ol class="outcome-list">
-      <li>Analyze algorithm complexity using Big-O notation and verify predictions with empirical benchmarks.</li>
-      <li>Evaluate Python built-in data structures (list, dict, set) by measuring their real operation costs.</li>
-      <li>Select appropriate linear data structures (stack, queue, deque) based on access pattern requirements.</li>
-      <li>Apply recursion and memoization to transform exponential algorithms into efficient solutions.</li>
-      <li>Choose between O(n), O(log n), and O(1) approaches (linear search, binary search, hashing) based on data characteristics.</li>
-      <li>Implement and benchmark tree-based structures (heaps, BSTs) for ordered and prioritized data access.</li>
-      <li>Model network problems using graphs and apply BFS, DFS, and Dijkstra's algorithm appropriately.</li>
-      <li>Apply dynamic programming to eliminate redundant computation and benchmark the improvement.</li>
+      <li>Measure and predict algorithm growth by counting operations (<code style="color:var(--py-yellow);">count_ops</code>), plotting curves, and timing code with <code style="color:var(--py-yellow);">time.perf_counter()</code>, comparing <code style="color:var(--py-yellow);">list</code> vs <code style="color:var(--py-yellow);">set</code> lookup.</li>
+      <li>Build foundational Python classes (<code style="color:var(--py-yellow);">__init__</code>, <code style="color:var(--py-yellow);">self</code>, <code style="color:var(--py-yellow);">__len__</code>, <code style="color:var(--py-yellow);">__getitem__</code>) and implement a growable <code style="color:var(--py-yellow);">DynamicArray</code> to explain why <code style="color:var(--py-yellow);">append</code> is amortized O(1) while <code style="color:var(--py-yellow);">insert(0)</code> is O(n).</li>
+      <li>Implement linear data structures &mdash; linked lists (<code style="color:var(--py-yellow);">Node</code> class, insert/delete, robot undo trail), stacks, queues, deques, and a fixed-capacity <code style="color:var(--py-yellow);">RingBuffer</code> &mdash; and apply them to sensor streams and G-code bracket checking.</li>
+      <li>Trace recursive call stacks step by step in Trace It and use memoization as a first look at caching repeated recursive calls.</li>
+      <li>Compare linear vs binary search ("sort once, search many times") and measure operation counts for insertion sort and merge sort across input shapes.</li>
+      <li>Implement hash tables (chaining and linear probing) and binary heaps / priority queues (including a welding task scheduler) and prove their lookup and scheduling advantages.</li>
+      <li>Build binary trees and binary search trees (insert, search, delete), trace standard traversals, and demonstrate balanced O(log n) vs degenerate O(n) behavior by insertion order.</li>
+      <li>Represent graphs with adjacency lists and matrices, run BFS and DFS, find shortest robot paths on 2D occupancy grids with BFS (with weighted paths deferred to third-year Algorithm Analysis), and synthesize a benchmarked capstone project.</li>
     </ol>
   </div>
 
@@ -429,135 +429,140 @@ footer {
       </thead>
       <tbody>
         <!-- PHASE 1 -->
-        <tr class="phase-row"><td colspan="4">Phase 1 &middot; Learning to Measure &amp; Predict (Weeks 1-2)</td></tr>
+        <tr class="phase-row"><td colspan="4">Phase 1 &middot; Measuring Cost &amp; Growable Arrays (Weeks 1&ndash;2)</td></tr>
         <tr>
           <td class="week-num-cell">01</td>
-          <td><div class="topic-title">The Measuring Mindset: Big-O &amp; Benchmarking</div></td>
-          <td class="topic-items">Big-O concepts, benchmark logic, matplotlib review</td>
+          <td><div class="topic-title">Measuring Cost &amp; Python Classes Primer (Part 1)</div></td>
+          <td class="topic-items">Count operations (<code style="color:var(--py-yellow);">count_ops</code>), plot growth, <code style="color:var(--py-yellow);">time.perf_counter()</code>; <code style="color:var(--py-yellow);">list</code> vs <code style="color:var(--py-yellow);">set</code> lookup; PyQuest onboarding, ungraded CP1+CP2 warm-up diagnostic, Python Classes Primer (Part 1)</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_01.ipynb" target="_blank" rel="noopener">Week 1 notebook</a>
           </td>
         </tr>
         <tr>
           <td class="week-num-cell">02</td>
-          <td><div class="topic-title">Know Your Tools: Python Built-in Costs</div></td>
-          <td class="topic-items">list/dict/set operation costs, membership benchmarks</td>
+          <td><div class="topic-title">Arrays &amp; Python Built-in Costs (Classes Part 2)</div></td>
+          <td class="topic-items">Growable array (<code style="color:var(--py-yellow);">DynamicArray</code>), cheap <code style="color:var(--py-yellow);">append</code> vs expensive <code style="color:var(--py-yellow);">insert(0)</code>, Python Classes Primer (Part 2)</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_02.ipynb" target="_blank" rel="noopener">Week 2 notebook</a>
           </td>
         </tr>
 
         <!-- PHASE 2 -->
-        <tr class="phase-row"><td colspan="4">Phase 2 &middot; First Data Structure Choices (Weeks 3-4)</td></tr>
+        <tr class="phase-row"><td colspan="4">Phase 2 &middot; Linear Data Structures (Weeks 3&ndash;4)</td></tr>
         <tr>
           <td class="week-num-cell">03</td>
-          <td><div class="topic-title">The Right Queue: Stack, Queue &amp; Deque</div></td>
-          <td class="topic-items">Stack/Queue/Deque ADT, list pop(0) vs deque popleft benchmark</td>
+          <td><div class="topic-title">Linked Lists</div></td>
+          <td class="topic-items"><code style="color:var(--py-yellow);">Node</code> class, insert/delete, pointer tracing, robot undo trail</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_03.ipynb" target="_blank" rel="noopener">Week 3 notebook</a>
           </td>
         </tr>
         <tr>
           <td class="week-num-cell">04</td>
-          <td><div class="topic-title">Divide &amp; Remember: Recursion &amp; Memoization</div></td>
-          <td class="topic-items">Recursion, call stack, memoization, naive vs memoized benchmark</td>
+          <td><div class="topic-title">Stack, Queue &amp; Deque</div></td>
+          <td class="topic-items">Ring buffer (<code style="color:var(--py-yellow);">RingBuffer</code>) for a sensor stream; G-code bracket checker; <code style="color:var(--py-yellow);">deque.popleft()</code> vs <code style="color:var(--py-yellow);">list.pop(0)</code></td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_04.ipynb" target="_blank" rel="noopener">Week 4 notebook</a>
           </td>
         </tr>
 
         <!-- PHASE 3 -->
-        <tr class="phase-row"><td colspan="4">Phase 3 &middot; Choosing Between O(n), O(log n), O(1) (Weeks 5-7)</td></tr>
+        <tr class="phase-row"><td colspan="4">Phase 3 &middot; Recursion, Searching &amp; Sorting (Weeks 5&ndash;7)</td></tr>
         <tr>
           <td class="week-num-cell">05</td>
-          <td><div class="topic-title">Finding Things: Linear vs Binary Search</div></td>
-          <td class="topic-items">Linear vs binary search, sorted data trade-off</td>
+          <td><div class="topic-title">Recursion</div></td>
+          <td class="topic-items">Call stack in Trace It; base &amp; recursive cases; memoization only as a first look</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_05.ipynb" target="_blank" rel="noopener">Week 5 notebook</a>
           </td>
         </tr>
         <tr>
           <td class="week-num-cell">06</td>
-          <td><div class="topic-title">Ordering Things: Sorting Algorithms</div></td>
-          <td class="topic-items">Insertion/merge/quick sort concepts and benchmarks</td>
+          <td><div class="topic-title">Searching: Linear vs Binary</div></td>
+          <td class="topic-items">Linear vs binary search, <code style="color:var(--py-yellow);">bisect</code>, "sort once, search many times" break-even trade-off</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_06.ipynb" target="_blank" rel="noopener">Week 6 notebook</a>
           </td>
         </tr>
         <tr>
           <td class="week-num-cell">07</td>
-          <td><div class="topic-title">Instant Lookup: Hashing</div></td>
-          <td class="topic-items">Hash table concepts, dict lookup benchmarks</td>
+          <td><div class="topic-title">Sorting: Insertion &amp; Merge Sort</div></td>
+          <td class="topic-items">Insertion sort and merge sort, exact operation counts compared across input shapes, Python Timsort</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_07.ipynb" target="_blank" rel="noopener">Week 7 notebook</a>
           </td>
         </tr>
 
         <!-- PHASE 4 -->
-        <tr class="phase-row"><td colspan="4">Phase 4 &middot; Hierarchical Structures (Weeks 8-10)</td></tr>
+        <tr class="phase-row"><td colspan="4">Phase 4 &middot; Hashing &amp; Priority Queues (Weeks 8&ndash;9)</td></tr>
         <tr>
           <td class="week-num-cell">08</td>
-          <td><div class="topic-title">Always the Best: Heap &amp; Priority Queue</div></td>
-          <td class="topic-items">heapq module, sorted() vs heapq for top-k benchmark</td>
+          <td><div class="topic-title">Hash Tables</div></td>
+          <td class="topic-items">Hash functions, collisions, load factor; separate chaining and linear probing (with tombstones)</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_08.ipynb" target="_blank" rel="noopener">Week 8 notebook</a>
           </td>
         </tr>
         <tr>
           <td class="week-num-cell">09</td>
-          <td><div class="topic-title">Hierarchical Data: Trees &amp; Traversal</div></td>
-          <td class="topic-items">Tree concept, in/pre/post/level-order traversal</td>
+          <td><div class="topic-title">Heap &amp; Priority Queue</div></td>
+          <td class="topic-items">Binary heap (<code style="color:var(--py-yellow);">sift_up</code>/<code style="color:var(--py-yellow);">sift_down</code>, <code style="color:var(--py-yellow);">heapq</code>); welding task scheduler; top-k vs sorting</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_09.ipynb" target="_blank" rel="noopener">Week 9 notebook</a>
           </td>
         </tr>
+
+        <!-- PHASE 5 -->
+        <tr class="phase-row"><td colspan="4">Phase 5 &middot; Trees &amp; Binary Search Trees (Weeks 10&ndash;11)</td></tr>
         <tr>
           <td class="week-num-cell">10</td>
-          <td><div class="topic-title">Ordered Hierarchy: Binary Search Trees</div></td>
-          <td class="topic-items">BST search/insert, balanced vs skewed performance</td>
+          <td><div class="topic-title">Trees &amp; Traversals</div></td>
+          <td class="topic-items">Tree terminology, <code style="color:var(--py-yellow);">TreeNode</code>, pre-order, in-order, post-order, and level-order traversals</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_10.ipynb" target="_blank" rel="noopener">Week 10 notebook</a>
           </td>
         </tr>
-
-        <!-- PHASE 5 -->
-        <tr class="phase-row"><td colspan="4">Phase 5 &middot; Network Structures (Weeks 11-12)</td></tr>
         <tr>
           <td class="week-num-cell">11</td>
-          <td><div class="topic-title">Connected Data: Graphs, BFS &amp; DFS</div></td>
-          <td class="topic-items">Graph representation (adj list), BFS/DFS, shortest path by edges</td>
+          <td><div class="topic-title">Binary Search Trees</div></td>
+          <td class="topic-items">BST insert, search, and delete; balanced O(log n) vs degenerate O(n) by insertion order</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_11.ipynb" target="_blank" rel="noopener">Week 11 notebook</a>
           </td>
         </tr>
+
+        <!-- PHASE 6 -->
+        <tr class="phase-row"><td colspan="4">Phase 6 &middot; Graphs &amp; Robot Grid Paths (Weeks 12&ndash;13)</td></tr>
         <tr>
           <td class="week-num-cell">12</td>
-          <td><div class="topic-title">Weighted Paths: Dijkstra's Algorithm</div></td>
-          <td class="topic-items">Dijkstra basics, weighted graph routing</td>
+          <td><div class="topic-title">Graphs: BFS &amp; DFS</div></td>
+          <td class="topic-items">Adjacency list vs adjacency matrix, BFS/DFS traversals, connected components (<strong>Graph Quest</strong> opens in PyQuest)</td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_12.ipynb" target="_blank" rel="noopener">Week 12 notebook</a>
           </td>
         </tr>
-
-        <!-- PHASE 6 -->
-        <tr class="phase-row"><td colspan="4">Phase 6 &middot; Algorithmic Optimization (Week 13)</td></tr>
         <tr>
           <td class="week-num-cell">13</td>
-          <td><div class="topic-title">Trading Memory for Speed: Dynamic Programming</div></td>
-          <td class="topic-items">DP classic problems, memoization/DP benchmarks</td>
+          <td><div class="topic-title">Grid Paths for a Robot</div></td>
+          <td class="topic-items">2D occupancy grid, BFS shortest obstacle-free path &amp; parent reconstruction; weighted paths only as a pointer to third-year <a class="nb-link" href="../../../aa/">Algorithm Analysis (AA)</a></td>
           <td>
             <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_13.ipynb" target="_blank" rel="noopener">Week 13 notebook</a>
           </td>
         </tr>
 
         <!-- PHASE 7 -->
-        <tr class="phase-row"><td colspan="4">Phase 7 &middot; Proving Mastery (Week 14)</td></tr>
+        <tr class="phase-row"><td colspan="4">Phase 7 &middot; Capstone Project (Week 14)</td></tr>
         <tr>
           <td class="week-num-cell">14</td>
-          <td><div class="topic-title">Final Project: Fast Log Indexer</div></td>
-          <td class="topic-items">dict/set indexing, fast queries, benchmark report + plot + conclusion</td>
+          <td><div class="topic-title">Project: Fast Log Indexer or Expanded Mechatronics Project</div></td>
+          <td class="topic-items">Fast log indexer (<code style="color:var(--py-yellow);">dict</code>/<code style="color:var(--py-yellow);">set</code> + benchmark report), or an expanded version of the project notebooks in <code style="color:var(--py-yellow);">spring/dsa/web/</code>:
+            <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P1_GCodeValidator.ipynb" target="_blank" rel="noopener">G-code validator</a>,
+            <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P2_VibrationSpikeDetector.ipynb" target="_blank" rel="noopener">vibration spike detector</a>,
+            <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P3_RoboticArmUndoRedo.ipynb" target="_blank" rel="noopener">robotic arm undo/redo</a>,
+            <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P4_WeldingTaskScheduler.ipynb" target="_blank" rel="noopener">welding task scheduler</a>
+          </td>
           <td>
-            <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_14.ipynb" target="_blank">Week_14.ipynb</a>
+            <a class="nb-link" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_14.ipynb" target="_blank" rel="noopener">Week 14 notebook</a>
           </td>
         </tr>
       </tbody>
@@ -591,7 +596,7 @@ footer {
         <tr>
           <td>Midterm Exam</td>
           <td class="pct">50%</td>
-          <td>Written/practical exam covering Weeks 1-7 concepts</td>
+          <td>Written/practical exam covering Weeks 1&ndash;7 concepts (Measuring Cost through Sorting)</td>
         </tr>
         <tr>
           <td>Final Exam</td>
@@ -600,15 +605,15 @@ footer {
         </tr>
       </tbody>
     </table>
-    <p>Assessment consists only of the midterm exam (50%) and final exam (50%). Weekly notebooks, exercises, projects, demonstrations and presentations are ungraded practice; no weekly submission is required.</p>
+    <p>Assessment consists only of the midterm exam (50%) and final exam (50%). Weekly notebooks, PyQuest exercises, the Week 1 CP1+CP2 warm-up diagnostic, projects, demonstrations, and presentations are ungraded practice; no weekly submission or weekly deadline is required.</p>
 
     <div class="policy-block">
       <h3>Practice Feedback Checklist</h3>
       <ul>
         <li><strong>Completeness:</strong> Core functionality explored during practice</li>
         <li><strong>Correctness:</strong> Code produces expected output for given inputs</li>
-        <li><strong>Code quality:</strong> Readable variable names, proper indentation, comments where appropriate</li>
-        <li><strong>Benchmarking rigor:</strong> Evidence of proper measurement methodology, correct interpretation of results, and justified data structure choices</li>
+        <li><strong>Code quality:</strong> Clean classes, readable variable names, proper indentation, comments where appropriate</li>
+        <li><strong>Benchmarking rigor:</strong> Evidence of proper measurement using <code style="color:var(--py-yellow);">count_ops</code> and <code style="color:var(--py-yellow);">time.perf_counter()</code>, correct interpretation of growth curves, and justified data structure choices</li>
       </ul>
     </div>
   </div>
@@ -647,9 +652,10 @@ footer {
   <div class="section">
     <h2 class="section-title">References &amp; Resources</h2>
     <ul class="ref-list">
-      <li><strong>Primary:</strong> Course notebooks (provided weekly via Google Colab)</li>
-      <li><strong>PyQuest Arena:</strong> <a href="../../../pyquest/dsa/">DSA interactive practice</a> &mdash; data structures, tracing, complexity labs, and algorithm challenges in your browser</li>
-      <li><strong>Python Documentation:</strong> docs.python.org &mdash; Official Python 3 reference</li>
+      <li><strong>Primary:</strong> Course notebooks (provided weekly via Google Colab) &amp; capstone starter notebooks in <code style="color:var(--py-yellow);">spring/dsa/web/</code></li>
+      <li><strong>PyQuest Arena:</strong> <a href="../../../pyquest/dsa/" style="color:var(--py-blue-light);">DSA interactive practice</a> &mdash; Structure Lab (BUILD), Trace It (WATCH), Complexity Lab (<code style="color:var(--py-yellow);">count_ops</code> MEASURE), Algorithm Arena, Graph Quest (from Week 12), Week 1 onboarding, ungraded CP1+CP2 warm-up diagnostic, and CP1/CP2 review access</li>
+      <li><strong>Next Course (3rd Year):</strong> <a href="../../../aa/" style="color:var(--py-blue-light);">Algorithm Analysis (AA)</a> &mdash; continues from Week 13 Grid BFS into weighted shortest paths and advanced algorithm design</li>
+      <li><strong>Python Documentation:</strong> docs.python.org &mdash; Official Python 3 reference (<code style="color:var(--py-yellow);">time.perf_counter</code>, <code style="color:var(--py-yellow);">collections.deque</code>, <code style="color:var(--py-yellow);">bisect</code>, <code style="color:var(--py-yellow);">heapq</code>)</li>
       <li><strong>Grokking Algorithms</strong> &mdash; Aditya Bhargava</li>
       <li><strong>Problem Solving with Algorithms and Data Structures using Python</strong> &mdash; Brad Miller &amp; David Ranum (free online)</li>
       <li><strong>Introduction to Algorithms (CLRS)</strong> &mdash; Cormen, Leiserson, Rivest, Stein (reference)</li>
@@ -659,7 +665,7 @@ footer {
 </div>
 
 <footer>
-  DSA &mdash; Data Structures and Algorithms &middot; Istanbul University &middot; Spring 2026-27 &middot; Dr. Arif Solmaz
+  DSA &mdash; Data Structures and Algorithms &middot; Istanbul Health and Technology University (ISTUN) &middot; Spring 2026-27 &middot; Dr. Arif Solmaz
 </footer>
 
 <script>

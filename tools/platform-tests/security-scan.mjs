@@ -204,6 +204,7 @@ function listPublicFiles(dir) {
     "engine/learning-coach.js",
     "engine/onboarding-help.js",
     "engine/teacher-mode.js",
+    "engine/dsa-labs.js",
     "packs/registry.js",
     "packs/cp1/manifest.js",
     "packs/cp1/core-catalog.js",
@@ -215,6 +216,9 @@ function listPublicFiles(dir) {
     "packs/cp2/manifest.js",
     "packs/cp2/bank-w01-w04.js",
     "packs/dsa/manifest.js",
+    "packs/dsa/bank-w01-w04.js",
+    "packs/dsa/algo-arena.js",
+    "packs/dsa/WEEKS_5_14_BLUEPRINT.md",
   ];
   const missingFiles = requiredPlatformFiles.filter((f) => !fs.existsSync(path.join(PYQUEST_DIR, f)));
   check(
@@ -286,6 +290,8 @@ function listPublicFiles(dir) {
       "deck-mastery.js",
       "final-exam.js",
       "onboarding-help.js",
+      "dsa-labs.js",
+      "algo-arena.js",
       "packs/",
     ];
     const eagerHits = forbiddenEager.filter((name) => staticSrcs.some((s) => s.includes(name)));
@@ -351,7 +357,8 @@ function listPublicFiles(dir) {
       rel === "engine/pyquest-core.js" ||
       rel === "engine/review-bridge.js" ||
       rel === "engine/pacing-engine.js" ||
-      rel === "engine/onboarding-help.js"
+      rel === "engine/onboarding-help.js" ||
+      rel === "engine/dsa-labs.js"
     );
   });
 
@@ -360,6 +367,7 @@ function listPublicFiles(dir) {
     { label: "solution template literal (solution: py`)", re: /["']?solution["']?\s*:\s*py`/g },
     { label: "solution string literal (solution: \"...\")", re: /["']?solution["']?\s*:\s*["'`][^"'`]{3,}/g },
     { label: "alt_solution literal in public data", re: /["']?alt_solution["']?\s*:\s*["'`]/g },
+    { label: "expected_growth_class secret in public data", re: /["']?expected_growth_class["']?\s*:/g },
     { label: "correct_order array in public data", re: /["']?correct_order["']?\s*:\s*\[/g },
     { label: "correctIndex/answerIndex in public data", re: /["']?(?:correctIndex|answerIndex)["']?\s*:\s*\d/g },
     { label: "Escape Room expect answer in public data", re: /["']?expect["']?\s*:\s*["'][^"']+["']/g },
@@ -478,6 +486,8 @@ function listPublicFiles(dir) {
     "engine/onboarding-help.js",
     "engine/final-exam.js",
     "engine/pyquest-core.js",
+    "engine/dsa-labs.js",
+    "packs/dsa/algo-arena.js",
   ];
   const allowedInternalLegacyStrings = new Set([
     "legacy_backfill",
@@ -667,6 +677,41 @@ function listPublicFiles(dir) {
     /Object\.defineProperty\(globalThis,\s*["']PQHelp["']/.test(helpSrc) &&
       /Object\.freeze\(api\)/.test(helpSrc) &&
       /PQTeacher\.isDemoMode/.test(helpSrc)
+  );
+
+  // Step 6: DSA Labs & Algorithm Arena hardening + zero AA Cloudflare board/banner scripts
+  const dsaLabsSrc = read("engine/dsa-labs.js");
+  check(
+    "dsa-labs: loaded lazily via platform-shell.js, freezes non-writable globalThis.PQDsaLabs & uses zero time.time()",
+    /engine\/dsa-labs\.js/.test(shellSrc) &&
+      /Object\.defineProperty\(globalThis,\s*["']PQDsaLabs["']/.test(dsaLabsSrc) &&
+      /Object\.freeze\(\{[\s\S]*renderStructureSVG[\s\S]*renderOpsChartSVG[\s\S]*registerRoutes/.test(dsaLabsSrc) &&
+      /writable:\s*false/.test(dsaLabsSrc) &&
+      /configurable:\s*false/.test(dsaLabsSrc) &&
+      !/\btime\.time\s*\(/.test(dsaLabsSrc),
+    "lazy-isolated frozen PQDsaLabs verified"
+  );
+
+  const arenaSrc = read("packs/dsa/algo-arena.js");
+  const aaBoardPatterns = [
+    "class-progress.js",
+    "shared-board.js",
+    "/board/",
+    "board.js",
+    "workers.dev",
+    "pages.dev",
+    "aa/play-lab",
+    "cloudflare",
+  ];
+  const aaBoardHits = aaBoardPatterns.filter((p) => arenaSrc.toLowerCase().includes(p));
+  check(
+    "algo-arena: freezes non-writable globalThis.PQDsaArena & contains ZERO AA Cloudflare board/banner scripts",
+    /Object\.defineProperty\(globalThis,\s*["']PQDsaArena["']/.test(arenaSrc) &&
+      /Object\.freeze\(\{[\s\S]*mount[\s\S]*models/.test(arenaSrc) &&
+      /writable:\s*false/.test(arenaSrc) &&
+      /configurable:\s*false/.test(arenaSrc) &&
+      aaBoardHits.length === 0,
+    aaBoardHits.length ? `found forbidden AA refs: ${aaBoardHits.join(", ")}` : "frozen PQDsaArena, 0 AA board/banner refs"
   );
 }
 
@@ -1105,6 +1150,34 @@ function listPublicFiles(dir) {
       /elsif\s+v_kind\s*=\s*'metric'/.test(gradeCodeBlock) &&
       /v_metric_op/.test(gradeCodeBlock),
     "authoritative write_tests & metric grading verified"
+  );
+
+  // 6n. Step 6 DSA measure_ops, build_structure & trace_structure secret-stripping & authoritative server grading
+  const gradeQuizStart = gradeCodeEnd;
+  const gradeQuizEnd = sql.indexOf("create or replace function public.grade_bug_line");
+  const gradeQuizBlock = gradeQuizStart >= 0 && gradeQuizEnd > gradeQuizStart ? sql.slice(gradeQuizStart, gradeQuizEnd) : "";
+
+  check(
+    "sql: Step 6 get_activity_test_harness handles measure_ops WITHOUT projecting expected_growth_class/budget_mis/growth_mis/exp/mis",
+    harnessBlock.length > 0 &&
+      /measure_ops/.test(harnessBlock) &&
+      /require_growth_class/.test(harnessBlock) &&
+      !/^\s*'expected_growth_class'\s*,/m.test(harnessBlock) &&
+      !/^\s*'budget_mis'\s*,/m.test(harnessBlock) &&
+      !/^\s*'growth_mis'\s*,/m.test(harnessBlock),
+    "measure_ops harness strips server secrets"
+  );
+  check(
+    "sql: Step 6 grade_code_submission & grade_quiz_answer authoritatively grade measure_ops (op_budget + growth_class) & trace_structure",
+    gradeCodeBlock.length > 0 &&
+      /v_is_measure_ops/.test(gradeCodeBlock) &&
+      /v_max_ops_budget/.test(gradeCodeBlock) &&
+      /v_exp_growth/.test(gradeCodeBlock) &&
+      /'growth_class_ok'/.test(gradeCodeBlock) &&
+      /'op_budget_ok'/.test(gradeCodeBlock) &&
+      gradeQuizBlock.length > 0 &&
+      /'trace_structure'/.test(gradeQuizBlock),
+    "authoritative measure_ops & trace_structure grading verified"
   );
 }
 

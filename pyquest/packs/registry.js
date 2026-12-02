@@ -61,10 +61,12 @@
       tagline: "Think algorithmically",
       summary: "Build, watch, and measure arrays, linked lists, stacks, queues, trees, and graphs.",
       accentHex: "#6d28d9",
-      status: "coming_soon",
+      status: "ready",
       review_eligible: false,
       weeksCount: 14,
       scripts: [
+        "packs/dsa/bank-w01-w04.js",
+        "packs/dsa/algo-arena.js",
         "packs/dsa/manifest.js"
       ]
     }

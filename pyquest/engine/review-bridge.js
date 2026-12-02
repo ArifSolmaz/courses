@@ -57,26 +57,26 @@
       { id: "sensors", name: "Sensor Pipeline", week: 14, aliases: ["sensor_pipeline", "capstone", "w14", "w14_capstone"] }
     ]),
     cp2: Object.freeze([
-      { id: "refactor", name: "Refactoring", week: 1, aliases: ["refactoring", "clean_code", "code_smells", "cp2_w01_refactor"] },
-      { id: "config", name: "CONFIG Pattern", week: 1, aliases: ["config_pattern", "constants", "configuration"] },
-      { id: "adv_funcs", name: "Advanced Functions", week: 2, aliases: ["functions", "function", "func", "advanced_functions", "kwargs", "default_args", "cp2_w02_funcs"] },
+      { id: "refactor", name: "Refactoring", week: 1, aliases: ["refactoring", "clean_code", "code_smells", "smells", "cp2_w01_refactor"] },
+      { id: "config", name: "CONFIG Pattern", week: 1, aliases: ["config_pattern", "constants", "configuration", "magic_numbers"] },
+      { id: "adv_funcs", name: "Advanced Functions", week: 2, aliases: ["functions", "function", "func", "advanced_functions", "kwargs", "default_args", "none_sentinel", "mutable_default", "cp2_w02_funcs"] },
       { id: "docstrings", name: "Docstrings", week: 2, aliases: ["docstring", "documentation"] },
-      { id: "decomposition", name: "Decomposition", week: 3, aliases: ["decompose", "modular", "modularity", "pipeline", "cp2_w03_decomp"] },
+      { id: "decomposition", name: "Decomposition", week: 3, aliases: ["decompose", "modular", "modularity", "pipeline", "pipelines", "cp2_w03_decomp", "cp2_w03_modular"] },
       { id: "contracts", name: "I/O Contracts", week: 3, aliases: ["io_contracts", "interfaces", "signatures"] },
-      { id: "dict_pipeline", name: "Dict Pipelines", week: 4, aliases: ["dicts", "dict", "dictionaries", "dictionary", "counters", "lookup", "cp2_w04_dicts"] },
-      { id: "csv_json", name: "CSV & JSON", week: 5, aliases: ["files", "file", "file_io", "csv", "json", "cp2_w05_files"] },
+      { id: "dict_pipeline", name: "Dict Pipelines", week: 4, aliases: ["dicts", "dict", "dictionaries", "dictionary", "counters", "histograms", "lookup", "lookup_table", "cp2_w04_dicts"] },
+      { id: "csv_json", name: "CSV & JSON", week: 5, aliases: ["files", "file", "file_io", "csv", "json", "cp2_w05_files", "cp2_w05_csv_json"] },
       { id: "data_clean", name: "Data Cleaning", week: 6, aliases: ["cleaning", "outliers", "validation", "cp2_w06_clean"] },
       { id: "numpy_vec", name: "NumPy Vectorization", week: 7, aliases: ["numpy", "vectorization", "cp2_w07_numpy"] },
       { id: "matplotlib", name: "Matplotlib Output", week: 8, aliases: ["plotting", "plots", "charts", "cp2_w08_plot"] },
-      { id: "assert_test", name: "Assert Testing", week: 9, aliases: ["testing", "tests", "assert", "asserts", "unit_tests", "cp2_w09_test"] },
+      { id: "assert_test", name: "Assert Testing", week: 9, aliases: ["testing", "tests", "assert", "asserts", "write_tests", "unit_tests", "cp2_w09_test"] },
       { id: "profiling", name: "Timing & Profiling", week: 10, aliases: ["timing", "benchmark", "perf_counter", "cp2_w10_profile"] },
       { id: "modules", name: "Modules & Imports", week: 11, aliases: ["imports", "packages", "cp2_w11_modules"] },
       { id: "sensor_pipeline", name: "Sensor Log Pipeline", week: 12, aliases: ["capstone", "pipeline_project", "cp2_w12_project"] }
     ]),
     dsa: Object.freeze([
       { id: "big_o", name: "Big-O Growth", week: 1, aliases: ["bigo", "complexity", "growth"] },
-      { id: "benchmark", name: "Benchmarking", week: 1, aliases: ["timing", "perf_counter"] },
-      { id: "classes_primer", name: "Python Classes", week: 2, aliases: ["classes", "oop", "class"] },
+      { id: "benchmark", name: "Benchmarking", week: 1, aliases: ["timing", "perf_counter", "count_ops"] },
+      { id: "classes_primer", name: "Python Classes", week: 2, aliases: ["classes", "oop", "class", "self", "self_missing", "init", "__init__", "methods", "attributes", "python_classes"] },
       { id: "dynamic_array", name: "Growable Arrays", week: 2, aliases: ["dynamic_arrays", "arrays"] },
       { id: "linked_list", name: "Linked Lists", week: 3, aliases: ["linked_lists", "pointers", "nodes"] },
       { id: "stack_queue", name: "Stacks & Queues", week: 4, aliases: ["stacks", "queues", "deque"] },
@@ -635,6 +635,9 @@
     if (fam === "parsons" || actType === "parsons") return "play-parsons-" + id;
     if (fam === "write_tests" || actType === "write_tests") return "play-write-tests-" + id;
     if (fam === "refactor" || actType === "refactor") return "play-refactor-" + id;
+    if (fam === "build_structure" || actType === "build_structure") return "play-build-" + id;
+    if (fam === "trace_structure" || actType === "trace_structure") return "play-trace-" + id;
+    if (fam === "measure_ops" || actType === "measure_ops") return "play-measure-" + id;
     if (fam === "codebots" || actType === "bot") return "play-" + id;
     if (fam === "quiz" || fam === "explain" || QUIZ_TYPES.has(actType)) return "play-quiz-" + id;
     return "play-code-" + id;
@@ -685,14 +688,17 @@
         return rs ? rs.skillId : normalizeToken(s);
       }) : [];
       const wk = resolveItemWeekInPack(it, pack) || weekFallback || 0;
-      const directSkillMatch = Boolean(targetSkillId && itemSkills.includes(targetSkillId));
+      const directSkillMatch = Boolean(
+        (targetSkillId && itemSkills.includes(targetSkillId)) ||
+        (cid === "cp2" && (targetSkillId === "assert_test" || targetSkillId === "write_tests") && actType === "write_tests")
+      );
       const weekMatch = Boolean(targetWeek && wk === targetWeek);
       if (!directSkillMatch && !weekMatch) return;
 
       const diff = Math.max(1, Math.min(4, Math.round(Number(it.diff || it.difficulty) || 1)));
       const solved = doneSet.has(it.id);
       const isCoreOrPractice = part === "campaign" || part === "core" || part === "practice";
-      const isDirectPracticeType = actType === "code" || actType === "bug" || actType === "parsons" || actType === "write_tests" || actType === "refactor" || QUIZ_TYPES.has(actType);
+      const isDirectPracticeType = actType === "code" || actType === "bug" || actType === "parsons" || actType === "write_tests" || actType === "refactor" || actType === "build_structure" || actType === "trace_structure" || actType === "measure_ops" || QUIZ_TYPES.has(actType);
 
       let score = 0;
       if (!solved) score += 100;
@@ -725,6 +731,68 @@
     candidates.sort((a, b) => b.score - a.score || a.week - b.week || a.title.localeCompare(b.title));
     const limit = Math.max(1, Number(opts.limit) || 3);
     return candidates.slice(0, limit);
+  }
+
+  function findClassesPrimerItems(opts = {}) {
+    const pack = opts.pack || getRegisteredPack("dsa", opts) || (globalThis.PQPlatform && typeof PQPlatform.getActivePack === "function" ? PQPlatform.getActivePack() : null);
+    if (!pack || normalizeCourseId(pack.course_id) !== "dsa") return [];
+    const doneSet = opts.doneSet || readLocalReviewDoneSet("dsa");
+    const rawItems = Array.isArray(pack.items) ? pack.items : [];
+    const matches = [];
+    const seen = new Set();
+
+    for (const it of rawItems) {
+      if (!it || typeof it !== "object" || !it.id || seen.has(it.id)) continue;
+      const part = String(it.part || "").toLowerCase();
+      if (part === "checkpoint" || part === "exam" || it.isCheckpoint === true) continue;
+      const skills = Array.isArray(it.skills) ? it.skills.map((s) => normalizeToken(s)) : [];
+      const wk = resolveItemWeekInPack(it, pack);
+      const isPrimer = skills.includes("classes_primer") && (wk === 0 || wk <= 2);
+      if (!isPrimer) continue;
+      seen.add(it.id);
+      const solved = doneSet.has(it.id);
+      const diff = Math.max(1, Math.min(4, Math.round(Number(it.diff || it.difficulty) || 1)));
+      const score = (solved ? 0 : 100) + (part === "core" ? 30 : (part === "practice" ? 20 : 10)) + (12 - diff * 3);
+      matches.push({
+        item: it,
+        itemId: String(it.id),
+        title: itemDisplayTitle(it),
+        week: wk || 1,
+        route: routeForPackItem(it, pack),
+        solved,
+        skillId: "classes_primer",
+        skillLabel: "Python Classes",
+        score
+      });
+    }
+
+    matches.sort((a, b) => b.score - a.score || a.week - b.week || a.title.localeCompare(b.title));
+    const limit = Math.max(1, Number(opts.limit) || 3);
+    return matches.slice(0, limit);
+  }
+
+  function buildClassesPrimerSuggestions(ctx = {}) {
+    const activeCid = resolveActiveCourseId(ctx);
+    if (activeCid !== "dsa") return [];
+    const state = ctx.state || (globalThis.PQ && PQ.State && PQ.State.s) || {};
+    const misObj = (state && state.misconceptions && typeof state.misconceptions === "object") ? state.misconceptions : {};
+    const selfMis = misObj.self_missing;
+    const hasSelfIssue = typeof selfMis === "number" ? selfMis > 0 : Boolean(selfMis && Number(selfMis.count) > 0);
+    const stateSkills = (state && state.skills && typeof state.skills === "object") ? state.skills : {};
+    const cpRec = stateSkills.classes_primer;
+    const weakPrimer = typeof cpRec === "number"
+      ? (cpRec > 0 && cpRec < 70)
+      : Boolean(cpRec && Number(cpRec.n) > 0 && Number(cpRec.m) < 0.7);
+    if (!hasSelfIssue && !weakPrimer && ctx.force !== true) return [];
+
+    return findClassesPrimerItems({ pack: ctx.pack, limit: ctx.limit || 2 }).map((m) => ({
+      ...m,
+      courseId: "dsa",
+      triggerSource: hasSelfIssue ? "self_missing" : "weak_skill",
+      reason: hasSelfIssue
+        ? "Review Python Classes (`self` and `__init__`) before retrying class methods"
+        : "Strengthen Python Classes foundations in Weeks 1–2"
+    }));
   }
 
   // ---------------------------------------------------------------------------
@@ -1213,6 +1281,8 @@
     getBuiltWeeks,
     getBuiltWeeksSummary,
     findReviewItemsForSkill,
+    findClassesPrimerItems,
+    buildClassesPrimerSuggestions,
     buildItemReviewSuggestions,
     buildCrossCourseSuggestions,
     setReturnContext,

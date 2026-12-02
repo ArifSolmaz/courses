@@ -263,6 +263,10 @@ const FORBIDDEN_ITEM_KEYS = new Set([
   "decoys",
   "order",
   "breaks",
+  "expected_growth_class",
+  "expectedGrowthClass",
+  "budget_mis",
+  "growth_mis",
 ]);
 
 function scanObjectForLeaks(obj, trail, leaks, seen = new WeakSet()) {
@@ -499,15 +503,25 @@ for (const entry of registeredEntries) {
 
   // DSA isolation: zero CP1-only modes (Bug Hunt, CodeBots, Sensor Project)
   if (cid === "dsa") {
-    const forbiddenDsaRoutes = new Set(["bugs", "bots", "sensor-project"]);
+    const forbiddenDsaRoutes = new Set(["bugs", "bots", "sensor-project", "bugbot", "escape"]);
     const forbiddenDsaLabels = /\b(?:bug hunt|codebots|sensor project)\b/i;
     const dsaLeaks = (pack.navigation || [])
       .filter(Boolean)
       .filter((n) => forbiddenDsaRoutes.has(n.route) || forbiddenDsaLabels.test(n.label));
+    const forbiddenDsaItemTypes = new Set(["bug", "bot", "codebots", "bugbot", "sensor-project"]);
+    const dsaItemModeLeaks = (pack.items || []).filter((it) =>
+      forbiddenDsaItemTypes.has(String(it?.activity_type || it?.type || "").toLowerCase())
+    );
+    const hasNoCp1Modes =
+      (!pack.modes?.botLevels || pack.modes.botLevels.length === 0) &&
+      (!pack.modes?.bugbot || pack.modes.bugbot.length === 0) &&
+      pack.modes?.capstone == null;
     check(
-      "manifest (dsa): strictly zero CP1-only navigation modes (Bug Hunt / CodeBots / Sensor Project)",
-      dsaLeaks.length === 0,
-      dsaLeaks.length ? dsaLeaks.map((x) => x.route).join(", ") : "clean DSA-native navigation"
+      "manifest (dsa): strictly zero CP1-only modes (Bug Hunt / CodeBots / Sensor Project) in nav, modes & items",
+      dsaLeaks.length === 0 && dsaItemModeLeaks.length === 0 && hasNoCp1Modes,
+      dsaLeaks.length || dsaItemModeLeaks.length || !hasNoCp1Modes
+        ? `navLeaks=${dsaLeaks.map((x) => x.route).join(",")}, itemLeaks=${dsaItemModeLeaks.map((x) => x.id).join(",")}, modesClean=${hasNoCp1Modes}`
+        : "clean DSA-native navigation, modes & items"
     );
   }
 
@@ -691,11 +705,30 @@ for (const entry of registeredEntries) {
     "statements",
   ]);
   const validMetricOps = new Set(["<=", "<", ">=", ">", "==", "=", "!=", "<>"]);
+  const validDsaStructureTypes = new Set([
+    "array",
+    "dynamic_array",
+    "linked_list",
+    "stack",
+    "queue",
+    "ring_buffer",
+    "hash_table",
+    "heap",
+    "bst",
+    "tree",
+    "graph",
+    "recursion",
+    "call_stack",
+  ]);
   const step5KindErrors = [];
+  const step6KindErrors = [];
   let writeTestsCount = 0;
   let refactorCount = 0;
+  let buildStructureCount = 0;
+  let traceStructureCount = 0;
+  let measureOpsCount = 0;
 
-  const inspectStep5Item = (it, trail) => {
+  const inspectCustomKinds = (it, trail, isCheckpointSub = false) => {
     if (!it || typeof it !== "object") return;
     const kind = String(it.activity_type || it.type || "").toLowerCase();
     if (kind === "write_tests") {
@@ -727,14 +760,47 @@ for (const entry of registeredEntries) {
           }
         }
       }
+    } else if (kind === "build_structure") {
+      buildStructureCount++;
+      const starter = it.starter_code || it.starter || "";
+      if (typeof starter !== "string" || !starter.trim()) step6KindErrors.push(`${trail}: missing starter`);
+      if (it.structureType && !validDsaStructureTypes.has(String(it.structureType).toLowerCase())) {
+        step6KindErrors.push(`${trail}: invalid structureType ${it.structureType}`);
+      }
+      if (!isCheckpointSub && (!it.classContract || typeof it.classContract !== "object" || !it.classContract.className)) {
+        step6KindErrors.push(`${trail}: missing classContract.className`);
+      }
+    } else if (kind === "trace_structure") {
+      traceStructureCount++;
+      if (!it.structureType || !validDsaStructureTypes.has(String(it.structureType).toLowerCase())) {
+        step6KindErrors.push(`${trail}: invalid/missing structureType ${it.structureType}`);
+      }
+      if (!it.driver && !it.watchDriver) step6KindErrors.push(`${trail}: missing driver/watchDriver`);
+      const isQuiz = Array.isArray(it.options) && it.options.length >= 2;
+      const hasStarter = typeof (it.starter_code || it.starter) === "string" && (it.starter_code || it.starter).trim().length > 0;
+      if (!isQuiz && !hasStarter) step6KindErrors.push(`${trail}: must provide options (quiz) or starter_code (fix)`);
+      if (isQuiz && !(typeof it.code === "string" && it.code.trim().length > 0)) {
+        step6KindErrors.push(`${trail}: trace quiz missing read-only code`);
+      }
+    } else if (kind === "measure_ops") {
+      measureOpsCount++;
+      if (!Array.isArray(it.sizes) || it.sizes.length < 3 || !it.sizes.every((n) => Number.isInteger(n) && n > 0)) {
+        step6KindErrors.push(`${trail}: sizes must be >= 3 positive ints`);
+      }
+      if (typeof it.driverTemplate !== "string" || !it.driverTemplate.trim()) {
+        step6KindErrors.push(`${trail}: missing driverTemplate`);
+      }
+      if ("expected_growth_class" in it || "expectedGrowthClass" in it) {
+        step6KindErrors.push(`${trail}: leaked expected_growth_class`);
+      }
     }
   };
 
   for (const it of pack.items || []) {
-    inspectStep5Item(it, `${cid}.${it?.id || "?"}`);
+    inspectCustomKinds(it, `${cid}.${it?.id || "?"}`, false);
     for (const v of it?.variants || []) {
       for (const sub of v?.items || []) {
-        inspectStep5Item(sub, `${cid}.${it?.id || "?"}.${sub?.id || "?"}`);
+        inspectCustomKinds(sub, `${cid}.${it?.id || "?"}.${sub?.id || "?"}`, true);
       }
     }
   }
@@ -772,6 +838,15 @@ for (const entry of registeredEntries) {
       step5KindErrors.length || diagErrors.length
         ? [...step5KindErrors, ...diagErrors].slice(0, 6).join(" | ")
         : `write_tests=${writeTestsCount}, refactor=${refactorCount}, diagItems=${pack.diagnostic?.items?.length || 0}`
+    );
+  }
+  if (buildStructureCount > 0 || traceStructureCount > 0 || measureOpsCount > 0) {
+    check(
+      `step6-kinds (${cid}): build_structure, trace_structure & measure_ops schemas valid with zero answer/growth leaks`,
+      step6KindErrors.length === 0,
+      step6KindErrors.length
+        ? step6KindErrors.slice(0, 6).join(" | ")
+        : `build_structure=${buildStructureCount}, trace_structure=${traceStructureCount}, measure_ops=${measureOpsCount}`
     );
   }
   if (itemSkillWarnings.length) {
@@ -865,6 +940,14 @@ for (const entry of registeredEntries) {
         ? fourPartReport.checkpointVariantViolations.slice(0, 6).join(" | ")
         : stubInfo
     );
+    if (cid === "cp2" || cid === "dsa") {
+      check(
+        `4-part-rule (${cid}): Weeks 1–4 are all built & strictly pass the 4-part weekly rule`,
+        fourPartReport.ok === true &&
+          JSON.stringify(fourPartReport.builtWeeks) === JSON.stringify([1, 2, 3, 4]),
+        `builtWeeks=[${fourPartReport.builtWeeks.join(",")}], stubWeeks=${fourPartReport.stubWeeks.length}`
+      );
+    }
   }
 
   // Deep ready-pack verification (CP1 now; CP2 & DSA automatically when status === 'ready')
@@ -1113,16 +1196,40 @@ for (const entry of registeredEntries) {
   // Non-CP1 built pack private vault parity check (when platform-migration.sql is present locally)
   if (cid !== "cp1" && vault.exists && pack.items.length > 0) {
     const gradableMap = new Map();
+    const needsGcIds = new Set();
+    const gcKinds = new Set([
+      "code",
+      "bug",
+      "refactor",
+      "write_tests",
+      "build_structure",
+      "measure_ops",
+      "parsons",
+      "golf",
+      "bugbot",
+      "professor",
+    ]);
+    const registerGradable = (itemObj) => {
+      if (!itemObj || !itemObj.id) return;
+      const gkind = String(itemObj.activity_type || itemObj.type || "quiz").toLowerCase();
+      gradableMap.set(itemObj.id, gkind);
+      const isTraceFix =
+        gkind === "trace_structure" &&
+        (itemObj.grader?.rpc === "grade_code_submission" ||
+          (typeof (itemObj.starter_code || itemObj.starter) === "string" &&
+            (itemObj.starter_code || itemObj.starter).trim().length > 0));
+      if (gcKinds.has(gkind) || isTraceFix) {
+        needsGcIds.add(itemObj.id);
+      }
+    };
     for (const it of pack.items || []) {
       const t = String(it.activity_type || it.type || "").toLowerCase();
       if (t === "checkpoint" && Array.isArray(it.variants)) {
         for (const v of it.variants) {
-          for (const sub of v.items || []) {
-            if (sub && sub.id) gradableMap.set(sub.id, String(sub.activity_type || sub.type || "quiz").toLowerCase());
-          }
+          for (const sub of v.items || []) registerGradable(sub);
         }
-      } else if (it && it.id) {
-        gradableMap.set(it.id, t);
+      } else {
+        registerGradable(it);
       }
     }
     for (const di of pack.diagnostic?.items || []) {
@@ -1131,20 +1238,30 @@ for (const entry of registeredEntries) {
 
     const courseAk = vault.akByCourse.get(cid) || new Map();
     const courseGc = vault.gcByCourse.get(cid) || new Map();
-    const gcKinds = new Set(["code", "bug", "refactor", "write_tests", "parsons", "golf", "bugbot", "professor"]);
     const missingAk = [];
     const missingGc = [];
     for (const [gid, gkind] of gradableMap.entries()) {
       if (!courseAk.has(gid)) missingAk.push(`${gid}(${gkind})`);
-      if (gcKinds.has(gkind) && !courseGc.has(gid)) missingGc.push(`${gid}(${gkind})`);
+      if (needsGcIds.has(gid) && !courseGc.has(gid)) missingGc.push(`${gid}(${gkind})`);
     }
     const orphanAk = [...courseAk.keys()].filter((id) => !gradableMap.has(id));
+    const orphanGc = [...courseGc.keys()].filter((id) => !needsGcIds.has(id));
+    const expectedCounts =
+      cid === "cp2" ? { ak: 85, gc: 42 } : cid === "dsa" ? { ak: 82, gc: 39 } : null;
+    const countParityOk =
+      !expectedCounts || (courseAk.size === expectedCounts.ak && courseGc.size === expectedCounts.gc);
     check(
-      `vault (${cid}): 100% private vault parity (${gradableMap.size} answer keys & ${courseGc.size} grader cases, 0 missing/orphan)`,
-      missingAk.length === 0 && orphanAk.length === 0 && missingGc.length === 0 && courseAk.size === gradableMap.size,
-      missingAk.length || orphanAk.length || missingGc.length
-        ? `missingAk=${missingAk.slice(0, 4).join(",")}, orphanAk=${orphanAk.slice(0, 4).join(",")}, missingGc=${missingGc.slice(0, 4).join(",")}`
-        : `ak=${courseAk.size}/${gradableMap.size}, gc=${courseGc.size}`
+      `vault (${cid}): 100% private vault parity (${courseAk.size} AK / ${courseGc.size} GC, 0 missing/orphan)`,
+      missingAk.length === 0 &&
+        orphanAk.length === 0 &&
+        missingGc.length === 0 &&
+        orphanGc.length === 0 &&
+        courseAk.size === gradableMap.size &&
+        courseGc.size === needsGcIds.size &&
+        countParityOk,
+      missingAk.length || orphanAk.length || missingGc.length || orphanGc.length || !countParityOk
+        ? `missingAk=${missingAk.slice(0, 4).join(",")}, orphanAk=${orphanAk.slice(0, 4).join(",")}, missingGc=${missingGc.slice(0, 4).join(",")}, orphanGc=${orphanGc.slice(0, 4).join(",")}, counts=${courseAk.size}/${courseGc.size}`
+        : `ak=${courseAk.size}/${gradableMap.size}, gc=${courseGc.size}/${needsGcIds.size}`
     );
   }
 }

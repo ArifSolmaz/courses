@@ -23,7 +23,8 @@
     "engine/review-bridge.js",
     "engine/pacing-engine.js",
     "engine/final-exam.js",
-    "engine/onboarding-help.js"
+    "engine/onboarding-help.js",
+    "engine/dsa-labs.js"
   ]);
 
   const LOGO_SRC =
@@ -59,7 +60,7 @@
       shortTitle: "DSA",
       tagline: "Think algorithmically",
       accentHex: "#6d28d9",
-      status: "coming_soon",
+      status: "ready",
       review_eligible: false,
       weeksCount: 14
     })

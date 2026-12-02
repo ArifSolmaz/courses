@@ -227,6 +227,9 @@
     const rawType = String(item.activity_type || item.kind || item.type || "").toLowerCase();
     if (rawType === "write_tests") return "play-write-tests-" + id;
     if (rawType === "refactor") return "play-refactor-" + id;
+    if (rawType === "build_structure") return "play-build-" + id;
+    if (rawType === "trace_structure") return "play-trace-" + id;
+    if (rawType === "measure_ops") return "play-measure-" + id;
     const fmt = (globalThis.PQMastery && typeof PQMastery.resolveItemFormat === "function")
       ? PQMastery.resolveItemFormat(item)
       : (rawType || "code");
@@ -254,6 +257,9 @@
     const rawType = String(item.activity_type || item.kind || item.type || "").toLowerCase();
     if (rawType === "write_tests") return "Write the tests";
     if (rawType === "refactor") return "Refactor";
+    if (rawType === "build_structure") return "Structure Lab";
+    if (rawType === "trace_structure") return "Trace It";
+    if (rawType === "measure_ops") return "Complexity Lab";
     const fmt = (globalThis.PQMastery && typeof PQMastery.resolveItemFormat === "function")
       ? PQMastery.resolveItemFormat(item)
       : (rawType || "code");
@@ -510,6 +516,15 @@
     if (rawType === "refactor") {
       return Boolean(item.task || item.prompt || item.starter || item.starter_code || (Array.isArray(item.qualityGoals) && item.qualityGoals.length));
     }
+    if (rawType === "build_structure") {
+      return Boolean(item.task || item.prompt || item.starter || item.starter_code || item.classContract);
+    }
+    if (rawType === "trace_structure") {
+      return (Array.isArray(item.options) && item.options.length >= 2) || Boolean(item.starter || item.starter_code);
+    }
+    if (rawType === "measure_ops") {
+      return Boolean(item.task || item.prompt || item.starter || item.starter_code || item.driverTemplate || item.driver_template);
+    }
     const fmt = (globalThis.PQMastery && typeof PQMastery.resolveItemFormat === "function")
       ? PQMastery.resolveItemFormat(item)
       : rawType;
@@ -559,6 +574,11 @@
     const rawType = String(item.activity_type || item.kind || item.type || "").toLowerCase();
     if (rawType === "write_tests") return "write_tests";
     if (rawType === "refactor") return "refactor";
+    if (rawType === "build_structure") return "build_structure";
+    if (rawType === "trace_structure") {
+      return (Array.isArray(item.options) && item.options.length >= 2) ? "quiz" : "trace_structure";
+    }
+    if (rawType === "measure_ops") return "measure_ops";
     const fmt = (globalThis.PQMastery && typeof PQMastery.resolveItemFormat === "function")
       ? PQMastery.resolveItemFormat(item)
       : (rawType || "code");
@@ -1787,6 +1807,11 @@
       if (Array.isArray(response.results)) out.results = response.results;
     } else if (mode === "decompose") {
       out.steps = Array.isArray(response.steps) ? response.steps.map((s) => String(s)) : [];
+    } else if (mode === "measure_ops") {
+      out.results = Array.isArray(response.results) ? response.results : [];
+      out.ops = Math.max(0, Math.round(Number(response.ops) || 0));
+      if (response.growth_class != null) out.growth_class = String(response.growth_class);
+      if (Array.isArray(response.points)) out.points = response.points;
     } else {
       out.results = Array.isArray(response.results) ? response.results : [];
       out.ops = Math.max(0, Math.round(Number(response.ops) || 0));

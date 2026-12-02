@@ -713,6 +713,9 @@ cross join (values
   ('algo_arena', 'Algorithm Arena', 15),
   ('trace', 'Trace It', 15),
   ('measure', 'Complexity Measure', 15),
+  ('build_structure', 'Structure Lab', 15),
+  ('trace_structure', 'Trace It', 15),
+  ('measure_ops', 'Complexity Lab', 15),
   ('write_tests', 'Write the Tests', 15),
   ('refactor', 'Refactor', 15),
   ('checkpoint', 'Weekly Checkpoint', 15),
@@ -788,7 +791,8 @@ create table if not exists public.challenge_attempts (
     'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
     'output_race', 'detective', 'daily_bite', 'drill',
     'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-    'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+    'algo_arena', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops',
+    'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
   )),
   variant_id text,
   nonce text not null check (length(btrim(nonce)) between 16 and 128),
@@ -806,7 +810,8 @@ alter table public.challenge_attempts add constraint challenge_attempts_activity
   'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
   'output_race', 'detective', 'daily_bite', 'drill',
   'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-  'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+  'algo_arena', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops',
+  'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
 ));
 
 create index if not exists idx_challenge_attempts_student_course_act
@@ -853,7 +858,8 @@ create table if not exists public.reward_claims (
     'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
     'output_race', 'detective', 'daily_bite', 'drill',
     'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-    'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+    'algo_arena', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops',
+    'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
   )),
   reward_type text not null check (reward_type in (
     'first_solve', 'first_no_hint', 'first_harder_variant', 'first_transfer',
@@ -883,7 +889,8 @@ alter table public.reward_claims add constraint reward_claims_activity_family_ch
   'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
   'output_race', 'detective', 'daily_bite', 'drill',
   'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-  'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+  'algo_arena', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops',
+  'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
 ));
 
 create index if not exists idx_reward_claims_student_course_awarded
@@ -1322,7 +1329,8 @@ create table if not exists public.teacher_answer_keys (
   kind text not null default 'code' check (kind in (
     'code', 'quiz', 'bug', 'parsons', 'bot', 'bugbot',
     'golf', 'professor', 'escape', 'explain', 'decompose',
-    'trace', 'measure', 'algo_arena', 'write_tests', 'refactor', 'diagnostic'
+    'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops',
+    'algo_arena', 'write_tests', 'refactor', 'diagnostic'
   )),
   title text,
   solution text,
@@ -1344,7 +1352,8 @@ alter table public.teacher_answer_keys drop constraint if exists teacher_answer_
 alter table public.teacher_answer_keys add constraint teacher_answer_keys_kind_check check (kind in (
   'code', 'quiz', 'bug', 'parsons', 'bot', 'bugbot',
   'golf', 'professor', 'escape', 'explain', 'decompose',
-  'trace', 'measure', 'algo_arena', 'write_tests', 'refactor', 'diagnostic'
+  'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops',
+  'algo_arena', 'write_tests', 'refactor', 'diagnostic'
 ));
 
 create index if not exists idx_teacher_answer_keys_course_kind
@@ -1395,8 +1404,8 @@ create table if not exists public.grader_cases (
   course_id text not null default 'cp1' references public.courses(id),
   kind text not null default 'code' check (kind in (
     'code', 'bug', 'parsons', 'bot', 'bugbot', 'golf',
-    'professor', 'decompose', 'trace', 'measure', 'algo_arena',
-    'write_tests', 'refactor'
+    'professor', 'decompose', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops',
+    'algo_arena', 'write_tests', 'refactor'
   )),
   payload jsonb not null default '{}'::jsonb,
   specs jsonb not null default '{}'::jsonb,
@@ -1406,8 +1415,8 @@ create table if not exists public.grader_cases (
 alter table public.grader_cases drop constraint if exists grader_cases_kind_check;
 alter table public.grader_cases add constraint grader_cases_kind_check check (kind in (
   'code', 'bug', 'parsons', 'bot', 'bugbot', 'golf',
-  'professor', 'decompose', 'trace', 'measure', 'algo_arena',
-  'write_tests', 'refactor'
+  'professor', 'decompose', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops',
+  'algo_arena', 'write_tests', 'refactor'
 ));
 
 create index if not exists idx_grader_cases_course_kind
@@ -3084,7 +3093,7 @@ begin
 
   if v_kind is not null then
     if v_kind = 'bot' then return 'codebots'; end if;
-    if v_kind in ('code','quiz','bug','decompose','parsons','explain','bugbot','professor','golf','escape','algo_arena','trace','measure','write_tests','refactor') then
+    if v_kind in ('code','quiz','bug','decompose','parsons','explain','bugbot','professor','golf','escape','algo_arena','trace','measure','build_structure','trace_structure','measure_ops','write_tests','refactor') then
       return v_kind;
     end if;
   end if;
@@ -3096,7 +3105,7 @@ begin
     'arena_duel','bugbot','professor','golf','escape',
     'output_race','detective','daily_bite','drill',
     'boss_defeat','boss_raid','mock_final','sensor_project','class_battle',
-    'algo_arena','trace','measure','write_tests','refactor','checkpoint','diagnostic','project'
+    'algo_arena','trace','measure','build_structure','trace_structure','measure_ops','write_tests','refactor','checkpoint','diagnostic','project'
   ) then
     return v_mode;
   end if;
@@ -3206,6 +3215,9 @@ begin
       when 'algo_arena' then (array[40, 60, 80, 100])[v_d]
       when 'trace' then (array[30, 45, 55, 65])[v_d]
       when 'measure' then (array[40, 55, 70, 85])[v_d]
+      when 'build_structure' then (array[50, 75, 105, 140])[v_d]
+      when 'trace_structure' then (array[35, 50, 65, 85])[v_d]
+      when 'measure_ops' then (array[45, 70, 95, 130])[v_d]
       when 'write_tests' then (array[45, 70, 95, 130])[v_d]
       when 'refactor' then (array[50, 75, 105, 140])[v_d]
       when 'checkpoint' then 50
@@ -3374,7 +3386,7 @@ begin
       di.week,
       count(*)::integer as n_w,
       count(distinct di.activity_family)::integer as fam_w,
-      count(*) filter (where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'write_tests', 'refactor'))::integer as sub_w
+      count(*) filter (where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'build_structure', 'measure_ops', 'write_tests', 'refactor'))::integer as sub_w
     from distinct_items di
     where di.week between 1 and 20
     group by di.week
@@ -3432,7 +3444,7 @@ begin
       ia.topic_id,
       count(*)::integer as n_t,
       count(distinct ia.activity_family)::integer as fmt_t,
-      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'write_tests', 'refactor'))::integer as sub_t,
+      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'build_structure', 'measure_ops', 'write_tests', 'refactor'))::integer as sub_t,
       count(*) filter (where ia.difficulty >= 3)::integer as chal_t,
       coalesce(avg(ia.acc), 0::numeric) as acc_t
     from item_acc ia
@@ -3474,12 +3486,12 @@ begin
   from (
     select
       case
-        when rc.activity_family in ('code', 'refactor') then 'code'
+        when rc.activity_family in ('code', 'refactor', 'build_structure') then 'code'
         when rc.activity_family in ('bug', 'write_tests') then 'bug'
         when rc.activity_family in ('quiz', 'daily_bite', 'output_race', 'detective', 'drill', 'explain', 'class_battle', 'trace', 'diagnostic') then 'quiz'
-        when rc.activity_family = 'decompose' then 'decompose'
+        when rc.activity_family in ('decompose', 'trace_structure') then 'decompose'
         when rc.activity_family in ('codebots', 'algo_arena') then 'codebots'
-        when rc.activity_family in ('parsons', 'measure') then 'parsons'
+        when rc.activity_family in ('parsons', 'measure', 'measure_ops') then 'parsons'
         when rc.activity_family in ('bugbot', 'professor', 'golf', 'arena_duel') then 'arena'
         when rc.activity_family in ('sensor_project', 'project', 'escape', 'mock_final', 'checkpoint') then 'integration'
         else null
@@ -3532,8 +3544,8 @@ begin
     (select count(distinct di.week)::integer from distinct_items di where di.difficulty >= 3),
     (select count(*)::integer from distinct_items di where di.difficulty >= 3),
     (select count(*)::integer from distinct_items di where di.activity_family in ('sensor_project', 'project') or di.activity_id like 'sp-%'),
-    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'sensor_project', 'project', 'algo_arena', 'write_tests', 'refactor')),
-    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'write_tests', 'refactor')),
+    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'sensor_project', 'project', 'algo_arena', 'build_structure', 'write_tests', 'refactor')),
+    (select count(*)::integer from distinct_items di where di.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'build_structure', 'measure_ops', 'write_tests', 'refactor')),
     (select count(*)::integer from distinct_items di where di.activity_family = 'bug'),
     (select count(distinct di.week)::integer from distinct_items di where di.activity_family = 'bug'),
     coalesce((
@@ -3822,7 +3834,7 @@ begin
       ia.topic_id,
       count(*)::integer as n_t,
       count(distinct ia.activity_family)::integer as fmt_t,
-      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'write_tests', 'refactor'))::integer as sub_t,
+      count(*) filter (where ia.activity_family in ('code', 'bug', 'decompose', 'sensor_project', 'project', 'algo_arena', 'measure', 'build_structure', 'measure_ops', 'write_tests', 'refactor'))::integer as sub_t,
       count(*) filter (where ia.difficulty >= 3)::integer as chal_t,
       round(coalesce(avg(ia.acc), 0::numeric) * 100, 2)::numeric(5,2) as acc_pct
     from item_acc ia
@@ -3987,6 +3999,45 @@ begin
     );
   end if;
 
+  if v_gc.kind = 'measure_ops' or coalesce(v_spec ->> 'kind', '') = 'measure_ops' then
+    if jsonb_typeof(v_spec -> 'tests') = 'array' then
+      for v_t in select value from jsonb_array_elements(v_spec -> 'tests') loop
+        v_hidden := coalesce((v_t ->> 'hidden')::boolean, false);
+        v_tests := v_tests || jsonb_build_array(
+          jsonb_strip_nulls(
+            jsonb_build_object(
+              'idx', coalesce((v_t ->> 'idx')::integer, v_i),
+              'name', case when v_hidden then 'Mystery test' else coalesce(v_t ->> 'name', 'Test ' || (v_i + 1)) end,
+              'stdin', v_t -> 'stdin',
+              'expr', v_t -> 'expr',
+              'files', v_t -> 'files',
+              'hidden', v_hidden
+            )
+          )
+        );
+        v_i := v_i + 1;
+      end loop;
+    end if;
+
+    return jsonb_strip_nulls(
+      jsonb_build_object(
+        'ok', true,
+        'item_id', v_gc.item_id,
+        'course_id', v_gc.course_id,
+        'kind', v_gc.kind,
+        'mode', 'measure_ops',
+        'sizes', v_spec -> 'sizes',
+        'driver_template', v_spec ->> 'driver_template',
+        'require_growth_class', coalesce((v_spec ->> 'require_growth_class')::boolean, (nullif(btrim(coalesce(v_spec ->> 'expected_growth_class', '')), '') is not null)),
+        'has_op_budget', ((v_spec ? 'max_ops') and (v_spec ->> 'max_ops') is not null),
+        'max_ops', case when coalesce((v_spec ->> 'hide_budget')::boolean, false) then null else (v_spec -> 'max_ops') end,
+        'max_ops_n', v_spec -> 'max_ops_n',
+        'files', v_spec -> 'files',
+        'tests', v_tests
+      )
+    );
+  end if;
+
   if jsonb_typeof(v_spec -> 'tests') = 'array' then
     for v_t in select value from jsonb_array_elements(v_spec -> 'tests') loop
       v_hidden := coalesce((v_t ->> 'hidden')::boolean, false);
@@ -4086,6 +4137,7 @@ declare
   v_attempt_count integer := 0;
   v_ops_clean integer;
   v_is_write_tests boolean := false;
+  v_is_measure_ops boolean := false;
   v_min_asserts integer := 1;
   v_assert_cnt integer := 0;
   v_got_verdict text;
@@ -4095,6 +4147,27 @@ declare
   v_case_label text;
   v_metric_op text;
   v_metric_measured numeric;
+  v_measure_obj jsonb := null;
+  v_test_results jsonb := '[]'::jsonb;
+  v_sub_points jsonb := null;
+  v_pt jsonb;
+  v_pt_n integer;
+  v_pt_ops numeric;
+  v_valid_points integer := 0;
+  v_max_pt_n integer := 0;
+  v_measured_max_ops numeric := null;
+  v_target_n integer := null;
+  v_target_n_ops numeric := null;
+  v_min_points integer := 1;
+  v_max_ops_budget numeric := null;
+  v_budget_ok boolean := null;
+  v_require_growth boolean := false;
+  v_sub_growth text := '';
+  v_exp_growth text := '';
+  v_sub_growth_norm text := '';
+  v_exp_growth_norm text := '';
+  v_growth_ok boolean := null;
+  v_size_elem jsonb;
 begin
   if not private.has_class_access(p_guest_token) then
     return jsonb_build_object('ok', false, 'error', 'Class access required', 'code', 'CLASS_REQUIRED');
@@ -4122,10 +4195,11 @@ begin
   if p_item_id is null or length(btrim(p_item_id)) = 0 or length(p_item_id) > 120 then
     return jsonb_build_object('ok', false, 'error', 'Invalid item id');
   end if;
-  if p_results is null or jsonb_typeof(p_results) <> 'array' then
+  if p_results is null or jsonb_typeof(p_results) not in ('array', 'object') then
     return jsonb_build_object('ok', false, 'error', 'Results payload must be a JSON array');
   end if;
-  if jsonb_array_length(p_results) > 50 or pg_catalog.octet_length(p_results::text) > 200000 then
+  if (jsonb_typeof(p_results) = 'array' and jsonb_array_length(p_results) > 50)
+     or pg_catalog.octet_length(p_results::text) > 200000 then
     return jsonb_build_object('ok', false, 'error', 'Results payload exceeds size limits');
   end if;
 
@@ -4148,6 +4222,11 @@ begin
 
   v_spec := coalesce(nullif(v_gc.specs, '{}'::jsonb), v_gc.payload);
   v_is_write_tests := (v_gc.kind = 'write_tests' or coalesce(v_spec ->> 'kind', '') = 'write_tests');
+  v_is_measure_ops := (v_gc.kind = 'measure_ops' or coalesce(v_spec ->> 'kind', '') = 'measure_ops');
+
+  if not v_is_measure_ops and jsonb_typeof(p_results) <> 'array' then
+    return jsonb_build_object('ok', false, 'error', 'Results payload must be a JSON array');
+  end if;
 
   if v_is_write_tests then
     v_tests := v_spec -> 'cases';
@@ -4239,9 +4318,36 @@ begin
       );
     end loop;
   else
-    v_tests := v_spec -> 'tests';
-    if v_tests is null or jsonb_typeof(v_tests) <> 'array' then
-      return jsonb_build_object('ok', false, 'error', 'Grader specification has no tests');
+    if v_is_measure_ops then
+      if jsonb_typeof(p_results) = 'object' then
+        v_measure_obj := p_results;
+        v_test_results := case when jsonb_typeof(p_results -> 'tests') = 'array' then p_results -> 'tests' else '[]'::jsonb end;
+      else
+        select elem into v_measure_obj
+        from jsonb_array_elements(p_results) as elem
+        where jsonb_typeof(elem) = 'object'
+          and (coalesce(elem ->> 'kind', '') = 'measure_ops' or coalesce(elem ->> 'id', '') = '__measure__')
+        limit 1;
+
+        select coalesce(jsonb_agg(elem), '[]'::jsonb) into v_test_results
+        from jsonb_array_elements(p_results) as elem
+        where not (
+          jsonb_typeof(elem) = 'object'
+          and (coalesce(elem ->> 'kind', '') = 'measure_ops' or coalesce(elem ->> 'id', '') = '__measure__')
+        );
+
+        if jsonb_array_length(v_test_results) = 0 and v_measure_obj is not null and jsonb_typeof(v_measure_obj -> 'tests') = 'array' then
+          v_test_results := v_measure_obj -> 'tests';
+        end if;
+      end if;
+
+      v_tests := case when jsonb_typeof(v_spec -> 'tests') = 'array' then v_spec -> 'tests' else '[]'::jsonb end;
+    else
+      v_test_results := p_results;
+      v_tests := v_spec -> 'tests';
+      if v_tests is null or jsonb_typeof(v_tests) <> 'array' then
+        return jsonb_build_object('ok', false, 'error', 'Grader specification has no tests');
+      end if;
     end if;
 
     v_total := jsonb_array_length(v_tests);
@@ -4252,18 +4358,18 @@ begin
       v_kind := coalesce(v_exp ->> 'kind', 'output');
 
       select elem into v_res
-      from jsonb_array_elements(p_results) as elem
+      from jsonb_array_elements(v_test_results) as elem
       where (elem ->> 'idx') ~ '^\d+$' and (elem ->> 'idx')::integer = v_i
       limit 1;
 
       if v_res is null and (v_exp ->> 'id') is not null then
         select elem into v_res
-        from jsonb_array_elements(p_results) as elem
+        from jsonb_array_elements(v_test_results) as elem
         where (elem ->> 'id') = (v_exp ->> 'id')
         limit 1;
       end if;
 
-      if v_res is null then v_res := p_results -> v_i; end if;
+      if v_res is null then v_res := v_test_results -> v_i; end if;
       if v_res is not null and jsonb_typeof(v_res) <> 'object' then v_res := null; end if;
 
       v_ok := false;
@@ -4404,6 +4510,140 @@ begin
         )
       );
     end loop;
+
+    if v_is_measure_ops then
+      v_sub_points := case
+        when v_measure_obj is not null and jsonb_typeof(v_measure_obj -> 'points') = 'array' then v_measure_obj -> 'points'
+        else '[]'::jsonb
+      end;
+
+      if (v_spec ->> 'max_ops_n') is not null and btrim(v_spec ->> 'max_ops_n') ~ '^\d+$' then
+        v_target_n := (v_spec ->> 'max_ops_n')::integer;
+      elsif jsonb_typeof(v_spec -> 'sizes') = 'array' and jsonb_array_length(v_spec -> 'sizes') > 0 then
+        for v_size_elem in select value from jsonb_array_elements(v_spec -> 'sizes') loop
+          if (v_size_elem #>> '{}') ~ '^\d+$' then
+            v_target_n := greatest(coalesce(v_target_n, 0), (v_size_elem #>> '{}')::integer);
+          end if;
+        end loop;
+      end if;
+
+      v_min_points := greatest(
+        0,
+        coalesce(
+          case when (v_spec ->> 'min_points') ~ '^\d+$' then (v_spec ->> 'min_points')::integer else null end,
+          case when jsonb_typeof(v_spec -> 'sizes') = 'array' and jsonb_array_length(v_spec -> 'sizes') > 0
+               then least(jsonb_array_length(v_spec -> 'sizes'), 3)
+               else 1 end
+        )
+      );
+
+      for v_pt in select value from jsonb_array_elements(v_sub_points) loop
+        if jsonb_typeof(v_pt) <> 'object' then continue; end if;
+        if coalesce((v_pt ->> 'ok')::boolean, false) is not true then continue; end if;
+        if (v_pt -> 'error') is not null and jsonb_typeof(v_pt -> 'error') <> 'null' then continue; end if;
+        if not (coalesce(v_pt ->> 'n', '') ~ '^\d+$') then continue; end if;
+        if not (coalesce(v_pt ->> 'ops', '') ~ '^\d+(?:\.\d+)?$') then continue; end if;
+
+        v_pt_n := (v_pt ->> 'n')::integer;
+        v_pt_ops := (v_pt ->> 'ops')::numeric;
+        if v_pt_n <= 0 or v_pt_ops <= 0 then continue; end if;
+
+        v_valid_points := v_valid_points + 1;
+        if v_pt_n >= v_max_pt_n then
+          v_max_pt_n := v_pt_n;
+          v_measured_max_ops := v_pt_ops;
+        end if;
+        if v_target_n is not null and v_pt_n = v_target_n then
+          v_target_n_ops := v_pt_ops;
+        end if;
+      end loop;
+
+      if v_target_n_ops is not null then
+        v_measured_max_ops := v_target_n_ops;
+      end if;
+      if v_measured_max_ops is not null and v_measured_max_ops > 0 then
+        v_ops_clean := greatest(v_ops_clean, floor(v_measured_max_ops)::integer);
+      end if;
+
+      -- Operation budget check when max_ops is configured on grader_cases
+      if (v_spec ? 'max_ops') and (v_spec ->> 'max_ops') is not null and btrim(v_spec ->> 'max_ops') ~ '^\d+(?:\.\d+)?$' then
+        v_max_ops_budget := (v_spec ->> 'max_ops')::numeric;
+        v_budget_ok := (
+          v_valid_points >= greatest(1, v_min_points)
+          and v_measured_max_ops is not null
+          and v_measured_max_ops > 0
+          and (v_target_n is null or v_max_pt_n >= v_target_n)
+          and v_measured_max_ops <= v_max_ops_budget
+        );
+        v_total := v_total + 1;
+        if v_budget_ok then v_passed := v_passed + 1; end if;
+        v_out_results := v_out_results || jsonb_build_array(
+          jsonb_strip_nulls(
+            jsonb_build_object(
+              'idx', v_total - 1,
+              'id', 'op_budget',
+              'name', case when v_target_n is not null then format('Operation budget (n=%s)', v_target_n) else 'Operation budget' end,
+              'ok', v_budget_ok,
+              'hidden', false,
+              'kind', 'op_budget',
+              'measured', v_measured_max_ops,
+              'budget', v_max_ops_budget,
+              'message', case
+                when v_valid_points < greatest(1, v_min_points) then 'Run measurements across all input sizes first.'
+                when v_target_n is not null and v_max_pt_n < v_target_n then format('Measurement missing required size n=%s.', v_target_n)
+                when v_budget_ok then format('Within budget (%s <= %s ops).', v_measured_max_ops, v_max_ops_budget)
+                else format('Too many operations (%s > %s budget). Optimize your scaling.', coalesce(v_measured_max_ops::text, '0'), v_max_ops_budget)
+              end,
+              'mis', case when not v_budget_ok then v_spec ->> 'budget_mis' else null end
+            )
+          )
+        );
+      elsif v_valid_points < v_min_points then
+        v_total := v_total + 1;
+        v_out_results := v_out_results || jsonb_build_array(
+          jsonb_build_object(
+            'idx', v_total - 1,
+            'id', 'measure_points',
+            'name', 'Operation measurement',
+            'ok', false,
+            'hidden', false,
+            'kind', 'measure_points',
+            'message', 'Run measurements across the input sizes before submitting.'
+          )
+        );
+      end if;
+
+      -- Growth-class check when expected_growth_class is configured on grader_cases
+      v_exp_growth := btrim(coalesce(v_spec ->> 'expected_growth_class', ''));
+      v_require_growth := coalesce((v_spec ->> 'require_growth_class')::boolean, v_exp_growth <> '');
+      if v_require_growth then
+        v_sub_growth := btrim(coalesce(v_measure_obj ->> 'growth_class', ''));
+        v_exp_growth_norm := regexp_replace(lower(replace(replace(v_exp_growth, '²', '^2'), '**2', '^2')), '\s+', '', 'g');
+        v_sub_growth_norm := regexp_replace(lower(replace(replace(v_sub_growth, '²', '^2'), '**2', '^2')), '\s+', '', 'g');
+        v_growth_ok := (v_exp_growth_norm <> '' and v_sub_growth_norm = v_exp_growth_norm);
+        v_total := v_total + 1;
+        if v_growth_ok then v_passed := v_passed + 1; end if;
+        v_out_results := v_out_results || jsonb_build_array(
+          jsonb_strip_nulls(
+            jsonb_build_object(
+              'idx', v_total - 1,
+              'id', 'growth_class',
+              'name', 'Growth class',
+              'ok', v_growth_ok,
+              'hidden', false,
+              'kind', 'growth_class',
+              'submitted', nullif(v_sub_growth, ''),
+              'message', case
+                when v_growth_ok then 'Growth class matched.'
+                when v_sub_growth_norm = '' then 'Pick a Big-O growth class before submitting.'
+                else 'Growth class does not match the measured operation curve.'
+              end,
+              'mis', case when not v_growth_ok then v_spec ->> 'growth_mis' else null end
+            )
+          )
+        );
+      end if;
+    end if;
   end if;
 
   v_all_passed := (v_total > 0 and v_passed = v_total);
@@ -4447,6 +4687,9 @@ begin
       'all_passed', v_all_passed,
       'ref_ops_met', v_ref_ops_met,
       'ops_ratio', v_ops_ratio,
+      'growth_class_ok', v_growth_ok,
+      'op_budget_ok', v_budget_ok,
+      'measured_max_ops', v_measured_max_ops,
       'professor_ops', case when v_gc.kind = 'professor' and v_all_passed then v_prof_ops else null end,
       'short_par', case when v_gc.kind = 'golf' then (v_spec ->> 'short_par')::integer else null end,
       'attempt_count', v_attempt_count,
@@ -4523,7 +4766,7 @@ begin
   select * into v_key
   from public.teacher_answer_keys
   where item_id = p_item_id
-    and kind in ('quiz', 'explain', 'escape', 'trace', 'diagnostic');
+    and kind in ('quiz', 'explain', 'escape', 'trace', 'trace_structure', 'diagnostic');
 
   if not found then
     return jsonb_build_object('ok', false, 'error', 'Quiz answer key is not ready for this item');
@@ -6703,7 +6946,7 @@ begin
     'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
     'output_race', 'detective', 'daily_bite', 'drill',
     'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-    'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+    'algo_arena', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
   ) then
     return jsonb_build_object('ok', false, 'error', 'Invalid activity family');
   end if;
@@ -6895,7 +7138,7 @@ begin
     'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
     'output_race', 'detective', 'daily_bite', 'drill',
     'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-    'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+    'algo_arena', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
   ) then
     return jsonb_build_object('ok', false, 'error', 'Invalid activity family');
   end if;
@@ -7141,7 +7384,8 @@ begin
   -- Server-side proof verification against public.attempts for server-graded families
   if v_family in (
     'code', 'sensor_project', 'quiz', 'bug', 'decompose', 'parsons',
-    'bugbot', 'professor', 'golf', 'escape', 'explain', 'write_tests', 'refactor'
+    'bugbot', 'professor', 'golf', 'escape', 'explain',
+    'build_structure', 'trace_structure', 'measure_ops', 'write_tests', 'refactor'
   ) then
     if not exists (
       select 1
@@ -7389,7 +7633,7 @@ begin
       'arena_duel', 'bugbot', 'professor', 'golf', 'escape',
       'output_race', 'detective', 'daily_bite', 'drill',
       'boss_defeat', 'boss_raid', 'mock_final', 'sensor_project', 'class_battle',
-      'algo_arena', 'trace', 'measure', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
+      'algo_arena', 'trace', 'measure', 'build_structure', 'trace_structure', 'measure_ops', 'write_tests', 'refactor', 'checkpoint', 'diagnostic', 'project'
     ) then continue; end if;
 
     v_reward_type := lower(btrim(coalesce(v_elem ->> 'reward_type', v_elem ->> 'rewardType', 'first_solve')));
@@ -9547,6 +9791,23 @@ declare
   v_got_verdict text;
   v_exp_verdict text;
   v_metric_op text;
+  v_is_measure_ops boolean := false;
+  v_measure_obj jsonb := null;
+  v_sub_points jsonb := null;
+  v_pt jsonb;
+  v_pt_n integer;
+  v_pt_ops numeric;
+  v_valid_points integer := 0;
+  v_max_pt_n integer := 0;
+  v_measured_max_ops numeric := null;
+  v_target_n integer := null;
+  v_target_n_ops numeric := null;
+  v_min_points integer := 1;
+  v_max_ops_budget numeric := null;
+  v_require_growth boolean := false;
+  v_sub_growth text := '';
+  v_exp_growth text := '';
+  v_size_elem jsonb;
 begin
   v_cid := lower(btrim(coalesce(p_course_id, '')));
   v_raw_id := left(btrim(coalesce(p_item_id, '')), 120);
@@ -9593,14 +9854,15 @@ begin
     end if;
   end if;
 
-  -- 1) Code / Harness-graded item (grader_cases, incl. refactor & write_tests)
+  -- 1) Code / Harness-graded item (grader_cases, incl. refactor, write_tests, build_structure, trace_structure, measure_ops)
   if v_has_gc and (
-    v_mode in ('code', 'refactor', 'write_tests', 'golf', 'professor', 'bot', 'codebots', 'parsons', 'algo_arena', 'measure', 'bug_fix')
-    or (v_mode = 'bug' and jsonb_typeof(v_sub -> 'results') = 'array')
+    v_mode in ('code', 'refactor', 'write_tests', 'build_structure', 'measure_ops', 'golf', 'professor', 'bot', 'codebots', 'parsons', 'algo_arena', 'measure', 'bug_fix')
+    or (v_mode in ('bug', 'trace_structure') and jsonb_typeof(v_sub -> 'results') = 'array')
     or (not v_has_key and jsonb_typeof(v_sub -> 'results') = 'array')
   ) then
     v_spec := coalesce(nullif(v_gc.specs, '{}'::jsonb), v_gc.payload);
     v_results := v_sub -> 'results';
+    v_is_measure_ops := (v_gc.kind = 'measure_ops' or coalesce(v_spec ->> 'kind', '') = 'measure_ops');
 
     -- 1a) Write-the-tests mutant-catch grading
     if v_gc.kind = 'write_tests' or coalesce(v_spec ->> 'kind', '') = 'write_tests' then
@@ -9681,7 +9943,7 @@ begin
       end if;
     end if;
 
-    if v_tests is null or jsonb_typeof(v_tests) <> 'array' or jsonb_array_length(v_tests) = 0 then
+    if not v_is_measure_ops and (v_tests is null or jsonb_typeof(v_tests) <> 'array' or jsonb_array_length(v_tests) = 0) then
       return jsonb_build_object(
         'item_id', v_raw_id, 'mode', v_gc.kind, 'correct', false, 'score', 0,
         'passed_tests', 0, 'total_tests', 0, 'skills', v_skills, 'misconception', null,
@@ -9689,13 +9951,17 @@ begin
       );
     end if;
 
+    v_tests := case when jsonb_typeof(v_tests) = 'array' then v_tests else '[]'::jsonb end;
     v_total := jsonb_array_length(v_tests);
-    if v_results is null or jsonb_typeof(v_results) <> 'array' then
+    if not v_is_measure_ops and (v_results is null or jsonb_typeof(v_results) <> 'array') then
       return jsonb_build_object(
         'item_id', v_raw_id, 'mode', v_gc.kind, 'correct', false, 'score', 0,
         'passed_tests', 0, 'total_tests', v_total, 'skills', v_skills, 'misconception', null,
         'message', 'No test results submitted.'
       );
+    end if;
+    if v_results is null or jsonb_typeof(v_results) <> 'array' then
+      v_results := '[]'::jsonb;
     end if;
 
     for v_i in 0..(v_total - 1) loop
@@ -9803,6 +10069,91 @@ begin
         v_mis := btrim(v_exp ->> 'mis');
       end if;
     end loop;
+
+    if v_is_measure_ops then
+      if jsonb_typeof(v_sub -> 'points') = 'array' or (v_sub ? 'growth_class') then
+        v_measure_obj := v_sub;
+      else
+        select elem into v_measure_obj
+        from jsonb_array_elements(v_results) as elem
+        where jsonb_typeof(elem) = 'object'
+          and (coalesce(elem ->> 'kind', '') = 'measure_ops' or coalesce(elem ->> 'id', '') = '__measure__')
+        limit 1;
+      end if;
+
+      v_sub_points := case
+        when v_measure_obj is not null and jsonb_typeof(v_measure_obj -> 'points') = 'array' then v_measure_obj -> 'points'
+        else '[]'::jsonb
+      end;
+
+      if (v_spec ->> 'max_ops_n') is not null and btrim(v_spec ->> 'max_ops_n') ~ '^\d+$' then
+        v_target_n := (v_spec ->> 'max_ops_n')::integer;
+      elsif jsonb_typeof(v_spec -> 'sizes') = 'array' and jsonb_array_length(v_spec -> 'sizes') > 0 then
+        for v_size_elem in select value from jsonb_array_elements(v_spec -> 'sizes') loop
+          if (v_size_elem #>> '{}') ~ '^\d+$' then
+            v_target_n := greatest(coalesce(v_target_n, 0), (v_size_elem #>> '{}')::integer);
+          end if;
+        end loop;
+      end if;
+
+      v_min_points := greatest(
+        0,
+        coalesce(
+          case when (v_spec ->> 'min_points') ~ '^\d+$' then (v_spec ->> 'min_points')::integer else null end,
+          case when jsonb_typeof(v_spec -> 'sizes') = 'array' and jsonb_array_length(v_spec -> 'sizes') > 0
+               then least(jsonb_array_length(v_spec -> 'sizes'), 3)
+               else 1 end
+        )
+      );
+
+      for v_pt in select value from jsonb_array_elements(v_sub_points) loop
+        if jsonb_typeof(v_pt) <> 'object' then continue; end if;
+        if coalesce((v_pt ->> 'ok')::boolean, false) is not true then continue; end if;
+        if (v_pt -> 'error') is not null and jsonb_typeof(v_pt -> 'error') <> 'null' then continue; end if;
+        if not (coalesce(v_pt ->> 'n', '') ~ '^\d+$') then continue; end if;
+        if not (coalesce(v_pt ->> 'ops', '') ~ '^\d+(?:\.\d+)?$') then continue; end if;
+        v_pt_n := (v_pt ->> 'n')::integer;
+        v_pt_ops := (v_pt ->> 'ops')::numeric;
+        if v_pt_n <= 0 or v_pt_ops <= 0 then continue; end if;
+        v_valid_points := v_valid_points + 1;
+        if v_pt_n >= v_max_pt_n then
+          v_max_pt_n := v_pt_n;
+          v_measured_max_ops := v_pt_ops;
+        end if;
+        if v_target_n is not null and v_pt_n = v_target_n then
+          v_target_n_ops := v_pt_ops;
+        end if;
+      end loop;
+      if v_target_n_ops is not null then v_measured_max_ops := v_target_n_ops; end if;
+
+      if (v_spec ? 'max_ops') and (v_spec ->> 'max_ops') is not null and btrim(v_spec ->> 'max_ops') ~ '^\d+(?:\.\d+)?$' then
+        v_max_ops_budget := (v_spec ->> 'max_ops')::numeric;
+        v_total := v_total + 1;
+        if v_valid_points >= greatest(1, v_min_points)
+           and v_measured_max_ops is not null and v_measured_max_ops > 0
+           and (v_target_n is null or v_max_pt_n >= v_target_n)
+           and v_measured_max_ops <= v_max_ops_budget then
+          v_passed := v_passed + 1;
+        elsif v_mis is null and nullif(btrim(coalesce(v_spec ->> 'budget_mis', '')), '') is not null then
+          v_mis := btrim(v_spec ->> 'budget_mis');
+        end if;
+      elsif v_valid_points < v_min_points then
+        v_total := v_total + 1;
+      end if;
+
+      v_exp_growth := btrim(coalesce(v_spec ->> 'expected_growth_class', ''));
+      v_require_growth := coalesce((v_spec ->> 'require_growth_class')::boolean, v_exp_growth <> '');
+      if v_require_growth then
+        v_sub_growth := btrim(coalesce(v_measure_obj ->> 'growth_class', v_sub ->> 'growth_class', v_sub ->> 'answer', ''));
+        v_total := v_total + 1;
+        if v_exp_growth <> '' and regexp_replace(lower(replace(replace(v_sub_growth, '²', '^2'), '**2', '^2')), '\s+', '', 'g')
+           = regexp_replace(lower(replace(replace(v_exp_growth, '²', '^2'), '**2', '^2')), '\s+', '', 'g') then
+          v_passed := v_passed + 1;
+        elsif v_mis is null and nullif(btrim(coalesce(v_spec ->> 'growth_mis', '')), '') is not null then
+          v_mis := btrim(v_spec ->> 'growth_mis');
+        end if;
+      end if;
+    end if;
 
     v_all_passed := (v_total > 0 and v_passed = v_total);
     return jsonb_build_object(
