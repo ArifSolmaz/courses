@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 02: Arrays &amp; Python Built-in Costs — DSA</title>
+  <meta name="description" content="DSA Week 02: Python classes primer (__init__, attributes, methods, __repr__), building a GrowableArray class, and measuring append vs insert(0) and built-in costs.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 02</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 02 &middot; Phase 1: Measuring Cost &amp; Python Foundations</p>
+      <h1 id="page-title">Arrays &amp; Python Built-in Costs</h1>
+      <p class="lede">Learn how to write Python classes cleanly, build a growable dynamic array from scratch, and prove why <code>append</code> is cheap while <code>insert(0, x)</code> is expensive.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">Python classes primer</span>
+        <span class="chip">GrowableArray class</span>
+        <span class="chip">Amortized O(1) vs O(n)</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_02.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 02</span>
+      <ul>
+        <li>Write Python classes using <code>class</code>, <code>__init__</code>, instance attributes, methods, <code>__len__</code>, and <code>__repr__</code>.</li>
+        <li>Explain why contiguous arrays support $O(1)$ indexing but require element shifting for front insertions.</li>
+        <li>Implement a <code>GrowableArray</code> class with capacity doubling and count every copy and shift operation.</li>
+        <li>Compare doubling growth ($O(n)$ total for $n$ appends) against additive growth and <code>insert(0, x)</code> ($O(n^2)$ total), and read the cost table for Python <code>list</code>, <code>dict</code>, and <code>set</code>.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build and measure</span>
+      <p>Python's built-in <code>list</code> is a dynamic array written in C. By building our own <code>GrowableArray</code> class in Python and counting every copy and shift, you will see <strong>exactly why</strong> <code>append</code> averages $O(1)$ while <code>insert(0, x)</code> degrades to $O(n)$.</p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#classes-primer">1. Python classes primer</a></li>
+        <li><a href="#contiguous">2. Contiguous memory &amp; indexing</a></li>
+        <li><a href="#growable">3. Building GrowableArray</a></li>
+        <li><a href="#amortized">4. Why doubling beats +k &amp; insert(0)</a></li>
+        <li><a href="#builtins">5. Python built-in operation costs</a></li>
+        <li><a href="#examples">6. Worked examples</a></li>
+        <li><a href="#interactive">7. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">8. Exercises</a></li>
+        <li><a href="#self-check">9. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="classes-primer" aria-labelledby="h-classes-primer">
+      <h2 id="h-classes-primer"><span class="sec-num">01</span>Python Classes Primer</h2>
+      <p>Every data structure in DSA is a <strong>Python class</strong>. A class bundles two things together: the internal data (<em>attributes</em>) and the operations allowed on that data (<em>methods</em>). Keeping them together lets us protect invariants &mdash; for example, keeping a list's <code>_size</code> always equal to the number of stored items.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Piece</th>
+              <th>Role</th>
+              <th>Example</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>class Name:</code></td>
+              <td>Defines a new data type (blueprint).</td>
+              <td><code>class JointState:</code></td>
+            </tr>
+            <tr>
+              <td><code>__init__(self, ...)</code></td>
+              <td>Constructor called automatically when creating an object. Sets initial attributes.</td>
+              <td><code>self.angle_deg = angle_deg</code></td>
+            </tr>
+            <tr>
+              <td><code>self</code></td>
+              <td>Reference to the specific object instance being used. Always the first parameter of every method.</td>
+              <td><code>def rotate(self, delta):</code></td>
+            </tr>
+            <tr>
+              <td>Attributes</td>
+              <td>Variables attached to <code>self</code>. A leading underscore (<code>self._size</code>) signals internal state.</td>
+              <td><code>self._size = 0</code></td>
+            </tr>
+            <tr>
+              <td><code>__repr__(self)</code></td>
+              <td>Returns a clear developer-friendly string when you print or inspect the object.</td>
+              <td><code>return f"JointState(angle={self.angle_deg})"</code></td>
+            </tr>
+            <tr>
+              <td><code>__len__(self)</code></td>
+              <td>Lets Python's built-in <code>len(obj)</code> work on your custom container.</td>
+              <td><code>return self._size</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Run the cell below to practice creating instances, calling methods, and inspecting <code>__repr__</code> on a small robotic joint class.</p>
+
+      <div class="py-cell" data-py-cell data-title="Lab 2.1: Python classes primer (JointState)">
+        <pre><code>class JointState:
+    def __init__(self, name, angle_deg=0.0, limit_deg=180.0):
+        self.name = name
+        self.angle_deg = float(angle_deg)
+        self.limit_deg = float(limit_deg)
+
+    def rotate(self, delta_deg):
+        new_angle = self.angle_deg + delta_deg
+        # Clamp within [-limit_deg, +limit_deg]
+        if new_angle > self.limit_deg:
+            new_angle = self.limit_deg
+        elif new_angle < -self.limit_deg:
+            new_angle = -self.limit_deg
+        self.angle_deg = new_angle
+
+    def is_at_limit(self):
+        return abs(self.angle_deg) >= self.limit_deg
+
+    def __repr__(self):
+        return f"JointState(name={self.name!r}, angle={self.angle_deg:.1f} deg)"
+
+
+shoulder = JointState("J1_shoulder", angle_deg=30.0, limit_deg=90.0)
+print("Start:", shoulder)
+shoulder.rotate(45.0)
+print("After +45:", shoulder, "| at limit?", shoulder.is_at_limit())
+shoulder.rotate(40.0)
+print("After +40:", shoulder, "| at limit?", shoulder.is_at_limit())
+assert shoulder.angle_deg == 90.0
+print("Checks passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="contiguous" aria-labelledby="h-contiguous">
+      <h2 id="h-contiguous"><span class="sec-num">02</span>Contiguous Memory &amp; $O(1)$ Indexing</h2>
+      <p>An <strong>array</strong> stores elements side by side in one contiguous block of memory. Each slot has the same width $w$ bytes (in Python, each slot stores an 8-byte object reference).</p>
+      <p>Because slots sit side by side, finding element <code>a[i]</code> needs only one multiplication and one addition:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Direct address formula</div>
+        <div class="key-eq-body">
+          $$\text{address}(a[i]) = \text{base\_address} + i \times w$$
+        </div>
+      </div>
+      <p>Whether the array has $10$ items or $10{,}000{,}000$ items, reading or writing <code>a[i]</code> takes $O(1)$ time. That contiguous layout comes with two consequences:</p>
+      <ul>
+        <li><strong>Fixed capacity:</strong> The memory immediately after the block may belong to other variables. When the block fills up, we must allocate a larger block elsewhere and copy every existing element into it.</li>
+        <li><strong>Costly front/middle shifts:</strong> Inserting a new value at index $0$ requires moving every existing element one slot to the right to open slot $0$. Removing index $0$ requires shifting every remaining element one slot to the left.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="growable" aria-labelledby="h-growable">
+      <h2 id="h-growable"><span class="sec-num">03</span>Building <code>GrowableArray</code></h2>
+      <p>To model how Python's <code>list</code> works under the hood, we build a <code>GrowableArray</code> class backed by a fixed-length storage block <code>[None] * capacity</code>. We track two integers:</p>
+      <ul>
+        <li><code>self._size</code>: how many valid elements are currently stored (indices <code>0 .. _size - 1</code>).</li>
+        <li><code>self._capacity</code>: how many total slots are allocated in <code>self._data</code>.</li>
+      </ul>
+      <p>When <code>append(value)</code> is called and <code>self._size == self._capacity</code>, we call <code>self._resize(2 * self._capacity)</code>: allocate a block twice as big, copy the existing <code>_size</code> elements into it, and replace <code>self._data</code>. We increment <code>self.ops</code> on every element write or copy so we can measure exact work.</p>
+
+      <pre><code>slot index:   0     1     2     3     4     5     6     7
+_data:     [ 12.4, 12.8, 13.1, 13.0, None, None, None, None ]
+             &lt;-------- _size = 4 -------&gt; &lt;-- spare capacity --&gt;
+             &lt;---------------- _capacity = 8 -----------------&gt;</code></pre>
+
+      <div class="py-cell" data-py-cell data-title="Lab 2.2: GrowableArray class with operation counter">
+        <pre><code>class GrowableArray:
+    def __init__(self, initial_capacity=2):
+        self._capacity = max(1, initial_capacity)
+        self._size = 0
+        self._data = [None] * self._capacity
+        self.ops = 0  # counts element writes, copies, and shifts
+
+    def __len__(self):
+        return self._size
+
+    def get(self, index):
+        if index < 0 or index >= self._size:
+            raise IndexError(f"index {index} out of range")
+        return self._data[index]
+
+    def set(self, index, value):
+        if index < 0 or index >= self._size:
+            raise IndexError(f"index {index} out of range")
+        self._data[index] = value
+        self.ops += 1
+
+    def _resize(self, new_capacity):
+        new_data = [None] * new_capacity
+        for i in range(self._size):
+            new_data[i] = self._data[i]
+            self.ops += 1  # copy cost
+        self._data = new_data
+        self._capacity = new_capacity
+
+    def append(self, value):
+        if self._size == self._capacity:
+            self._resize(self._capacity * 2)
+        self._data[self._size] = value
+        self._size += 1
+        self.ops += 1
+
+    def insert(self, index, value):
+        if index < 0 or index > self._size:
+            raise IndexError(f"insert index {index} out of range")
+        if self._size == self._capacity:
+            self._resize(self._capacity * 2)
+        # Shift elements right from tail down to index
+        for i in range(self._size, index, -1):
+            self._data[i] = self._data[i - 1]
+            self.ops += 1
+        self._data[index] = value
+        self._size += 1
+        self.ops += 1
+
+    def pop(self):
+        if self._size == 0:
+            raise IndexError("pop from empty GrowableArray")
+        self._size -= 1
+        val = self._data[self._size]
+        self._data[self._size] = None
+        self.ops += 1
+        return val
+
+    def __repr__(self):
+        items = [self._data[i] for i in range(self._size)]
+        return f"GrowableArray({items}, size={self._size}, cap={self._capacity})"
+
+
+arr = GrowableArray(initial_capacity=2)
+for reading in [10.2, 10.5, 10.9, 11.1, 11.4]:
+    arr.append(reading)
+    print(arr, "| total ops:", arr.ops)
+
+arr.insert(0, 9.8)
+print("After insert(0, 9.8):", arr, "| total ops:", arr.ops)
+assert len(arr) == 6 and arr.get(0) == 9.8 and arr.pop() == 11.4
+print("All GrowableArray assertions passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="amortized" aria-labelledby="h-amortized">
+      <h2 id="h-amortized"><span class="sec-num">04</span>Why Doubling Is Amortized $O(1)$, While <code>insert(0)</code> Is $O(n)$</h2>
+      <p>At first glance, <code>append</code> might look risky: whenever the array fills, <code>_resize</code> copies all $n$ elements in $O(n)$ time! Why is <code>append</code> still cheap on average?</p>
+      <p>Count the total writes across $n = 2^k$ appends starting from capacity $1$:</p>
+      <ul>
+        <li>Direct writes of the new elements: $n$ writes.</li>
+        <li>Resize copies happen only when size reaches $1, 2, 4, 8, \dots, n/2$. Their sum is a geometric series:
+          $$1 + 2 + 4 + \dots + \frac{n}{2} = n - 1.$$
+        </li>
+        <li>Total writes for all $n$ appends: $n + (n - 1) = 2n - 1$.</li>
+        <li>Average (<strong>amortized</strong>) cost per append: $\frac{2n - 1}{n} &lt; 2 = O(1)$!</li>
+      </ul>
+
+      <p>Now compare what happens if you instead (a) grow capacity by a fixed step $+c$ (say $+4$) on every resize, or (b) call <code>insert(0, x)</code> $n$ times:</p>
+      <ul>
+        <li><strong>Additive growth ($+c$):</strong> Resizes trigger at sizes $c, 2c, 3c, \dots, n$, copying $c(1 + 2 + \dots + n/c) \approx \frac{n^2}{2c} = O(n^2)$ total elements &mdash; $O(n)$ per append!</li>
+        <li><strong>Repeated <code>insert(0, x)</code>:</strong> Inserting at index $0$ shifts $0, 1, 2, \dots, n - 1$ elements, totaling $\frac{n(n - 1)}{2} = O(n^2)$ shifts &mdash; $O(n)$ per insertion!</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; 1 kHz IMU data logger</span>
+        <p>An IMU outputs $1{,}000$ acceleration frames per second. If a script stores newest-first by calling <code>log.insert(0, frame)</code> for 10 seconds ($n = 10{,}000$), it performs $\approx 5 \times 10^7$ reference shifts. Calling <code>log.append(frame)</code> and reversing once at the end (or iterating in reverse with <code>reversed(log)</code>) performs only $O(n)$ work &mdash; over $1{,}000\times$ less copying.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="builtins" aria-labelledby="h-builtins">
+      <h2 id="h-builtins"><span class="sec-num">05</span>Python Built-in Operation Costs</h2>
+      <p>Keep this reference table handy whenever you choose between Python's three core built-in containers:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Container</th>
+              <th>Operation</th>
+              <th>Average Cost</th>
+              <th>Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>list</code></td>
+              <td><code>a[i]</code>, <code>a[i] = x</code></td>
+              <td><code>O(1)</code></td>
+              <td>Direct contiguous address arithmetic</td>
+            </tr>
+            <tr>
+              <td><code>list</code></td>
+              <td><code>a.append(x)</code>, <code>a.pop()</code></td>
+              <td><code>O(1)</code> amortized</td>
+              <td>Tail slot; occasional geometric resize</td>
+            </tr>
+            <tr>
+              <td><code>list</code></td>
+              <td><code>a.insert(0, x)</code>, <code>a.pop(0)</code></td>
+              <td><code>O(n)</code></td>
+              <td>Shifts all $n$ references left or right</td>
+            </tr>
+            <tr>
+              <td><code>list</code></td>
+              <td><code>x in a</code>, <code>a.remove(x)</code></td>
+              <td><code>O(n)</code></td>
+              <td>Linear scan (plus shift on remove)</td>
+            </tr>
+            <tr>
+              <td><code>list</code></td>
+              <td><code>a[i:j]</code> (slice of length $k$)</td>
+              <td><code>O(k)</code></td>
+              <td>Allocates and copies $k$ references</td>
+            </tr>
+            <tr>
+              <td><code>dict</code></td>
+              <td><code>d[k]</code>, <code>d[k] = v</code>, <code>k in d</code>, <code>del d[k]</code></td>
+              <td><code>O(1)</code> average</td>
+              <td>Hash table lookup (worst-case $O(n)$ on collisions)</td>
+            </tr>
+            <tr>
+              <td><code>set</code></td>
+              <td><code>s.add(x)</code>, <code>x in s</code>, <code>s.discard(x)</code></td>
+              <td><code>O(1)</code> average</td>
+              <td>Hash table storing keys only</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">06</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 2.1</span>
+          <h3>Tracing <code>GrowableArray</code> resizes for 9 appends</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Start with an empty <code>GrowableArray(initial_capacity=1)</code> and append 9 encoder values one by one. Trace <code>size</code>, <code>capacity</code>, copies triggered on each append, and the final <code>ops</code> total.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="num">Append #</th>
+                    <th class="num">Resize?</th>
+                    <th class="num">Copies</th>
+                    <th class="num">New write</th>
+                    <th class="num">Size / Cap</th>
+                    <th class="num">Cumulative ops</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td class="num">1</td><td class="num">No</td><td class="num">0</td><td class="num">1</td><td class="num">1 / 1</td><td class="num">1</td></tr>
+                  <tr><td class="num">2</td><td class="num">1 &rarr; 2</td><td class="num">1</td><td class="num">1</td><td class="num">2 / 2</td><td class="num">3</td></tr>
+                  <tr><td class="num">3</td><td class="num">2 &rarr; 4</td><td class="num">2</td><td class="num">1</td><td class="num">3 / 4</td><td class="num">6</td></tr>
+                  <tr><td class="num">4</td><td class="num">No</td><td class="num">0</td><td class="num">1</td><td class="num">4 / 4</td><td class="num">7</td></tr>
+                  <tr><td class="num">5</td><td class="num">4 &rarr; 8</td><td class="num">4</td><td class="num">1</td><td class="num">5 / 8</td><td class="num">12</td></tr>
+                  <tr><td class="num">6&ndash;8</td><td class="num">No</td><td class="num">0</td><td class="num">3</td><td class="num">8 / 8</td><td class="num">15</td></tr>
+                  <tr><td class="num">9</td><td class="num">8 &rarr; 16</td><td class="num">8</td><td class="num">1</td><td class="num">9 / 16</td><td class="num">24</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Even right after the worst-case resize at append #9, total operations are $24$ &mdash; an average of $24 / 9 \approx 2.67$ writes per append. And the next $7$ appends (#10&ndash;#16) will cost only $1$ write each, bringing the average back below $2$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 2.2</span>
+          <h3>Building a reverse-chronological log: <code>insert(0)</code> vs <code>append</code> + <code>reverse()</code></h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> You receive $n = 1{,}000$ timestamped alarms and want the final list ordered newest-first. Compare total element writes/shifts for (a) calling <code>insert(0, x)</code> $n$ times vs (b) calling <code>append(x)</code> $n$ times and then calling <code>reverse()</code> once (which swaps $n/2$ pairs = $n$ writes).</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li><strong>Method (a) <code>insert(0, x)</code>:</strong> Shifts alone cost $\sum_{i=0}^{999} i = \frac{1000 \times 999}{2} = 499{,}500$ writes, plus $1{,}000$ direct writes and $\approx 1{,}000$ resize copies $\approx 501{,}500$ ops ($O(n^2)$).</li>
+              <li><strong>Method (b) <code>append</code> + <code>reverse()</code>:</strong> $n$ appends with doubling cost $\le 2n = 2{,}000$ ops, plus reversing in place swaps $500$ pairs ($1{,}000$ writes), totaling $\approx 3{,}000$ ops ($O(n)$).</li>
+              <li><strong>Conclusion:</strong> At $n = 1{,}000$, append-then-reverse does roughly $167\times$ less work, and the gap grows linearly with $n$.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">07</span>Interactive Op-Count Experiment</h2>
+      <p>Run the widget below to compare total write/copy/shift counts for inserting $n$ items with: (1) <code>append</code> + doubling, (2) <code>insert(0, x)</code> + doubling, and (3) <code>append</code> + fixed <code>+4</code> resizing. Switch to <strong>Log-Log</strong> to see <code>append_double</code> hug the $n$ reference curve while both <code>insert_front</code> and <code>append_plus4</code> climb parallel to $n^2$.</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 02 Op-Count: append (doubling) vs insert(0) vs append (+4)"
+           data-fn="count_ops"
+           data-sizes="16, 32, 64, 128, 256, 512"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[16,32,64,128,256,512],"series":{"append_double":[31,63,127,255,511,1023],"insert_front":[151,559,2143,8383,33151,131839],"append_plus4":[40,144,544,2112,8320,33024]}}'>
+        <pre><code>def count_ops(n):
+    # 1. GrowableArray.append with capacity doubling: O(n) total
+    cap, size, append_double = 1, 0, 0
+    for _ in range(n):
+        if size == cap:
+            append_double += size  # copy existing elements
+            cap *= 2
+        append_double += 1         # write new element
+        size += 1
+
+    # 2. GrowableArray.insert(0, x) with doubling: O(n^2) total
+    cap, size, insert_front = 1, 0, 0
+    for _ in range(n):
+        if size == cap:
+            insert_front += size   # resize copy
+            cap *= 2
+        insert_front += size       # shift every element right
+        insert_front += 1          # write at index 0
+        size += 1
+
+    # 3. GrowableArray.append with fixed +4 capacity growth: O(n^2) total
+    cap, size, append_plus4 = 4, 0, 0
+    for _ in range(n):
+        if size == cap:
+            append_plus4 += size
+            cap += 4
+        append_plus4 += 1
+        size += 1
+
+    return {
+        "append_double": append_double,
+        "insert_front": insert_front,
+        "append_plus4": append_plus4,
+    }
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 8 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">08</span>Exercises</h2>
+
+      <section class="exercise-bank" aria-label="Week 02 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Write a <code>SensorReading</code> class</h3>
+          </div>
+          <p>Write a Python class <code>SensorReading</code> storing <code>sensor_id</code>, <code>timestamp_ms</code>, and <code>value</code>. Add a method <code>is_alert(threshold)</code> returning <code>True</code> if <code>value &gt; threshold</code>, and a clear <code>__repr__</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>class SensorReading:
+    def __init__(self, sensor_id, timestamp_ms, value):
+        self.sensor_id = sensor_id
+        self.timestamp_ms = timestamp_ms
+        self.value = value
+
+    def is_alert(self, threshold):
+        return self.value > threshold
+
+    def __repr__(self):
+        return f"SensorReading(id={self.sensor_id!r}, t={self.timestamp_ms}ms, val={self.value})"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Predict shift counts for <code>insert</code></h3>
+          </div>
+          <p>A <code>GrowableArray</code> currently has <code>size = 12</code> and <code>capacity = 16</code>. How many existing elements are shifted when you call (a) <code>insert(12, x)</code>, (b) <code>insert(9, x)</code>, and (c) <code>insert(0, x)</code>?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <ul>
+              <li>(a) <code>insert(12, x)</code> (at the tail): $12 - 12 = 0$ shifts (same as <code>append</code>).</li>
+              <li>(b) <code>insert(9, x)</code>: elements at indices $9, 10, 11$ shift right ($12 - 9 = 3$ shifts).</li>
+              <li>(c) <code>insert(0, x)</code>: all $12$ elements shift right. No resize occurs because $12 &lt; 16$.</li>
+            </ul>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Implement <code>remove_at(index)</code> on <code>GrowableArray</code></h3>
+          </div>
+          <p>Add a method <code>remove_at(index)</code> to <code>GrowableArray</code> that removes and returns the element at <code>index</code>, shifts subsequent elements left by one slot, clears the old tail slot to <code>None</code>, and counts each shift in <code>self.ops</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def remove_at(self, index):
+    if index < 0 or index >= self._size:
+        raise IndexError(f"index {index} out of range")
+    removed = self._data[index]
+    for i in range(index, self._size - 1):
+        self._data[i] = self._data[i + 1]
+        self.ops += 1
+    self._size -= 1
+    self._data[self._size] = None
+    self.ops += 1
+    return removed</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Test a $1.5\times$ growth factor</h3>
+          </div>
+          <p>In the op-count widget above, replace <code>cap *= 2</code> with <code>cap = max(cap + 1, int(cap * 1.5))</code>. Is the total cost for $n$ appends still $O(n)$, or does it become $O(n^2)$? Explain why.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Still $O(n)$ total ($O(1)$ amortized)! Any constant multiplicative factor $r &gt; 1$ makes resize sizes form a geometric series whose sum is bounded by $\frac{n}{r - 1}$. For $r = 1.5$, total copies are at most $2n$ (slightly more copies than $2\times$ doubling, in exchange for less unused spare RAM).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Shrinking safely without thrashing</h3>
+          </div>
+          <p>Suppose you want <code>pop()</code> to shrink the backing array when it becomes mostly empty. Explain what goes wrong if you shrink capacity in half immediately when <code>size == capacity // 2</code>, and explain why shrinking only when <code>size &lt;= capacity // 4</code> fixes the bug.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>If you halve capacity at <code>size == capacity // 2</code>, alternating <code>append</code> and <code>pop</code> right at the boundary causes a full $O(n)$ resize on <em>every single operation</em> (thrashing). Waiting until <code>size &lt;= capacity // 4</code> leaves the shrunk array half-full, guaranteeing at least $n/4$ operations before the next resize in either direction and preserving $O(1)$ amortized cost.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: Compare <code>list</code> slicing in a loop vs index pointers</h3>
+          </div>
+          <p>A student writes <code>while data: item = data[0]; data = data[1:]</code> to consume $n$ sensor packets. Count the total references copied across the whole loop and state its Big-O class.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Each slice <code>data[1:]</code> allocates a brand-new list copying $(n - 1), (n - 2), \dots, 1, 0$ references. Total copies $= \frac{n(n - 1)}{2} = O(n^2)$! Iterating with an index <code>for item in data:</code> visits each item once in $O(n)$ with zero copies.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 9 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">09</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w2-heading">
+        <div class="sc-head">
+          <h3 id="sc-w2-heading">Week 02 Self-Check</h3>
+          <p>Check each item individually or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> In a Python class, what is the role of <code>__init__(self, ...)</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w2_q1" value="a"> It initializes a new object's attributes when the class is instantiated.</label>
+            <label class="sc-choice"><input type="radio" name="w2_q1" value="b"> It formats the object as a string when passed to <code>print()</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w2_q1" value="c"> It deletes the object from memory when a method ends.</label>
+          </div>
+          <div class="sc-solution">
+            <p><code>__init__</code> runs automatically on every new instance to set initial state on <code>self</code>; string formatting is handled by <code>__repr__</code> or <code>__str__</code>.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="31" data-tol="0" data-unit="writes">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Starting from <code>initial_capacity = 1</code> with capacity doubling, how many total writes (resize copies + new-element writes) occur when appending $n = 16$ items?</p>
+          <div class="sc-solution">
+            <p>Resizes occur at sizes $1, 2, 4, 8$, giving $1 + 2 + 4 + 8 = 15$ copies, plus $16$ direct writes of the new items: $15 + 16 = 31$ writes ($2n - 1$).</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Why does growing a dynamic array by a fixed constant (<code>capacity += 10</code>) make $n$ appends take $O(n^2)$ total time?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w2_q3" value="a"> Because indexing <code>a[i]</code> becomes $O(n)$.</label>
+            <label class="sc-choice"><input type="radio" name="w2_q3" value="b"> Because Python forbids lists from resizing more than 10 times.</label>
+            <label class="sc-choice"><input type="radio" name="w2_q3" value="c"> Because resizes happen every $10$ items, copying $10 + 20 + \dots + n \approx n^2/20$ elements.</label>
+          </div>
+          <div class="sc-solution">
+            <p>Additive growth triggers $n/10$ resizes whose sizes form an arithmetic series summing to $O(n^2)$. Multiplicative doubling triggers only $\log_2 n$ resizes summing to $O(n)$.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="4950" data-tol="0" data-unit="shifts">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Ignoring resize copies, how many element shifts happen in total if you start with an empty list and call <code>insert(0, x)</code> $n = 100$ times?</p>
+          <div class="sc-solution">
+            <p>Insertion $k$ (for $k = 0, 1, \dots, 99$) shifts $k$ existing items right: $\sum_{k=0}^{99} k = \frac{100 \times 99}{2} = 4{,}950$ shifts.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="__repr__|repr">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which special dunder method should a Python class define so printing or inspecting an object displays a clear summary string?</p>
+          <div class="sc-solution">
+            <p>Define <code>__repr__(self)</code> to return an unambiguous string representation used by the debugger, REPL, and <code>print()</code> fallback.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which Python list operation is $O(1)$ (not $O(n)$) on a list of length $n$?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w2_q6" value="a"> <code>lst.pop(0)</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q6" value="b"> <code>lst[n // 2]</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q6" value="c"> <code>lst.insert(0, 42)</code></label>
+            <label class="sc-choice"><input type="radio" name="w2_q6" value="d"> <code>42 in lst</code></label>
+          </div>
+          <div class="sc-solution">
+            <p>Direct index access <code>lst[n // 2]</code> computes the memory slot in one step ($O(1)$). Front pop, front insert, and membership scan all take $O(n)$.</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../w1/">&larr; Week 01: Measuring Cost</a>
+      <a href="../">Course home</a>
+      <a href="../w3/">Week 03: Linked Lists &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 02 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
+  </footer>
+</body>
+</html>

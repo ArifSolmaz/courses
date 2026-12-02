@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 01: From Working to Clean Code — CP2</title>
+  <meta name="description" content="CP2 Week 01: CP1 Python refresher, code smells, the four refactoring moves (rename, extract, simplify, document), and the CONFIG cell pattern.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 01</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 1: From Code to Clean Code &middot; Week 01</p>
+      <h1 id="page-title">From Working to Clean Code</h1>
+      <p class="lede">In CP1 you learned to make Python code run. In CP2 you learn to structure code so another engineer&mdash;or your future self&mdash;can read, test, and change it safely.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">CP1 refresher</span>
+        <span class="chip">Refactoring</span>
+        <span class="chip">CONFIG pattern</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_01.ipynb" target="_blank" rel="noopener">Open Week 01 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 01</span>
+      <ul>
+        <li>Recall CP1 Python essentials (types, conditionals, loops, lists, list comprehensions, and basic functions) and trace small scripts accurately.</li>
+        <li>Spot five common code smells: magic numbers, cryptic names, long flat scripts, repeated logic, and mixed calculation and printing.</li>
+        <li>Apply the four refactoring moves&mdash;<strong>Rename, Extract, Simplify, Document</strong>&mdash;without changing program output.</li>
+        <li>Place tunable thresholds and calibration constants in a top-level <code>CONFIG</code> section instead of scattering literals across code.</li>
+        <li>Verify that a refactored script still produces identical results using <code>assert</code> statements.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>CP2 trains one core skill: decomposing a problem into 6 to 8 small, testable functions wired into a pipeline (<strong>read &rarr; clean &rarr; process &rarr; output</strong>). Refactoring is step zero. Before you can design clean stages from scratch, you must learn to see hidden stages inside working but messy code.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#cp1-refresher">1.1 CP1 Refresher in a Sensor Context</a></li>
+        <li><a href="#code-smells">1.2 Working Code vs. Clean Code</a></li>
+        <li><a href="#four-moves">1.3 The Four Refactoring Moves</a></li>
+        <li><a href="#config-pattern">1.4 The CONFIG Section Pattern</a></li>
+        <li><a href="#worked-examples">1.5 Worked Examples</a></li>
+        <li><a href="#refactor-bench">1.6 Interactive Refactoring Bench</a></li>
+        <li><a href="#exercises">1.7 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">1.8 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1.1 -->
+    <section id="cp1-refresher">
+      <h2><span class="sec-num">1.1</span>CP1 Refresher in a Sensor Context</h2>
+      <p>Everything we build in CP2 rests on five CP1 building blocks. You do not need exotic Python features to write clear engineering software&mdash;you need fluent command of these five tools:</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>CP1 Tool</th>
+              <th>What it does</th>
+              <th>Mechatronics example</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Variables &amp; types</strong></td>
+              <td>Store numbers (<code>int</code>, <code>float</code>), text (<code>str</code>), and flags (<code>bool</code>).</td>
+              <td><code>temp_c = 42.5</code>, <code>motor_on = True</code></td>
+            </tr>
+            <tr>
+              <td><strong>Conditionals</strong></td>
+              <td>Branch with <code>if / elif / else</code> and chained bounds <code>lo &lt;= x &lt;= hi</code>.</td>
+              <td>Flag a reading outside <code>0.0 &lt;= v &lt;= 5.0</code></td>
+            </tr>
+            <tr>
+              <td><strong>Loops</strong></td>
+              <td>Step through sequences with <code>for</code>, <code>range()</code>, and <code>enumerate()</code>.</td>
+              <td>Scan timestamped encoder ticks line by line</td>
+            </tr>
+            <tr>
+              <td><strong>Lists &amp; comprehensions</strong></td>
+              <td>Store ordered readings, filter invalid points, and transform units.</td>
+              <td><code>[v * 20.0 for v in volts if v &gt;= 0]</code></td>
+            </tr>
+            <tr>
+              <td><strong>Functions</strong></td>
+              <td>Package one calculation behind <code>def name(args): ... return result</code>.</td>
+              <td><code>def mv_to_celsius(mv): return mv / 10.0</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Run the cell below to refresh how lists, comprehensions, and functions work together on a short temperature-sensor log. Edit one value in <code>raw_mv</code> and run again to check how the output changes.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 1.1: CP1 refresher — thermocouple log">
+        <pre><code># Raw millivolt samples from a linear temperature sensor (10 mV per degree C).
+# Negative values and values above 1500 mV indicate open-circuit wiring faults.
+raw_mv = [215.0, 224.0, -50.0, 231.0, 1800.0, 228.0, 220.0]
+
+valid_mv = [mv for mv in raw_mv if 0.0 &lt;= mv &lt;= 1500.0]
+temps_c = [mv / 10.0 for mv in valid_mv]
+
+mean_c = sum(temps_c) / len(temps_c)
+peak_c = max(temps_c)
+
+print(f"Total samples : {len(raw_mv)}")
+print(f"Valid samples : {len(valid_mv)}")
+print(f"Temperatures C: {temps_c}")
+print(f"Mean temp     : {mean_c:.2f} C")
+print(f"Peak temp     : {peak_c:.2f} C")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 1.2 -->
+    <section id="code-smells">
+      <h2><span class="sec-num">1.2</span>Working Code vs. Clean Code</h2>
+      <p>A script that prints the right answer on one test dataset is only half done. On a real test bench, requirements change: a different sensor replaces the old one, the alarm threshold drops from 80&nbsp;°C to 70&nbsp;°C, or a teammate wants to reuse your filter in another notebook.</p>
+      <p><strong>Refactoring</strong> means improving the internal structure of code <em>without changing its external behaviour</em>. Before refactoring, you look for <strong>code smells</strong>&mdash;warning signs that code will be hard to read, debug, or modify.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Code smell</th>
+              <th>What it looks like</th>
+              <th>Why it causes bugs</th>
+              <th>Clean fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Magic numbers</strong></td>
+              <td><code>if x &gt; 78.5 and x &lt; 120:</code></td>
+              <td>No one knows what <code>78.5</code> means or where else it was copied.</td>
+              <td>Name it in <code>CONFIG</code> (e.g., <code>MAX_TEMP_C = 78.5</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Cryptic names</strong></td>
+              <td><code>a, b, r, tmp2</code></td>
+              <td>Forces the reader to mentally decode every line.</td>
+              <td>Use descriptive <code>snake_case</code> with units (<code>voltage_v</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Long flat script</strong></td>
+              <td>One 50-line loop doing read, clean, stats, and print.</td>
+              <td>Cannot test one step without running the whole script.</td>
+              <td>Extract small functions with one clear job each.</td>
+            </tr>
+            <tr>
+              <td><strong>Duplicated logic</strong></td>
+              <td>Same conversion formula pasted in three places.</td>
+              <td>Fixing one copy leaves two stale bugs behind.</td>
+              <td>Extract one helper function and call it three times.</td>
+            </tr>
+            <tr>
+              <td><strong>Print inside logic</strong></td>
+              <td>Calculation function calls <code>print()</code> instead of <code>return</code>.</td>
+              <td>Output cannot be passed to the next pipeline stage or checked with <code>assert</code>.</td>
+              <td><code>return</code> data from calculation functions; print only at the end.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example — PLC alarm thresholds</span>
+        <p>Suppose a conveyor controller checks motor temperature in three places: warning lamp, speed derating, and emergency stop. If <code>85.0</code> is typed literally in all three places and you later swap to a motor rated for <code>75.0</code>&nbsp;°C, missing even one literal causes silent overheating. Putting <code>MAX_MOTOR_TEMP_C = 75.0</code> in one <code>CONFIG</code> section eliminates that class of failure.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 1.3 -->
+    <section id="four-moves">
+      <h2><span class="sec-num">1.3</span>The Four Refactoring Moves</h2>
+      <p>Every cleanup in CP2 uses four concrete moves. Apply them one at a time, and run your checks after each move.</p>
+
+      <h3>Move 1: Rename</h3>
+      <p>Replace vague names (<code>d</code>, <code>x</code>, <code>res</code>, <code>fn1</code>) with clear <code>snake_case</code> names. Include physical units when numbers carry units: <code>current_a</code>, <code>delay_ms</code>, <code>pressure_kpa</code>, <code>rpm_limit</code>. Use <code>is_</code> or <code>has_</code> prefixes for booleans (<code>is_overheated</code>).</p>
+
+      <h3>Move 2: Extract</h3>
+      <p>Whenever a block of lines computes one distinct result (filtering invalid points, converting ADC counts to volts, finding peaks), pull it into its own function with explicit inputs and a <code>return</code> statement. Keep each function short&mdash;typically 5 to 15 lines.</p>
+
+      <h3>Move 3: Simplify</h3>
+      <p>Remove noise that obscures intent:</p>
+      <ul>
+        <li>Use chained comparisons: write <code>0.0 &lt;= v &lt;= 5.0</code> instead of <code>v &gt;= 0.0 and v &lt;= 5.0</code>.</li>
+        <li>Return boolean expressions directly: write <code>return temp_c &gt; limit_c</code> instead of <code>if temp_c &gt; limit_c: return True else: return False</code>.</li>
+        <li>Use a simple list comprehension when filtering or transforming one list in a single line.</li>
+        <li>Use early <code>return</code> for empty or invalid inputs to avoid deep nesting.</li>
+      </ul>
+
+      <h3>Move 4: Document</h3>
+      <p>Add a one-line docstring describing <em>what</em> the function computes and the units it expects. Use inline comments only to explain <em>why</em> a rule exists (for example, a hardware datasheet limit), never to restate obvious Python syntax like <code>i += 1  # add 1 to i</code>.</p>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Golden rule of refactoring</span>
+        <p>Write at least one <code>assert</code> check for the original script's output <strong>before</strong> you refactor. After every move, re-run the assertions. If an assertion fails, you changed behaviour by mistake&mdash;undo and fix it immediately.</p>
+      </div>
+
+      <p>Run Cell 1.2 to compare a messy DC-motor current script against its refactored version and verify that both produce the exact same result.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 1.2: Before vs. After — DC motor current monitor">
+        <pre><code># --- BEFORE (working, but full of smells) ---
+d = [1.2, 1.4, -0.5, 4.8, 1.3, 5.1, 1.5]
+r = []
+for x in d:
+    if x &gt;= 0 and x &lt;= 10:
+        r.append(x)
+c = 0
+for x in r:
+    if x &gt; 4.0:
+        c = c + 1
+m = sum(r) / len(r)
+
+# --- AFTER (Rename, Extract, Simplify, Document) ---
+MIN_CURRENT_A = 0.0
+MAX_CURRENT_A = 10.0
+OVERLOAD_A = 4.0
+
+
+def filter_valid_currents(samples_a, low_a, high_a):
+    """Return current samples within [low_a, high_a] amps."""
+    return [val for val in samples_a if low_a &lt;= val &lt;= high_a]
+
+
+def count_overloads(samples_a, limit_a):
+    """Count samples strictly above limit_a amps."""
+    return sum(1 for val in samples_a if val &gt; limit_a)
+
+
+def mean_current(samples_a):
+    """Return mean current in amps, or 0.0 for an empty list."""
+    if not samples_a:
+        return 0.0
+    return sum(samples_a) / len(samples_a)
+
+
+clean_currents = filter_valid_currents(d, MIN_CURRENT_A, MAX_CURRENT_A)
+overload_count = count_overloads(clean_currents, OVERLOAD_A)
+avg_current_a = mean_current(clean_currents)
+
+# Prove refactoring preserved exact behaviour
+assert clean_currents == r
+assert overload_count == c
+assert abs(avg_current_a - m) &lt; 1e-9
+
+print(f"Valid samples : {clean_currents}")
+print(f"Mean current  : {avg_current_a:.3f} A")
+print(f"Overloads (&gt;{OVERLOAD_A} A): {overload_count}")
+print("Refactor equivalence assertions passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 1.4 -->
+    <section id="config-pattern">
+      <h2><span class="sec-num">1.4</span>The CONFIG Section Pattern</h2>
+      <p>In CP2 scripts and Colab notebooks, we collect every tunable parameter in a single <code>CONFIG</code> block at the top of the file. Functions then receive those values as parameters instead of reading hard-coded numbers buried inside loops.</p>
+      <p>This pattern gives you two immediate advantages:</p>
+      <ol>
+        <li><strong>Fast experiments:</strong> To test a tighter threshold or a new sensor scale, edit one number at the top and re-run.</li>
+        <li><strong>Clean testing:</strong> Because your functions take thresholds as arguments, you can pass tiny test values in <code>assert</code> tests without touching <code>CONFIG</code>.</li>
+      </ol>
+
+      <p>Try editing <code>SPIKE_THRESHOLD_G</code> or <code>SCALE_G_PER_V</code> in Cell 1.3 and click <strong>Run</strong> to see how the whole summary updates cleanly.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 1.3: CONFIG-driven vibration spike detector">
+        <pre><code># --- CONFIG ---
+CONFIG = {
+    "scale_g_per_v": 2.5,      # accelerometer sensitivity (g / V)
+    "zero_g_volt": 1.65,       # sensor midpoint voltage at 0 g
+    "spike_threshold_g": 2.0,  # flag |accel| above this value
+}
+
+
+def volts_to_g(voltages, zero_g_volt, scale_g_per_v):
+    """Convert raw accelerometer voltages into acceleration in g."""
+    return [round((v - zero_g_volt) * scale_g_per_v, 3) for v in voltages]
+
+
+def find_spike_indices(accel_g, threshold_g):
+    """Return indices where |acceleration| exceeds threshold_g."""
+    return [i for i, a in enumerate(accel_g) if abs(a) &gt; threshold_g]
+
+
+raw_volts = [1.65, 1.73, 2.61, 1.69, 0.77, 1.62, 2.55]
+accel_g = volts_to_g(raw_volts, CONFIG["zero_g_volt"], CONFIG["scale_g_per_v"])
+spikes = find_spike_indices(accel_g, CONFIG["spike_threshold_g"])
+
+assert len(accel_g) == len(raw_volts)
+assert spikes == [2, 4, 6]
+
+print("Accel (g)    :", accel_g)
+print("Spike indices:", spikes)
+print("Spike values :", [accel_g[i] for i in spikes])
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 1.5 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">1.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.1</span>
+          <h3>Four-Move Refactor of an Encoder Speed Script</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A teammate wrote this script to read encoder pulse counts per 0.1&nbsp;s window from a 600-PPR (pulses per revolution) shaft encoder and report how many windows exceeded 1500&nbsp;RPM. Identify the code smells and apply all four refactoring moves while preserving output.</p>
+          <pre><code>p = [120, 145, -10, 160, 155, 140]
+out = []
+for i in range(len(p)):
+    if p[i] &gt;= 0:
+        v = (p[i] / 600) * (60 / 0.1)
+        out.append(v)
+n = 0
+for x in out:
+    if x &gt; 1500:
+        n += 1
+print(out, n)</code></pre>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Audit the smells.</strong></p>
+            <ul>
+              <li>Cryptic names: <code>p</code>, <code>out</code>, <code>v</code>, <code>n</code>.</li>
+              <li>Magic numbers: <code>600</code> (pulses/rev), <code>0.1</code> (window in seconds), <code>1500</code> (RPM limit).</li>
+              <li>Flat script mixing filtering, unit conversion, counting, and <code>print()</code>.</li>
+              <li>Index loop <code>for i in range(len(p))</code> when iterating values directly is cleaner.</li>
+            </ul>
+            <p><strong>Step 2 &mdash; Lock down original output.</strong> For <code>p = [120, 145, -10, 160, 155, 140]</code>, the valid pulses are <code>[120, 145, 160, 155, 140]</code>. Each count multiplies by <code>(60 / 0.1) / 600 = 1.0</code>, giving <code>[120.0, 145.0, 160.0, 155.0, 140.0]</code> RPM and <code>n = 0</code> overspeed windows. On a faster batch such as <code>[1200, 1600, 1550]</code>, two windows exceed 1500&nbsp;RPM.</p>
+            <p><strong>Step 3 &mdash; Apply Rename, Extract, Simplify, Document.</strong></p>
+            <pre><code>PULSES_PER_REV = 600
+WINDOW_S = 0.1
+OVERSPEED_RPM = 1500.0
+
+
+def pulses_to_rpm(pulses, pulses_per_rev, window_s):
+    """Convert non-negative encoder pulse counts in window_s into RPM."""
+    scale = (60.0 / window_s) / pulses_per_rev
+    return [count * scale for count in pulses if count &gt;= 0]
+
+
+def count_overspeed(rpm_values, limit_rpm):
+    """Count RPM readings strictly above limit_rpm."""
+    return sum(1 for rpm in rpm_values if rpm &gt; limit_rpm)
+
+
+assert pulses_to_rpm([120, 145, -10, 160], PULSES_PER_REV, WINDOW_S) == [120.0, 145.0, 160.0]
+assert count_overspeed([1200.0, 1600.0, 1550.0], OVERSPEED_RPM) == 2</code></pre>
+            <p><strong>Step 4 &mdash; Check result.</strong> Every physical constant is named with units, both functions are pure and short, and each function can now be tested on any pulse list.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.2</span>
+          <h3>Separating Calculation from Formatting in a Battery Monitor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A 3-cell LiPo robot battery pack has nominal voltage 11.1&nbsp;V, full voltage 12.6&nbsp;V, and low-voltage cut-off 9.9&nbsp;V. Refactor a function that prints status directly into two pure functions: one that computes pack status, and one that formats a readable line.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Identify the problem with mixing logic and printing.</strong> A function that only calls <code>print("LOW")</code> returns <code>None</code>. You cannot count how many cells are low or write <code>assert status == "LOW"</code>.</p>
+            <p><strong>Step 2 &mdash; Extract pure classification logic.</strong></p>
+            <pre><code>LOW_CUTOFF_V = 9.9
+WARN_V = 10.8
+
+
+def classify_battery(voltage_v, low_v=LOW_CUTOFF_V, warn_v=WARN_V):
+    """Classify a 3S LiPo pack voltage into CRITICAL, LOW, or OK."""
+    if voltage_v &lt; low_v:
+        return "CRITICAL"
+    if voltage_v &lt; warn_v:
+        return "LOW"
+    return "OK"
+
+
+def format_battery_line(pack_id, voltage_v, status):
+    """Format a single diagnostic line for display or log export."""
+    return f"{pack_id}: {voltage_v:.2f} V [{status}]"</code></pre>
+            <p><strong>Step 3 &mdash; Verify boundary cases with <code>assert</code>.</strong></p>
+            <pre><code>assert classify_battery(9.8) == "CRITICAL"
+assert classify_battery(9.9) == "LOW"
+assert classify_battery(10.8) == "OK"
+assert format_battery_line("BAT-1", 11.4, "OK") == "BAT-1: 11.40 V [OK]"</code></pre>
+            <p><strong>Why this matters:</strong> Splitting <em>decide</em> from <em>format</em> is the core separation between the <strong>process</strong> and <strong>output</strong> stages of every CP2 pipeline.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 1.6 -->
+    <section id="refactor-bench">
+      <h2><span class="sec-num">1.6</span>Interactive Refactoring Bench</h2>
+      <p>The cell below works right now and passes the assertions at the bottom, but it has poor names, magic numbers, and repeated bounds checks. Try refactoring it directly in the editor: extract <code>filter_valid_temps</code> and <code>count_alerts</code>, add a <code>CONFIG</code> block, and re-run to confirm every assertion still passes.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 1.4: Refactoring bench — CNC spindle temperature log">
+        <pre><code># Refactor this working function without breaking the assertions below.
+# Sensor valid range: 15.0 C to 120.0 C. Alert threshold: 75.0 C.
+
+def analyze_spindle(raw_list):
+    a = []
+    for z in raw_list:
+        if z &gt;= 15.0 and z &lt;= 120.0:
+            a.append(z)
+    if len(a) == 0:
+        return (0, 0.0, 0)
+    s = 0.0
+    for z in a:
+        s = s + z
+    avg = round(s / len(a), 2)
+    k = 0
+    for z in a:
+        if z &gt; 75.0:
+            k = k + 1
+    return (len(a), avg, k)
+
+
+# --- Safety net: keep all assertions passing while you refactor ---
+sample_log = [42.0, -5.0, 78.5, 65.0, 199.0, 81.5, 58.0]
+assert analyze_spindle(sample_log) == (5, 65.0, 2)
+assert analyze_spindle([-10.0, 250.0]) == (0, 0.0, 0)
+assert analyze_spindle([75.0, 75.1]) == (2, 75.05, 1)
+
+print("Spindle summary (valid_count, mean_c, alerts):", analyze_spindle(sample_log))
+print("All safety-net assertions passed!")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 1.7 -->
+    <section id="exercises">
+      <h2><span class="sec-num">1.7</span>Exercises</h2>
+      <p>Work through the exercises in order. Use the level filter to focus on one tier; all levels appear when you print this page.</p>
+
+      <section class="exercise-bank" aria-label="Week 01 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Spot the Code Smells</h3>
+          </div>
+          <p>List at least three code smells in the hydraulic-pressure snippet below:</p>
+          <pre><code>d = [110, 240, -4, 195]
+r = []
+for i in range(len(d)):
+    if d[i] &gt; 0 and d[i] &lt; 220:
+        r.append(d[i] * 0.145038)
+print(r)</code></pre>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <ul>
+              <li><strong>Cryptic names:</strong> <code>d</code> and <code>r</code> give no hint of hydraulic pressure or units (kPa vs psi).</li>
+              <li><strong>Magic numbers:</strong> <code>220</code> (upper pressure limit) and <code>0.145038</code> (kPa-to-psi factor) are unexplained literals.</li>
+              <li><strong>No function / mixed I/O:</strong> Everything runs at top level and prints instead of returning reusable data.</li>
+              <li><strong>Unnecessary index loop:</strong> Iterating <code>for p in pressures_kpa:</code> (or a list comprehension) is clearer than <code>range(len(d))</code>.</li>
+            </ul>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Rename with Units</h3>
+          </div>
+          <p>Rewrite this short Ohm's-law power snippet using descriptive <code>snake_case</code> names with units and no magic conversion factor inside the formula:</p>
+          <pre><code>v = 12.0
+i = 350
+r = v / (i / 1000)
+p = v * (i / 1000)</code></pre>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>MA_PER_AMP = 1000.0
+
+voltage_v = 12.0
+current_ma = 350.0
+current_a = current_ma / MA_PER_AMP
+
+resistance_ohm = voltage_v / current_a
+power_w = voltage_v * current_a</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Simplify Boolean Logic</h3>
+          </div>
+          <p>Simplify the function below to two lines without changing its return value for any input:</p>
+          <pre><code>def ok(x):
+    if x &gt;= 2.0:
+        if x &lt;= 4.5:
+            return True
+        else:
+            return False
+    else:
+        return False</code></pre>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def is_voltage_in_band(voltage_v, low_v=2.0, high_v=4.5):
+    """Return True if voltage_v lies within [low_v, high_v]."""
+    return low_v &lt;= voltage_v &lt;= high_v</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Extract ADC Conversion Helpers</h3>
+          </div>
+          <p>Given a list of 10-bit ADC readings (0&ndash;1023) on a 5.0&nbsp;V microcontroller rail, write two pure functions: <code>filter_valid_adc(raw_counts)</code> keeping integers in <code>[0, 1023]</code>, and <code>adc_to_volts(counts, v_ref=5.0, max_count=1023)</code> returning voltages rounded to 3 decimal places. Add 3 <code>assert</code> checks.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def filter_valid_adc(raw_counts, max_count=1023):
+    """Keep ADC counts in [0, max_count]."""
+    return [c for c in raw_counts if 0 &lt;= c &lt;= max_count]
+
+
+def adc_to_volts(counts, v_ref=5.0, max_count=1023):
+    """Convert valid ADC counts to voltages rounded to 3 decimals."""
+    return [round((c / max_count) * v_ref, 3) for c in counts]
+
+
+assert filter_valid_adc([-1, 0, 512, 1024]) == [0, 512]
+assert adc_to_volts([0, 1023]) == [0.0, 5.0]
+assert adc_to_volts([512], v_ref=3.3) == [1.652]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Introduce a CONFIG Block</h3>
+          </div>
+          <p>A servo controller converts target angle <code>0..180</code> degrees into PWM pulse width <code>500..2500</code> microseconds. Define a <code>CONFIG</code> dict with <code>min_angle_deg</code>, <code>max_angle_deg</code>, <code>min_pulse_us</code>, and <code>max_pulse_us</code>, and write <code>angle_to_pulse_us(angle_deg, cfg)</code> that clamps out-of-range angles before converting.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>CONFIG = {
+    "min_angle_deg": 0.0,
+    "max_angle_deg": 180.0,
+    "min_pulse_us": 500.0,
+    "max_pulse_us": 2500.0,
+}
+
+
+def clamp(value, low, high):
+    """Restrict value to the closed interval [low, high]."""
+    return max(low, min(high, value))
+
+
+def angle_to_pulse_us(angle_deg, cfg):
+    """Map servo angle in degrees to PWM pulse width in microseconds."""
+    safe_angle = clamp(angle_deg, cfg["min_angle_deg"], cfg["max_angle_deg"])
+    span_deg = cfg["max_angle_deg"] - cfg["min_angle_deg"]
+    span_us = cfg["max_pulse_us"] - cfg["min_pulse_us"]
+    return cfg["min_pulse_us"] + (safe_angle - cfg["min_angle_deg"]) / span_deg * span_us
+
+
+assert angle_to_pulse_us(0, CONFIG) == 500.0
+assert angle_to_pulse_us(90, CONFIG) == 1500.0
+assert angle_to_pulse_us(220, CONFIG) == 2500.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Remove Duplicated Clamping Logic</h3>
+          </div>
+          <p>A mobile robot script limits left-wheel PWM to <code>[-255, 255]</code>, right-wheel PWM to <code>[-255, 255]</code>, and gripper force to <code>[0, 40]</code> using three nearly identical <code>if/elif</code> blocks. Extract one <code>clamp(value, low, high)</code> function and show how all three calls become one line each.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def clamp(value, low, high):
+    """Return value clipped to [low, high]."""
+    return max(low, min(high, value))
+
+
+left_pwm = clamp(raw_left, -255, 255)
+right_pwm = clamp(raw_right, -255, 255)
+grip_n = clamp(raw_grip, 0, 40)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Full Refactor of a Conveyor Weight Counter</h3>
+          </div>
+          <p>Refactor a conveyor-belt script that receives raw part weights in grams (including negative glitch readings), removes values outside <code>[50.0, 500.0]</code>&nbsp;g, classifies accepted parts as <code>UNDER</code> (&lt;180&nbsp;g), <code>PASS</code> (180&ndash;220&nbsp;g), or <code>OVER</code> (&gt;220&nbsp;g), and returns counts of each class plus mean valid weight. Decompose into 3 pure helpers + 1 summary function, driven by a <code>CONFIG</code> dict, with assertions covering empty input and boundary values (180.0 and 220.0).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>CONFIG = {
+    "min_valid_g": 50.0,
+    "max_valid_g": 500.0,
+    "target_low_g": 180.0,
+    "target_high_g": 220.0,
+}
+
+
+def filter_valid_weights(raw_g, cfg):
+    """Keep weights inside sensor validity bounds."""
+    return [w for w in raw_g if cfg["min_valid_g"] &lt;= w &lt;= cfg["max_valid_g"]]
+
+
+def classify_weight(weight_g, cfg):
+    """Return UNDER, PASS, or OVER for a single valid weight."""
+    if weight_g &lt; cfg["target_low_g"]:
+        return "UNDER"
+    if weight_g &gt; cfg["target_high_g"]:
+        return "OVER"
+    return "PASS"
+
+
+def summarize_batch(raw_g, cfg):
+    """Return counts dict and rounded mean weight for a conveyor batch."""
+    valid = filter_valid_weights(raw_g, cfg)
+    counts = {"UNDER": 0, "PASS": 0, "OVER": 0}
+    for w in valid:
+        counts[classify_weight(w, cfg)] += 1
+    mean_g = round(sum(valid) / len(valid), 2) if valid else 0.0
+    return {"counts": counts, "valid": len(valid), "mean_g": mean_g}
+
+
+res = summarize_batch([-5.0, 170.0, 180.0, 200.0, 220.0, 250.0, 999.0], CONFIG)
+assert res == {"counts": {"UNDER": 1, "PASS": 3, "OVER": 1}, "valid": 5, "mean_g": 204.0}
+assert summarize_batch([], CONFIG) == {"counts": {"UNDER": 0, "PASS": 0, "OVER": 0}, "valid": 0, "mean_g": 0.0}</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Decouple Calculation from Reporting</h3>
+          </div>
+          <p>A student wrote <code>check_fans(rpms)</code> which directly prints <code>"Fan 0: FAULT"</code> whenever an RPM is below 800. Refactor it into two functions: <code>find_faulty_fans(rpms, min_rpm=800)</code> returning a list of faulty fan indices, and <code>format_fan_report(fault_indices)</code> returning a readable multi-line string (or <code>"All fans OK"</code> when none failed).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def find_faulty_fans(rpms, min_rpm=800):
+    """Return 0-based indices of fans running strictly below min_rpm."""
+    return [i for i, rpm in enumerate(rpms) if rpm &lt; min_rpm]
+
+
+def format_fan_report(fault_indices):
+    """Build a human-readable fan status string."""
+    if not fault_indices:
+        return "All fans OK"
+    return "\n".join(f"Fan {idx}: FAULT" for idx in fault_indices)
+
+
+assert find_faulty_fans([1200, 600, 950, 0]) == [1, 3]
+assert format_fan_report([]) == "All fans OK"
+assert format_fan_report([1, 3]) == "Fan 1: FAULT\nFan 3: FAULT"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Guard Against Empty &amp; Bad Input</h3>
+          </div>
+          <p>Write a clean, documented function <code>peak_to_peak(samples)</code> that ignores <code>None</code> values and returns <code>max - min</code> for the remaining numeric readings, or <code>None</code> if no valid readings exist. Verify that passing <code>[None, None]</code> or <code>[]</code> does not crash.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def peak_to_peak(samples):
+    """Return max - min over non-None samples, or None if no valid data."""
+    valid = [x for x in samples if x is not None]
+    if not valid:
+        return None
+    return max(valid) - min(valid)
+
+
+assert peak_to_peak([1.5, None, 4.0, 2.0]) == 2.5
+assert peak_to_peak([3.0]) == 0.0
+assert peak_to_peak([None, None]) is None
+assert peak_to_peak([]) is None</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 1.8 -->
+    <section id="self-check">
+      <h2><span class="sec-num">1.8</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w1-heading">
+        <div class="sc-head">
+          <h3 id="sc-w1-heading">Week 01 Self-Check</h3>
+          <p>Answer each question and click Check, or click Check all at the bottom to grade the full set and reveal worked solutions.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which statement best defines <em>refactoring</em>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w1_q1" value="a"> Adding new features to a program so it handles more inputs.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q1" value="b"> Improving the internal structure and readability of code without changing its external behaviour.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q1" value="c"> Rewriting a Python script in C++ to make it execute faster.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q1" value="d"> Removing all comments and blank lines to shorten the file.</label>
+          </div>
+          <div class="sc-solution"><p>Refactoring improves code clarity, naming, and modularity while keeping outputs identical for the same inputs. That is why we lock down behaviour with <code>assert</code> before editing.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="magic number|magic numbers" data-placeholder="e.g. code smell name">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> What is the standard name for the code smell where an unexplained literal like <code>0.00488</code> appears directly inside a loop formula?</p>
+          <div class="sc-solution"><p>An unexplained literal constant buried in logic is called a <strong>magic number</strong>. Fix it by assigning a descriptive constant in <code>CONFIG</code> (for example, <code>VOLTS_PER_ADC_STEP = 5.0 / 1023</code>).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="24" data-tol="0.05" data-unit="°C">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Trace this refactored code: <code>raw_mv = [210, -20, 250, 1900, 260]</code>, valid bounds are <code>[0, 1500]</code>, and each <code>10 mV</code> equals <code>1 °C</code>. What is the mean valid temperature?</p>
+          <div class="sc-solution"><p>Step 1: Keep values in <code>[0, 1500]</code> &rarr; <code>[210, 250, 260]</code> (dropping <code>-20</code> and <code>1900</code>).<br>Step 2: Divide by 10 &rarr; <code>[21.0, 25.0, 26.0]</code> °C.<br>Step 3: Mean = <code>(21.0 + 25.0 + 26.0) / 3 = 72.0 / 3 = 24.0 °C</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> You notice the same 5-line unit conversion appears in three parts of a notebook. Which of the four refactoring moves fixes this?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w1_q4" value="a"> Rename</label>
+            <label class="sc-choice"><input type="radio" name="w1_q4" value="b"> Document</label>
+            <label class="sc-choice"><input type="radio" name="w1_q4" value="c"> Extract</label>
+            <label class="sc-choice"><input type="radio" name="w1_q4" value="d"> Delete</label>
+          </div>
+          <div class="sc-solution"><p><strong>Extract</strong> pulls duplicated or self-contained logic into one named helper function so every caller uses a single source of truth.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="3" data-tol="0.01" data-unit="samples">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Given <code>samples = [0.5, 4.0, 4.1, 6.2, 3.9, 5.0]</code> and <code>OVERLOAD_A = 4.0</code>, how many values does <code>sum(1 for v in samples if v &gt; OVERLOAD_A)</code> count?</p>
+          <div class="sc-solution"><p>The condition is strictly greater than <code>4.0</code> (<code>&gt;</code>, not <code>&gt;=</code>). Matching elements are <code>4.1</code>, <code>6.2</code>, and <code>5.0</code> &mdash; a total of <strong>3</strong> samples (<code>4.0</code> is excluded).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Why should a calculation function like <code>compute_mean(values)</code> use <code>return</code> instead of calling <code>print()</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w1_q6" value="a"> So the next pipeline stage or an <code>assert</code> test can use the computed value.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q6" value="b"> Because Python forbids calling <code>print()</code> inside a <code>def</code> block.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q6" value="c"> Because <code>return</code> automatically rounds floats to two decimal places.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q6" value="d"> Because <code>print()</code> cannot display floating-point numbers.</label>
+          </div>
+          <div class="sc-solution"><p>A function that only calls <code>print()</code> returns <code>None</code>. Returning the value lets downstream stages process it and lets <code>assert</code> verify it automatically.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../">&larr; Course home</a>
+      <a href="../w2/">Week 02: Functions in Depth &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 01 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

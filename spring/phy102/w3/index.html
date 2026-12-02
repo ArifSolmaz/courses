@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 03: Electric Potential — PHY102</title>
+  <meta name="description" content="PHY102 Week 03: electric potential energy, electric potential difference from line integrals of E, point-charge superposition, equipotential surfaces, E = -grad V, and electron-volts.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 03</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 03 &middot; Phase 1: Electric Fields &amp; Potential</p>
+      <h1>Electric Potential</h1>
+      <p class="lede">Electric potential turns vector field problems into a scalar energy map. Integrate Week 2's symmetric fields to compute voltage differences, map equipotential surfaces, and predict particle speeds with energy conservation.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 24 &middot; Y&amp;F 15e Ch. 23</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_03.ipynb" target="_blank" rel="noopener">Open Week 03 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Define electric potential energy $U$ and electric potential $V = U/q_0$, and convert energies between joules and electron-volts ($\mathrm{eV}$).</li>
+        <li>Compute potential differences from known electric fields using $\Delta V = -\int_A^B \vec{E}\cdot d\vec{l}$ for parallel plates, coaxial cylinders, and charged spheres.</li>
+        <li>Calculate the scalar potential $V$ and assembly energy $U$ of point-charge configurations by algebraic superposition.</li>
+        <li>Sketch equipotential surfaces perpendicular to $\vec{E}$, recover $\vec{E} = -\nabla V$, and explain why conductors in electrostatic equilibrium are equipotentials.</li>
+        <li>Apply mechanical energy conservation ($K_A + qV_A = K_B + qV_B$) to predict speeds of accelerated charged particles.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Electric potential is the bridge between Week 2's electric fields and Week 4's capacitors and circuits. Given a symmetric field from Gauss's law, integrate $-\int \vec{E}\cdot d\vec{l}$ to predict the voltage $\Delta V$; given point charges or a scalar potential $V(x,y)$, use scalar addition or $-\nabla V$ and check energy conservation.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 03 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-work">1. Work, potential energy, and potential</a></li>
+        <li><a href="#sec-integral">2. Potential difference from E(r)</a></li>
+        <li><a href="#sec-points">3. Point charges &amp; assembly energy</a></li>
+        <li><a href="#sec-gradient">4. Equipotentials, E = &minus;&nabla;V, and conductors</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-work">
+      <h2><span class="sec-num">3.1</span>Work, Potential Energy, and Electric Potential</h2>
+      <p>The electrostatic force $\vec{F}_e = q_0\vec{E}$ is <strong>conservative</strong>: the work done by the electric field when moving a test charge $q_0$ from point $A$ to point $B$ depends only on the endpoints, not on the path taken. As in Physics I, conservative work equals minus the change in potential energy:</p>
+      <p>$$W_{A \to B} = \int_A^B q_0\vec{E} \cdot d\vec{l} = -\Delta U = U_A - U_B$$</p>
+      <p>Dividing out the test charge $q_0$ yields a property of the space itself: the <strong>electric potential</strong> $V$ (measured in <strong>volts</strong>, $1\ \mathrm{V} = 1\ \mathrm{J/C}$).</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Electric Potential, Work, and Energy Conservation</div>
+        <div class="key-eq-body">$$V = \frac{U}{q_0}, \qquad W_{A \to B} = q_0(V_A - V_B) = -q_0\Delta V, \qquad K_A + q_0 V_A = K_B + q_0 V_B$$</div>
+      </div>
+      <ul>
+        <li>A <strong>positive</strong> charge released from rest accelerates from <strong>high $V$ to low $V$</strong> ($\Delta V < 0$, losing potential energy and gaining kinetic energy).</li>
+        <li>A <strong>negative</strong> charge (such as an electron) released from rest accelerates from <strong>low $V$ to high $V$</strong> ($\Delta V > 0$, so $\Delta U = q_0 \Delta V < 0$).</li>
+        <li><strong>Electron-volt ($\mathrm{eV}$):</strong> The kinetic energy gained by a particle of charge $e$ accelerated across a $1\ \mathrm{V}$ potential difference:
+          $$1\ \mathrm{eV} = (1.602 \times 10^{-19}\ \mathrm{C})(1\ \mathrm{V}) = 1.60 \times 10^{-19}\ \mathrm{J}$$</li>
+      </ul>
+      <div class="callout callout-warn">
+        <span class="callout-label">Common mistake</span>
+        <p>Distinguish <strong>electric potential $V$</strong> (scalar, in volts $\mathrm{J/C}$, a property of a location) from <strong>electric potential energy $U = q_0 V$</strong> (in joules, a property of a specific charge placed at that location). Also remember that only potential <em>differences</em> $\Delta V$ are physically measurable; setting $V = 0$ at infinity (or at circuit ground) is a reference choice.</p>
+      </div>
+    </section>
+
+    <section id="sec-integral">
+      <h2><span class="sec-num">3.2</span>Potential Difference from the Electric Field</h2>
+      <p>Dividing the work integral by $q_0$ gives the fundamental link from electric field $\vec{E}$ to electric potential difference $\Delta V$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Line Integral of the Electric Field</div>
+        <div class="key-eq-body">$$\Delta V = V_B - V_A = -\int_A^B \vec{E} \cdot d\vec{l}$$</div>
+      </div>
+      <p>Notice the minus sign: walking <em>with</em> the electric field ($\vec{E}\cdot d\vec{l} > 0$) means potential $V$ <em>drops</em> ($\Delta V < 0$). Electric field vectors always point "downhill" toward lower electric potential. Because we derived $\vec{E}(r)$ for all three symmetric geometries in Week 2, we can immediately integrate them:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Configuration (from Week 2)</th>
+              <th>Electric field $E$</th>
+              <th>Potential / Voltage difference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Parallel plates</strong> (uniform field $E$, gap $d$)</td>
+              <td>$E = \sigma/\varepsilon_0$</td>
+              <td>$V_+ - V_- = E d \implies E = \Delta V / d$</td>
+            </tr>
+            <tr>
+              <td><strong>Coaxial cylinder</strong> (radii $a < b$, density $\lambda$)</td>
+              <td>$E(r) = \dfrac{\lambda}{2\pi\varepsilon_0 r}$</td>
+              <td>$V(a) - V(b) = \displaystyle\int_a^b \frac{\lambda\,dr}{2\pi\varepsilon_0 r} = \frac{\lambda}{2\pi\varepsilon_0}\ln\!\left(\frac{b}{a}\right)$</td>
+            </tr>
+            <tr>
+              <td><strong>Conducting sphere / thin shell</strong> (radius $R$, charge $Q$, $V(\infty)=0$)</td>
+              <td>$E_{\text{in}} = 0$, $E_{\text{out}} = \dfrac{k_e Q}{r^2}$</td>
+              <td>Outside ($r \ge R$): $V(r) = \dfrac{k_e Q}{r}$<br>Inside ($r \le R$): $V(r) = \dfrac{k_e Q}{R}$ (constant!)</td>
+            </tr>
+            <tr>
+              <td><strong>Uniform insulating sphere</strong> (radius $R$, charge $Q$, $V(\infty)=0$)</td>
+              <td>$E_{\text{in}} = \dfrac{k_e Q r}{R^3}$, $E_{\text{out}} = \dfrac{k_e Q}{r^2}$</td>
+              <td>Outside ($r \ge R$): $V(r) = \dfrac{k_e Q}{r}$<br>Inside ($r \le R$): $V(r) = \dfrac{k_e Q}{2R}\!\left(3 - \dfrac{r^2}{R^2}\right)$</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Check the uniform insulating sphere at $r = R$: $V(R) = \frac{k_e Q}{2R}(3 - 1) = k_e Q/R$, matching the outside expression continuously. At the center $r = 0$, $V(0) = \frac{3}{2} V(R)$.</p>
+    </section>
+
+    <section id="sec-points">
+      <h2><span class="sec-num">3.3</span>Point Charges &amp; Electrostatic Assembly Energy</h2>
+      <p>Integrating $E = k_e Q / r^2$ from $r = \infty$ (where we set $V(\infty) = 0$) to distance $r$ gives the potential of a single point charge. Because $V$ is a <strong>scalar</strong>, the potential of multiple charges is a simple algebraic sum (keeping each charge's sign, with no trigonometry required!):</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Point-Charge Potential &amp; System Potential Energy</div>
+        <div class="key-eq-body">$$V(P) = \sum_{i=1}^{N} k_e \frac{q_i}{r_i}, \qquad U_{\text{sys}} = \sum_{i < j} k_e \frac{q_i q_j}{r_{ij}}$$</div>
+      </div>
+      <p>The system potential energy $U_{\text{sys}}$ is the total work an external agent must do to assemble the charges from infinity to their final positions. Notice the index $i < j$: each unique pair of charges is counted <strong>once</strong>. For three charges $(q_1, q_2, q_3)$, there are three pairs: $(1,2)$, $(1,3)$, and $(2,3)$.</p>
+    </section>
+
+    <section id="sec-gradient">
+      <h2><span class="sec-num">3.4</span>Equipotentials, $\vec{E} = -\nabla V$, and Conductors</h2>
+      <p>An <strong>equipotential surface</strong> is the set of all points having the same electric potential $V$. Moving a charge along an equipotential requires zero work ($\Delta V = 0$), so $\vec{E}\cdot d\vec{l} = 0$ for every tangent $d\vec{l}$ on the surface. Therefore:</p>
+      <ul>
+        <li><strong>Electric field lines are always perpendicular to equipotential surfaces</strong> and point from higher $V$ to lower $V$.</li>
+        <li>Where equipotential lines drawn at equal voltage steps are <strong>closely spaced</strong>, $|\vec{E}|$ is strong.</li>
+      </ul>
+      <p>Inverting the line integral gives the electric field components directly as negative partial derivatives of $V(x,y,z)$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Electric Field as the Negative Gradient of Potential</div>
+        <div class="key-eq-body">$$\vec{E} = -\nabla V = -\left(\frac{\partial V}{\partial x}\hat{\imath} + \frac{\partial V}{\partial y}\hat{\jmath} + \frac{\partial V}{\partial z}\hat{k}\right)$$</div>
+      </div>
+
+      <h3>Conductors as Equipotentials &amp; Sharp-Corner Breakdown</h3>
+      <p>In Week 2 we proved $\vec{E} = 0$ everywhere inside a conductor in electrostatic equilibrium. Substituting $\vec{E} = 0$ into $\Delta V = -\int_A^B \vec{E}\cdot d\vec{l}$ gives $V_B - V_A = 0$ for any two points on or inside the conductor. Thus <strong>every connected conductor in electrostatic equilibrium is an equipotential volume</strong>.</p>
+      <p>If two conducting spheres of radii $R_1$ and $R_2$ are connected by a long wire so they share the same potential $V = k_e Q_1/R_1 = k_e Q_2/R_2$, then $Q_1/Q_2 = R_1/R_2$, but their surface fields obey:</p>
+      <p>$$\frac{E_1}{E_2} = \frac{k_e Q_1 / R_1^2}{k_e Q_2 / R_2^2} = \frac{V/R_1}{V/R_2} = \frac{R_2}{R_1}$$</p>
+      <p>The <strong>smaller radius of curvature produces the stronger electric field</strong>! Sharp metal points concentrate electric field lines and trigger air ionization (corona discharge or arcing) at much lower voltages than rounded surfaces.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; PCB clearance, solder fillets, and high-voltage isolation</span>
+        <p>On a $400\ \mathrm{V}$ servo-drive PCB, air breaks down around $E_{\max} \approx 3\ \mathrm{kV/mm}$ (and less with dust or humidity). Designers use $E = \Delta V / d$ plus safety factors to set minimum copper-to-copper trace spacing (clearance) and round off high-voltage copper corners instead of leaving sharp $90^\circ$ solder spikes that would raise local $E \propto 1/R$ and cause arcing.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">3.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 3.1</span>
+          <h3>Voltage Across a Coaxial Sensor Cable (Integrating Week 2's Field)</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Return to the coaxial cable from Worked Example 2.2: inner conductor radius $a = 0.50\ \mathrm{mm}$, outer shield radius $b = 2.50\ \mathrm{mm}$, and inner linear charge density $\lambda = +18.0\ \mathrm{nC/m}$ (air insulation). Find the potential difference $V_a - V_b$ between the inner conductor and the grounded outer shield.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Cylindrical symmetry with $\vec{E} = \frac{\lambda}{2\pi\varepsilon_0 r}\hat{r}$ pointing radially outward from $r = a$ to $r = b$.</p>
+            <p><strong>2. Law.</strong> Potential difference integral $\Delta V = V_b - V_a = -\int_a^b \vec{E}\cdot d\vec{l}$.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> Taking a radial path $d\vec{l} = dr\,\hat{r}$ from $a$ to $b$:</p>
+            <p>$$V_a - V_b = \int_a^b E(r)\,dr = \frac{\lambda}{2\pi\varepsilon_0}\int_a^b \frac{dr}{r} = \frac{\lambda}{2\pi\varepsilon_0}\ln\!\left(\frac{b}{a}\right)$$</p>
+            <p><em>Limiting check:</em> If $b \to a$, $\ln(b/a) \to 0 \implies V_a - V_b \to 0$. If $\lambda > 0$, $b/a > 1 \implies \ln(b/a) > 0$, so the positively charged inner core is at higher potential than the outer shield ($V_a > V_b$). Also notice $\Delta V \propto \lambda$, which will yield capacitance $C = Q/\Delta V$ independent of charge in Week 4!</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$V_a - V_b = \frac{18.0 \times 10^{-9}}{2\pi(8.854 \times 10^{-12})}\ln\!\left(\frac{2.50\ \mathrm{mm}}{0.50\ \mathrm{mm}}\right) = (323.55\ \mathrm{V})\ln(5) = 521\ \mathrm{V}$$</p>
+            <p><strong>5. Verify.</strong> The average field across the $2.0\ \mathrm{mm}$ gap lies between $E(a) = 6.47 \times 10^5\ \mathrm{V/m}$ and $E(b) = 1.29 \times 10^5\ \mathrm{V/m}$, and $(521\ \mathrm{V})/(2.0\ \mathrm{mm}) = 2.60 \times 10^5\ \mathrm{V/m}$ sits squarely in that range. Units check: $(\mathrm{C/m}) / (\mathrm{C^2/(N\cdot m^2)}) = \mathrm{N\cdot m/C} = \mathrm{V}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 3.2</span>
+          <h3>Electron Acceleration Across a Potential Difference</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> In a vacuum electron-beam sensor, an electron starts from rest at a cathode ($V_A = 0\ \mathrm{V}$) and accelerates to an anode at $V_B = +1500\ \mathrm{V}$. Find (a) its kinetic energy in $\mathrm{eV}$ and in joules, and (b) its arrival speed $v$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Charge $q = -e$, mass $m_e = 9.11 \times 10^{-31}\ \mathrm{kg}$, $v_A = 0$, $\Delta V = V_B - V_A = +1500\ \mathrm{V}$. The exact path shape between electrodes does not matter because the electrostatic force is conservative.</p>
+            <p><strong>2. Law.</strong> Conservation of mechanical energy: $K_A + qV_A = K_B + qV_B$.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> Since $K_A = 0$ and $q = -e$:</p>
+            <p>$$K_B = -q\Delta V = e\Delta V, \qquad v = \sqrt{\frac{2 e \Delta V}{m_e}}$$</p>
+            <p><em>Limiting check:</em> If $\Delta V = 0$, $v = 0$. Quadrupling $\Delta V$ doubles $v$. We must also check $v \ll c$ so the classical kinetic energy formula is valid.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$K_B = 1500\ \mathrm{eV} = (1500)(1.602 \times 10^{-19}\ \mathrm{J}) = 2.40 \times 10^{-16}\ \mathrm{J}$$
+            $$v = \sqrt{\frac{2(2.403 \times 10^{-16}\ \mathrm{J})}{9.109 \times 10^{-31}\ \mathrm{kg}}} = 2.30 \times 10^7\ \mathrm{m/s}$$</p>
+            <p><strong>5. Verify.</strong> $v/c = (2.30 \times 10^7)/(3.00 \times 10^8) = 0.077 \ll 1$, so classical kinetic energy $\frac{1}{2}m_e v^2$ is accurate to within $0.5\%$. Note how energy conservation solved this in two lines without even knowing the electrode spacing or field profile.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 3.3</span>
+          <h3>Recovering $\vec{E}(x,y)$ from a 2D Potential Map</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> In a region between shaped MEMS electrodes, the electric potential is modeled as $V(x,y) = 40 x^2 - 15 x y + 20 y$, where $V$ is in volts and $x, y$ are in meters. Find the electric field vector $\vec{E}$ and its magnitude at point $P(2.0\ \mathrm{m}, 1.0\ \mathrm{m})$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Scalar field $V(x,y)$ given analytically in Cartesian coordinates.</p>
+            <p><strong>2. Law.</strong> $\vec{E} = -\nabla V = -\frac{\partial V}{\partial x}\hat{\imath} - \frac{\partial V}{\partial y}\hat{\jmath}$.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> Differentiate holding the other variable constant:</p>
+            <p>$$E_x = -\frac{\partial V}{\partial x} = -(80 x - 15 y) = -80 x + 15 y$$
+            $$E_y = -\frac{\partial V}{\partial y} = -(-15 x + 20) = 15 x - 20$$</p>
+            <p><em>Limiting check:</em> At the origin $(0,0)$, $E_x = 0$ and $E_y = -20\ \mathrm{V/m}$ (pointing along $-\hat{\jmath}$, downhill from the $+20 y$ term).</p>
+            <p><strong>4. Prediction with SI units.</strong> Substitute $x = 2.0\ \mathrm{m}$, $y = 1.0\ \mathrm{m}$:</p>
+            <p>$$E_x = -80(2.0) + 15(1.0) = -145\ \mathrm{V/m}, \qquad E_y = 15(2.0) - 20 = +10.0\ \mathrm{V/m}$$
+            $$\vec{E} = (-145\hat{\imath} + 10.0\hat{\jmath})\ \mathrm{V/m}, \qquad |\vec{E}| = \sqrt{(-145)^2 + (10.0)^2} = 145\ \mathrm{V/m}$$</p>
+            <p><strong>5. Verify.</strong> If we step $\delta x = +0.01\ \mathrm{m}$ from $(2, 1)$, $V$ increases by about $+1.45\ \mathrm{V}$, so $\vec{E}$ must point in the $-x$ direction ($E_x = -145\ \mathrm{V/m}$). Units check: $\mathrm{V/m} = \mathrm{N/C}$.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">3.6</span>Interactive Labs</h2>
+      <p>Notice how every electric field vector crosses the equipotential contour lines at $90^\circ$ and points from warm (positive $V$) toward cool (negative $V$).</p>
+
+      <div id="viz-w3-potential" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var K = SpringPhy.constants.K_E;
+        var w = SpringPhy.createWidget("viz-w3-potential", {
+          tag: "Interactive lab 3.1",
+          title: "2D Equipotential Contours & Work/Field Probe",
+          description: "Adjust q1, q2, separation a, and probe location P(xp, yp) to inspect V, equipotentials, perpendicular E vectors, and work W.",
+          caption: "Heatmap: red = positive V, blue = negative V. Contours are lines of constant V; arrows show E = -grad V."
+        });
+        var slQ1 = w.slider({ label: "q1", min: -5, max: 5, step: 0.5, value: 3, unit: "nC", digits: 1 });
+        var slQ2 = w.slider({ label: "q2", min: -5, max: 5, step: 0.5, value: -3, unit: "nC", digits: 1 });
+        var slA  = w.slider({ label: "Half-gap a", min: 10, max: 35, step: 1, value: 20, unit: "cm", digits: 0 });
+        var slXp = w.slider({ label: "Probe xp", min: -40, max: 40, step: 2, value: -8, unit: "cm", digits: 0 });
+        var slYp = w.slider({ label: "Probe yp", min: -28, max: 28, step: 2, value: 14, unit: "cm", digits: 0 });
+        var slQ0 = w.slider({ label: "Test q0", min: -5, max: 5, step: 1, value: 2, unit: "nC", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roV = w.readout("V(P)", "");
+        var roE = w.readout("|E(P)|", "");
+        var roU = w.readout("U = q0 V", "");
+        var roW = w.readout("W_elec(\u221e\u2192P)", "");
+
+        var sc = w.canvas({ height: 310, alt: "2D equipotential contour map and electric field vectors" });
+        sc.onDraw(function (s) {
+          var q1 = slQ1.value() * 1e-9;
+          var q2 = slQ2.value() * 1e-9;
+          var a = slA.value() * 1e-2;
+          var xp = slXp.value() * 1e-2;
+          var yp = slYp.value() * 1e-2;
+          var q0 = slQ0.value() * 1e-9;
+
+          function potAt(x, y) {
+            var r1 = Math.hypot(x + a, y);
+            var r2 = Math.hypot(x - a, y);
+            var v = 0;
+            v += K * q1 / Math.max(r1, 0.035);
+            v += K * q2 / Math.max(r2, 0.035);
+            return v;
+          }
+          function fieldAt(x, y) {
+            var charges = [[-a, 0, q1], [a, 0, q2]];
+            var ex = 0, ey = 0;
+            for (var i = 0; i < charges.length; i++) {
+              var dx = x - charges[i][0], dy = y - charges[i][1];
+              var r2 = dx * dx + dy * dy;
+              if (r2 < 1.8e-3) return [NaN, NaN];
+              var r = Math.sqrt(r2);
+              ex += K * charges[i][2] * dx / (r2 * r);
+              ey += K * charges[i][2] * dy / (r2 * r);
+            }
+            return [ex, ey];
+          }
+
+          var vp = potAt(xp, yp);
+          var ep = fieldAt(xp, yp);
+          var ex = isFinite(ep[0]) ? ep[0] : 0;
+          var ey = isFinite(ep[1]) ? ep[1] : 0;
+          var emag = Math.hypot(ex, ey);
+          var U = q0 * vp;
+          var Welec = -U; // W_elec from infinity (V=0) to P is -q0*(V(P) - 0)
+
+          roV.set(SpringPhy.fmtSI(vp, "V", 3));
+          roE.set(SpringPhy.fmtSI(emag, "V/m", 3));
+          roU.set(SpringPhy.fmtSI(U, "J", 3));
+          roW.set(SpringPhy.fmtSI(Welec, "J", 3));
+
+          var p = s.plot({
+            xlim: [-0.5, 0.5], ylim: [-0.35, 0.35],
+            xticks: [-0.4, -0.2, 0, 0.2, 0.4],
+            yticks: [-0.3, -0.15, 0, 0.15, 0.3],
+            xlabel: "x (m)", ylabel: "y (m)",
+            title: "Equipotential contours V(x, y) and field arrows E = -\u2207V"
+          });
+          p.heatmap(potAt, { nx: 56, ny: 40, min: -250, max: 250, alpha: 0.42, palette: "diverging" });
+          p.contours(potAt, [-200, -120, -60, -25, 0, 25, 60, 120, 200], { nx: 48, ny: 34, color: s.col("--fig-ink", "#2c2925"), width: 1.0 });
+          p.vectorField(fieldAt, { nx: 13, ny: 9, color: s.col("--accent", "#0369a1") });
+          p.frame();
+          if (Math.abs(q1) > 1e-12) p.charge(-a, 0, q1, { label: "q1" });
+          if (Math.abs(q2) > 1e-12) p.charge(a, 0, q2, { label: "q2" });
+          p.dot(xp, yp, { r: 5, color: s.col("--accent-2", "#c2410c"), label: "P" });
+          if (emag > 1e-3) {
+            p.arrow(xp, yp, xp + (ex / emag) * 0.11, yp + (ey / emag) * 0.11, { color: s.col("--accent-2", "#c2410c"), width: 2.5 });
+          }
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w3-sphere" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var K = SpringPhy.constants.K_E;
+        var w = SpringPhy.createWidget("viz-w3-sphere", {
+          tag: "Interactive lab 3.2",
+          title: "Electric Potential V(r) Inside & Outside a Charged Sphere",
+          description: "Compare a conducting sphere (constant V inside) with a uniformly charged insulating sphere (parabolic V inside).",
+          caption: "Both curves join smoothly at r = R with V(R) = k_e Q / R and fall as 1/r outside."
+        });
+        var segType = w.segmented({
+          label: "Sphere type",
+          value: "insulator",
+          options: [
+            ["insulator", "Uniform insulator"],
+            ["conductor", "Conductor"]
+          ]
+        });
+        var slQ = w.slider({ label: "Charge Q", min: 2, max: 20, step: 1, value: 10, unit: "nC", digits: 0 });
+        var slR = w.slider({ label: "Radius R", min: 3, max: 8, step: 0.5, value: 5, unit: "cm", digits: 1 });
+        var slr = w.slider({ label: "Probe r", min: 0, max: 18, step: 0.5, value: 2.5, unit: "cm", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roVr  = w.readout("V(r)", "");
+        var roV0  = w.readout("Center V(0)", "");
+        var roVR  = w.readout("Surface V(R)", "");
+        var roEr  = w.readout("E(r) = -dV/dr", "");
+
+        var sc = w.canvas({ height: 250, alt: "Radial potential V(r) inside and outside a charged sphere" });
+        sc.onDraw(function (s) {
+          var kind = segType.value();
+          var Q = slQ.value() * 1e-9;
+          var R = slR.value() * 1e-2;
+          var r = slr.value() * 1e-2;
+
+          function Vfn(rv) {
+            if (rv >= R) return K * Q / Math.max(rv, 1e-4);
+            if (kind === "conductor") return K * Q / R;
+            return (K * Q / (2 * R)) * (3 - (rv * rv) / (R * R));
+          }
+          function Efn(rv) {
+            if (rv >= R) return K * Q / Math.max(rv * rv, 1e-8);
+            if (kind === "conductor") return 0;
+            return K * Q * rv / Math.pow(R, 3);
+          }
+
+          var Vcur = Vfn(r), V0 = Vfn(0), VR = Vfn(R), Ecur = Efn(r);
+          roVr.set(SpringPhy.fmtSI(Vcur, "V", 3));
+          roV0.set(SpringPhy.fmtSI(V0, "V", 3));
+          roVR.set(SpringPhy.fmtSI(VR, "V", 3));
+          roEr.set(SpringPhy.fmtSI(Ecur, "V/m", 3));
+
+          var yMax = Math.max(500, V0 * 1.18);
+          var p = s.plot({
+            xlim: [0, 18], ylim: [0, yMax],
+            xticks: [0, 3, 6, 9, 12, 15, 18],
+            yticks: [0, Math.round(yMax * 0.5), Math.round(yMax)],
+            xlabel: "Radial distance r (cm)", ylabel: "Potential V (V)",
+            title: "Radial potential V(r) — " + (kind === "conductor" ? "Conducting sphere" : "Uniform insulating sphere")
+          });
+          p.frame();
+          var rs = SpringPhy.linspace(0, 18, 160);
+          var pts = rs.map(function (rcm) { return [rcm, Vfn(rcm * 1e-2)]; });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.vline(slR.value(), { color: s.col("--muted", "#57534d") });
+          p.dot(slr.value(), Vcur, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "r" });
+          p.text(slR.value(), yMax * 0.92, "R", { dx: 5, color: s.col("--muted", "#57534d"), weight: 600 });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">3.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 03 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3.1: Point-Charge Potential &amp; Energy</h3>
+          </div>
+          <p>Calculate the electric potential at $r = 0.25\ \mathrm{m}$ from a point charge $Q = -5.0\ \mathrm{nC}$ (with $V(\infty) = 0$). What is the potential energy of a $+2.0\ \mu\mathrm{C}$ charge placed there?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$V = k_e\frac{Q}{r} = (8.988 \times 10^9)\frac{-5.0 \times 10^{-9}}{0.25} = -180\ \mathrm{V}$$
+            $$U = q_0 V = (2.0 \times 10^{-6}\ \mathrm{C})(-180\ \mathrm{V}) = -3.60 \times 10^{-4}\ \mathrm{J} = -0.360\ \mathrm{mJ}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3.2: PCB Trace Spacing &amp; Uniform Field</h3>
+          </div>
+          <p>Two parallel copper pads on a power-electronics board are separated by $d = 1.5\ \mathrm{mm}$ of air and held at a potential difference of $300\ \mathrm{V}$. What is the electric field magnitude between them, and is it below the dry-air breakdown threshold of $3.0\ \mathrm{MV/m}$?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$E = \frac{\Delta V}{d} = \frac{300\ \mathrm{V}}{1.5 \times 10^{-3}\ \mathrm{m}} = 2.00 \times 10^5\ \mathrm{V/m} = 0.200\ \mathrm{MV/m}$$</p>
+            <p>Yes: $0.200\ \mathrm{MV/m}$ is well below $3.0\ \mathrm{MV/m}$ (a safety factor of 15 in clean dry air).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3.3: Electron-Volt Conversion</h3>
+          </div>
+          <p>A doubly ionized oxygen ion ($q = +2e$) moves from a region at $+80\ \mathrm{V}$ to a region at $-20\ \mathrm{V}$. How much kinetic energy does it gain in $\mathrm{eV}$ and in joules?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>The potential drops by $V_A - V_B = 80 - (-20) = 100\ \mathrm{V}$. With $q = +2e$:</p>
+            <p>$$\Delta K = q(V_A - V_B) = (2e)(100\ \mathrm{V}) = 200\ \mathrm{eV} = (200)(1.602 \times 10^{-19}\ \mathrm{J}) = 3.20 \times 10^{-17}\ \mathrm{J}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3.4: Assembly Energy of Three Charges</h3>
+          </div>
+          <p>Three identical point charges $q = +2.0\ \mu\mathrm{C}$ are placed at the corners of an equilateral triangle of side $L = 0.10\ \mathrm{m}$. Find the total electrostatic potential energy required to assemble this configuration from infinity.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Sum over all three unique pairs $(1,2)$, $(1,3)$, $(2,3)$:</p>
+            <p>$$U_{\text{sys}} = 3\,\frac{k_e q^2}{L} = 3\,\frac{(8.988 \times 10^9)(2.0 \times 10^{-6})^2}{0.10} = 1.08\ \mathrm{J}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3.5: Potential Inside a Uniform Insulating Sphere</h3>
+          </div>
+          <p>A solid insulating sphere of radius $R = 5.0\ \mathrm{cm}$ holds a uniform total charge $Q = +10.0\ \mathrm{nC}$. Taking $V(\infty) = 0$, compute the potential at the surface $V(R)$ and at the center $V(0)$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>At the surface $r = R$: $V(R) = k_e Q / R = (8.988 \times 10^9)(10.0 \times 10^{-9})/0.050 = 1.80 \times 10^3\ \mathrm{V}$. Integrating inward from $R$ to $0$ adds $\int_0^R (k_e Q r/R^3)\,dr = \frac{1}{2}k_e Q/R$, so:</p>
+            <p>$$V(0) = \frac{3}{2}V(R) = 2.70 \times 10^3\ \mathrm{V}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3.6: Electric Field from a 1D Potential Profile</h3>
+          </div>
+          <p>Along the axis of a particle trap, the electric potential is $V(x) = 120 x^2 - 24 x + 5$ (volts, $x$ in meters). Find $E_x(x)$ and locate the equilibrium point where $E_x = 0$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$E_x(x) = -\frac{dV}{dx} = -(240 x - 24) = -240 x + 24\ \mathrm{V/m}$$
+            Setting $E_x = 0$ gives $x = 24/240 = 0.10\ \mathrm{m}$. Since $V(x)$ is a minimum there ($V'' = +240 > 0$), a positive charge sits in stable equilibrium at $x = 0.10\ \mathrm{m}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 3.7: Two Connected Conducting Spheres</h3>
+          </div>
+          <p>Two isolated conducting spheres of radii $R_1 = 2.0\ \mathrm{cm}$ and $R_2 = 6.0\ \mathrm{cm}$ are placed far apart and connected by a thin conducting wire. A total charge $Q_{\text{tot}} = +16.0\ \mathrm{nC}$ is placed on the combined system. Find (a) the charge on each sphere, (b) their common potential $V$, and (c) the ratio of their surface electric fields $E_1 / E_2$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Because the wire makes both spheres one equipotential conductor, $k_e Q_1 / R_1 = k_e Q_2 / R_2$ and $Q_1 + Q_2 = Q_{\text{tot}}$:</p>
+            <p>$$Q_1 = Q_{\text{tot}}\frac{R_1}{R_1 + R_2} = (16.0\ \mathrm{nC})\frac{2.0}{8.0} = 4.00\ \mathrm{nC}, \qquad Q_2 = 12.0\ \mathrm{nC}$$
+            $$V = \frac{k_e Q_1}{R_1} = \frac{(8.988 \times 10^9)(4.0 \times 10^{-9})}{0.020} = 1.80 \times 10^3\ \mathrm{V}$$
+            $$\frac{E_1}{E_2} = \frac{V/R_1}{V/R_2} = \frac{R_2}{R_1} = \frac{6.0}{2.0} = 3.00$$</p>
+            <p>Even though the smaller sphere holds only one-quarter of the total charge, its surface electric field is three times stronger.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 3.8: Potential on the Axis of a Charged Disk</h3>
+          </div>
+          <p>A thin insulating disk of radius $R$ carries uniform surface charge density $\sigma$. Integrate thin concentric rings of charge $dq = \sigma(2\pi r\,dr)$ to derive $V(x)$ at axial distance $x > 0$, then differentiate $-dV/dx$ to recover $E_x(x)$ and check the limit $R \to \infty$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Every ring of radius $r$ lies at distance $\sqrt{x^2 + r^2}$ from $(x,0,0)$:</p>
+            <p>$$V(x) = \int_0^R \frac{k_e \sigma(2\pi r\,dr)}{\sqrt{x^2 + r^2}} = \frac{\sigma}{2\varepsilon_0}\left[\sqrt{x^2 + R^2} - x\right]$$
+            Differentiating with respect to $x$:
+            $$E_x(x) = -\frac{dV}{dx} = \frac{\sigma}{2\varepsilon_0}\left(1 - \frac{x}{\sqrt{x^2 + R^2}}\right)$$</p>
+            <p><em>Limiting check:</em> As $R \to \infty$ (infinite sheet), $x/\sqrt{x^2+R^2} \to 0$, recovering $E_x = \sigma/(2\varepsilon_0)$ from Week 2!</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 3.9: Distance of Closest Approach</h3>
+          </div>
+          <p>A proton with initial kinetic energy $K_0 = 2.0\ \mathrm{MeV}$ is fired head-on from very far away toward a stationary gold nucleus ($Z = 79$, charge $+79e$). Neglecting nuclear recoil, derive and estimate the distance of closest approach $r_{\min}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>At the turning point $r_{\min}$, all initial kinetic energy converts to electrostatic potential energy $U = k_e (e)(Ze)/r_{\min}$:</p>
+            <p>$$r_{\min} = \frac{k_e Z e^2}{K_0} = \frac{(8.988 \times 10^9)(79)(1.602 \times 10^{-19})^2}{(2.0 \times 10^6)(1.602 \times 10^{-19})} = 5.69 \times 10^{-14}\ \mathrm{m} = 56.9\ \mathrm{fm}$$</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">3.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w3-heading">
+        <div class="sc-head">
+          <h3 id="sc-w3-heading">Week 03 Self-Check</h3>
+          <p>Use $k_e = 8.99 \times 10^9\ \mathrm{N\cdot m^2/C^2}$, $e = 1.60 \times 10^{-19}\ \mathrm{C}$, and $m_p = 1.67 \times 10^{-27}\ \mathrm{kg}$.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="180" data-tol="2" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Find the electric potential $V$ at $r = 0.30\ \mathrm{m}$ from a $+6.0\ \mathrm{nC}$ point charge (take $V(\infty) = 0$).</p>
+          <div class="sc-solution"><p>$$V = k_e\frac{Q}{r} = (8.988 \times 10^9)\frac{6.0 \times 10^{-9}}{0.30} = 180\ \mathrm{V}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="0.30" data-tol="0.01" data-unit="mJ">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> How much work (in $\mathrm{mJ}$) is done <em>by the electric force</em> when a charge $q = +4.0\ \mu\mathrm{C}$ moves from point $A$ ($V_A = 120\ \mathrm{V}$) to point $B$ ($V_B = 45\ \mathrm{V}$)?</p>
+          <div class="sc-solution"><p>$$W_{A\to B} = q(V_A - V_B) = (4.0 \times 10^{-6}\ \mathrm{C})(120 - 45\ \mathrm{V}) = 3.00 \times 10^{-4}\ \mathrm{J} = 0.30\ \mathrm{mJ}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="12.0" data-tol="0.2" data-unit="kV/m">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Two large parallel plates separated by $d = 2.0\ \mathrm{mm}$ are connected to a $24.0\ \mathrm{V}$ power supply. What is the electric field magnitude between the plates (in $\mathrm{kV/m}$)?</p>
+          <div class="sc-solution"><p>$$E = \frac{\Delta V}{d} = \frac{24.0\ \mathrm{V}}{2.0 \times 10^{-3}\ \mathrm{m}} = 1.20 \times 10^4\ \mathrm{V/m} = 12.0\ \mathrm{kV/m}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="309" data-tol="5" data-unit="km/s">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A proton starts from rest and accelerates through a potential drop of $500\ \mathrm{V}$. What is its final speed in $\mathrm{km/s}$?</p>
+          <div class="sc-solution"><p>$$v = \sqrt{\frac{2 e \Delta V}{m_p}} = \sqrt{\frac{2(1.602 \times 10^{-19})(500)}{1.673 \times 10^{-27}}} = 3.09 \times 10^5\ \mathrm{m/s} = 309\ \mathrm{km/s}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> A solid conducting sphere of radius $R$ carries charge $+Q$, giving potential $V_0 = k_e Q/R$ on its surface. What is the potential at its center ($r = 0$)?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w3q5" value="a"> $V_0$ (the entire conductor is an equipotential).</label>
+            <label class="sc-choice"><input type="radio" name="w3q5" value="b"> $0$ (because $E = 0$ inside a conductor).</label>
+            <label class="sc-choice"><input type="radio" name="w3q5" value="c"> $1.5\,V_0$.</label>
+            <label class="sc-choice"><input type="radio" name="w3q5" value="d"> Infinite.</label>
+          </div>
+          <div class="sc-solution"><p>Because $\vec{E} = 0$ everywhere inside the conductor, $\Delta V = -\int \vec{E}\cdot d\vec{l} = 0$ from the surface to the center, so $V(0) = V(R) = V_0$. (Remember: $E = 0$ means $V$ is <em>constant</em>, not necessarily zero!)</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="perpendicular|90|90 degrees|90 deg|orthogonal|right angle">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the geometric relationship (e.g., parallel, perpendicular, or 45 degrees) between electric field lines and equipotential surfaces?</p>
+          <div class="sc-solution"><p><strong>Perpendicular ($90^\circ$).</strong> Moving along an equipotential requires zero work, so $\vec{E}\cdot d\vec{l} = 0$ everywhere along the surface.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w2/">&larr; Week 02: Gauss's Law</a>
+      <a href="../">Course home</a>
+      <a href="../w4/">Week 04: Capacitors &amp; Dielectrics &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 03 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

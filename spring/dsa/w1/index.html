@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 01: Measuring Cost &amp; Growth — DSA</title>
+  <meta name="description" content="DSA Week 01: Python refresher for returning students, counting operations, plotting growth curves, and comparing list vs set lookup.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 01</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 01 &middot; Phase 1: Measuring Cost &amp; Python Foundations</p>
+      <h1 id="page-title">Measuring Cost &amp; Growth</h1>
+      <p class="lede">Refresh your core Python skills, count operations inside loops, plot how work grows with input size $n$, and see why <code>set</code> lookup beats <code>list</code> lookup at scale.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">Python refresher</span>
+        <span class="chip">Operation counting</span>
+        <span class="chip">List vs set lookup</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_01.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 01</span>
+      <ul>
+        <li>Refresh Python lists, sets, dictionaries, loops, functions, and timing with <code>time.perf_counter()</code>.</li>
+        <li>Count dominant operations in code instead of guessing runtime.</li>
+        <li>Plot empirical counts across input sizes $n$ and match them to $O(1)$, $O(\log n)$, $O(n)$, $O(n \log n)$, and $O(n^2)$.</li>
+        <li>Compare membership lookup (<code>x in container</code>) on a Python <code>list</code> vs a <code>set</code>, including the upfront cost of building a <code>set</code>.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build and measure</span>
+      <p>Every week in DSA follows one rule: <strong>do not guess which structure is faster &mdash; count its operations, plot the growth curve, and prove your choice with numbers</strong>. This week builds the measurement toolkit you will use on every data structure you write.</p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#refresher">1. Python refresher</a></li>
+        <li><a href="#counting">2. Counting operations vs wall-clock time</a></li>
+        <li><a href="#growth">3. Growth classes &amp; doubling rules</a></li>
+        <li><a href="#list-vs-set">4. List lookup vs set lookup</a></li>
+        <li><a href="#examples">5. Worked examples</a></li>
+        <li><a href="#interactive">6. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">7. Exercises</a></li>
+        <li><a href="#self-check">8. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="refresher" aria-labelledby="h-refresher">
+      <h2 id="h-refresher"><span class="sec-num">01</span>Python Refresher for Returning Students</h2>
+      <p>Many second-year students last wrote Python in CP1 or CP2. Before we build custom data-structure classes in Week 2, let us review the core Python building blocks we need to write clean experiments.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Construct</th>
+              <th>Example</th>
+              <th>What to remember</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>list</code></td>
+              <td><code>temps = [21.4, 22.0, 21.8]</code></td>
+              <td>Ordered, mutable sequence. Indexed from <code>0</code>; negative index <code>temps[-1]</code> is the last item.</td>
+            </tr>
+            <tr>
+              <td><code>set</code></td>
+              <td><code>active_ids = {101, 204, 309}</code></td>
+              <td>Unordered collection of unique hashable items. Empty set is <code>set()</code>, not <code>{}</code>.</td>
+            </tr>
+            <tr>
+              <td><code>dict</code></td>
+              <td><code>limits = {"M1": 85.0, "M2": 90.0}</code></td>
+              <td>Key-to-value lookup table. Use <code>limits.get(k, 0.0)</code> to avoid <code>KeyError</code>.</td>
+            </tr>
+            <tr>
+              <td>Loops &amp; <code>enumerate</code></td>
+              <td><code>for idx, val in enumerate(temps):</code></td>
+              <td>Gives both index and value cleanly without manual counter errors.</td>
+            </tr>
+            <tr>
+              <td>List comprehension</td>
+              <td><code>valid = [x for x in temps if x &gt; 0]</code></td>
+              <td>Short, readable way to filter or transform a sequence into a new list.</td>
+            </tr>
+            <tr>
+              <td>High-resolution timer</td>
+              <td><code>t0 = time.perf_counter()</code></td>
+              <td>Monotonic clock for benchmarking. Prefer <code>perf_counter()</code> over <code>time.time()</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Run the cell below to test these basics on a small batch of encoder and fault readings. Edit any threshold or input value and press <strong>Run</strong> (or <code>Ctrl+Enter</code>).</p>
+
+      <div class="py-cell" data-py-cell data-title="Lab 1.1: Python refresher on sensor logs">
+        <pre><code># Raw readings from a robotic workcell: (sensor_id, temp_c, fault_code)
+logs = [
+    ("S1", 41.2, None),
+    ("S2", 68.5, "OVER_TEMP"),
+    ("S3", -999.0, "DISCONNECTED"),
+    ("S1", 42.1, None),
+    ("S2", 71.0, "OVER_TEMP"),
+    ("S4", 39.8, None),
+]
+
+# 1. Keep valid temperatures (exclude -999.0 sentinel values)
+valid_temps = [temp for _, temp, _ in logs if temp > -100]
+
+# 2. Collect unique sensor IDs using a set
+unique_sensors = {sid for sid, _, _ in logs}
+
+# 3. Count each non-None fault code using a dict
+fault_counts = {}
+for _, _, fault in logs:
+    if fault is not None:
+        fault_counts[fault] = fault_counts.get(fault, 0) + 1
+
+print(f"Valid readings: {len(valid_temps)}, mean = {sum(valid_temps) / len(valid_temps):.2f} C")
+print("Unique sensors:", sorted(unique_sensors))
+print("Fault counts:  ", fault_counts)
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="counting" aria-labelledby="h-counting">
+      <h2 id="h-counting"><span class="sec-num">02</span>Counting Operations vs Wall-Clock Time</h2>
+      <p>Suppose two students write different functions to check whether a list of $n$ motor IDs contains duplicates. How should we compare them?</p>
+      <p>We have two complementary tools:</p>
+      <ol>
+        <li><strong>Operation counting (exact, machine-independent):</strong> Put a counter variable <code>ops += 1</code> right next to the dominant step &mdash; usually a comparison (<code>==</code>, <code>&lt;</code>), an array read/write, or a pointer hop. The count depends only on the algorithm and the input, never on CPU speed or battery saver mode.</li>
+        <li><strong>Wall-clock timing (empirical, hardware-dependent):</strong> Wrap the function in <code>time.perf_counter()</code> and repeat several times at increasing sizes $n$. Timing reveals real Python overhead and memory effects, and confirms that our operation count predicts real runtime.</li>
+      </ol>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Benchmarking pitfall: why not time.time()?</span>
+        <p><code>time.time()</code> reads the system wall clock, which has lower resolution on some systems and can jump backward during NTP clock adjustments. Always use <code>time.perf_counter()</code> for elapsed-time benchmarks, and run fast functions over many queries so timing noise does not hide the curve.</p>
+      </div>
+
+      <p>Notice what we mean by a <strong>dominant operation</strong>. In a loop that scans $n$ elements, we do not need to count every variable assignment or loop increment separately. If the inner comparison executes $n$ times and the setup executes $2$ times, total work is $c_1 n + c_2$. As $n$ grows to $10{,}000$, the constant $+c_2$ disappears and the slope $n$ dominates.</p>
+
+      <div class="key-eq">
+        <div class="key-eq-head">Big-O notation (asymptotic upper bound)</div>
+        <div class="key-eq-body">
+          <p>We write $T(n) = O(g(n))$ when there exist positive constants $c$ and $n_0$ such that</p>
+          $$T(n) \le c \cdot g(n) \quad \text{for all } n \ge n_0.$$
+          <p>In practice: keep the fastest-growing term and drop constant multipliers. For example, $3n^2 + 12n + 5 = O(n^2)$.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="growth" aria-labelledby="h-growth">
+      <h2 id="h-growth"><span class="sec-num">03</span>Growth Classes &amp; Doubling Rules</h2>
+      <p>Almost every algorithm in this course falls into one of five growth classes. Learning how each class reacts when $n$ <strong>doubles</strong> ($n \to 2n$) lets you diagnose a curve from a small table of measurements.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Class</th>
+              <th>Name</th>
+              <th class="num">$n = 10$</th>
+              <th class="num">$n = 100$</th>
+              <th class="num">$n = 1{,}000$</th>
+              <th class="num">$n = 10{,}000$</th>
+              <th>When $n$ doubles ($n \to 2n$)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>O(1)</code></td>
+              <td>Constant</td>
+              <td class="num">1</td>
+              <td class="num">1</td>
+              <td class="num">1</td>
+              <td class="num">1</td>
+              <td>Stays $\times 1$</td>
+            </tr>
+            <tr>
+              <td><code>O(log n)</code></td>
+              <td>Logarithmic ($\log_2 n$)</td>
+              <td class="num">3.3</td>
+              <td class="num">6.6</td>
+              <td class="num">10.0</td>
+              <td class="num">13.3</td>
+              <td>Adds $+1$ step</td>
+            </tr>
+            <tr>
+              <td><code>O(n)</code></td>
+              <td>Linear</td>
+              <td class="num">10</td>
+              <td class="num">100</td>
+              <td class="num">1,000</td>
+              <td class="num">10,000</td>
+              <td>Multiplies by $\times 2$</td>
+            </tr>
+            <tr>
+              <td><code>O(n log n)</code></td>
+              <td>Linearithmic</td>
+              <td class="num">33</td>
+              <td class="num">664</td>
+              <td class="num">9,966</td>
+              <td class="num">132,877</td>
+              <td>Slightly more than $\times 2$</td>
+            </tr>
+            <tr>
+              <td><code>O(n&sup2;)</code></td>
+              <td>Quadratic</td>
+              <td class="num">100</td>
+              <td class="num">10,000</td>
+              <td class="num">1,000,000</td>
+              <td class="num">100,000,000</td>
+              <td>Multiplies by $\times 4$</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; 10 ms lidar safety loop</span>
+        <p>A mobile robot reads a lidar frame every $10\text{ ms}$ ($100\text{ Hz}$). Suppose each frame has $n = 2{,}000$ obstacle points and a single comparison takes $0.1\ \mu\text{s}$ in Python. An $O(n)$ scan takes $2{,}000 \times 0.1\ \mu\text{s} = 0.2\text{ ms}$, easily inside the $10\text{ ms}$ budget. An $O(n^2)$ all-pairs distance check does about $2 \times 10^6$ comparisons &mdash; taking $200\text{ ms}$ and blowing past the safety deadline by $20\times$.</p>
+      </div>
+
+      <h3>Reading Linear vs Log-Log Plots</h3>
+      <p>On a <strong>linear plot</strong>, an $O(n^2)$ curve shoots upward so quickly that $O(1)$, $O(\log n)$, and $O(n)$ all look flat along the bottom axis. Switching both axes to a <strong>log-log scale</strong> turns every power law $y = c \cdot n^k$ into a straight line whose slope is $k$:</p>
+      <ul>
+        <li>Constant $O(1)$ has slope $k = 0$ (horizontal line).</li>
+        <li>Linear $O(n)$ has slope $k = 1$.</li>
+        <li>Quadratic $O(n^2)$ has slope $k = 2$ (twice as steep as linear).</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="list-vs-set" aria-labelledby="h-list-vs-set">
+      <h2 id="h-list-vs-set"><span class="sec-num">04</span>List Lookup vs Set Lookup</h2>
+      <p>Python lets you write the exact same membership test, <code>target in container</code>, on both a <code>list</code> and a <code>set</code>. Even though the syntax is identical, the work underneath is completely different:</p>
+      <ul>
+        <li><strong><code>target in my_list</code> &mdash; $O(n)$:</strong> Python checks <code>my_list[0]</code>, then <code>my_list[1]</code>, and so on until it finds a match or hits the end. If the target is absent (worst case), it checks all $n$ elements. If the target is at a random position (average case), it checks about $n/2$ elements.</li>
+        <li><strong><code>target in my_set</code> &mdash; $O(1)$ average:</strong> Python computes <code>hash(target)</code>, jumps directly to one slot in an internal hash table, and checks whether <code>target</code> sits there. Checking a set of $10$ items or $1{,}000{,}000$ items takes roughly the same single step. (We will build hash tables from scratch in Week 8.)</li>
+      </ul>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Engineering trade-off: upfront build cost</span>
+        <p>Converting a list of size $n$ into a set via <code>seen = set(data)</code> visits every item once, costing $O(n)$ time and extra memory. If you only need <strong>one</strong> lookup, scanning the list directly is fine ($O(n)$ vs $O(n) + O(1)$). If you perform $m$ lookups, a list costs $O(m \cdot n)$ while building a set once and querying $m$ times costs only $O(n + m)$.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">05</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.1</span>
+          <h3>Counting comparisons in a duplicate sensor-ID check</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Suppose a list <code>ids</code> contains $n$ distinct sensor IDs. We check for duplicates with two nested loops:</p>
+          <pre><code>def has_duplicate_pairs(ids):
+    ops = 0
+    n = len(ids)
+    for i in range(n):
+        for j in range(i + 1, n):
+            ops += 1
+            if ids[i] == ids[j]:
+                return True, ops
+    return False, ops</code></pre>
+          <p>How many comparisons <code>ops</code> occur when no duplicates exist? Predict the count for $n = 200$ and the ratio when $n$ increases from $200$ to $2{,}000$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>When $i = 0$, the inner loop runs for $j = 1, 2, \dots, n - 1$, giving $n - 1$ comparisons.</li>
+              <li>When $i = 1$, it runs $n - 2$ times; continuing down to $i = n - 2$ (1 comparison) and $i = n - 1$ (0 comparisons).</li>
+              <li>Sum the arithmetic series:
+                $$\text{ops}(n) = (n - 1) + (n - 2) + \dots + 1 + 0 = \frac{n(n - 1)}{2}.$$
+              </li>
+              <li>At $n = 200$: $\text{ops}(200) = \frac{200 \times 199}{2} = 19{,}900$.</li>
+              <li>At $n = 2{,}000$: $\text{ops}(2{,}000) = \frac{2{,}000 \times 1{,}999}{2} = 1{,}999{,}000$.</li>
+              <li>Ratio: $1{,}999{,}000 / 19{,}900 \approx 100.45 \approx 10^2$. Multiplying $n$ by $10$ multiplies work by roughly $100$, confirming $O(n^2)$.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.2</span>
+          <h3>Checking $m$ fault codes against an allowlist: list vs set</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A controller maintains $n = 5{,}000$ registered fault codes. During a diagnostic sweep, it checks $m = 400$ incoming codes (none of which match, worst case). Compare total operations for (a) scanning a <code>list</code> for each query vs (b) converting the list to a <code>set</code> once and querying the set.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li><strong>List approach:</strong> Each of the $m = 400$ misses scans all $n = 5{,}000$ entries:
+                $$\text{ops}_{\text{list}} = m \cdot n = 400 \times 5{,}000 = 2{,}000{,}000.$$
+              </li>
+              <li><strong>Set approach:</strong> Building the set hashes each of the $n = 5{,}000$ items once ($5{,}000$ insertions), then each of the $m = 400$ lookups takes $\approx 1$ hash check:
+                $$\text{ops}_{\text{set}} \approx n + m = 5{,}000 + 400 = 5{,}400.$$
+              </li>
+              <li><strong>Comparison:</strong> $2{,}000{,}000 / 5{,}400 \approx 370\times$ fewer operations. The set's $O(n)$ build cost pays for itself after just $2$ lookups.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">06</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+
+      <h3>Operation-Counting Experiment: List Lookup vs Set Lookup vs Pair Scan</h3>
+      <p>Click <strong>Run &amp; Plot</strong> to execute <code>count_ops(n)</code> across six input sizes and overlay the reference curves $1$, $\log n$, $n$, $n \log n$, and $n^2$. After running, click <strong>Log-Log</strong> to compare the slopes directly, or edit the Python code to test your own loop.</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 01 Op-Count: list lookup vs set lookup vs pair scan"
+           data-fn="count_ops"
+           data-sizes="10, 25, 50, 100, 200, 400"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[10,25,50,100,200,400],"series":{"list_lookup":[10,25,50,100,200,400],"set_lookup":[1,1,1,1,1,1],"pair_scan":[45,300,1225,4950,19900,79800]}}'>
+        <pre><code>def count_ops(n):
+    data = list(range(n))
+    target = -1  # worst case: missing ID
+
+    # 1. Explicit linear scan of a list: O(n)
+    list_ops = 0
+    for item in data:
+        list_ops += 1
+        if item == target:
+            break
+
+    # 2. Hash lookup in a set: O(1) average (1 bucket check)
+    seen = set(data)
+    _ = target in seen
+    set_ops = 1
+
+    # 3. Nested duplicate-pair scan: O(n^2)
+    pair_ops = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            pair_ops += 1
+
+    return {
+        "list_lookup": list_ops,
+        "set_lookup": set_ops,
+        "pair_scan": pair_ops,
+    }
+</code></pre>
+      </div>
+
+      <h3>Wall-Clock Benchmark with Matplotlib</h3>
+      <p>Now verify our operation counts against real wall-clock timings using <code>time.perf_counter()</code> and <code>matplotlib</code>. Keep sizes modest so the browser finishes in under a second.</p>
+
+      <div class="py-cell" data-py-cell data-title="Lab 1.2: Timed list vs set membership benchmark" data-packages="matplotlib">
+        <pre><code>import time
+import matplotlib.pyplot as plt
+
+sizes = [500, 1000, 2000, 4000, 6000]
+queries_per_trial = 200
+list_ms = []
+set_ms = []
+
+for n in sizes:
+    ids_list = list(range(n))
+    ids_set = set(ids_list)
+    # Query missing IDs (worst case for linear scan)
+    probes = [n + k for k in range(queries_per_trial)]
+
+    t0 = time.perf_counter()
+    for p in probes:
+        _ = p in ids_list
+    list_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    t0 = time.perf_counter()
+    for p in probes:
+        _ = p in ids_set
+    set_ms.append((time.perf_counter() - t0) * 1000.0)
+
+print(f"{'n':>6} | {'list (ms)':>10} | {'set (ms)':>10} | {'speedup':>8}")
+print("-" * 44)
+for n, tl, ts in zip(sizes, list_ms, set_ms):
+    ratio = tl / ts if ts > 0 else float("inf")
+    print(f"{n:6d} | {tl:10.3f} | {ts:10.4f} | {ratio:7.1f}x")
+
+fig, ax = plt.subplots(figsize=(6.4, 3.6))
+ax.plot(sizes, list_ms, "o-", label="list lookup O(n)")
+ax.plot(sizes, set_ms, "s-", label="set lookup O(1)")
+ax.set_xlabel("Container size n")
+ax.set_ylabel(f"Time for {queries_per_trial} lookups (ms)")
+ax.set_title("Membership Test: list vs set")
+ax.grid(True, alpha=0.35)
+ax.legend()
+plt.show()
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">07</span>Exercises</h2>
+      <p>Filter by difficulty while practicing. All levels appear automatically when you print this page.</p>
+
+      <section class="exercise-bank" aria-label="Week 01 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Classify three sensor routines</h3>
+          </div>
+          <p>Determine the Big-O time complexity of each function in terms of $n = \text{len}(\text{data})$: (a) returning <code>data[-1] - data[0]</code>, (b) summing all readings above $50.0$, and (c) checking whether any two readings differ by less than $0.01$ using nested loops.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <ul>
+              <li>(a) $O(1)$ &mdash; two direct index lookups and one subtraction, independent of $n$.</li>
+              <li>(b) $O(n)$ &mdash; one pass over all $n$ readings.</li>
+              <li>(c) $O(n^2)$ &mdash; compares up to $n(n-1)/2$ pairs.</li>
+            </ul>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Count a halving loop</h3>
+          </div>
+          <p>How many times does the loop body execute when <code>n = 64</code> and when <code>n = 1024</code>?</p>
+          <pre><code>ops = 0
+k = n
+while k &gt; 1:
+    k = k // 2
+    ops += 1</code></pre>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Each iteration divides $k$ by $2$. For $n = 64 = 2^6$, the loop runs $6$ times ($64 \to 32 \to 16 \to 8 \to 4 \to 2 \to 1$). For $n = 1024 = 2^{10}$, it runs $10$ times. In general, $\lfloor \log_2 n \rfloor$ iterations, which is $O(\log n)$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Fast duplicate detector using a set</h3>
+          </div>
+          <p>Rewrite <code>has_duplicate_pairs(ids)</code> from Worked Example 1.1 so it uses a Python <code>set</code> to detect duplicate sensor IDs in $O(n)$ time. Count how many membership checks occur when all $n$ IDs are distinct.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def has_duplicate_fast(ids):
+    seen = set()
+    ops = 0
+    for sid in ids:
+        ops += 1
+        if sid in seen:
+            return True, ops
+        seen.add(sid)
+    return False, ops</code></pre>
+            <p>When all $n$ IDs are distinct, the loop runs $n$ times with $1$ average-$O(1)$ lookup and $1$ average-$O(1)$ insertion per step, giving $O(n)$ total work instead of $O(n^2)$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Diagnose an unknown curve from ratios</h3>
+          </div>
+          <p>An instrument records these operation counts: $T(100) = 600$, $T(200) = 1{,}400$, $T(400) = 3{,}200$, $T(800) = 7{,}200$. Compute the consecutive doubling ratios and identify the likely Big-O class.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Ratios: $1400/600 \approx 2.33$, $3200/1400 \approx 2.29$, $7200/3200 = 2.25$. Each doubling multiplies work by slightly more than $2$ (and well below $4$), which matches $O(n \log n)$. (In fact $T(n) = n \log_2(n/1.56) \approx n(\log_2 n - \text{const})$.)</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Break-even point for building a set</h3>
+          </div>
+          <p>Suppose converting a list of $n$ motor part IDs into a set costs $3n$ operations, each set lookup costs $1$ operation, and each average list lookup costs $n/2$ operations. Derive the minimum number of lookups $m$ (independent of $n$ for large $n$) after which building the set beats scanning the list.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Set wins when $3n + m &lt; m \cdot (n/2)$. Rearranging gives $3n &lt; m(n/2 - 1)$, so $m &gt; \frac{3n}{n/2 - 1} = \frac{6}{1 - 2/n}$. For large $n$, the break-even threshold is $m \ge 7$ lookups regardless of how large $n$ is.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: Two-sum sensor pair in linear time</h3>
+          </div>
+          <p>Given a list of $n$ torque readings and a target sum $S$, return <code>True</code> if any two distinct readings add up to $S$. Compare the operation count of the naive nested-loop solution with a single-pass <code>set</code> solution in the widget above.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def has_torque_pair(readings, target_sum):
+    seen = set()
+    ops = 0
+    for val in readings:
+        ops += 1
+        if (target_sum - val) in seen:
+            return True, ops
+        seen.add(val)
+    return False, ops</code></pre>
+            <p>Storing prior values in <code>seen</code> checks for the complement <code>target_sum - val</code> in $O(1)$ average time per element, reducing worst-case work from $n(n-1)/2 = O(n^2)$ down to $n = O(n)$.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 8 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">08</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w1-heading">
+        <div class="sc-head">
+          <h3 id="sc-w1-heading">Week 01 Self-Check</h3>
+          <p>Answer each question and click Check (or Check all at the bottom) to reveal the worked solution.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="190" data-tol="0" data-unit="comparisons">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> A nested loop compares every unordered pair $(i, j)$ with $0 \le i &lt; j &lt; n$ in a list of $n = 20$ distinct sensor IDs. How many comparisons occur?</p>
+          <div class="sc-solution">
+            <p>The number of unordered pairs is $\frac{n(n - 1)}{2} = \frac{20 \times 19}{2} = 190$ comparisons.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> When input size $n$ doubles from $500$ to $1{,}000$, an algorithm's operation count increases from $12{,}500$ to $50{,}000$. Which growth class matches this behavior?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w1_q2" value="a"> $O(\log n)$</label>
+            <label class="sc-choice"><input type="radio" name="w1_q2" value="b"> $O(n)$</label>
+            <label class="sc-choice"><input type="radio" name="w1_q2" value="c"> $O(n^2)$</label>
+            <label class="sc-choice"><input type="radio" name="w1_q2" value="d"> $O(1)$</label>
+          </div>
+          <div class="sc-solution">
+            <p>Doubling $n$ multiplied the count by $50{,}000 / 12{,}500 = 4 = 2^2$, which is the signature of $O(n^2)$.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> You have a list of $10{,}000$ registered motor part IDs and must check $500$ incoming IDs for membership. Which approach performs far fewer total operations?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w1_q3" value="a"> Run <code>part_id in id_list</code> $500$ times.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q3" value="b"> Convert to <code>id_set = set(id_list)</code> once, then run <code>part_id in id_set</code> $500$ times.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q3" value="c"> Both perform the same number of operations because <code>in</code> uses the same Python syntax.</label>
+          </div>
+          <div class="sc-solution">
+            <p>Converting once costs $O(n) \approx 10{,}000$ steps and $500$ set lookups cost $\approx 500$ steps ($\approx 10{,}500$ total). Scanning the list $500$ times costs up to $500 \times 10{,}000 = 5{,}000{,}000$ comparisons.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="time.perf_counter()|perf_counter()|perf_counter|time.perf_counter">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which function from Python's standard <code>time</code> module should you use for high-resolution elapsed-time benchmarks instead of <code>time.time()</code>?</p>
+          <div class="sc-solution">
+            <p>Use <code>time.perf_counter()</code> because it is monotonic and provides the highest available timer resolution for short benchmarks.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="9" data-tol="0" data-unit="iterations">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> How many times does the loop <code>while k &gt; 1: k //= 2</code> run when starting with $k = 512$?</p>
+          <div class="sc-solution">
+            <p>Since $512 = 2^9$, halving $k$ reaches $1$ after exactly $\log_2(512) = 9$ iterations.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="O(n^2)|O(n²)|n^2|n²">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Simplify the operation count $T(n) = 4n^2 + 30n + 120$ into Big-O notation.</p>
+          <div class="sc-solution">
+            <p>Drop lower-order terms ($30n + 120$) and the constant multiplier ($4$) on the dominant term $n^2$ to get $O(n^2)$.</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../">Course home</a>
+      <a href="../w2/">Week 02: Arrays &amp; Built-in Costs &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 01 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
+  </footer>
+</body>
+</html>

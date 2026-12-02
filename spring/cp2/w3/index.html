@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 03: The Decomposition Recipe — CP2</title>
+  <meta name="description" content="CP2 Week 03 (Core Week): The six-step decomposition recipe (read, decompose, name, contract, draw, code), I/O contracts, dependency graphs, bottom-up builds, and zero-logic main().">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 03</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 2: The Decomposition Recipe &middot; Week 03 (Core Week)</p>
+      <h1 id="page-title">The Decomposition Recipe</h1>
+      <p class="lede">Never attack a 60-line engineering problem by typing from line 1. Design 6 to 8 small functions on paper first, draw how they connect, build and test the leaf functions first, and wire them cleanly in a thin <code>main()</code>.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">Core CP2 week</span>
+        <span class="chip">I/O contracts</span>
+        <span class="chip">Dependency graphs</span>
+        <span class="chip">Zero-logic main()</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_03.ipynb" target="_blank" rel="noopener">Open Week 03 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 03</span>
+      <ul>
+        <li>Apply the six-step decomposition recipe&mdash;<strong>Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code</strong>&mdash;before writing implementation logic.</li>
+        <li>Write explicit input/output contracts (types, units, return values, and edge-case rules) for 6 to 8 small functions.</li>
+        <li>Draw a dependency graph that identifies leaf functions and shows how stages wire into <strong>read &rarr; clean &rarr; process &rarr; output</strong>.</li>
+        <li>Build and <code>assert</code>-test leaf functions first (bottom-up), then connect them inside a zero-logic <code>main()</code> function.</li>
+        <li>Audit a program to eliminate hidden global variables and separate computation from printing.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link &mdash; This is the heart of CP2</span>
+      <p>Weeks 01 and 02 prepared your tools (clean code and pure functions). Weeks 04 through 14 introduce new libraries and formats, but every single week uses the exact design workflow you learn today: break the problem into 6 to 8 pure, testable functions and wire them into <strong>read &rarr; clean &rarr; process &rarr; output</strong>.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#why-decompose">3.1 Why Decompose? Single Responsibility</a></li>
+        <li><a href="#six-step-recipe">3.2 The Six-Step Decomposition Recipe</a></li>
+        <li><a href="#contracts-graph">3.3 I/O Contracts &amp; Dependency Graphs</a></li>
+        <li><a href="#bottom-up">3.4 Bottom-Up Implementation &amp; Leaf Tests</a></li>
+        <li><a href="#no-globals">3.5 Eliminating Globals &amp; Zero-Logic main()</a></li>
+        <li><a href="#worked-examples">3.6 Worked Examples</a></li>
+        <li><a href="#exercises">3.7 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">3.8 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 3.1 -->
+    <section id="why-decompose">
+      <h2><span class="sec-num">3.1</span>Why Decompose? Single Responsibility</h2>
+      <p>When a single 60-line script reads text lines, drops bad values, converts units, computes averages, checks thresholds, and prints a table all inside one loop, four things go wrong:</p>
+      <ul>
+        <li><strong>Debugging is slow:</strong> When the final average looks wrong, you do not know whether parsing, filtering, unit conversion, or division broke.</li>
+        <li><strong>Testing is impossible:</strong> You cannot test the filter on an edge case like <code>[]</code> without running the entire script.</li>
+        <li><strong>Changes ripple everywhere:</strong> Switching from Celsius to Kelvin or changing a log delimiter forces edits across unrelated lines.</li>
+        <li><strong>Reuse is zero:</strong> You cannot borrow the statistics code for another sensor without copy-pasting and untangling variables.</li>
+      </ul>
+      <p>The fix is the <strong>Single Responsibility Principle</strong>: each function owns <em>one small job</em>. If you need the word &ldquo;and&rdquo; twice to explain what a function does, split it into two functions.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Hardware signal chains</span>
+        <p>Think of a physical sensor signal chain on a robotic joint: <strong>transducer &rarr; low-pass filter &rarr; ADC &rarr; controller &rarr; motor driver</strong>. You can probe the voltage between any two blocks with an oscilloscope. A decomposed software pipeline gives you the exact same test points between stages.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 3.2 -->
+    <section id="six-step-recipe">
+      <h2><span class="sec-num">3.2</span>The Six-Step Decomposition Recipe</h2>
+      <p>Follow these six steps in order before writing function bodies:</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Action</th>
+              <th>Output on paper / notebook</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="week-num">1. READ</td>
+              <td>Read the specification twice. Underline inputs, validity rules, formulas, edge cases, and required outputs.</td>
+              <td>Short bullet list of requirements and edge cases.</td>
+            </tr>
+            <tr>
+              <td class="week-num">2. DECOMPOSE</td>
+              <td>Split the job into 6&ndash;8 single-purpose sub-tasks mapped to <strong>read &rarr; clean &rarr; process &rarr; output</strong>.</td>
+              <td>Numbered list of 6&ndash;8 verbs (one job each).</td>
+            </tr>
+            <tr>
+              <td class="week-num">3. NAME</td>
+              <td>Give each sub-task a clear <code>snake_case</code> function name (e.g., <code>parse_line</code>, <code>filter_valid</code>, <code>format_report</code>).</td>
+              <td>List of function names.</td>
+            </tr>
+            <tr>
+              <td class="week-num">4. CONTRACT</td>
+              <td>Define exact parameter types, return type, units, and edge-case behaviour for each function.</td>
+              <td>Function stubs (<code>def ...:</code> + docstring + <code>pass</code>) or a contract table.</td>
+            </tr>
+            <tr>
+              <td class="week-num">5. DRAW</td>
+              <td>Draw arrows from caller to callee. Identify <strong>leaf functions</strong> (functions with no outgoing arrows).</td>
+              <td>Dependency graph with <code>main()</code> at the top and leaves at the bottom.</td>
+            </tr>
+            <tr>
+              <td class="week-num">6. CODE</td>
+              <td>Implement and <code>assert</code>-test the <strong>leaf functions first</strong>, then mid-level stages, and write <code>main()</code> last.</td>
+              <td>Tested, working pipeline with zero-logic <code>main()</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 3.3 -->
+    <section id="contracts-graph">
+      <h2><span class="sec-num">3.3</span>I/O Contracts &amp; Dependency Graphs</h2>
+      <p>An <strong>I/O contract</strong> is a binding agreement between a function and its callers: <em>&ldquo;If you give me inputs matching these types and units, I guarantee to return an output of this type, handle these edge cases, and never mutate your inputs.&rdquo;</em></p>
+      <p>Suppose we want to analyze raw text lines from a motor-winding thermal monitor (lines like <code>"08:00,45.2"</code>, <code>"08:05,ERR"</code>, <code>"08:10,92.5"</code>). Applying Steps 2&ndash;4 produces 7 functions:</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Function</th>
+              <th>Input contract</th>
+              <th>Return contract</th>
+              <th>Calls</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Read</td>
+              <td><code>parse_temp_line(line)</code></td>
+              <td>Single string <code>"HH:MM,val"</code></td>
+              <td><code>float</code> or <code>None</code> if malformed</td>
+              <td><em>(leaf)</em></td>
+            </tr>
+            <tr>
+              <td>Read</td>
+              <td><code>parse_log(lines)</code></td>
+              <td><code>list[str]</code></td>
+              <td><code>list[float]</code> (skips <code>None</code>)</td>
+              <td><code>parse_temp_line</code></td>
+            </tr>
+            <tr>
+              <td>Clean</td>
+              <td><code>is_valid_temp(temp_c, lo, hi)</code></td>
+              <td><code>float</code>, bounds <code>lo</code>, <code>hi</code></td>
+              <td><code>bool</code></td>
+              <td><em>(leaf)</em></td>
+            </tr>
+            <tr>
+              <td>Clean</td>
+              <td><code>filter_valid_temps(temps, lo, hi)</code></td>
+              <td><code>list[float]</code>, bounds</td>
+              <td>New <code>list[float]</code> in <code>[lo, hi]</code></td>
+              <td><code>is_valid_temp</code></td>
+            </tr>
+            <tr>
+              <td>Process</td>
+              <td><code>compute_summary(temps, limit_c)</code></td>
+              <td><code>list[float]</code>, warning limit</td>
+              <td><code>dict</code> (<code>count</code>, <code>mean_c</code>, <code>max_c</code>, <code>over_limit</code>)</td>
+              <td><em>(leaf)</em></td>
+            </tr>
+            <tr>
+              <td>Output</td>
+              <td><code>format_report(summary, machine_id)</code></td>
+              <td>Summary <code>dict</code>, <code>str</code></td>
+              <td>Formatted multi-line <code>str</code></td>
+              <td><em>(leaf)</em></td>
+            </tr>
+            <tr>
+              <td>Wire</td>
+              <td><code>run_pipeline(lines, cfg)</code></td>
+              <td><code>list[str]</code>, config <code>dict</code></td>
+              <td>Formatted report <code>str</code></td>
+              <td><code>parse_log</code>, <code>filter_valid_temps</code>, <code>compute_summary</code>, <code>format_report</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Step 5 turns that table into a <strong>dependency graph</strong>. Arrows point from caller to callee. Functions with no outgoing arrows (highlighted below) are <strong>leaf functions</strong>:</p>
+
+      <figure style="margin: 1.4rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 1rem;">
+        <svg viewBox="0 0 740 245" width="100%" role="img" aria-label="Dependency graph showing run_pipeline at top calling four stages, with leaf functions at bottom">
+          <defs>
+            <marker id="dep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
+            </marker>
+          </defs>
+          <!-- Top node: run_pipeline -->
+          <rect x="255" y="14" width="230" height="38" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
+          <text x="370" y="38" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="var(--heading)">run_pipeline(lines, cfg)</text>
+
+          <!-- Level 2 nodes -->
+          <rect x="20" y="100" width="155" height="36" rx="7" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5" />
+          <text x="97" y="123" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="var(--heading)">parse_log</text>
+
+          <rect x="195" y="100" width="175" height="36" rx="7" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5" />
+          <text x="282" y="123" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="var(--heading)">filter_valid_temps</text>
+
+          <rect x="390" y="100" width="160" height="36" rx="7" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.5" />
+          <text x="470" y="123" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="var(--heading)">compute_summary</text>
+
+          <rect x="570" y="100" width="150" height="36" rx="7" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.5" />
+          <text x="645" y="123" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="var(--heading)">format_report</text>
+
+          <!-- Level 3 leaf nodes -->
+          <rect x="20" y="182" width="155" height="36" rx="7" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.5" />
+          <text x="97" y="205" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="var(--heading)">parse_temp_line</text>
+
+          <rect x="195" y="182" width="175" height="36" rx="7" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.5" />
+          <text x="282" y="205" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="var(--heading)">is_valid_temp</text>
+
+          <!-- Arrows from run_pipeline -->
+          <line x1="295" y1="52" x2="110" y2="98" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#dep-arrow)" />
+          <line x1="340" y1="52" x2="288" y2="98" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#dep-arrow)" />
+          <line x1="400" y1="52" x2="465" y2="98" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#dep-arrow)" />
+          <line x1="445" y1="52" x2="635" y2="98" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#dep-arrow)" />
+
+          <!-- Arrows to leaves -->
+          <line x1="97" y1="136" x2="97" y2="180" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#dep-arrow)" />
+          <line x1="282" y1="136" x2="282" y2="180" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#dep-arrow)" />
+
+          <!-- Legend -->
+          <rect x="420" y="190" width="14" height="14" rx="3" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.5" />
+          <text x="442" y="202" font-family="Manrope, sans-serif" font-size="12" fill="var(--muted)">Leaf function (build &amp; test first)</text>
+        </svg>
+        <figcaption style="font-size: 0.85rem; color: var(--muted); margin-top: 0.5rem;">Four leaf functions (green) call no other custom function. Implement and test them first before writing <code>parse_log</code>, <code>filter_valid_temps</code>, and <code>run_pipeline</code>.</figcaption>
+      </figure>
+    </section>
+
+    <!-- SECTION 3.4 -->
+    <section id="bottom-up">
+      <h2><span class="sec-num">3.4</span>Bottom-Up Implementation &amp; Leaf Tests</h2>
+      <p>With the graph drawn, implement from the <strong>bottom up</strong>:</p>
+      <ol>
+        <li>Write and <code>assert</code>-test every leaf function first. Because leaves depend on nothing else, any bug is trapped inside a 5-line function.</li>
+        <li>Write the mid-level functions that compose tested leaves, and test them with <code>assert</code>.</li>
+        <li>Write <code>run_pipeline</code> / <code>main()</code> last. By the time you wire the stages together, every piece already works.</li>
+      </ol>
+
+      <p>Run Cell 3.1 to see bottom-up leaf testing in action before the pipeline exists.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 3.1: Bottom-up leaf implementation and testing">
+        <pre><code># Build and verify the leaf functions BEFORE writing any pipeline orchestrator.
+
+def parse_temp_line(line):
+    """Parse 'HH:MM,value' into a float temperature, or return None if invalid."""
+    parts = line.strip().split(",")
+    if len(parts) != 2:
+        return None
+    try:
+        return float(parts[1])
+    except ValueError:
+        return None
+
+
+def is_valid_temp(temp_c, low_c, high_c):
+    """Return True if temp_c lies inside [low_c, high_c]."""
+    return low_c &lt;= temp_c &lt;= high_c
+
+
+def compute_summary(temps_c, limit_c):
+    """Return count, mean_c, max_c, and over_limit count for valid temps."""
+    if not temps_c:
+        return {"count": 0, "mean_c": None, "max_c": None, "over_limit": 0}
+    return {
+        "count": len(temps_c),
+        "mean_c": round(sum(temps_c) / len(temps_c), 2),
+        "max_c": max(temps_c),
+        "over_limit": sum(1 for t in temps_c if t &gt; limit_c),
+    }
+
+
+# Leaf assertions (fast, isolated, exhaustive)
+assert parse_temp_line("08:00,45.2") == 45.2
+assert parse_temp_line("08:05,ERR") is None
+assert parse_temp_line("bad_row") is None
+
+assert is_valid_temp(45.0, 0.0, 120.0) is True
+assert is_valid_temp(-5.0, 0.0, 120.0) is False
+
+assert compute_summary([], 80.0) == {"count": 0, "mean_c": None, "max_c": None, "over_limit": 0}
+assert compute_summary([70.0, 85.0, 90.0], 80.0) == {
+    "count": 3, "mean_c": 81.67, "max_c": 90.0, "over_limit": 2
+}
+
+print("All leaf function assertions passed!")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 3.5 -->
+    <section id="no-globals">
+      <h2><span class="sec-num">3.5</span>Eliminating Globals &amp; Zero-Logic <code>main()</code></h2>
+      <p>Two habits separate clean decomposed pipelines from fragile scripts:</p>
+      <ul>
+        <li><strong>Zero hidden globals:</strong> Never modify a global variable inside a function (no <code>global total</code>), and pass configuration parameters explicitly into functions instead of silently reading top-level variables. That guarantees you can run the pipeline twice on two different machines with different configs and never get cross-contamination.</li>
+        <li><strong>Zero-logic <code>main()</code>:</strong> Your top-level orchestrator (<code>main()</code> or <code>run_pipeline()</code>) should read like a short table of contents&mdash;one line per stage, zero raw loops, zero arithmetic formulas, zero ad-hoc <code>if</code> chains.</li>
+      </ul>
+
+      <p>Run Cell 3.2 to execute the complete 7-function Motor Thermal Monitor pipeline wired through a 4-line <code>run_pipeline()</code>.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 3.2: Complete 7-function Motor Thermal Monitor pipeline">
+        <pre><code># --- 1. CONFIG ---
+CONFIG = {
+    "machine_id": "MOTOR-A3",
+    "min_valid_c": 0.0,
+    "max_valid_c": 120.0,
+    "warn_limit_c": 80.0,
+}
+
+# --- 2. LEAF FUNCTIONS ---
+def parse_temp_line(line):
+    """Parse 'HH:MM,temp' into float or None."""
+    parts = line.strip().split(",")
+    if len(parts) != 2:
+        return None
+    try:
+        return float(parts[1])
+    except ValueError:
+        return None
+
+
+def is_valid_temp(temp_c, low_c, high_c):
+    """Return True if low_c &lt;= temp_c &lt;= high_c."""
+    return low_c &lt;= temp_c &lt;= high_c
+
+
+def compute_summary(temps_c, limit_c):
+    """Compute count, mean, max, and warning count."""
+    if not temps_c:
+        return {"count": 0, "mean_c": None, "max_c": None, "over_limit": 0}
+    return {
+        "count": len(temps_c),
+        "mean_c": round(sum(temps_c) / len(temps_c), 2),
+        "max_c": max(temps_c),
+        "over_limit": sum(1 for t in temps_c if t &gt; limit_c),
+    }
+
+
+def format_report(summary, machine_id, limit_c):
+    """Format the summary dictionary into a clean diagnostic report."""
+    if summary["count"] == 0:
+        return f"[{machine_id}] No valid temperature samples."
+    return (
+        f"=== Thermal Report: {machine_id} ===\n"
+        f"Valid samples : {summary['count']}\n"
+        f"Mean / Peak   : {summary['mean_c']:.2f} C / {summary['max_c']:.2f} C\n"
+        f"Over {limit_c:.1f} C   : {summary['over_limit']} sample(s)"
+    )
+
+# --- 3. PIPELINE STAGES ---
+def parse_log(lines):
+    """Extract all parseable float temperatures from raw text lines."""
+    parsed = [parse_temp_line(line) for line in lines]
+    return [val for val in parsed if val is not None]
+
+
+def filter_valid_temps(temps_c, low_c, high_c):
+    """Return only temperatures within physical sensor bounds."""
+    return [t for t in temps_c if is_valid_temp(t, low_c, high_c)]
+
+# --- 4. ZERO-LOGIC ORCHESTRATOR ---
+def run_pipeline(lines, cfg):
+    """Wire Read -&gt; Clean -&gt; Process -&gt; Output with zero inline logic."""
+    raw_temps = parse_log(lines)
+    clean_temps = filter_valid_temps(raw_temps, cfg["min_valid_c"], cfg["max_valid_c"])
+    summary = compute_summary(clean_temps, cfg["warn_limit_c"])
+    return format_report(summary, cfg["machine_id"], cfg["warn_limit_c"])
+
+
+# --- 5. RUN &amp; VERIFY ---
+raw_lines = [
+    "08:00,52.4",
+    "08:05,ERR",
+    "08:10,68.0",
+    "08:15,-99.0",
+    "08:20,83.5",
+    "08:25,87.1",
+    "08:30,999.0",
+]
+
+report = run_pipeline(raw_lines, CONFIG)
+assert "Valid samples : 4" in report
+assert "Over 80.0 C   : 2 sample(s)" in report
+assert "No valid" in run_pipeline(["bad", "08:00,-50"], CONFIG)
+
+print(report)
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 3.6 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">3.6</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 3.1</span>
+          <h3>Decomposing a Robotic Arm Joint-Torque Analyzer</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A 6-DOF robot arm logs raw joint torque samples as strings <code>"J2:18.4"</code> (joint name and torque in N&middot;m). Valid readings for Joint 2 lie in <code>[-50.0, 50.0]</code>&nbsp;N&middot;m, and rated continuous torque is <code>30.0</code>&nbsp;N&middot;m. Design a complete decomposed pipeline that parses the log, selects one target joint, removes out-of-range spikes, computes RMS torque and peak overload ratio, and outputs a concise report.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; READ.</strong> Input: list of strings <code>"J#:val"</code> + config (<code>target_joint</code>, <code>max_abs_nm</code>, <code>rated_nm</code>). Edge cases: malformed lines, other joints, out-of-range spikes, empty valid list.</p>
+            <p><strong>Step 2 &amp; 3 &mdash; DECOMPOSE &amp; NAME (7 functions):</strong></p>
+            <ol>
+              <li><code>parse_joint_line(line)</code> &rarr; <code>(joint_id, torque_nm)</code> or <code>None</code> <em>(leaf)</em></li>
+              <li><code>select_joint(records, joint_id)</code> &rarr; <code>list[float]</code> <em>(leaf)</em></li>
+              <li><code>filter_valid_torques(values, max_abs_nm)</code> &rarr; <code>list[float]</code> <em>(leaf)</em></li>
+              <li><code>compute_rms(values)</code> &rarr; <code>float</code> <em>(leaf)</em></li>
+              <li><code>compute_peak_ratio(values, rated_nm)</code> &rarr; <code>float</code> <em>(leaf)</em></li>
+              <li><code>format_torque_report(joint_id, count, rms_nm, peak_ratio)</code> &rarr; <code>str</code> <em>(leaf)</em></li>
+              <li><code>analyze_joint(lines, cfg)</code> &rarr; wires the 6 helpers in 6 clean lines.</li>
+            </ol>
+            <p><strong>Step 4 &amp; 5 &mdash; CONTRACT &amp; DRAW.</strong> All 6 helpers are pure leaves! <code>analyze_joint</code> calls them in sequence: Read (<code>parse_joint_line</code>) &rarr; Clean (<code>select_joint</code>, <code>filter_valid_torques</code>) &rarr; Process (<code>compute_rms</code>, <code>compute_peak_ratio</code>) &rarr; Output (<code>format_torque_report</code>).</p>
+            <p><strong>Step 6 &mdash; CODE &amp; TEST.</strong> Test the complete runnable version in Cell 3.3 below.</p>
+          </details>
+        </div>
+      </section>
+
+      <div class="py-cell" data-py-cell data-title="Cell 3.3: Robotic arm joint-torque 7-function pipeline">
+        <pre><code>import math
+
+TORQUE_CONFIG = {
+    "target_joint": "J2",
+    "max_abs_nm": 50.0,
+    "rated_nm": 30.0,
+}
+
+
+def parse_joint_line(line):
+    """Parse 'J2:18.4' into ('J2', 18.4), or return None if malformed."""
+    parts = line.strip().split(":")
+    if len(parts) != 2 or not parts[0]:
+        return None
+    try:
+        return (parts[0].strip(), float(parts[1]))
+    except ValueError:
+        return None
+
+
+def select_joint(records, joint_id):
+    """Extract torque values belonging to joint_id."""
+    return [val for jid, val in records if jid == joint_id]
+
+
+def filter_valid_torques(values, max_abs_nm):
+    """Drop non-physical spikes with |torque| &gt; max_abs_nm."""
+    return [v for v in values if abs(v) &lt;= max_abs_nm]
+
+
+def compute_rms(values):
+    """Compute root-mean-square torque in N*m (0.0 if empty)."""
+    if not values:
+        return 0.0
+    return math.sqrt(sum(v * v for v in values) / len(values))
+
+
+def compute_peak_ratio(values, rated_nm):
+    """Return max(|torque|) / rated_nm (0.0 if empty). Raises ValueError if rated_nm &lt;= 0."""
+    if rated_nm &lt;= 0:
+        raise ValueError("rated_nm must be positive")
+    if not values:
+        return 0.0
+    return max(abs(v) for v in values) / rated_nm
+
+
+def format_torque_report(joint_id, count, rms_nm, peak_ratio):
+    """Build a short report string for one robot joint."""
+    if count == 0:
+        return f"Joint {joint_id}: no valid readings."
+    status = "OVERLOAD" if peak_ratio &gt; 1.0 else "OK"
+    return (
+        f"Joint {joint_id} [{status}] | n={count} | "
+        f"RMS={rms_nm:.2f} N*m | Peak/Rated={peak_ratio:.2f}x"
+    )
+
+
+def analyze_joint(lines, cfg):
+    """Zero-logic orchestrator wiring the 6 pure stages."""
+    parsed = [rec for rec in (parse_joint_line(ln) for ln in lines) if rec is not None]
+    joint_vals = select_joint(parsed, cfg["target_joint"])
+    clean_vals = filter_valid_torques(joint_vals, cfg["max_abs_nm"])
+    rms_nm = compute_rms(clean_vals)
+    peak_ratio = compute_peak_ratio(clean_vals, cfg["rated_nm"])
+    return format_torque_report(cfg["target_joint"], len(clean_vals), rms_nm, peak_ratio)
+
+
+# Leaf checks
+assert parse_joint_line("J2:18.4") == ("J2", 18.4)
+assert parse_joint_line("corrupt") is None
+assert abs(compute_rms([3.0, 4.0]) - math.sqrt(12.5)) &lt; 1e-9
+assert abs(compute_peak_ratio([-15.0, 36.0], 30.0) - 1.2) &lt; 1e-9
+
+log_lines = [
+    "J1:12.0", "J2:18.0", "J2:-24.0", "J2:999.0",
+    "BAD_LINE", "J2:33.0", "J3:5.5", "J2:15.0"
+]
+out = analyze_joint(log_lines, TORQUE_CONFIG)
+assert "OVERLOAD" in out and "n=4" in out
+print(out)
+</code></pre>
+      </div>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 3.2</span>
+          <h3>Auditing and Eliminating Global State in a CNC Coolant Monitor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A student wrote a CNC coolant flow monitor using two globals: <code>MIN_FLOW = 4.0</code> and <code>low_events = []</code>. Every call appends to <code>low_events</code> without resetting it, so running the check on Machine 2 includes Machine 1's low-flow alerts. Audit the global state and refactor into pure functions.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Global state audit.</strong> Reading <code>MIN_FLOW</code> implicitly prevents testing different machines with different minimum flow rates. Appending to a module-level <code>low_events</code> list breaks repeatability across runs.</p>
+            <p><strong>Step 2 &mdash; Pass inputs and return outputs explicitly.</strong> Replace globals with parameters (<code>flows_lpm</code>, <code>min_flow_lpm</code>) and return a fresh list of indices on every call. Run Cell 3.4 to verify two consecutive runs for two CNC machines stay completely independent.</p>
+          </details>
+        </div>
+      </section>
+
+      <div class="py-cell" data-py-cell data-title="Cell 3.4: Pure multi-machine CNC coolant check (zero globals)">
+        <pre><code>def find_low_flow_indices(flows_lpm, min_flow_lpm):
+    """Return indices where coolant flow drops below min_flow_lpm."""
+    return [i for i, f in enumerate(flows_lpm) if f &lt; min_flow_lpm]
+
+
+def check_coolant(machine_id, flows_lpm, min_flow_lpm):
+    """Return a clean summary dict for one CNC machine without shared state."""
+    lows = find_low_flow_indices(flows_lpm, min_flow_lpm)
+    return {
+        "machine": machine_id,
+        "samples": len(flows_lpm),
+        "low_count": len(lows),
+        "low_indices": lows,
+    }
+
+
+cnc1 = check_coolant("CNC-1", [4.5, 3.8, 4.2, 3.1], min_flow_lpm=4.0)
+cnc2 = check_coolant("CNC-2", [6.2, 6.0, 5.8], min_flow_lpm=5.5)
+cnc1_repeat = check_coolant("CNC-1", [4.5, 3.8, 4.2, 3.1], min_flow_lpm=4.0)
+
+assert cnc1["low_indices"] == [1, 3]
+assert cnc2["low_indices"] == []
+assert cnc1 == cnc1_repeat  # Pure repeatability verified!
+
+print("CNC-1:", cnc1)
+print("CNC-2:", cnc2)
+print("Zero-global repeatability checks passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 3.7 -->
+    <section id="exercises">
+      <h2><span class="sec-num">3.7</span>Exercises</h2>
+      <p>Use the filter bar to choose a difficulty tier. All levels print automatically.</p>
+
+      <section class="exercise-bank" aria-label="Week 03 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Identify Leaf Functions</h3>
+          </div>
+          <p>A pipeline has 6 functions: <code>main</code> calls <code>load_rows</code>, <code>clean_rows</code>, and <code>render</code>; <code>clean_rows</code> calls <code>is_valid</code> and <code>clamp_val</code>. List which functions are leaves and state the exact order in which you should build and test them.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p><strong>Leaf functions (4):</strong> <code>load_rows</code>, <code>is_valid</code>, <code>clamp_val</code>, and <code>render</code> (none calls another custom function). Build order: (1) implement and test all 4 leaves first, (2) implement and test <code>clean_rows</code>, (3) wire <code>main</code> last.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Write I/O Contracts</h3>
+          </div>
+          <p>Write clean Python stubs (signature + one-line docstring + <code>pass</code>) for 3 functions in a solar-panel voltage logger: <code>parse_voltage(text)</code>, <code>filter_daylight(volts, min_v)</code>, and <code>compute_energy_wh(volts, current_a, dt_h)</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def parse_voltage(text):
+    """Parse a voltage string into float volts, or None if invalid."""
+    pass
+
+
+def filter_daylight(volts, min_v=1.0):
+    """Return a new list of voltages &gt;= min_v volts."""
+    pass
+
+
+def compute_energy_wh(volts, current_a, dt_h):
+    """Return total energy in watt-hours across equal dt_h intervals."""
+    pass</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Spot Hidden Global State</h3>
+          </div>
+          <p>Find the two global-state bugs in this snippet and explain how to fix both:</p>
+          <pre><code>LIMIT = 60.0
+alert_count = 0
+
+def check_sample(temp_c):
+    global alert_count
+    if temp_c &gt; LIMIT:
+        alert_count += 1</code></pre>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>1. Reading global <code>LIMIT</code> hides a parameter &rarr; pass <code>limit_c</code> explicitly.<br>2. Mutating global <code>alert_count</code> breaks repeatability across runs &rarr; return a boolean <code>is_alert(temp_c, limit_c)</code> and count alerts in a pure function <code>count_alerts(temps_c, limit_c)</code>.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Decompose a Conveyor Weight Checker</h3>
+          </div>
+          <p>Design 6 function stubs (with Google-style one-line docstrings and parameter names) for: <em>&ldquo;Read raw weight lines <code>'ITEM-12,245.5'</code>, drop invalid or negative lines, convert grams to kilograms, count overweight boxes above <code>max_kg</code>, compute average kg, and format a summary string.&rdquo;</em></p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def parse_weight_line(line):
+    """Parse 'ID,grams' into float grams, or None if invalid."""
+    pass
+
+def filter_positive_weights(grams_list):
+    """Keep strictly positive weights in grams."""
+    pass
+
+def grams_to_kg(grams_list):
+    """Convert a list of weights from grams to kilograms."""
+    pass
+
+def count_overweight(kg_list, max_kg):
+    """Count boxes strictly heavier than max_kg."""
+    pass
+
+def mean_weight_kg(kg_list):
+    """Return mean weight in kg, or 0.0 for empty input."""
+    pass
+
+def format_batch_summary(count, mean_kg, overweight_count):
+    """Return a formatted multi-line conveyor batch report."""
+    pass</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Bottom-Up Leaf Tests for a G-Code Line Parser</h3>
+          </div>
+          <p>Write two leaf functions for CNC G-code lines: <code>strip_gcode_comment(line)</code> removes anything after <code>";"</code> and strips whitespace; <code>extract_command(clean_line)</code> returns the first uppercase token (e.g., <code>"G01"</code>) or <code>None</code> if empty. Write 5 assertions testing comments, lowercase input, and blank lines.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def strip_gcode_comment(line):
+    """Remove ';...' comment text and surrounding whitespace."""
+    return line.split(";", 1)[0].strip()
+
+
+def extract_command(clean_line):
+    """Return the first uppercase G-code token, or None if line is empty."""
+    if not clean_line:
+        return None
+    return clean_line.split()[0].upper()
+
+
+assert strip_gcode_comment("G01 X10 Y20 ; linear move") == "G01 X10 Y20"
+assert strip_gcode_comment("  ; full comment  ") == ""
+assert extract_command("g00 x0 y0") == "G00"
+assert extract_command("") is None
+assert extract_command(strip_gcode_comment("M05 ; spindle off")) == "M05"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Turn a Logic-Heavy <code>main()</code> into a Thin Orchestrator</h3>
+          </div>
+          <p>Refactor this logic-heavy <code>main</code> so <code>main(readings, threshold)</code> contains at most 4 function-call lines and zero loops or <code>if</code> statements:</p>
+          <pre><code>def main(readings, threshold):
+    clean = []
+    for r in readings:
+        if r is not None and r &gt;= 0:
+            clean.append(r)
+    hits = 0
+    for r in clean:
+        if r &gt; threshold:
+            hits += 1
+    avg = sum(clean) / len(clean) if clean else 0.0
+    return f"valid={len(clean)}, avg={avg:.1f}, hits={hits}"</code></pre>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def clean_readings(readings):
+    return [r for r in readings if r is not None and r &gt;= 0]
+
+def count_above(values, threshold):
+    return sum(1 for v in values if v &gt; threshold)
+
+def safe_avg(values):
+    return sum(values) / len(values) if values else 0.0
+
+def format_status(valid_count, avg_val, hits):
+    return f"valid={valid_count}, avg={avg_val:.1f}, hits={hits}"
+
+def main(readings, threshold):
+    clean = clean_readings(readings)
+    avg_val = safe_avg(clean)
+    hits = count_above(clean, threshold)
+    return format_status(len(clean), avg_val, hits)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Complete 7-Function Accelerometer Shock Pipeline</h3>
+          </div>
+          <p>Build a complete 7-function pipeline for 3-axis accelerometer tuples <code>(ax, ay, az)</code> in <code>g</code>: (1) <code>is_valid_triple(t)</code> checks all three values are numeric and within <code>[-20, 20]</code>; (2) <code>filter_triples(raw)</code>; (3) <code>compute_magnitude(t)</code> returns <code>sqrt(ax^2 + ay^2 + az^2)</code>; (4) <code>magnitudes(triples)</code>; (5) <code>count_shocks(mags, limit_g)</code>; (6) <code>format_shock_report(n, peak_g, shocks)</code>; (7) <code>run_shock_pipeline(raw, limit_g)</code>. Test every leaf with <code>assert</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def is_valid_triple(triple, max_g=20.0):
+    return len(triple) == 3 and all(isinstance(v, (int, float)) and -max_g &lt;= v &lt;= max_g for v in triple)
+
+def filter_triples(raw, max_g=20.0):
+    return [t for t in raw if is_valid_triple(t, max_g=max_g)]
+
+def compute_magnitude(triple):
+    ax, ay, az = triple
+    return math.sqrt(ax * ax + ay * ay + az * az)
+
+def compute_magnitudes(triples):
+    return [compute_magnitude(t) for t in triples]
+
+def count_shocks(mags, limit_g):
+    return sum(1 for m in mags if m &gt; limit_g)
+
+def format_shock_report(count, peak_g, shocks):
+    return f"valid={count}, peak={peak_g:.2f}g, shocks={shocks}"
+
+def run_shock_pipeline(raw, limit_g=3.0):
+    clean = filter_triples(raw)
+    mags = compute_magnitudes(clean)
+    peak_g = max(mags) if mags else 0.0
+    shocks = count_shocks(mags, limit_g)
+    return format_shock_report(len(clean), peak_g, shocks)
+
+assert abs(compute_magnitude((3.0, 4.0, 0.0)) - 5.0) &lt; 1e-9
+assert run_shock_pipeline([(0, 0, 1), (3, 4, 0), (99, 0, 0)], limit_g=3.0) == "valid=2, peak=5.00g, shocks=1"</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Insert a New Stage Without Breaking Existing Stages</h3>
+          </div>
+          <p>In Cell 3.2's thermal pipeline, add a new pure stage <code>remove_consecutive_duplicates(temps_c)</code> (for example, <code>[50.0, 50.0, 52.0, 52.0, 50.0]</code> &rarr; <code>[50.0, 52.0, 50.0]</code>) to remove repeated frozen samples. Show where it plugs into <code>run_pipeline</code> without editing <code>compute_summary</code> or <code>format_report</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def remove_consecutive_duplicates(values):
+    """Drop immediately repeated values while preserving order."""
+    if not values:
+        return []
+    deduped = [values[0]]
+    for val in values[1:]:
+        if val != deduped[-1]:
+            deduped.append(val)
+    return deduped
+
+
+assert remove_consecutive_duplicates([50.0, 50.0, 52.0, 52.0, 50.0]) == [50.0, 52.0, 50.0]
+assert remove_consecutive_duplicates([]) == []
+# Plugs directly between filter_valid_temps and compute_summary in run_pipeline!</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: PLC Digital-Input Debounce Pipeline</h3>
+          </div>
+          <p>A limit switch samples 0/1 states every 10&nbsp;ms. A genuine press requires at least <code>min_run=3</code> consecutive <code>1</code>s (shorter bursts are contact bounce). Decompose into pure functions: <code>extract_high_runs(bits)</code> returning lengths of consecutive <code>1</code> runs, <code>count_valid_presses(run_lengths, min_run=3)</code>, and <code>analyze_switch(bits, min_run=3)</code>. Test on <code>[0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1]</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def extract_high_runs(bits):
+    """Return lengths of consecutive 1-runs in a binary signal."""
+    runs = []
+    current = 0
+    for b in bits:
+        if b == 1:
+            current += 1
+        elif current &gt; 0:
+            runs.append(current)
+            current = 0
+    if current &gt; 0:
+        runs.append(current)
+    return runs
+
+
+def count_valid_presses(run_lengths, min_run=3):
+    """Count runs at least min_run samples long."""
+    return sum(1 for length in run_lengths if length &gt;= min_run)
+
+
+def analyze_switch(bits, min_run=3):
+    """Return total valid presses and rejected bounce bursts."""
+    runs = extract_high_runs(bits)
+    valid = count_valid_presses(runs, min_run=min_run)
+    return {"valid_presses": valid, "bounces": len(runs) - valid}
+
+
+assert extract_high_runs([0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1]) == [2, 3, 4]
+assert analyze_switch([0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1], min_run=3) == {"valid_presses": 2, "bounces": 1}</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 3.8 -->
+    <section id="self-check">
+      <h2><span class="sec-num">3.8</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w3-heading">
+        <div class="sc-head">
+          <h3 id="sc-w3-heading">Week 03 Self-Check</h3>
+          <p>Answer each question and check your reasoning against the worked solutions.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> What is the correct order of the six-step CP2 decomposition recipe?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w3_q1" value="a"> Code &rarr; Read &rarr; Draw &rarr; Name &rarr; Contract &rarr; Decompose</label>
+            <label class="sc-choice"><input type="radio" name="w3_q1" value="b"> Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code</label>
+            <label class="sc-choice"><input type="radio" name="w3_q1" value="c"> Draw &rarr; Code &rarr; Read &rarr; Contract &rarr; Name &rarr; Decompose</label>
+            <label class="sc-choice"><input type="radio" name="w3_q1" value="d"> Read &rarr; Code &rarr; Decompose &rarr; Name &rarr; Draw &rarr; Contract</label>
+          </div>
+          <div class="sc-solution"><p>Design always comes before coding: <strong>Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code</strong>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="leaf|leaf node|leaf function|leaf functions" data-placeholder="graph term">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> In a dependency graph, what do we call a function that does not call any other custom function in the pipeline?</p>
+          <div class="sc-solution"><p>A function with no outgoing calls to other custom functions is a <strong>leaf function</strong> (or <strong>leaf node</strong>). We implement and test leaves first.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Why should you implement and test leaf functions <em>before</em> writing <code>main()</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w3_q3" value="a"> Python refuses to run a script unless leaf functions appear alphabetically first.</label>
+            <label class="sc-choice"><input type="radio" name="w3_q3" value="b"> Leaf functions do not need docstrings or assertions.</label>
+            <label class="sc-choice"><input type="radio" name="w3_q3" value="c"> Leaves depend on no other custom function, so any bug is isolated immediately before stages are wired together.</label>
+            <label class="sc-choice"><input type="radio" name="w3_q3" value="d"> It reduces the number of functions needed from 6 to 1.</label>
+          </div>
+          <div class="sc-solution"><p>Bottom-up development traps bugs inside small independent leaves. When you later wire <code>main()</code>, every helper has already passed its own assertions.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="5" data-tol="0.01" data-unit="leaves">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> An 8-function pipeline has these calls: <code>main</code> calls <code>parse_lines</code>, <code>clean_readings</code>, <code>compute_stats</code>, and <code>format_report</code>; <code>clean_readings</code> calls <code>is_valid</code> and <code>clamp</code>; <code>compute_stats</code> calls <code>safe_mean</code>. How many leaf functions are in this pipeline?</p>
+          <div class="sc-solution"><p>Non-leaf functions (those that call another custom function) are <code>main</code>, <code>clean_readings</code>, and <code>compute_stats</code> (3 functions). The remaining <strong>5</strong> functions&mdash;<code>parse_lines</code>, <code>is_valid</code>, <code>clamp</code>, <code>safe_mean</code>, and <code>format_report</code>&mdash;call no custom functions and are leaves.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which line inside <code>run_pipeline(lines, cfg)</code> violates the zero-logic <code>main()</code> principle?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w3_q5" value="a"> <code>raw = parse_log(lines)</code></label>
+            <label class="sc-choice"><input type="radio" name="w3_q5" value="b"> <code>clean = filter_valid(raw, cfg["lo"], cfg["hi"])</code></label>
+            <label class="sc-choice"><input type="radio" name="w3_q5" value="c"> <code>return format_report(summary, cfg["id"])</code></label>
+            <label class="sc-choice"><input type="radio" name="w3_q5" value="d"> A 12-line nested <code>for</code>/<code>if</code> loop computing outlier bounds directly inside <code>run_pipeline</code>.</label>
+          </div>
+          <div class="sc-solution"><p>A zero-logic orchestrator only wires stage outputs to the next stage's inputs. Move any filtering or computation loop into its own named, testable helper function.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="global state|global variables|hidden globals|global variable|globals" data-placeholder="e.g. hidden ...">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What bug-prone dependency are you eliminating when you pass <code>cfg</code> explicitly as a parameter instead of reading/modifying top-level module variables inside helpers?</p>
+          <div class="sc-solution"><p>Passing configuration and data explicitly eliminates <strong>global state</strong> (or <strong>global variables</strong>), ensuring functions remain pure, repeatable, and easy to test on multiple inputs.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w2/">&larr; Week 02: Functions in Depth</a>
+      <a href="../">Course home</a>
+      <a href="../w4/">Week 04: dict as a Pipeline Tool &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 03 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

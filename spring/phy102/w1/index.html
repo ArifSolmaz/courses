@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 01: Charge, Coulomb's Law, and Electric Field — PHY102</title>
+  <meta name="description" content="PHY102 Week 01: electric charge quantization and conservation, Coulomb's law, superposition, electric fields, continuous charge distributions, and electric dipoles.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 01</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 01 &middot; Phase 1: Electric Fields &amp; Potential</p>
+      <h1>Charge, Coulomb's Law, and Electric Field</h1>
+      <p class="lede">Electric charge creates an electric field in the space around it. Learn how to compute forces and fields for point charges, symmetric charge distributions, and electric dipoles.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 22 &middot; Y&amp;F 15e Ch. 21</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_01.ipynb" target="_blank" rel="noopener">Open Week 01 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Apply charge conservation and quantization ($q = n e$) and distinguish conductors, insulators, and charging by induction.</li>
+        <li>Use Coulomb's law and vector superposition to compute the net electrostatic force on a charge in 1D and 2D.</li>
+        <li>Define the electric field $\vec{E} = \vec{F}/q_0$, sketch electric field lines, and compute $\vec{E}$ from multiple point charges.</li>
+        <li>Set up continuous charge integrals with linear ($\lambda$), surface ($\sigma$), and volume ($\rho$) charge densities, and evaluate axial fields for a line or ring of charge.</li>
+        <li>Compute the dipole moment $\vec{p}$, torque $\vec{\tau} = \vec{p} \times \vec{E}$, and potential energy $U = -\vec{p} \cdot \vec{E}$ of an electric dipole in a uniform field.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> This week establishes the first law of electrostatics. Given a charge layout (point charges, ring, rod, or dipole), draw the coordinate axes, apply Coulomb's law and superposition by components, check a limiting case, and verify the direction and magnitude against the field plot.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 01 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-charge">1. Electric charge and matter</a></li>
+        <li><a href="#sec-coulomb">2. Coulomb's law and superposition</a></li>
+        <li><a href="#sec-field">3. The electric field and field lines</a></li>
+        <li><a href="#sec-continuous">4. Continuous charge distributions</a></li>
+        <li><a href="#sec-dipole">5. Electric dipoles in a field</a></li>
+        <li><a href="#sec-examples">6. Worked examples</a></li>
+        <li><a href="#sec-interactive">7. Interactive labs</a></li>
+        <li><a href="#sec-exercises">8. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">9. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-charge">
+      <h2><span class="sec-num">1.1</span>Electric Charge and Matter</h2>
+      <p>Matter contains two kinds of electric charge: <strong>positive</strong> (carried by protons) and <strong>negative</strong> (carried by electrons). Like charges repel and opposite charges attract. Two experimental facts govern every charge calculation:</p>
+      <ul>
+        <li><strong>Conservation of charge:</strong> Charge is never created or destroyed in an isolated system. Rubbing a belt against a pulley only transfers electrons from one body to the other, leaving the algebraic sum of charges unchanged.</li>
+        <li><strong>Quantization of charge:</strong> Every free electric charge is an integer multiple of the elementary charge $e$:</li>
+      </ul>
+      <div class="key-eq">
+        <div class="key-eq-head">Charge Quantization</div>
+        <div class="key-eq-body">$$q = n e, \qquad n \in \{0, \pm 1, \pm 2, \dots\}, \qquad e = 1.60 \times 10^{-19}\ \mathrm{C}$$</div>
+      </div>
+      <p>The SI unit of charge is the <strong>coulomb</strong> ($\mathrm{C}$). In engineering circuits and sensors, static charges are usually in the nanocoulomb ($1\ \mathrm{nC} = 10^{-9}\ \mathrm{C}$) or microcoulomb ($1\ \mu\mathrm{C} = 10^{-6}\ \mathrm{C}$) range.</p>
+
+      <h3>Conductors, Insulators, and Induction</h3>
+      <p>In a <strong>conductor</strong> (copper, aluminum, brass), valence electrons move freely through the lattice. In an <strong>insulator</strong> (glass, PTFE, FR-4 circuit-board epoxy), electrons stay bound to individual atoms. Semiconductors (silicon) lie between these extremes and can be tuned by doping.</p>
+      <p>A charged object can charge an isolated conductor without touching it through <strong>charging by induction</strong>. Bring a negatively charged rod near a neutral metal sphere: free electrons in the sphere are repelled to the far side. If you briefly ground the far side, those electrons escape to earth. Removing the ground first and the rod second leaves the sphere with a net positive charge.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; ESD on controller boards</span>
+        <p>Walking across a dry lab floor can charge a technician's body to several kilovolts while transferring only a few hundred nanocoulombs. Touching an unprotected MOSFET gate or microcontroller pin discharges that charge through a thin oxide layer in nanoseconds. Wrist straps and conductive mats provide a high-resistance bleed path to ground so charge drains safely before a spark occurs.</p>
+      </div>
+    </section>
+
+    <section id="sec-coulomb">
+      <h2><span class="sec-num">1.2</span>Coulomb's Law and Superposition</h2>
+      <p>Two stationary point charges $q_1$ and $q_2$ separated by a distance $r$ exert equal and opposite forces on each other along the line joining them. This is <strong>Coulomb's law</strong>:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Coulomb's Law (Magnitude and Vector Form)</div>
+        <div class="key-eq-body">$$F = k_e \frac{|q_1 q_2|}{r^2}, \qquad \vec{F}_{12} = k_e \frac{q_1 q_2}{r_{12}^2}\,\hat{r}_{12}$$</div>
+      </div>
+      <p>Here $\vec{F}_{12}$ is the force exerted <em>by</em> $q_1$ <em>on</em> $q_2$, and $\hat{r}_{12} = (\vec{r}_2 - \vec{r}_1)/r_{12}$ is the unit vector pointing from $q_1$ toward $q_2$. The constant $k_e$ is written in terms of the permittivity of free space $\varepsilon_0$:</p>
+      <p>$$k_e = \frac{1}{4\pi\varepsilon_0} = 8.99 \times 10^9\ \mathrm{N\cdot m^2/C^2}, \qquad \varepsilon_0 = 8.85 \times 10^{-12}\ \mathrm{C^2/(N\cdot m^2)}$$</p>
+      <p>When $q_1 q_2 > 0$, $\vec{F}_{12}$ points along $+\hat{r}_{12}$ (repulsion). When $q_1 q_2 < 0$, $\vec{F}_{12}$ points along $-\hat{r}_{12}$ (attraction). By Newton's third law, $\vec{F}_{21} = -\vec{F}_{12}$.</p>
+
+      <h3>Principle of Superposition</h3>
+      <p>If several charges $q_1, q_2, \dots, q_N$ act on a target charge $q_0$, the net force on $q_0$ is the <strong>vector sum</strong> of the pairwise Coulomb forces:</p>
+      <p>$$\vec{F}_{\text{net}} = \sum_{i=1}^{N} \vec{F}_{i0} = \left(\sum_{i=1}^{N} F_{i0,x}\right)\hat{\imath} + \left(\sum_{i=1}^{N} F_{i0,y}\right)\hat{\jmath}$$</p>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Common mistake</span>
+        <p>Do not put charge signs into $F = k_e |q_1 q_2|/r^2$ and simultaneously assign a geometric sign from your diagram, or you will double-count the sign. Instead, compute each force <em>magnitude</em> as positive using $|q_1 q_2|$, determine its direction physically (attract or repel), and then project onto the $x$- and $y$-axes.</p>
+      </div>
+    </section>
+
+    <section id="sec-field">
+      <h2><span class="sec-num">1.3</span>The Electric Field and Field Lines</h2>
+      <p>Rather than treating electric interaction as action at a distance, we separate the problem into two parts: source charges create an <strong>electric field</strong> $\vec{E}(\vec{r})$ throughout space, and any test charge $q_0$ placed at $\vec{r}$ feels a local force from that field.</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Electric Field Definition &amp; Point-Charge Field</div>
+        <div class="key-eq-body">$$\vec{E} = \frac{\vec{F}}{q_0} \quad (\text{SI unit: }\mathrm{N/C} = \mathrm{V/m}), \qquad \vec{E}_{\text{point}} = k_e \frac{Q}{r^2}\,\hat{r}$$</div>
+      </div>
+      <p>The unit vector $\hat{r}$ points radially <em>away from</em> the source charge $Q$ toward the field point $P$. Therefore:</p>
+      <ul>
+        <li>A positive source charge ($Q > 0$) creates an electric field pointing radially <strong>away</strong> from $Q$.</li>
+        <li>A negative source charge ($Q < 0$) creates an electric field pointing radially <strong>toward</strong> $Q$.</li>
+        <li>Once $\vec{E}$ is known at a point, the force on <em>any</em> charge $q$ placed there is $\vec{F} = q\vec{E}$: parallel to $\vec{E}$ if $q > 0$, opposite to $\vec{E}$ if $q < 0$.</li>
+      </ul>
+      <p>For multiple source charges, superposition applies directly to the field:</p>
+      <p>$$\vec{E}_{\text{net}}(P) = \sum_{i=1}^{N} k_e \frac{q_i}{r_i^2}\,\hat{r}_i$$</p>
+
+      <h3>Rules for Electric Field Lines</h3>
+      <ol>
+        <li>Field lines begin on positive charges (or at infinity) and end on negative charges (or at infinity).</li>
+        <li>The tangent to a field line at any point gives the direction of $\vec{E}$ at that point.</li>
+        <li>The density of lines per unit perpendicular area is proportional to $|\vec{E}|$.</li>
+        <li>Two field lines can never cross, because $\vec{E}$ has a single unique direction at each point in space.</li>
+      </ol>
+    </section>
+
+    <section id="sec-continuous">
+      <h2><span class="sec-num">1.4</span>Continuous Charge Distributions</h2>
+      <p>On wires, circuit traces, charged plates, or insulating rings, millions of electrons sit so closely together that we model charge as a smooth density. Break the object into tiny elements $dq$, treat each element as a point charge, and integrate:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Continuous Charge Field Integral</div>
+        <div class="key-eq-body">$$\vec{E} = k_e \int \frac{dq}{r^2}\,\hat{r}$$</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Geometry</th>
+              <th>Density symbol</th>
+              <th>Definition</th>
+              <th>SI unit</th>
+              <th>Element $dq$</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Line / rod / ring</td>
+              <td>Linear $\lambda$</td>
+              <td>$Q / L$ (uniform)</td>
+              <td>$\mathrm{C/m}$</td>
+              <td>$\lambda\,dl$</td>
+            </tr>
+            <tr>
+              <td>Sheet / plate / shell</td>
+              <td>Surface $\sigma$</td>
+              <td>$Q / A$ (uniform)</td>
+              <td>$\mathrm{C/m^2}$</td>
+              <td>$\sigma\,dA$</td>
+            </tr>
+            <tr>
+              <td>Solid sphere / block</td>
+              <td>Volume $\rho$</td>
+              <td>$Q / V$ (uniform)</td>
+              <td>$\mathrm{C/m^3}$</td>
+              <td>$\rho\,dV$</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Two benchmark results from direct integration appear repeatedly in engineering models:</p>
+      <ul>
+        <li><strong>Uniformly charged ring</strong> (total charge $Q$, radius $R$) at distance $x$ along its central axis:
+          $$E_x = \frac{k_e Q x}{(x^2 + R^2)^{3/2}}$$
+          Perpendicular components cancel by symmetry. Check the limits: at $x = 0$ (center), $E_x = 0$; for $x \gg R$, $(x^2+R^2)^{3/2} \approx x^3$ so $E_x \approx k_e Q/x^2$ (looks like a point charge). Taking $dE_x/dx = 0$ shows the maximum field occurs at $x = R/\sqrt{2}$.</li>
+        <li><strong>Uniform finite rod</strong> (length $L$, density $\lambda = Q/L$) at distance $a$ past one end along the rod's axis:
+          $$E_x = k_e \lambda \int_a^{a+L} \frac{dx}{x^2} = k_e \lambda \left(\frac{1}{a} - \frac{1}{a + L}\right) = \frac{k_e Q}{a(a + L)}$$
+          For $a \gg L$, this again reduces to $k_e Q / a^2$.</li>
+      </ul>
+    </section>
+
+    <section id="sec-dipole">
+      <h2><span class="sec-num">1.5</span>Electric Dipoles in a Field</h2>
+      <p>An <strong>electric dipole</strong> consists of two equal and opposite charges $+q$ and $-q$ separated by a vector $\vec{d}$ pointing <em>from $-q$ to $+q$</em>. Its <strong>electric dipole moment</strong> is $\vec{p} = q\vec{d}$ (SI unit: $\mathrm{C\cdot m}$).</p>
+      <p>In a uniform external electric field $\vec{E}$, the forces $+q\vec{E}$ and $-q\vec{E}$ cancel, so the net force is zero. However, they form a couple that twists the dipole toward alignment with $\vec{E}$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Electric Dipole Moment, Torque, and Potential Energy</div>
+        <div class="key-eq-body">$$\vec{p} = q\vec{d}, \qquad \vec{\tau} = \vec{p} \times \vec{E} \;\; (\tau = pE\sin\theta), \qquad U = -\vec{p} \cdot \vec{E} = -pE\cos\theta$$</div>
+      </div>
+      <ul>
+        <li>$\theta = 0^\circ$ ($\vec{p} \parallel \vec{E}$): $\tau = 0$, minimum energy $U = -pE$ (<strong>stable equilibrium</strong>).</li>
+        <li>$\theta = 90^\circ$: maximum torque $\tau = pE$, $U = 0$.</li>
+        <li>$\theta = 180^\circ$ ($\vec{p}$ antiparallel to $\vec{E}$): $\tau = 0$, maximum energy $U = +pE$ (<strong>unstable equilibrium</strong>).</li>
+      </ul>
+      <p>In a <em>non-uniform</em> field, the two ends experience different field strengths, producing a net force that pulls the dipole toward the stronger field region. This is why a charged comb picks up neutral bits of paper or why polar dielectric molecules align inside a capacitor (Week 4).</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Electrostatic actuation and inkjet deflection</span>
+        <p>Industrial continuous inkjet printers charge ink droplets to precise levels ($q \sim 10^{-13}\ \mathrm{C}$) and steer them through a uniform electric field between deflection plates so they land at exact coordinates on a moving part. At the microscale, MEMS electrostatic comb-drive actuators use electric fields across micron gaps to position mirrors and accelerometers with nanometer precision.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">1.6</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.1</span>
+          <h3>Net Coulomb Force in a 2D Charge Configuration</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Three point charges sit in the $xy$-plane: $q_1 = +3.0\ \mu\mathrm{C}$ at $(0, 0)$, $q_2 = -4.0\ \mu\mathrm{C}$ at $(0.30\ \mathrm{m}, 0)$, and $q_3 = +2.0\ \mu\mathrm{C}$ at $(0, 0.40\ \mathrm{m})$. Find the magnitude and direction of the net electrostatic force on $q_3$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Place $q_3$ at $(0, 0.40\ \mathrm{m})$. Distance from $q_1$: $r_{13} = 0.40\ \mathrm{m}$ vertically below $q_3$. Distance from $q_2$: $r_{23} = \sqrt{0.30^2 + 0.40^2} = 0.50\ \mathrm{m}$. Since $q_1$ and $q_3$ are both positive, $\vec{F}_{13}$ repels $q_3$ straight upward ($+\hat{\jmath}$). Since $q_2$ is negative and $q_3$ is positive, $\vec{F}_{23}$ attracts $q_3$ down and right toward $(0.30, 0)$ with direction cosines $\cos\alpha = 0.30/0.50 = 0.60$ and $-\sin\alpha = -0.40/0.50 = -0.80$.</p>
+            <p><strong>2. Law.</strong> Coulomb's law plus vector superposition: $\vec{F}_3 = \vec{F}_{13} + \vec{F}_{23}$.</p>
+            <p><strong>3. Symbolic equations &amp; limiting check.</strong></p>
+            <p>$$F_{13} = k_e \frac{|q_1 q_3|}{y_3^2}, \qquad F_{23} = k_e \frac{|q_2 q_3|}{x_2^2 + y_3^2}$$
+            $$F_x = F_{23}\frac{x_2}{\sqrt{x_2^2 + y_3^2}}, \qquad F_y = F_{13} - F_{23}\frac{y_3}{\sqrt{x_2^2 + y_3^2}}$$</p>
+            <p><em>Limiting check:</em> If $q_2 \to 0$, $F_x \to 0$ and $F_y \to F_{13} > 0$ (pure upward repulsion from $q_1$). If $x_2 \to \infty$, $F_{23} \to 0$ and again only $q_1$ acts. Both limits are physically right.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$F_{13} = (8.988 \times 10^9)\frac{(3.0 \times 10^{-6})(2.0 \times 10^{-6})}{(0.40)^2} = 0.337\ \mathrm{N}$$
+            $$F_{23} = (8.988 \times 10^9)\frac{(4.0 \times 10^{-6})(2.0 \times 10^{-6})}{(0.50)^2} = 0.288\ \mathrm{N}$$
+            $$F_x = (0.2876)(0.60) = +0.173\ \mathrm{N}, \qquad F_y = 0.3370 - (0.2876)(0.80) = +0.107\ \mathrm{N}$$
+            $$|\vec{F}_3| = \sqrt{(0.1726)^2 + (0.1070)^2} = 0.203\ \mathrm{N}, \qquad \theta = \arctan\!\left(\frac{0.1070}{0.1726}\right) = 31.8^\circ \text{ above }+x$$</p>
+            <p><strong>5. Verify.</strong> Both $F_x > 0$ and $F_y > 0$, placing $\vec{F}_3$ in Quadrant I. The upward repulsion from $q_1$ ($0.337\ \mathrm{N}$) outweighs the downward pull component from $q_2$ ($0.230\ \mathrm{N}$), and $|\vec{F}_3| = 0.203\ \mathrm{N}$ is smaller than $F_{13}$ because $q_2$ partially cancels the vertical component. Units check: $(\mathrm{N\cdot m^2/C^2})(\mathrm{C^2/m^2}) = \mathrm{N}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.2</span>
+          <h3>Electric Field on the Axis of a Charged Ring</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A thin insulating ring of radius $R = 8.0\ \mathrm{cm}$ carries a uniform total charge $Q = +5.0\ \mu\mathrm{C}$. Calculate the electric field at point $P$ on the central axis at $x = 6.0\ \mathrm{cm}$ from the ring center, and find the location and value of the maximum axial field.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Place the ring in the $yz$-plane centered at the origin and point $P$ at $(x, 0, 0)$. Every charge element $dq$ on the ring lies at the same distance $r = \sqrt{x^2 + R^2}$ from $P$ and makes the same angle $\phi$ with the $x$-axis, where $\cos\phi = x / \sqrt{x^2 + R^2}$.</p>
+            <p><strong>2. Law.</strong> Continuous Coulomb field integral $\vec{E} = k_e \int (dq/r^2)\hat{r}$.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> For every element $dq$ at the top of the ring, an opposite element at the bottom cancels the perpendicular component $dE_\perp$. Only the axial component survives:</p>
+            <p>$$E_x = \int dE\cos\phi = \int k_e \frac{dq}{x^2 + R^2} \frac{x}{\sqrt{x^2 + R^2}} = \frac{k_e Q x}{(x^2 + R^2)^{3/2}}$$</p>
+            <p><em>Limiting check:</em> At $x = 0$, $E_x = 0$ (all radial pulls cancel). For $x \gg R$, $E_x \to k_e Q/x^2$ (point charge). Setting $dE_x/dx = 0$ gives $(x^2+R^2) - 3x^2 = 0 \Rightarrow x_{\max} = R/\sqrt{2}$.</p>
+            <p><strong>4. Prediction with SI units.</strong> Convert $R = 0.080\ \mathrm{m}$ and $x = 0.060\ \mathrm{m}$, so $\sqrt{x^2 + R^2} = 0.100\ \mathrm{m}$:</p>
+            <p>$$E_x(0.060\ \mathrm{m}) = \frac{(8.988 \times 10^9)(5.0 \times 10^{-6})(0.060)}{(0.100)^3} = 2.70 \times 10^6\ \mathrm{N/C} = 2.70\ \mathrm{MN/C}\text{ along }+\hat{\imath}$$
+            $$x_{\max} = \frac{8.0\ \mathrm{cm}}{\sqrt{2}} = 5.66\ \mathrm{cm}, \qquad E_{\max} = \frac{2 k_e Q}{3\sqrt{3}\,R^2} = 2.70 \times 10^6\ \mathrm{N/C}\;\;(2.703\ \mathrm{MN/C})$$</p>
+            <p><strong>5. Verify.</strong> Because $x = 6.0\ \mathrm{cm}$ sits very close to $x_{\max} = 5.66\ \mathrm{cm}$, $E_x$ is nearly flat near its peak ($2.696\ \mathrm{MN/C}$ vs $2.703\ \mathrm{MN/C}$). Check it directly in the Charged Ring widget below.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.3</span>
+          <h3>Torque and Energy of an Electric Dipole</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A miniature polar sensor element is modeled as an electric dipole with $q = 2.0\ \mathrm{nC}$ and charge separation $d = 1.5\ \mathrm{mm}$ placed in a uniform electric field $E = 4.0 \times 10^4\ \mathrm{N/C}$ at $\theta = 30^\circ$ to the field. Find (a) the dipole moment $p$, (b) the restoring torque $\tau$, (c) the potential energy $U$, and (d) the work required to rotate the dipole from $\theta = 0^\circ$ to $\theta = 180^\circ$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Uniform $\vec{E}$ along $+\hat{\imath}$; dipole vector $\vec{p}$ lies $30^\circ$ counterclockwise from $+\hat{\imath}$.</p>
+            <p><strong>2. Law.</strong> $\vec{p} = q\vec{d}$, $\vec{\tau} = \vec{p} \times \vec{E}$, $U = -\vec{p} \cdot \vec{E}$, and $W_{\text{ext}} = \Delta U$.</p>
+            <p><strong>3. Symbolic equations &amp; limiting check.</strong> $p = qd$, $\tau = qdE\sin\theta$, $U = -qdE\cos\theta$, and $W_{0\to 180^\circ} = U(180^\circ) - U(0^\circ) = (+pE) - (-pE) = 2pE$. At $\theta = 0^\circ$, $\tau = 0$ and $U$ is minimum; at $E = 0$, all torque and energy vanish.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$p = (2.0 \times 10^{-9}\ \mathrm{C})(1.5 \times 10^{-3}\ \mathrm{m}) = 3.00 \times 10^{-12}\ \mathrm{C\cdot m}$$
+            $$\tau = (3.00 \times 10^{-12})(4.0 \times 10^4)\sin 30^\circ = 6.00 \times 10^{-8}\ \mathrm{N\cdot m}\text{ (clockwise, toward }\vec{E}\text{)}$$
+            $$U(30^\circ) = -(3.00 \times 10^{-12})(4.0 \times 10^4)\cos 30^\circ = -1.04 \times 10^{-7}\ \mathrm{J}$$
+            $$W_{0\to 180^\circ} = 2(3.00 \times 10^{-12})(4.0 \times 10^4) = 2.40 \times 10^{-7}\ \mathrm{J}$$</p>
+            <p><strong>5. Verify.</strong> The cross product $\vec{p}\times\vec{E}$ points into the page ($-\hat{k}$), confirming a clockwise restoring torque that reduces $\theta$. Units check: $(\mathrm{C\cdot m})(\mathrm{N/C}) = \mathrm{N\cdot m} = \mathrm{J}$.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">1.7</span>Interactive Labs</h2>
+      <p>Predict the direction and relative size of the electric field before moving any slider, then check your prediction against the plot and live SI readouts.</p>
+
+      <div id="viz-w1-field" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var K = SpringPhy.constants.K_E;
+        var w = SpringPhy.createWidget("viz-w1-field", {
+          tag: "Interactive lab 1.1",
+          title: "2D Electric Field & Force Explorer (Two Point Charges)",
+          description: "Set q1 and q2 (in microcoulombs) and move the probe point P(xp, yp) to inspect superposition.",
+          caption: "Red = positive charge, blue = negative charge. Orange arrow at P shows the net electric field direction."
+        });
+        var slQ1 = w.slider({ label: "q1", min: -5, max: 5, step: 0.5, value: 3, unit: "\u00b5C", digits: 1 });
+        var slQ2 = w.slider({ label: "q2", min: -5, max: 5, step: 0.5, value: -3, unit: "\u00b5C", digits: 1 });
+        var slD  = w.slider({ label: "Half-gap a", min: 10, max: 35, step: 1, value: 20, unit: "cm", digits: 0 });
+        var slXp = w.slider({ label: "Probe xp", min: -40, max: 40, step: 2, value: 0, unit: "cm", digits: 0 });
+        var slYp = w.slider({ label: "Probe yp", min: -28, max: 28, step: 2, value: 16, unit: "cm", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roEx  = w.readout("Ex", "");
+        var roEy  = w.readout("Ey", "");
+        var roEm  = w.readout("|E|", "");
+        var roAng = w.readout("Angle", "");
+        var roF   = w.readout("Force on +1 nC", "");
+
+        var sc = w.canvas({ height: 300, alt: "2D electric field vector plot around two charges with probe point" });
+        sc.onDraw(function (s) {
+          var q1 = slQ1.value() * 1e-6;
+          var q2 = slQ2.value() * 1e-6;
+          var a = slD.value() * 1e-2;
+          var xp = slXp.value() * 1e-2;
+          var yp = slYp.value() * 1e-2;
+
+          function fieldAt(x, y) {
+            var charges = [[-a, 0, q1], [a, 0, q2]];
+            var ex = 0, ey = 0;
+            for (var i = 0; i < charges.length; i++) {
+              var dx = x - charges[i][0];
+              var dy = y - charges[i][1];
+              var r2 = dx * dx + dy * dy;
+              if (r2 < 1.6e-3) return [NaN, NaN];
+              var r = Math.sqrt(r2);
+              var fac = K * charges[i][2] / (r2 * r);
+              ex += fac * dx;
+              ey += fac * dy;
+            }
+            return [ex, ey];
+          }
+
+          var ep = fieldAt(xp, yp);
+          var ex = isFinite(ep[0]) ? ep[0] : 0;
+          var ey = isFinite(ep[1]) ? ep[1] : 0;
+          var emag = Math.hypot(ex, ey);
+          var ang = emag > 1e-6 ? Math.atan2(ey, ex) * 180 / Math.PI : 0;
+
+          roEx.set(SpringPhy.fmtSI(ex, "N/C", 3));
+          roEy.set(SpringPhy.fmtSI(ey, "N/C", 3));
+          roEm.set(SpringPhy.fmtSI(emag, "N/C", 3));
+          roAng.set(SpringPhy.fmt(ang, 1) + "\u00b0");
+          roF.set(SpringPhy.fmtSI(emag * 1e-9, "N", 3));
+
+          var p = s.plot({
+            xlim: [-0.5, 0.5], ylim: [-0.35, 0.35],
+            xticks: [-0.4, -0.2, 0, 0.2, 0.4],
+            yticks: [-0.3, -0.15, 0, 0.15, 0.3],
+            xlabel: "x (m)", ylabel: "y (m)",
+            title: "Electric field E(x, y) of q1 at (-a, 0) and q2 at (+a, 0)"
+          });
+          p.frame();
+          p.vectorField(fieldAt, { nx: 15, ny: 9, color: s.col("--accent", "#0369a1") });
+          if (Math.abs(q1) > 1e-9) p.charge(-a, 0, q1, { label: "q1" });
+          if (Math.abs(q2) > 1e-9) p.charge(a, 0, q2, { label: "q2" });
+
+          p.dot(xp, yp, { r: 5, color: s.col("--accent-2", "#c2410c"), label: "P" });
+          if (emag > 1e-3) {
+            var ux = ex / emag, uy = ey / emag;
+            var len = 0.12;
+            p.arrow(xp, yp, xp + ux * len, yp + uy * len, { color: s.col("--accent-2", "#c2410c"), width: 2.6, head: 9 });
+          }
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w1-ring" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var K = SpringPhy.constants.K_E;
+        var w = SpringPhy.createWidget("viz-w1-ring", {
+          tag: "Interactive lab 1.2",
+          title: "Uniformly Charged Ring: Axial Field vs Point-Charge Limit",
+          description: "Compare the exact ring field E_x(x) with the far-field point-charge approximation k_e Q / x^2.",
+          caption: "Dashed vertical line marks the maximum axial field at x = R / sqrt(2)."
+        });
+        var slQ = w.slider({ label: "Ring Q", min: 1, max: 10, step: 0.5, value: 5, unit: "\u00b5C", digits: 1 });
+        var slR = w.slider({ label: "Radius R", min: 4, max: 16, step: 1, value: 8, unit: "cm", digits: 0 });
+        var slX = w.slider({ label: "Axial x", min: 0, max: 30, step: 0.5, value: 6, unit: "cm", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roE    = w.readout("E_x(x)", "");
+        var roXmax = w.readout("Peak x = R/\u221a2", "");
+        var roEmax = w.readout("E_max", "");
+        var roPt   = w.readout("Point approx kQ/x\u00b2", "");
+
+        var sc = w.canvas({ height: 260, alt: "Axial electric field of a charged ring compared with a point charge" });
+        sc.onDraw(function (s) {
+          var Q = slQ.value() * 1e-6;
+          var R = slR.value() * 1e-2;
+          var x = slX.value() * 1e-2;
+          var eRing = function (xv) { return K * Q * xv / Math.pow(xv * xv + R * R, 1.5); };
+          var xMax = R / Math.SQRT2;
+          var ePeak = eRing(xMax);
+          var eCur = eRing(x);
+          var ePt = x > 1e-4 ? K * Q / (x * x) : Infinity;
+
+          roE.set(SpringPhy.fmtSI(eCur, "N/C", 3));
+          roXmax.set(SpringPhy.fmt(xMax * 100, 2) + " cm");
+          roEmax.set(SpringPhy.fmtSI(ePeak, "N/C", 3));
+          roPt.set(isFinite(ePt) ? SpringPhy.fmtSI(ePt, "N/C", 3) : "\u221e");
+
+          var yTop = Math.max(1e6, ePeak * 1.35) / 1e6;
+          var p = s.plot({
+            xlim: [0, 30], ylim: [0, yTop],
+            xticks: [0, 5, 10, 15, 20, 25, 30],
+            yticks: [0, Number((yTop * 0.25).toFixed(1)), Number((yTop * 0.5).toFixed(1)), Number((yTop * 0.75).toFixed(1)), Number(yTop.toFixed(1))],
+            xlabel: "Axial distance x (cm)", ylabel: "E_x (MN/C)",
+            title: "Axial electric field E_x(x) of a charged ring"
+          });
+          p.frame();
+          var xs = SpringPhy.linspace(0, 30, 140);
+          var ringPts = xs.map(function (xc) { return [xc, eRing(xc * 1e-2) / 1e6]; });
+          var ptPts = xs.map(function (xc) {
+            if (xc < 1.2) return [xc, NaN];
+            var v = K * Q / Math.pow(xc * 1e-2, 2) / 1e6;
+            return [xc, v > yTop * 1.4 ? NaN : v];
+          });
+          p.fillUnder(ringPts);
+          p.curve(ringPts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          p.curve(ptPts, { color: s.col("--muted", "#57534d"), width: 1.6, dash: [5, 4] });
+          p.vline(xMax * 100, { color: s.col("--accent-2", "#c2410c") });
+          p.dot(x * 100, eCur / 1e6, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "x" });
+          p.legend([
+            { label: "Exact ring E_x(x)", color: s.col("--accent", "#0369a1") },
+            { label: "Point charge kQ/x\u00b2", color: s.col("--muted", "#57534d"), dash: [5, 4] }
+          ]);
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">1.8</span>Leveled Exercises</h2>
+      <p>Solve symbolically first, check one limiting case, then substitute numbers with SI units before opening a solution.</p>
+
+      <section class="exercise-bank" aria-label="Week 01 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1.1: Inverse-Square Scaling</h3>
+          </div>
+          <p>Two charged sensor electrodes repel each other with a force of $1.80\ \mathrm{N}$ when separated by distance $r$. What is the force if the separation is tripled to $3r$ while keeping both charges constant?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Since $F \propto 1/r^2$, tripling $r$ multiplies the force by $1/3^2 = 1/9$:</p>
+            <p>$$F' = \frac{1.80\ \mathrm{N}}{9} = 0.200\ \mathrm{N}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1.2: Proton Acceleration in a Uniform Field</h3>
+          </div>
+          <p>A proton ($q = +1.60 \times 10^{-19}\ \mathrm{C}$, $m_p = 1.67 \times 10^{-27}\ \mathrm{kg}$) enters a uniform electric field $E = 2500\ \mathrm{N/C}$ directed along $+\hat{\imath}$. Find its acceleration vector.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>By Newton's second law and $\vec{F} = q\vec{E}$:</p>
+            <p>$$a_x = \frac{q E}{m_p} = \frac{(1.602 \times 10^{-19}\ \mathrm{C})(2500\ \mathrm{N/C})}{1.673 \times 10^{-27}\ \mathrm{kg}} = 2.39 \times 10^{11}\ \mathrm{m/s^2}\text{ along }+\hat{\imath}$$</p>
+            <p>Gravitational acceleration ($9.81\ \mathrm{m/s^2}$) is 10 orders of magnitude smaller and completely negligible here.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1.3: Charge Transfer on a Conveyor Belt</h3>
+          </div>
+          <p>A rubber conveyor belt picks up a static charge of $-3.20\ \mu\mathrm{C}$ through friction. Did the belt gain or lose electrons, and how many electrons were transferred?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>A negative net charge means the belt <strong>gained</strong> electrons. The number transferred is:</p>
+            <p>$$N = \frac{|q|}{e} = \frac{3.20 \times 10^{-6}\ \mathrm{C}}{1.602 \times 10^{-19}\ \mathrm{C}} = 2.00 \times 10^{13}\ \text{electrons}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 1.4: Zero-Field Equilibrium Point</h3>
+          </div>
+          <p>Charge $q_1 = +1.0\ \mu\mathrm{C}$ sits at $x = 0$ and charge $q_2 = +9.0\ \mu\mathrm{C}$ sits at $x = 0.40\ \mathrm{m}$. Find the point on the $x$-axis where the net electric field is zero.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Because both charges are positive, their fields oppose only <em>between</em> them ($0 < x < 0.40\ \mathrm{m}$). Set $E_1 = E_2$:</p>
+            <p>$$\frac{k_e q_1}{x^2} = \frac{k_e q_2}{(d - x)^2} \implies \frac{d - x}{x} = \sqrt{\frac{q_2}{q_1}} = \sqrt{9} = 3 \implies x = \frac{d}{4} = \frac{0.40\ \mathrm{m}}{4} = 0.10\ \mathrm{m}$$</p>
+            <p>Check: the zero-field point lies closer to the smaller charge $q_1$, as expected.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 1.5: Electric Field at a Dipole Midpoint</h3>
+          </div>
+          <p>Two charges $q_1 = +6.0\ \mu\mathrm{C}$ at $x = -0.10\ \mathrm{m}$ and $q_2 = -6.0\ \mu\mathrm{C}$ at $x = +0.10\ \mathrm{m}$ lie on the $x$-axis. Find the magnitude and direction of the net electric field at the origin.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>At the origin, $\vec{E}_1$ points away from $+q_1$ (along $+\hat{\imath}$) and $\vec{E}_2$ points toward $-q_2$ (also along $+\hat{\imath}$). The two fields add constructively:</p>
+            <p>$$E_{\text{net}} = 2\,\frac{k_e |q|}{a^2} = 2\,\frac{(8.988 \times 10^9)(6.0 \times 10^{-6})}{(0.10)^2} = 1.08 \times 10^7\ \mathrm{N/C}\text{ along }+\hat{\imath}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 1.6: Finite Charged Rod Along Its Axis</h3>
+          </div>
+          <p>A thin plastic rod of length $L = 0.20\ \mathrm{m}$ carries a uniform linear charge density $\lambda = +4.0\ \mu\mathrm{C/m}$. Find the electric field magnitude at a point on the rod's axis located $a = 0.050\ \mathrm{m}$ past one end.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Integrating $dE_x = k_e \lambda\,dx/x^2$ from $x = a$ to $x = a + L$ gives:</p>
+            <p>$$E_x = k_e \lambda \left(\frac{1}{a} - \frac{1}{a + L}\right) = (8.988 \times 10^9)(4.0 \times 10^{-6})\left(\frac{1}{0.050} - \frac{1}{0.250}\right) = 5.75 \times 10^5\ \mathrm{N/C}$$</p>
+            <p>The field points directly away from the rod.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 1.7: Suspended Charged Sphere in a Horizontal Field</h3>
+          </div>
+          <p>A small conducting ball of mass $m = 2.0\ \mathrm{g}$ hangs from an insulating thread in a uniform horizontal electric field $E = 5.0 \times 10^4\ \mathrm{N/C}$. At equilibrium, the thread makes an angle $\theta = 15^\circ$ with the vertical. Find the charge $q$ on the ball.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Static equilibrium gives $T\cos\theta = mg$ and $T\sin\theta = qE$. Dividing the two equations eliminates tension $T$:</p>
+            <p>$$\tan\theta = \frac{qE}{mg} \implies q = \frac{mg\tan\theta}{E}$$
+            $$q = \frac{(2.0 \times 10^{-3}\ \mathrm{kg})(9.81\ \mathrm{m/s^2})\tan 15^\circ}{5.0 \times 10^4\ \mathrm{N/C}} = 1.05 \times 10^{-7}\ \mathrm{C} = 105\ \mathrm{nC}$$</p>
+            <p><em>Limiting check:</em> As $E \to \infty$ for fixed $q$, $\tan\theta \to \infty \Rightarrow \theta \to 90^\circ$ (horizontal string). As $q \to 0$, $\theta \to 0^\circ$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 1.8: Far-Field Behavior of an Electric Dipole</h3>
+          </div>
+          <p>Show symbolically that on the perpendicular bisector of a dipole ($\pm q$ separated by $d$) at distance $y \gg d$, the electric field magnitude decays as $E \approx k_e p / y^3$ and points opposite to $\vec{p}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Place $+q$ at $(+d/2, 0)$ and $-q$ at $(-d/2, 0)$, so $\vec{p} = qd\,\hat{\imath}$. At $(0, y)$, each charge is at distance $r = \sqrt{y^2 + (d/2)^2}$. The $y$-components cancel ($+q$ pushes up, $-q$ pulls down), while both $x$-components point in the $-\hat{\imath}$ direction with $\cos\alpha = (d/2)/r$:</p>
+            <p>$$E_x = -2\,\frac{k_e q}{r^2}\,\frac{d/2}{r} = -\frac{k_e q d}{\left[y^2 + (d/2)^2\right]^{3/2}}$$</p>
+            <p>For $y \gg d$, $(d/2)^2$ is negligible compared to $y^2$, giving $\vec{E} \approx -(k_e p / y^3)\hat{\imath}$. Because the two opposite charges nearly cancel at large distance, a dipole field falls as $1/y^3$ rather than $1/y^2$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 1.9: Inkjet Droplet Deflection</h3>
+          </div>
+          <p>An ink droplet of mass $m$ and charge $-q$ enters horizontally at speed $v_0$ between two parallel plates of length $L$ that produce a uniform downward electric field $E$. Derive the vertical deflection $\Delta y$ at the exit of the plates (neglecting gravity) and identify how $\Delta y$ scales with $v_0$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Because the charge is $-q$ and $\vec{E}$ points downward, $\vec{F} = (-q)\vec{E}$ points upward with acceleration $a_y = qE/m$. Horizontal speed stays constant, so the transit time is $t = L/v_0$:</p>
+            <p>$$\Delta y = \frac{1}{2} a_y t^2 = \frac{q E L^2}{2 m v_0^2}$$</p>
+            <p>Doubling the droplet speed $v_0$ cuts the deflection to one-quarter because the droplet spends half as much time inside the field and deflection grows as $t^2$.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">1.9</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w1-heading">
+        <div class="sc-head">
+          <h3 id="sc-w1-heading">Week 01 Self-Check</h3>
+          <p>Use $k_e = 8.99 \times 10^9\ \mathrm{N\cdot m^2/C^2}$ and $e = 1.60 \times 10^{-19}\ \mathrm{C}$. Check each question or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="0.60" data-tol="0.02" data-unit="N">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Two point charges $q_1 = +4.0\ \mu\mathrm{C}$ and $q_2 = -6.0\ \mu\mathrm{C}$ are separated by $0.60\ \mathrm{m}$. What is the magnitude of the electrostatic force between them?</p>
+          <div class="sc-solution"><p>$$F = k_e\frac{|q_1 q_2|}{r^2} = (8.99 \times 10^9)\frac{(4.0\times 10^{-6})(6.0\times 10^{-6})}{(0.60)^2} = 0.599\ \mathrm{N} \approx 0.60\ \mathrm{N}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="89.9" data-tol="1.0" data-unit="kN/C">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Calculate the electric field magnitude at a distance of $0.50\ \mathrm{m}$ from a $+2.5\ \mu\mathrm{C}$ point charge (in $\mathrm{kN/C}$).</p>
+          <div class="sc-solution"><p>$$E = k_e\frac{|Q|}{r^2} = (8.99 \times 10^9)\frac{2.5 \times 10^{-6}}{(0.50)^2} = 8.99 \times 10^4\ \mathrm{N/C} = 89.9\ \mathrm{kN/C}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="3.00" data-tol="0.05" data-unit="×10¹⁰ electrons">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> An insulated PCB pad acquires a net charge of $-4.80\ \mathrm{nC}$. How many excess electrons are on the pad, expressed as a multiple of $10^{10}$?</p>
+          <div class="sc-solution"><p>$$N = \frac{|q|}{e} = \frac{4.80 \times 10^{-9}\ \mathrm{C}}{1.602 \times 10^{-19}\ \mathrm{C}} = 3.00 \times 10^{10}\text{ electrons}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A uniform electric field points to the right ($+\hat{\imath}$). An electron is released from rest inside this field. Which way does the electron accelerate?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w1q4" value="a"> To the right ($+\hat{\imath}$), along $\vec{E}$.</label>
+            <label class="sc-choice"><input type="radio" name="w1q4" value="b"> It remains at rest because $\vec{E}$ is uniform.</label>
+            <label class="sc-choice"><input type="radio" name="w1q4" value="c"> To the left ($-\hat{\imath}$), opposite to $\vec{E}$.</label>
+            <label class="sc-choice"><input type="radio" name="w1q4" value="d"> Perpendicular to $\vec{E}$.</label>
+          </div>
+          <div class="sc-solution"><p>Because $\vec{F} = q\vec{E}$ and an electron has negative charge ($q = -e < 0$), the force and acceleration point opposite to $\vec{E}$, to the left ($-\hat{\imath}$).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="2.54" data-tol="0.06" data-unit="MN/C">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> A thin ring of radius $R = 10.0\ \mathrm{cm}$ carries a uniform charge $Q = +8.0\ \mu\mathrm{C}$. Compute the axial electric field at $x = 10.0\ \mathrm{cm}$ (in $\mathrm{MN/C}$).</p>
+          <div class="sc-solution"><p>$$E_x = \frac{k_e Q x}{(x^2 + R^2)^{3/2}} = \frac{(8.988 \times 10^9)(8.0 \times 10^{-6})(0.10)}{(0.020)^{3/2}} = 2.54 \times 10^6\ \mathrm{N/C} = 2.54\ \mathrm{MN/C}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="zero|0|0 N|0 N m|0 N·m">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the net <em>force</em> (one word or number) on an electric dipole placed in a completely <strong>uniform</strong> electric field?</p>
+          <div class="sc-solution"><p><strong>Zero.</strong> The forces $+q\vec{E}$ and $-q\vec{E}$ on the two ends are equal in magnitude and opposite in direction, so $\vec{F}_{\text{net}} = 0$ (even though the torque $\vec{\tau} = \vec{p}\times\vec{E}$ can be nonzero).</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../">&larr; Course home</a>
+      <a href="../w2/">Week 02: Gauss's Law &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 01 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>
