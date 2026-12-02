@@ -35,6 +35,11 @@ node tools/platform-tests/platform-smoke.mjs
 #    Step 6 DSA Weeks 1–4, BUILD/WATCH/MEASURE, Algorithm Arena, Graph Quest, Warm-Up Diagnostic, Classes Primer & Spring DSA Plan,
 #    Step 7 Student Project Lab, Weekly In-Class Schedule, Live Data Drops & Teacher Mode "Projects" Tab + CSV)
 node tools/platform-tests/e2e-platform.mjs
+
+# 8. Step 8 Full-Platform Spring Term Dry Run (REAL local PostgreSQL 16 + local PostgREST RPC bridge +
+#    REAL Playwright Chromium + local Python 3 PQ_HARNESS; uses pyquest/.private/platform-migration.sql
+#    when present or falls back cleanly to pyquest/supabase-schema.sql + synthetic CI vault)
+PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH" node tools/platform-tests/spring-dryrun.mjs
 ```
 
 ## Suite Details
@@ -84,4 +89,18 @@ node tools/platform-tests/e2e-platform.mjs
    - Optional visual screenshots (always point outside the git repository):
      ```bash
      node tools/platform-tests/e2e-platform.mjs --screenshots-dir /tmp/pyquest-step7-shots
+     ```
+
+8. **`spring-dryrun.mjs`** *(Step 8 Full-Platform Spring Term Dry Run — REAL PostgreSQL 16 + Playwright Chromium + Python 3)*
+   - Boots a throwaway local PostgreSQL 16 cluster (`supabase-stub.sql` + `pyquest/.private/platform-migration.sql`, or falls back cleanly to `pyquest/supabase-schema.sql` + minimal synthetic CI test vault when `.private/` is absent or `--force-synthetic` is passed) and never touches CP1's live Supabase project or any remote backend.
+   - Runs a local Node HTTP server on `127.0.0.1` serving `/courses/*` static files alongside a PostgREST-compatible RPC/table bridge (`/rest/v1/rpc/<fn>`, `/rest/v1/<table>`, `/auth/v1/*`) executing EVERY browser `PQCloud` call directly against real PostgreSQL 16 under `SET LOCAL ROLE anon|authenticated`, `request.jwt.claims` / `request.jwt.claim.sub` / `request.jwt.claim.role`, and shared lab-IP `request.headers` (`198.51.100.42`).
+   - Executes the complete Spring Term instructor + student scenario live in Playwright Chromium:
+     - **Cast**: 1 Google Teacher, 1 `'pin'` CP2 class, 1 `'pin'` DSA class, 1 `'google'` CP1 test class, 1 dual-enrolled student (`2026901` with ONE shared bcrypt PIN across CP2 & DSA + CP1 review access), plus formula-injection, Turkish Unicode, and lockout peers.
+     - **Verified end-to-end against real PG16**: Course Home (`"Your courses"` = CP2 `5 h / week` & DSA `3 h / week`; `"Review"` = CP1 practice only, no schedule), direct course links (`/cp2/`, `/dsa/`, `/cp1/`) with 0 console/page/404 errors, Google OAuth `redirect_to` preservation across all 4 entry URLs + CP1 Google enrollment, shared-IP PIN lockout isolation & shared PIN across CP2/DSA, separate per-course XP & strict CP1 League/Teacher exclusion of review students, strict W1–W2 open / W3+ locked calendar vs CP1 14-week review unlock, server-graded CP2/DSA checkpoints in `public.grades` + Teacher Excuse immediate recalculation, ungraded placement diagnostic (`counts_toward_grade = false`) -> `"Next for you"` CP1 review jump/return -> PG16 `record_review_activity` visible in Teacher `"Review Access"` & `"Pacing & Grades"`, Term Projects end-to-end against real 5,940 variants (fixed variant `0..39`, zero `expected_output`/`fault_summary` leakage, step submit, fair demo `2/2`, unseen Final Data Drop `variant >= 40`, live output + live change + Pass/Fail gate -> exact server grade), and UTF-8 BOM + formula-safe PINs, Pacing & Grades, and Project Grades CSV exports.
+   - Usage:
+     ```bash
+     PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH" node tools/platform-tests/spring-dryrun.mjs
+     # Optional screenshots (always point outside the git repository) and synthetic CI fallback test:
+     PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH" node tools/platform-tests/spring-dryrun.mjs --screenshots-dir /tmp/pyquest-step8-shots
+     PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH" node tools/platform-tests/spring-dryrun.mjs --force-synthetic
      ```
