@@ -4959,7 +4959,7 @@
       chosen = snapshot(reconcileCid);
     }
 
-    if (shouldUpload) {
+    if (shouldUpload && nextState === "student") {
       await pushCloud(chosen, reconcileCid);
     } else if (nextState === "signed_in_no_class") {
       setStatus("Class code required", "warn");
