@@ -1,0 +1,3148 @@
+(() => {
+  "use strict";
+
+  // ------------------------------------------------------------------
+  // 1. Strict Server-Backed Teacher Verification & Private Key Cache
+  // ------------------------------------------------------------------
+  const keyCache = new Map();
+  const inFlight = new Map();
+  let roleHookAttached = false;
+
+  function isVerifiedTeacher() {
+    try {
+      const cloud = globalThis.PQCloud;
+      const ok = !!(cloud && typeof cloud.isTeacher === "function" && cloud.isTeacher() === true);
+      if (!ok && keyCache.size > 0) {
+        keyCache.clear();
+        inFlight.clear();
+      }
+      return ok;
+    } catch {
+      keyCache.clear();
+      inFlight.clear();
+      return false;
+    }
+  }
+
+  function ensureRoleHook() {
+    if (roleHookAttached) return;
+    if (globalThis.PQ && typeof PQ.on === "function") {
+      roleHookAttached = true;
+      PQ.on("auth-role", (ev) => {
+        if (!ev || ev.role !== "teacher" || !ev.ready) {
+          keyCache.clear();
+          inFlight.clear();
+          if (Projector.isActive()) Projector.exit();
+        }
+      });
+    }
+  }
+
+  function clearPrivateCache() {
+    keyCache.clear();
+    inFlight.clear();
+  }
+
+  function cloneKey(row) {
+    if (!row || typeof row !== "object") return null;
+    try {
+      return JSON.parse(JSON.stringify(row));
+    } catch {
+      return { ...row };
+    }
+  }
+
+  async function fetchAnswerKey(itemId) {
+    ensureRoleHook();
+    if (!isVerifiedTeacher()) {
+      clearPrivateCache();
+      throw new Error("Teacher access required.");
+    }
+    if (!itemId || typeof itemId !== "string") {
+      throw new Error("No answer key identifier is attached to this activity.");
+    }
+    if (keyCache.has(itemId)) {
+      return cloneKey(keyCache.get(itemId));
+    }
+    if (inFlight.has(itemId)) {
+      return cloneKey(await inFlight.get(itemId));
+    }
+
+    const cloud = globalThis.PQCloud;
+    const fetcher = cloud && (typeof cloud.getTeacherAnswerKey === "function"
+      ? cloud.getTeacherAnswerKey
+      : typeof cloud.getAnswerKey === "function"
+        ? cloud.getAnswerKey
+        : null);
+    if (!fetcher) {
+      throw new Error("Protected answer vault client is not available.");
+    }
+
+    const promise = (async () => {
+      const row = await fetcher(itemId);
+      if (!isVerifiedTeacher()) {
+        clearPrivateCache();
+        throw new Error("Teacher session ended.");
+      }
+      if (!row) {
+        throw new Error("No private answer key is stored for \"" + itemId + "\" yet. Run the Supabase migration/seed SQL in your project.");
+      }
+      keyCache.set(itemId, cloneKey(row));
+      return row;
+    })();
+
+    inFlight.set(itemId, promise);
+    try {
+      return cloneKey(await promise);
+    } finally {
+      inFlight.delete(itemId);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 2. Non-Grading Execution Context
+  // ------------------------------------------------------------------
+  function isDemoMode() {
+    ensureRoleHook();
+    return isVerifiedTeacher();
+  }
+
+  function canMutate() {
+    return !isDemoMode();
+  }
+
+  // Usage:
+  //   if (PQTeacher.guardMutation("addXp")) return 0;   // returns true when BLOCKED (teacher demo mode)
+  //   PQTeacher.guardMutation("addXp", () => { ... });  // executes callback ONLY when NOT in demo mode
+  function guardMutation(action, fn) {
+    const blocked = isDemoMode();
+    if (typeof action === "function") {
+      return blocked ? undefined : action();
+    }
+    if (typeof fn === "function") {
+      return blocked ? undefined : fn();
+    }
+    return blocked;
+  }
+
+  // ------------------------------------------------------------------
+  // 3. Safe DOM & Syntax Highlight Helpers
+  // ------------------------------------------------------------------
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]
+    ));
+  }
+
+  function highlightPy(code) {
+    const src = String(code == null ? "" : code);
+    if (globalThis.PQ && typeof PQ.hl === "function") return PQ.hl(src);
+    if (globalThis.PQ && typeof PQ.highlight === "function") return PQ.highlight(src);
+    return escHtml(src);
+  }
+
+  function el(tag, attrs, ...kids) {
+    const node = document.createElement(tag);
+    if (attrs && typeof attrs === "object") {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === "class") node.className = v;
+        else if (k === "style" && typeof v === "object") Object.assign(node.style, v);
+        else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+        else if (v === true) node.setAttribute(k, "");
+        else node.setAttribute(k, String(v));
+      }
+    }
+    const appendKid = (c) => {
+      if (c === null || c === undefined || c === false) return;
+      if (Array.isArray(c)) c.forEach(appendKid);
+      else node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    };
+    kids.forEach(appendKid);
+    return node;
+  }
+
+  function renderCodeListing(code, highlightLines) {
+    const src = String(code == null ? "" : code).replace(/\n$/, "");
+    const lines = src.split("\n");
+    const hitSet = new Set(Array.isArray(highlightLines) ? highlightLines : []);
+    const wrap = el("div", { class: "cv", role: "region", "aria-label": "Reference Python code" });
+    lines.forEach((line, idx) => {
+      const ln = idx + 1;
+      const body = el("span", { class: "cv-code" });
+      body.innerHTML = highlightPy(line) || " ";
+      const row = el("div", { class: "cv-l" + (hitSet.has(ln) ? " good" : "") },
+        el("i", { class: "cv-n" }, ln),
+        body
+      );
+      wrap.append(row);
+    });
+    return wrap;
+  }
+
+  function normalizeCode(s) {
+    return String(s == null ? "" : s).replace(/\r\n/g, "\n").trim();
+  }
+
+  function conceptLabel(conceptId) {
+    if (!conceptId) return null;
+    if (globalThis.PQCoach && typeof PQCoach.getTopic === "function") {
+      const t = PQCoach.getTopic(conceptId);
+      if (t) return t.title + (t.week ? " (" + t.week + ")" : "");
+    }
+    return String(conceptId);
+  }
+
+  const switcherInstances = new Set();
+  const cachedClassIdByCourse = new Map();
+  let courseSwitchInFlight = false;
+
+  function normalizeCourseSlug(raw) {
+    if (!raw) return "";
+    if (globalThis.PQCourseRegistry && typeof PQCourseRegistry.resolveId === "function") {
+      const resolved = PQCourseRegistry.resolveId(raw);
+      if (resolved) return resolved;
+    }
+    return String(raw).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  }
+
+  function getActivePack() {
+    try {
+      const plat = globalThis.PQPlatform;
+      if (plat && typeof plat.getActivePack === "function") {
+        return plat.getActivePack() || null;
+      }
+    } catch {}
+    return null;
+  }
+
+  function getActiveCourseId() {
+    try {
+      const plat = globalThis.PQPlatform;
+      if (plat && typeof plat.getActiveCourseId === "function") {
+        const id = plat.getActiveCourseId();
+        if (id) return normalizeCourseSlug(id);
+      }
+    } catch {}
+    try {
+      const cloud = globalThis.PQCloud;
+      if (cloud && typeof cloud.getActiveCourseId === "function") {
+        const id = cloud.getActiveCourseId();
+        if (id) return normalizeCourseSlug(id);
+      }
+    } catch {}
+    const pack = getActivePack();
+    if (pack && pack.course_id) return normalizeCourseSlug(pack.course_id);
+    return "cp1";
+  }
+
+  function getCourseShortTitle(courseIdOverride) {
+    const cid = courseIdOverride ? normalizeCourseSlug(courseIdOverride) : getActiveCourseId();
+    if (globalThis.PQCourseRegistry && typeof PQCourseRegistry.get === "function") {
+      const entry = PQCourseRegistry.get(cid);
+      if (entry && entry.shortTitle) return String(entry.shortTitle);
+    }
+    const pack = getActivePack();
+    if (pack && (!courseIdOverride || normalizeCourseSlug(pack.course_id) === cid)) {
+      if (pack.shortTitle) return String(pack.shortTitle);
+      if (pack.course_key) return String(pack.course_key);
+    }
+    const m = globalThis.PQC_MATRIX;
+    if (!courseIdOverride && m && m.COURSE) return String(m.COURSE);
+    return cid ? cid.toUpperCase() : "Course";
+  }
+
+  function getCourseTitle(courseIdOverride) {
+    const cid = courseIdOverride ? normalizeCourseSlug(courseIdOverride) : getActiveCourseId();
+    if (globalThis.PQCourseRegistry && typeof PQCourseRegistry.get === "function") {
+      const entry = PQCourseRegistry.get(cid);
+      if (entry && entry.title) return String(entry.title);
+    }
+    const pack = getActivePack();
+    if (pack && (!courseIdOverride || normalizeCourseSlug(pack.course_id) === cid) && pack.title) {
+      return String(pack.title);
+    }
+    const m = globalThis.PQC_MATRIX;
+    if (!courseIdOverride && m && m.COURSE_TITLE) return String(m.COURSE_TITLE);
+    return getCourseShortTitle(cid);
+  }
+
+  function getCourseWeekCount() {
+    const m = globalThis.PQC_MATRIX;
+    if (m && Array.isArray(m.WEEKS) && m.WEEKS.length) return m.WEEKS.length;
+    const pack = getActivePack();
+    if (pack && Array.isArray(pack.weeks) && pack.weeks.length) return pack.weeks.length;
+    if (globalThis.PQMastery && typeof PQMastery.getWeeks === "function") {
+      const w = PQMastery.getWeeks();
+      if (Array.isArray(w) && w.length) return w.length;
+    }
+    return 0;
+  }
+
+  function getCourseLaunchUrl(courseIdOrKey) {
+    const slug = normalizeCourseSlug(courseIdOrKey || getActiveCourseId()) || "cp1";
+    try {
+      const plat = globalThis.PQPlatform;
+      if (plat && typeof plat.getCourseUrl === "function") {
+        const u = plat.getCourseUrl(slug);
+        if (u) return String(u);
+      }
+    } catch {}
+    try {
+      if (typeof document !== "undefined" && document.baseURI) {
+        return new URL("/courses/pyquest/" + slug + "/", document.baseURI).href;
+      }
+    } catch {}
+    return "https://arifsolmaz.github.io/courses/pyquest/" + slug + "/";
+  }
+
+  function getRegisteredCourses() {
+    const reg = globalThis.PQCourseRegistry;
+    if (reg && typeof reg.list === "function") {
+      const items = reg.list();
+      if (Array.isArray(items) && items.length) return items;
+    }
+    if (reg && typeof reg === "object") {
+      const items = Object.values(reg).filter((x) => x && typeof x === "object" && x.course_id);
+      if (items.length) return items;
+    }
+    const packs = globalThis.PQCoursePacks;
+    if (packs && typeof packs === "object") {
+      const items = Object.values(packs).filter((x) => x && typeof x === "object" && x.course_id);
+      if (items.length) return items;
+    }
+    const active = getActivePack();
+    if (active && active.course_id) return [active];
+    return [
+      { course_id: "cp1", course_key: "CP1", shortTitle: "CP1", title: "Computer Programming I", status: "ready" },
+      { course_id: "cp2", course_key: "CP2", shortTitle: "CP2", title: "Computer Programming II", status: "coming_soon" },
+      { course_id: "dsa", course_key: "DSA", shortTitle: "DSA", title: "Data Structures and Algorithms", status: "coming_soon" }
+    ];
+  }
+
+  function syncAllCourseSwitchers() {
+    for (const inst of switcherInstances) {
+      try { inst.sync(); } catch {}
+    }
+  }
+
+  async function setActiveCourse(courseId, opts = {}) {
+    ensureRoleHook();
+    if (!isVerifiedTeacher()) return null;
+    const cid = normalizeCourseSlug(courseId);
+    if (!cid) return null;
+    if (courseSwitchInFlight) return null;
+
+    const currentId = getActiveCourseId();
+    const force = !!(opts && opts.force);
+    if (cid === currentId && !force) {
+      syncAllCourseSwitchers();
+      return getActivePack();
+    }
+
+    const hash = typeof location !== "undefined" && location.hash ? String(location.hash) : "";
+    const onTeacherRoute = /^#teacher(?:\b|\/|$)/i.test(hash);
+    const returnHash = (opts && opts.returnHash) || (onTeacherRoute ? hash : "#home");
+
+    courseSwitchInFlight = true;
+    syncAllCourseSwitchers();
+    try {
+      let pack = null;
+      if (globalThis.PQPlatform && typeof PQPlatform.activateCourse === "function") {
+        pack = await PQPlatform.activateCourse(cid, {
+          preserveHash: onTeacherRoute,
+          returnHash
+        });
+      } else if (globalThis.PQCloud && typeof PQCloud.setActiveCourseId === "function") {
+        PQCloud.setActiveCourseId(cid);
+      }
+      if (globalThis.PQ && typeof PQ.emit === "function") {
+        try { PQ.emit("teacher-course", { courseId: cid, pack }); } catch {}
+      }
+      if (opts && typeof opts.onSwitch === "function") {
+        try { opts.onSwitch(cid, pack); } catch {}
+      }
+      return pack;
+    } finally {
+      courseSwitchInFlight = false;
+      syncAllCourseSwitchers();
+    }
+  }
+
+  function renderCourseSwitcher(container, opts = {}) {
+    ensureRoleHook();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => {}, destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      container.textContent = "";
+      return Object.freeze({ el: null, refresh: () => {}, destroy: () => {} });
+    }
+
+    let destroyed = false;
+    const isRail = opts.variant === "rail" ||
+      (container.classList && container.classList.contains("pq-course-switcher-rail"));
+
+    const root = el("div", {
+      class: "pq-course-switcher " + (isRail ? "pq-course-switcher-rail" : "pq-course-switcher-hub"),
+      role: "region",
+      "aria-label": "Teacher course switcher"
+    });
+    const labelEl = el("div", { class: "pq-course-switcher-label" }, isRail ? "Teacher · Course" : "Active Course");
+    const metaEl = isRail ? null : el("div", { class: "pq-course-switcher-meta" });
+    const groupEl = el("div", {
+      class: "pq-course-switcher-group",
+      role: "group",
+      "aria-label": "Switch active course"
+    });
+
+    function sync() {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        root.remove();
+        return;
+      }
+      const courses = getRegisteredCourses();
+      const activeId = getActiveCourseId();
+      const activeCourse = courses.find((c) => normalizeCourseSlug(c.course_id || c.course_key) === activeId) || courses[0];
+
+      if (metaEl && activeCourse) {
+        const stTag = activeCourse.status === "coming_soon" ? " · Coming soon" : "";
+        metaEl.textContent = (activeCourse.title || activeCourse.shortTitle || activeId.toUpperCase()) + stTag;
+      }
+
+      groupEl.replaceChildren(
+        ...courses.map((c) => {
+          const cid = normalizeCourseSlug(c.course_id || c.course_key);
+          const label = String(c.shortTitle || c.course_key || cid.toUpperCase());
+          const isOn = cid === activeId;
+          const fullDesc = (c.title || label) + (c.status === "coming_soon" ? " (coming soon)" : "");
+          return el("button", {
+            type: "button",
+            class: "pq-course-switcher-btn" + (isOn ? " on" : ""),
+            "aria-pressed": String(isOn),
+            "data-course-id": cid,
+            title: "Switch to " + fullDesc,
+            disabled: courseSwitchInFlight,
+            onclick: () => {
+              if (destroyed || courseSwitchInFlight) return;
+              setActiveCourse(cid, {
+                onSwitch: opts.onSwitch,
+                returnHash: opts.returnHash
+              });
+            }
+          }, label);
+        })
+      );
+    }
+
+    if (isRail) {
+      root.append(labelEl, groupEl);
+    } else {
+      root.append(
+        el("div", { class: "stack", style: { gap: "2px", minWidth: "0" } }, labelEl, metaEl),
+        groupEl
+      );
+    }
+
+    const handle = { sync };
+    switcherInstances.add(handle);
+    sync();
+    container.replaceChildren(root);
+
+    return Object.freeze({
+      el: root,
+      refresh: sync,
+      destroy() {
+        destroyed = true;
+        switcherInstances.delete(handle);
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  function renderBanner(opts = {}) {
+    if (!isDemoMode()) return null;
+    const items = [
+      el("span", { class: "pill blue" }, "Teacher Mode"),
+      el("span", { class: "grow" }, "Live Demo · No XP or student progress recorded")
+    ];
+    if (opts && opts.projectRoot) {
+      const projBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => {
+          const rootEl = typeof opts.projectRoot === "function" ? opts.projectRoot() : opts.projectRoot;
+          Projector.toggle(rootEl, { title: opts.title || document.title });
+        }
+      }, Projector.isActive() ? "Exit projector" : "Project view");
+      items.push(projBtn);
+    }
+    return el("div", { class: "pq-demo-badge row", role: "status" }, items);
+  }
+
+  // ------------------------------------------------------------------
+  // 4. Platform-Wide Classroom / Projector Mode (PQTeacher.Projector)
+  // ------------------------------------------------------------------
+  const PROJ_MIN = 1.0;
+  const PROJ_MAX = 1.6;
+  const PROJ_DEFAULT = 1.25;
+
+  let projActive = false;
+  let projScale = PROJ_DEFAULT;
+  let projToolbar = null;
+  let projRoot = null;
+  let projPrevFocus = null;
+  let projOnExit = null;
+  let projTitleEl = null;
+  let projScaleEl = null;
+  let projFsBtn = null;
+  const projListeners = new Set();
+
+  function notifyProjector() {
+    for (const fn of projListeners) {
+      try { fn(projActive, projScale); } catch {}
+    }
+  }
+
+  function applyScale(next) {
+    const clamped = Math.round(Math.max(PROJ_MIN, Math.min(PROJ_MAX, Number(next) || PROJ_DEFAULT)) * 100) / 100;
+    projScale = clamped;
+    if (document.documentElement) {
+      document.documentElement.style.setProperty("--pq-proj-scale", String(clamped));
+    }
+    if (projScaleEl) {
+      projScaleEl.textContent = Math.round(clamped * 100) + "%";
+    }
+    notifyProjector();
+    return projScale;
+  }
+
+  function updateFsButton() {
+    if (!projFsBtn) return;
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    projFsBtn.textContent = isFs ? "Exit fullscreen" : "Fullscreen";
+    projFsBtn.setAttribute("aria-pressed", String(isFs));
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } else {
+        const target = document.documentElement;
+        if (target.requestFullscreen) await target.requestFullscreen();
+        else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+      }
+    } catch {
+      // Fullscreen may be blocked by headless/sandboxed environments; projector mode still works.
+    }
+    updateFsButton();
+  }
+
+  function onProjectorKeydown(e) {
+    if (!projActive) return;
+    if (e.key === "Escape") {
+      // If teacher is typing inside an input/textarea, let Escape blur that field first
+      const active = document.activeElement;
+      if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+      e.preventDefault();
+      Projector.exit();
+    }
+  }
+
+  function onProjectorHashChange() {
+    if (!projActive || !projTitleEl) return;
+    setTimeout(() => {
+      if (projActive && projTitleEl) {
+        projTitleEl.textContent = document.title.replace(/\s*·\s*PyQuest Arena$/, "") || "Classroom Projector";
+      }
+    }, 30);
+  }
+
+  const Projector = Object.freeze({
+    enter(rootEl, opts = {}) {
+      ensureRoleHook();
+      if (projActive) {
+        if (opts && opts.title && projTitleEl) projTitleEl.textContent = opts.title;
+        if (opts && typeof opts.scale === "number") applyScale(opts.scale);
+        return true;
+      }
+
+      projActive = true;
+      projPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      projRoot = rootEl instanceof HTMLElement ? rootEl : document.getElementById("main");
+      projOnExit = typeof opts.onExit === "function" ? opts.onExit : null;
+
+      if (projRoot) projRoot.setAttribute("data-pq-projector-root", "true");
+      document.body.classList.add("pq-projector");
+
+      const titleText = (opts && opts.title) || document.title.replace(/\s*·\s*PyQuest Arena$/, "") || "Classroom View";
+      projTitleEl = el("strong", { class: "pq-projector-title" }, titleText);
+      projScaleEl = el("span", { class: "pill pq-projector-scale", "aria-live": "polite" });
+
+      const decBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        "aria-label": "Decrease classroom text size",
+        onclick: () => Projector.setScale(-0.1)
+      }, "A−");
+
+      const incBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        "aria-label": "Increase classroom text size",
+        onclick: () => Projector.setScale(0.1)
+      }, "A+");
+
+      projFsBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        "aria-pressed": "false",
+        onclick: toggleFullscreen
+      }, "Fullscreen");
+
+      const exitBtn = el("button", {
+        type: "button",
+        class: "btn sm",
+        onclick: () => Projector.exit()
+      }, "Exit Projector (Esc)");
+
+      projToolbar = el("div", {
+        class: "pq-proj-toolbar",
+        role: "toolbar",
+        "aria-label": "Classroom projector controls"
+      },
+        el("div", { class: "pq-proj-title" },
+          el("span", { class: "pill blue" }, "Classroom View"),
+          isDemoMode() ? el("span", { class: "pill ok" }, "Demo · No XP") : null,
+          projTitleEl
+        ),
+        el("div", { class: "pq-proj-controls" },
+          decBtn,
+          projScaleEl,
+          incBtn,
+          projFsBtn,
+          exitBtn
+        )
+      );
+
+      document.body.prepend(projToolbar);
+      applyScale(opts && typeof opts.scale === "number" ? opts.scale : projScale);
+      updateFsButton();
+
+      document.addEventListener("keydown", onProjectorKeydown);
+      document.addEventListener("fullscreenchange", updateFsButton);
+      window.addEventListener("hashchange", onProjectorHashChange);
+      exitBtn.focus();
+      notifyProjector();
+      return true;
+    },
+
+    exit() {
+      if (!projActive) return false;
+      projActive = false;
+      document.body.classList.remove("pq-projector");
+      if (projRoot) {
+        projRoot.removeAttribute("data-pq-projector-root");
+        projRoot = null;
+      }
+      if (document.documentElement) {
+        document.documentElement.style.removeProperty("--pq-proj-scale");
+      }
+      if (projToolbar && projToolbar.parentNode) {
+        projToolbar.remove();
+      }
+      projToolbar = null;
+      projTitleEl = null;
+      projScaleEl = null;
+      projFsBtn = null;
+
+      document.removeEventListener("keydown", onProjectorKeydown);
+      document.removeEventListener("fullscreenchange", updateFsButton);
+      window.removeEventListener("hashchange", onProjectorHashChange);
+
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        try {
+          if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        } catch {}
+      }
+
+      const prev = projPrevFocus;
+      const cb = projOnExit;
+      projPrevFocus = null;
+      projOnExit = null;
+
+      if (prev && prev.isConnected && typeof prev.focus === "function") {
+        try { prev.focus(); } catch {}
+      }
+      if (cb) {
+        try { cb(); } catch {}
+      }
+      notifyProjector();
+      return true;
+    },
+
+    toggle(rootEl, opts = {}) {
+      if (projActive) return Projector.exit();
+      return Projector.enter(rootEl, opts);
+    },
+
+    setScale(delta, opts = {}) {
+      if (opts && opts.absolute) return applyScale(delta);
+      return applyScale(projScale + Number(delta || 0));
+    },
+
+    getScale() {
+      return projScale;
+    },
+
+    isActive() {
+      return projActive;
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // 5. Adaptive Teacher Solution Panel Rendering
+  // ------------------------------------------------------------------
+  function getSolutionPayload(kind, key) {
+    if (!key) return null;
+    const meta = (key.step_meta && typeof key.step_meta === "object") ? key.step_meta : {};
+    if (kind === "decompose") {
+      if (Array.isArray(meta.correct_order) && meta.correct_order.length) return meta.correct_order.slice();
+      return key.runnable_code || key.solution || null;
+    }
+    if (kind === "bugbot") {
+      return meta.counterexample || key.correct_option || key.answer || key.runnable_code || key.solution || null;
+    }
+    if (kind === "escape") {
+      return key.correct_option || key.answer || key.solution || null;
+    }
+    if (kind === "quiz" || kind === "explain") {
+      return key.correct_option || key.answer || key.runnable_code || null;
+    }
+    return key.runnable_code || key.solution || null;
+  }
+
+  function getRunnablePayload(kind, key) {
+    if (!key) return null;
+    const meta = (key.step_meta && typeof key.step_meta === "object") ? key.step_meta : {};
+    if (kind === "quiz" || kind === "explain" || kind === "escape") {
+      return key.runnable_code || null;
+    }
+    if (kind === "decompose") {
+      return key.runnable_code || (Array.isArray(meta.correct_order) ? key.solution : null) || null;
+    }
+    return getSolutionPayload(kind, key);
+  }
+
+  function renderTalkingPoints(key) {
+    const meta = (key && key.step_meta && typeof key.step_meta === "object") ? key.step_meta : {};
+    const notes = key && key.teacher_notes;
+    const points = Array.isArray(meta.talking_points) ? meta.talking_points : null;
+    if (!notes && (!points || !points.length)) return null;
+    const box = el("div", { class: "stack", style: { gap: "4px" } },
+      el("div", { class: "eyebrow" }, "Classroom talking points")
+    );
+    if (notes) box.append(el("p", { class: "small" }, notes));
+    if (points && points.length) {
+      box.append(el("ul", { class: "pq-teacher-list small" }, points.map((p) => el("li", null, p))));
+    }
+    return box;
+  }
+
+  function renderDistractors(stepMeta) {
+    if (!stepMeta || !stepMeta.distractors) return null;
+    const d = stepMeta.distractors;
+    const entries = Array.isArray(d)
+      ? d.map((item) => ({
+          option: item.option || item.label || "",
+          reason: item.reason || item.explanation || item.fix || "",
+          mis: item.misconception || item.mis || ""
+        }))
+      : typeof d === "object"
+        ? Object.entries(d).map(([opt, val]) => {
+            if (typeof val === "string") return { option: opt, reason: val, mis: "" };
+            return {
+              option: opt,
+              reason: (val && (val.reason || val.fix || val.explanation)) || "",
+              mis: (val && (val.misconception || val.mis || val.name)) || ""
+            };
+          })
+        : [];
+    const valid = entries.filter((e) => e.option && (e.reason || e.mis));
+    if (!valid.length) return null;
+    return el("div", { class: "stack", style: { gap: "6px" } },
+      el("div", { class: "eyebrow" }, "Why the other choices are wrong"),
+      el("ul", { class: "pq-teacher-list small" }, valid.map((e) =>
+        el("li", null,
+          el("code", null, e.option),
+          e.mis ? [" ", el("span", { class: "pill warn" }, e.mis)] : null,
+          e.reason ? " — " + e.reason : ""
+        )
+      ))
+    );
+  }
+
+  function renderAdaptivePanel({ kind, key, showSolution, showExplain, onRunDemo, onTraceDemo }) {
+    if (!key || (!showSolution && !showExplain)) return null;
+    const meta = (key.step_meta && typeof key.step_meta === "object") ? key.step_meta : {};
+    const panel = el("div", { class: "pq-teacher-panel" });
+
+    // Header row with badges
+    const badges = [el("span", { class: "eyebrow grow" }, showSolution ? "Official Teacher Solution" : "Classroom Explanation")];
+    const cLabel = conceptLabel(key.concept);
+    if (cLabel) badges.push(el("span", { class: "pill blue" }, cLabel));
+    if (kind === "bug" && meta.errorType) badges.push(el("span", { class: "pill bad" }, meta.errorType));
+    panel.append(el("div", { class: "row" }, badges));
+
+    // If ONLY Explain is toggled (solution hidden)
+    if (!showSolution && showExplain) {
+      if (key.explanation) {
+        panel.append(el("div", { class: "note" }, el("strong", null, "Explanation: "), key.explanation));
+      } else {
+        panel.append(el("p", { class: "small dim" }, "No separate classroom explanation is stored for this item yet."));
+      }
+      const tp = renderTalkingPoints(key);
+      if (tp) panel.append(tp);
+      return panel;
+    }
+
+    // Full adaptive solution views by kind
+    if (kind === "quiz" || kind === "explain") {
+      const ans = key.correct_option || key.answer || "";
+      if (ans) {
+        panel.append(el("div", { class: "note ok" }, el("strong", null, "Correct answer: "), el("code", null, ans)));
+      }
+      if (key.explanation) {
+        panel.append(el("p", { class: "small" }, el("strong", null, "Why it is correct: "), key.explanation));
+      }
+      const dist = renderDistractors(meta);
+      if (dist) panel.append(dist);
+      if (key.runnable_code && typeof onTraceDemo === "function") {
+        panel.append(el("div", { class: "row" },
+          el("button", {
+            type: "button",
+            class: "btn plain sm",
+            onclick: () => onTraceDemo(key.runnable_code, key)
+          }, "Step through demo trace")
+        ));
+      }
+    } else if (kind === "bug") {
+      const bugLines = Array.isArray(key.bug_lines) ? key.bug_lines : [];
+      if (bugLines.length) {
+        panel.append(el("div", { class: "row" },
+          el("span", { class: "pill bad" }, (bugLines.length > 1 ? "Buggy lines: " : "Buggy line: ") + bugLines.join(", ")),
+          meta.errorType ? el("span", { class: "pill warn" }, "Error: " + meta.errorType) : null
+        ));
+      }
+      if (key.explanation) {
+        panel.append(el("div", { class: "note" }, el("strong", null, "Why it fails: "), key.explanation));
+      }
+      const fixCode = key.solution || key.runnable_code;
+      if (fixCode) {
+        panel.append(
+          el("div", { class: "eyebrow" }, "Corrected code"),
+          renderCodeListing(fixCode, bugLines)
+        );
+      }
+      if (key.alt_solution) {
+        panel.append(
+          el("div", { class: "eyebrow" }, "Alternative fix"),
+          renderCodeListing(key.alt_solution)
+        );
+      }
+      if (key.expected_output) {
+        panel.append(el("div", { class: "ex" }, el("b", null, "Expected output"), key.expected_output));
+      }
+    } else if (kind === "parsons") {
+      const ordered = String(key.solution || key.runnable_code || "").replace(/\n$/, "");
+      if (ordered) {
+        const lines = ordered.split("\n");
+        panel.append(
+          el("div", { class: "eyebrow" }, "Canonical ordered blocks"),
+          renderCodeListing(lines.join("\n"))
+        );
+      }
+      if (key.explanation) {
+        panel.append(el("div", { class: "note" }, el("strong", null, "Why this order works: "), key.explanation));
+      }
+    } else if (kind === "bugbot") {
+      if (meta.counterexample) {
+        panel.append(el("div", { class: "note ok" },
+          el("strong", null, "Demo counterexample input: "),
+          el("code", null, meta.counterexample)
+        ));
+      }
+      if (key.explanation) {
+        panel.append(el("p", { class: "small" }, el("strong", null, "Why BugBot fails: "), key.explanation));
+      }
+      if (key.solution) {
+        panel.append(
+          el("div", { class: "eyebrow" }, "Official reference function"),
+          renderCodeListing(key.solution)
+        );
+      }
+    } else if (kind === "decompose") {
+      const orderSteps = Array.isArray(meta.correct_order)
+        ? meta.correct_order
+        : (key.solution ? String(key.solution).split("\n").map((s) => s.trim()).filter(Boolean) : []);
+      if (orderSteps.length) {
+        panel.append(
+          el("div", { class: "eyebrow" }, "Canonical algorithm order"),
+          el("ol", { class: "pq-teacher-list" }, orderSteps.map((st) => el("li", null, st)))
+        );
+      }
+      if (key.explanation) {
+        panel.append(el("div", { class: "note" }, el("strong", null, "Why this sequence works: "), key.explanation));
+      }
+      const decoyNotes = Array.isArray(meta.decoy_notes)
+        ? meta.decoy_notes
+        : Array.isArray(meta.decoys)
+          ? meta.decoys
+          : null;
+      if (decoyNotes && decoyNotes.length) {
+        panel.append(
+          el("div", { class: "stack", style: { gap: "4px" } },
+            el("div", { class: "eyebrow" }, "Decoy steps (why excluded)"),
+            el("ul", { class: "pq-teacher-list small" }, decoyNotes.map((d) => {
+              if (typeof d === "string") return el("li", null, d);
+              const label = (d && (d.step || d.text || d.option)) || "";
+              const why = (d && (d.reason || d.note || d.explanation)) || "";
+              return el("li", null, el("strong", null, label), why ? " — " + why : "");
+            }))
+          )
+        );
+      } else {
+        const dist = renderDistractors(meta);
+        if (dist) panel.append(dist);
+      }
+      const pyCode = key.runnable_code || (Array.isArray(meta.correct_order) ? key.solution : null);
+      if (pyCode) {
+        panel.append(
+          el("div", { class: "eyebrow" }, "Connected Python implementation"),
+          renderCodeListing(pyCode)
+        );
+        const pyActions = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } });
+        if (typeof onRunDemo === "function") {
+          pyActions.append(el("button", {
+            type: "button",
+            class: "btn blue sm",
+            onclick: () => onRunDemo(pyCode, key)
+          }, "Run solution"));
+        }
+        if (typeof onTraceDemo === "function") {
+          pyActions.append(el("button", {
+            type: "button",
+            class: "btn plain sm",
+            onclick: () => onTraceDemo(pyCode, key)
+          }, "Step through"));
+        }
+        if (pyActions.childNodes.length) panel.append(pyActions);
+      }
+    } else if (kind === "escape") {
+      const ans = key.correct_option || key.answer || "";
+      if (ans) {
+        panel.append(el("div", { class: "note ok" }, el("strong", null, "Step answer: "), el("code", null, ans)));
+      }
+      if (meta.clue) {
+        panel.append(el("div", { class: "note" }, el("strong", null, "Door clue: "), el("code", null, meta.clue)));
+      }
+      if (key.explanation) {
+        panel.append(el("p", { class: "small" }, key.explanation));
+      }
+    } else {
+      // code, golf, professor, bot (including NumPy / matplotlib scientific missions)
+      const refCode = key.solution || key.runnable_code;
+      if (refCode) {
+        panel.append(
+          el("div", { class: "eyebrow" }, kind === "professor" ? "Optimal reference solution" : "Reference solution"),
+          renderCodeListing(refCode)
+        );
+      }
+      if (key.alt_solution) {
+        panel.append(
+          el("div", { class: "eyebrow" }, "Alternative solution"),
+          renderCodeListing(key.alt_solution)
+        );
+      }
+      if (key.expected_output) {
+        const isDataPlot = key.concept === "numpy" || key.concept === "plot" || key.concept === "sensors" || meta.scientific;
+        panel.append(el("div", { class: "ex" },
+          el("b", null, isDataPlot ? "Expected numerical / plot result" : "Expected output"),
+          key.expected_output
+        ));
+      }
+      if (showExplain && key.explanation) {
+        panel.append(el("div", { class: "note" }, el("strong", null, "Explanation: "), key.explanation));
+      } else if (key.explanation) {
+        panel.append(el("p", { class: "small" }, el("strong", null, "Explanation: "), key.explanation));
+      }
+    }
+
+    const tp = renderTalkingPoints(key);
+    if (tp) panel.append(tp);
+
+    return panel;
+  }
+
+  // ------------------------------------------------------------------
+  // 6. Reusable Teacher Control Bar: PQTeacher.mountBar(container, config)
+  // ------------------------------------------------------------------
+  function configHasDirectRunnableCode(config) {
+    if (!config || typeof config !== "object") return false;
+    return !!(
+      normalizeCode(config.runnableCode) ||
+      normalizeCode(config.code) ||
+      normalizeCode(config.starterCode)
+    );
+  }
+
+  function resolveCapabilities(config) {
+    const kind = String(config.kind || "code");
+    const hasKey = !!config.itemId;
+    const hasUse = typeof config.onUseSolution === "function";
+    const hasRun = typeof config.onRunSolution === "function";
+    const hasStep = typeof config.onStepThrough === "function";
+    const hasReset = typeof config.onResetDemo === "function";
+    const hasEditor = typeof config.getEditorCode === "function";
+    const hasDirectCode = configHasDirectRunnableCode(config);
+    const explicitlyNoCode = config.hasRunnableCode === false || (
+      "code" in config && !normalizeCode(config.code) && !hasDirectCode && !hasEditor
+    );
+    const canResolveStepCode = !explicitlyNoCode && (
+      hasDirectCode ||
+      hasEditor ||
+      hasKey ||
+      (hasStep && config.onStepThrough.length === 0)
+    );
+
+    const defaults = {
+      showSolution: hasKey && kind !== "sandbox" && kind !== "class-battle",
+      explain: hasKey && kind !== "sandbox" && kind !== "class-battle",
+      useSolution: hasKey && hasUse && ["code", "bug", "bot", "parsons", "decompose", "golf", "professor", "bugbot", "escape", "duel"].includes(kind),
+      runSolution: hasRun && ["code", "bug", "bot", "parsons", "decompose", "golf", "professor", "bugbot", "duel"].includes(kind),
+      stepThrough: hasStep && canResolveStepCode,
+      resetDemo: hasReset,
+      projectView: true
+    };
+
+    return { ...defaults, ...(config.capabilities || {}) };
+  }
+
+  function mountBar(container, config = {}) {
+    ensureRoleHook();
+    if (!container || !(container instanceof Node) || !isVerifiedTeacher()) {
+      return Object.freeze({
+        refresh: () => {},
+        reset: () => {},
+        destroy: () => {},
+        isMounted: () => false
+      });
+    }
+
+    const kind = String(config.kind || "code");
+    const caps = resolveCapabilities(config);
+
+    let loadedKey = null;
+    let showSolution = false;
+    let showExplain = false;
+    let lastLoadedSolution = null;
+    let busy = false;
+    let destroyed = false;
+
+    const root = el("section", {
+      class: "pq-teacher-bar",
+      "aria-label": "Teacher Mode controls"
+    });
+
+    const headerRow = el("div", { class: "pq-teacher-bar-head" },
+      el("span", { class: "pill warn" }, "Teacher Mode"),
+      el("span", { class: "small dim grow" }, "Live Demo · No XP or student progress recorded")
+    );
+
+    const btnRow = el("div", { class: "pq-teacher-actions" });
+    const statusChip = el("div", { class: "small pq-teacher-status hide", role: "status", "aria-live": "polite" });
+    const panelHost = el("div", { class: "pq-teacher-panel-host" });
+
+    root.append(headerRow, btnRow, statusChip, panelHost);
+    container.replaceChildren(root);
+
+    function setStatus(text, tone = "info") {
+      if (!text) {
+        statusChip.className = "small pq-teacher-status hide";
+        statusChip.textContent = "";
+        return;
+      }
+      const cls = tone === "error"
+        ? "note bad"
+        : tone === "ok"
+          ? "note ok"
+          : tone === "warn"
+            ? "note warn"
+            : "note";
+      statusChip.className = cls + " small pq-teacher-status";
+      statusChip.textContent = text;
+    }
+
+    function isBusySkipResult(res) {
+      if (res === false) return true;
+      if (res && typeof res === "object" && (res.skipped === true || res.busy === true)) {
+        return !res.reason || res.reason === "busy";
+      }
+      return false;
+    }
+
+    function hasStepCapabilityAvailable(key) {
+      if (config.hasRunnableCode === false) return false;
+      const hasEditor = typeof config.getEditorCode === "function";
+      const hasDirect = configHasDirectRunnableCode(config);
+      if ("code" in config && !normalizeCode(config.code) && !hasDirect && !hasEditor) {
+        return false;
+      }
+      if (hasDirect || hasEditor) return true;
+      if (key) {
+        if (normalizeCode(getRunnablePayload(kind, key)).length > 0) return true;
+        if ((kind === "escape" || kind === "quiz") && typeof config.onStepThrough === "function" && config.onStepThrough.length === 0) {
+          return true;
+        }
+        return false;
+      }
+      if (config.itemId) return true;
+      return typeof config.onStepThrough === "function" && config.onStepThrough.length === 0;
+    }
+
+    async function ensurePythonReady() {
+      const py = globalThis.PQ && globalThis.PQ.Py;
+      if (!py) return true;
+      if (py.status === "ready") return true;
+      if (typeof py.ensure === "function") {
+        setStatus("Loading Python runtime...", "info");
+        await py.ensure();
+        if (destroyed) return false;
+        if (py.status !== "ready") {
+          throw new Error("Python runtime is not ready yet. Please try again.");
+        }
+        return true;
+      }
+      throw new Error("Python runtime is still loading. Please try again in a moment.");
+    }
+
+    function resolveProjectRoot() {
+      if (typeof config.projectRoot === "function") return config.projectRoot();
+      return config.projectRoot || document.getElementById("main");
+    }
+
+    async function loadKey() {
+      if (loadedKey) return loadedKey;
+      setStatus("Loading private answer key…", "info");
+      loadedKey = await fetchAnswerKey(config.itemId);
+      setStatus("");
+      return loadedKey;
+    }
+
+    function repaintPanel() {
+      if (destroyed) return;
+      const rendered = renderAdaptivePanel({
+        kind,
+        key: loadedKey,
+        showSolution,
+        showExplain,
+        onRunDemo: caps.runSolution ? async (code, key) => {
+          if (busy || destroyed || typeof config.onRunSolution !== "function") return;
+          busy = true;
+          syncButtons();
+          try {
+            const pyReady = await ensurePythonReady();
+            if (!pyReady || destroyed) return;
+            setStatus("Running teacher demo (not graded)…", "info");
+            const runRes = await config.onRunSolution(code, key);
+            if (destroyed) return;
+            if (isBusySkipResult(runRes)) {
+              setStatus("Busy — wait for current run to finish", "warn");
+            } else if (runRes && typeof runRes === "object" && runRes.skipped === true) {
+              setStatus(runRes.message || "Demo run skipped — " + (runRes.reason || "unavailable"), "warn");
+            } else {
+              setStatus("Demo run complete — no XP or progress recorded", "ok");
+            }
+          } catch (e) {
+            if (!destroyed) {
+              setStatus(e && e.message ? e.message : "Could not run demo solution.", "error");
+            }
+          } finally {
+            busy = false;
+            if (!destroyed) syncButtons();
+          }
+        } : null,
+        onTraceDemo: caps.stepThrough ? (code, key) => runStep(code, key) : null
+      });
+      if (rendered) panelHost.replaceChildren(rendered);
+      else panelHost.textContent = "";
+      syncButtons();
+    }
+
+    // Create buttons conditionally per capability
+    const showBtn = caps.showSolution
+      ? el("button", { type: "button", class: "btn plain sm", "aria-expanded": "false" }, "Show solution")
+      : null;
+    const explainBtn = caps.explain
+      ? el("button", { type: "button", class: "btn plain sm", "aria-pressed": "false" }, "Explain")
+      : null;
+    const useBtn = caps.useSolution
+      ? el("button", { type: "button", class: "btn plain sm" }, "Use solution")
+      : null;
+    const runBtn = caps.runSolution
+      ? el("button", { type: "button", class: "btn blue sm" }, "Run solution")
+      : null;
+    const stepBtn = caps.stepThrough
+      ? el("button", { type: "button", class: "btn plain sm" }, "Step through")
+      : null;
+    const resetBtn = caps.resetDemo
+      ? el("button", { type: "button", class: "btn plain sm" }, "Reset demo")
+      : null;
+    const projectBtn = caps.projectView
+      ? el("button", { type: "button", class: "btn plain sm", "aria-pressed": String(Projector.isActive()) },
+          Projector.isActive() ? "Exit projector" : "Project view")
+      : null;
+
+    [showBtn, explainBtn, useBtn, runBtn, stepBtn, resetBtn, projectBtn]
+      .filter(Boolean)
+      .forEach((b) => btnRow.append(b));
+
+    function syncButtons() {
+      if (showBtn) {
+        showBtn.textContent = showSolution ? "Hide solution" : "Show solution";
+        showBtn.setAttribute("aria-expanded", String(showSolution));
+        showBtn.disabled = busy;
+      }
+      if (explainBtn) {
+        explainBtn.setAttribute("aria-pressed", String(showExplain));
+        explainBtn.disabled = busy;
+      }
+      if (useBtn) useBtn.disabled = busy;
+      if (runBtn) runBtn.disabled = busy;
+      if (stepBtn) {
+        const canStep = hasStepCapabilityAvailable(loadedKey);
+        stepBtn.classList.toggle("hide", !canStep);
+        stepBtn.hidden = !canStep;
+        stepBtn.disabled = busy || !canStep;
+      }
+      if (resetBtn) resetBtn.disabled = busy;
+      if (projectBtn) {
+        const active = Projector.isActive();
+        projectBtn.textContent = active ? "Exit projector" : "Project view";
+        projectBtn.setAttribute("aria-pressed", String(active));
+      }
+    }
+
+    async function doUseSolution({ silentConfirm = false } = {}) {
+      const key = await loadKey();
+      const payload = getSolutionPayload(kind, key);
+      if (!payload) throw new Error("No usable demo solution is stored for this item.");
+
+      if (!silentConfirm && typeof config.getEditorCode === "function") {
+        const current = normalizeCode(config.getEditorCode());
+        const starter = normalizeCode(config.starterCode);
+        const last = normalizeCode(lastLoadedSolution);
+        const modified = current.length > 0 && current !== starter && current !== last && current !== normalizeCode(payload);
+        if (modified && typeof window !== "undefined" && typeof window.confirm === "function") {
+          const ok = window.confirm("Replace your current editor code with the official demo solution?");
+          if (!ok) return { cancelled: true, payload, key };
+        }
+      }
+
+      if (typeof config.onUseSolution === "function") {
+        await config.onUseSolution(payload, key);
+      }
+      lastLoadedSolution = payload;
+      setStatus("Demo solution loaded — not submitted or graded", "ok");
+      return { cancelled: false, payload, key };
+    }
+
+    async function runStep(explicitCode, explicitKey) {
+      if (busy || destroyed || typeof config.onStepThrough !== "function") return;
+      busy = true;
+      syncButtons();
+      try {
+        let key = explicitKey || loadedKey;
+        let code = explicitCode;
+        if (!code) {
+          code = config.runnableCode || config.code || "";
+        }
+        if (!code && config.itemId) {
+          key = await loadKey();
+          if (destroyed) return;
+          code = getRunnablePayload(kind, key);
+        }
+        if (!code && typeof config.getEditorCode === "function") {
+          code = config.getEditorCode();
+        }
+        if (!code && config.starterCode) {
+          code = config.starterCode;
+        }
+        const hasCodeStr = normalizeCode(code).length > 0;
+        const allowsClosureTrace = (kind === "escape" || kind === "quiz") && config.onStepThrough.length === 0 && config.hasRunnableCode !== false;
+        if (!hasCodeStr && !allowsClosureTrace) {
+          setStatus("No runnable Python code is attached to this item.", "warn");
+          return;
+        }
+        const pyReady = await ensurePythonReady();
+        if (!pyReady || destroyed) return;
+        setStatus("Preparing step-through demo (not graded)…", "info");
+        const stepRes = await config.onStepThrough(code, key);
+        if (destroyed) return;
+        if (isBusySkipResult(stepRes)) {
+          setStatus("Busy — wait for current run to finish", "warn");
+        } else if (stepRes && typeof stepRes === "object" && stepRes.skipped === true) {
+          setStatus(stepRes.message || "Step-through skipped — " + (stepRes.reason || "unavailable"), "warn");
+        } else {
+          setStatus("Step-through demo ready — no XP or progress recorded", "ok");
+        }
+      } catch (e) {
+        if (!destroyed) {
+          setStatus(e && e.message ? e.message : "Could not step through demo.", "error");
+        }
+      } finally {
+        busy = false;
+        if (!destroyed) syncButtons();
+      }
+    }
+
+    if (showBtn) {
+      showBtn.addEventListener("click", async () => {
+        if (busy || destroyed) return;
+        if (showSolution) {
+          showSolution = false;
+          if (typeof config.onRevealHighlight === "function") {
+            try { config.onRevealHighlight(loadedKey, false); } catch {}
+          }
+          repaintPanel();
+          return;
+        }
+        busy = true;
+        syncButtons();
+        try {
+          const key = await loadKey();
+          showSolution = true;
+          if (typeof config.onRevealHighlight === "function") {
+            try { config.onRevealHighlight(key, true); } catch {}
+          }
+          repaintPanel();
+        } catch (e) {
+          setStatus(e && e.message ? e.message : "Could not load private answer key.", "error");
+        } finally {
+          busy = false;
+          syncButtons();
+        }
+      });
+    }
+
+    if (explainBtn) {
+      explainBtn.addEventListener("click", async () => {
+        if (busy || destroyed) return;
+        if (showExplain) {
+          showExplain = false;
+          repaintPanel();
+          return;
+        }
+        busy = true;
+        syncButtons();
+        try {
+          await loadKey();
+          showExplain = true;
+          repaintPanel();
+        } catch (e) {
+          setStatus(e && e.message ? e.message : "Could not load explanation.", "error");
+        } finally {
+          busy = false;
+          syncButtons();
+        }
+      });
+    }
+
+    if (useBtn) {
+      useBtn.addEventListener("click", async () => {
+        if (busy || destroyed) return;
+        busy = true;
+        syncButtons();
+        try {
+          await doUseSolution({ silentConfirm: false });
+        } catch (e) {
+          setStatus(e && e.message ? e.message : "Could not load demo solution.", "error");
+        } finally {
+          busy = false;
+          syncButtons();
+        }
+      });
+    }
+
+    if (runBtn) {
+      runBtn.addEventListener("click", async () => {
+        if (busy || destroyed) return;
+        busy = true;
+        syncButtons();
+        try {
+          const key = config.itemId ? await loadKey() : null;
+          if (destroyed) return;
+          const usePayload = key ? getSolutionPayload(kind, key) : (typeof config.getEditorCode === "function" ? config.getEditorCode() : "");
+          const runPayload = key ? getRunnablePayload(kind, key) : usePayload;
+          if (key && !runPayload) throw new Error("No runnable demo solution is stored for this item.");
+          if (!key && typeof config.getEditorCode === "function" && !normalizeCode(runPayload)) {
+            setStatus("No runnable Python code is attached to run.", "warn");
+            return;
+          }
+          if (typeof config.onUseSolution === "function" && usePayload) {
+            await config.onUseSolution(usePayload, key);
+            lastLoadedSolution = usePayload;
+          }
+          if (destroyed) return;
+          const pyReady = await ensurePythonReady();
+          if (!pyReady || destroyed) return;
+          setStatus("Running teacher demo (not graded)…", "info");
+          const runRes = await config.onRunSolution(runPayload, key);
+          if (destroyed) return;
+          if (isBusySkipResult(runRes)) {
+            setStatus("Busy — wait for current run to finish", "warn");
+          } else if (runRes && typeof runRes === "object" && runRes.skipped === true) {
+            setStatus(runRes.message || "Demo run skipped — " + (runRes.reason || "unavailable"), "warn");
+          } else {
+            setStatus("Demo run complete — no XP or progress recorded", "ok");
+          }
+        } catch (e) {
+          if (!destroyed) {
+            setStatus(e && e.message ? e.message : "Could not run demo solution.", "error");
+          }
+        } finally {
+          busy = false;
+          if (!destroyed) syncButtons();
+        }
+      });
+    }
+
+    if (stepBtn) {
+      stepBtn.addEventListener("click", () => {
+        if (destroyed || !hasStepCapabilityAvailable(loadedKey)) return;
+        runStep();
+      });
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        if (busy || destroyed) return;
+        showSolution = false;
+        showExplain = false;
+        lastLoadedSolution = null;
+        if (typeof config.onRevealHighlight === "function") {
+          try { config.onRevealHighlight(loadedKey, false); } catch {}
+        }
+        panelHost.textContent = "";
+        setStatus("");
+        if (typeof config.onResetDemo === "function") {
+          try { config.onResetDemo(); } catch {}
+        }
+        syncButtons();
+      });
+    }
+
+    if (projectBtn) {
+      projectBtn.addEventListener("click", () => {
+        if (destroyed) return;
+        Projector.toggle(resolveProjectRoot(), { title: config.title || document.title });
+        syncButtons();
+      });
+    }
+
+    const onProjChange = () => syncButtons();
+    projListeners.add(onProjChange);
+    syncButtons();
+
+    return Object.freeze({
+      refresh() {
+        if (destroyed) return;
+        if (!isVerifiedTeacher()) {
+          if (root.parentNode) root.remove();
+          return;
+        }
+        syncButtons();
+      },
+      reset() {
+        if (destroyed) return;
+        showSolution = false;
+        showExplain = false;
+        lastLoadedSolution = null;
+        panelHost.textContent = "";
+        setStatus("");
+        syncButtons();
+      },
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        projListeners.delete(onProjChange);
+        if (root.parentNode) root.remove();
+      },
+      isMounted: () => !destroyed
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 7. Teacher-Only Class Access Management Panel (Part V)
+  // ------------------------------------------------------------------
+  function generateReadableCode() {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = new Uint8Array(6);
+    if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === "function") {
+      globalThis.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    let body = "";
+    for (let i = 0; i < bytes.length; i++) {
+      body += alphabet[bytes[i] % alphabet.length];
+    }
+    return "PYQ-" + body.slice(0, 3) + "-" + body.slice(3, 6);
+  }
+
+  function renderClassManager(container) {
+    ensureRoleHook();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to manage class enrollment and access codes.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        refresh: () => Promise.resolve(),
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    let showAllCourses = false;
+    let lastClasses = [];
+    const root = el("section", {
+      class: "card stack",
+      "aria-label": "Class access management"
+    });
+    const statusBox = el("div", { class: "small", role: "status", "aria-live": "polite" });
+    const scopeToggleHost = el("div", { class: "seg" });
+    const listHost = el("div", { class: "stack" });
+
+    function setMsg(text, tone = "info") {
+      if (!text) {
+        statusBox.className = "small hide";
+        statusBox.textContent = "";
+        return;
+      }
+      statusBox.className = (tone === "error" ? "note bad" : tone === "ok" ? "note ok" : "note") + " small";
+      statusBox.textContent = text;
+    }
+
+    function renderClassCard(cls) {
+      const classId = cls.class_id || cls.id;
+      const open = !!cls.enrollment_open;
+      const activeCode = cls.active_code && String(cls.active_code).trim() ? String(cls.active_code).trim() : null;
+      const expired = !!cls.code_expired;
+      const enrolledCount = Number(cls.enrolled_count) || 0;
+      const activeGuestGrants = Number(cls.active_guest_grants) || 0;
+      const ps = (cls.progress_summary && typeof cls.progress_summary === "object") ? cls.progress_summary : null;
+
+      const copyBtn = activeCode
+        ? el("button", {
+            type: "button",
+            class: "btn plain sm",
+            onclick: async () => {
+              try {
+                await navigator.clipboard.writeText(activeCode);
+                copyBtn.textContent = "Copied!";
+              } catch {
+                copyBtn.textContent = "Select & copy";
+              }
+              setTimeout(() => { copyBtn.textContent = "Copy code"; }, 1800);
+            }
+          }, "Copy code")
+        : null;
+
+      const toggleBtn = el("button", {
+        type: "button",
+        class: open ? "btn plain sm" : "btn blue sm",
+        onclick: async () => {
+          toggleBtn.disabled = true;
+          setMsg((open ? "Closing" : "Opening") + " class entry…", "info");
+          try {
+            const res = await PQCloud.teacherSetEnrollmentOpen(classId, !open);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not update enrollment setting.");
+            setMsg(open
+              ? "Class entry closed. Existing signed-in students keep full access."
+              : "Class entry reopened for students with the active code.", "ok");
+            await loadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to update enrollment status.", "error");
+            toggleBtn.disabled = false;
+          }
+        }
+      }, open ? "Close enrollment" : "Open enrollment");
+
+      const revokeGuestsBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        disabled: !(globalThis.PQCloud && typeof PQCloud.teacherRevokeGuestGrants === "function"),
+        onclick: async () => {
+          if (typeof window !== "undefined" && typeof window.confirm === "function") {
+            const ok = window.confirm(
+              "Revoke all active guest passes for this class? Guest browsers will be asked to re-enter the current class code, while signed-in enrolled students stay enrolled."
+            );
+            if (!ok) return;
+          }
+          revokeGuestsBtn.disabled = true;
+          setMsg("Revoking active guest passes…", "info");
+          try {
+            const res = await PQCloud.teacherRevokeGuestGrants(classId);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not revoke active guest passes.");
+            const count = Number(res.revoked_count) || 0;
+            setMsg(
+              count > 0
+                ? "Revoked " + count + " active guest pass" + (count === 1 ? "" : "es") + ". Signed-in students remain enrolled."
+                : "No active guest passes needed revocation. Signed-in students remain enrolled.",
+              "ok"
+            );
+            await loadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to revoke guest passes.", "error");
+            revokeGuestsBtn.disabled = false;
+          }
+        }
+      }, "Revoke active guest passes");
+
+      const deactivateBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        disabled: !activeCode,
+        onclick: async () => {
+          if (typeof window !== "undefined" && typeof window.confirm === "function") {
+            const ok = window.confirm("Deactivate the current access code? Existing signed-in students stay enrolled, and new guest passes or enrollments with the old code will stop until you set a new code.");
+            if (!ok) return;
+          }
+          deactivateBtn.disabled = true;
+          setMsg("Deactivating current access code…", "info");
+          try {
+            const res = await PQCloud.teacherDeactivateClassCodes(classId);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not deactivate access code.");
+            setMsg("Access code deactivated. Existing signed-in student memberships were preserved.", "ok");
+            await loadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to deactivate code.", "error");
+            deactivateBtn.disabled = false;
+          }
+        }
+      }, "Deactivate current code");
+
+      const codeInput = el("input", {
+        type: "text",
+        class: "input mono grow",
+        minlength: "4",
+        maxlength: "40",
+        autocomplete: "off",
+        placeholder: "New code (4–40 chars, no spaces)",
+        "aria-label": "New class access code"
+      });
+      const expiryInput = el("input", {
+        type: "date",
+        class: "input",
+        "aria-label": "Optional expiration date"
+      });
+      const genBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => { codeInput.value = generateReadableCode(); }
+      }, "Generate");
+      const rotateSubmit = el("button", {
+        type: "submit",
+        class: "btn blue sm"
+      }, "Rotate / Replace code");
+
+      const rotateForm = el("form", {
+        class: "stack",
+        style: { gap: "8px", padding: "10px 12px", background: "var(--sunk)", borderRadius: "6px" },
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          const newCode = codeInput.value.trim();
+          if (newCode.length < 4 || newCode.length > 40 || /\s/.test(newCode)) {
+            setMsg("Enter a code between 4 and 40 characters with no spaces.", "error");
+            return;
+          }
+          const expRaw = expiryInput.value ? expiryInput.value.trim() : "";
+          const expiresAt = expRaw ? new Date(expRaw + "T23:59:59Z").toISOString() : null;
+          rotateSubmit.disabled = true;
+          setMsg("Rotating class access code…", "info");
+          try {
+            const res = await PQCloud.teacherRotateClassCode(classId, newCode, expiresAt);
+            if (!res || !res.ok) throw new Error((res && res.error) || "Could not rotate class code.");
+            codeInput.value = "";
+            expiryInput.value = "";
+            setMsg("Access code rotated! Old code stops new guest passes and new enrollments while existing signed-in students remain enrolled.", "ok");
+            await loadOverview();
+          } catch (e) {
+            setMsg((e && e.message) || "Failed to rotate access code.", "error");
+            rotateSubmit.disabled = false;
+          }
+        }
+      },
+        el("div", { class: "eyebrow" }, "Rotate / Replace Access Code"),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } }, codeInput, genBtn),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("label", { class: "small dim" }, "Optional expiration: ", expiryInput),
+          rotateSubmit
+        ),
+        el("div", { class: "small dim" }, "Rotating the code stops new guest passes and new enrollments with the old code while keeping existing signed-in students enrolled.")
+      );
+
+      const codeBanner = el("div", { class: "note row", style: { flexWrap: "wrap", gap: "10px", alignItems: "center" } },
+        el("div", { class: "grow" },
+          el("div", { class: "eyebrow" }, "Active Access Code"),
+          activeCode
+            ? el("div", { class: "row", style: { gap: "8px", alignItems: "center", marginTop: "4px" } },
+                el("code", { style: { fontSize: "18px", fontWeight: "700", letterSpacing: "0.04em" } }, activeCode),
+                expired ? el("span", { class: "pill bad" }, "Expired") : el("span", { class: "pill ok" }, "Active")
+              )
+            : el("div", { class: "small dim", style: { marginTop: "4px" } }, "No active access code — rotate to set a new code."),
+          cls.code_expires_at
+            ? el("div", { class: "small dim", style: { marginTop: "2px" } }, "Expires: " + new Date(cls.code_expires_at).toLocaleDateString())
+            : null
+        ),
+        copyBtn,
+        deactivateBtn,
+        revokeGuestsBtn
+      );
+
+      const stats = el("div", { class: "statgrid" },
+        el("div", { class: "statbox" }, el("b", null, String(enrolledCount)), el("span", null, "Enrolled students")),
+        el("div", { class: "statbox" }, el("b", null, String(activeGuestGrants)), el("span", null, "Active guest passes")),
+        ps ? el("div", { class: "statbox" }, el("b", null, String(ps.recent_active_7d || 0)), el("span", null, "Active (7 days)")) : null,
+        ps ? el("div", { class: "statbox" }, el("b", null, String(Math.round(Number(ps.avg_solved) || 0))), el("span", null, "Avg items solved")) : null
+      );
+
+      const clsCourseSlug = normalizeCourseSlug(cls.course_id || cls.course_key || getActiveCourseId()) || getActiveCourseId();
+      const clsShortTitle = cls.course_key || getCourseShortTitle(clsCourseSlug);
+      const clsDefaultDisplay = clsShortTitle + " — " + getCourseTitle(clsCourseSlug);
+      const launchUrl = getCourseLaunchUrl(clsCourseSlug);
+      const liveCodeForShare = activeCode && !expired ? activeCode : "[your active class code]";
+      const courseLabel = cls.display_name || clsDefaultDisplay;
+      const announcementText = [
+        "PyQuest Arena is open for " + courseLabel + "!",
+        "",
+        "1. Open: " + launchUrl,
+        "2. Enter the class code: " + liveCodeForShare,
+        "3. Start playing right away as a guest (progress saves on your device).",
+        "4. Optional: sign in with Google anytime to save and sync your progress across devices."
+      ].join("\n");
+
+      const copyAnnouncementBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        onclick: async () => {
+          try {
+            await navigator.clipboard.writeText(announcementText);
+            copyAnnouncementBtn.textContent = "Copied announcement!";
+          } catch {
+            copyAnnouncementBtn.textContent = "Select & copy";
+          }
+          setTimeout(() => { copyAnnouncementBtn.textContent = "COPY ANNOUNCEMENT"; }, 1800);
+        }
+      }, "COPY ANNOUNCEMENT");
+
+      const copyLinkBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: async () => {
+          try {
+            await navigator.clipboard.writeText(launchUrl);
+            copyLinkBtn.textContent = "Copied link!";
+          } catch {
+            copyLinkBtn.textContent = "Select & copy";
+          }
+          setTimeout(() => { copyLinkBtn.textContent = "COPY LINK"; }, 1800);
+        }
+      }, "COPY LINK");
+
+      const announceCard = el("section", {
+        class: "pq-announce-card stack",
+        "aria-label": "Student Launch Announcement and Share Link"
+      },
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, "Student Launch Announcement & Share Link"),
+            el("div", { class: "small dim" }, "Ready to post in your LMS, email, or classroom slide.")
+          ),
+          activeCode && !expired
+            ? el("span", { class: "pill ok" }, "Live code inserted")
+            : el("span", { class: "pill warn" }, "No active code")
+        ),
+        el("pre", {
+          class: "pq-announce-pre",
+          style: {
+            margin: "0",
+            padding: "10px 12px",
+            borderRadius: "6px",
+            background: "var(--sunk)",
+            border: "1px solid var(--line)",
+            whiteSpace: "pre-wrap",
+            overflowWrap: "anywhere",
+            fontFamily: "var(--f-body)",
+            fontSize: "14px",
+            lineHeight: "1.45"
+          }
+        }, announcementText),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
+          copyAnnouncementBtn,
+          copyLinkBtn
+        ),
+        el("div", {
+          class: "pq-qr-slot",
+          "data-qr-url": launchUrl,
+          role: "region",
+          "aria-label": "QR-ready share link slot",
+          style: {
+            padding: "10px 12px",
+            borderRadius: "6px",
+            border: "1px dashed var(--line)",
+            background: "var(--card)"
+          }
+        },
+          el("div", { class: "eyebrow" }, "QR-Ready Share Link"),
+          el("div", { class: "mono small", style: { overflowWrap: "anywhere", marginTop: "2px" } }, launchUrl),
+          el("div", { class: "small dim", style: { marginTop: "4px" } }, "Ready for classroom slide / QR handout — no third-party tracking")
+        )
+      );
+
+      return el("div", { class: "card stack", style: { gap: "12px" } },
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, clsShortTitle + (cls.academic_year ? " · " + cls.academic_year : "")),
+            el("h3", null, cls.display_name || clsDefaultDisplay)
+          ),
+          el("span", { class: open ? "pill ok" : "pill warn" }, open ? "Enrollment Open" : "Enrollment Closed"),
+          toggleBtn
+        ),
+        stats,
+        codeBanner,
+        rotateForm,
+        announceCard
+      );
+    }
+
+    function renderScopeToggle() {
+      const activeShort = getCourseShortTitle();
+      scopeToggleHost.replaceChildren(
+        el("button", {
+          type: "button",
+          class: !showAllCourses ? "on" : "",
+          onclick: () => {
+            showAllCourses = false;
+            renderScopeToggle();
+            paintClassList();
+          }
+        }, activeShort + " only"),
+        el("button", {
+          type: "button",
+          class: showAllCourses ? "on" : "",
+          onclick: () => {
+            showAllCourses = true;
+            renderScopeToggle();
+            paintClassList();
+          }
+        }, "All courses")
+      );
+    }
+
+    function paintClassList() {
+      const activeId = getActiveCourseId();
+      const activeShort = getCourseShortTitle();
+      if (!lastClasses.length) {
+        listHost.replaceChildren(el("div", { class: "note warn" }, "No active classes configured yet. Run the private Supabase migration to seed your course classes."));
+        return;
+      }
+      const visible = showAllCourses
+        ? lastClasses
+        : lastClasses.filter((c) => normalizeCourseSlug(c.course_id || c.course_key) === activeId);
+
+      if (!visible.length) {
+        listHost.replaceChildren(
+          el("div", { class: "note row", style: { flexWrap: "wrap", gap: "10px", alignItems: "center" } },
+            el("span", { class: "grow small" }, "No active class is configured for " + activeShort + " yet."),
+            el("button", {
+              type: "button",
+              class: "btn plain sm",
+              onclick: () => {
+                showAllCourses = true;
+                renderScopeToggle();
+                paintClassList();
+              }
+            }, "Show all courses (" + lastClasses.length + ")")
+          )
+        );
+        return;
+      }
+      listHost.replaceChildren(...visible.map(renderClassCard));
+    }
+
+    async function loadOverview() {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        listHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+        return;
+      }
+      if (!globalThis.PQCloud || typeof PQCloud.teacherGetClassOverview !== "function") {
+        listHost.replaceChildren(el("div", { class: "note warn" }, "Class management RPC client is not available yet."));
+        return;
+      }
+      renderScopeToggle();
+      listHost.replaceChildren(el("div", { class: "small dim" }, "Loading class overview…"));
+      try {
+        const res = await PQCloud.teacherGetClassOverview();
+        if (destroyed) return;
+        if (!res || !res.ok) throw new Error((res && res.error) || "Could not load class overview.");
+        lastClasses = Array.isArray(res.classes) ? res.classes : [];
+        for (const c of lastClasses) {
+          const slug = normalizeCourseSlug(c.course_id || c.course_key);
+          const cid = c.class_id || c.id;
+          if (slug && cid) cachedClassIdByCourse.set(slug, cid);
+        }
+        paintClassList();
+      } catch (e) {
+        if (destroyed) return;
+        listHost.replaceChildren(el("div", { class: "note bad" }, "Class overview error: " + ((e && e.message) || e)));
+      }
+    }
+
+    const header = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+      el("div", { class: "grow" },
+        el("div", { class: "eyebrow" }, "Teacher Class Access Management"),
+        el("h2", null, "Class Enrollment & Access Codes")
+      ),
+      scopeToggleHost,
+      el("button", { type: "button", class: "btn plain sm", onclick: () => loadOverview() }, "Refresh")
+    );
+
+    root.append(header, statusBox, listHost);
+    container.replaceChildren(root);
+    loadOverview();
+
+    return Object.freeze({
+      el: root,
+      refresh: loadOverview,
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 8. Teacher-Only Course Curriculum & Readiness Dashboard (Parts BK–BL)
+  // ------------------------------------------------------------------
+  function getAllBossDefs() {
+    const out = [];
+    const seen = new Set();
+    const pack = getActivePack();
+    const activeId = getActiveCourseId();
+    const add = (b) => {
+      if (!b || !b.id || seen.has(b.id)) return;
+      seen.add(b.id);
+      out.push(b);
+    };
+    if (pack && pack.modes && Array.isArray(pack.modes.bosses)) pack.modes.bosses.forEach(add);
+    if (globalThis.PQC && Array.isArray(PQC.bosses)) PQC.bosses.forEach(add);
+    const banks = (pack && pack.modes && pack.modes.banks) || (activeId === "cp1" ? globalThis.PQC_BANKS : null);
+    if (banks && typeof banks === "object") {
+      for (const chunk of Object.values(banks)) {
+        if (chunk && Array.isArray(chunk.bosses)) chunk.bosses.forEach(add);
+      }
+    }
+    return out;
+  }
+
+  function bossMatchesWeek(boss, weekNum) {
+    if (!boss) return false;
+    if (Array.isArray(boss.weeks) && boss.weeks.includes(weekNum)) return true;
+    if (typeof boss.week === "number" && boss.week === weekNum) return true;
+    if (typeof boss.w === "number" && boss.w === weekNum) return true;
+    const id = String(boss.id || "").toLowerCase();
+    if (id === "boss-midterm" && weekNum >= 1 && weekNum <= 7) return true;
+    if (id === "boss-loops" && weekNum >= 4 && weekNum <= 6) return true;
+    if (id === "boss-data" && (weekNum >= 6 && weekNum <= 8 || weekNum === 13)) return true;
+    if (id === "boss-funcs" && (weekNum === 9 || weekNum === 10)) return true;
+    if (id === "boss-errors" && (weekNum === 11 || weekNum === 12)) return true;
+    if (id === "boss-sensor" && weekNum === 14) return true;
+    return false;
+  }
+
+  function renderCurriculumDashboard(container, allItems, classProgress) {
+    ensureRoleHook();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, update: () => {}, destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to view the curriculum & readiness matrix.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        update: () => {},
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    const shortTitle = getCourseShortTitle();
+    const root = el("section", {
+      class: "card stack",
+      "aria-label": shortTitle + " curriculum and class readiness dashboard"
+    });
+
+    function paint(nextItems, nextProgress) {
+      if (destroyed) return;
+      const M = globalThis.PQMastery;
+      const activeShort = getCourseShortTitle();
+      const items = Array.isArray(nextItems) && nextItems.length
+        ? nextItems
+        : (M && typeof M.collectAllItems === "function" ? M.collectAllItems() : []);
+      const studentRows = Array.isArray(nextProgress) ? nextProgress : [];
+      const weeks = (globalThis.PQC_MATRIX && Array.isArray(PQC_MATRIX.WEEKS) && PQC_MATRIX.WEEKS.length)
+        ? PQC_MATRIX.WEEKS
+        : (M && typeof M.getWeeks === "function" ? M.getWeeks() : []);
+      const bosses = getAllBossDefs();
+      const weekCount = weeks.length;
+      const weekLabel = weekCount > 0 ? (weekCount + "-Week ") : "";
+
+      const totalDiff = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      const rowsData = weeks.map((wk) => {
+        const wkItems = items.filter((it) => {
+          const w = M ? M.resolveItemWeek(it) : (it.week || 0);
+          return w === wk.week;
+        });
+
+        const diffSplit = { 1: 0, 2: 0, 3: 0, 4: 0 };
+        const typeSplit = { quiz: 0, bug: 0, code: 0, decompose: 0, other: 0 };
+        let examTagged = 0;
+
+        for (const it of wkItems) {
+          const d = M ? M.resolveItemDiff(it) : (it.diff || 1);
+          diffSplit[d] = (diffSplit[d] || 0) + 1;
+          totalDiff[d] = (totalDiff[d] || 0) + 1;
+
+          const fmt = M ? M.resolveItemFormat(it) : (it.kind || it.activity_type || "code");
+          if (fmt === "predict" || fmt === "concept" || fmt === "trace") typeSplit.quiz++;
+          else if (fmt === "bug") typeSplit.bug++;
+          else if (fmt === "code" || fmt === "measure") typeSplit.code++;
+          else if (fmt === "decompose") typeSplit.decompose++;
+          else typeSplit.other++;
+
+          if (it.examTag || wk.finalExam) examTagged++;
+        }
+
+        const weekBosses = bosses.filter((b) => bossMatchesWeek(b, wk.week));
+        const activeFormatsCount = [typeSplit.quiz, typeSplit.bug, typeSplit.code, typeSplit.decompose, typeSplit.other].filter((n) => n > 0).length;
+        const gapStatus = wkItems.length >= 10 && activeFormatsCount >= 3 && typeSplit.code > 0
+          ? "Healthy"
+          : (wkItems.length >= 4 && (typeSplit.code > 0 || typeSplit.bug > 0 || typeSplit.quiz > 0))
+            ? "Partial"
+            : "Gap";
+
+        // Aggregate class mastery per course week (Instructional indicator only!)
+        let avgReadiness = 0;
+        let strongCount = 0;
+        if (studentRows.length && M && typeof M.computeTopicMastery === "function") {
+          let sum = 0;
+          for (const row of studentRows) {
+            const st = row && row.state ? row.state : row;
+            const m = M.computeTopicMastery(wk.topicId, st, items);
+            sum += m.readinessScore;
+            if (m.state === "Strong" || m.state === "Mastered") strongCount++;
+          }
+          avgReadiness = Math.round(sum / studentRows.length);
+        }
+
+        return {
+          wk,
+          total: wkItems.length,
+          diffSplit,
+          typeSplit,
+          bossCount: weekBosses.length,
+          examLabel: wk.midterm ? "Midterm + Final" : "Final",
+          examTagged,
+          gapStatus,
+          avgReadiness,
+          strongCount
+        };
+      });
+
+      const totalCount = rowsData.reduce((s, r) => s + r.total, 0);
+      const healthyWeeks = rowsData.filter((r) => r.gapStatus === "Healthy").length;
+      const gapWeeks = rowsData.filter((r) => r.gapStatus === "Gap");
+      const pctOf = (n) => (totalCount ? Math.round((n / totalCount) * 100) : 0);
+
+      const summaryGrid = el("div", { class: "statgrid" },
+        el("div", { class: "statbox" }, el("b", null, String(totalCount)), el("span", null, "Total " + activeShort + " activities")),
+        el("div", { class: "statbox" }, el("b", null, healthyWeeks + " / " + rowsData.length), el("span", null, "Healthy syllabus weeks")),
+        el("div", { class: "statbox" }, el("b", null, String(bosses.length)), el("span", null, "Boss challenges")),
+        el("div", { class: "statbox" }, el("b", null, String(studentRows.length)), el("span", null, "Students in class summary"))
+      );
+
+      const diffSummary = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
+        el("span", { class: "pill ok" }, "Basic: " + pctOf(totalDiff[1]) + "% (" + totalDiff[1] + ")"),
+        el("span", { class: "pill blue" }, "Intermediate: " + pctOf(totalDiff[2]) + "% (" + totalDiff[2] + ")"),
+        el("span", { class: "pill warn" }, "Challenging: " + pctOf(totalDiff[3]) + "% (" + totalDiff[3] + ")"),
+        el("span", { class: "pill" }, "Stretch: " + pctOf(totalDiff[4]) + "% (" + totalDiff[4] + ")")
+      );
+
+      const tableRows = rowsData.map((r) => {
+        const gapCls = r.gapStatus === "Healthy" ? "pill ok" : r.gapStatus === "Partial" ? "pill warn" : "pill bad";
+        const masteryCell = studentRows.length
+          ? el("div", { class: "stack", style: { gap: "3px", minWidth: "130px" } },
+              el("div", { class: "row", style: { justifyContent: "space-between", fontSize: "12.5px" } },
+                el("strong", null, r.avgReadiness + "%"),
+                el("span", { class: "dim" }, r.strongCount + "/" + studentRows.length + " strong")
+              ),
+              globalThis.PQ && PQ.bar ? PQ.bar(r.avgReadiness / 100, "blue", "Week " + r.wk.week + " class mastery") : null
+            )
+          : el("span", { class: "small dim" }, "No student data");
+
+        return el("tr", null,
+          el("td", null,
+            el("strong", null, "W" + String(r.wk.week).padStart(2, "0") + " · " + (r.wk.shortTitle || r.wk.title)),
+            el("div", { class: "small dim" }, "Weight " + (r.wk.examWeight || 0) + "%")
+          ),
+          el("td", { class: "r num" }, String(r.total)),
+          el("td", { class: "small mono" }, r.diffSplit[1] + "/" + r.diffSplit[2] + "/" + r.diffSplit[3] + "/" + r.diffSplit[4]),
+          el("td", { class: "small mono" }, "Q:" + r.typeSplit.quiz + " B:" + r.typeSplit.bug + " C:" + r.typeSplit.code + " D:" + r.typeSplit.decompose + (r.typeSplit.other ? " +" + r.typeSplit.other : "")),
+          el("td", { class: "small" },
+            el("div", null, r.examLabel),
+            r.bossCount ? el("span", { class: "pill blue", style: { marginTop: "2px" } }, r.bossCount + " boss") : null
+          ),
+          el("td", null, el("span", { class: gapCls }, r.gapStatus)),
+          el("td", null, masteryCell)
+        );
+      });
+
+      const tableWrap = rowsData.length
+        ? el("div", { class: "scroll-x" },
+            el("table", { class: "tbl" },
+              el("thead", null,
+                el("tr", null,
+                  el("th", null, activeShort + " Week"),
+                  el("th", { class: "r" }, "Items"),
+                  el("th", null, "Diff (B/I/C/S)"),
+                  el("th", null, "Types (Q/B/C/D)"),
+                  el("th", null, "Exam / Boss"),
+                  el("th", null, "Coverage"),
+                  el("th", null, "Class Mastery (Instructional)")
+                )
+              ),
+              el("tbody", null, ...tableRows)
+            )
+          )
+        : el("div", { class: "note small" }, "No syllabus weeks are loaded for " + activeShort + " yet.");
+
+      const lowestClassWeeks = studentRows.length
+        ? rowsData.slice().sort((a, b) => a.avgReadiness - b.avgReadiness).slice(0, 3)
+        : [];
+
+      const insightBox = totalCount === 0
+        ? el("div", { class: "note small" }, activeShort + " is currently in syllabus preview mode — activities will appear here as weeks are populated.")
+        : gapWeeks.length
+          ? el("div", { class: "note warn small" },
+              el("strong", null, "Curriculum coverage gaps detected: "),
+              gapWeeks.map((g) => "Week " + g.wk.week + " (" + (g.wk.shortTitle || g.wk.title) + ")").join(", ") + "."
+            )
+          : lowestClassWeeks.length
+            ? el("div", { class: "note small" },
+                el("strong", null, "Suggested classroom review focus (lowest aggregate class readiness): "),
+                lowestClassWeeks.map((w) => "Week " + w.wk.week + " " + (w.wk.shortTitle || w.wk.title) + " (" + w.avgReadiness + "%)").join(" · ")
+              )
+            : el("div", { class: "note ok small" }, "All " + weekCount + " " + activeShort + " syllabus weeks have balanced multi-format curriculum coverage.");
+
+      root.replaceChildren(
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, activeShort + " " + weekLabel + "Curriculum & Readiness Matrix"),
+            el("h2", null, "Curriculum Coverage & Class Readiness")
+          ),
+          el("span", { class: "pill warn" }, "Instructional indicator — not a formal grade")
+        ),
+        summaryGrid,
+        diffSummary,
+        insightBox,
+        tableWrap
+      );
+    }
+
+    container.replaceChildren(root);
+    paint(allItems, classProgress);
+
+    return Object.freeze({
+      el: root,
+      update(nextItems, nextProgress) {
+        paint(nextItems, nextProgress);
+      },
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 9. Teacher-Only League & Breadth Analytics View (Section 50)
+  // ------------------------------------------------------------------
+  const EXPLORER_RANK_DEFS = Object.freeze([
+    Object.freeze({ tier: 1, name: "Rookie", pillClass: "pill" }),
+    Object.freeze({ tier: 2, name: "Wanderer", pillClass: "pill" }),
+    Object.freeze({ tier: 3, name: "Explorer", pillClass: "pill blue" }),
+    Object.freeze({ tier: 4, name: "Investigator", pillClass: "pill blue" }),
+    Object.freeze({ tier: 5, name: "Pathfinder", pillClass: "pill ok" }),
+    Object.freeze({ tier: 6, name: "Code Adventurer", pillClass: "pill ok" }),
+    Object.freeze({ tier: 7, name: "Master Explorer", pillClass: "pill warn" })
+  ]);
+
+  const LEAGUE_PILLAR_DEFS = Object.freeze([
+    Object.freeze({ key: "breadth", label: "Breadth", max: 350, tone: "blue", aliases: ["p1", "p1_breadth", "p1_curriculum_breadth", "breadth", "curriculum_breadth", "curriculumBreadth"] }),
+    Object.freeze({ key: "mastery", label: "Mastery", max: 300, tone: "ok", aliases: ["p2", "p2_mastery", "p2_topic_mastery", "mastery", "topic_mastery", "topicMastery"] }),
+    Object.freeze({ key: "diversity", label: "Diversity", max: 200, tone: "blue", aliases: ["p3", "p3_diversity", "p3_activity_diversity", "diversity", "activity_diversity", "activityDiversity"] }),
+    Object.freeze({ key: "consistency", label: "Consistency", max: 100, tone: "ok", aliases: ["p4", "p4_consistency", "p4_consistency_days", "consistency", "active_consistency"] }),
+    Object.freeze({ key: "volume", label: "Volume", max: 50, tone: "warn", aliases: ["p5", "p5_volume", "p5_limited_volume", "volume", "activity_volume", "activityVolume", "limited_volume", "limitedVolume"] })
+  ]);
+
+  const ANOMALY_FLAG_META = Object.freeze({
+    narrow_weeks: Object.freeze({
+      label: "Narrow weeks",
+      pillClass: "pill warn",
+      title: "Progress is concentrated in a narrow set of course weeks — encourage exploring broader syllabus weeks."
+    }),
+    single_mode: Object.freeze({
+      label: "Single mode",
+      pillClass: "pill warn",
+      title: "Activity is limited to a single practice mode — suggest mixing coding, tracing, quiz, or planning activities."
+    }),
+    xp_inflation_flag: Object.freeze({
+      label: "XP audit note",
+      pillClass: "pill warn",
+      title: "Total XP is unusually high relative to distinct verified claims — inspect technical audit and historical XP correction details in 5 pillars."
+    })
+  });
+
+  function fmtAnalyticsNum(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "0";
+    if (globalThis.PQ && typeof PQ.fmtNum === "function") return PQ.fmtNum(n);
+    return Math.round(n).toLocaleString();
+  }
+
+  function fmtAnalyticsDate(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    try {
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    } catch {
+      return d.toISOString().slice(0, 10);
+    }
+  }
+
+  function resolveExplorerRankDef(rankName, tierNum) {
+    const raw = String(rankName || "").trim().toLowerCase();
+    const byName = EXPLORER_RANK_DEFS.find((r) => r.name.toLowerCase() === raw);
+    if (byName) return byName;
+    const t = Number(tierNum);
+    const byTier = EXPLORER_RANK_DEFS.find((r) => r.tier === t);
+    return byTier || EXPLORER_RANK_DEFS[0];
+  }
+
+  function readNumericCandidate(obj, keys) {
+    if (!obj || typeof obj !== "object") return null;
+    for (const k of keys) {
+      if (!(k in obj) || obj[k] === null || obj[k] === undefined) continue;
+      const v = obj[k];
+      if (typeof v === "number" && Number.isFinite(v)) return v;
+      if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+      if (v && typeof v === "object") {
+        for (const sub of ["score", "points", "pts", "value", "total"]) {
+          if (v[sub] !== null && v[sub] !== undefined && Number.isFinite(Number(v[sub]))) {
+            return Number(v[sub]);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function normalizeLeagueBreakdown(rawBreakdown) {
+    const src = (rawBreakdown && typeof rawBreakdown === "object") ? rawBreakdown : {};
+    const pillarsObj = (src.pillars && typeof src.pillars === "object") ? src.pillars : null;
+    return LEAGUE_PILLAR_DEFS.map((def) => {
+      let score = readNumericCandidate(pillarsObj, def.aliases);
+      if (score === null) score = readNumericCandidate(src, def.aliases);
+      const clamped = Math.max(0, Math.min(def.max, Math.round(Number(score) || 0)));
+      return {
+        key: def.key,
+        label: def.label,
+        score: clamped,
+        max: def.max,
+        tone: def.tone
+      };
+    });
+  }
+
+  function normalizeAnomalyFlags(rawFlags) {
+    const found = [];
+    const seen = new Set();
+    const addKey = (rawKey) => {
+      const norm = String(rawKey || "").trim().toLowerCase();
+      if (!norm) return;
+      const canonical = (norm === "xp_inflation" || norm === "xp_inflation_review" || norm === "xp_inflation_flag")
+        ? "xp_inflation_flag"
+        : norm;
+      if (seen.has(canonical)) return;
+      seen.add(canonical);
+      if (ANOMALY_FLAG_META[canonical]) {
+        found.push({ key: canonical, ...ANOMALY_FLAG_META[canonical] });
+      } else {
+        const pretty = canonical.replace(/_/g, " ");
+        found.push({
+          key: canonical,
+          label: pretty.charAt(0).toUpperCase() + pretty.slice(1),
+          pillClass: "pill warn",
+          title: "Server coaching flag: " + pretty
+        });
+      }
+    };
+
+    if (Array.isArray(rawFlags)) {
+      rawFlags.forEach((f) => {
+        if (typeof f === "string") addKey(f);
+        else if (f && typeof f === "object" && (f.key || f.code || f.type)) addKey(f.key || f.code || f.type);
+      });
+    } else if (rawFlags && typeof rawFlags === "object") {
+      for (const [k, v] of Object.entries(rawFlags)) {
+        if (v === true || v === 1 || v === "true") addKey(k);
+      }
+    }
+    return found;
+  }
+
+  const DEFAULT_MIGRATION_REASON =
+    "One-time automated correction for an earlier duplicate-reward software bug where repeating solved items re-awarded XP. Levels were recalculated consistently from corrected XP; this is a system data adjustment only.";
+
+  function formatAuditBadgeLabel(badgeId) {
+    const id = String(badgeId || "").trim();
+    if (!id) return "";
+    try {
+      const list = globalThis.PQC && Array.isArray(PQC.badges) ? PQC.badges : [];
+      const found = list.find((b) => b && b.id === id);
+      if (found && found.name) return found.name + " (" + id + ")";
+    } catch {}
+    return id;
+  }
+
+  function normalizeXpMigration(entry) {
+    if (!entry || typeof entry !== "object") return null;
+    const raw = (entry.xp_migration && typeof entry.xp_migration === "object" && !Array.isArray(entry.xp_migration))
+      ? entry.xp_migration
+      : null;
+    const src = raw || entry;
+    const hasMigrationData = raw
+      ? (
+          raw.old_xp != null ||
+          raw.corrected_xp != null ||
+          raw.duplicate_xp_removed != null ||
+          raw.migrated_at != null ||
+          (Array.isArray(raw.badges_removed) && raw.badges_removed.length > 0)
+        )
+      : (
+          entry.old_xp != null ||
+          entry.corrected_xp != null ||
+          entry.duplicate_xp_removed != null ||
+          entry.migrated_at != null
+        );
+    if (!hasMigrationData) return null;
+
+    const currentXp = Math.max(0, Math.round(Number(entry.xp) || 0));
+    const currentLevel = Math.max(1, Math.round(Number(entry.level) || 1));
+    const correctedXp = src.corrected_xp != null && Number.isFinite(Number(src.corrected_xp))
+      ? Math.max(0, Math.round(Number(src.corrected_xp)))
+      : currentXp;
+    const oldXp = src.old_xp != null && Number.isFinite(Number(src.old_xp))
+      ? Math.max(0, Math.round(Number(src.old_xp)))
+      : correctedXp;
+    const dupRemoved = src.duplicate_xp_removed != null && Number.isFinite(Number(src.duplicate_xp_removed))
+      ? Math.max(0, Math.round(Number(src.duplicate_xp_removed)))
+      : Math.max(0, oldXp - correctedXp);
+    const oldLevel = src.old_level != null && Number.isFinite(Number(src.old_level))
+      ? Math.max(1, Math.round(Number(src.old_level)))
+      : currentLevel;
+    const correctedLevel = src.corrected_level != null && Number.isFinite(Number(src.corrected_level))
+      ? Math.max(1, Math.round(Number(src.corrected_level)))
+      : currentLevel;
+    const badgesRemoved = Array.isArray(src.badges_removed)
+      ? src.badges_removed.map((b) => String(b || "").trim()).filter(Boolean)
+      : [];
+    const confidence = String(src.reconstruction_confidence || "").trim();
+    const rawReason = String(src.reason || src.note || src.migration_note || "").trim();
+    const migratedAt = src.migrated_at || null;
+
+    return {
+      old_xp: oldXp,
+      corrected_xp: correctedXp,
+      duplicate_xp_removed: dupRemoved,
+      old_level: oldLevel,
+      corrected_level: correctedLevel,
+      badges_removed: badgesRemoved,
+      reconstruction_confidence: confidence,
+      reason: rawReason || DEFAULT_MIGRATION_REASON,
+      migrated_at: migratedAt,
+      has_adjustment: dupRemoved > 0 || badgesRemoved.length > 0 || oldLevel !== correctedLevel
+    };
+  }
+
+  function normalizeXpMigrationSummary(summary, migrations) {
+    const list = Array.isArray(migrations) ? migrations.filter(Boolean) : [];
+    const derivedStudents = list.reduce((acc, m) => acc + (m.duplicate_xp_removed > 0 ? 1 : 0), 0);
+    const derivedDuplicateXp = list.reduce((acc, m) => acc + Math.max(0, m.duplicate_xp_removed || 0), 0);
+
+    const rawStudents = summary && summary.xp_adjusted_students != null && Number.isFinite(Number(summary.xp_adjusted_students))
+      ? Math.max(0, Math.round(Number(summary.xp_adjusted_students)))
+      : null;
+    const rawDuplicateXp = summary && summary.total_duplicate_xp_removed != null && Number.isFinite(Number(summary.total_duplicate_xp_removed))
+      ? Math.max(0, Math.round(Number(summary.total_duplicate_xp_removed)))
+      : null;
+
+    return {
+      xp_adjusted_students: rawStudents !== null ? Math.max(rawStudents, derivedStudents) : derivedStudents,
+      total_duplicate_xp_removed: rawDuplicateXp !== null ? Math.max(rawDuplicateXp, derivedDuplicateXp) : derivedDuplicateXp
+    };
+  }
+
+  function normalizeRankDistribution(rawDist, entries) {
+    const counts = {};
+    for (const def of EXPLORER_RANK_DEFS) counts[def.name] = 0;
+
+    let populatedFromServer = false;
+    if (Array.isArray(rawDist)) {
+      for (const item of rawDist) {
+        if (!item || typeof item !== "object") continue;
+        const def = resolveExplorerRankDef(item.explorer_rank || item.rank || item.name, item.explorer_tier || item.tier);
+        counts[def.name] = (counts[def.name] || 0) + (Number(item.count) || 0);
+        populatedFromServer = true;
+      }
+    } else if (rawDist && typeof rawDist === "object") {
+      for (const [k, v] of Object.entries(rawDist)) {
+        const def = resolveExplorerRankDef(k, null);
+        if (def.name.toLowerCase() === String(k).trim().toLowerCase()) {
+          counts[def.name] = Math.max(0, Number(v) || 0);
+          populatedFromServer = true;
+        }
+      }
+    }
+
+    if (!populatedFromServer && Array.isArray(entries)) {
+      for (const e of entries) {
+        const def = resolveExplorerRankDef(e && e.explorer_rank, e && e.explorer_tier);
+        counts[def.name] = (counts[def.name] || 0) + 1;
+      }
+    }
+    return counts;
+  }
+
+  let leagueStylesInjected = false;
+  function ensureLeagueAnalyticsStyles() {
+    if (leagueStylesInjected || typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("pq-teacher-league-style")) {
+      leagueStylesInjected = true;
+      return;
+    }
+    leagueStylesInjected = true;
+    const style = document.createElement("style");
+    style.id = "pq-teacher-league-style";
+    style.textContent = [
+      ".pq-teacher-league-tbl{width:100%;font-size:12.5px;border-collapse:collapse}",
+      ".pq-teacher-league-tbl th,.pq-teacher-league-tbl td{padding:6px 5px;white-space:normal;vertical-align:middle}",
+      ".pq-teacher-league-tbl th{font-size:11px;letter-spacing:.03em;line-height:1.2}",
+      ".pq-teacher-league-tbl td.num,.pq-teacher-league-tbl td.pq-league-nowrap{white-space:nowrap}",
+      ".pq-teacher-league-tbl td.pq-league-student-col{min-width:96px;max-width:148px;overflow-wrap:anywhere}",
+      ".pq-teacher-league-tbl td.pq-league-xp-col{text-align:right;white-space:normal}",
+      ".pq-league-xp-sub{font-size:10.5px;line-height:1.2;white-space:normal}",
+      ".pq-teacher-league-tbl td.pq-league-flags-col{min-width:108px}",
+      ".pq-teacher-league-tbl .pill{font-size:11px;padding:2px 6px;white-space:nowrap}",
+      ".pq-league-score-stack{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px}",
+      ".pq-league-pillar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr));gap:8px;min-width:0}",
+      ".pq-league-pillar-card{min-width:0;padding:8px 10px;border-radius:6px;background:var(--card);border:1px solid var(--line)}",
+      ".pq-league-detail-row td{padding:10px;white-space:normal;background:var(--sunk)}",
+      ".pq-league-detail-inner{position:sticky;left:0;max-width:min(100%,calc(100vw - 312px));min-width:0;box-sizing:border-box;overflow-wrap:anywhere}",
+      ".pq-league-migration-audit{min-width:0;max-width:100%}",
+      ".pq-league-migration-audit .pill{white-space:normal;overflow-wrap:anywhere;max-width:100%;line-height:1.3}",
+      ".pq-league-migration-note{min-width:0;overflow-wrap:anywhere;line-height:1.4}",
+      "@media (max-width:820px){.pq-league-detail-inner{max-width:min(100%,calc(100vw - 64px))}}"
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  function renderLeagueAnalytics(container, opts = {}) {
+    ensureRoleHook();
+    ensureLeagueAnalyticsStyles();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to view class League analytics.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        refresh: () => Promise.resolve(),
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    let loadSeq = 0;
+    const classId = typeof opts === "string"
+      ? opts
+      : (opts && typeof opts === "object" && opts.classId ? opts.classId : null);
+
+    const root = el("section", {
+      class: "card stack pq-teacher-league",
+      "aria-label": "Teacher class League and breadth analytics"
+    });
+    const metaSubtitle = el("div", { class: "small dim" }, "Read-only · Ranked by 5-pillar League Score (not XP)");
+    let resolvedClassId = classId;
+    let lastLoadedEntries = null;
+    let lastLoadedMeta = null;
+
+    const projectTop3Btn = el("button", {
+      type: "button",
+      class: "btn blue sm pq-league-project-top3-btn",
+      onclick: () => {
+        if (globalThis.PQHelp && typeof PQHelp.openTop3Spotlight === "function") {
+          const safeTop3Entries = Array.isArray(lastLoadedEntries)
+            ? lastLoadedEntries.map((e) => ({
+                rank: e && e.rank,
+                name: e && e.name,
+                league_score: e && e.league_score,
+                explorer_rank: e && e.explorer_rank,
+                explorer_tier: e && e.explorer_tier,
+                weeks_covered: e && e.weeks_covered,
+                strong_topics: e && e.strong_topics,
+                mastered_topics: e && e.mastered_topics,
+                bosses_defeated: e && e.bosses_defeated,
+                is_me: Boolean(e && e.is_me)
+              }))
+            : undefined;
+          const safeTop3Meta = lastLoadedMeta
+            ? {
+                class_id: lastLoadedMeta.class_id,
+                course_key: lastLoadedMeta.course_key,
+                display_name: lastLoadedMeta.display_name,
+                academic_year: lastLoadedMeta.academic_year
+              }
+            : undefined;
+          PQHelp.openTop3Spotlight({
+            mode: "projector",
+            classId: classId || resolvedClassId || null,
+            initialEntries: safeTop3Entries,
+            meta: safeTop3Meta,
+            triggerEl: projectTop3Btn
+          });
+        } else {
+          setActionStatus("Top 3 classroom projector module is still loading.", "warn");
+        }
+      }
+    }, "PROJECT TOP 3");
+    const recomputeBtn = el("button", {
+      type: "button",
+      class: "btn plain sm pq-league-recompute-btn",
+      onclick: () => recomputeLeague()
+    }, "RECOMPUTE LEAGUE");
+    const refreshBtn = el("button", {
+      type: "button",
+      class: "btn plain sm pq-league-refresh-btn",
+      onclick: () => loadAnalytics()
+    }, "REFRESH");
+    const actionStatus = el("div", { class: "small hide", role: "status", "aria-live": "polite" });
+    const bodyHost = el("div", { class: "stack", style: { gap: "12px" } });
+
+    function setActionStatus(text, tone = "info") {
+      if (!text) {
+        actionStatus.className = "small hide";
+        actionStatus.textContent = "";
+        return;
+      }
+      const cls = tone === "error" ? "note bad" : tone === "ok" ? "note ok" : tone === "warn" ? "note warn" : "note";
+      actionStatus.className = cls + " small";
+      actionStatus.textContent = text;
+    }
+
+    const header = el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+      el("div", { class: "grow" },
+        el("div", { class: "eyebrow" }, "Teacher League & Breadth Analytics"),
+        el("h2", null, "Class League Analytics"),
+        metaSubtitle
+      ),
+      el("span", { class: "pill blue" }, "Read-only · No XP changes"),
+      projectTop3Btn,
+      recomputeBtn,
+      refreshBtn
+    );
+
+    root.append(header, actionStatus, bodyHost);
+    container.replaceChildren(root);
+
+    function renderErrorState(message) {
+      const retryBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => loadAnalytics()
+      }, "Retry");
+      bodyHost.replaceChildren(
+        el("div", { class: "note bad row", role: "alert", style: { flexWrap: "wrap", gap: "10px", alignItems: "center" } },
+          el("span", { class: "grow" }, message),
+          retryBtn
+        )
+      );
+    }
+
+    function renderBreakdownDetailRow(entry, pillars, flags, colSpan, xpMigration) {
+      const migration = xpMigration !== undefined ? xpMigration : normalizeXpMigration(entry);
+      const pillarCards = pillars.map((p) => {
+        const frac = p.max > 0 ? Math.min(1, p.score / p.max) : 0;
+        const barNode = (globalThis.PQ && typeof PQ.bar === "function")
+          ? PQ.bar(frac, p.tone, p.label + " " + p.score + " of " + p.max)
+          : el("div", {
+              style: {
+                height: "8px",
+                borderRadius: "999px",
+                background: "var(--line)",
+                overflow: "hidden"
+              }
+            },
+              el("div", {
+                style: {
+                  width: Math.round(frac * 100) + "%",
+                  height: "100%",
+                  background: p.tone === "ok" ? "var(--ok)" : p.tone === "warn" ? "var(--warn)" : "var(--blue)"
+                }
+              })
+            );
+        return el("div", {
+          class: "stack pq-league-pillar-card",
+          style: {
+            gap: "4px",
+            minWidth: "0"
+          }
+        },
+          el("div", { class: "row", style: { justifyContent: "space-between", gap: "6px", fontSize: "12px", minWidth: "0" } },
+            el("strong", null, p.label),
+            el("span", { class: "mono" }, p.score + "/" + p.max)
+          ),
+          barNode
+        );
+      });
+
+      const legacyOffset = Math.max(0, Number(entry.legacy_xp_offset) || 0);
+      const metaChips = [
+        el("span", { class: "pill" }, "Modes/Families: " + (Number(entry.activity_families) || 0) + "/8"),
+        el("span", { class: "pill" }, "Active UTC days: " + (Number(entry.active_days) || 0)),
+        el("span", { class: "pill" }, "Mastered skills: " + (Number(entry.mastered_topics) || 0)),
+        el("span", { class: "pill" }, "Solved: " + fmtAnalyticsNum(entry.solved_count || 0)),
+        el("span", { class: "pill" }, "Streak: " + (Number(entry.streak) || 0) + "d"),
+        entry.last_activity_at ? el("span", { class: "pill" }, "Last active: " + fmtAnalyticsDate(entry.last_activity_at)) : null,
+        legacyOffset > 0
+          ? (migration && migration.duplicate_xp_removed > 0
+              ? el("span", { class: "pill" }, "Reconstructed base XP: +" + fmtAnalyticsNum(legacyOffset))
+              : el("span", { class: "pill warn" }, "Legacy XP offset: +" + fmtAnalyticsNum(legacyOffset)))
+          : null
+      ].filter(Boolean);
+
+      const flagNotes = flags.length
+        ? el("div", { class: "small dim" },
+            el("strong", null, "Coaching notes: "),
+            flags.map((f) => f.label + " — " + f.title).join(" · ")
+          )
+        : null;
+
+      const migrationSection = migration
+        ? (() => {
+            const migPills = [
+              el("span", { class: "pill" }, "Pre-correction XP: " + fmtAnalyticsNum(migration.old_xp)),
+              el("span", { class: "pill blue" }, "Corrected XP: " + fmtAnalyticsNum(migration.corrected_xp)),
+              el("span", { class: migration.duplicate_xp_removed > 0 ? "pill warn" : "pill" }, "Duplicate XP removed: " + fmtAnalyticsNum(migration.duplicate_xp_removed)),
+              el("span", { class: "pill" }, "Level: Lvl " + migration.old_level + " \u2192 Lvl " + migration.corrected_level),
+              migration.badges_removed.length > 0
+                ? el("span", { class: "pill" }, "Adjusted badges: " + migration.badges_removed.map(formatAuditBadgeLabel).join(", "))
+                : null,
+              migration.migrated_at
+                ? el("span", { class: "pill" }, "Audited: " + fmtAnalyticsDate(migration.migrated_at))
+                : null
+            ].filter(Boolean);
+
+            return el("div", {
+              class: "stack pq-league-migration-audit",
+              style: {
+                gap: "5px",
+                paddingTop: "6px",
+                borderTop: "1px solid var(--line)",
+                minWidth: "0"
+              }
+            },
+              el("div", { class: "eyebrow" }, "Historical XP Correction Audit (Earlier Software Bug)"),
+              el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", minWidth: "0" } }, ...migPills),
+              el("div", { class: "small dim pq-league-migration-note" }, migration.reason)
+            );
+          })()
+        : null;
+
+      const reviewRecommended = String(entry.review_status || "").trim().toLowerCase() === "review_recommended";
+      const dupRej = Math.max(0, Number(entry.duplicate_rejections) || 0);
+      const rlHits = Math.max(0, Number(entry.rate_limit_hits) || 0);
+      const attRej = Math.max(0, Number(entry.attempt_rejections) || 0);
+      const peakPerMin = Math.max(0, Number(entry.peak_claims_per_min) || 0);
+      const fastClaims = Math.max(0, Number(entry.near_zero_duration_count) || 0);
+
+      const auditChips = [
+        reviewRecommended
+          ? el("span", { class: "pill warn", "data-review-status": "review_recommended" }, "Review recommended")
+          : el("span", { class: "pill ok", "data-review-status": "normal" }, "Status: Normal"),
+        el("span", { class: dupRej >= 25 ? "pill warn" : "pill" }, "Duplicate claims blocked: " + fmtAnalyticsNum(dupRej)),
+        el("span", { class: rlHits >= 3 ? "pill warn" : "pill" }, "Rate-limit hits: " + fmtAnalyticsNum(rlHits)),
+        el("span", { class: attRej > 0 ? "pill warn" : "pill" }, "Attempt rejections: " + fmtAnalyticsNum(attRej)),
+        el("span", { class: peakPerMin >= 15 ? "pill warn" : "pill" }, "Peak claims/min: " + fmtAnalyticsNum(peakPerMin)),
+        el("span", { class: fastClaims >= 10 ? "pill warn" : "pill" }, "Fast (<1.5s) claims: " + fmtAnalyticsNum(fastClaims))
+      ];
+
+      const auditSection = el("div", {
+        class: "stack pq-league-audit-drawer",
+        style: {
+          gap: "5px",
+          paddingTop: "6px",
+          borderTop: "1px solid var(--line)",
+          minWidth: "0"
+        }
+      },
+        el("div", { class: "eyebrow" }, "Technical Audit Summary (Server ledger counts — neutral review indicator)"),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", minWidth: "0" } }, ...auditChips)
+      );
+
+      return el("tr", { class: "pq-league-detail-row hide" },
+        el("td", { colspan: String(colSpan), style: { background: "var(--sunk)", padding: "10px", whiteSpace: "normal" } },
+          el("div", { class: "stack pq-league-detail-inner", style: { gap: "8px", minWidth: "0" } },
+            el("div", { class: "eyebrow" }, "5-Pillar League Score Breakdown · " + (entry.name || "Student")),
+            el("div", { class: "pq-league-pillar-grid" }, ...pillarCards),
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", minWidth: "0" } }, ...metaChips),
+            migrationSection,
+            auditSection,
+            flagNotes
+          )
+        )
+      );
+    }
+
+    function paintAnalytics(data) {
+      if (destroyed) return;
+      if (data && data.class_id && !classId) resolvedClassId = data.class_id;
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      const summary = (data.summary && typeof data.summary === "object") ? data.summary : {};
+
+      const activeShort = getCourseShortTitle();
+      const totalWeeks = getCourseWeekCount() || 14;
+      const courseLabel = [data.display_name || data.course_key || activeShort, data.academic_year || ""].filter(Boolean).join(" · ");
+      metaSubtitle.textContent = (courseLabel ? courseLabel + " · " : "") + "Read-only · Ranked by 5-pillar League Score (0–1000)";
+
+      const enrolledCount = Number.isFinite(Number(summary.enrolled_count))
+        ? Number(summary.enrolled_count)
+        : Number.isFinite(Number(summary.enrolled_students))
+          ? Number(summary.enrolled_students)
+          : entries.length;
+
+      const avgLeagueScore = Number.isFinite(Number(summary.avg_league_score))
+        ? Math.round(Number(summary.avg_league_score))
+        : (entries.length
+            ? Math.round(entries.reduce((acc, e) => acc + (Number(e.league_score) || 0), 0) / entries.length)
+            : 0);
+
+      const rawAvgWeeks = Number.isFinite(Number(summary.avg_weeks_covered))
+        ? Number(summary.avg_weeks_covered)
+        : Number.isFinite(Number(summary.avg_weeks_explored))
+          ? Number(summary.avg_weeks_explored)
+          : (entries.length
+              ? entries.reduce((acc, e) => acc + (Number(e.weeks_covered) || 0), 0) / entries.length
+              : 0);
+      const avgWeeksStr = (Math.abs(rawAvgWeeks - Math.round(rawAvgWeeks)) < 0.05
+        ? String(Math.round(rawAvgWeeks))
+        : rawAvgWeeks.toFixed(1)) + "/" + totalWeeks;
+
+      const flaggedStudents = entries.reduce((acc, e) => {
+        const hasFlag = normalizeAnomalyFlags(e && e.flags).length > 0;
+        const needsReview = String((e && e.review_status) || "").trim().toLowerCase() === "review_recommended";
+        return acc + (hasFlag || needsReview ? 1 : 0);
+      }, 0);
+
+      const kpiGrid = el("div", { class: "statgrid pq-league-kpis" },
+        el("div", { class: "statbox" }, el("b", null, fmtAnalyticsNum(enrolledCount)), el("span", null, "Enrolled students")),
+        el("div", { class: "statbox" }, el("b", null, fmtAnalyticsNum(avgLeagueScore) + " / 1000"), el("span", null, "Avg League Score")),
+        el("div", { class: "statbox" }, el("b", null, avgWeeksStr), el("span", null, "Avg Weeks Explored")),
+        el("div", { class: "statbox" }, el("b", null, fmtAnalyticsNum(flaggedStudents)), el("span", null, "Students with coaching flags"))
+      );
+
+      const distCounts = normalizeRankDistribution(data.rank_distribution, entries);
+      const rankChips = el("div", { class: "stack", style: { gap: "6px" } },
+        el("div", { class: "eyebrow" }, "Explorer Rank Distribution"),
+        el("div", { class: "row pq-league-rank-dist", style: { flexWrap: "wrap", gap: "6px" } },
+          ...EXPLORER_RANK_DEFS.map((def) => {
+            const count = distCounts[def.name] || 0;
+            const cls = count > 0 ? def.pillClass : "pill";
+            return el("span", {
+              class: cls,
+              style: count === 0 ? { opacity: "0.55" } : null,
+              "data-explorer-rank": def.name
+            }, def.name + ": " + count);
+          })
+        )
+      );
+
+      const entryMigrations = entries.map((e) => normalizeXpMigration(e));
+      const migrationSummary = normalizeXpMigrationSummary(summary, entryMigrations);
+      const migrationBanner = (migrationSummary.xp_adjusted_students > 0 || migrationSummary.total_duplicate_xp_removed > 0)
+        ? el("div", {
+            class: "note small pq-league-migration-banner",
+            role: "note",
+            "data-xp-adjusted-students": String(migrationSummary.xp_adjusted_students),
+            "data-duplicate-xp-removed": String(migrationSummary.total_duplicate_xp_removed)
+          },
+            el("strong", null, "Historical XP Audit: "),
+            (migrationSummary.xp_adjusted_students === 1
+              ? "1 student account was"
+              : fmtAnalyticsNum(migrationSummary.xp_adjusted_students) + " student accounts were") +
+              " corrected for an earlier duplicate-reward software bug (\u2212" +
+              fmtAnalyticsNum(migrationSummary.total_duplicate_xp_removed) +
+              " duplicate XP removed). Levels were recalculated consistently, and League Score remains 100% independent of historical XP."
+          )
+        : null;
+
+      if (!entries.length) {
+        bodyHost.replaceChildren(
+          kpiGrid,
+          rankChips,
+          ...(migrationBanner ? [migrationBanner] : []),
+          el("div", { class: "note small" },
+            "No enrolled students have recorded League activity in this " + activeShort + " class yet. Once students solve activities across " + activeShort + " weeks, their 5-pillar League Scores, Explorer Ranks, and coaching flags will appear here."
+          )
+        );
+        return;
+      }
+
+      const colCount = 10;
+      const tbodyRows = [];
+
+      entries.forEach((entry, idx) => {
+        const rankNum = Number(entry.rank) || (idx + 1);
+        const rankDef = resolveExplorerRankDef(entry.explorer_rank, entry.explorer_tier);
+        const leagueScore = Math.max(0, Math.round(Number(entry.league_score) || 0));
+        const xpVal = Math.max(0, Math.round(Number(entry.xp) || 0));
+        const legacyOffset = Math.max(0, Math.round(Number(entry.legacy_xp_offset) || 0));
+        const xpMigration = entryMigrations[idx] || null;
+        const weeksCovered = Math.max(0, Math.min(totalWeeks, Number(entry.weeks_covered) || 0));
+        const strongSkills = Math.max(0, Number(entry.strong_topics) || 0);
+        const masteredSkills = Math.max(0, Number(entry.mastered_topics) || 0);
+        const distinctClaims = Math.max(0, Number(entry.distinct_claims) || 0);
+        const bossesDefeated = Math.max(0, Number(entry.bosses_defeated) || 0);
+        const pillars = normalizeLeagueBreakdown(entry.breakdown);
+        const flags = normalizeAnomalyFlags(entry.flags);
+
+        const tooltipSummary = pillars.map((p) => p.label + " " + p.score + "/" + p.max).join(" · ");
+        const detailRow = renderBreakdownDetailRow(entry, pillars, flags, colCount, xpMigration);
+
+        const toggleDetailBtn = el("button", {
+          type: "button",
+          class: "btn plain sm pq-league-pillar-toggle",
+          "aria-expanded": "false",
+          title: tooltipSummary,
+          style: { padding: "1px 6px", fontSize: "10.5px", minHeight: "22px", lineHeight: "1.2" },
+          onclick: () => {
+            const opening = detailRow.classList.contains("hide");
+            detailRow.classList.toggle("hide", !opening);
+            toggleDetailBtn.setAttribute("aria-expanded", String(opening));
+            toggleDetailBtn.textContent = opening ? "Hide pillars" : "5 pillars";
+          }
+        }, "5 pillars");
+
+        const xpSubline = (xpMigration && xpMigration.duplicate_xp_removed > 0)
+          ? el("div", {
+              class: "small dim pq-league-xp-sub",
+              title:
+                "Pre-correction XP: " + fmtAnalyticsNum(xpMigration.old_xp) +
+                " \u2192 Corrected XP: " + fmtAnalyticsNum(xpMigration.corrected_xp) +
+                " (Lvl " + xpMigration.old_level + " \u2192 Lvl " + xpMigration.corrected_level + ")" +
+                " \u00b7 Automated adjustment for an earlier duplicate-reward software bug."
+            },
+              "Was " + fmtAnalyticsNum(xpMigration.old_xp) + " (\u2212" + fmtAnalyticsNum(xpMigration.duplicate_xp_removed) + " adj.)"
+            )
+          : legacyOffset > 0
+            ? el("div", {
+                class: "small dim pq-league-xp-sub",
+                title: "Includes +" + fmtAnalyticsNum(legacyOffset) + " preserved historical pre-hardening XP (not counted as League Score)."
+              }, "+" + fmtAnalyticsNum(legacyOffset) + " legacy")
+            : null;
+
+        const xpCell = el("td", { class: "r pq-league-xp-col" },
+          el("div", { class: "num pq-league-nowrap" }, el("strong", null, fmtAnalyticsNum(xpVal))),
+          xpSubline
+        );
+
+        const strongCell = el("td", { class: "r num" },
+          el("div", null, String(strongSkills)),
+          masteredSkills > 0
+            ? el("div", { class: "small dim", style: { fontSize: "10.5px", lineHeight: "1.2" } }, masteredSkills + " mastered")
+            : null
+        );
+
+        const reviewRecommended = String(entry.review_status || "").trim().toLowerCase() === "review_recommended";
+        const flagPills = [];
+        if (reviewRecommended) {
+          flagPills.push(el("span", {
+            class: "pill warn",
+            "data-review-status": "review_recommended",
+            title: "Technical audit summary recommends instructor review — open 5 pillars to inspect concrete counts.",
+            style: { fontSize: "10.5px", padding: "2px 6px" }
+          }, "Review recommended"));
+        }
+        flags.forEach((f) => {
+          flagPills.push(el("span", {
+            class: f.pillClass,
+            title: f.title,
+            style: { fontSize: "10.5px", padding: "2px 6px" }
+          }, f.label));
+        });
+
+        const flagsCell = el("td", { class: "pq-league-flags-col" },
+          flagPills.length
+            ? el("div", { class: "row", style: { flexWrap: "wrap", gap: "3px" } }, ...flagPills)
+            : el("span", { class: "small dim", title: "No coaching or audit flags detected." }, "—")
+        );
+
+        const mainRow = el("tr", { "data-student-rank": String(rankNum) },
+          el("td", { class: "num" }, "#" + rankNum),
+          el("td", { class: "pq-league-student-col" },
+            el("strong", null, entry.name || "Student"),
+            el("div", { class: "small dim", style: { fontSize: "10.5px", lineHeight: "1.2" } },
+              "Lvl " + (Number(entry.level) || 1) + (entry.last_activity_at ? " · " + fmtAnalyticsDate(entry.last_activity_at) : "")
+            )
+          ),
+          el("td", { class: "pq-league-nowrap" }, el("span", { class: rankDef.pillClass }, rankDef.name)),
+          el("td", { class: "r pq-league-nowrap", title: tooltipSummary },
+            el("div", { class: "pq-league-score-stack" },
+              el("strong", { class: "num", style: { fontSize: "14.5px", lineHeight: "1.1" } }, fmtAnalyticsNum(leagueScore)),
+              toggleDetailBtn
+            )
+          ),
+          xpCell,
+          el("td", { class: "r num" }, weeksCovered + "/" + totalWeeks),
+          strongCell,
+          el("td", { class: "r num" }, fmtAnalyticsNum(distinctClaims)),
+          el("td", { class: "r num" }, String(bossesDefeated)),
+          flagsCell
+        );
+
+        tbodyRows.push(mainRow, detailRow);
+      });
+
+      const tableWrap = el("div", { class: "scroll-x" },
+        el("table", { class: "tbl pq-teacher-league-tbl" },
+          el("thead", null,
+            el("tr", null,
+              el("th", null, "Rank"),
+              el("th", null, "Student"),
+              el("th", null, "Explorer Rank"),
+              el("th", { class: "r", title: "Breadth (350) + Mastery (300) + Diversity (200) + Consistency (100) + Volume (50)" }, "League Score"),
+              el("th", { class: "r" }, "XP"),
+              el("th", { class: "r" }, "Weeks"),
+              el("th", { class: "r" }, "Strong Skills"),
+              el("th", { class: "r", title: "Distinct verified reward claims" }, "Distinct"),
+              el("th", { class: "r" }, "Bosses"),
+              el("th", { title: "Coaching and anomaly flags" }, "Flags")
+            )
+          ),
+          el("tbody", null, ...tbodyRows)
+        )
+      );
+
+      const legendNote = el("div", { class: "note small" },
+        el("strong", null, "5-Pillar League Score (0–1000): "),
+        "Breadth (350) · Mastery (300) · Diversity & Challenges (200) · Consistency (100) · Limited Volume (50). Click ",
+        el("strong", null, "5 pillars"),
+        " on any student row to inspect their pillar breakdown, mode diversity, and coaching notes."
+      );
+
+      bodyHost.replaceChildren(
+        kpiGrid,
+        rankChips,
+        ...(migrationBanner ? [migrationBanner] : []),
+        legendNote,
+        tableWrap
+      );
+    }
+
+    async function loadAnalytics() {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        bodyHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+        return;
+      }
+      if (!globalThis.PQCloud || typeof PQCloud.teacherGetLeagueAnalytics !== "function") {
+        renderErrorState("Teacher League analytics RPC client is not available yet.");
+        return;
+      }
+
+      const reqId = ++loadSeq;
+      refreshBtn.disabled = true;
+      recomputeBtn.disabled = true;
+      refreshBtn.textContent = "Refreshing…";
+      bodyHost.replaceChildren(el("div", { class: "small dim", role: "status", "aria-live": "polite" }, "Loading class League analytics…"));
+
+      try {
+        const activeCourseSlug = getActiveCourseId();
+        let targetClassId = classId || cachedClassIdByCourse.get(activeCourseSlug) || null;
+        if (!targetClassId && typeof PQCloud.teacherGetClassOverview === "function") {
+          try {
+            const ov = await PQCloud.teacherGetClassOverview();
+            if (ov && ov.ok && Array.isArray(ov.classes)) {
+              for (const c of ov.classes) {
+                const slug = normalizeCourseSlug(c.course_id || c.course_key);
+                const cid = c.class_id || c.id;
+                if (slug && cid) cachedClassIdByCourse.set(slug, cid);
+              }
+              targetClassId = cachedClassIdByCourse.get(activeCourseSlug) || null;
+              if (!targetClassId && ov.classes.length > 0) {
+                // Active course has no configured class yet — show course-scoped empty state
+                const shortT = getCourseShortTitle(activeCourseSlug);
+                const fullT = getCourseTitle(activeCourseSlug);
+                lastLoadedEntries = [];
+                lastLoadedMeta = {
+                  class_id: null,
+                  course_key: shortT,
+                  display_name: shortT + " — " + fullT,
+                  entries: [],
+                  summary: { enrolled_count: 0 }
+                };
+                paintAnalytics(lastLoadedMeta);
+                return;
+              }
+            }
+          } catch {}
+        }
+        if (targetClassId) resolvedClassId = targetClassId;
+        const res = targetClassId
+          ? await PQCloud.teacherGetLeagueAnalytics(targetClassId)
+          : await PQCloud.teacherGetLeagueAnalytics();
+        if (destroyed || reqId !== loadSeq) return;
+        if (!isVerifiedTeacher()) {
+          bodyHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+          return;
+        }
+        if (!res || res.ok === false) {
+          throw new Error((res && (res.error || res.message)) || "Could not load class League analytics.");
+        }
+        lastLoadedEntries = Array.isArray(res.entries) ? res.entries : [];
+        lastLoadedMeta = res;
+        paintAnalytics(res);
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        renderErrorState("League analytics error: " + ((e && e.message) || e));
+      } finally {
+        if (!destroyed && reqId === loadSeq) {
+          refreshBtn.disabled = false;
+          recomputeBtn.disabled = false;
+          refreshBtn.textContent = "REFRESH";
+        }
+      }
+    }
+
+    async function recomputeLeague() {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        setActionStatus("Teacher session ended.", "error");
+        return;
+      }
+      if (!globalThis.PQCloud || typeof PQCloud.teacherRecomputeClassLeague !== "function") {
+        setActionStatus("League recompute RPC client is not available yet.", "error");
+        return;
+      }
+      recomputeBtn.disabled = true;
+      refreshBtn.disabled = true;
+      recomputeBtn.textContent = "Recomputing…";
+      setActionStatus("Recomputing class League scores from verified reward ledger…", "info");
+      try {
+        const targetClassId = classId || resolvedClassId || null;
+        const res = targetClassId
+          ? await PQCloud.teacherRecomputeClassLeague(targetClassId)
+          : await PQCloud.teacherRecomputeClassLeague();
+        if (destroyed) return;
+        if (!isVerifiedTeacher()) {
+          setActionStatus("Teacher session ended.", "error");
+          return;
+        }
+        if (!res || res.ok === false) {
+          throw new Error((res && (res.error || res.message)) || "Could not recompute class League.");
+        }
+        const count = Math.max(0, Number(res.recomputed_count ?? res.count) || 0);
+        setActionStatus("League recomputed for " + count + " " + (count === 1 ? "student" : "students"), "ok");
+        await loadAnalytics();
+      } catch (e) {
+        if (destroyed) return;
+        setActionStatus("League recompute error: " + ((e && e.message) || e), "error");
+      } finally {
+        if (!destroyed) {
+          recomputeBtn.disabled = false;
+          refreshBtn.disabled = false;
+          recomputeBtn.textContent = "RECOMPUTE LEAGUE";
+        }
+      }
+    }
+
+    loadAnalytics();
+
+    return Object.freeze({
+      el: root,
+      refresh: loadAnalytics,
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 10. Frozen Public Export: window.PQTeacher
+  // ------------------------------------------------------------------
+  const PQTeacher = Object.freeze({
+    isTeacher: isVerifiedTeacher,
+    isDemoMode,
+    canMutate,
+    guardMutation,
+    renderBanner,
+    renderCourseSwitcher,
+    setActiveCourse,
+    mountBar,
+    renderClassManager,
+    renderCurriculumDashboard,
+    renderLeagueAnalytics,
+    fetchAnswerKey,
+    clearCache: clearPrivateCache,
+    Projector
+  });
+
+  Object.defineProperty(globalThis, "PQTeacher", {
+    value: PQTeacher,
+    writable: false,
+    configurable: false,
+    enumerable: true
+  });
+  ensureRoleHook();
+})();
