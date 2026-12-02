@@ -2242,3 +2242,703 @@ select 'step6_dsa_diagnostic_zero_grade_impact',
     union all
     (select g.component, g.score, g.weighted_score from public.grades g join public.students s on s.id = g.student_id where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='dsa') except select component, score, weighted_score from t_dsa_grade_before)
   ) diff_rows);
+
+-- ============================================================================
+-- 28) Step 7: Term Projects — Assignment, Deadlines, Fair Demos, Data Drops & Final Pass Rule
+-- ============================================================================
+reset role;
+truncate public.rpc_rate_limits;
+
+-- 28a) Step 7 table RLS, zero direct client access, private helper isolation & zero p_now clock spoofing
+select 'step7_tables_rls_and_privs',
+  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity = false),
+  has_table_privilege('anon', 'public.project_definitions', 'select'),
+  has_table_privilege('authenticated', 'public.project_definitions', 'select'),
+  has_table_privilege('anon', 'public.project_step_variants', 'select'),
+  has_table_privilege('authenticated', 'public.project_step_variants', 'select'),
+  has_table_privilege('authenticated', 'public.project_assignments', 'select'),
+  has_table_privilege('authenticated', 'public.project_step_submissions', 'insert'),
+  has_table_privilege('authenticated', 'public.project_demo_draws', 'select'),
+  has_table_privilege('authenticated', 'public.project_data_drops', 'select');
+
+select 'step7_rpc_privs_and_no_p_now',
+  has_function_privilege('anon', 'public.teacher_set_project_policy(uuid,jsonb)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_assign_projects_random(uuid,text[],boolean)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_assign_student_project(uuid,uuid,text,integer)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_draw_demo_students(uuid,integer,integer,text)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_mark_demo_absent_and_redraw(uuid)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_score_demo(uuid,integer,text)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_release_data_drop(uuid,uuid,text)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_score_data_drop(uuid,text,text,numeric,boolean,text)', 'execute'),
+  has_function_privilege('anon', 'public.teacher_get_project_grid(uuid)', 'execute'),
+  has_function_privilege('authenticated', 'private.normalize_project_policy(jsonb)', 'execute'),
+  has_function_privilege('authenticated', 'private.grade_project_output(jsonb,jsonb)', 'execute'),
+  has_function_privilege('authenticated', 'private.recompute_student_project_grade(uuid,uuid)', 'execute'),
+  (select count(*)
+     from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in (
+         'teacher_set_project_policy', 'teacher_assign_projects_random', 'teacher_assign_student_project',
+         'teacher_draw_demo_students', 'teacher_mark_demo_absent_and_redraw', 'teacher_score_demo',
+         'teacher_release_data_drop', 'teacher_score_data_drop', 'teacher_get_project_grid',
+         'get_my_project_status', 'get_project_step_dataset', 'submit_project_step', 'submit_project_data_drop'
+       )
+       and 'p_now' = any(coalesce(p.proargnames, array[]::text[])));
+
+-- Seed 3 synthetic CP2 term project definitions (2 steps each) & regular (0..5) + data-drop (40..42) variants
+insert into public.project_definitions (course_id, project_slug, project_number, title, summary, steps_meta) values
+  ('cp2', 'proj-alpha', 1, 'Synthetic Alpha Project', 'Synthetic CP2 project A',
+    '[{"step_id":"w03_plan","label":"Week 3 Plan","week":3,"due_week":3,"order_idx":1},{"step_id":"w05_clean","label":"Week 5 Clean","week":5,"due_week":6,"order_idx":2}]'::jsonb),
+  ('cp2', 'proj-beta', 2, 'Synthetic Beta Project', 'Synthetic CP2 project B',
+    '[{"step_id":"w03_plan","label":"Week 3 Plan","week":3,"due_week":3,"order_idx":1},{"step_id":"w05_clean","label":"Week 5 Clean","week":5,"due_week":6,"order_idx":2}]'::jsonb),
+  ('cp2', 'proj-gamma', 3, 'Synthetic Gamma Project', 'Synthetic CP2 project C',
+    '[{"step_id":"w03_plan","label":"Week 3 Plan","week":3,"due_week":3,"order_idx":1},{"step_id":"w05_clean","label":"Week 5 Clean","week":5,"due_week":6,"order_idx":2}]'::jsonb)
+on conflict (course_id, project_slug) do update set
+  title = excluded.title,
+  steps_meta = excluded.steps_meta;
+
+insert into public.project_step_variants (
+  course_id, project_slug, step_id, variant_index, is_data_drop, seed, dataset_payload, expected_output, fault_summary
+)
+select
+  'cp2',
+  p.slug,
+  st.step_id,
+  v.vi,
+  (v.vi >= 40),
+  1000 + v.vi,
+  jsonb_build_object('tag', p.slug || '-' || st.step_id || '-v' || v.vi, 'n', 10 + v.vi),
+  jsonb_build_object(
+    'count', 10 + v.vi,
+    'mean', round(((10 + v.vi) * 1.25)::numeric, 4),
+    'status', case when v.vi >= 40 then 'DROP_OK' else 'OK' end
+  ),
+  'hidden_fault_' || v.vi
+from (values ('proj-alpha'), ('proj-beta'), ('proj-gamma')) as p(slug)
+cross join (values ('w03_plan'), ('w05_clean')) as st(step_id)
+cross join (values (0), (1), (2), (3), (4), (5), (40), (41), (42)) as v(vi)
+on conflict (course_id, project_slug, step_id, variant_index) do update set
+  dataset_payload = excluded.dataset_payload,
+  expected_output = excluded.expected_output;
+
+-- Create dedicated CP2 Term Projects test class & enroll 6 roster students (2025101..2025106)
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+with c as (
+  select public.teacher_create_class('cp2', 'CP2 Projects Section', '2025-2026', 'pin', 'SPRING-PROJ') j
+)
+insert into t.cls select 'cp2_proj', (j ->> 'class_id')::uuid from c;
+
+with r as (
+  select public.teacher_import_roster(
+    (select id from t.cls where slug='cp2_proj'),
+    '[
+      {"student_no":"2025101","full_name":"Aylin A"},
+      {"student_no":"2025102","full_name":"Burak B"},
+      {"student_no":"2025103","full_name":"Cem C"},
+      {"student_no":"2025104","full_name":"Deniz D"},
+      {"student_no":"2025105","full_name":"Elif E"},
+      {"student_no":"2025106","full_name":"Firat F"}
+    ]'::jsonb,
+    false
+  ) j
+)
+insert into t.pins
+select e ->> 'student_no', e ->> 'pin'
+from r, jsonb_array_elements(r.j -> 'new_pins') e;
+
+reset role;
+insert into t.stu (student_no, id)
+select student_no, id from public.students where student_no between '2025101' and '2025106'
+on conflict (student_no) do update set id = excluded.id;
+
+-- Non-teacher authenticated user is blocked from Step 7 teacher RPCs
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+
+do $$
+declare
+  v_err text := '';
+begin
+  begin
+    perform public.teacher_assign_projects_random((select id from t.cls where slug='cp2_proj'));
+  exception when others then
+    v_err := sqlerrm;
+  end;
+  create temp table if not exists t_s7_block(msg text);
+  delete from t_s7_block;
+  insert into t_s7_block values (v_err);
+end
+$$;
+select 'step7_non_teacher_blocked', msg from t_s7_block;
+
+-- 28b) Balanced random project + fixed variant_index assignment & zero expected_output leakage
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step7_balanced_random_assign',
+  j ->> 'ok',
+  j ->> 'assigned_count',
+  j ->> 'skipped_existing_count',
+  (j -> 'project_counts' ->> 'proj-alpha'),
+  (j -> 'project_counts' ->> 'proj-beta'),
+  (j -> 'project_counts' ->> 'proj-gamma'),
+  (select bool_and((e ->> 'variant_index')::integer between 0 and 5) from jsonb_array_elements(j -> 'assignments') e),
+  (public.teacher_assign_projects_random((select id from t.cls where slug='cp2_proj'), array['proj-alpha','proj-beta','proj-gamma'], false) ->> 'assigned_count'),
+  (public.teacher_assign_projects_random((select id from t.cls where slug='cp2_proj'), array['proj-alpha','proj-beta','proj-gamma'], false) ->> 'skipped_existing_count')
+from (
+  select public.teacher_assign_projects_random(
+    (select id from t.cls where slug='cp2_proj'),
+    array['proj-alpha','proj-beta','proj-gamma'],
+    false
+  ) j
+) x;
+
+-- Sign in Students A (2025101), B (2025102), C (2025103) via PIN
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+with r1 as (select public.enter_class_with_roster('SPRING-PROJ', '2025101', (select pin from t.pins where student_no='2025101')) j),
+     r2 as (select public.enter_class_with_roster('SPRING-PROJ', '2025102', (select pin from t.pins where student_no='2025102')) j),
+     r3 as (select public.enter_class_with_roster('SPRING-PROJ', '2025103', (select pin from t.pins where student_no='2025103')) j)
+insert into t.tok (name, token)
+select 's7_stu_a', j ->> 'guest_token' from r1
+union all select 's7_stu_b', j ->> 'guest_token' from r2
+union all select 's7_stu_c', j ->> 'guest_token' from r3;
+
+-- Verify get_project_step_dataset returns fixed variant_index & NEVER leaks expected_output or fault_summary
+select 'step7_dataset_fixed_and_no_secret_leak',
+  d1 ->> 'ok',
+  (d1 ->> 'variant_index') = (d2 ->> 'variant_index'),
+  (d1 -> 'dataset_payload') = (d2 -> 'dataset_payload'),
+  ((d1 ->> 'variant_index')::integer between 0 and 5),
+  (d1 ? 'expected_output'),
+  (d1 ? 'fault_summary'),
+  (d1 ? 'seed'),
+  (d1::text ilike '%hidden_fault%'),
+  (d1::text ilike '%DROP_OK%')
+from (
+  select
+    public.get_project_step_dataset((select id from t.cls where slug='cp2_proj'), 'w03_plan', (select token from t.tok where name='s7_stu_a')) d1,
+    public.get_project_step_dataset((select id from t.cls where slug='cp2_proj'), 'w03_plan', (select token from t.tok where name='s7_stu_a')) d2
+) x;
+
+-- Review-only student gets clean is_review=true (no project/grade) & cannot fetch/submit project datasets
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select 'step7_grant_dsa_cp2_review',
+  public.teacher_set_review_grant((select id from t.cls where slug='dsa'), 'cp2', true) ->> 'ok';
+
+with r as (
+  select public.teacher_import_roster((select id from t.cls where slug='dsa'), '[{"student_no":"2025199","full_name":"DSA Only Reviewer"}]'::jsonb, false) j
+)
+insert into t.pins select e ->> 'student_no', e ->> 'pin' from r, jsonb_array_elements(r.j -> 'new_pins') e;
+
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+with r as (select public.enter_class_with_roster('SPRING-DSA', '2025199', (select pin from t.pins where student_no='2025199')) j)
+insert into t.tok select 's7_dsa_reviewer', j ->> 'guest_token' from r;
+
+select 'step7_review_mode_blocks_graded_project',
+  st ->> 'ok',
+  st ->> 'is_review',
+  st ->> 'assigned',
+  (st -> 'grade') = 'null'::jsonb,
+  ds ->> 'ok',
+  ds ->> 'code'
+from (
+  select
+    public.get_my_project_status('cp2', null, (select token from t.tok where name='s7_dsa_reviewer')) st,
+    public.get_project_step_dataset((select id from t.cls where slug='cp2_proj'), 'w03_plan', (select token from t.tok where name='s7_dsa_reviewer')) ds
+) x;
+
+-- 28c) Calendar step deadlines & late scoring (server now() ONLY — past week 3 vs future week 6)
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step7_set_calendar_mid_semester',
+  public.teacher_set_class_calendar(
+    (select id from t.cls where slug='cp2_proj'),
+    jsonb_build_object(
+      'term_start', to_char(current_date - 28, 'YYYY-MM-DD'),
+      'class_days', jsonb_build_array(1, 3),
+      'timezone', 'Europe/Istanbul',
+      'open_all_weeks', true
+    )
+  ) ->> 'ok';
+
+-- Fetch Student C's assigned variant_index via superuser helper table (for computing exact test outputs only)
+reset role;
+create temp table t_s7_assign as
+  select s.student_no, pa.student_id, pa.project_slug, pa.variant_index
+  from public.project_assignments pa
+  join public.students s on s.id = pa.student_id
+  where pa.class_id = (select id from t.cls where slug='cp2_proj');
+grant select on t_s7_assign to anon, authenticated;
+
+set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+-- Student C: wrong output fails & never leaks expected values; on-time w05_clean passes (within 1e-4 float tol) = 100; late w03_plan passes = is_late true & 0 pts!
+select 'step7_student_c_wrong_then_ontime_then_late',
+  w ->> 'ok',
+  w ->> 'passed',
+  w ->> 'effective_score',
+  (w::text like '%"OK"%'),
+  (w::text ilike '%expected%'),
+  ot ->> 'passed',
+  ot ->> 'passed_on_time',
+  ot ->> 'is_late',
+  ot ->> 'status',
+  ot ->> 'effective_score',
+  lt ->> 'passed',
+  lt ->> 'passed_on_time',
+  lt ->> 'is_late',
+  lt ->> 'status',
+  lt ->> 'raw_score',
+  lt ->> 'effective_score',
+  (lt -> 'grade' ->> 'steps_score_pct')
+from (
+  select variant_index as vi from t_s7_assign where student_no = '2025103'
+) c,
+lateral (
+  select public.submit_project_step(
+    (select id from t.cls where slug='cp2_proj'), 'w05_clean',
+    jsonb_build_object('count', 999, 'mean', 0.0, 'status', 'WRONG'),
+    50, (select token from t.tok where name='s7_stu_c')
+  ) w
+) q1,
+lateral (
+  select public.submit_project_step(
+    (select id from t.cls where slug='cp2_proj'), 'w05_clean',
+    jsonb_build_object('count', 10 + c.vi, 'mean', round(((10 + c.vi) * 1.25)::numeric, 4) + 0.00005, 'status', 'OK'),
+    42, (select token from t.tok where name='s7_stu_c')
+  ) ot
+) q2,
+lateral (
+  select public.submit_project_step(
+    (select id from t.cls where slug='cp2_proj'), 'w03_plan',
+    jsonb_build_object('count', 10 + c.vi, 'mean', round(((10 + c.vi) * 1.25)::numeric, 4), 'status', 'OK'),
+    30, (select token from t.tok where name='s7_stu_c')
+  ) lt
+) q3;
+
+-- Preserving earlier on-time pass when resubmitting later with a failing attempt
+select 'step7_preserve_ontime_pass_on_resubmit',
+  r ->> 'passed',
+  r ->> 'step_passed',
+  r ->> 'passed_on_time',
+  r ->> 'is_late',
+  r ->> 'effective_score',
+  r ->> 'attempt_count'
+from (
+  select public.submit_project_step(
+    (select id from t.cls where slug='cp2_proj'), 'w05_clean',
+    jsonb_build_object('count', -1, 'mean', -1, 'status', 'BAD'),
+    10, (select token from t.tok where name='s7_stu_c')
+  ) r
+) x;
+
+-- Policy validation rejects weights != 100%; configurable late_step_score_pct = 50 recomputes Student C cleanly (50% -> 75%)
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step7_policy_validation',
+  bad ->> 'ok',
+  good ->> 'ok',
+  (good -> 'policy' ->> 'late_step_score_pct')
+from (
+  select public.teacher_set_project_policy(
+    (select id from t.cls where slug='cp2_proj'),
+    '{"steps_weight_pct":50,"demos_weight_pct":50,"final_weight_pct":50}'::jsonb
+  ) bad
+) q1,
+lateral (
+  select public.teacher_set_project_policy(
+    (select id from t.cls where slug='cp2_proj'),
+    '{"steps_weight_pct":30,"demos_weight_pct":30,"final_weight_pct":40,"late_step_score_pct":50,"require_final_pass":true}'::jsonb
+  ) good
+) q2;
+
+reset role;
+select 'step7_late_policy_recomputed_db_rows',
+  (select ps.effective_score
+     from public.project_step_submissions ps
+     where ps.class_id = (select id from t.cls where slug='cp2_proj')
+       and ps.student_id = (select id from t.stu where student_no='2025103')
+       and ps.step_id = 'w03_plan'),
+  (select g.breakdown ->> 'steps_score_pct'
+     from public.grades g
+     where g.class_id = (select id from t.cls where slug='cp2_proj')
+       and g.student_id = (select id from t.stu where student_no='2025103')
+       and g.component = 'project');
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+-- Restore default policy (late_step_score_pct = 0) & set future calendar so Students A & B pass all steps ON TIME
+select 'step7_reset_default_policy_and_future_cal',
+  (public.teacher_set_project_policy(
+    (select id from t.cls where slug='cp2_proj'),
+    '{"steps_weight_pct":30,"demos_weight_pct":30,"final_weight_pct":40,"late_step_score_pct":0,"require_final_pass":true}'::jsonb
+  ) ->> 'ok'),
+  (public.teacher_set_class_calendar(
+    (select id from t.cls where slug='cp2_proj'),
+    jsonb_build_object(
+      'term_start', to_char(current_date + 7, 'YYYY-MM-DD'),
+      'class_days', jsonb_build_array(1, 3),
+      'timezone', 'Europe/Istanbul',
+      'open_all_weeks', true
+    )
+  ) ->> 'ok');
+
+-- 28d) Fair demo draws, absent + redraw without inflating count, scoring 0-2 & strict student demo privacy
+create temp table t_s7_draws(round_no integer, draw_id uuid, student_id uuid, full_name text, prev_cnt integer, status text);
+
+do $$
+declare
+  v_cid uuid := (select id from t.cls where slug='cp2_proj');
+  v_r1 jsonb;
+  v_r2 jsonb;
+  v_r3 jsonb;
+  v_abs jsonb;
+  v_d jsonb;
+  v_first_draw_id uuid;
+  v_absent_sid uuid;
+  v_rep_id uuid;
+  v_bad_score jsonb;
+  v_row record;
+begin
+  -- Round 1: draw 3 students (all 6 have 0 draws)
+  v_r1 := public.teacher_draw_demo_students(v_cid, 3, 5, 'W5-S1');
+  for v_d in select value from jsonb_array_elements(v_r1 -> 'draws') loop
+    insert into t_s7_draws values (1, (v_d ->> 'draw_id')::uuid, (v_d ->> 'student_id')::uuid, v_d ->> 'full_name', (v_d ->> 'previous_demo_count')::integer, 'drawn');
+  end loop;
+
+  -- Mark first Round 1 draw absent & redraw immediately
+  select draw_id, student_id into v_first_draw_id, v_absent_sid from t_s7_draws where round_no = 1 order by draw_id asc limit 1;
+  v_abs := public.teacher_mark_demo_absent_and_redraw(v_first_draw_id);
+  update t_s7_draws set status = 'absent' where draw_id = v_first_draw_id;
+
+  v_rep_id := (v_abs -> 'replacement_draw' ->> 'draw_id')::uuid;
+  insert into t_s7_draws values (
+    1, v_rep_id, (v_abs -> 'replacement_draw' ->> 'student_id')::uuid,
+    v_abs -> 'replacement_draw' ->> 'full_name',
+    (v_abs -> 'replacement_draw' ->> 'previous_demo_count')::integer, 'replacement'
+  );
+
+  -- Invalid demo score 3 must be rejected
+  v_bad_score := public.teacher_score_demo(v_rep_id, 3, 'invalid');
+  if coalesce((v_bad_score ->> 'ok')::boolean, true) then
+    raise exception 'Expected score=3 to be rejected';
+  end if;
+
+  -- Score all 3 active Round 1 draws (Student A -> 2, Student B -> 2, others -> 1)
+  for v_row in select draw_id, student_id, full_name from t_s7_draws where round_no = 1 and status <> 'absent' loop
+    perform public.teacher_score_demo(
+      v_row.draw_id,
+      case
+        when v_row.student_id = (select id from t.stu where student_no = '2025101') then 2
+        when v_row.student_id = (select id from t.stu where student_no = '2025102') then 2
+        else 1
+      end,
+      'Note for ' || v_row.full_name
+    );
+  end loop;
+
+  -- Round 2: draw 3 students -> MUST pick the 3 students who still have 0 non-absent draws (including the absent student from Round 1!)
+  v_r2 := public.teacher_draw_demo_students(v_cid, 3, 6, 'W6-S2');
+  for v_d in select value from jsonb_array_elements(v_r2 -> 'draws') loop
+    insert into t_s7_draws values (2, (v_d ->> 'draw_id')::uuid, (v_d ->> 'student_id')::uuid, v_d ->> 'full_name', (v_d ->> 'previous_demo_count')::integer, 'drawn');
+    perform public.teacher_score_demo(
+      (v_d ->> 'draw_id')::uuid,
+      case
+        when (v_d ->> 'student_id')::uuid = (select id from t.stu where student_no = '2025101') then 2
+        when (v_d ->> 'student_id')::uuid = (select id from t.stu where student_no = '2025102') then 2
+        else 1
+      end,
+      'Note for ' || (v_d ->> 'full_name')
+    );
+  end loop;
+
+  -- Round 3: everyone now has count=1 -> draw 2 more students, verify both have previous_demo_count = 1
+  v_r3 := public.teacher_draw_demo_students(v_cid, 2, 7, 'W7-S3');
+  for v_d in select value from jsonb_array_elements(v_r3 -> 'draws') loop
+    insert into t_s7_draws values (3, (v_d ->> 'draw_id')::uuid, (v_d ->> 'student_id')::uuid, v_d ->> 'full_name', (v_d ->> 'previous_demo_count')::integer, 'drawn');
+  end loop;
+end
+$$;
+
+reset role;
+select 'step7_fair_demo_draws_and_absent_redraw',
+  (select count(*) from t_s7_draws where round_no = 1 and status = 'absent'),
+  (select count(*) from t_s7_draws where round_no = 1 and status = 'replacement' and prev_cnt = 0),
+  (select bool_and(prev_cnt = 0) from t_s7_draws where round_no = 2),
+  (select count(*) from t_s7_draws where round_no = 2),
+  -- Absent student from Round 1 MUST appear in Round 2 because absent did NOT inflate their draw count!
+  (select exists (
+    select 1 from t_s7_draws d1
+    join t_s7_draws d2 on d2.student_id = d1.student_id and d2.round_no = 2
+    where d1.round_no = 1 and d1.status = 'absent'
+  )),
+  -- Round 1 scored (3) + Round 2 scored (3) = ALL 6 unique students!
+  (select count(distinct student_id) from t_s7_draws where (round_no = 1 and status <> 'absent') or round_no = 2),
+  -- Round 3 starts only after everyone has count=1
+  (select bool_and(prev_cnt = 1) from t_s7_draws where round_no = 3);
+
+-- Clean up Round 3 open draws and give Student A (2,2 -> 100%) and Student B (2,1 -> 75%) exact deterministic second demos
+delete from public.project_demo_draws where class_id = (select id from t.cls where slug='cp2_proj') and status = 'drawn';
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+-- Insert deterministic second demo draw for Student A (score 2) and Student B (score 1) via superuser + teacher_score_demo
+reset role;
+create temp table t_s7_extra_draws(tag text primary key, draw_id uuid);
+with d_a as (
+  insert into public.project_demo_draws (class_id, course_id, student_id, week, session_label, status)
+  values ((select id from t.cls where slug='cp2_proj'), 'cp2', (select id from t.stu where student_no='2025101'), 9, 'W9-Check', 'drawn')
+  returning id
+),
+d_b as (
+  insert into public.project_demo_draws (class_id, course_id, student_id, week, session_label, status)
+  values ((select id from t.cls where slug='cp2_proj'), 'cp2', (select id from t.stu where student_no='2025102'), 9, 'W9-Check', 'drawn')
+  returning id
+)
+insert into t_s7_extra_draws
+select 'stu_a', id from d_a
+union all select 'stu_b', id from d_b;
+grant select on t_s7_extra_draws to authenticated;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step7_score_second_demos_a_and_b',
+  (public.teacher_score_demo((select draw_id from t_s7_extra_draws where tag='stu_a'), 2, 'Private demo feedback ONLY for Aylin') -> 'grade' ->> 'demos_score_pct'),
+  (public.teacher_score_demo((select draw_id from t_s7_extra_draws where tag='stu_b'), 1, 'Private demo feedback ONLY for Burak') -> 'grade' ->> 'demos_score_pct');
+
+-- Student demo privacy: A sees ONLY A's demos (NEVER B's); B sees ONLY B's demos (NEVER A's)!
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+select 'step7_student_demo_privacy_isolation',
+  jsonb_array_length(a -> 'demos'),
+  (a -> 'demos')::text ilike '%Aylin%',
+  (a -> 'demos')::text ilike '%Burak%',
+  jsonb_array_length(b -> 'demos'),
+  (b -> 'demos')::text ilike '%Burak%',
+  (b -> 'demos')::text ilike '%Aylin%'
+from (
+  select
+    public.get_my_project_status('cp2', (select id from t.cls where slug='cp2_proj'), (select token from t.tok where name='s7_stu_a')) a,
+    public.get_my_project_status('cp2', (select id from t.cls where slug='cp2_proj'), (select token from t.tok where name='s7_stu_b')) b
+) x;
+
+-- 28e) Students A & B pass BOTH weekly steps ON TIME (100% steps), then Data Drops (midterm & final)
+select 'step7_students_a_and_b_100pct_steps',
+  a1 ->> 'status', a2 ->> 'status', (a2 -> 'grade' ->> 'steps_score_pct'),
+  b1 ->> 'status', b2 ->> 'status', (b2 -> 'grade' ->> 'steps_score_pct')
+from (
+  select
+    (select variant_index from t_s7_assign where student_no = '2025101') as vi_a,
+    (select variant_index from t_s7_assign where student_no = '2025102') as vi_b
+) v,
+lateral (
+  select public.submit_project_step((select id from t.cls where slug='cp2_proj'), 'w03_plan',
+    jsonb_build_object('count', 10 + v.vi_a, 'mean', round(((10 + v.vi_a) * 1.25)::numeric, 4), 'status', 'OK'),
+    25, (select token from t.tok where name='s7_stu_a')) a1
+) s1,
+lateral (
+  select public.submit_project_step((select id from t.cls where slug='cp2_proj'), 'w05_clean',
+    jsonb_build_object('count', 10 + v.vi_a, 'mean', round(((10 + v.vi_a) * 1.25)::numeric, 4), 'status', 'OK'),
+    28, (select token from t.tok where name='s7_stu_a')) a2
+) s2,
+lateral (
+  select public.submit_project_step((select id from t.cls where slug='cp2_proj'), 'w03_plan',
+    jsonb_build_object('count', 10 + v.vi_b, 'mean', round(((10 + v.vi_b) * 1.25)::numeric, 4), 'status', 'OK'),
+    21, (select token from t.tok where name='s7_stu_b')) b1
+) s3,
+lateral (
+  select public.submit_project_step((select id from t.cls where slug='cp2_proj'), 'w05_clean',
+    jsonb_build_object('count', 10 + v.vi_b, 'mean', round(((10 + v.vi_b) * 1.25)::numeric, 4), 'status', 'OK'),
+    24, (select token from t.tok where name='s7_stu_b')) b2
+) s4;
+
+-- Release midterm & final unseen data drops to Student A, and final drop to Student B
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+create temp table t_s7_drops(tag text primary key, drop_id uuid, variant_index integer);
+
+with d_am as (
+  select public.teacher_release_data_drop((select id from t.cls where slug='cp2_proj'), (select id from t.stu where student_no='2025101'), 'midterm') j
+),
+d_af as (
+  select public.teacher_release_data_drop((select id from t.cls where slug='cp2_proj'), (select id from t.stu where student_no='2025101'), 'final') j
+),
+d_bf as (
+  select public.teacher_release_data_drop((select id from t.cls where slug='cp2_proj'), (select id from t.stu where student_no='2025102'), 'final') j
+)
+insert into t_s7_drops
+select 'a_mid', (j -> 'drop' ->> 'drop_id')::uuid, (j -> 'drop' ->> 'variant_index')::integer from d_am
+union all select 'a_fin', (j -> 'drop' ->> 'drop_id')::uuid, (j -> 'drop' ->> 'variant_index')::integer from d_af
+union all select 'b_fin', (j -> 'drop' ->> 'drop_id')::uuid, (j -> 'drop' ->> 'variant_index')::integer from d_bf;
+
+grant select on t_s7_drops to anon, authenticated;
+
+select 'step7_data_drops_unseen_and_distinct',
+  (select variant_index between 40 and 42 from t_s7_drops where tag='a_mid'),
+  (select variant_index between 40 and 42 from t_s7_drops where tag='a_fin'),
+  (select d1.variant_index <> d2.variant_index from t_s7_drops d1, t_s7_drops d2 where d1.tag='a_mid' and d2.tag='a_fin'),
+  (select d.variant_index <> a.variant_index from t_s7_drops d, t_s7_assign a where d.tag='a_mid' and a.student_no='2025101'),
+  (select d.variant_index <> a.variant_index from t_s7_drops d, t_s7_assign a where d.tag='a_fin' and a.student_no='2025101'),
+  (select variant_index between 40 and 42 from t_s7_drops where tag='b_fin');
+
+-- Verify student data drop visibility (has dataset_payload, ZERO expected_output), cross-student FORBIDDEN, and live output + elapsed_seconds!
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+select 'step7_data_drop_submit_timing_and_security',
+  jsonb_array_length(st -> 'data_drops'),
+  ((st -> 'data_drops' -> 0) ? 'dataset_payload'),
+  ((st -> 'data_drops' -> 0) ? 'expected_output'),
+  ((st -> 'data_drops' -> 0) ? 'fault_summary'),
+  forb ->> 'ok',
+  forb ->> 'code',
+  sub_a ->> 'ok',
+  sub_a ->> 'output_passed',
+  ((sub_a ->> 'elapsed_seconds')::numeric >= 0),
+  sub_b ->> 'ok',
+  sub_b ->> 'output_passed',
+  ((sub_b ->> 'elapsed_seconds')::numeric >= 0)
+from (
+  select
+    (select drop_id from t_s7_drops where tag='a_fin') as a_fin_id,
+    (select variant_index from t_s7_drops where tag='a_fin') as a_fin_vi,
+    (select drop_id from t_s7_drops where tag='b_fin') as b_fin_id,
+    (select variant_index from t_s7_drops where tag='b_fin') as b_fin_vi
+) d,
+lateral (
+  select public.get_my_project_status('cp2', (select id from t.cls where slug='cp2_proj'), (select token from t.tok where name='s7_stu_a')) st
+) q0,
+lateral (
+  select public.submit_project_data_drop(
+    d.a_fin_id, jsonb_build_object('count', 1, 'mean', 1, 'status', 'DROP_OK'),
+    10, (select token from t.tok where name='s7_stu_b')
+  ) forb
+) q1,
+lateral (
+  select public.submit_project_data_drop(
+    d.a_fin_id,
+    jsonb_build_object('count', 10 + d.a_fin_vi, 'mean', round(((10 + d.a_fin_vi) * 1.25)::numeric, 4), 'status', 'DROP_OK'),
+    88, (select token from t.tok where name='s7_stu_a')
+  ) sub_a
+) q2,
+lateral (
+  select public.submit_project_data_drop(
+    d.b_fin_id,
+    jsonb_build_object('count', 10 + d.b_fin_vi, 'mean', round(((10 + d.b_fin_vi) * 1.25)::numeric, 4), 'status', 'DROP_OK'),
+    75, (select token from t.tok where name='s7_stu_b')
+  ) sub_b
+) q3;
+
+-- 28f) Mandatory Final Live Presentation Pass Rule (Student A fails final -> project_passed=false; Student B passes -> 86.50 PASS!)
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step7_mandatory_final_pass_rule_and_grades',
+  bad_lc ->> 'ok',
+  -- Student A: 100% steps + 100% demos + final=40 (passed=false) -> raw=76.00, project_passed=false, fail_reason, weighted=0
+  (sa -> 'drop' ->> 'live_change_status'),
+  (sa -> 'grade' ->> 'steps_score_pct'),
+  (sa -> 'grade' ->> 'demos_score_pct'),
+  (sa -> 'grade' ->> 'final_score_pct'),
+  (sa -> 'grade' ->> 'raw_project_grade'),
+  (sa -> 'grade' ->> 'project_passed'),
+  (sa -> 'grade' ->> 'fail_reason'),
+  (sa -> 'grade' ->> 'weighted_score'),
+  -- Student B: 100% steps + 75% demos + final=85 (passed=true) -> raw=86.50, project_passed=true, weighted=86.50
+  (sb -> 'drop' ->> 'live_change_status'),
+  (sb -> 'grade' ->> 'steps_score_pct'),
+  (sb -> 'grade' ->> 'demos_score_pct'),
+  (sb -> 'grade' ->> 'final_score_pct'),
+  (sb -> 'grade' ->> 'raw_project_grade'),
+  (sb -> 'grade' ->> 'project_passed'),
+  (sb -> 'grade' -> 'fail_reason') = 'null'::jsonb,
+  (sb -> 'grade' ->> 'weighted_score')
+from (
+  select public.teacher_score_data_drop((select drop_id from t_s7_drops where tag='a_fin'), 'Edit threshold', 'maybe', 40, false, 'bad status') bad_lc
+) q0,
+lateral (
+  select public.teacher_score_data_drop((select drop_id from t_s7_drops where tag='a_fin'), 'Add cutoff filter', 'no', 40, false, 'Could not explain code or finish live edit') sa
+) q1,
+lateral (
+  select public.teacher_score_data_drop((select drop_id from t_s7_drops where tag='b_fin'), 'Add cutoff filter', 'yes', 85, true, 'Clear explanation and clean live change') sb
+) q2;
+
+-- Also verify persisted public.grades (component = 'project') rows match server calculation 1:1
+reset role;
+select 'step7_persisted_grades_table_match',
+  ga.score, ga.weighted_score, ga.breakdown ->> 'project_passed', ga.breakdown ->> 'fail_reason',
+  gb.score, gb.weighted_score, gb.breakdown ->> 'project_passed', (gb.breakdown -> 'fail_reason') = 'null'::jsonb
+from public.grades ga
+join public.grades gb
+  on gb.class_id = ga.class_id and gb.component = 'project'
+where ga.class_id = (select id from t.cls where slug='cp2_proj')
+  and ga.component = 'project'
+  and ga.student_id = (select id from t.stu where student_no='2025101')
+  and gb.student_id = (select id from t.stu where student_no='2025102');
+
+-- 28g) teacher_get_project_grid shape & teacher_delete_roster class-scoped cleanup
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step7_teacher_project_grid',
+  g ->> 'ok',
+  g ->> 'course_id',
+  jsonb_array_length(g -> 'projects'),
+  jsonb_array_length(g -> 'steps'),
+  jsonb_array_length(g -> 'students'),
+  jsonb_array_length(g -> 'recent_drops'),
+  (select e -> 'grade' ->> 'project_passed' from jsonb_array_elements(g -> 'students') e where e ->> 'student_no' = '2025101'),
+  (select e -> 'grade' ->> 'raw_project_grade' from jsonb_array_elements(g -> 'students') e where e ->> 'student_no' = '2025102')
+from (
+  select public.teacher_get_project_grid((select id from t.cls where slug='cp2_proj')) g
+) x;
+
+-- Verify link_google_with_pin safely merges Step 7 project rows & recomputes project grade
+reset role;
+insert into auth.users (id, email, raw_user_meta_data)
+values ('00000000-0000-0000-0000-00000000000f', 'deniz.s7@school.edu', '{"full_name":"Deniz Google S7"}')
+on conflict (id) do nothing;
+
+with gs as (
+  insert into public.students (auth_user_id, full_name)
+  values ('00000000-0000-0000-0000-00000000000f', 'Deniz Google S7')
+  returning id
+)
+insert into public.project_demo_draws (class_id, course_id, student_id, week, session_label, status, score, note, scored_at)
+select (select id from t.cls where slug='cp2_proj'), 'cp2', gs.id, 10, 'W10-Merge', 'scored', 2, 'Merged demo', now()
+from gs;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000f', false);
+
+select 'step7_link_google_merges_project_rows',
+  j ->> 'ok',
+  j ->> 'linked',
+  j ->> 'merged',
+  j ->> 'student_no',
+  jsonb_array_length(public.get_my_project_status('cp2', (select id from t.cls where slug='cp2_proj'), null) -> 'demos')
+from (
+  select public.link_google_with_pin('2025104', (select pin from t.pins where student_no='2025104')) j
+) x;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+
+select 'step7_delete_roster_cleans_project_rows',
+  public.teacher_delete_roster((select id from t.cls where slug='cp2_proj'), 'DELETE') ->> 'ok';
+
+reset role;
+select 'step7_delete_roster_verified_clean',
+  (select count(*) from public.project_assignments where class_id = (select id from t.cls where slug='cp2_proj')),
+  (select count(*) from public.project_step_submissions where class_id = (select id from t.cls where slug='cp2_proj')),
+  (select count(*) from public.project_demo_draws where class_id = (select id from t.cls where slug='cp2_proj')),
+  (select count(*) from public.project_data_drops where class_id = (select id from t.cls where slug='cp2_proj')),
+  (select count(*) from public.grades where class_id = (select id from t.cls where slug='cp2_proj') and component = 'project'),
+  (select count(*) > 0 from public.class_memberships where class_id = (select id from t.cls where slug='dsa'));

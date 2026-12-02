@@ -3012,6 +3012,83 @@
   }
 
   // -------------------------------------------------------------------------
+  // Step 7: Term Projects — Student RPC Wrappers
+  // -------------------------------------------------------------------------
+
+  async function getMyProjectStatus(courseId, opts = {}) {
+    requireAppAccess("Enter your class code to view your term project.");
+    const cid = resolveEffectiveCourseId(courseId);
+    const classId = (opts && (opts.classId || opts.class_id))
+      ? String(opts.classId || opts.class_id)
+      : (getActiveClassId(cid) || null);
+    return callProtectedRpc(
+      "get_my_project_status",
+      {
+        p_course_id: cid,
+        p_class_id: classId,
+        p_guest_token: guestTokenParam()
+      },
+      "Offline — could not load your term project right now."
+    );
+  }
+
+  async function getProjectStepDataset(classId, stepId) {
+    requireAppAccess("Enter your class code to load your project dataset.");
+    const effectiveClassId = classId || getActiveClassId();
+    return callProtectedRpc(
+      "get_project_step_dataset",
+      {
+        p_class_id: effectiveClassId ? String(effectiveClassId) : null,
+        p_step_id: String(stepId || "").trim(),
+        p_guest_token: guestTokenParam()
+      },
+      "Offline — could not load your dataset right now."
+    );
+  }
+
+  async function submitProjectStep(classId, stepId, output, ops = null) {
+    requireAppAccess("Enter your class code to submit this project step.");
+    const effectiveClassId = classId || getActiveClassId();
+    const opsNum = (ops === null || ops === undefined || ops === "") ? null : Number(ops);
+    const opsVal = opsNum !== null && Number.isFinite(opsNum) ? Math.max(0, Math.round(opsNum)) : null;
+    const data = await callProtectedRpc(
+      "submit_project_step",
+      {
+        p_class_id: effectiveClassId ? String(effectiveClassId) : null,
+        p_step_id: String(stepId || "").trim(),
+        p_output: output && typeof output === "object" ? output : {},
+        p_ops: opsVal,
+        p_guest_token: guestTokenParam()
+      },
+      "Offline — could not submit your project step right now."
+    );
+    if (data && data.ok && globalThis.PQ && typeof PQ.emit === "function") {
+      try { PQ.emit("project-updated", data); } catch {}
+    }
+    return data;
+  }
+
+  async function submitProjectDataDrop(dropId, output, ops = null) {
+    requireAppAccess("Enter your class code to submit your live data drop.");
+    const opsNum = (ops === null || ops === undefined || ops === "") ? null : Number(ops);
+    const opsVal = opsNum !== null && Number.isFinite(opsNum) ? Math.max(0, Math.round(opsNum)) : null;
+    const data = await callProtectedRpc(
+      "submit_project_data_drop",
+      {
+        p_drop_id: String(dropId || "").trim(),
+        p_output: output && typeof output === "object" ? output : {},
+        p_ops: opsVal,
+        p_guest_token: guestTokenParam()
+      },
+      "Offline — could not submit your live data drop right now."
+    );
+    if (data && data.ok && globalThis.PQ && typeof PQ.emit === "function") {
+      try { PQ.emit("project-updated", data); } catch {}
+    }
+    return data;
+  }
+
+  // -------------------------------------------------------------------------
   // Server-Issued Challenge Attempts, Authoritative Reward Claims & Guest Sync
   // -------------------------------------------------------------------------
 
@@ -3728,6 +3805,171 @@
         p_class_id: String(classId)
       },
       "Offline — could not load class pacing and grades right now."
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Step 7: Term Projects — Teacher-Only RPC Wrappers
+  // -------------------------------------------------------------------------
+
+  async function teacherSetProjectPolicy(classId, policyPayload) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_set_project_policy",
+      {
+        p_class_id: String(classId),
+        p_policy: policyPayload && typeof policyPayload === "object" ? policyPayload : {}
+      },
+      "Offline — could not save the project grading policy right now."
+    );
+  }
+
+  async function teacherAssignProjectsRandom(classId, projectSlugs = null, reassignExisting = false) {
+    requireTeacher();
+    let slugs = projectSlugs;
+    let reassign = reassignExisting;
+    if (projectSlugs && typeof projectSlugs === "object" && !Array.isArray(projectSlugs)) {
+      slugs = projectSlugs.projectSlugs ?? projectSlugs.project_slugs ?? null;
+      reassign = projectSlugs.reassignExisting ?? projectSlugs.reassign_existing ?? false;
+    } else if (typeof projectSlugs === "boolean") {
+      reassign = projectSlugs;
+      slugs = null;
+    }
+    const cleanSlugs = Array.isArray(slugs) && slugs.length
+      ? slugs.map((s) => String(s || "").trim()).filter(Boolean)
+      : null;
+    return callProtectedRpc(
+      "teacher_assign_projects_random",
+      {
+        p_class_id: String(classId),
+        p_project_slugs: cleanSlugs,
+        p_reassign_existing: !!reassign
+      },
+      "Offline — could not assign projects right now."
+    );
+  }
+
+  async function teacherAssignStudentProject(classId, studentId, projectSlug, variantIndex = null) {
+    requireTeacher();
+    const rawVar = (variantIndex === null || variantIndex === undefined || variantIndex === "") ? null : Number(variantIndex);
+    const vIdx = rawVar !== null && Number.isFinite(rawVar) ? Math.max(0, Math.round(rawVar)) : null;
+    return callProtectedRpc(
+      "teacher_assign_student_project",
+      {
+        p_class_id: String(classId),
+        p_student_id: String(studentId),
+        p_project_slug: String(projectSlug || "").trim(),
+        p_variant_index: vIdx
+      },
+      "Offline — could not assign the student project right now."
+    );
+  }
+
+  async function teacherDrawDemoStudents(classId, count = 3, week = null, sessionLabel = null) {
+    requireTeacher();
+    let c = count;
+    let wk = week;
+    let lbl = sessionLabel;
+    if (count && typeof count === "object") {
+      c = count.count ?? 3;
+      wk = count.week ?? null;
+      lbl = count.sessionLabel ?? count.session_label ?? null;
+    }
+    const countVal = Math.max(1, Math.round(Number(c) || 3));
+    const wkNum = (wk === null || wk === undefined || wk === "") ? null : Number(wk);
+    const wkVal = wkNum !== null && Number.isFinite(wkNum) && wkNum >= 1 ? Math.round(wkNum) : null;
+    const cleanLbl = lbl == null || String(lbl).trim() === "" ? null : String(lbl).trim();
+    return callProtectedRpc(
+      "teacher_draw_demo_students",
+      {
+        p_class_id: String(classId),
+        p_count: countVal,
+        p_week: wkVal,
+        p_session_label: cleanLbl
+      },
+      "Offline — could not draw demo students right now."
+    );
+  }
+
+  async function teacherMarkDemoAbsentAndRedraw(drawId) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_mark_demo_absent_and_redraw",
+      {
+        p_draw_id: String(drawId)
+      },
+      "Offline — could not mark absent and redraw right now."
+    );
+  }
+
+  async function teacherScoreDemo(drawId, score, note = null) {
+    requireTeacher();
+    const cleanNote = note == null || String(note).trim() === "" ? null : String(note).trim();
+    return callProtectedRpc(
+      "teacher_score_demo",
+      {
+        p_draw_id: String(drawId),
+        p_score: Math.round(Number(score)),
+        p_note: cleanNote
+      },
+      "Offline — could not save the demo score right now."
+    );
+  }
+
+  async function teacherReleaseDataDrop(classId, studentId, phase) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_release_data_drop",
+      {
+        p_class_id: String(classId),
+        p_student_id: String(studentId),
+        p_phase: String(phase || "").trim().toLowerCase()
+      },
+      "Offline — could not release the unseen dataset right now."
+    );
+  }
+
+  async function teacherScoreDataDrop(dropId, liveChangeTask, liveChangeStatus, score, passed, note = null) {
+    requireTeacher();
+    let task = liveChangeTask;
+    let status = liveChangeStatus;
+    let sc = score;
+    let pass = passed;
+    let nt = note;
+    if (liveChangeTask && typeof liveChangeTask === "object") {
+      task = liveChangeTask.liveChangeTask ?? liveChangeTask.live_change_task ?? null;
+      status = liveChangeTask.liveChangeStatus ?? liveChangeTask.live_change_status ?? null;
+      sc = liveChangeTask.score ?? liveChangeTask.presentation_score ?? 0;
+      pass = liveChangeTask.passed ?? liveChangeTask.presentation_passed ?? false;
+      nt = liveChangeTask.note ?? liveChangeTask.teacher_note ?? null;
+    }
+    const cleanTask = task == null || String(task).trim() === "" ? null : String(task).trim();
+    const cleanStatus = status == null || String(status).trim() === "" ? null : String(status).trim().toLowerCase();
+    const scoreNum = Number(sc);
+    const scoreVal = Number.isFinite(scoreNum) ? Math.max(0, Math.min(100, scoreNum)) : 0;
+    const cleanNote = nt == null || String(nt).trim() === "" ? null : String(nt).trim();
+    return callProtectedRpc(
+      "teacher_score_data_drop",
+      {
+        p_drop_id: String(dropId),
+        p_live_change_task: cleanTask,
+        p_live_change_status: cleanStatus,
+        p_score: scoreVal,
+        p_passed: !!pass,
+        p_note: cleanNote
+      },
+      "Offline — could not save the presentation result right now."
+    );
+  }
+
+  async function teacherGetProjectGrid(classId) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_get_project_grid",
+      {
+        p_class_id: String(classId)
+      },
+      "Offline — could not load the project grid right now."
     );
   }
 
@@ -4952,6 +5194,11 @@
       submitPlacementDiagnostic,
       // Step 4: Cross-course review activity tracking
       recordReviewActivity,
+      // Step 7: Term projects (student + live data drops)
+      getMyProjectStatus,
+      getProjectStepDataset,
+      submitProjectStep,
+      submitProjectDataDrop,
       // Teacher-only class management, roster, answer vault & dashboard wrappers
       teacherGetClassOverview,
       teacherCreateClass,
@@ -4963,6 +5210,16 @@
       teacherSetCheckpointPolicy,
       teacherSetCheckpointExcused,
       teacherGetClassPacingGrid,
+      // Step 7: Teacher project management, random demos & live data drops
+      teacherSetProjectPolicy,
+      teacherAssignProjectsRandom,
+      teacherAssignStudentProject,
+      teacherDrawDemoStudents,
+      teacherMarkDemoAbsentAndRedraw,
+      teacherScoreDemo,
+      teacherReleaseDataDrop,
+      teacherScoreDataDrop,
+      teacherGetProjectGrid,
       teacherGetLeagueAnalytics,
       teacherRecomputeClassLeague,
       teacherRotateClassCode,

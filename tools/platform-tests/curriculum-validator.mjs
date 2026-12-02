@@ -200,11 +200,19 @@ for (const entry of registeredEntries) {
 // ---------------------------------------------------------------------------
 function parsePrivateVaultIds() {
   if (!fs.existsSync(PRIVATE_SQL_PATH)) {
-    return { exists: false, akByCourse: new Map(), gcByCourse: new Map(), duplicateAk: [], duplicateGc: [] };
+    return {
+      exists: false,
+      akByCourse: new Map(),
+      gcByCourse: new Map(),
+      projDefsByCourse: new Map(),
+      duplicateAk: [],
+      duplicateGc: [],
+    };
   }
   const sql = readText(PRIVATE_SQL_PATH);
   const akByCourse = new Map();
   const gcByCourse = new Map();
+  const projDefsByCourse = new Map();
   const seenAk = new Set();
   const seenGc = new Set();
   const duplicateAk = [];
@@ -232,7 +240,16 @@ function parsePrivateVaultIds() {
     gcByCourse.get(courseId).set(itemId, kind);
   }
 
-  return { exists: true, akByCourse, gcByCourse, duplicateAk, duplicateGc };
+  // Matches: insert into public.project_definitions (course_id, project_slug, project_number, ...) values ('cp2', 'motor-current', 1, ...)
+  const projDefRe =
+    /insert\s+into\s+public\.project_definitions\s*\(\s*course_id\s*,\s*project_slug\s*,\s*project_number\b[^)]*\)\s*values\s*\(\s*E?'([^']+)'\s*,\s*E?'([^']+)'\s*,\s*(\d+)/gi;
+  for (const m of sql.matchAll(projDefRe)) {
+    const [, courseId, slug, numStr] = m;
+    if (!projDefsByCourse.has(courseId)) projDefsByCourse.set(courseId, new Map());
+    projDefsByCourse.get(courseId).set(slug, Number(numStr));
+  }
+
+  return { exists: true, akByCourse, gcByCourse, projDefsByCourse, duplicateAk, duplicateGc };
 }
 
 const vault = parsePrivateVaultIds();
@@ -265,6 +282,10 @@ const FORBIDDEN_ITEM_KEYS = new Set([
   "breaks",
   "expected_growth_class",
   "expectedGrowthClass",
+  "expected_output",
+  "expectedOutput",
+  "fault_summary",
+  "faultSummary",
   "budget_mis",
   "growth_mis",
 ]);
@@ -501,13 +522,16 @@ for (const entry of registeredEntries) {
     badNav.length ? `${badNav.length} invalid entries` : `${pack.navigation.filter(Boolean).length} routes`
   );
 
-  // DSA isolation: zero CP1-only modes (Bug Hunt, CodeBots, Sensor Project)
+  // DSA isolation: zero CP1-only modes (Bug Hunt, CodeBots, Sensor Project) + Step 7 "Project Lab" nav entry
   if (cid === "dsa") {
     const forbiddenDsaRoutes = new Set(["bugs", "bots", "sensor-project", "bugbot", "escape"]);
     const forbiddenDsaLabels = /\b(?:bug hunt|codebots|sensor project)\b/i;
     const dsaLeaks = (pack.navigation || [])
       .filter(Boolean)
       .filter((n) => forbiddenDsaRoutes.has(n.route) || forbiddenDsaLabels.test(n.label));
+    const hasProjectLabNav = (pack.navigation || [])
+      .filter(Boolean)
+      .some((n) => n.route === "projects" && n.label === "Project Lab");
     const forbiddenDsaItemTypes = new Set(["bug", "bot", "codebots", "bugbot", "sensor-project"]);
     const dsaItemModeLeaks = (pack.items || []).filter((it) =>
       forbiddenDsaItemTypes.has(String(it?.activity_type || it?.type || "").toLowerCase())
@@ -517,11 +541,11 @@ for (const entry of registeredEntries) {
       (!pack.modes?.bugbot || pack.modes.bugbot.length === 0) &&
       pack.modes?.capstone == null;
     check(
-      "manifest (dsa): strictly zero CP1-only modes (Bug Hunt / CodeBots / Sensor Project) in nav, modes & items",
-      dsaLeaks.length === 0 && dsaItemModeLeaks.length === 0 && hasNoCp1Modes,
-      dsaLeaks.length || dsaItemModeLeaks.length || !hasNoCp1Modes
-        ? `navLeaks=${dsaLeaks.map((x) => x.route).join(",")}, itemLeaks=${dsaItemModeLeaks.map((x) => x.id).join(",")}, modesClean=${hasNoCp1Modes}`
-        : "clean DSA-native navigation, modes & items"
+      'manifest (dsa): includes "Project Lab" nav entry & strictly zero CP1-only modes (Bug Hunt / CodeBots / Sensor Project) in nav, modes & items',
+      hasProjectLabNav && dsaLeaks.length === 0 && dsaItemModeLeaks.length === 0 && hasNoCp1Modes,
+      !hasProjectLabNav || dsaLeaks.length || dsaItemModeLeaks.length || !hasNoCp1Modes
+        ? `projectLabNav=${hasProjectLabNav}, navLeaks=${dsaLeaks.map((x) => x.route).join(",")}, itemLeaks=${dsaItemModeLeaks.map((x) => x.id).join(",")}, modesClean=${hasNoCp1Modes}`
+        : 'clean DSA-native navigation (incl. "Project Lab"), modes & items'
     );
   }
 
@@ -873,6 +897,185 @@ for (const entry of registeredEntries) {
     hydrateOk && Array.isArray(hydratedPQC.worlds) && hydratedPQC.worlds.length === 14,
     hydrateErr || `worlds=${hydratedPQC.worlds?.length}`
   );
+
+  // Step 7: Term Projects Catalog & Weekly In-Class Schedule Validation (CP2 & DSA)
+  if (cid === "cp2" || cid === "dsa") {
+    const expectedHours = cid === "cp2" ? "5 h / week" : "3 h / week";
+    const expectedStepIds =
+      cid === "cp2"
+        ? ["w03_plan", "w05_clean", "w07_numpy_plot", "w09_tests", "w10_modules", "w12_extend"]
+        : ["w04_naive", "w07_improve1", "w09_improve2", "w12_graph", "w14_bench"];
+    const expectedStepsPerProject = expectedStepIds.length;
+    const expectedTotalSteps = 12 * expectedStepsPerProject;
+    const globalName = cid === "cp2" ? "PQ_CP2_PROJECTS" : "PQ_DSA_PROJECTS";
+
+    const schedText = typeof pack.inClassSchedule === "string" ? pack.inClassSchedule.trim() : "";
+    const hydratedSchedText = typeof hydratedPQC.inClassSchedule === "string" ? hydratedPQC.inClassSchedule.trim() : "";
+    check(
+      `step7-schedule (${cid}): pack.inClassSchedule & hydrated PQC.inClassSchedule define "${expectedHours}" schedule`,
+      schedText.includes(expectedHours) &&
+        /random demos/i.test(schedText) &&
+        /presentations/i.test(schedText) &&
+        hydratedSchedText === schedText,
+      schedText ? schedText.slice(0, 90) : "missing inClassSchedule"
+    );
+
+    const globalCatalog = sb[globalName];
+    const globalDesc = Object.getOwnPropertyDescriptor(sb, globalName);
+    const catalogArr = Array.isArray(pack.projects) ? pack.projects : [];
+    const hydratedProjArr = Array.isArray(hydratedPQC.projects) ? hydratedPQC.projects : [];
+    const globalFrozenOk =
+      Array.isArray(globalCatalog) &&
+      Object.isFrozen(globalCatalog) &&
+      globalCatalog.every((p) => Object.isFrozen(p)) &&
+      Boolean(globalDesc && globalDesc.writable === false && globalDesc.configurable === false);
+
+    const projNumbers = [];
+    const projSlugs = new Set();
+    const dupSlugs = [];
+    const projSchemaErrors = [];
+    const projLeakErrors = [];
+    let totalSteps = 0;
+
+    for (let i = 0; i < catalogArr.length; i++) {
+      const p = catalogArr[i];
+      const tag = `${cid}.projects[${p?.slug || i}]`;
+      if (!p || typeof p !== "object") {
+        projSchemaErrors.push(`${tag}: not an object`);
+        continue;
+      }
+      if (p.course_id !== cid) projSchemaErrors.push(`${tag}: course_id(${p.course_id}!=${cid})`);
+      const num = Number(p.number);
+      projNumbers.push(num);
+      if (!Number.isInteger(num) || num !== i + 1) {
+        projSchemaErrors.push(`${tag}: expected number ${i + 1}, got ${p.number}`);
+      }
+      if (typeof p.slug !== "string" || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(p.slug)) {
+        projSchemaErrors.push(`${tag}: invalid slug ${p.slug}`);
+      } else {
+        if (projSlugs.has(p.slug)) dupSlugs.push(p.slug);
+        projSlugs.add(p.slug);
+      }
+      if (typeof p.title !== "string" || !p.title.trim()) projSchemaErrors.push(`${tag}: missing title`);
+      if (typeof p.summary !== "string" || !p.summary.trim()) projSchemaErrors.push(`${tag}: missing summary`);
+      if (typeof p.websiteUrl !== "string" || !p.websiteUrl.includes(`${p.slug}.html`)) {
+        projSchemaErrors.push(`${tag}: invalid websiteUrl ${p.websiteUrl}`);
+      }
+      if (p.publicSample === undefined || p.publicSample === null || String(p.publicSample).trim() === "") {
+        projSchemaErrors.push(`${tag}: missing publicSample`);
+      }
+      if (typeof p.starterCode !== "string" || !p.starterCode.includes("def run_step")) {
+        projSchemaErrors.push(`${tag}: starterCode missing def run_step`);
+      }
+      if (cid === "dsa" && (typeof p.complexityTrajectory !== "string" || !p.complexityTrajectory.trim())) {
+        projSchemaErrors.push(`${tag}: missing complexityTrajectory`);
+      }
+
+      const steps = Array.isArray(p.steps) ? p.steps : [];
+      if (steps.length !== expectedStepsPerProject) {
+        projSchemaErrors.push(`${tag}: expected ${expectedStepsPerProject} steps, got ${steps.length}`);
+      }
+      const seenStepIds = new Set();
+      for (let sIdx = 0; sIdx < steps.length; sIdx++) {
+        const st = steps[sIdx];
+        totalSteps++;
+        const sTag = `${tag}.steps[${st?.step_id || sIdx}]`;
+        if (!st || typeof st !== "object") {
+          projSchemaErrors.push(`${sTag}: not an object`);
+          continue;
+        }
+        if (st.step_id !== expectedStepIds[sIdx]) {
+          projSchemaErrors.push(`${sTag}: expected step_id ${expectedStepIds[sIdx]}, got ${st.step_id}`);
+        }
+        if (seenStepIds.has(st.step_id)) projSchemaErrors.push(`${sTag}: duplicate step_id`);
+        seenStepIds.add(st.step_id);
+        if (Number(st.order_idx) !== sIdx + 1) {
+          projSchemaErrors.push(`${sTag}: expected order_idx ${sIdx + 1}, got ${st.order_idx}`);
+        }
+        const wk = Number(st.week);
+        const dueWk = Number(st.due_week);
+        if (!Number.isInteger(wk) || wk < 1 || wk > 14) {
+          projSchemaErrors.push(`${sTag}: invalid week ${st.week}`);
+        }
+        if (!Number.isInteger(dueWk) || dueWk < 1 || dueWk > 14 || (Number.isInteger(wk) && dueWk < wk)) {
+          projSchemaErrors.push(`${sTag}: invalid due_week ${st.due_week} (week=${st.week})`);
+        }
+        if (typeof st.label !== "string" || !st.label.trim()) projSchemaErrors.push(`${sTag}: missing label`);
+        if (typeof st.prompt !== "string" || !st.prompt.trim()) projSchemaErrors.push(`${sTag}: missing prompt`);
+        if (typeof st.starterCode !== "string" || !st.starterCode.includes("def run_step")) {
+          projSchemaErrors.push(`${sTag}: starterCode missing def run_step`);
+        }
+        const oKeys = Array.isArray(st.outputKeys) ? st.outputKeys : [];
+        if (oKeys.length === 0) {
+          projSchemaErrors.push(`${sTag}: empty outputKeys`);
+        } else {
+          const seenKeys = new Set();
+          for (const okEntry of oKeys) {
+            if (
+              !okEntry ||
+              typeof okEntry.key !== "string" ||
+              !okEntry.key.trim() ||
+              typeof okEntry.type !== "string" ||
+              !okEntry.type.trim() ||
+              typeof okEntry.desc !== "string" ||
+              !okEntry.desc.trim()
+            ) {
+              projSchemaErrors.push(`${sTag}: malformed outputKey ${JSON.stringify(okEntry)}`);
+            } else {
+              if (seenKeys.has(okEntry.key)) projSchemaErrors.push(`${sTag}: duplicate outputKey ${okEntry.key}`);
+              seenKeys.add(okEntry.key);
+            }
+          }
+          const schemaKeys = Array.isArray(p.outputSchema?.[st.step_id]) ? p.outputSchema[st.step_id] : [];
+          if (schemaKeys.length !== oKeys.length) {
+            projSchemaErrors.push(`${sTag}: outputSchema mismatch (${schemaKeys.length} vs ${oKeys.length})`);
+          }
+        }
+      }
+
+      scanObjectForLeaks(p, tag, projLeakErrors);
+    }
+
+    const expectedNumbers = Array.from({ length: 12 }, (_, idx) => idx + 1);
+    check(
+      `step7-projects (${cid}): 12 projects × ${expectedStepsPerProject} steps (${expectedTotalSteps} steps), exact numbering 1..12, unique slugs, valid due_week & outputKeys, frozen ${globalName}`,
+      globalFrozenOk &&
+        catalogArr.length === 12 &&
+        hydratedProjArr.length === 12 &&
+        totalSteps === expectedTotalSteps &&
+        projSlugs.size === 12 &&
+        dupSlugs.length === 0 &&
+        JSON.stringify(projNumbers) === JSON.stringify(expectedNumbers) &&
+        projSchemaErrors.length === 0,
+      projSchemaErrors.length || dupSlugs.length || !globalFrozenOk
+        ? `frozen=${globalFrozenOk}, projects=${catalogArr.length}, steps=${totalSteps}, dupSlugs=[${dupSlugs.join(",")}], errs=${projSchemaErrors.slice(0, 6).join(" | ")}`
+        : `12 projects, ${totalSteps} steps, 12 unique slugs, frozen ${globalName}`
+    );
+
+    check(
+      `step7-projects-no-leak (${cid}): ZERO forbidden/answer/expected_output/fault_summary keys in public project catalog`,
+      projLeakErrors.length === 0,
+      projLeakErrors.length ? projLeakErrors.slice(0, 8).join("; ") : `0 leaks across 12 projects / ${totalSteps} steps`
+    );
+
+    if (vault.exists) {
+      const sqlDefs = vault.projDefsByCourse.get(cid) || new Map();
+      const missingDefs = [];
+      for (const p of catalogArr) {
+        if (!sqlDefs.has(p.slug) || sqlDefs.get(p.slug) !== Number(p.number)) {
+          missingDefs.push(`${p.slug}(#${p.number})`);
+        }
+      }
+      const orphanDefs = [...sqlDefs.keys()].filter((slug) => !projSlugs.has(slug));
+      check(
+        `step7-projects-vault (${cid}): 12/12 project_definitions in platform-migration.sql match catalog slugs & numbers`,
+        sqlDefs.size === 12 && missingDefs.length === 0 && orphanDefs.length === 0,
+        missingDefs.length || orphanDefs.length || sqlDefs.size !== 12
+          ? `sqlDefs=${sqlDefs.size}, missing=[${missingDefs.join(",")}], orphan=[${orphanDefs.join(",")}]`
+          : "12/12 exact project_definitions parity"
+      );
+    }
+  }
 
   // Step 3 4-Part Weekly Content Rule (CORE / PRACTICE / CHALLENGE / CHECKPOINT + randomised checkpoint variants)
   const fourPartReport = validatePackFourPartRule(pack);

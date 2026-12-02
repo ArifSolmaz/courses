@@ -6212,6 +6212,1932 @@
   }
 
   // ------------------------------------------------------------------
+  // 10D. Teacher Mode: Term Projects Manager (CP2 & DSA)
+  // ------------------------------------------------------------------
+  let projectStylesInjected = false;
+
+  const DEMO_SCORE_RUBRIC = Object.freeze([
+    Object.freeze({ score: 0, short: "0", label: "0 — Not ready / cannot explain", cls: "score-0" }),
+    Object.freeze({ score: 1, short: "1", label: "1 — Works, weak explanation", cls: "score-1" }),
+    Object.freeze({ score: 2, short: "2", label: "2 — Works & explains clearly", cls: "score-2" })
+  ]);
+
+  const LIVE_CHANGE_OPTIONS = Object.freeze([
+    Object.freeze({ value: "yes", label: "Yes" }),
+    Object.freeze({ value: "partly", label: "Partly" }),
+    Object.freeze({ value: "no", label: "No" })
+  ]);
+
+  function ensureProjectStyles() {
+    if (projectStylesInjected || typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("pq-teacher-projects-style")) {
+      projectStylesInjected = true;
+      return;
+    }
+    projectStylesInjected = true;
+    const style = document.createElement("style");
+    style.id = "pq-teacher-projects-style";
+    style.textContent = [
+      ".pq-teacher-projects{display:flex;flex-direction:column;gap:14px;min-width:0}",
+      ".pq-proj-policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px 14px}",
+      ".pq-proj-policy-grid .field{min-width:0;display:flex;flex-direction:column;gap:4px}",
+      ".pq-proj-dist-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:8px}",
+      ".pq-proj-dist-chip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--sunk);font-size:12.5px;min-width:0}",
+      ".pq-proj-dist-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto}",
+      ".pq-proj-reassign-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;padding:10px 12px;border-radius:6px;border:1px solid var(--line);background:var(--sunk)}",
+      ".pq-proj-reassign-bar .field{display:flex;flex-direction:column;gap:3px;min-width:160px;flex:1 1 180px}",
+      ".pq-proj-demo-controls,.pq-proj-drop-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px}",
+      ".pq-proj-demo-controls .field,.pq-proj-drop-controls .field{display:flex;flex-direction:column;gap:3px;min-width:130px}",
+      ".pq-proj-demo-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:10px}",
+      ".pq-proj-demo-card{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:8px;border:1.5px solid var(--line);background:var(--sunk)}",
+      ".pq-proj-score-group{display:flex;flex-direction:column;gap:5px}",
+      ".pq-proj-score-btn{display:flex;align-items:center;gap:8px;text-align:left;padding:6px 10px;border-radius:6px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:12.5px;cursor:pointer;font-weight:600}",
+      ".pq-proj-score-btn:hover:not(:disabled){border-color:var(--blue)}",
+      ".pq-proj-score-btn:disabled{opacity:.6;cursor:not-allowed}",
+      ".pq-proj-score-btn.on.score-0{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}",
+      ".pq-proj-score-btn.on.score-1{border-color:var(--warn);background:var(--warn-soft);color:var(--warn)}",
+      ".pq-proj-score-btn.on.score-2{border-color:var(--ok);background:var(--ok-soft);color:var(--ok)}",
+      ".pq-proj-drop-list{display:flex;flex-direction:column;gap:10px}",
+      ".pq-proj-drop-card{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:8px;border:1.5px solid var(--line);background:var(--sunk)}",
+      ".pq-proj-drop-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px 12px;padding-top:8px;border-top:1px solid var(--line)}",
+      ".pq-proj-drop-form .field{display:flex;flex-direction:column;gap:4px;min-width:0}",
+      ".pq-proj-drop-form .seg{align-self:flex-start}",
+      ".pq-proj-output-summary{font-family:var(--f-mono);font-size:11.5px;padding:6px 8px;border-radius:5px;border:1px solid var(--line);background:var(--card);word-break:break-word;line-height:1.4}",
+      ".pq-proj-grid-proj-col{min-width:142px;max-width:190px}",
+      ".pq-proj-grid-step-col{min-width:82px}",
+      ".pq-proj-grid-meta-col{min-width:96px}",
+      ".pq-proj-grid-grade-col{min-width:132px}",
+      ".pq-proj-cell{display:flex;flex-direction:column;gap:3px}",
+      ".pq-proj-cell .pill{align-self:flex-start;font-size:10.5px;padding:1px 6px}"
+    ].join("\n");
+    document.head.appendChild(style);
+  }
+
+  function normalizeProjectPolicy(rawPol) {
+    const src = (rawPol && typeof rawPol === "object") ? rawPol : {};
+    const clamp = (v, min, max, fallback) => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.max(min, Math.min(max, n));
+    };
+    return {
+      steps_weight_pct: clamp(src.steps_weight_pct, 0, 100, 30),
+      demos_weight_pct: clamp(src.demos_weight_pct, 0, 100, 30),
+      final_weight_pct: clamp(src.final_weight_pct, 0, 100, 40),
+      late_step_score_pct: clamp(src.late_step_score_pct, 0, 100, 0),
+      require_final_pass: src.require_final_pass === undefined ? true : !!src.require_final_pass
+    };
+  }
+
+  function formatProjectNumber(num) {
+    const n = Number(num);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    return "#" + String(Math.round(n)).padStart(2, "0");
+  }
+
+  function formatElapsedSeconds(sec) {
+    if (sec === null || sec === undefined || sec === "") return "—";
+    const n = Number(sec);
+    if (!Number.isFinite(n) || n < 0) return "—";
+    const total = Math.round(n);
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hrs > 0) return hrs + "h " + mins + "m " + secs + "s";
+    if (mins > 0) return mins + "m " + secs + "s";
+    return secs + "s";
+  }
+
+  function formatOutputSummary(outputObj, opsCount) {
+    const parts = [];
+    if (outputObj && typeof outputObj === "object" && !Array.isArray(outputObj)) {
+      for (const [k, v] of Object.entries(outputObj)) {
+        const rendered = (v !== null && typeof v === "object") ? JSON.stringify(v) : String(v);
+        parts.push(k + "=" + rendered);
+      }
+    } else if (outputObj !== null && outputObj !== undefined) {
+      parts.push(String(outputObj));
+    }
+    if (opsCount !== null && opsCount !== undefined && Number.isFinite(Number(opsCount))) {
+      parts.push("ops=" + fmtAnalyticsNum(Number(opsCount)));
+    }
+    if (!parts.length) return { short: "No output submitted yet", full: "" };
+    const full = parts.join(" · ");
+    const short = full.length > 180 ? (full.slice(0, 177) + "…") : full;
+    return { short, full };
+  }
+
+  function getOrderedProjectSteps(gridData) {
+    const raw = Array.isArray(gridData && gridData.steps) ? gridData.steps : [];
+    if (raw.length) {
+      return raw.slice().sort((a, b) => (Number(a.order_idx) || 0) - (Number(b.order_idx) || 0));
+    }
+    const projects = Array.isArray(gridData && gridData.projects) ? gridData.projects : [];
+    if (projects.length && Array.isArray(projects[0].steps_meta)) {
+      return projects[0].steps_meta.slice().sort((a, b) => (Number(a.order_idx) || 0) - (Number(b.order_idx) || 0));
+    }
+    const pack = getActivePack();
+    if (pack && Array.isArray(pack.projects) && pack.projects.length && Array.isArray(pack.projects[0].steps)) {
+      return pack.projects[0].steps.slice().sort((a, b) => (Number(a.order_idx) || 0) - (Number(b.order_idx) || 0));
+    }
+    return [];
+  }
+
+  function getOrderedProjectsList(gridData) {
+    const raw = Array.isArray(gridData && gridData.projects) ? gridData.projects : [];
+    if (raw.length) {
+      return raw.slice().sort((a, b) => (Number(a.project_number) || 999) - (Number(b.project_number) || 999));
+    }
+    const pack = getActivePack();
+    const fallback = (pack && Array.isArray(pack.projects) && pack.projects.length)
+      ? pack.projects
+      : (getActiveCourseId() === "cp2" && Array.isArray(globalThis.PQ_CP2_PROJECTS))
+        ? globalThis.PQ_CP2_PROJECTS
+        : (getActiveCourseId() === "dsa" && Array.isArray(globalThis.PQ_DSA_PROJECTS))
+          ? globalThis.PQ_DSA_PROJECTS
+          : [];
+    return fallback.map((p) => ({
+      project_slug: p.slug || p.project_slug || "",
+      project_number: Number(p.number ?? p.project_number) || 0,
+      title: p.title || p.slug || "",
+      summary: p.summary || "",
+      assigned_count: 0
+    })).sort((a, b) => (Number(a.project_number) || 999) - (Number(b.project_number) || 999));
+  }
+
+  function resolveStepBadgeInfo(stepObj) {
+    if (!stepObj || typeof stepObj !== "object") {
+      return { status: "not_started", label: "—", pillClass: "", csvValue: "" };
+    }
+    let st = String(stepObj.status || "").trim().toLowerCase();
+    if (!st) {
+      if (stepObj.passed === true) st = stepObj.is_late ? "late" : "on_time";
+      else if (Number(stepObj.attempt_count) > 0) st = "failed";
+      else st = "not_started";
+    }
+    if (st === "on_time") return { status: "on_time", label: "On time", pillClass: "pill ok", csvValue: "on_time" };
+    if (st === "late") return { status: "late", label: "Late", pillClass: "pill warn", csvValue: "late" };
+    if (st === "failed") return { status: "failed", label: "Failed", pillClass: "pill bad", csvValue: "failed" };
+    if (st === "missing") return { status: "missing", label: "Missing", pillClass: "pill bad", csvValue: "missing" };
+    return { status: "not_started", label: "—", pillClass: "", csvValue: "" };
+  }
+
+  function resolveDropBadgeInfo(drop) {
+    if (!drop || typeof drop !== "object") {
+      return { label: "—", pillClass: "", csvValue: "" };
+    }
+    if (drop.presentation_passed === true) {
+      return { label: "Pass", pillClass: "pill ok", csvValue: "pass" };
+    }
+    if (drop.presentation_passed === false) {
+      return { label: "Fail", pillClass: "pill bad", csvValue: "fail" };
+    }
+    if (drop.submitted_at) {
+      if (drop.output_passed === true) {
+        return { label: "Submitted: Passed", pillClass: "pill blue", csvValue: "submitted_pass" };
+      }
+      return { label: "Submitted: Failed", pillClass: "pill warn", csvValue: "submitted_fail" };
+    }
+    return { label: "Waiting", pillClass: "pill warn", csvValue: "waiting" };
+  }
+
+  function formatLiveChangeLabel(status) {
+    const s = String(status || "").trim().toLowerCase();
+    if (s === "yes") return "Yes";
+    if (s === "partly") return "Partly";
+    if (s === "no") return "No";
+    return "";
+  }
+
+  function resolveStudentDemoStats(student) {
+    const grade = (student && student.grade && typeof student.grade === "object") ? student.grade : null;
+    const count = student && student.demo_count !== undefined && student.demo_count !== null
+      ? Math.max(0, Number(student.demo_count) || 0)
+      : (grade && grade.demos_count !== undefined && grade.demos_count !== null
+          ? Math.max(0, Number(grade.demos_count) || 0)
+          : (Array.isArray(student && student.demos)
+              ? student.demos.filter((d) => d && d.status === "scored").length
+              : 0));
+    const avgRaw = student && student.demo_avg !== undefined && student.demo_avg !== null
+      ? student.demo_avg
+      : (grade && grade.demos_avg_2 !== undefined && grade.demos_avg_2 !== null
+          ? grade.demos_avg_2
+          : null);
+    const avgNum = avgRaw !== null && avgRaw !== undefined && Number.isFinite(Number(avgRaw))
+      ? Number(avgRaw)
+      : null;
+    return { count, avgNum };
+  }
+
+  function collectRecentDrops(gridData) {
+    if (Array.isArray(gridData && gridData.recent_drops) && gridData.recent_drops.length) {
+      return gridData.recent_drops;
+    }
+    const students = Array.isArray(gridData && gridData.students) ? gridData.students : [];
+    const seen = new Set();
+    const out = [];
+    for (const s of students) {
+      if (!s || typeof s !== "object") continue;
+      const list = [];
+      if (Array.isArray(s.data_drops)) list.push(...s.data_drops);
+      if (s.midterm_drop) list.push(s.midterm_drop);
+      if (s.final_drop) list.push(s.final_drop);
+      for (const d of list) {
+        if (!d || typeof d !== "object") continue;
+        const id = String(d.drop_id || d.id || "");
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        out.push({
+          ...d,
+          student_id: d.student_id || s.student_id,
+          student_no: d.student_no || s.student_no,
+          full_name: d.full_name || s.full_name,
+          project_slug: d.project_slug || (s.assignment && s.assignment.project_slug) || "",
+          project_number: d.project_number ?? (s.assignment && s.assignment.project_number) ?? null,
+          project_title: d.project_title || (s.assignment && (s.assignment.project_title || s.assignment.title)) || ""
+        });
+      }
+    }
+    out.sort((a, b) => (Date.parse(b.released_at || "") || 0) - (Date.parse(a.released_at || "") || 0));
+    return out;
+  }
+
+  function buildProjectGradesCsvPayload(gridData) {
+    const steps = getOrderedProjectSteps(gridData);
+    const students = Array.isArray(gridData && gridData.students) ? gridData.students : [];
+    const projectBySlug = new Map(
+      getOrderedProjectsList(gridData).map((p) => [String(p.project_slug || ""), p])
+    );
+
+    const header = [
+      "student_no",
+      "full_name",
+      "project_slug",
+      "project_title",
+      "variant_index",
+      ...steps.map((st) => String(st.step_id || "")),
+      "demos_count",
+      "demos_avg_2",
+      "midterm_drop",
+      "final_drop",
+      "final_live_change",
+      "final_passed",
+      "project_grade_pct",
+      "project_passed"
+    ];
+
+    const rows = students.map((s) => {
+      const assign = (s && s.assignment && typeof s.assignment === "object") ? s.assignment : null;
+      const slug = assign && assign.project_slug ? String(assign.project_slug) : "";
+      const projMeta = slug ? projectBySlug.get(slug) : null;
+      const title = (assign && (assign.project_title || assign.title)) || (projMeta && projMeta.title) || "";
+      const variantIdx = assign && assign.variant_index !== null && assign.variant_index !== undefined
+        ? String(assign.variant_index)
+        : "";
+      const stepsById = (s && s.steps_by_id && typeof s.steps_by_id === "object") ? s.steps_by_id : {};
+      const grade = (s && s.grade && typeof s.grade === "object") ? s.grade : null;
+      const demoStats = resolveStudentDemoStats(s);
+      const midDrop = resolveDropBadgeInfo(s && s.midterm_drop);
+      const finDrop = resolveDropBadgeInfo(s && s.final_drop);
+      const liveChange = s && s.final_drop && s.final_drop.live_change_status
+        ? String(s.final_drop.live_change_status).trim().toLowerCase()
+        : "";
+      const finalPassedVal = grade && typeof grade.final_passed === "boolean"
+        ? String(grade.final_passed)
+        : (s && s.final_drop && typeof s.final_drop.presentation_passed === "boolean"
+            ? String(s.final_drop.presentation_passed)
+            : "");
+      const gradeRaw = grade
+        ? (grade.raw_project_grade !== undefined && grade.raw_project_grade !== null ? grade.raw_project_grade : grade.score)
+        : null;
+      const gradePct = gradeRaw !== null && gradeRaw !== undefined ? formatCleanNumber(gradeRaw) : "";
+      const projPassedVal = grade && typeof grade.project_passed === "boolean" ? String(grade.project_passed) : "";
+
+      const row = [
+        s && s.student_no ? String(s.student_no) : "",
+        s && s.full_name ? String(s.full_name) : "",
+        slug,
+        title,
+        variantIdx
+      ];
+      for (const st of steps) {
+        row.push(resolveStepBadgeInfo(stepsById[st.step_id]).csvValue);
+      }
+      row.push(
+        String(demoStats.count),
+        demoStats.avgNum !== null ? formatCleanNumber(demoStats.avgNum) : "",
+        midDrop.csvValue,
+        finDrop.csvValue,
+        liveChange,
+        finalPassedVal,
+        gradePct,
+        projPassedVal
+      );
+      return row;
+    });
+
+    return { header, rows };
+  }
+
+  function renderProjectManager(container, opts = {}) {
+    ensureRoleHook();
+    ensurePacingStyles();
+    ensureProjectStyles();
+    if (!container || !(container instanceof Node)) {
+      return Object.freeze({ el: null, refresh: () => Promise.resolve(), destroy: () => {} });
+    }
+    if (!isVerifiedTeacher()) {
+      const denied = el("div", { class: "note bad" }, "Teacher access required to manage term projects.");
+      container.replaceChildren(denied);
+      return Object.freeze({
+        el: denied,
+        refresh: () => Promise.resolve(),
+        destroy() { if (denied.parentNode) denied.remove(); }
+      });
+    }
+
+    let destroyed = false;
+    let loadSeq = 0;
+    let activeClasses = [];
+    let selectedClass = null;
+    let gridData = null;
+
+    // UI form state preserved across partial/silent refreshes
+    let draftPolicy = normalizeProjectPolicy(null);
+    let policyDirty = false;
+    let savingPolicy = false;
+    let assigningRandom = false;
+    let reassignExisting = false;
+    let assigningSingle = false;
+    let reassignStudentId = "";
+    let reassignProjectSlug = "";
+    let reassignVariant = "";
+    let demoCount = 3;
+    let demoWeek = "";
+    let demoSessionLabel = "";
+    let drawingDemos = false;
+    const busyDrawIds = new Set();
+    const demoDrafts = new Map();
+    let dropStudentId = "";
+    let dropPhase = "midterm";
+    let releasingDrop = false;
+    const busyDropIds = new Set();
+    const dropDrafts = new Map();
+    let filterText = "";
+    let filterScope = "all";
+
+    const initialClassId = typeof opts === "string"
+      ? opts
+      : (opts && typeof opts === "object" && opts.classId ? opts.classId : null);
+
+    const root = el("section", {
+      class: "pq-teacher-projects",
+      "aria-label": "Term projects manager"
+    });
+    const headerHost = el("div");
+    const statusBox = el("div", { class: "small hide", role: "status", "aria-live": "polite" });
+    const noticeHost = el("div");
+    const topHost = el("div", { class: "stack", style: { gap: "14px" } });
+
+    // Keep grid search input persistently mounted so focus is preserved across typing and server refreshes.
+    const gridTableHost = el("div");
+    const gridScopeHost = el("div");
+    const gridSearchInput = el("input", {
+      type: "search",
+      class: "input",
+      placeholder: "Filter by name, number, or project…",
+      "aria-label": "Filter students by name, number, or project",
+      "data-project-filter": "search",
+      style: { width: "260px", maxWidth: "100%", minHeight: "34px" },
+      oninput: () => {
+        filterText = gridSearchInput.value.trim();
+        renderStudentGridTable();
+      }
+    });
+    const gridCard = el("section", { class: "card stack pq-proj-grid-card hide", "data-section": "project-grid", style: { gap: "10px" } },
+      el("div", { class: "pq-pacing-filter-bar" },
+        el("div", null,
+          el("div", { class: "eyebrow" }, "Student × Project Steps Grid"),
+          el("h3", null, "Milestone Steps, Demos, Presentations & Server Grades")
+        ),
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          gridSearchInput,
+          gridScopeHost
+        )
+      ),
+      gridTableHost
+    );
+
+    root.append(headerHost, statusBox, noticeHost, topHost, gridCard);
+    container.replaceChildren(root);
+
+    function setMsg(text, tone = "info") {
+      if (!text) {
+        statusBox.className = "small hide";
+        statusBox.textContent = "";
+        return;
+      }
+      const cls = tone === "error" ? "note bad" : tone === "ok" ? "note ok" : tone === "warn" ? "note warn" : "note";
+      statusBox.className = cls + " small";
+      statusBox.textContent = text;
+    }
+
+    function exportProjectCsv() {
+      if (!gridData) {
+        setMsg("Load class project data before downloading CSV.", "warn");
+        return;
+      }
+      const courseSlug = normalizeCourseSlug(
+        (gridData && gridData.course_id) || (selectedClass && selectedClass.course_id) || getActiveCourseId()
+      ) || getActiveCourseId();
+      const { header, rows } = buildProjectGradesCsvPayload(gridData);
+      downloadCsv(courseSlug + "-project-grades.csv", header, rows);
+      setMsg("Downloaded " + courseSlug + "-project-grades.csv (" + rows.length + " student" + (rows.length === 1 ? "" : "s") + ").", "ok");
+    }
+
+    function renderCp1Notice() {
+      headerHost.replaceChildren();
+      setMsg("");
+      topHost.replaceChildren();
+      gridCard.classList.add("hide");
+      noticeHost.replaceChildren(
+        el("section", { class: "card stack", "data-project-notice": "cp1", style: { gap: "10px" } },
+          el("div", null,
+            el("div", { class: "eyebrow" }, "CP1 · Term Projects"),
+            el("h2", null, "Term Projects Apply to CP2 and DSA")
+          ),
+          el("div", { class: "note" },
+            "Term Projects (12 course projects, random project draw, weekly steps, random in-class demos, and live data drops) apply to CP2 and DSA. CP1 uses its built-in Sensor Project instead."
+          ),
+          el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px" } },
+            el("button", {
+              type: "button",
+              class: "btn blue sm",
+              "data-action": "switch-to-cp2",
+              onclick: () => setActiveCourse("cp2")
+            }, "Switch to CP2"),
+            el("button", {
+              type: "button",
+              class: "btn plain sm",
+              "data-action": "switch-to-dsa",
+              onclick: () => setActiveCourse("dsa")
+            }, "Switch to DSA")
+          )
+        )
+      );
+    }
+
+    function paintHeader() {
+      const courseShort = getCourseShortTitle();
+      const csvBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        disabled: !gridData,
+        "data-action": "download-project-csv",
+        onclick: exportProjectCsv
+      }, "Download Project Grades CSV");
+      const refreshBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        onclick: () => loadAll(selectedClass ? (selectedClass.class_id || selectedClass.id) : initialClassId, { silent: true })
+      }, "Refresh");
+
+      headerHost.replaceChildren(
+        renderClassPickerHeader({
+          eyebrow: courseShort + " · Term Projects",
+          title: "Term Projects",
+          subtitle: "Assign projects by random draw, run fair in-class demos, release unseen datasets, and export server grades.",
+          classes: activeClasses,
+          selectedClass,
+          courseShort,
+          onSelectClass: (nextId) => {
+            const found = activeClasses.find((c) => (c.class_id || c.id) === nextId);
+            if (!found) return;
+            selectedClass = found;
+            selectedClassIdByCourse.set(getActiveCourseId(), nextId);
+            policyDirty = false;
+            demoDrafts.clear();
+            dropDrafts.clear();
+            reassignStudentId = "";
+            dropStudentId = "";
+            loadGrid(nextId);
+          },
+          actions: [csvBtn, refreshBtn]
+        })
+      );
+    }
+
+    function studentHasMissingSteps(student, orderedSteps) {
+      const stepsById = (student && student.steps_by_id && typeof student.steps_by_id === "object")
+        ? student.steps_by_id
+        : {};
+      for (const st of orderedSteps) {
+        const info = resolveStepBadgeInfo(stepsById[st.step_id]);
+        if (info.status === "missing" || info.status === "failed") return true;
+      }
+      return false;
+    }
+
+    function studentNeedsFinalPass(student) {
+      const grade = (student && student.grade && typeof student.grade === "object") ? student.grade : null;
+      if (grade && grade.final_passed === true) return false;
+      if (student && student.final_drop && student.final_drop.presentation_passed === true) return false;
+      return true;
+    }
+
+    function renderStudentGridTable() {
+      if (destroyed || !gridData) return;
+      const students = Array.isArray(gridData.students) ? gridData.students : [];
+      const steps = getOrderedProjectSteps(gridData);
+      const projectBySlug = new Map(
+        getOrderedProjectsList(gridData).map((p) => [String(p.project_slug || ""), p])
+      );
+      const policy = normalizeProjectPolicy(gridData.policy);
+
+      const missingCount = students.filter((s) => studentHasMissingSteps(s, steps)).length;
+      const needsFinalCount = students.filter((s) => studentNeedsFinalPass(s)).length;
+
+      const scopeDefs = [
+        ["all", "All (" + students.length + ")"],
+        ["missing_steps", "Missing steps (" + missingCount + ")"],
+        ["needs_final_pass", "Needs final pass (" + needsFinalCount + ")"]
+      ];
+      gridScopeHost.replaceChildren(
+        el("div", { class: "seg", role: "group", "aria-label": "Filter project grid" },
+          ...scopeDefs.map(([id, label]) =>
+            el("button", {
+              type: "button",
+              class: filterScope === id ? "on" : "",
+              "aria-pressed": String(filterScope === id),
+              "data-project-scope": id,
+              onclick: () => {
+                filterScope = id;
+                renderStudentGridTable();
+              }
+            }, label)
+          )
+        )
+      );
+
+      if (students.length === 0) {
+        gridTableHost.replaceChildren(
+          el("div", { class: "note small" }, "No students are enrolled in this class yet.")
+        );
+        return;
+      }
+
+      const q = filterText.toLowerCase();
+      const visible = students.filter((s) => {
+        if (filterScope === "missing_steps" && !studentHasMissingSteps(s, steps)) return false;
+        if (filterScope === "needs_final_pass" && !studentNeedsFinalPass(s)) return false;
+        if (q) {
+          const assign = (s && s.assignment && typeof s.assignment === "object") ? s.assignment : null;
+          const slug = assign && assign.project_slug ? String(assign.project_slug) : "";
+          const projMeta = slug ? projectBySlug.get(slug) : null;
+          const hay = [
+            s.student_no || "",
+            s.full_name || "",
+            slug,
+            (assign && (assign.project_title || assign.title)) || "",
+            (projMeta && projMeta.title) || "",
+            assign && assign.project_number ? formatProjectNumber(assign.project_number) : ""
+          ].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (visible.length === 0) {
+        gridTableHost.replaceChildren(
+          el("div", { class: "note small" }, "No students match the current filter.")
+        );
+        return;
+      }
+
+      const stepHeaders = steps.map((st) => {
+        const shortLabel = st.label ? String(st.label) : String(st.step_id || "Step");
+        const sub = st.due_date
+          ? ("Due " + st.due_date)
+          : (st.due_week ? ("Due W" + st.due_week) : (st.week ? ("W" + st.week) : ""));
+        return el("th", {
+          class: "pq-proj-grid-step-col",
+          title: shortLabel + (sub ? " (" + sub + ")" : ""),
+          style: { maxWidth: "145px", whiteSpace: "normal", lineHeight: "1.2" }
+        },
+          shortLabel,
+          sub ? el("div", { class: "small dim", style: { fontSize: "10px", fontWeight: "600", marginTop: "2px" } }, sub) : null
+        );
+      });
+
+      const bodyRows = visible.map((s) => {
+        const assign = (s && s.assignment && typeof s.assignment === "object") ? s.assignment : null;
+        const slug = assign && assign.project_slug ? String(assign.project_slug) : "";
+        const projMeta = slug ? projectBySlug.get(slug) : null;
+        const projNum = assign && assign.project_number != null
+          ? assign.project_number
+          : (projMeta ? projMeta.project_number : null);
+        const projTitle = (assign && (assign.project_title || assign.title)) || (projMeta && projMeta.title) || slug;
+        const stepsById = (s && s.steps_by_id && typeof s.steps_by_id === "object") ? s.steps_by_id : {};
+        const demoStats = resolveStudentDemoStats(s);
+        const midInfo = resolveDropBadgeInfo(s && s.midterm_drop);
+        const finInfo = resolveDropBadgeInfo(s && s.final_drop);
+        const finLiveChange = formatLiveChangeLabel(s && s.final_drop && s.final_drop.live_change_status);
+        const grade = (s && s.grade && typeof s.grade === "object") ? s.grade : null;
+
+        const projCell = assign
+          ? el("td", { class: "pq-proj-grid-proj-col" },
+              el("div", { class: "pq-proj-cell" },
+                el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px", alignItems: "center" } },
+                  projNum ? el("span", { class: "pill blue" }, formatProjectNumber(projNum)) : null,
+                  assign.variant_index !== null && assign.variant_index !== undefined
+                    ? el("span", { class: "pill" }, "Var #" + assign.variant_index)
+                    : null
+                ),
+                el("span", { class: "small", style: { fontWeight: "600", lineHeight: "1.25" } }, projTitle)
+              )
+            )
+          : el("td", { class: "pq-proj-grid-proj-col" }, el("span", { class: "small dim" }, "Unassigned"));
+
+        const stepCells = steps.map((st) => {
+          const stRow = stepsById[st.step_id] || null;
+          const badge = resolveStepBadgeInfo(stRow);
+          const effScore = stRow && stRow.effective_score !== null && stRow.effective_score !== undefined
+            ? formatCleanNumber(stRow.effective_score)
+            : "";
+          const scoreHint = (badge.status === "on_time" || badge.status === "late") && effScore !== ""
+            ? (effScore + "%")
+            : "";
+          return el("td", { "data-student-id": String(s.student_id || ""), "data-step-id": String(st.step_id || "") },
+            el("div", { class: "pq-proj-cell" },
+              badge.pillClass
+                ? el("span", { class: badge.pillClass }, badge.label)
+                : el("span", { class: "small dim" }, badge.label),
+              scoreHint ? el("span", { class: "small dim mono", style: { fontSize: "10.5px" } }, scoreHint) : null
+            )
+          );
+        });
+
+        const demosCell = el("td", { class: "pq-proj-grid-meta-col" },
+          el("div", { class: "pq-proj-cell" },
+            el("strong", { class: "num" }, demoStats.count + " demo" + (demoStats.count === 1 ? "" : "s")),
+            el("span", { class: "small dim mono" },
+              demoStats.avgNum !== null ? ("Avg " + formatCleanNumber(demoStats.avgNum) + "/2") : "Avg —"
+            )
+          )
+        );
+
+        const midCell = el("td", { class: "pq-proj-grid-meta-col" },
+          el("div", { class: "pq-proj-cell" },
+            midInfo.pillClass
+              ? el("span", { class: midInfo.pillClass }, midInfo.label)
+              : el("span", { class: "small dim" }, midInfo.label),
+            s && s.midterm_drop && s.midterm_drop.presentation_score != null
+              ? el("span", { class: "small dim mono" }, formatScorePct(s.midterm_drop.presentation_score))
+              : null
+          )
+        );
+
+        const finCell = el("td", { class: "pq-proj-grid-meta-col" },
+          el("div", { class: "pq-proj-cell" },
+            finInfo.pillClass
+              ? el("span", { class: finInfo.pillClass }, finInfo.label)
+              : el("span", { class: "small dim" }, finInfo.label),
+            finLiveChange
+              ? el("span", { class: "small dim" }, "Live change: " + finLiveChange)
+              : null,
+            s && s.final_drop && s.final_drop.presentation_score != null
+              ? el("span", { class: "small dim mono" }, formatScorePct(s.final_drop.presentation_score))
+              : null
+          )
+        );
+
+        // Strictly server-supplied grade & pass gate (never computed client-side)
+        const rawGradeVal = grade
+          ? (grade.raw_project_grade !== undefined && grade.raw_project_grade !== null ? grade.raw_project_grade : grade.score)
+          : null;
+        const gradePctText = rawGradeVal !== null && rawGradeVal !== undefined ? formatScorePct(rawGradeVal) : "—";
+        const policyReqFinal = grade && grade.policy && grade.policy.require_final_pass !== undefined
+          ? !!grade.policy.require_final_pass
+          : !!policy.require_final_pass;
+        let passBadge = null;
+        if (grade && grade.project_passed === true) {
+          passBadge = el("span", { class: "pill ok", "data-project-passed": "true" }, "PASS");
+        } else if (grade && grade.project_passed === false) {
+          const reason = String(grade.fail_reason || "").toLowerCase();
+          const finalReq = reason === "final_presentation_not_passed" || (policyReqFinal && grade.final_passed === false);
+          passBadge = el(
+            "span",
+            { class: "pill bad", "data-project-passed": "false" },
+            finalReq ? "FAIL (Final required)" : "FAIL"
+          );
+        }
+
+        const gradeCell = el("td", { class: "pq-pacing-sticky-right pq-proj-grid-grade-col", "data-col": "project-grade" },
+          el("div", { class: "stack", style: { gap: "3px", alignItems: "flex-end" } },
+            el("strong", { class: "num", style: { fontSize: "14px" } }, gradePctText),
+            passBadge
+          )
+        );
+
+        return el("tr", { "data-project-student": String(s.student_id || "") },
+          el("td", { class: "pq-pacing-sticky-left" },
+            el("div", { class: "mono small dim" }, s.student_no || "—"),
+            el("strong", null, s.full_name || "Student")
+          ),
+          projCell,
+          ...stepCells,
+          demosCell,
+          midCell,
+          finCell,
+          gradeCell
+        );
+      });
+
+      gridTableHost.replaceChildren(
+        el("div", { class: "pq-pacing-grid-wrap" },
+          el("table", { class: "pq-pacing-grid pq-project-grid" },
+            el("thead", null,
+              el("tr", null,
+                el("th", { class: "pq-pacing-sticky-left" }, "Student"),
+                el("th", { class: "pq-proj-grid-proj-col" }, "Assigned Project"),
+                ...stepHeaders,
+                el("th", { class: "pq-proj-grid-meta-col" }, "Demos"),
+                el("th", { class: "pq-proj-grid-meta-col" }, "Midterm Drop"),
+                el("th", { class: "pq-proj-grid-meta-col" }, "Final Drop"),
+                el("th", { class: "pq-pacing-sticky-right pq-proj-grid-grade-col" }, "Server Grade")
+              )
+            ),
+            el("tbody", null, ...bodyRows)
+          )
+        )
+      );
+    }
+
+    function buildPolicyCard(classId) {
+      const sumPill = el("span", { class: "pill" });
+      function syncSumPill() {
+        const total = Math.round((
+          (Number(draftPolicy.steps_weight_pct) || 0) +
+          (Number(draftPolicy.demos_weight_pct) || 0) +
+          (Number(draftPolicy.final_weight_pct) || 0)
+        ) * 100) / 100;
+        const ok = total === 100;
+        sumPill.className = ok ? "pill ok" : "pill bad";
+        sumPill.textContent = ok ? "Total: 100%" : ("Total: " + total + "% (must equal 100%)");
+      }
+
+      const stepsInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "0",
+        max: "100",
+        step: "1",
+        value: String(draftPolicy.steps_weight_pct),
+        "aria-label": "Weekly steps weight (%)",
+        "data-project-policy": "steps_weight_pct",
+        oninput: () => {
+          draftPolicy.steps_weight_pct = Number(stepsInput.value);
+          policyDirty = true;
+          syncSumPill();
+        }
+      });
+      const demosInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "0",
+        max: "100",
+        step: "1",
+        value: String(draftPolicy.demos_weight_pct),
+        "aria-label": "Random demos weight (%)",
+        "data-project-policy": "demos_weight_pct",
+        oninput: () => {
+          draftPolicy.demos_weight_pct = Number(demosInput.value);
+          policyDirty = true;
+          syncSumPill();
+        }
+      });
+      const finalInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "0",
+        max: "100",
+        step: "1",
+        value: String(draftPolicy.final_weight_pct),
+        "aria-label": "Final live presentation weight (%)",
+        "data-project-policy": "final_weight_pct",
+        oninput: () => {
+          draftPolicy.final_weight_pct = Number(finalInput.value);
+          policyDirty = true;
+          syncSumPill();
+        }
+      });
+      const lateInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "0",
+        max: "100",
+        step: "1",
+        value: String(draftPolicy.late_step_score_pct),
+        "aria-label": "Late step score (%)",
+        "data-project-policy": "late_step_score_pct",
+        oninput: () => {
+          draftPolicy.late_step_score_pct = Number(lateInput.value);
+          policyDirty = true;
+        }
+      });
+      const reqFinalBox = el("input", {
+        type: "checkbox",
+        checked: !!draftPolicy.require_final_pass,
+        "data-project-policy": "require_final_pass",
+        onchange: () => {
+          draftPolicy.require_final_pass = reqFinalBox.checked;
+          policyDirty = true;
+        }
+      });
+
+      syncSumPill();
+
+      const saveBtn = el("button", {
+        type: "submit",
+        class: "btn blue sm",
+        disabled: savingPolicy,
+        "data-action": "save-project-policy"
+      }, savingPolicy ? "Saving…" : "Save Policy");
+
+      return el("form", {
+        class: "card stack pq-proj-policy-card",
+        "data-section": "project-policy",
+        style: { gap: "12px" },
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          if (savingPolicy) return;
+          if (!globalThis.PQCloud || typeof PQCloud.teacherSetProjectPolicy !== "function") {
+            setMsg("Project policy RPC client is not available yet.", "error");
+            return;
+          }
+          const wSteps = stepsInput.value.trim() === "" ? NaN : Number(stepsInput.value);
+          const wDemos = demosInput.value.trim() === "" ? NaN : Number(demosInput.value);
+          const wFinal = finalInput.value.trim() === "" ? NaN : Number(finalInput.value);
+          const latePct = lateInput.value.trim() === "" ? NaN : Number(lateInput.value);
+          if (!Number.isFinite(wSteps) || wSteps < 0 || wSteps > 100 ||
+              !Number.isFinite(wDemos) || wDemos < 0 || wDemos > 100 ||
+              !Number.isFinite(wFinal) || wFinal < 0 || wFinal > 100) {
+            setMsg("Weights must be numbers between 0 and 100.", "error");
+            return;
+          }
+          const weightSum = Math.round((wSteps + wDemos + wFinal) * 100) / 100;
+          if (weightSum !== 100) {
+            setMsg("Project weights must add up to 100% (currently " + weightSum + "%).", "error");
+            return;
+          }
+          if (!Number.isFinite(latePct) || latePct < 0 || latePct > 100) {
+            setMsg("Late step score must be between 0 and 100.", "error");
+            return;
+          }
+          savingPolicy = true;
+          paintView();
+          setMsg("Saving project grading policy and recalculating grades on the server…", "info");
+          try {
+            const payload = {
+              steps_weight_pct: wSteps,
+              demos_weight_pct: wDemos,
+              final_weight_pct: wFinal,
+              late_step_score_pct: latePct,
+              require_final_pass: !!reqFinalBox.checked
+            };
+            const res = await PQCloud.teacherSetProjectPolicy(classId, payload);
+            if (destroyed) return;
+            if (!res || res.ok === false) {
+              throw new Error((res && res.error) || "Could not save project grading policy.");
+            }
+            draftPolicy = normalizeProjectPolicy(res.policy || payload);
+            policyDirty = false;
+            const n = Number(res.recomputed_students);
+            setMsg(
+              "Project grading policy saved." +
+                (Number.isFinite(n) ? " Server recalculated grades for " + n + " student" + (n === 1 ? "" : "s") + "." : ""),
+              "ok"
+            );
+            await loadGrid(classId, { keepStatus: true, silent: true });
+          } catch (e) {
+            if (!destroyed) setMsg((e && e.message) || "Could not save project grading policy.", "error");
+          } finally {
+            savingPolicy = false;
+            if (!destroyed) paintView();
+          }
+        }
+      },
+        el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+          el("div", { class: "grow" },
+            el("div", { class: "eyebrow" }, "Project Grading Policy"),
+            el("h3", null, "Weights, Late Steps & Final Presentation Gate")
+          ),
+          sumPill,
+          saveBtn
+        ),
+        el("div", { class: "pq-proj-policy-grid" },
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Weekly steps (%)"),
+            stepsInput
+          ),
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Random demos (%)"),
+            demosInput
+          ),
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Final live presentation (%)"),
+            finalInput
+          ),
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Late step score (%)"),
+            lateInput,
+            el("span", { class: "small dim" }, "0 means late steps earn 0 points but are still recorded as done")
+          )
+        ),
+        el("label", { class: "pq-toggle-row" },
+          reqFinalBox,
+          el("div", { class: "stack", style: { gap: "2px" } },
+            el("strong", null, "Require passing the final live presentation to pass the project"),
+            el("span", { class: "small dim" }, "If enabled, a student who does not pass the final live presentation does not pass the project.")
+          )
+        ),
+        el("div", { class: "small dim" }, "All project grades are calculated on the server. Saving recalculates grades for this class.")
+      );
+    }
+
+    function buildAssignmentCard(classId, projects, students) {
+      const assignedCount = students.filter((s) => s && s.assignment && s.assignment.project_slug).length;
+      const unassignedCount = Math.max(0, students.length - assignedCount);
+
+      // Compute distribution display counts from server projects/students
+      const countBySlug = new Map();
+      for (const p of projects) {
+        countBySlug.set(String(p.project_slug || ""), Number(p.assigned_count) || 0);
+      }
+      if (!projects.some((p) => Number(p.assigned_count) > 0) && assignedCount > 0) {
+        for (const s of students) {
+          const slug = s && s.assignment && s.assignment.project_slug ? String(s.assignment.project_slug) : "";
+          if (slug) countBySlug.set(slug, (countBySlug.get(slug) || 0) + 1);
+        }
+      }
+
+      const reassignBox = el("input", {
+        type: "checkbox",
+        checked: reassignExisting,
+        "data-field": "reassign-existing",
+        onchange: () => { reassignExisting = reassignBox.checked; }
+      });
+
+      const randomBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        disabled: assigningRandom || students.length === 0,
+        "data-action": "assign-projects-random",
+        onclick: async () => {
+          if (assigningRandom) return;
+          if (!globalThis.PQCloud || typeof PQCloud.teacherAssignProjectsRandom !== "function") {
+            setMsg("Random project draw RPC client is not available yet.", "error");
+            return;
+          }
+          if (reassignExisting && assignedCount > 0 && typeof window !== "undefined" && typeof window.confirm === "function") {
+            const ok = window.confirm(
+              "Reassign existing projects? All " + students.length + " enrolled students will receive new random projects and dataset variants."
+            );
+            if (!ok) return;
+          }
+          assigningRandom = true;
+          paintView();
+          setMsg("Running random project draw on the server…", "info");
+          try {
+            const res = await PQCloud.teacherAssignProjectsRandom(classId, null, !!reassignExisting);
+            if (destroyed) return;
+            if (!res || res.ok === false) {
+              throw new Error((res && res.error) || "Could not assign projects.");
+            }
+            const assignedN = Number(res.assigned_count) || 0;
+            const skippedN = Number(res.skipped_existing_count) || 0;
+            const summaryMsg = assignedN > 0
+              ? ("Assigned projects to " + assignedN + " student" + (assignedN === 1 ? "" : "s") +
+                  (skippedN > 0 ? (" (" + skippedN + " already assigned kept).") : "."))
+              : "All enrolled students already have assigned projects. Check \"Reassign existing\" to redraw everyone.";
+            setMsg(summaryMsg, assignedN > 0 ? "ok" : "info");
+            await loadGrid(classId, { keepStatus: true, silent: true });
+          } catch (e) {
+            if (!destroyed) setMsg((e && e.message) || "Could not assign projects.", "error");
+          } finally {
+            assigningRandom = false;
+            if (!destroyed) paintView();
+          }
+        }
+      }, assigningRandom ? "Assigning…" : "Assign Projects by Random Draw");
+
+      const distChips = projects.map((p) => {
+        const slug = String(p.project_slug || "");
+        const cnt = countBySlug.get(slug) || 0;
+        const numLabel = formatProjectNumber(p.project_number);
+        return el("div", { class: "pq-proj-dist-chip", "data-project-slug": slug, title: (numLabel ? numLabel + " " : "") + (p.title || slug) },
+          numLabel ? el("span", { class: "mono small dim" }, numLabel) : null,
+          el("span", { class: "pq-proj-dist-title" }, p.title || slug),
+          el("span", { class: cnt > 0 ? "pill blue" : "pill" }, String(cnt))
+        );
+      });
+
+      // Quick single-student project reassignment bar
+      if ((!reassignStudentId || !students.some((s) => String(s.student_id || "") === reassignStudentId)) && students.length) {
+        reassignStudentId = String(students[0].student_id || "");
+      }
+      if ((!reassignProjectSlug || !projects.some((p) => String(p.project_slug || "") === reassignProjectSlug)) && projects.length) {
+        reassignProjectSlug = String(projects[0].project_slug || "");
+      }
+
+      const stuSelect = el("select", {
+        class: "input",
+        "aria-label": "Select student to reassign project",
+        "data-field": "reassign-student",
+        onchange: () => { reassignStudentId = stuSelect.value; }
+      }, ...students.map((s) => {
+        const sid = String(s.student_id || "");
+        const curAssign = s.assignment && s.assignment.project_slug
+          ? (" (" + (formatProjectNumber(s.assignment.project_number) || s.assignment.project_slug) + ")")
+          : " (Unassigned)";
+        return el("option", { value: sid, selected: sid === reassignStudentId },
+          (s.student_no ? s.student_no + " — " : "") + (s.full_name || "Student") + curAssign
+        );
+      }));
+
+      const projSelect = el("select", {
+        class: "input",
+        "aria-label": "Select project for student",
+        "data-field": "reassign-project",
+        onchange: () => { reassignProjectSlug = projSelect.value; }
+      }, ...projects.map((p) => {
+        const slug = String(p.project_slug || "");
+        const num = formatProjectNumber(p.project_number);
+        return el("option", { value: slug, selected: slug === reassignProjectSlug },
+          (num ? num + " — " : "") + (p.title || slug)
+        );
+      }));
+
+      const varInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "0",
+        max: "39",
+        step: "1",
+        value: reassignVariant,
+        placeholder: "Auto",
+        "aria-label": "Optional dataset variant index (0 to 39)",
+        "data-field": "reassign-variant",
+        style: { width: "120px" },
+        oninput: () => { reassignVariant = varInput.value.trim(); }
+      });
+
+      const assignOneBtn = el("button", {
+        type: "button",
+        class: "btn plain sm",
+        disabled: assigningSingle || students.length === 0 || projects.length === 0,
+        "data-action": "assign-single-project",
+        onclick: async () => {
+          if (assigningSingle) return;
+          const sid = stuSelect.value;
+          const slug = projSelect.value;
+          if (!sid || !slug) {
+            setMsg("Select both a student and a project.", "warn");
+            return;
+          }
+          if (!globalThis.PQCloud || typeof PQCloud.teacherAssignStudentProject !== "function") {
+            setMsg("Single-student project assignment RPC client is not available yet.", "error");
+            return;
+          }
+          let varNum = null;
+          if (reassignVariant !== "") {
+            const parsed = Number(reassignVariant);
+            if (!Number.isInteger(parsed) || parsed < 0 || parsed > 39) {
+              setMsg("Variant index must be a whole number from 0 to 39 (or leave blank for auto).", "error");
+              return;
+            }
+            varNum = parsed;
+          }
+          assigningSingle = true;
+          paintView();
+          setMsg("Updating student project assignment…", "info");
+          try {
+            const res = await PQCloud.teacherAssignStudentProject(classId, sid, slug, varNum);
+            if (destroyed) return;
+            if (!res || res.ok === false) {
+              throw new Error((res && res.error) || "Could not update student project assignment.");
+            }
+            reassignVariant = "";
+            const stuObj = students.find((x) => String(x.student_id) === sid);
+            const projObj = projects.find((x) => String(x.project_slug) === slug);
+            setMsg(
+              "Assigned " + (stuObj ? stuObj.full_name : "student") + " to " + (projObj ? projObj.title : slug) + ".",
+              "ok"
+            );
+            await loadGrid(classId, { keepStatus: true, silent: true });
+          } catch (e) {
+            if (!destroyed) setMsg((e && e.message) || "Could not update student project assignment.", "error");
+          } finally {
+            assigningSingle = false;
+            if (!destroyed) paintView();
+          }
+        }
+      }, assigningSingle ? "Saving…" : "Update Student Project");
+
+      return el("section", { class: "card stack pq-proj-assign-card", "data-section": "project-assignments", style: { gap: "12px" } },
+        el("div", { class: "row", style: { flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "8px" } },
+          el("div", null,
+            el("div", { class: "eyebrow" }, "Project Assignment"),
+            el("h3", null, "Random Draw & 12-Project Balance")
+          ),
+          el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", alignItems: "center" } },
+            el("span", { class: unassignedCount > 0 ? "pill warn" : "pill ok" },
+              assignedCount + " / " + students.length + " assigned"
+            ),
+            el("label", { class: "pq-check-chip" }, reassignBox, "Reassign existing"),
+            randomBtn
+          )
+        ),
+        projects.length
+          ? el("div", { class: "pq-proj-dist-grid" }, ...distChips)
+          : el("div", { class: "small dim" }, "No project definitions loaded for this course yet."),
+        students.length > 0 && projects.length > 0
+          ? el("div", { class: "pq-proj-reassign-bar" },
+              el("label", { class: "field" },
+                el("span", { class: "small", style: { fontWeight: "700" } }, "Single-student reassignment"),
+                stuSelect
+              ),
+              el("label", { class: "field" },
+                el("span", { class: "small", style: { fontWeight: "700" } }, "Project"),
+                projSelect
+              ),
+              el("label", { class: "field", style: { flex: "0 0 auto", minWidth: "110px" } },
+                el("span", { class: "small", style: { fontWeight: "700" } }, "Variant (0–39)"),
+                varInput
+              ),
+              assignOneBtn
+            )
+          : null
+      );
+    }
+
+    function buildDemoToolCard(classId, openDraws, students) {
+      const studentById = new Map(students.map((s) => [String(s.student_id || ""), s]));
+      const activeDraws = (Array.isArray(openDraws) ? openDraws : []).filter((d) => d && (!d.status || d.status === "drawn"));
+
+      const countInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "1",
+        max: "20",
+        step: "1",
+        value: String(demoCount),
+        "aria-label": "Number of students to draw",
+        "data-field": "demo-draw-count",
+        style: { width: "92px" },
+        oninput: () => { demoCount = Math.max(1, Math.min(20, Number(countInput.value) || 1)); }
+      });
+
+      const weekInput = el("input", {
+        type: "number",
+        class: "input",
+        min: "1",
+        max: "14",
+        step: "1",
+        value: demoWeek,
+        placeholder: "Optional",
+        "aria-label": "Week number (optional)",
+        "data-field": "demo-draw-week",
+        style: { width: "100px" },
+        oninput: () => { demoWeek = weekInput.value.trim(); }
+      });
+
+      const sessionInput = el("input", {
+        type: "text",
+        class: "input",
+        value: demoSessionLabel,
+        placeholder: "e.g. Week 5 Lab",
+        "aria-label": "Session label (optional)",
+        "data-field": "demo-session-label",
+        style: { minWidth: "180px" },
+        oninput: () => { demoSessionLabel = sessionInput.value; }
+      });
+
+      const drawBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        disabled: drawingDemos || students.length === 0,
+        "data-action": "draw-demo-students",
+        onclick: async () => {
+          if (drawingDemos) return;
+          if (!globalThis.PQCloud || typeof PQCloud.teacherDrawDemoStudents !== "function") {
+            setMsg("Demo draw RPC client is not available yet.", "error");
+            return;
+          }
+          const n = Math.max(1, Math.min(20, Math.round(Number(countInput.value) || 3)));
+          let wk = null;
+          if (demoWeek !== "") {
+            const parsedWk = Number(demoWeek);
+            if (!Number.isInteger(parsedWk) || parsedWk < 1 || parsedWk > 14) {
+              setMsg("Week must be a whole number from 1 to 14 (or leave blank).", "warn");
+              return;
+            }
+            wk = parsedWk;
+          }
+          const lbl = demoSessionLabel.trim() || null;
+          drawingDemos = true;
+          paintView();
+          setMsg("Drawing " + n + " student" + (n === 1 ? "" : "s") + " (fewest demos first)…", "info");
+          try {
+            const res = await PQCloud.teacherDrawDemoStudents(classId, n, wk, lbl);
+            if (destroyed) return;
+            if (!res || res.ok === false) {
+              throw new Error((res && res.error) || "Could not draw demo students.");
+            }
+            const drawnN = Number(res.drawn_count ?? (Array.isArray(res.draws) ? res.draws.length : 0));
+            setMsg(
+              drawnN > 0
+                ? ("Drew " + drawnN + " student" + (drawnN === 1 ? "" : "s") + " for in-class demo.")
+                : "No more eligible students to draw right now.",
+              drawnN > 0 ? "ok" : "warn"
+            );
+            await loadGrid(classId, { keepStatus: true, silent: true });
+          } catch (e) {
+            if (!destroyed) setMsg((e && e.message) || "Could not draw demo students.", "error");
+          } finally {
+            drawingDemos = false;
+            if (!destroyed) paintView();
+          }
+        }
+      }, drawingDemos ? "Drawing…" : "Draw Students");
+
+      const drawCards = activeDraws.map((d) => {
+        const drawId = String(d.draw_id || d.id || "");
+        const stuObj = studentById.get(String(d.student_id || "")) || null;
+        const prevCount = d.previous_demo_count !== undefined && d.previous_demo_count !== null
+          ? Number(d.previous_demo_count)
+          : (stuObj ? resolveStudentDemoStats(stuObj).count : 0);
+        const projNum = formatProjectNumber(d.project_number ?? (stuObj && stuObj.assignment && stuObj.assignment.project_number));
+        const projTitle = d.project_title || (stuObj && stuObj.assignment && (stuObj.assignment.project_title || stuObj.assignment.title)) || d.project_slug || "Unassigned";
+        const varIdx = d.variant_index !== undefined && d.variant_index !== null
+          ? d.variant_index
+          : (stuObj && stuObj.assignment ? stuObj.assignment.variant_index : null);
+
+        if (!demoDrafts.has(drawId)) {
+          demoDrafts.set(drawId, {
+            score: d.score !== null && d.score !== undefined ? Number(d.score) : null,
+            note: d.note ? String(d.note) : ""
+          });
+        }
+        const draft = demoDrafts.get(drawId);
+        const isBusy = busyDrawIds.has(drawId);
+
+        const scoreBtns = [];
+        const scoreGroup = el("div", { class: "pq-proj-score-group", role: "radiogroup", "aria-label": "Demo score for " + (d.full_name || "student") },
+          ...DEMO_SCORE_RUBRIC.map((opt) => {
+            const isOn = draft.score === opt.score;
+            const btn = el("button", {
+              type: "button",
+              class: "pq-proj-score-btn " + opt.cls + (isOn ? " on" : ""),
+              role: "radio",
+              "aria-checked": String(isOn),
+              "data-demo-score": String(opt.score),
+              disabled: isBusy,
+              onclick: () => {
+                draft.score = opt.score;
+                scoreBtns.forEach((b, idx) => {
+                  const selected = DEMO_SCORE_RUBRIC[idx].score === draft.score;
+                  b.classList.toggle("on", selected);
+                  b.setAttribute("aria-checked", String(selected));
+                });
+              }
+            }, opt.label);
+            scoreBtns.push(btn);
+            return btn;
+          })
+        );
+
+        const noteInput = el("input", {
+          type: "text",
+          class: "input",
+          value: draft.note,
+          placeholder: "One-line feedback note (optional)",
+          "aria-label": "Demo note for " + (d.full_name || "student"),
+          "data-field": "demo-note",
+          disabled: isBusy,
+          oninput: () => { draft.note = noteInput.value; }
+        });
+
+        const saveDemoBtn = el("button", {
+          type: "button",
+          class: "btn blue sm",
+          disabled: isBusy,
+          "data-action": "save-demo-score",
+          onclick: async () => {
+            if (busyDrawIds.has(drawId)) return;
+            if (draft.score !== 0 && draft.score !== 1 && draft.score !== 2) {
+              setMsg("Choose a score (0, 1, or 2) for " + (d.full_name || "this student") + " before saving.", "warn");
+              return;
+            }
+            if (!globalThis.PQCloud || typeof PQCloud.teacherScoreDemo !== "function") {
+              setMsg("Demo scoring RPC client is not available yet.", "error");
+              return;
+            }
+            busyDrawIds.add(drawId);
+            paintView();
+            setMsg("Saving demo score for " + (d.full_name || d.student_no || "student") + "…", "info");
+            try {
+              const res = await PQCloud.teacherScoreDemo(drawId, draft.score, draft.note.trim() || null);
+              if (destroyed) return;
+              if (!res || res.ok === false) {
+                throw new Error((res && res.error) || "Could not save demo score.");
+              }
+              demoDrafts.delete(drawId);
+              setMsg("Saved demo score (" + draft.score + "/2) for " + (d.full_name || d.student_no || "student") + ". Server grade updated.", "ok");
+              await loadGrid(classId, { keepStatus: true, silent: true });
+            } catch (e) {
+              if (!destroyed) setMsg((e && e.message) || "Could not save demo score.", "error");
+            } finally {
+              busyDrawIds.delete(drawId);
+              if (!destroyed) paintView();
+            }
+          }
+        }, isBusy ? "Saving…" : "Save Demo Score");
+
+        const absentBtn = el("button", {
+          type: "button",
+          class: "btn plain sm",
+          disabled: isBusy,
+          "data-action": "mark-demo-absent",
+          onclick: async () => {
+            if (busyDrawIds.has(drawId)) return;
+            if (!globalThis.PQCloud || typeof PQCloud.teacherMarkDemoAbsentAndRedraw !== "function") {
+              setMsg("Absent & redraw RPC client is not available yet.", "error");
+              return;
+            }
+            busyDrawIds.add(drawId);
+            paintView();
+            setMsg("Marking " + (d.full_name || "student") + " absent and drawing replacement…", "info");
+            try {
+              const res = await PQCloud.teacherMarkDemoAbsentAndRedraw(drawId);
+              if (destroyed) return;
+              if (!res || res.ok === false) {
+                throw new Error((res && res.error) || "Could not mark student absent.");
+              }
+              demoDrafts.delete(drawId);
+              const rep = res.replacement_draw || null;
+              const repText = rep && (rep.full_name || rep.student_no)
+                ? (" Replacement drawn: " + (rep.full_name || rep.student_no) + ".")
+                : " No replacement student available in this session.";
+              setMsg((d.full_name || "Student") + " marked absent (draw count unchanged)." + repText, "ok");
+              await loadGrid(classId, { keepStatus: true, silent: true });
+            } catch (e) {
+              if (!destroyed) setMsg((e && e.message) || "Could not mark student absent.", "error");
+            } finally {
+              busyDrawIds.delete(drawId);
+              if (!destroyed) paintView();
+            }
+          }
+        }, "Mark Absent & Redraw");
+
+        const metaTags = [
+          el("span", { class: "pill" }, "Previous demos: " + Math.max(0, Number(prevCount) || 0))
+        ];
+        if (d.week) metaTags.push(el("span", { class: "pill" }, "W" + d.week));
+        if (d.session_label) metaTags.push(el("span", { class: "pill" }, d.session_label));
+
+        return el("div", { class: "pq-proj-demo-card", "data-demo-draw-id": drawId },
+          el("div", { class: "stack", style: { gap: "4px" } },
+            el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px" } },
+              el("div", null,
+                el("strong", null, d.full_name || "Student"),
+                d.student_no ? el("span", { class: "mono small dim", style: { marginLeft: "6px" } }, d.student_no) : null
+              ),
+              el("div", { class: "row", style: { flexWrap: "wrap", gap: "4px" } }, ...metaTags)
+            ),
+            el("div", { class: "small dim" },
+              (projNum ? projNum + " · " : "") + projTitle + (varIdx !== null && varIdx !== undefined ? (" · Var #" + varIdx) : "")
+            )
+          ),
+          scoreGroup,
+          noteInput,
+          el("div", { class: "row", style: { flexWrap: "wrap", gap: "8px", justifyContent: "space-between" } },
+            saveDemoBtn,
+            absentBtn
+          )
+        );
+      });
+
+      return el("section", { class: "card stack pq-proj-demo-section", "data-section": "project-demos", style: { gap: "12px" } },
+        el("div", null,
+          el("div", { class: "eyebrow" }, "Random In-Class Demos"),
+          el("h3", null, "Fair Demo Drawer & Rubric Scoring"),
+          el("div", { class: "small dim" }, "Server picks students with the fewest demos first. Marking a student absent does not increase their draw count.")
+        ),
+        el("div", { class: "pq-proj-demo-controls" },
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Draw N students"),
+            countInput
+          ),
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Week"),
+            weekInput
+          ),
+          el("label", { class: "field", style: { flex: "1 1 200px" } },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Session label"),
+            sessionInput
+          ),
+          drawBtn
+        ),
+        drawCards.length
+          ? el("div", { class: "pq-proj-demo-cards" }, ...drawCards)
+          : el("div", { class: "small dim", "data-demo-empty": "true" }, "No students currently drawn. Click Draw Students to select the next presenters fairly.")
+      );
+    }
+
+    function buildDataDropCard(classId, recentDrops, students) {
+      const assignedStudents = students.filter((s) => s && s.assignment && s.assignment.project_slug);
+      const selectableStudents = assignedStudents.length ? assignedStudents : students;
+      if (!dropStudentId && selectableStudents.length) {
+        dropStudentId = String(selectableStudents[0].student_id || "");
+      } else if (dropStudentId && !selectableStudents.some((s) => String(s.student_id) === dropStudentId)) {
+        dropStudentId = selectableStudents.length ? String(selectableStudents[0].student_id || "") : "";
+      }
+
+      const stuSelect = el("select", {
+        class: "input",
+        "aria-label": "Select presenting student for live data drop",
+        "data-field": "drop-student",
+        onchange: () => { dropStudentId = stuSelect.value; }
+      }, ...selectableStudents.map((s) => {
+        const sid = String(s.student_id || "");
+        const assign = s.assignment && s.assignment.project_slug
+          ? (" · " + (formatProjectNumber(s.assignment.project_number) || s.assignment.project_slug))
+          : " · Unassigned";
+        return el("option", { value: sid, selected: sid === dropStudentId },
+          (s.student_no ? s.student_no + " — " : "") + (s.full_name || "Student") + assign
+        );
+      }));
+
+      const phaseSelect = el("select", {
+        class: "input",
+        "aria-label": "Presentation phase",
+        "data-field": "drop-phase",
+        onchange: () => { dropPhase = phaseSelect.value === "final" ? "final" : "midterm"; }
+      },
+        el("option", { value: "midterm", selected: dropPhase === "midterm" }, "Midterm Presentation"),
+        el("option", { value: "final", selected: dropPhase === "final" }, "Final Presentation")
+      );
+
+      const releaseBtn = el("button", {
+        type: "button",
+        class: "btn blue sm",
+        disabled: releasingDrop || assignedStudents.length === 0,
+        "data-action": "release-data-drop",
+        onclick: async () => {
+          if (releasingDrop) return;
+          const sid = stuSelect.value;
+          const phase = phaseSelect.value === "final" ? "final" : "midterm";
+          if (!sid) {
+            setMsg("Select an assigned student first.", "warn");
+            return;
+          }
+          if (!globalThis.PQCloud || typeof PQCloud.teacherReleaseDataDrop !== "function") {
+            setMsg("Live data drop RPC client is not available yet.", "error");
+            return;
+          }
+          releasingDrop = true;
+          paintView();
+          setMsg("Releasing unseen dataset variant…", "info");
+          try {
+            const res = await PQCloud.teacherReleaseDataDrop(classId, sid, phase);
+            if (destroyed) return;
+            if (!res || res.ok === false) {
+              throw new Error((res && res.error) || "Could not release unseen dataset.");
+            }
+            const dropObj = res.drop || {};
+            const stuObj = students.find((x) => String(x.student_id) === sid);
+            const phaseText = phase === "final" ? "Final Presentation" : "Midterm Presentation";
+            setMsg(
+              "Released unseen dataset" +
+                (dropObj.variant_index !== undefined && dropObj.variant_index !== null ? (" (Variant #" + dropObj.variant_index + ")") : "") +
+                " for " + (stuObj ? stuObj.full_name : "student") + " (" + phaseText + ").",
+              "ok"
+            );
+            await loadGrid(classId, { keepStatus: true, silent: true });
+          } catch (e) {
+            if (!destroyed) setMsg((e && e.message) || "Could not release unseen dataset.", "error");
+          } finally {
+            releasingDrop = false;
+            if (!destroyed) paintView();
+          }
+        }
+      }, releasingDrop ? "Releasing…" : "Release Unseen Dataset");
+
+      const dropsList = Array.isArray(recentDrops) ? recentDrops : [];
+      const dropCards = dropsList.map((drop) => {
+        const dropId = String(drop.drop_id || drop.id || "");
+        const phase = String(drop.phase || "midterm").toLowerCase() === "final" ? "final" : "midterm";
+        const phaseLabel = phase === "final" ? "Final Presentation" : "Midterm Presentation";
+        const isBusy = busyDropIds.has(dropId);
+
+        if (!dropDrafts.has(dropId) || !dropDrafts.get(dropId).dirty) {
+          dropDrafts.set(dropId, {
+            live_change_task: drop.live_change_task ? String(drop.live_change_task) : "",
+            live_change_status: drop.live_change_status ? String(drop.live_change_status).toLowerCase() : "",
+            presentation_score: drop.presentation_score !== null && drop.presentation_score !== undefined
+              ? String(formatCleanNumber(drop.presentation_score))
+              : "",
+            presentation_passed: typeof drop.presentation_passed === "boolean" ? drop.presentation_passed : null,
+            teacher_note: drop.teacher_note ? String(drop.teacher_note) : "",
+            dirty: false
+          });
+        }
+        const draft = dropDrafts.get(dropId);
+
+        // Live status badge
+        let liveBadge = el("span", { class: "pill warn" }, "Waiting for student run");
+        if (drop.submitted_at) {
+          liveBadge = drop.output_passed === true
+            ? el("span", { class: "pill ok" }, "Submitted: Passed")
+            : el("span", { class: "pill bad" }, "Submitted: Failed");
+        }
+
+        const outSummary = formatOutputSummary(drop.submitted_output, drop.ops_count);
+        const projNum = formatProjectNumber(drop.project_number);
+
+        const taskInput = el("input", {
+          type: "text",
+          class: "input",
+          value: draft.live_change_task,
+          placeholder: "Describe the live change task given to the student",
+          "aria-label": "Live change task description",
+          "data-field": "live-change-task",
+          disabled: isBusy,
+          oninput: () => {
+            draft.live_change_task = taskInput.value;
+            draft.dirty = true;
+          }
+        });
+
+        const lcButtons = [];
+        const lcSeg = el("div", { class: "seg", role: "group", "aria-label": "Live change completed" },
+          ...LIVE_CHANGE_OPTIONS.map((opt) => {
+            const btn = el("button", {
+              type: "button",
+              class: draft.live_change_status === opt.value ? "on" : "",
+              "aria-pressed": String(draft.live_change_status === opt.value),
+              "data-live-change": opt.value,
+              disabled: isBusy,
+              onclick: () => {
+                draft.live_change_status = opt.value;
+                draft.dirty = true;
+                lcButtons.forEach((b, idx) => {
+                  const sel = LIVE_CHANGE_OPTIONS[idx].value === draft.live_change_status;
+                  b.classList.toggle("on", sel);
+                  b.setAttribute("aria-pressed", String(sel));
+                });
+              }
+            }, opt.label);
+            lcButtons.push(btn);
+            return btn;
+          })
+        );
+
+        const scoreInput = el("input", {
+          type: "number",
+          class: "input",
+          min: "0",
+          max: "100",
+          step: "1",
+          value: draft.presentation_score,
+          placeholder: "0–100",
+          "aria-label": "Presentation score (0 to 100)",
+          "data-field": "presentation-score",
+          disabled: isBusy,
+          oninput: () => {
+            draft.presentation_score = scoreInput.value.trim();
+            draft.dirty = true;
+          }
+        });
+
+        const passOpts = [
+          { value: true, label: "Pass", attr: "pass" },
+          { value: false, label: "Fail", attr: "fail" }
+        ];
+        const passButtons = [];
+        const passSeg = el("div", { class: "seg", role: "group", "aria-label": phase === "final" ? "Final live presentation passed" : "Midterm presentation passed" },
+          ...passOpts.map((opt) => {
+            const btn = el("button", {
+              type: "button",
+              class: draft.presentation_passed === opt.value ? "on" : "",
+              "aria-pressed": String(draft.presentation_passed === opt.value),
+              "data-presentation-passed": opt.attr,
+              disabled: isBusy,
+              onclick: () => {
+                draft.presentation_passed = opt.value;
+                draft.dirty = true;
+                passButtons.forEach((b, idx) => {
+                  const sel = passOpts[idx].value === draft.presentation_passed;
+                  b.classList.toggle("on", sel);
+                  b.setAttribute("aria-pressed", String(sel));
+                });
+              }
+            }, opt.label);
+            passButtons.push(btn);
+            return btn;
+          })
+        );
+
+        const noteInput = el("input", {
+          type: "text",
+          class: "input",
+          value: draft.teacher_note,
+          placeholder: "Optional teacher note",
+          "aria-label": "Optional teacher note",
+          "data-field": "teacher-note",
+          disabled: isBusy,
+          oninput: () => {
+            draft.teacher_note = noteInput.value;
+            draft.dirty = true;
+          }
+        });
+
+        const saveResultBtn = el("button", {
+          type: "button",
+          class: "btn blue sm",
+          disabled: isBusy,
+          "data-action": "save-drop-result",
+          onclick: async () => {
+            if (busyDropIds.has(dropId)) return;
+            if (!["yes", "partly", "no"].includes(draft.live_change_status)) {
+              setMsg("Select whether the live change was completed (Yes, Partly, or No).", "warn");
+              return;
+            }
+            const scoreNum = Number(draft.presentation_score);
+            if (draft.presentation_score === "" || !Number.isFinite(scoreNum) || scoreNum < 0 || scoreNum > 100) {
+              setMsg("Enter a presentation score between 0 and 100.", "warn");
+              return;
+            }
+            if (typeof draft.presentation_passed !== "boolean") {
+              setMsg("Select Pass or Fail for this presentation before saving.", "warn");
+              return;
+            }
+            if (!globalThis.PQCloud || typeof PQCloud.teacherScoreDataDrop !== "function") {
+              setMsg("Presentation scoring RPC client is not available yet.", "error");
+              return;
+            }
+            busyDropIds.add(dropId);
+            paintView();
+            setMsg("Saving presentation result and updating server grade…", "info");
+            try {
+              const res = await PQCloud.teacherScoreDataDrop(
+                dropId,
+                draft.live_change_task.trim() || null,
+                draft.live_change_status,
+                scoreNum,
+                draft.presentation_passed,
+                draft.teacher_note.trim() || null
+              );
+              if (destroyed) return;
+              if (!res || res.ok === false) {
+                throw new Error((res && res.error) || "Could not save presentation result.");
+              }
+              draft.dirty = false;
+              setMsg(
+                "Saved " + phaseLabel + " result for " + (drop.full_name || drop.student_no || "student") +
+                  " (" + (draft.presentation_passed ? "Pass" : "Fail") + ", " + formatCleanNumber(scoreNum) + "%). Server grade updated.",
+                "ok"
+              );
+              await loadGrid(classId, { keepStatus: true, silent: true });
+            } catch (e) {
+              if (!destroyed) setMsg((e && e.message) || "Could not save presentation result.", "error");
+            } finally {
+              busyDropIds.delete(dropId);
+              if (!destroyed) paintView();
+            }
+          }
+        }, isBusy ? "Saving…" : "Save Presentation Result");
+
+        return el("div", { class: "pq-proj-drop-card", "data-drop-id": dropId, "data-drop-phase": phase },
+          el("div", { class: "row", style: { justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" } },
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", alignItems: "center" } },
+              el("strong", null, drop.full_name || "Student"),
+              drop.student_no ? el("span", { class: "mono small dim" }, drop.student_no) : null,
+              projNum || drop.project_title
+                ? el("span", { class: "small dim" }, (projNum ? projNum + " " : "") + (drop.project_title || drop.project_slug || ""))
+                : null
+            ),
+            el("div", { class: "row", style: { flexWrap: "wrap", gap: "5px", alignItems: "center" } },
+              el("span", { class: phase === "final" ? "pill blue" : "pill" }, phaseLabel),
+              drop.variant_index !== null && drop.variant_index !== undefined
+                ? el("span", { class: "pill yolk" }, "Unseen Var #" + drop.variant_index)
+                : null,
+              liveBadge,
+              drop.scored_at ? el("span", { class: "pill ok" }, "Scored") : null
+            )
+          ),
+          el("div", { class: "row small dim", style: { flexWrap: "wrap", gap: "12px" } },
+            el("span", null, "Released: " + formatReviewTimestamp(drop.released_at)),
+            el("span", null, "Elapsed: " + (drop.submitted_at ? formatElapsedSeconds(drop.elapsed_seconds) : "Waiting…")),
+            drop.submitted_at ? el("span", null, "Submitted: " + formatReviewTimestamp(drop.submitted_at)) : null
+          ),
+          drop.submitted_at
+            ? el("div", { class: "pq-proj-output-summary", title: outSummary.full || null }, outSummary.short)
+            : null,
+          el("div", { class: "pq-proj-drop-form" },
+            el("label", { class: "field" },
+              el("span", { class: "small", style: { fontWeight: "700" } }, "Live change task"),
+              taskInput
+            ),
+            el("div", { class: "field" },
+              el("span", { class: "small", style: { fontWeight: "700" } }, "Live change completed"),
+              lcSeg
+            ),
+            el("label", { class: "field" },
+              el("span", { class: "small", style: { fontWeight: "700" } }, "Presentation score (0–100)"),
+              scoreInput
+            ),
+            el("div", { class: "field" },
+              el("span", { class: "small", style: { fontWeight: "700" } },
+                phase === "final" ? "Final live presentation passed" : "Midterm presentation passed"
+              ),
+              passSeg
+            ),
+            el("label", { class: "field" },
+              el("span", { class: "small", style: { fontWeight: "700" } }, "Teacher note (optional)"),
+              noteInput
+            )
+          ),
+          el("div", { class: "row", style: { justifyContent: "flex-end", alignItems: "center", gap: "8px" } },
+            saveResultBtn
+          )
+        );
+      });
+
+      return el("section", { class: "card stack pq-proj-drops-section", "data-section": "project-data-drops", style: { gap: "12px" } },
+        el("div", null,
+          el("div", { class: "eyebrow" }, "Midterm & Final Presentations"),
+          el("h3", null, "Live Data Drop Control"),
+          el("div", { class: "small dim" }, "Release a brand-new unseen dataset to the presenting student. Server records elapsed time from release to submission.")
+        ),
+        el("div", { class: "pq-proj-drop-controls" },
+          el("label", { class: "field", style: { flex: "1 1 220px" } },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Presenting student"),
+            stuSelect
+          ),
+          el("label", { class: "field" },
+            el("span", { class: "small", style: { fontWeight: "700" } }, "Phase"),
+            phaseSelect
+          ),
+          releaseBtn
+        ),
+        assignedStudents.length === 0 && students.length > 0
+          ? el("div", { class: "note warn small" }, "Assign projects to students before releasing unseen datasets.")
+          : null,
+        dropCards.length
+          ? el("div", { class: "pq-proj-drop-list" }, ...dropCards)
+          : el("div", { class: "small dim", "data-drops-empty": "true" }, "No unseen datasets released for this class yet.")
+      );
+    }
+
+    function paintView() {
+      if (destroyed) return;
+      if (getActiveCourseId() === "cp1") {
+        renderCp1Notice();
+        return;
+      }
+      paintHeader();
+      if (!selectedClass) {
+        const courseShort = getCourseShortTitle();
+        topHost.replaceChildren();
+        gridCard.classList.add("hide");
+        noticeHost.replaceChildren(
+          el("div", { class: "note warn" }, "No class is set up for " + courseShort + " yet. Create a class in the Class Access tab first.")
+        );
+        return;
+      }
+      if (!gridData) return;
+
+      noticeHost.replaceChildren();
+      gridCard.classList.remove("hide");
+
+      const classId = selectedClass.class_id || selectedClass.id;
+      const students = Array.isArray(gridData.students) ? gridData.students : [];
+      const projects = getOrderedProjectsList(gridData);
+      const openDraws = Array.isArray(gridData.open_draws) ? gridData.open_draws : [];
+      const recentDrops = collectRecentDrops(gridData);
+      const assignedCount = students.filter((s) => s && s.assignment && s.assignment.project_slug).length;
+      const passedCount = students.filter((s) => s && s.grade && s.grade.project_passed === true).length;
+
+      const kpiGrid = el("div", { class: "pq-pacing-kpis pq-proj-kpis" },
+        el("div", { class: "statbox" }, el("b", null, assignedCount + " / " + students.length), el("span", null, "Projects assigned")),
+        el("div", { class: "statbox" }, el("b", null, String(openDraws.length)), el("span", null, "Open demo draws")),
+        el("div", { class: "statbox" }, el("b", null, String(recentDrops.length)), el("span", null, "Data drops released")),
+        el("div", { class: "statbox" }, el("b", null, passedCount + " / " + students.length), el("span", null, "Project passed"))
+      );
+
+      topHost.replaceChildren(
+        kpiGrid,
+        buildPolicyCard(classId),
+        buildAssignmentCard(classId, projects, students),
+        buildDemoToolCard(classId, openDraws, students),
+        buildDataDropCard(classId, recentDrops, students)
+      );
+      renderStudentGridTable();
+    }
+
+    async function loadGrid(classId, optsLoad = {}) {
+      if (destroyed) return;
+      if (!globalThis.PQCloud || typeof PQCloud.teacherGetProjectGrid !== "function") {
+        topHost.replaceChildren();
+        gridCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "note warn" }, "Term Projects RPC client is not available yet."));
+        return;
+      }
+      const reqId = ++loadSeq;
+      if (!optsLoad.keepStatus) setMsg("");
+      if (!optsLoad.silent) {
+        topHost.replaceChildren();
+        gridCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "small dim", role: "status" }, "Loading term projects data…"));
+      }
+      try {
+        const res = await PQCloud.teacherGetProjectGrid(classId);
+        if (destroyed || reqId !== loadSeq) return;
+        if (!res || res.ok === false) {
+          throw new Error((res && res.error) || "Could not load term projects grid.");
+        }
+        gridData = res;
+        if (!policyDirty) {
+          draftPolicy = normalizeProjectPolicy(res.policy);
+        }
+        paintView();
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        if (optsLoad.silent && gridData) {
+          paintView();
+          return;
+        }
+        gridData = null;
+        paintHeader();
+        topHost.replaceChildren();
+        gridCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "note bad" }, "Term projects error: " + ((e && e.message) || e)));
+      }
+    }
+
+    async function loadAll(preferredClassId, optsAll = {}) {
+      if (destroyed) return;
+      if (!isVerifiedTeacher()) {
+        topHost.replaceChildren();
+        gridCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "note bad" }, "Teacher session ended."));
+        return;
+      }
+      if (getActiveCourseId() === "cp1") {
+        renderCp1Notice();
+        return;
+      }
+      const silent = !!(optsAll && optsAll.silent && gridData);
+      const reqId = ++loadSeq;
+      if (!silent) {
+        gridData = null;
+        topHost.replaceChildren();
+        gridCard.classList.add("hide");
+        noticeHost.replaceChildren(el("div", { class: "small dim", role: "status" }, "Loading classes…"));
+      }
+      try {
+        const ctx = await resolveCourseClassesForTeacher(preferredClassId || initialClassId);
+        if (destroyed || reqId !== loadSeq) return;
+        activeClasses = ctx.classes;
+        selectedClass = ctx.selectedClass;
+        paintHeader();
+        if (!selectedClass) {
+          paintView();
+          return;
+        }
+        await loadGrid(selectedClass.class_id || selectedClass.id, { silent });
+      } catch (e) {
+        if (destroyed || reqId !== loadSeq) return;
+        if (silent && gridData) return;
+        noticeHost.replaceChildren(el("div", { class: "note bad" }, "Could not load classes: " + ((e && e.message) || e)));
+      }
+    }
+
+    loadAll(initialClassId);
+
+    return Object.freeze({
+      el: root,
+      refresh: () => loadAll(selectedClass ? (selectedClass.class_id || selectedClass.id) : initialClassId, { silent: true }),
+      destroy() {
+        destroyed = true;
+        if (root.parentNode) root.remove();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
   // 11. Frozen Public Export: window.PQTeacher
   // ------------------------------------------------------------------
   const PQTeacher = Object.freeze({
@@ -6229,6 +8155,7 @@
     renderCalendarPolicy,
     renderPacingGrades,
     renderReviewAccess,
+    renderProjectManager,
     fetchAnswerKey,
     clearCache: clearPrivateCache,
     Projector
