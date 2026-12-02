@@ -71,6 +71,8 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import readline from "node:readline";
+import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -92,6 +94,7 @@ const LAZY_APP_OR_PACK_MARKERS = [
   "/engine/deck-mastery.js",
   "/engine/final-exam.js",
   "/engine/onboarding-help.js",
+  "/engine/dsa-labs.js",
   "/packs/cp1/",
   "/packs/cp2/",
   "/packs/dsa/",
@@ -152,6 +155,78 @@ function findChromeExecutable() {
   const macChrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   if (fs.existsSync(macChrome)) return macChrome;
   return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Local Real Python 3 PQ_HARNESS Worker (offline-safe, zero mock data for Step 6)
+// ---------------------------------------------------------------------------
+function startLocalPqHarnessWorker() {
+  let pyBin = null;
+  for (const bin of ["python3", "python"]) {
+    const res = spawnSync(bin, ["--version"], { encoding: "utf8" });
+    if (res.status === 0 && /Python 3\./i.test((res.stdout || "") + (res.stderr || ""))) {
+      pyBin = bin;
+      break;
+    }
+  }
+  if (!pyBin) throw new Error("Python 3 binary not found for Step 6 E2E PQ_HARNESS bridge");
+
+  const coreSrc = fs.readFileSync(path.join(REPO_ROOT, "pyquest/engine/pyquest-core.js"), "utf8");
+  const m = coreSrc.match(/const PQ_HARNESS = ("(?:[^"\\]|\\.)*");/);
+  if (!m) throw new Error("Could not extract PQ_HARNESS from pyquest/engine/pyquest-core.js");
+  const harnessSrc = JSON.parse(m[1]);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pq-e2e-py-"));
+  const runDir = path.join(tmpDir, "pq_run");
+  fs.mkdirSync(runDir, { recursive: true });
+  const harnessPath = path.join(tmpDir, "pq_harness.py");
+  fs.writeFileSync(harnessPath, harnessSrc, "utf8");
+  const driverPath = path.join(tmpDir, "driver.py");
+  fs.writeFileSync(
+    driverPath,
+    [
+      "import json, sys",
+      "harness_path, run_dir = sys.argv[1], sys.argv[2]",
+      "ns = {'__name__': '__pq_harness__'}",
+      "with open(harness_path, 'r', encoding='utf-8') as fh:",
+      "    exec(compile(fh.read(), harness_path, 'exec'), ns)",
+      "ns['RUN_DIR'] = run_dir",
+      "dispatch = ns['pq_dispatch']",
+      "for line in sys.stdin:",
+      "    line = line.strip()",
+      "    if not line: continue",
+      "    req = json.loads(line)",
+      "    sys.stdout.write(dispatch(req['cmd'], json.dumps(req['payload'])) + '\\n')",
+      "    sys.stdout.flush()",
+    ].join("\n"),
+    "utf8"
+  );
+
+  const proc = spawn(pyBin, ["-u", driverPath, harnessPath, runDir], { stdio: ["pipe", "pipe", "pipe"] });
+  const pending = [];
+  const rl = readline.createInterface({ input: proc.stdout });
+  rl.on("line", (line) => {
+    const next = pending.shift();
+    if (!next) return;
+    try { next.resolve(JSON.parse(line)); }
+    catch (e) { next.reject(e); }
+  });
+  proc.on("exit", (code) => {
+    while (pending.length) pending.shift().reject(new Error(`PQ_HARNESS worker exited (${code})`));
+  });
+
+  return {
+    dispatch(cmd, payload) {
+      return new Promise((resolve, reject) => {
+        pending.push({ resolve, reject });
+        proc.stdin.write(JSON.stringify({ cmd, payload }) + "\n");
+      });
+    },
+    close() {
+      try { proc.stdin.end(); proc.kill("SIGTERM"); } catch {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -267,6 +342,7 @@ function createStep2MockSupabase() {
     pinReturnGoogle: "11111111-1111-4111-8111-000000000004",
     dsaReviewGoogle: "11111111-1111-4111-8111-000000000005",
     cp2Step5Google: "11111111-1111-4111-8111-000000000006",
+    dsaStep6Google: "11111111-1111-4111-8111-000000000007",
     teacher: "44444444-4444-4444-8444-000000000099",
   };
 
@@ -277,6 +353,7 @@ function createStep2MockSupabase() {
     pinReturnGoogle: makeFakeSession(UIDS.pinReturnGoogle, "mert.newgoogle@example.test", "Mert Demir"),
     dsaReviewGoogle: makeFakeSession(UIDS.dsaReviewGoogle, "selin.dsa@example.test", "Selin Arslan"),
     cp2Step5Google: makeFakeSession(UIDS.cp2Step5Google, "emre.cp2@example.test", "Emre Yildiz"),
+    dsaStep6Google: makeFakeSession(UIDS.dsaStep6Google, "kerem.dsa@example.test", "Kerem Kaya"),
     teacher: makeFakeSession(UIDS.teacher, "prof.ada@example.test", "Prof. Ada"),
   };
 
@@ -544,6 +621,20 @@ function createStep2MockSupabase() {
         locked_until: null,
         last_login_at: new Date().toISOString(),
         classIds: new Set(["cccc0003-0003-4003-8003-000000000003"]),
+      },
+    ],
+    [
+      "s-dsa-step6",
+      {
+        student_id: "s-dsa-step6",
+        student_no: "2026501",
+        full_name: "Kerem Kaya",
+        pin: null,
+        auth_user_id: UIDS.dsaStep6Google,
+        failed_count: 0,
+        locked_until: null,
+        last_login_at: new Date().toISOString(),
+        classIds: new Set(["cccc0006-0006-4006-8006-000000000006"]),
       },
     ],
   ]);
@@ -862,6 +953,34 @@ function createStep2MockSupabase() {
           last_variant_index: null,
         },
       },
+    ],
+    [
+      `${DSA_REVIEW_CLASS_ID}:s-dsa-review`,
+      Object.fromEntries(
+        [1, 2, 3, 4].map((wk) => [
+          String(wk),
+          {
+            week: wk,
+            status: "submitted",
+            attempt_count: 1,
+            max_attempts: 2,
+            attempts_remaining: 1,
+            first_attempt_score: 100,
+            best_before_due_score: 100,
+            best_after_due_score: null,
+            effective_score: 100,
+            is_late: false,
+            is_missing: false,
+            excused: false,
+            excused_reason: null,
+            due_at: null,
+            first_submitted_at: isoTimeOffsetHours(-24),
+            last_submitted_at: isoTimeOffsetHours(-24),
+            active_attempt_id: null,
+            last_variant_index: 0,
+          },
+        ])
+      ),
     ],
   ]);
 
@@ -2016,8 +2135,8 @@ function createStep2MockSupabase() {
           const diagId = String(body?.p_diagnostic_id || "cp2-diag-cp1");
           const subs = Array.isArray(body?.p_submissions) ? body.p_submissions : [];
           // Synthetic deterministic mock diagnostic grading (ZERO real answers):
-          // marks cp1:loops & cp1:dicts as weak skills and never touches public.grades
-          const simulatedWeakIds = new Set(["cp2-diag-03", "cp2-diag-07"]);
+          // marks cp1:loops & cp1:dicts (CP2) or cp1:lists & cp2:adv_funcs (DSA) as weak skills and never touches public.grades
+          const simulatedWeakIds = new Set(["cp2-diag-03", "cp2-diag-07", "dsa-diag-04", "dsa-diag-06"]);
           const skillBuckets = {};
           let passed = 0;
           for (const sub of subs) {
@@ -3742,7 +3861,18 @@ async function main() {
       );
 
       // 8E. Prerequisite jump & return flow from DSA diagnostic weak skill ("cp1:lists") in "Next for you"
-      await page.evaluate(() => { location.hash = "#progress"; });
+      // Now that DSA Weeks 1-4 have populated CORE items (Step 6), mark built DSA CORE done so Tier 2 finishes
+      // (W1-W4 checkpoints are already submitted for this student) and "Next for you" surfaces Tier 4 CP1 review.
+      await page.evaluate(async () => {
+        const pack = PQ.getActivePack();
+        for (const it of (pack && pack.items) || []) {
+          if (String(it.part || "").toLowerCase() === "core") {
+            PQ.State.s.done[it.id] = 1;
+          }
+        }
+        await PQCloud.getMyCoursePacing("dsa", { force: true });
+        location.hash = "#progress";
+      });
       await page.waitForSelector('.pq-next-card[data-pq-next-kind="review"][data-pq-next-cross-course="cp1"]', { timeout: 10000 });
       const dsaNextText = (await page.locator(".pq-next-card").textContent()) || "";
 
@@ -4291,6 +4421,440 @@ async function main() {
           mon.consoleErrors.length === 0 &&
           mon.pageErrors.length === 0,
         `populatedWeeks=${14 - blankWeeks.length}/14, w4Ok=${/Dictionaries/i.test(w4Text)}, istun=${sylAudit.hasIstun}, bareIU=${sylAudit.hasBareIstanbulUniv}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+      );
+
+      await ctx.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // SUITE 11: Step 6 — DSA Weeks 1–4, BUILD / WATCH / MEASURE, Algorithm Arena,
+    //           Graph Quest, Diagnostic, Python Classes Primer & Spring DSA Plan
+    // -----------------------------------------------------------------------
+    console.log("\n=== SUITE 11: STEP 6 (DSA W1–W4, BUILD/WATCH/MEASURE, ALGO ARENA, GRAPH QUEST, DIAGNOSTIC & SPRING DSA) ===");
+    {
+      const pyWorker = startLocalPqHarnessWorker();
+      try {
+        const ctx = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+        await mock.installOnContext(ctx, { sessionKey: "dsaStep6Google" });
+        const page = await ctx.newPage();
+        const mon = attachPageMonitors(page);
+
+        // Expose real Python 3 PQ_HARNESS bridge so #trace-it and #complexity-lab run genuine Python
+        // object tracing & exact count_ops without depending on external 20MB Pyodide CDN downloads.
+        await page.exposeFunction("__pqLocalHarnessDispatch", (cmd, spec) => pyWorker.dispatch(cmd, spec));
+
+        // 11A. Open /courses/pyquest/dsa/: campaign identity, zero CP1-only modes, W1-W4 ready, W1 4-part tabs & Classes Primer
+        await page.goto(`${baseOrigin}/courses/pyquest/dsa/`, { waitUntil: "networkidle" });
+        await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+        await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "dsa", { timeout: 10000 });
+        await dismissOnboardingIfOpen(page);
+        await page.waitForSelector('[data-pq-diagnostic-banner="dsa-diag-warmup"]', { timeout: 10000 });
+
+        // Wire PQ.Py.call to our real local Python 3 PQ_HARNESS worker
+        await page.evaluate(() => {
+          if (globalThis.PQ && PQ.Py) {
+            PQ.Py.status = "ready";
+            PQ.Py.ensure = async () => {};
+            PQ.Py.call = async (cmd, spec) => {
+              const out = await globalThis.__pqLocalHarnessDispatch(cmd, spec);
+              if (out && out.harness_error) throw new Error(out.harness_error);
+              return out;
+            };
+          }
+        });
+
+        const dsaHomeAudit = await page.evaluate(() => {
+          const navText = document.querySelector("nav.rail")?.innerText || "";
+          const mainText = document.querySelector("#main")?.innerText || "";
+          const weekEls = [...document.querySelectorAll("[data-pq-week]")];
+          const readyWeeks = weekEls
+            .filter((el) => {
+              const wk = Number(el.getAttribute("data-pq-week"));
+              return wk >= 1 && wk <= 4 && !/coming soon/i.test(el.innerText || "");
+            })
+            .map((el) => Number(el.getAttribute("data-pq-week")));
+          const dsaLabsDesc = Object.getOwnPropertyDescriptor(globalThis, "PQDsaLabs");
+          const dsaArenaDesc = Object.getOwnPropertyDescriptor(globalThis, "PQDsaArena");
+          return {
+            courseId: PQPlatform.getActiveCourseId(),
+            navText,
+            mainText,
+            bannerText: document.querySelector('[data-pq-diagnostic-banner="dsa-diag-warmup"]')?.innerText || "",
+            hasForbiddenNav: /\b(?:bug hunt|codebots|sensor project)\b/i.test(navText),
+            readyWeeks,
+            labsFrozen: Boolean(globalThis.PQDsaLabs && Object.isFrozen(PQDsaLabs) && dsaLabsDesc && dsaLabsDesc.writable === false),
+            arenaFrozen: Boolean(globalThis.PQDsaArena && Object.isFrozen(PQDsaArena) && dsaArenaDesc && dsaArenaDesc.writable === false),
+          };
+        });
+
+        // Navigate to Week 1 (#world-w1): verify 4-part tabs, dsa-w01-onboard & dsa-w01-classes-1 Python Classes Primer
+        await page.evaluate(() => { location.hash = "#world-w1"; });
+        await page.waitForSelector(".pq-part-tabs", { timeout: 10000 });
+        const dsaW1Audit = await page.evaluate(() => {
+          const tabs = [...document.querySelectorAll(".pq-part-tabs [data-pq-part-tab]")].map((b) => b.dataset.pqPartTab);
+          const mainText = document.querySelector("#main")?.innerText || "";
+          const hrefs = [...document.querySelectorAll("#main a[href]")].map((a) => a.getAttribute("href") || "");
+          const pack = PQ.getActivePack();
+          const hasOnboard = ((pack && pack.items) || []).some((it) => it.id === "dsa-w01-onboard");
+          const hasClassesPrimer = ((pack && pack.items) || []).some((it) => it.id === "dsa-w01-classes-1");
+          return {
+            tabs,
+            mainText,
+            hasOnboardLink: hrefs.some((h) => h.includes("dsa-w01-onboard")) || /Benchmark|Onboard|count_ops/i.test(mainText),
+            hasClassesLink: hrefs.some((h) => h.includes("dsa-w01-classes-1")) || /Classes Primer/i.test(mainText),
+            hasOnboard,
+            hasClassesPrimer,
+          };
+        });
+
+        // Open Python Classes Primer (#play-build-dsa-w01-classes-1) & verify BUILD Class Contract + Watch My Object
+        await page.evaluate(() => { location.hash = "#play-build-dsa-w01-classes-1"; });
+        await page.waitForSelector('[data-pq-run-build="true"]', { timeout: 10000 });
+        const classesPrimerAudit = await page.evaluate(() => ({
+          mainText: document.querySelector("#main")?.innerText || "",
+          hasWatchBtn: Boolean(document.querySelector('[data-pq-watch-object="true"]')),
+          editorVal: document.querySelector("textarea")?.value || "",
+        }));
+
+        check(
+          'step6-dsa-home-w1-classes: displays "Think algorithmically", zero CP1-only modes, W1-W4 ready, W1 4-part tabs, onboard & Python Classes Primer + frozen globals',
+          dsaHomeAudit.courseId === "dsa" &&
+            dsaHomeAudit.mainText.includes("Think algorithmically") &&
+            !dsaHomeAudit.hasForbiddenNav &&
+            JSON.stringify(dsaHomeAudit.readyWeeks) === JSON.stringify([1, 2, 3, 4]) &&
+            dsaHomeAudit.labsFrozen &&
+            dsaHomeAudit.arenaFrozen &&
+            ["core", "practice", "challenge", "checkpoint"].every((t) => dsaW1Audit.tabs.includes(t)) &&
+            dsaW1Audit.hasOnboard &&
+            dsaW1Audit.hasClassesPrimer &&
+            dsaW1Audit.hasOnboardLink &&
+            dsaW1Audit.hasClassesLink &&
+            classesPrimerAudit.hasWatchBtn &&
+            /class\s+\w+/i.test(classesPrimerAudit.editorVal),
+          `readyWeeks=[${dsaHomeAudit.readyWeeks.join(",")}], tabs=[${dsaW1Audit.tabs.join(",")}], labsFrozen=${dsaHomeAudit.labsFrozen}, arenaFrozen=${dsaHomeAudit.arenaFrozen}`
+        );
+
+        // 11B. Complete #diagnostic (dsa-diag-warmup): counts_toward_grade = false, weak skills route to BOTH CP1 & CP2 review
+        const rpcIdxBeforeDsaDiag = mock.rpcLog.length;
+        await page.evaluate(() => { location.hash = "#diagnostic"; });
+        await page.waitForSelector('.pq-diagnostic-view[data-pq-diagnostic-id="dsa-diag-warmup"]', { timeout: 10000 });
+        const dsaDiagCount = await page.locator(".pq-diag-item").count();
+        for (let i = 0; i < dsaDiagCount; i++) {
+          await page.locator(".pq-diag-item").nth(i).locator("button.opt").first().click();
+        }
+        await page.click('[data-pq-submit-diagnostic="true"]');
+        await page.waitForSelector('[data-pq-diag-results="true"]', { timeout: 10000 });
+
+        // Wait for lazy CP1 & CP2 review packs to load & populate both "Review in CP1" and "Review in CP2"
+        await page
+          .waitForFunction(
+            () => {
+              const btns = [...document.querySelectorAll(".pq-diagnostic-view button")].map((b) => b.textContent || "");
+              return btns.some((t) => /Review in CP1/i.test(t)) && btns.some((t) => /Review in CP2/i.test(t));
+            },
+            { timeout: 6000 }
+          )
+          .catch(() => {});
+
+        const dsaDiagRpc = mock.rpcLog
+          .slice(rpcIdxBeforeDsaDiag)
+          .find((r) => r.rpcName === "submit_placement_diagnostic");
+        const dsaDiagAudit = await page.evaluate(async () => {
+          const pack = PQ.getActivePack();
+          for (const it of (pack && pack.items) || []) {
+            if (String(it.part || "").toLowerCase() === "core") {
+              PQ.State.s.done[it.id] = 1;
+            }
+          }
+          await PQCloud.getMyCoursePacing("dsa", { force: true });
+          const prog = PQPacing.computeStudentProgress({ courseId: "dsa" });
+          const cross = [...(prog?.reviewCards || []), ...(prog?.nextForYou?.queue || [])].filter(
+            (a) => a && (a.isCrossCourse || a.source === "cross_course")
+          );
+          const btns = [...document.querySelectorAll(".pq-diagnostic-view button")].map((b) => b.textContent || "");
+          return {
+            text: document.querySelector(".pq-diagnostic-view")?.innerText || "",
+            savedDiag: PQ.State.s?.diagnostics?.["dsa-diag-warmup"] || null,
+            gradeAfterDiag: PQCloud.getCachedPacing("dsa")?.grade ?? null,
+            hasCp1Btn: btns.some((t) => /Review in CP1/i.test(t)),
+            hasCp2Btn: btns.some((t) => /Review in CP2/i.test(t)),
+            crossCourses: [...new Set(cross.map((c) => c.reviewCourseId))].sort(),
+          };
+        });
+
+        check(
+          'step6-dsa-diagnostic: completes dsa-diag-warmup with counts_toward_grade=false, 0 grade impact & weak skills routing to BOTH CP1 and CP2 review',
+          dsaDiagCount === 8 &&
+            Boolean(dsaDiagRpc) &&
+            dsaDiagRpc.body?.p_diagnostic_id === "dsa-diag-warmup" &&
+            dsaDiagAudit.savedDiag?.counts_toward_grade === false &&
+            dsaDiagAudit.gradeAfterDiag === null &&
+            dsaDiagAudit.text.includes("Not graded") &&
+            dsaDiagAudit.text.includes("0%") &&
+            dsaDiagAudit.hasCp1Btn &&
+            dsaDiagAudit.hasCp2Btn &&
+            dsaDiagAudit.crossCourses.includes("cp1") &&
+            dsaDiagAudit.crossCourses.includes("cp2"),
+          `items=${dsaDiagCount}, cp1Btn=${dsaDiagAudit.hasCp1Btn}, cp2Btn=${dsaDiagAudit.hasCp2Btn}, crossCourses=[${dsaDiagAudit.crossCourses.join(",")}]`
+        );
+
+        // 11C. Verify #structure-lab (BUILD), #trace-it (WATCH real SVG + scrubber), #complexity-lab (MEASURE SVG + Big-O buttons) & #graph-quest
+        await page.evaluate(() => { location.hash = "#structure-lab"; });
+        await page.waitForFunction(
+          () => /Structure Lab/i.test(document.querySelector("#main")?.innerText || "") && /DynamicArray|LinkedList|RingBuffer/i.test(document.querySelector("#main")?.innerText || ""),
+          { timeout: 10000 }
+        );
+        const structLabText = await page.locator("#main").innerText();
+
+        // Visit #trace-it (WATCH real SVG diagram + step scrubber) & capture step6-dsa-trace-it.png
+        await page.evaluate(() => { location.hash = "#trace-it"; });
+        await page.waitForSelector(".pq-dsa-trace-card svg.pq-dsa-svg", { timeout: 12000 });
+        await page.waitForSelector("input.pq-dsa-slider", { timeout: 10000 });
+        // Advance the step scrubber to step 3/last so the DynamicArray resize badge (`RESIZED 2 → 4`) renders visibly!
+        const traceAudit = await page.evaluate(() => {
+          const slider = document.querySelector("input.pq-dsa-slider");
+          const initialMax = Number(slider?.max || 0);
+          const initialSvg = document.querySelector(".pq-dsa-trace-card svg.pq-dsa-svg")?.textContent || "";
+          if (slider && initialMax > 0) {
+            slider.value = String(initialMax);
+            slider.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          const finalSvg = document.querySelector(".pq-dsa-trace-card svg.pq-dsa-svg")?.textContent || "";
+          return {
+            maxStep: initialMax,
+            svgCount: document.querySelectorAll(".pq-dsa-trace-card svg.pq-dsa-svg").length,
+            initialSvg,
+            finalSvg,
+            changedOnScrub: initialSvg !== finalSvg,
+            hasResizeBadge: /RESIZED/i.test(finalSvg) || /capacity = 4/i.test(finalSvg),
+          };
+        });
+
+        if (SCREENSHOT_DIR) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const shotPath = path.join(SCREENSHOT_DIR, "step6-dsa-trace-it.png");
+          await page.screenshot({ path: shotPath, fullPage: true });
+          savedScreenshots.push(shotPath);
+        }
+
+        // Visit #complexity-lab (MEASURE real count_ops dual-curve SVG chart + table) & capture step6-dsa-complexity-lab.png
+        await page.evaluate(() => { location.hash = "#complexity-lab"; });
+        await page.waitForSelector("#main svg.pq-dsa-chart polyline, #main svg.pq-dsa-chart path", { timeout: 12000 });
+        await page.waitForSelector("#main table.tbl tbody tr", { timeout: 10000 });
+        const compLabAudit = await page.evaluate(() => ({
+          mainText: document.querySelector("#main")?.innerText || "",
+          hasChartSvg: Boolean(document.querySelector("#main svg.pq-dsa-chart")),
+          rowCount: document.querySelectorAll("#main table.tbl tbody tr").length,
+        }));
+
+        if (SCREENSHOT_DIR) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const shotPath = path.join(SCREENSHOT_DIR, "step6-dsa-complexity-lab.png");
+          await page.screenshot({ path: shotPath, fullPage: true });
+          savedScreenshots.push(shotPath);
+        }
+
+        // Open a real measure_ops activity (#play-measure-dsa-w01-measure-list-vs-set): click Measure & verify Big-O buttons
+        await page.evaluate(() => { location.hash = "#play-measure-dsa-w01-measure-list-vs-set"; });
+        await page.waitForSelector('[data-pq-growth-choice="O(n)"]', { timeout: 10000 });
+        await page.click('[data-pq-measure-ops="true"]');
+        await page.waitForSelector("#main table.tbl tbody tr", { timeout: 12000 });
+        await page.click('[data-pq-growth-choice="O(n)"]');
+        const measureTaskAudit = await page.evaluate(() => {
+          const choices = [...document.querySelectorAll("[data-pq-growth-choice]")].map((b) => b.dataset.pqGrowthChoice);
+          const selected = document.querySelector('[data-pq-growth-choice="O(n)"]')?.getAttribute("aria-pressed");
+          return {
+            choices,
+            selected,
+            hasChartSvg: Boolean(document.querySelector("#main svg.pq-dsa-chart")),
+            hasBudgetLine: Boolean(document.querySelector("#main .pq-dsa-chart-budget")),
+            tableRows: document.querySelectorAll("#main table.tbl tbody tr").length,
+          };
+        });
+
+        // Visit #graph-quest (Week 12 unlock notice)
+        await page.evaluate(() => { location.hash = "#graph-quest"; });
+        await page.waitForFunction(
+          () => /Opens in Week 12/i.test(document.querySelector("#main")?.innerText || ""),
+          { timeout: 10000 }
+        );
+        const graphQuestText = await page.locator("#main").innerText();
+
+        check(
+          'step6-dsa-build-watch-measure-graph: #structure-lab, #trace-it (real SVG + scrubber), #complexity-lab (count_ops SVG + Big-O buttons) & #graph-quest (W12 notice) all work cleanly',
+          /DynamicArray/.test(structLabText) &&
+            /LinkedList|RobotTrail/.test(structLabText) &&
+            /RingBuffer/.test(structLabText) &&
+            traceAudit.svgCount >= 1 &&
+            traceAudit.maxStep >= 3 &&
+            traceAudit.changedOnScrub &&
+            traceAudit.hasResizeBadge &&
+            compLabAudit.hasChartSvg &&
+            compLabAudit.rowCount >= 4 &&
+            /list vs set/i.test(compLabAudit.mainText) &&
+            measureTaskAudit.hasChartSvg &&
+            measureTaskAudit.hasBudgetLine &&
+            measureTaskAudit.tableRows >= 4 &&
+            measureTaskAudit.choices.length >= 5 &&
+            measureTaskAudit.selected === "true" &&
+            /Opens in Week 12/i.test(graphQuestText) &&
+            /Graphs \(BFS\/DFS\)/i.test(graphQuestText),
+          `traceSteps=${traceAudit.maxStep}, compRows=${compLabAudit.rowCount}, bigO=[${measureTaskAudit.choices.join(",")}], graphW12=ok`
+        );
+
+        // 11D. Verify #algo-arena (Sorting Arena, Stack/Queue Command Centre, Hash Depot, BST Sandbox) + capture step6-dsa-algo-arena.png
+        await page.evaluate(() => { location.hash = "#algo-arena"; });
+        await page.waitForSelector('.pq-aa-root [data-lab="sorting-arena"]', { timeout: 10000 });
+        // Step Sorting Arena several times so active bars & live Comparisons/Writes counters visibly populate
+        const stepBtn = page.locator(".pq-aa-root button", { hasText: /^Step$/ });
+        for (let i = 0; i < 6; i++) {
+          if (await stepBtn.isEnabled()) await stepBtn.click();
+        }
+        const sortingText = await page.locator(".pq-aa-root").innerText();
+
+        if (SCREENSHOT_DIR) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const shotPath = path.join(SCREENSHOT_DIR, "step6-dsa-algo-arena.png");
+          await page.screenshot({ path: shotPath, fullPage: true });
+          savedScreenshots.push(shotPath);
+        }
+
+        // Switch through the other 3 Algorithm Arena labs & verify each renders cleanly
+        await page.click('.pq-aa-root [data-lab="stack-queue-command"]');
+        await page.waitForFunction(
+          () => /Ring Buffer/i.test(document.querySelector(".pq-aa-root")?.innerText || ""),
+          { timeout: 8000 }
+        );
+        const cmdCentreAudit = await page.evaluate(() => ({
+          text: document.querySelector(".pq-aa-root")?.innerText || "",
+          hasSvg: Boolean(document.querySelector(".pq-aa-root svg")),
+        }));
+
+        await page.click('.pq-aa-root [data-lab="hash-depot"]');
+        await page.waitForFunction(
+          () => /DEL/i.test(document.querySelector(".pq-aa-root")?.innerText || "") && /m = 11/i.test(document.querySelector(".pq-aa-root")?.innerText || ""),
+          { timeout: 8000 }
+        );
+        const hashDepotAudit = await page.evaluate(() => ({
+          text: document.querySelector(".pq-aa-root")?.innerText || "",
+          slotCount: document.querySelectorAll('.pq-aa-root [aria-label^="Slot "]').length,
+        }));
+
+        await page.click('.pq-aa-root [data-lab="bst-sandbox"]');
+        await page.waitForFunction(
+          () => /Balanced order/i.test(document.querySelector(".pq-aa-root")?.innerText || "") && Boolean(document.querySelector(".pq-aa-root svg")),
+          { timeout: 8000 }
+        );
+        const bstAudit = await page.evaluate(() => ({
+          text: document.querySelector(".pq-aa-root")?.innerText || "",
+          svgCircles: document.querySelectorAll(".pq-aa-root svg circle").length,
+        }));
+
+        check(
+          'step6-dsa-algo-arena: mounts Sorting Arena, Stack/Queue Command Centre, Hash Depot (m=11 + DEL tombstones) & BST Sandbox with 0 errors',
+          /Insertion Sort/i.test(sortingText) &&
+            /Merge Sort/i.test(sortingText) &&
+            /Comparisons/i.test(sortingText) &&
+            /LIFO/i.test(cmdCentreAudit.text) &&
+            /FIFO/i.test(cmdCentreAudit.text) &&
+            cmdCentreAudit.hasSvg &&
+            hashDepotAudit.slotCount === 11 &&
+            /tombstone/i.test(hashDepotAudit.text) &&
+            /Balanced order/i.test(bstAudit.text) &&
+            /Sorted order/i.test(bstAudit.text) &&
+            bstAudit.svgCircles >= 5 &&
+            mon.consoleErrors.length === 0 &&
+            mon.pageErrors.length === 0,
+          `hashSlots=${hashDepotAudit.slotCount}, bstNodes=${bstAudit.svgCircles}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+        );
+
+        await ctx.close();
+      } finally {
+        pyWorker.close();
+      }
+    }
+
+    // 11E. Spring DSA static pages: DSA_Course_Dashboard.html (W01..W14 non-empty, 0 time.time(), 0 AA overlap) & DSA_Syllabus.html (ISTUN footer, 0 bare Istanbul University)
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+      await ctx.route(/https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i, (r) =>
+        r.fulfill({ status: 200, contentType: "text/css", body: "" })
+      );
+      const page = await ctx.newPage();
+      const mon = attachPageMonitors(page);
+
+      await page.goto(`${baseOrigin}/courses/spring/dsa/web/DSA_Course_Dashboard.html`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(".week-btn", { timeout: 8000 });
+
+      const dsaWeekChecks = [];
+      let allDashText = "";
+      for (let w = 1; w <= 14; w++) {
+        await page.locator(".week-btn").nth(w - 1).click();
+        const info = await page.evaluate((wk) => {
+          const panel = document.getElementById(`week-${wk}`);
+          const text = panel ? panel.innerText.trim() : "";
+          return {
+            wk,
+            exists: Boolean(panel),
+            active: Boolean(panel && panel.classList.contains("active")),
+            len: text.length,
+            text,
+          };
+        }, w);
+        dsaWeekChecks.push(info);
+        allDashText += "\n" + info.text;
+      }
+
+      const dashHtmlAudit = await page.evaluate(() => {
+        const raw = document.documentElement.innerHTML || "";
+        return {
+          hasTimeTime: /\btime\.time\s*\(/.test(raw),
+          hasAaOverlap: /\b(?:dijkstra|topological\s+sort|minimum\s+spanning\s+tree|dynamic\s+programming|a\*\s+search)\b/i.test(raw),
+          hasIstun: raw.includes("Istanbul Health and Technology University (ISTUN)"),
+          hasBareIstanbulUniv: /\bIstanbul University\b/.test(document.body.innerText),
+          hasPyquestLink: Boolean(document.querySelector('a[href*="pyquest/dsa/"]')),
+        };
+      });
+
+      await page.goto(`${baseOrigin}/courses/spring/dsa/web/DSA_Syllabus.html`, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("footer", { timeout: 8000 });
+      const dsaSylAudit = await page.evaluate(() => {
+        const footerText = document.querySelector("footer")?.innerText || "";
+        const bodyText = document.body.innerText || "";
+        const pyquestLinks = [...document.querySelectorAll('a[href*="pyquest"]')].map((a) => a.getAttribute("href"));
+        return {
+          hasIstun: footerText.includes("Istanbul Health and Technology University (ISTUN)"),
+          hasBareIstanbulUniv: /\bIstanbul University\b/.test(bodyText),
+          hasTimeTime: /\btime\.time\s*\(/.test(bodyText),
+          hasAaOverlap: /\b(?:dijkstra|topological\s+sort|minimum\s+spanning\s+tree|dynamic\s+programming|a\*\s+search)\b/i.test(bodyText),
+          pyquestLinks,
+        };
+      });
+
+      const blankDsaWeeks = dsaWeekChecks.filter((w) => !w.exists || !w.active || w.len < 80);
+      const hasExactPlan =
+        /Measuring Cost|count_ops/i.test(dsaWeekChecks[0]?.text || "") &&
+        /RingBuffer|G-code/i.test(dsaWeekChecks[3]?.text || "") &&
+        /Graph Quest|BFS/i.test(dsaWeekChecks[11]?.text || "") &&
+        /Capstone|Fast Log Indexer/i.test(dsaWeekChecks[13]?.text || "");
+
+      check(
+        'step6-spring-dsa-pages: DSA_Course_Dashboard renders 14/14 non-empty weeks with 0 time.time() & 0 AA overlap; DSA_Syllabus shows ISTUN footer & 0 bare "Istanbul University"',
+        blankDsaWeeks.length === 0 &&
+          hasExactPlan &&
+          !dashHtmlAudit.hasTimeTime &&
+          !dashHtmlAudit.hasAaOverlap &&
+          dashHtmlAudit.hasIstun &&
+          !dashHtmlAudit.hasBareIstanbulUniv &&
+          dashHtmlAudit.hasPyquestLink &&
+          dsaSylAudit.hasIstun &&
+          !dsaSylAudit.hasBareIstanbulUniv &&
+          !dsaSylAudit.hasTimeTime &&
+          !dsaSylAudit.hasAaOverlap &&
+          dsaSylAudit.pyquestLinks.some((h) => h && h.includes("pyquest/dsa/")) &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `populatedWeeks=${14 - blankDsaWeeks.length}/14, timeTime=${dashHtmlAudit.hasTimeTime || dsaSylAudit.hasTimeTime}, aaOverlap=${dashHtmlAudit.hasAaOverlap || dsaSylAudit.hasAaOverlap}, istun=${dsaSylAudit.hasIstun}, bareIU=${dsaSylAudit.hasBareIstanbulUniv}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
       );
 
       await ctx.close();

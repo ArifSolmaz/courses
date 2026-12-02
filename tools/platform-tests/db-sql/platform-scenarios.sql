@@ -1842,3 +1842,403 @@ select 'step5_cp2_diagnostic_zero_grade_impact',
     union all
     (select g.component, g.score, g.weighted_score from public.grades g join public.students s on s.id = g.student_id where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='cp2') except select component, score, weighted_score from t_cp2_grade_before)
   ) diff_rows);
+
+-- ============================================================================
+-- 27) Step 6: DSA build_structure, trace_structure, measure_ops, Checkpoints & Warm-Up Diagnostic
+-- ============================================================================
+reset role;
+
+-- 27a) Verify 'build_structure', 'trace_structure', and 'measure_ops' families are registered for DSA
+select 'step6_activity_families_registered',
+  (select count(*) from public.activity_families where course_id = 'dsa' and id in ('build_structure', 'trace_structure', 'measure_ops'));
+
+-- Insert synthetic Step 6 DSA items (ZERO real curriculum answers or hidden expectations)
+insert into public.teacher_answer_keys (item_id, course_id, kind, title, solution, explanation, step_meta) values
+  ('dsa-step6-build1', 'dsa', 'build_structure', 'Synthetic Structure Build', 'class Box:\n    def __init__(self, v): self.v = v\n    def get(self): return self.v', 'Synthetic build_structure explanation', '{"week":3,"diff":2,"skills":["linked_list"]}'::jsonb),
+  ('dsa-step6-trace-fix1', 'dsa', 'trace_structure', 'Synthetic Trace Fix', 'def fix_link(a, b): return [b, a]', 'Synthetic trace_structure fix explanation', '{"week":3,"diff":2,"skills":["linked_list"]}'::jsonb),
+  ('dsa-step6-measure1', 'dsa', 'measure_ops', 'Synthetic Measure Ops', 'def fast_count(n): return n', 'Synthetic measure_ops explanation', '{"week":3,"diff":2,"skills":["big_o","benchmark"]}'::jsonb);
+
+insert into public.teacher_answer_keys (item_id, course_id, kind, correct_option, explanation, step_meta) values
+  ('dsa-step6-trace-q1', 'dsa', 'trace_structure', 'head -> B -> A -> None', 'Prepend links new node before old head.', '{"week":3,"diff":2,"skills":["linked_list"],"option_mis":{"head -> A -> None":"lost_pointer"}}'::jsonb),
+  ('dsa-step6-chk-q1', 'dsa', 'quiz', 'O(n)', 'Single pass scales linearly with n.', '{"week":3,"diff":2,"skills":["big_o"],"option_mis":{"O(n^2)":"quadratic_in"}}'::jsonb),
+  ('dsa-step6-diag1', 'dsa', 'quiz', 'O(1)', 'Synthetic DSA warmup diag 1', '{"week":1,"diff":1,"skills":["cp1:lists"]}'::jsonb),
+  ('dsa-step6-diag2', 'dsa', 'quiz', 'B', 'Synthetic DSA warmup diag 2', '{"week":1,"diff":1,"skills":["cp2:adv_funcs"]}'::jsonb);
+
+insert into public.grader_cases (item_id, course_id, kind, specs) values
+  ('dsa-step6-build1', 'dsa', 'build_structure', '{
+    "mode": "function",
+    "ref_ops": 60,
+    "tests": [
+      {"idx": 0, "name": "Visible store & get", "hidden": false, "kind": "value", "expr": "Box(7).get()", "exp": "7", "exp_type": "int", "exp_json": 7},
+      {"idx": 1, "name": "Hidden edge zero", "hidden": true, "kind": "value", "expr": "Box(0).get()", "exp": "0", "exp_type": "int", "exp_json": 0, "mis": "self_missing"}
+    ]
+  }'::jsonb),
+  ('dsa-step6-trace-fix1', 'dsa', 'trace_structure', '{
+    "mode": "function",
+    "tests": [
+      {"idx": 0, "name": "Visible link order", "hidden": false, "kind": "value", "expr": "fix_link(1, 2)", "exp": "[2, 1]", "exp_type": "list", "exp_json": [2, 1]},
+      {"idx": 1, "name": "Hidden empty check", "hidden": true, "kind": "value", "expr": "fix_link(0, 9)", "exp": "[9, 0]", "exp_type": "list", "exp_json": [9, 0], "mis": "lost_pointer"}
+    ]
+  }'::jsonb),
+  ('dsa-step6-measure1', 'dsa', 'measure_ops', '{
+    "kind": "measure_ops",
+    "mode": "measure_ops",
+    "sizes": [20, 40, 80, 160],
+    "driver_template": "res = fast_count(n)",
+    "max_ops": 5000,
+    "max_ops_n": 160,
+    "expected_growth_class": "O(n)",
+    "require_growth_class": true,
+    "budget_mis": "quadratic_in",
+    "growth_mis": "big_o_confuse",
+    "tests": [
+      {"idx": 0, "name": "Visible count", "hidden": false, "kind": "value", "expr": "fast_count(10)", "exp": "10", "exp_type": "int", "exp_json": 10},
+      {"idx": 1, "name": "Hidden zero", "hidden": true, "kind": "value", "expr": "fast_count(0)", "exp": "0", "exp_type": "int", "exp_json": 0, "mis": "edge_case"}
+    ]
+  }'::jsonb);
+
+-- Reset rate limits for clean deterministic Step 6 batch grading checks
+truncate public.rpc_rate_limits;
+
+set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+-- 27b) build_structure harness strips hidden test exp/mis & masks name as 'Mystery test'
+select 'step6_build_harness_strips_secrets',
+  j ->> 'ok',
+  j ->> 'kind',
+  jsonb_array_length(j -> 'tests'),
+  (j -> 'tests' -> 1 ->> 'name'),
+  ((j -> 'tests' -> 0) ? 'exp'),
+  ((j -> 'tests' -> 1) ? 'exp'),
+  ((j -> 'tests' -> 1) ? 'mis')
+from (
+  select public.get_activity_test_harness('dsa-step6-build1', (select token from t.tok where name='ece_dsa')) j
+) x;
+
+-- 27c) build_structure grading passes & unlocks first_solve reward
+select 'step6_build_grade_and_claim',
+  g ->> 'ok',
+  g ->> 'all_passed',
+  g ->> 'passed',
+  g ->> 'total',
+  c ->> 'ok',
+  c ->> 'awarded',
+  c ->> 'awarded_xp'
+from (
+  select public.grade_code_submission(
+    'dsa-step6-build1',
+    '[
+      {"idx":0,"val":"7","val_type":"int","val_json":7},
+      {"idx":1,"val":"0","val_type":"int","val_json":0}
+    ]'::jsonb,
+    24, false, (select token from t.tok where name='ece_dsa')
+  ) g
+) x,
+lateral (
+  select public.claim_activity_reward(
+    'dsa-step6-build1', 'build_structure', 'first_solve', 2::smallint, 'dsa_w03_linked', 'campaign', 3::smallint,
+    '{}'::jsonb, 1, null, null, 'dsa', null, (select token from t.tok where name='ece_dsa')
+  ) c
+) y;
+
+-- 27d) measure_ops harness strips expected_growth_class, budget_mis, growth_mis & test exp/mis
+select 'step6_measure_harness_strips_secrets',
+  j ->> 'ok',
+  j ->> 'kind',
+  j ->> 'mode',
+  j ->> 'require_growth_class',
+  j ->> 'has_op_budget',
+  j ->> 'max_ops',
+  j ->> 'max_ops_n',
+  (j ? 'expected_growth_class'),
+  (j ? 'budget_mis'),
+  (j ? 'growth_mis'),
+  (j -> 'tests' -> 1 ->> 'name'),
+  ((j -> 'tests' -> 1) ? 'exp'),
+  ((j -> 'tests' -> 1) ? 'mis')
+from (
+  select public.get_activity_test_harness('dsa-step6-measure1', (select token from t.tok where name='ece_dsa')) j
+) x;
+
+-- 27e) measure_ops REJECTS wrong growth class even when behavioral tests & op budget pass
+select 'step6_measure_wrong_growth_rejected',
+  j ->> 'ok',
+  j ->> 'all_passed',
+  j ->> 'passed',
+  j ->> 'total',
+  j ->> 'op_budget_ok',
+  j ->> 'growth_class_ok',
+  (j -> 'results' -> 3 ->> 'mis')
+from (
+  select public.grade_code_submission(
+    'dsa-step6-measure1',
+    '{
+      "growth_class": "O(n^2)",
+      "points": [
+        {"n": 20, "ops": 200, "ok": true},
+        {"n": 40, "ops": 400, "ok": true},
+        {"n": 80, "ops": 800, "ok": true},
+        {"n": 160, "ops": 1600, "ok": true}
+      ],
+      "tests": [
+        {"idx": 0, "val": "10", "val_type": "int", "val_json": 10},
+        {"idx": 1, "val": "0", "val_type": "int", "val_json": 0}
+      ]
+    }'::jsonb,
+    1600, false, (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- 27f) measure_ops REJECTS ops exceeding max_ops budget even when behavioral tests & growth class pass
+select 'step6_measure_over_budget_rejected',
+  j ->> 'ok',
+  j ->> 'all_passed',
+  j ->> 'passed',
+  j ->> 'total',
+  j ->> 'op_budget_ok',
+  j ->> 'growth_class_ok',
+  j ->> 'measured_max_ops',
+  (j -> 'results' -> 2 ->> 'mis')
+from (
+  select public.grade_code_submission(
+    'dsa-step6-measure1',
+    '[
+      {"idx": 0, "val": "10", "val_type": "int", "val_json": 10},
+      {"idx": 1, "val": "0", "val_type": "int", "val_json": 0},
+      {"kind": "measure_ops", "id": "__measure__", "growth_class": "O(n)", "points": [
+        {"n": 20, "ops": 800, "ok": true},
+        {"n": 40, "ops": 2800, "ok": true},
+        {"n": 80, "ops": 9600, "ok": true},
+        {"n": 160, "ops": 24500, "ok": true}
+      ]}
+    ]'::jsonb,
+    24500, false, (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- 27g) measure_ops REJECTS spoofed pass flags & empty/zero points, and blocks unverified reward claim
+select 'step6_measure_spoofed_pass_rejected',
+  g ->> 'ok',
+  g ->> 'all_passed',
+  g ->> 'op_budget_ok',
+  g ->> 'growth_class_ok',
+  c ->> 'code'
+from (
+  select public.grade_code_submission(
+    'dsa-step6-measure1',
+    '{
+      "ok": true,
+      "all_passed": true,
+      "op_budget_ok": true,
+      "growth_class_ok": true,
+      "growth_class": "O(1)",
+      "points": [{"n": 160, "ops": 0, "ok": true}],
+      "tests": [
+        {"idx": 0, "val": "10", "val_type": "int", "val_json": 10},
+        {"idx": 1, "val": "0", "val_type": "int", "val_json": 0}
+      ]
+    }'::jsonb,
+    10, false, (select token from t.tok where name='ece_dsa')
+  ) g
+) x,
+lateral (
+  select public.claim_activity_reward(
+    'dsa-step6-measure1', 'measure_ops', 'first_solve', 2::smallint, 'dsa_w03_linked', 'campaign', 3::smallint,
+    '{}'::jsonb, 1, null, null, 'dsa', null, (select token from t.tok where name='ece_dsa')
+  ) c
+) y;
+
+-- 27h) measure_ops ACCEPTS valid growth class + ops within budget + passing behavioral tests & awards XP
+select 'step6_measure_valid_passes_and_claims',
+  g ->> 'ok',
+  g ->> 'all_passed',
+  g ->> 'passed',
+  g ->> 'total',
+  g ->> 'op_budget_ok',
+  g ->> 'growth_class_ok',
+  c ->> 'ok',
+  c ->> 'awarded',
+  c ->> 'awarded_xp'
+from (
+  select public.grade_code_submission(
+    'dsa-step6-measure1',
+    '[
+      {"idx": 0, "val": "10", "val_type": "int", "val_json": 10},
+      {"idx": 1, "val": "0", "val_type": "int", "val_json": 0},
+      {"kind": "measure_ops", "id": "__measure__", "growth_class": " o(n) ", "points": [
+        {"n": 20, "ops": 200, "ok": true},
+        {"n": 40, "ops": 400, "ok": true},
+        {"n": 80, "ops": 800, "ok": true},
+        {"n": 160, "ops": 1600, "ok": true}
+      ]}
+    ]'::jsonb,
+    1600, false, (select token from t.tok where name='ece_dsa')
+  ) g
+) x,
+lateral (
+  select public.claim_activity_reward(
+    'dsa-step6-measure1', 'measure_ops', 'first_solve', 2::smallint, 'dsa_w03_linked', 'campaign', 3::smallint,
+    '{}'::jsonb, 1, null, null, 'dsa', null, (select token from t.tok where name='ece_dsa')
+  ) c
+) y;
+
+-- 27i) trace_structure quiz mode: wrong answer returns server misconception; right answer passes & claims reward
+select 'step6_trace_quiz_wrong_and_right',
+  w ->> 'ok',
+  w ->> 'correct',
+  w ->> 'misconception',
+  r ->> 'ok',
+  r ->> 'correct',
+  c ->> 'ok',
+  c ->> 'awarded',
+  c ->> 'awarded_xp'
+from (
+  select public.grade_quiz_answer('dsa-step6-trace-q1', 'head -> A -> None', 'trace_structure', false, (select token from t.tok where name='ece_dsa')) w
+) x,
+lateral (
+  select public.grade_quiz_answer('dsa-step6-trace-q1', 'head -> B -> A -> None', 'trace_structure', false, (select token from t.tok where name='ece_dsa')) r
+) y,
+lateral (
+  select public.claim_activity_reward(
+    'dsa-step6-trace-q1', 'trace_structure', 'first_solve', 2::smallint, 'dsa_w03_linked', 'campaign', 3::smallint,
+    '{}'::jsonb, 1, null, null, 'dsa', null, (select token from t.tok where name='ece_dsa')
+  ) c
+) z;
+
+-- 27j) trace_structure editable fix mode: code grading passes 2/2 & claims reward
+select 'step6_trace_fix_code_passes',
+  g ->> 'ok',
+  g ->> 'all_passed',
+  g ->> 'passed',
+  g ->> 'total',
+  c ->> 'ok',
+  c ->> 'awarded'
+from (
+  select public.grade_code_submission(
+    'dsa-step6-trace-fix1',
+    '[
+      {"idx":0,"val":"[2, 1]","val_type":"list","val_json":[2, 1]},
+      {"idx":1,"val":"[9, 0]","val_type":"list","val_json":[9, 0]}
+    ]'::jsonb,
+    18, false, (select token from t.tok where name='ece_dsa')
+  ) g
+) x,
+lateral (
+  select public.claim_activity_reward(
+    'dsa-step6-trace-fix1', 'trace_structure', 'first_solve', 2::smallint, 'dsa_w03_linked', 'campaign', 3::smallint,
+    '{}'::jsonb, 1, null, null, 'dsa', null, (select token from t.tok where name='ece_dsa')
+  ) c
+) y;
+
+-- 27k) DSA Weekly Checkpoint combining build_structure class hidden tests + growth-class quiz + measure_ops
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 3, 3, '["dsa-step6-build1","dsa-step6-chk-q1","dsa-step6-measure1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+)
+insert into t.chk select 'ece_dsa_w3_step6_a1', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+select 'step6_dsa_checkpoint_partial_over_budget',
+  j ->> 'ok',
+  j ->> 'raw_score',
+  (j -> 'item_results' -> 0 ->> 'correct'),
+  (j -> 'item_results' -> 1 ->> 'correct'),
+  (j -> 'item_results' -> 2 ->> 'correct'),
+  (j -> 'item_results' -> 2 ->> 'misconception')
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_dsa_w3_step6_a1'),
+    '[
+      {"item_id":"dsa-step6-build1","mode":"build_structure","results":[
+        {"idx":0,"val":"7","val_type":"int","val_json":7},
+        {"idx":1,"val":"0","val_type":"int","val_json":0}
+      ]},
+      {"item_id":"dsa-step6-chk-q1","mode":"quiz","answer":"O(n)"},
+      {"item_id":"dsa-step6-measure1","mode":"measure_ops","growth_class":"O(n)","points":[
+        {"n":20,"ops":900,"ok":true},{"n":40,"ops":3000,"ok":true},{"n":80,"ops":9500,"ok":true},{"n":160,"ops":22000,"ok":true}
+      ],"results":[
+        {"idx":0,"val":"10","val_type":"int","val_json":10},
+        {"idx":1,"val":"0","val_type":"int","val_json":0}
+      ]}
+    ]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+with a as (
+  select public.start_checkpoint_attempt(
+    (select id from t.cls where slug='dsa'), 3, 3, '["dsa-step6-build1","dsa-step6-chk-q1","dsa-step6-measure1"]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+)
+insert into t.chk select 'ece_dsa_w3_step6_a2', (j ->> 'attempt_id')::uuid, (j ->> 'variant_index')::integer from a;
+
+select 'step6_dsa_checkpoint_full_100',
+  j ->> 'ok',
+  j ->> 'raw_score',
+  (j -> 'item_results' -> 0 ->> 'correct'),
+  (j -> 'item_results' -> 1 ->> 'correct'),
+  (j -> 'item_results' -> 2 ->> 'correct')
+from (
+  select public.submit_checkpoint_attempt(
+    (select id from t.chk where name='ece_dsa_w3_step6_a2'),
+    '[
+      {"item_id":"dsa-step6-build1","mode":"build_structure","results":[
+        {"idx":0,"val":"7","val_type":"int","val_json":7},
+        {"idx":1,"val":"0","val_type":"int","val_json":0}
+      ]},
+      {"item_id":"dsa-step6-chk-q1","mode":"quiz","answer":"O(n)"},
+      {"item_id":"dsa-step6-measure1","mode":"measure_ops","growth_class":"O(n)","points":[
+        {"n":20,"ops":200,"ok":true},{"n":40,"ops":400,"ok":true},{"n":80,"ops":800,"ok":true},{"n":160,"ops":1600,"ok":true}
+      ],"results":[
+        {"idx":0,"val":"10","val_type":"int","val_json":10},
+        {"idx":1,"val":"0","val_type":"int","val_json":0}
+      ]}
+    ]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+-- 27l) DSA Warm-Up Diagnostic (dsa-diag-warmup): counts_toward_grade = false, cross-course cp1/cp2 weak_skills, ZERO impact on grades
+reset role;
+create temp table t_dsa_grade_before as
+  select component, score, weighted_score
+  from public.grades g
+  join public.students s on s.id = g.student_id
+  where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='dsa');
+
+set role anon; select set_config('request.jwt.claim.sub', '', false);
+
+select 'step6_dsa_warmup_diagnostic_submit',
+  j ->> 'ok',
+  j ->> 'counts_toward_grade',
+  j ->> 'overall_score',
+  (j -> 'weak_skills')::text,
+  (j -> 'skill_scores' -> 'cp1:lists' ->> 'score'),
+  (j -> 'skill_scores' -> 'cp2:adv_funcs' ->> 'score')
+from (
+  select public.submit_placement_diagnostic(
+    (select id from t.cls where slug='dsa'),
+    'dsa',
+    'dsa-diag-warmup',
+    '[
+      {"item_id":"dsa-step6-diag1","mode":"quiz","answer":"O(1)"},
+      {"item_id":"dsa-step6-diag2","mode":"quiz","answer":"WRONG","score":100,"correct":true}
+    ]'::jsonb,
+    (select token from t.tok where name='ece_dsa')
+  ) j
+) x;
+
+reset role;
+select 'step6_dsa_diagnostic_zero_grade_impact',
+  (select dr.counts_toward_grade
+     from public.diagnostic_results dr
+     join public.students s on s.id = dr.student_id
+     where s.student_no = '2025003' and dr.course_id = 'dsa' and dr.diagnostic_id = 'dsa-diag-warmup'),
+  (select count(*) from public.grades g join public.students s on s.id = g.student_id where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='dsa') and g.component ilike '%diag%'),
+  (select count(*) = 0 from (
+    (select component, score, weighted_score from t_dsa_grade_before except select g.component, g.score, g.weighted_score from public.grades g join public.students s on s.id = g.student_id where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='dsa'))
+    union all
+    (select g.component, g.score, g.weighted_score from public.grades g join public.students s on s.id = g.student_id where s.student_no = '2025003' and g.class_id = (select id from t.cls where slug='dsa') except select component, score, weighted_score from t_dsa_grade_before)
+  ) diff_rows);

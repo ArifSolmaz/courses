@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * PyQuest Platform — Reusable Private Reference-Solution & Negative-Mutant Verifier
+ * PyQuest Platform — Reusable Private Reference-Solution & Negative-Case Verifier (CP2 + DSA)
  *
- * Works for CP2 now (Step 5) and any future course pack (e.g., DSA in Step 6) that
- * provides `pyquest/.private/<course>-reference-solutions.json` alongside
+ * Runs ALL available courses (`cp2` + `dsa`, or filtered via `--course <id>`) that provide
+ * `pyquest/.private/<course>-reference-solutions.json` alongside
  * `pyquest/.private/platform-migration.sql`.
  *
  * Public CI behavior:
@@ -15,24 +15,32 @@
  *      applies `supabase-stub.sql` + `pyquest/.private/platform-migration.sql`.
  *   2. Extracts the REAL Python `PQ_HARNESS` from `pyquest/engine/pyquest-core.js`
  *      and runs a persistent Python 3 worker dispatching `run_harness`,
- *      `run_write_tests`, and `analyze` verbatim.
+ *      `run_write_tests`, `analyze`, `trace_structure`, and `measure_ops` verbatim.
  *   3. Executes 100% of reference solutions for the target course(s) through real
  *      Python `PQ_HARNESS` + real PostgreSQL 16 RPCs (`get_activity_test_harness`,
  *      `grade_code_submission`, `grade_quiz_answer`, `grade_bug_line`,
- *      `grade_decomposition`, `submit_placement_diagnostic`).
+ *      `grade_decomposition`, `submit_placement_diagnostic`, `start_checkpoint_attempt`,
+ *      `submit_checkpoint_attempt`).
  *   4. Executes mandatory NEGATIVE verification:
  *      - For EVERY `write_tests` item:
  *        (a) `assert True` (catches 0 mutants) FAILS server grading
  *        (b) `assert False` (breaks reference implementation) FAILS server grading
  *      - For EVERY `refactor` item:
- *        (a) Messy public `starter_code` FAILS server metric rules (even if behavioral tests pass)
- *        (b) Spoofed `"PASS"` with messy measured metric values FAILS server grading
+ *        (a) Messy public `starter_code` FAILS server metric rules (even with spoofed `"PASS"`)
+ *      - For EVERY `measure_ops` item:
+ *        (a) Every op-budget / beat-the-reference naive starter exceeds `max_ops` and FAILS server grading
+ *        (b) Wrong growth class FAILS server grading even when behavioral tests & op budget pass
+ *      - For EVERY `trace_structure_fix` item:
+ *        (a) Broken public pointer/bounds starter FAILS server grading
+ *   5. Executes EVERY public `trace_structure` / `watchDriver` real-object trace check
+ *      and EVERY weekly randomized checkpoint (CP2 W1–W4 & DSA W1–W4) server-side.
  *
  * NEVER prints answer strings, reference solutions, or mutant source code to stdout.
  *
  * Usage:
  *   PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH" node tools/platform-tests/verify-pack-solutions.mjs
  *   node tools/platform-tests/verify-pack-solutions.mjs --course cp2
+ *   node tools/platform-tests/verify-pack-solutions.mjs --course dsa
  */
 
 import fs from "node:fs";
@@ -442,9 +450,13 @@ cal as (
   select class_id, public.teacher_set_class_calendar(class_id, '{"term_start":"2026-02-16","class_days":[1,3],"timezone":"Europe/Istanbul","open_all_weeks":true}'::jsonb) as cal_res
   from cls
 ),
+pol as (
+  select class_id, public.teacher_set_checkpoint_policy(class_id, '{"grade_weight_pct":20,"late_penalty_pct":0,"drop_lowest":0,"max_attempts":2,"retry_new_variant":true}'::jsonb) as pol_res
+  from cal
+),
 imp as (
   select class_id, public.teacher_import_roster(class_id, ${sqlJsonb([{ student_no: studentNo, full_name: `QA Student ${courseId.toUpperCase()}` }])}, false) as imp_res
-  from cal
+  from pol
 )
 select jsonb_build_object(
   'class_id', class_id,
@@ -512,16 +524,17 @@ reset role;
       continue;
     }
 
-    if (mode === "quiz") {
+    if (mode === "quiz" || mode === "trace_structure_quiz") {
       const optionMatch = !Array.isArray(pub.options) || pub.options.includes(ref.answer);
+      const rpcMode = mode === "trace_structure_quiz" ? "trace_structure" : "quiz";
       const res = pg.rpcAsStudent(
         token,
-        `public.grade_quiz_answer(${sqlLiteral(itemId)}, ${sqlLiteral(ref.answer)}, 'quiz', false, ${sqlLiteral(token)})`
+        `public.grade_quiz_answer(${sqlLiteral(itemId)}, ${sqlLiteral(ref.answer)}, ${sqlLiteral(rpcMode)}, false, ${sqlLiteral(token)})`
       );
       const ok = optionMatch && res.ok === true && res.correct === true;
       if (ok) positivePassed++;
       check(
-        `pos:${itemId} (quiz)`,
+        `pos:${itemId} (${mode})`,
         ok,
         ok ? "ok" : `optionMatch=${optionMatch}, ok=${res.ok}, correct=${res.correct}, err=${res.error || ""}`
       );
@@ -555,7 +568,7 @@ reset role;
         ok,
         ok ? "ok" : `poolOk=${poolOk}, ok=${res.ok}, correct=${res.correct}, err=${res.error || ""}`
       );
-    } else if (mode === "code" || mode === "bug") {
+    } else if (mode === "code" || mode === "bug" || mode === "build_structure" || mode === "trace_structure_fix") {
       let bugLineOk = true;
       let bugLineDetail = "";
       if (mode === "bug" && Array.isArray(ref.bug_lines) && ref.bug_lines.length > 0) {
@@ -571,8 +584,13 @@ reset role;
         token,
         `public.get_activity_test_harness(${sqlLiteral(itemId)}, ${sqlLiteral(token)})`
       );
-      if (!harness.ok || !Array.isArray(harness.tests) || harness.tests.length === 0) {
-        check(`pos:${itemId} (${mode})`, false, `harness failed: ${harness.error || "empty tests"}`);
+      const strippedOk =
+        harness.ok === true &&
+        Array.isArray(harness.tests) &&
+        harness.tests.length > 0 &&
+        harness.tests.every((t) => !("exp" in t) && !("mis" in t));
+      if (!strippedOk) {
+        check(`pos:${itemId} (${mode})`, false, `harness failed or leaked secrets: ${harness.error || "empty tests"}`);
         continue;
       }
       const { subPayload, ops } = await runCodeAndMetrics(py, harness, ref.solution);
@@ -594,6 +612,165 @@ reset role;
           ? `${graded.passed}/${graded.total} tests`
           : `${bugLineDetail} graded ok=${graded.ok}, all_passed=${graded.all_passed}, passed=${graded.passed}/${graded.total}`
       );
+
+      // NEGATIVE for trace_structure_fix: broken pointer/bounds starter MUST FAIL server grading
+      if (mode === "trace_structure_fix") {
+        negativeTotal++;
+        const brokenStarter = pub.starter_code || pub.starter || ref.starter_buggy || "";
+        const negExec = await runCodeAndMetrics(py, harness, brokenStarter);
+        const negGraded = pg.rpcAsStudent(
+          token,
+          `public.grade_code_submission(${sqlLiteral(itemId)}, ${sqlJsonb(negExec.subPayload)}, ${negExec.ops}, false, ${sqlLiteral(token)})`
+        );
+        const negOk =
+          brokenStarter.trim().length > 0 &&
+          negGraded.ok === true &&
+          negGraded.all_passed === false;
+        if (negOk) negativePassed++;
+        check(
+          `neg-trace-broken-starter:${itemId}`,
+          negOk,
+          `all_passed=${negGraded.all_passed}, passed=${negGraded.passed}/${negGraded.total}`
+        );
+      }
+    } else if (mode === "measure_ops") {
+      const harness = pg.rpcAsStudent(
+        token,
+        `public.get_activity_test_harness(${sqlLiteral(itemId)}, ${sqlLiteral(token)})`
+      );
+      const strippedOk =
+        harness.ok === true &&
+        harness.kind === "measure_ops" &&
+        !("expected_growth_class" in harness) &&
+        !("budget_mis" in harness) &&
+        !("growth_mis" in harness) &&
+        Array.isArray(harness.tests) &&
+        harness.tests.every((t) => !("exp" in t) && !("mis" in t));
+
+      if (!strippedOk) {
+        check(`pos:${itemId} (measure_ops)`, false, `harness invalid or leaked secrets: ${harness.error || ""}`);
+        continue;
+      }
+
+      const effSizes =
+        (Array.isArray(harness.sizes) && harness.sizes.length ? harness.sizes : null) ||
+        (Array.isArray(pub.sizes) && pub.sizes.length ? pub.sizes : null) ||
+        (Array.isArray(ref.sizes) && ref.sizes.length ? ref.sizes : [20, 40, 80, 160, 320]);
+      const effDriver = harness.driver_template || pub.driverTemplate || "";
+
+      const mRes = await py.dispatch("measure_ops", {
+        code: ref.solution,
+        driver_template: effDriver,
+        sizes: effSizes,
+        files: harness.files || null,
+      });
+      if (mRes.harness_error) throw new Error(`PQ_HARNESS measure_ops error: ${mRes.harness_error}`);
+
+      const behavExec = harness.tests.length
+        ? await runCodeAndMetrics(py, harness, ref.solution)
+        : { subPayload: [], ops: 0 };
+
+      const payload = [
+        ...behavExec.subPayload,
+        {
+          kind: "measure_ops",
+          id: "__measure__",
+          growth_class: ref.growth_class || "",
+          points: Array.isArray(mRes.points) ? mRes.points : [],
+          max_n_ops: Number(mRes.max_n_ops) || 0,
+        },
+      ];
+      const graded = pg.rpcAsStudent(
+        token,
+        `public.grade_code_submission(${sqlLiteral(itemId)}, ${sqlJsonb(payload)}, ${Number(mRes.max_n_ops) || 0}, false, ${sqlLiteral(token)})`
+      );
+      const ok =
+        mRes.ok === true &&
+        graded.ok === true &&
+        graded.all_passed === true &&
+        Number(graded.passed) === Number(graded.total) &&
+        Number(graded.total) > 0 &&
+        (!harness.require_growth_class || graded.growth_class_ok === true) &&
+        (!harness.has_op_budget || (graded.op_budget_ok === true && Number(graded.measured_max_ops) <= Number(harness.max_ops)));
+      if (ok) positivePassed++;
+      check(
+        `pos:${itemId} (measure_ops)`,
+        ok,
+        ok
+          ? `${graded.passed}/${graded.total} checks, max_n_ops=${graded.measured_max_ops}${harness.has_op_budget ? "/" + harness.max_ops : ""}`
+          : `mOk=${mRes.ok}, all_passed=${graded.all_passed}, passed=${graded.passed}/${graded.total}, budgetOk=${graded.op_budget_ok}, growthOk=${graded.growth_class_ok}, ops=${graded.measured_max_ops}`
+      );
+
+      // NEGATIVE A: every op-budget / beat-the-reference naive starter MUST exceed max_ops & FAIL server grading
+      const naiveStarter = pub.starter_code || pub.starter || ref.starter_naive || "";
+      if (harness.has_op_budget && naiveStarter.trim().length > 0 && !pub.readOnlyCode) {
+        negativeTotal++;
+        const naiveMeasure = await py.dispatch("measure_ops", {
+          code: naiveStarter,
+          driver_template: effDriver,
+          sizes: effSizes,
+          files: harness.files || null,
+        });
+        if (naiveMeasure.harness_error) throw new Error(`PQ_HARNESS measure_ops naive error: ${naiveMeasure.harness_error}`);
+        const naiveBehav = harness.tests.length
+          ? await runCodeAndMetrics(py, harness, naiveStarter)
+          : { subPayload: [], ops: 0 };
+        const naivePayload = [
+          ...naiveBehav.subPayload,
+          {
+            kind: "measure_ops",
+            id: "__measure__",
+            growth_class: ref.growth_class || "",
+            points: Array.isArray(naiveMeasure.points) ? naiveMeasure.points : [],
+            max_n_ops: Number(naiveMeasure.max_n_ops) || 0,
+          },
+        ];
+        const naiveGraded = pg.rpcAsStudent(
+          token,
+          `public.grade_code_submission(${sqlLiteral(itemId)}, ${sqlJsonb(naivePayload)}, ${Number(naiveMeasure.max_n_ops) || 0}, false, ${sqlLiteral(token)})`
+        );
+        const naiveOk =
+          naiveGraded.ok === true &&
+          naiveGraded.all_passed === false &&
+          naiveGraded.op_budget_ok === false &&
+          Number(naiveGraded.measured_max_ops) > Number(harness.max_ops);
+        if (naiveOk) negativePassed++;
+        check(
+          `neg-measure-naive-over-budget:${itemId}`,
+          naiveOk,
+          `all_passed=${naiveGraded.all_passed}, budgetOk=${naiveGraded.op_budget_ok}, naiveOps=${naiveGraded.measured_max_ops} > max_ops=${harness.max_ops}`
+        );
+      }
+
+      // NEGATIVE B: wrong growth class MUST FAIL server grading even with passing solution & ops within budget
+      if (harness.require_growth_class && ref.growth_class) {
+        negativeTotal++;
+        const wrongGrowth = String(ref.growth_class).replace(/\s+/g, "").toLowerCase() === "o(n)" ? "O(n^2)" : "O(1)";
+        const wrongGrowthPayload = [
+          ...behavExec.subPayload,
+          {
+            kind: "measure_ops",
+            id: "__measure__",
+            growth_class: wrongGrowth,
+            points: Array.isArray(mRes.points) ? mRes.points : [],
+            max_n_ops: Number(mRes.max_n_ops) || 0,
+          },
+        ];
+        const wrongGrowthGraded = pg.rpcAsStudent(
+          token,
+          `public.grade_code_submission(${sqlLiteral(itemId)}, ${sqlJsonb(wrongGrowthPayload)}, ${Number(mRes.max_n_ops) || 0}, false, ${sqlLiteral(token)})`
+        );
+        const wrongGrowthOk =
+          wrongGrowthGraded.ok === true &&
+          wrongGrowthGraded.all_passed === false &&
+          wrongGrowthGraded.growth_class_ok === false;
+        if (wrongGrowthOk) negativePassed++;
+        check(
+          `neg-measure-wrong-growth:${itemId}`,
+          wrongGrowthOk,
+          `submitted=${wrongGrowth}, all_passed=${wrongGrowthGraded.all_passed}, growthOk=${wrongGrowthGraded.growth_class_ok}`
+        );
+      }
     } else if (mode === "write_tests") {
       const harness = pg.rpcAsStudent(
         token,
@@ -794,11 +971,118 @@ reset role;
     );
   }
 
+  // Real-object trace_structure / watchDriver checks (every item with driver or watchDriver)
+  const watchItems = (pack.items || []).filter((it) => it && (it.driver || it.watchDriver));
+  let watchPassed = 0;
+  for (const wItem of watchItems) {
+    const ref = items[wItem.id];
+    const code = (typeof wItem.code === "string" && wItem.code.trim()) ? wItem.code : (ref?.solution || "");
+    const driver = wItem.driver || wItem.watchDriver || "";
+    const tRes = await py.dispatch("trace_structure", {
+      code,
+      driver,
+      watch_var: wItem.watchVar || "",
+      structure_type: wItem.structureType || "dynamic_array",
+      max_steps: Number(wItem.maxSteps) || 40,
+    });
+    const tOk =
+      !tRes.harness_error &&
+      tRes.ok === true &&
+      !tRes.error &&
+      Array.isArray(tRes.steps) &&
+      tRes.steps.length >= 1;
+    if (tOk) watchPassed++;
+    check(
+      `trace-watch (${courseId}): ${wItem.id} (${wItem.structureType || "structure"}) real-object trace succeeds`,
+      tOk,
+      tOk ? `${tRes.steps.length} step(s)` : `ok=${tRes.ok}, err=${JSON.stringify(tRes.error || tRes.harness_error || "0 steps")}`
+    );
+  }
+
+  // Weekly randomized checkpoints end-to-end verification (server variant assignment + real PQ_HARNESS grading)
+  const checkpointItems = (pack.items || []).filter(
+    (it) => it && String(it.activity_type || it.type || "").toLowerCase() === "checkpoint" && Array.isArray(it.variants) && it.variants.length > 0
+  );
+  let checkpointsPassed = 0;
+  for (const cp of checkpointItems) {
+    const wk = Number(cp.week);
+    const startRes = pg.rpcAsStudent(
+      token,
+      `public.start_checkpoint_attempt(${sqlLiteral(classId)}::uuid, ${wk}, ${cp.variants.length}, '[]'::jsonb, ${sqlLiteral(token)})`
+    );
+    if (!startRes.ok || !startRes.attempt_id) {
+      check(`checkpoint (${courseId} W${wk}): start & submit 100%`, false, `start failed: ${startRes.error || ""}`);
+      continue;
+    }
+    const vIdx = Number(startRes.variant_index) || 0;
+    const variant = cp.variants[vIdx] || cp.variants[0];
+    const subEntries = [];
+    let buildSubsOk = true;
+    for (const sub of variant.items || []) {
+      const ref = items[sub.id];
+      if (!ref) {
+        buildSubsOk = false;
+        break;
+      }
+      const smode = ref.mode || ref.activity_type;
+      if (smode === "quiz" || smode === "trace_structure_quiz") {
+        subEntries.push({ item_id: sub.id, mode: smode === "trace_structure_quiz" ? "trace_structure" : "quiz", answer: ref.answer });
+      } else if (smode === "decompose") {
+        subEntries.push({ item_id: sub.id, mode: "decompose", steps: ref.steps });
+      } else if (smode === "write_tests") {
+        const harness = pg.rpcAsStudent(token, `public.get_activity_test_harness(${sqlLiteral(sub.id)}, ${sqlLiteral(token)})`);
+        const wtRun = await py.dispatch("run_write_tests", { code: ref.solution, cases: harness.cases, files: harness.files || null });
+        subEntries.push({ item_id: sub.id, mode: "write_tests", results: wtRun.results || [] });
+      } else if (smode === "measure_ops") {
+        const harness = pg.rpcAsStudent(token, `public.get_activity_test_harness(${sqlLiteral(sub.id)}, ${sqlLiteral(token)})`);
+        const mRes = await py.dispatch("measure_ops", {
+          code: ref.solution,
+          driver_template: harness.driver_template || sub.driverTemplate || "",
+          sizes: harness.sizes || sub.sizes || [20, 40, 80, 160],
+          files: harness.files || null,
+        });
+        const behavExec = (harness.tests || []).length ? await runCodeAndMetrics(py, harness, ref.solution) : { subPayload: [] };
+        subEntries.push({
+          item_id: sub.id,
+          mode: "measure_ops",
+          growth_class: ref.growth_class || "",
+          points: mRes.points || [],
+          results: behavExec.subPayload,
+        });
+      } else {
+        const harness = pg.rpcAsStudent(token, `public.get_activity_test_harness(${sqlLiteral(sub.id)}, ${sqlLiteral(token)})`);
+        const execRes = await runCodeAndMetrics(py, harness, ref.solution);
+        subEntries.push({ item_id: sub.id, mode: smode, results: execRes.subPayload });
+      }
+    }
+    const submitRes = buildSubsOk
+      ? pg.rpcAsStudent(
+          token,
+          `public.submit_checkpoint_attempt(${sqlLiteral(startRes.attempt_id)}::uuid, ${sqlJsonb(subEntries)}, ${sqlLiteral(token)})`
+        )
+      : { ok: false, error: "missing sub-item ref" };
+    const cpOk =
+      buildSubsOk &&
+      submitRes.ok === true &&
+      Number(submitRes.raw_score) === 100 &&
+      Number(submitRes.effective_score) === 100 &&
+      Number(submitRes.passed_items) === Number(submitRes.total_items) &&
+      Number(submitRes.total_items) === (variant.items || []).length;
+    if (cpOk) checkpointsPassed++;
+    check(
+      `checkpoint (${courseId} W${wk} v${vIdx}): server-graded 100% (${submitRes.passed_items || 0}/${submitRes.total_items || 0} items)`,
+      cpOk,
+      cpOk
+        ? `raw=${submitRes.raw_score}, eff=${submitRes.effective_score}`
+        : `ok=${submitRes.ok}, raw=${submitRes.raw_score}, passed=${submitRes.passed_items}/${submitRes.total_items}, err=${submitRes.error || ""}`
+    );
+  }
+
   const failed = results.filter((r) => !r.pass);
   console.log(
-    `[PASS-SUMMARY ${courseId.toUpperCase()}] Positive: ${positivePassed}/${positiveTotal} (${JSON.stringify(modeCounts)}) | Negative: ${negativePassed}/${negativeTotal} | Total checks: ${results.length - failed.length}/${results.length}`
+    `[PASS-SUMMARY ${courseId.toUpperCase()}] Positive: ${positivePassed}/${positiveTotal} (${JSON.stringify(modeCounts)}) | Negative: ${negativePassed}/${negativeTotal} | Watch traces: ${watchPassed}/${watchItems.length} | Checkpoints: ${checkpointsPassed}/${checkpointItems.length} | Total checks: ${results.length - failed.length}/${results.length}`
   );
-  return { courseId, positivePassed, positiveTotal, negativePassed, negativeTotal, totalChecks: results.length, failed };
+  return { courseId, positivePassed, positiveTotal, negativePassed, negativeTotal, watchPassed, watchTotal: watchItems.length, checkpointsPassed, checkpointsTotal: checkpointItems.length, totalChecks: results.length, failed };
 }
 
 async function main() {
@@ -824,6 +1108,10 @@ async function main() {
   let sumPosTot = 0;
   let sumNegPass = 0;
   let sumNegTot = 0;
+  let sumWatchPass = 0;
+  let sumWatchTot = 0;
+  let sumChkPass = 0;
+  let sumChkTot = 0;
   let sumChecks = 0;
 
   try {
@@ -837,6 +1125,10 @@ async function main() {
       sumPosTot += rep.positiveTotal;
       sumNegPass += rep.negativePassed;
       sumNegTot += rep.negativeTotal;
+      sumWatchPass += rep.watchPassed || 0;
+      sumWatchTot += rep.watchTotal || 0;
+      sumChkPass += rep.checkpointsPassed || 0;
+      sumChkTot += rep.checkpointsTotal || 0;
       sumChecks += rep.totalChecks;
       allFailed.push(...rep.failed);
     }
@@ -849,7 +1141,7 @@ async function main() {
   }
 
   console.log(
-    `\n=== PACK SOLUTION VERIFIER SUMMARY: ${sumChecks - allFailed.length}/${sumChecks} checks passed (Positive: ${sumPosPass}/${sumPosTot}, Negative: ${sumNegPass}/${sumNegTot}) ===`
+    `\n=== PACK SOLUTION VERIFIER SUMMARY: ${sumChecks - allFailed.length}/${sumChecks} checks passed (Positive: ${sumPosPass}/${sumPosTot}, Negative: ${sumNegPass}/${sumNegTot}, Watch traces: ${sumWatchPass}/${sumWatchTot}, Checkpoints: ${sumChkPass}/${sumChkTot}) ===`
   );
   if (allFailed.length > 0) {
     console.error("FAILED CHECKS:");

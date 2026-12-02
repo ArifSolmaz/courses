@@ -1,6 +1,5 @@
 // PyQuest Platform — Data Structures and Algorithms (DSA) Course Pack Manifest
-// Step 1 valid schema stub aligned to the 14-week BUILD -> WATCH -> MEASURE plan
-// (Weeks 1-4 content and Algorithm Arena labs populated in Step 6).
+// Weeks 1–4 + CP1/CP2 Warm-Up Diagnostic + Algorithm Arena ready; Weeks 5–14 blueprint coming soon.
 // PUBLIC REPOSITORY FILE: ZERO answers, solutions, hidden tests, or class codes.
 (() => {
   "use strict";
@@ -22,12 +21,12 @@
   };
 
   const COURSE_OUTCOMES = [
-    "Predict time and space complexity with Big-O notation and verify growth using operation counts and time.perf_counter().",
+    "Predict time and space complexity with Big-O notation and verify growth using exact operation counts (count_ops) and time.perf_counter().",
     "Build core data structures from scratch in Python using classes: growable arrays, linked lists, stacks, queues, ring buffers, hash tables, heaps, and binary trees.",
-    "Trace pointer updates, stack frames, probe sequences, tree traversals, and graph frontiers step by step.",
-    "Choose between linear, logarithmic, and constant-time data structures based on real access patterns and measured evidence.",
-    "Implement BFS and DFS on adjacency-list graphs and find shortest obstacle-free paths on 2D occupancy grids.",
-    "Combine data structures in a complete mechatronics capstone system with verified performance benchmarks."
+    "Trace pointer updates, call stacks, probe sequences, tree traversals, and graph frontiers step by step on real Python objects.",
+    "Choose between constant, logarithmic, linear, and quadratic data structures based on access patterns and measured evidence.",
+    "Implement BFS and DFS on adjacency-list graphs and find shortest obstacle-free paths on 2D robot occupancy grids.",
+    "Combine multiple data structures in a mechatronics capstone system with verified benchmark evidence."
   ];
 
   const DEFAULT_MASTERY_CRITERIA = {
@@ -36,12 +35,12 @@
     requireSubstantive: true
   };
 
-  const DEFAULT_ACTIVITY_TYPES = ["predict", "trace", "measure", "code", "concept"];
+  const DEFAULT_ACTIVITY_TYPES = ["build_structure", "trace_structure", "measure_ops", "code", "predict", "concept"];
 
   const SKILLS = [
     { id: "big_o", name: "Big-O Growth", group: "Measurement", week: 1 },
     { id: "benchmark", name: "Benchmarking", group: "Measurement", week: 1 },
-    { id: "classes_primer", name: "Python Classes", group: "Foundations", week: 2 },
+    { id: "classes_primer", name: "Python Classes", group: "Foundations", week: 1 },
     { id: "dynamic_array", name: "Growable Arrays", group: "Linear", week: 2 },
     { id: "linked_list", name: "Linked Lists", group: "Linear", week: 3 },
     { id: "stack_queue", name: "Stacks & Queues", group: "Linear", week: 4 },
@@ -100,140 +99,140 @@
     }
   };
 
-  // Exact 14-week BUILD -> WATCH -> MEASURE DSA syllabus (zero overlap with AA's Dijkstra/DP)
+  // Exact 14-week BUILD -> WATCH -> MEASURE DSA syllabus (zero overlap with AA's Dijkstra/A*/MST/DP)
   const WEEKS = [
     {
       week: 1,
       topicId: "dsa_w01_measure",
-      title: "Measuring Cost: Big-O & Operation Counting",
+      title: "Measuring Cost: Operation Counting, Growth & list vs set",
       shortTitle: "Measuring Cost",
       worldId: "w1",
       worldName: "Benchmark Lab",
       sprite: "computer",
       boss: null,
-      intro: "Predict scaling with Big-O, count real operations, and measure runtime accurately with time.perf_counter().",
+      intro: "Count real operations with count_ops, plot growth, benchmark with time.perf_counter(), compare list vs set lookup, and begin Python Classes Primer Part 1.",
       prereqs: [],
-      skills: ["big_o", "benchmark"],
+      skills: ["big_o", "benchmark", "classes_primer"],
       outcomes: [
-        "Distinguish O(1), O(log n), O(n), O(n log n), and O(n^2) growth",
-        "Measure real runtime cleanly with time.perf_counter()",
-        "Connect operation counts to control-loop timing budgets"
+        "Distinguish O(1), O(log n), O(n), O(n log n), and O(n^2) growth using exact operation counts",
+        "Measure list vs set lookup cleanly with count_ops and time.perf_counter()",
+        "Write clean Python classes with __init__, self, methods, and __repr__"
       ],
-      courseOutcomeNums: [1],
-      engineeringFocus: "Verify sensor-loop latency against a 10 ms budget",
-      patterns: ["op-counting", "perf-counter", "growth-curve"],
+      courseOutcomeNums: [1, 2],
+      engineeringFocus: "Verify fault-lookup latency against a real-time loop budget",
+      patterns: ["op-counting", "perf-counter", "set-lookup", "class-basics"],
       examWeight: 8,
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
     {
       week: 2,
       topicId: "dsa_w02_arrays",
-      title: "Growable Arrays & Python Classes Primer",
+      title: "Arrays & Built-In Costs: DynamicArray, append vs insert(0)",
       shortTitle: "Growable Arrays",
       worldId: "w2",
       worldName: "Array Yard",
       sprite: "box",
       boss: null,
-      intro: "Learn Python classes (__init__, self, methods) and build a growable dynamic array to see why doubling is amortized O(1).",
+      intro: "Finish Python Classes Primer Part 2 (__len__, __getitem__), build a growable DynamicArray with capacity doubling, and compare cheap append against expensive insert(0).",
       prereqs: ["dsa_w01_measure"],
-      skills: ["classes_primer", "dynamic_array"],
+      skills: ["classes_primer", "dynamic_array", "benchmark"],
       outcomes: [
-        "Define clean Python classes with __init__, self, and __repr__",
-        "Build a dynamic array that doubles capacity when full",
-        "Measure copy counts for +1 growth vs doubling growth"
+        "Implement __len__, __getitem__, and encapsulated state on Python classes",
+        "Build DynamicArray with capacity doubling and strict bounds checks",
+        "Measure why doubling gives amortized O(1) append while +1 resize and insert(0) are O(n^2)"
       ],
-      courseOutcomeNums: [1, 2],
+      courseOutcomeNums: [1, 2, 3],
       engineeringFocus: "Buffer variable-length encoder telemetry safely",
-      patterns: ["class-state", "capacity-doubling", "amortized-cost"],
+      patterns: ["dunder-methods", "capacity-doubling", "amortized-cost"],
       examWeight: 8,
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
     {
       week: 3,
       topicId: "dsa_w03_linked",
-      title: "Linked Lists & Pointer Tracing",
+      title: "Linked Lists: Node Class, Insert/Delete & Robot Undo Trail",
       shortTitle: "Linked Lists",
       worldId: "w3",
       worldName: "Pointer Bridge",
       sprite: "canyon",
       boss: null,
-      intro: "Build Node and singly/doubly linked lists, trace every link update, and benchmark front insert against arrays.",
+      intro: "Build Node and singly linked lists from scratch, watch real pointer rewiring in Trace It, and implement a robot waypoint undo trail.",
       prereqs: ["dsa_w02_arrays"],
       skills: ["linked_list", "classes_primer"],
       outcomes: [
-        "Build Node and LinkedList classes supporting prepend, append, find, and delete",
-        "Trace head and next pointer updates without losing nodes",
-        "Measure linked list vs array trade-offs for indexing vs front insertion"
+        "Build Node and LinkedList classes supporting prepend, append, contains, delete, and in-place reverse",
+        "Trace head and next pointer updates without dropping nodes or creating cycles",
+        "Measure O(1) linked-list prepend against O(n) list.insert(0)"
       ],
       courseOutcomeNums: [2, 3, 4],
-      engineeringFocus: "Manage dynamic command chains on a robot controller",
-      patterns: ["node-traversal", "pointer-rewire", "two-pointer"],
+      engineeringFocus: "Manage dynamic waypoint undo trails on a mobile robot",
+      patterns: ["node-traversal", "pointer-rewire", "three-pointer-reverse"],
       examWeight: 8,
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
     {
       week: 4,
       topicId: "dsa_w04_stacks_queues",
-      title: "Stacks, Queues, Deques & Ring Buffers",
+      title: "Stacks, Queues & Deques: RingBuffer & G-Code Checker",
       shortTitle: "Stacks, Queues & Rings",
       worldId: "w4",
       worldName: "Command Depot",
       sprite: "factory",
       boss: null,
-      intro: "Build LIFO stacks, FIFO queues, fixed-size CircularBuffer ring buffers, and a CNC G-code bracket validator.",
+      intro: "Build LIFO stacks, a CNC G-code bracket validator, and a fixed-capacity RingBuffer for sensor streams; compare deque.popleft() vs list.pop(0).",
       prereqs: ["dsa_w03_linked"],
       skills: ["stack_queue", "ring_buffer"],
       outcomes: [
-        "Choose between stack (LIFO), queue (FIFO), deque, and fixed-size ring buffer",
-        "Implement a bounded CircularBuffer with O(1) push and overwrite",
-        "Validate CNC G-code brackets with a stack and benchmark pop(0) vs deque.popleft()"
+        "Choose between stack (LIFO), queue (FIFO), deque, and fixed-capacity ring buffer",
+        "Implement a bounded RingBuffer with O(1) modulo wrap-around enqueue and dequeue",
+        "Validate CNC G-code brackets with a stack and prove deque.popleft() beats list.pop(0)"
       ],
       courseOutcomeNums: [2, 3, 4],
-      engineeringFocus: "Validate CNC G-code and buffer high-rate vibration samples",
-      patterns: ["lifo-stack", "fifo-deque", "circular-buffer"],
+      engineeringFocus: "Validate CNC G-code and buffer high-rate sensor streams",
+      patterns: ["lifo-stack", "fifo-deque", "circular-ring-buffer"],
       examWeight: 9,
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
     {
       week: 5,
       topicId: "dsa_w05_recursion",
-      title: "Recursion, Call Stack & Memoization",
+      title: "Recursion: Call Stack in Trace It & Memoization (First Look)",
       shortTitle: "Recursion",
       worldId: "w5",
       worldName: "Stack Tower",
       sprite: "tower",
       boss: null,
-      intro: "Trace the call stack, identify base and recursive cases, and speed up repeated subproblems with memoization.",
+      intro: "Trace live recursive call frames in Trace It, write clear base cases, and take a first look at memoization caches.",
       prereqs: ["dsa_w04_stacks_queues"],
       skills: ["recursion", "big_o"],
       outcomes: [
-        "Trace recursive call frames and stack depth by hand",
-        "Write clear base cases and recursive steps",
-        "Measure naive exponential recursion vs memoized lookup"
+        "Trace recursive call frames and stack depth step by step in Trace It",
+        "Write clear base cases and recursive transitions without infinite recursion",
+        "See memoization as a first-look cache that speeds up repeated subproblems"
       ],
       courseOutcomeNums: [1, 3],
-      engineeringFocus: "Trace hierarchical assembly bills of materials",
-      patterns: ["base-recursive", "call-stack-trace", "memo-cache"],
+      engineeringFocus: "Sum hierarchical assembly bills of materials recursively",
+      patterns: ["base-recursive", "call-stack-trace", "memo-first-look"],
       examWeight: 7,
       coreSyllabus: true,
       midterm: true,
@@ -245,18 +244,18 @@
     {
       week: 6,
       topicId: "dsa_w06_search",
-      title: "Searching: Linear vs Binary Search",
+      title: "Searching: Linear vs Binary (Sort Once, Search Many)",
       shortTitle: "Searching",
       worldId: "w6",
       worldName: "Bisect Ridge",
       sprite: "dial",
       boss: null,
-      intro: "Implement iterative binary search, use Python's bisect module, and measure when sort-once-search-many wins.",
+      intro: "Implement iterative binary search, use Python's bisect module, and measure when sort-once-search-many beats repeated linear scans.",
       prereqs: ["dsa_w01_measure", "dsa_w02_arrays"],
       skills: ["binary_search", "benchmark"],
       outcomes: [
         "Trace low, mid, and high invariants in binary search without off-by-one bugs",
-        "Use bisect for range queries on sorted timestamps",
+        "Use bisect for range queries on sorted telemetry timestamps",
         "Measure break-even query counts for sort-once-search-many"
       ],
       courseOutcomeNums: [1, 3, 4],
@@ -273,23 +272,23 @@
     {
       week: 7,
       topicId: "dsa_w07_sort",
-      title: "Sorting Algorithms & Trade-Offs",
+      title: "Sorting: Insertion & Merge Sort Operation Counts",
       shortTitle: "Sorting",
       worldId: "w7",
       worldName: "Sorting Arena",
       sprite: "arena",
       boss: null,
-      intro: "Step through insertion, selection, merge, and quicksort in the Sorting Arena and compare comparisons, writes, and stability.",
+      intro: "Implement and race insertion sort vs merge sort in the Sorting Arena, comparing exact operation counts across random, nearly-sorted, and reversed inputs.",
       prereqs: ["dsa_w05_recursion", "dsa_w06_search"],
       skills: ["sorting", "benchmark"],
       outcomes: [
-        "Trace insertion, selection, merge, and quicksort step by step",
-        "Compare O(n^2) vs O(n log n) algorithms on random, nearly-sorted, and reversed inputs",
-        "Explain stability and how Python Timsort behaves in practice"
+        "Trace insertion sort and merge sort step by step with exact comparison and write counts",
+        "Contrast O(n^2) insertion sort vs O(n log n) merge sort on reversed vs nearly-sorted inputs",
+        "Explain sorting stability and how Python Timsort combines both ideas"
       ],
       courseOutcomeNums: [1, 3, 4],
-      engineeringFocus: "Order calibration tables with minimal writes",
-      patterns: ["divide-and-merge", "in-place-shift", "stability"],
+      engineeringFocus: "Order calibration tables with minimal comparisons and writes",
+      patterns: ["insertion-shift", "divide-and-merge", "stability"],
       examWeight: 8,
       coreSyllabus: true,
       midterm: false,
@@ -312,8 +311,8 @@
       skills: ["hashing", "benchmark"],
       outcomes: [
         "Implement hash-table insert, lookup, update, and delete",
-        "Explain collisions, load factor, and why linear probing needs tombstones",
-        "Benchmark hash lookup vs linear and binary search"
+        "Explain collisions, load factor, and why linear probing requires tombstones",
+        "Benchmark hash lookup against linear and binary search"
       ],
       courseOutcomeNums: [2, 3, 4],
       engineeringFocus: "Index part serial numbers and sensor IDs in O(1)",
@@ -329,22 +328,22 @@
     {
       week: 9,
       topicId: "dsa_w09_heaps",
-      title: "Heaps & Priority Queues",
+      title: "Heaps & Priority Queues: Binary Heap & Welding Scheduler",
       shortTitle: "Heaps & PQ",
       worldId: "w9",
       worldName: "Priority Spire",
       sprite: "castle",
       boss: null,
-      intro: "Build a binary min-heap, use heapq for top-k and task scheduling, and compare heap operations against repeated sorting.",
+      intro: "Build an array-backed binary min-heap, use heapq for a welding task scheduler and top-k streams, and compare against repeated sorting.",
       prereqs: ["dsa_w02_arrays", "dsa_w07_sort"],
       skills: ["heap_pq", "benchmark"],
       outcomes: [
         "Trace sift-up and sift-down on an array-backed binary heap",
-        "Use heapq to schedule urgent tasks and find top-k readings",
-        "Benchmark O(n log k) heap selection vs full O(n log n) sorting"
+        "Use heapq to schedule welding jobs by priority and find top-k readings",
+        "Benchmark O(n log k) heap selection against repeated O(n log n) sorting"
       ],
       courseOutcomeNums: [2, 3, 4],
-      engineeringFocus: "Schedule welding jobs by priority and cooldown",
+      engineeringFocus: "Schedule robotic welding jobs by priority and cooldown",
       patterns: ["min-heap-sift", "top-k-stream", "priority-scheduler"],
       examWeight: 7,
       coreSyllabus: true,
@@ -367,9 +366,9 @@
       prereqs: ["dsa_w04_stacks_queues", "dsa_w05_recursion"],
       skills: ["trees", "recursion"],
       outcomes: [
-        "Build binary tree nodes and compute height and node counts",
+        "Build binary tree nodes and compute tree height and node counts",
         "Trace pre-order, in-order, post-order, and level-order outputs",
-        "Match each traversal order to its natural engineering use case"
+        "Match each traversal order to its engineering use case"
       ],
       courseOutcomeNums: [2, 3],
       engineeringFocus: "Traverse robot subsystem trees and expression trees",
@@ -385,19 +384,19 @@
     {
       week: 11,
       topicId: "dsa_w11_bst",
-      title: "Binary Search Trees: Balanced vs Skewed",
+      title: "Binary Search Trees: Balanced vs Degenerate",
       shortTitle: "BST",
       worldId: "w11",
       worldName: "BST Garden",
       sprite: "palm",
       boss: null,
-      intro: "Build BST insert and search, explore balanced vs skewed trees in BST Sandbox, and measure why tree shape governs speed.",
+      intro: "Build BST insert, search, and delete; explore balanced vs degenerate insertion order in BST Sandbox and measure how shape governs speed.",
       prereqs: ["dsa_w10_trees"],
       skills: ["bst", "benchmark"],
       outcomes: [
-        "Maintain the BST ordering invariant during insert and search",
+        "Maintain the BST ordering invariant across insert, search, and delete",
         "Verify that in-order traversal of a BST yields sorted keys",
-        "Contrast O(log n) balanced search against O(n) skewed search"
+        "Contrast O(log n) balanced trees against O(n) degenerate chains caused by sorted insertion"
       ],
       courseOutcomeNums: [2, 3, 4],
       engineeringFocus: "Maintain ordered calibration thresholds dynamically",
@@ -413,19 +412,19 @@
     {
       week: 12,
       topicId: "dsa_w12_graphs",
-      title: "Graphs: Adjacency Lists, BFS & DFS",
+      title: "Graphs: Adjacency List vs Matrix, BFS & DFS",
       shortTitle: "Graphs",
       worldId: "w12",
       worldName: "Graph Network",
       sprite: "door",
       boss: null,
-      intro: "Represent networks with adjacency lists, traverse with BFS and DFS, and detect connected components.",
+      intro: "Graph Quest opens! Compare adjacency lists vs matrices, trace BFS queues and DFS stacks with visited sets, and count connected components.",
       prereqs: ["dsa_w04_stacks_queues", "dsa_w08_hashing", "dsa_w10_trees"],
       skills: ["graphs", "stack_queue"],
       outcomes: [
-        "Represent directed and undirected graphs with adjacency lists",
-        "Trace BFS queues and DFS stacks with a visited set",
-        "Count connected components and test reachability"
+        "Compare adjacency-list O(V + E) and adjacency-matrix O(V^2) representations",
+        "Trace BFS queues and DFS stacks while marking visited on enqueue",
+        "Test reachability and count connected components in sensor networks"
       ],
       courseOutcomeNums: [3, 5],
       engineeringFocus: "Check connectivity in factory sensor and relay networks",
@@ -441,19 +440,19 @@
     {
       week: 13,
       topicId: "dsa_w13_grid_bfs",
-      title: "Grid BFS: Shortest Paths & Obstacles",
+      title: "Grid Paths for a Robot: BFS Shortest Path",
       shortTitle: "Grid BFS",
       worldId: "w13",
       worldName: "Occupancy Grid",
       sprite: "note",
       boss: null,
-      intro: "Navigate 2D occupancy grids with breadth-first search to find guaranteed minimum-step obstacle-free paths.",
+      intro: "Navigate 2D robot occupancy grids with unweighted BFS shortest paths (weighted terrain paths are covered next year in Algorithm Analysis).",
       prereqs: ["dsa_w12_graphs"],
       skills: ["grid_bfs", "graphs"],
       outcomes: [
-        "Model a 2D obstacle map as an implicit four-neighbor graph",
-        "Reconstruct shortest paths using parent pointers in BFS",
-        "Handle blocked targets, bounds checks, and visited sets cleanly"
+        "Model a 2D obstacle grid as an implicit four-neighbor graph",
+        "Reconstruct guaranteed minimum-step paths using BFS parent pointers",
+        "Know when unweighted BFS applies and where weighted pathfinding continues in Algorithm Analysis (AA)"
       ],
       courseOutcomeNums: [3, 5],
       engineeringFocus: "Plan shortest collision-free paths for a mobile robot",
@@ -469,19 +468,19 @@
     {
       week: 14,
       topicId: "dsa_w14_capstone",
-      title: "Capstone: Mechatronics Data-Structure Systems",
+      title: "Capstone: Fast Log Indexer or Mechatronics DS Project",
       shortTitle: "Capstone Project",
       worldId: "w14",
       worldName: "Systems Hub",
       sprite: "house",
       boss: null,
-      intro: "Expand a mechatronics system (CNC G-Code Validator, Vibration Spike Detector, Robotic Arm Undo/Redo, or Welding Scheduler) with benchmarks.",
+      intro: "Build a fast log indexer or expand a Week 5 project notebook (CNC G-Code Validator, Vibration Spike Detector, Robotic Arm Undo/Redo, or Welding Scheduler) with benchmark proof.",
       prereqs: ["dsa_w04_stacks_queues", "dsa_w09_heaps", "dsa_w13_grid_bfs"],
       skills: ["stack_queue", "ring_buffer", "heap_pq", "benchmark"],
       outcomes: [
-        "Select and justify multiple data structures for one engineering problem",
+        "Select and justify multiple data structures for one engineering workload",
         "Implement clean classes with verified invariants and edge-case tests",
-        "Prove performance choices with measured benchmark curves"
+        "Prove performance choices with measured count_ops and perf_counter() curves"
       ],
       courseOutcomeNums: [1, 2, 4, 6],
       engineeringFocus: "Build and benchmark a complete mechatronics DS subsystem",
@@ -540,7 +539,7 @@
   };
 
   const MATRIX = deepFreeze({
-    VERSION: "2026-dsa-14w-stub",
+    VERSION: "2026-dsa-w01-w04",
     COURSE: "DSA",
     COURSE_TITLE: "Data Structures and Algorithms",
     COURSE_OUTCOMES,
@@ -563,16 +562,16 @@
 
   const SANDBOX_EXAMPLES = [
     [
-      "Benchmark with perf_counter()",
-      "import time\n\nfor n in [1000, 5000, 20000]:\n    data = list(range(n))\n    t0 = time.perf_counter()\n    found = (n - 1) in data\n    dt_ms = (time.perf_counter() - t0) * 1000\n    print(f\"n={n:5d}: {dt_ms:.3f} ms (found={found})\")\n"
+      "Benchmark list vs set (perf_counter)",
+      "import time\n\nfor n in [1000, 5000, 20000]:\n    data_list = list(range(n))\n    data_set = set(data_list)\n    t0 = time.perf_counter()\n    _ = (n - 1) in data_list\n    list_ms = (time.perf_counter() - t0) * 1000\n    t1 = time.perf_counter()\n    _ = (n - 1) in data_set\n    set_ms = (time.perf_counter() - t1) * 1000\n    print(f\"n={n:5d}: list={list_ms:.3f} ms, set={set_ms:.4f} ms\")\n"
     ],
     [
       "Classes Primer: Node Chain",
       "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nhead = Node(\"SCAN\", Node(\"GRIP\", Node(\"LIFT\")))\ncur = head\nwhile cur is not None:\n    print(cur.value)\n    cur = cur.next\n"
     ],
     [
-      "Fixed-Size Ring Buffer",
-      "class CircularBuffer:\n    def __init__(self, capacity):\n        self.buf = [None] * capacity\n        self.cap = capacity\n        self.idx = 0\n\n    def push(self, x):\n        self.buf[self.idx] = x\n        self.idx = (self.idx + 1) % self.cap\n\nrb = CircularBuffer(3)\nfor v in [10, 20, 30, 40]:\n    rb.push(v)\nprint(rb.buf)\n"
+      "Fixed-Capacity RingBuffer",
+      "class RingBuffer:\n    def __init__(self, capacity):\n        self._buf = [None] * capacity\n        self._cap = capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def enqueue(self, x):\n        if self._size == self._cap:\n            return False\n        self._buf[self._tail] = x\n        self._tail = (self._tail + 1) % self._cap\n        self._size += 1\n        return True\n\n    def dequeue(self):\n        if self._size == 0:\n            return None\n        val = self._buf[self._head]\n        self._buf[self._head] = None\n        self._head = (self._head + 1) % self._cap\n        self._size -= 1\n        return val\n\nrb = RingBuffer(3)\nfor v in [10, 20, 30]:\n    rb.enqueue(v)\nprint(\"Dequeue:\", rb.dequeue())\nrb.enqueue(40)\nprint(\"Backing slots:\", rb._buf)\n"
     ],
     [
       "deque.popleft() Queue",
@@ -580,14 +579,14 @@
     ]
   ];
 
-  // DSA-specific navigation: NO Bug Hunt, NO CodeBots, NO Sensor Project!
+  // DSA-native navigation: ZERO Bug Hunt, ZERO CodeBots, ZERO Sensor Project!
   const navigation = [
     { route: "home", icon: "campaign", label: "DSA Campaign", tileSub: null },
     { route: "structure-lab", icon: "puzzles", label: "Structure Lab", tileSub: "Build from scratch", showTile: true },
     { route: "trace-it", icon: "bulb", label: "Trace It", tileSub: "Step through pointers", showTile: true },
     { route: "complexity-lab", icon: "clock", label: "Complexity Lab", tileSub: "Measure Big-O curves", showTile: true },
-    { route: "algo-arena", icon: "arena", label: "Algorithm Arena", tileSub: "Visual DS drills", showTile: true },
-    { route: "graph-quest", icon: "bolt", label: "Graph Quest", tileSub: "BFS, DFS & grids", showTile: true },
+    { route: "algo-arena", icon: "arena", label: "Algorithm Arena", tileSub: "Visual DS labs", showTile: true },
+    { route: "graph-quest", icon: "bolt", label: "Graph Quest", tileSub: "Opens in Week 12", showTile: true },
     { route: "boss", icon: "boss", label: "Boss Problems", tileSub: "Multi-DS challenges", showTile: true },
     { route: "final-prep", icon: "star", label: "Exam Prep", tileSub: "14-week readiness", showTile: true },
     { route: "league", icon: "league", label: "DSA League", tileSub: "Class & bots", showTile: true },
@@ -601,39 +600,102 @@
   const weekOrder = Object.freeze(WEEKS.map((w) => w.topicId));
   const weekNumToTopicId = Object.freeze([""].concat(WEEKS.map((w) => w.topicId)));
 
+  const bankData =
+    (globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.dsa && globalThis.__PQ_PACK_DATA__.dsa.bankW01W04) ||
+    { diagnostic: null, items: [], coach: { topics: {}, weekToTopics: {} } };
+
+  const rawCoachTopics = (bankData.coach && bankData.coach.topics) || {};
+  const coachTopics = Object.freeze(
+    Object.fromEntries(
+      Object.entries(rawCoachTopics).map(([k, v]) => [k, Object.freeze({ id: k, ...v })])
+    )
+  );
+  const rawWeekToTopics = (bankData.coach && bankData.coach.weekToTopics) || {};
+  const coachWeekMap = Object.freeze(
+    Object.fromEntries(
+      Object.entries(rawWeekToTopics).map(([k, arr]) => [k, Object.freeze(Array.isArray(arr) ? arr.slice() : [])])
+    )
+  );
+
   const coach = Object.freeze({
-    TOPICS: Object.freeze({}),
-    WEEK_TO_TOPICS: Object.freeze({}),
-    WEEK_TOPIC_MAP: Object.freeze({}),
+    TOPICS: coachTopics,
+    WEEK_TO_TOPICS: coachWeekMap,
+    WEEK_TOPIC_MAP: coachWeekMap,
     WEEK_ORDER: weekOrder,
     WEEK_NUM_TO_TOPIC_ID: weekNumToTopicId,
-    topics: Object.freeze({}),
-    weekToTopics: Object.freeze({}),
+    topics: coachTopics,
+    weekToTopics: coachWeekMap,
     weekOrder,
     weekNumToTopicId
   });
 
-  const weeks = WEEKS.map((w) => ({
-    week: w.week,
-    n: w.week,
-    id: w.worldId,
-    worldId: w.worldId,
-    topicId: w.topicId,
-    name: w.worldName,
-    title: w.title,
-    shortTitle: w.shortTitle,
-    topic: w.title,
-    sprite: w.sprite,
-    boss: w.boss,
-    intro: w.intro,
-    engineeringFocus: w.engineeringFocus,
-    prereqs: w.prereqs.slice(),
-    skills: w.skills.slice(),
-    outcomes: w.outcomes.slice(),
-    examWeight: w.examWeight,
-    status: w.status,
-    missions: []
-  }));
+  const QUIZ_TYPES = new Set(["quiz", "predict", "concept", "exception", "detective"]);
+  const CODE_TYPES = new Set(["code", "build_structure", "measure_ops"]);
+
+  const isQuizTrace = (it) =>
+    Boolean(it && it.activity_type === "trace_structure" && Array.isArray(it.options) && it.options.length > 0);
+  const isCodeTrace = (it) =>
+    Boolean(it && it.activity_type === "trace_structure" && !isQuizTrace(it));
+
+  const allItems = Array.isArray(bankData.items) ? deepClone(bankData.items) : [];
+  const diagnostic = bankData.diagnostic ? deepClone(bankData.diagnostic) : null;
+
+  const bankItems = allItems.filter(
+    (it) => it && it.part !== "CHECKPOINT" && (QUIZ_TYPES.has(it.activity_type) || isQuizTrace(it))
+  );
+  const codeBankItems = allItems.filter(
+    (it) => it && it.part !== "CHECKPOINT" && (CODE_TYPES.has(it.activity_type) || isCodeTrace(it))
+  );
+  const buildItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && it.activity_type === "build_structure");
+  const traceItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && it.activity_type === "trace_structure");
+  const measureItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && it.activity_type === "measure_ops");
+
+  const toCampaignMission = (it) => {
+    const t = it.activity_type;
+    if (QUIZ_TYPES.has(t)) {
+      return {
+        id: it.id,
+        type: "quiz",
+        item: it.id,
+        title: it.title,
+        story: it.story || "",
+        week: it.week,
+        w: it.week,
+        part: it.part,
+        topic: it.topic,
+        topicId: it.topicId,
+        skills: it.skills.slice(),
+        diff: it.diff,
+        estimated_minutes: it.estimated_minutes
+      };
+    }
+    return { ...deepClone(it), type: t };
+  };
+
+  const weeks = WEEKS.map((w) => {
+    const coreItems = allItems.filter((it) => it && Number(it.week) === w.week && String(it.part || "").toUpperCase() === "CORE");
+    return {
+      week: w.week,
+      n: w.week,
+      id: w.worldId,
+      worldId: w.worldId,
+      topicId: w.topicId,
+      name: w.worldName,
+      title: w.title,
+      shortTitle: w.shortTitle,
+      topic: w.title,
+      sprite: w.sprite,
+      boss: w.boss,
+      intro: w.intro,
+      engineeringFocus: w.engineeringFocus,
+      prereqs: w.prereqs.slice(),
+      skills: w.skills.slice(),
+      outcomes: w.outcomes.slice(),
+      examWeight: w.examWeight,
+      status: w.status,
+      missions: coreItems.map(toCampaignMission)
+    };
+  });
 
   const duelCats = [
     { id: "big-o", name: "Big-O" },
@@ -662,19 +724,13 @@
 
   const badges = [
     { id: "first-mission", name: "First Benchmark", desc: "Complete your first DSA mission." },
+    { id: "classes-ready", name: "Class Builder", desc: "Complete both Python Classes Primer missions.", title: "Class Builder" },
     { id: "pointer-tracer", name: "Pointer Tracer", desc: "Complete Week 3 linked list pointer drills.", title: "Pointer Tracer" },
+    { id: "ring-engineer", name: "Ring Engineer", desc: "Build the fixed-capacity RingBuffer in Week 4.", title: "Ring Engineer" },
     { id: "grid-navigator", name: "Grid Navigator", desc: "Find shortest paths in Week 13 Grid BFS.", title: "Grid Navigator" }
   ];
 
   const bossRules = { solve: 500, noHints: 150, firstTry: 1.5, raidHit: 300, raidQuick: 100, raidRepeat: 80 };
-
-  const DSA_PLACEHOLDER_ROUTES = [
-    ["structure-lab", "Structure Lab", "Build arrays, linked lists, stacks, ring buffers, hash tables, heaps, and trees from scratch."],
-    ["trace-it", "Trace It", "Step through pointer updates, call stacks, probe sequences, and traversals one operation at a time."],
-    ["complexity-lab", "Complexity Lab", "Predict Big-O growth and compare real operation counts and time.perf_counter() curves."],
-    ["algo-arena", "Algorithm Arena", "Interactive visual labs: Sorting Arena, Hash Depot, BST Sandbox, and Stack/Queue Command Centre."],
-    ["graph-quest", "Graph Quest", "Explore adjacency-list BFS/DFS and 2D occupancy-grid shortest-path navigation."]
-  ];
 
   const manifest = {
     course_id: "dsa",
@@ -683,8 +739,8 @@
     shortTitle: "DSA",
     tagline: "Think algorithmically",
     summary: "Build, watch, and measure arrays, linked lists, stacks, queues, trees, and graphs.",
-    version: "2026-dsa-14w-stub",
-    status: "coming_soon",
+    version: "2026-dsa-w01-w04",
+    status: "ready",
     review_eligible: false,
 
     identity: {
@@ -692,7 +748,9 @@
       brandAccent: "DSA",
       accentHex: "#6d28d9",
       badgeIcon: "arena",
-      footerLabel: "14 weeks · DSA Curriculum",
+      campaignEyebrow: "DSA · 14 weeks (Weeks 1–4 live)",
+      campaignTitle: "Think algorithmically",
+      footerLabel: "14 weeks · DSA Curriculum (Weeks 1–4 live)",
       outcomes: COURSE_OUTCOMES.slice(),
       sandboxExamples: deepClone(SANDBOX_EXAMPLES)
     },
@@ -702,7 +760,8 @@
     skills: deepClone(SKILLS),
     misconceptions: deepClone(MISCONCEPTIONS),
     weeks,
-    items: [],
+    items: deepClone(allItems),
+    diagnostic,
 
     modes: {
       botApi: {},
@@ -728,8 +787,8 @@
       capstone: null,
       coach,
       algorithmArena: {
-        status: "coming_soon",
-        labs: ["sorting-arena", "hash-depot", "bst-sandbox", "stack-queue-command"]
+        status: "ready",
+        labs: ["sorting-arena", "stack-queue-command", "hash-depot", "bst-sandbox"]
       }
     },
 
@@ -745,9 +804,14 @@
         PQC.skills = deepClone(SKILLS);
         PQC.mis = deepClone(MISCONCEPTIONS);
         PQC.worlds = deepClone(weeks);
-        PQC.bank = [];
+        PQC.bank = deepClone(bankItems);
         PQC.bugs = [];
-        PQC.codeBank = [];
+        PQC.codeBank = deepClone(codeBankItems);
+        PQC.buildItems = deepClone(buildItems);
+        PQC.traceItems = deepClone(traceItems);
+        PQC.measureItems = deepClone(measureItems);
+        PQC.items = deepClone(allItems);
+        PQC.diagnostic = diagnostic ? deepClone(diagnostic) : null;
         PQC.decompose = [];
         PQC.explain = [];
         PQC.botApi = {};
@@ -770,56 +834,56 @@
         PQC.QUIZ_ALIAS_MAP = {};
         PQC.TEACHER_SANDBOX_EXAMPLES = deepClone(SANDBOX_EXAMPLES);
         PQC.mergeExpandedBanks = () => ({
-          worlds: PQC.worlds.length, bank: 0, bugs: 0, codeBank: 0, decompose: 0,
-          parsons: 0, botLevels: 0, bugbot: 0, golf: 0, professor: 0, rooms: 0, explain: 0, bosses: 0
+          worlds: PQC.worlds.length,
+          bank: PQC.bank.length,
+          bugs: 0,
+          codeBank: PQC.codeBank.length,
+          decompose: 0,
+          parsons: 0,
+          botLevels: 0,
+          bugbot: 0,
+          golf: 0,
+          professor: 0,
+          rooms: 0,
+          explain: 0,
+          bosses: 0
         });
         PQC.getWeekCatalog = (wk) => {
           const n = Number(wk) || 1;
+          const world = PQC.worlds.find((w) => w.n === n) || null;
+          const code = PQC.codeBank.filter((it) => Number(it.week || it.w) === n);
+          const quiz = PQC.bank.filter((it) => Number(it.week || it.w) === n);
+          const all = [].concat(code, quiz);
           return {
             week: n,
-            world: PQC.worlds.find((w) => w.n === n) || null,
+            world,
             meta: BY_WEEK[n] || null,
-            campaign: [], code: [], bugs: [], decompose: [], quiz: [], parsons: [], bots: [], all: []
+            campaign: world && Array.isArray(world.missions) ? world.missions : [],
+            code,
+            bugs: [],
+            decompose: [],
+            quiz,
+            parsons: [],
+            bots: [],
+            all
           };
         };
         return PQC;
       },
 
-      registerRoutes(addRoute, PQ) {
-        const register = typeof addRoute === "function"
-          ? addRoute
-          : (PQ && typeof PQ.route === "function" ? PQ.route.bind(PQ) : null);
-        if (!register) return;
-
-        for (const [slug, label, desc] of DSA_PLACEHOLDER_ROUTES) {
-          register(new RegExp("^" + slug + "$"), slug, () => {
-            const h = PQ && PQ.h;
-            if (!h) return { el: document.createTextNode(label + " is coming soon."), crumbs: [[label]] };
-            return {
-              el: h("div.stack",
-                h("div",
-                  h("div.eyebrow", "DSA · " + label),
-                  h("h1", label),
-                  h("p", desc)
-                ),
-                h("div.card.stack",
-                  h("div.eyebrow", "Coming soon"),
-                  h("h3", label + " unlocks with DSA Weeks 1–4"),
-                  h("p.small", "You can already try the DSA Python examples in Sandbox or explore the 14-week syllabus map."),
-                  h("div.row",
-                    h("button.btn.blue", { type: "button", onclick: () => PQ.go("sandbox") }, "Open Sandbox"),
-                    h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to DSA Campaign")
-                  )
-                )
-              ),
-              crumbs: [[label]]
-            };
-          });
+      registerRoutes(addRoute, PQ, pack) {
+        if (globalThis.PQDsaLabs && typeof PQDsaLabs.registerRoutes === "function") {
+          PQDsaLabs.registerRoutes(addRoute, PQ, pack || manifest);
         }
       },
 
       badgePredicates() {
-        return {};
+        return {
+          "first-mission": (s) => Boolean(s && s.done && Object.keys(s.done).length >= 1),
+          "classes-ready": (s) => Boolean(s && s.done && s.done["dsa-w01-classes-1"] && s.done["dsa-w02-classes-2"]),
+          "pointer-tracer": (s) => Boolean(s && s.done && s.done["dsa-w03-trace-pointers"]),
+          "ring-engineer": (s) => Boolean(s && s.done && s.done["dsa-w04-build-ringbuffer"])
+        };
       },
 
       resolveActivityFamily(item) {
@@ -837,7 +901,7 @@
   };
 
   const packData = globalThis.__PQ_PACK_DATA__ || (globalThis.__PQ_PACK_DATA__ = {});
-  packData.dsa = { matrix: MATRIX, coach };
+  packData.dsa = { ...(packData.dsa || {}), matrix: MATRIX, coach };
 
   if (globalThis.PQPlatform && typeof PQPlatform.registerPack === "function") {
     PQPlatform.registerPack(manifest);
