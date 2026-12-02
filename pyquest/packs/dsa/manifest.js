@@ -586,6 +586,7 @@
     { route: "trace-it", icon: "bulb", label: "Trace It", tileSub: "Step through pointers", showTile: true },
     { route: "complexity-lab", icon: "clock", label: "Complexity Lab", tileSub: "Measure Big-O curves", showTile: true },
     { route: "algo-arena", icon: "arena", label: "Algorithm Arena", tileSub: "Visual DS labs", showTile: true },
+    { route: "projects", icon: "bolt", label: "Project Lab", tileSub: "12 term projects", showTile: true },
     { route: "graph-quest", icon: "bolt", label: "Graph Quest", tileSub: "Opens in Week 12", showTile: true },
     { route: "boss", icon: "boss", label: "Boss Problems", tileSub: "Multi-DS challenges", showTile: true },
     { route: "final-prep", icon: "star", label: "Exam Prep", tileSub: "14-week readiness", showTile: true },
@@ -732,6 +733,16 @@
 
   const bossRules = { solve: 500, noHints: 150, firstTry: 1.5, raidHit: 300, raidQuick: 100, raidRepeat: 80 };
 
+  const inClassSchedule =
+    (globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.dsa && globalThis.__PQ_PACK_DATA__.dsa.inClassSchedule) ||
+    "3 h / week: 1 h lecture · 1 h PyQuest · 1 h project with random demos. Midterm week and Week 14: ~2 h of presentations for everyone.";
+
+  const projectCatalog = Array.isArray(globalThis.PQ_DSA_PROJECTS)
+    ? globalThis.PQ_DSA_PROJECTS
+    : ((globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.dsa && Array.isArray(globalThis.__PQ_PACK_DATA__.dsa.projects))
+      ? globalThis.__PQ_PACK_DATA__.dsa.projects
+      : []);
+
   const manifest = {
     course_id: "dsa",
     course_key: "DSA",
@@ -739,6 +750,7 @@
     shortTitle: "DSA",
     tagline: "Think algorithmically",
     summary: "Build, watch, and measure arrays, linked lists, stacks, queues, trees, and graphs.",
+    inClassSchedule,
     version: "2026-dsa-w01-w04",
     status: "ready",
     review_eligible: false,
@@ -751,6 +763,7 @@
       campaignEyebrow: "DSA · 14 weeks (Weeks 1–4 live)",
       campaignTitle: "Think algorithmically",
       footerLabel: "14 weeks · DSA Curriculum (Weeks 1–4 live)",
+      inClassSchedule,
       outcomes: COURSE_OUTCOMES.slice(),
       sandboxExamples: deepClone(SANDBOX_EXAMPLES)
     },
@@ -762,6 +775,7 @@
     weeks,
     items: deepClone(allItems),
     diagnostic,
+    projects: deepClone(projectCatalog),
 
     modes: {
       botApi: {},
@@ -812,6 +826,8 @@
         PQC.measureItems = deepClone(measureItems);
         PQC.items = deepClone(allItems);
         PQC.diagnostic = diagnostic ? deepClone(diagnostic) : null;
+        PQC.projects = deepClone(projectCatalog);
+        PQC.inClassSchedule = inClassSchedule;
         PQC.decompose = [];
         PQC.explain = [];
         PQC.botApi = {};

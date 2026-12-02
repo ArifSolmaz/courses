@@ -219,9 +219,14 @@ create table if not exists public.classes (
   active boolean not null default true,
   calendar jsonb not null default '{}'::jsonb,
   checkpoint_policy jsonb not null default '{}'::jsonb,
+  project_policy jsonb not null default '{"steps_weight_pct":30,"demos_weight_pct":30,"final_weight_pct":40,"late_step_score_pct":0,"require_final_pass":true}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.classes
+  add column if not exists project_policy jsonb not null
+    default '{"steps_weight_pct":30,"demos_weight_pct":30,"final_weight_pct":40,"late_step_score_pct":0,"require_final_pass":true}'::jsonb;
 
 create index if not exists idx_classes_course_active
   on public.classes (course_id, active);
@@ -1558,6 +1563,341 @@ on public.xp_migration_audit
 for select
 to authenticated
 using ((select private.is_teacher()));
+
+-- ---------------------------------------------------------------------------
+-- 3b) Step 7: Term Projects Tables (CP2 & DSA — RLS enabled, ZERO direct client access)
+-- ---------------------------------------------------------------------------
+
+-- Project catalog definitions (12 projects per course, weekly steps metadata)
+create table if not exists public.project_definitions (
+  course_id text not null references public.courses(id) on delete cascade,
+  project_slug text not null check (project_slug ~ '^[a-z0-9][a-z0-9_-]{0,63}$'),
+  project_number integer not null check (project_number between 1 and 99),
+  title text not null check (length(btrim(title)) between 1 and 160),
+  summary text not null default '',
+  steps_meta jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (course_id, project_slug)
+);
+
+create index if not exists idx_project_definitions_course_num
+  on public.project_definitions (course_id, project_number);
+
+drop trigger if exists trg_project_definitions_updated_at on public.project_definitions;
+create trigger trg_project_definitions_updated_at
+before update on public.project_definitions
+for each row execute function public.set_updated_at();
+
+alter table public.project_definitions enable row level security;
+revoke all on table public.project_definitions from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'project_definitions'
+  loop
+    execute format('drop policy %I on public.project_definitions', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to project definitions"
+on public.project_definitions
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Per-step individualized datasets & SERVER-ONLY expected outputs (regular 0..39 + data-drop 40..44)
+-- NEVER selectable by anon or authenticated clients; ONLY dataset_payload of own variant is returned via RPC!
+create table if not exists public.project_step_variants (
+  id uuid primary key default gen_random_uuid(),
+  course_id text not null references public.courses(id) on delete cascade,
+  project_slug text not null,
+  step_id text not null check (length(btrim(step_id)) between 1 and 64),
+  variant_index integer not null check (variant_index >= 0),
+  is_data_drop boolean not null default false,
+  seed integer not null default 0,
+  dataset_payload jsonb not null default '{}'::jsonb,
+  expected_output jsonb not null default '{}'::jsonb,
+  fault_summary text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint project_step_variants_def_fk
+    foreign key (course_id, project_slug)
+    references public.project_definitions(course_id, project_slug)
+    on delete cascade,
+  constraint project_step_variants_unique
+    unique (course_id, project_slug, step_id, variant_index)
+);
+
+create index if not exists idx_project_step_variants_lookup
+  on public.project_step_variants (course_id, project_slug, step_id, is_data_drop, variant_index);
+
+create index if not exists idx_project_step_variants_drop
+  on public.project_step_variants (course_id, project_slug, is_data_drop, variant_index);
+
+drop trigger if exists trg_project_step_variants_updated_at on public.project_step_variants;
+create trigger trg_project_step_variants_updated_at
+before update on public.project_step_variants
+for each row execute function public.set_updated_at();
+
+alter table public.project_step_variants enable row level security;
+revoke all on table public.project_step_variants from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'project_step_variants'
+  loop
+    execute format('drop policy %I on public.project_step_variants', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to project step variants"
+on public.project_step_variants
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Per-student, per-class assigned term project & fixed variant_index (0..39)
+create table if not exists public.project_assignments (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  class_id uuid not null references public.classes(id) on delete cascade,
+  course_id text not null references public.courses(id) on delete cascade,
+  project_slug text not null,
+  variant_index integer not null check (variant_index >= 0),
+  assigned_at timestamptz not null default now(),
+  assigned_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  constraint project_assignments_def_fk
+    foreign key (course_id, project_slug)
+    references public.project_definitions(course_id, project_slug)
+    on delete restrict,
+  constraint project_assignments_student_class_uniq
+    unique (student_id, class_id)
+);
+
+create index if not exists idx_project_assignments_class_slug
+  on public.project_assignments (class_id, project_slug);
+
+create index if not exists idx_project_assignments_student_course
+  on public.project_assignments (student_id, course_id);
+
+drop trigger if exists trg_project_assignments_updated_at on public.project_assignments;
+create trigger trg_project_assignments_updated_at
+before update on public.project_assignments
+for each row execute function public.set_updated_at();
+
+alter table public.project_assignments enable row level security;
+revoke all on table public.project_assignments from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'project_assignments'
+  loop
+    execute format('drop policy %I on public.project_assignments', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to project assignments"
+on public.project_assignments
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Per-student, per-class, per-step server-graded submissions (written ONLY by submit_project_step)
+create table if not exists public.project_step_submissions (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  class_id uuid not null references public.classes(id) on delete cascade,
+  course_id text not null references public.courses(id) on delete cascade,
+  project_slug text not null,
+  step_id text not null check (length(btrim(step_id)) between 1 and 64),
+  variant_index integer not null check (variant_index >= 0),
+  submitted_output jsonb,
+  ops_count integer check (ops_count is null or ops_count >= 0),
+  passed boolean not null default false,
+  passed_on_time boolean not null default false,
+  is_late boolean not null default false,
+  due_at timestamptz,
+  raw_score numeric(6,2) not null default 0 check (raw_score between 0 and 100),
+  effective_score numeric(6,2) not null default 0 check (effective_score between 0 and 100),
+  attempt_count integer not null default 1 check (attempt_count >= 1),
+  first_submitted_at timestamptz not null default now(),
+  last_submitted_at timestamptz not null default now(),
+  first_passed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint project_step_submissions_student_class_step_uniq
+    unique (student_id, class_id, step_id)
+);
+
+alter table public.project_step_submissions
+  add column if not exists passed_on_time boolean not null default false;
+alter table public.project_step_submissions
+  add column if not exists first_passed_at timestamptz;
+
+create index if not exists idx_project_step_submissions_class_student
+  on public.project_step_submissions (class_id, student_id);
+
+drop trigger if exists trg_project_step_submissions_updated_at on public.project_step_submissions;
+create trigger trg_project_step_submissions_updated_at
+before update on public.project_step_submissions
+for each row execute function public.set_updated_at();
+
+alter table public.project_step_submissions enable row level security;
+revoke all on table public.project_step_submissions from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'project_step_submissions'
+  loop
+    execute format('drop policy %I on public.project_step_submissions', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to project step submissions"
+on public.project_step_submissions
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Fair random in-class demo draws & 0-2 rubric scores (students NEVER see other students' demos)
+create table if not exists public.project_demo_draws (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes(id) on delete cascade,
+  course_id text not null references public.courses(id) on delete cascade,
+  student_id uuid not null references public.students(id) on delete cascade,
+  week integer check (week is null or week between 1 and 20),
+  session_label text,
+  status text not null default 'drawn' check (status in ('drawn', 'scored', 'absent')),
+  score integer check (score is null or score in (0, 1, 2)),
+  note text,
+  drawn_at timestamptz not null default now(),
+  scored_at timestamptz,
+  drawn_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_project_demo_draws_class_status
+  on public.project_demo_draws (class_id, status, drawn_at desc);
+
+create index if not exists idx_project_demo_draws_class_student
+  on public.project_demo_draws (class_id, student_id, status);
+
+drop trigger if exists trg_project_demo_draws_updated_at on public.project_demo_draws;
+create trigger trg_project_demo_draws_updated_at
+before update on public.project_demo_draws
+for each row execute function public.set_updated_at();
+
+alter table public.project_demo_draws enable row level security;
+revoke all on table public.project_demo_draws from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'project_demo_draws'
+  loop
+    execute format('drop policy %I on public.project_demo_draws', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to project demo draws"
+on public.project_demo_draws
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Live midterm & final presentation unseen data drops, elapsed timing & mandatory final pass gate
+create table if not exists public.project_data_drops (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes(id) on delete cascade,
+  course_id text not null references public.courses(id) on delete cascade,
+  student_id uuid not null references public.students(id) on delete cascade,
+  project_slug text not null,
+  step_id text,
+  phase text not null check (phase in ('midterm', 'final')),
+  variant_index integer not null check (variant_index >= 0),
+  released_at timestamptz not null default now(),
+  released_by uuid references auth.users(id) on delete set null,
+  submitted_output jsonb,
+  ops_count integer check (ops_count is null or ops_count >= 0),
+  output_passed boolean,
+  submitted_at timestamptz,
+  elapsed_seconds numeric(10,2) check (elapsed_seconds is null or elapsed_seconds >= 0),
+  live_change_task text,
+  live_change_status text check (live_change_status is null or live_change_status in ('yes', 'partly', 'no')),
+  presentation_score numeric(6,2) check (presentation_score is null or (presentation_score >= 0 and presentation_score <= 100)),
+  presentation_passed boolean,
+  teacher_note text,
+  scored_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.project_data_drops
+  add column if not exists step_id text;
+
+create index if not exists idx_project_data_drops_class_student_phase
+  on public.project_data_drops (class_id, student_id, phase, released_at desc);
+
+create index if not exists idx_project_data_drops_class_released
+  on public.project_data_drops (class_id, released_at desc);
+
+drop trigger if exists trg_project_data_drops_updated_at on public.project_data_drops;
+create trigger trg_project_data_drops_updated_at
+before update on public.project_data_drops
+for each row execute function public.set_updated_at();
+
+alter table public.project_data_drops enable row level security;
+revoke all on table public.project_data_drops from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'project_data_drops'
+  loop
+    execute format('drop policy %I on public.project_data_drops', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to project data drops"
+on public.project_data_drops
+for all
+to authenticated
+using (false)
+with check (false);
 
 -- ---------------------------------------------------------------------------
 -- 4) Hard Signup Cap for Google Auth Users (PIN students do NOT use auth.users)
@@ -6154,6 +6494,54 @@ begin
         else least(public.review_activity.completed_at, excluded.completed_at)
       end;
 
+    -- 6c) Merge Step 7 term project assignments, step submissions, demo draws & data drops
+    insert into public.project_assignments (
+      student_id, class_id, course_id, project_slug, variant_index, assigned_at, assigned_by
+    )
+    select
+      v_target.id, pa.class_id, pa.course_id, pa.project_slug, pa.variant_index, pa.assigned_at, pa.assigned_by
+    from public.project_assignments pa
+    where pa.student_id = v_google_stu.id
+    on conflict (student_id, class_id) do nothing;
+
+    insert into public.project_step_submissions (
+      student_id, class_id, course_id, project_slug, step_id, variant_index,
+      submitted_output, ops_count, passed, passed_on_time, is_late, due_at,
+      raw_score, effective_score, attempt_count, first_submitted_at, last_submitted_at, first_passed_at
+    )
+    select
+      v_target.id, ps.class_id, ps.course_id, ps.project_slug, ps.step_id, ps.variant_index,
+      ps.submitted_output, ps.ops_count, ps.passed, ps.passed_on_time, ps.is_late, ps.due_at,
+      ps.raw_score, ps.effective_score, ps.attempt_count, ps.first_submitted_at, ps.last_submitted_at, ps.first_passed_at
+    from public.project_step_submissions ps
+    where ps.student_id = v_google_stu.id
+    on conflict (student_id, class_id, step_id) do update set
+      passed = (public.project_step_submissions.passed or excluded.passed),
+      passed_on_time = (public.project_step_submissions.passed_on_time or excluded.passed_on_time),
+      is_late = case
+        when (public.project_step_submissions.passed_on_time or excluded.passed_on_time) then false
+        else (public.project_step_submissions.is_late and excluded.is_late)
+      end,
+      raw_score = greatest(public.project_step_submissions.raw_score, excluded.raw_score),
+      effective_score = greatest(public.project_step_submissions.effective_score, excluded.effective_score),
+      attempt_count = public.project_step_submissions.attempt_count + excluded.attempt_count,
+      first_submitted_at = least(public.project_step_submissions.first_submitted_at, excluded.first_submitted_at),
+      last_submitted_at = greatest(public.project_step_submissions.last_submitted_at, excluded.last_submitted_at),
+      first_passed_at = least(
+        coalesce(public.project_step_submissions.first_passed_at, excluded.first_passed_at),
+        coalesce(excluded.first_passed_at, public.project_step_submissions.first_passed_at)
+      ),
+      updated_at = now()
+    where public.project_step_submissions.project_slug = excluded.project_slug;
+
+    update public.project_demo_draws
+    set student_id = v_target.id, updated_at = now()
+    where student_id = v_google_stu.id;
+
+    update public.project_data_drops
+    set student_id = v_target.id, updated_at = now()
+    where student_id = v_google_stu.id;
+
     -- 7) Move active grants & audit rows, then remove the merged Google-only row
     update public.class_guest_grants set student_id = v_target.id where student_id = v_google_stu.id;
     update public.competitive_audit_log set student_id = v_target.id where student_id = v_google_stu.id;
@@ -6182,7 +6570,7 @@ begin
     perform private.refresh_student_course_metrics(v_target.id, v_cid, null);
   end loop;
 
-  -- Recompute server checkpoint grades for any classes where checkpoints were merged
+  -- Recompute server checkpoint & project grades for any classes where rows were merged
   if v_has_google_stu then
     for v_pp in
       select distinct cp.class_id
@@ -6190,6 +6578,18 @@ begin
       where cp.student_id = v_target.id
     loop
       perform private.recompute_student_checkpoint_grade(v_target.id, v_pp.class_id, now());
+    end loop;
+
+    for v_pp in
+      select distinct cid as class_id from (
+        select pa.class_id as cid from public.project_assignments pa where pa.student_id = v_target.id
+        union
+        select pd.class_id as cid from public.project_demo_draws pd where pd.student_id = v_target.id
+        union
+        select dd.class_id as cid from public.project_data_drops dd where dd.student_id = v_target.id
+      ) proj_cls
+    loop
+      perform private.recompute_student_project_grade(v_target.id, v_pp.class_id);
     end loop;
   end if;
 
@@ -8544,7 +8944,11 @@ begin
   -- Remove passes issued for this class
   delete from public.class_guest_grants where class_id = p_class_id;
 
-  -- Remove class-scoped checkpoints, attempts, grades & review activity attributed to this source class
+  -- Remove class-scoped checkpoints, attempts, grades, review activity & Step 7 project rows for this class
+  delete from public.project_data_drops where class_id = p_class_id;
+  delete from public.project_demo_draws where class_id = p_class_id;
+  delete from public.project_step_submissions where class_id = p_class_id;
+  delete from public.project_assignments where class_id = p_class_id;
   delete from public.checkpoint_attempts where class_id = p_class_id;
   delete from public.checkpoints where class_id = p_class_id;
   delete from public.grades where class_id = p_class_id;
@@ -8800,6 +9204,7 @@ begin
         'active', row_data.active,
         'calendar', row_data.calendar,
         'checkpoint_policy', row_data.checkpoint_policy,
+        'project_policy', row_data.project_policy,
         'review_courses', row_data.review_courses,
         'active_code', row_data.active_code,
         'has_active_code', row_data.has_active_code,
@@ -8838,6 +9243,7 @@ begin
       c.active,
       c.calendar,
       c.checkpoint_policy,
+      c.project_policy,
       c.created_at,
       c.updated_at,
       coalesce((
@@ -10716,6 +11122,12 @@ begin
       and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
   loop
     perform private.recompute_student_checkpoint_grade(v_stu.student_id, p_class_id, now());
+    if exists (
+      select 1 from public.project_assignments pa
+      where pa.student_id = v_stu.student_id and pa.class_id = p_class_id
+    ) then
+      perform private.recompute_student_project_grade(v_stu.student_id, p_class_id);
+    end if;
     v_recomputed := v_recomputed + 1;
   end loop;
 
@@ -12936,6 +13348,2914 @@ $$;
 
 revoke all on function public.teacher_get_review_grants(uuid) from public, anon, authenticated;
 grant execute on function public.teacher_get_review_grants(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 14) Step 7: Term Projects — Private Helpers, Server Grading, Teacher & Student RPCs
+-- ---------------------------------------------------------------------------
+
+-- 14a) Normalize per-class term project grading policy (internal server helper)
+create or replace function private.normalize_project_policy(p_policy jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_pol jsonb;
+  v_ws numeric := 30;
+  v_wd numeric := 30;
+  v_wf numeric := 40;
+  v_late numeric := 0;
+  v_req_final boolean := true;
+  v_sum numeric;
+begin
+  v_pol := case when p_policy is not null and jsonb_typeof(p_policy) = 'object' then p_policy else '{}'::jsonb end;
+
+  if coalesce(v_pol ->> 'steps_weight_pct', '') ~ '^\d+(?:\.\d+)?$' then
+    v_ws := greatest(0::numeric, least(100::numeric, round((v_pol ->> 'steps_weight_pct')::numeric, 2)));
+  end if;
+
+  if coalesce(v_pol ->> 'demos_weight_pct', '') ~ '^\d+(?:\.\d+)?$' then
+    v_wd := greatest(0::numeric, least(100::numeric, round((v_pol ->> 'demos_weight_pct')::numeric, 2)));
+  end if;
+
+  if coalesce(v_pol ->> 'final_weight_pct', '') ~ '^\d+(?:\.\d+)?$' then
+    v_wf := greatest(0::numeric, least(100::numeric, round((v_pol ->> 'final_weight_pct')::numeric, 2)));
+  end if;
+
+  if coalesce(v_pol ->> 'late_step_score_pct', '') ~ '^\d+(?:\.\d+)?$' then
+    v_late := greatest(0::numeric, least(100::numeric, round((v_pol ->> 'late_step_score_pct')::numeric, 2)));
+  end if;
+
+  if coalesce(v_pol ->> 'require_final_pass', '') in ('true', 'false') then
+    v_req_final := (v_pol ->> 'require_final_pass')::boolean;
+  end if;
+
+  v_sum := v_ws + v_wd + v_wf;
+  if abs(v_sum - 100::numeric) > 0.01::numeric then
+    if v_sum <= 0::numeric then
+      v_ws := 30;
+      v_wd := 30;
+      v_wf := 40;
+    else
+      v_ws := round(v_ws * 100.0 / v_sum, 2);
+      v_wd := round(v_wd * 100.0 / v_sum, 2);
+      v_wf := round(100.0 - v_ws - v_wd, 2);
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'steps_weight_pct', v_ws,
+    'demos_weight_pct', v_wd,
+    'final_weight_pct', v_wf,
+    'late_step_score_pct', v_late,
+    'require_final_pass', v_req_final
+  );
+end;
+$$;
+
+revoke all on function private.normalize_project_policy(jsonb) from public, anon, authenticated;
+
+-- 14b) Recursive JSON comparator for term project outputs with 1e-4 float tolerance (internal)
+create or replace function private.same_project_json(
+  p_exp jsonb,
+  p_got jsonb,
+  p_tol numeric default 1e-4,
+  p_depth integer default 0
+)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_te text;
+  v_tg text;
+  v_len integer;
+  v_i integer;
+  v_na numeric;
+  v_nb numeric;
+  v_key text;
+  v_val jsonb;
+  v_cnt_e integer;
+  v_cnt_g integer;
+begin
+  if p_depth > 25 then return false; end if;
+  if p_exp is null and p_got is null then return true; end if;
+  if p_exp is null or p_got is null then return false; end if;
+
+  v_te := jsonb_typeof(p_exp);
+  v_tg := jsonb_typeof(p_got);
+  if v_te <> v_tg then return false; end if;
+
+  if v_te = 'null' then
+    return true;
+  elsif v_te = 'boolean' then
+    return p_exp = p_got;
+  elsif v_te = 'string' then
+    return btrim(p_exp #>> '{}') = btrim(p_got #>> '{}');
+  elsif v_te = 'number' then
+    begin
+      v_na := (p_exp #>> '{}')::numeric;
+      v_nb := (p_got #>> '{}')::numeric;
+    exception when others then
+      return p_exp = p_got;
+    end;
+    return abs(v_na - v_nb) <= greatest(p_tol, p_tol * greatest(abs(v_na), abs(v_nb)));
+  elsif v_te = 'array' then
+    v_len := jsonb_array_length(p_exp);
+    if v_len <> jsonb_array_length(p_got) then return false; end if;
+    for v_i in 0..(v_len - 1) loop
+      if not private.same_project_json(p_exp -> v_i, p_got -> v_i, p_tol, p_depth + 1) then
+        return false;
+      end if;
+    end loop;
+    return true;
+  elsif v_te = 'object' then
+    select count(*) into v_cnt_e from jsonb_object_keys(p_exp);
+    select count(*) into v_cnt_g from jsonb_object_keys(p_got);
+    if v_cnt_e <> v_cnt_g then return false; end if;
+    for v_key, v_val in select key, value from jsonb_each(p_exp) loop
+      if not (p_got ? v_key) then return false; end if;
+      if not private.same_project_json(v_val, p_got -> v_key, p_tol, p_depth + 1) then
+        return false;
+      end if;
+    end loop;
+    return true;
+  end if;
+
+  return false;
+end;
+$$;
+
+revoke all on function private.same_project_json(jsonb, jsonb, numeric, integer) from public, anon, authenticated;
+
+-- 14c) Server-only term project output grader (NEVER leaks expected_output values!)
+create or replace function private.grade_project_output(
+  p_submitted jsonb,
+  p_expected jsonb
+)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_key text;
+  v_exp_val jsonb;
+  v_total integer := 0;
+  v_matched integer := 0;
+  v_details jsonb := '[]'::jsonb;
+  v_ok boolean;
+  v_reason text;
+begin
+  if p_expected is null then
+    return jsonb_build_object(
+      'passed', false,
+      'matched_keys', 0,
+      'total_keys', 0,
+      'details', '[]'::jsonb
+    );
+  end if;
+
+  if jsonb_typeof(p_expected) <> 'object' then
+    v_ok := private.same_project_json(p_expected, p_submitted, 1e-4::numeric, 0);
+    return jsonb_build_object(
+      'passed', v_ok,
+      'matched_keys', case when v_ok then 1 else 0 end,
+      'total_keys', 1,
+      'details', jsonb_build_array(
+        jsonb_build_object(
+          'key', 'result',
+          'matched', v_ok,
+          'reason', case when v_ok then 'ok' else 'mismatch' end
+        )
+      )
+    );
+  end if;
+
+  if p_submitted is null or jsonb_typeof(p_submitted) <> 'object' then
+    for v_key in select key from jsonb_object_keys(p_expected) as key order by key asc loop
+      v_total := v_total + 1;
+      v_details := v_details || jsonb_build_array(
+        jsonb_build_object('key', v_key, 'matched', false, 'reason', 'missing_or_invalid_object')
+      );
+    end loop;
+    return jsonb_build_object(
+      'passed', false,
+      'matched_keys', 0,
+      'total_keys', v_total,
+      'details', v_details
+    );
+  end if;
+
+  for v_key, v_exp_val in
+    select key, value from jsonb_each(p_expected) order by key asc
+  loop
+    v_total := v_total + 1;
+    if not (p_submitted ? v_key) then
+      v_ok := false;
+      v_reason := 'missing_key';
+    elsif private.same_project_json(v_exp_val, p_submitted -> v_key, 1e-4::numeric, 0) then
+      v_ok := true;
+      v_reason := 'ok';
+      v_matched := v_matched + 1;
+    else
+      v_ok := false;
+      v_reason := 'mismatch';
+    end if;
+
+    v_details := v_details || jsonb_build_array(
+      jsonb_build_object('key', v_key, 'matched', v_ok, 'reason', v_reason)
+    );
+  end loop;
+
+  return jsonb_build_object(
+    'passed', (v_total > 0 and v_matched = v_total),
+    'matched_keys', v_matched,
+    'total_keys', v_total,
+    'details', v_details
+  );
+end;
+$$;
+
+revoke all on function private.grade_project_output(jsonb, jsonb) from public, anon, authenticated;
+
+-- 14d) Internal helper: resolve a project step's due_date & due_at from class calendar schedule
+create or replace function private.project_step_due_info(
+  p_schedule jsonb,
+  p_due_week integer,
+  p_week integer default null
+)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_target_week integer;
+  v_elem jsonb;
+begin
+  v_target_week := coalesce(p_due_week, p_week);
+  if v_target_week is null or p_schedule is null or jsonb_typeof(p_schedule) <> 'array' then
+    return jsonb_build_object('due_date', null, 'due_at', null, 'open_date', null, 'open_at', null);
+  end if;
+
+  select e into v_elem
+  from jsonb_array_elements(p_schedule) as e
+  where coalesce(e ->> 'week', '') ~ '^\d+$'
+    and (e ->> 'week')::integer = v_target_week
+  limit 1;
+
+  if v_elem is null then
+    return jsonb_build_object('due_date', null, 'due_at', null, 'open_date', null, 'open_at', null);
+  end if;
+
+  return jsonb_build_object(
+    'due_date', nullif(v_elem ->> 'due_date', ''),
+    'due_at', nullif(v_elem ->> 'due_at', ''),
+    'open_date', nullif(v_elem ->> 'open_date', ''),
+    'open_at', nullif(v_elem ->> 'open_at', '')
+  );
+end;
+$$;
+
+revoke all on function private.project_step_due_info(jsonb, integer, integer) from public, anon, authenticated;
+
+-- 14e) Internal server-only term project grade calculator (enforces mandatory final live presentation pass rule!)
+create or replace function private.recompute_student_project_grade(
+  p_student_id uuid,
+  p_class_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := now();
+  v_class record;
+  v_pol jsonb;
+  v_cal jsonb;
+  v_sched jsonb;
+  v_ws numeric;
+  v_wd numeric;
+  v_wf numeric;
+  v_late_pct numeric;
+  v_req_final boolean;
+  v_assign public.project_assignments%rowtype;
+  v_has_assign boolean := false;
+  v_def public.project_definitions%rowtype;
+  v_has_def boolean := false;
+  v_step jsonb;
+  v_step_id text;
+  v_due_info jsonb;
+  v_due_at timestamptz;
+  v_sub public.project_step_submissions%rowtype;
+  v_has_sub boolean;
+  v_sub_on_time boolean;
+  v_sub_is_late boolean;
+  v_sub_eff numeric;
+  v_steps_total integer := 0;
+  v_steps_completed integer := 0;
+  v_steps_on_time integer := 0;
+  v_steps_late integer := 0;
+  v_steps_sum numeric := 0;
+  v_steps_score_pct numeric := null;
+  v_demos_count integer := 0;
+  v_demos_avg_2 numeric := null;
+  v_demos_score_pct numeric := null;
+  v_final_drop record;
+  v_has_final_scored boolean := false;
+  v_final_score_pct numeric := null;
+  v_final_passed boolean := false;
+  v_raw_grade numeric := 0;
+  v_project_passed boolean := false;
+  v_fail_reason text := null;
+  v_weighted numeric := 0;
+  v_has_any_activity boolean := false;
+  v_breakdown jsonb;
+begin
+  select id, course_id, calendar, project_policy
+  into v_class
+  from public.classes
+  where id = p_class_id;
+
+  if not found or p_student_id is null then
+    return null;
+  end if;
+
+  v_pol := private.normalize_project_policy(v_class.project_policy);
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+
+  v_ws := (v_pol ->> 'steps_weight_pct')::numeric;
+  v_wd := (v_pol ->> 'demos_weight_pct')::numeric;
+  v_wf := (v_pol ->> 'final_weight_pct')::numeric;
+  v_late_pct := (v_pol ->> 'late_step_score_pct')::numeric;
+  v_req_final := (v_pol ->> 'require_final_pass')::boolean;
+
+  select * into v_assign
+  from public.project_assignments pa
+  where pa.student_id = p_student_id
+    and pa.class_id = p_class_id;
+  v_has_assign := found;
+
+  if v_has_assign then
+    v_has_any_activity := true;
+    select * into v_def
+    from public.project_definitions pd
+    where pd.course_id = v_assign.course_id
+      and pd.project_slug = v_assign.project_slug;
+    v_has_def := found;
+  end if;
+
+  -- Weekly milestone steps score
+  if v_has_assign and v_has_def and jsonb_typeof(v_def.steps_meta) = 'array' then
+    for v_step in
+      select e
+      from jsonb_array_elements(v_def.steps_meta) as e
+      order by coalesce((e ->> 'order_idx')::integer, 0) asc, coalesce(e ->> 'step_id', '') asc
+    loop
+      v_step_id := nullif(btrim(coalesce(v_step ->> 'step_id', '')), '');
+      if v_step_id is null then
+        continue;
+      end if;
+
+      v_steps_total := v_steps_total + 1;
+      v_due_info := private.project_step_due_info(
+        v_sched,
+        case when coalesce(v_step ->> 'due_week', '') ~ '^\d+$' then (v_step ->> 'due_week')::integer else null end,
+        case when coalesce(v_step ->> 'week', '') ~ '^\d+$' then (v_step ->> 'week')::integer else null end
+      );
+      v_due_at := case when nullif(v_due_info ->> 'due_at', '') is not null then (v_due_info ->> 'due_at')::timestamptz else null end;
+
+      select * into v_sub
+      from public.project_step_submissions ps
+      where ps.student_id = p_student_id
+        and ps.class_id = p_class_id
+        and ps.step_id = v_step_id
+        and ps.project_slug = v_assign.project_slug;
+      v_has_sub := found;
+
+      if v_has_sub then
+        v_sub_on_time := v_sub.passed_on_time;
+
+        -- Extending a class deadline cleanly forgives lateness; shortening never penalizes an on-time pass
+        if v_sub.passed and not v_sub_on_time and v_due_at is not null
+           and coalesce(v_sub.first_passed_at, v_sub.first_submitted_at) <= v_due_at then
+          v_sub_on_time := true;
+        end if;
+
+        if v_sub_on_time then
+          v_sub_eff := 100::numeric;
+          v_sub_is_late := false;
+          v_steps_completed := v_steps_completed + 1;
+          v_steps_on_time := v_steps_on_time + 1;
+        elsif v_sub.passed then
+          v_sub_eff := v_late_pct;
+          v_sub_is_late := true;
+          v_steps_completed := v_steps_completed + 1;
+          v_steps_late := v_steps_late + 1;
+        else
+          v_sub_eff := 0::numeric;
+          v_sub_is_late := v_sub.is_late;
+        end if;
+
+        if v_sub.effective_score is distinct from v_sub_eff
+           or v_sub.passed_on_time is distinct from v_sub_on_time
+           or v_sub.is_late is distinct from v_sub_is_late
+           or (v_due_at is not null and v_sub.due_at is distinct from v_due_at) then
+          update public.project_step_submissions
+          set effective_score = v_sub_eff,
+              passed_on_time = v_sub_on_time,
+              is_late = v_sub_is_late,
+              due_at = coalesce(v_due_at, due_at),
+              updated_at = v_now
+          where id = v_sub.id;
+        end if;
+
+        v_steps_sum := v_steps_sum + v_sub_eff;
+      end if;
+    end loop;
+
+    if v_steps_total > 0 then
+      v_steps_score_pct := round(v_steps_sum / v_steps_total::numeric, 2);
+    end if;
+  end if;
+
+  -- Scored random in-class demos (absent and unscored draws excluded!)
+  select
+    count(*)::integer,
+    case when count(*) > 0 then round(avg(dd.score::numeric), 2) else null end,
+    case when count(*) > 0 then round(avg((dd.score::numeric / 2.0) * 100.0), 2) else null end
+  into v_demos_count, v_demos_avg_2, v_demos_score_pct
+  from public.project_demo_draws dd
+  where dd.class_id = p_class_id
+    and dd.student_id = p_student_id
+    and dd.status = 'scored'
+    and dd.score is not null;
+
+  if v_demos_count > 0 then
+    v_has_any_activity := true;
+  end if;
+
+  -- Latest scored final live presentation data drop
+  select
+    pdd.presentation_score,
+    pdd.presentation_passed,
+    pdd.scored_at
+  into v_final_drop
+  from public.project_data_drops pdd
+  where pdd.class_id = p_class_id
+    and pdd.student_id = p_student_id
+    and pdd.phase = 'final'
+    and pdd.scored_at is not null
+  order by pdd.scored_at desc, pdd.released_at desc
+  limit 1;
+  v_has_final_scored := found;
+
+  if v_has_final_scored then
+    v_has_any_activity := true;
+    v_final_score_pct := v_final_drop.presentation_score;
+    v_final_passed := coalesce(v_final_drop.presentation_passed, false);
+  else
+    v_final_score_pct := null;
+    v_final_passed := false;
+  end if;
+
+  v_raw_grade := greatest(
+    0::numeric,
+    least(
+      100::numeric,
+      round(
+        coalesce(v_steps_score_pct, 0::numeric) * v_ws / 100.0
+        + coalesce(v_demos_score_pct, 0::numeric) * v_wd / 100.0
+        + coalesce(v_final_score_pct, 0::numeric) * v_wf / 100.0,
+        2
+      )
+    )
+  );
+
+  -- Mandatory final live presentation pass gate!
+  if v_req_final and not v_final_passed then
+    v_project_passed := false;
+    v_fail_reason := 'final_presentation_not_passed';
+  elsif v_raw_grade >= 50::numeric then
+    v_project_passed := true;
+    v_fail_reason := null;
+  else
+    v_project_passed := false;
+    v_fail_reason := 'below_passing_threshold';
+  end if;
+
+  v_weighted := case when v_project_passed then v_raw_grade else 0::numeric end;
+
+  v_breakdown := jsonb_build_object(
+    'steps_score_pct', v_steps_score_pct,
+    'steps_completed', v_steps_completed,
+    'steps_on_time', v_steps_on_time,
+    'steps_late', v_steps_late,
+    'steps_total', v_steps_total,
+    'demos_score_pct', v_demos_score_pct,
+    'demos_count', v_demos_count,
+    'demos_avg_2', v_demos_avg_2,
+    'final_score_pct', v_final_score_pct,
+    'final_passed', v_final_passed,
+    'raw_project_grade', v_raw_grade,
+    'project_passed', v_project_passed,
+    'fail_reason', v_fail_reason,
+    'policy', v_pol
+  );
+
+  if v_has_any_activity then
+    insert into public.grades (
+      student_id, class_id, course_id, component,
+      score, max_score, weight_pct, weighted_score, breakdown, computed_at
+    )
+    values (
+      p_student_id, p_class_id, v_class.course_id, 'project',
+      v_raw_grade, 100, 100, v_weighted, v_breakdown, v_now
+    )
+    on conflict (student_id, class_id, component) do update set
+      score = excluded.score,
+      max_score = excluded.max_score,
+      weight_pct = excluded.weight_pct,
+      weighted_score = excluded.weighted_score,
+      breakdown = excluded.breakdown,
+      computed_at = excluded.computed_at,
+      updated_at = now();
+  end if;
+
+  return jsonb_build_object(
+    'score', v_raw_grade,
+    'raw_project_grade', v_raw_grade,
+    'weighted_score', v_weighted,
+    'max_score', 100,
+    'steps_score_pct', v_steps_score_pct,
+    'steps_completed', v_steps_completed,
+    'steps_on_time', v_steps_on_time,
+    'steps_late', v_steps_late,
+    'steps_total', v_steps_total,
+    'demos_score_pct', v_demos_score_pct,
+    'demos_count', v_demos_count,
+    'demos_avg_2', v_demos_avg_2,
+    'final_score_pct', v_final_score_pct,
+    'final_passed', v_final_passed,
+    'project_passed', v_project_passed,
+    'fail_reason', v_fail_reason,
+    'policy', v_pol,
+    'breakdown', v_breakdown,
+    'computed_at', v_now
+  );
+end;
+$$;
+
+revoke all on function private.recompute_student_project_grade(uuid, uuid) from public, anon, authenticated;
+
+-- 14f) teacher_set_project_policy (teacher-only; validates & saves policy, recomputes all class project grades)
+create or replace function public.teacher_set_project_policy(
+  p_class_id uuid,
+  p_policy jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_existing jsonb;
+  v_ws numeric := 30;
+  v_wd numeric := 30;
+  v_wf numeric := 40;
+  v_norm jsonb;
+  v_stu record;
+  v_recomputed integer := 0;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id, project_policy
+  into v_class
+  from public.classes
+  where id = p_class_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  if p_policy is null or jsonb_typeof(p_policy) <> 'object' then
+    return jsonb_build_object('ok', false, 'error', 'Project policy must be a JSON object.');
+  end if;
+
+  v_existing := private.normalize_project_policy(v_class.project_policy);
+  v_ws := (v_existing ->> 'steps_weight_pct')::numeric;
+  v_wd := (v_existing ->> 'demos_weight_pct')::numeric;
+  v_wf := (v_existing ->> 'final_weight_pct')::numeric;
+
+  if p_policy ? 'steps_weight_pct' and p_policy -> 'steps_weight_pct' <> 'null'::jsonb then
+    if coalesce(p_policy ->> 'steps_weight_pct', '') !~ '^\d+(?:\.\d+)?$'
+       or (p_policy ->> 'steps_weight_pct')::numeric < 0
+       or (p_policy ->> 'steps_weight_pct')::numeric > 100 then
+      return jsonb_build_object('ok', false, 'error', 'steps_weight_pct must be between 0 and 100.');
+    end if;
+    v_ws := (p_policy ->> 'steps_weight_pct')::numeric;
+  end if;
+
+  if p_policy ? 'demos_weight_pct' and p_policy -> 'demos_weight_pct' <> 'null'::jsonb then
+    if coalesce(p_policy ->> 'demos_weight_pct', '') !~ '^\d+(?:\.\d+)?$'
+       or (p_policy ->> 'demos_weight_pct')::numeric < 0
+       or (p_policy ->> 'demos_weight_pct')::numeric > 100 then
+      return jsonb_build_object('ok', false, 'error', 'demos_weight_pct must be between 0 and 100.');
+    end if;
+    v_wd := (p_policy ->> 'demos_weight_pct')::numeric;
+  end if;
+
+  if p_policy ? 'final_weight_pct' and p_policy -> 'final_weight_pct' <> 'null'::jsonb then
+    if coalesce(p_policy ->> 'final_weight_pct', '') !~ '^\d+(?:\.\d+)?$'
+       or (p_policy ->> 'final_weight_pct')::numeric < 0
+       or (p_policy ->> 'final_weight_pct')::numeric > 100 then
+      return jsonb_build_object('ok', false, 'error', 'final_weight_pct must be between 0 and 100.');
+    end if;
+    v_wf := (p_policy ->> 'final_weight_pct')::numeric;
+  end if;
+
+  if abs((v_ws + v_wd + v_wf) - 100::numeric) > 0.01::numeric then
+    return jsonb_build_object('ok', false, 'error', 'Project weights (steps + demos + final) must sum to 100%.');
+  end if;
+
+  if p_policy ? 'late_step_score_pct' and p_policy -> 'late_step_score_pct' <> 'null'::jsonb then
+    if coalesce(p_policy ->> 'late_step_score_pct', '') !~ '^\d+(?:\.\d+)?$'
+       or (p_policy ->> 'late_step_score_pct')::numeric < 0
+       or (p_policy ->> 'late_step_score_pct')::numeric > 100 then
+      return jsonb_build_object('ok', false, 'error', 'late_step_score_pct must be between 0 and 100.');
+    end if;
+  end if;
+
+  if p_policy ? 'require_final_pass' and p_policy -> 'require_final_pass' <> 'null'::jsonb then
+    if jsonb_typeof(p_policy -> 'require_final_pass') <> 'boolean' then
+      return jsonb_build_object('ok', false, 'error', 'require_final_pass must be a boolean.');
+    end if;
+  end if;
+
+  v_norm := private.normalize_project_policy(v_existing || p_policy);
+
+  update public.classes
+  set project_policy = v_norm,
+      updated_at = now()
+  where id = p_class_id;
+
+  for v_stu in
+    select distinct sid as student_id from (
+      select cm.student_id as sid
+      from public.class_memberships cm
+      join public.students s on s.id = cm.student_id
+      where cm.class_id = p_class_id
+        and cm.active = true
+        and cm.role = 'student'
+        and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+      union
+      select pa.student_id as sid from public.project_assignments pa where pa.class_id = p_class_id
+      union
+      select pd.student_id as sid from public.project_demo_draws pd where pd.class_id = p_class_id
+      union
+      select dd.student_id as sid from public.project_data_drops dd where dd.class_id = p_class_id
+    ) all_s
+  loop
+    perform private.recompute_student_project_grade(v_stu.student_id, p_class_id);
+    v_recomputed := v_recomputed + 1;
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'course_id', v_class.course_id,
+    'policy', v_norm,
+    'recomputed_students', v_recomputed
+  );
+end;
+$$;
+
+revoke all on function public.teacher_set_project_policy(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.teacher_set_project_policy(uuid, jsonb) to authenticated;
+
+-- 14g) teacher_assign_projects_random (teacher-only; balanced fair draw across course projects + fixed variant 0..39)
+create or replace function public.teacher_assign_projects_random(
+  p_class_id uuid,
+  p_project_slugs text[] default null,
+  p_reassign_existing boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_eligible_slugs text[];
+  v_target_ids uuid[];
+  v_done_ids uuid[] := array[]::uuid[];
+  v_skipped integer := 0;
+  v_stu record;
+  v_pick_proj record;
+  v_pick_var integer;
+  v_has_seeded_vars boolean;
+  v_assigned_count integer := 0;
+  v_assignments jsonb := '[]'::jsonb;
+  v_counts jsonb := '{}'::jsonb;
+  v_now timestamptz := now();
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id into v_class from public.classes where id = p_class_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  select coalesce(array_agg(pd.project_slug order by pd.project_number asc, pd.project_slug asc), array[]::text[])
+  into v_eligible_slugs
+  from public.project_definitions pd
+  where pd.course_id = v_class.course_id
+    and (
+      p_project_slugs is null
+      or cardinality(p_project_slugs) = 0
+      or pd.project_slug = any(p_project_slugs)
+    );
+
+  if coalesce(cardinality(v_eligible_slugs), 0) = 0 then
+    return jsonb_build_object('ok', false, 'error', 'No project definitions found for this course.');
+  end if;
+
+  -- Active enrolled non-teacher students in this class
+  if coalesce(p_reassign_existing, false) then
+    select coalesce(array_agg(cm.student_id order by random()), array[]::uuid[])
+    into v_target_ids
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'));
+    v_skipped := 0;
+  else
+    select coalesce(array_agg(cm.student_id order by random()), array[]::uuid[])
+    into v_target_ids
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+      and not exists (
+        select 1 from public.project_assignments pa
+        where pa.class_id = p_class_id and pa.student_id = cm.student_id
+      );
+
+    select count(*)::integer
+    into v_skipped
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+      and exists (
+        select 1 from public.project_assignments pa
+        where pa.class_id = p_class_id and pa.student_id = cm.student_id
+      );
+  end if;
+
+  for v_stu in
+    select s.id as student_id, s.student_no, s.full_name
+    from unnest(v_target_ids) with ordinality as u(sid, ord)
+    join public.students s on s.id = u.sid
+    order by u.ord asc
+  loop
+    -- Pick the eligible project with the FEWEST assigned students so far (random tie-break)
+    select pd.project_slug, pd.project_number, pd.title
+    into v_pick_proj
+    from public.project_definitions pd
+    where pd.course_id = v_class.course_id
+      and pd.project_slug = any(v_eligible_slugs)
+    order by (
+      select count(*)::integer
+      from public.project_assignments pa
+      where pa.class_id = p_class_id
+        and pa.project_slug = pd.project_slug
+        and (not (pa.student_id = any(v_target_ids)) or pa.student_id = any(v_done_ids))
+    ) asc, random() asc
+    limit 1;
+
+    -- Pick a fixed regular variant_index (0..39) minimizing reuse on the same project in this class
+    select exists (
+      select 1 from public.project_step_variants v
+      where v.course_id = v_class.course_id
+        and v.project_slug = v_pick_proj.project_slug
+        and v.is_data_drop = false
+    ) into v_has_seeded_vars;
+
+    if v_has_seeded_vars then
+      select cand.vi
+      into v_pick_var
+      from (
+        select distinct v.variant_index as vi
+        from public.project_step_variants v
+        where v.course_id = v_class.course_id
+          and v.project_slug = v_pick_proj.project_slug
+          and v.is_data_drop = false
+      ) cand
+      order by (
+        select count(*)::integer
+        from public.project_assignments pa
+        where pa.class_id = p_class_id
+          and pa.project_slug = v_pick_proj.project_slug
+          and pa.variant_index = cand.vi
+          and (not (pa.student_id = any(v_target_ids)) or pa.student_id = any(v_done_ids))
+      ) asc, random() asc
+      limit 1;
+    else
+      select gs.vi
+      into v_pick_var
+      from generate_series(0, 39) as gs(vi)
+      order by (
+        select count(*)::integer
+        from public.project_assignments pa
+        where pa.class_id = p_class_id
+          and pa.project_slug = v_pick_proj.project_slug
+          and pa.variant_index = gs.vi
+          and (not (pa.student_id = any(v_target_ids)) or pa.student_id = any(v_done_ids))
+      ) asc, random() asc
+      limit 1;
+    end if;
+
+    insert into public.project_assignments (
+      student_id, class_id, course_id, project_slug, variant_index, assigned_at, assigned_by
+    )
+    values (
+      v_stu.student_id, p_class_id, v_class.course_id, v_pick_proj.project_slug, v_pick_var, v_now, auth.uid()
+    )
+    on conflict (student_id, class_id) do update set
+      project_slug = excluded.project_slug,
+      variant_index = excluded.variant_index,
+      assigned_at = excluded.assigned_at,
+      assigned_by = excluded.assigned_by,
+      updated_at = v_now;
+
+    v_done_ids := array_append(v_done_ids, v_stu.student_id);
+    v_assigned_count := v_assigned_count + 1;
+
+    perform private.recompute_student_project_grade(v_stu.student_id, p_class_id);
+
+    v_assignments := v_assignments || jsonb_build_array(
+      jsonb_build_object(
+        'student_id', v_stu.student_id,
+        'student_no', v_stu.student_no,
+        'full_name', v_stu.full_name,
+        'project_slug', v_pick_proj.project_slug,
+        'project_number', v_pick_proj.project_number,
+        'project_title', v_pick_proj.title,
+        'variant_index', v_pick_var
+      )
+    );
+  end loop;
+
+  select coalesce(jsonb_object_agg(cnt.project_slug, cnt.c), '{}'::jsonb)
+  into v_counts
+  from (
+    select pd.project_slug, count(pa.student_id)::integer as c
+    from public.project_definitions pd
+    left join public.project_assignments pa
+      on pa.class_id = p_class_id
+     and pa.project_slug = pd.project_slug
+    where pd.course_id = v_class.course_id
+    group by pd.project_slug
+  ) cnt;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'course_id', v_class.course_id,
+    'assigned_count', v_assigned_count,
+    'skipped_existing_count', v_skipped,
+    'assignments', v_assignments,
+    'project_counts', v_counts
+  );
+end;
+$$;
+
+revoke all on function public.teacher_assign_projects_random(uuid, text[], boolean) from public, anon, authenticated;
+grant execute on function public.teacher_assign_projects_random(uuid, text[], boolean) to authenticated;
+
+-- 14h) teacher_assign_student_project (teacher-only; assign or reassign one student to a specific project & variant)
+create or replace function public.teacher_assign_student_project(
+  p_class_id uuid,
+  p_student_id uuid,
+  p_project_slug text,
+  p_variant_index integer default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_def record;
+  v_slug text;
+  v_var integer;
+  v_has_seeded_vars boolean;
+  v_row public.project_assignments%rowtype;
+  v_grade jsonb;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id into v_class from public.classes where id = p_class_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  if not exists (
+    select 1 from public.class_memberships cm
+    where cm.class_id = p_class_id and cm.student_id = p_student_id and cm.active = true and cm.role = 'student'
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'Student is not actively enrolled in this class.');
+  end if;
+
+  v_slug := lower(btrim(coalesce(p_project_slug, '')));
+  select course_id, project_slug, project_number, title
+  into v_def
+  from public.project_definitions
+  where course_id = v_class.course_id
+    and project_slug = v_slug;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Project definition not found for this course.');
+  end if;
+
+  select exists (
+    select 1 from public.project_step_variants v
+    where v.course_id = v_class.course_id
+      and v.project_slug = v_slug
+      and v.is_data_drop = false
+  ) into v_has_seeded_vars;
+
+  if p_variant_index is not null then
+    if p_variant_index < 0 then
+      return jsonb_build_object('ok', false, 'error', 'variant_index must be >= 0.');
+    end if;
+    if exists (
+      select 1 from public.project_step_variants v
+      where v.course_id = v_class.course_id
+        and v.project_slug = v_slug
+        and v.variant_index = p_variant_index
+        and v.is_data_drop = true
+    ) then
+      return jsonb_build_object('ok', false, 'error', 'Cannot assign an unseen data-drop variant as a regular project variant.');
+    end if;
+    if v_has_seeded_vars and not exists (
+      select 1 from public.project_step_variants v
+      where v.course_id = v_class.course_id
+        and v.project_slug = v_slug
+        and v.variant_index = p_variant_index
+        and v.is_data_drop = false
+    ) then
+      return jsonb_build_object('ok', false, 'error', 'Requested variant_index is not a valid regular variant for this project.');
+    end if;
+    v_var := p_variant_index;
+  elsif v_has_seeded_vars then
+    select cand.vi
+    into v_var
+    from (
+      select distinct v.variant_index as vi
+      from public.project_step_variants v
+      where v.course_id = v_class.course_id
+        and v.project_slug = v_slug
+        and v.is_data_drop = false
+    ) cand
+    order by (
+      select count(*)::integer
+      from public.project_assignments pa
+      where pa.class_id = p_class_id
+        and pa.project_slug = v_slug
+        and pa.variant_index = cand.vi
+        and pa.student_id <> p_student_id
+    ) asc, random() asc
+    limit 1;
+  else
+    select gs.vi
+    into v_var
+    from generate_series(0, 39) as gs(vi)
+    order by (
+      select count(*)::integer
+      from public.project_assignments pa
+      where pa.class_id = p_class_id
+        and pa.project_slug = v_slug
+        and pa.variant_index = gs.vi
+        and pa.student_id <> p_student_id
+    ) asc, random() asc
+    limit 1;
+  end if;
+
+  insert into public.project_assignments (
+    student_id, class_id, course_id, project_slug, variant_index, assigned_at, assigned_by
+  )
+  values (
+    p_student_id, p_class_id, v_class.course_id, v_slug, v_var, now(), auth.uid()
+  )
+  on conflict (student_id, class_id) do update set
+    project_slug = excluded.project_slug,
+    variant_index = excluded.variant_index,
+    assigned_at = excluded.assigned_at,
+    assigned_by = excluded.assigned_by,
+    updated_at = now()
+  returning * into v_row;
+
+  v_grade := private.recompute_student_project_grade(p_student_id, p_class_id);
+
+  return jsonb_build_object(
+    'ok', true,
+    'assignment', jsonb_build_object(
+      'id', v_row.id,
+      'student_id', v_row.student_id,
+      'class_id', v_row.class_id,
+      'course_id', v_row.course_id,
+      'project_slug', v_row.project_slug,
+      'project_number', v_def.project_number,
+      'project_title', v_def.title,
+      'variant_index', v_row.variant_index,
+      'assigned_at', v_row.assigned_at
+    ),
+    'grade', v_grade
+  );
+end;
+$$;
+
+revoke all on function public.teacher_assign_student_project(uuid, uuid, text, integer) from public, anon, authenticated;
+grant execute on function public.teacher_assign_student_project(uuid, uuid, text, integer) to authenticated;
+
+-- 14i) teacher_draw_demo_students (teacher-only; FAIR draw — fewest non-absent draws ALWAYS come first!)
+create or replace function public.teacher_draw_demo_students(
+  p_class_id uuid,
+  p_count integer default 3,
+  p_week integer default null,
+  p_session_label text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_count integer;
+  v_session text;
+  v_now timestamptz := now();
+  v_pick record;
+  v_ins public.project_demo_draws%rowtype;
+  v_draws jsonb := '[]'::jsonb;
+  v_drawn_count integer := 0;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id into v_class from public.classes where id = p_class_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  v_count := coalesce(p_count, 3);
+  if v_count < 1 or v_count > 50 then
+    return jsonb_build_object('ok', false, 'error', 'Draw count must be between 1 and 50.');
+  end if;
+
+  if p_week is not null and (p_week < 1 or p_week > 20) then
+    return jsonb_build_object('ok', false, 'error', 'Week must be between 1 and 20.');
+  end if;
+
+  v_session := nullif(left(btrim(coalesce(p_session_label, '')), 120), '');
+
+  for v_pick in
+    select
+      s.id as student_id,
+      s.student_no,
+      s.full_name,
+      pa.project_slug,
+      pd.project_number,
+      pd.title as project_title,
+      pa.variant_index,
+      coalesce((
+        select count(*)::integer
+        from public.project_demo_draws dd
+        where dd.class_id = p_class_id
+          and dd.student_id = s.id
+          and dd.status in ('drawn', 'scored')
+      ), 0) as prev_count
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    left join public.project_assignments pa
+      on pa.class_id = p_class_id and pa.student_id = s.id
+    left join public.project_definitions pd
+      on pd.course_id = pa.course_id and pd.project_slug = pa.project_slug
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+      -- Skip students already waiting with an open 'drawn' card in this class
+      and not exists (
+        select 1 from public.project_demo_draws dd2
+        where dd2.class_id = p_class_id
+          and dd2.student_id = s.id
+          and dd2.status = 'drawn'
+      )
+      -- Skip students already marked absent in this exact named session
+      and not (
+        v_session is not null
+        and exists (
+          select 1 from public.project_demo_draws dd3
+          where dd3.class_id = p_class_id
+            and dd3.student_id = s.id
+            and dd3.status = 'absent'
+            and dd3.session_label = v_session
+        )
+      )
+    order by prev_count asc, random() asc
+    limit v_count
+  loop
+    insert into public.project_demo_draws (
+      class_id, course_id, student_id, week, session_label, status, drawn_at, drawn_by
+    )
+    values (
+      p_class_id, v_class.course_id, v_pick.student_id, p_week, v_session, 'drawn', v_now, auth.uid()
+    )
+    returning * into v_ins;
+
+    v_drawn_count := v_drawn_count + 1;
+    v_draws := v_draws || jsonb_build_array(
+      jsonb_build_object(
+        'id', v_ins.id,
+        'draw_id', v_ins.id,
+        'class_id', v_ins.class_id,
+        'student_id', v_ins.student_id,
+        'student_no', v_pick.student_no,
+        'full_name', v_pick.full_name,
+        'project_slug', v_pick.project_slug,
+        'project_number', v_pick.project_number,
+        'project_title', v_pick.project_title,
+        'variant_index', v_pick.variant_index,
+        'previous_demo_count', v_pick.prev_count,
+        'week', v_ins.week,
+        'session_label', v_ins.session_label,
+        'status', v_ins.status,
+        'score', v_ins.score,
+        'note', v_ins.note,
+        'drawn_at', v_ins.drawn_at
+      )
+    );
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'course_id', v_class.course_id,
+    'week', p_week,
+    'session_label', v_session,
+    'drawn_count', v_drawn_count,
+    'draws', v_draws
+  );
+end;
+$$;
+
+revoke all on function public.teacher_draw_demo_students(uuid, integer, integer, text) from public, anon, authenticated;
+grant execute on function public.teacher_draw_demo_students(uuid, integer, integer, text) to authenticated;
+
+-- 14j) teacher_mark_demo_absent_and_redraw (teacher-only; marks absent without inflating count & draws next fairest student)
+create or replace function public.teacher_mark_demo_absent_and_redraw(
+  p_draw_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_draw public.project_demo_draws%rowtype;
+  v_abs_stu record;
+  v_pick record;
+  v_rep public.project_demo_draws%rowtype;
+  v_rep_json jsonb := null;
+  v_now timestamptz := now();
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select * into v_draw
+  from public.project_demo_draws
+  where id = p_draw_id
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Demo draw not found.');
+  end if;
+
+  if v_draw.status = 'scored' then
+    return jsonb_build_object('ok', false, 'error', 'Cannot mark an already scored demo as absent.');
+  end if;
+
+  if v_draw.status = 'absent' then
+    return jsonb_build_object('ok', false, 'error', 'This demo draw is already marked absent.');
+  end if;
+
+  update public.project_demo_draws
+  set status = 'absent',
+      score = null,
+      scored_at = v_now,
+      updated_at = v_now
+  where id = p_draw_id
+  returning * into v_draw;
+
+  select s.student_no, s.full_name
+  into v_abs_stu
+  from public.students s
+  where s.id = v_draw.student_id;
+
+  -- Draw next fairest eligible student (excluding currently drawn, absent in same session, or already scored in same named session)
+  select
+    s.id as student_id,
+    s.student_no,
+    s.full_name,
+    pa.project_slug,
+    pd.project_number,
+    pd.title as project_title,
+    pa.variant_index,
+    coalesce((
+      select count(*)::integer
+      from public.project_demo_draws dd
+      where dd.class_id = v_draw.class_id
+        and dd.student_id = s.id
+        and dd.status in ('drawn', 'scored')
+    ), 0) as prev_count
+  into v_pick
+  from public.class_memberships cm
+  join public.students s on s.id = cm.student_id
+  left join public.project_assignments pa
+    on pa.class_id = v_draw.class_id and pa.student_id = s.id
+  left join public.project_definitions pd
+    on pd.course_id = pa.course_id and pd.project_slug = pa.project_slug
+  where cm.class_id = v_draw.class_id
+    and cm.active = true
+    and cm.role = 'student'
+    and s.id <> v_draw.student_id
+    and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+    and not exists (
+      select 1 from public.project_demo_draws dd2
+      where dd2.class_id = v_draw.class_id
+        and dd2.student_id = s.id
+        and dd2.status = 'drawn'
+    )
+    and not exists (
+      select 1 from public.project_demo_draws dd3
+      where dd3.class_id = v_draw.class_id
+        and dd3.student_id = s.id
+        and dd3.status = 'absent'
+        and (
+          (v_draw.session_label is not null and dd3.session_label = v_draw.session_label)
+          or (
+            v_draw.session_label is null
+            and dd3.session_label is null
+            and dd3.week is not distinct from v_draw.week
+            and dd3.drawn_at >= v_draw.drawn_at - interval '12 hours'
+          )
+        )
+    )
+    and not (
+      v_draw.session_label is not null
+      and exists (
+        select 1 from public.project_demo_draws dd4
+        where dd4.class_id = v_draw.class_id
+          and dd4.student_id = s.id
+          and dd4.status = 'scored'
+          and dd4.session_label = v_draw.session_label
+      )
+    )
+  order by prev_count asc, random() asc
+  limit 1;
+
+  if found then
+    insert into public.project_demo_draws (
+      class_id, course_id, student_id, week, session_label, status, drawn_at, drawn_by
+    )
+    values (
+      v_draw.class_id, v_draw.course_id, v_pick.student_id, v_draw.week, v_draw.session_label, 'drawn', v_now, auth.uid()
+    )
+    returning * into v_rep;
+
+    v_rep_json := jsonb_build_object(
+      'id', v_rep.id,
+      'draw_id', v_rep.id,
+      'class_id', v_rep.class_id,
+      'student_id', v_rep.student_id,
+      'student_no', v_pick.student_no,
+      'full_name', v_pick.full_name,
+      'project_slug', v_pick.project_slug,
+      'project_number', v_pick.project_number,
+      'project_title', v_pick.project_title,
+      'variant_index', v_pick.variant_index,
+      'previous_demo_count', v_pick.prev_count,
+      'week', v_rep.week,
+      'session_label', v_rep.session_label,
+      'status', v_rep.status,
+      'score', v_rep.score,
+      'note', v_rep.note,
+      'drawn_at', v_rep.drawn_at
+    );
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'absent_draw', jsonb_build_object(
+      'id', v_draw.id,
+      'draw_id', v_draw.id,
+      'class_id', v_draw.class_id,
+      'student_id', v_draw.student_id,
+      'student_no', v_abs_stu.student_no,
+      'full_name', v_abs_stu.full_name,
+      'week', v_draw.week,
+      'session_label', v_draw.session_label,
+      'status', v_draw.status,
+      'drawn_at', v_draw.drawn_at,
+      'scored_at', v_draw.scored_at
+    ),
+    'replacement_draw', v_rep_json
+  );
+end;
+$$;
+
+revoke all on function public.teacher_mark_demo_absent_and_redraw(uuid) from public, anon, authenticated;
+grant execute on function public.teacher_mark_demo_absent_and_redraw(uuid) to authenticated;
+
+-- 14k) teacher_score_demo (teacher-only; saves 0/1/2 demo rubric score + note, recomputes server project grade)
+create or replace function public.teacher_score_demo(
+  p_draw_id uuid,
+  p_score integer,
+  p_note text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_draw public.project_demo_draws%rowtype;
+  v_note text;
+  v_now timestamptz := now();
+  v_grade jsonb;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  if p_score is null or p_score not in (0, 1, 2) then
+    return jsonb_build_object('ok', false, 'error', 'Demo score must be 0, 1, or 2.');
+  end if;
+
+  select * into v_draw
+  from public.project_demo_draws
+  where id = p_draw_id
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Demo draw not found.');
+  end if;
+
+  v_note := nullif(left(btrim(coalesce(p_note, '')), 500), '');
+
+  update public.project_demo_draws
+  set status = 'scored',
+      score = p_score,
+      note = v_note,
+      scored_at = v_now,
+      updated_at = v_now
+  where id = p_draw_id
+  returning * into v_draw;
+
+  v_grade := private.recompute_student_project_grade(v_draw.student_id, v_draw.class_id);
+
+  return jsonb_build_object(
+    'ok', true,
+    'draw', jsonb_build_object(
+      'id', v_draw.id,
+      'draw_id', v_draw.id,
+      'class_id', v_draw.class_id,
+      'course_id', v_draw.course_id,
+      'student_id', v_draw.student_id,
+      'week', v_draw.week,
+      'session_label', v_draw.session_label,
+      'status', v_draw.status,
+      'score', v_draw.score,
+      'note', v_draw.note,
+      'drawn_at', v_draw.drawn_at,
+      'scored_at', v_draw.scored_at
+    ),
+    'grade', v_grade
+  );
+end;
+$$;
+
+revoke all on function public.teacher_score_demo(uuid, integer, text) from public, anon, authenticated;
+grant execute on function public.teacher_score_demo(uuid, integer, text) to authenticated;
+
+-- 14l) teacher_release_data_drop (teacher-only; releases unseen is_data_drop=true variant != regular & not previously dropped)
+create or replace function public.teacher_release_data_drop(
+  p_class_id uuid,
+  p_student_id uuid,
+  p_phase text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_phase text;
+  v_assign public.project_assignments%rowtype;
+  v_def public.project_definitions%rowtype;
+  v_stu record;
+  v_target_step_id text := null;
+  v_drop_variant integer := null;
+  v_drop public.project_data_drops%rowtype;
+  v_now timestamptz := now();
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id into v_class from public.classes where id = p_class_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  v_phase := lower(btrim(coalesce(p_phase, '')));
+  if v_phase not in ('midterm', 'final') then
+    return jsonb_build_object('ok', false, 'error', 'Data drop phase must be midterm or final.');
+  end if;
+
+  if not exists (
+    select 1 from public.class_memberships cm
+    where cm.class_id = p_class_id and cm.student_id = p_student_id and cm.active = true and cm.role = 'student'
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'Student is not actively enrolled in this class.');
+  end if;
+
+  select * into v_assign
+  from public.project_assignments pa
+  where pa.class_id = p_class_id and pa.student_id = p_student_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Assign a project to this student before releasing a data drop.');
+  end if;
+
+  select * into v_def
+  from public.project_definitions pd
+  where pd.course_id = v_assign.course_id and pd.project_slug = v_assign.project_slug;
+
+  -- Resolve target step_id for midterm vs final
+  if v_phase = 'final' then
+    select s.step_id
+    into v_target_step_id
+    from (
+      select
+        e ->> 'step_id' as step_id,
+        coalesce((e ->> 'order_idx')::integer, 0) as order_idx
+      from jsonb_array_elements(
+        case when v_def.steps_meta is not null and jsonb_typeof(v_def.steps_meta) = 'array' then v_def.steps_meta else '[]'::jsonb end
+      ) as e
+      where nullif(btrim(coalesce(e ->> 'step_id', '')), '') is not null
+    ) s
+    where exists (
+      select 1 from public.project_step_variants v
+      where v.course_id = v_assign.course_id
+        and v.project_slug = v_assign.project_slug
+        and v.step_id = s.step_id
+        and v.is_data_drop = true
+    )
+    order by s.order_idx desc, s.step_id desc
+    limit 1;
+  else
+    select s.step_id
+    into v_target_step_id
+    from (
+      select
+        e ->> 'step_id' as step_id,
+        coalesce((e ->> 'due_week')::integer, (e ->> 'week')::integer, 8) as dw,
+        coalesce((e ->> 'order_idx')::integer, 0) as order_idx
+      from jsonb_array_elements(
+        case when v_def.steps_meta is not null and jsonb_typeof(v_def.steps_meta) = 'array' then v_def.steps_meta else '[]'::jsonb end
+      ) as e
+      where nullif(btrim(coalesce(e ->> 'step_id', '')), '') is not null
+    ) s
+    where exists (
+      select 1 from public.project_step_variants v
+      where v.course_id = v_assign.course_id
+        and v.project_slug = v_assign.project_slug
+        and v.step_id = s.step_id
+        and v.is_data_drop = true
+    )
+    order by
+      (case when s.step_id in ('w07_numpy_plot', 'w07_improve1') then 0 else 1 end) asc,
+      abs(s.dw - 8) asc,
+      s.order_idx asc
+    limit 1;
+  end if;
+
+  if v_target_step_id is null then
+    select v.step_id
+    into v_target_step_id
+    from public.project_step_variants v
+    where v.course_id = v_assign.course_id
+      and v.project_slug = v_assign.project_slug
+      and v.is_data_drop = true
+    order by case when v_phase = 'final' then v.step_id else null end desc, v.step_id asc
+    limit 1;
+  end if;
+
+  if v_target_step_id is null then
+    return jsonb_build_object('ok', false, 'error', 'No data-drop variants are seeded for this project yet.');
+  end if;
+
+  -- Pick a brand-new unseen data-drop variant != student's regular variant AND never dropped to this student before
+  select v.variant_index
+  into v_drop_variant
+  from public.project_step_variants v
+  where v.course_id = v_assign.course_id
+    and v.project_slug = v_assign.project_slug
+    and v.step_id = v_target_step_id
+    and v.is_data_drop = true
+    and v.variant_index <> v_assign.variant_index
+    and not exists (
+      select 1
+      from public.project_data_drops dd
+      where dd.class_id = p_class_id
+        and dd.student_id = p_student_id
+        and dd.variant_index = v.variant_index
+    )
+  order by random()
+  limit 1;
+
+  if v_drop_variant is null then
+    return jsonb_build_object('ok', false, 'error', 'No unseen data-drop variants remain for this student.');
+  end if;
+
+  insert into public.project_data_drops (
+    class_id, course_id, student_id, project_slug, step_id, phase, variant_index, released_at, released_by
+  )
+  values (
+    p_class_id, v_assign.course_id, p_student_id, v_assign.project_slug, v_target_step_id, v_phase, v_drop_variant, v_now, auth.uid()
+  )
+  returning * into v_drop;
+
+  select s.student_no, s.full_name into v_stu from public.students s where s.id = p_student_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'drop', jsonb_build_object(
+      'id', v_drop.id,
+      'drop_id', v_drop.id,
+      'class_id', v_drop.class_id,
+      'course_id', v_drop.course_id,
+      'student_id', v_drop.student_id,
+      'student_no', v_stu.student_no,
+      'full_name', v_stu.full_name,
+      'project_slug', v_drop.project_slug,
+      'project_number', v_def.project_number,
+      'project_title', v_def.title,
+      'step_id', v_drop.step_id,
+      'phase', v_drop.phase,
+      'variant_index', v_drop.variant_index,
+      'released_at', v_drop.released_at,
+      'submitted_output', v_drop.submitted_output,
+      'ops_count', v_drop.ops_count,
+      'output_passed', v_drop.output_passed,
+      'submitted_at', v_drop.submitted_at,
+      'elapsed_seconds', v_drop.elapsed_seconds,
+      'live_change_task', v_drop.live_change_task,
+      'live_change_status', v_drop.live_change_status,
+      'presentation_score', v_drop.presentation_score,
+      'presentation_passed', v_drop.presentation_passed,
+      'teacher_note', v_drop.teacher_note,
+      'scored_at', v_drop.scored_at
+    )
+  );
+end;
+$$;
+
+revoke all on function public.teacher_release_data_drop(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.teacher_release_data_drop(uuid, uuid, text) to authenticated;
+
+-- 14m) teacher_score_data_drop (teacher-only; saves live change & presentation score/pass gate, recomputes server grade)
+create or replace function public.teacher_score_data_drop(
+  p_drop_id uuid,
+  p_live_change_task text,
+  p_live_change_status text,
+  p_score numeric,
+  p_passed boolean,
+  p_note text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_drop public.project_data_drops%rowtype;
+  v_lc_status text;
+  v_lc_task text;
+  v_note text;
+  v_score numeric;
+  v_now timestamptz := now();
+  v_grade jsonb;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select * into v_drop
+  from public.project_data_drops
+  where id = p_drop_id
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Data drop not found.');
+  end if;
+
+  v_lc_status := lower(btrim(coalesce(p_live_change_status, '')));
+  if v_lc_status not in ('yes', 'partly', 'no') then
+    return jsonb_build_object('ok', false, 'error', 'live_change_status must be yes, partly, or no.');
+  end if;
+
+  if p_score is null or p_score < 0 or p_score > 100 then
+    return jsonb_build_object('ok', false, 'error', 'Presentation score must be between 0 and 100.');
+  end if;
+
+  if p_passed is null then
+    return jsonb_build_object('ok', false, 'error', 'Presentation pass/fail result is required.');
+  end if;
+
+  v_lc_task := nullif(left(btrim(coalesce(p_live_change_task, '')), 500), '');
+  v_note := nullif(left(btrim(coalesce(p_note, '')), 500), '');
+  v_score := round(p_score::numeric, 2);
+
+  update public.project_data_drops
+  set live_change_task = v_lc_task,
+      live_change_status = v_lc_status,
+      presentation_score = v_score,
+      presentation_passed = p_passed,
+      teacher_note = v_note,
+      scored_at = v_now,
+      updated_at = v_now
+  where id = p_drop_id
+  returning * into v_drop;
+
+  v_grade := private.recompute_student_project_grade(v_drop.student_id, v_drop.class_id);
+
+  return jsonb_build_object(
+    'ok', true,
+    'drop', jsonb_build_object(
+      'id', v_drop.id,
+      'drop_id', v_drop.id,
+      'class_id', v_drop.class_id,
+      'course_id', v_drop.course_id,
+      'student_id', v_drop.student_id,
+      'project_slug', v_drop.project_slug,
+      'step_id', v_drop.step_id,
+      'phase', v_drop.phase,
+      'variant_index', v_drop.variant_index,
+      'released_at', v_drop.released_at,
+      'submitted_output', v_drop.submitted_output,
+      'ops_count', v_drop.ops_count,
+      'output_passed', v_drop.output_passed,
+      'submitted_at', v_drop.submitted_at,
+      'elapsed_seconds', v_drop.elapsed_seconds,
+      'live_change_task', v_drop.live_change_task,
+      'live_change_status', v_drop.live_change_status,
+      'presentation_score', v_drop.presentation_score,
+      'presentation_passed', v_drop.presentation_passed,
+      'teacher_note', v_drop.teacher_note,
+      'scored_at', v_drop.scored_at
+    ),
+    'grade', v_grade
+  );
+end;
+$$;
+
+revoke all on function public.teacher_score_data_drop(uuid, text, text, numeric, boolean, text) from public, anon, authenticated;
+grant execute on function public.teacher_score_data_drop(uuid, text, text, numeric, boolean, text) to authenticated;
+
+-- 14n) teacher_get_project_grid (teacher-only; complete Student x Project Steps grid, open demos & live data drops)
+create or replace function public.teacher_get_project_grid(
+  p_class_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := now();
+  v_class record;
+  v_pol jsonb;
+  v_cal jsonb;
+  v_sched jsonb;
+  v_has_cal boolean;
+  v_projects jsonb := '[]'::jsonb;
+  v_canonical_steps jsonb := '[]'::jsonb;
+  v_first_steps_meta jsonb := '[]'::jsonb;
+  v_students jsonb := '[]'::jsonb;
+  v_open_draws jsonb := '[]'::jsonb;
+  v_recent_drops jsonb := '[]'::jsonb;
+  v_stu record;
+  v_assign record;
+  v_has_assign boolean;
+  v_steps_by_id jsonb;
+  v_step jsonb;
+  v_step_id text;
+  v_due_info jsonb;
+  v_due_at timestamptz;
+  v_sub record;
+  v_has_sub boolean;
+  v_step_status text;
+  v_demos jsonb;
+  v_demo_count integer;
+  v_demo_drawn_total integer;
+  v_demo_avg numeric;
+  v_midterm_drop jsonb;
+  v_final_drop jsonb;
+  v_all_drops jsonb;
+  v_grade jsonb;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id, course_key, display_name, calendar, project_policy
+  into v_class
+  from public.classes
+  where id = p_class_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  v_pol := private.normalize_project_policy(v_class.project_policy);
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_has_cal := (nullif(v_cal ->> 'term_start', '') is not null);
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'project_slug', pd.project_slug,
+        'project_number', pd.project_number,
+        'title', pd.title,
+        'summary', pd.summary,
+        'steps_meta', pd.steps_meta,
+        'assigned_count', coalesce((
+          select count(*)::integer
+          from public.project_assignments pa
+          join public.class_memberships cm
+            on cm.class_id = pa.class_id and cm.student_id = pa.student_id and cm.active = true and cm.role = 'student'
+          where pa.class_id = p_class_id and pa.project_slug = pd.project_slug
+        ), 0)
+      )
+      order by pd.project_number asc, pd.project_slug asc
+    ),
+    '[]'::jsonb
+  )
+  into v_projects
+  from public.project_definitions pd
+  where pd.course_id = v_class.course_id;
+
+  select pd.steps_meta
+  into v_first_steps_meta
+  from public.project_definitions pd
+  where pd.course_id = v_class.course_id
+  order by pd.project_number asc, pd.project_slug asc
+  limit 1;
+
+  if v_first_steps_meta is not null and jsonb_typeof(v_first_steps_meta) = 'array' then
+    for v_step in
+      select e from jsonb_array_elements(v_first_steps_meta) as e
+      order by coalesce((e ->> 'order_idx')::integer, 0) asc, coalesce(e ->> 'step_id', '') asc
+    loop
+      v_due_info := private.project_step_due_info(
+        v_sched,
+        case when coalesce(v_step ->> 'due_week', '') ~ '^\d+$' then (v_step ->> 'due_week')::integer else null end,
+        case when coalesce(v_step ->> 'week', '') ~ '^\d+$' then (v_step ->> 'week')::integer else null end
+      );
+      v_canonical_steps := v_canonical_steps || jsonb_build_array(
+        jsonb_build_object(
+          'step_id', v_step ->> 'step_id',
+          'label', coalesce(v_step ->> 'label', v_step ->> 'step_id'),
+          'week', case when coalesce(v_step ->> 'week', '') ~ '^\d+$' then (v_step ->> 'week')::integer else null end,
+          'due_week', case when coalesce(v_step ->> 'due_week', '') ~ '^\d+$' then (v_step ->> 'due_week')::integer else null end,
+          'order_idx', case when coalesce(v_step ->> 'order_idx', '') ~ '^\d+$' then (v_step ->> 'order_idx')::integer else 0 end,
+          'due_date', nullif(v_due_info ->> 'due_date', ''),
+          'due_at', case when nullif(v_due_info ->> 'due_at', '') is not null then (v_due_info ->> 'due_at')::timestamptz else null end
+        )
+      );
+    end loop;
+  end if;
+
+  for v_stu in
+    select s.id as student_id, s.student_no, s.full_name
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+    order by lower(coalesce(s.full_name, '')) asc, coalesce(s.student_no, '') asc, s.id asc
+  loop
+    v_grade := private.recompute_student_project_grade(v_stu.student_id, p_class_id);
+
+    select
+      pa.id, pa.project_slug, pa.variant_index, pa.assigned_at,
+      pd.project_number, pd.title as project_title, pd.steps_meta
+    into v_assign
+    from public.project_assignments pa
+    join public.project_definitions pd
+      on pd.course_id = pa.course_id and pd.project_slug = pa.project_slug
+    where pa.class_id = p_class_id
+      and pa.student_id = v_stu.student_id;
+    v_has_assign := found;
+
+    v_steps_by_id := '{}'::jsonb;
+    if v_has_assign and jsonb_typeof(v_assign.steps_meta) = 'array' then
+      for v_step in
+        select e from jsonb_array_elements(v_assign.steps_meta) as e
+        order by coalesce((e ->> 'order_idx')::integer, 0) asc, coalesce(e ->> 'step_id', '') asc
+      loop
+        v_step_id := nullif(btrim(coalesce(v_step ->> 'step_id', '')), '');
+        if v_step_id is null then continue; end if;
+
+        v_due_info := private.project_step_due_info(
+          v_sched,
+          case when coalesce(v_step ->> 'due_week', '') ~ '^\d+$' then (v_step ->> 'due_week')::integer else null end,
+          case when coalesce(v_step ->> 'week', '') ~ '^\d+$' then (v_step ->> 'week')::integer else null end
+        );
+        v_due_at := case when nullif(v_due_info ->> 'due_at', '') is not null then (v_due_info ->> 'due_at')::timestamptz else null end;
+
+        select * into v_sub
+        from public.project_step_submissions ps
+        where ps.student_id = v_stu.student_id
+          and ps.class_id = p_class_id
+          and ps.step_id = v_step_id
+          and ps.project_slug = v_assign.project_slug;
+        v_has_sub := found;
+
+        if v_has_sub and v_sub.passed_on_time then
+          v_step_status := 'on_time';
+        elsif v_has_sub and v_sub.passed then
+          v_step_status := 'late';
+        elsif v_has_sub then
+          v_step_status := 'failed';
+        elsif v_due_at is not null and v_due_at < v_now then
+          v_step_status := 'missing';
+        else
+          v_step_status := 'not_started';
+        end if;
+
+        v_steps_by_id := v_steps_by_id || jsonb_build_object(
+          v_step_id,
+          jsonb_build_object(
+            'step_id', v_step_id,
+            'label', coalesce(v_step ->> 'label', v_step_id),
+            'week', case when coalesce(v_step ->> 'week', '') ~ '^\d+$' then (v_step ->> 'week')::integer else null end,
+            'due_week', case when coalesce(v_step ->> 'due_week', '') ~ '^\d+$' then (v_step ->> 'due_week')::integer else null end,
+            'order_idx', case when coalesce(v_step ->> 'order_idx', '') ~ '^\d+$' then (v_step ->> 'order_idx')::integer else 0 end,
+            'status', v_step_status,
+            'passed', case when v_has_sub then v_sub.passed else false end,
+            'passed_on_time', case when v_has_sub then v_sub.passed_on_time else false end,
+            'is_late', case when v_has_sub then v_sub.is_late else false end,
+            'due_date', nullif(v_due_info ->> 'due_date', ''),
+            'due_at', coalesce(case when v_has_sub then v_sub.due_at else null end, v_due_at),
+            'raw_score', case when v_has_sub then v_sub.raw_score else 0 end,
+            'effective_score', case when v_has_sub then v_sub.effective_score else 0 end,
+            'attempt_count', case when v_has_sub then v_sub.attempt_count else 0 end,
+            'ops_count', case when v_has_sub then v_sub.ops_count else null end,
+            'first_submitted_at', case when v_has_sub then v_sub.first_submitted_at else null end,
+            'last_submitted_at', case when v_has_sub then v_sub.last_submitted_at else null end
+          )
+        );
+      end loop;
+    end if;
+
+    select
+      coalesce(jsonb_agg(
+        jsonb_build_object(
+          'id', dd.id,
+          'draw_id', dd.id,
+          'week', dd.week,
+          'session_label', dd.session_label,
+          'status', dd.status,
+          'score', dd.score,
+          'note', dd.note,
+          'drawn_at', dd.drawn_at,
+          'scored_at', dd.scored_at
+        )
+        order by dd.drawn_at desc
+      ), '[]'::jsonb),
+      count(*) filter (where dd.status = 'scored' and dd.score is not null)::integer,
+      count(*) filter (where dd.status in ('drawn', 'scored'))::integer,
+      case when count(*) filter (where dd.status = 'scored' and dd.score is not null) > 0
+           then round(avg(dd.score::numeric) filter (where dd.status = 'scored' and dd.score is not null), 2)
+           else null end
+    into v_demos, v_demo_count, v_demo_drawn_total, v_demo_avg
+    from public.project_demo_draws dd
+    where dd.class_id = p_class_id
+      and dd.student_id = v_stu.student_id;
+
+    select jsonb_build_object(
+      'id', pdd.id, 'drop_id', pdd.id, 'phase', pdd.phase, 'project_slug', pdd.project_slug,
+      'step_id', pdd.step_id, 'variant_index', pdd.variant_index, 'released_at', pdd.released_at,
+      'submitted_output', pdd.submitted_output, 'ops_count', pdd.ops_count, 'output_passed', pdd.output_passed,
+      'submitted_at', pdd.submitted_at, 'elapsed_seconds', pdd.elapsed_seconds,
+      'live_change_task', pdd.live_change_task, 'live_change_status', pdd.live_change_status,
+      'presentation_score', pdd.presentation_score, 'presentation_passed', pdd.presentation_passed,
+      'teacher_note', pdd.teacher_note, 'scored_at', pdd.scored_at
+    )
+    into v_midterm_drop
+    from public.project_data_drops pdd
+    where pdd.class_id = p_class_id and pdd.student_id = v_stu.student_id and pdd.phase = 'midterm'
+    order by pdd.released_at desc
+    limit 1;
+
+    select jsonb_build_object(
+      'id', pdd.id, 'drop_id', pdd.id, 'phase', pdd.phase, 'project_slug', pdd.project_slug,
+      'step_id', pdd.step_id, 'variant_index', pdd.variant_index, 'released_at', pdd.released_at,
+      'submitted_output', pdd.submitted_output, 'ops_count', pdd.ops_count, 'output_passed', pdd.output_passed,
+      'submitted_at', pdd.submitted_at, 'elapsed_seconds', pdd.elapsed_seconds,
+      'live_change_task', pdd.live_change_task, 'live_change_status', pdd.live_change_status,
+      'presentation_score', pdd.presentation_score, 'presentation_passed', pdd.presentation_passed,
+      'teacher_note', pdd.teacher_note, 'scored_at', pdd.scored_at
+    )
+    into v_final_drop
+    from public.project_data_drops pdd
+    where pdd.class_id = p_class_id and pdd.student_id = v_stu.student_id and pdd.phase = 'final'
+    order by pdd.released_at desc
+    limit 1;
+
+    select coalesce(jsonb_agg(
+      jsonb_build_object(
+        'id', pdd.id, 'drop_id', pdd.id, 'phase', pdd.phase, 'project_slug', pdd.project_slug,
+        'step_id', pdd.step_id, 'variant_index', pdd.variant_index, 'released_at', pdd.released_at,
+        'submitted_output', pdd.submitted_output, 'ops_count', pdd.ops_count, 'output_passed', pdd.output_passed,
+        'submitted_at', pdd.submitted_at, 'elapsed_seconds', pdd.elapsed_seconds,
+        'live_change_task', pdd.live_change_task, 'live_change_status', pdd.live_change_status,
+        'presentation_score', pdd.presentation_score, 'presentation_passed', pdd.presentation_passed,
+        'teacher_note', pdd.teacher_note, 'scored_at', pdd.scored_at
+      )
+      order by pdd.released_at desc
+    ), '[]'::jsonb)
+    into v_all_drops
+    from public.project_data_drops pdd
+    where pdd.class_id = p_class_id and pdd.student_id = v_stu.student_id;
+
+    v_students := v_students || jsonb_build_array(
+      jsonb_build_object(
+        'student_id', v_stu.student_id,
+        'student_no', v_stu.student_no,
+        'full_name', v_stu.full_name,
+        'assignment', case when v_has_assign then jsonb_build_object(
+          'id', v_assign.id,
+          'project_slug', v_assign.project_slug,
+          'project_number', v_assign.project_number,
+          'project_title', v_assign.project_title,
+          'variant_index', v_assign.variant_index,
+          'assigned_at', v_assign.assigned_at
+        ) else null end,
+        'steps_by_id', v_steps_by_id,
+        'demos', v_demos,
+        'demo_count', v_demo_count,
+        'demo_drawn_total', v_demo_drawn_total,
+        'demo_avg', v_demo_avg,
+        'midterm_drop', v_midterm_drop,
+        'final_drop', v_final_drop,
+        'data_drops', v_all_drops,
+        'grade', v_grade
+      )
+    );
+  end loop;
+
+  -- Open (unscored) demo draws for active live class session
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', od.id,
+        'draw_id', od.id,
+        'class_id', od.class_id,
+        'student_id', od.student_id,
+        'student_no', od.student_no,
+        'full_name', od.full_name,
+        'project_slug', od.project_slug,
+        'project_number', od.project_number,
+        'project_title', od.project_title,
+        'variant_index', od.variant_index,
+        'previous_demo_count', od.prev_count,
+        'week', od.week,
+        'session_label', od.session_label,
+        'status', od.status,
+        'score', od.score,
+        'note', od.note,
+        'drawn_at', od.drawn_at
+      )
+      order by od.drawn_at asc, od.id asc
+    ),
+    '[]'::jsonb
+  )
+  into v_open_draws
+  from (
+    select
+      dd.id, dd.class_id, dd.student_id, dd.week, dd.session_label, dd.status, dd.score, dd.note, dd.drawn_at,
+      s.student_no, s.full_name,
+      pa.project_slug, pd.project_number, pd.title as project_title, pa.variant_index,
+      coalesce((
+        select count(*)::integer
+        from public.project_demo_draws dd2
+        where dd2.class_id = dd.class_id
+          and dd2.student_id = dd.student_id
+          and dd2.status = 'scored'
+      ), 0) as prev_count
+    from public.project_demo_draws dd
+    join public.students s on s.id = dd.student_id
+    left join public.project_assignments pa
+      on pa.class_id = dd.class_id and pa.student_id = dd.student_id
+    left join public.project_definitions pd
+      on pd.course_id = pa.course_id and pd.project_slug = pa.project_slug
+    where dd.class_id = p_class_id
+      and dd.status = 'drawn'
+  ) od;
+
+  -- Recent live data drops across this class
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', rd.id,
+        'drop_id', rd.id,
+        'class_id', rd.class_id,
+        'course_id', rd.course_id,
+        'student_id', rd.student_id,
+        'student_no', rd.student_no,
+        'full_name', rd.full_name,
+        'project_slug', rd.project_slug,
+        'project_number', rd.project_number,
+        'project_title', rd.project_title,
+        'step_id', rd.step_id,
+        'phase', rd.phase,
+        'variant_index', rd.variant_index,
+        'released_at', rd.released_at,
+        'submitted_output', rd.submitted_output,
+        'ops_count', rd.ops_count,
+        'output_passed', rd.output_passed,
+        'submitted_at', rd.submitted_at,
+        'elapsed_seconds', rd.elapsed_seconds,
+        'live_change_task', rd.live_change_task,
+        'live_change_status', rd.live_change_status,
+        'presentation_score', rd.presentation_score,
+        'presentation_passed', rd.presentation_passed,
+        'teacher_note', rd.teacher_note,
+        'scored_at', rd.scored_at
+      )
+      order by rd.released_at desc, rd.id desc
+    ),
+    '[]'::jsonb
+  )
+  into v_recent_drops
+  from (
+    select
+      pdd.*,
+      s.student_no, s.full_name,
+      pd.project_number, pd.title as project_title
+    from public.project_data_drops pdd
+    join public.students s on s.id = pdd.student_id
+    left join public.project_definitions pd
+      on pd.course_id = pdd.course_id and pd.project_slug = pdd.project_slug
+    where pdd.class_id = p_class_id
+    order by pdd.released_at desc
+    limit 100
+  ) rd;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', v_class.id,
+    'course_id', v_class.course_id,
+    'course_key', v_class.course_key,
+    'display_name', v_class.display_name,
+    'policy', v_pol,
+    'has_calendar', v_has_cal,
+    'steps', v_canonical_steps,
+    'projects', v_projects,
+    'students', v_students,
+    'open_draws', v_open_draws,
+    'recent_drops', v_recent_drops
+  );
+end;
+$$;
+
+revoke all on function public.teacher_get_project_grid(uuid) from public, anon, authenticated;
+grant execute on function public.teacher_get_project_grid(uuid) to authenticated;
+
+-- 14o) get_my_project_status (student + teacher demo; strictly OWN project, OWN demos, OWN data drops WITHOUT expected_output!)
+create or replace function public.get_my_project_status(
+  p_course_id text,
+  p_class_id uuid default null,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := now();
+  v_caller record;
+  v_access record;
+  v_cid text;
+  v_class record;
+  v_has_class boolean := false;
+  v_pol jsonb;
+  v_cal jsonb;
+  v_sched jsonb;
+  v_assign public.project_assignments%rowtype;
+  v_has_assign boolean := false;
+  v_def public.project_definitions%rowtype;
+  v_has_def boolean := false;
+  v_steps jsonb := '[]'::jsonb;
+  v_step jsonb;
+  v_step_id text;
+  v_due_info jsonb;
+  v_due_at timestamptz;
+  v_sub record;
+  v_has_sub boolean;
+  v_step_status text;
+  v_demos jsonb := '[]'::jsonb;
+  v_drops jsonb := '[]'::jsonb;
+  v_grade jsonb := null;
+  v_catalog jsonb := '[]'::jsonb;
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+  v_cid := lower(btrim(coalesce(nullif(p_course_id, ''), v_caller.token_course_id, 'cp2')));
+
+  -- Teacher demo mode preview
+  if v_caller.is_teacher then
+    if p_class_id is not null then
+      select id, course_id, display_name, calendar, project_policy
+      into v_class from public.classes where id = p_class_id and active = true;
+      v_has_class := found;
+    else
+      select id, course_id, display_name, calendar, project_policy
+      into v_class from public.classes where course_id = v_cid and active = true order by created_at asc limit 1;
+      v_has_class := found;
+    end if;
+
+    v_pol := private.normalize_project_policy(case when v_has_class then v_class.project_policy else '{}'::jsonb end);
+
+    select coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'project_slug', pd.project_slug,
+          'project_number', pd.project_number,
+          'title', pd.title,
+          'summary', pd.summary,
+          'steps_meta', pd.steps_meta
+        )
+        order by pd.project_number asc, pd.project_slug asc
+      ),
+      '[]'::jsonb
+    )
+    into v_catalog
+    from public.project_definitions pd
+    where pd.course_id = v_cid;
+
+    return jsonb_build_object(
+      'ok', true,
+      'demo', true,
+      'course_id', v_cid,
+      'class_id', case when v_has_class then v_class.id else null end,
+      'display_name', case when v_has_class then v_class.display_name else '' end,
+      'is_review', false,
+      'policy', v_pol,
+      'assigned', false,
+      'assignment', null,
+      'project', null,
+      'steps', '[]'::jsonb,
+      'demos', '[]'::jsonb,
+      'data_drops', '[]'::jsonb,
+      'grade', null,
+      'catalog', v_catalog
+    );
+  end if;
+
+  if v_caller.student_id is null then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_REQUIRED', 'error', 'Class pass is invalid or expired.');
+  end if;
+
+  select * into v_access from private.student_has_course_access(v_caller.student_id, v_cid);
+  if not coalesce(v_access.allowed, false) then
+    return jsonb_build_object('ok', false, 'code', 'COURSE_ACCESS_DENIED', 'error', 'You do not have access to this course.');
+  end if;
+
+  -- Review-only access: NO graded project!
+  if coalesce(v_access.is_review, false) then
+    return jsonb_build_object(
+      'ok', true,
+      'course_id', v_cid,
+      'class_id', null,
+      'display_name', '',
+      'is_review', true,
+      'policy', null,
+      'assigned', false,
+      'assignment', null,
+      'project', null,
+      'steps', '[]'::jsonb,
+      'demos', '[]'::jsonb,
+      'data_drops', '[]'::jsonb,
+      'grade', null,
+      'message', 'Term projects are only for students enrolled in this course.'
+    );
+  end if;
+
+  -- Resolve enrolled class
+  if p_class_id is not null then
+    select c.id, c.course_id, c.display_name, c.calendar, c.project_policy
+    into v_class
+    from public.classes c
+    join public.class_memberships cm on cm.class_id = c.id
+    where c.id = p_class_id
+      and c.course_id = v_cid
+      and c.active = true
+      and cm.student_id = v_caller.student_id
+      and cm.active = true
+    limit 1;
+    v_has_class := found;
+  end if;
+
+  if not v_has_class then
+    select c.id, c.course_id, c.display_name, c.calendar, c.project_policy
+    into v_class
+    from public.classes c
+    where c.id = v_access.class_id and c.active = true
+    limit 1;
+    v_has_class := found;
+  end if;
+
+  if not v_has_class then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_NOT_FOUND', 'error', 'Active class not found.');
+  end if;
+
+  v_pol := private.normalize_project_policy(v_class.project_policy);
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+
+  -- Fresh server-computed project grade
+  v_grade := private.recompute_student_project_grade(v_caller.student_id, v_class.id);
+
+  select * into v_assign
+  from public.project_assignments pa
+  where pa.student_id = v_caller.student_id
+    and pa.class_id = v_class.id;
+  v_has_assign := found;
+
+  if v_has_assign then
+    select * into v_def
+    from public.project_definitions pd
+    where pd.course_id = v_assign.course_id
+      and pd.project_slug = v_assign.project_slug;
+    v_has_def := found;
+  end if;
+
+  if v_has_assign and v_has_def and jsonb_typeof(v_def.steps_meta) = 'array' then
+    for v_step in
+      select e from jsonb_array_elements(v_def.steps_meta) as e
+      order by coalesce((e ->> 'order_idx')::integer, 0) asc, coalesce(e ->> 'step_id', '') asc
+    loop
+      v_step_id := nullif(btrim(coalesce(v_step ->> 'step_id', '')), '');
+      if v_step_id is null then continue; end if;
+
+      v_due_info := private.project_step_due_info(
+        v_sched,
+        case when coalesce(v_step ->> 'due_week', '') ~ '^\d+$' then (v_step ->> 'due_week')::integer else null end,
+        case when coalesce(v_step ->> 'week', '') ~ '^\d+$' then (v_step ->> 'week')::integer else null end
+      );
+      v_due_at := case when nullif(v_due_info ->> 'due_at', '') is not null then (v_due_info ->> 'due_at')::timestamptz else null end;
+
+      select * into v_sub
+      from public.project_step_submissions ps
+      where ps.student_id = v_caller.student_id
+        and ps.class_id = v_class.id
+        and ps.step_id = v_step_id
+        and ps.project_slug = v_assign.project_slug;
+      v_has_sub := found;
+
+      if v_has_sub and v_sub.passed_on_time then
+        v_step_status := 'on_time';
+      elsif v_has_sub and v_sub.passed then
+        v_step_status := 'late';
+      elsif v_has_sub then
+        v_step_status := 'failed';
+      elsif v_due_at is not null and v_due_at < v_now then
+        v_step_status := 'missing';
+      else
+        v_step_status := 'not_started';
+      end if;
+
+      v_steps := v_steps || jsonb_build_array(
+        jsonb_build_object(
+          'step_id', v_step_id,
+          'label', coalesce(v_step ->> 'label', v_step_id),
+          'week', case when coalesce(v_step ->> 'week', '') ~ '^\d+$' then (v_step ->> 'week')::integer else null end,
+          'due_week', case when coalesce(v_step ->> 'due_week', '') ~ '^\d+$' then (v_step ->> 'due_week')::integer else null end,
+          'order_idx', case when coalesce(v_step ->> 'order_idx', '') ~ '^\d+$' then (v_step ->> 'order_idx')::integer else 0 end,
+          'due_date', nullif(v_due_info ->> 'due_date', ''),
+          'due_at', coalesce(case when v_has_sub then v_sub.due_at else null end, v_due_at),
+          'status', v_step_status,
+          'passed', case when v_has_sub then v_sub.passed else false end,
+          'passed_on_time', case when v_has_sub then v_sub.passed_on_time else false end,
+          'is_late', case when v_has_sub then v_sub.is_late else false end,
+          'raw_score', case when v_has_sub then v_sub.raw_score else 0 end,
+          'effective_score', case when v_has_sub then v_sub.effective_score else 0 end,
+          'attempt_count', case when v_has_sub then v_sub.attempt_count else 0 end,
+          'ops_count', case when v_has_sub then v_sub.ops_count else null end,
+          'first_submitted_at', case when v_has_sub then v_sub.first_submitted_at else null end,
+          'last_submitted_at', case when v_has_sub then v_sub.last_submitted_at else null end
+        )
+      );
+    end loop;
+  end if;
+
+  -- Strictly THIS student's OWN scored demos ONLY!
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', dd.id,
+        'week', dd.week,
+        'session_label', dd.session_label,
+        'score', dd.score,
+        'note', dd.note,
+        'drawn_at', dd.drawn_at,
+        'scored_at', dd.scored_at
+      )
+      order by dd.scored_at desc, dd.drawn_at desc
+    ),
+    '[]'::jsonb
+  )
+  into v_demos
+  from public.project_demo_draws dd
+  where dd.class_id = v_class.id
+    and dd.student_id = v_caller.student_id
+    and dd.status = 'scored';
+
+  -- Strictly THIS student's OWN released data drops with dataset_payload ONLY (NEVER expected_output or fault_summary!)
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', pdd.id,
+        'drop_id', pdd.id,
+        'phase', pdd.phase,
+        'project_slug', pdd.project_slug,
+        'step_id', pdd.step_id,
+        'variant_index', pdd.variant_index,
+        'released_at', pdd.released_at,
+        'dataset_payload', v.dataset_payload,
+        'submitted_output', pdd.submitted_output,
+        'ops_count', pdd.ops_count,
+        'output_passed', pdd.output_passed,
+        'submitted_at', pdd.submitted_at,
+        'elapsed_seconds', pdd.elapsed_seconds,
+        'live_change_task', pdd.live_change_task,
+        'live_change_status', pdd.live_change_status,
+        'presentation_score', pdd.presentation_score,
+        'presentation_passed', pdd.presentation_passed,
+        'teacher_note', pdd.teacher_note,
+        'scored_at', pdd.scored_at
+      )
+      order by pdd.released_at desc
+    ),
+    '[]'::jsonb
+  )
+  into v_drops
+  from public.project_data_drops pdd
+  left join lateral (
+    select psv.dataset_payload
+    from public.project_step_variants psv
+    where psv.course_id = pdd.course_id
+      and psv.project_slug = pdd.project_slug
+      and psv.variant_index = pdd.variant_index
+      and (pdd.step_id is null or psv.step_id = pdd.step_id)
+    order by psv.is_data_drop desc
+    limit 1
+  ) v on true
+  where pdd.class_id = v_class.id
+    and pdd.student_id = v_caller.student_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'course_id', v_cid,
+    'class_id', v_class.id,
+    'display_name', v_class.display_name,
+    'is_review', false,
+    'policy', v_pol,
+    'assigned', v_has_assign,
+    'assignment', case when v_has_assign and v_has_def then jsonb_build_object(
+      'project_slug', v_assign.project_slug,
+      'project_number', v_def.project_number,
+      'title', v_def.title,
+      'summary', v_def.summary,
+      'variant_index', v_assign.variant_index,
+      'assigned_at', v_assign.assigned_at
+    ) else null end,
+    'project', case when v_has_assign and v_has_def then jsonb_build_object(
+      'project_slug', v_def.project_slug,
+      'project_number', v_def.project_number,
+      'title', v_def.title,
+      'summary', v_def.summary,
+      'steps_meta', v_def.steps_meta
+    ) else null end,
+    'steps', v_steps,
+    'demos', v_demos,
+    'data_drops', v_drops,
+    'grade', v_grade
+  );
+end;
+$$;
+
+revoke all on function public.get_my_project_status(text, uuid, text) from public, anon, authenticated;
+grant execute on function public.get_my_project_status(text, uuid, text) to anon, authenticated;
+
+-- 14p) get_project_step_dataset (student-only; returns ONLY student's fixed variant dataset_payload — NEVER expected_output!)
+create or replace function public.get_project_step_dataset(
+  p_class_id uuid,
+  p_step_id text,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_caller record;
+  v_step_id text;
+  v_assign public.project_assignments%rowtype;
+  v_dataset jsonb;
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+
+  if v_caller.is_teacher then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'TEACHER_DEMO_NO_VARIANT',
+      'error', 'Teacher Demo mode uses the public practice sample.'
+    );
+  end if;
+
+  if v_caller.student_id is null then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_REQUIRED', 'error', 'Class pass is invalid or expired.');
+  end if;
+
+  if p_class_id is null or not exists (
+    select 1
+    from public.class_memberships cm
+    join public.classes c on c.id = cm.class_id
+    where cm.class_id = p_class_id
+      and cm.student_id = v_caller.student_id
+      and cm.active = true
+      and c.active = true
+  ) then
+    return jsonb_build_object('ok', false, 'code', 'ENROLLMENT_REQUIRED', 'error', 'You must be enrolled in this class to load a project dataset.');
+  end if;
+
+  v_step_id := nullif(btrim(coalesce(p_step_id, '')), '');
+  if v_step_id is null then
+    return jsonb_build_object('ok', false, 'code', 'INVALID_STEP', 'error', 'Step ID is required.');
+  end if;
+
+  select * into v_assign
+  from public.project_assignments pa
+  where pa.class_id = p_class_id
+    and pa.student_id = v_caller.student_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'PROJECT_NOT_ASSIGNED', 'error', 'No project has been assigned to you in this class yet.');
+  end if;
+
+  select v.dataset_payload
+  into v_dataset
+  from public.project_step_variants v
+  where v.course_id = v_assign.course_id
+    and v.project_slug = v_assign.project_slug
+    and v.step_id = v_step_id
+    and v.variant_index = v_assign.variant_index
+    and v.is_data_drop = false;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'VARIANT_NOT_FOUND', 'error', 'Dataset variant not found for this step.');
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'course_id', v_assign.course_id,
+    'project_slug', v_assign.project_slug,
+    'step_id', v_step_id,
+    'variant_index', v_assign.variant_index,
+    'dataset_payload', v_dataset
+  );
+end;
+$$;
+
+revoke all on function public.get_project_step_dataset(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.get_project_step_dataset(uuid, text, text) to anon, authenticated;
+
+-- 14q) submit_project_step (student-only; server clock now() ONLY; server-grades against expected_output, records late/done, recomputes grade)
+create or replace function public.submit_project_step(
+  p_class_id uuid,
+  p_step_id text,
+  p_output jsonb,
+  p_ops integer default null,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := now();
+  v_caller record;
+  v_rl_bucket text;
+  v_class record;
+  v_step_id text;
+  v_assign public.project_assignments%rowtype;
+  v_def public.project_definitions%rowtype;
+  v_step_meta jsonb := null;
+  v_variant record;
+  v_pol jsonb;
+  v_late_pct numeric;
+  v_cal jsonb;
+  v_sched jsonb;
+  v_due_info jsonb;
+  v_due_at timestamptz := null;
+  v_eval jsonb;
+  v_now_passed boolean;
+  v_is_late_now boolean;
+  v_prev public.project_step_submissions%rowtype;
+  v_has_prev boolean := false;
+  v_same_proj boolean := false;
+  v_new_passed_on_time boolean;
+  v_new_passed boolean;
+  v_new_is_late boolean;
+  v_new_raw numeric;
+  v_new_eff numeric;
+  v_new_ops integer;
+  v_row public.project_step_submissions%rowtype;
+  v_grade jsonb;
+  v_status text;
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+
+  if v_caller.is_teacher then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'TEACHER_DEMO_READONLY',
+      'error', 'Teacher Demo mode does not record student project submissions.'
+    );
+  end if;
+
+  if v_caller.student_id is null then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_REQUIRED', 'error', 'Class pass is invalid or expired.');
+  end if;
+
+  v_rl_bucket := 'proj_step:stu:' || v_caller.student_id::text;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 60, 30) then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'RATE_LIMITED',
+      'error', 'Too many project submissions. Please wait a moment.',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
+  end if;
+
+  select c.id, c.course_id, c.calendar, c.project_policy
+  into v_class
+  from public.classes c
+  join public.class_memberships cm on cm.class_id = c.id
+  where c.id = p_class_id
+    and c.active = true
+    and cm.student_id = v_caller.student_id
+    and cm.active = true
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'ENROLLMENT_REQUIRED', 'error', 'You must be enrolled in this class to submit project steps.');
+  end if;
+
+  v_step_id := nullif(btrim(coalesce(p_step_id, '')), '');
+  if v_step_id is null then
+    return jsonb_build_object('ok', false, 'code', 'INVALID_STEP', 'error', 'Step ID is required.');
+  end if;
+
+  if p_output is null then
+    return jsonb_build_object('ok', false, 'code', 'INVALID_OUTPUT', 'error', 'Submitted output JSON is required.');
+  end if;
+
+  if pg_catalog.pg_column_size(p_output) > 65536 then
+    return jsonb_build_object('ok', false, 'code', 'PAYLOAD_TOO_LARGE', 'error', 'Submitted output exceeds maximum size (64 KB).');
+  end if;
+
+  select * into v_assign
+  from public.project_assignments pa
+  where pa.class_id = p_class_id
+    and pa.student_id = v_caller.student_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'PROJECT_NOT_ASSIGNED', 'error', 'No project has been assigned to you in this class yet.');
+  end if;
+
+  select * into v_def
+  from public.project_definitions pd
+  where pd.course_id = v_assign.course_id
+    and pd.project_slug = v_assign.project_slug;
+
+  select v.expected_output
+  into v_variant
+  from public.project_step_variants v
+  where v.course_id = v_assign.course_id
+    and v.project_slug = v_assign.project_slug
+    and v.step_id = v_step_id
+    and v.variant_index = v_assign.variant_index
+    and v.is_data_drop = false;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'VARIANT_NOT_FOUND', 'error', 'Project step variant not found.');
+  end if;
+
+  -- Compute step deadline from class calendar using server clock now() ONLY
+  v_pol := private.normalize_project_policy(v_class.project_policy);
+  v_late_pct := (v_pol ->> 'late_step_score_pct')::numeric;
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+
+  if v_def.steps_meta is not null and jsonb_typeof(v_def.steps_meta) = 'array' then
+    select e into v_step_meta
+    from jsonb_array_elements(v_def.steps_meta) as e
+    where e ->> 'step_id' = v_step_id
+    limit 1;
+  end if;
+
+  if v_step_meta is not null then
+    v_due_info := private.project_step_due_info(
+      v_sched,
+      case when coalesce(v_step_meta ->> 'due_week', '') ~ '^\d+$' then (v_step_meta ->> 'due_week')::integer else null end,
+      case when coalesce(v_step_meta ->> 'week', '') ~ '^\d+$' then (v_step_meta ->> 'week')::integer else null end
+    );
+    v_due_at := case when nullif(v_due_info ->> 'due_at', '') is not null then (v_due_info ->> 'due_at')::timestamptz else null end;
+  end if;
+
+  -- Grade strictly on server against private expected_output
+  v_eval := private.grade_project_output(p_output, v_variant.expected_output);
+  v_now_passed := coalesce((v_eval ->> 'passed')::boolean, false);
+  v_is_late_now := (v_due_at is not null and v_now > v_due_at);
+  v_new_ops := case when p_ops is not null and p_ops >= 0 then p_ops else null end;
+
+  select * into v_prev
+  from public.project_step_submissions ps
+  where ps.student_id = v_caller.student_id
+    and ps.class_id = p_class_id
+    and ps.step_id = v_step_id
+  for update;
+  v_has_prev := found;
+  v_same_proj := (v_has_prev and v_prev.project_slug = v_assign.project_slug and v_prev.variant_index = v_assign.variant_index);
+
+  -- Preserve earlier on-time pass if student resubmits later!
+  v_new_passed_on_time := (v_same_proj and v_prev.passed_on_time) or (v_now_passed and not v_is_late_now);
+  v_new_passed := (v_same_proj and v_prev.passed) or v_now_passed;
+  v_new_is_late := case
+    when v_new_passed_on_time then false
+    when v_new_passed then true
+    else v_is_late_now
+  end;
+  v_new_raw := case when v_new_passed then 100::numeric else 0::numeric end;
+  v_new_eff := case
+    when v_new_passed_on_time then 100::numeric
+    when v_new_passed then v_late_pct
+    else 0::numeric
+  end;
+
+  insert into public.project_step_submissions (
+    student_id, class_id, course_id, project_slug, step_id, variant_index,
+    submitted_output, ops_count, passed, passed_on_time, is_late, due_at,
+    raw_score, effective_score, attempt_count, first_submitted_at, last_submitted_at, first_passed_at
+  )
+  values (
+    v_caller.student_id, p_class_id, v_assign.course_id, v_assign.project_slug, v_step_id, v_assign.variant_index,
+    p_output, v_new_ops, v_new_passed, v_new_passed_on_time, v_new_is_late, v_due_at,
+    v_new_raw, v_new_eff, 1, v_now, v_now, case when v_now_passed then v_now else null end
+  )
+  on conflict (student_id, class_id, step_id) do update set
+    course_id = excluded.course_id,
+    project_slug = excluded.project_slug,
+    variant_index = excluded.variant_index,
+    submitted_output = excluded.submitted_output,
+    ops_count = coalesce(excluded.ops_count, case when v_same_proj then public.project_step_submissions.ops_count else null end),
+    passed = v_new_passed,
+    passed_on_time = v_new_passed_on_time,
+    is_late = v_new_is_late,
+    due_at = excluded.due_at,
+    raw_score = v_new_raw,
+    effective_score = v_new_eff,
+    attempt_count = case when v_same_proj then public.project_step_submissions.attempt_count + 1 else 1 end,
+    first_submitted_at = case when v_same_proj then public.project_step_submissions.first_submitted_at else v_now end,
+    last_submitted_at = v_now,
+    first_passed_at = case
+      when v_same_proj and public.project_step_submissions.first_passed_at is not null then public.project_step_submissions.first_passed_at
+      when v_now_passed then v_now
+      else null
+    end,
+    updated_at = v_now
+  returning * into v_row;
+
+  v_grade := private.recompute_student_project_grade(v_caller.student_id, p_class_id);
+
+  v_status := case
+    when v_row.passed_on_time then 'on_time'
+    when v_row.passed then 'late'
+    else 'failed'
+  end;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'course_id', v_assign.course_id,
+    'project_slug', v_assign.project_slug,
+    'step_id', v_step_id,
+    'variant_index', v_assign.variant_index,
+    'passed', v_now_passed,
+    'step_passed', v_row.passed,
+    'passed_on_time', v_row.passed_on_time,
+    'is_late', v_row.is_late,
+    'status', v_status,
+    'due_at', v_row.due_at,
+    'raw_score', v_row.raw_score,
+    'effective_score', v_row.effective_score,
+    'attempt_count', v_row.attempt_count,
+    'matched_keys', (v_eval ->> 'matched_keys')::integer,
+    'total_keys', (v_eval ->> 'total_keys')::integer,
+    'details', v_eval -> 'details',
+    'grade', v_grade
+  );
+end;
+$$;
+
+revoke all on function public.submit_project_step(uuid, text, jsonb, integer, text) from public, anon, authenticated;
+grant execute on function public.submit_project_step(uuid, text, jsonb, integer, text) to anon, authenticated;
+
+-- 14r) submit_project_data_drop (student-only; server clock now() ONLY; verifies ownership, grades drop output & records elapsed_seconds)
+create or replace function public.submit_project_data_drop(
+  p_drop_id uuid,
+  p_output jsonb,
+  p_ops integer default null,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := now();
+  v_caller record;
+  v_rl_bucket text;
+  v_drop public.project_data_drops%rowtype;
+  v_variant record;
+  v_eval jsonb;
+  v_passed boolean;
+  v_elapsed numeric;
+  v_ops integer;
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+
+  if v_caller.is_teacher then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'TEACHER_DEMO_READONLY',
+      'error', 'Teacher Demo mode does not record student data drop submissions.'
+    );
+  end if;
+
+  if v_caller.student_id is null then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_REQUIRED', 'error', 'Class pass is invalid or expired.');
+  end if;
+
+  v_rl_bucket := 'proj_drop:stu:' || v_caller.student_id::text;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 60, 30) then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'RATE_LIMITED',
+      'error', 'Too many data drop submissions. Please wait a moment.',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
+  end if;
+
+  if p_output is null then
+    return jsonb_build_object('ok', false, 'code', 'INVALID_OUTPUT', 'error', 'Submitted output JSON is required.');
+  end if;
+
+  if pg_catalog.pg_column_size(p_output) > 65536 then
+    return jsonb_build_object('ok', false, 'code', 'PAYLOAD_TOO_LARGE', 'error', 'Submitted output exceeds maximum size (64 KB).');
+  end if;
+
+  select * into v_drop
+  from public.project_data_drops
+  where id = p_drop_id
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'DROP_NOT_FOUND', 'error', 'Data drop not found.');
+  end if;
+
+  if v_drop.student_id <> v_caller.student_id then
+    return jsonb_build_object('ok', false, 'code', 'FORBIDDEN', 'error', 'This data drop does not belong to you.');
+  end if;
+
+  if not exists (
+    select 1
+    from public.class_memberships cm
+    join public.classes c on c.id = cm.class_id
+    where cm.class_id = v_drop.class_id
+      and cm.student_id = v_caller.student_id
+      and cm.active = true
+      and c.active = true
+  ) then
+    return jsonb_build_object('ok', false, 'code', 'ENROLLMENT_REQUIRED', 'error', 'You are no longer enrolled in this class.');
+  end if;
+
+  select v.expected_output
+  into v_variant
+  from public.project_step_variants v
+  where v.course_id = v_drop.course_id
+    and v.project_slug = v_drop.project_slug
+    and v.variant_index = v_drop.variant_index
+    and (v_drop.step_id is null or v.step_id = v_drop.step_id)
+  order by v.is_data_drop desc
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'VARIANT_NOT_FOUND', 'error', 'Data drop variant not found.');
+  end if;
+
+  v_eval := private.grade_project_output(p_output, v_variant.expected_output);
+  v_passed := coalesce((v_eval ->> 'passed')::boolean, false);
+  v_elapsed := round(greatest(0::numeric, extract(epoch from (v_now - v_drop.released_at))::numeric), 2);
+  v_ops := case when p_ops is not null and p_ops >= 0 then p_ops else v_drop.ops_count end;
+
+  update public.project_data_drops
+  set submitted_output = p_output,
+      ops_count = v_ops,
+      output_passed = v_passed,
+      submitted_at = v_now,
+      elapsed_seconds = v_elapsed,
+      updated_at = v_now
+  where id = p_drop_id
+  returning * into v_drop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'drop_id', v_drop.id,
+    'phase', v_drop.phase,
+    'project_slug', v_drop.project_slug,
+    'step_id', v_drop.step_id,
+    'variant_index', v_drop.variant_index,
+    'output_passed', v_drop.output_passed,
+    'submitted_at', v_drop.submitted_at,
+    'elapsed_seconds', v_drop.elapsed_seconds,
+    'matched_keys', (v_eval ->> 'matched_keys')::integer,
+    'total_keys', (v_eval ->> 'total_keys')::integer,
+    'details', v_eval -> 'details'
+  );
+end;
+$$;
+
+revoke all on function public.submit_project_data_drop(uuid, jsonb, integer, text) from public, anon, authenticated;
+grant execute on function public.submit_project_data_drop(uuid, jsonb, integer, text) to anon, authenticated;
 
 -- Harden Supabase's pre-installed event trigger helper if present
 do $$

@@ -61,6 +61,15 @@
  *        `teacher_set_review_grant`, `"Enable recommended"` enables remaining recommended courses,
  *        KPI cards + 7-column student table show skills visited & items visited/completed, and
  *        `"Manage review access"` in `"Pacing & Grades"` jumps directly to `"Review Access"`.
+ *  10. Step 5 CP2 Weeks 1–4, Placement Diagnostic, `write_tests`, `refactor`, Pipeline Builder & Spring CP2 Fixes.
+ *  11. Step 6 DSA Weeks 1–4, BUILD/WATCH/MEASURE, Algorithm Arena, Graph Quest, Diagnostic & Spring DSA Plan.
+ *  12. Step 7 Student Project Lab & Weekly In-Class Schedule (Course Home schedules hidden on review cards,
+ *      CP2 & DSA `#projects` assigned header, fixed variant badge, 30/30/40 policy pill, calendar due dates,
+ *      Load My Dataset, Submit Step via real Python PQ_HARNESS, own Random Demos, Live Data Drop + timer +
+ *      Live change display, Server Project Grade mandatory final pass gate, review-only guard).
+ *  13. Step 7 Teacher Mode `"Projects"` Tab (CP1 plain notice, CP2 & DSA Policy Editor, Random Draw,
+ *      Fair Demo Drawer + Mark Absent & Redraw, Live Data Drop release + Yes/Partly/No + Pass/Fail save,
+ *      Student × Project Steps Grid with PASS vs FAIL (Final required), UTF-8 BOM formula-safe CSV export).
  *
  * Usage:
  *   node tools/platform-tests/e2e-platform.mjs [--screenshots-dir /abs/path/outside/repo]
@@ -95,6 +104,7 @@ const LAZY_APP_OR_PACK_MARKERS = [
   "/engine/final-exam.js",
   "/engine/onboarding-help.js",
   "/engine/dsa-labs.js",
+  "/engine/project-lab.js",
   "/packs/cp1/",
   "/packs/cp2/",
   "/packs/dsa/",
@@ -723,6 +733,520 @@ function createStep2MockSupabase() {
     { id: "cp2", course_key: "CP2", title: "Computer Programming II", tagline: "Build larger programs" },
     { id: "dsa", course_key: "DSA", title: "Data Structures and Algorithms", tagline: "Think algorithmically" },
   ];
+
+  // -------------------------------------------------------------------------
+  // Step 7 Stateful Term Projects Mock Store (synthetic QA fixtures ONLY)
+  // -------------------------------------------------------------------------
+  const STEP7_CP2_STEPS = [
+    { step_id: "w03_plan", label: "Week 3: Decomposition plan", week: 3, due_week: 3, order_idx: 1, due_date: "2026-03-08", due_at: "2026-03-08T23:59:59Z" },
+    { step_id: "w05_clean", label: "Weeks 5–6: Read, validate, and clean", week: 5, due_week: 6, order_idx: 2, due_date: "2026-03-29", due_at: "2026-03-29T23:59:59Z" },
+    { step_id: "w07_numpy_plot", label: "Weeks 7–8: Compute with NumPy & plot with Matplotlib", week: 7, due_week: 8, order_idx: 3, due_date: "2026-04-12", due_at: "2026-04-12T23:59:59Z" },
+    { step_id: "w09_tests", label: "Week 9: assert unit & invariant tests", week: 9, due_week: 9, order_idx: 4, due_date: "2026-04-19", due_at: "2026-04-19T23:59:59Z" },
+    { step_id: "w10_modules", label: "Weeks 10–11: Measure speed & split into modules", week: 10, due_week: 11, order_idx: 5, due_date: "2026-05-03", due_at: "2026-05-03T23:59:59Z" },
+    { step_id: "w12_extend", label: "Weeks 12–14: Extend & final live presentation", week: 12, due_week: 14, order_idx: 6, due_date: "2026-05-24", due_at: "2026-05-24T23:59:59Z" },
+  ];
+
+  const STEP7_DSA_STEPS = [
+    { step_id: "w04_naive", label: "Week 4: Working naive prototype", week: 4, due_week: 4, order_idx: 1, due_date: "2026-03-15", due_at: "2026-03-15T23:59:59Z" },
+    { step_id: "w07_improve1", label: "Weeks 7–8: First data-structure improvement & op-count proof", week: 7, due_week: 8, order_idx: 2, due_date: "2026-04-12", due_at: "2026-04-12T23:59:59Z" },
+    { step_id: "w09_improve2", label: "Weeks 9–11: Second structure — heap / BST / hash", week: 9, due_week: 11, order_idx: 3, due_date: "2026-05-03", due_at: "2026-05-03T23:59:59Z" },
+    { step_id: "w12_graph", label: "Weeks 12–13: Graph extension (BFS/DFS)", week: 12, due_week: 13, order_idx: 4, due_date: "2026-05-17", due_at: "2026-05-17T23:59:59Z" },
+    { step_id: "w14_bench", label: "Week 14: Final benchmark — before vs after", week: 14, due_week: 14, order_idx: 5, due_date: "2026-05-24", due_at: "2026-05-24T23:59:59Z" },
+  ];
+
+  const STEP7_PROJECTS_BY_COURSE = {
+    cp2: [
+      { project_slug: "motor-current", project_number: 1, title: "Motor Current Anomaly Reporter", summary: "Clean 24 V DC motor telemetry and detect stall/overload anomalies." },
+      { project_slug: "printer-3d", project_number: 2, title: "3D Printer Temperature and Layer-Time Analyzer", summary: "Measure thermistor setpoint tracking and per-layer durations." },
+      { project_slug: "cnc-gcode", project_number: 3, title: "CNC G-Code Statistics and Toolpath Plotter", summary: "Parse 3-axis CNC G-code, validate limits, and plot toolpaths." },
+      { project_slug: "line-follower", project_number: 4, title: "Line-Follower Robot Run Analyzer", summary: "Validate 5-channel IR array logs and compute lap diagnostics." },
+      { project_slug: "battery-discharge", project_number: 5, title: "Battery Discharge Test Report", summary: "Integrate capacity (Ah), energy (Wh), and internal resistance." },
+      { project_slug: "conveyor-jam", project_number: 6, title: "Conveyor Belt Jam & Throughput Analyzer", summary: "Track conveyor throughput and isolate jam durations." },
+      { project_slug: "greenhouse-log", project_number: 7, title: "Greenhouse Climate Log & Alert Tool", summary: "Clean greenhouse sensor telemetry and detect climate excursions." },
+      { project_slug: "imu-vibration", project_number: 8, title: "IMU Vibration & Bearing Health Monitor", summary: "Analyze 3-axis vibration RMS and peak spikes." },
+      { project_slug: "energy-meter", project_number: 9, title: "Smart Lab Energy Meter Report", summary: "Aggregate power draw, tariff periods, and peak demand." },
+      { project_slug: "drone-flight", project_number: 10, title: "Quadcopter Flight Log Quality Checker", summary: "Validate altitude, tilt, and battery logs from test flights." },
+      { project_slug: "pid-tuning", project_number: 11, title: "PID Step-Response Tuning Evaluator", summary: "Compute rise time, overshoot, and settling metrics." },
+      { project_slug: "elevator-log", project_number: 12, title: "Elevator Event Log Analyzer", summary: "Pair floor call waits and summarize floor traffic and faults." },
+    ],
+    dsa: [
+      { project_slug: "robot-scheduler", project_number: 1, title: "Priority Robot Task Scheduler", summary: "Schedule workcell robot tasks with heap, hash map, BST, and BFS." },
+      { project_slug: "gcode-editor", project_number: 2, title: "Undoable G-Code Editor & Validator", summary: "Implement stack undo/redo, gap buffer, and syntax checks." },
+      { project_slug: "sensor-indexer", project_number: 3, title: "Time-Series Sensor Log Indexer", summary: "Index sensor readings with hash map, sorted intervals, and BST." },
+      { project_slug: "warehouse-robot", project_number: 4, title: "Warehouse Robot Shortest-Path Planner", summary: "Plan obstacle-free routes with queues, hash sets, and BFS." },
+      { project_slug: "vibration-spike", project_number: 5, title: "Sliding-Window Vibration Spike Tracker", summary: "Track rolling maxima with deque and heap structures." },
+      { project_slug: "parts-inventory", project_number: 6, title: "Mechatronics Parts Inventory Engine", summary: "Manage SKU lookups, range queries, and dependency graphs." },
+      { project_slug: "fast-log-indexer", project_number: 7, title: "Fast Log Indexer & Anomaly Search", summary: "Accelerate log search with hashing, heaps, and inverted index." },
+      { project_slug: "factory-network", project_number: 8, title: "Factory Floor Network Reachability", summary: "Model machine links and compute BFS/DFS reachability." },
+      { project_slug: "elevator-controller", project_number: 9, title: "Multi-Car Elevator Dispatch Controller", summary: "Dispatch elevator cars with priority queues and zone graphs." },
+      { project_slug: "welding-queue", project_number: 10, title: "Robotic Welding Station Queue", summary: "Manage ring buffer, priority queue, and rework graph." },
+      { project_slug: "teach-pendant", project_number: 11, title: "Robot Teach-Pendant Command Replay", summary: "Store waypoints in linked structures with stack undo." },
+      { project_slug: "parcel-conveyor", project_number: 12, title: "Parcel Sorting Conveyor Simulation", summary: "Route parcels across chutes with queues, heaps, and BFS reroute." },
+    ],
+  };
+
+  function computeMockProjectGrade(studentRec, policy, stepsMeta) {
+    const pol = {
+      steps_weight_pct: Number(policy?.steps_weight_pct ?? 30),
+      demos_weight_pct: Number(policy?.demos_weight_pct ?? 30),
+      final_weight_pct: Number(policy?.final_weight_pct ?? 40),
+      late_step_score_pct: Number(policy?.late_step_score_pct ?? 0),
+      require_final_pass: policy?.require_final_pass !== false,
+    };
+    const stepsTotal = stepsMeta.length || 1;
+    let onTime = 0;
+    let late = 0;
+    let completed = 0;
+    let stepPts = 0;
+    for (const st of stepsMeta) {
+      const sub = studentRec.steps_by_id?.[st.step_id];
+      if (sub && sub.passed) {
+        completed++;
+        if (sub.is_late) {
+          late++;
+          sub.effective_score = pol.late_step_score_pct;
+          stepPts += pol.late_step_score_pct;
+        } else {
+          onTime++;
+          sub.effective_score = 100;
+          stepPts += 100;
+        }
+      }
+    }
+    const stepsScorePct = Math.round((stepPts / stepsTotal) * 100) / 100;
+    const scoredDemos = (studentRec.demos || []).filter((d) => d.status === "scored" && d.score != null);
+    const demosCount = scoredDemos.length;
+    const demosAvg2 = demosCount > 0
+      ? Math.round((scoredDemos.reduce((acc, d) => acc + Number(d.score), 0) / demosCount) * 100) / 100
+      : null;
+    const demosScorePct = demosAvg2 != null ? Math.round((demosAvg2 / 2) * 10000) / 100 : 0;
+    const finDrop = studentRec.final_drop || null;
+    const finalScorePct = finDrop && finDrop.presentation_score != null ? Number(finDrop.presentation_score) : null;
+    const finalPassed = Boolean(finDrop && finDrop.presentation_passed === true);
+    const rawGrade = Math.round((
+      (stepsScorePct * pol.steps_weight_pct +
+        demosScorePct * pol.demos_weight_pct +
+        (finalScorePct != null ? finalScorePct : 0) * pol.final_weight_pct) / 100
+    ) * 100) / 100;
+    let projectPassed = false;
+    let failReason = null;
+    if (pol.require_final_pass && !finalPassed) {
+      projectPassed = false;
+      failReason = "final_presentation_not_passed";
+    } else if (rawGrade >= 50) {
+      projectPassed = true;
+    } else {
+      projectPassed = false;
+      failReason = "below_passing_score";
+    }
+    const weightedScore = projectPassed ? rawGrade : 0;
+    return {
+      score: rawGrade,
+      raw_project_grade: rawGrade,
+      weighted_score: weightedScore,
+      max_score: 100,
+      steps_score_pct: stepsScorePct,
+      steps_completed: completed,
+      steps_on_time: onTime,
+      steps_late: late,
+      steps_total: stepsTotal,
+      demos_score_pct: demosScorePct,
+      demos_count: demosCount,
+      demos_avg_2: demosAvg2,
+      final_score_pct: finalScorePct,
+      final_passed: finalPassed,
+      project_passed: projectPassed,
+      fail_reason: failReason,
+      policy: pol,
+      computed_at: new Date().toISOString(),
+    };
+  }
+
+  const CP2_GOOGLE_CLASS_ID = "cccc0003-0003-4003-8003-000000000003";
+  let step7DrawSeq = 10;
+  let step7DropSeq = 10;
+
+  const projectStateByClass = new Map([
+    [
+      CP2_GOOGLE_CLASS_ID,
+      {
+        course_id: "cp2",
+        policy: { steps_weight_pct: 30, demos_weight_pct: 30, final_weight_pct: 40, late_step_score_pct: 0, require_final_pass: true },
+        students: [
+          {
+            student_id: "s-cp2-step5",
+            student_no: "2026401",
+            full_name: "Emre Yildiz",
+            assignment: {
+              project_slug: "motor-current",
+              project_number: 1,
+              title: "Motor Current Anomaly Reporter",
+              project_title: "Motor Current Anomaly Reporter",
+              summary: "Clean 24 V DC motor telemetry and detect stall/overload anomalies.",
+              variant_index: 7,
+              assigned_at: "2026-03-02T09:00:00Z",
+            },
+            steps_by_id: {
+              w03_plan: { step_id: "w03_plan", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 42 },
+              w05_clean: { step_id: "w05_clean", status: "late", passed: true, passed_on_time: false, is_late: true, raw_score: 100, effective_score: 0, attempt_count: 2, ops_count: 118 },
+              w07_numpy_plot: { step_id: "w07_numpy_plot", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w09_tests: { step_id: "w09_tests", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w10_modules: { step_id: "w10_modules", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w12_extend: { step_id: "w12_extend", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+            },
+            demos: [
+              { id: "demo-cp2-1", draw_id: "demo-cp2-1", week: 4, session_label: "Week 4 Lab", status: "scored", score: 2, note: "Explained CSV cleaning and filter logic cleanly.", drawn_at: "2026-03-18T10:15:00Z", scored_at: "2026-03-18T10:22:00Z" },
+              { id: "demo-cp2-2", draw_id: "demo-cp2-2", week: 6, session_label: "Week 6 Lab", status: "scored", score: 1, note: "Code worked; explain threshold edge case more clearly.", drawn_at: "2026-04-01T10:10:00Z", scored_at: "2026-04-01T10:18:00Z" },
+            ],
+            midterm_drop: {
+              id: "drop-cp2-emre-mid",
+              drop_id: "drop-cp2-emre-mid",
+              phase: "midterm",
+              project_slug: "motor-current",
+              project_number: 1,
+              project_title: "Motor Current Anomaly Reporter",
+              step_id: "w07_numpy_plot",
+              variant_index: 40,
+              released_at: "2026-04-15T10:00:00Z",
+              dataset_payload: { motor_id: "M-MID-40", samples_a: [3.0, 5.0, 11.0], limit_a: 10.0 },
+              submitted_output: { mean_a: 6.3333, overload_count: 1 },
+              ops_count: 88,
+              output_passed: true,
+              submitted_at: "2026-04-15T10:03:15Z",
+              elapsed_seconds: 195,
+              live_change_task: "Raise overload cutoff to 12.0 A",
+              live_change_status: "yes",
+              presentation_score: 90,
+              presentation_passed: true,
+              teacher_note: "Clean live update and clear explanation.",
+              scored_at: "2026-04-15T10:09:00Z",
+            },
+            final_drop: {
+              id: "drop-cp2-emre-fin",
+              drop_id: "drop-cp2-emre-fin",
+              phase: "final",
+              project_slug: "motor-current",
+              project_number: 1,
+              project_title: "Motor Current Anomaly Reporter",
+              step_id: "w12_extend",
+              variant_index: 41,
+              released_at: new Date(Date.now() - 125000).toISOString(),
+              dataset_payload: { motor_id: "M-UNSEEN-41", samples_a: [4.0, 8.0, 12.0], limit_a: 10.0 },
+              submitted_output: null,
+              ops_count: null,
+              output_passed: null,
+              submitted_at: null,
+              elapsed_seconds: null,
+              live_change_task: null,
+              live_change_status: null,
+              presentation_score: null,
+              presentation_passed: null,
+              teacher_note: null,
+              scored_at: null,
+            },
+          },
+          {
+            student_id: "s-cp2-p2",
+            student_no: "2026402",
+            full_name: "Ömer Şahin",
+            assignment: {
+              project_slug: "printer-3d",
+              project_number: 2,
+              title: "3D Printer Temperature and Layer-Time Analyzer",
+              project_title: "3D Printer Temperature and Layer-Time Analyzer",
+              summary: "Measure thermistor setpoint tracking and per-layer durations.",
+              variant_index: 14,
+              assigned_at: "2026-03-02T09:00:00Z",
+            },
+            steps_by_id: {
+              w03_plan: { step_id: "w03_plan", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 35 },
+              w05_clean: { step_id: "w05_clean", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 90 },
+              w07_numpy_plot: { step_id: "w07_numpy_plot", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 112 },
+              w09_tests: { step_id: "w09_tests", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 64 },
+              w10_modules: { step_id: "w10_modules", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 77 },
+              w12_extend: { step_id: "w12_extend", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 105 },
+            },
+            demos: [
+              { id: "demo-cp2-o1", draw_id: "demo-cp2-o1", week: 5, session_label: "Week 5 Lab", status: "scored", score: 2, note: "Solid demo.", drawn_at: "2026-03-25T10:00:00Z", scored_at: "2026-03-25T10:10:00Z" },
+              { id: "demo-cp2-o2", draw_id: "demo-cp2-o2", week: 8, session_label: "Week 8 Lab", status: "scored", score: 2, note: "Clear plots.", drawn_at: "2026-04-15T10:00:00Z", scored_at: "2026-04-15T10:10:00Z" },
+            ],
+            midterm_drop: null,
+            final_drop: {
+              id: "drop-cp2-omer-fin",
+              drop_id: "drop-cp2-omer-fin",
+              phase: "final",
+              project_slug: "printer-3d",
+              project_number: 2,
+              project_title: "3D Printer Temperature and Layer-Time Analyzer",
+              step_id: "w12_extend",
+              variant_index: 42,
+              released_at: "2026-05-24T11:00:00Z",
+              dataset_payload: { printer_id: "P-42", temps: [200.0, 215.0] },
+              submitted_output: { max_temp: 199.0 },
+              ops_count: 52,
+              output_passed: false,
+              submitted_at: "2026-05-24T11:04:10Z",
+              elapsed_seconds: 250,
+              live_change_task: "Ignore bed warmup rows below 40 C",
+              live_change_status: "no",
+              presentation_score: 40,
+              presentation_passed: false,
+              teacher_note: "Could not explain or complete the live change.",
+              scored_at: "2026-05-24T11:12:00Z",
+            },
+          },
+          {
+            student_id: "s-cp2-p3",
+            student_no: "2026403",
+            full_name: "=SUM(1+1) Formula",
+            assignment: {
+              project_slug: "cnc-gcode",
+              project_number: 3,
+              title: "CNC G-Code Statistics and Toolpath Plotter",
+              project_title: "CNC G-Code Statistics and Toolpath Plotter",
+              summary: "Parse 3-axis CNC G-code, validate limits, and plot toolpaths.",
+              variant_index: 21,
+              assigned_at: "2026-03-02T09:00:00Z",
+            },
+            steps_by_id: {
+              w03_plan: { step_id: "w03_plan", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 44 },
+              w05_clean: { step_id: "w05_clean", status: "missing", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w07_numpy_plot: { step_id: "w07_numpy_plot", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 89 },
+              w09_tests: { step_id: "w09_tests", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 55 },
+              w10_modules: { step_id: "w10_modules", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 68 },
+              w12_extend: { step_id: "w12_extend", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 91 },
+            },
+            demos: [
+              { id: "demo-cp2-f1", draw_id: "demo-cp2-f1", week: 5, session_label: "Week 5 Lab", status: "scored", score: 2, note: "Well structured parser.", drawn_at: "2026-03-25T10:20:00Z", scored_at: "2026-03-25T10:28:00Z" },
+            ],
+            midterm_drop: null,
+            final_drop: {
+              id: "drop-cp2-form-fin",
+              drop_id: "drop-cp2-form-fin",
+              phase: "final",
+              project_slug: "cnc-gcode",
+              project_number: 3,
+              project_title: "CNC G-Code Statistics and Toolpath Plotter",
+              step_id: "w12_extend",
+              variant_index: 43,
+              released_at: "2026-05-24T11:30:00Z",
+              dataset_payload: { moves: 12 },
+              submitted_output: { moves: 12 },
+              ops_count: 71,
+              output_passed: true,
+              submitted_at: "2026-05-24T11:32:45Z",
+              elapsed_seconds: 165,
+              live_change_task: "Report rapid vs feed distance separately",
+              live_change_status: "yes",
+              presentation_score: 92,
+              presentation_passed: true,
+              teacher_note: "Fast live edit.",
+              scored_at: "2026-05-24T11:38:00Z",
+            },
+          },
+          {
+            student_id: "s-cp2-p4",
+            student_no: "2026404",
+            full_name: "Defne Aksoy",
+            assignment: null,
+            steps_by_id: {},
+            demos: [],
+            midterm_drop: null,
+            final_drop: null,
+          },
+        ],
+        open_draws: [],
+      },
+    ],
+    [
+      DSA_REVIEW_CLASS_ID,
+      {
+        course_id: "dsa",
+        policy: { steps_weight_pct: 30, demos_weight_pct: 30, final_weight_pct: 40, late_step_score_pct: 0, require_final_pass: true },
+        students: [
+          {
+            student_id: "s-dsa-step6",
+            student_no: "2026501",
+            full_name: "Kerem Kaya",
+            assignment: {
+              project_slug: "robot-scheduler",
+              project_number: 1,
+              title: "Priority Robot Task Scheduler",
+              project_title: "Priority Robot Task Scheduler",
+              summary: "Schedule workcell robot tasks with heap, hash map, BST, and BFS.",
+              variant_index: 12,
+              assigned_at: "2026-03-02T09:00:00Z",
+            },
+            steps_by_id: {
+              w04_naive: { step_id: "w04_naive", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 240 },
+              w07_improve1: { step_id: "w07_improve1", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w09_improve2: { step_id: "w09_improve2", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w12_graph: { step_id: "w12_graph", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w14_bench: { step_id: "w14_bench", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+            },
+            demos: [
+              { id: "demo-dsa-1", draw_id: "demo-dsa-1", week: 5, session_label: "Week 5 DSA Lab", status: "scored", score: 2, note: "Explained O(log n) heap sift-up invariant clearly.", drawn_at: "2026-03-26T14:00:00Z", scored_at: "2026-03-26T14:08:00Z" },
+            ],
+            midterm_drop: null,
+            final_drop: {
+              id: "drop-dsa-kerem-fin",
+              drop_id: "drop-dsa-kerem-fin",
+              phase: "final",
+              project_slug: "robot-scheduler",
+              project_number: 1,
+              project_title: "Priority Robot Task Scheduler",
+              step_id: "w14_bench",
+              variant_index: 40,
+              released_at: "2026-05-25T13:00:00Z",
+              dataset_payload: { tasks: [{ id: "T2", prio: 1 }, { id: "T1", prio: 3 }] },
+              submitted_output: { dispatched_ids: ["T2", "T1"], duplicate_count: 0 },
+              ops_count: 61,
+              output_passed: true,
+              submitted_at: "2026-05-25T13:02:30Z",
+              elapsed_seconds: 150,
+              live_change_task: "Skip closed workcell zone Z3 during dispatch",
+              live_change_status: "yes",
+              presentation_score: 90,
+              presentation_passed: true,
+              teacher_note: "Great op-count comparison and live BFS update.",
+              scored_at: "2026-05-25T13:09:00Z",
+            },
+          },
+          {
+            student_id: "s-dsa-review",
+            student_no: "2026301",
+            full_name: "Selin Arslan",
+            assignment: {
+              project_slug: "warehouse-robot",
+              project_number: 4,
+              title: "Warehouse Robot Shortest-Path Planner",
+              project_title: "Warehouse Robot Shortest-Path Planner",
+              summary: "Plan obstacle-free routes with queues, hash sets, and BFS.",
+              variant_index: 5,
+              assigned_at: "2026-03-02T09:00:00Z",
+            },
+            steps_by_id: {
+              w04_naive: { step_id: "w04_naive", status: "on_time", passed: true, passed_on_time: true, is_late: false, raw_score: 100, effective_score: 100, attempt_count: 1, ops_count: 180 },
+              w07_improve1: { step_id: "w07_improve1", status: "late", passed: true, passed_on_time: false, is_late: true, raw_score: 100, effective_score: 0, attempt_count: 2, ops_count: 95 },
+              w09_improve2: { step_id: "w09_improve2", status: "missing", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w12_graph: { step_id: "w12_graph", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+              w14_bench: { step_id: "w14_bench", status: "not_started", passed: false, passed_on_time: false, is_late: false, raw_score: null, effective_score: null, attempt_count: 0, ops_count: null },
+            },
+            demos: [
+              { id: "demo-dsa-s1", draw_id: "demo-dsa-s1", week: 5, session_label: "Week 5 DSA Lab", status: "scored", score: 1, note: "Working BFS; review queue complexity.", drawn_at: "2026-03-26T14:15:00Z", scored_at: "2026-03-26T14:22:00Z" },
+            ],
+            midterm_drop: null,
+            final_drop: {
+              id: "drop-dsa-selin-fin",
+              drop_id: "drop-dsa-selin-fin",
+              phase: "final",
+              project_slug: "warehouse-robot",
+              project_number: 4,
+              project_title: "Warehouse Robot Shortest-Path Planner",
+              step_id: "w14_bench",
+              variant_index: 41,
+              released_at: "2026-05-25T13:30:00Z",
+              dataset_payload: { grid: [[0, 0], [0, 0]] },
+              submitted_output: null,
+              ops_count: null,
+              output_passed: null,
+              submitted_at: null,
+              elapsed_seconds: null,
+              live_change_task: "Add blocked cell at (1, 0)",
+              live_change_status: "no",
+              presentation_score: 35,
+              presentation_passed: false,
+              teacher_note: "Did not complete final live presentation.",
+              scored_at: "2026-05-25T13:45:00Z",
+            },
+          },
+        ],
+        open_draws: [],
+      },
+    ],
+  ]);
+
+  function getOrInitProjectClassState(cls) {
+    if (projectStateByClass.has(cls.class_id)) return projectStateByClass.get(cls.class_id);
+    const enrolledStudents = [...students.values()]
+      .filter((s) => s.classIds && s.classIds.has(cls.class_id))
+      .map((s) => ({
+        student_id: s.student_id,
+        student_no: s.student_no,
+        full_name: s.full_name,
+        assignment: null,
+        steps_by_id: {},
+        demos: [],
+        midterm_drop: null,
+        final_drop: null,
+      }));
+    const state = {
+      course_id: cls.course_id,
+      policy: { steps_weight_pct: 30, demos_weight_pct: 30, final_weight_pct: 40, late_step_score_pct: 0, require_final_pass: true },
+      students: enrolledStudents,
+      open_draws: [],
+    };
+    projectStateByClass.set(cls.class_id, state);
+    return state;
+  }
+
+  function buildTeacherProjectGridResponse(cls) {
+    const st = getOrInitProjectClassState(cls);
+    const stepsMeta = cls.course_id === "dsa" ? STEP7_DSA_STEPS : STEP7_CP2_STEPS;
+    const baseProjects = STEP7_PROJECTS_BY_COURSE[cls.course_id] || [];
+    const counts = new Map();
+    for (const stu of st.students) {
+      const slug = stu.assignment?.project_slug;
+      if (slug) counts.set(slug, (counts.get(slug) || 0) + 1);
+    }
+    const projects = baseProjects.map((p) => ({
+      ...p,
+      steps_meta: stepsMeta,
+      assigned_count: counts.get(p.project_slug) || 0,
+    }));
+    const recentDrops = [];
+    const studentsOut = st.students.map((stu) => {
+      const grade = computeMockProjectGrade(stu, st.policy, stepsMeta);
+      const scoredDemos = (stu.demos || []).filter((d) => d.status === "scored");
+      const dataDrops = [stu.midterm_drop, stu.final_drop].filter(Boolean).map((d) => ({
+        ...d,
+        student_id: stu.student_id,
+        student_no: stu.student_no,
+        full_name: stu.full_name,
+      }));
+      for (const d of dataDrops) recentDrops.push(d);
+      return {
+        student_id: stu.student_id,
+        student_no: stu.student_no,
+        full_name: stu.full_name,
+        assignment: stu.assignment ? { ...stu.assignment } : null,
+        steps_by_id: { ...(stu.steps_by_id || {}) },
+        demos: scoredDemos,
+        demo_count: scoredDemos.length,
+        demo_drawn_total: (stu.demos || []).filter((d) => d.status !== "absent").length,
+        demo_avg: grade.demos_avg_2,
+        midterm_drop: stu.midterm_drop ? { ...stu.midterm_drop } : null,
+        final_drop: stu.final_drop ? { ...stu.final_drop } : null,
+        data_drops: dataDrops,
+        grade,
+      };
+    });
+    recentDrops.sort((a, b) => (Date.parse(b.released_at || "") || 0) - (Date.parse(a.released_at || "") || 0));
+    return {
+      ok: true,
+      class_id: cls.class_id,
+      course_id: cls.course_id,
+      course_key: cls.course_key,
+      display_name: cls.display_name,
+      policy: { ...st.policy },
+      has_calendar: true,
+      steps: stepsMeta,
+      projects,
+      students: studentsOut,
+      open_draws: st.open_draws.filter((d) => d.status === "drawn"),
+      recent_drops: recentDrops,
+    };
+  }
 
   // Seed realistic DSA Hybrid Section students & review activity for Teacher Mode Suite 9
   const dsaTeacherReviewStudents = [
@@ -2420,6 +2944,541 @@ function createStep2MockSupabase() {
           });
         }
 
+        // --- Step 7 Term Projects — Student & Teacher Mock RPCs ---
+        if (rpcName === "get_my_project_status") {
+          const cid = String(body?.p_course_id || "").trim().toLowerCase();
+          if (caller.isTeacher) {
+            return json(200, {
+              ok: true,
+              demo: true,
+              is_review: false,
+              course_id: cid,
+              policy: { steps_weight_pct: 30, demos_weight_pct: 30, final_weight_pct: 40, late_step_score_pct: 0, require_final_pass: true },
+              assigned: false,
+              assignment: null,
+              project: null,
+              steps: [],
+              demos: [],
+              data_drops: [],
+              grade: null,
+            });
+          }
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "Class pass required." });
+          const enrolled = enrolledClassesForStudent(st);
+          const matchCls = enrolled.find((c) => c.course_id === cid && (!body?.p_class_id || c.class_id === body.p_class_id)) || null;
+          if (!matchCls) {
+            const reviewCourses = new Set();
+            for (const c of enrolled) for (const rc of c.review_courses || []) reviewCourses.add(rc);
+            if (reviewCourses.has(cid)) {
+              return json(200, {
+                ok: true,
+                course_id: cid,
+                class_id: null,
+                is_review: true,
+                assigned: false,
+                assignment: null,
+                project: null,
+                steps: [],
+                demos: [],
+                data_drops: [],
+                grade: null,
+                message: "Term projects are for students enrolled in this course only.",
+              });
+            }
+            return json(200, { ok: false, error: "Not enrolled in this course." });
+          }
+          const clsState = getOrInitProjectClassState(matchCls);
+          const stepsMeta = cid === "dsa" ? STEP7_DSA_STEPS : STEP7_CP2_STEPS;
+          const stuRec = clsState.students.find((s) => s.student_id === st.student_id) || null;
+          const asgn = stuRec?.assignment || null;
+          const stepsOut = stepsMeta.map((m) => {
+            const sub = (stuRec?.steps_by_id && stuRec.steps_by_id[m.step_id]) || {};
+            return {
+              ...m,
+              status: sub.status || "not_started",
+              passed: Boolean(sub.passed),
+              passed_on_time: Boolean(sub.passed_on_time),
+              is_late: Boolean(sub.is_late),
+              raw_score: sub.raw_score ?? null,
+              effective_score: sub.effective_score ?? null,
+              attempt_count: Number(sub.attempt_count || 0),
+              ops_count: sub.ops_count ?? null,
+            };
+          });
+          const ownDemos = (stuRec?.demos || []).filter((d) => d.status === "scored");
+          const ownDrops = [stuRec?.midterm_drop, stuRec?.final_drop].filter(Boolean).map((d) => {
+            // Strictly strip any expected_output / fault_summary!
+            const copy = { ...d };
+            delete copy.expected_output;
+            delete copy.fault_summary;
+            return copy;
+          });
+          const grade = stuRec && asgn ? computeMockProjectGrade(stuRec, clsState.policy, stepsMeta) : null;
+          return json(200, {
+            ok: true,
+            course_id: cid,
+            class_id: matchCls.class_id,
+            display_name: matchCls.display_name,
+            is_review: false,
+            policy: { ...clsState.policy },
+            assigned: Boolean(asgn),
+            assignment: asgn ? { ...asgn } : null,
+            project: asgn ? { project_slug: asgn.project_slug, project_number: asgn.project_number, title: asgn.title, summary: asgn.summary, steps_meta: stepsMeta } : null,
+            steps: stepsOut,
+            demos: ownDemos,
+            data_drops: ownDrops,
+            grade,
+          });
+        }
+
+        if (rpcName === "get_project_step_dataset") {
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "Class pass required." });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const clsState = getOrInitProjectClassState(cls);
+          const stuRec = clsState.students.find((s) => s.student_id === st.student_id);
+          if (!stuRec || !stuRec.assignment) {
+            return json(200, { ok: false, error: "No project assigned." });
+          }
+          const stepId = String(body?.p_step_id || "").trim();
+          const payload = cls.course_id === "dsa"
+            ? {
+                step_id: stepId,
+                variant_index: stuRec.assignment.variant_index,
+                tasks: [
+                  { task_id: "T2", priority: 1 },
+                  { task_id: "T1", priority: 3 },
+                ],
+                duplicates: 1,
+              }
+            : {
+                step_id: stepId,
+                variant_index: stuRec.assignment.variant_index,
+                motor_id: "M1",
+                samples_a: [4.0, 6.0, 11.0, 4.0],
+                overload_a: 10.0,
+              };
+          // Strictly dataset_payload ONLY — NEVER expected_output or fault_summary!
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            project_slug: stuRec.assignment.project_slug,
+            step_id: stepId,
+            variant_index: stuRec.assignment.variant_index,
+            dataset_payload: payload,
+          });
+        }
+
+        if (rpcName === "submit_project_step") {
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "Class pass required." });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const clsState = getOrInitProjectClassState(cls);
+          const stepsMeta = cls.course_id === "dsa" ? STEP7_DSA_STEPS : STEP7_CP2_STEPS;
+          const stuRec = clsState.students.find((s) => s.student_id === st.student_id);
+          if (!stuRec || !stuRec.assignment) return json(200, { ok: false, error: "No project assigned." });
+          const stepId = String(body?.p_step_id || "").trim();
+          const out = body?.p_output && typeof body.p_output === "object" ? body.p_output : {};
+          const expected = cls.course_id === "dsa"
+            ? { dispatched_ids: ["T2", "T1"], duplicate_count: 1 }
+            : { mean_current_a: 6.25, overload_count: 1 };
+          const details = Object.entries(expected).map(([k, expVal]) => {
+            const hasKey = Object.prototype.hasOwnProperty.call(out, k);
+            const matched = hasKey && JSON.stringify(out[k]) === JSON.stringify(expVal);
+            return { key: k, matched, reason: !hasKey ? "missing_key" : matched ? "ok" : "mismatch" };
+          });
+          const matchedKeys = details.filter((d) => d.matched).length;
+          const passed = matchedKeys === details.length;
+          const prev = stuRec.steps_by_id[stepId] || { attempt_count: 0 };
+          const nextStep = {
+            step_id: stepId,
+            status: passed ? "on_time" : "failed",
+            passed,
+            passed_on_time: passed,
+            is_late: false,
+            raw_score: passed ? 100 : 0,
+            effective_score: passed ? 100 : 0,
+            attempt_count: (prev.attempt_count || 0) + 1,
+            ops_count: body?.p_ops ?? null,
+          };
+          stuRec.steps_by_id[stepId] = nextStep;
+          const grade = computeMockProjectGrade(stuRec, clsState.policy, stepsMeta);
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            project_slug: stuRec.assignment.project_slug,
+            step_id: stepId,
+            variant_index: stuRec.assignment.variant_index,
+            passed,
+            step_passed: passed,
+            passed_on_time: passed,
+            is_late: false,
+            status: nextStep.status,
+            raw_score: nextStep.raw_score,
+            effective_score: nextStep.effective_score,
+            attempt_count: nextStep.attempt_count,
+            matched_keys: matchedKeys,
+            total_keys: details.length,
+            details,
+            grade,
+          });
+        }
+
+        if (rpcName === "submit_project_data_drop") {
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "Class pass required." });
+          const dropId = String(body?.p_drop_id || "").trim();
+          let targetDrop = null;
+          for (const clsState of projectStateByClass.values()) {
+            const stuRec = clsState.students.find((s) => s.student_id === st.student_id);
+            if (!stuRec) continue;
+            if (stuRec.midterm_drop && stuRec.midterm_drop.drop_id === dropId) targetDrop = stuRec.midterm_drop;
+            if (stuRec.final_drop && stuRec.final_drop.drop_id === dropId) targetDrop = stuRec.final_drop;
+          }
+          if (!targetDrop) return json(200, { ok: false, error: "Data drop not found." });
+          const out = body?.p_output && typeof body.p_output === "object" ? body.p_output : {};
+          const expected = { peak_a: 12.0, overload_count: 1 };
+          const details = Object.entries(expected).map(([k, expVal]) => {
+            const hasKey = Object.prototype.hasOwnProperty.call(out, k);
+            const matched = hasKey && Number(out[k]) === Number(expVal);
+            return { key: k, matched, reason: !hasKey ? "missing_key" : matched ? "ok" : "mismatch" };
+          });
+          const matchedKeys = details.filter((d) => d.matched).length;
+          const outputPassed = matchedKeys === details.length;
+          const nowIso = new Date().toISOString();
+          const elapsedSec = Math.max(1, Math.round((Date.now() - (Date.parse(targetDrop.released_at) || Date.now())) / 1000));
+          targetDrop.submitted_output = out;
+          targetDrop.ops_count = body?.p_ops ?? null;
+          targetDrop.output_passed = outputPassed;
+          targetDrop.submitted_at = nowIso;
+          targetDrop.elapsed_seconds = elapsedSec;
+          return json(200, {
+            ok: true,
+            drop_id: dropId,
+            phase: targetDrop.phase,
+            project_slug: targetDrop.project_slug,
+            step_id: targetDrop.step_id,
+            variant_index: targetDrop.variant_index,
+            output_passed: outputPassed,
+            submitted_at: nowIso,
+            elapsed_seconds: elapsedSec,
+            matched_keys: matchedKeys,
+            total_keys: details.length,
+            details,
+          });
+        }
+
+        if (rpcName === "teacher_get_project_grid") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          return json(200, buildTeacherProjectGridResponse(cls));
+        }
+
+        if (rpcName === "teacher_set_project_policy") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const clsState = getOrInitProjectClassState(cls);
+          const p = body?.p_policy || {};
+          clsState.policy = {
+            steps_weight_pct: Number(p.steps_weight_pct ?? 30),
+            demos_weight_pct: Number(p.demos_weight_pct ?? 30),
+            final_weight_pct: Number(p.final_weight_pct ?? 40),
+            late_step_score_pct: Number(p.late_step_score_pct ?? 0),
+            require_final_pass: p.require_final_pass !== false,
+          };
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            policy: { ...clsState.policy },
+            recomputed_students: clsState.students.length,
+          });
+        }
+
+        if (rpcName === "teacher_assign_projects_random") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const clsState = getOrInitProjectClassState(cls);
+          const catalog = STEP7_PROJECTS_BY_COURSE[cls.course_id] || [];
+          const reassign = Boolean(body?.p_reassign_existing);
+          let assignedCount = 0;
+          let skippedCount = 0;
+          const usedCounts = new Map(catalog.map((p) => [p.project_slug, 0]));
+          for (const s of clsState.students) {
+            if (!reassign && s.assignment?.project_slug) {
+              usedCounts.set(s.assignment.project_slug, (usedCounts.get(s.assignment.project_slug) || 0) + 1);
+            }
+          }
+          for (let i = 0; i < clsState.students.length; i++) {
+            const s = clsState.students[i];
+            if (!reassign && s.assignment?.project_slug) {
+              skippedCount++;
+              continue;
+            }
+            const pick = catalog.slice().sort((a, b) => (usedCounts.get(a.project_slug) || 0) - (usedCounts.get(b.project_slug) || 0) || a.project_number - b.project_number)[0];
+            if (!pick) continue;
+            usedCounts.set(pick.project_slug, (usedCounts.get(pick.project_slug) || 0) + 1);
+            s.assignment = {
+              project_slug: pick.project_slug,
+              project_number: pick.project_number,
+              title: pick.title,
+              project_title: pick.title,
+              summary: pick.summary,
+              variant_index: (i * 7 + 3) % 40,
+              assigned_at: new Date().toISOString(),
+            };
+            assignedCount++;
+          }
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            assigned_count: assignedCount,
+            skipped_existing_count: skippedCount,
+            assignments: clsState.students.filter((s) => s.assignment).map((s) => ({
+              student_id: s.student_id,
+              student_no: s.student_no,
+              full_name: s.full_name,
+              ...s.assignment,
+            })),
+            project_counts: Object.fromEntries(usedCounts),
+          });
+        }
+
+        if (rpcName === "teacher_assign_student_project") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const clsState = getOrInitProjectClassState(cls);
+          const stepsMeta = cls.course_id === "dsa" ? STEP7_DSA_STEPS : STEP7_CP2_STEPS;
+          const stu = clsState.students.find((s) => s.student_id === body?.p_student_id);
+          const proj = (STEP7_PROJECTS_BY_COURSE[cls.course_id] || []).find((p) => p.project_slug === body?.p_project_slug);
+          if (!stu || !proj) return json(200, { ok: false, error: "Student or project not found." });
+          stu.assignment = {
+            project_slug: proj.project_slug,
+            project_number: proj.project_number,
+            title: proj.title,
+            project_title: proj.title,
+            summary: proj.summary,
+            variant_index: body?.p_variant_index != null ? Number(body.p_variant_index) : 9,
+            assigned_at: new Date().toISOString(),
+          };
+          return json(200, { ok: true, assignment: stu.assignment, grade: computeMockProjectGrade(stu, clsState.policy, stepsMeta) });
+        }
+
+        if (rpcName === "teacher_draw_demo_students") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const clsState = getOrInitProjectClassState(cls);
+          const count = Math.max(1, Number(body?.p_count) || 3);
+          const openStudentIds = new Set(clsState.open_draws.filter((d) => d.status === "drawn").map((d) => d.student_id));
+          const eligible = clsState.students
+            .filter((s) => s.assignment && !openStudentIds.has(s.student_id))
+            .slice()
+            .sort((a, b) => {
+              const ca = (a.demos || []).filter((d) => d.status !== "absent").length;
+              const cb = (b.demos || []).filter((d) => d.status !== "absent").length;
+              return ca - cb || String(a.student_no || "").localeCompare(String(b.student_no || ""));
+            });
+          const picked = eligible.slice(0, count);
+          const created = picked.map((s) => {
+            const drawId = `draw-s7-${++step7DrawSeq}`;
+            const prevCount = (s.demos || []).filter((d) => d.status === "scored").length;
+            const drawObj = {
+              id: drawId,
+              draw_id: drawId,
+              class_id: cls.class_id,
+              student_id: s.student_id,
+              student_no: s.student_no,
+              full_name: s.full_name,
+              project_slug: s.assignment.project_slug,
+              project_number: s.assignment.project_number,
+              project_title: s.assignment.project_title || s.assignment.title,
+              variant_index: s.assignment.variant_index,
+              previous_demo_count: prevCount,
+              week: body?.p_week ?? null,
+              session_label: body?.p_session_label ?? null,
+              status: "drawn",
+              score: null,
+              note: null,
+              drawn_at: new Date().toISOString(),
+            };
+            clsState.open_draws.push(drawObj);
+            return drawObj;
+          });
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            week: body?.p_week ?? null,
+            session_label: body?.p_session_label ?? null,
+            drawn_count: created.length,
+            draws: created,
+          });
+        }
+
+        if (rpcName === "teacher_score_demo") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const drawId = String(body?.p_draw_id || "");
+          for (const [cidKey, clsState] of projectStateByClass.entries()) {
+            const idx = clsState.open_draws.findIndex((d) => d.draw_id === drawId);
+            if (idx < 0) continue;
+            const draw = clsState.open_draws[idx];
+            draw.status = "scored";
+            draw.score = Number(body?.p_score);
+            draw.note = body?.p_note || null;
+            draw.scored_at = new Date().toISOString();
+            clsState.open_draws.splice(idx, 1);
+            const stu = clsState.students.find((s) => s.student_id === draw.student_id);
+            if (stu) stu.demos.push({ ...draw });
+            const cls = classes.get(cidKey);
+            const stepsMeta = cls?.course_id === "dsa" ? STEP7_DSA_STEPS : STEP7_CP2_STEPS;
+            return json(200, {
+              ok: true,
+              draw,
+              grade: stu ? computeMockProjectGrade(stu, clsState.policy, stepsMeta) : null,
+            });
+          }
+          return json(200, { ok: false, error: "Demo draw not found." });
+        }
+
+        if (rpcName === "teacher_mark_demo_absent_and_redraw") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const drawId = String(body?.p_draw_id || "");
+          for (const [cidKey, clsState] of projectStateByClass.entries()) {
+            const idx = clsState.open_draws.findIndex((d) => d.draw_id === drawId);
+            if (idx < 0) continue;
+            const absentDraw = clsState.open_draws[idx];
+            absentDraw.status = "absent";
+            clsState.open_draws.splice(idx, 1);
+            const openIds = new Set(clsState.open_draws.filter((d) => d.status === "drawn").map((d) => d.student_id));
+            openIds.add(absentDraw.student_id);
+            const nextStu = clsState.students
+              .filter((s) => s.assignment && !openIds.has(s.student_id))
+              .sort((a, b) => (a.demos || []).length - (b.demos || []).length)[0] || null;
+            let replacement = null;
+            if (nextStu) {
+              const repId = `draw-s7-${++step7DrawSeq}`;
+              replacement = {
+                id: repId,
+                draw_id: repId,
+                class_id: cidKey,
+                student_id: nextStu.student_id,
+                student_no: nextStu.student_no,
+                full_name: nextStu.full_name,
+                project_slug: nextStu.assignment.project_slug,
+                project_number: nextStu.assignment.project_number,
+                project_title: nextStu.assignment.project_title || nextStu.assignment.title,
+                variant_index: nextStu.assignment.variant_index,
+                previous_demo_count: (nextStu.demos || []).filter((d) => d.status === "scored").length,
+                week: absentDraw.week,
+                session_label: absentDraw.session_label,
+                status: "drawn",
+                score: null,
+                note: null,
+                drawn_at: new Date().toISOString(),
+              };
+              clsState.open_draws.push(replacement);
+            }
+            return json(200, { ok: true, absent_draw: absentDraw, replacement_draw: replacement });
+          }
+          return json(200, { ok: false, error: "Demo draw not found." });
+        }
+
+        if (rpcName === "teacher_release_data_drop") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const clsState = getOrInitProjectClassState(cls);
+          const stu = clsState.students.find((s) => s.student_id === body?.p_student_id);
+          if (!stu || !stu.assignment) return json(200, { ok: false, error: "Assigned student not found." });
+          const phase = String(body?.p_phase || "final").toLowerCase() === "midterm" ? "midterm" : "final";
+          const dropId = `drop-s7-${++step7DropSeq}`;
+          const drop = {
+            id: dropId,
+            drop_id: dropId,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            student_id: stu.student_id,
+            student_no: stu.student_no,
+            full_name: stu.full_name,
+            project_slug: stu.assignment.project_slug,
+            project_number: stu.assignment.project_number,
+            project_title: stu.assignment.project_title || stu.assignment.title,
+            step_id: phase === "midterm" ? (cls.course_id === "dsa" ? "w07_improve1" : "w07_numpy_plot") : (cls.course_id === "dsa" ? "w14_bench" : "w12_extend"),
+            phase,
+            variant_index: 40 + (step7DropSeq % 5),
+            released_at: new Date().toISOString(),
+            dataset_payload: { unseen: true, drop_seq: step7DropSeq },
+            submitted_output: null,
+            ops_count: null,
+            output_passed: null,
+            submitted_at: null,
+            elapsed_seconds: null,
+            live_change_task: null,
+            live_change_status: null,
+            presentation_score: null,
+            presentation_passed: null,
+            teacher_note: null,
+            scored_at: null,
+          };
+          if (phase === "midterm") stu.midterm_drop = drop;
+          else stu.final_drop = drop;
+          return json(200, { ok: true, drop });
+        }
+
+        if (rpcName === "teacher_score_data_drop") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const dropId = String(body?.p_drop_id || "");
+          for (const [cidKey, clsState] of projectStateByClass.entries()) {
+            const cls = classes.get(cidKey);
+            const stepsMeta = cls?.course_id === "dsa" ? STEP7_DSA_STEPS : STEP7_CP2_STEPS;
+            for (const stu of clsState.students) {
+              const target =
+                (stu.midterm_drop && stu.midterm_drop.drop_id === dropId ? stu.midterm_drop : null) ||
+                (stu.final_drop && stu.final_drop.drop_id === dropId ? stu.final_drop : null);
+              if (!target) continue;
+              target.live_change_task = body?.p_live_change_task || null;
+              target.live_change_status = body?.p_live_change_status || null;
+              target.presentation_score = Number(body?.p_score);
+              target.presentation_passed = Boolean(body?.p_passed);
+              target.teacher_note = body?.p_note || null;
+              target.scored_at = new Date().toISOString();
+              return json(200, {
+                ok: true,
+                drop: target,
+                grade: computeMockProjectGrade(stu, clsState.policy, stepsMeta),
+              });
+            }
+          }
+          return json(200, { ok: false, error: "Data drop not found." });
+        }
+
         return json(200, { ok: true });
       }
 
@@ -2436,6 +3495,7 @@ function createStep2MockSupabase() {
     classes,
     progressStore,
     reviewActivities,
+    CP2_GOOGLE_CLASS_ID,
     DSA_HYBRID_CLASS_ID,
     DSA_REVIEW_CLASS_ID,
   };
@@ -4858,6 +5918,551 @@ async function main() {
       );
 
       await ctx.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // SUITE 12: Step 7 — Student Project Lab & Weekly In-Class Schedule
+    // -----------------------------------------------------------------------
+    console.log("\n=== SUITE 12: STEP 7 (STUDENT PROJECT LAB & WEEKLY IN-CLASS SCHEDULE) ===");
+    {
+      // 12A. Course Home displays CP2 (5 h / week) & DSA (3 h / week) schedules on enrolled cards, hidden on review cards
+      const ctxMulti = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+      await mock.installOnContext(ctxMulti, { sessionKey: "multiGoogle" });
+      const pMulti = await ctxMulti.newPage();
+      const monMulti = attachPageMonitors(pMulti);
+      await pMulti.goto(`${baseOrigin}/courses/pyquest/`, { waitUntil: "networkidle" });
+      await pMulti.waitForSelector("#pq-course-home-root:not(.hide)", { timeout: 10000 });
+      const multiSchedAudit = await pMulti.evaluate(() => ({
+        cp2Sched: document.querySelector('.pq-course-card:not(.pq-course-card-review)[data-course-id="cp2"] [data-pq-schedule="cp2"]')?.innerText || "",
+        dsaSched: document.querySelector('.pq-course-card:not(.pq-course-card-review)[data-course-id="dsa"] [data-pq-schedule="dsa"]')?.innerText || "",
+        reviewSchedCount: document.querySelectorAll(".pq-course-card-review [data-pq-schedule]").length,
+      }));
+      await ctxMulti.close();
+
+      const ctxRevHome = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+      await mock.installOnContext(ctxRevHome, { sessionKey: "dsaReviewGoogle" });
+      const pRevHome = await ctxRevHome.newPage();
+      const monRevHome = attachPageMonitors(pRevHome);
+      await pRevHome.goto(`${baseOrigin}/courses/pyquest/`, { waitUntil: "networkidle" });
+      await pRevHome.waitForSelector("#pq-course-home-root:not(.hide)", { timeout: 10000 });
+      const revHomeSchedAudit = await pRevHome.evaluate(() => ({
+        dsaEnrolledSched: document.querySelector('.pq-course-card:not(.pq-course-card-review)[data-course-id="dsa"] [data-pq-schedule="dsa"]')?.innerText || "",
+        cp2ReviewCardExists: Boolean(document.querySelector('.pq-course-card-review[data-course-id="cp2"]')),
+        reviewSchedCount: document.querySelectorAll(".pq-course-card-review [data-pq-schedule]").length,
+      }));
+      await ctxRevHome.close();
+
+      check(
+        "step7-course-home-schedules: displays CP2 (5 h / week) & DSA (3 h / week) schedules on enrolled cards and hides them on review cards",
+        multiSchedAudit.cp2Sched.includes("5 h / week") &&
+          /random demos/i.test(multiSchedAudit.cp2Sched) &&
+          multiSchedAudit.dsaSched.includes("3 h / week") &&
+          /random demos/i.test(multiSchedAudit.dsaSched) &&
+          multiSchedAudit.reviewSchedCount === 0 &&
+          revHomeSchedAudit.dsaEnrolledSched.includes("3 h / week") &&
+          revHomeSchedAudit.cp2ReviewCardExists &&
+          revHomeSchedAudit.reviewSchedCount === 0 &&
+          monMulti.consoleErrors.length === 0 &&
+          monMulti.pageErrors.length === 0 &&
+          monRevHome.consoleErrors.length === 0 &&
+          monRevHome.pageErrors.length === 0,
+        `cp2Ok=${multiSchedAudit.cp2Sched.includes("5 h / week")}, dsaOk=${multiSchedAudit.dsaSched.includes("3 h / week")}, reviewHidden=${revHomeSchedAudit.cp2ReviewCardExists && revHomeSchedAudit.reviewSchedCount === 0}`
+      );
+
+      // 12B & 12C. Student CP2 & DSA #projects workspace with real local Python 3 PQ_HARNESS
+      const pyWorker = startLocalPqHarnessWorker();
+      try {
+        // 12B. CP2 #projects assigned student flow (Load Dataset -> Submit Step -> Live Data Drop -> Demos -> Pass Gate + Screenshot)
+        const ctxCp2 = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+        await mock.installOnContext(ctxCp2, { sessionKey: "cp2Step5Google" });
+        const page = await ctxCp2.newPage();
+        const mon = attachPageMonitors(page);
+        await page.exposeFunction("__pqLocalHarnessDispatch", (cmd, spec) => pyWorker.dispatch(cmd, spec));
+
+        await page.goto(`${baseOrigin}/courses/pyquest/cp2/`, { waitUntil: "networkidle" });
+        await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+        await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "cp2", { timeout: 10000 });
+        await dismissOnboardingIfOpen(page);
+
+        // Wire PQ.Py.call to real local Python 3 PQ_HARNESS worker
+        await page.evaluate(() => {
+          if (globalThis.PQ && PQ.Py) {
+            PQ.Py.status = "ready";
+            PQ.Py.ensure = async () => {};
+            PQ.Py.call = async (cmd, spec) => {
+              const out = await globalThis.__pqLocalHarnessDispatch(cmd, spec);
+              if (out && out.harness_error) throw new Error(out.harness_error);
+              return out;
+            };
+          }
+        });
+
+        const rpcIdxCp2 = mock.rpcLog.length;
+        await page.evaluate(() => { location.hash = "#projects"; });
+        await page.waitForSelector('[data-pq-assigned-project="motor-current"]', { timeout: 12000 });
+        await page.waitForSelector('[data-pq-load-dataset="w07_numpy_plot"]', { timeout: 10000 });
+
+        const cp2InitialAudit = await page.evaluate(() => {
+          const plDesc = Object.getOwnPropertyDescriptor(globalThis, "PQProjectLab");
+          const catDesc = Object.getOwnPropertyDescriptor(globalThis, "PQ_CP2_PROJECTS");
+          const headerText = document.querySelector('[data-pq-assigned-project="motor-current"]')?.innerText || "";
+          const specHref = document.querySelector('[data-pq-assigned-project="motor-current"] a[href*="motor-current.html"]')?.getAttribute("href") || "";
+          const schedText = document.querySelector('[data-pq-projects-schedule="cp2"]')?.innerText || "";
+          const stepRows = [...document.querySelectorAll("[data-pq-step-row]")].map((el) => ({
+            id: el.dataset.pqStepRow,
+            text: el.innerText,
+          }));
+          const demosText = document.querySelector('[data-pq-project-demos-card="true"]')?.innerText || "";
+          const gradeText = document.querySelector('[data-pq-project-grade-card="true"]')?.innerText || "";
+          const gateAttr = document.querySelector("[data-pq-project-pass-gate]")?.dataset.pqProjectPassGate || "";
+          const midDropText = document.querySelector('[data-pq-data-drop="drop-cp2-emre-mid"]')?.innerText || "";
+          const finDropText = document.querySelector('[data-pq-data-drop="drop-cp2-emre-fin"]')?.innerText || "";
+          const hasFinTimer = Boolean(document.querySelector('[data-pq-drop-timer="drop-cp2-emre-fin"]'));
+          return {
+            projLabFrozen: Boolean(globalThis.PQProjectLab && Object.isFrozen(PQProjectLab) && plDesc && plDesc.writable === false),
+            catalogFrozen: Boolean(globalThis.PQ_CP2_PROJECTS && Object.isFrozen(PQ_CP2_PROJECTS) && catDesc && catDesc.writable === false),
+            headerText,
+            specHref,
+            schedText,
+            stepRows,
+            demosText,
+            gradeText,
+            gateAttr,
+            midDropText,
+            finDropText,
+            hasFinTimer,
+          };
+        });
+
+        // Click "Load My Dataset" for w07_numpy_plot
+        await page.click('[data-pq-load-dataset="w07_numpy_plot"]');
+        await page.waitForFunction(
+          () => (document.querySelector('[data-pq-step-workspace="w07_numpy_plot"]')?.innerText || "").includes("DATASET loaded"),
+          { timeout: 10000 }
+        );
+
+        // Fill step code & click "Submit Step to Server"
+        const cp2StepCode = [
+          "def run_step(dataset):",
+          "    vals = dataset['samples_a']",
+          "    lim = dataset['overload_a']",
+          "    return {",
+          "        'mean_current_a': round(sum(vals) / len(vals), 4),",
+          "        'overload_count': sum(1 for x in vals if x > lim),",
+          "    }",
+        ].join("\n");
+        const stepTa = page.locator('[data-pq-step-workspace="w07_numpy_plot"] textarea');
+        await stepTa.fill(cp2StepCode);
+        await page.click('[data-pq-submit-step="w07_numpy_plot"]');
+        await page.waitForFunction(
+          () => document.querySelector('[data-pq-step-row="w07_numpy_plot"] [data-pq-step-status="on_time"]') !== null,
+          { timeout: 12000 }
+        );
+
+        // Fill Live Data Drop code for Final drop & click "Run & Submit Live Output"
+        const cp2DropCode = [
+          "def run_step(dataset):",
+          "    vals = dataset['samples_a']",
+          "    lim = dataset['limit_a']",
+          "    return {",
+          "        'peak_a': max(vals),",
+          "        'overload_count': sum(1 for x in vals if x > lim),",
+          "    }",
+        ].join("\n");
+        const dropTa = page.locator('[data-pq-data-drop="drop-cp2-emre-fin"] textarea');
+        await dropTa.fill(cp2DropCode);
+        await page.click('[data-pq-submit-drop="drop-cp2-emre-fin"]');
+        await page.waitForFunction(
+          () => /Live output verified by server/i.test(document.querySelector('[data-pq-data-drop="drop-cp2-emre-fin"]')?.innerText || ""),
+          { timeout: 12000 }
+        );
+        // Allow background refresh to settle cleanly before visual screenshot
+        await page.waitForTimeout(350);
+
+        const cp2AfterAudit = await page.evaluate(() => ({
+          stepVerdict: document.querySelector('[data-pq-step-workspace="w07_numpy_plot"]')?.innerText || "",
+          finDropText: document.querySelector('[data-pq-data-drop="drop-cp2-emre-fin"]')?.innerText || "",
+          gradeText: document.querySelector('[data-pq-project-grade-card="true"]')?.innerText || "",
+          stepRowStatus: document.querySelector('[data-pq-step-row="w07_numpy_plot"] [data-pq-step-status]')?.dataset.pqStepStatus || "",
+        }));
+
+        if (SCREENSHOT_DIR) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const shotPath = path.join(SCREENSHOT_DIR, "step7-student-project-lab.png");
+          await page.screenshot({ path: shotPath, fullPage: true });
+          savedScreenshots.push(shotPath);
+        }
+
+        const cp2Rpcs = mock.rpcLog.slice(rpcIdxCp2).map((r) => r.rpcName);
+        check(
+          "step7-student-cp2-projects: renders assigned project, Variant #7, 30/30/40 policy, 6 calendar steps, Load Dataset, Submit Step, own Demos, Live Data Drop + Live change & mandatory final pass gate",
+          cp2InitialAudit.projLabFrozen &&
+            cp2InitialAudit.catalogFrozen &&
+            cp2InitialAudit.schedText.includes("5 h / week") &&
+            cp2InitialAudit.headerText.includes("Motor Current Anomaly Reporter") &&
+            cp2InitialAudit.headerText.includes("Your Dataset Variant #7") &&
+            cp2InitialAudit.headerText.includes("30% weekly steps") &&
+            cp2InitialAudit.headerText.includes("30% random demos") &&
+            cp2InitialAudit.headerText.includes("40% final live presentation") &&
+            cp2InitialAudit.specHref.includes("spring/cp2/projects/motor-current.html") &&
+            cp2InitialAudit.stepRows.length === 6 &&
+            cp2InitialAudit.stepRows.every((r) => /Due /i.test(r.text)) &&
+            cp2InitialAudit.demosText.includes("2/2") &&
+            cp2InitialAudit.demosText.includes("1/2") &&
+            cp2InitialAudit.demosText.includes("Explained CSV cleaning") &&
+            !cp2InitialAudit.demosText.includes("Ömer") &&
+            cp2InitialAudit.midDropText.includes("Live change: Yes") &&
+            cp2InitialAudit.finDropText.includes("Live Data Drop Released — Final Presentation") &&
+            cp2InitialAudit.hasFinTimer &&
+            cp2InitialAudit.gateAttr === "final_required" &&
+            cp2InitialAudit.gradeText.includes("Not passed — final live presentation required") &&
+            cp2AfterAudit.stepRowStatus === "on_time" &&
+            /Passed on time/i.test(cp2AfterAudit.stepVerdict) &&
+            /Live output verified by server/i.test(cp2AfterAudit.finDropText) &&
+            /Recorded elapsed time:/i.test(cp2AfterAudit.finDropText) &&
+            cp2Rpcs.includes("get_my_project_status") &&
+            cp2Rpcs.includes("get_project_step_dataset") &&
+            cp2Rpcs.includes("submit_project_step") &&
+            cp2Rpcs.includes("submit_project_data_drop") &&
+            mon.consoleErrors.length === 0 &&
+            mon.pageErrors.length === 0,
+          `steps=${cp2InitialAudit.stepRows.length}, stepStatus=${cp2AfterAudit.stepRowStatus}, gate=${cp2InitialAudit.gateAttr}, rpcs=[${[...new Set(cp2Rpcs)].join(",")}], errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+        );
+
+        await ctxCp2.close();
+
+        // 12C. DSA #projects assigned student flow (5 steps, 3 h / week, Variant #12, Load -> Submit -> Passed gate)
+        const ctxDsa = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+        await mock.installOnContext(ctxDsa, { sessionKey: "dsaStep6Google" });
+        const pDsa = await ctxDsa.newPage();
+        const monDsa = attachPageMonitors(pDsa);
+        await pDsa.exposeFunction("__pqLocalHarnessDispatch", (cmd, spec) => pyWorker.dispatch(cmd, spec));
+
+        await pDsa.goto(`${baseOrigin}/courses/pyquest/dsa/`, { waitUntil: "networkidle" });
+        await pDsa.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+        await pDsa.waitForFunction(() => PQPlatform.getActiveCourseId() === "dsa", { timeout: 10000 });
+        await dismissOnboardingIfOpen(pDsa);
+
+        await pDsa.evaluate(() => {
+          if (globalThis.PQ && PQ.Py) {
+            PQ.Py.status = "ready";
+            PQ.Py.ensure = async () => {};
+            PQ.Py.call = async (cmd, spec) => {
+              const out = await globalThis.__pqLocalHarnessDispatch(cmd, spec);
+              if (out && out.harness_error) throw new Error(out.harness_error);
+              return out;
+            };
+          }
+        });
+
+        await pDsa.evaluate(() => { location.hash = "#projects"; });
+        await pDsa.waitForSelector('[data-pq-assigned-project="robot-scheduler"]', { timeout: 12000 });
+        await pDsa.waitForSelector('[data-pq-load-dataset="w07_improve1"]', { timeout: 10000 });
+
+        await pDsa.click('[data-pq-load-dataset="w07_improve1"]');
+        await pDsa.waitForFunction(
+          () => (document.querySelector('[data-pq-step-workspace="w07_improve1"]')?.innerText || "").includes("DATASET loaded"),
+          { timeout: 10000 }
+        );
+        const dsaStepCode = [
+          "def run_step(dataset):",
+          "    ordered = sorted(dataset['tasks'], key=lambda t: (t['priority'], t['task_id']))",
+          "    return {'dispatched_ids': [t['task_id'] for t in ordered], 'duplicate_count': dataset['duplicates']}",
+        ].join("\n");
+        await pDsa.locator('[data-pq-step-workspace="w07_improve1"] textarea').fill(dsaStepCode);
+        await pDsa.click('[data-pq-submit-step="w07_improve1"]');
+        await pDsa.waitForFunction(
+          () => document.querySelector('[data-pq-step-row="w07_improve1"] [data-pq-step-status="on_time"]') !== null,
+          { timeout: 12000 }
+        );
+
+        const dsaProjAudit = await pDsa.evaluate(() => {
+          const catDesc = Object.getOwnPropertyDescriptor(globalThis, "PQ_DSA_PROJECTS");
+          return {
+            catalogFrozen: Boolean(globalThis.PQ_DSA_PROJECTS && Object.isFrozen(PQ_DSA_PROJECTS) && catDesc && catDesc.writable === false),
+            schedText: document.querySelector('[data-pq-projects-schedule="dsa"]')?.innerText || "",
+            headerText: document.querySelector('[data-pq-assigned-project="robot-scheduler"]')?.innerText || "",
+            stepCount: document.querySelectorAll("[data-pq-step-row]").length,
+            demosText: document.querySelector('[data-pq-project-demos-card="true"]')?.innerText || "",
+            gateAttr: document.querySelector("[data-pq-project-pass-gate]")?.dataset.pqProjectPassGate || "",
+            stepStatus: document.querySelector('[data-pq-step-row="w07_improve1"] [data-pq-step-status]')?.dataset.pqStepStatus || "",
+          };
+        });
+
+        check(
+          "step7-student-dsa-projects: renders DSA Project Lab (3 h / week, 5 steps, Variant #12, Load & Submit Step, own Demos & Passed gate)",
+          dsaProjAudit.catalogFrozen &&
+            dsaProjAudit.schedText.includes("3 h / week") &&
+            dsaProjAudit.headerText.includes("Priority Robot Task Scheduler") &&
+            dsaProjAudit.headerText.includes("Your Dataset Variant #12") &&
+            dsaProjAudit.stepCount === 5 &&
+            dsaProjAudit.demosText.includes("2/2") &&
+            dsaProjAudit.gateAttr === "passed" &&
+            dsaProjAudit.stepStatus === "on_time" &&
+            monDsa.consoleErrors.length === 0 &&
+            monDsa.pageErrors.length === 0,
+          `steps=${dsaProjAudit.stepCount}, stepStatus=${dsaProjAudit.stepStatus}, gate=${dsaProjAudit.gateAttr}, errs=${monDsa.consoleErrors.length + monDsa.pageErrors.length}`
+        );
+
+        await ctxDsa.close();
+      } finally {
+        pyWorker.close();
+      }
+
+      // 12D. Review-only student visiting CP2 #projects sees plain enrolled-only notice & ZERO graded submit controls
+      {
+        const ctxRev = await browser.newContext({ viewport: { width: 1400, height: 960 } });
+        await mock.installOnContext(ctxRev, { sessionKey: "dsaReviewGoogle" });
+        const pRev = await ctxRev.newPage();
+        const monRev = attachPageMonitors(pRev);
+
+        await pRev.goto(`${baseOrigin}/courses/pyquest/cp2/`, { waitUntil: "networkidle" });
+        await pRev.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+        await pRev.waitForFunction(() => PQPlatform.getActiveCourseId() === "cp2", { timeout: 10000 });
+        await dismissOnboardingIfOpen(pRev);
+
+        const rpcIdxRev = mock.rpcLog.length;
+        await pRev.evaluate(() => { location.hash = "#projects"; });
+        await pRev.waitForSelector('[data-pq-project-review-only="true"]', { timeout: 10000 });
+
+        const revProjAudit = await pRev.evaluate(() => ({
+          text: document.querySelector('[data-pq-project-review-only="true"]')?.innerText || "",
+          submitStepBtns: document.querySelectorAll("[data-pq-submit-step]").length,
+          submitDropBtns: document.querySelectorAll("[data-pq-submit-drop]").length,
+          loadDatasetBtns: document.querySelectorAll("[data-pq-load-dataset]").length,
+        }));
+        const revRpcs = mock.rpcLog.slice(rpcIdxRev).map((r) => r.rpcName);
+
+        check(
+          "step7-review-only-projects: review-only student visiting CP2 #projects sees plain enrolled-only notice with ZERO graded submit controls",
+          /Term projects are for enrolled students only/i.test(revProjAudit.text) &&
+            /review access/i.test(revProjAudit.text) &&
+            revProjAudit.submitStepBtns === 0 &&
+            revProjAudit.submitDropBtns === 0 &&
+            revProjAudit.loadDatasetBtns === 0 &&
+            !revRpcs.includes("submit_project_step") &&
+            !revRpcs.includes("get_project_step_dataset") &&
+            monRev.consoleErrors.length === 0 &&
+            monRev.pageErrors.length === 0,
+          `submitBtns=${revProjAudit.submitStepBtns + revProjAudit.submitDropBtns}, loadBtns=${revProjAudit.loadDatasetBtns}, errs=${monRev.consoleErrors.length + monRev.pageErrors.length}`
+        );
+
+        await ctxRev.close();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SUITE 13: Step 7 — Teacher Mode "Projects" Tab (CP1 notice, CP2 & DSA
+    //           Policy Editor, Random Draw, Fair Demo Drawer, Live Data Drop,
+    //           Student × Steps Grid & UTF-8 BOM Formula-Safe CSV)
+    // -----------------------------------------------------------------------
+    console.log('\n=== SUITE 13: STEP 7 (TEACHER MODE "PROJECTS" TAB & CSV EXPORT) ===');
+    {
+      const ctxT = await browser.newContext({ viewport: { width: 1440, height: 980 }, acceptDownloads: true });
+      await mock.installOnContext(ctxT, { sessionKey: "teacher" });
+      const page = await ctxT.newPage();
+      const mon = attachPageMonitors(page);
+
+      // 13A. CP1 #teacher "Projects" tab renders plain CP2/DSA notice
+      await page.goto(`${baseOrigin}/courses/pyquest/cp1/#teacher`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+      await dismissOnboardingIfOpen(page);
+      await page.waitForSelector(".seg button", { timeout: 10000 });
+      await page.locator(".seg button", { hasText: /^Projects$/ }).click();
+      await page.waitForSelector('[data-project-notice="cp1"]', { timeout: 10000 });
+      const cp1NoticeText = await page.locator('[data-project-notice="cp1"]').textContent();
+
+      check(
+        'step7-teacher-cp1-notice: CP1 #teacher "Projects" tab shows plain CP2 & DSA notice with quick course switchers',
+        /Term Projects Apply to CP2 and DSA/i.test(cp1NoticeText || "") &&
+          /Switch to CP2/i.test(cp1NoticeText || "") &&
+          /Switch to DSA/i.test(cp1NoticeText || ""),
+        `noticeLen=${(cp1NoticeText || "").length}`
+      );
+
+      // 13B. Switch to CP2 -> open #teacher "Projects" tab -> full workflow + screenshot + CSV
+      await page.click('[data-action="switch-to-cp2"]');
+      await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "cp2", { timeout: 12000 });
+      await page.evaluate(() => { location.hash = "#teacher"; });
+      await page.waitForSelector(".seg button", { timeout: 10000 });
+      await page.locator(".seg button", { hasText: /^Projects$/ }).click();
+      await page.waitForSelector(".pq-teacher-projects", { timeout: 10000 });
+
+      // Select our seeded CP2 Google Section class
+      await page.waitForSelector('.pq-teacher-projects select', { timeout: 10000 });
+      await page.locator('.pq-teacher-projects select').first().selectOption(mock.CP2_GOOGLE_CLASS_ID);
+      await page.waitForSelector('[data-section="project-policy"]', { timeout: 10000 });
+      await page.waitForSelector('tr[data-project-student="s-cp2-step5"]', { timeout: 10000 });
+
+      const rpcIdxT = mock.rpcLog.length;
+
+      // Policy Editor: verify default 30/30/40 + late 0% + require_final_pass -> save 25/35/40 -> restore 30/30/40
+      const initialPolicyVals = await page.evaluate(() => ({
+        steps: document.querySelector('[data-project-policy="steps_weight_pct"]')?.value,
+        demos: document.querySelector('[data-project-policy="demos_weight_pct"]')?.value,
+        finalW: document.querySelector('[data-project-policy="final_weight_pct"]')?.value,
+        late: document.querySelector('[data-project-policy="late_step_score_pct"]')?.value,
+        reqFinal: document.querySelector('[data-project-policy="require_final_pass"]')?.checked,
+        policyCardText: document.querySelector('[data-section="project-policy"]')?.innerText || "",
+      }));
+      await page.fill('[data-project-policy="steps_weight_pct"]', "25");
+      await page.fill('[data-project-policy="demos_weight_pct"]', "35");
+      await page.click('button[data-action="save-project-policy"]');
+      await page.waitForFunction(
+        () => /Project grading policy saved/i.test(document.querySelector(".pq-teacher-projects [role='status']")?.textContent || ""),
+        { timeout: 10000 }
+      );
+      await page.fill('[data-project-policy="steps_weight_pct"]', "30");
+      await page.fill('[data-project-policy="demos_weight_pct"]', "30");
+      await page.click('button[data-action="save-project-policy"]');
+      await page.waitForTimeout(250);
+
+      // Assign Projects by Random Draw (assigns Defne Aksoy, leaving existing 3 intact)
+      await page.click('button[data-action="assign-projects-random"]');
+      await page.waitForFunction(
+        () => /4 \/ 4 assigned/i.test(document.querySelector('[data-section="project-assignments"]')?.innerText || ""),
+        { timeout: 10000 }
+      );
+
+      // Fair Demo Drawer: Draw 2 students -> score first card 2/2 -> Mark Absent & Redraw second card
+      await page.fill('[data-field="demo-draw-count"]', "2");
+      await page.fill('[data-field="demo-session-label"]', "Week 6 Lab");
+      await page.click('button[data-action="draw-demo-students"]');
+      await page.waitForFunction(
+        () => document.querySelectorAll(".pq-proj-demo-card").length === 2,
+        { timeout: 10000 }
+      );
+      const firstDrawId = await page.locator(".pq-proj-demo-card").first().getAttribute("data-demo-draw-id");
+      const firstCard = page.locator(`.pq-proj-demo-card[data-demo-draw-id="${firstDrawId}"]`);
+      await firstCard.locator('button[data-demo-score="2"]').click();
+      await firstCard.locator('[data-field="demo-note"]').fill("Explained NumPy vectorization clearly");
+      await firstCard.locator('button[data-action="save-demo-score"]').click();
+      await page.waitForFunction(
+        (id) => !document.querySelector(`.pq-proj-demo-card[data-demo-draw-id="${id}"]`),
+        firstDrawId,
+        { timeout: 10000 }
+      );
+
+      const secondDrawId = await page.locator(".pq-proj-demo-card").first().getAttribute("data-demo-draw-id");
+      await page.locator(`.pq-proj-demo-card[data-demo-draw-id="${secondDrawId}"] button[data-action="mark-demo-absent"]`).click();
+      await page.waitForFunction(
+        (id) => !document.querySelector(`.pq-proj-demo-card[data-demo-draw-id="${id}"]`) && document.querySelectorAll(".pq-proj-demo-card").length === 1,
+        secondDrawId,
+        { timeout: 10000 }
+      );
+      const replacementDrawId = await page.locator(".pq-proj-demo-card").first().getAttribute("data-demo-draw-id");
+
+      // Live Data Drop Control: Release Unseen Dataset (Midterm for Ömer) + Score Emre's submitted Final Drop
+      await page.locator('[data-section="project-data-drops"] [data-field="drop-student"]').selectOption("s-cp2-p2");
+      await page.locator('[data-section="project-data-drops"] [data-field="drop-phase"]').selectOption("midterm");
+      await page.click('button[data-action="release-data-drop"]');
+      await page.waitForFunction(
+        () => /Released unseen dataset/i.test(document.querySelector(".pq-teacher-projects [role='status']")?.textContent || ""),
+        { timeout: 10000 }
+      );
+
+      // Grade Emre's Final drop (Yes + 88 + Pass) -> flips Emre's grid badge to PASS while Ömer stays FAIL (Final required)
+      const emreDropCard = page.locator('.pq-proj-drop-card[data-drop-id="drop-cp2-emre-fin"]');
+      await emreDropCard.locator('[data-field="live-change-task"]').fill("Add stall RPM guard at 350 RPM");
+      await emreDropCard.locator('button[data-live-change="yes"]').click();
+      await emreDropCard.locator('[data-field="presentation-score"]').fill("88");
+      await emreDropCard.locator('button[data-presentation-passed="pass"]').click();
+      await emreDropCard.locator('[data-field="teacher-note"]').fill("Clean live edit and clear explanation");
+      await emreDropCard.locator('button[data-action="save-drop-result"]').click();
+      await page.waitForFunction(
+        () => document.querySelector('tr[data-project-student="s-cp2-step5"] [data-project-passed="true"]') !== null,
+        { timeout: 10000 }
+      );
+
+      if (SCREENSHOT_DIR) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const shotPath = path.join(SCREENSHOT_DIR, "step7-teacher-project-manager.png");
+        await page.screenshot({ path: shotPath, fullPage: true });
+        savedScreenshots.push(shotPath);
+      }
+
+      const cp2GridAudit = await page.evaluate(() => ({
+        emreBadge: document.querySelector('tr[data-project-student="s-cp2-step5"] [data-project-passed]')?.innerText || "",
+        omerBadge: document.querySelector('tr[data-project-student="s-cp2-p2"] [data-project-passed]')?.innerText || "",
+        defneRowText: document.querySelector('tr[data-project-student="s-cp2-p4"]')?.innerText || "",
+        projectChipCount: document.querySelectorAll(".pq-proj-dist-chip").length,
+        dropCardCount: document.querySelectorAll(".pq-proj-drop-card").length,
+      }));
+
+      // Download Project Grades CSV (UTF-8 BOM + formula-injection neutralization)
+      const [projCsvDownload] = await Promise.all([
+        page.waitForEvent("download"),
+        page.click('button[data-action="download-project-csv"]'),
+      ]);
+      const projCsvBuf = fs.readFileSync(await projCsvDownload.path());
+      const projCsvHasBom = projCsvBuf[0] === 0xef && projCsvBuf[1] === 0xbb && projCsvBuf[2] === 0xbf;
+      const projCsvStr = projCsvBuf.toString("utf8").replace(/^\uFEFF/, "");
+
+      const teacherRpcs = mock.rpcLog.slice(rpcIdxT).map((r) => r.rpcName);
+
+      check(
+        "step7-teacher-cp2-projects: Policy Editor, Random Draw, Fair Demo Drawer (score + Absent & Redraw), Live Data Drop (release + Yes/Pass save), PASS vs FAIL (Final required) grid & BOM/formula-safe CSV",
+        initialPolicyVals.steps === "30" &&
+          initialPolicyVals.demos === "30" &&
+          initialPolicyVals.finalW === "40" &&
+          initialPolicyVals.late === "0" &&
+          initialPolicyVals.reqFinal === true &&
+          initialPolicyVals.policyCardText.includes("0 means late steps earn 0 points") &&
+          replacementDrawId !== secondDrawId &&
+          cp2GridAudit.emreBadge === "PASS" &&
+          cp2GridAudit.omerBadge === "FAIL (Final required)" &&
+          !/Unassigned/i.test(cp2GridAudit.defneRowText) &&
+          cp2GridAudit.projectChipCount === 12 &&
+          cp2GridAudit.dropCardCount >= 4 &&
+          projCsvHasBom &&
+          projCsvStr.includes("student_no,full_name,project_slug,project_title,variant_index,w03_plan,") &&
+          projCsvStr.includes("demos_count,demos_avg_2,midterm_drop,final_drop,final_live_change,final_passed,project_grade_pct,project_passed") &&
+          projCsvStr.includes("'=SUM(1+1) Formula") &&
+          projCsvStr.includes("Ömer Şahin") &&
+          projCsvStr.includes("Emre Yildiz") &&
+          [
+            "teacher_set_project_policy",
+            "teacher_assign_projects_random",
+            "teacher_draw_demo_students",
+            "teacher_score_demo",
+            "teacher_mark_demo_absent_and_redraw",
+            "teacher_release_data_drop",
+            "teacher_score_data_drop",
+            "teacher_get_project_grid",
+          ].every((r) => teacherRpcs.includes(r)) &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `emre=${cp2GridAudit.emreBadge}, omer=${cp2GridAudit.omerBadge}, bom=${projCsvHasBom}, file=${projCsvDownload.suggestedFilename()}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+      );
+
+      // 13C. DSA #teacher "Projects" tab renders 5 DSA step columns, 12 DSA projects & PASS vs FAIL (Final required)
+      await page.goto(`${baseOrigin}/courses/pyquest/dsa/#teacher`, { waitUntil: "networkidle" });
+      await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "dsa", { timeout: 12000 });
+      await page.waitForSelector(".seg button", { timeout: 10000 });
+      await page.locator(".seg button", { hasText: /^Projects$/ }).click();
+      await page.waitForSelector(".pq-teacher-projects select", { timeout: 10000 });
+      await page.locator(".pq-teacher-projects select").first().selectOption(mock.DSA_REVIEW_CLASS_ID);
+      await page.waitForSelector('tr[data-project-student="s-dsa-step6"]', { timeout: 10000 });
+
+      const dsaGridAudit = await page.evaluate(() => ({
+        stepCols: document.querySelectorAll(".pq-project-grid thead th.pq-proj-grid-step-col").length,
+        projectChips: document.querySelectorAll(".pq-proj-dist-chip").length,
+        keremBadge: document.querySelector('tr[data-project-student="s-dsa-step6"] [data-project-passed]')?.innerText || "",
+        selinBadge: document.querySelector('tr[data-project-student="s-dsa-review"] [data-project-passed]')?.innerText || "",
+      }));
+
+      check(
+        'step7-teacher-dsa-projects: DSA #teacher "Projects" tab renders 12 DSA projects, 5 milestone step columns & PASS vs FAIL (Final required) badges',
+        dsaGridAudit.stepCols === 5 &&
+          dsaGridAudit.projectChips === 12 &&
+          dsaGridAudit.keremBadge === "PASS" &&
+          dsaGridAudit.selinBadge === "FAIL (Final required)" &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `stepCols=${dsaGridAudit.stepCols}, projects=${dsaGridAudit.projectChips}, kerem=${dsaGridAudit.keremBadge}, selin=${dsaGridAudit.selinBadge}`
+      );
+
+      await ctxT.close();
     }
   } finally {
     await browser.close();

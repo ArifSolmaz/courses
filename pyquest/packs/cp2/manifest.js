@@ -583,7 +583,7 @@
     { route: "home", icon: "campaign", label: "Campaign", tileSub: null },
     { route: "final-prep", icon: "star", label: "Exam Prep", tileSub: "14-week readiness", showTile: true },
     { route: "decompose", icon: "bulb", label: "Pipeline Builder", tileSub: "Decompose into stages", showTile: true },
-    { route: "projects", icon: "bolt", label: "Projects", tileSub: "Sensor log pipelines", showTile: true },
+    { route: "projects", icon: "bolt", label: "Projects", tileSub: "12 term projects", showTile: true },
     { route: "arena", icon: "arena", label: "Arena", tileSub: "Duel a rival", showTile: true },
     { route: "bugs", icon: "bughunt", label: "Debug Lab", tileSub: "Fix pipeline bugs", showTile: true },
     { route: "boss", icon: "boss", label: "Bosses", tileSub: "Test your pipeline", showTile: true },
@@ -752,6 +752,16 @@
 
   const bossRules = { solve: 500, noHints: 150, firstTry: 1.5, raidHit: 300, raidQuick: 100, raidRepeat: 80 };
 
+  const inClassSchedule =
+    (globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.cp2 && globalThis.__PQ_PACK_DATA__.cp2.inClassSchedule) ||
+    "5 h / week: ~2 h lecture · 1.5 h PyQuest · 1.5 h project with random demos. Midterm week and Week 14: presentations for everyone.";
+
+  const projectCatalog = Array.isArray(globalThis.PQ_CP2_PROJECTS)
+    ? globalThis.PQ_CP2_PROJECTS
+    : ((globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.cp2 && Array.isArray(globalThis.__PQ_PACK_DATA__.cp2.projects))
+      ? globalThis.__PQ_PACK_DATA__.cp2.projects
+      : []);
+
   const manifest = {
     course_id: "cp2",
     course_key: "CP2",
@@ -759,6 +769,7 @@
     shortTitle: "CP2",
     tagline: "Build larger programs",
     summary: "Refactoring, modular functions, data pipelines, testing, and projects.",
+    inClassSchedule,
     version: "2026-cp2-w01-w04",
     status: "ready",
     review_eligible: true,
@@ -771,6 +782,7 @@
       campaignEyebrow: "CP2 · 14 weeks (Weeks 1–4 live)",
       campaignTitle: "Build larger programs",
       footerLabel: "14 weeks · CP2 Curriculum (Weeks 1–4 live)",
+      inClassSchedule,
       outcomes: COURSE_OUTCOMES.slice(),
       sandboxExamples: deepClone(SANDBOX_EXAMPLES)
     },
@@ -782,6 +794,7 @@
     weeks,
     items: deepClone(allItems),
     diagnostic,
+    projects: deepClone(projectCatalog),
 
     modes: {
       botApi: {},
@@ -827,6 +840,8 @@
         PQC.decompose = deepClone(decomposeItems);
         PQC.items = deepClone(allItems);
         PQC.diagnostic = diagnostic ? deepClone(diagnostic) : null;
+        PQC.projects = deepClone(projectCatalog);
+        PQC.inClassSchedule = inClassSchedule;
         PQC.explain = [];
         PQC.botApi = {};
         PQC.botLevels = [];
@@ -887,35 +902,8 @@
         return PQC;
       },
 
-      registerRoutes(addRoute, PQ) {
-        const register = typeof addRoute === "function"
-          ? addRoute
-          : (PQ && typeof PQ.route === "function" ? PQ.route.bind(PQ) : null);
-        if (!register) return;
-
-        register(/^projects$/, "projects", () => {
-          const h = PQ && PQ.h;
-          if (!h) return { el: document.createTextNode("CP2 Projects are coming soon."), crumbs: [["Projects"]] };
-          return {
-            el: h("div.stack",
-              h("div",
-                h("div.eyebrow", "CP2 · Projects"),
-                h("h1", "CP2 Pipeline Projects"),
-                h("p", "Guided multi-stage engineering projects unlock as CP2 weeks open. Use Sandbox now to test your own helper functions.")
-              ),
-              h("div.card.stack",
-                h("div.eyebrow", "Planned Projects"),
-                h("h3", "Sensor Log Analyzer (Weeks 12–14)"),
-                h("p.small", "Read raw CSV/JSON logs, validate schemas, clean outliers, compute NumPy summaries, plot results, and verify each stage with asserts."),
-                h("div.row",
-                  h("button.btn.blue", { type: "button", onclick: () => PQ.go("sandbox") }, "Open Sandbox"),
-                  h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to Campaign")
-                )
-              )
-            ),
-            crumbs: [["Projects"]]
-          };
-        });
+      registerRoutes() {
+        // #projects is handled centrally by pyquest-core.js -> PQProjectLab.render
       },
 
       badgePredicates() {

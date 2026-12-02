@@ -205,6 +205,7 @@ function listPublicFiles(dir) {
     "engine/onboarding-help.js",
     "engine/teacher-mode.js",
     "engine/dsa-labs.js",
+    "engine/project-lab.js",
     "packs/registry.js",
     "packs/cp1/manifest.js",
     "packs/cp1/core-catalog.js",
@@ -215,8 +216,10 @@ function listPublicFiles(dir) {
     "packs/cp1/coach-lessons.js",
     "packs/cp2/manifest.js",
     "packs/cp2/bank-w01-w04.js",
+    "packs/cp2/projects-catalog.js",
     "packs/dsa/manifest.js",
     "packs/dsa/bank-w01-w04.js",
+    "packs/dsa/projects-catalog.js",
     "packs/dsa/algo-arena.js",
     "packs/dsa/WEEKS_5_14_BLUEPRINT.md",
   ];
@@ -291,6 +294,8 @@ function listPublicFiles(dir) {
       "final-exam.js",
       "onboarding-help.js",
       "dsa-labs.js",
+      "project-lab.js",
+      "projects-catalog.js",
       "algo-arena.js",
       "packs/",
     ];
@@ -358,7 +363,8 @@ function listPublicFiles(dir) {
       rel === "engine/review-bridge.js" ||
       rel === "engine/pacing-engine.js" ||
       rel === "engine/onboarding-help.js" ||
-      rel === "engine/dsa-labs.js"
+      rel === "engine/dsa-labs.js" ||
+      rel === "engine/project-lab.js"
     );
   });
 
@@ -367,6 +373,8 @@ function listPublicFiles(dir) {
     { label: "solution template literal (solution: py`)", re: /["']?solution["']?\s*:\s*py`/g },
     { label: "solution string literal (solution: \"...\")", re: /["']?solution["']?\s*:\s*["'`][^"'`]{3,}/g },
     { label: "alt_solution literal in public data", re: /["']?alt_solution["']?\s*:\s*["'`]/g },
+    { label: "expected_output secret in public data", re: /["']?\bexpected_output["']?\s*:/g },
+    { label: "fault_summary secret in public data", re: /["']?\bfault_summary["']?\s*:/g },
     { label: "expected_growth_class secret in public data", re: /["']?expected_growth_class["']?\s*:/g },
     { label: "correct_order array in public data", re: /["']?correct_order["']?\s*:\s*\[/g },
     { label: "correctIndex/answerIndex in public data", re: /["']?(?:correctIndex|answerIndex)["']?\s*:\s*\d/g },
@@ -487,6 +495,7 @@ function listPublicFiles(dir) {
     "engine/final-exam.js",
     "engine/pyquest-core.js",
     "engine/dsa-labs.js",
+    "engine/project-lab.js",
     "packs/dsa/algo-arena.js",
   ];
   const allowedInternalLegacyStrings = new Set([
@@ -565,7 +574,7 @@ function listPublicFiles(dir) {
       /pq_review_return_ctx_v1/.test(cloudSrc)
   );
   check(
-    "cloud-sync: exports all Step 2 + Step 3 + Step 4 auth, linking, pacing, checkpoint, review & teacher RPC wrappers",
+    "cloud-sync: exports all Step 2–7 auth, linking, pacing, checkpoint, review, term project & teacher RPC wrappers",
     [
       "enterClassWithCode",
       "enterClassWithRoster",
@@ -598,6 +607,20 @@ function listPublicFiles(dir) {
       "teacherSetReviewGrant",
       "isReviewOnlyCourse",
       "getGrantingClassForReview",
+      // Step 7 Term Projects (4 student + 9 teacher wrappers)
+      "getMyProjectStatus",
+      "getProjectStepDataset",
+      "submitProjectStep",
+      "submitProjectDataDrop",
+      "teacherSetProjectPolicy",
+      "teacherAssignProjectsRandom",
+      "teacherAssignStudentProject",
+      "teacherDrawDemoStudents",
+      "teacherMarkDemoAbsentAndRedraw",
+      "teacherScoreDemo",
+      "teacherReleaseDataDrop",
+      "teacherScoreDataDrop",
+      "teacherGetProjectGrid",
     ].every((fn) => new RegExp(`\\b${fn}\\b`).test(cloudSrc))
   );
   check(
@@ -632,23 +655,26 @@ function listPublicFiles(dir) {
 
   const teacherSrc = read("engine/teacher-mode.js");
   check(
-    "teacher-mode: freezes non-writable PQTeacher (incl. renderReviewAccess) & checks PQCloud.isTeacher() (never localStorage/URL)",
+    "teacher-mode: freezes non-writable PQTeacher (incl. renderReviewAccess & renderProjectManager) & checks PQCloud.isTeacher() (never localStorage/URL)",
     /Object\.defineProperty\(globalThis,\s*["']PQTeacher["']/.test(teacherSrc) &&
-      /Object\.freeze\(\{[\s\S]*isTeacher[\s\S]*renderReviewAccess/.test(teacherSrc) &&
+      /Object\.freeze\(\{[\s\S]*isTeacher[\s\S]*renderReviewAccess[\s\S]*renderProjectManager/.test(teacherSrc) &&
       /function\s+renderReviewAccess\b/.test(teacherSrc) &&
+      /function\s+renderProjectManager\b/.test(teacherSrc) &&
       /cloud\.isTeacher\(\)\s*===\s*true/.test(teacherSrc) &&
       !/localStorage|URLSearchParams/.test(teacherSrc)
   );
   check(
-    "teacher-mode: CSV exports (PINs, Results, Pacing & Grades) use UTF-8 BOM + formula-injection neutralization (= + - @ \\t \\r)",
+    "teacher-mode: CSV exports (PINs, Results, Pacing & Grades, Project Grades) use UTF-8 BOM + formula-injection neutralization (= + - @ \\t \\r)",
     /\\uFEFF/.test(teacherSrc) &&
       /\/\^\[=\+\\-@\\t\\r\]\//.test(teacherSrc) &&
       /Print PIN slips/.test(teacherSrc) &&
       /Download PINs \(CSV\)/.test(teacherSrc) &&
       /Download results \(CSV\)/.test(teacherSrc) &&
       /Download Pacing & Grades CSV/.test(teacherSrc) &&
+      /Download Project Grades CSV/.test(teacherSrc) &&
       /renderCalendarPolicy/.test(teacherSrc) &&
       /renderPacingGrades/.test(teacherSrc) &&
+      /renderProjectManager/.test(teacherSrc) &&
       /Delete class list/.test(teacherSrc)
   );
 
@@ -712,6 +738,35 @@ function listPublicFiles(dir) {
       /configurable:\s*false/.test(arenaSrc) &&
       aaBoardHits.length === 0,
     aaBoardHits.length ? `found forbidden AA refs: ${aaBoardHits.join(", ")}` : "frozen PQDsaArena, 0 AA board/banner refs"
+  );
+
+  // Step 7: Project Lab engine + CP2 & DSA Public Project Catalogs hardening
+  const projectLabSrc = read("engine/project-lab.js");
+  check(
+    "project-lab: loaded lazily via platform-shell.js & freezes non-writable globalThis.PQProjectLab",
+    /engine\/project-lab\.js/.test(shellSrc) &&
+      /Object\.defineProperty\(globalThis,\s*["']PQProjectLab["']/.test(projectLabSrc) &&
+      /Object\.freeze\(\{[\s\S]*render[\s\S]*getCatalog/.test(projectLabSrc) &&
+      /writable:\s*false/.test(projectLabSrc) &&
+      /configurable:\s*false/.test(projectLabSrc),
+    "lazy-isolated frozen PQProjectLab verified"
+  );
+
+  const cp2ProjSrc = read("packs/cp2/projects-catalog.js");
+  const dsaProjSrc = read("packs/dsa/projects-catalog.js");
+  check(
+    "projects-catalog (cp2 & dsa): deep-freeze non-writable PQ_CP2_PROJECTS & PQ_DSA_PROJECTS with zero expected_output/fault_summary keys",
+    /Object\.defineProperty\(globalThis,\s*["']PQ_CP2_PROJECTS["']/.test(cp2ProjSrc) &&
+      /deepFreeze\(/.test(cp2ProjSrc) &&
+      /writable:\s*false/.test(cp2ProjSrc) &&
+      /configurable:\s*false/.test(cp2ProjSrc) &&
+      !/["']?\b(?:expected_output|fault_summary)["']?\s*:/.test(cp2ProjSrc) &&
+      /Object\.defineProperty\(globalThis,\s*["']PQ_DSA_PROJECTS["']/.test(dsaProjSrc) &&
+      /deepFreeze\(/.test(dsaProjSrc) &&
+      /writable:\s*false/.test(dsaProjSrc) &&
+      /configurable:\s*false/.test(dsaProjSrc) &&
+      !/["']?\b(?:expected_output|fault_summary)["']?\s*:/.test(dsaProjSrc),
+    "frozen non-writable PQ_CP2_PROJECTS & PQ_DSA_PROJECTS clean"
   );
 }
 
@@ -781,28 +836,28 @@ function listPublicFiles(dir) {
   }
 
   check(
-    "sql: EVERY CREATE TABLE uses IF NOT EXISTS (>= 25 multi-course platform tables)",
-    discoveredTables.length >= 25 && nonIdempotentTables.length === 0,
+    "sql: EVERY CREATE TABLE uses IF NOT EXISTS (>= 34 multi-course platform tables)",
+    discoveredTables.length >= 34 && nonIdempotentTables.length === 0,
     nonIdempotentTables.length
       ? `non-idempotent: ${nonIdempotentTables.join(", ")}`
       : `${discoveredTables.length} tables verified`
   );
   check(
     "sql: EVERY CREATE TABLE enables Row Level Security (0 tables without RLS)",
-    discoveredTables.length >= 25 && missingRlsTables.length === 0,
+    discoveredTables.length >= 34 && missingRlsTables.length === 0,
     missingRlsTables.length
       ? `missing RLS: ${missingRlsTables.join(", ")}`
       : `${discoveredTables.length}/${discoveredTables.length} RLS enabled`
   );
   check(
     "sql: EVERY CREATE TABLE revokes all from public, anon, authenticated & grants ZERO anon table privileges",
-    discoveredTables.length >= 25 && missingRevokeTables.length === 0 && anonGrantedTables.length === 0,
+    discoveredTables.length >= 34 && missingRevokeTables.length === 0 && anonGrantedTables.length === 0,
     missingRevokeTables.length || anonGrantedTables.length
       ? `missing revoke=[${missingRevokeTables.join(",")}], anon grants=[${anonGrantedTables.join(",")}]`
       : `${discoveredTables.length}/${discoveredTables.length} locked down`
   );
 
-  // Confirm core Step 2 + Step 3 + Step 4 tables exist
+  // Confirm all 34 core Step 2 + Step 3 + Step 4 + Step 7 tables exist
   const requiredCoreTables = [
     "public.courses",
     "public.user_roles",
@@ -832,11 +887,18 @@ function listPublicFiles(dir) {
     "public.grader_cases",
     "public.competitive_audit_log",
     "public.xp_migration_audit",
+    // Step 7 Term Projects (6 tables)
+    "public.project_definitions",
+    "public.project_step_variants",
+    "public.project_assignments",
+    "public.project_step_submissions",
+    "public.project_demo_draws",
+    "public.project_data_drops",
   ];
   const discoveredSet = new Set(discoveredTables.map((t) => t.toLowerCase()));
   const missingCore = requiredCoreTables.filter((t) => !discoveredSet.has(t));
   check(
-    `sql: all ${requiredCoreTables.length} required Step 2 + Step 3 + Step 4 multi-course tables defined`,
+    `sql: all ${requiredCoreTables.length} required Step 2–7 multi-course tables defined (incl. 6 Step 7 project tables)`,
     missingCore.length === 0,
     missingCore.length ? `missing: ${missingCore.join(", ")}` : `${requiredCoreTables.length}/${requiredCoreTables.length} present`
   );
@@ -913,6 +975,12 @@ function listPublicFiles(dir) {
     "public.diagnostic_results",
     "public.grades",
     "public.review_activity",
+    "public.project_definitions",
+    "public.project_step_variants",
+    "public.project_assignments",
+    "public.project_step_submissions",
+    "public.project_demo_draws",
+    "public.project_data_drops",
   ];
   const badWriteTables = [];
   for (const tbl of noClientWriteTables) {
@@ -983,6 +1051,16 @@ function listPublicFiles(dir) {
     "public.teacher_set_checkpoint_policy",
     "public.teacher_set_checkpoint_excused",
     "public.teacher_get_class_pacing_grid",
+    // Step 7 Term Projects — 9 teacher-only RPCs (strictly deny anon)
+    "public.teacher_set_project_policy",
+    "public.teacher_assign_projects_random",
+    "public.teacher_assign_student_project",
+    "public.teacher_draw_demo_students",
+    "public.teacher_mark_demo_absent_and_redraw",
+    "public.teacher_score_demo",
+    "public.teacher_release_data_drop",
+    "public.teacher_score_data_drop",
+    "public.teacher_get_project_grid",
   ];
   const badAuthOnlyRpcs = [];
   for (const rpc of authOnlyRpcs) {
@@ -1035,6 +1113,11 @@ function listPublicFiles(dir) {
     "public.submit_placement_diagnostic",
     "public.get_my_course_pacing",
     "public.record_review_activity",
+    // Step 7 Term Projects — 4 student RPCs (PIN/Guest + Google Auth)
+    "public.get_my_project_status",
+    "public.get_project_step_dataset",
+    "public.submit_project_step",
+    "public.submit_project_data_drop",
   ];
   const badGuestAuthRpcs = [];
   for (const rpc of guestAndAuthRpcs) {
@@ -1058,15 +1141,21 @@ function listPublicFiles(dir) {
     badGuestAuthRpcs.length ? badGuestAuthRpcs.join("; ") : `${guestAndAuthRpcs.length}/${guestAndAuthRpcs.length} verified`
   );
 
-  // 6k. Step 3 internal private helpers MUST be revoked from public/anon/authenticated and NEVER granted
-  const privateStep3Helpers = [
+  // 6k. Step 3 & Step 7 internal private helpers MUST be revoked from public/anon/authenticated and NEVER granted
+  const privateServerHelpers = [
     "private.normalize_class_calendar",
     "private.normalize_checkpoint_policy",
     "private.grade_checkpoint_item",
     "private.recompute_student_checkpoint_grade",
+    // Step 7 Term Projects private helpers
+    "private.normalize_project_policy",
+    "private.same_project_json",
+    "private.grade_project_output",
+    "private.project_step_due_info",
+    "private.recompute_student_project_grade",
   ];
   const badPrivateHelpers = [];
-  for (const fn of privateStep3Helpers) {
+  for (const fn of privateServerHelpers) {
     const esc = fn.replace(".", "\\.");
     const exists = new RegExp(`create\\s+or\\s+replace\\s+function\\s+${esc}\\b`, "i").test(sql);
     const revoked = new RegExp(
@@ -1082,13 +1171,13 @@ function listPublicFiles(dir) {
     }
   }
   check(
-    `sql: all ${privateStep3Helpers.length} Step 3 private grading/calendar helpers revoked from public/anon/authenticated`,
+    `sql: all ${privateServerHelpers.length} Step 3 & Step 7 private grading/calendar/project helpers revoked from public/anon/authenticated`,
     badPrivateHelpers.length === 0,
-    badPrivateHelpers.length ? badPrivateHelpers.join("; ") : `${privateStep3Helpers.length}/${privateStep3Helpers.length} strictly server-internal`
+    badPrivateHelpers.length ? badPrivateHelpers.join("; ") : `${privateServerHelpers.length}/${privateServerHelpers.length} strictly server-internal`
   );
 
-  // 6l. Zero client clock spoofing (no p_now parameter on any student/teacher Step 3 RPC) & zero client-side grade trust
-  const serverClockOnlyStep3Rpcs = [
+  // 6l. Zero client clock spoofing (no p_now parameter on any student/teacher Step 3 or Step 7 RPC) & zero client-side grade trust
+  const serverClockOnlyRpcs = [
     "public.start_checkpoint_attempt",
     "public.submit_checkpoint_attempt",
     "public.submit_placement_diagnostic",
@@ -1097,9 +1186,23 @@ function listPublicFiles(dir) {
     "public.teacher_set_checkpoint_policy",
     "public.teacher_set_checkpoint_excused",
     "public.teacher_get_class_pacing_grid",
+    // Step 7 Term Projects — 4 student + 9 teacher RPCs (server now() ONLY, zero client p_now)
+    "public.get_my_project_status",
+    "public.get_project_step_dataset",
+    "public.submit_project_step",
+    "public.submit_project_data_drop",
+    "public.teacher_set_project_policy",
+    "public.teacher_assign_projects_random",
+    "public.teacher_assign_student_project",
+    "public.teacher_draw_demo_students",
+    "public.teacher_mark_demo_absent_and_redraw",
+    "public.teacher_score_demo",
+    "public.teacher_release_data_drop",
+    "public.teacher_score_data_drop",
+    "public.teacher_get_project_grid",
   ];
   const pNowViolations = [];
-  for (const rpc of serverClockOnlyStep3Rpcs) {
+  for (const rpc of serverClockOnlyRpcs) {
     const esc = rpc.replace(".", "\\.");
     const m = sql.match(new RegExp(`create\\s+or\\s+replace\\s+function\\s+${esc}\\s*\\(([^)]*)\\)`, "i"));
     if (!m || /\bp_now\b/i.test(m[1])) {
@@ -1107,9 +1210,9 @@ function listPublicFiles(dir) {
     }
   }
   check(
-    `sql: ZERO client p_now parameter on all ${serverClockOnlyStep3Rpcs.length} Step 3 student/teacher RPCs (server clock now() only)`,
+    `sql: ZERO client p_now parameter on all ${serverClockOnlyRpcs.length} Step 3 & Step 7 student/teacher RPCs (server clock now() only)`,
     pNowViolations.length === 0,
-    pNowViolations.length ? `p_now found or missing fn: ${pNowViolations.join(", ")}` : `${serverClockOnlyStep3Rpcs.length}/${serverClockOnlyStep3Rpcs.length} use server now()`
+    pNowViolations.length ? `p_now found or missing fn: ${pNowViolations.join(", ")}` : `${serverClockOnlyRpcs.length}/${serverClockOnlyRpcs.length} use server now()`
   );
 
   const subChkStart = sql.indexOf("create or replace function public.submit_checkpoint_attempt");
@@ -1178,6 +1281,46 @@ function listPublicFiles(dir) {
       gradeQuizBlock.length > 0 &&
       /'trace_structure'/.test(gradeQuizBlock),
     "authoritative measure_ops & trace_structure grading verified"
+  );
+
+  // 6o. Step 7 Term Projects secret-stripping & authoritative server grading
+  const stripSqlComments = (block) => block.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const extractFnBlock = (fnName) => {
+    const start = sql.indexOf(`create or replace function ${fnName}`);
+    if (start < 0) return "";
+    const bodyStart = sql.indexOf("$$", start);
+    if (bodyStart < 0) return "";
+    const bodyEnd = sql.indexOf("$$", bodyStart + 2);
+    if (bodyEnd < 0) return "";
+    return sql.slice(start, bodyEnd + 2);
+  };
+
+  const projStatusCode = stripSqlComments(extractFnBlock("public.get_my_project_status"));
+  const projDatasetCode = stripSqlComments(extractFnBlock("public.get_project_step_dataset"));
+  const projSubmitStepCode = stripSqlComments(extractFnBlock("public.submit_project_step"));
+  const projSubmitDropCode = stripSqlComments(extractFnBlock("public.submit_project_data_drop"));
+
+  check(
+    "sql: Step 7 get_my_project_status & get_project_step_dataset NEVER select or project expected_output or fault_summary",
+    projStatusCode.length > 0 &&
+      projDatasetCode.length > 0 &&
+      !/\bexpected_output\b|\bfault_summary\b/i.test(projStatusCode) &&
+      !/\bexpected_output\b|\bfault_summary\b/i.test(projDatasetCode),
+    "zero expected_output / fault_summary references in student project read RPCs"
+  );
+
+  check(
+    "sql: Step 7 submit_project_step & submit_project_data_drop grade strictly server-side via private.grade_project_output + now() (zero client score/pass trust)",
+    projSubmitStepCode.length > 0 &&
+      projSubmitDropCode.length > 0 &&
+      /private\.grade_project_output\s*\(/i.test(projSubmitStepCode) &&
+      /private\.recompute_student_project_grade\s*\(/i.test(projSubmitStepCode) &&
+      /\bnow\s*\(\s*\)/i.test(projSubmitStepCode) &&
+      !/\bp_(?:passed|score|is_late|now)\b/i.test(projSubmitStepCode) &&
+      /private\.grade_project_output\s*\(/i.test(projSubmitDropCode) &&
+      /\bnow\s*\(\s*\)/i.test(projSubmitDropCode) &&
+      !/\bp_(?:passed|score|elapsed_seconds|now)\b/i.test(projSubmitDropCode),
+    "server-authoritative project step & live data drop grading verified"
   );
 }
 

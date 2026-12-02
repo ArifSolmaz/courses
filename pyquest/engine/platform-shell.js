@@ -24,8 +24,20 @@
     "engine/pacing-engine.js",
     "engine/final-exam.js",
     "engine/onboarding-help.js",
-    "engine/dsa-labs.js"
+    "engine/dsa-labs.js",
+    "engine/project-lab.js"
   ]);
+
+  const IN_CLASS_SCHEDULES = Object.freeze({
+    cp2: Object.freeze({
+      hoursLabel: "5 h / week",
+      text: "About 2 h lecture · 1.5 h PyQuest · 1.5 h project with random demos. Midterm week & Week 14: presentations for everyone."
+    }),
+    dsa: Object.freeze({
+      hoursLabel: "3 h / week",
+      text: "1 h lecture · 1 h PyQuest · 1 h project with random demos. Midterm week & Week 14: about 2 h of presentations for everyone."
+    })
+  });
 
   const LOGO_SRC =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2317203b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23f6c63c'%3EPy%3C/text%3E%3C/svg%3E";
@@ -1274,12 +1286,36 @@
     return { builtCount: ready ? total : 0, totalCount: total };
   }
 
+  function getInClassSchedule(courseId) {
+    const cid = normalizeCourseId(courseId);
+    if (!cid) return null;
+    const base = IN_CLASS_SCHEDULES[cid] || null;
+    const pack = registeredPacks[cid];
+    const packSched = pack && pack.inClassSchedule;
+    if (typeof packSched === "string" && packSched.trim()) {
+      return {
+        hoursLabel: base ? base.hoursLabel : "In class",
+        text: base ? base.text : packSched.trim(),
+        packText: packSched.trim()
+      };
+    }
+    if (packSched && typeof packSched === "object" && packSched.text) {
+      return {
+        hoursLabel: String(packSched.hoursLabel || (base ? base.hoursLabel : "In class")),
+        text: String(packSched.text),
+        packText: String(packSched.text)
+      };
+    }
+    return base ? { hoursLabel: base.hoursLabel, text: base.text, packText: base.hoursLabel + ": " + base.text } : null;
+  }
+
   function renderCourseCard(courseEntry, { isReview = false, isTeacher = false } = {}) {
     const cid = normalizeCourseId(courseEntry && (courseEntry.course_id || courseEntry.course_key));
     const meta = getCourseMeta(cid);
     const isComingSoon = meta.status === "coming_soon";
     const progress = getCourseProgressSummary(cid);
     const builtInfo = getCourseBuiltWeeksCount(cid, meta);
+    const schedule = !isReview ? getInClassSchedule(cid) : null;
 
     const statusPill = isReview
       ? el("span", { class: "pill pq-course-pill-review" }, "Open for review")
@@ -1352,6 +1388,12 @@
       ),
       el("h3", { class: "pq-course-card-title" }, meta.title),
       el("p", { class: "pq-course-card-tagline" }, subtitleText),
+      schedule
+        ? el("p", { class: "pq-course-card-schedule", "data-pq-schedule": cid },
+            el("strong", null, "In class (" + schedule.hoursLabel + "): "),
+            schedule.text
+          )
+        : null,
       el("div", { class: "pq-course-card-meta" }, el("span", null, metaLine)),
       el("div", { class: "pq-course-card-actions" }, openBtn)
     );
@@ -1819,6 +1861,7 @@
     storageKey,
     getPlatformRoot,
     getCourseMeta,
+    getInClassSchedule,
     getAvailableCourses,
     getCourseProgressSummary,
     getOverallProfileSummary,
