@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 08: matplotlib for Pipeline Output — CP2</title>
+  <meta name="description" content="CP2 Week 08: Engineering plotting standards with matplotlib — fig/ax API, the 5 mandatory elements, sensor time-series, scatter calibration, multi-panel subplots, and reusable plot functions.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 08</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 5: Output &amp; Verification &middot; Week 08</p>
+      <h1 id="page-title"><code>matplotlib</code> for Pipeline Output</h1>
+      <p class="lede">An unlabeled curve is unreadable in an engineering report. This week establishes a clean plotting standard using <code>fig, ax = plt.subplots()</code> so your pipeline's <strong>Output</strong> stage produces clear, publication-ready figures every time.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">fig, ax API</span>
+        <span class="chip">5 mandatory elements</span>
+        <span class="chip">Subplots</span>
+        <span class="chip">Live inline plots</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_08.ipynb" target="_blank" rel="noopener">Open Week 08 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 08</span>
+      <ul>
+        <li>Choose the right plot type for engineering data: line (time series), scatter (calibration/correlation), bar (per-sensor summaries), and histogram (distributions).</li>
+        <li>Build every figure with the explicit object-oriented API <code>fig, ax = plt.subplots()</code> and end with explicit <code>plt.show()</code> (and <code>fig.savefig(...)</code> when exporting files).</li>
+        <li>Include all <strong>five mandatory elements</strong> on every figure: clear title, x-axis label with units, y-axis label with units, subtle grid, and legend (when showing multiple series or limits).</li>
+        <li>Add reference thresholds (<code>ax.axhline</code>), peak annotations (<code>ax.annotate</code>), and multi-panel layouts (<code>plt.subplots(2, 1, sharex=True)</code>).</li>
+        <li>Package plotting inside a dedicated, reusable <strong>Output</strong> pipeline function that takes already-processed data and does zero data cleaning inside the plot function.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>Plotting belongs strictly in the <strong>Output</strong> stage (<strong>read &rarr; clean &rarr; process &rarr; output</strong>). Never read CSV files or compute outlier fences inside a plotting function: pass clean arrays and summary dicts into a reusable <code>plot_...()</code> function so you can test the math without opening a figure.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#chart-types">8.1 Choosing the Right Engineering Chart</a></li>
+        <li><a href="#five-elements">8.2 The 5 Mandatory Plot Elements &amp; Time Series</a></li>
+        <li><a href="#scatter-calibration">8.3 Scatter Calibration &amp; Linear Fit</a></li>
+        <li><a href="#subplots">8.4 Multi-Panel Subplots &amp; Histograms</a></li>
+        <li><a href="#output-stage">8.5 Reusable Output-Stage Plot Functions</a></li>
+        <li><a href="#worked-examples">8.6 Worked Examples</a></li>
+        <li><a href="#exercises">8.7 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">8.8 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 8.1 -->
+    <section id="chart-types">
+      <h2><span class="sec-num">8.1</span>Choosing the Right Engineering Chart</h2>
+      <p>Before writing plotting code, match the chart type to the question you want the figure to answer:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Plot type</th>
+              <th>Method</th>
+              <th>Engineering question</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Line plot</strong></td>
+              <td><code>ax.plot(t, y)</code></td>
+              <td>How does temperature, current, or speed change over time?</td>
+            </tr>
+            <tr>
+              <td><strong>Scatter plot</strong></td>
+              <td><code>ax.scatter(x, y)</code></td>
+              <td>How does measured sensor voltage relate to applied load (calibration)?</td>
+            </tr>
+            <tr>
+              <td><strong>Bar chart</strong></td>
+              <td><code>ax.bar(labels, vals)</code></td>
+              <td>How do mean temperatures or fault counts compare across separate sensors?</td>
+            </tr>
+            <tr>
+              <td><strong>Histogram</strong></td>
+              <td><code>ax.hist(vals, bins=...)</code></td>
+              <td>How are residuals or vibration amplitudes distributed across ranges?</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 8.2 -->
+    <section id="five-elements">
+      <h2><span class="sec-num">8.2</span>The 5 Mandatory Plot Elements &amp; Time Series</h2>
+      <p>Every CP2 plot must satisfy this five-item checklist:</p>
+      <ol>
+        <li><strong>Title</strong> (<code>ax.set_title(...)</code>) &mdash; names the system and condition.</li>
+        <li><strong>X-axis label with units</strong> (<code>ax.set_xlabel("Time (s)")</code>).</li>
+        <li><strong>Y-axis label with units</strong> (<code>ax.set_ylabel("Temperature (C)")</code>).</li>
+        <li><strong>Readable grid</strong> (<code>ax.grid(True, alpha=0.35)</code>) so values can be read off on paper.</li>
+        <li><strong>Legend</strong> (<code>ax.legend()</code>) whenever more than one curve, marker set, or threshold line appears.</li>
+      </ol>
+      <p>Always use the explicit <code>fig, ax = plt.subplots(figsize=(7, 3.8))</code> style rather than global <code>plt.plot(...)</code> calls. It scales cleanly to multi-panel figures and prevents plots from accidentally drawing onto the wrong axes.</p>
+
+      <p>Run Cell 8.1 (first run loads NumPy and Matplotlib in the browser) to render a labeled motor-temperature time series with a thermal limit line and peak callout directly below the editor.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 8.1: Sensor time series with 5 mandatory elements, threshold &amp; annotation" data-packages="numpy,matplotlib">
+        <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+
+# Synthetic 60-second motor warm-up trace with sensor noise
+t_s = np.linspace(0.0, 60.0, 61)
+rng = np.random.default_rng(7)
+raw_temp_c = 25.0 + 55.0 * (1.0 - np.exp(-t_s / 22.0)) + rng.normal(0.0, 1.8, size=t_s.size)
+
+# Simple 5-point centered moving average (edge-padded for matching length)
+kernel = np.ones(5) / 5.0
+smooth_temp_c = np.convolve(np.pad(raw_temp_c, 2, mode="edge"), kernel, mode="valid")
+
+limit_c = 70.0
+peak_idx = int(np.argmax(raw_temp_c))
+
+fig, ax = plt.subplots(figsize=(7.2, 3.8))
+ax.plot(t_s, raw_temp_c, color="#64748b", alpha=0.65, linewidth=1.2, label="Raw reading")
+ax.plot(t_s, smooth_temp_c, color="#2f6f1b", linewidth=2.2, label="5-pt moving avg")
+ax.axhline(limit_c, color="#b91c1c", linestyle="--", linewidth=1.4, label=f"Warn limit ({limit_c:.0f} C)")
+
+ax.annotate(
+    f"Peak: {raw_temp_c[peak_idx]:.1f} C",
+    xy=(t_s[peak_idx], raw_temp_c[peak_idx]),
+    xytext=(t_s[peak_idx] - 18, raw_temp_c[peak_idx] + 4.5),
+    arrowprops={"arrowstyle": "-&gt;", "color": "#111827"},
+    fontsize=9,
+)
+
+ax.set_title("DC Motor Winding Temperature — Warm-Up Run")
+ax.set_xlabel("Time (s)")
+ax.set_ylabel("Temperature (C)")
+ax.set_ylim(20, 92)
+ax.grid(True, alpha=0.35)
+ax.legend(loc="lower right")
+fig.tight_layout()
+plt.show()
+
+print(f"Peak raw temperature: {raw_temp_c[peak_idx]:.2f} C at t = {t_s[peak_idx]:.0f} s")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 8.3 -->
+    <section id="scatter-calibration">
+      <h2><span class="sec-num">8.3</span>Scatter Calibration &amp; Linear Fit</h2>
+      <p>Use <code>ax.scatter</code> for individual calibration points and overlay a smooth fitted line with <code>ax.plot</code>. Never connect unordered calibration measurements with jagged line segments.</p>
+
+      <p>Run Cell 8.2 to plot a load-cell calibration curve (known mass &rarr; ADC voltage) together with its linear least-squares fit from <code>np.polyfit</code>.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 8.2: Load-cell scatter calibration and linear fit" data-packages="numpy,matplotlib">
+        <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+
+# Known test weights (kg) and measured bridge output (V)
+mass_kg = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0])
+volts = np.array([0.11, 0.63, 1.08, 1.62, 2.15, 2.59, 3.12, 3.66, 4.10])
+
+slope, intercept = np.polyfit(mass_kg, volts, deg=1)
+fit_x = np.linspace(mass_kg.min(), mass_kg.max(), 100)
+fit_y = slope * fit_x + intercept
+residuals = volts - (slope * mass_kg + intercept)
+max_err_v = float(np.max(np.abs(residuals)))
+
+fig, ax = plt.subplots(figsize=(6.8, 3.8))
+ax.scatter(mass_kg, volts, color="#0369a1", s=45, zorder=3, label="Measured points")
+ax.plot(fit_x, fit_y, color="#b45309", linewidth=2.0, label=f"Fit: V = {slope:.3f}m + {intercept:.3f}")
+ax.set_title("Gripper Load-Cell Calibration Curve")
+ax.set_xlabel("Applied Mass (kg)")
+ax.set_ylabel("Sensor Output Voltage (V)")
+ax.grid(True, alpha=0.35)
+ax.legend()
+fig.tight_layout()
+plt.show()
+
+assert max_err_v &lt; 0.1
+print(f"Slope: {slope:.3f} V/kg | Offset: {intercept:.3f} V | Max residual: {max_err_v:.3f} V")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 8.4 -->
+    <section id="subplots">
+      <h2><span class="sec-num">8.4</span>Multi-Panel Subplots &amp; Histograms</h2>
+      <p>When a pipeline needs to show both a before/after cleaning trace and the distribution of clean values, combine them in one multi-panel figure with <code>fig, axes = plt.subplots(rows, cols)</code>. Give each panel its own clear subtitle and axis units, and call <code>fig.tight_layout()</code> so labels never collide.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Raw vs. cleaned vibration audit</span>
+        <p>Putting raw vs. clipped accelerometer readings in Panel 1 and a histogram of cleaned amplitudes in Panel 2 lets a technician check both <em>when</em> spikes occurred and <em>what</em> the normal vibration distribution looks like on one printed page.</p>
+      </div>
+
+      <p>Run Cell 8.3 to render a two-panel diagnostic figure comparing raw spikes, IQR-clipped output, and the cleaned distribution.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 8.3: Two-panel diagnostic figure (time series + histogram)" data-packages="numpy,matplotlib">
+        <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(12)
+t_s = np.arange(0, 80) * 0.1
+raw = 1.5 + rng.normal(0.0, 0.25, size=t_s.size)
+# Inject two EMI spikes
+raw[22] = 6.2
+raw[57] = -3.8
+
+q1, q3 = np.percentile(raw, [25, 75])
+iqr = q3 - q1
+cleaned = np.clip(raw, q1 - 1.5 * iqr, q3 + 1.5 * iqr)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.2, 3.6))
+
+ax1.plot(t_s, raw, color="#94a3b8", linewidth=1.1, label="Raw")
+ax1.plot(t_s, cleaned, color="#2f6f1b", linewidth=1.8, label="IQR clipped")
+ax1.set_title("Vibration Trace (Raw vs. Cleaned)")
+ax1.set_xlabel("Time (s)")
+ax1.set_ylabel("RMS Velocity (mm/s)")
+ax1.grid(True, alpha=0.35)
+ax1.legend()
+
+ax2.hist(cleaned, bins=12, color="#0369a1", edgecolor="white", alpha=0.85)
+ax2.axvline(cleaned.mean(), color="#b91c1c", linestyle="--", linewidth=1.6, label=f"Mean = {cleaned.mean():.2f}")
+ax2.set_title("Cleaned Distribution")
+ax2.set_xlabel("RMS Velocity (mm/s)")
+ax2.set_ylabel("Sample Count")
+ax2.grid(True, alpha=0.35)
+ax2.legend()
+
+fig.tight_layout()
+plt.show()
+
+print(f"Raw max: {raw.max():.2f} mm/s -&gt; Cleaned max: {cleaned.max():.2f} mm/s")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 8.5 -->
+    <section id="output-stage">
+      <h2><span class="sec-num">8.5</span>Reusable Output-Stage Plot Functions</h2>
+      <p>Wrap plotting inside a dedicated function such as <code>plot_sensor_means(summary, title, outfile=None)</code>. When saving figures to PNG in Colab or local scripts, call <code>fig.savefig(outfile, dpi=150, bbox_inches="tight")</code> <em>before</em> <code>plt.show()</code> (and close figures cleanly in batch loops with <code>plt.close(fig)</code>).</p>
+
+      <p>Run Cell 8.4 to test a reusable bar-chart output function with error bars and verify PNG export into an in-memory buffer.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 8.4: Reusable output-stage bar chart with error bars + PNG export check" data-packages="numpy,matplotlib">
+        <pre><code>import io
+import numpy as np
+import matplotlib.pyplot as plt
+
+
+def plot_sensor_summary(summary, title="Per-Sensor Mean Temperature", limit_c=60.0):
+    """Build a labeled bar chart with +/- 1 std error bars from a summary dict."""
+    sensors = list(summary.keys())
+    means = [summary[s]["mean"] for s in sensors]
+    stds = [summary[s]["std"] for s in sensors]
+    colors = ["#b91c1c" if m &gt; limit_c else "#2f6f1b" for m in means]
+
+    fig, ax = plt.subplots(figsize=(6.8, 3.6))
+    ax.bar(sensors, means, yerr=stds, capsize=5, color=colors, edgecolor="#1f2937", alpha=0.9)
+    ax.axhline(limit_c, color="#b45309", linestyle="--", linewidth=1.5, label=f"Target limit ({limit_c:.0f} C)")
+    ax.set_title(title)
+    ax.set_xlabel("Sensor Channel")
+    ax.set_ylabel("Temperature (C)")
+    ax.set_ylim(0, max(means) + max(stds) + 15)
+    ax.grid(True, axis="y", alpha=0.35)
+    ax.legend()
+    fig.tight_layout()
+    return fig, ax
+
+
+# Summary dict produced by an earlier Process stage
+sensor_summary = {
+    "J1_MOTOR": {"mean": 48.2, "std": 3.1},
+    "J2_MOTOR": {"mean": 64.5, "std": 4.0},
+    "J3_MOTOR": {"mean": 52.0, "std": 2.4},
+    "GEARBOX":  {"mean": 41.8, "std": 1.9},
+}
+
+fig, ax = plot_sensor_summary(sensor_summary, limit_c=60.0)
+
+# Verify clean PNG export (in Colab/scripts, pass a file path like "sensor_summary.png")
+png_buf = io.BytesIO()
+fig.savefig(png_buf, format="png", dpi=150, bbox_inches="tight")
+assert png_buf.tell() &gt; 5000  # non-empty PNG written
+
+plt.show()
+print(f"Rendered plot and verified PNG export ({png_buf.tell():,} bytes).")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 8.6 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">8.6</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 8.1</span>
+          <h3>Auditing a Poor Plot Against the 5-Element Standard</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A student submits the two-line snippet below for a motor speed report. List every defect and rewrite it cleanly.</p>
+          <pre><code>plt.plot(t, rpm_raw)
+plt.plot(t, rpm_clean)</code></pre>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Defects found:</strong> (1) No title, (2) no x-axis label or unit, (3) no y-axis label or unit, (4) no legend explaining which curve is raw vs. cleaned, (5) no grid, (6) relies on global <code>plt</code> state instead of <code>fig, ax = plt.subplots()</code>, and (7) omits explicit <code>plt.show()</code>.</p>
+            <p><strong>Clean rewrite:</strong></p>
+            <pre><code>def plot_rpm_comparison(t_s, rpm_raw, rpm_clean):
+    fig, ax = plt.subplots(figsize=(7, 3.8))
+    ax.plot(t_s, rpm_raw, alpha=0.6, label="Raw RPM")
+    ax.plot(t_s, rpm_clean, linewidth=2.0, label="Cleaned RPM")
+    ax.set_title("Spindle Speed — Raw vs. Cleaned")
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Speed (RPM)")
+    ax.grid(True, alpha=0.35)
+    ax.legend()
+    fig.tight_layout()
+    plt.show()</code></pre>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 8.2</span>
+          <h3>Why <code>fig.savefig()</code> Must Come Before <code>plt.show()</code></h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A student calls <code>plt.show()</code> first and then <code>plt.savefig("out.png")</code>, and gets a completely blank white PNG file. Explain why and show the right order.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Cause:</strong> <code>plt.show()</code> flushes and clears the active figure state after displaying it. Calling <code>plt.savefig()</code> afterward saves a fresh empty figure.</p>
+            <p><strong>Fix:</strong> Always save through the explicit figure object <code>fig.savefig("out.png", dpi=150, bbox_inches="tight")</code> <em>before</em> calling <code>plt.show()</code>.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 8.7 -->
+    <section id="exercises">
+      <h2><span class="sec-num">8.7</span>Exercises</h2>
+      <p>Practice choosing plot types and writing reusable Output-stage functions.</p>
+
+      <section class="exercise-bank" aria-label="Week 08 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Match Scenario to Plot Type</h3>
+          </div>
+          <p>Choose the best chart type (line, scatter, bar, or histogram) for each task: (a) 10-minute encoder speed log, (b) distribution of 500 part weights, (c) total faults per robot station, (d) voltage vs. pressure calibration test.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>(a) <strong>Line plot</strong> (time series), (b) <strong>Histogram</strong> (continuous distribution), (c) <strong>Bar chart</strong> (categorical comparison), (d) <strong>Scatter plot</strong> (paired calibration variables).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Five-Element Template Function</h3>
+          </div>
+          <p>Write a short helper <code>apply_standard_style(ax, title, xlabel, ylabel, show_legend=True)</code> that sets title, x/y labels, grid, and optional legend on any <code>Axes</code> object.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def apply_standard_style(ax, title, xlabel, ylabel, show_legend=True):
+    """Apply the CP2 5-element formatting checklist to an Axes."""
+    ax.set_title(title)
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+    ax.grid(True, alpha=0.35)
+    if show_legend:
+        ax.legend()</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Add a Safety Threshold Line</h3>
+          </div>
+          <p>Write the two lines needed to draw a red dashed horizontal line at <code>y = 85.0</code> labeled <code>"Max limit (85 C)"</code> on an existing <code>ax</code> and display the legend.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>ax.axhline(85.0, color="red", linestyle="--", label="Max limit (85 C)")
+ax.legend()</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Plot Two Curves with Highlighted Outliers</h3>
+          </div>
+          <p>Write <code>plot_with_outliers(t, values, lo, hi)</code> that plots <code>values</code> as a line and overlays out-of-range points (<code>&lt; lo</code> or <code>&gt; hi</code>) as red scatter markers labeled <code>"Outliers"</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+
+def plot_with_outliers(t, values, lo, hi):
+    t_arr = np.asarray(t, dtype=float)
+    v_arr = np.asarray(values, dtype=float)
+    bad = (v_arr &lt; lo) | (v_arr &gt; hi)
+    fig, ax = plt.subplots(figsize=(7, 3.6))
+    ax.plot(t_arr, v_arr, label="Sensor signal")
+    ax.scatter(t_arr[bad], v_arr[bad], color="#b91c1c", zorder=4, label="Outliers")
+    ax.set_title("Sensor Signal with Flagged Outliers")
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Reading")
+    ax.grid(True, alpha=0.35)
+    ax.legend()
+    fig.tight_layout()
+    return fig, ax</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Stacked Two-Panel Time-Series Plot</h3>
+          </div>
+          <p>Write <code>plot_voltage_and_current(t_s, volts, amps)</code> using <code>plt.subplots(2, 1, sharex=True)</code> so Voltage (V) is on top, Current (A) is on bottom, and only the bottom axis repeats the shared <code>"Time (s)"</code> label.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import matplotlib.pyplot as plt
+
+def plot_voltage_and_current(t_s, volts, amps):
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, figsize=(7, 5))
+    ax1.plot(t_s, volts, color="#0369a1", label="Bus voltage")
+    ax1.set_title("Actuator Electrical Telemetry")
+    ax1.set_ylabel("Voltage (V)")
+    ax1.grid(True, alpha=0.35)
+    ax1.legend()
+
+    ax2.plot(t_s, amps, color="#b45309", label="Motor current")
+    ax2.set_xlabel("Time (s)")
+    ax2.set_ylabel("Current (A)")
+    ax2.grid(True, alpha=0.35)
+    ax2.legend()
+    fig.tight_layout()
+    return fig, (ax1, ax2)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Histogram from a Counter Dict</h3>
+          </div>
+          <p>Write <code>plot_fault_counts(counts_dict)</code> that sorts fault codes by descending frequency and plots a horizontal bar chart (<code>ax.barh</code>) with count labels printed next to each bar.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import matplotlib.pyplot as plt
+
+def plot_fault_counts(counts_dict):
+    items = sorted(counts_dict.items(), key=lambda kv: kv[1])
+    codes = [k for k, _ in items]
+    vals = [v for _, v in items]
+    fig, ax = plt.subplots(figsize=(6.5, 3.6))
+    ax.barh(codes, vals, color="#2f6f1b")
+    for idx, v in enumerate(vals):
+        ax.text(v + 0.1, idx, str(v), va="center")
+    ax.set_title("PLC Fault Frequency")
+    ax.set_xlabel("Occurrences")
+    ax.set_ylabel("Fault Code")
+    ax.grid(True, axis="x", alpha=0.35)
+    fig.tight_layout()
+    return fig, ax</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Calibration &amp; Residual Two-Panel Figure</h3>
+          </div>
+          <p>Extend Cell 8.2 into a 2-panel figure: Panel 1 shows scatter points + linear fit <code>V = m*x + b</code>; Panel 2 shows residuals <code>V_meas - V_fit</code> vs. mass with a horizontal zero line <code>ax2.axhline(0, linestyle="--")</code> so non-linearity is immediately visible.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+
+def plot_calibration_and_residuals(x, y):
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    m, b = np.polyfit(x, y, 1)
+    y_hat = m * x + b
+    resid = y - y_hat
+
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, figsize=(7, 5.2))
+    ax1.scatter(x, y, label="Measured")
+    ax1.plot(x, y_hat, color="#b45309", label=f"Fit ({m:.3f}x + {b:.3f})")
+    ax1.set_title("Sensor Calibration &amp; Residuals")
+    ax1.set_ylabel("Output (V)")
+    ax1.grid(True, alpha=0.35)
+    ax1.legend()
+
+    ax2.scatter(x, resid, color="#0369a1", label="Residuals")
+    ax2.axhline(0.0, color="#111827", linestyle="--")
+    ax2.set_xlabel("Applied Load (kg)")
+    ax2.set_ylabel("Residual (V)")
+    ax2.grid(True, alpha=0.35)
+    ax2.legend()
+    fig.tight_layout()
+    return fig, (ax1, ax2)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Multi-Sensor Dashboard Function</h3>
+          </div>
+          <p>Write <code>plot_multi_sensor(times, data_dict, warn_limit)</code> taking <code>{"S1": arr1, "S2": arr2, "S3": arr3}</code>, plotting all channels on shared axes with distinct labels, shading the safe zone below <code>warn_limit</code> using <code>ax.axhspan</code>, and returning <code>(fig, ax)</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import matplotlib.pyplot as plt
+
+def plot_multi_sensor(times, data_dict, warn_limit):
+    fig, ax = plt.subplots(figsize=(7.2, 3.8))
+    ax.axhspan(0, warn_limit, color="#dcfce7", alpha=0.35, label="Safe zone")
+    for name, vals in data_dict.items():
+        ax.plot(times, vals, linewidth=1.8, label=name)
+    ax.axhline(warn_limit, color="#b91c1c", linestyle="--", label=f"Limit ({warn_limit} C)")
+    ax.set_title("Multi-Channel Thermal Monitor")
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Temperature (C)")
+    ax.grid(True, alpha=0.35)
+    ax.legend()
+    fig.tight_layout()
+    return fig, ax</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Full Pipeline Output Stage with Optional File Save</h3>
+          </div>
+          <p>Write <code>export_pipeline_figure(fig, outfile=None, dpi=150)</code> that saves the figure cleanly if <code>outfile</code> is provided (before showing), and verify in memory using <code>io.BytesIO()</code> that the output begins with the 8-byte PNG signature <code>b"\x89PNG\r\n\x1a\n"</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import io
+import matplotlib.pyplot as plt
+
+def export_pipeline_figure(fig, outfile=None, dpi=150):
+    if outfile is not None:
+        fig.savefig(outfile, format="png", dpi=dpi, bbox_inches="tight")
+
+fig, ax = plt.subplots()
+ax.plot([0, 1], [0, 1])
+buf = io.BytesIO()
+export_pipeline_figure(fig, buf)
+plt.close(fig)
+assert buf.getvalue().startswith(b"\x89PNG\r\n\x1a\n")</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 8.8 -->
+    <section id="self-check">
+      <h2><span class="sec-num">8.8</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w8-heading">
+        <div class="sc-head">
+          <h3 id="sc-w8-heading">Week 08 Self-Check</h3>
+          <p>Verify your understanding of matplotlib standards and pipeline output design.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which chart type is best for inspecting the relationship between applied load (kg) and measured voltage (V) from 12 calibration tests?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w8_q1" value="a"> Pie chart</label>
+            <label class="sc-choice"><input type="radio" name="w8_q1" value="b"> Scatter plot (with optional linear fit line)</label>
+            <label class="sc-choice"><input type="radio" name="w8_q1" value="c"> Stacked bar chart</label>
+            <label class="sc-choice"><input type="radio" name="w8_q1" value="d"> Histogram</label>
+          </div>
+          <div class="sc-solution"><p>A scatter plot shows each discrete paired measurement cleanly without implying false interpolation between unordered points.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> When saving a figure to PNG and displaying it, in what order should <code>fig.savefig(...)</code> and <code>plt.show()</code> be called?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w8_q2" value="a"> Call <code>plt.show()</code> first, then <code>fig.savefig()</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q2" value="b"> Order never matters in Matplotlib.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q2" value="c"> Call <code>fig.savefig(...)</code> before <code>plt.show()</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q2" value="d"> Call <code>plt.close()</code> before <code>fig.savefig()</code>.</label>
+          </div>
+          <div class="sc-solution"><p><code>plt.show()</code> flushes and resets the figure state, so calling <code>savefig</code> afterward can save a blank white image. Always call <code>fig.savefig(...)</code> before <code>plt.show()</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="axhline|ax.axhline|axhline()" data-placeholder="Axes method">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Which <code>Axes</code> method draws a horizontal reference line across the entire plot (for example, a thermal warning threshold at 70 °C)?</p>
+          <div class="sc-solution"><p><code>ax.axhline(y, ...)</code> draws a horizontal reference line spanning the x-axis (similarly, <code>ax.axvline(x, ...)</code> draws a vertical line).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="6" data-tol="0.01" data-unit="panels">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> How many individual subplot panels does <code>fig, axes = plt.subplots(2, 3)</code> create?</p>
+          <div class="sc-solution"><p>2 rows &times; 3 columns = <strong>6</strong> subplot panels (<code>axes.shape == (2, 3)</code>).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which option lists all 5 mandatory elements of a CP2 engineering figure?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w8_q5" value="a"> Title, x-label with units, y-label with units, grid, and legend (when multiple series/limits exist).</label>
+            <label class="sc-choice"><input type="radio" name="w8_q5" value="b"> Dark background, 3D projection, neon palette, animation, and watermark.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q5" value="c"> Only a title and red curve.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q5" value="d"> Raw CSV printouts overlaid directly on the plot canvas.</label>
+          </div>
+          <div class="sc-solution"><p>Every CP2 plot needs a clear title, labeled x and y axes with units, a subtle grid, and a legend when comparing multiple series or thresholds.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Why should outlier filtering and mean calculations happen <em>outside</em> your <code>plot_sensor_summary()</code> function?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w8_q6" value="a"> Matplotlib forbids calling NumPy inside functions.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q6" value="b"> It makes PNG files smaller.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q6" value="c"> Plotting functions cannot accept dictionaries.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q6" value="d"> Keeping Clean/Process separate from Output lets you unit-test all math quickly with <code>assert</code> without rendering figures.</label>
+          </div>
+          <div class="sc-solution"><p>Separating calculation stages from visualization keeps every numerical function pure and trivially testable with <code>assert</code>.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w7/">&larr; Week 07: NumPy Computation</a>
+      <a href="../">Course home</a>
+      <a href="../w9/">Week 09: Testing with assert &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 08 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

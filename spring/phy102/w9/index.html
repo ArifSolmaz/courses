@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 09: Faraday's and Lenz's Laws — PHY102</title>
+  <meta name="description" content="PHY102 Week 09: magnetic flux vs flux linkage, Faraday's law of induction, Lenz's law, motional EMF, AC generators, induced electric fields, ideal transformers, and eddy currents.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 09</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 09 &middot; Phase 3: Magnetism &amp; Induction</p>
+      <h1>Faraday's and Lenz's Laws</h1>
+      <p class="lede">A changing magnetic flux induces voltage and swirling electric fields. This single principle powers AC generators, step-down transformers, regenerative motor braking, eddy-current brakes, and inductive proximity sensors.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 30 &middot; Y&amp;F 15e Ch. 29</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_09.ipynb" target="_blank" rel="noopener">Open Week 09 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Distinguish single-turn magnetic flux $\Phi_B = \int \vec{B}\cdot d\vec{A}$ from $N$-turn flux linkage $N\Phi_B$, and apply Faraday's law $\mathcal{E} = -N\,d\Phi_B/dt$.</li>
+        <li>Use Lenz's law to determine induced current direction and show how it enforces conservation of energy.</li>
+        <li>Analyze motional EMF ($\mathcal{E} = BLv$), rotating-coil AC generators ($\mathcal{E}(t) = NBA\omega\sin(\omega t)$), and eddy-current braking.</li>
+        <li>Apply the general form of Faraday's law ($\oint \vec{E}\cdot d\vec{l} = -d\Phi_B/dt$) to compute induced electric fields, and analyze ideal transformers ($V_2/V_1 = N_2/N_1 = I_1/I_2$).</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Identify <em>what is changing</em> in the magnetic flux $\Phi_B = B A \cos\theta$ (field strength $B(t)$, loop area $A(t)$, or rotation angle $\theta(t)$) &rarr; differentiate to find magnitude $|\mathcal{E}| = N|d\Phi_B/dt|$ &rarr; apply Lenz's law for direction &rarr; verify that mechanical input power matches electrical power $I^2 R$.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 09 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-faraday">1. Magnetic flux, Faraday's law &amp; Lenz's law</a></li>
+        <li><a href="#sec-motional">2. Motional EMF and AC generators</a></li>
+        <li><a href="#sec-induced-e">3. Induced electric fields</a></li>
+        <li><a href="#sec-transformers">4. Transformers &amp; eddy currents</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-faraday">
+      <h2><span class="sec-num">9.1</span>Magnetic Flux, Faraday's Law &amp; Lenz's Law</h2>
+      <p>The <strong>magnetic flux</strong> through a single open loop of area $A$ is $\Phi_B = \int \vec{B}\cdot d\vec{A}$ (for uniform $\vec{B}$ across a flat loop, $\Phi_B = B A \cos\theta$, SI unit: <strong>weber</strong>, $1\ \mathrm{Wb} = 1\ \mathrm{T\cdot m^2}$). For a tightly wound coil of $N$ identical turns, the total <strong>flux linkage</strong> is $\Lambda = N\Phi_B$. Keep $\Phi_B$ (single turn) and $N\Phi_B$ ($N$ turns) strictly distinct so you never multiply by $N$ twice!</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Faraday's Law of Electromagnetic Induction</div>
+        <div class="key-eq-body">$$\Phi_B = \int \vec{B} \cdot d\vec{A}, \qquad \mathcal{E} = -N\frac{d\Phi_B}{dt} = -\frac{d(N\Phi_B)}{dt}$$</div>
+      </div>
+      <p>A steady magnetic field—no matter how strong—induces <strong>zero</strong> EMF. Only a <em>rate of change</em> in $B$, $A$, or $\theta$ generates voltage. If the loop is closed with resistance $R$, it drives induced current $I = |\mathcal{E}|/R$.</p>
+
+      <h3>Lenz's Law (Three-Step Direction Rule)</h3>
+      <p>The minus sign in Faraday's law is <strong>Lenz's law</strong>: <em>an induced current flows in the direction whose own magnetic field $\vec{B}_{\text{ind}}$ opposes the change in magnetic flux through the loop</em>.</p>
+      <ol>
+        <li>Find the direction of the external field $\vec{B}_{\text{ext}}$ through the loop and determine whether $|\Phi_B|$ is <strong>increasing</strong> or <strong>decreasing</strong>.</li>
+        <li>Choose $\vec{B}_{\text{ind}}$ to fight that change: opposite to $\vec{B}_{\text{ext}}$ if flux is increasing; in the same direction as $\vec{B}_{\text{ext}}$ if flux is decreasing.</li>
+        <li>Point your right thumb along $\vec{B}_{\text{ind}}$; your curled fingers give the induced current direction around the loop.</li>
+      </ol>
+      <p>Why must Lenz's law oppose the change? If induced current reinforced the flux increase instead, it would accelerate itself without bound, creating free energy out of nothing and violating conservation of energy.</p>
+    </section>
+
+    <section id="sec-motional">
+      <h2><span class="sec-num">9.2</span>Motional EMF and AC Generators</h2>
+      <p>Slide a conducting bar of length $L$ at speed $v$ across two parallel rails connected by resistor $R$ inside a perpendicular uniform field $B$. In time $dt$, the loop area grows by $dA = L v\,dt$, so $|d\Phi_B/dt| = B L v$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Motional EMF &amp; Rotating AC Generator</div>
+        <div class="key-eq-body">$$\mathcal{E}_{\text{mot}} = B L v, \qquad \Phi_B(t) = B A \cos(\omega t), \qquad \mathcal{E}(t) = -N\frac{d\Phi_B}{dt} = N B A \omega \sin(\omega t)$$</div>
+      </div>
+      <ul>
+        <li><strong>Energy check on rails:</strong> Induced current $I = BLv/R$ flows through the moving bar, so the magnetic field exerts a braking force $F_{\text{brake}} = ILB = B^2 L^2 v / R$ opposing motion. To keep speed constant, you must push with $F_{\text{ext}} = F_{\text{brake}}$, supplying mechanical power $P_{\text{mech}} = F_{\text{ext}} v = B^2 L^2 v^2 / R = I^2 R = P_{\text{elec}}$.</li>
+        <li><strong>AC generator &amp; motor back-EMF:</strong> Rotating an $N$-turn coil at $\omega = 2\pi f$ produces sinusoidal peak voltage $\mathcal{E}_0 = NBA\omega$ and RMS voltage $\mathcal{E}_{\text{rms}} = \mathcal{E}_0/\sqrt{2}$. Notice $\mathcal{E}(t)$ is $90^\circ$ out of phase with $\Phi_B(t)$: EMF peaks when $\Phi_B$ crosses zero (changing fastest!). Inside a spinning DC motor, this exact same induced voltage acts as <strong>back-EMF</strong> opposing the supply voltage—which is why a spinning motor draws much less current than a stalled motor.</li>
+      </ul>
+    </section>
+
+    <section id="sec-induced-e">
+      <h2><span class="sec-num">9.3</span>Induced Electric Fields (Maxwell's Third Equation)</h2>
+      <p>What actually pushes electrons around a stationary copper coil when a nearby solenoid's current ramps up? Because the electrons are not moving initially, $q\vec{v}\times\vec{B} = 0$ cannot start the current! Faraday's deeper discovery is that <strong>a time-varying magnetic field creates a swirling, non-conservative electric field $\vec{E}$ in space</strong>, even when no wire is present:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">General Faraday's Law (Integral Form)</div>
+        <div class="key-eq-body">$$\oint \vec{E} \cdot d\vec{l} = -\frac{d\Phi_B}{dt}$$</div>
+      </div>
+      <p>Compare this directly with electrostatics (Week 3), where $\oint \vec{E}\cdot d\vec{l} = 0$ and electric potential $V$ is single-valued. Here the closed-loop line integral is nonzero, so an induced electric field forms closed loops and <em>cannot</em> be described by a single scalar potential $V$. For a long circular solenoid of radius $R$ whose uniform interior field changes at rate $dB/dt$:</p>
+      <ul>
+        <li><strong>Inside ($r < R$):</strong> $E(2\pi r) = \pi r^2 |dB/dt| \implies E(r) = \dfrac{r}{2}\left|\dfrac{dB}{dt}\right|$.</li>
+        <li><strong>Outside ($r \ge R$):</strong> Enclosed flux stays fixed at $\pi R^2 B$, so $E(2\pi r) = \pi R^2 |dB/dt| \implies E(r) = \dfrac{R^2}{2r}\left|\dfrac{dB}{dt}\right|$ (nonzero induced $\vec{E}$ even where $B = 0$!).</li>
+      </ul>
+    </section>
+
+    <section id="sec-transformers">
+      <h2><span class="sec-num">9.4</span>Ideal Transformers &amp; Eddy Currents</h2>
+      <p>An <strong>ideal transformer</strong> wraps a primary coil ($N_1$ turns) and secondary coil ($N_2$ turns) around a shared laminated iron core so both coils share the exact same magnetic flux per turn $\Phi_B(t)$. By Faraday's law, $V_1 = N_1 |d\Phi_B/dt|$ and $V_2 = N_2 |d\Phi_B/dt|$, and ideal power conservation gives $V_1 I_1 = V_2 I_2$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Ideal Transformer Voltage &amp; Current Ratios</div>
+        <div class="key-eq-body">$$\frac{V_2}{V_1} = \frac{N_2}{N_1}, \qquad \frac{I_2}{I_1} = \frac{N_1}{N_2}, \qquad P_1 = V_1 I_1 = V_2 I_2 = P_2$$</div>
+      </div>
+      <p><strong>Eddy currents:</strong> When a solid metal plate moves through a non-uniform magnetic field (or sits in an alternating field), swirling induced currents circulate inside the bulk conductor. By Lenz's law, these eddy currents create a smooth, wear-free <strong>magnetic braking force</strong> proportional to velocity ($F \propto v$)—used in trains, dynamometers, and precision balances. Inside transformer and motor cores, eddy currents waste energy as $I^2 R$ heat, so cores are built from thin insulated steel <strong>laminations</strong> that break up large current paths.</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Inductive proximity sensors, LVDTs &amp; regenerative braking</span>
+        <p>Inductive proximity switches detect steel parts on a conveyor belt without contact by sensing eddy-current losses in the target. Linear Variable Differential Transformers (<strong>LVDTs</strong>) slide a ferromagnetic core between one primary and two opposing secondary coils to measure sub-micron linear displacement. Electric vehicles and servo drives run their motors as Faraday generators during deceleration, recovering kinetic energy back into the battery.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">9.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 9.1</span>
+          <h3>Sliding Bar on Rails: Motional EMF &amp; Power Balance</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A conducting bar slides rightward at constant speed $v = 4.00\ \mathrm{m/s}$ on frictionless parallel rails separated by $L = 0.250\ \mathrm{m}$ inside a uniform magnetic field $B = 0.800\ \mathrm{T}$ pointing into the page ($\otimes$). The left end of the rails is closed by a $R = 2.00\ \Omega$ resistor. Find (a) the induced EMF and current (magnitude and direction), (b) the external force needed to maintain constant speed, and (c) verify mechanical power equals electrical power.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Expanding rectangular loop to the right; $\vec{B}$ points into page ($\otimes$).</p>
+            <p><strong>2. Law.</strong> Faraday's law ($\mathcal{E} = BLv$), Lenz's law, Ohm's law ($I = \mathcal{E}/R$), and Lorentz force ($F = ILB$).</p>
+            <p><strong>3. Symbolic check.</strong> Because area increases, inward flux ($\otimes$) increases. By Lenz's law, $\vec{B}_{\text{ind}}$ must point <em>out of page</em> ($\odot$), so induced current circulates <strong>counterclockwise</strong> (upward through the moving bar). Using $\vec{F} = I\vec{L}\times\vec{B}$ on the upward current in an inward field gives a braking force to the left ($-\hat{\imath}$), opposing the rightward motion!</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$\mathcal{E} = (0.800\ \mathrm{T})(0.250\ \mathrm{m})(4.00\ \mathrm{m/s}) = 0.800\ \mathrm{V}, \qquad I = \frac{0.800\ \mathrm{V}}{2.00\ \Omega} = 0.400\ \mathrm{A}\text{ (CCW)}$$
+            $$F_{\text{ext}} = F_{\text{brake}} = (0.400\ \mathrm{A})(0.250\ \mathrm{m})(0.800\ \mathrm{T}) = 0.0800\ \mathrm{N}\text{ (to the right)}$$
+            $$P_{\text{mech}} = F_{\text{ext}} v = (0.0800)(4.00) = 0.320\ \mathrm{W}, \qquad P_{\text{elec}} = I^2 R = (0.400)^2(2.00) = 0.320\ \mathrm{W}$$</p>
+            <p><strong>5. Verify.</strong> $P_{\text{mech}} = P_{\text{elec}} = 0.320\ \mathrm{W}$ identically, confirming energy conservation.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 9.2</span>
+          <h3>50 Hz Rotating-Coil AC Generator</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A generator coil with $N = 200$ turns and cross-sectional area $A = 50.0\ \mathrm{cm^2}$ rotates at $f = 50.0\ \mathrm{Hz}$ in a uniform magnetic field $B = 0.300\ \mathrm{T}$. Find (a) the maximum single-turn flux $\Phi_{\max}$ and maximum flux linkage $N\Phi_{\max}$, and (b) the peak EMF $\mathcal{E}_0$ and RMS output voltage $\mathcal{E}_{\text{rms}}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> $A = 5.00 \times 10^{-3}\ \mathrm{m^2}$, angular frequency $\omega = 2\pi f = 100\pi\ \mathrm{rad/s} = 314.2\ \mathrm{rad/s}$.</p>
+            <p><strong>2. Law.</strong> $\Phi_B(t) = BA\cos(\omega t)$ and $\mathcal{E}(t) = -N\,d\Phi_B/dt = NBA\omega\sin(\omega t)$.</p>
+            <p><strong>3. Symbolic check.</strong> If rotation stops ($\omega = 0$), $\mathcal{E}_0 = 0$. Doubling rotation speed doubles both frequency and peak EMF.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$\Phi_{\max} = (0.300)(5.00 \times 10^{-3}) = 1.50\ \mathrm{mWb}, \qquad N\Phi_{\max} = (200)(1.50\ \mathrm{mWb}) = 0.300\ \mathrm{Wb}$$
+            $$\mathcal{E}_0 = (0.300\ \mathrm{Wb})(314.2\ \mathrm{rad/s}) = 94.2\ \mathrm{V}, \qquad \mathcal{E}_{\text{rms}} = \frac{94.25}{\sqrt{2}} = 66.6\ \mathrm{V}$$</p>
+            <p><strong>5. Verify.</strong> Notice how separating $\Phi_{\max} = 1.50\ \mathrm{mWb}$ from $N\Phi_{\max} = 0.300\ \mathrm{Wb}$ prevents double-counting $N$. Units check: $\mathrm{Wb/s} = \mathrm{V}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 9.3</span>
+          <h3>Induced Electric Field of a Solenoid &amp; Step-Down Control Transformer</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> (a) Inside a long solenoid of radius $R = 3.00\ \mathrm{cm}$, the uniform axial magnetic field ramps up at $dB/dt = 0.500\ \mathrm{T/s}$. Find the induced tangential electric field at $r_1 = 1.50\ \mathrm{cm}$ (inside) and $r_2 = 6.00\ \mathrm{cm}$ (outside). (b) An ideal step-down transformer ($N_1 = 1000$, $N_2 = 100$) connects $240\ \mathrm{V}_{\text{rms}}$ mains to a $12.0\ \Omega$ control load. Find $V_2$, $I_2$, $I_1$, and power $P$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Circular symmetry around the solenoid axis for part (a); shared magnetic flux in ideal transformer core for part (b).</p>
+            <p><strong>2. Law.</strong> $\oint \vec{E}\cdot d\vec{l} = -d\Phi_B/dt$ and $V_2/V_1 = N_2/N_1 = I_1/I_2$.</p>
+            <p><strong>3. Symbolic check.</strong> Inside solenoid $E \propto r$; outside $E \propto 1/r$; both join smoothly at $r = R$ where $E(R) = \frac{R}{2}|dB/dt| = 7.50\ \mathrm{mV/m}$.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$E(1.50\ \mathrm{cm}) = \frac{0.0150}{2}(0.500) = 3.75\ \mathrm{mV/m}, \qquad E(6.00\ \mathrm{cm}) = \frac{(0.0300)^2}{2(0.0600)}(0.500) = 3.75\ \mathrm{mV/m}$$
+            $$V_2 = 240\left(\frac{100}{1000}\right) = 24.0\ \mathrm{V}_{\text{rms}}, \qquad I_2 = \frac{24.0}{12.0} = 2.00\ \mathrm{A}, \qquad I_1 = 2.00\left(\frac{100}{1000}\right) = 0.200\ \mathrm{A}$$
+            $$P = V_2 I_2 = (24.0)(2.00) = 48.0\ \mathrm{W} = V_1 I_1 = (240)(0.200)$$</p>
+            <p><strong>5. Verify.</strong> Both $r = R/2$ and $r = 2R$ yield exactly half of the peak induced field $E(R) = 7.50\ \mathrm{mV/m}$. In the transformer, voltage stepped down by $10\times$ while current stepped up by $10\times$, conserving $48.0\ \mathrm{W}$.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">9.6</span>Interactive Labs</h2>
+
+      <div id="viz-w9-gen" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w9-gen", {
+          tag: "Interactive lab 9.1",
+          title: "AC Generator: Flux Linkage vs. Induced EMF",
+          description: "Adjust coil turns N, magnetic field B, frequency f, and time marker t to see why EMF peaks when flux crosses zero.",
+          caption: "Solid blue = induced EMF E(t); dashed curve = scaled flux linkage N Phi_B(t), leading by 90 degrees."
+        });
+        var slN = w.slider({ label: "Turns N", min: 50, max: 400, step: 25, value: 200, unit: "", digits: 0 });
+        var slB = w.slider({ label: "Field B", min: 0.05, max: 0.60, step: 0.05, value: 0.30, unit: "T", digits: 2 });
+        var slF = w.slider({ label: "Freq f", min: 10, max: 100, step: 5, value: 50, unit: "Hz", digits: 0 });
+        var slT = w.slider({ label: "Time t", min: 0, max: 40, step: 0.5, value: 5, unit: "ms", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roPhi  = w.readout("Peak N\u03a6_max", "");
+        var roEmf0 = w.readout("Peak \u03b50", "");
+        var roRms  = w.readout("\u03b5_rms", "");
+        var roCur  = w.readout("\u03b5(t)", "");
+
+        var sc = w.canvas({ height: 260, alt: "AC generator induced EMF and magnetic flux linkage waveforms" });
+        sc.onDraw(function (s) {
+          var N = slN.value(), B = slB.value(), f = slF.value();
+          var A = 5.0e-3; // 50 cm^2
+          var omega = 2 * Math.PI * f;
+          var NphiMax = N * B * A;
+          var emf0 = NphiMax * omega;
+          var tSec = slT.value() * 1e-3;
+          var emfNow = emf0 * Math.sin(omega * tSec);
+
+          roPhi.set(SpringPhy.fmt(NphiMax, 3) + " Wb");
+          roEmf0.set(SpringPhy.fmt(emf0, 1) + " V");
+          roRms.set(SpringPhy.fmt(emf0 / Math.SQRT2, 1) + " V");
+          roCur.set(SpringPhy.fmt(emfNow, 1) + " V");
+
+          var lim = Math.max(20, emf0 * 1.18);
+          var p = s.plot({
+            xlim: [0, 40], ylim: [-lim, lim],
+            xticks: [0, 10, 20, 30, 40],
+            yticks: [Number((-emf0).toFixed(0)), 0, Number(emf0.toFixed(0))],
+            xlabel: "Time t (ms)", ylabel: "Induced EMF \u03b5 (V)",
+            title: "Generator output \u03b5(t) = N B A \u03c9 sin(\u03c9t)  (A = 50 cm\u00b2)"
+          });
+          p.frame();
+          var ts = SpringPhy.linspace(0, 40, 200);
+          p.curve(ts.map(function (tms) { return [tms, emf0 * Math.sin(omega * tms * 1e-3)]; }), { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.curve(ts.map(function (tms) { return [tms, emf0 * 0.7 * Math.cos(omega * tms * 1e-3)]; }), { color: s.col("--muted", "#57534d"), width: 1.6, dash: [5, 4] });
+          p.vline(slT.value(), { color: s.col("--accent-2", "#c2410c") });
+          p.dot(slT.value(), emfNow, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03b5(t)" });
+          p.legend([
+            { label: "Induced EMF \u03b5(t)", color: s.col("--accent", "#0369a1") },
+            { label: "Flux linkage N\u03a6_B(t) (scaled)", color: s.col("--muted", "#57534d"), dash: [5, 4] }
+          ]);
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w9-rails" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w9-rails", {
+          tag: "Interactive lab 9.2",
+          title: "Motional EMF & Electromagnetic Braking Explorer",
+          description: "Vary magnetic field B, bar length L, resistor R, and bar speed v to see linear braking force F ~ v and quadratic power P ~ v^2.",
+          caption: "Lower circuit resistance R increases induced current and makes electromagnetic braking much stronger."
+        });
+        var slB = w.slider({ label: "Field B", min: 0.2, max: 1.5, step: 0.1, value: 0.8, unit: "T", digits: 1 });
+        var slL = w.slider({ label: "Bar L", min: 0.10, max: 0.50, step: 0.05, value: 0.25, unit: "m", digits: 2 });
+        var slR = w.slider({ label: "Load R", min: 0.5, max: 10.0, step: 0.5, value: 2.0, unit: "\u03a9", digits: 1 });
+        var slV = w.slider({ label: "Speed v", min: 0, max: 10, step: 0.5, value: 4.0, unit: "m/s", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roEmf = w.readout("Motional \u03b5", "");
+        var roI   = w.readout("Current I", "");
+        var roF   = w.readout("Braking F", "");
+        var roP   = w.readout("Power P = I\u00b2R", "");
+
+        var sc = w.canvas({ height: 245, alt: "Electromagnetic braking power versus sliding speed" });
+        sc.onDraw(function (s) {
+          var B = slB.value(), L = slL.value(), R = slR.value(), v = slV.value();
+          var emf = B * L * v;
+          var I = emf / R;
+          var F = B * I * L;
+          var P = F * v;
+
+          roEmf.set(SpringPhy.fmt(emf, 2) + " V");
+          roI.set(SpringPhy.fmt(I, 2) + " A");
+          roF.set(SpringPhy.fmt(F, 3) + " N");
+          roP.set(SpringPhy.fmt(P, 2) + " W");
+
+          var pMax = (B * B * L * L * 100) / R;
+          var yTop = Math.max(1, pMax * 1.15);
+          var p = s.plot({
+            xlim: [0, 10], ylim: [0, yTop],
+            xticks: [0, 2, 4, 6, 8, 10],
+            yticks: [0, Number((yTop * 0.5).toFixed(1)), Number(yTop.toFixed(1))],
+            xlabel: "Bar speed v (m/s)", ylabel: "Dissipated power P (W)",
+            title: "Magnetic braking power P(v) = B\u00b2 L\u00b2 v\u00b2 / R"
+          });
+          p.frame();
+          var pts = SpringPhy.linspace(0, 10, 100).map(function (vv) {
+            return [vv, (B * B * L * L * vv * vv) / R];
+          });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.dot(v, P, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "v=" + v + " m/s" });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">9.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 09 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 9.1: Lenz's Law with an Approaching Magnet</h3>
+          </div>
+          <p>The north pole of a permanent magnet moves downward toward a horizontal copper loop lying on a bench. Viewed from above, is the induced current clockwise or counterclockwise?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Downward magnetic flux increases as the north pole approaches. By Lenz's law, the loop creates an <em>upward</em> induced magnetic field to repel the magnet; by the right-hand rule, current flows <strong>counterclockwise</strong> viewed from above.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 9.2: Collapsing Wire Loop</h3>
+          </div>
+          <p>A 10-turn flexible loop of area $0.080\ \mathrm{m^2}$ sits perpendicular to a steady $0.40\ \mathrm{T}$ field and is pulled flat (area $0$) in $0.16\ \mathrm{s}$. Find the average induced EMF.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$|\mathcal{E}_{\text{avg}}| = N\frac{|\Delta\Phi_B|}{\Delta t} = 10\,\frac{(0.40)(0.080)}{0.16} = 2.00\ \mathrm{V}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 9.3: Power-Supply Step-Down Transformer</h3>
+          </div>
+          <p>An ideal transformer steps $230\ \mathrm{V}_{\text{rms}}$ down to $11.5\ \mathrm{V}_{\text{rms}}$ to supply $4.00\ \mathrm{A}$ to a battery charger. Find the turns ratio $N_1/N_2$ and the primary current $I_1$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$\frac{N_1}{N_2} = \frac{230}{11.5} = 20, \qquad I_1 = I_2\frac{N_2}{N_1} = \frac{4.00\ \mathrm{A}}{20} = 0.200\ \mathrm{A}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 9.4: Total Induced Charge (Flux-Change Rule)</h3>
+          </div>
+          <p>A search coil of $N = 100$ turns, area $A = 4.0\ \mathrm{cm^2}$, and total circuit resistance $R = 20.0\ \Omega$ sits perpendicular to a field $B_0 = 0.50\ \mathrm{T}$ and is quickly flipped $180^\circ$ upside down. Prove that the total charge $Q$ pushed through the circuit depends only on $\Delta\Phi_B$ (not on how fast you flip it!) and compute $Q$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Integrating $I = \frac{N}{R}|d\Phi_B/dt|$ over the flip cancels $dt$: $Q = \frac{N|\Delta\Phi_B|}{R}$. Flipping $180^\circ$ reverses flux from $+B_0 A$ to $-B_0 A$, so $|\Delta\Phi_B| = 2 B_0 A$:</p>
+            <p>$$Q = \frac{2 N B_0 A}{R} = \frac{2(100)(0.50)(4.0 \times 10^{-4})}{20.0} = 2.00 \times 10^{-3}\ \mathrm{C} = 2.00\ \mathrm{mC}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 9.5: Motional EMF of an Aircraft Wing</h3>
+          </div>
+          <p>A drone with conducting wingtip-to-wingtip spar length $L = 3.00\ \mathrm{m}$ flies horizontally at $v = 40.0\ \mathrm{m/s}$ through a vertical Earth magnetic field component $B_z = 45.0\ \mu\mathrm{T}$. Compute the potential difference induced between its wingtips.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$\mathcal{E} = B_z L v = (45.0 \times 10^{-6}\ \mathrm{T})(3.00\ \mathrm{m})(40.0\ \mathrm{m/s}) = 5.40\ \mathrm{mV}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 9.6: Exponentially Decaying Magnetic Field</h3>
+          </div>
+          <p>A single circular loop of radius $r = 5.0\ \mathrm{cm}$ and resistance $R = 0.50\ \Omega$ sits perpendicular to a uniform magnetic field $B(t) = (0.40\ \mathrm{T})e^{-2.0 t}$ ($t$ in seconds). Find the induced current at $t = 0$ and at $t = 0.50\ \mathrm{s}$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$A = \pi(0.050)^2 = 7.854 \times 10^{-3}\ \mathrm{m^2}$, $|dB/dt| = 0.80 e^{-2t}\ \mathrm{T/s}$:</p>
+            <p>$$I(t) = \frac{A|dB/dt|}{R} = \frac{(7.854 \times 10^{-3})(0.80)}{0.50}\,e^{-2t} = (12.6\ \mathrm{mA})e^{-2t}$$
+            At $t = 0$: $12.6\ \mathrm{mA}$; at $t = 0.50\ \mathrm{s}$: $(12.57\ \mathrm{mA})e^{-1} = 4.62\ \mathrm{mA}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9.7: Terminal Speed of a Falling Bar on Vertical Rails</h3>
+          </div>
+          <p>A conducting bar of mass $m$ and length $L$ falls vertically from rest along frictionless vertical rails bridged at the top by resistor $R$, inside a horizontal uniform field $B$ perpendicular to the rails. Derive its terminal velocity $v_T$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>At terminal speed, upward magnetic braking force $F_B = B^2 L^2 v_T / R$ equals downward weight $mg$:</p>
+            <p>$$\frac{B^2 L^2 v_T}{R} = m g \implies v_T = \frac{m g R}{B^2 L^2}$$</p>
+            <p><em>Limiting check:</em> Larger $B$ or smaller $R$ lowers $v_T$ sharply (stronger electromagnetic damping).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9.8: Faraday Disk (Homopolar Generator)</h3>
+          </div>
+          <p>A solid copper disk of radius $R$ spins at angular speed $\omega$ in a uniform axial magnetic field $B$ perpendicular to the disk. Integrate radial motional EMF $d\mathcal{E} = B(\omega r)\,dr$ from center to rim to derive the DC voltage between axle and rim.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>At radius $r$, the tangential speed is $v = \omega r$, producing radial Lorentz force per unit charge $vB = B\omega r$:</p>
+            <p>$$\mathcal{E} = \int_0^R B\omega r\,dr = \frac{1}{2} B \omega R^2$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9.9: DC Motor Back-EMF and Starting Surge</h3>
+          </div>
+          <p>A $24.0\ \mathrm{V}$ DC motor has armature resistance $R_a = 1.20\ \Omega$. At full load speed, it generates a back-EMF of $\mathcal{E}_b = 19.2\ \mathrm{V}$. Find (a) the stall current at startup ($\mathcal{E}_b = 0$), (b) the running current, and (c) the mechanical power converted ($P_{\text{mech}} = \mathcal{E}_b I$).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$I_{\text{stall}} = \frac{24.0}{1.20} = 20.0\ \mathrm{A}, \qquad I_{\text{run}} = \frac{24.0 - 19.2}{1.20} = 4.00\ \mathrm{A}$$
+            $$P_{\text{mech}} = \mathcal{E}_b I_{\text{run}} = (19.2)(4.00) = 76.8\ \mathrm{W}\quad (\text{efficiency } 76.8 / 96.0 = 80.0\%)$$</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">9.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w9-heading">
+        <div class="sc-head">
+          <h3 id="sc-w9-heading">Week 09 Self-Check</h3>
+          <p>Check each question individually or click Check all at the bottom.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="2.0" data-tol="0.05" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> A 50-turn coil of area $0.020\ \mathrm{m^2}$ sits perpendicular to a magnetic field that decreases linearly from $0.60\ \mathrm{T}$ to $0.10\ \mathrm{T}$ in $0.25\ \mathrm{s}$. What is the magnitude of the induced EMF?</p>
+          <div class="sc-solution"><p>$$|\mathcal{E}| = N A\frac{|\Delta B|}{\Delta t} = (50)(0.020)\frac{0.60 - 0.10}{0.25} = 2.00\ \mathrm{V}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="1.20" data-tol="0.03" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> A conducting rod of length $0.40\ \mathrm{m}$ moves at $5.0\ \mathrm{m/s}$ perpendicular to a uniform $0.60\ \mathrm{T}$ magnetic field. Compute the motional EMF across its ends.</p>
+          <div class="sc-solution"><p>$$\mathcal{E} = B L v = (0.60)(0.40)(5.0) = 1.20\ \mathrm{V}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="24.0" data-tol="0.4" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> An ideal transformer has $N_1 = 1100$ primary turns and $N_2 = 120$ secondary turns, powered by $V_1 = 220\ \mathrm{V}_{\text{rms}}$. What is the secondary voltage $V_2$?</p>
+          <div class="sc-solution"><p>$$V_2 = V_1\frac{N_2}{N_1} = 220\left(\frac{120}{1100}\right) = 24.0\ \mathrm{V}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="50.0" data-tol="1.0" data-unit="V">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A 100-turn generator coil of area $0.010\ \mathrm{m^2}$ spins at $\omega = 100\ \mathrm{rad/s}$ in a $0.50\ \mathrm{T}$ field. What is its peak induced EMF $\mathcal{E}_0$?</p>
+          <div class="sc-solution"><p>$$\mathcal{E}_0 = N B A \omega = (100)(0.50)(0.010)(100) = 50.0\ \mathrm{V}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Why are transformer iron cores assembled from thin, electrically insulated steel sheets (laminations) rather than a single solid block of iron?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w9q5" value="a"> To increase the magnetic flux linkage by a factor of $N$.</label>
+            <label class="sc-choice"><input type="radio" name="w9q5" value="b"> To break up eddy-current loops and reduce resistive $I^2 R$ heat losses.</label>
+            <label class="sc-choice"><input type="radio" name="w9q5" value="c"> To allow DC voltages to be stepped up cleanly.</label>
+            <label class="sc-choice"><input type="radio" name="w9q5" value="d"> To eliminate the minus sign in Faraday's law.</label>
+          </div>
+          <div class="sc-solution"><p>Insulating laminations confine induced eddy currents to tiny narrow loops with high resistance, dramatically lowering $I^2 R$ heating losses in the core.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="zero|0|0 Wb|crossing zero">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> In a sinusoidal AC generator ($\Phi_B(t) = BA\cos\omega t$), what is the instantaneous value of the magnetic flux $\Phi_B$ at the exact moment when the induced EMF $|\mathcal{E}(t)|$ is at its peak?</p>
+          <div class="sc-solution"><p><strong>Zero.</strong> The induced EMF $\mathcal{E} = NBA\omega\sin(\omega t)$ reaches its peak when $\cos(\omega t) = 0$, where the flux is zero and changing at its steepest rate.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w8/">&larr; Week 08: Biot&ndash;Savart &amp; Amp&egrave;re's Law</a>
+      <a href="../">Course home</a>
+      <span class="coming-soon">Week 10 coming soon</span>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 09 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

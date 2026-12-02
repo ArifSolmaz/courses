@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 07: numpy for Efficient Computation — CP2</title>
+  <meta name="description" content="CP2 Week 07: NumPy 1D and 2D arrays, vectorised arithmetic, boolean masks, axis reductions, moving averages, and time.perf_counter() benchmarks against loops.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 07</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 4: Processing Stages &middot; Week 07</p>
+      <h1 id="page-title"><code>numpy</code> for Efficient Computation</h1>
+      <p class="lede">When a sensor logs 10,000 samples per second, Python <code>for</code> loops become slow. <code>numpy</code> replaces element-by-element loops with compact, vectorised operations inside your pipeline's <strong>Process</strong> stage.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">1D &amp; 2D arrays</span>
+        <span class="chip">Vectorisation</span>
+        <span class="chip">Boolean masks</span>
+        <span class="chip">perf_counter</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_07.ipynb" target="_blank" rel="noopener">Open Week 07 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 07</span>
+      <ul>
+        <li>Create 1D and 2D <code>numpy</code> arrays from lists or generators (<code>np.zeros</code>, <code>np.linspace</code>, <code>np.arange</code>) and inspect <code>shape</code>, <code>ndim</code>, and <code>dtype</code>.</li>
+        <li>Replace explicit Python loops with <strong>vectorised arithmetic</strong> and universal functions (<code>np.abs</code>, <code>np.sqrt</code>, <code>np.clip</code>).</li>
+        <li>Filter and replace sensor values cleanly using <strong>boolean masks</strong> (<code>&amp;</code>, <code>|</code>, <code>~</code>) and <code>np.where</code>.</li>
+        <li>Aggregate multi-channel 2D sensor matrices along <code>axis=0</code> (per channel) and <code>axis=1</code> (per timestamp), and compute a vectorised moving average with <code>np.convolve</code>.</li>
+        <li>Verify that a NumPy pipeline stage matches its pure-Python equivalent using <code>np.allclose</code> and measure speedup with <code>time.perf_counter()</code>.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>Because your pipeline is decomposed into clean functions (<strong>read &rarr; clean &rarr; process &rarr; output</strong>), you can swap a slow Python loop inside one <strong>Process</strong> function for a vectorised NumPy implementation without changing any other stage&mdash;and prove both give the same numbers with <code>assert np.allclose(...)</code>.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#arrays-basics">7.1 Arrays, Shapes, and Vectorised Math</a></li>
+        <li><a href="#boolean-masks">7.2 Boolean Masks, <code>np.clip</code>, and <code>np.where</code></a></li>
+        <li><a href="#2d-axes">7.3 2D Sensor Matrices, Axes &amp; Moving Average</a></li>
+        <li><a href="#benchmark">7.4 Verifying &amp; Timing Loop vs. NumPy</a></li>
+        <li><a href="#worked-examples">7.5 Worked Examples</a></li>
+        <li><a href="#exercises">7.6 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">7.7 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 7.1 -->
+    <section id="arrays-basics">
+      <h2><span class="sec-num">7.1</span>Arrays, Shapes, and Vectorised Math</h2>
+      <p>A Python <code>list</code> can hold mixed objects (ints, strings, dicts), so Python must check the type of every element on every iteration of a loop. A NumPy <code>ndarray</code> stores homogeneous numbers (such as 64-bit floats, <code>float64</code>) in one contiguous block of memory, allowing compiled C loops to operate on whole arrays at once.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Python <code>list</code></th>
+              <th>NumPy <code>ndarray</code></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Scale every value by 2</strong></td>
+              <td><code>[x * 2 for x in data]</code> (NOTE: <code>data * 2</code> repeats the list!)</td>
+              <td><code>arr * 2</code> (element-wise multiply)</td>
+            </tr>
+            <tr>
+              <td><strong>Subtract offset</strong></td>
+              <td><code>[x - 1.65 for x in volts]</code></td>
+              <td><code>volts - 1.65</code></td>
+            </tr>
+            <tr>
+              <td><strong>Summary stats</strong></td>
+              <td>Manual loops for <code>std</code></td>
+              <td><code>arr.mean()</code>, <code>arr.std()</code>, <code>arr.min()</code>, <code>arr.max()</code></td>
+            </tr>
+            <tr>
+              <td><strong>Dimensions</strong></td>
+              <td>Nested lists; easy to mismatch row lengths</td>
+              <td>Fixed rectangular <code>arr.shape</code>, e.g., <code>(1000, 4)</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Run Cell 7.1 (first run loads NumPy in the browser automatically) to convert raw 10-bit ADC readings into calibrated temperatures in two vectorised lines.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 7.1: 1D NumPy arrays and vectorised ADC calibration" data-packages="numpy">
+        <pre><code>import numpy as np
+
+
+def adc_to_celsius_np(raw_counts, v_ref=5.0, adc_max=1023.0, mv_per_c=10.0):
+    """Vectorised conversion from 10-bit ADC counts to temperature (C)."""
+    counts = np.asarray(raw_counts, dtype=float)
+    volts = (counts / adc_max) * v_ref
+    return (volts * 1000.0) / mv_per_c
+
+
+raw_adc = np.array([45, 51, 56, 61, 49, 53], dtype=int)
+temps_c = adc_to_celsius_np(raw_adc)
+
+print("Shape:", temps_c.shape, "| dtype:", temps_c.dtype)
+print("Temps (C):", np.round(temps_c, 2))
+print(f"Mean: {temps_c.mean():.2f} C | Std: {temps_c.std():.2f} C | Peak: {temps_c.max():.2f} C")
+
+assert temps_c.shape == (6,)
+assert np.isclose(temps_c[0], (45 / 1023.0) * 500.0)
+print("Vectorised conversion passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 7.2 -->
+    <section id="boolean-masks">
+      <h2><span class="sec-num">7.2</span>Boolean Masks, <code>np.clip</code>, and <code>np.where</code></h2>
+      <p>Comparing a NumPy array to a threshold returns a <strong>boolean mask</strong>&mdash;an array of <code>True</code>/<code>False</code> values with the same shape. Indexing with that mask extracts matching elements with zero explicit loops:</p>
+      <pre><code>mask = (temps &gt;= 0.0) &amp; (temps &lt;= 120.0)
+valid = temps[mask]</code></pre>
+      <div class="callout callout-warn">
+        <span class="callout-label">Boolean mask syntax trap</span>
+        <p>When combining two NumPy boolean arrays, use <strong><code>&amp;</code></strong> (and), <strong><code>|</code></strong> (or), and <strong><code>~</code></strong> (not)&mdash;never Python's <code>and</code> / <code>or</code> / <code>not</code>. Always wrap each comparison in parentheses: <code>(a &gt;= 0) &amp; (a &lt;= 100)</code>.</p>
+      </div>
+
+      <p>Run Cell 7.2 to clean a vibration signal with boolean masking, <code>np.clip</code>, and <code>np.where</code>.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 7.2: Boolean masks, np.clip, and np.where on vibration data" data-packages="numpy">
+        <pre><code>import numpy as np
+
+accel_g = np.array([0.4, 0.7, -999.0, 1.2, 4.8, 0.9, 999.0, -0.6])
+
+# Keep only physically plausible readings in [-10 g, +10 g]
+valid_mask = (accel_g &gt;= -10.0) &amp; (accel_g &lt;= 10.0)
+clean = accel_g[valid_mask]
+
+# Clip remaining values to [-3.0 g, +3.0 g] without mutating clean
+clipped = np.clip(clean, -3.0, 3.0)
+
+# Label each reading as ALARM if |g| &gt; 2.0 else OK
+labels = np.where(np.abs(clean) &gt; 2.0, "ALARM", "OK")
+
+assert int(valid_mask.sum()) == 6
+assert np.allclose(clipped, [0.4, 0.7, 1.2, 3.0, 0.9, -0.6])
+assert list(labels) == ["OK", "OK", "OK", "ALARM", "OK", "OK"]
+
+print("Valid count:", int(valid_mask.sum()), "of", len(accel_g))
+print("Clean  (g) :", clean)
+print("Clipped(g) :", clipped)
+print("Labels     :", list(labels))
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 7.3 -->
+    <section id="2d-axes">
+      <h2><span class="sec-num">7.3</span>2D Sensor Matrices, Axes &amp; Moving Average</h2>
+      <p>Multi-channel loggers record <code>T</code> timestamps across <code>C</code> sensors as a 2D array of shape <code>(T, C)</code>:</p>
+      <ul>
+        <li><strong><code>axis=0</code></strong> collapses rows (down each column) &rarr; gives one value <strong>per sensor channel</strong> (length <code>C</code>).</li>
+        <li><strong><code>axis=1</code></strong> collapses columns (across each row) &rarr; gives one value <strong>per timestamp</strong> (length <code>T</code>).</li>
+      </ul>
+      <p>For 1D smoothing, <code>np.convolve(signal, np.ones(w) / w, mode="valid")</code> computes an exact moving average of window size <code>w</code> in a single vectorised call (producing length <code>len(signal) - w + 1</code>).</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Multi-joint thermal matrix</span>
+        <p>A 4-axis SCARA robot logs motor temperatures for joints <code>J1..J4</code> every second. Storing 600 samples as a <code>(600, 4)</code> matrix lets <code>temps.max(axis=0)</code> report the peak temperature of each joint in one line, while <code>temps.mean(axis=1)</code> tracks average arm temperature over time.</p>
+      </div>
+
+      <p>Run Cell 7.3 to inspect <code>axis=0</code> vs. <code>axis=1</code> reductions and compute a vectorised moving average.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 7.3: 2D multi-channel axes and np.convolve moving average" data-packages="numpy">
+        <pre><code>import numpy as np
+
+# Rows = 5 timestamps, Columns = 3 joint sensors (J1, J2, J3) in Celsius
+temps = np.array([
+    [40.0, 45.0, 38.0],
+    [42.0, 46.0, 39.0],
+    [44.0, 48.0, 41.0],
+    [43.0, 50.0, 40.0],
+    [41.0, 47.0, 39.0],
+])
+
+per_joint_mean = temps.mean(axis=0)  # shape (3,) -&gt; one mean per joint
+per_joint_max = temps.max(axis=0)    # shape (3,) -&gt; peak per joint
+per_time_mean = temps.mean(axis=1)   # shape (5,) -&gt; average across joints at each timestamp
+
+
+def moving_average_np(signal, window=3):
+    """Vectorised valid moving average using np.convolve."""
+    if window &lt;= 0 or window &gt; len(signal):
+        raise ValueError("window must be in [1, len(signal)]")
+    kernel = np.ones(window, dtype=float) / window
+    return np.convolve(signal, kernel, mode="valid")
+
+
+j1_smooth = moving_average_np(temps[:, 0], window=3)
+
+assert per_joint_mean.shape == (3,)
+assert per_time_mean.shape == (5,)
+assert np.allclose(per_joint_max, [44.0, 50.0, 41.0])
+assert np.allclose(j1_smooth, [42.0, 43.0, 42.6666667])
+
+print("Per-joint mean (axis=0):", np.round(per_joint_mean, 2))
+print("Per-joint max  (axis=0):", per_joint_max)
+print("Per-time  mean (axis=1):", np.round(per_time_mean, 2))
+print("J1 3-pt moving avg     :", np.round(j1_smooth, 2))
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 7.4 -->
+    <section id="benchmark">
+      <h2><span class="sec-num">7.4</span>Verifying &amp; Timing Loop vs. NumPy</h2>
+      <p>Whenever you optimise a pipeline stage with NumPy, always check two things in order:</p>
+      <ol>
+        <li><strong>Correctness first:</strong> verify that the NumPy stage matches the pure-Python stage within floating-point tolerance using <code>np.allclose(py_out, np_out)</code>.</li>
+        <li><strong>Timing second:</strong> measure both with <code>time.perf_counter()</code> (a high-resolution monotonic timer&mdash;preferred over <code>time.time()</code> for benchmarking).</li>
+      </ol>
+
+      <p>Run Cell 7.4 to verify equivalence and compare wall-clock speed on 50,000 synthetic sensor readings.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 7.4: Loop vs. NumPy verification and time.perf_counter() benchmark" data-packages="numpy">
+        <pre><code>import time
+import numpy as np
+
+
+def normalize_loop(values):
+    """Pure Python min-max normalisation with zero-range guard."""
+    lo = min(values)
+    hi = max(values)
+    span = hi - lo
+    if span == 0:
+        return [0.0] * len(values)
+    return [(x - lo) / span for x in values]
+
+
+def normalize_numpy(arr):
+    """Vectorised NumPy min-max normalisation with zero-range guard."""
+    lo = arr.min()
+    hi = arr.max()
+    span = hi - lo
+    if span == 0:
+        return np.zeros_like(arr, dtype=float)
+    return (arr - lo) / span
+
+
+# Browser-safe dataset size (fast in Pyodide, clear speedup)
+N = 50_000
+rng = np.random.default_rng(42)
+arr = rng.normal(loc=25.0, scale=3.5, size=N)
+py_list = arr.tolist()
+
+t0 = time.perf_counter()
+res_py = normalize_loop(py_list)
+t_py = time.perf_counter() - t0
+
+t0 = time.perf_counter()
+res_np = normalize_numpy(arr)
+t_np = time.perf_counter() - t0
+
+assert np.allclose(res_py, res_np, atol=1e-12)
+assert np.allclose(normalize_numpy(np.array([5.0, 5.0, 5.0])), [0.0, 0.0, 0.0])
+
+speedup = t_py / max(t_np, 1e-9)
+print(f"Samples      : {N:,}")
+print(f"Python loop  : {t_py * 1000:.2f} ms")
+print(f"NumPy vector : {t_np * 1000:.2f} ms")
+print(f"Speedup      : {speedup:.1f}x (results match via np.allclose)")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 7.5 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">7.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.1</span>
+          <h3>Broadcasting Per-Channel Gains &amp; Offsets on a 2D Sensor Matrix</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A 3-channel strain gauge logs <code>raw</code> with shape <code>(4, 3)</code> (4 timestamps, 3 channels). Channel gains are <code>gains = np.array([10.0, 12.0, 9.5])</code> and offsets are <code>offsets = np.array([-0.2, 0.1, 0.0])</code>. Compute calibrated values for every channel without nested loops.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Check shapes for NumPy broadcasting.</strong> <code>raw</code> has shape <code>(4, 3)</code>; <code>gains</code> and <code>offsets</code> have shape <code>(3,)</code>. NumPy aligns trailing dimensions (<code>3 == 3</code>) and automatically applies each channel's gain and offset across all 4 rows.</p>
+            <p><strong>Step 2 &mdash; Write the pure one-line stage.</strong></p>
+            <pre><code>def calibrate_matrix(raw_2d, gains_1d, offsets_1d):
+    """Apply y = raw * gain + offset channel-by-channel via broadcasting."""
+    return raw_2d * gains_1d + offsets_1d</code></pre>
+            <p><strong>Step 3 &mdash; Verify shape and entry <code>[0, 1]</code> by hand.</strong> If <code>raw[0, 1] == 2.0</code>, calibrated value is <code>2.0 * 12.0 + 0.1 = 24.1</code>. Output keeps shape <code>(4, 3)</code> and never mutates <code>raw_2d</code>.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.2</span>
+          <h3>Interpreting <code>axis=0</code> vs. <code>axis=1</code> on a Sensor Matrix</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Given <code>M = np.array([[10, 20, 30], [14, 24, 34]])</code> (2 timestamps &times; 3 sensors), predict the shape and exact values of <code>M.mean(axis=0)</code>, <code>M.mean(axis=1)</code>, and <code>M.mean()</code>.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ul>
+              <li><code>M.shape</code> is <code>(2, 3)</code> (axis 0 has size 2, axis 1 has size 3).</li>
+              <li><code>M.mean(axis=0)</code> collapses axis 0 (rows) &rarr; shape <code>(3,)</code>: <code>[12.0, 22.0, 32.0]</code> (mean of each sensor).</li>
+              <li><code>M.mean(axis=1)</code> collapses axis 1 (columns) &rarr; shape <code>(2,)</code>: <code>[20.0, 24.0]</code> (mean across sensors at each timestamp).</li>
+              <li><code>M.mean()</code> collapses all axes &rarr; scalar <code>22.0</code>.</li>
+            </ul>
+            <p><strong>Memory rule:</strong> The axis number you pass is the dimension that <em>disappears</em> from <code>shape</code>.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 7.6 -->
+    <section id="exercises">
+      <h2><span class="sec-num">7.6</span>Exercises</h2>
+      <p>Select a difficulty tier below or work through all nine exercises.</p>
+
+      <section class="exercise-bank" aria-label="Week 07 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Time Grid &amp; Sine Signal</h3>
+          </div>
+          <p>Use <code>np.linspace(0, 1, 101)</code> to create 101 timestamps from 0 to 1 second, compute <code>v = 5.0 * np.sin(2 * np.pi * t)</code>, and verify <code>v.shape == (101,)</code> and <code>np.isclose(v.max(), 5.0)</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+t = np.linspace(0.0, 1.0, 101)
+v = 5.0 * np.sin(2.0 * np.pi * t)
+assert v.shape == (101,)
+assert np.isclose(v.max(), 5.0)</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Vectorised Celsius to Fahrenheit</h3>
+          </div>
+          <p>Write <code>c_to_f_np(temps_c)</code> converting a NumPy array of Celsius values to Fahrenheit in one expression and check against <code>[0.0, 25.0, 100.0] -&gt; [32.0, 77.0, 212.0]</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+def c_to_f_np(temps_c):
+    arr = np.asarray(temps_c, dtype=float)
+    return arr * 9.0 / 5.0 + 32.0
+
+assert np.allclose(c_to_f_np([0.0, 25.0, 100.0]), [32.0, 77.0, 212.0])</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Count Readings Above Limit</h3>
+          </div>
+          <p>Given a 1D array of motor currents <code>currents_a</code>, count how many exceed <code>limit_a</code> using a boolean mask and <code>.sum()</code> (zero loops).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+def count_over_limit_np(currents_a, limit_a):
+    arr = np.asarray(currents_a, dtype=float)
+    return int((arr &gt; limit_a).sum())
+
+assert count_over_limit_np([1.2, 4.5, 3.8, 5.1, 4.0], 4.0) == 2</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Filter Invalid Range &amp; Compute RMS</h3>
+          </div>
+          <p>Write <code>clean_rms_np(samples, lo=-50.0, hi=50.0)</code> that masks values inside <code>[lo, hi]</code> and returns <code>float(np.sqrt(np.mean(valid ** 2)))</code>, returning <code>0.0</code> if no readings are valid.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+def clean_rms_np(samples, lo=-50.0, hi=50.0):
+    arr = np.asarray(samples, dtype=float)
+    valid = arr[(arr &gt;= lo) &amp; (arr &lt;= hi)]
+    if valid.size == 0:
+        return 0.0
+    return float(np.sqrt(np.mean(valid ** 2)))
+
+assert np.isclose(clean_rms_np([3.0, -4.0, 999.0]), np.sqrt(12.5))
+assert clean_rms_np([999.0, -999.0]) == 0.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: 3-Axis Accelerometer Magnitude</h3>
+          </div>
+          <p>Given a 2D array <code>accel</code> of shape <code>(N, 3)</code> containing <code>[ax, ay, az]</code> per row, compute the 1D magnitude vector of length <code>N</code> in one vectorised line using <code>axis=1</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+def accel_magnitudes_np(accel_2d):
+    arr = np.asarray(accel_2d, dtype=float)
+    return np.sqrt(np.sum(arr ** 2, axis=1))
+
+pts = np.array([[3.0, 4.0, 0.0], [0.0, 0.0, 1.0], [1.0, 2.0, 2.0]])
+assert np.allclose(accel_magnitudes_np(pts), [5.0, 1.0, 3.0])</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Replace NaN Entries with Column Means</h3>
+          </div>
+          <p>Given a 1D array containing some <code>np.nan</code> entries, write <code>fill_nan_mean_np(arr)</code> returning a new array where <code>np.nan</code> is replaced by <code>np.nanmean(arr)</code> (using <code>np.where</code> and <code>np.isnan</code>) without mutating <code>arr</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+def fill_nan_mean_np(arr):
+    a = np.asarray(arr, dtype=float)
+    mask = np.isnan(a)
+    if mask.all():
+        return a.copy()
+    mean_val = float(np.nanmean(a))
+    return np.where(mask, mean_val, a)
+
+src = np.array([10.0, np.nan, 20.0, 30.0])
+out = fill_nan_mean_np(src)
+assert np.allclose(out, [10.0, 20.0, 20.0, 30.0])
+assert np.isnan(src[1])</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Per-Column Min-Max Scaling with Zero-Range Guard</h3>
+          </div>
+          <p>Write <code>normalize_columns_np(matrix)</code> scaling each column (<code>axis=0</code>) of a 2D array to <code>[0, 1]</code>, safely setting any constant column (where <code>hi == lo</code>) to <code>0.0</code> using <code>np.where</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+def normalize_columns_np(matrix):
+    m = np.asarray(matrix, dtype=float)
+    lo = m.min(axis=0)
+    hi = m.max(axis=0)
+    span = hi - lo
+    safe_span = np.where(span == 0, 1.0, span)
+    return np.where(span == 0, 0.0, (m - lo) / safe_span)
+
+mat = np.array([[10.0, 5.0], [20.0, 5.0], [30.0, 5.0]])
+res = normalize_columns_np(mat)
+assert np.allclose(res, [[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]])</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Vectorised Outlier Clipping with <code>np.percentile</code></h3>
+          </div>
+          <p>Write <code>clip_iqr_np(values, factor=1.5)</code> using <code>np.percentile(arr, [25, 75])</code> and <code>np.clip</code>. Verify that a spike of <code>500.0</code> in <code>[20, 21, 22, 21, 23, 22, 500]</code> gets clipped to the upper fence while array length stays 7.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+def clip_iqr_np(values, factor=1.5):
+    arr = np.asarray(values, dtype=float)
+    if arr.size == 0:
+        return arr.copy()
+    q1, q3 = np.percentile(arr, [25, 75])
+    iqr = q3 - q1
+    return np.clip(arr, q1 - factor * iqr, q3 + factor * iqr)
+
+out = clip_iqr_np([20, 21, 22, 21, 23, 22, 500])
+assert out.shape == (7,) and out[-1] &lt; 30.0</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Compute Velocity from Encoder Positions with <code>np.diff</code></h3>
+          </div>
+          <p>Given timestamps <code>t_s</code> and cumulative shaft angles <code>theta_rad</code>, compute angular velocities <code>omega = np.diff(theta_rad) / np.diff(t_s)</code>, find the peak speed index with <code>np.argmax(np.abs(omega))</code>, and guard against non-positive time steps.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import numpy as np
+
+def angular_velocity_np(t_s, theta_rad):
+    t = np.asarray(t_s, dtype=float)
+    th = np.asarray(theta_rad, dtype=float)
+    dt = np.diff(t)
+    if np.any(dt &lt;= 0):
+        raise ValueError("Timestamps must be strictly increasing")
+    omega = np.diff(th) / dt
+    peak_idx = int(np.argmax(np.abs(omega)))
+    return omega, peak_idx
+
+omega, idx = angular_velocity_np([0.0, 0.1, 0.2, 0.3], [0.0, 0.5, 2.0, 2.5])
+assert np.allclose(omega, [5.0, 15.0, 5.0])
+assert idx == 1</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 7.7 -->
+    <section id="self-check">
+      <h2><span class="sec-num">7.7</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w7-heading">
+        <div class="sc-head">
+          <h3 id="sc-w7-heading">Week 07 Self-Check</h3>
+          <p>Check your grasp of NumPy arrays, masks, axes, and timing.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Given a NumPy array <code>a = np.array([10, 20, 30])</code>, what does <code>a * 2</code> produce compared to Python list <code>[10, 20, 30] * 2</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w7_q1" value="a"> NumPy produces <code>array([20, 40, 60])</code>; the Python list repeats to <code>[10, 20, 30, 10, 20, 30]</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w7_q1" value="b"> Both produce <code>[20, 40, 60]</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w7_q1" value="c"> Both repeat the elements six times.</label>
+            <label class="sc-choice"><input type="radio" name="w7_q1" value="d"> NumPy raises a <code>TypeError</code>.</label>
+          </div>
+          <div class="sc-solution"><p>NumPy operators act element-wise (<code>[20, 40, 60]</code>), whereas <code>*</code> on a Python list repeats the sequence.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Which expression correctly builds a NumPy boolean mask for values in <code>[0.0, 5.0]</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w7_q2" value="a"> <code>0.0 &lt;= arr &lt;= 5.0</code></label>
+            <label class="sc-choice"><input type="radio" name="w7_q2" value="b"> <code>(arr &gt;= 0.0) and (arr &lt;= 5.0)</code></label>
+            <label class="sc-choice"><input type="radio" name="w7_q2" value="c"> <code>arr &gt;= 0.0 &amp; arr &lt;= 5.0</code></label>
+            <label class="sc-choice"><input type="radio" name="w7_q2" value="d"> <code>(arr &gt;= 0.0) &amp; (arr &lt;= 5.0)</code></label>
+          </div>
+          <div class="sc-solution"><p>Use element-wise <code>&amp;</code> with parentheses around each comparison. Chained comparisons and Python <code>and</code> fail with a <code>ValueError</code> on NumPy arrays, and omitting parentheses binds <code>&amp;</code> tighter than <code>&gt;=</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="4" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> A 2D sensor matrix <code>M</code> has shape <code>(100, 4)</code> (100 timestamps, 4 channels). What is the length of the 1D array returned by <code>M.mean(axis=0)</code>?</p>
+          <div class="sc-solution"><p><code>axis=0</code> collapses the 100 rows down each column, leaving one mean per channel &rarr; shape <code>(4,)</code>, length <strong>4</strong>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="8" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> If a 1D signal has <code>10</code> samples and you run <code>np.convolve(signal, np.ones(3)/3, mode="valid")</code>, how many values are in the returned moving-average array?</p>
+          <div class="sc-solution"><p><code>mode="valid"</code> outputs only full-overlap windows: <code>len(signal) - window + 1 = 10 - 3 + 1 = 8</code> values.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="perf_counter|time.perf_counter|time.perf_counter()|perf_counter()" data-placeholder="time module function">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which function in Python's <code>time</code> module should you use for accurate, monotonic wall-clock benchmarking instead of <code>time.time()</code>?</p>
+          <div class="sc-solution"><p>Use <strong><code>time.perf_counter()</code></strong>: it has high resolution and never jumps backward if the system clock adjusts.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which NumPy helper safely checks whether two floating-point arrays agree within a small numerical tolerance?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w7_q6" value="a"> <code>arr1 == arr2</code></label>
+            <label class="sc-choice"><input type="radio" name="w7_q6" value="b"> <code>np.allclose(arr1, arr2)</code></label>
+            <label class="sc-choice"><input type="radio" name="w7_q6" value="c"> <code>np.clip(arr1, arr2)</code></label>
+            <label class="sc-choice"><input type="radio" name="w7_q6" value="d"> <code>np.diff(arr1, arr2)</code></label>
+          </div>
+          <div class="sc-solution"><p><code>np.allclose(arr1, arr2)</code> returns a single boolean <code>True</code> when every pair of elements agrees within relative and absolute tolerances, avoiding tiny floating-point rounding mismatches.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w6/">&larr; Week 06: Cleaning &amp; Normalising</a>
+      <a href="../">Course home</a>
+      <a href="../w8/">Week 08: Matplotlib Output &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 07 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 07: Magnetic Fields and the Lorentz Force — PHY102</title>
+  <meta name="description" content="PHY102 Week 07: magnetic fields, Lorentz force, circular and helical orbits with explicit |q|, velocity selector, wire force, DC motor coil torque, and Hall-effect sensors.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 07</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 07 &middot; Phase 3: Magnetism &amp; Induction</p>
+      <h1>Magnetic Fields and the Lorentz Force</h1>
+      <p class="lede">Magnetic fields deflect moving charges without changing their speed, drive torque in DC electric motors, and generate measurable Hall voltages inside non-contact position and current sensors.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 28 &middot; Y&amp;F 15e Ch. 27</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_07.ipynb" target="_blank" rel="noopener">Open Week 07 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Apply the Lorentz force law $\vec{F} = q(\vec{E} + \vec{v}\times\vec{B})$ and the right-hand rule (including reversing direction for negative charges).</li>
+        <li>Derive and compute circular and helical trajectories in a uniform magnetic field ($r = mv_\perp/(|q|B)$, $T = 2\pi m/(|q|B)$), velocity selectors, and mass spectrometers.</li>
+        <li>Calculate magnetic force on a current-carrying wire ($\vec{F} = I\vec{L}\times\vec{B}$) and magnetic torque on a current loop ($\vec{\tau} = \vec{\mu}\times\vec{B}$) to explain DC motors.</li>
+        <li>Derive and apply the Hall voltage equation $V_H = IB/(n|q|t)$ to analyze Hall-effect magnetic and current sensors.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Sketch the 3D directions of $\vec{v}$ (or $I\vec{L}$) and $\vec{B}$ using $\odot$ (out of page) and $\otimes$ (into page) &rarr; apply the Lorentz force law &rarr; write the radial/torque/equilibrium equation symbolically &rarr; check the sign of $q$ and limiting angles $\theta = 0^\circ, 90^\circ$ &rarr; verify trajectory or torque with numbers and units.</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 07 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-lorentz">1. Magnetic fields &amp; the Lorentz force</a></li>
+        <li><a href="#sec-orbits">2. Circular/helical orbits &amp; mass spectrometers</a></li>
+        <li><a href="#sec-motor">3. Force on wires &amp; DC motor torque</a></li>
+        <li><a href="#sec-hall">4. The Hall effect and Hall sensors</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-lorentz">
+      <h2><span class="sec-num">7.1</span>Magnetic Fields &amp; the Lorentz Force</h2>
+      <p>A stationary charge feels no magnetic force. Only a <strong>moving</strong> charge (or electric current) interacts with a magnetic field $\vec{B}$, measured in <strong>teslas</strong> ($1\ \mathrm{T} = 1\ \mathrm{N/(A\cdot m)} = 1\ \mathrm{kg/(A\cdot s^2)}$; Earth's field is $\approx 50\ \mu\mathrm{T}$, a neodymium magnet is $\approx 0.3\text{--}1.2\ \mathrm{T}$). Unlike electric field lines, magnetic field lines always form <strong>closed loops</strong>—there are no isolated magnetic monopoles.</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Complete Lorentz Force Law</div>
+        <div class="key-eq-body">$$\vec{F} = q\vec{E} + q\vec{v} \times \vec{B}, \qquad F_B = |q| v B \sin\theta$$</div>
+      </div>
+      <ul>
+        <li><strong>Direction (Right-Hand Rule):</strong> Point fingers along $\vec{v}$, curl toward $\vec{B}$ through the smaller angle $\theta$; your thumb points along $\vec{v}\times\vec{B}$. For a <strong>positive</strong> charge, $\vec{F}_B$ points with your thumb; for a <strong>negative</strong> charge (electron), $\vec{F}_B$ points <strong>opposite</strong> to your thumb!</li>
+        <li><strong>Zero work:</strong> Because $\vec{F}_B$ is always perpendicular to $\vec{v}$, $\vec{F}_B\cdot\vec{v} = 0$. A static magnetic field <strong>never changes a particle's speed or kinetic energy</strong>—it only curves its path.</li>
+      </ul>
+    </section>
+
+    <section id="sec-orbits">
+      <h2><span class="sec-num">7.2</span>Circular Orbits, Velocity Selectors &amp; Mass Spectrometers</h2>
+      <p>When a particle enters a uniform magnetic field with $\vec{v} \perp \vec{B}$, the constant perpendicular force $F_B = |q|vB$ provides centripetal acceleration $mv^2/r$. Solving $|q|vB = mv^2/r$ yields the <strong>cyclotron radius</strong> and <strong>period</strong> (keeping $|q|$ explicit so the formula is positive for both protons and electrons):</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Cyclotron Motion &amp; Velocity Selector</div>
+        <div class="key-eq-body">$$r = \frac{m v_\perp}{|q| B}, \qquad T = \frac{2\pi m}{|q| B}, \qquad f_c = \frac{|q| B}{2\pi m}, \qquad v_{\text{sel}} = \frac{E}{B}$$</div>
+      </div>
+      <ul>
+        <li><strong>Speed-independent period:</strong> Faster particles travel around larger circles ($r \propto v_\perp$), so their revolution time $T$ is independent of speed!</li>
+        <li><strong>Helical motion:</strong> If $\vec{v}$ has both a perpendicular component $v_\perp = v\sin\theta$ and a parallel component $v_\parallel = v\cos\theta$ along $\vec{B}$, the parallel motion is unaffected ($F_\parallel = 0$) while $v_\perp$ circles, producing a helix of pitch $p = v_\parallel T$.</li>
+        <li><strong>Velocity selector &amp; mass spectrometer:</strong> Crossed $\vec{E} \perp \vec{B}$ exert opposite electric and magnetic forces; charges travel straight without deflection only when $|q|E = |q|vB \implies v = E/B$ (independent of mass and charge!). Sending selected ions into a magnetic-only chamber bends them into semicircles of diameter $d = 2r = 2mv/(|q|B)$, separating isotopes directly by mass.</li>
+      </ul>
+    </section>
+
+    <section id="sec-motor">
+      <h2><span class="sec-num">7.3</span>Force on Wires &amp; Torque on a Current Loop (DC Motors)</h2>
+      <p>Summing the Lorentz force $q\vec{v}_d\times\vec{B}$ over all mobile charge carriers ($N = nAL$) inside a straight wire segment of length $\vec{L}$ carrying steady current $I = n|q|v_d A$ yields the macroscopic magnetic force on a wire:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Force on a Wire &amp; Magnetic Torque on an $N$-Turn Coil</div>
+        <div class="key-eq-body">$$\vec{F} = I\vec{L} \times \vec{B} \;\;(F = I L B \sin\theta), \qquad \vec{\mu} = N I \vec{A}, \qquad \vec{\tau} = \vec{\mu} \times \vec{B}, \qquad U = -\vec{\mu}\cdot\vec{B}$$</div>
+      </div>
+      <p>Consider a rectangular $N$-turn coil of area $A = ab$ carrying current $I$ in a uniform magnetic field $\vec{B}$. The forces on the two opposite sides of length $a$ are equal and opposite ($F = N I a B$), producing zero net force on the loop, but they form a torque couple $\tau = N I A B \sin\theta$, where $\theta$ is the angle between the area normal $\hat{n}$ (curled from current by the right-hand rule) and $\vec{B}$.</p>
+      <p>Notice the exact parallel to Week 1's electric dipole ($\vec{\tau} = \vec{p}\times\vec{E}$, $U = -\vec{p}\cdot\vec{E}$): here $\vec{\mu} = N I \vec{A}$ is the <strong>magnetic dipole moment</strong> ($\mathrm{A\cdot m^2}$).</p>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Brushed &amp; Brushless DC Motors</span>
+        <p>Without intervention, a current loop stops when $\vec{\mu}$ aligns with $\vec{B}$ ($\theta = 0^\circ$, $\tau = 0$). A brushed DC motor adds a split-ring <strong>commutator</strong> that reverses current $I$ every half-turn, keeping torque in one rotational direction; a brushless DC (BLDC) motor reverses stator currents electronically using rotor angle feedback from Hall-effect sensors—giving the motor constant $K_t = \tau / I \propto N A B$.</p>
+      </div>
+    </section>
+
+    <section id="sec-hall">
+      <h2><span class="sec-num">7.4</span>The Hall Effect and Hall Sensors</h2>
+      <p>Send a steady current $I$ along a thin conducting or semiconductor strip of width $w$ and thickness $t$ placed perpendicular to a magnetic field $B$. The magnetic force $q\vec{v}_d \times \vec{B}$ pushes charge carriers toward one side edge of the strip until a transverse <strong>Hall electric field</strong> $E_H = V_H / w$ builds up and exactly cancels the magnetic push:</p>
+      <p>$$|q| E_H = |q| v_d B \implies V_H = v_d B w$$</p>
+      <p>Substituting $v_d = I / (n |q| w t)$ cancels the strip width $w$ and gives the <strong>Hall voltage</strong>:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Hall Voltage</div>
+        <div class="key-eq-body">$$V_H = \frac{I B}{n |q| t}$$</div>
+      </div>
+      <ul>
+        <li><strong>Carrier sign test:</strong> For the same current direction $I$, negative electrons and positive holes drift in opposite directions, so $q\vec{v}_d\times\vec{B}$ deflects <em>both</em> toward the <em>same</em> edge—meaning the polarity of $V_H$ directly reveals whether charge carriers are negative (electrons) or positive (holes)!</li>
+        <li><strong>Why Hall sensors use semiconductors:</strong> Because $V_H \propto 1/n$, copper ($n \approx 8.5 \times 10^{28}\ \mathrm{m^{-3}}$) produces nanovolts, whereas doped silicon or GaAs ($n \sim 10^{22}\ \mathrm{m^{-3}}$) yields millivolts easily amplified by a microcontroller—ideal for non-contact wheel-speed encoders, gear-tooth counters, and isolated motor current sensors.</li>
+      </ul>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">7.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.1</span>
+          <h3>Velocity Selector &amp; Mass Spectrometer Ion Orbit</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Singly charged carbon-12 ions ($q = +e$, $m = 12 \times 1.661 \times 10^{-27}\ \mathrm{kg}$) pass through a velocity selector with $E = 1.20 \times 10^4\ \mathrm{V/m}$ and $B = 0.040\ \mathrm{T}$, then enter a spectrometer region with $B' = 0.250\ \mathrm{T}$. Find (a) the selected speed $v$, (b) the semicircle radius $r$ and detector impact distance $2r$, and (c) the cyclotron period $T$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Crossed $\vec{E} \perp \vec{B}$ selector followed by uniform perpendicular $\vec{B}'$ chamber.</p>
+            <p><strong>2. Law.</strong> $v = E/B$, $r = mv/(|q|B')$, and $T = 2\pi m/(|q|B')$.</p>
+            <p><strong>3. Symbolic check.</strong> Substituting $v = E/B$ gives $r = m E / (|q| B B')$: heavier ions strike further from the slit ($r \propto m$).</p>
+            <p><strong>4. Prediction with SI units.</strong> Mass $m = 1.993 \times 10^{-26}\ \mathrm{kg}$:</p>
+            <p>$$v = \frac{1.20 \times 10^4\ \mathrm{V/m}}{0.040\ \mathrm{T}} = 3.00 \times 10^5\ \mathrm{m/s}$$
+            $$r = \frac{(1.993 \times 10^{-26})(3.00 \times 10^5)}{(1.602 \times 10^{-19})(0.250)} = 0.149\ \mathrm{m} = 14.9\ \mathrm{cm}, \qquad d = 2r = 29.8\ \mathrm{cm}$$
+            $$T = \frac{2\pi(1.993 \times 10^{-26})}{(1.602 \times 10^{-19})(0.250)} = 3.13 \times 10^{-6}\ \mathrm{s} = 3.13\ \mu\mathrm{s}$$</p>
+            <p><strong>5. Verify.</strong> Check $2\pi r / T = 2\pi(0.1492)/(3.126 \times 10^{-6}) = 3.00 \times 10^5\ \mathrm{m/s} = v$. Units check: $(\mathrm{V/m})/\mathrm{T} = \mathrm{m/s}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.2</span>
+          <h3>Torque on a DC Motor Armature Coil</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A rectangular DC motor coil has $N = 80$ turns, dimensions $4.0\ \mathrm{cm} \times 6.0\ \mathrm{cm}$, and carries $I = 2.50\ \mathrm{A}$ inside a uniform stator field $B = 0.350\ \mathrm{T}$. Find (a) its magnetic dipole moment $\mu$, (b) the maximum torque $\tau_{\max}$, and (c) the torque when the coil normal makes $\theta = 30^\circ$ with $\vec{B}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Flat rectangular coil with $A = (0.040)(0.060) = 2.40 \times 10^{-3}\ \mathrm{m^2}$ in uniform $\vec{B}$.</p>
+            <p><strong>2. Law.</strong> $\mu = N I A$ and $\tau = \mu B \sin\theta$.</p>
+            <p><strong>3. Symbolic check.</strong> Torque peaks at $\theta = 90^\circ$ (plane of coil parallel to $\vec{B}$, normal perpendicular to $\vec{B}$) and vanishes at $\theta = 0^\circ$.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$\mu = (80)(2.50\ \mathrm{A})(2.40 \times 10^{-3}\ \mathrm{m^2}) = 0.480\ \mathrm{A\cdot m^2}$$
+            $$\tau_{\max} = (0.480)(0.350) = 0.168\ \mathrm{N\cdot m}, \qquad \tau(30^\circ) = 0.168\sin 30^\circ = 0.0840\ \mathrm{N\cdot m}$$</p>
+            <p><strong>5. Verify.</strong> The motor's peak torque constant is $K_t = \tau_{\max}/I = NAB = 0.0672\ \mathrm{N\cdot m/A}$, typical for a compact $24\ \mathrm{V}$ robotics servo motor.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.3</span>
+          <h3>Hall-Effect Magnetic Sensor Strip</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A semiconductor Hall sensor element has thickness $t = 0.20\ \mathrm{mm}$, width $w = 4.0\ \mathrm{mm}$, carrier density $n = 5.0 \times 10^{22}\ \mathrm{m^{-3}}$ ($|q| = e$), and bias current $I = 20.0\ \mathrm{mA}$ in a perpendicular field $B = 0.50\ \mathrm{T}$. Compute the Hall voltage $V_H$ and the carrier drift speed $v_d$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Bias current $I$ along length, $\vec{B}$ perpendicular to face of thickness $t$, Hall voltage measured across width $w$.</p>
+            <p><strong>2. Law.</strong> $V_H = IB/(n|q|t)$ and $v_d = I/(n|q|wt)$.</p>
+            <p><strong>3. Symbolic check.</strong> Note that $V_H$ is independent of width $w$ and scales inversely with thickness $t$—that is why Hall chips are fabricated as ultra-thin layers.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$V_H = \frac{(20.0 \times 10^{-3})(0.50)}{(5.0 \times 10^{22})(1.602 \times 10^{-19})(0.20 \times 10^{-3})} = 6.24 \times 10^{-3}\ \mathrm{V} = 6.24\ \mathrm{mV}$$
+            $$v_d = \frac{20.0 \times 10^{-3}}{(5.0 \times 10^{22})(1.602 \times 10^{-19})(4.0 \times 10^{-3})(0.20 \times 10^{-3})} = 3.12\ \mathrm{m/s}$$</p>
+            <p><strong>5. Verify.</strong> Cross-check with $V_H = v_d B w = (3.121)(0.50)(4.0 \times 10^{-3}) = 6.24\ \mathrm{mV}$. Exact match!</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">7.6</span>Interactive Labs</h2>
+
+      <div id="viz-w7-orbit" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var E_Q = SpringPhy.constants.E_CHARGE;
+        var M_P = SpringPhy.constants.M_P;
+        var M_E = SpringPhy.constants.M_E;
+        var w = SpringPhy.createWidget("viz-w7-orbit", {
+          tag: "Interactive lab 7.1",
+          title: "Lorentz Force Trajectory & Cyclotron Orbit Explorer",
+          description: "Switch particle species and adjust speed v and magnetic field B (into page) to see how curvature sign and cyclotron radius r = mv/(|q|B) respond.",
+          caption: "B points into the page (x). Positive charges curve upward (CCW); electrons curve downward (CW)."
+        });
+        var segPart = w.segmented({
+          label: "Particle",
+          value: "proton",
+          options: [
+            ["proton", "Proton (+e)"],
+            ["electron", "Electron (-e)"],
+            ["alpha", "Alpha (+2e, 4u)"]
+          ]
+        });
+        var slV = w.slider({ label: "Speed v", min: 0.5, max: 5.0, step: 0.25, value: 2.0, unit: "\u00d710\u2076 m/s", digits: 2 });
+        var slB = w.slider({ label: "Field B", min: 0.05, max: 1.0, step: 0.05, value: 0.30, unit: "T", digits: 2 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roR = w.readout("Radius r", "");
+        var roT = w.readout("Period T", "");
+        var roF = w.readout("Force |F_B|", "");
+        var roE = w.readout("Selector E = vB", "");
+
+        var sc = w.canvas({ height: 265, alt: "Charged particle circular orbit inside a uniform magnetic field" });
+        sc.onDraw(function (s) {
+          var sp = segPart.value();
+          var v = slV.value() * 1e6;
+          var B = slB.value();
+          var q = sp === "electron" ? -E_Q : (sp === "alpha" ? 2 * E_Q : E_Q);
+          var m = sp === "electron" ? M_E : (sp === "alpha" ? 4 * M_P : M_P);
+          var r = m * v / (Math.abs(q) * B);
+          var T = 2 * Math.PI * m / (Math.abs(q) * B);
+          var Fb = Math.abs(q) * v * B;
+          var Esel = v * B;
+
+          roR.set(SpringPhy.fmtSI(r, "m", 3));
+          roT.set(SpringPhy.fmtSI(T, "s", 3));
+          roF.set(SpringPhy.fmtSI(Fb, "N", 3));
+          roE.set(SpringPhy.fmtSI(Esel, "V/m", 3));
+
+          // Display scale adapted to species (mm for electron, cm for ions)
+          var isElec = sp === "electron";
+          var scale = isElec ? 1e3 : 1e2; // mm or cm
+          var unitStr = isElec ? "mm" : "cm";
+          var rDisp = r * scale;
+          var lim = Math.max(2, Math.ceil(rDisp * 2.5));
+          var p = s.plot({
+            xlim: [-lim * 0.3, lim * 1.15], ylim: [-lim * 0.65, lim * 0.65],
+            xticks: [0, Number((lim * 0.5).toFixed(1)), Number(lim.toFixed(1))],
+            yticks: [Number((-lim * 0.5).toFixed(1)), 0, Number((lim * 0.5).toFixed(1))],
+            xlabel: "x (" + unitStr + ")", ylabel: "y (" + unitStr + ")",
+            title: "Trajectory entering B (into page) at (0, 0) along +x"
+          });
+          p.frame();
+          // B field crosses
+          var gx = SpringPhy.linspace(lim * 0.1, lim * 1.05, 6);
+          var gy = SpringPhy.linspace(-lim * 0.5, lim * 0.5, 4);
+          gx.forEach(function (xv) {
+            gy.forEach(function (yv) {
+              p.text(xv, yv, "\u2297", { align: "center", size: 12, color: s.col("--fig-grid", "#bbb") });
+            });
+          });
+          // Incoming beam
+          p.arrow(-lim * 0.25, 0, 0, 0, { color: s.col("--accent-2", "#c2410c"), width: 2.2 });
+          // Semicircle inside x >= 0: for q>0, F = q v x B points +y so center is (0, +rDisp)
+          var sign = q > 0 ? 1 : -1;
+          var cy = sign * rDisp;
+          var pts = SpringPhy.linspace(-Math.PI / 2, Math.PI / 2, 90).map(function (ang) {
+            var a = sign > 0 ? ang : -ang;
+            return [rDisp * Math.cos(a), cy + sign * rDisp * Math.sin(a)];
+          });
+          // Wait: at ang = -pi/2: x=0, y = cy + sign*r*(-1) = 0 (starts at origin!)
+          var arcPts = SpringPhy.linspace(-Math.PI / 2, Math.PI / 2, 100).map(function (a) {
+            return [rDisp * Math.cos(a), cy + sign * rDisp * Math.sin(a)];
+          });
+          p.curve(arcPts, { color: s.col("--accent", "#0369a1"), width: 2.6 });
+          p.dot(0, 0, { color: s.col("--accent-2", "#c2410c"), r: 4.5, label: "entry" });
+          p.dot(0, 2 * cy, { color: s.col("--accent", "#0369a1"), r: 4.5, label: "2r=" + SpringPhy.fmt(2 * rDisp, 1) + " " + unitStr });
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w7-motor" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w7-motor", {
+          tag: "Interactive lab 7.2",
+          title: "DC Motor Coil Torque & Magnetic Potential Energy Lab",
+          description: "Adjust coil turns N, current I, field B, and angle theta to inspect torque tau(theta) = N I A B sin(theta).",
+          caption: "Dashed curve shows potential energy U(theta) = -mu B cos(theta); torque peaks at theta = 90 deg."
+        });
+        var slN = w.slider({ label: "Turns N", min: 20, max: 200, step: 10, value: 80, unit: "", digits: 0 });
+        var slI = w.slider({ label: "Current I", min: 0.5, max: 6.0, step: 0.5, value: 2.5, unit: "A", digits: 1 });
+        var slB = w.slider({ label: "Field B", min: 0.1, max: 1.0, step: 0.05, value: 0.35, unit: "T", digits: 2 });
+        var slT = w.slider({ label: "Angle \u03b8", min: 0, max: 180, step: 5, value: 90, unit: "\u00b0", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roMu  = w.readout("Dipole \u03bc", "");
+        var roTau = w.readout("Torque \u03c4(\u03b8)", "");
+        var roMax = w.readout("Peak \u03c4_max", "");
+        var roU   = w.readout("Energy U(\u03b8)", "");
+
+        var sc = w.canvas({ height: 245, alt: "DC motor coil torque and potential energy versus angle theta" });
+        sc.onDraw(function (s) {
+          var A = 2.4e-3; // 4 cm x 6 cm
+          var mu = slN.value() * slI.value() * A;
+          var B = slB.value();
+          var deg = slT.value();
+          var rad = deg * Math.PI / 180;
+          var tauMax = mu * B;
+          var tau = tauMax * Math.sin(rad);
+          var U = -tauMax * Math.cos(rad);
+
+          roMu.set(SpringPhy.fmt(mu, 3) + " A\u00b7m\u00b2");
+          roTau.set(SpringPhy.fmt(tau, 3) + " N\u00b7m");
+          roMax.set(SpringPhy.fmt(tauMax, 3) + " N\u00b7m");
+          roU.set(SpringPhy.fmt(U, 3) + " J");
+
+          var lim = Math.max(0.1, tauMax * 1.18);
+          var p = s.plot({
+            xlim: [0, 180], ylim: [-lim, lim],
+            xticks: [0, 45, 90, 135, 180],
+            yticks: [Number((-tauMax).toFixed(2)), 0, Number(tauMax.toFixed(2))],
+            xlabel: "Angle \u03b8 between coil normal and B (deg)",
+            ylabel: "\u03c4 (N\u00b7m) & U (J)",
+            title: "Coil torque \u03c4(\u03b8) and energy U(\u03b8) for A = 24 cm\u00b2"
+          });
+          p.frame();
+          var ds = SpringPhy.linspace(0, 180, 120);
+          p.curve(ds.map(function (d) { return [d, tauMax * Math.sin(d * Math.PI / 180)]; }), { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.curve(ds.map(function (d) { return [d, -tauMax * Math.cos(d * Math.PI / 180)]; }), { color: s.col("--muted", "#57534d"), width: 1.6, dash: [5, 4] });
+          p.vline(deg, { color: s.col("--accent-2", "#c2410c") });
+          p.dot(deg, tau, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03c4" });
+          p.legend([
+            { label: "Torque \u03c4(\u03b8)", color: s.col("--accent", "#0369a1") },
+            { label: "Energy U(\u03b8)", color: s.col("--muted", "#57534d"), dash: [5, 4] }
+          ]);
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">7.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 07 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 7.1: Right-Hand Rule for an Electron</h3>
+          </div>
+          <p>An electron moves north ($+\hat{\jmath}$) through a uniform magnetic field pointing vertically upward ($+\hat{k}$). What is the direction of the magnetic force on the electron?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$\hat{\jmath} \times \hat{k} = +\hat{\imath}$ (east). Because the electron carries negative charge ($q = -e$), the force reverses direction to <strong>west ($-\hat{\imath}$)</strong>.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 7.2: Levitating a Current-Carrying Wire</h3>
+          </div>
+          <p>A horizontal copper rod of linear mass density $m/L = 0.050\ \mathrm{kg/m}$ rests in a horizontal magnetic field $B = 0.25\ \mathrm{T}$ perpendicular to the rod. What minimum current $I$ balances gravity so the rod floats?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Balance upward magnetic force $ILB$ against weight $mg$: $I = \frac{(m/L)g}{B} = \frac{(0.050)(9.81)}{0.25} = 1.96\ \mathrm{A}$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 7.3: Work Done by a Static Magnetic Field</h3>
+          </div>
+          <p>A proton enters a $0.80\ \mathrm{T}$ magnetic field at $v = 3.0 \times 10^6\ \mathrm{m/s}$ and completes half a circle before exiting. How much work did the magnetic field do on the proton, and what is its exit speed?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p><strong>Zero work</strong> ($W = 0$), because $\vec{F}_B \perp \vec{v}$ at every instant. Its exit speed is unchanged at $3.0 \times 10^6\ \mathrm{m/s}$ (only its velocity direction reversed).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 7.4: Helical Pitch of a Proton</h3>
+          </div>
+          <p>A proton enters a uniform $B = 0.20\ \mathrm{T}$ magnetic field at $v = 1.00 \times 10^6\ \mathrm{m/s}$ making an angle $\theta = 60^\circ$ with $\vec{B}$. Find the radius $r$ and helical pitch $p$ (distance advanced along $\vec{B}$ in one revolution).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$v_\perp = v\sin 60^\circ = 8.66 \times 10^5\ \mathrm{m/s}$, $v_\parallel = v\cos 60^\circ = 5.00 \times 10^5\ \mathrm{m/s}$. Period $T = \frac{2\pi m_p}{eB} = 3.28 \times 10^{-7}\ \mathrm{s}$:</p>
+            <p>$$r = \frac{m_p v_\perp}{eB} = 4.52\ \mathrm{cm}, \qquad p = v_\parallel T = (5.00 \times 10^5)(3.28 \times 10^{-7}) = 16.4\ \mathrm{cm}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 7.5: Isotope Separation in a Mass Spectrometer</h3>
+          </div>
+          <p>Two singly charged ions of masses $m_1 = 20\ \mathrm{u}$ and $m_2 = 22\ \mathrm{u}$ enter a $0.40\ \mathrm{T}$ magnetic field at the same speed $v = 2.0 \times 10^5\ \mathrm{m/s}$. Find the separation $\Delta d = 2(r_2 - r_1)$ between their impact points on the detector plate.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$$\Delta d = \frac{2(m_2 - m_1)v}{eB} = \frac{2(2 \times 1.661 \times 10^{-27})(2.0 \times 10^5)}{(1.602 \times 10^{-19})(0.40)} = 2.07\ \mathrm{cm}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 7.6: Vector Cross Product Force</h3>
+          </div>
+          <p>A charge $q = +2.0\ \mu\mathrm{C}$ moves with velocity $\vec{v} = (3\hat{\imath} - 4\hat{\jmath})\times 10^4\ \mathrm{m/s}$ in a field $\vec{B} = (0.5\hat{\imath} + 0.2\hat{k})\ \mathrm{T}$. Compute $\vec{F}_B = q\vec{v}\times\vec{B}$ in component form.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>$\vec{v}\times\vec{B} = [(-4)(0.2) - 0]\hat{\imath} - [(3)(0.2) - 0]\hat{\jmath} + [0 - (-4)(0.5)]\hat{k} \times 10^4 = (-0.8\hat{\imath} - 0.6\hat{\jmath} + 2.0\hat{k})\times 10^4\ \mathrm{T\cdot m/s}$. Multiplying by $q = 2.0\times 10^{-6}\ \mathrm{C}$:</p>
+            <p>$$\vec{F}_B = (-16\hat{\imath} - 12\hat{\jmath} + 40\hat{k})\ \mathrm{mN}$$</p>
+            <p>Check orthogonality: $\vec{F}_B\cdot\vec{v} \propto (-16)(3) + (-12)(-4) = -48 + 48 = 0$!</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7.7: Force on a Semicircular Wire in a Uniform Field</h3>
+          </div>
+          <p>A wire bent into a semicircle of radius $R$ carries steady current $I$ in the $xy$-plane while a uniform field $\vec{B} = B\hat{k}$ points out of the page. Integrate $d\vec{F} = I\,d\vec{l}\times\vec{B}$ to show that the net force equals $F = 2 I R B$—identical to a straight wire joining the two endpoints!</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>For any uniform $\vec{B}$, the constant vector $\vec{B}$ pulls outside the line integral: $\vec{F} = I\left(\int_A^B d\vec{l}\right)\times\vec{B} = I\vec{L}_{\text{eff}}\times\vec{B}$, where $\vec{L}_{\text{eff}}$ is the straight displacement vector of length $2R$ from one endpoint to the other. Therefore $F = 2 I R B$, and for any <em>closed</em> planar loop ($\vec{L}_{\text{eff}} = 0$), the net magnetic force in a uniform field is identically zero.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7.8: Accelerating Voltage + Spectrometer Radius</h3>
+          </div>
+          <p>An ion of mass $m$ and charge $+q$ is accelerated from rest across a voltage $\Delta V$ (Week 3) and then enters a perpendicular uniform magnetic field $B$. Derive $r$ in terms of $m$, $q$, $\Delta V$, and $B$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>From energy conservation, $v = \sqrt{2|q|\Delta V / m}$. Substituting into $r = mv/(|q|B)$ gives:</p>
+            <p>$$r = \frac{1}{B}\sqrt{\frac{2 m \Delta V}{|q|}}$$</p>
+            <p>Notice $r \propto \sqrt{m}$ here (whereas with a fixed-speed velocity selector, $r \propto m$).</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7.9: Hall Sensor Sensitivity &amp; Carrier Type</h3>
+          </div>
+          <p>A strip running along $+\hat{\imath}$ carries conventional current $I$ along $+\hat{\imath}$ in a field $\vec{B} = +B\hat{k}$ (out of page). The bottom edge ($-\hat{\jmath}$) is measured to be at a <em>higher</em> electric potential than the top edge ($+\hat{\jmath}$). Are the majority charge carriers positive holes or negative electrons? Explain step by step.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p><strong>Positive holes.</strong> For positive carriers moving along $+\hat{\imath}$, $\vec{v}_d\times\vec{B} = \hat{\imath}\times\hat{k} = -\hat{\jmath}$, pushing positive charge to the bottom edge (raising its potential). If carriers were negative electrons moving along $-\hat{\imath}$, $q\vec{v}_d\times\vec{B} = (-e)(-\hat{\imath})\times\hat{k} = -\hat{\jmath}$ would push <em>negative</em> electrons to the bottom edge, making the bottom edge lower in potential instead.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">7.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w7-heading">
+        <div class="sc-head">
+          <h3 id="sc-w7-heading">Week 07 Self-Check</h3>
+          <p>Use $e = 1.60 \times 10^{-19}\ \mathrm{C}$ and $m_e = 9.11 \times 10^{-31}\ \mathrm{kg}$.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="0.128" data-tol="0.004" data-unit="pN">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> A proton moves at $v = 2.0 \times 10^6\ \mathrm{m/s}$ perpendicular to a uniform magnetic field $B = 0.40\ \mathrm{T}$. Calculate the magnetic force magnitude in piconewtons ($\mathrm{pN} = 10^{-12}\ \mathrm{N}$).</p>
+          <div class="sc-solution"><p>$$F = |q|vB = (1.602 \times 10^{-19})(2.0 \times 10^6)(0.40) = 1.28 \times 10^{-13}\ \mathrm{N} = 0.128\ \mathrm{pN}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="11.4" data-tol="0.3" data-unit="mm">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> An electron moves at $4.0 \times 10^6\ \mathrm{m/s}$ perpendicular to a $2.0\ \mathrm{mT}$ magnetic field. What is its circular orbit radius in millimeters?</p>
+          <div class="sc-solution"><p>$$r = \frac{m_e v}{|q| B} = \frac{(9.109 \times 10^{-31})(4.0 \times 10^6)}{(1.602 \times 10^{-19})(2.0 \times 10^{-3})} = 0.01137\ \mathrm{m} = 11.4\ \mathrm{mm}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="0.30" data-tol="0.01" data-unit="N">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> A straight wire of length $0.30\ \mathrm{m}$ carries $4.0\ \mathrm{A}$ at an angle of $30^\circ$ to a uniform $0.50\ \mathrm{T}$ magnetic field. Find the magnetic force magnitude on the wire.</p>
+          <div class="sc-solution"><p>$$F = I L B \sin\theta = (4.0)(0.30)(0.50)\sin 30^\circ = 0.300\ \mathrm{N}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="400" data-tol="5" data-unit="km/s">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A velocity selector uses crossed fields $E = 6.0 \times 10^3\ \mathrm{V/m}$ and $B = 0.015\ \mathrm{T}$. What speed (in $\mathrm{km/s}$) passes undeflected?</p>
+          <div class="sc-solution"><p>$$v = \frac{E}{B} = \frac{6.0 \times 10^3}{0.015} = 4.00 \times 10^5\ \mathrm{m/s} = 400\ \mathrm{km/s}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="d">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Doubling the speed $v$ of a proton moving perpendicular to a uniform magnetic field $B$ changes its cyclotron radius $r$ and revolution period $T$ how?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w7q5" value="a"> Both $r$ and $T$ double.</label>
+            <label class="sc-choice"><input type="radio" name="w7q5" value="b"> $r$ doubles and $T$ halves.</label>
+            <label class="sc-choice"><input type="radio" name="w7q5" value="c"> $r$ stays unchanged and $T$ halves.</label>
+            <label class="sc-choice"><input type="radio" name="w7q5" value="d"> $r$ doubles and $T$ stays unchanged.</label>
+          </div>
+          <div class="sc-solution"><p>$r = mv/(|q|B)$ doubles, while $T = 2\pi m/(|q|B)$ is independent of $v$ and stays unchanged.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="90|90 degrees|90 deg|pi/2">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> At what angle $\theta$ (in degrees, between $0^\circ$ and $180^\circ$) between a motor coil's magnetic moment $\vec{\mu}$ and $\vec{B}$ is the magnetic torque $\tau = \mu B\sin\theta$ maximum?</p>
+          <div class="sc-solution"><p><strong>$90^\circ$</strong> ($\sin 90^\circ = 1$, when the plane of the coil lies parallel to $\vec{B}$).</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w6/">&larr; Week 06: RC Circuits</a>
+      <a href="../">Course home</a>
+      <a href="../w8/">Week 08: Biot&ndash;Savart &amp; Amp&egrave;re's Law &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 07 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

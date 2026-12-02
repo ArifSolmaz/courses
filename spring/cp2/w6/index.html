@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 06: Cleaning and Normalising Data — CP2</title>
+  <meta name="description" content="CP2 Week 06: Detecting missing and sentinel values, pure non-mutating forward fill, IQR and z-score outlier handling, zero-range-guarded normalization, and unit consistency.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6f1b'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3ECP2%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+</head>
+<body data-course="cp2">
+  <a class="skip" href="#main">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">CP2</span><span>CP2 <span class="brand-sub">/ Week 06</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/cp2/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">CP2 &middot; Phase 4: Processing Stages &middot; Week 06</p>
+      <h1 id="page-title">Cleaning and Normalising Data</h1>
+      <p class="lede">Real sensor logs are messy: packets drop, wiring glitches inject <code>-999</code> spikes, and mixed units sneak in. Build pure, documented cleaning functions that make raw measurements safe to process.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">5 hours / week</span>
+        <span class="chip">Missing &amp; sentinels</span>
+        <span class="chip">Pure forward fill</span>
+        <span class="chip">IQR &amp; z-score</span>
+        <span class="chip">Normalisation</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_06.ipynb" target="_blank" rel="noopener">Open Week 06 in Colab</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/cp2/">Practice in PyQuest</a>
+        <a class="btn btn-ghost" href="?print=1">Print view</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 06</span>
+      <ul>
+        <li>Detect missing values across multiple representations (<code>None</code>, <code>""</code>, <code>"N/A"</code>, <code>NaN</code>, and hardware sentinel codes such as <code>-999.0</code>).</li>
+        <li>Apply drop, mean/median imputation, and <strong>pure non-mutating <code>forward_fill</code></strong> without altering the caller's original rows.</li>
+        <li>Identify outliers using the <strong>IQR rule</strong> and <strong>z-score</strong>, and choose intentionally between clipping, dropping, or flagging.</li>
+        <li>Normalise signals with zero-range-guarded min-max scaling, zero-std-guarded z-score standardisation, and consistent engineering units.</li>
+        <li>Compose cleaning helpers into one clean <strong>Clean</strong> pipeline stage with boundary-case assertions.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p>The <strong>Clean</strong> stage sits directly between <strong>Read</strong> and <strong>Process</strong> (<strong>read &rarr; clean &rarr; process &rarr; output</strong>). Every cleaning helper must be pure (return new data, never mutate inputs) and explicit about its strategy so results stay reproducible.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <span class="box-label">Contents</span>
+      <ol>
+        <li><a href="#missing-values">6.1 Missing Values and Sensor Sentinels</a></li>
+        <li><a href="#pure-imputation">6.2 Pure Imputation &amp; Forward Fill</a></li>
+        <li><a href="#outliers">6.3 Outliers: IQR and Z-Score</a></li>
+        <li><a href="#normalization">6.4 Min-Max, Z-Score &amp; Unit Normalisation</a></li>
+        <li><a href="#cleaning-pipeline">6.5 Composing a Complete Cleaning Pipeline</a></li>
+        <li><a href="#worked-examples">6.6 Worked Examples</a></li>
+        <li><a href="#exercises">6.7 Exercises (Basic / Standard / Challenge)</a></li>
+        <li><a href="#self-check">6.8 Self-Check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 6.1 -->
+    <section id="missing-values">
+      <h2><span class="sec-num">6.1</span>Missing Values and Sensor Sentinels</h2>
+      <p>Missing data rarely arrives in just one format. A data logger might emit <code>""</code>, <code>"N/A"</code>, <code>"null"</code>, Python <code>None</code>, floating-point <code>float("nan")</code>, or a hardware error sentinel like <code>-999.0</code> or <code>9999.0</code>. Write one small leaf predicate <code>is_missing(value, sentinels=...)</code> so the rest of the pipeline uses one consistent rule.</p>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Watch out for <code>NaN</code></span>
+        <p>In IEEE floating-point arithmetic, <code>float("nan") == float("nan")</code> evaluates to <strong><code>False</code></strong>! Never test <code>x == float("nan")</code>; always use <code>math.isnan(x)</code> after confirming <code>isinstance(x, float)</code>.</p>
+      </div>
+
+      <p>Run Cell 6.1 to detect mixed missing tokens and compare dropping vs. mean imputation on a temperature sensor sequence.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 6.1: Missing &amp; sentinel detection — drop vs. mean fill">
+        <pre><code>import math
+
+MISSING_TOKENS = {"", "n/a", "na", "null", "none", "nan", "-"}
+
+
+def parse_or_none(value, sentinels=(-999.0, 9999.0)):
+    """Return float value if valid and not missing/sentinel, else None."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        token = value.strip().lower()
+        if token in MISSING_TOKENS:
+            return None
+        try:
+            num = float(token)
+        except ValueError:
+            return None
+    elif isinstance(value, (int, float)):
+        num = float(value)
+    else:
+        return None
+    if math.isnan(num) or math.isinf(num) or num in sentinels:
+        return None
+    return num
+
+
+def fill_with_mean(values):
+    """Return a new list with None entries replaced by the mean of valid values."""
+    valid = [v for v in values if v is not None]
+    if not valid:
+        return list(values)
+    avg = round(sum(valid) / len(valid), 2)
+    return [avg if v is None else v for v in values]
+
+
+raw = ["22.0", "N/A", 24.0, -999.0, float("nan"), "", "26.0"]
+parsed = [parse_or_none(x) for x in raw]
+dropped = [v for v in parsed if v is not None]
+imputed = fill_with_mean(parsed)
+
+assert parsed == [22.0, None, 24.0, None, None, None, 26.0]
+assert dropped == [22.0, 24.0, 26.0]
+assert imputed == [22.0, 24.0, 24.0, 24.0, 24.0, 24.0, 26.0]
+
+print("Parsed  :", parsed)
+print("Dropped :", dropped)
+print("Imputed :", imputed)
+print("Missing-value checks passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6.2 -->
+    <section id="pure-imputation">
+      <h2><span class="sec-num">6.2</span>Pure Imputation &amp; Forward Fill</h2>
+      <p>For time-series sensor streams (such as a thermocouple sampled every 5 seconds), <strong>forward fill</strong> carries the last known valid measurement across short communication dropouts. That preserves timestamps without distorting the timeline with a future average.</p>
+      <p>A common mistake when writing <code>forward_fill(rows, column)</code> on a list of row dictionaries is mutating each dictionary in place (<code>row[column] = last_val</code>). That silently destroys the caller's raw data! Instead, create a shallow copy <code>new_row = dict(row)</code> for every row and return a new list.</p>
+
+      <p>Run Cell 6.2 to test a pure <code>forward_fill</code> function and verify with <code>assert</code> that the caller's raw time-series list is completely untouched.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 6.2: Pure non-mutating forward_fill on time-series rows">
+        <pre><code>def forward_fill(rows, field):
+    """Fill None entries in `field` with the last valid value without mutating `rows`.
+
+    Leading None entries (before any valid reading arrives) remain None.
+    Returns (new_rows, filled_count).
+    """
+    last_valid = None
+    filled = 0
+    result = []
+    for row in rows:
+        copy_row = dict(row)  # shallow copy protects caller's dict!
+        val = copy_row.get(field)
+        if val is None:
+            if last_valid is not None:
+                copy_row[field] = last_valid
+                filled += 1
+        else:
+            last_valid = val
+        result.append(copy_row)
+    return result, filled
+
+
+raw_series = [
+    {"t": "10:00", "temp_c": None},   # leading gap stays None
+    {"t": "10:05", "temp_c": 22.5},
+    {"t": "10:10", "temp_c": None},
+    {"t": "10:15", "temp_c": None},
+    {"t": "10:20", "temp_c": 23.4},
+    {"t": "10:25", "temp_c": None},
+]
+snapshot = [dict(r) for r in raw_series]
+
+filled_series, n_filled = forward_fill(raw_series, "temp_c")
+
+# Purity check: raw_series was NOT modified!
+assert raw_series == snapshot
+assert n_filled == 3
+assert [r["temp_c"] for r in filled_series] == [None, 22.5, 22.5, 22.5, 23.4, 23.4]
+
+print("Original:", [(r["t"], r["temp_c"]) for r in raw_series])
+print("Filled  :", [(r["t"], r["temp_c"]) for r in filled_series])
+print(f"Filled {n_filled} gaps without mutating original input.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6.3 -->
+    <section id="outliers">
+      <h2><span class="sec-num">6.3</span>Outliers: IQR and Z-Score</h2>
+      <p>An <strong>outlier</strong> is an extreme measurement far from the rest of the sample&mdash;often caused by electromagnetic interference (EMI) spikes or loose connectors. Two standard statistical rules detect outliers:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Rule</th>
+              <th>Strengths &amp; caveats</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>IQR (Interquartile Range)</strong></td>
+              <td><code>IQR = Q3 - Q1</code>. Outlier if <code>x &lt; Q1 - 1.5 * IQR</code> or <code>x &gt; Q3 + 1.5 * IQR</code>.</td>
+              <td>Robust! One giant spike like <code>999.0</code> does not distort Q1 or Q3.</td>
+            </tr>
+            <tr>
+              <td><strong>Z-Score</strong></td>
+              <td><code>z = (x - mean) / std</code>. Outlier if <code>|z| &gt; k</code> (typically <code>k = 2.5</code> or <code>3.0</code>).</td>
+              <td>Works well for roughly bell-shaped noise, but an extreme spike inflates <code>std</code> on tiny samples. Always guard against <code>std == 0</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Once detected, choose one documented policy in <code>CONFIG</code>:</p>
+      <ul>
+        <li><strong>Drop:</strong> Remove the faulty sample when you are computing summary statistics over independent readings.</li>
+        <li><strong>Clip (clamp):</strong> Cap the reading at the upper/lower fence when you must preserve fixed-rate time-series length.</li>
+        <li><strong>Flag:</strong> Keep the raw value and attach <code>"is_outlier": True</code> for safety audits.</li>
+      </ul>
+
+      <p>Run Cell 6.3 to compare IQR fences and z-score outlier flags on a thermocouple spike trace.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 6.3: IQR vs. z-score outlier detection and clipping">
+        <pre><code>import math
+
+
+def percentile_linear(sorted_vals, p):
+    """Compute linear-interpolated percentile p in [0, 100] from sorted_vals."""
+    if not sorted_vals:
+        raise ValueError("Cannot compute percentile of empty sequence")
+    idx = (p / 100.0) * (len(sorted_vals) - 1)
+    lo = int(math.floor(idx))
+    hi = int(math.ceil(idx))
+    if lo == hi:
+        return float(sorted_vals[lo])
+    frac = idx - lo
+    return sorted_vals[lo] + frac * (sorted_vals[hi] - sorted_vals[lo])
+
+
+def iqr_bounds(values, factor=1.5):
+    """Return (lower_fence, upper_fence) using Q1 and Q3."""
+    s = sorted(values)
+    q1 = percentile_linear(s, 25)
+    q3 = percentile_linear(s, 75)
+    iqr = q3 - q1
+    return q1 - factor * iqr, q3 + factor * iqr
+
+
+def clip_to_bounds(values, lo, hi):
+    """Return a new list with values clipped to [lo, hi]."""
+    return [max(lo, min(hi, v)) for v in values]
+
+
+def zscore_outliers(values, threshold=2.0):
+    """Return list of (index, value, z) where |z| &gt; threshold."""
+    if len(values) &lt; 2:
+        return []
+    m = sum(values) / len(values)
+    var = sum((x - m) ** 2 for x in values) / len(values)
+    sd = math.sqrt(var)
+    if sd == 0:
+        return []
+    return [(i, v, round((v - m) / sd, 2)) for i, v in enumerate(values) if abs((v - m) / sd) &gt; threshold]
+
+
+temps = [22.1, 22.4, 22.8, 22.5, 22.9, 22.3, 98.5, 22.6, 22.2, 22.7]
+lo, hi = iqr_bounds(temps)
+dropped = [v for v in temps if lo &lt;= v &lt;= hi]
+clipped = [round(v, 2) for v in clip_to_bounds(temps, lo, hi)]
+z_hits = zscore_outliers(temps, threshold=2.0)
+
+assert len(dropped) == len(temps) - 1
+assert 98.5 not in dropped
+assert len(clipped) == len(temps)
+assert len(z_hits) == 1 and z_hits[0][0] == 6
+
+print(f"IQR fences    : [{lo:.2f}, {hi:.2f}]")
+print("Dropped count :", len(temps) - len(dropped), "-&gt; clean mean:", round(sum(dropped) / len(dropped), 2))
+print("Clipped spike :", clipped[6])
+print("Z-score hits  :", z_hits)
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6.4 -->
+    <section id="normalization">
+      <h2><span class="sec-num">6.4</span>Min-Max, Z-Score &amp; Unit Normalisation</h2>
+      <p>Before combining sensors with completely different scales (for example, shaft RPM in <code>0..3000</code> and bearing temperature in <code>20..90 C</code>), pipelines often normalise values:</p>
+      <ul>
+        <li><strong>Unit normalisation:</strong> Convert mixed units (<code>F</code>, <code>K</code>, <code>mV</code>) into one standard engineering unit (<code>C</code>, <code>V</code>) first.</li>
+        <li><strong>Min-max scaling to <code>[0, 1]</code>:</strong> <code>(x - mn) / (mx - mn)</code>. Always include a zero-range guard when <code>mx == mn</code>.</li>
+        <li><strong>Z-score standardisation (mean 0, std 1):</strong> <code>(x - mean) / std</code>. Always include a zero-std guard when <code>std == 0</code> (returning all <code>0.0</code>).</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Multi-sensor dashboard scaling</span>
+        <p>When overlaying motor current (<code>0..12 A</code>) and gearbox oil temperature (<code>25..95 C</code>) on one anomaly score, raw units would let temperature dominate by nearly 10&times;. Min-max or z-score scaling puts both signals on a comparable dimensionless scale.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 6.5 -->
+    <section id="cleaning-pipeline">
+      <h2><span class="sec-num">6.5</span>Composing a Complete Cleaning Pipeline</h2>
+      <p>Cell 6.4 wires unit normalisation, sentinel removal, pure forward fill, IQR clipping, and zero-range-guarded min-max &amp; z-score scaling into one cohesive 6-function pipeline.</p>
+
+      <div class="py-cell" data-py-cell data-title="Cell 6.4: Complete Cleaning &amp; Normalisation pipeline">
+        <pre><code>import math
+
+
+def to_celsius(value, unit):
+    """Convert numeric temperature from C, F, or K to Celsius."""
+    if value is None:
+        return None
+    u = unit.strip().upper()
+    if u == "C":
+        return float(value)
+    if u == "F":
+        return (float(value) - 32.0) * 5.0 / 9.0
+    if u == "K":
+        return float(value) - 273.15
+    raise ValueError(f"Unknown unit: {unit}")
+
+
+def normalize_units(rows):
+    """Return new rows with all temperatures converted to Celsius."""
+    out = []
+    for row in rows:
+        raw_val = row["val"]
+        val = None if raw_val in (None, -999.0) else to_celsius(raw_val, row["unit"])
+        out.append({"t": row["t"], "temp_c": None if val is None else round(val, 2)})
+    return out
+
+
+def forward_fill_temps(rows):
+    """Pure forward fill on temp_c (never mutates caller rows)."""
+    last = None
+    out = []
+    for row in rows:
+        c = dict(row)
+        if c["temp_c"] is None:
+            c["temp_c"] = last
+        else:
+            last = c["temp_c"]
+        out.append(c)
+    return out
+
+
+def clip_physical_bounds(values, lo=-40.0, hi=150.0):
+    """Clip non-None temperatures into valid sensor operating range."""
+    return [max(lo, min(hi, v)) for v in values if v is not None]
+
+
+def min_max_scale(values):
+    """Scale values to [0.0, 1.0] with empty and zero-range guards."""
+    if not values:
+        return []
+    lo, hi = min(values), max(values)
+    if hi == lo:
+        return [0.0 for _ in values]
+    return [round((v - lo) / (hi - lo), 3) for v in values]
+
+
+def z_score_scale(values):
+    """Standardise values to mean 0, std 1 with empty and zero-std guards."""
+    if not values:
+        return []
+    mean = sum(values) / len(values)
+    sd = math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+    if sd == 0:
+        return [0.0 for _ in values]
+    return [round((v - mean) / sd, 3) for v in values]
+
+
+def run_clean_pipeline(raw_rows):
+    """Wire Unit Norm -&gt; Forward Fill -&gt; Clip -&gt; Scale."""
+    in_c = normalize_units(raw_rows)
+    filled = forward_fill_temps(in_c)
+    clipped = clip_physical_bounds([r["temp_c"] for r in filled], lo=0.0, hi=100.0)
+    return {
+        "clean_c": clipped,
+        "minmax": min_max_scale(clipped),
+        "zscore": z_score_scale(clipped),
+    }
+
+
+raw_data = [
+    {"t": 0, "val": 20.0, "unit": "C"},
+    {"t": 1, "val": 77.0, "unit": "F"},       # 25.0 C
+    {"t": 2, "val": -999.0, "unit": "C"},     # sentinel -&gt; forward filled to 25.0
+    {"t": 3, "val": 303.15, "unit": "K"},     # 30.0 C
+    {"t": 4, "val": 250.0, "unit": "C"},      # spike -&gt; clipped to 100.0
+]
+snap = [dict(r) for r in raw_data]
+out = run_clean_pipeline(raw_data)
+
+assert raw_data == snap  # Input completely untouched
+assert out["clean_c"] == [20.0, 25.0, 25.0, 30.0, 100.0]
+assert out["minmax"][0] == 0.0 and out["minmax"][-1] == 1.0
+assert min_max_scale([42.0, 42.0]) == [0.0, 0.0]
+assert z_score_scale([42.0, 42.0]) == [0.0, 0.0]
+
+print("Clean (C):", out["clean_c"])
+print("Min-Max  :", out["minmax"])
+print("Z-Score  :", out["zscore"])
+print("All cleaning pipeline assertions passed.")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6.6 -->
+    <section id="worked-examples">
+      <h2><span class="sec-num">6.6</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 6.1</span>
+          <h3>Computing IQR Fences by Hand on a Hydraulic Pressure Log</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A hydraulic bench logs 9 sorted pressure values (in bar): <code>[100, 102, 103, 104, 105, 106, 107, 108, 190]</code>. Compute <code>Q1</code>, <code>Q3</code>, <code>IQR</code>, and the upper/lower IQR fences. Which value is flagged as an outlier?</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Locate Q1 and Q3 (using linear percentile index <code>(p/100) * (n - 1)</code>).</strong></p>
+            <ul>
+              <li><code>n = 9</code>, so <code>n - 1 = 8</code>.</li>
+              <li><code>Q1</code> at index <code>0.25 * 8 = 2</code> &rarr; <code>vals[2] = 103.0</code> bar.</li>
+              <li><code>Q3</code> at index <code>0.75 * 8 = 6</code> &rarr; <code>vals[6] = 107.0</code> bar.</li>
+            </ul>
+            <p><strong>Step 2 &mdash; Compute IQR and fences.</strong></p>
+            <ul>
+              <li><code>IQR = Q3 - Q1 = 107.0 - 103.0 = 4.0</code> bar.</li>
+              <li>Lower fence = <code>103.0 - 1.5 * 4.0 = 97.0</code> bar.</li>
+              <li>Upper fence = <code>107.0 + 1.5 * 4.0 = 113.0</code> bar.</li>
+            </ul>
+            <p><strong>Step 3 &mdash; Decide.</strong> Every reading from <code>100</code> to <code>108</code> lies inside <code>[97.0, 113.0]</code>; only <strong><code>190</code> bar</strong> exceeds the upper fence and is flagged as an outlier.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 6.2</span>
+          <h3>Spotting and Fixing an In-Place Mutation Bug in <code>forward_fill</code></h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Suppose you want to compare two missing-value strategies (drop vs. forward fill) on the same list of row dicts <code>raw_rows</code>. If <code>forward_fill</code> mutates <code>row["temp"] = last</code> in place, what goes wrong when you next run <code>drop_missing(raw_rows)</code>?</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>Step 1 &mdash; Trace the hidden mutation.</strong> Mutating <code>row["temp"]</code> modifies the exact dictionaries stored inside <code>raw_rows</code>. By the time <code>drop_missing(raw_rows)</code> runs on the next line, all the <code>None</code> gaps are already overwritten, so <code>drop_missing</code> silently reports 0 dropped rows!</p>
+            <p><strong>Step 2 &mdash; Make the cleaner pure.</strong> Build a new dictionary for each row (<code>new_row = dict(row)</code>) and append it to a new list. Now both <code>forward_fill(raw_rows)</code> and <code>drop_missing(raw_rows)</code> see the exact same raw input.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 6.7 -->
+    <section id="exercises">
+      <h2><span class="sec-num">6.7</span>Exercises</h2>
+      <p>Use the filter controls to select a tier; all exercises are visible in print.</p>
+
+      <section class="exercise-bank" aria-label="Week 06 Exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Missing-Token Detector</h3>
+          </div>
+          <p>Write <code>is_missing_value(x)</code> returning <code>True</code> for <code>None</code>, <code>""</code>, <code>"N/A"</code> (any casing/spaces), and <code>float("nan")</code>, and <code>False</code> for <code>0</code>, <code>0.0</code>, and <code>"25.4"</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def is_missing_value(x):
+    if x is None:
+        return True
+    if isinstance(x, float) and math.isnan(x):
+        return True
+    if isinstance(x, str) and x.strip().lower() in {"", "n/a", "na", "nan", "null"}:
+        return True
+    return False
+
+assert is_missing_value(None) is True
+assert is_missing_value(" n/a ") is True
+assert is_missing_value(float("nan")) is True
+assert is_missing_value(0.0) is False
+assert is_missing_value("0") is False</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Remove Hardware Sentinel Codes</h3>
+          </div>
+          <p>Write <code>replace_sentinels(values, sentinels=(-999.0, 9999.0))</code> returning a new list where every sentinel value is replaced by <code>None</code> and all other values are preserved.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def replace_sentinels(values, sentinels=(-999.0, 9999.0)):
+    sentinel_set = set(sentinels)
+    return [None if v in sentinel_set else v for v in values]
+
+assert replace_sentinels([21.0, -999.0, 22.5, 9999.0]) == [21.0, None, 22.5, None]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 3: Pure Median Imputation</h3>
+          </div>
+          <p>Write <code>fill_with_median(values)</code> that replaces <code>None</code> entries with the median of the non-<code>None</code> entries without mutating the input list. Handle an all-<code>None</code> input cleanly.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def fill_with_median(values):
+    valid = sorted(v for v in values if v is not None)
+    if not valid:
+        return list(values)
+    n = len(valid)
+    mid = n // 2
+    med = valid[mid] if n % 2 == 1 else (valid[mid - 1] + valid[mid]) / 2.0
+    return [med if v is None else v for v in values]
+
+raw = [10.0, None, 12.0, 100.0]
+assert fill_with_median(raw) == [10.0, 12.0, 12.0, 100.0]
+assert raw == [10.0, None, 12.0, 100.0]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Pure Backward Fill</h3>
+          </div>
+          <p>Forward fill leaves leading <code>None</code> gaps unfilled. Write a pure <code>backward_fill(values)</code> that fills <code>None</code> slots from the next known value to the right (leaving trailing <code>None</code>s as <code>None</code>), without mutating input.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def backward_fill(values):
+    out = list(values)
+    next_valid = None
+    for i in range(len(out) - 1, -1, -1):
+        if out[i] is None:
+            out[i] = next_valid
+        else:
+            next_valid = out[i]
+    return out
+
+raw = [None, None, 14.0, None, 18.0, None]
+assert backward_fill(raw) == [14.0, 14.0, 14.0, 18.0, 18.0, None]
+assert raw[0] is None</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 5: Flag Outliers Without Deleting Rows</h3>
+          </div>
+          <p>Write <code>flag_outliers(rows, field, lo, hi)</code> that returns a new list of copied dicts, each carrying an extra boolean key <code>"is_outlier"</code> set to <code>True</code> when <code>row[field]</code> is outside <code>[lo, hi]</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def flag_outliers(rows, field, lo, hi):
+    flagged = []
+    for row in rows:
+        copy_row = dict(row)
+        val = copy_row[field]
+        copy_row["is_outlier"] = not (lo &lt;= val &lt;= hi)
+        flagged.append(copy_row)
+    return flagged
+
+src = [{"id": 1, "p": 102.0}, {"id": 2, "p": 250.0}]
+out = flag_outliers(src, "p", 90.0, 120.0)
+assert out[0]["is_outlier"] is False and out[1]["is_outlier"] is True
+assert "is_outlier" not in src[0]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 6: Zero-Std Safe Z-Score Standardiser</h3>
+          </div>
+          <p>Write <code>standardize_z(values)</code> returning z-scores rounded to 3 decimals. Verify three edge cases with <code>assert</code>: empty list <code>[]</code>, single value <code>[5.0]</code>, and constant list <code>[8.0, 8.0, 8.0]</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>import math
+
+def standardize_z(values):
+    if not values:
+        return []
+    mean = sum(values) / len(values)
+    sd = math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+    if sd == 0:
+        return [0.0 for _ in values]
+    return [round((v - mean) / sd, 3) for v in values]
+
+assert standardize_z([]) == []
+assert standardize_z([5.0]) == [0.0]
+assert standardize_z([8.0, 8.0, 8.0]) == [0.0, 0.0, 0.0]
+assert standardize_z([10.0, 20.0, 30.0]) == [-1.225, 0.0, 1.225]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7: Linear Interpolation of Short Gaps</h3>
+          </div>
+          <p>Write a pure function <code>interpolate_gaps(values)</code> that fills interior <code>None</code> gaps linearly between the nearest valid neighbours on the left and right (e.g., <code>[10.0, None, None, 16.0]</code> &rarr; <code>[10.0, 12.0, 14.0, 16.0]</code>), leaving leading or trailing <code>None</code>s unchanged.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def interpolate_gaps(values):
+    out = list(values)
+    n = len(out)
+    i = 0
+    while i &lt; n:
+        if out[i] is None:
+            start = i
+            while i &lt; n and out[i] is None:
+                i += 1
+            end = i  # first non-None after gap, or n
+            if start &gt; 0 and end &lt; n:
+                left_val = out[start - 1]
+                right_val = out[end]
+                steps = end - (start - 1)
+                for k in range(start, end):
+                    frac = (k - (start - 1)) / steps
+                    out[k] = left_val + frac * (right_val - left_val)
+        else:
+            i += 1
+    return out
+
+assert interpolate_gaps([10.0, None, None, 16.0]) == [10.0, 12.0, 14.0, 16.0]
+assert interpolate_gaps([None, 5.0, None, 9.0, None]) == [None, 5.0, 7.0, 9.0, None]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8: Per-Sensor Min-Max Normalisation</h3>
+          </div>
+          <p>Given mixed records <code>[{"sid": "S1", "v": 10.0}, {"sid": "S2", "v": 100.0}, {"sid": "S1", "v": 20.0}, {"sid": "S2", "v": 100.0}]</code>, write a pure function <code>normalize_per_sensor(records)</code> that adds a <code>"norm"</code> key scaled independently within each sensor group (with zero-range guard for <code>S2</code>) without mutating caller dicts.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def normalize_per_sensor(records):
+    bounds = {}
+    for r in records:
+        sid, v = r["sid"], r["v"]
+        if sid not in bounds:
+            bounds[sid] = [v, v]
+        else:
+            bounds[sid][0] = min(bounds[sid][0], v)
+            bounds[sid][1] = max(bounds[sid][1], v)
+    out = []
+    for r in records:
+        c = dict(r)
+        lo, hi = bounds[c["sid"]]
+        c["norm"] = 0.0 if hi == lo else (c["v"] - lo) / (hi - lo)
+        out.append(c)
+    return out
+
+recs = [{"sid": "S1", "v": 10.0}, {"sid": "S2", "v": 100.0}, {"sid": "S1", "v": 20.0}, {"sid": "S2", "v": 100.0}]
+res = normalize_per_sensor(recs)
+assert [r["norm"] for r in res] == [0.0, 0.0, 1.0, 0.0]
+assert "norm" not in recs[0]</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 9: Full Cleaning Stage with Audit Counters</h3>
+          </div>
+          <p>Write <code>clean_pressure_stream(raw_tokens, lo_kpa=80.0, hi_kpa=150.0)</code> that parses raw strings (dropping missing/corrupt tokens), counts how many were missing/corrupt, clips physical outliers outside <code>[lo_kpa, hi_kpa]</code>, counts how many were clipped, and returns <code>{"clean": [...], "dropped": n1, "clipped": n2}</code>.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def clean_pressure_stream(raw_tokens, lo_kpa=80.0, hi_kpa=150.0):
+    clean, dropped, clipped = [], 0, 0
+    for tok in raw_tokens:
+        try:
+            val = float(str(tok).strip())
+        except (ValueError, TypeError):
+            dropped += 1
+            continue
+        if val &lt; lo_kpa:
+            clean.append(lo_kpa)
+            clipped += 1
+        elif val &gt; hi_kpa:
+            clean.append(hi_kpa)
+            clipped += 1
+        else:
+            clean.append(val)
+    return {"clean": clean, "dropped": dropped, "clipped": clipped}
+
+res = clean_pressure_stream(["101.3", "N/A", "210.0", "50.0", "112.0"])
+assert res == {"clean": [101.3, 150.0, 80.0, 112.0], "dropped": 1, "clipped": 2}</code></pre>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 6.8 -->
+    <section id="self-check">
+      <h2><span class="sec-num">6.8</span>Self-Check</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w6-heading">
+        <div class="sc-head">
+          <h3 id="sc-w6-heading">Week 06 Self-Check</h3>
+          <p>Check your understanding of missing values, purity, outliers, and normalisation.</p>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> How should you check whether a Python float variable <code>x</code> is <code>NaN</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w6_q1" value="a"> <code>x == float("nan")</code></label>
+            <label class="sc-choice"><input type="radio" name="w6_q1" value="b"> <code>math.isnan(x)</code></label>
+            <label class="sc-choice"><input type="radio" name="w6_q1" value="c"> <code>x is None</code></label>
+            <label class="sc-choice"><input type="radio" name="w6_q1" value="d"> <code>x == -999</code></label>
+          </div>
+          <div class="sc-solution"><p>Because IEEE <code>NaN != NaN</code> is always true, <code>x == float("nan")</code> is always <code>False</code>. Use <code>math.isnan(x)</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> Why should <code>forward_fill(rows, "temp_c")</code> create <code>dict(row)</code> copies instead of assigning <code>row["temp_c"] = last</code> directly?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w6_q2" value="a"> Python dictionaries do not allow updating values inside a <code>for</code> loop.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q2" value="b"> Copying dictionaries eliminates the need for <code>None</code> checks.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q2" value="c"> To keep the function pure so the caller's original raw rows remain untouched for comparison or re-runs.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q2" value="d"> Because <code>dict(row)</code> automatically sorts all keys alphabetically.</label>
+          </div>
+          <div class="sc-solution"><p>Mutating row dicts in place destroys the caller's raw input, breaking purity and preventing side-by-side comparisons of different cleaning strategies.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="40" data-tol="0.05" data-unit="°C">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> A sensor log has <code>Q1 = 20.0 °C</code> and <code>Q3 = 28.0 °C</code>. Using the standard <code>Q3 + 1.5 * IQR</code> rule, what is the upper outlier fence in °C?</p>
+          <div class="sc-solution"><p><code>IQR = Q3 - Q1 = 28.0 - 20.0 = 8.0 °C</code>. Upper fence = <code>28.0 + 1.5 * 8.0 = 28.0 + 12.0 = 40.0 °C</code>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="25" data-tol="0.05" data-unit="°C">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> After pure forward fill on <code>[None, 25.0, None, None, 28.0]</code>, what value fills index 3?</p>
+          <div class="sc-solution"><p>Index 0 stays <code>None</code> (no prior valid value). Index 1 sets <code>last = 25.0</code>, which fills both index 2 and index 3 with <strong><code>25.0 °C</code></strong>.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Why is the IQR method often safer than z-score for detecting a single extreme spike in a small sensor batch (say 10 readings)?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w6_q5" value="a"> Quartiles Q1 and Q3 resist a single extreme value, whereas the mean and standard deviation get pulled sharply toward the spike.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q5" value="b"> Z-score only works on integers.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q5" value="c"> IQR does not require sorting the values.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q5" value="d"> Z-score cannot detect negative outliers.</label>
+          </div>
+          <div class="sc-solution"><p>A single huge spike inflates both the sample mean and standard deviation, shrinking its own z-score. Quartiles Q1 and Q3 depend on rank positions and stay stable.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="0|0.0|[0.0, 0.0, 0.0]" data-placeholder="numeric value">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> In our guarded <code>z_score_scale([50.0, 50.0, 50.0])</code> function, what number does each element map to when the standard deviation is zero?</p>
+          <div class="sc-solution"><p>When <code>std == 0</code>, every element equals the mean, so a guarded z-score function returns <strong><code>0.0</code></strong> for every entry instead of dividing by zero.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w5/">&larr; Week 05: Reading CSV &amp; JSON</a>
+      <a href="../">Course home</a>
+      <a href="../w7/">Week 07: NumPy Computation &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>CP2 &middot; Week 06 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">CP2 home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="/courses/pyquest/cp2/">PyQuest</a></span>
+  </footer>
+</body>
+</html>

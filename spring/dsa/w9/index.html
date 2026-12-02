@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 09: Heap &amp; Priority Queue — DSA</title>
+  <meta name="description" content="DSA Week 09: Array-backed binary MinHeap class (push, pop, peek, heapify), robotic welding task scheduler, Python heapq, and heap vs list-scan operation counts.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 09</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 09 &middot; Phase 4: Heaps &amp; Trees</p>
+      <h1 id="page-title">Heap &amp; Priority Queue</h1>
+      <p class="lede">Build an array-backed binary <code>MinHeap</code> class with $O(\log n)$ push/pop and $O(n)$ bottom-up <code>heapify</code>, wire it into a robotic welding task scheduler, and compare with Python's <code>heapq</code>.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">Binary MinHeap class</span>
+        <span class="chip">Welding task scheduler</span>
+        <span class="chip">O(n) heapify &amp; heapq</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_09.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 09</span>
+      <ul>
+        <li>Explain the Priority Queue ADT and why a binary heap beats both an unsorted list and a fully sorted list for dynamic scheduling.</li>
+        <li>Store a complete binary tree inside a flat Python list using <code>parent = (i - 1) // 2</code>, <code>left = 2*i + 1</code>, and <code>right = 2*i + 2</code>.</li>
+        <li>Implement a <code>MinHeap</code> class with <code>push</code> (sift-up), <code>pop</code> (sift-down), <code>peek</code>, and bottom-up <code>heapify</code> ($O(n)$).</li>
+        <li>Build a <code>WeldingTaskScheduler</code> priority queue and compare your class with Python's standard <code>heapq</code> module.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build and measure</span>
+      <p>A binary heap maintains just enough order to keep the minimum at index <code>0</code> ($O(1)$ peek) while keeping updates logarithmic ($O(\log n)$ push and pop). Build the array-backed heap class and prove it beats scanning a list ($O(n^2)$) across $n$ scheduled tasks.</p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#pq">1. Priority Queue ADT &amp; binary heap property</a></li>
+        <li><a href="#indexing">2. Storing a complete tree in a flat array</a></li>
+        <li><a href="#sifting">3. Sift-up, sift-down &amp; O(n) heapify</a></li>
+        <li><a href="#welding">4. Welding task scheduler &amp; heapq</a></li>
+        <li><a href="#examples">5. Worked examples</a></li>
+        <li><a href="#interactive">6. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">7. Exercises</a></li>
+        <li><a href="#self-check">8. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="pq" aria-labelledby="h-pq">
+      <h2 id="h-pq"><span class="sec-num">01</span>Priority Queue ADT &amp; the Min-Heap Property</h2>
+      <p>A FIFO queue (Week 4) always serves the oldest item. A <strong>Priority Queue</strong> always serves the item with the <strong>smallest priority key</strong> (most urgent deadline, lowest cost, or highest urgency rank), no matter when it arrived.</p>
+      <p>A <strong>binary min-heap</strong> satisfies two invariants:</p>
+      <ol>
+        <li><strong>Shape property:</strong> It is a <em>complete binary tree</em> &mdash; every level is completely filled except possibly the bottom level, which fills left-to-right with zero gaps.</li>
+        <li><strong>Heap-order property:</strong> Every parent node's key is $\le$ the keys of both its children. Therefore the global minimum is always at the root (index <code>0</code>)!</li>
+      </ol>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Priority Queue Backing</th>
+              <th><code>push</code></th>
+              <th><code>peek</code> (min)</th>
+              <th><code>pop</code> (remove min)</th>
+              <th>$n$ pushes + $n$ pops</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Unsorted list</td>
+              <td><code>O(1)</code></td>
+              <td><code>O(n)</code></td>
+              <td><code>O(n)</code></td>
+              <td><code>O(n&sup2;)</code></td>
+            </tr>
+            <tr>
+              <td>Sorted list (re-insert)</td>
+              <td><code>O(n)</code></td>
+              <td><code>O(1)</code></td>
+              <td><code>O(1)</code> (if min at tail)</td>
+              <td><code>O(n&sup2;)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Binary Min-Heap</strong></td>
+              <td><strong><code>O(log n)</code></strong></td>
+              <td><strong><code>O(1)</code></strong></td>
+              <td><strong><code>O(log n)</code></strong></td>
+              <td><strong><code>O(n log n)</code></strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="indexing" aria-labelledby="h-indexing">
+      <h2 id="h-indexing"><span class="sec-num">02</span>Complete Tree in a Flat Array (Zero Pointers!)</h2>
+      <p>Because a complete binary tree has no gaps, we do not even need <code>Node</code> objects with <code>left</code>/<code>right</code> pointers! Reading the tree level by level places every node in a Python list:</p>
+
+      <pre><code>Tree view:             Array view (0-indexed):
+        [10]           index:  0   1   2   3   4   5
+       /    \          value: [10, 18, 14, 30, 25, 22]
+    [18]    [14]
+    /  \    /
+  [30][25][22]</code></pre>
+
+      <div class="key-eq">
+        <div class="key-eq-head">0-based binary heap index formulas</div>
+        <div class="key-eq-body">
+          $$\text{parent}(i) = \left\lfloor \frac{i - 1}{2} \right\rfloor, \qquad \text{left}(i) = 2i + 1, \qquad \text{right}(i) = 2i + 2$$
+          <p>Check index $i = 1$ (value $18$): parent is $(1-1)//2 = 0$ ($10 \le 18$); children are $2(1)+1 = 3$ ($30$) and $2(1)+2 = 4$ ($25$).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="sifting" aria-labelledby="h-sifting">
+      <h2 id="h-sifting"><span class="sec-num">03</span>Sift-Up, Sift-Down &amp; $O(n)$ Bottom-Up <code>heapify</code></h2>
+      <ul>
+        <li><strong><code>push(item)</code> &mdash; $O(\log n)$:</strong> Append <code>item</code> at the tail (preserving completeness), then <strong>sift up</strong>: while <code>item &lt; parent</code>, swap with parent. At most $\lfloor \log_2 n \rfloor$ swaps (tree height).</li>
+        <li><strong><code>pop()</code> &mdash; $O(\log n)$:</strong> Save the root <code>data[0]</code>, move the last element into slot <code>0</code> (preserving completeness), then <strong>sift down</strong>: swap downward with the <em>smaller</em> of the two children until both children are $\ge$ the element (or it reaches a leaf).</li>
+        <li><strong><code>heapify(items)</code> &mdash; $O(n)$!</strong> Building a heap by calling <code>push</code> $n$ times takes $O(n \log n)$. Instead, start from the last non-leaf node <code>i = n // 2 - 1</code> down to <code>0</code> and run <code>_sift_down(i)</code>. Half the nodes are leaves (0 work), a quarter move at most 1 level, an eighth move at most 2 levels &mdash; summing to $\le 2n = O(n)$!</li>
+      </ul>
+
+      <div class="callout callout-warn">
+        <span class="callout-label">Common bug: swapping with the wrong child in sift-down</span>
+        <p>When both left and right children are smaller than the parent, you MUST swap with the <strong>smaller</strong> of the two children. Swapping with the larger child violates the min-heap invariant between the new parent and the untouched smaller child!</p>
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="welding" aria-labelledby="h-welding">
+      <h2 id="h-welding"><span class="sec-num">04</span>Welding Task Scheduler &amp; Python's <code>heapq</code></h2>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Robotic welding task scheduler</span>
+        <p>An automotive welding cell queues incoming seam jobs. Each job carries an urgency tier (<code>1 = SAFETY_FIX</code>, <code>2 = HOT_SEAM</code>, <code>3 = STANDARD</code>), a deadline in seconds, and an arrival sequence counter (breaking ties FIFO!). Storing tuples <code>(urgency, deadline_s, seq, job_id)</code> inside our <code>MinHeap</code> dispatches the highest-priority weld in $O(\log n)$ without re-sorting the queue when urgent jobs arrive mid-cycle. See also the starter Colab notebook <a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P4_WeldingTaskScheduler.ipynb" target="_blank" rel="noopener">Project 5.4: Welding Task Scheduler</a>.</p>
+      </div>
+
+      <p>In production Python, the standard library's <code>heapq</code> module implements the exact same array-backed min-heap in C: <code>heapq.heappush(h, x)</code>, <code>heapq.heappop(h)</code>, <code>heapq.heapify(lst)</code>, and <code>heapq.nsmallest(k, data)</code> (which finds the smallest $k$ items in $O(n \log k)$ instead of $O(n \log n)$ for <code>sorted(data)[:k]</code>). Need a <strong>max-heap</strong>? Negate numeric priorities (<code>-priority</code>) when pushing and negate back when popping!</p>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">05</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 9.1</span>
+          <h3>Tracing <code>push(8)</code> and <code>pop()</code> on a binary min-heap</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Start with the min-heap array <code>[10, 18, 14, 30, 25, 22]</code>. Trace (a) <code>push(8)</code>, then (b) <code>pop()</code> on the resulting heap.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>(a) <code>push(8)</code>:</strong></p>
+            <ol>
+              <li>Append <code>8</code> at index <code>6</code>: <code>[10, 18, 14, 30, 25, 22, 8]</code>.</li>
+              <li>Parent of <code>6</code> is <code>(6 - 1) // 2 = 2</code> (value <code>14</code>). Since $8 &lt; 14$, swap indices <code>6</code> and <code>2</code>: <code>[10, 18, 8, 30, 25, 22, 14]</code>.</li>
+              <li>Parent of <code>2</code> is <code>(2 - 1) // 2 = 0</code> (value <code>10</code>). Since $8 &lt; 10$, swap indices <code>2</code> and <code>0</code>: <code>[8, 18, 10, 30, 25, 22, 14]</code>. Now at root &rarr; done!</li>
+            </ol>
+            <p><strong>(b) <code>pop()</code> from <code>[8, 18, 10, 30, 25, 22, 14]</code>:</strong></p>
+            <ol>
+              <li>Save min <code>8</code>; move last element <code>14</code> into index <code>0</code>: <code>[14, 18, 10, 30, 25, 22]</code>.</li>
+              <li>Children of <code>0</code> are index <code>1</code> (<code>18</code>) and index <code>2</code> (<code>10</code>). Smaller child is <code>10</code> at index <code>2</code>. Swap <code>0</code> and <code>2</code>: <code>[10, 18, 14, 30, 25, 22]</code>.</li>
+              <li>Children of <code>2</code>: only left child index <code>5</code> (<code>22</code>). Since $14 \le 22$, stop! Return <code>8</code>.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 9.2</span>
+          <h3>Bottom-up <code>heapify</code> on <code>[40, 20, 35, 10, 15, 5]</code></h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Convert <code>[40, 20, 35, 10, 15, 5]</code> ($n = 6$) into a min-heap using bottom-up <code>heapify</code>, starting at index <code>n // 2 - 1 = 2</code> down to <code>0</code>.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>$i = 2$ (value <code>35</code>): left child index <code>5</code> is <code>5</code>. Swap <code>2</code> &amp; <code>5</code> &rarr; <code>[40, 20, 5, 10, 15, 35]</code>.</li>
+              <li>$i = 1$ (value <code>20</code>): children are index <code>3</code> (<code>10</code>) and index <code>4</code> (<code>15</code>). Smaller child is <code>10</code>. Swap <code>1</code> &amp; <code>3</code> &rarr; <code>[40, 10, 5, 20, 15, 35]</code>.</li>
+              <li>$i = 0$ (value <code>40</code>): children are <code>10</code> (idx 1) and <code>5</code> (idx 2). Swap with smaller child <code>5</code> &rarr; <code>[5, 10, 40, 20, 15, 35]</code>; then at idx 2, left child is <code>35 &lt; 40</code>, swap <code>2</code> &amp; <code>5</code> &rarr; <code>[5, 10, 35, 20, 15, 40]</code>.</li>
+              <li>Verify heap order: $5 \le 10, 35$; $10 \le 20, 15$; $35 \le 40$. Valid min-heap in just $4$ swaps!</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">06</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+
+      <div class="py-cell" data-py-cell data-title="Lab 9.1: Array-backed MinHeap class with heapify">
+        <pre><code>class MinHeap:
+    def __init__(self, items=None):
+        self._data = list(items) if items is not None else []
+        self.ops = 0
+        if len(self._data) > 1:
+            self._heapify()
+
+    def __len__(self):
+        return len(self._data)
+
+    def peek(self):
+        if not self._data:
+            raise IndexError("peek from empty MinHeap")
+        return self._data[0]
+
+    def push(self, item):
+        self._data.append(item)
+        self._sift_up(len(self._data) - 1)
+
+    def pop(self):
+        if not self._data:
+            raise IndexError("pop from empty MinHeap")
+        if len(self._data) == 1:
+            return self._data.pop()
+        root = self._data[0]
+        self._data[0] = self._data.pop()
+        self._sift_down(0)
+        return root
+
+    def _sift_up(self, i):
+        while i > 0:
+            p = (i - 1) // 2
+            self.ops += 1
+            if self._data[i] < self._data[p]:
+                self._data[i], self._data[p] = self._data[p], self._data[i]
+                i = p
+            else:
+                break
+
+    def _sift_down(self, i):
+        n = len(self._data)
+        while True:
+            left = 2 * i + 1
+            right = 2 * i + 2
+            smallest = i
+            if left < n:
+                self.ops += 1
+                if self._data[left] < self._data[smallest]:
+                    smallest = left
+            if right < n:
+                self.ops += 1
+                if self._data[right] < self._data[smallest]:
+                    smallest = right
+            if smallest == i:
+                break
+            self._data[i], self._data[smallest] = self._data[smallest], self._data[i]
+            i = smallest
+
+    def _heapify(self):
+        for i in range(len(self._data) // 2 - 1, -1, -1):
+            self._sift_down(i)
+
+    def __repr__(self):
+        return f"MinHeap({self._data!r})"
+
+
+h = MinHeap([40, 20, 35, 10, 15, 5])
+print("After heapify:", h, "| comparisons:", h.ops)
+h.push(8)
+print("After push(8):", h)
+out = [h.pop() for _ in range(len(h))]
+print("Popped in sorted order:", out)
+assert out == [5, 8, 10, 15, 20, 35, 40]
+print("MinHeap assertions passed.")
+</code></pre>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 9.2: WeldingTaskScheduler using MinHeap vs heapq">
+        <pre><code>import heapq
+
+
+class WeldingTaskScheduler:
+    """Dispatches robotic welding seams by (urgency, deadline_s, arrival_seq)."""
+
+    def __init__(self):
+        self._heap = []
+        self._seq = 0
+
+    def add_job(self, job_id, urgency, deadline_s):
+        # Include self._seq so equal (urgency, deadline_s) ties stay FIFO
+        heapq.heappush(self._heap, (urgency, deadline_s, self._seq, job_id))
+        self._seq += 1
+
+    def next_job(self):
+        if not self._heap:
+            return None
+        urgency, deadline_s, _, job_id = heapq.heappop(self._heap)
+        return {"job_id": job_id, "urgency": urgency, "deadline_s": deadline_s}
+
+    def __len__(self):
+        return len(self._heap)
+
+
+sched = WeldingTaskScheduler()
+sched.add_job("W-101_PANEL", urgency=3, deadline_s=40.0)
+sched.add_job("W-102_FRAME", urgency=2, deadline_s=15.0)
+sched.add_job("W-103_MOUNT", urgency=2, deadline_s=15.0)  # same priority as W-102
+sched.add_job("W-104_SAFETY", urgency=1, deadline_s=5.0)
+
+order = []
+while len(sched) > 0:
+    job = sched.next_job()
+    order.append(job["job_id"])
+    print(f"Dispatch {job['job_id']:12s} | urgency={job['urgency']} | deadline={job['deadline_s']}s")
+
+assert order == ["W-104_SAFETY", "W-102_FRAME", "W-103_MOUNT", "W-101_PANEL"]
+print("WeldingTaskScheduler FIFO tie-break verified.")
+</code></pre>
+      </div>
+
+      <h3>Operation-Counting Experiment: Heap vs Unsorted List Scan vs $O(n)$ Heapify</h3>
+      <p>Run the widget below and toggle <strong>Log-Log</strong>: observe all three curves separated cleanly &mdash; <code>heapify_build</code> tracks $n$, <code>heap_push_pop</code> tracks $n \log n$, and <code>list_min_scan</code> climbs up $n^2$!</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 09 Op-Count: MinHeap push+pop O(n log n) vs list scan O(n²) vs heapify O(n)"
+           data-fn="count_ops"
+           data-sizes="16, 32, 64, 128, 256, 512"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[16,32,64,128,256,512],"series":{"heap_push_pop":[85,227,566,1437,3389,7847],"list_min_scan":[136,528,2080,8256,32896,131328],"heapify_build":[24,54,105,221,464,949]}}'>
+        <pre><code>import random
+
+
+def count_ops(n):
+    rng = random.Random(7)
+    priorities = list(range(n))
+    rng.shuffle(priorities)
+
+    # 1. Binary MinHeap: n pushes + n pops -> O(n log n)
+    heap = []
+    heap_ops = 0
+    for val in priorities:
+        heap.append(val)
+        i = len(heap) - 1
+        while i > 0:
+            p = (i - 1) // 2
+            heap_ops += 1
+            if heap[i] < heap[p]:
+                heap[i], heap[p] = heap[p], heap[i]
+                i = p
+            else:
+                break
+    while heap:
+        if len(heap) == 1:
+            heap.pop()
+            heap_ops += 1
+            break
+        heap[0] = heap.pop()
+        i = 0
+        m = len(heap)
+        while True:
+            l, r, sm = 2 * i + 1, 2 * i + 2, i
+            if l < m:
+                heap_ops += 1
+                if heap[l] < heap[sm]:
+                    sm = l
+            if r < m:
+                heap_ops += 1
+                if heap[r] < heap[sm]:
+                    sm = r
+            if sm == i:
+                break
+            heap[i], heap[sm] = heap[sm], heap[i]
+            i = sm
+
+    # 2. Unsorted list priority queue: scan remaining items on each pop -> O(n^2)
+    scan_ops = 0
+    for rem in range(n, 0, -1):
+        scan_ops += rem
+
+    # 3. Bottom-up heapify on n items -> O(n)
+    arr = list(priorities)
+    heapify_ops = 0
+    for start in range(n // 2 - 1, -1, -1):
+        i = start
+        while True:
+            l, r, sm = 2 * i + 1, 2 * i + 2, i
+            if l < n:
+                heapify_ops += 1
+                if arr[l] < arr[sm]:
+                    sm = l
+            if r < n:
+                heapify_ops += 1
+                if arr[r] < arr[sm]:
+                    sm = r
+            if sm == i:
+                break
+            arr[i], arr[sm] = arr[sm], arr[i]
+            i = sm
+
+    return {
+        "heap_push_pop": heap_ops,
+        "list_min_scan": scan_ops,
+        "heapify_build": heapify_ops,
+    }
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">07</span>Exercises</h2>
+
+      <section class="exercise-bank" aria-label="Week 09 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Verify the min-heap invariant on an array</h3>
+          </div>
+          <p>Write a function <code>is_min_heap(arr)</code> that checks in $O(n)$ time whether every parent <code>arr[(i - 1) // 2] &lt;= arr[i]</code> for all $i = 1 \dots n - 1$. Test on <code>[3, 8, 5, 12, 9]</code> (True) and <code>[3, 8, 5, 6, 9]</code> (False).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <pre><code>def is_min_heap(arr):
+    for i in range(1, len(arr)):
+        if arr[(i - 1) // 2] > arr[i]:
+            return False
+    return True</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Parent and children indices</h3>
+          </div>
+          <p>In a 0-indexed binary heap of $20$ items, what are the parent, left-child, and right-child indices of index $i = 6$? Is index $i = 10$ a leaf or an internal node?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>For $i = 6$: <code>parent = (6 - 1) // 2 = 2</code>, <code>left = 13</code>, <code>right = 14</code>. For $i = 10$: <code>left = 21 &gt;= 20</code>, so index $10$ (and all indices $\ge n // 2 = 10$) is a leaf.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Top-$k$ hottest motor bearings in $O(n \log k)$</h3>
+          </div>
+          <p>Given $n = 100{,}000$ bearing temperature readings, explain how a <strong>min-heap of size at most $k = 5$</strong> finds the $5$ highest temperatures in one $O(n \log k)$ pass without sorting all $100{,}000$ readings.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Maintain a min-heap holding the $k = 5$ largest temperatures seen so far. For each new reading <code>t</code>: if <code>len(heap) &lt; k</code>, push <code>t</code>; else if <code>t &gt; heap[0]</code> (beats the smallest of the top 5), call <code>heapq.heapreplace(heap, t)</code>. Each element does at most $O(\log k)$ work &rarr; $O(n \log k)$ time and $O(k)$ memory!</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Implement <code>heapsort(items)</code> using <code>MinHeap</code></h3>
+          </div>
+          <p>Using our <code>MinHeap</code> class, build a heap via <code>MinHeap(items)</code> and pop all $n$ items into an output list. State the time complexity of the build phase and the pop phase.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p><code>h = MinHeap(items); return [h.pop() for _ in range(len(h))]</code>. Building takes $O(n)$ via bottom-up <code>heapify</code>; popping $n$ items takes $O(n \log n)$; total time is $O(n \log n)$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Streaming median sensor filter with two heaps</h3>
+          </div>
+          <p>To reject impulse spikes from an ultrasonic rangefinder, maintain the running median of incoming readings in $O(\log n)$ per sample using a max-heap for the lower half and a min-heap for the upper half. Explain the balancing invariant between the two heaps.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Keep <code>len(lower_max_heap) == len(upper_min_heap)</code> or <code>len(lower_max_heap) == len(upper_min_heap) + 1</code>, with every element in <code>lower</code> $\le$ every element in <code>upper</code>. After pushing a new reading into the appropriate heap, move one root across if the size difference exceeds $1$. The median is then readable in $O(1)$ from the heap roots!</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: Why can't a min-heap find an arbitrary key in $O(\log n)$?</h3>
+          </div>
+          <p>Unlike binary search on a sorted array (Week 6), searching for an arbitrary value <code>x</code> inside a min-heap takes $O(n)$ in the worst case. Explain why.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>A min-heap only orders parent $\le$ child, with <strong>no ordering between left and right subtrees</strong>. If <code>x &gt; root</code>, <code>x</code> could be in either subtree, so searching cannot discard half the tree and may visit all $n$ nodes ($O(n)$).</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w9-heading">
+        <div class="sc-head">
+          <h3 id="sc-w9-heading">Week 09 Self-Check</h3>
+          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="11" data-tol="0">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> In a 0-indexed binary heap stored in a Python list, what is the index of the <strong>left child</strong> of node at index $i = 5$?</p>
+          <div class="sc-solution">
+            <p><code>left(i) = 2 * i + 1 = 2 * 5 + 1 = 11</code>.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="4" data-tol="0">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> In a 0-indexed binary heap, what is the <strong>parent index</strong> of the node at index $i = 10$?</p>
+          <div class="sc-solution">
+            <p><code>parent(i) = (i - 1) // 2 = (10 - 1) // 2 = 9 // 2 = 4</code>.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> What are the worst-case time complexities of <code>peek()</code>, <code>push()</code>, and <code>pop()</code> on a binary min-heap of $n$ elements?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w9_q3" value="a"> $O(\log n)$, $O(1)$, $O(\log n)$</label>
+            <label class="sc-choice"><input type="radio" name="w9_q3" value="b"> $O(1)$, $O(\log n)$, $O(\log n)$</label>
+            <label class="sc-choice"><input type="radio" name="w9_q3" value="c"> $O(1)$, $O(n)$, $O(1)$</label>
+          </div>
+          <div class="sc-solution">
+            <p>The minimum sits at index <code>0</code> ($O(1)$ peek), while <code>push</code> sifts up and <code>pop</code> sifts down along the tree height $\lfloor \log_2 n \rfloor$ ($O(\log n)$).</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="O(n)|n">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the time complexity of converting an arbitrary list of $n$ numbers into a valid heap using bottom-up <code>heapify</code>?</p>
+          <div class="sc-solution">
+            <p>Bottom-up <code>heapify</code> sifts down from index <code>n // 2 - 1</code> to <code>0</code>; because most nodes sit near the leaves with small heights, total work is $O(n)$.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> In <code>WeldingTaskScheduler</code>, why did we store <code>(urgency, deadline_s, seq, job_id)</code> instead of <code>(urgency, deadline_s, job_id)</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w9_q5" value="a"> To preserve FIFO order among equal-priority jobs (and avoid comparing arbitrary job objects).</label>
+            <label class="sc-choice"><input type="radio" name="w9_q5" value="b"> Because Python's <code>heapq</code> only accepts 4-element tuples.</label>
+            <label class="sc-choice"><input type="radio" name="w9_q5" value="c"> To make <code>heappop</code> run in $O(1)$ instead of $O(\log n)$.</label>
+          </div>
+          <div class="sc-solution">
+            <p>An increasing sequence counter breaks ties cleanly in FIFO arrival order and prevents <code>TypeError</code> if job payloads are dicts or custom objects without <code>&lt;</code>.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which list satisfies the min-heap property?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w9_q6" value="a"> <code>[5, 12, 8, 10, 15]</code></label>
+            <label class="sc-choice"><input type="radio" name="w9_q6" value="b"> <code>[9, 4, 12, 15, 20]</code></label>
+            <label class="sc-choice"><input type="radio" name="w9_q6" value="c"> <code>[5, 10, 8, 12, 15]</code></label>
+          </div>
+          <div class="sc-solution">
+            <p>In <code>[5, 10, 8, 12, 15]</code>: $5 \le 10, 8$ and $10 \le 12, 15$. In (a), parent index 1 (<code>12</code>) is greater than its left child index 3 (<code>10</code>).</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../w8/">&larr; Week 08: Hash Tables</a>
+      <a href="../">Course home</a>
+      <span class="coming-soon">Week 10 coming soon</span>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 09 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
+  </footer>
+</body>
+</html>

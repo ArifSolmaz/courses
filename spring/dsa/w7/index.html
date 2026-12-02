@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 07: Sorting — Insertion &amp; Merge Sort — DSA</title>
+  <meta name="description" content="DSA Week 07: Insertion sort vs merge sort implemented from scratch, exact comparison counts on random and nearly-sorted sensor logs, stability, and Timsort.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-pyodide.js"></script>
+  <script defer src="../../assets/spring-opcount.js"></script>
+</head>
+<body data-course="dsa">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 07</span></span></a>
+      <nav class="topbar-nav" aria-label="Week navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Week 07 &middot; Phase 3: Searching, Sorting &amp; Hashing &middot; Midterm Boundary</p>
+      <h1 id="page-title">Sorting: Insertion &amp; Merge Sort</h1>
+      <p class="lede">Build insertion sort and merge sort from scratch, count comparisons on random, reversed, and nearly-sorted sensor logs, and see why Python's Timsort combines both ideas.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip">Insertion sort O(n&sup2;) / O(n)</span>
+        <span class="chip">Merge sort O(n log n)</span>
+        <span class="chip">Stability &amp; Timsort</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_07.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+      </div>
+    </section>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Goals of Week 07</span>
+      <ul>
+        <li>Implement <code>insertion_sort</code> and <code>merge_sort</code> from scratch with explicit comparison counters.</li>
+        <li>Explain why insertion sort runs in $O(n^2)$ on random/reversed inputs yet drops to $O(n)$ on already-sorted or nearly-sorted data.</li>
+        <li>Analyze merge sort's divide-and-merge tree ($\log_2 n$ levels $\times$ $n$ work per level $= O(n \log n)$ guaranteed) and its $O(n)$ extra space cost.</li>
+        <li>Define sorting <strong>stability</strong> and explain how Python's built-in Timsort pairs merge sort with insertion sort.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill &mdash; Build and measure</span>
+      <p>No single sorting algorithm wins on every input shape. By measuring comparison counts across <strong>random</strong>, <strong>reversed</strong>, and <strong>nearly-sorted</strong> telemetry streams, you will prove why merge sort dominates large random arrays while insertion sort excels on small or nearly-ordered bursts.</p>
+    </div>
+
+    <nav class="toc" aria-label="Lesson contents">
+      <span class="box-label">On this page</span>
+      <ol>
+        <li><a href="#insertion">1. Insertion sort</a></li>
+        <li><a href="#merge">2. Merge sort (divide &amp; merge)</a></li>
+        <li><a href="#compare">3. Comparison, stability &amp; Timsort</a></li>
+        <li><a href="#examples">4. Worked examples</a></li>
+        <li><a href="#interactive">5. Interactive labs &amp; op-count plot</a></li>
+        <li><a href="#exercises">6. Exercises</a></li>
+        <li><a href="#self-check">7. Self-check</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="insertion" aria-labelledby="h-insertion">
+      <h2 id="h-insertion"><span class="sec-num">01</span>Insertion Sort: Growing a Sorted Prefix</h2>
+      <p><strong>Insertion sort</strong> keeps the left prefix <code>arr[0..i-1]</code> sorted. On step <code>i</code>, it lifts <code>key = arr[i]</code>, shifts larger items in the prefix one slot right, and drops <code>key</code> into the gap &mdash; just like sorting playing cards in your hand.</p>
+
+      <pre><code>def insertion_sort(items):
+    arr = list(items)
+    ops = 0
+    for i in range(1, len(arr)):
+        key = arr[i]
+        j = i - 1
+        while j &gt;= 0:
+            ops += 1
+            if arr[j] &gt; key:
+                arr[j + 1] = arr[j]
+                j -= 1
+            else:
+                break
+        arr[j + 1] = key
+    return arr, ops</code></pre>
+
+      <ul>
+        <li><strong>Best case (already sorted):</strong> The inner <code>while</code> loop makes $1$ comparison and breaks immediately &rarr; $n - 1 = O(n)$ comparisons!</li>
+        <li><strong>Worst case (reverse sorted):</strong> Step $i$ shifts all $i$ previous items &rarr; $\sum_{i=1}^{n-1} i = \frac{n(n - 1)}{2} = O(n^2)$.</li>
+        <li><strong>Extra space:</strong> $O(1)$ in-place (if mutating the input list).</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &mdash; Nearly-sorted CAN-bus frames</span>
+        <p>Sensor packets from a CAN bus arrive mostly in timestamp order, with occasional out-of-order jitter of $1$ or $2$ slots. Because almost every element moves at most $2$ positions, insertion sort repairs a $1{,}000$-packet buffer in $\approx 2{,}000$ comparisons ($O(n)$) with zero extra memory allocation.</p>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="merge" aria-labelledby="h-merge">
+      <h2 id="h-merge"><span class="sec-num">02</span>Merge Sort: Divide, Sort, Merge</h2>
+      <p><strong>Merge sort</strong> uses recursion (Week 5) to split the array into two halves of length $n/2$, sorts each half recursively until subarrays have length $\le 1$, and merges two sorted halves in linear time.</p>
+
+      <div class="key-eq">
+        <div class="key-eq-head">Why merge sort is always $O(n \log n)$</div>
+        <div class="key-eq-body">
+          <p>Splitting an array of length $n$ in half repeatedly produces $\lceil \log_2 n \rceil$ levels. Across every single level, the merge steps touch all $n$ elements once:</p>
+          $$T_{\text{merge}}(n) \approx n \log_2 n = O(n \log n) \quad \text{(best, average, and worst case)}.$$
+        </div>
+      </div>
+
+      <p>Notice the trade-off: unlike insertion sort, merge sort allocates temporary lists while merging, requiring <strong>$O(n)$ extra space</strong>.</p>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="compare" aria-labelledby="h-compare">
+      <h2 id="h-compare"><span class="sec-num">03</span>Comparison Table, Stability &amp; Timsort</h2>
+      <p>A sorting algorithm is <strong>stable</strong> if two elements with equal sort keys keep their original relative order after sorting. Stability matters when sorting multi-column logs: if you sort motor faults by timestamp and then stably sort by severity, faults of equal severity stay in chronological order! Both insertion sort (using strict <code>&gt;</code>) and merge sort (using <code>&lt;=</code> when picking from the left half) are stable.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Algorithm</th>
+              <th>Best</th>
+              <th>Average</th>
+              <th>Worst</th>
+              <th>Extra Space</th>
+              <th>Stable?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Insertion Sort</td>
+              <td><code>O(n)</code></td>
+              <td><code>O(n&sup2;)</code></td>
+              <td><code>O(n&sup2;)</code></td>
+              <td><code>O(1)</code></td>
+              <td>Yes</td>
+            </tr>
+            <tr>
+              <td>Merge Sort</td>
+              <td><code>O(n log n)</code></td>
+              <td><code>O(n log n)</code></td>
+              <td><code>O(n log n)</code></td>
+              <td><code>O(n)</code></td>
+              <td>Yes</td>
+            </tr>
+            <tr>
+              <td>Python <code>sorted()</code> (Timsort)</td>
+              <td><code>O(n)</code></td>
+              <td><code>O(n log n)</code></td>
+              <td><code>O(n log n)</code></td>
+              <td><code>O(n)</code></td>
+              <td>Yes</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><strong>Python's Timsort</strong> combines both algorithms you built today: it detects naturally sorted runs, sorts tiny chunks (typically length 32&ndash;64) with insertion sort, and merges runs with a carefully tuned merge sort. That gives $O(n)$ on nearly-sorted data and guaranteed $O(n \log n)$ worst-case speed.</p>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="examples" aria-labelledby="h-examples">
+      <h2 id="h-examples"><span class="sec-num">04</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.1</span>
+          <h3>Tracing insertion sort pass by pass</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Trace <code>insertion_sort([24, 15, 30, 12, 18])</code>, showing the array and comparison count after each pass $i = 1, 2, 3, 4$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>$i = 1$, <code>key = 15</code>: compare $24 &gt; 15$ (shift $24$) &rarr; <code>[15, 24, 30, 12, 18]</code> ($1$ comparison).</li>
+              <li>$i = 2$, <code>key = 30</code>: compare $24 &gt; 30$ (False, stop!) &rarr; <code>[15, 24, 30, 12, 18]</code> ($1$ comparison).</li>
+              <li>$i = 3$, <code>key = 12</code>: compare $30, 24, 15$ all $&gt; 12$ (shift all three) &rarr; <code>[12, 15, 24, 30, 18]</code> ($3$ comparisons).</li>
+              <li>$i = 4$, <code>key = 18</code>: compare $30 &gt; 18$, $24 &gt; 18$, $15 &gt; 18$ (False, stop!) &rarr; <code>[12, 15, 18, 24, 30]</code> ($3$ comparisons).</li>
+              <li>Total comparisons $= 1 + 1 + 3 + 3 = 8$.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.2</span>
+          <h3>Tracing merge sort's split and merge phases</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Trace how merge sort sorts <code>[38, 12, 44, 19, 25, 10]</code> and count comparisons inside the final merge of the two sorted halves.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <ol>
+              <li>Split into halves: <code>[38, 12, 44]</code> and <code>[19, 25, 10]</code>.</li>
+              <li>Sort left half recursively &rarr; <code>[12, 38, 44]</code>. Sort right half recursively &rarr; <code>[10, 19, 25]</code>.</li>
+              <li>Merge <code>L = [12, 38, 44]</code> and <code>R = [10, 19, 25]</code>:
+                <ul>
+                  <li>$12 \le 10$? No &rarr; take <code>10</code> (cmp 1).</li>
+                  <li>$12 \le 19$? Yes &rarr; take <code>12</code> (cmp 2).</li>
+                  <li>$38 \le 19$? No &rarr; take <code>19</code> (cmp 3).</li>
+                  <li>$38 \le 25$? No &rarr; take <code>25</code> (cmp 4).</li>
+                  <li><code>R</code> is exhausted &rarr; append remaining <code>[38, 44]</code> with $0$ more comparisons!</li>
+                </ul>
+              </li>
+              <li>Output: <code>[10, 12, 19, 25, 38, 44]</code>; final merge used $4$ comparisons (always between $\min(|L|, |R|)$ and $|L| + |R| - 1$).</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="interactive" aria-labelledby="h-interactive">
+      <h2 id="h-interactive"><span class="sec-num">05</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+
+      <div class="py-cell" data-py-cell data-title="Lab 7.1: Insertion sort vs Merge sort across 3 input shapes">
+        <pre><code>import random
+
+
+def insertion_sort(items):
+    a = list(items)
+    ops = 0
+    for i in range(1, len(a)):
+        key = a[i]
+        j = i - 1
+        while j >= 0:
+            ops += 1
+            if a[j] > key:
+                a[j + 1] = a[j]
+                j -= 1
+            else:
+                break
+        a[j + 1] = key
+    return a, ops
+
+
+def merge_sort(items):
+    ops = [0]
+
+    def sort_rec(a):
+        if len(a) <= 1:
+            return a
+        mid = len(a) // 2
+        left = sort_rec(a[:mid])
+        right = sort_rec(a[mid:])
+        out = []
+        i = j = 0
+        while i < len(left) and j < len(right):
+            ops[0] += 1
+            if left[i] <= right[j]:
+                out.append(left[i])
+                i += 1
+            else:
+                out.append(right[j])
+                j += 1
+        out.extend(left[i:])
+        out.extend(right[j:])
+        return out
+
+    return sort_rec(list(items)), ops[0]
+
+
+n = 200
+rng = random.Random(42)
+rand_data = list(range(n))
+rng.shuffle(rand_data)
+rev_data = list(range(n, 0, -1))
+nearly = list(range(n))
+for k in range(0, n - 1, 10):
+    nearly[k], nearly[k + 1] = nearly[k + 1], nearly[k]
+
+for label, data in [("random", rand_data), ("reversed", rev_data), ("nearly-sorted", nearly)]:
+    s1, c1 = insertion_sort(data)
+    s2, c2 = merge_sort(data)
+    assert s1 == s2 == sorted(data)
+    print(f"{label:14s} | insertion={c1:6d} cmps | merge={c2:5d} cmps")
+</code></pre>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 7.2: Demonstrating sorting stability on motor fault logs">
+        <pre><code># (timestamp_s, severity, motor_id) — already ordered by timestamp
+faults = [
+    (1.2, "WARN", "M1"),
+    (1.5, "CRIT", "M3"),
+    (1.8, "WARN", "M2"),
+    (2.1, "CRIT", "M1"),
+    (2.4, "WARN", "M4"),
+]
+
+# Stable sort by severity keeps equal-severity faults in chronological order!
+rank = {"CRIT": 0, "WARN": 1}
+by_sev = sorted(faults, key=lambda rec: rank[rec[1]])
+for rec in by_sev:
+    print(rec)
+
+crit_times = [t for t, sev, _ in by_sev if sev == "CRIT"]
+warn_times = [t for t, sev, _ in by_sev if sev == "WARN"]
+assert crit_times == [1.5, 2.1] and warn_times == [1.2, 1.8, 2.4]
+print("Stability preserved chronological order within each severity.")
+</code></pre>
+      </div>
+
+      <h3>Operation-Counting Experiment: Merge Sort vs Insertion Sort (Random &amp; Sorted)</h3>
+      <p>Run the widget below and toggle <strong>Log-Log</strong>: notice all three complexity classes on one chart &mdash; <code>insertion_sorted</code> tracks $n$, <code>merge_sort</code> tracks $n \log n$, and <code>insertion_random</code> climbs straight up $n^2$!</p>
+
+      <div class="opcount-widget" data-opcount
+           data-title="Week 07 Op-Count: Merge Sort O(n log n) vs Insertion Sort (Random &amp; Sorted)"
+           data-fn="count_ops"
+           data-sizes="16, 32, 64, 128, 256, 512"
+           data-default-refs="1,logn,n,nlogn,n2"
+           data-preview='{"sizes":[16,32,64,128,256,512],"series":{"merge_sort":[43,122,304,738,1718,3951],"insertion_random":[79,280,1033,4002,16638,65862],"insertion_sorted":[15,31,63,127,255,511]}}'>
+        <pre><code>import random
+
+
+def count_ops(n):
+    rng = random.Random(42)
+    arr = list(range(n))
+    rng.shuffle(arr)
+
+    def insertion_count(xs):
+        a = list(xs)
+        ops = 0
+        for i in range(1, len(a)):
+            key = a[i]
+            j = i - 1
+            while j >= 0:
+                ops += 1
+                if a[j] > key:
+                    a[j + 1] = a[j]
+                    j -= 1
+                else:
+                    break
+            a[j + 1] = key
+        return ops
+
+    def merge_count(xs):
+        ops = [0]
+
+        def sort_rec(a):
+            if len(a) <= 1:
+                return a
+            mid = len(a) // 2
+            left = sort_rec(a[:mid])
+            right = sort_rec(a[mid:])
+            out = []
+            i = j = 0
+            while i < len(left) and j < len(right):
+                ops[0] += 1
+                if left[i] <= right[j]:
+                    out.append(left[i])
+                    i += 1
+                else:
+                    out.append(right[j])
+                    j += 1
+            out.extend(left[i:])
+            out.extend(right[j:])
+            return out
+
+        sort_rec(xs)
+        return ops[0]
+
+    return {
+        "merge_sort": merge_count(arr),
+        "insertion_random": insertion_count(arr),
+        "insertion_sorted": insertion_count(list(range(n))),
+    }
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="sec-num">06</span>Exercises</h2>
+
+      <section class="exercise-bank" aria-label="Week 07 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 1: Exact comparisons on sorted vs reversed inputs</h3>
+          </div>
+          <p>For $n = 50$, how many comparisons does insertion sort perform on (a) an already-sorted array and (b) a strictly reverse-sorted array?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <ul>
+              <li>(a) Already sorted: $n - 1 = 49$ comparisons ($O(n)$).</li>
+              <li>(b) Reverse sorted: $\frac{n(n - 1)}{2} = \frac{50 \times 49}{2} = 1{,}225$ comparisons ($O(n^2)$).</li>
+            </ul>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 2: Why stability breaks with <code>&lt;</code> in merge</h3>
+          </div>
+          <p>In merge sort's merge step, we wrote <code>if left[i] &lt;= right[j]:</code>. What happens to sorting stability if you change <code>&lt;=</code> to strict <code>&lt;</code>?</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>When two elements have equal keys (one in <code>left</code>, one in <code>right</code>), strict <code>&lt;</code> takes the element from <code>right</code> first, reversing their original relative order and breaking stability.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 3: Hybrid merge-insertion sort</h3>
+          </div>
+          <p>Modify <code>merge_sort</code> so that whenever <code>len(a) &lt;= 16</code>, it calls <code>insertion_sort(a)</code> instead of recursing down to length $1$. Test whether it lowers overhead while keeping $O(n \log n)$ scaling.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Replacing the base case <code>if len(a) &lt;= 1:</code> with <code>if len(a) &lt;= 16: return insertion_sort_inline(a)</code> eliminates the bottom 4 recursion levels and list-allocation calls, reducing constant factors while preserving $O(n \log n)$ asymptotic scaling.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Sort with a custom <code>key</code> function</h3>
+          </div>
+          <p>Update <code>merge_sort(items, key=None)</code> so it accepts an optional <code>key</code> callable (just like Python's <code>sorted()</code>) and sorts a list of <code>(sensor_id, temp_c)</code> records by temperature stably.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Define <code>kf = key if key is not None else (lambda x: x)</code> and replace <code>left[i] &lt;= right[j]</code> with <code>kf(left[i]) &lt;= kf(right[j])</code>. Using <code>&lt;=</code> guarantees stability on equal temperatures.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 5: Count out-of-order sensor inversions in $O(n \log n)$</h3>
+          </div>
+          <p>An <em>inversion</em> is a pair $i &lt; j$ with <code>arr[i] &gt; arr[j]</code> (a measure of how disordered a sensor stream is). Explain how adding one line inside merge sort's <code>else</code> branch counts all inversions in $O(n \log n)$ time.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Whenever <code>right[j] &lt; left[i]</code> during merge, <code>right[j]</code> is smaller than <code>left[i]</code> <em>and every remaining element</em> in <code>left[i:]</code> (since <code>left</code> is sorted). Adding <code>inversions += len(left) - i</code> counts all split inversions in $O(1)$ per step, giving exact total inversions in $O(n \log n)$!</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6: Merge $k$ sorted sensor streams</h3>
+          </div>
+          <p>You have $k$ already-sorted sensor log lists totaling $n$ readings. Compare merging them one by one into a growing list ($O(k \cdot n)$) against pairwise divide-and-conquer merging ($O(n \log k)$).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Merging sequentially re-copies the first list $k - 1$ times, costing $O(k \cdot n)$. Pairing lists into a binary merge tree (like merge sort) has height $\lceil \log_2 k \rceil$ and touches all $n$ readings once per level, taking $O(n \log k)$ (and in Week 9, a min-heap achieves the same $O(n \log k)$ in a streaming pass!).</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="self-check" aria-labelledby="h-self-check">
+      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+
+      <section class="self-check" data-self-check aria-labelledby="sc-w7-heading">
+        <div class="sc-head">
+          <h3 id="sc-w7-heading">Week 07 Self-Check</h3>
+          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="19" data-tol="0" data-unit="comparisons">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> How many comparisons does insertion sort make on an already-sorted list of $n = 20$ elements?</p>
+          <div class="sc-solution">
+            <p>Each pass $i = 1, \dots, 19$ checks <code>arr[i - 1] &gt; key</code> once and stops immediately: $n - 1 = 19$ comparisons.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> What is the worst-case time complexity and extra space complexity of standard merge sort?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w7_q2" value="a"> $O(n^2)$ time and $O(1)$ space</label>
+            <label class="sc-choice"><input type="radio" name="w7_q2" value="b"> $O(n \log n)$ time and $O(n)$ extra space</label>
+            <label class="sc-choice"><input type="radio" name="w7_q2" value="c"> $O(n \log n)$ time and $O(1)$ extra space</label>
+          </div>
+          <div class="sc-solution">
+            <p>Merge sort guarantees $O(n \log n)$ time in all cases, at the cost of $O(n)$ auxiliary array space for merging.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> What does it mean for a sorting algorithm to be <em>stable</em>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w7_q3" value="a"> Items with equal keys stay in the same relative order they had in the input.</label>
+            <label class="sc-choice"><input type="radio" name="w7_q3" value="b"> The algorithm runs in identical time on every input.</label>
+            <label class="sc-choice"><input type="radio" name="w7_q3" value="c"> The algorithm modifies the input array in place.</label>
+          </div>
+          <div class="sc-solution">
+            <p>Stability preserves input order among equal keys, enabling multi-key sorting (e.g. sort by timestamp, then stably sort by fault severity).</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="45" data-tol="0" data-unit="comparisons">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> How many comparisons does insertion sort perform in the worst case (strictly reverse-sorted input) for $n = 10$ elements?</p>
+          <div class="sc-solution">
+            <p>Reverse-sorted input compares every earlier element on every step: $\frac{n(n - 1)}{2} = \frac{10 \times 9}{2} = 45$ comparisons.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="Timsort|timsort">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> What is the name of Python's built-in hybrid sorting algorithm (combining merge sort and insertion sort)?</p>
+          <div class="sc-solution">
+            <p>Python's <code>list.sort()</code> and <code>sorted()</code> use <strong>Timsort</strong>, a stable hybrid of merge sort and insertion sort.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="c">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> You merge two sorted lists of lengths $5$ and $5$. What is the maximum number of comparisons the merge loop can perform?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w7_q6" value="a"> $5$</label>
+            <label class="sc-choice"><input type="radio" name="w7_q6" value="b"> $25$</label>
+            <label class="sc-choice"><input type="radio" name="w7_q6" value="c"> $9$</label>
+          </div>
+          <div class="sc-solution">
+            <p>Each comparison appends $1$ element to the output. Once $9$ elements are placed, the last remaining element is appended without comparing: at most $|L| + |R| - 1 = 5 + 5 - 1 = 9$ comparisons.</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Lesson navigation">
+      <a href="../w6/">&larr; Week 06: Searching</a>
+      <a href="../">Course home</a>
+      <a href="../w8/">Week 08: Hash Tables &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>DSA &middot; Week 07 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
+  </footer>
+</body>
+</html>

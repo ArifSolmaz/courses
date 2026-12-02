@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 08: Sources of Magnetic Field — Biot-Savart and Ampère's Law — PHY102</title>
+  <meta name="description" content="PHY102 Week 08: Biot-Savart law, straight wire and circular loop fields, parallel wire forces, Gauss's law for magnetism, Ampère's law for wires, solenoids, toroids, and ferromagnetic cores.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 08</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 08 &middot; Phase 3: Magnetism &amp; Induction</p>
+      <h1>Sources of Magnetic Field: Biot&ndash;Savart and Amp&egrave;re's Law</h1>
+      <p class="lede">Electric currents generate magnetic fields. Use the Biot&ndash;Savart law for arbitrary wires and coils, apply Amp&egrave;re's law as the symmetry shortcut for solenoids and toroids, and see how ferromagnetic cores boost actuator strength.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 29 &middot; Y&amp;F 15e Ch. 28</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Week_08.ipynb" target="_blank" rel="noopener">Open Week 08 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Apply the Biot&ndash;Savart law to compute magnetic fields of a long straight wire and an $N$-turn circular loop on its axis and at its center.</li>
+        <li>Calculate the magnetic force per unit length between parallel current-carrying conductors and predict attraction vs. repulsion.</li>
+        <li>State Gauss's law for magnetism ($\oint \vec{B}\cdot d\vec{A} = 0$) and apply Amp&egrave;re's law ($\oint \vec{B}\cdot d\vec{l} = \mu_0 I_{\text{enc}}$) to thick wires, coaxial cables, solenoids, and toroids.</li>
+        <li>Explain how ferromagnetic cores ($\mu = \kappa_m \mu_0$) amplify magnetic fields in relays, solenoids, and inductor cores.</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Notice the exact structural parallel with Weeks 1&ndash;2: Biot&ndash;Savart is the magnetic analog of Coulomb's law (works for any wire shape, like a circular loop), while Amp&egrave;re's law is the magnetic analog of Gauss's law (solves symmetric wires, coax cables, solenoids, and toroids in two lines).</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 08 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-bs">1. Biot&ndash;Savart law: wire &amp; circular loop</a></li>
+        <li><a href="#sec-parallel">2. Force between parallel wires</a></li>
+        <li><a href="#sec-ampere">3. Amp&egrave;re's law &amp; Gauss's law for magnetism</a></li>
+        <li><a href="#sec-materials">4. Solenoids, toroids &amp; magnetic cores</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-bs">
+      <h2><span class="sec-num">8.1</span>The Biot&ndash;Savart Law: Straight Wire &amp; Circular Loop</h2>
+      <p>A tiny wire element $d\vec{l}$ carrying steady current $I$ creates a magnetic field contribution $d\vec{B}$ at position vector $\vec{r}$ (from the element to the field point, unit vector $\hat{r} = \vec{r}/r$) given by the <strong>Biot&ndash;Savart law</strong>:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Biot&ndash;Savart Law &amp; Vacuum Permeability</div>
+        <div class="key-eq-body">$$d\vec{B} = \frac{\mu_0}{4\pi}\frac{I\,d\vec{l} \times \hat{r}}{r^2}, \qquad \mu_0 = 4\pi \times 10^{-7}\ \mathrm{T\cdot m/A}$$</div>
+      </div>
+      <p>Integrating over two essential engineering geometries gives:</p>
+      <ul>
+        <li><strong>Long straight wire</strong> at perpendicular distance $r$:
+          $$B = \frac{\mu_0 I}{2\pi r}$$
+          Field lines form concentric circles around the wire; curl your right-hand fingers with your thumb pointing along $I$ to find the direction of $\vec{B}$.</li>
+        <li><strong>Circular current loop</strong> (radius $R$, $N$ closely wound turns) at axial distance $x$ from the center:
+          $$B_x = \frac{\mu_0 N I R^2}{2(R^2 + x^2)^{3/2}}, \qquad B_{\text{center}}\,(x = 0) = \frac{\mu_0 N I}{2 R}$$
+          <em>Limiting check:</em> For $x \gg R$, $B_x \approx \frac{\mu_0}{2\pi}\frac{N I (\pi R^2)}{x^3} = \frac{\mu_0}{2\pi}\frac{\mu}{x^3}$—a magnetic dipole field decaying as $1/x^3$, just like the electric dipole field from Week 1!</li>
+      </ul>
+    </section>
+
+    <section id="sec-parallel">
+      <h2><span class="sec-num">8.2</span>Force Between Two Parallel Wires</h2>
+      <p>Two long parallel wires separated by distance $d$ carry steady currents $I_1$ and $I_2$. Wire 1 creates a field $B_1 = \mu_0 I_1/(2\pi d)$ at wire 2, which then feels a Lorentz force $F = I_2 L B_1$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Magnetic Force per Unit Length Between Parallel Wires</div>
+        <div class="key-eq-body">$$\frac{F}{L} = \frac{\mu_0 I_1 I_2}{2\pi d}$$</div>
+      </div>
+      <ul>
+        <li><strong>Parallel currents (same direction) attract</strong> each other.</li>
+        <li><strong>Antiparallel currents (opposite directions) repel</strong> each other.</li>
+      </ul>
+      <p>Notice the contrast with electrostatics: like charges repel, whereas like currents attract! Under high short-circuit currents (hundreds or thousands of amperes in industrial motor switchgear), busbars experience strong repulsive forces and must be rigidly clamped.</p>
+    </section>
+
+    <section id="sec-ampere">
+      <h2><span class="sec-num">8.3</span>Amp&egrave;re's Law &amp; Gauss's Law for Magnetism</h2>
+      <p>Two of Maxwell's four equations govern magnetostatics:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Gauss's Law for Magnetism &amp; Amp&egrave;re's Law</div>
+        <div class="key-eq-body">$$\oint \vec{B} \cdot d\vec{A} = 0 \;\;(\text{no magnetic monopoles}), \qquad \oint \vec{B} \cdot d\vec{l} = \mu_0 I_{\text{enc}}$$</div>
+      </div>
+      <p>Because magnetic field lines always close on themselves, every field line entering a closed volume exits it, so total magnetic flux through any closed surface is identically zero ($\oint \vec{B}\cdot d\vec{A} = 0$).</p>
+      <p><strong>Amp&egrave;re's law</strong> relates the circulation of $\vec{B}$ around a closed imaginary <strong>Amperian loop</strong> to the net steady current $I_{\text{enc}}$ piercing the surface bounded by that loop (positive if aligned with your right thumb when fingers trace $d\vec{l}$).</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Symmetric current configuration</th>
+              <th>Amperian loop</th>
+              <th>Magnetic field $B$</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Solid cylindrical wire</strong> (radius $R$, uniform current $I$)</td>
+              <td>Concentric circle of radius $r$</td>
+              <td>Inside ($r < R$): $B = \dfrac{\mu_0 I r}{2\pi R^2}$<br>Outside ($r \ge R$): $B = \dfrac{\mu_0 I}{2\pi r}$</td>
+            </tr>
+            <tr>
+              <td><strong>Coaxial cable</strong> (inner $+I$, outer shield $-I$)</td>
+              <td>Concentric circle of radius $r$</td>
+              <td>Between ($a < r < b$): $B = \dfrac{\mu_0 I}{2\pi r}$<br>Outside ($r > b$): $B = 0$ ($I_{\text{enc}} = 0$)</td>
+            </tr>
+            <tr>
+              <td><strong>Ideal long solenoid</strong> ($n = N/L$ turns/m, current $I$)</td>
+              <td>Rectangle with one leg inside, one outside</td>
+              <td>Inside: $B = \mu_0 n I$ (uniform)<br>Outside: $B \approx 0$</td>
+            </tr>
+            <tr>
+              <td><strong>Toroid</strong> ($N$ total turns, inner/outer radii $a < r < b$)</td>
+              <td>Concentric circle of radius $r$</td>
+              <td>Inside core ($a < r < b$): $B = \dfrac{\mu_0 N I}{2\pi r}$<br>Inner hole &amp; outside: $B = 0$</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-materials">
+      <h2><span class="sec-num">8.4</span>Magnetic Materials &amp; Ferromagnetic Cores</h2>
+      <p>Inserting a material core inside a solenoid or toroid replaces $\mu_0$ with $\mu = \kappa_m \mu_0$, where $\kappa_m$ is the <strong>relative permeability</strong>:</p>
+      <ul>
+        <li><strong>Diamagnetic</strong> (copper, bismuth, water): $\kappa_m \approx 0.99999$ (weakly repelled by $\vec{B}$).</li>
+        <li><strong>Paramagnetic</strong> (aluminum, oxygen): $\kappa_m \approx 1.00002$ (weakly attracted).</li>
+        <li><strong>Ferromagnetic</strong> (soft iron, silicon steel, ferrite): magnetic domains align strongly with the applied coil field, giving $\kappa_m \sim 10^2\text{--}10^4$ up to magnetic saturation ($\sim 1.5\text{--}2.0\ \mathrm{T}$ in steel).</li>
+      </ul>
+      <div class="key-eq">
+        <div class="key-eq-head">Solenoid with a Linear Magnetic Core</div>
+        <div class="key-eq-body">$$B = \mu n I = \kappa_m \mu_0 n I$$</div>
+      </div>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Solenoid valves, relays &amp; twisted-pair cables</span>
+        <p>Pneumatic solenoid valves and electromechanical relays wind copper coils around soft-iron plungers ($\kappa_m \gg 1$) so a modest $1\ \mathrm{A}$ control current generates a strong pulling field. Conversely, why do CAN-bus and encoder wires run as <strong>twisted pairs</strong>? Equal and opposite currents ($+I$ and $-I$) placed right next to each other cancel their external magnetic fields ($I_{\text{enc}} = 0$ outside), minimizing electromagnetic interference.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">8.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 8.1</span>
+          <h3>Parallel Motor Busbars: Midpoint Field &amp; Repulsive Force</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Two long parallel DC busbars feeding a high-power motor drive are separated by $d = 2.00\ \mathrm{cm}$ and carry equal and opposite currents $I_1 = 80.0\ \mathrm{A}$ (into page) and $I_2 = 80.0\ \mathrm{A}$ (out of page). Find (a) the magnetic field magnitude exactly midway between the bars, and (b) the magnetic force per meter between them.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Place wire 1 at $x = -1.0\ \mathrm{cm}$ ($\otimes$) and wire 2 at $x = +1.0\ \mathrm{cm}$ ($\odot$). At the midpoint $x = 0$, the right-hand rule shows both wires produce $\vec{B}$ pointing <em>downward</em> ($-\hat{\jmath}$)—they add constructively between the wires and tend to cancel far outside!</p>
+            <p><strong>2. Law.</strong> $B = \mu_0 I/(2\pi r)$ + superposition, and $F/L = \mu_0 I_1 I_2/(2\pi d)$.</p>
+            <p><strong>3. Symbolic check.</strong> $B_{\text{mid}} = 2\frac{\mu_0 I}{2\pi(d/2)} = \frac{2\mu_0 I}{\pi d}$. Currents are opposite, so the force is repulsive.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$B_{\text{mid}} = \frac{2(4\pi \times 10^{-7})(80.0)}{\pi(0.0200)} = 3.20 \times 10^{-3}\ \mathrm{T} = 3.20\ \mathrm{mT}\text{ (downward)}$$
+            $$\frac{F}{L} = \frac{(4\pi \times 10^{-7})(80.0)(80.0)}{2\pi(0.0200)} = 0.0640\ \mathrm{N/m}\text{ (repulsive)}$$</p>
+            <p><strong>5. Verify.</strong> If a short-circuit surge multiplies $I$ by 10 (to $800\ \mathrm{A}$), $F/L \propto I^2$ jumps by $100\times$ to $6.4\ \mathrm{N/m}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 8.2</span>
+          <h3>On-Axis Magnetic Field of a Circular Sensing Coil</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A circular coil has $N = 50$ tightly wound turns of radius $R = 5.00\ \mathrm{cm}$ carrying $I = 1.20\ \mathrm{A}$. Compute the axial magnetic field at (a) the center $x = 0$, and (b) $x = R = 5.00\ \mathrm{cm}$ along the axis.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Circular loop of radius $R$ in the $yz$-plane; field evaluated on the $x$-axis.</p>
+            <p><strong>2. Law.</strong> Biot&ndash;Savart result for a circular coil: $B_x = \frac{\mu_0 N I R^2}{2(R^2 + x^2)^{3/2}}$.</p>
+            <p><strong>3. Symbolic check.</strong> At $x = 0$, $B(0) = \frac{\mu_0 N I}{2R}$. At $x = R$, $(R^2 + R^2)^{3/2} = 2\sqrt{2}\,R^3$, so $B(R) = B(0)/(2\sqrt{2}) \approx 0.3536\,B(0)$.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$B(0) = \frac{(4\pi \times 10^{-7})(50)(1.20)}{2(0.0500)} = 7.54 \times 10^{-4}\ \mathrm{T} = 0.754\ \mathrm{mT}$$
+            $$B(5.00\ \mathrm{cm}) = \frac{0.754\ \mathrm{mT}}{2\sqrt{2}} = 0.267\ \mathrm{mT}$$</p>
+            <p><strong>5. Verify.</strong> Moving one radius away along the axis drops the field to $35.4\%$ of its center value.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 8.3</span>
+          <h3>Solenoid Actuator Core &amp; Toroidal Inductor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> (a) A linear solenoid actuator has $N = 400$ turns over length $L = 8.00\ \mathrm{cm}$ carrying $I = 1.50\ \mathrm{A}$. Find the interior field with an air core and with a linear iron core of effective $\kappa_m = 200$. (b) A toroidal inductor has $N = 600$ turns carrying $I = 2.00\ \mathrm{A}$; find $B$ inside its air core at mean radius $r = 6.00\ \mathrm{cm}$.</p>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Long solenoid (planar/translational symmetry inside) and toroid (azimuthal symmetry inside core).</p>
+            <p><strong>2. Law.</strong> Amp&egrave;re's law: $B_{\text{sol}} = \kappa_m \mu_0 (N/L) I$ and $B_{\text{tor}} = \mu_0 N I / (2\pi r)$.</p>
+            <p><strong>3. Symbolic check.</strong> Notice that for a toroid of circumference $C = 2\pi r$, $N/(2\pi r) = n$ is the local turns per unit length, so the toroid formula matches the solenoid formula locally!</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$n = \frac{400}{0.0800\ \mathrm{m}} = 5000\ \mathrm{m^{-1}}, \qquad B_{\text{air}} = (4\pi \times 10^{-7})(5000)(1.50) = 9.42\ \mathrm{mT}$$
+            $$B_{\text{iron}} = 200 \times 9.42\ \mathrm{mT} = 1.88\ \mathrm{T}$$
+            $$B_{\text{toroid}} = \frac{(4\pi \times 10^{-7})(600)(2.00)}{2\pi(0.0600)} = 4.00\ \mathrm{mT}$$</p>
+            <p><strong>5. Verify.</strong> The iron core boosts the solenoid field from $9.4\ \mathrm{mT}$ to $1.88\ \mathrm{T}$ (near silicon-steel saturation), explaining why industrial actuators always use ferromagnetic plungers.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">8.6</span>Interactive Labs</h2>
+
+      <div id="viz-w8-wires" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var MU0 = SpringPhy.constants.MU0;
+        var w = SpringPhy.createWidget("viz-w8-wires", {
+          tag: "Interactive lab 8.1",
+          title: "Two Parallel Wires: 2D Magnetic Field & Force Explorer",
+          description: "Set currents I1 and I2 (+ out of page, - into page) and move probe P(xp, yp) to inspect curling B vectors and wire force.",
+          caption: "Same-sign currents attract and cancel B at the midpoint; opposite-sign currents repel and reinforce B between them."
+        });
+        var slI1 = w.slider({ label: "I1 (+out/-in)", min: -50, max: 50, step: 5, value: 30, unit: "A", digits: 0 });
+        var slI2 = w.slider({ label: "I2 (+out/-in)", min: -50, max: 50, step: 5, value: -30, unit: "A", digits: 0 });
+        var slA  = w.slider({ label: "Half-gap a", min: 2, max: 12, step: 1, value: 6, unit: "cm", digits: 0 });
+        var slXp = w.slider({ label: "Probe xp", min: -16, max: 16, step: 1, value: 0, unit: "cm", digits: 0 });
+        var slYp = w.slider({ label: "Probe yp", min: -12, max: 12, step: 1, value: 4, unit: "cm", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roBx = w.readout("Bx", "");
+        var roBy = w.readout("By", "");
+        var roBm = w.readout("|B|", "");
+        var roFL = w.readout("Force F/L", "");
+
+        var sc = w.canvas({ height: 295, alt: "2D magnetic field vectors around two parallel current-carrying wires" });
+        sc.onDraw(function (s) {
+          var I1 = slI1.value(), I2 = slI2.value();
+          var a = slA.value() * 1e-2;
+          var xp = slXp.value() * 1e-2;
+          var yp = slYp.value() * 1e-2;
+
+          function bAt(x, y) {
+            var wires = [[-a, 0, I1], [a, 0, I2]];
+            var bx = 0, by = 0;
+            for (var i = 0; i < wires.length; i++) {
+              var dx = x - wires[i][0], dy = y - wires[i][1];
+              var r2 = dx * dx + dy * dy;
+              if (r2 < 2.2e-4) return [NaN, NaN];
+              // Current along +z produces B along (-y, +x) / r^2
+              var fac = (MU0 * wires[i][2]) / (2 * Math.PI * r2);
+              bx += -fac * dy;
+              by +=  fac * dx;
+            }
+            return [bx, by];
+          }
+
+          var bp = bAt(xp, yp);
+          var bx = isFinite(bp[0]) ? bp[0] : 0;
+          var by = isFinite(bp[1]) ? bp[1] : 0;
+          var bm = Math.hypot(bx, by);
+          var fl = (MU0 * Math.abs(I1 * I2)) / (2 * Math.PI * (2 * a));
+          var kind = I1 * I2 === 0 ? "none" : (I1 * I2 > 0 ? "attract" : "repel");
+
+          roBx.set(SpringPhy.fmtSI(bx, "T", 3));
+          roBy.set(SpringPhy.fmtSI(by, "T", 3));
+          roBm.set(SpringPhy.fmtSI(bm, "T", 3));
+          roFL.set(SpringPhy.fmtSI(fl, "N/m", 3) + " (" + kind + ")");
+
+          var p = s.plot({
+            xlim: [-0.20, 0.20], ylim: [-0.14, 0.14],
+            xticks: [-0.16, -0.08, 0, 0.08, 0.16],
+            yticks: [-0.12, -0.06, 0, 0.06, 0.12],
+            xlabel: "x (m)", ylabel: "y (m)",
+            title: "Magnetic field B(x, y) around wires at x = \u00b1a"
+          });
+          p.frame();
+          p.vectorField(bAt, { nx: 15, ny: 9, color: s.col("--accent", "#0369a1") });
+          p.dot(-a, 0, { r: 7, color: I1 >= 0 ? s.col("--red", "#b91c1c") : s.col("--blue", "#1d4ed8"), label: I1 >= 0 ? "I1\u2299" : "I1\u2297" });
+          p.dot( a, 0, { r: 7, color: I2 >= 0 ? s.col("--red", "#b91c1c") : s.col("--blue", "#1d4ed8"), label: I2 >= 0 ? "I2\u2299" : "I2\u2297" });
+          p.dot(xp, yp, { r: 5, color: s.col("--accent-2", "#c2410c"), label: "P" });
+          if (bm > 1e-9) {
+            p.arrow(xp, yp, xp + (bx / bm) * 0.045, yp + (by / bm) * 0.045, { color: s.col("--accent-2", "#c2410c"), width: 2.5 });
+          }
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w8-ampere" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var MU0 = SpringPhy.constants.MU0;
+        var w = SpringPhy.createWidget("viz-w8-ampere", {
+          tag: "Interactive lab 8.2",
+          title: "Amp\u00e8re's Law & Circular Loop Field Profile Lab",
+          description: "Switch between a thick wire, coaxial cable, toroid, and circular coil to inspect how B varies with radial or axial position.",
+          caption: "Vertical dashed markers indicate conductor boundaries R (or a, b for coax/toroid)."
+        });
+        var segGeom = w.segmented({
+          label: "Geometry",
+          value: "wire",
+          options: [
+            ["wire", "Solid wire"],
+            ["coax", "Coaxial cable"],
+            ["toroid", "Toroid (N=200)"],
+            ["loop", "Circular loop (N=50)"]
+          ]
+        });
+        var slI = w.slider({ label: "Current I", min: 1, max: 30, step: 1, value: 10, unit: "A", digits: 0 });
+        var slR = w.slider({ label: "Radius R", min: 2, max: 8, step: 0.5, value: 4, unit: "cm", digits: 1 });
+        var slP = w.slider({ label: "Probe r / x", min: 0.2, max: 14, step: 0.2, value: 3, unit: "cm", digits: 1 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roB   = w.readout("Field B", "");
+        var roEnc = w.readout("Note", "");
+
+        var sc = w.canvas({ height: 250, alt: "Magnetic field profile B(r) for Ampère's law geometries and circular loop" });
+        sc.onDraw(function (s) {
+          var geom = segGeom.value();
+          var I = slI.value();
+          var Rcm = slR.value(), Rm = Rcm * 1e-2;
+          var pcm = slP.value(), pm = pcm * 1e-2;
+          var bCm = Math.min(12, Rcm + 4.5), bm = bCm * 1e-2;
+
+          function evalB(rcmVal) {
+            var rv = rcmVal * 1e-2;
+            if (geom === "wire") {
+              if (rv < Rm) return MU0 * I * rv / (2 * Math.PI * Rm * Rm);
+              return MU0 * I / (2 * Math.PI * rv);
+            } else if (geom === "coax") {
+              var aM = Rm * 0.4;
+              if (rv < aM) return MU0 * I * rv / (2 * Math.PI * aM * aM);
+              if (rv < bm) return MU0 * I / (2 * Math.PI * rv);
+              return 0;
+            } else if (geom === "toroid") {
+              if (rv > Rm && rv < bm) return MU0 * 200 * I / (2 * Math.PI * rv);
+              return 0;
+            } else {
+              // Circular loop N=50 on axis x = rv
+              return MU0 * 50 * I * Rm * Rm / (2 * Math.pow(Rm * Rm + rv * rv, 1.5));
+            }
+          }
+
+          var Bcur = evalB(pcm);
+          roB.set(SpringPhy.fmtSI(Bcur, "T", 3));
+          if (geom === "wire") roEnc.set(pm < Rm ? "Inside wire: B \u221d r" : "Outside wire: B \u221d 1/r");
+          else if (geom === "coax") roEnc.set(pm > bm ? "Outside shield: I_enc = 0 \u2192 B = 0" : "Between core & shield: B \u221d 1/r");
+          else if (geom === "toroid") roEnc.set(pm > Rm && pm < bm ? "Inside core: B = \u03bc0 N I/(2\u03c0r)" : "Outside windings: B = 0");
+          else roEnc.set("On-axis Biot-Savart: peaks at x = 0");
+
+          var xs = SpringPhy.linspace(0.2, 14, 180);
+          var ys = xs.map(function (v) { return evalB(v) * 1e3; });
+          var ymax = Math.max.apply(null, ys) * 1.18;
+          if (ymax < 0.05) ymax = 0.05;
+
+          var p = s.plot({
+            xlim: [0, 14], ylim: [0, ymax],
+            xticks: [0, 2, 4, 6, 8, 10, 12, 14],
+            yticks: [0, Number((ymax * 0.5).toFixed(2)), Number(ymax.toFixed(2))],
+            xlabel: geom === "loop" ? "Axial distance x (cm)" : "Radial distance r (cm)",
+            ylabel: "B (mT)",
+            title: "Magnetic field profile (" + geom + ")"
+          });
+          p.frame();
+          var pts = xs.map(function (v, i) { return [v, ys[i]]; });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          if (geom === "wire") p.vline(Rcm, { color: s.col("--muted", "#57534d") });
+          if (geom === "coax") { p.vline(Rcm * 0.4, { color: s.col("--red", "#b91c1c") }); p.vline(bCm, { color: s.col("--blue", "#1d4ed8") }); }
+          if (geom === "toroid") { p.vline(Rcm, { color: s.col("--muted", "#57534d") }); p.vline(bCm, { color: s.col("--muted", "#57534d") }); }
+          p.dot(pcm, Bcur * 1e3, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "probe" });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">8.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 08 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 8.1: Field Inside a Thick Cylindrical Wire</h3>
+          </div>
+          <p>A long cylindrical copper bus rod of radius $R = 4.00\ \mathrm{mm}$ carries a uniform current $I = 20.0\ \mathrm{A}$. Find the magnetic field magnitude at $r = 2.00\ \mathrm{mm}$ inside the wire.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Inside a uniform wire, $I_{\text{enc}} = I(r/R)^2$, so $B(r) = \frac{\mu_0 I r}{2\pi R^2}$:</p>
+            <p>$$B(2.0\ \mathrm{mm}) = \frac{(4\pi \times 10^{-7})(20.0)(2.0 \times 10^{-3})}{2\pi(4.0 \times 10^{-3})^2} = 5.00 \times 10^{-4}\ \mathrm{T} = 0.500\ \mathrm{mT}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 8.2: Coaxial Cable External Magnetic Field</h3>
+          </div>
+          <p>A coaxial power cable carries $+15\ \mathrm{A}$ down the inner core and $-15\ \mathrm{A}$ back along the outer braided shield. Using Amp&egrave;re's law, find $B$ outside the cable ($r > b$).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>A circular Amperian loop of radius $r > b$ encloses $I_{\text{enc}} = +15 - 15 = 0\ \mathrm{A}$, so $B(2\pi r) = 0 \implies B = 0$. The coaxial geometry cancels external magnetic interference.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head">
+            <span class="level-badge level-basic">Basic</span>
+            <h3 class="exercise-title">Exercise 8.3: Field of a Circular Arc</h3>
+          </div>
+          <p>A wire forms a quarter-circle arc ($90^\circ$) of radius $R = 0.10\ \mathrm{m}$ carrying $I = 4.0\ \mathrm{A}$, with two straight radial leads pointing directly toward the center of curvature $O$. Find $B$ at $O$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>The straight radial leads have $d\vec{l} \parallel \hat{r}$, contributing zero field at $O$. The quarter-circle contributes one-quarter of a full loop:</p>
+            <p>$$B = \frac{1}{4}\frac{\mu_0 I}{2 R} = \frac{(4\pi \times 10^{-7})(4.0)}{8(0.10)} = 6.28\ \mu\mathrm{T}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 8.4: Helmholtz Coil Pair</h3>
+          </div>
+          <p>Two identical $N = 100$-turn circular coils of radius $R = 10.0\ \mathrm{cm}$ sit coaxially a distance $R$ apart and carry $I = 2.00\ \mathrm{A}$ in the same direction. Compute the uniform calibration field at their exact midpoint ($x = R/2$ from each coil).</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Both coils add identically at $x = R/2$, where $(R^2 + R^2/4)^{3/2} = (5/4)^{3/2} R^3 = \frac{5\sqrt{5}}{8}R^3$:</p>
+            <p>$$B_{\text{mid}} = 2\,\frac{\mu_0 N I R^2}{2(5\sqrt{5}/8)R^3} = \frac{8}{5\sqrt{5}}\frac{\mu_0 N I}{R} = (0.7155)\frac{(4\pi \times 10^{-7})(100)(2.00)}{0.100} = 1.80\ \mathrm{mT}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 8.5: Zero-Field Line Between Two Parallel Wires</h3>
+          </div>
+          <p>Wire 1 at $x = 0$ carries $I_1 = 6.0\ \mathrm{A}$ out of the page ($\odot$) and Wire 2 at $x = 12.0\ \mathrm{cm}$ carries $I_2 = 18.0\ \mathrm{A}$ out of the page ($\odot$). Locate the point on the $x$-axis where $B = 0$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Between the two same-direction wires, their fields oppose ($+\hat{\jmath}$ vs. $-\hat{\jmath}$). Setting $B_1 = B_2$:</p>
+            <p>$$\frac{\mu_0 I_1}{2\pi x} = \frac{\mu_0 I_2}{2\pi(d - x)} \implies \frac{d - x}{x} = \frac{18.0}{6.0} = 3 \implies x = \frac{12.0\ \mathrm{cm}}{4} = 3.00\ \mathrm{cm}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 8.6: Toroid Field Uniformity</h3>
+          </div>
+          <p>A toroidal core has inner radius $a = 4.0\ \mathrm{cm}$ and outer radius $b = 6.0\ \mathrm{cm}$ with $N = 800$ turns carrying $1.5\ \mathrm{A}$. Compute the ratio $B_{\max}/B_{\min}$ across the core cross-section.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Since $B(r) = \mu_0 N I / (2\pi r) \propto 1/r$, the field is strongest at $r = a$ and weakest at $r = b$, giving $B_{\max}/B_{\min} = b/a = 6.0/4.0 = 1.50$.</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8.7: Infinite Current Sheet</h3>
+          </div>
+          <p>An infinite flat copper bus sheet in the $xy$-plane carries uniform surface current density $K$ (amperes per meter of width) along $+\hat{\imath}$. Use a rectangular Amperian loop straddling the sheet to derive $B$ above and below the sheet.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>By symmetry, $\vec{B}$ is uniform and parallel to the sheet, pointing in opposite directions ($-\hat{\jmath}$ above, $+\hat{\jmath}$ below). A rectangular loop of width $w$ perpendicular to current encloses $I_{\text{enc}} = K w$:</p>
+            <p>$$2 B w = \mu_0 K w \implies B = \frac{\mu_0 K}{2}$$</p>
+            <p>Notice the exact analogy with an infinite charged sheet $E = \sigma/(2\varepsilon_0)$ from Week 2!</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8.8: Magnetic Force on a Rectangular Loop Near a Long Wire</h3>
+          </div>
+          <p>A long straight wire carries $I_1 = 20\ \mathrm{A}$. A coplanar rectangular loop of height $h = 10\ \mathrm{cm}$ and width $w = 15\ \mathrm{cm}$ carries $I_2 = 5.0\ \mathrm{A}$ with its near edge (length $w$, current parallel to $I_1$) at distance $a = 2.0\ \mathrm{cm}$ from the wire. Find the net force on the loop.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Forces on the two side segments cancel by symmetry. The near edge is attracted ($r = a$) and the far edge is repelled ($r = a + h$):</p>
+            <p>$$F_{\text{net}} = \frac{\mu_0 I_1 I_2 w}{2\pi}\left(\frac{1}{a} - \frac{1}{a + h}\right) = (2 \times 10^{-7})(20)(5.0)(0.15)\left(\frac{1}{0.020} - \frac{1}{0.120}\right) = 1.25 \times 10^{-4}\ \mathrm{N}\text{ (toward wire)}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 8.9: Non-Uniform Current Density Inside a Wire</h3>
+          </div>
+          <p>A cylindrical conductor of radius $R$ carries a total current $I$ with non-uniform current density $J(r) = J_0 (r/R)$ (skin-effect model). Use Amp&egrave;re's law to show that $B(r) = \frac{\mu_0 I r^2}{2\pi R^3}$ for $r \le R$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Integrate $I_{\text{enc}}(r) = \int_0^r J_0(r'/R)(2\pi r'\,dr') = \frac{2\pi J_0}{3R}r^3$. At $r = R$, $I = \frac{2\pi J_0}{3}R^2$, so $I_{\text{enc}}(r) = I(r/R)^3$. Amp&egrave;re's law gives $B(2\pi r) = \mu_0 I (r/R)^3 \implies B(r) = \frac{\mu_0 I r^2}{2\pi R^3}$, joining $\mu_0 I/(2\pi R)$ continuously at $r = R$.</p>
+          </details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">8.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w8-heading">
+        <div class="sc-head">
+          <h3 id="sc-w8-heading">Week 08 Self-Check</h3>
+          <p>Use $\mu_0 = 4\pi \times 10^{-7}\ \mathrm{T\cdot m/A}$.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="100" data-tol="2" data-unit="µT">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Compute the magnetic field magnitude (in $\mu\mathrm{T}$) at a distance of $3.0\ \mathrm{cm}$ from a long straight wire carrying $15.0\ \mathrm{A}$.</p>
+          <div class="sc-solution"><p>$$B = \frac{\mu_0 I}{2\pi r} = \frac{(4\pi \times 10^{-7})(15.0)}{2\pi(0.030)} = 1.00 \times 10^{-4}\ \mathrm{T} = 100\ \mu\mathrm{T}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="6.28" data-tol="0.1" data-unit="mT">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> An air-core ideal solenoid has $n = 2000\ \mathrm{turns/m}$ and carries $I = 2.50\ \mathrm{A}$. Find the interior magnetic field in milliteslas ($\mathrm{mT}$).</p>
+          <div class="sc-solution"><p>$$B = \mu_0 n I = (4\pi \times 10^{-7})(2000)(2.50) = 6.28 \times 10^{-3}\ \mathrm{T} = 6.28\ \mathrm{mT}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="78.5" data-tol="1.5" data-unit="µT">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Find the magnetic field (in $\mu\mathrm{T}$) at the center of a single circular loop of radius $4.0\ \mathrm{cm}$ carrying $5.0\ \mathrm{A}$.</p>
+          <div class="sc-solution"><p>$$B = \frac{\mu_0 I}{2 R} = \frac{(4\pi \times 10^{-7})(5.0)}{2(0.040)} = 7.85 \times 10^{-5}\ \mathrm{T} = 78.5\ \mu\mathrm{T}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="2.40" data-tol="0.06" data-unit="mT">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A toroid with $N = 500$ turns carries $I = 1.20\ \mathrm{A}$. Find $B$ (in $\mathrm{mT}$) inside its air core at radius $r = 5.0\ \mathrm{cm}$.</p>
+          <div class="sc-solution"><p>$$B = \frac{\mu_0 N I}{2\pi r} = \frac{(4\pi \times 10^{-7})(500)(1.20)}{2\pi(0.050)} = 2.40 \times 10^{-3}\ \mathrm{T} = 2.40\ \mathrm{mT}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Two long parallel cables carry DC currents in the <strong>same</strong> direction. What magnetic force acts between them?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w8q5" value="a"> They attract each other.</label>
+            <label class="sc-choice"><input type="radio" name="w8q5" value="b"> They repel each other.</label>
+            <label class="sc-choice"><input type="radio" name="w8q5" value="c"> Zero force because currents are steady.</label>
+            <label class="sc-choice"><input type="radio" name="w8q5" value="d"> A torque twisting them perpendicular.</label>
+          </div>
+          <div class="sc-solution"><p>Parallel currents flowing in the same direction <strong>attract</strong> each other (verified by applying the right-hand rule to $B_1$ and $\vec{F} = I_2 \vec{L}\times\vec{B}_1$).</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="zero|0|0 Wb">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> According to Gauss's law for magnetism, what is the net magnetic flux $\oint \vec{B}\cdot d\vec{A}$ through any closed surface enclosing a bar magnet?</p>
+          <div class="sc-solution"><p><strong>Zero.</strong> Magnetic field lines form closed loops (no magnetic monopoles), so every field line leaving the closed surface also re-enters it.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation">
+      <a href="../w7/">&larr; Week 07: Magnetic Fields &amp; Lorentz Force</a>
+      <a href="../">Course home</a>
+      <a href="../w9/">Week 09: Faraday's &amp; Lenz's Laws &rarr;</a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 08 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>
