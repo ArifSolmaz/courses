@@ -1,13 +1,12 @@
 // PyQuest Arena — Platform Runtime Configuration
-// Populate supabaseUrl and supabasePublishableKey in Step 2 once the new
-// multi-course Supabase project is provisioned. Never point this file at the
-// legacy Fall CP1 Supabase project.
+// Connected to the dedicated multi-course Supabase project (pyquest-platform).
+// Never point this file at the legacy Fall CP1 Supabase project.
 (() => {
   "use strict";
 
   const defaults = {
-    supabaseUrl: "",
-    supabasePublishableKey: "",
+    supabaseUrl: "https://zyplkmcsyuszichysxvf.supabase.co",
+    supabasePublishableKey: "sb_publishable_pr3MjMvdBbNhf3f3a6-3RQ_F43YjPEh",
     platformName: "PyQuest Arena"
   };
 
