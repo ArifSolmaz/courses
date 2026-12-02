@@ -56,6 +56,8 @@
   const inFlightClaims = new Map();
   const activeAttempts = new Map();
   const inFlightAttempts = new Map();
+  const pacingCacheByCourse = new Map();
+  const pacingInFlightByCourse = new Map();
   let flushPendingPromise = null;
   let reconcileGen = 0;
   let reconcileQueue = Promise.resolve();
@@ -2062,6 +2064,8 @@
       clearTimeout(retryTimer);
       lastKnownVersionByCourse.clear();
       lastKnownVersion = null;
+      pacingCacheByCourse.clear();
+      pacingInFlightByCourse.clear();
       pendingGoogleLink = null;
 
       // Shared lab PC hygiene: strictly zero cross-student local guest merging.
@@ -2655,6 +2659,180 @@
       p_demo: demo,
       p_guest_token: guestTokenParam()
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // Step 3: Self-Paced Course Calendar, Server-Graded Checkpoints & Diagnostics
+  // -------------------------------------------------------------------------
+
+  function clearPacingCache(courseId) {
+    if (courseId) {
+      const cid = normalizeCourseId(courseId);
+      if (cid) {
+        pacingCacheByCourse.delete(cid);
+        pacingInFlightByCourse.delete(cid);
+      }
+      return;
+    }
+    pacingCacheByCourse.clear();
+    pacingInFlightByCourse.clear();
+  }
+
+  function getCachedPacing(courseId) {
+    const cid = resolveEffectiveCourseId(courseId);
+    return pacingCacheByCourse.has(cid) ? pacingCacheByCourse.get(cid) : null;
+  }
+
+  function sanitizeServerSubmissions(submissions, { allowSkills = false } = {}) {
+    if (!Array.isArray(submissions)) return [];
+    const out = [];
+    for (const raw of submissions) {
+      if (!raw || typeof raw !== "object") continue;
+      const itemId = String(raw.item_id || raw.itemId || "").trim();
+      if (!itemId) continue;
+      const clean = {
+        item_id: itemId,
+        mode: String(raw.mode || "quiz").trim().toLowerCase()
+      };
+      if (raw.answer !== undefined) clean.answer = raw.answer == null ? null : String(raw.answer);
+      if (raw.line !== undefined) clean.line = Math.round(Number(raw.line) || 0);
+      if (Array.isArray(raw.results)) {
+        clean.results = raw.results.map((r) => {
+          if (!r || typeof r !== "object") return {};
+          const row = { idx: r.idx };
+          if (r.out !== undefined) row.out = r.out;
+          if (r.val !== undefined) row.val = r.val;
+          if (r.val_json !== undefined) row.val_json = r.val_json;
+          if (r.val_type !== undefined) row.val_type = r.val_type;
+          if (r.printed) row.printed = true;
+          if (r.err) row.err = r.err;
+          return row;
+        });
+      }
+      if (raw.ops !== undefined) clean.ops = Math.max(0, Math.round(Number(raw.ops) || 0));
+      if (Array.isArray(raw.steps)) clean.steps = raw.steps.map((s) => String(s));
+      if (allowSkills && Array.isArray(raw.skills)) {
+        clean.skills = raw.skills.map((s) => String(s)).filter(Boolean);
+      }
+      out.push(clean);
+    }
+    return out;
+  }
+
+  async function getMyCoursePacing(courseId, opts = {}) {
+    const cid = resolveEffectiveCourseId(courseId);
+    const force = !!(opts && opts.force);
+    if (!force && pacingCacheByCourse.has(cid)) {
+      return pacingCacheByCourse.get(cid);
+    }
+    if (!client || !hasAppAccess()) {
+      return null;
+    }
+    if (!force && pacingInFlightByCourse.has(cid)) {
+      return pacingInFlightByCourse.get(cid);
+    }
+    const classId = (opts && opts.classId) ? String(opts.classId) : (getActiveClassId(cid) || null);
+    const reqPromise = (async () => {
+      if (isBrowserOffline()) return pacingCacheByCourse.get(cid) || null;
+      try {
+        const res = await client.rpc("get_my_course_pacing", {
+          p_course_id: cid,
+          p_class_id: classId,
+          p_guest_token: guestTokenParam()
+        });
+        if (res.error) {
+          if (isRpcMissingError(res.error) || isNetworkError(res.error)) {
+            return pacingCacheByCourse.get(cid) || null;
+          }
+          throw res.error;
+        }
+        const data = res.data || null;
+        if (data && data.ok) {
+          pacingCacheByCourse.set(cid, data);
+          if (globalThis.PQ && typeof PQ.emit === "function") {
+            try { PQ.emit("pacing-updated", { courseId: cid, pacing: data }); } catch {}
+          }
+        }
+        return data;
+      } catch (err) {
+        if (isRpcMissingError(err) || isNetworkError(err)) {
+          return pacingCacheByCourse.get(cid) || null;
+        }
+        console.warn("PyQuest get_my_course_pacing warning:", err);
+        return pacingCacheByCourse.get(cid) || null;
+      } finally {
+        if (pacingInFlightByCourse.get(cid) === reqPromise) {
+          pacingInFlightByCourse.delete(cid);
+        }
+      }
+    })();
+    pacingInFlightByCourse.set(cid, reqPromise);
+    return reqPromise;
+  }
+
+  async function startCheckpointAttempt(classId, week, opts = {}) {
+    requireAppAccess("Enter your class code to start this checkpoint.");
+    const cid = resolveEffectiveCourseId(opts && (opts.courseId || opts.course_id));
+    const effectiveClassId = classId || getActiveClassId(cid);
+    const wk = Math.max(1, Math.round(Number(week) || 1));
+    const variantCount = Math.max(1, Math.round(Number((opts && (opts.variantCount ?? opts.variant_count)) ?? 3) || 3));
+    const itemIds = Array.isArray(opts && (opts.itemIds || opts.item_ids))
+      ? (opts.itemIds || opts.item_ids).map((x) => String(x)).filter(Boolean)
+      : [];
+    return callProtectedRpc(
+      "start_checkpoint_attempt",
+      {
+        p_class_id: effectiveClassId ? String(effectiveClassId) : null,
+        p_week: wk,
+        p_variant_count: variantCount,
+        p_item_ids: itemIds,
+        p_guest_token: guestTokenParam()
+      },
+      "Offline — could not start this checkpoint right now."
+    );
+  }
+
+  async function submitCheckpointAttempt(attemptId, submissions, opts = {}) {
+    requireAppAccess("Enter your class code to submit this checkpoint.");
+    const sanitized = sanitizeServerSubmissions(submissions, { allowSkills: false });
+    const data = await callProtectedRpc(
+      "submit_checkpoint_attempt",
+      {
+        p_attempt_id: String(attemptId || ""),
+        p_submissions: sanitized,
+        p_guest_token: guestTokenParam()
+      },
+      "Offline — could not submit this checkpoint right now."
+    );
+    if (data && data.ok) {
+      const targetCid = resolveEffectiveCourseId(data.course_id || (opts && opts.courseId));
+      clearPacingCache(targetCid);
+      getMyCoursePacing(targetCid, { force: true, classId: data.class_id || undefined }).catch(() => {});
+    }
+    return data;
+  }
+
+  async function submitPlacementDiagnostic(classId, courseId, diagnosticId, submissions) {
+    requireAppAccess("Enter your class code to submit this diagnostic.");
+    const cid = resolveEffectiveCourseId(courseId);
+    const effectiveClassId = classId || getActiveClassId(cid);
+    const sanitized = sanitizeServerSubmissions(submissions, { allowSkills: true });
+    const data = await callProtectedRpc(
+      "submit_placement_diagnostic",
+      {
+        p_class_id: effectiveClassId ? String(effectiveClassId) : null,
+        p_course_id: cid,
+        p_diagnostic_id: String(diagnosticId || ""),
+        p_submissions: sanitized,
+        p_guest_token: guestTokenParam()
+      },
+      "Offline — could not submit this diagnostic right now."
+    );
+    if (data && data.ok) {
+      clearPacingCache(cid);
+      getMyCoursePacing(cid, { force: true, classId: effectiveClassId || undefined }).catch(() => {});
+    }
+    return data;
   }
 
   // -------------------------------------------------------------------------
@@ -3304,6 +3482,65 @@
         p_course_id: courseId ? normalizeCourseId(courseId) : resolveEffectiveCourseId()
       },
       "Offline — could not load class progress right now."
+    );
+  }
+
+  async function teacherSetClassCalendar(classId, calendarPayload) {
+    requireTeacher();
+    const data = await callProtectedRpc(
+      "teacher_set_class_calendar",
+      {
+        p_class_id: String(classId),
+        p_calendar: calendarPayload && typeof calendarPayload === "object" ? calendarPayload : {}
+      },
+      "Offline — could not save the course calendar right now."
+    );
+    if (data && data.ok) {
+      clearPacingCache(data.course_id || activeCourseId);
+    }
+    return data;
+  }
+
+  async function teacherSetCheckpointPolicy(classId, policyPayload) {
+    requireTeacher();
+    const data = await callProtectedRpc(
+      "teacher_set_checkpoint_policy",
+      {
+        p_class_id: String(classId),
+        p_policy: policyPayload && typeof policyPayload === "object" ? policyPayload : {}
+      },
+      "Offline — could not save the checkpoint policy right now."
+    );
+    if (data && data.ok) {
+      clearPacingCache(data.course_id || activeCourseId);
+    }
+    return data;
+  }
+
+  async function teacherSetCheckpointExcused(classId, studentId, week, excused, reason = null) {
+    requireTeacher();
+    const cleanReason = reason == null || String(reason).trim() === "" ? null : String(reason).trim();
+    return callProtectedRpc(
+      "teacher_set_checkpoint_excused",
+      {
+        p_class_id: String(classId),
+        p_student_id: String(studentId),
+        p_week: Math.max(1, Math.round(Number(week) || 1)),
+        p_excused: !!excused,
+        p_reason: cleanReason
+      },
+      "Offline — could not update checkpoint excuse right now."
+    );
+  }
+
+  async function teacherGetClassPacingGrid(classId) {
+    requireTeacher();
+    return callProtectedRpc(
+      "teacher_get_class_pacing_grid",
+      {
+        p_class_id: String(classId)
+      },
+      "Offline — could not load class pacing and grades right now."
     );
   }
 
@@ -4412,6 +4649,7 @@
     reconciledUid = null;
     lastKnownVersion = null;
     lastKnownVersionByCourse.clear();
+    clearPacingCache();
     pendingGoogleLink = null;
     inFlightClaims.clear();
     activeAttempts.clear();
@@ -4517,12 +4755,22 @@
       gradeBugbotInput,
       gradeDecomposition,
       getClassLeaderboard,
+      // Step 3: Self-paced course calendar, server-graded checkpoints & placement diagnostics
+      getMyCoursePacing,
+      getCachedPacing,
+      startCheckpointAttempt,
+      submitCheckpointAttempt,
+      submitPlacementDiagnostic,
       // Teacher-only class management, roster, answer vault & dashboard wrappers
       teacherGetClassOverview,
       teacherCreateClass,
       teacherSetClassSignInMethod,
       teacherSetReviewGrant,
       teacherGetClassProgress,
+      teacherSetClassCalendar,
+      teacherSetCheckpointPolicy,
+      teacherSetCheckpointExcused,
+      teacherGetClassPacingGrid,
       teacherGetLeagueAnalytics,
       teacherRecomputeClassLeague,
       teacherRotateClassCode,
@@ -4683,6 +4931,7 @@
           reconciledUid = null;
           lastKnownVersion = null;
           lastKnownVersionByCourse.clear();
+          clearPacingCache();
           pendingGoogleLink = null;
           inFlightClaims.clear();
           activeAttempts.clear();

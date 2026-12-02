@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * PyQuest Arena — Comprehensive Step 1 + Step 2 Multi-Course Platform Playwright E2E Suite
+ * PyQuest Arena — Comprehensive Step 1 + Step 2 + Step 3 Multi-Course Platform Playwright E2E Suite
  *
- * Exclusively owned by Step 2 QA (`tools/platform-tests/e2e-platform.mjs`).
+ * Exclusively owned by Platform QA (`tools/platform-tests/e2e-platform.mjs`).
  * Serves the repository on a strict GitHub-Pages-subpath static HTTP server (`/courses/`)
  * and runs headless Chromium against a stateful, contract-faithful mock Supabase backend.
  * Contains ZERO real course answers, solutions, hidden tests, or production keys.
@@ -23,13 +23,29 @@
  *   4. Bidirectional Account Linking on `#profile`:
  *      - Google -> Link Student No & PIN (`link_google_with_pin`).
  *      - PIN -> Link Google account (OAuth redirect preservation + PIN confirmation completion card).
- *   5. Teacher Mode:
+ *   5. Teacher Mode (Step 2 Class Access & Roster Manager):
  *      - Course Switcher (`CP1` / `CP2` / `DSA`), Create Class (default `'pin'`),
  *        Sign-in Method segmented control (`PIN` / `Google` / `Both`),
  *        Class List import, roster table rendering, `New PIN`, Print PIN slips
  *        (checks dynamic `/courses/pyquest/<course>/` URL & class code),
  *        PINs CSV & Results CSV (UTF-8 BOM + formula-injection neutralization),
  *        and Delete class list confirmation (`DELETE`, preserving multi-class students).
+ *   6. Step 3 Student Self-Paced Engine, Weekly Progress & Server-Graded Checkpoints:
+ *      - `"Next for you"` card & 5-tier priority ordering.
+ *      - Strict calendar lock enforcement (locked future week shows open date & blocks navigation;
+ *        fast student stays in unlocked week's `CHALLENGE`).
+ *      - 4-part weekly tabs (`CORE`, `PRACTICE`, `CHALLENGE`, `CHECKPOINT`) inside a week.
+ *      - Student Weekly Progress view (`#progress`): `CORE x/y`, plain status label, own checkpoint
+ *        scores & server average, catch-up list, review cards due, unlocked challenges, and STRICT
+ *        zero-rankings / zero-leaderboard check.
+ *      - Server-graded Checkpoint runner (`#checkpoint-2`): start attempt, server variant applied,
+ *        submit answers with ZERO client score in payload, server-returned score & misconception display.
+ *   7. Step 3 Teacher Mode Calendar & Policy + Pacing & Grades:
+ *      - `"Calendar & Policy"` tab: edit & save calendar (`teacher_set_class_calendar`) and policy
+ *        (`teacher_set_checkpoint_policy`).
+ *      - `"Pacing & Grades"` tab: Student × Week grid, Excuse/Unexcuse with server-recalculated
+ *        grade updates, Who Is Behind, Most Common Mistakes, Diagnostic Results per Skill, Review
+ *        Activity panels, and Download Pacing & Grades CSV (UTF-8 BOM + formula-injection safe).
  *
  * Usage:
  *   node tools/platform-tests/e2e-platform.mjs [--screenshots-dir /abs/path/outside/repo]
@@ -54,6 +70,7 @@ const MOCK_ANON_KEY = "mock_platform_anon_key_step2_qa";
 const LAZY_APP_OR_PACK_MARKERS = [
   "/packs/registry.js",
   "/engine/pyquest-core.js",
+  "/engine/pacing-engine.js",
   "/engine/learning-coach.js",
   "/engine/teacher-mode.js",
   "/engine/deck-mastery.js",
@@ -465,9 +482,375 @@ function createStep2MockSupabase() {
   const guestTokens = new Map();
 
   // Per-(student_id, course_id) progress store
-  const progressStore = new Map();
+  const progressStore = new Map([
+    [
+      "s-google-cp1:cp1",
+      {
+        state: {
+          v: 1,
+          xp: 150,
+          name: "Ali Single",
+          done: {
+            "w1-signpost": true,
+            "q-copy-int": true,
+            "w1-greeting": true,
+            "w1-thermo": true,
+            "w1-market": true,
+            "q-div-mod": true,
+          },
+          evidence: {
+            "q-copy-int": { solvedAt: Date.now() - 86400000 * 5, attempts: 2, correct: 1 },
+            "w1-greeting": { solvedAt: Date.now() - 86400000 * 5, attempts: 1, correct: 1 },
+            "w1-thermo": { solvedAt: Date.now() - 3600000 * 2, attempts: 1, correct: 1 },
+            "q-div-mod": { solvedAt: Date.now() - 3600000 * 2, attempts: 1, correct: 1 },
+          },
+          misconceptions: {
+            strnum: { count: 2, week: 1, last_at: new Date().toISOString() },
+          },
+          settings: { onboarded: true },
+        },
+        version: 2,
+        updated_at: new Date().toISOString(),
+      },
+    ],
+  ]);
   const rpcLog = [];
   const oauthRedirects = [];
+
+  // Step 3 stateful calendars, checkpoint policies, attempts & teacher pacing grid state
+  function isoDateOffset(days) {
+    const d = new Date(Date.now() + days * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+  function isoTimeOffsetHours(hours) {
+    return new Date(Date.now() + hours * 3600000).toISOString();
+  }
+
+  function buildMockSchedule(cal, currentWeekDefault = 2) {
+    const totalWeeks = Number(cal?.total_weeks) || 14;
+    const examSet = new Set(Array.isArray(cal?.exam_weeks) ? cal.exam_weeks.map(Number) : []);
+    const overrides = (cal && cal.week_overrides && typeof cal.week_overrides === "object") ? cal.week_overrides : {};
+    const openAll = Boolean(cal && cal.open_all_weeks);
+    const hasCal = Boolean(cal && cal.term_start);
+    const rows = [];
+    for (let w = 1; w <= totalWeeks; w++) {
+      const ov = overrides[String(w)] || null;
+      const isExam = examSet.has(w);
+      let openDate = null;
+      let openAt = null;
+      let dueDate = null;
+      let dueAt = null;
+      if (hasCal) {
+        if (w === 1) {
+          openDate = isoDateOffset(-10);
+          openAt = isoTimeOffsetHours(-240);
+          dueDate = isoDateOffset(-8);
+          dueAt = isoTimeOffsetHours(-192);
+        } else if (w === 2) {
+          openDate = isoDateOffset(-3);
+          openAt = isoTimeOffsetHours(-72);
+          dueDate = isoDateOffset(1);
+          dueAt = isoTimeOffsetHours(20);
+        } else {
+          const openOff = (w - 2) * 7 - 2;
+          openDate = isoDateOffset(openOff);
+          openAt = isoTimeOffsetHours(openOff * 24);
+          dueDate = isoDateOffset(openOff + 2);
+          dueAt = isoTimeOffsetHours((openOff + 2) * 24);
+        }
+      }
+      const isCurrent = hasCal && w === currentWeekDefault;
+      const isPast = hasCal && w < currentWeekDefault;
+      const isFuture = hasCal && w > currentWeekDefault;
+      let unlocked = !hasCal || w <= currentWeekDefault;
+      if (openAll) unlocked = true;
+      if (ov === "open") unlocked = true;
+      if (ov === "locked") unlocked = false;
+      rows.push({
+        week: w,
+        open_date: openDate,
+        open_at: openAt,
+        due_date: dueDate,
+        due_at: dueAt,
+        is_exam_week: isExam,
+        override: ov,
+        unlocked,
+        is_current: isCurrent,
+        is_past: isPast,
+        is_future: isFuture,
+      });
+    }
+    return rows;
+  }
+
+  const CP1_CLASS_ID = "cccc0001-0001-4001-8001-000000000001";
+  const classCalendars = new Map([
+    [
+      CP1_CLASS_ID,
+      {
+        term_start: isoDateOffset(-10),
+        class_days: [1, 3],
+        holidays: [],
+        exam_weeks: [],
+        week_overrides: {},
+        open_all_weeks: false,
+        total_weeks: 14,
+        timezone: "Europe/Istanbul",
+      },
+    ],
+  ]);
+
+  const classPolicies = new Map([
+    [
+      CP1_CLASS_ID,
+      {
+        grade_weight_pct: 20,
+        late_penalty_pct: 10,
+        drop_lowest: 0,
+        max_attempts: 2,
+        retry_new_variant: true,
+      },
+    ],
+  ]);
+
+  // Student checkpoint attempts & scores for Ali Single (s-google-cp1) in CP1_CLASS_ID
+  const studentCheckpoints = new Map([
+    [
+      `${CP1_CLASS_ID}:s-google-cp1`,
+      {
+        "1": {
+          week: 1,
+          status: "submitted",
+          attempt_count: 1,
+          max_attempts: 2,
+          attempts_remaining: 1,
+          first_attempt_score: 80,
+          best_before_due_score: 80,
+          best_after_due_score: null,
+          effective_score: 80,
+          is_late: false,
+          is_missing: false,
+          excused: false,
+          excused_reason: null,
+          due_at: isoTimeOffsetHours(-192),
+          first_submitted_at: isoTimeOffsetHours(-200),
+          last_submitted_at: isoTimeOffsetHours(-200),
+          active_attempt_id: null,
+          last_variant_index: 0,
+        },
+        "2": {
+          week: 2,
+          status: "not_started",
+          attempt_count: 0,
+          max_attempts: 2,
+          attempts_remaining: 2,
+          first_attempt_score: null,
+          best_before_due_score: null,
+          best_after_due_score: null,
+          effective_score: null,
+          is_late: false,
+          is_missing: false,
+          excused: false,
+          excused_reason: null,
+          due_at: isoTimeOffsetHours(20),
+          first_submitted_at: null,
+          last_submitted_at: null,
+          active_attempt_id: null,
+          last_variant_index: null,
+        },
+      },
+    ],
+  ]);
+
+  const activeCheckpointAttempts = new Map(); // attempt_id -> { class_id, course_id, student_id, week, variant_index, attempt_number }
+  let nextAttemptSeq = 1;
+
+  function computeServerGradeFromCheckpoints(cpMap, pol, countableWeeks = [1, 2]) {
+    const scores = [];
+    const excusedWeeks = [];
+    const missingWeeks = [];
+    for (const wk of countableWeeks) {
+      const cp = cpMap[String(wk)];
+      if (cp && cp.excused) {
+        excusedWeeks.push(wk);
+        continue;
+      }
+      if (cp && cp.effective_score != null) {
+        scores.push({ week: wk, score: Number(cp.effective_score) });
+      } else if (cp && (cp.is_missing || cp.status === "missing")) {
+        missingWeeks.push(wk);
+        scores.push({ week: wk, score: 0 });
+      }
+    }
+    const dropN = Math.min(Math.max(0, Number(pol?.drop_lowest) || 0), Math.max(0, scores.length - 1));
+    const sorted = scores.slice().sort((a, b) => a.score - b.score || a.week - b.week);
+    const dropped = sorted.slice(0, dropN);
+    const kept = sorted.slice(dropN);
+    const avg = kept.length ? Math.round((kept.reduce((s, r) => s + r.score, 0) / kept.length) * 10) / 10 : null;
+    const weightPct = Number(pol?.grade_weight_pct ?? 20);
+    const weighted = avg != null ? Math.round((avg * weightPct) / 10) / 10 : null;
+    return {
+      checkpoint_avg: avg,
+      grade_weight_pct: weightPct,
+      weighted_grade: weighted,
+      weighted_score: weighted,
+      max_score: 100,
+      countable_count: scores.length,
+      kept_count: kept.length,
+      dropped_count: dropped.length,
+      excused_count: excusedWeeks.length,
+      dropped_weeks: dropped.map((d) => d.week),
+      excused_weeks: excusedWeeks,
+      missing_weeks: missingWeeks,
+      computed_at: new Date().toISOString(),
+    };
+  }
+
+  // Stateful Teacher Pacing Grid roster for CP1_CLASS_ID (server-recomputed on Excuse/Unexcuse)
+  const teacherGridStudents = [
+    {
+      student_id: "s-cp1-on",
+      student_no: "2026201",
+      full_name: "Elif Aydin",
+      status_label: "On track",
+      behind_weeks: 0,
+      missed_core_weeks: [],
+      progress_core_by_week: { "1": { done: 6, total: 6 }, "2": { done: 5, total: 6 } },
+      checkpoints_by_week: {
+        "1": { week: 1, status: "submitted", effective_score: 95, is_late: false, is_missing: false, excused: false, attempt_count: 1 },
+        "2": { week: 2, status: "submitted", effective_score: 90, is_late: false, is_missing: false, excused: false, attempt_count: 1 },
+      },
+      diagnostic: { diagnostic_id: "cp1-diag", overall_score: 88, counts_toward_grade: false },
+      review_activity: { courses: ["cp1"], skills_visited: ["io", "for"], completed_count: 4 },
+    },
+    {
+      student_id: "s-cp1-late",
+      student_no: "2026202",
+      full_name: "Can Yilmaz",
+      status_label: "Catching up",
+      behind_weeks: 0,
+      missed_core_weeks: [],
+      progress_core_by_week: { "1": { done: 6, total: 6 }, "2": { done: 3, total: 6 } },
+      checkpoints_by_week: {
+        "1": { week: 1, status: "late", effective_score: 80, is_late: true, is_missing: false, excused: false, attempt_count: 1 },
+        "2": { week: 2, status: "missing", effective_score: null, is_late: false, is_missing: true, excused: false, attempt_count: 0 },
+      },
+      diagnostic: { diagnostic_id: "cp1-diag", overall_score: 65, counts_toward_grade: false },
+      review_activity: { courses: [], skills_visited: [], completed_count: 0 },
+    },
+    {
+      student_id: "s-cp1-behind",
+      student_no: "2026203",
+      full_name: "Deniz Kara",
+      status_label: "Behind by 1 week",
+      behind_weeks: 1,
+      missed_core_weeks: [1],
+      progress_core_by_week: { "1": { done: 2, total: 6 }, "2": { done: 1, total: 6 } },
+      checkpoints_by_week: {
+        "1": { week: 1, status: "submitted", effective_score: 50, is_late: false, is_missing: false, excused: false, attempt_count: 2 },
+        "2": { week: 2, status: "missing", effective_score: null, is_late: false, is_missing: true, excused: false, attempt_count: 0 },
+      },
+      diagnostic: { diagnostic_id: "cp1-diag", overall_score: 48, counts_toward_grade: false },
+      review_activity: { courses: [], skills_visited: [], completed_count: 0 },
+    },
+    {
+      student_id: "s-cp1-formula",
+      student_no: "2026204",
+      full_name: "=SUM(1+1) Formula",
+      status_label: "On track",
+      behind_weeks: 0,
+      missed_core_weeks: [],
+      progress_core_by_week: { "1": { done: 6, total: 6 }, "2": { done: 6, total: 6 } },
+      checkpoints_by_week: {
+        "1": { week: 1, status: "submitted", effective_score: 100, is_late: false, is_missing: false, excused: false, attempt_count: 1 },
+        "2": { week: 2, status: "submitted", effective_score: 85, is_late: false, is_missing: false, excused: false, attempt_count: 1 },
+      },
+      diagnostic: { diagnostic_id: "cp1-diag", overall_score: 90, counts_toward_grade: false },
+      review_activity: { courses: ["cp1"], skills_visited: ["vars"], completed_count: 2 },
+    },
+  ];
+
+  function buildTeacherGridResponse(cls) {
+    const cal = classCalendars.get(cls.class_id) || {
+      term_start: null,
+      class_days: [1, 3],
+      holidays: [],
+      exam_weeks: [],
+      week_overrides: {},
+      open_all_weeks: false,
+      total_weeks: 14,
+      timezone: "Europe/Istanbul",
+    };
+    const pol = classPolicies.get(cls.class_id) || {
+      grade_weight_pct: 20,
+      late_penalty_pct: 0,
+      drop_lowest: 0,
+      max_attempts: 2,
+      retry_new_variant: true,
+    };
+    const schedule = buildMockSchedule(cal, 2);
+    const hasCal = Boolean(cal && cal.term_start);
+    const rows = cls.class_id === CP1_CLASS_ID ? teacherGridStudents : [];
+    let onTrack = 0;
+    let catchingUp = 0;
+    let behind = 0;
+    let missingCnt = 0;
+    let excusedCnt = 0;
+    const gradeVals = [];
+
+    const enrichedStudents = rows.map((s) => {
+      const grade = computeServerGradeFromCheckpoints(s.checkpoints_by_week, pol, [1, 2]);
+      if (s.behind_weeks >= 1) behind++;
+      else if (String(s.status_label).toLowerCase().includes("catch")) catchingUp++;
+      else onTrack++;
+      missingCnt += grade.missing_weeks.length;
+      excusedCnt += grade.excused_weeks.length;
+      if (grade.checkpoint_avg != null) gradeVals.push(grade.checkpoint_avg);
+      return { ...s, grade };
+    });
+
+    const avgGrade = gradeVals.length
+      ? Math.round((gradeVals.reduce((a, b) => a + b, 0) / gradeVals.length) * 10) / 10
+      : null;
+
+    return {
+      ok: true,
+      class_id: cls.class_id,
+      course_id: cls.course_id,
+      course_key: cls.course_key,
+      display_name: cls.display_name,
+      academic_year: cls.academic_year,
+      has_calendar: hasCal,
+      calendar: cal,
+      schedule,
+      policy: pol,
+      current_week: hasCal ? 2 : null,
+      summary: {
+        enrolled_count: enrichedStudents.length,
+        on_track_count: onTrack,
+        catching_up_count: catchingUp,
+        behind_count: behind,
+        avg_checkpoint_grade: avgGrade,
+        excused_count: excusedCnt,
+        missing_count: missingCnt,
+      },
+      students: enrichedStudents,
+      top_misconceptions:
+        cls.class_id === CP1_CLASS_ID
+          ? [
+              { misconception: "strnum", count: 7, students_count: 3, week: 2 },
+              { misconception: "offbyone", count: 5, students_count: 2, week: 2 },
+            ]
+          : [],
+      diagnostic_skill_summary:
+        cls.class_id === CP1_CLASS_ID
+          ? [
+              { skill_id: "vars", avg_score: 82, students_tested: 4, weak_student_count: 0 },
+              { skill_id: "for", avg_score: 54, students_tested: 4, weak_student_count: 2 },
+            ]
+          : [],
+    };
+  }
 
   let nextPinSeq = 610001;
   function genPin() {
@@ -1167,6 +1550,315 @@ function createStep2MockSupabase() {
 
         if (rpcName === "get_class_leaderboard") {
           return json(200, { ok: true, entries: [], my_rank: null });
+        }
+
+        // --- Step 3 Student & Teacher Pacing / Checkpoint RPCs ---
+        if (rpcName === "get_activity_test_harness") {
+          // Return tests: null so headless mock E2E never depends on Pyodide WASM CDN
+          return json(200, { ok: true, item_id: body?.p_item_id || "", tests: null });
+        }
+
+        if (rpcName === "get_my_course_pacing") {
+          const cid = String(body?.p_course_id || "cp1").toLowerCase();
+          if (caller.isTeacher) {
+            const cls = [...classes.values()].find((c) => c.course_id === cid) || null;
+            const cal = cls ? classCalendars.get(cls.class_id) || null : null;
+            const pol = (cls && classPolicies.get(cls.class_id)) || {
+              grade_weight_pct: 20,
+              late_penalty_pct: 0,
+              drop_lowest: 0,
+              max_attempts: 2,
+              retry_new_variant: true,
+            };
+            return json(200, {
+              ok: true,
+              demo: true,
+              course_id: cid,
+              class_id: cls ? cls.class_id : null,
+              display_name: cls ? cls.display_name : null,
+              is_review: false,
+              has_calendar: Boolean(cal && cal.term_start),
+              calendar: cal,
+              schedule: cal ? buildMockSchedule(cal, 2) : [],
+              current_week: cal && cal.term_start ? 2 : null,
+              policy: pol,
+              checkpoints: [],
+              checkpoints_by_week: {},
+              grade: null,
+              diagnostics: [],
+            });
+          }
+
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "unauthorized" });
+
+          const isReview = reviewCoursesForStudent(st).includes(cid);
+          const enrolledCls = enrolledClassesForStudent(st).find((c) => c.course_id === cid) || null;
+          const classId = body?.p_class_id || (enrolledCls ? enrolledCls.class_id : null);
+          const cal = classId ? classCalendars.get(classId) || null : null;
+          const pol = (classId && classPolicies.get(classId)) || {
+            grade_weight_pct: 20,
+            late_penalty_pct: 0,
+            drop_lowest: 0,
+            max_attempts: 2,
+            retry_new_variant: true,
+          };
+          const hasCal = !isReview && Boolean(cal && cal.term_start);
+          const schedule = hasCal ? buildMockSchedule(cal, 2) : [];
+          const cpMap = (!isReview && classId && studentCheckpoints.get(`${classId}:${st.student_id}`)) || {};
+          const cpList = Object.values(cpMap).sort((a, b) => a.week - b.week);
+          const countable = cpList.filter((c) => c.effective_score != null || c.excused || c.is_missing).map((c) => c.week);
+          const grade = !isReview && countable.length ? computeServerGradeFromCheckpoints(cpMap, pol, countable) : null;
+
+          return json(200, {
+            ok: true,
+            course_id: cid,
+            class_id: classId,
+            display_name: enrolledCls ? enrolledCls.display_name : null,
+            is_review: isReview,
+            has_calendar: hasCal,
+            calendar: hasCal ? cal : null,
+            schedule,
+            current_week: hasCal ? 2 : null,
+            policy: pol,
+            checkpoints: isReview ? [] : cpList,
+            checkpoints_by_week: isReview ? {} : cpMap,
+            grade,
+            diagnostics: [],
+          });
+        }
+
+        if (rpcName === "start_checkpoint_attempt") {
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "unauthorized" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "not_enrolled" });
+          const wk = Number(body?.p_week) || 1;
+          const cal = classCalendars.get(cls.class_id);
+          const sched = cal ? buildMockSchedule(cal, 2) : [];
+          const row = sched.find((r) => r.week === wk);
+          if (row && !row.unlocked) {
+            return json(200, {
+              ok: false,
+              error: "week_locked",
+              open_date: row.open_date,
+              open_at: row.open_at,
+            });
+          }
+          const pol = classPolicies.get(cls.class_id) || { max_attempts: 2 };
+          const key = `${cls.class_id}:${st.student_id}`;
+          if (!studentCheckpoints.has(key)) studentCheckpoints.set(key, {});
+          const cpMap = studentCheckpoints.get(key);
+          const prev = cpMap[String(wk)] || { attempt_count: 0, max_attempts: pol.max_attempts || 2 };
+          if (prev.attempt_count >= (pol.max_attempts || 2)) {
+            return json(200, { ok: false, error: "max_attempts_reached", attempts_used: prev.attempt_count, max_attempts: pol.max_attempts || 2 });
+          }
+          const attemptId = `chk-att-${nextAttemptSeq++}`;
+          const variantCount = Math.max(1, Number(body?.p_variant_count) || 3);
+          // Server explicitly assigns variant_index = 1 ("Variant 2") when multiple variants exist
+          const variantIndex = variantCount >= 2 ? 1 : 0;
+          const attemptNum = (prev.attempt_count || 0) + 1;
+          activeCheckpointAttempts.set(attemptId, {
+            attempt_id: attemptId,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            student_id: st.student_id,
+            week: wk,
+            variant_index: variantIndex,
+            attempt_number: attemptNum,
+          });
+          return json(200, {
+            ok: true,
+            resumed: false,
+            attempt_id: attemptId,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            week: wk,
+            attempt_number: attemptNum,
+            max_attempts: pol.max_attempts || 2,
+            attempts_remaining_after_this: Math.max(0, (pol.max_attempts || 2) - attemptNum),
+            variant_index: variantIndex,
+            variant_seed: `srv-seed-${attemptId}`,
+            item_ids: Array.isArray(body?.p_item_ids) ? body.p_item_ids : [],
+            due_at: row ? row.due_at : null,
+            is_late_now: false,
+          });
+        }
+
+        if (rpcName === "submit_checkpoint_attempt") {
+          let st = caller.uid ? findStudentByAuthUid(caller.uid) : null;
+          if (!st && body?.p_guest_token) {
+            const g = guestTokens.get(body.p_guest_token);
+            if (g) st = students.get(g.student_id) || null;
+          }
+          if (!st) return json(401, { ok: false, error: "unauthorized" });
+          const att = activeCheckpointAttempts.get(body?.p_attempt_id);
+          if (!att || att.student_id !== st.student_id) {
+            return json(200, { ok: false, error: "invalid_attempt" });
+          }
+          const subs = Array.isArray(body?.p_submissions) ? body.p_submissions : [];
+          // Authoritative server grading: pass all except last item (server returns 75% on 4 items + misconception 'offbyone')
+          const totalItems = Math.max(1, subs.length);
+          const itemResults = subs.map((sub, idx) => {
+            const pass = totalItems === 1 ? true : idx < totalItems - 1;
+            return {
+              item_id: sub.item_id,
+              mode: sub.mode || "quiz",
+              correct: pass,
+              score: pass ? 100 : 0,
+              misconception: pass ? null : "offbyone",
+              message: pass ? "Correct (server verified)." : "Review loop/range boundary.",
+            };
+          });
+          const passedItems = itemResults.filter((r) => r.correct).length;
+          const rawScore = Math.round((passedItems / totalItems) * 100);
+          const effScore = rawScore;
+
+          const pol = classPolicies.get(att.class_id) || { grade_weight_pct: 20, late_penalty_pct: 10, drop_lowest: 0, max_attempts: 2 };
+          const key = `${att.class_id}:${st.student_id}`;
+          const cpMap = studentCheckpoints.get(key) || {};
+          const prev = cpMap[String(att.week)] || {};
+          cpMap[String(att.week)] = {
+            ...prev,
+            week: att.week,
+            status: "submitted",
+            attempt_count: att.attempt_number,
+            max_attempts: pol.max_attempts || 2,
+            attempts_remaining: Math.max(0, (pol.max_attempts || 2) - att.attempt_number),
+            first_attempt_score: prev.first_attempt_score ?? rawScore,
+            best_before_due_score: Math.max(Number(prev.best_before_due_score ?? 0), rawScore),
+            effective_score: effScore,
+            is_late: false,
+            is_missing: false,
+            excused: false,
+            last_variant_index: att.variant_index,
+            last_submitted_at: new Date().toISOString(),
+          };
+          studentCheckpoints.set(key, cpMap);
+          const countable = Object.values(cpMap).filter((c) => c.effective_score != null || c.excused || c.is_missing).map((c) => c.week);
+          const gradeSummary = computeServerGradeFromCheckpoints(cpMap, pol, countable);
+
+          return json(200, {
+            ok: true,
+            attempt_id: att.attempt_id,
+            class_id: att.class_id,
+            course_id: att.course_id,
+            week: att.week,
+            raw_score: rawScore,
+            effective_score: effScore,
+            is_late: false,
+            late_penalty_pct: pol.late_penalty_pct || 0,
+            attempt_number: att.attempt_number,
+            max_attempts: pol.max_attempts || 2,
+            attempts_remaining: Math.max(0, (pol.max_attempts || 2) - att.attempt_number),
+            submitted_at: new Date().toISOString(),
+            due_at: prev.due_at || null,
+            passed_items: passedItems,
+            total_items: totalItems,
+            item_results: itemResults,
+            grade_summary: gradeSummary,
+          });
+        }
+
+        if (rpcName === "teacher_get_class_pacing_grid") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          return json(200, buildTeacherGridResponse(cls));
+        }
+
+        if (rpcName === "teacher_set_class_calendar") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const nextCal = {
+            term_start: body?.p_calendar?.term_start || null,
+            class_days: Array.isArray(body?.p_calendar?.class_days) && body.p_calendar.class_days.length ? body.p_calendar.class_days : [1, 3],
+            holidays: Array.isArray(body?.p_calendar?.holidays) ? body.p_calendar.holidays : [],
+            exam_weeks: Array.isArray(body?.p_calendar?.exam_weeks) ? body.p_calendar.exam_weeks : [],
+            week_overrides: (body?.p_calendar?.week_overrides && typeof body.p_calendar.week_overrides === "object") ? body.p_calendar.week_overrides : {},
+            open_all_weeks: Boolean(body?.p_calendar?.open_all_weeks),
+            total_weeks: Number(body?.p_calendar?.total_weeks) || 14,
+            timezone: body?.p_calendar?.timezone || "Europe/Istanbul",
+          };
+          classCalendars.set(cls.class_id, nextCal);
+          const schedule = buildMockSchedule(nextCal, 2);
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            has_calendar: Boolean(nextCal.term_start),
+            calendar: nextCal,
+            schedule,
+            current_week: nextCal.term_start ? 2 : null,
+            recomputed_students: cls.class_id === CP1_CLASS_ID ? teacherGridStudents.length : 0,
+          });
+        }
+
+        if (rpcName === "teacher_set_checkpoint_policy") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const nextPol = {
+            grade_weight_pct: Number(body?.p_policy?.grade_weight_pct ?? 20),
+            late_penalty_pct: Number(body?.p_policy?.late_penalty_pct ?? 0),
+            drop_lowest: Number(body?.p_policy?.drop_lowest ?? 0),
+            max_attempts: Number(body?.p_policy?.max_attempts ?? 2),
+            retry_new_variant: body?.p_policy?.retry_new_variant !== false,
+          };
+          classPolicies.set(cls.class_id, nextPol);
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            course_id: cls.course_id,
+            policy: nextPol,
+            recomputed_students: cls.class_id === CP1_CLASS_ID ? teacherGridStudents.length : 0,
+          });
+        }
+
+        if (rpcName === "teacher_set_checkpoint_excused") {
+          if (!caller.isTeacher) return json(403, { error: "teacher required" });
+          const cls = classes.get(body?.p_class_id);
+          if (!cls) return json(200, { ok: false, error: "Class not found." });
+          const target = teacherGridStudents.find((s) => s.student_id === body?.p_student_id);
+          if (!target) return json(200, { ok: false, error: "Student not found." });
+          const wk = String(Number(body?.p_week) || 1);
+          const excused = Boolean(body?.p_excused);
+          const prev = target.checkpoints_by_week[wk] || {
+            week: Number(wk),
+            status: "missing",
+            effective_score: null,
+            is_late: false,
+            is_missing: true,
+            excused: false,
+            attempt_count: 0,
+          };
+          const updatedCp = {
+            ...prev,
+            excused,
+            excused_reason: body?.p_reason || null,
+            status: excused ? "excused" : (prev.attempt_count > 0 ? (prev.is_late ? "late" : "submitted") : "missing"),
+            is_missing: excused ? false : (prev.attempt_count === 0),
+          };
+          target.checkpoints_by_week[wk] = updatedCp;
+          const pol = classPolicies.get(cls.class_id) || { grade_weight_pct: 20, drop_lowest: 0 };
+          const grade = computeServerGradeFromCheckpoints(target.checkpoints_by_week, pol, [1, 2]);
+          return json(200, {
+            ok: true,
+            class_id: cls.class_id,
+            student_id: target.student_id,
+            week: Number(wk),
+            checkpoint: updatedCp,
+            grade,
+          });
         }
 
         return json(200, { ok: true });
@@ -1898,6 +2590,485 @@ async function main() {
         "teacher-delete-roster: requires DELETE confirmation, purges single-class students & preserves multi-class student",
         adaStillExists && omerPurged && mon.consoleErrors.length === 0 && mon.pageErrors.length === 0,
         `multiClassPreserved=${adaStillExists}, singleClassPurged=${omerPurged}`
+      );
+
+      await ctx.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // SUITE 6: Step 3 Student Self-Paced Engine, 4-Part Weeks, Weekly Progress
+    //          (Zero Rankings) & Server-Graded Checkpoint Runner
+    // -----------------------------------------------------------------------
+    console.log("\n=== SUITE 6: STEP 3 STUDENT PACING, 4-PART WEEKS, #progress & SERVER CHECKPOINTS ===");
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1360, height: 920 } });
+      await mock.installOnContext(ctx, { sessionKey: "cp1OnlyGoogle" });
+      const page = await ctx.newPage();
+      const mon = attachPageMonitors(page);
+
+      await page.goto(`${baseOrigin}/courses/pyquest/cp1/#home`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+      await dismissOnboardingIfOpen(page);
+      // Wait for async get_my_course_pacing to hydrate the "Next for you" card with Priority 1 checkpoint
+      await page.waitForSelector('.pq-next-card[data-pq-next-kind="checkpoint"]', { timeout: 10000 });
+
+      // 6A. "Next for you" card & 5-tier priority ordering verification
+      const nextCardText = await page.locator(".pq-next-card").innerText();
+      const stripText = await page.locator(".pq-progress-strip").innerText();
+      const priorityAudit = await page.evaluate(() => {
+        const basePacing = PQCloud.getCachedPacing("cp1");
+        const w1Parts = PQPacing.getWeekParts(1, { state: PQ.State.s });
+        const w2Parts = PQPacing.getWeekParts(2, { state: PQ.State.s });
+
+        // Tier 1: open checkpoint due soon
+        const t1 = PQPacing.pickNextForYou({ state: PQ.State.s, pacing: basePacing }).primary;
+
+        // Tier 2: checkpoint submitted -> unfinished current week CORE
+        const p2 = JSON.parse(JSON.stringify(basePacing));
+        p2.checkpoints_by_week["2"].status = "submitted";
+        p2.checkpoints_by_week["2"].attempt_count = 1;
+        p2.checkpoints_by_week["2"].effective_score = 90;
+        p2.checkpoints = Object.values(p2.checkpoints_by_week);
+        const t2 = PQPacing.pickNextForYou({ state: PQ.State.s, pacing: p2 }).primary;
+
+        // Tier 3: current Week 2 CORE finished -> missed earlier Week 1 CORE (catch-up)
+        const st3 = JSON.parse(JSON.stringify(PQ.State.s));
+        for (const it of w2Parts.core) {
+          st3.done[it.id] = true;
+          st3.done[PQPacing.canonicalIdOf(it)] = true;
+        }
+        const t3 = PQPacing.pickNextForYou({ state: st3, pacing: p2 }).primary;
+
+        // Tier 4: Week 1 & Week 2 CORE finished, recorded misconception present -> review card
+        const st4 = JSON.parse(JSON.stringify(st3));
+        for (const it of w1Parts.core) {
+          st4.done[it.id] = true;
+          st4.done[PQPacing.canonicalIdOf(it)] = true;
+        }
+        st4.misconceptions = { strnum: { count: 2, week: 1, last_at: new Date().toISOString() } };
+        const prog4 = PQPacing.computeStudentProgress({ state: st4, pacing: p2 });
+        const t4 = prog4.nextForYou.primary;
+
+        // Tier 5 (Fast student): Week 1 & 2 CORE + PRACTICE done & freshly mastered today (no misconceptions/weak skills/overdue spaced review)
+        // -> must route into unlocked Week 2 CHALLENGE (NEVER Week 3+!)
+        const st5 = JSON.parse(JSON.stringify(st4));
+        st5.misconceptions = {};
+        st5.mis = {};
+        const nowMs = Date.now();
+        st5.evidence = {};
+        for (const it of [...w1Parts.core, ...w2Parts.core, ...w1Parts.practice, ...w2Parts.practice]) {
+          st5.done[it.id] = true;
+          const ck = PQPacing.canonicalIdOf(it);
+          st5.done[ck] = true;
+          st5.evidence[it.id] = { solvedAt: nowMs, attempts: 1, correct: 1, firstTry: true };
+          st5.evidence[ck] = { solvedAt: nowMs, attempts: 1, correct: 1, firstTry: true };
+        }
+        const prog5 = PQPacing.computeStudentProgress({ state: st5, pacing: p2 });
+        const t5 = prog5.nextForYou.primary;
+        const anyLockedChallenge = prog5.unlockedChallenges.some((c) => c.week > 2);
+
+        // Also check plain status labels across states
+        const statusBehind = PQPacing.computeStudentProgress({ state: PQ.State.s, pacing: basePacing }).statusLabel;
+        const statusOnTrack = prog5.statusLabel;
+        const stCatch = JSON.parse(JSON.stringify(st4));
+        // Clear 1 item in current Week 2 CORE (both done & evidence) while Week 2 checkpoint is due soon -> "Catching up"
+        const firstW2 = w2Parts.core[0];
+        if (firstW2) {
+          const ckW2 = PQPacing.canonicalIdOf(firstW2);
+          delete stCatch.done[firstW2.id];
+          delete stCatch.done[ckW2];
+          if (stCatch.evidence) {
+            delete stCatch.evidence[firstW2.id];
+            delete stCatch.evidence[ckW2];
+          }
+        }
+        const statusCatchingUp = PQPacing.computeStudentProgress({ state: stCatch, pacing: basePacing }).statusLabel;
+
+        return {
+          t1: t1 ? { kind: t1.kind, week: t1.week } : null,
+          t2: t2 ? { kind: t2.kind, week: t2.week } : null,
+          t3: t3 ? { kind: t3.kind, week: t3.week } : null,
+          t4: t4 ? { kind: t4.kind, week: t4.week } : null,
+          t5: t5 ? { kind: t5.kind, week: t5.week } : null,
+          anyLockedChallenge,
+          statusBehind,
+          statusCatchingUp,
+          statusOnTrack,
+        };
+      });
+
+      check(
+        'step3-next-for-you: renders "Next for you" card & enforces exact 5-tier priority order (Checkpoint -> Cur CORE -> Catch-up -> Review -> Practice/Challenge)',
+        /next for you/i.test(nextCardText) &&
+          nextCardText.includes("Week 2 Checkpoint") &&
+          stripText.includes("Week 2 CORE") &&
+          stripText.includes("Behind by 1 week") &&
+          priorityAudit.t1?.kind === "checkpoint" && priorityAudit.t1?.week === 2 &&
+          priorityAudit.t2?.kind === "core" && priorityAudit.t2?.week === 2 &&
+          priorityAudit.t3?.kind === "catchup" && priorityAudit.t3?.week === 1 &&
+          priorityAudit.t4?.kind === "review" &&
+          priorityAudit.t5?.kind === "challenge" && priorityAudit.t5?.week === 2 &&
+          !priorityAudit.anyLockedChallenge,
+        `tiers=[${priorityAudit.t1?.kind}:W${priorityAudit.t1?.week}, ${priorityAudit.t2?.kind}:W${priorityAudit.t2?.week}, ${priorityAudit.t3?.kind}:W${priorityAudit.t3?.week}, ${priorityAudit.t4?.kind}, ${priorityAudit.t5?.kind}:W${priorityAudit.t5?.week}]`
+      );
+
+      // 6B. Strict Calendar Lock Enforcement (future Week 3 shows open date, blocks direct navigation, fast student stays in unlocked W2 CHALLENGE)
+      const w3Node = page.locator('[data-pq-week="3"]');
+      const w3UnlockedAttr = await w3Node.getAttribute("data-pq-unlocked");
+      const w3TagName = await w3Node.evaluate((el) => el.tagName.toLowerCase());
+      const w3Text = await w3Node.innerText();
+      const w3WorldId = await page.evaluate(() => (PQC.worlds[2] ? PQC.worlds[2].id : "w3"));
+
+      await page.evaluate((wid) => { location.hash = "#world-" + wid; }, w3WorldId);
+      await page.waitForFunction(() => document.body.innerText.includes("Week 3 is not open yet"), { timeout: 6000 });
+      const lockedWorldText = await page.locator("#main").innerText();
+
+      await page.evaluate(() => { location.hash = "#checkpoint-3"; });
+      await page.waitForFunction(() => document.body.innerText.includes("Week 3 is not open yet"), { timeout: 6000 });
+      const lockedChkText = await page.locator("#main").innerText();
+
+      check(
+        "step3-calendar-lock: Week 3 shows scheduled open date, blocks #world-w3 & #checkpoint-3, and fast student never sees locked future weeks",
+        w3UnlockedAttr === "false" &&
+          w3TagName === "button" &&
+          /Opens\s+[A-Z][a-z]{2}\s+\d+/.test(w3Text) &&
+          lockedWorldText.includes("Week 3 is not open yet") &&
+          lockedWorldText.includes("Scheduled to open on") &&
+          /go to week 2/i.test(lockedWorldText) &&
+          lockedChkText.includes("Week 3 is not open yet") &&
+          !priorityAudit.anyLockedChallenge,
+        `w3Label="${w3Text.replace(/\s+/g, " ").trim().slice(0, 80)}"`
+      );
+
+      // 6C. 4-Part Weekly Tabs (CORE, PRACTICE, CHALLENGE, CHECKPOINT) inside unlocked Week 2
+      const w2WorldId = await page.evaluate(() => (PQC.worlds[1] ? PQC.worlds[1].id : "w2"));
+      await page.evaluate((wid) => { location.hash = "#world-" + wid; }, w2WorldId);
+      await page.waitForSelector(".pq-part-tabs", { timeout: 8000 });
+      const hasAll4Tabs = await page.evaluate(() => {
+        const tabs = [...document.querySelectorAll(".pq-part-tabs [data-pq-part-tab]")].map((b) => b.dataset.pqPartTab);
+        return ["core", "practice", "challenge", "checkpoint"].every((t) => tabs.includes(t));
+      });
+      await page.click('.pq-part-tabs [data-pq-part-tab="core"]');
+      const coreTabTxt = await page.locator("#main").innerText();
+      await page.click('.pq-part-tabs [data-pq-part-tab="practice"]');
+      const pracTabTxt = await page.locator("#main").innerText();
+      await page.click('.pq-part-tabs [data-pq-part-tab="challenge"]');
+      const chalTabTxt = await page.locator("#main").innerText();
+      await page.click('.pq-part-tabs [data-pq-part-tab="checkpoint"]');
+      const chkTabTxt = await page.locator("#main").innerText();
+
+      check(
+        "step3-4part-tabs: Week 2 renders interactive CORE, PRACTICE, CHALLENGE & CHECKPOINT tabs",
+        hasAll4Tabs &&
+          /CORE:/i.test(coreTabTxt) &&
+          /PRACTICE:/i.test(pracTabTxt) &&
+          /CHALLENGE:/i.test(chalTabTxt) &&
+          /Week 2\s*·\s*Graded Checkpoint/i.test(chkTabTxt) &&
+          /Start Checkpoint/i.test(chkTabTxt),
+        "all 4 weekly part tabs verified"
+      );
+
+      // 6D. Student Weekly Progress View (#progress) — CORE x/y, plain status labels, own scores, catch-up, review, challenges & ZERO rankings
+      await page.evaluate(() => { location.hash = "#progress"; });
+      await page.waitForSelector(".pq-progress-view", { timeout: 8000 });
+      const progressText = await page.locator(".pq-progress-view").innerText();
+      const progressTableAudit = await page.evaluate(() => {
+        const root = document.querySelector(".pq-progress-view");
+        const tables = [...root.querySelectorAll("table")];
+        const headers = tables.map((t) => [...t.querySelectorAll("th")].map((th) => th.textContent.trim()));
+        return { tableCount: tables.length, headers };
+      });
+      const forbiddenRankingRe = /\b(?:leaderboard|class rank|rankings|top students|rank\s*#)\b/i;
+      const otherStudentNames = ["Ada Yilmaz", "Zeynep Kaya", "Mert Demir", "Deniz Multi", "Elif Aydin", "Can Yilmaz"];
+      const leakedPeer = otherStudentNames.find((n) => progressText.includes(n));
+
+      check(
+        "step3-student-progress (#progress): displays CORE x/y, plain status labels, own checkpoint scores & server avg, catch-up, review, challenges & STRICT ZERO rankings",
+        /next for you/i.test(progressText) &&
+          /CORE\s+\d+\/\d+/i.test(progressText) &&
+          progressText.includes("Behind by 1 week") &&
+          priorityAudit.statusBehind === "Behind by 1 week" &&
+          priorityAudit.statusCatchingUp === "Catching up" &&
+          priorityAudit.statusOnTrack === "On track" &&
+          /My Checkpoint Scores/i.test(progressText) &&
+          progressText.includes("80.0%") &&
+          progressText.includes("80%") &&
+          /Catch-up list/i.test(progressText) &&
+          /Review cards due/i.test(progressText) &&
+          /Unlocked challenges/i.test(progressText) &&
+          !forbiddenRankingRe.test(progressText) &&
+          !leakedPeer &&
+          progressTableAudit.tableCount === 1 &&
+          !progressTableAudit.headers[0].some((h) => /rank|student/i.test(h)),
+        `statusLabels=[${priorityAudit.statusOnTrack}, ${priorityAudit.statusCatchingUp}, ${priorityAudit.statusBehind}], tables=${progressTableAudit.tableCount}, peerLeak=${leakedPeer || "none"}`
+      );
+
+      if (SCREENSHOT_DIR) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const shotPath = path.join(SCREENSHOT_DIR, "step3-student-pacing.png");
+        await page.screenshot({ path: shotPath, fullPage: true });
+        savedScreenshots.push(shotPath);
+      }
+
+      // 6E. Server-Graded Checkpoint Runner (#checkpoint-2): start attempt -> server variant -> submit with ZERO client score -> display server score
+      await page.evaluate(() => { location.hash = "#checkpoint-2"; });
+      await page.waitForSelector('[data-pq-start-checkpoint="true"]', { timeout: 8000 });
+      const rpcCountBeforeStart = mock.rpcLog.length;
+      await page.click('[data-pq-start-checkpoint="true"]');
+      await page.waitForSelector('[data-pq-submit-checkpoint="true"]', { timeout: 8000 });
+
+      const runnerText = await page.locator(".pq-checkpoint-runner").innerText();
+      const renderedItemIds = await page.evaluate(() =>
+        [...document.querySelectorAll(".pq-chk-item")].map((el) => el.dataset.pqChkItemId)
+      );
+      const expectedVariant1Ids = await page.evaluate(() => {
+        const spec = PQPacing.getWeekCheckpointSpec(2, { state: PQ.State.s });
+        return spec.getItemsForVariant(1).map((it) => PQPacing.canonicalIdOf(it));
+      });
+
+      // Answer each rendered item cleanly in the DOM
+      const itemCards = page.locator(".pq-chk-item");
+      const itemCount = await itemCards.count();
+      for (let i = 0; i < itemCount; i++) {
+        const card = itemCards.nth(i);
+        const optBtn = card.locator("button.opt").first();
+        if (await optBtn.isVisible().catch(() => false)) {
+          await optBtn.click();
+          continue;
+        }
+        const lineBtn = card.locator(".cv-ln, [data-line]").first();
+        if (await lineBtn.isVisible().catch(() => false)) {
+          await lineBtn.click();
+          continue;
+        }
+        const stepBtn = card.locator("button", { hasText: /^\+\s/ }).first();
+        if (await stepBtn.isVisible().catch(() => false)) {
+          await stepBtn.click();
+        }
+      }
+
+      await page.click('[data-pq-submit-checkpoint="true"]');
+      await page.waitForSelector('[data-pq-chk-graded="true"]', { timeout: 10000 });
+      const gradedText = await page.locator('[data-pq-chk-graded="true"]').innerText();
+
+      const recentRpcs = mock.rpcLog.slice(rpcCountBeforeStart);
+      const startRpc = recentRpcs.find((r) => r.rpcName === "start_checkpoint_attempt");
+      const submitRpc = recentRpcs.find((r) => r.rpcName === "submit_checkpoint_attempt");
+      const forbiddenPayloadKeys = new Set([
+        "score",
+        "raw_score",
+        "effective_score",
+        "grade",
+        "passed",
+        "correct",
+        "points",
+        "xp",
+        "p_now",
+      ]);
+      const foundForbiddenInPayload = [];
+      const walkPayload = (val, pth = "") => {
+        if (!val || typeof val !== "object") return;
+        if (Array.isArray(val)) {
+          val.forEach((v, idx) => walkPayload(v, `${pth}[${idx}]`));
+          return;
+        }
+        for (const [k, v] of Object.entries(val)) {
+          if (forbiddenPayloadKeys.has(k)) foundForbiddenInPayload.push(`${pth}.${k}`);
+          walkPayload(v, `${pth}.${k}`);
+        }
+      };
+      if (submitRpc && submitRpc.body) walkPayload(submitRpc.body, "body");
+
+      const misRecorded = await page.evaluate(() => Boolean(PQ.State.s.misconceptions && PQ.State.s.misconceptions.offbyone));
+
+      check(
+        "step3-checkpoint-runner (#checkpoint-2): applies server Variant 2, sends ZERO client score in payload, displays server score & records server misconception",
+        Boolean(startRpc) &&
+          Boolean(submitRpc) &&
+          /Variant 2/i.test(runnerText) &&
+          JSON.stringify(renderedItemIds) === JSON.stringify(expectedVariant1Ids) &&
+          foundForbiddenInPayload.length === 0 &&
+          Array.isArray(submitRpc.body?.p_submissions) &&
+          submitRpc.body.p_submissions.length === expectedVariant1Ids.length &&
+          /Graded on server/i.test(gradedText) &&
+          gradedText.includes("75%") &&
+          gradedText.includes("3 of 4 passed") &&
+          gradedText.includes("77.5%") &&
+          misRecorded &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `variant2Items=${renderedItemIds.length}, forbiddenKeys=${foundForbiddenInPayload.length}, misRecorded=${misRecorded}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
+      );
+
+      await ctx.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // SUITE 7: Step 3 Teacher Mode — Pacing & Grades Grid, Excuse/Unexcuse,
+    //          Analytics Panels, Formula-Safe CSV & Calendar / Policy Editor
+    // -----------------------------------------------------------------------
+    console.log("\n=== SUITE 7: STEP 3 TEACHER MODE (PACING & GRADES + CALENDAR & POLICY) ===");
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1400, height: 960 }, acceptDownloads: true });
+      await mock.installOnContext(ctx, { sessionKey: "teacher" });
+      const page = await ctx.newPage();
+      const mon = attachPageMonitors(page);
+
+      await page.goto(`${baseOrigin}/courses/pyquest/cp1/#teacher`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
+      await page.waitForSelector('button[role="tab"]:has-text("Pacing & Grades")', { timeout: 10000 });
+
+      // 7A. Teacher Mode "Pacing & Grades" tab — Student x Week Grid + Panels + Screenshot
+      await page.click('button[role="tab"]:has-text("Pacing & Grades")');
+      await page.waitForSelector(".pq-pacing-grid tbody tr", { timeout: 10000 });
+
+      const pacingRootText = await page.locator(".pq-teacher-pacing").innerText();
+      const behindText = await page.locator(".pq-pacing-behind-panel").innerText();
+      const mistakesText = await page.locator(".pq-pacing-mistakes-panel").innerText();
+      const diagText = await page.locator(".pq-pacing-diagnostic-panel").innerText();
+      const reviewText = await page.locator(".pq-pacing-review-panel").innerText();
+
+      check(
+        'step3-teacher-pacing-panels: renders Student × Week grid, KPIs, "Who Is Behind", "Most Common Mistakes", "Diagnostic Results per Skill" & "Review Activity"',
+        pacingRootText.includes("Elif Aydin") &&
+          pacingRootText.includes("Can Yilmaz") &&
+          pacingRootText.includes("Deniz Kara") &&
+          pacingRootText.includes("CORE 6/6") &&
+          /Checkpoint Grade \(%\)/i.test(pacingRootText) &&
+          behindText.includes("Who Is Behind") &&
+          behindText.includes("Deniz Kara") &&
+          behindText.includes("W1 (2/6)") &&
+          mistakesText.includes("Most Common Mistakes This Week") &&
+          mistakesText.includes("Text versus numbers") &&
+          mistakesText.includes("Off-by-one ranges") &&
+          diagText.includes("Diagnostic Results per Skill") &&
+          diagText.includes("Ungraded") &&
+          diagText.includes("82%") &&
+          diagText.includes("54%") &&
+          reviewText.includes("Review Activity in Other Courses") &&
+          reviewText.includes("Elif Aydin") &&
+          reviewText.includes("4 review items done"),
+        "grid + all 4 analytics panels verified"
+      );
+
+      if (SCREENSHOT_DIR) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const shotPath = path.join(SCREENSHOT_DIR, "step3-teacher-grid.png");
+        await page.screenshot({ path: shotPath, fullPage: true });
+        savedScreenshots.push(shotPath);
+      }
+
+      // 7B. Excuse & Unexcuse on Can Yilmaz (s-cp1-late) Week 2 -> server recalculates grade 40% <-> 80%
+      const canGradeCell = page.locator('tr[data-pacing-student="s-cp1-late"] td[data-col="checkpoint-grade"]');
+      const beforeGradeTxt = (await canGradeCell.innerText()).trim();
+      const excuseBtn = page.locator('button[data-excuse-student="s-cp1-late"][data-excuse-week="2"]');
+      const beforeBtnTxt = (await excuseBtn.textContent()).trim();
+
+      await excuseBtn.click();
+      await page.waitForFunction(
+        () => {
+          const cell = document.querySelector('tr[data-pacing-student="s-cp1-late"] td[data-col="checkpoint-grade"]');
+          const btn = document.querySelector('button[data-excuse-student="s-cp1-late"][data-excuse-week="2"]');
+          return cell && cell.textContent.includes("80%") && btn && btn.textContent.trim() === "Unexcuse";
+        },
+        { timeout: 8000 }
+      );
+      const afterExcuseGradeTxt = (await canGradeCell.innerText()).trim();
+
+      await page.locator('button[data-excuse-student="s-cp1-late"][data-excuse-week="2"]').click();
+      await page.waitForFunction(
+        () => {
+          const cell = document.querySelector('tr[data-pacing-student="s-cp1-late"] td[data-col="checkpoint-grade"]');
+          const btn = document.querySelector('button[data-excuse-student="s-cp1-late"][data-excuse-week="2"]');
+          return cell && cell.textContent.includes("40%") && btn && btn.textContent.trim() === "Excuse";
+        },
+        { timeout: 8000 }
+      );
+      const afterUnexcuseGradeTxt = (await canGradeCell.innerText()).trim();
+
+      check(
+        "step3-teacher-excuse: Excuse/Unexcuse calls teacher_set_checkpoint_excused & updates server-recalculated grade (40% -> 80% -> 40%)",
+        beforeBtnTxt === "Excuse" &&
+          beforeGradeTxt.includes("40%") &&
+          afterExcuseGradeTxt.includes("80%") &&
+          afterUnexcuseGradeTxt.includes("40%"),
+        `before="${beforeGradeTxt.replace(/\s+/g, " ")}" -> excused="${afterExcuseGradeTxt.replace(/\s+/g, " ")}" -> unexcused="${afterUnexcuseGradeTxt.replace(/\s+/g, " ")}"`
+      );
+
+      // 7C. Download Pacing & Grades CSV (UTF-8 BOM + formula-injection neutralization)
+      const [pacingCsvDownload] = await Promise.all([
+        page.waitForEvent("download"),
+        page.click('button[data-action="download-pacing-csv"]'),
+      ]);
+      const pacingCsvBuf = fs.readFileSync(await pacingCsvDownload.path());
+      const pacingHasBom = pacingCsvBuf[0] === 0xef && pacingCsvBuf[1] === 0xbb && pacingCsvBuf[2] === 0xbf;
+      const pacingCsvStr = pacingCsvBuf.toString("utf8").replace(/^\uFEFF/, "");
+
+      check(
+        "step3-teacher-pacing-csv: UTF-8 BOM + formula-injection neutralized ('=SUM...) + W1..W14 core/checkpoint & server grade columns",
+        pacingHasBom &&
+          pacingCsvStr.includes("student_no,full_name,status,W1_core,") &&
+          pacingCsvStr.includes("W14_core,W1_checkpoint,") &&
+          pacingCsvStr.includes("W14_checkpoint,checkpoint_grade_pct,weighted_grade_pts") &&
+          pacingCsvStr.includes("'=SUM(1+1) Formula") &&
+          pacingCsvStr.includes("80 (late)") &&
+          pacingCsvStr.includes("MISSING") &&
+          pacingCsvStr.includes("Elif Aydin"),
+        `bom=${pacingHasBom}, filename=${pacingCsvDownload.suggestedFilename()}`
+      );
+
+      // 7D. Teacher Mode "Calendar & Policy" tab — edit & save Calendar + Policy via RPCs
+      await page.click('button[role="tab"]:has-text("Calendar & Policy")');
+      await page.waitForSelector(".pq-teacher-calendar-card", { timeout: 10000 });
+      await page.waitForSelector(".pq-teacher-policy-card", { timeout: 10000 });
+
+      const rpcStartTeacher = mock.rpcLog.length;
+
+      // Edit calendar: term start, add holiday, check exam week W8, set Week 3 override -> open, Save Calendar
+      await page.fill('input[data-cal-field="term_start"]', "2026-09-21");
+      await page.fill('input[data-cal-field="holiday_input"]', "2026-10-29");
+      await page.click('button[data-action="add-holiday"]');
+      await page.waitForSelector('.pq-holiday-pill[data-holiday="2026-10-29"]', { timeout: 5000 });
+      await page.check('input[data-exam-week="8"]');
+      await page.selectOption('select[data-week-override="3"]', "open");
+      await page.click('button[data-action="save-calendar"]');
+      await page.waitForFunction(
+        () => document.body.innerText.includes("Calendar saved."),
+        { timeout: 8000 }
+      );
+
+      // Edit policy: weight 25%, late penalty 15%, drop lowest 1, max attempts 3, Save Policy
+      await page.fill('input[data-policy-field="grade_weight_pct"]', "25");
+      await page.fill('input[data-policy-field="late_penalty_pct"]', "15");
+      await page.fill('input[data-policy-field="drop_lowest"]', "1");
+      await page.fill('input[data-policy-field="max_attempts"]', "3");
+      await page.click('button[data-action="save-policy"]');
+      await page.waitForFunction(
+        () => document.body.innerText.includes("Checkpoint policy saved."),
+        { timeout: 8000 }
+      );
+
+      const teacherStep3Rpcs = mock.rpcLog.slice(rpcStartTeacher);
+      const saveCalRpc = teacherStep3Rpcs.find((r) => r.rpcName === "teacher_set_class_calendar");
+      const savePolRpc = teacherStep3Rpcs.find((r) => r.rpcName === "teacher_set_checkpoint_policy");
+
+      check(
+        'step3-teacher-calendar-policy: edits & saves course calendar (teacher_set_class_calendar) and checkpoint policy (teacher_set_checkpoint_policy)',
+        Boolean(saveCalRpc) &&
+          saveCalRpc.body?.p_calendar?.term_start === "2026-09-21" &&
+          Array.isArray(saveCalRpc.body?.p_calendar?.holidays) &&
+          saveCalRpc.body.p_calendar.holidays.includes("2026-10-29") &&
+          Array.isArray(saveCalRpc.body?.p_calendar?.exam_weeks) &&
+          saveCalRpc.body.p_calendar.exam_weeks.includes(8) &&
+          saveCalRpc.body?.p_calendar?.week_overrides?.["3"] === "open" &&
+          Boolean(savePolRpc) &&
+          savePolRpc.body?.p_policy?.grade_weight_pct === 25 &&
+          savePolRpc.body?.p_policy?.late_penalty_pct === 15 &&
+          savePolRpc.body?.p_policy?.drop_lowest === 1 &&
+          savePolRpc.body?.p_policy?.max_attempts === 3 &&
+          mon.consoleErrors.length === 0 &&
+          mon.pageErrors.length === 0,
+        `calSaved=${Boolean(saveCalRpc)}, polSaved=${Boolean(savePolRpc)}, errs=${mon.consoleErrors.length + mon.pageErrors.length}`
       );
 
       await ctx.close();

@@ -193,6 +193,7 @@ function listPublicFiles(dir) {
     "engine/pyquest-ui.css",
     "engine/cloud-sync.js",
     "engine/platform-shell.js",
+    "engine/pacing-engine.js",
     "engine/pyquest-core.js",
     "engine/deck-mastery.js",
     "engine/final-exam.js",
@@ -266,6 +267,7 @@ function listPublicFiles(dir) {
     const staticSrcs = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].map((m) => m[1]);
     const forbiddenEager = [
       "pyquest-core.js",
+      "pacing-engine.js",
       "registry.js",
       "bank-w01-w07.js",
       "bank-w08-w14.js",
@@ -340,6 +342,7 @@ function listPublicFiles(dir) {
       rel === "cp2/index.html" ||
       rel === "dsa/index.html" ||
       rel === "engine/pyquest-core.js" ||
+      rel === "engine/pacing-engine.js" ||
       rel === "engine/onboarding-help.js"
     );
   });
@@ -462,6 +465,7 @@ function listPublicFiles(dir) {
     "cp2/index.html",
     "dsa/index.html",
     "engine/platform-shell.js",
+    "engine/pacing-engine.js",
     "engine/onboarding-help.js",
     "engine/final-exam.js",
     "engine/pyquest-core.js",
@@ -541,7 +545,7 @@ function listPublicFiles(dir) {
       /GUEST_GRANT_KEY/.test(cloudSrc)
   );
   check(
-    "cloud-sync: exports all Step 2 auth, linking, per-course & teacher RPC wrappers",
+    "cloud-sync: exports all Step 2 + Step 3 auth, linking, pacing, checkpoint & teacher RPC wrappers",
     [
       "enterClassWithCode",
       "enterClassWithRoster",
@@ -560,7 +564,33 @@ function listPublicFiles(dir) {
       "getClassLeaderboard",
       "claimActivityReward",
       "startChallengeAttempt",
+      "getMyCoursePacing",
+      "getCachedPacing",
+      "startCheckpointAttempt",
+      "submitCheckpointAttempt",
+      "submitPlacementDiagnostic",
+      "teacherSetClassCalendar",
+      "teacherSetCheckpointPolicy",
+      "teacherSetCheckpointExcused",
+      "teacherGetClassPacingGrid",
     ].every((fn) => new RegExp(`\\b${fn}\\b`).test(cloudSrc))
+  );
+  check(
+    "cloud-sync: sanitizes checkpoint/diagnostic submissions (strips any client score/grade before RPC)",
+    /function\s+sanitizeServerSubmissions\b/.test(cloudSrc) &&
+      /sanitizeServerSubmissions\s*\(\s*submissions/.test(cloudSrc) &&
+      !/clean\.(?:score|raw_score|effective_score|grade)\s*=/.test(cloudSrc)
+  );
+
+  const pacingSrc = read("engine/pacing-engine.js");
+  check(
+    "pacing-engine: freezes non-writable globalThis.PQPacing & never builds client score fields in checkpoint submissions",
+    /Object\.defineProperty\(globalThis,\s*["']PQPacing["']/.test(pacingSrc) &&
+      /Object\.freeze\(\{[\s\S]*pickNextForYou/.test(pacingSrc) &&
+      /writable:\s*false/.test(pacingSrc) &&
+      /configurable:\s*false/.test(pacingSrc) &&
+      /engine\/pacing-engine\.js/.test(shellSrc) &&
+      !/out\.(?:score|raw_score|effective_score|grade)\s*=/.test(pacingSrc)
   );
 
   const teacherSrc = read("engine/teacher-mode.js");
@@ -572,12 +602,15 @@ function listPublicFiles(dir) {
       !/localStorage|URLSearchParams/.test(teacherSrc)
   );
   check(
-    "teacher-mode: CSV exports use UTF-8 BOM + formula-injection neutralization (= + - @ \\t \\r)",
+    "teacher-mode: CSV exports (PINs, Results, Pacing & Grades) use UTF-8 BOM + formula-injection neutralization (= + - @ \\t \\r)",
     /\\uFEFF/.test(teacherSrc) &&
       /\/\^\[=\+\\-@\\t\\r\]\//.test(teacherSrc) &&
       /Print PIN slips/.test(teacherSrc) &&
       /Download PINs \(CSV\)/.test(teacherSrc) &&
       /Download results \(CSV\)/.test(teacherSrc) &&
+      /Download Pacing & Grades CSV/.test(teacherSrc) &&
+      /renderCalendarPolicy/.test(teacherSrc) &&
+      /renderPacingGrades/.test(teacherSrc) &&
       /Delete class list/.test(teacherSrc)
   );
 
@@ -696,7 +729,7 @@ function listPublicFiles(dir) {
       : `${discoveredTables.length}/${discoveredTables.length} locked down`
   );
 
-  // Confirm core Step 2 tables exist
+  // Confirm core Step 2 + Step 3 tables exist
   const requiredCoreTables = [
     "public.courses",
     "public.user_roles",
@@ -718,6 +751,8 @@ function listPublicFiles(dir) {
     "public.league_evidence",
     "public.player_progress",
     "public.checkpoints",
+    "public.checkpoint_attempts",
+    "public.diagnostic_results",
     "public.grades",
     "public.teacher_answer_keys",
     "public.grader_cases",
@@ -727,9 +762,13 @@ function listPublicFiles(dir) {
   const discoveredSet = new Set(discoveredTables.map((t) => t.toLowerCase()));
   const missingCore = requiredCoreTables.filter((t) => !discoveredSet.has(t));
   check(
-    "sql: all 25 required Step 2 multi-course tables defined",
+    `sql: all ${requiredCoreTables.length} required Step 2 + Step 3 multi-course tables defined`,
     missingCore.length === 0,
-    missingCore.length ? `missing: ${missingCore.join(", ")}` : "25/25 present"
+    missingCore.length ? `missing: ${missingCore.join(", ")}` : `${requiredCoreTables.length}/${requiredCoreTables.length} present`
+  );
+  check(
+    "sql: diagnostic_results enforces counts_toward_grade = false (diagnostics never count in course grades)",
+    /create\s+table\s+if\s+not\s+exists\s+public\.diagnostic_results[\s\S]{0,1200}counts_toward_grade\s+boolean\s+not\s+null\s+default\s+false\s+check\s*\(\s*counts_toward_grade\s*=\s*false\s*\)/i.test(sql)
   );
 
   // 6d. pin_hash MUST NEVER be selectable by anon or authenticated
@@ -795,6 +834,9 @@ function listPublicFiles(dir) {
     "public.students",
     "public.attempts",
     "public.league_evidence",
+    "public.checkpoints",
+    "public.checkpoint_attempts",
+    "public.diagnostic_results",
     "public.grades",
   ];
   const badWriteTables = [];
@@ -861,6 +903,10 @@ function listPublicFiles(dir) {
     "public.teacher_get_class_progress",
     "public.teacher_get_league_analytics",
     "public.teacher_recompute_class_league",
+    "public.teacher_set_class_calendar",
+    "public.teacher_set_checkpoint_policy",
+    "public.teacher_set_checkpoint_excused",
+    "public.teacher_get_class_pacing_grid",
   ];
   const badAuthOnlyRpcs = [];
   for (const rpc of authOnlyRpcs) {
@@ -907,6 +953,11 @@ function listPublicFiles(dir) {
     "public.start_challenge_attempt",
     "public.claim_activity_reward",
     "public.get_class_leaderboard",
+    "public.compute_class_calendar_schedule",
+    "public.start_checkpoint_attempt",
+    "public.submit_checkpoint_attempt",
+    "public.submit_placement_diagnostic",
+    "public.get_my_course_pacing",
   ];
   const badGuestAuthRpcs = [];
   for (const rpc of guestAndAuthRpcs) {
@@ -928,6 +979,72 @@ function listPublicFiles(dir) {
     `sql: all ${guestAndAuthRpcs.length} PIN/Guest+Auth RPCs exist, revoke public/anon/auth, grant anon + authenticated`,
     badGuestAuthRpcs.length === 0,
     badGuestAuthRpcs.length ? badGuestAuthRpcs.join("; ") : `${guestAndAuthRpcs.length}/${guestAndAuthRpcs.length} verified`
+  );
+
+  // 6k. Step 3 internal private helpers MUST be revoked from public/anon/authenticated and NEVER granted
+  const privateStep3Helpers = [
+    "private.normalize_class_calendar",
+    "private.normalize_checkpoint_policy",
+    "private.grade_checkpoint_item",
+    "private.recompute_student_checkpoint_grade",
+  ];
+  const badPrivateHelpers = [];
+  for (const fn of privateStep3Helpers) {
+    const esc = fn.replace(".", "\\.");
+    const exists = new RegExp(`create\\s+or\\s+replace\\s+function\\s+${esc}\\b`, "i").test(sql);
+    const revoked = new RegExp(
+      `revoke\\s+all\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+from\\s+public,\\s*anon,\\s*authenticated`,
+      "i"
+    ).test(sql);
+    const grantedAny = new RegExp(
+      `grant\\s+execute\\s+on\\s+function\\s+${esc}\\([^)]*\\)\\s+to\\s+[^;]*(?:public|anon|authenticated)`,
+      "i"
+    ).test(sql);
+    if (!exists || !revoked || grantedAny) {
+      badPrivateHelpers.push(`${fn}(exists=${exists},rev=${revoked},granted=${grantedAny})`);
+    }
+  }
+  check(
+    `sql: all ${privateStep3Helpers.length} Step 3 private grading/calendar helpers revoked from public/anon/authenticated`,
+    badPrivateHelpers.length === 0,
+    badPrivateHelpers.length ? badPrivateHelpers.join("; ") : `${privateStep3Helpers.length}/${privateStep3Helpers.length} strictly server-internal`
+  );
+
+  // 6l. Zero client clock spoofing (no p_now parameter on any student/teacher Step 3 RPC) & zero client-side grade trust
+  const serverClockOnlyStep3Rpcs = [
+    "public.start_checkpoint_attempt",
+    "public.submit_checkpoint_attempt",
+    "public.submit_placement_diagnostic",
+    "public.get_my_course_pacing",
+    "public.teacher_set_class_calendar",
+    "public.teacher_set_checkpoint_policy",
+    "public.teacher_set_checkpoint_excused",
+    "public.teacher_get_class_pacing_grid",
+  ];
+  const pNowViolations = [];
+  for (const rpc of serverClockOnlyStep3Rpcs) {
+    const esc = rpc.replace(".", "\\.");
+    const m = sql.match(new RegExp(`create\\s+or\\s+replace\\s+function\\s+${esc}\\s*\\(([^)]*)\\)`, "i"));
+    if (!m || /\bp_now\b/i.test(m[1])) {
+      pNowViolations.push(rpc);
+    }
+  }
+  check(
+    `sql: ZERO client p_now parameter on all ${serverClockOnlyStep3Rpcs.length} Step 3 student/teacher RPCs (server clock now() only)`,
+    pNowViolations.length === 0,
+    pNowViolations.length ? `p_now found or missing fn: ${pNowViolations.join(", ")}` : `${serverClockOnlyStep3Rpcs.length}/${serverClockOnlyStep3Rpcs.length} use server now()`
+  );
+
+  const subChkStart = sql.indexOf("create or replace function public.submit_checkpoint_attempt");
+  const subChkEnd = sql.indexOf("create or replace function public.submit_placement_diagnostic");
+  const subChkBlock = subChkStart >= 0 && subChkEnd > subChkStart ? sql.slice(subChkStart, subChkEnd) : "";
+  check(
+    "sql: submit_checkpoint_attempt grades strictly via private.grade_checkpoint_item + recompute_student_checkpoint_grade (ZERO client score trust)",
+    subChkBlock.length > 0 &&
+      /private\.grade_checkpoint_item\s*\(/i.test(subChkBlock) &&
+      /private\.recompute_student_checkpoint_grade\s*\(/i.test(subChkBlock) &&
+      !/p_score|client_score|v_elem\s*->>\s*'(?:score|raw_score|effective_score|grade)'/i.test(subChkBlock),
+    "server-authoritative grading verified"
   );
 }
 

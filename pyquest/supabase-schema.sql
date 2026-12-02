@@ -999,21 +999,65 @@ using (
   or (select private.is_teacher())
 );
 
--- Checkpoints & Grades (ready for Step 3 weekly checkpoints & gradebooks)
+-- Checkpoints, Checkpoint Attempts, Placement Diagnostics & Server-Computed Grades (Step 3)
+-- Idempotent upgrade guard if migrating from a Step 2 placeholder database
+do $$
+begin
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'checkpoints'
+  ) and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'checkpoints' and column_name = 'student_id'
+  ) then
+    drop table if exists public.grades cascade;
+    drop table if exists public.checkpoints cascade;
+  elsif exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'grades'
+  ) and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'grades' and column_name = 'component'
+  ) then
+    drop table if exists public.grades cascade;
+  end if;
+end
+$$;
+
+-- Per-student, per-class, per-week checkpoint summary (written ONLY by server RPCs)
 create table if not exists public.checkpoints (
   id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
   class_id uuid not null references public.classes(id) on delete cascade,
   course_id text not null references public.courses(id),
   week smallint not null check (week between 1 and 20),
-  title text not null default '',
-  item_ids text[] not null default '{}'::text[],
+  first_attempt_score numeric(5,2) check (first_attempt_score is null or first_attempt_score between 0 and 100),
+  best_before_due_score numeric(5,2) check (best_before_due_score is null or best_before_due_score between 0 and 100),
+  best_after_due_score numeric(5,2) check (best_after_due_score is null or best_after_due_score between 0 and 100),
+  effective_score numeric(5,2) check (effective_score is null or effective_score between 0 and 100),
+  attempt_count integer not null default 0 check (attempt_count >= 0),
+  first_submitted_at timestamptz,
+  last_submitted_at timestamptz,
   due_at timestamptz,
-  max_attempts integer not null default 2 check (max_attempts >= 1),
-  randomized_variants boolean not null default true,
+  is_late boolean not null default false,
+  excused boolean not null default false,
+  excused_reason text,
+  excused_by uuid references auth.users(id) on delete set null,
+  excused_at timestamptz,
+  active_attempt_id uuid,
+  last_variant_index integer,
+  status text not null default 'not_started'
+    check (status in ('not_started', 'in_progress', 'submitted', 'late', 'excused')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint checkpoints_class_week_uniq unique (class_id, week)
+  constraint checkpoints_student_class_week_uniq unique (student_id, class_id, week)
 );
+
+create index if not exists idx_checkpoints_class_week
+  on public.checkpoints (class_id, week);
+
+create index if not exists idx_checkpoints_student_class
+  on public.checkpoints (student_id, class_id);
 
 drop trigger if exists trg_checkpoints_updated_at on public.checkpoints;
 create trigger trg_checkpoints_updated_at
@@ -1037,38 +1081,137 @@ begin
 end
 $$;
 
-create policy "enrolled members or teacher can read checkpoints"
+create policy "students read own checkpoints or teacher reads all"
 on public.checkpoints
 for select
 to authenticated
 using (
-  (select private.is_teacher())
-  or exists (
-    select 1
-    from public.class_memberships cm
-    where cm.class_id = public.checkpoints.class_id
-      and cm.student_id = (select private.student_id_for_auth_uid())
-      and cm.active = true
-  )
+  (student_id = (select private.student_id_for_auth_uid()) and not (select private.is_teacher()))
+  or (select private.is_teacher())
 );
 
-create table if not exists public.grades (
+-- Individual server-graded checkpoint attempts (RLS enabled, ZERO direct client access)
+create table if not exists public.checkpoint_attempts (
   id uuid primary key default gen_random_uuid(),
-  checkpoint_id uuid not null references public.checkpoints(id) on delete cascade,
+  student_id uuid not null references public.students(id) on delete cascade,
   class_id uuid not null references public.classes(id) on delete cascade,
   course_id text not null references public.courses(id),
-  student_id uuid not null references public.students(id) on delete cascade,
-  first_score numeric(5,2),
-  best_on_time_score numeric(5,2),
-  best_late_score numeric(5,2),
-  effective_score numeric(5,2),
-  attempt_count integer not null default 0 check (attempt_count >= 0),
+  week smallint not null check (week between 1 and 20),
+  attempt_number integer not null check (attempt_number >= 1),
+  variant_index integer not null default 0 check (variant_index >= 0),
+  variant_seed text not null check (length(btrim(variant_seed)) between 1 and 64),
+  item_ids jsonb not null default '[]'::jsonb,
+  started_at timestamptz not null default now(),
+  submitted_at timestamptz,
+  due_at timestamptz,
   is_late boolean not null default false,
-  excused boolean not null default false,
-  first_submitted_at timestamptz,
-  last_submitted_at timestamptz,
+  raw_score numeric(5,2) check (raw_score is null or raw_score between 0 and 100),
+  item_results jsonb not null default '[]'::jsonb,
+  status text not null default 'in_progress'
+    check (status in ('in_progress', 'submitted', 'expired')),
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint grades_checkpoint_student_uniq unique (checkpoint_id, student_id)
+  constraint checkpoint_attempts_student_class_week_num_uniq unique (student_id, class_id, week, attempt_number)
+);
+
+create index if not exists idx_checkpoint_attempts_class_week
+  on public.checkpoint_attempts (class_id, week, status);
+
+create index if not exists idx_checkpoint_attempts_student_class_week
+  on public.checkpoint_attempts (student_id, class_id, week, attempt_number desc);
+
+drop trigger if exists trg_checkpoint_attempts_updated_at on public.checkpoint_attempts;
+create trigger trg_checkpoint_attempts_updated_at
+before update on public.checkpoint_attempts
+for each row execute function public.set_updated_at();
+
+alter table public.checkpoint_attempts enable row level security;
+revoke all on table public.checkpoint_attempts from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'checkpoint_attempts'
+  loop
+    execute format('drop policy %I on public.checkpoint_attempts', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to checkpoint attempts"
+on public.checkpoint_attempts
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Ungraded placement diagnostic results (RLS enabled, ZERO direct client access, NEVER affects grades)
+create table if not exists public.diagnostic_results (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  class_id uuid references public.classes(id) on delete set null,
+  course_id text not null references public.courses(id),
+  diagnostic_id text not null check (length(btrim(diagnostic_id)) between 1 and 120),
+  overall_score numeric(5,2) not null default 0 check (overall_score between 0 and 100),
+  skill_scores jsonb not null default '{}'::jsonb,
+  weak_skills jsonb not null default '[]'::jsonb,
+  item_results jsonb not null default '[]'::jsonb,
+  counts_toward_grade boolean not null default false check (counts_toward_grade = false),
+  completed_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint diagnostic_results_student_course_diag_uniq unique (student_id, course_id, diagnostic_id)
+);
+
+create index if not exists idx_diagnostic_results_class_course
+  on public.diagnostic_results (class_id, course_id);
+
+drop trigger if exists trg_diagnostic_results_updated_at on public.diagnostic_results;
+create trigger trg_diagnostic_results_updated_at
+before update on public.diagnostic_results
+for each row execute function public.set_updated_at();
+
+alter table public.diagnostic_results enable row level security;
+revoke all on table public.diagnostic_results from public, anon, authenticated;
+
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'diagnostic_results'
+  loop
+    execute format('drop policy %I on public.diagnostic_results', p.policyname);
+  end loop;
+end
+$$;
+
+create policy "no direct client access to diagnostic results"
+on public.diagnostic_results
+for all
+to authenticated
+using (false)
+with check (false);
+
+-- Server-computed per-student, per-class grade components (ZERO client writes!)
+create table if not exists public.grades (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  class_id uuid not null references public.classes(id) on delete cascade,
+  course_id text not null references public.courses(id),
+  component text not null default 'checkpoints'
+    check (component in ('checkpoints', 'final_exam', 'project', 'overall')),
+  score numeric(5,2) check (score is null or score between 0 and 100),
+  max_score numeric(5,2) not null default 100 check (max_score > 0),
+  weight_pct numeric(5,2) not null default 20 check (weight_pct between 0 and 100),
+  weighted_score numeric(6,2) check (weighted_score is null or weighted_score >= 0),
+  breakdown jsonb not null default '{}'::jsonb,
+  computed_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint grades_student_class_component_uniq unique (student_id, class_id, component)
 );
 
 create index if not exists idx_grades_class_student
@@ -5378,26 +5521,83 @@ begin
       end if;
     end loop;
 
-    -- 6) Merge checkpoint grades
-    insert into public.grades (
-      checkpoint_id, class_id, course_id, student_id,
-      first_score, best_on_time_score, best_late_score, effective_score,
-      attempt_count, is_late, excused, first_submitted_at, last_submitted_at
+    -- 6) Merge Step 3 checkpoints, checkpoint_attempts, diagnostic_results & grades
+    update public.checkpoint_attempts ca
+    set student_id = v_target.id,
+        attempt_number = ca.attempt_number + coalesce((
+          select max(ca2.attempt_number)
+          from public.checkpoint_attempts ca2
+          where ca2.student_id = v_target.id
+            and ca2.class_id = ca.class_id
+            and ca2.week = ca.week
+        ), 0),
+        updated_at = now()
+    where ca.student_id = v_google_stu.id;
+
+    insert into public.checkpoints (
+      student_id, class_id, course_id, week,
+      first_attempt_score, best_before_due_score, best_after_due_score, effective_score,
+      attempt_count, first_submitted_at, last_submitted_at, due_at, is_late,
+      excused, excused_reason, excused_by, excused_at, active_attempt_id, last_variant_index, status
     )
     select
-      g.checkpoint_id, g.class_id, g.course_id, v_target.id,
-      g.first_score, g.best_on_time_score, g.best_late_score, g.effective_score,
-      g.attempt_count, g.is_late, g.excused, g.first_submitted_at, g.last_submitted_at
-    from public.grades g
-    where g.student_id = v_google_stu.id
-    on conflict (checkpoint_id, student_id) do update set
-      first_score = coalesce(public.grades.first_score, excluded.first_score),
-      best_on_time_score = greatest(coalesce(public.grades.best_on_time_score, 0), coalesce(excluded.best_on_time_score, 0)),
-      best_late_score = greatest(coalesce(public.grades.best_late_score, 0), coalesce(excluded.best_late_score, 0)),
-      effective_score = greatest(coalesce(public.grades.effective_score, 0), coalesce(excluded.effective_score, 0)),
-      attempt_count = public.grades.attempt_count + excluded.attempt_count,
-      excused = (public.grades.excused or excluded.excused),
+      v_target.id, cp.class_id, cp.course_id, cp.week,
+      cp.first_attempt_score, cp.best_before_due_score, cp.best_after_due_score, cp.effective_score,
+      cp.attempt_count, cp.first_submitted_at, cp.last_submitted_at, cp.due_at, cp.is_late,
+      cp.excused, cp.excused_reason, cp.excused_by, cp.excused_at, cp.active_attempt_id, cp.last_variant_index, cp.status
+    from public.checkpoints cp
+    where cp.student_id = v_google_stu.id
+    on conflict (student_id, class_id, week) do update set
+      first_attempt_score = coalesce(public.checkpoints.first_attempt_score, excluded.first_attempt_score),
+      best_before_due_score = case
+        when public.checkpoints.best_before_due_score is null then excluded.best_before_due_score
+        when excluded.best_before_due_score is null then public.checkpoints.best_before_due_score
+        else greatest(public.checkpoints.best_before_due_score, excluded.best_before_due_score)
+      end,
+      best_after_due_score = case
+        when public.checkpoints.best_after_due_score is null then excluded.best_after_due_score
+        when excluded.best_after_due_score is null then public.checkpoints.best_after_due_score
+        else greatest(public.checkpoints.best_after_due_score, excluded.best_after_due_score)
+      end,
+      effective_score = case
+        when public.checkpoints.excused or excluded.excused then null
+        when public.checkpoints.effective_score is null then excluded.effective_score
+        when excluded.effective_score is null then public.checkpoints.effective_score
+        else greatest(public.checkpoints.effective_score, excluded.effective_score)
+      end,
+      attempt_count = public.checkpoints.attempt_count + excluded.attempt_count,
+      first_submitted_at = least(
+        coalesce(public.checkpoints.first_submitted_at, excluded.first_submitted_at),
+        coalesce(excluded.first_submitted_at, public.checkpoints.first_submitted_at)
+      ),
+      last_submitted_at = greatest(
+        coalesce(public.checkpoints.last_submitted_at, excluded.last_submitted_at),
+        coalesce(excluded.last_submitted_at, public.checkpoints.last_submitted_at)
+      ),
+      excused = (public.checkpoints.excused or excluded.excused),
+      excused_reason = coalesce(public.checkpoints.excused_reason, excluded.excused_reason),
+      excused_by = coalesce(public.checkpoints.excused_by, excluded.excused_by),
+      excused_at = coalesce(public.checkpoints.excused_at, excluded.excused_at),
       updated_at = now();
+
+    insert into public.diagnostic_results (
+      student_id, class_id, course_id, diagnostic_id,
+      overall_score, skill_scores, weak_skills, item_results, counts_toward_grade, completed_at
+    )
+    select
+      v_target.id, dr.class_id, dr.course_id, dr.diagnostic_id,
+      dr.overall_score, dr.skill_scores, dr.weak_skills, dr.item_results, false, dr.completed_at
+    from public.diagnostic_results dr
+    where dr.student_id = v_google_stu.id
+    on conflict (student_id, course_id, diagnostic_id) do update set
+      overall_score = case when excluded.completed_at >= public.diagnostic_results.completed_at then excluded.overall_score else public.diagnostic_results.overall_score end,
+      skill_scores = case when excluded.completed_at >= public.diagnostic_results.completed_at then excluded.skill_scores else public.diagnostic_results.skill_scores end,
+      weak_skills = case when excluded.completed_at >= public.diagnostic_results.completed_at then excluded.weak_skills else public.diagnostic_results.weak_skills end,
+      item_results = case when excluded.completed_at >= public.diagnostic_results.completed_at then excluded.item_results else public.diagnostic_results.item_results end,
+      completed_at = greatest(public.diagnostic_results.completed_at, excluded.completed_at),
+      updated_at = now();
+
+    delete from public.grades where student_id = v_google_stu.id;
 
     -- 7) Move active grants & audit rows, then remove the merged Google-only row
     update public.class_guest_grants set student_id = v_target.id where student_id = v_google_stu.id;
@@ -5426,6 +5626,17 @@ begin
   loop
     perform private.refresh_student_course_metrics(v_target.id, v_cid, null);
   end loop;
+
+  -- Recompute server checkpoint grades for any classes where checkpoints were merged
+  if v_has_google_stu then
+    for v_pp in
+      select distinct cp.class_id
+      from public.checkpoints cp
+      where cp.student_id = v_target.id
+    loop
+      perform private.recompute_student_checkpoint_grade(v_target.id, v_pp.class_id, now());
+    end loop;
+  end if;
 
   perform private.log_competitive_event(
     v_target.id, v_uid, null, 'account_linked', null, null, null, null,
@@ -7772,7 +7983,9 @@ begin
   -- Remove passes issued for this class
   delete from public.class_guest_grants where class_id = p_class_id;
 
-  -- Remove class-scoped grades
+  -- Remove class-scoped checkpoints, attempts & grades
+  delete from public.checkpoint_attempts where class_id = p_class_id;
+  delete from public.checkpoints where class_id = p_class_id;
   delete from public.grades where class_id = p_class_id;
 
   -- Remove course-scoped data for students whose only class in this course was p_class_id
@@ -7793,6 +8006,9 @@ begin
     where student_id = any(v_course_only_sids) and course_id = v_class.course_id;
 
     delete from public.league_evidence
+    where student_id = any(v_course_only_sids) and course_id = v_class.course_id;
+
+    delete from public.diagnostic_results
     where student_id = any(v_course_only_sids) and course_id = v_class.course_id;
   end if;
 
@@ -8511,6 +8727,2834 @@ $$;
 
 revoke all on function public.get_vault_status(text) from public, anon, authenticated;
 grant execute on function public.get_vault_status(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 12) Step 3: Per-Class Course Calendar, Checkpoint Policy, Server-Graded
+--     Checkpoints & Attempts, Ungraded Placement Diagnostics & Pacing Grid
+-- ---------------------------------------------------------------------------
+
+-- 12a) Normalize per-class calendar JSONB with safe defaults (internal helper)
+create or replace function private.normalize_class_calendar(p_calendar jsonb)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_cal jsonb;
+  v_total_weeks integer := 14;
+  v_term_start date := null;
+  v_ts_text text;
+  v_days integer[] := array[]::integer[];
+  v_holidays date[] := array[]::date[];
+  v_exam_weeks integer[] := array[]::integer[];
+  v_overrides jsonb := '{}'::jsonb;
+  v_open_all boolean := false;
+  v_tz text := 'Europe/Istanbul';
+  v_elem jsonb;
+  v_num integer;
+  v_dt date;
+  v_k text;
+  v_v text;
+begin
+  v_cal := case when p_calendar is not null and jsonb_typeof(p_calendar) = 'object' then p_calendar else '{}'::jsonb end;
+
+  if coalesce(v_cal ->> 'total_weeks', '') ~ '^\d+$' then
+    v_total_weeks := greatest(1, least(20, (v_cal ->> 'total_weeks')::integer));
+  end if;
+
+  v_ts_text := nullif(btrim(coalesce(v_cal ->> 'term_start', '')), '');
+  if v_ts_text is not null and v_ts_text ~ '^\d{4}-\d{2}-\d{2}$' then
+    begin
+      v_term_start := v_ts_text::date;
+    exception when others then
+      v_term_start := null;
+    end;
+  end if;
+
+  if jsonb_typeof(v_cal -> 'class_days') = 'array' then
+    for v_elem in select value from jsonb_array_elements(v_cal -> 'class_days') loop
+      if coalesce(v_elem #>> '{}', '') ~ '^[1-7]$' then
+        v_num := (v_elem #>> '{}')::integer;
+        if not (v_num = any(v_days)) then
+          v_days := array_append(v_days, v_num);
+        end if;
+      end if;
+    end loop;
+  end if;
+  if coalesce(cardinality(v_days), 0) = 0 then
+    v_days := array[1];
+  else
+    select array_agg(d order by d asc) into v_days from unnest(v_days) as d;
+  end if;
+
+  if jsonb_typeof(v_cal -> 'holidays') = 'array' then
+    for v_elem in select value from jsonb_array_elements(v_cal -> 'holidays') loop
+      v_ts_text := btrim(coalesce(v_elem #>> '{}', ''));
+      if v_ts_text ~ '^\d{4}-\d{2}-\d{2}$' then
+        begin
+          v_dt := v_ts_text::date;
+          if not (v_dt = any(v_holidays)) then
+            v_holidays := array_append(v_holidays, v_dt);
+          end if;
+        exception when others then
+          null;
+        end;
+      end if;
+    end loop;
+    if coalesce(cardinality(v_holidays), 0) > 0 then
+      select array_agg(h order by h asc) into v_holidays from unnest(v_holidays) as h;
+    end if;
+  end if;
+
+  if jsonb_typeof(v_cal -> 'exam_weeks') = 'array' then
+    for v_elem in select value from jsonb_array_elements(v_cal -> 'exam_weeks') loop
+      if coalesce(v_elem #>> '{}', '') ~ '^\d+$' then
+        v_num := (v_elem #>> '{}')::integer;
+        if v_num between 1 and v_total_weeks and not (v_num = any(v_exam_weeks)) then
+          v_exam_weeks := array_append(v_exam_weeks, v_num);
+        end if;
+      end if;
+    end loop;
+    if coalesce(cardinality(v_exam_weeks), 0) > 0 then
+      select array_agg(w order by w asc) into v_exam_weeks from unnest(v_exam_weeks) as w;
+    end if;
+  end if;
+
+  if jsonb_typeof(v_cal -> 'week_overrides') = 'object' then
+    for v_k, v_v in select key, value #>> '{}' from jsonb_each(v_cal -> 'week_overrides') loop
+      if v_k ~ '^\d+$' and v_k::integer between 1 and v_total_weeks then
+        v_v := lower(btrim(coalesce(v_v, '')));
+        if v_v in ('open', 'locked') then
+          v_overrides := v_overrides || jsonb_build_object(v_k::integer::text, v_v);
+        end if;
+      end if;
+    end loop;
+  end if;
+
+  if coalesce(v_cal ->> 'open_all_weeks', '') in ('true', 'false') then
+    v_open_all := (v_cal ->> 'open_all_weeks')::boolean;
+  end if;
+
+  if nullif(btrim(coalesce(v_cal ->> 'timezone', '')), '') is not null then
+    if exists (select 1 from pg_catalog.pg_timezone_names where name = btrim(v_cal ->> 'timezone')) then
+      v_tz := btrim(v_cal ->> 'timezone');
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'term_start', case when v_term_start is not null then to_char(v_term_start, 'YYYY-MM-DD') else null end,
+    'class_days', coalesce(to_jsonb(v_days), '[1]'::jsonb),
+    'holidays', coalesce((select jsonb_agg(to_char(h, 'YYYY-MM-DD') order by h) from unnest(v_holidays) as h), '[]'::jsonb),
+    'exam_weeks', coalesce(to_jsonb(v_exam_weeks), '[]'::jsonb),
+    'week_overrides', v_overrides,
+    'open_all_weeks', v_open_all,
+    'total_weeks', v_total_weeks,
+    'timezone', v_tz
+  );
+end;
+$$;
+
+revoke all on function private.normalize_class_calendar(jsonb) from public, anon, authenticated;
+
+-- 12b) Normalize per-class checkpoint policy JSONB with safe defaults (internal helper)
+create or replace function private.normalize_checkpoint_policy(p_policy jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_pol jsonb;
+  v_weight numeric := 20;
+  v_late numeric := 0;
+  v_drop integer := 0;
+  v_max_att integer := 2;
+  v_retry_new boolean := true;
+begin
+  v_pol := case when p_policy is not null and jsonb_typeof(p_policy) = 'object' then p_policy else '{}'::jsonb end;
+
+  if coalesce(v_pol ->> 'grade_weight_pct', '') ~ '^\d+(?:\.\d+)?$' then
+    v_weight := greatest(0::numeric, least(100::numeric, round((v_pol ->> 'grade_weight_pct')::numeric, 2)));
+  end if;
+
+  if coalesce(v_pol ->> 'late_penalty_pct', '') ~ '^\d+(?:\.\d+)?$' then
+    v_late := greatest(0::numeric, least(100::numeric, round((v_pol ->> 'late_penalty_pct')::numeric, 2)));
+  end if;
+
+  if coalesce(v_pol ->> 'drop_lowest', '') ~ '^\d+$' then
+    v_drop := greatest(0, least(10, (v_pol ->> 'drop_lowest')::integer));
+  end if;
+
+  if coalesce(v_pol ->> 'max_attempts', '') ~ '^\d+$' then
+    v_max_att := greatest(1, least(10, (v_pol ->> 'max_attempts')::integer));
+  end if;
+
+  if coalesce(v_pol ->> 'retry_new_variant', '') in ('true', 'false') then
+    v_retry_new := (v_pol ->> 'retry_new_variant')::boolean;
+  end if;
+
+  return jsonb_build_object(
+    'grade_weight_pct', v_weight,
+    'late_penalty_pct', v_late,
+    'drop_lowest', v_drop,
+    'max_attempts', v_max_att,
+    'retry_new_variant', v_retry_new
+  );
+end;
+$$;
+
+revoke all on function private.normalize_checkpoint_policy(jsonb) from public, anon, authenticated;
+
+-- 12c) Pure server calendar engine: computes open/due timestamps & lock state for every week
+create or replace function public.compute_class_calendar_schedule(
+  p_calendar jsonb,
+  p_now timestamptz default now()
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_cal jsonb;
+  v_now timestamptz;
+  v_total_weeks integer := 14;
+  v_term_start date := null;
+  v_ts_text text;
+  v_days integer[] := array[]::integer[];
+  v_holidays date[] := array[]::date[];
+  v_exam_weeks integer[] := array[]::integer[];
+  v_overrides jsonb := '{}'::jsonb;
+  v_open_all boolean := false;
+  v_tz text := 'Europe/Istanbul';
+  v_elem jsonb;
+  v_num integer;
+  v_dt date;
+  v_k text;
+  v_v text;
+  v_open_dates date[];
+  v_due_dates date[];
+  v_open_ats timestamptz[];
+  v_due_ats timestamptz[];
+  v_w integer;
+  v_cur_date date;
+  v_prev_open date := null;
+  v_due_date date;
+  v_guard integer;
+  v_current_week integer := 0;
+  v_override text;
+  v_is_exam boolean;
+  v_is_future boolean;
+  v_is_current boolean;
+  v_is_past boolean;
+  v_unlocked boolean;
+  v_out jsonb := '[]'::jsonb;
+begin
+  v_now := coalesce(p_now, now());
+  v_cal := case when p_calendar is not null and jsonb_typeof(p_calendar) = 'object' then p_calendar else '{}'::jsonb end;
+
+  if coalesce(v_cal ->> 'total_weeks', '') ~ '^\d+$' then
+    v_total_weeks := greatest(1, least(20, (v_cal ->> 'total_weeks')::integer));
+  end if;
+
+  v_ts_text := nullif(btrim(coalesce(v_cal ->> 'term_start', '')), '');
+  if v_ts_text is not null and v_ts_text ~ '^\d{4}-\d{2}-\d{2}$' then
+    begin
+      v_term_start := v_ts_text::date;
+    exception when others then
+      v_term_start := null;
+    end;
+  end if;
+
+  if jsonb_typeof(v_cal -> 'class_days') = 'array' then
+    for v_elem in select value from jsonb_array_elements(v_cal -> 'class_days') loop
+      if coalesce(v_elem #>> '{}', '') ~ '^[1-7]$' then
+        v_num := (v_elem #>> '{}')::integer;
+        if not (v_num = any(v_days)) then
+          v_days := array_append(v_days, v_num);
+        end if;
+      end if;
+    end loop;
+  end if;
+  if coalesce(cardinality(v_days), 0) = 0 then
+    v_days := array[1];
+  else
+    select array_agg(d order by d asc) into v_days from unnest(v_days) as d;
+  end if;
+
+  if jsonb_typeof(v_cal -> 'holidays') = 'array' then
+    for v_elem in select value from jsonb_array_elements(v_cal -> 'holidays') loop
+      v_ts_text := btrim(coalesce(v_elem #>> '{}', ''));
+      if v_ts_text ~ '^\d{4}-\d{2}-\d{2}$' then
+        begin
+          v_dt := v_ts_text::date;
+          if not (v_dt = any(v_holidays)) then
+            v_holidays := array_append(v_holidays, v_dt);
+          end if;
+        exception when others then
+          null;
+        end;
+      end if;
+    end loop;
+  end if;
+
+  if jsonb_typeof(v_cal -> 'exam_weeks') = 'array' then
+    for v_elem in select value from jsonb_array_elements(v_cal -> 'exam_weeks') loop
+      if coalesce(v_elem #>> '{}', '') ~ '^\d+$' then
+        v_num := (v_elem #>> '{}')::integer;
+        if v_num between 1 and v_total_weeks and not (v_num = any(v_exam_weeks)) then
+          v_exam_weeks := array_append(v_exam_weeks, v_num);
+        end if;
+      end if;
+    end loop;
+  end if;
+
+  if jsonb_typeof(v_cal -> 'week_overrides') = 'object' then
+    for v_k, v_v in select key, value #>> '{}' from jsonb_each(v_cal -> 'week_overrides') loop
+      if v_k ~ '^\d+$' and v_k::integer between 1 and v_total_weeks then
+        v_v := lower(btrim(coalesce(v_v, '')));
+        if v_v in ('open', 'locked') then
+          v_overrides := v_overrides || jsonb_build_object(v_k::integer::text, v_v);
+        end if;
+      end if;
+    end loop;
+  end if;
+
+  if coalesce(v_cal ->> 'open_all_weeks', '') in ('true', 'false') then
+    v_open_all := (v_cal ->> 'open_all_weeks')::boolean;
+  end if;
+
+  if nullif(btrim(coalesce(v_cal ->> 'timezone', '')), '') is not null then
+    if exists (select 1 from pg_catalog.pg_timezone_names where name = btrim(v_cal ->> 'timezone')) then
+      v_tz := btrim(v_cal ->> 'timezone');
+    end if;
+  end if;
+
+  -- Unconfigured calendar: graceful fallback with all non-locked weeks unlocked
+  if v_term_start is null then
+    for v_w in 1..v_total_weeks loop
+      v_override := nullif(v_overrides ->> (v_w::text), '');
+      v_is_exam := (v_w = any(v_exam_weeks));
+      v_unlocked := case
+        when v_override = 'locked' then false
+        else true
+      end;
+      v_out := v_out || jsonb_build_array(
+        jsonb_build_object(
+          'week', v_w,
+          'open_date', null,
+          'open_at', null,
+          'due_date', null,
+          'due_at', null,
+          'is_exam_week', v_is_exam,
+          'override', v_override,
+          'unlocked', v_unlocked,
+          'is_current', (v_w = 1),
+          'is_past', false,
+          'is_future', false
+        )
+      );
+    end loop;
+    return v_out;
+  end if;
+
+  v_open_dates := array_fill(null::date, array[v_total_weeks]);
+  v_due_dates := array_fill(null::date, array[v_total_weeks]);
+  v_open_ats := array_fill(null::timestamptz, array[v_total_weeks]);
+  v_due_ats := array_fill(null::timestamptz, array[v_total_weeks]);
+
+  for v_w in 1..v_total_weeks loop
+    if v_w = 1 then
+      v_cur_date := v_term_start;
+    else
+      -- Monday of the next ISO week after the previous week's open date
+      v_cur_date := (date_trunc('week', v_prev_open::timestamp)::date + 7);
+    end if;
+
+    v_guard := 0;
+    while v_guard < 400 loop
+      if extract(isodow from v_cur_date)::integer = any(v_days)
+         and not (v_cur_date = any(v_holidays)) then
+        exit;
+      end if;
+      v_cur_date := v_cur_date + 1;
+      v_guard := v_guard + 1;
+    end loop;
+
+    v_open_dates[v_w] := v_cur_date;
+    v_prev_open := v_cur_date;
+
+    -- Next class day strictly after v_cur_date skipping holidays
+    v_due_date := v_cur_date + 1;
+    v_guard := 0;
+    while v_guard < 400 loop
+      if extract(isodow from v_due_date)::integer = any(v_days)
+         and not (v_due_date = any(v_holidays)) then
+        exit;
+      end if;
+      v_due_date := v_due_date + 1;
+      v_guard := v_guard + 1;
+    end loop;
+
+    v_due_dates[v_w] := v_due_date;
+    v_open_ats[v_w] := (v_cur_date::timestamp at time zone v_tz);
+    v_due_ats[v_w] := ((v_due_date::timestamp + interval '23 hours 59 minutes 59 seconds') at time zone v_tz);
+
+    if v_open_ats[v_w] <= v_now then
+      v_current_week := v_w;
+    end if;
+  end loop;
+
+  for v_w in 1..v_total_weeks loop
+    v_override := nullif(v_overrides ->> (v_w::text), '');
+    v_is_exam := (v_w = any(v_exam_weeks));
+    v_is_future := (v_open_ats[v_w] > v_now);
+    v_is_current := (v_current_week > 0 and v_w = v_current_week);
+    v_is_past := (v_current_week > 0 and v_w < v_current_week);
+    v_unlocked := case
+      when v_override = 'locked' then false
+      when v_open_all then true
+      when v_override = 'open' then true
+      else not v_is_future
+    end;
+
+    v_out := v_out || jsonb_build_array(
+      jsonb_build_object(
+        'week', v_w,
+        'open_date', to_char(v_open_dates[v_w], 'YYYY-MM-DD'),
+        'open_at', v_open_ats[v_w],
+        'due_date', to_char(v_due_dates[v_w], 'YYYY-MM-DD'),
+        'due_at', v_due_ats[v_w],
+        'is_exam_week', v_is_exam,
+        'override', v_override,
+        'unlocked', v_unlocked,
+        'is_current', v_is_current,
+        'is_past', v_is_past,
+        'is_future', v_is_future
+      )
+    );
+  end loop;
+
+  return v_out;
+end;
+$$;
+
+revoke all on function public.compute_class_calendar_schedule(jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function public.compute_class_calendar_schedule(jsonb, timestamptz) to anon, authenticated;
+
+-- 12d) Internal server-only single-item grader for checkpoints & placement diagnostics
+--      NEVER trusts any client-supplied score, ok, passed, or correct field!
+create or replace function private.grade_checkpoint_item(
+  p_course_id text,
+  p_item_id text,
+  p_mode text,
+  p_submission jsonb,
+  p_variant_index integer default 0
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_cid text;
+  v_raw_id text;
+  v_item_id text;
+  v_mode text;
+  v_sub jsonb;
+  v_vidx integer;
+  v_gc public.grader_cases%rowtype;
+  v_has_gc boolean := false;
+  v_key public.teacher_answer_keys%rowtype;
+  v_has_key boolean := false;
+  v_spec jsonb;
+  v_variants jsonb;
+  v_var_obj jsonb;
+  v_tests jsonb;
+  v_results jsonb;
+  v_total integer := 0;
+  v_passed integer := 0;
+  v_i integer;
+  v_exp jsonb;
+  v_res jsonb;
+  v_kind text;
+  v_ok boolean;
+  v_err text;
+  v_got_out text;
+  v_got_val text;
+  v_exp_str text;
+  v_exp_type text;
+  v_got_type text;
+  v_na numeric;
+  v_nb numeric;
+  v_all_passed boolean := false;
+  v_expected text;
+  v_submitted text;
+  v_line integer;
+  v_opt_mis jsonb;
+  v_mis text := null;
+  v_correct_order jsonb;
+  v_steps jsonb;
+  v_exp_arr text[] := array[]::text[];
+  v_sub_arr text[] := array[]::text[];
+  v_elem jsonb;
+  v_skills jsonb := '[]'::jsonb;
+  v_act_skills text[];
+begin
+  v_cid := lower(btrim(coalesce(p_course_id, '')));
+  v_raw_id := left(btrim(coalesce(p_item_id, '')), 120);
+  v_item_id := private.canonicalize_activity_id(v_raw_id);
+  v_mode := lower(btrim(coalesce(nullif(p_mode, ''), 'quiz')));
+  v_sub := case when p_submission is not null and jsonb_typeof(p_submission) = 'object' then p_submission else '{}'::jsonb end;
+  v_vidx := greatest(0, coalesce(p_variant_index, 0));
+
+  if v_item_id = '' then
+    return jsonb_build_object(
+      'item_id', v_raw_id, 'mode', v_mode, 'correct', false, 'score', 0,
+      'skills', '[]'::jsonb, 'misconception', null, 'message', 'Invalid item id.'
+    );
+  end if;
+
+  select * into v_key
+  from public.teacher_answer_keys
+  where item_id in (v_raw_id, v_item_id)
+    and course_id = v_cid
+  order by case when item_id = v_raw_id then 0 else 1 end
+  limit 1;
+  v_has_key := found;
+
+  select * into v_gc
+  from public.grader_cases
+  where item_id in (v_raw_id, v_item_id)
+    and course_id = v_cid
+  order by case when item_id = v_raw_id then 0 else 1 end
+  limit 1;
+  v_has_gc := found;
+
+  -- Extract authoritative skills metadata for diagnostics & misconception tracking
+  if v_has_key and jsonb_typeof(v_key.step_meta -> 'skills') = 'array' and jsonb_array_length(v_key.step_meta -> 'skills') > 0 then
+    v_skills := v_key.step_meta -> 'skills';
+  else
+    select a.skills into v_act_skills
+    from public.activities a
+    where a.id in (v_raw_id, v_item_id) and a.course_id = v_cid
+    limit 1;
+    if v_act_skills is not null and coalesce(cardinality(v_act_skills), 0) > 0 then
+      v_skills := to_jsonb(v_act_skills);
+    elsif v_has_key and nullif(btrim(coalesce(v_key.concept, '')), '') is not null then
+      v_skills := jsonb_build_array(lower(btrim(v_key.concept)));
+    end if;
+  end if;
+
+  -- 1) Code / Harness-graded item (grader_cases)
+  if v_has_gc and (
+    v_mode in ('code', 'golf', 'professor', 'bot', 'codebots', 'parsons', 'algo_arena', 'measure', 'bug_fix')
+    or (v_mode = 'bug' and jsonb_typeof(v_sub -> 'results') = 'array')
+    or (not v_has_key and jsonb_typeof(v_sub -> 'results') = 'array')
+  ) then
+    v_spec := coalesce(nullif(v_gc.specs, '{}'::jsonb), v_gc.payload);
+    v_tests := v_spec -> 'tests';
+    if jsonb_typeof(v_spec -> 'variants') = 'array' and jsonb_array_length(v_spec -> 'variants') > 0 then
+      v_var_obj := (v_spec -> 'variants') -> (v_vidx % jsonb_array_length(v_spec -> 'variants'));
+      if jsonb_typeof(v_var_obj -> 'tests') = 'array' then
+        v_tests := v_var_obj -> 'tests';
+      end if;
+    end if;
+
+    v_results := v_sub -> 'results';
+    if v_tests is null or jsonb_typeof(v_tests) <> 'array' or jsonb_array_length(v_tests) = 0 then
+      return jsonb_build_object(
+        'item_id', v_raw_id, 'mode', v_gc.kind, 'correct', false, 'score', 0,
+        'passed_tests', 0, 'total_tests', 0, 'skills', v_skills, 'misconception', null,
+        'message', 'Grader tests are not configured for this item.'
+      );
+    end if;
+
+    v_total := jsonb_array_length(v_tests);
+    if v_results is null or jsonb_typeof(v_results) <> 'array' then
+      return jsonb_build_object(
+        'item_id', v_raw_id, 'mode', v_gc.kind, 'correct', false, 'score', 0,
+        'passed_tests', 0, 'total_tests', v_total, 'skills', v_skills, 'misconception', null,
+        'message', 'No test results submitted.'
+      );
+    end if;
+
+    for v_i in 0..(v_total - 1) loop
+      v_exp := v_tests -> v_i;
+      v_kind := coalesce(v_exp ->> 'kind', 'output');
+
+      select elem into v_res
+      from jsonb_array_elements(v_results) as elem
+      where (elem ->> 'idx') ~ '^\d+$' and (elem ->> 'idx')::integer = v_i
+      limit 1;
+      if v_res is null then v_res := v_results -> v_i; end if;
+      if v_res is not null and jsonb_typeof(v_res) <> 'object' then v_res := null; end if;
+
+      v_ok := false;
+      v_err := null;
+      if v_res is not null then
+        if jsonb_typeof(v_res -> 'error') = 'object' then
+          v_err := coalesce(v_res -> 'error' ->> 'type', 'RuntimeError');
+        elsif (v_res ->> 'err') is not null and length(v_res ->> 'err') > 0 then
+          v_err := v_res ->> 'err';
+        end if;
+      end if;
+
+      if v_res is null or v_err is not null then
+        v_ok := false;
+      elsif v_kind = 'output' then
+        v_got_out := coalesce(v_res ->> 'out', '');
+        v_exp_str := coalesce(v_exp ->> 'exp', '');
+        v_ok := private.same_text(v_exp_str, v_got_out);
+      elsif v_kind = 'value' then
+        v_exp_str := coalesce(v_exp ->> 'exp', '');
+        v_exp_type := coalesce(v_exp ->> 'exp_type', '');
+        v_got_val := coalesce(v_res ->> 'val', '');
+        v_got_type := coalesce(v_res ->> 'val_type', '');
+
+        if (v_res ? 'val_json') and (v_exp ? 'exp_json')
+           and not (jsonb_typeof(v_res -> 'val_json') = 'null' and v_got_type <> '' and v_got_type <> 'NoneType')
+           and not (jsonb_typeof(v_exp -> 'exp_json') = 'null' and v_exp_type <> '' and v_exp_type <> 'NoneType')
+           and not (
+             pg_catalog.strpos((v_res -> 'val_json')::text, '"__dict_non_str__"') > 0
+             and pg_catalog.strpos((v_exp -> 'exp_json')::text, '"__dict_non_str__"') = 0
+           ) then
+          if (v_exp_type = 'bool' and v_got_type <> '' and v_got_type <> 'bool')
+             or (v_exp_type <> 'bool' and v_got_type = 'bool')
+             or (v_exp_type = 'tuple' and v_got_type = 'list')
+             or (v_exp_type = 'list' and v_got_type = 'tuple') then
+            v_ok := false;
+          else
+            v_ok := private.same_json_value(v_exp -> 'exp_json', v_res -> 'val_json', 0);
+          end if;
+        else
+          if btrim(v_got_val) = btrim(v_exp_str) then
+            v_ok := true;
+          elsif v_exp_type in ('dict_non_str', 'dict') and v_got_type in ('dict_non_str', 'dict', '') then
+            v_ok := (private.canonical_py_dict(v_exp_str) is not null and private.canonical_py_dict(v_exp_str) = private.canonical_py_dict(v_got_val));
+          elsif v_exp_type in ('int', 'float') then
+            begin
+              v_na := btrim(v_exp_str)::numeric;
+              v_nb := btrim(v_got_val)::numeric;
+              v_ok := abs(v_na - v_nb) <= greatest(1e-5::numeric, 1e-5::numeric * greatest(abs(v_na), abs(v_nb)));
+            exception when others then
+              v_ok := false;
+            end;
+          elsif (v_exp ? 'exp_json') and jsonb_typeof(v_exp -> 'exp_json') <> 'null' then
+            begin
+              v_ok := private.same_json_value(v_exp -> 'exp_json', v_got_val::jsonb, 0);
+            exception when others then
+              v_ok := false;
+            end;
+          end if;
+        end if;
+      end if;
+
+      if v_ok then
+        v_passed := v_passed + 1;
+      elsif v_mis is null and nullif(btrim(coalesce(v_exp ->> 'mis', '')), '') is not null then
+        v_mis := btrim(v_exp ->> 'mis');
+      end if;
+    end loop;
+
+    v_all_passed := (v_total > 0 and v_passed = v_total);
+    return jsonb_build_object(
+      'item_id', v_raw_id,
+      'mode', v_gc.kind,
+      'correct', v_all_passed,
+      'score', case when v_all_passed then 100 else 0 end,
+      'passed_tests', v_passed,
+      'total_tests', v_total,
+      'skills', v_skills,
+      'misconception', case when not v_all_passed then v_mis else null end,
+      'message', case when v_all_passed then 'Passed all tests.' else format('Passed %s of %s tests.', v_passed, v_total) end
+    );
+  end if;
+
+  -- 2) Answer-key graded items (quiz / explain / escape / trace / bug_line / decompose / parsons)
+  if v_has_key then
+    v_variants := v_key.step_meta -> 'variants';
+    v_var_obj := null;
+    if jsonb_typeof(v_variants) = 'array' and jsonb_array_length(v_variants) > 0 then
+      v_var_obj := v_variants -> (v_vidx % jsonb_array_length(v_variants));
+    end if;
+
+    -- 2a) Bug line selection
+    if v_key.kind = 'bug' and v_key.bug_lines is not null and (v_mode in ('bug', 'bug_line') or not v_has_gc) then
+      v_submitted := btrim(coalesce(v_sub ->> 'answer', v_sub ->> 'line', ''));
+      if v_submitted ~ '^\d+$' then
+        v_line := v_submitted::integer;
+        v_ok := (v_line = any(v_key.bug_lines));
+      else
+        v_ok := false;
+      end if;
+      return jsonb_build_object(
+        'item_id', v_raw_id, 'mode', 'bug_line', 'correct', v_ok,
+        'score', case when v_ok then 100 else 0 end,
+        'skills', v_skills, 'misconception', null,
+        'message', case when v_ok then 'Correct bug line.' else 'Incorrect bug line.' end
+      );
+    end if;
+
+    -- 2b) Decomposition / Parsons ordered steps
+    if v_key.kind in ('decompose', 'parsons') then
+      v_correct_order := coalesce(
+        case when v_var_obj is not null and jsonb_typeof(v_var_obj -> 'correct_order') = 'array' then v_var_obj -> 'correct_order' else null end,
+        v_key.step_meta -> 'correct_order'
+      );
+      v_steps := case
+        when jsonb_typeof(v_sub -> 'steps') = 'array' then v_sub -> 'steps'
+        when jsonb_typeof(v_sub -> 'answer') = 'array' then v_sub -> 'answer'
+        else null
+      end;
+
+      if v_correct_order is null or jsonb_typeof(v_correct_order) <> 'array' or jsonb_array_length(v_correct_order) = 0 then
+        return jsonb_build_object(
+          'item_id', v_raw_id, 'mode', v_key.kind, 'correct', false, 'score', 0,
+          'skills', v_skills, 'misconception', null, 'message', 'Answer key is incomplete.'
+        );
+      end if;
+
+      if v_steps is null or jsonb_array_length(v_steps) > 40 then
+        return jsonb_build_object(
+          'item_id', v_raw_id, 'mode', v_key.kind, 'correct', false, 'score', 0,
+          'skills', v_skills, 'misconception', null, 'message', 'No ordered steps submitted.'
+        );
+      end if;
+
+      for v_elem in select value from jsonb_array_elements(v_correct_order) loop
+        v_exp_arr := array_append(v_exp_arr, btrim(coalesce(v_elem #>> '{}', '')));
+      end loop;
+      for v_elem in select value from jsonb_array_elements(v_steps) loop
+        v_sub_arr := array_append(v_sub_arr, btrim(coalesce(v_elem #>> '{}', '')));
+      end loop;
+
+      v_ok := (coalesce(cardinality(v_exp_arr), 0) > 0 and v_exp_arr = v_sub_arr);
+      return jsonb_build_object(
+        'item_id', v_raw_id, 'mode', v_key.kind, 'correct', v_ok,
+        'score', case when v_ok then 100 else 0 end,
+        'skills', v_skills, 'misconception', null,
+        'message', case when v_ok then 'Correct order.' else 'Step order did not match.' end
+      );
+    end if;
+
+    -- 2c) Quiz / Explain / Escape / Trace / Short Answer
+    v_expected := coalesce(
+      nullif(btrim(coalesce(v_var_obj ->> 'correct_option', v_var_obj ->> 'answer', '')), ''),
+      nullif(btrim(coalesce(v_key.correct_option, v_key.answer, '')), '')
+    );
+    if v_expected is null then
+      return jsonb_build_object(
+        'item_id', v_raw_id, 'mode', v_key.kind, 'correct', false, 'score', 0,
+        'skills', v_skills, 'misconception', null, 'message', 'Answer key is incomplete.'
+      );
+    end if;
+
+    v_submitted := btrim(coalesce(v_sub ->> 'answer', ''));
+    if v_key.kind = 'escape' then
+      v_ok := (lower(v_submitted) = lower(v_expected));
+    else
+      v_ok := (v_submitted = v_expected);
+    end if;
+
+    v_opt_mis := coalesce(
+      case when v_var_obj is not null and jsonb_typeof(v_var_obj -> 'option_mis') = 'object' then v_var_obj -> 'option_mis' else null end,
+      case when jsonb_typeof(v_key.step_meta -> 'option_mis') = 'object' then v_key.step_meta -> 'option_mis' else null end
+    );
+    if not v_ok and v_opt_mis is not null then
+      v_mis := nullif(btrim(coalesce(v_opt_mis ->> v_submitted, '')), '');
+    end if;
+
+    return jsonb_build_object(
+      'item_id', v_raw_id, 'mode', v_key.kind, 'correct', v_ok,
+      'score', case when v_ok then 100 else 0 end,
+      'skills', v_skills, 'misconception', v_mis,
+      'message', case when v_ok then 'Correct.' else 'Incorrect.' end
+    );
+  end if;
+
+  -- Fail closed: NEVER accept an unverified or client-claimed score!
+  return jsonb_build_object(
+    'item_id', v_raw_id, 'mode', v_mode, 'correct', false, 'score', 0,
+    'skills', v_skills, 'misconception', null,
+    'message', 'Item answer key or grader is not configured.'
+  );
+end;
+$$;
+
+revoke all on function private.grade_checkpoint_item(text, text, text, jsonb, integer) from public, anon, authenticated;
+
+-- 12e) Internal server-only checkpoint grade calculator (NOT executable by anon or authenticated!)
+create or replace function private.recompute_student_checkpoint_grade(
+  p_student_id uuid,
+  p_class_id uuid,
+  p_now timestamptz default now()
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz;
+  v_class record;
+  v_cal jsonb;
+  v_pol jsonb;
+  v_sched jsonb;
+  v_total_weeks integer;
+  v_weight numeric;
+  v_late_pen numeric;
+  v_drop_lowest integer;
+  v_wk_obj jsonb;
+  v_w integer;
+  v_due_at timestamptz;
+  v_unlocked boolean;
+  v_is_exam boolean;
+  v_chk public.checkpoints%rowtype;
+  v_has_chk boolean;
+  v_att_count integer;
+  v_first_score numeric;
+  v_best_before numeric;
+  v_best_after numeric;
+  v_first_sub timestamptz;
+  v_last_sub timestamptz;
+  v_pen_late numeric;
+  v_eff numeric;
+  v_eff_is_late boolean;
+  v_new_status text;
+  v_countable_weeks integer[] := array[]::integer[];
+  v_countable_scores numeric[] := array[]::numeric[];
+  v_excused_weeks integer[] := array[]::integer[];
+  v_missing_weeks integer[] := array[]::integer[];
+  v_dropped_weeks integer[] := array[]::integer[];
+  v_scores_by_week jsonb := '{}'::jsonb;
+  v_count integer := 0;
+  v_drop_count integer := 0;
+  v_kept_count integer := 0;
+  v_avg numeric := null;
+  v_weighted numeric := null;
+  v_breakdown jsonb;
+  v_computed_at timestamptz;
+begin
+  v_now := coalesce(p_now, now());
+  v_computed_at := now();
+
+  select id, course_id, calendar, checkpoint_policy
+  into v_class
+  from public.classes
+  where id = p_class_id;
+
+  if not found or p_student_id is null then
+    return jsonb_build_object(
+      'checkpoint_avg', null, 'grade_weight_pct', 20, 'weighted_grade', null, 'weighted_score', null,
+      'max_score', 100, 'countable_count', 0, 'kept_count', 0, 'dropped_count', 0, 'excused_count', 0,
+      'dropped_weeks', '[]'::jsonb, 'excused_weeks', '[]'::jsonb, 'missing_weeks', '[]'::jsonb,
+      'breakdown', '{}'::jsonb, 'computed_at', v_computed_at
+    );
+  end if;
+
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_pol := private.normalize_checkpoint_policy(v_class.checkpoint_policy);
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+
+  v_total_weeks := coalesce((v_cal ->> 'total_weeks')::integer, 14);
+  v_weight := coalesce((v_pol ->> 'grade_weight_pct')::numeric, 20);
+  v_late_pen := coalesce((v_pol ->> 'late_penalty_pct')::numeric, 0);
+  v_drop_lowest := coalesce((v_pol ->> 'drop_lowest')::integer, 0);
+
+  for v_w in 1..v_total_weeks loop
+    v_wk_obj := v_sched -> (v_w - 1);
+    v_due_at := case when nullif(v_wk_obj ->> 'due_at', '') is not null then (v_wk_obj ->> 'due_at')::timestamptz else null end;
+    v_unlocked := coalesce((v_wk_obj ->> 'unlocked')::boolean, false);
+    v_is_exam := coalesce((v_wk_obj ->> 'is_exam_week')::boolean, false);
+
+    select * into v_chk
+    from public.checkpoints cp
+    where cp.student_id = p_student_id
+      and cp.class_id = p_class_id
+      and cp.week = v_w;
+    v_has_chk := found;
+
+    -- Refresh submitted attempt lateness (extending a deadline forgives late attempts; shortening never retroactively penalizes on-time ones)
+    if v_due_at is not null then
+      update public.checkpoint_attempts ca
+      set due_at = v_due_at,
+          is_late = (ca.is_late and ca.submitted_at > v_due_at),
+          updated_at = now()
+      where ca.student_id = p_student_id
+        and ca.class_id = p_class_id
+        and ca.week = v_w
+        and ca.status = 'submitted'
+        and (ca.due_at is distinct from v_due_at or (ca.is_late and ca.submitted_at <= v_due_at));
+    end if;
+
+    -- Re-aggregate submitted attempts from checkpoint_attempts when present
+    select
+      count(*)::integer,
+      (array_agg(ca.raw_score order by ca.attempt_number asc))[1],
+      max(ca.raw_score) filter (where not ca.is_late),
+      max(ca.raw_score) filter (where ca.is_late),
+      min(ca.submitted_at),
+      max(ca.submitted_at)
+    into v_att_count, v_first_score, v_best_before, v_best_after, v_first_sub, v_last_sub
+    from public.checkpoint_attempts ca
+    where ca.student_id = p_student_id
+      and ca.class_id = p_class_id
+      and ca.week = v_w
+      and ca.status = 'submitted';
+
+    if v_has_chk then
+      if v_att_count > 0 then
+        v_pen_late := case
+          when v_best_after is not null
+          then round(greatest(0::numeric, v_best_after * (1.0 - v_late_pen / 100.0)), 2)
+          else null
+        end;
+
+        if v_chk.excused then
+          v_eff := null;
+          v_eff_is_late := false;
+          v_new_status := 'excused';
+        else
+          if v_best_before is not null and v_pen_late is not null then
+            if v_pen_late > v_best_before then
+              v_eff := v_pen_late;
+              v_eff_is_late := true;
+            else
+              v_eff := v_best_before;
+              v_eff_is_late := false;
+            end if;
+          elsif v_best_before is not null then
+            v_eff := v_best_before;
+            v_eff_is_late := false;
+          elsif v_pen_late is not null then
+            v_eff := v_pen_late;
+            v_eff_is_late := true;
+          else
+            v_eff := 0;
+            v_eff_is_late := false;
+          end if;
+          v_new_status := case when v_eff_is_late then 'late' else 'submitted' end;
+        end if;
+
+        update public.checkpoints
+        set first_attempt_score = v_first_score,
+            best_before_due_score = v_best_before,
+            best_after_due_score = v_best_after,
+            effective_score = v_eff,
+            attempt_count = v_att_count,
+            first_submitted_at = v_first_sub,
+            last_submitted_at = v_last_sub,
+            due_at = coalesce(v_due_at, due_at),
+            is_late = v_eff_is_late,
+            status = v_new_status,
+            updated_at = now()
+        where id = v_chk.id;
+
+        v_chk.effective_score := v_eff;
+        v_chk.attempt_count := v_att_count;
+        v_chk.last_submitted_at := v_last_sub;
+      else
+        -- No submitted attempts yet (excused, in_progress, or not_started)
+        v_new_status := case
+          when v_chk.excused then 'excused'
+          when v_chk.active_attempt_id is not null then 'in_progress'
+          else 'not_started'
+        end;
+        update public.checkpoints
+        set effective_score = null,
+            due_at = coalesce(v_due_at, due_at),
+            is_late = false,
+            status = v_new_status,
+            updated_at = now()
+        where id = v_chk.id;
+        v_chk.effective_score := null;
+      end if;
+    end if;
+
+    -- Determine whether week v_w enters the grade pool
+    if v_has_chk and v_chk.excused then
+      v_excused_weeks := array_append(v_excused_weeks, v_w);
+    elsif v_has_chk and v_att_count > 0 then
+      v_countable_weeks := array_append(v_countable_weeks, v_w);
+      v_countable_scores := array_append(v_countable_scores, coalesce(v_chk.effective_score, 0::numeric));
+      v_scores_by_week := v_scores_by_week || jsonb_build_object(v_w::text, coalesce(v_chk.effective_score, 0::numeric));
+    elsif v_due_at is not null and v_due_at < v_now and v_unlocked and not v_is_exam then
+      -- Past-due unattempted non-exam unlocked checkpoint counts as 0
+      v_countable_weeks := array_append(v_countable_weeks, v_w);
+      v_countable_scores := array_append(v_countable_scores, 0::numeric);
+      v_missing_weeks := array_append(v_missing_weeks, v_w);
+      v_scores_by_week := v_scores_by_week || jsonb_build_object(v_w::text, 0);
+    end if;
+  end loop;
+
+  v_count := coalesce(cardinality(v_countable_scores), 0);
+
+  if v_count = 0 then
+    v_avg := null;
+    v_weighted := null;
+    v_drop_count := 0;
+    v_kept_count := 0;
+    v_dropped_weeks := array[]::integer[];
+  else
+    v_drop_count := least(v_drop_lowest, greatest(v_count - 1, 0));
+    v_kept_count := v_count - v_drop_count;
+
+    with ranked as (
+      select
+        w,
+        s,
+        row_number() over (order by s asc, w asc) as rn
+      from unnest(v_countable_weeks, v_countable_scores) as t(w, s)
+    )
+    select
+      coalesce(array_agg(w order by w asc) filter (where rn <= v_drop_count), array[]::integer[]),
+      round(avg(s) filter (where rn > v_drop_count), 2)
+    into v_dropped_weeks, v_avg
+    from ranked;
+
+    if v_avg is not null then
+      v_weighted := round(v_avg * v_weight / 100.0, 2);
+    end if;
+  end if;
+
+  v_breakdown := jsonb_build_object(
+    'countable_weeks', coalesce(to_jsonb(v_countable_weeks), '[]'::jsonb),
+    'dropped_weeks', coalesce(to_jsonb(v_dropped_weeks), '[]'::jsonb),
+    'excused_weeks', coalesce(to_jsonb(v_excused_weeks), '[]'::jsonb),
+    'missing_weeks', coalesce(to_jsonb(v_missing_weeks), '[]'::jsonb),
+    'counted_count', v_kept_count,
+    'dropped_count', v_drop_count,
+    'excused_count', coalesce(cardinality(v_excused_weeks), 0),
+    'policy', v_pol,
+    'scores_by_week', v_scores_by_week
+  );
+
+  insert into public.grades (
+    student_id, class_id, course_id, component,
+    score, max_score, weight_pct, weighted_score, breakdown, computed_at
+  )
+  values (
+    p_student_id, p_class_id, v_class.course_id, 'checkpoints',
+    v_avg, 100, v_weight, v_weighted, v_breakdown, v_computed_at
+  )
+  on conflict (student_id, class_id, component) do update set
+    score = excluded.score,
+    max_score = excluded.max_score,
+    weight_pct = excluded.weight_pct,
+    weighted_score = excluded.weighted_score,
+    breakdown = excluded.breakdown,
+    computed_at = excluded.computed_at,
+    updated_at = now();
+
+  return jsonb_build_object(
+    'checkpoint_avg', v_avg,
+    'grade_weight_pct', v_weight,
+    'weighted_grade', v_weighted,
+    'weighted_score', v_weighted,
+    'max_score', 100,
+    'countable_count', v_count,
+    'kept_count', v_kept_count,
+    'dropped_count', v_drop_count,
+    'excused_count', coalesce(cardinality(v_excused_weeks), 0),
+    'dropped_weeks', coalesce(to_jsonb(v_dropped_weeks), '[]'::jsonb),
+    'excused_weeks', coalesce(to_jsonb(v_excused_weeks), '[]'::jsonb),
+    'missing_weeks', coalesce(to_jsonb(v_missing_weeks), '[]'::jsonb),
+    'breakdown', v_breakdown,
+    'computed_at', v_computed_at
+  );
+end;
+$$;
+
+revoke all on function private.recompute_student_checkpoint_grade(uuid, uuid, timestamptz) from public, anon, authenticated;
+
+-- 12f) teacher_set_class_calendar (teacher-only; validates calendar, saves & recomputes grades)
+create or replace function public.teacher_set_class_calendar(
+  p_class_id uuid,
+  p_calendar jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_total_weeks integer := 14;
+  v_ts_text text;
+  v_dt date;
+  v_elem jsonb;
+  v_num integer;
+  v_k text;
+  v_v text;
+  v_norm jsonb;
+  v_sched jsonb;
+  v_current_week integer := 0;
+  v_stu record;
+  v_recomputed integer := 0;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id into v_class from public.classes where id = p_class_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  if p_calendar is null or jsonb_typeof(p_calendar) <> 'object' then
+    return jsonb_build_object('ok', false, 'error', 'Calendar must be a JSON object.');
+  end if;
+
+  if p_calendar ? 'total_weeks' and p_calendar -> 'total_weeks' <> 'null'::jsonb then
+    if coalesce(p_calendar ->> 'total_weeks', '') !~ '^\d+$'
+       or (p_calendar ->> 'total_weeks')::integer not between 1 and 20 then
+      return jsonb_build_object('ok', false, 'error', 'total_weeks must be an integer between 1 and 20.');
+    end if;
+    v_total_weeks := (p_calendar ->> 'total_weeks')::integer;
+  end if;
+
+  if p_calendar ? 'term_start' and nullif(btrim(coalesce(p_calendar ->> 'term_start', '')), '') is not null then
+    v_ts_text := btrim(p_calendar ->> 'term_start');
+    if v_ts_text !~ '^\d{4}-\d{2}-\d{2}$' then
+      return jsonb_build_object('ok', false, 'error', 'term_start must be an ISO date (YYYY-MM-DD).');
+    end if;
+    begin
+      v_dt := v_ts_text::date;
+    exception when others then
+      return jsonb_build_object('ok', false, 'error', 'term_start is not a valid calendar date.');
+    end;
+  end if;
+
+  if p_calendar ? 'class_days' and p_calendar -> 'class_days' <> 'null'::jsonb then
+    if jsonb_typeof(p_calendar -> 'class_days') <> 'array' or jsonb_array_length(p_calendar -> 'class_days') = 0 then
+      return jsonb_build_object('ok', false, 'error', 'class_days must be a non-empty array of ISO weekdays (1..7).');
+    end if;
+    for v_elem in select value from jsonb_array_elements(p_calendar -> 'class_days') loop
+      if coalesce(v_elem #>> '{}', '') !~ '^[1-7]$' then
+        return jsonb_build_object('ok', false, 'error', 'Each class_days entry must be an integer from 1 (Mon) to 7 (Sun).');
+      end if;
+    end loop;
+  end if;
+
+  if p_calendar ? 'holidays' and p_calendar -> 'holidays' <> 'null'::jsonb then
+    if jsonb_typeof(p_calendar -> 'holidays') <> 'array' or jsonb_array_length(p_calendar -> 'holidays') > 100 then
+      return jsonb_build_object('ok', false, 'error', 'holidays must be an array of at most 100 ISO dates.');
+    end if;
+    for v_elem in select value from jsonb_array_elements(p_calendar -> 'holidays') loop
+      v_ts_text := btrim(coalesce(v_elem #>> '{}', ''));
+      if v_ts_text !~ '^\d{4}-\d{2}-\d{2}$' then
+        return jsonb_build_object('ok', false, 'error', 'Every holiday must be an ISO date (YYYY-MM-DD).');
+      end if;
+      begin
+        v_dt := v_ts_text::date;
+      exception when others then
+        return jsonb_build_object('ok', false, 'error', format('Invalid holiday date: %s', v_ts_text));
+      end;
+    end loop;
+  end if;
+
+  if p_calendar ? 'exam_weeks' and p_calendar -> 'exam_weeks' <> 'null'::jsonb then
+    if jsonb_typeof(p_calendar -> 'exam_weeks') <> 'array' then
+      return jsonb_build_object('ok', false, 'error', 'exam_weeks must be an array of week numbers.');
+    end if;
+    for v_elem in select value from jsonb_array_elements(p_calendar -> 'exam_weeks') loop
+      if coalesce(v_elem #>> '{}', '') !~ '^\d+$' then
+        return jsonb_build_object('ok', false, 'error', 'Each exam week must be an integer.');
+      end if;
+      v_num := (v_elem #>> '{}')::integer;
+      if v_num not between 1 and v_total_weeks then
+        return jsonb_build_object('ok', false, 'error', format('Exam week %s is out of range (1..%s).', v_num, v_total_weeks));
+      end if;
+    end loop;
+  end if;
+
+  if p_calendar ? 'week_overrides' and p_calendar -> 'week_overrides' <> 'null'::jsonb then
+    if jsonb_typeof(p_calendar -> 'week_overrides') <> 'object' then
+      return jsonb_build_object('ok', false, 'error', 'week_overrides must be a JSON object.');
+    end if;
+    for v_k, v_v in select key, value #>> '{}' from jsonb_each(p_calendar -> 'week_overrides') loop
+      if v_k !~ '^\d+$' or v_k::integer not between 1 and v_total_weeks then
+        return jsonb_build_object('ok', false, 'error', format('Invalid override week key: %s', v_k));
+      end if;
+      v_v := lower(btrim(coalesce(v_v, '')));
+      if v_v <> '' and v_v not in ('open', 'locked', 'default') then
+        return jsonb_build_object('ok', false, 'error', format('Override for week %s must be open, locked, or default.', v_k));
+      end if;
+    end loop;
+  end if;
+
+  if p_calendar ? 'open_all_weeks' and p_calendar -> 'open_all_weeks' <> 'null'::jsonb then
+    if jsonb_typeof(p_calendar -> 'open_all_weeks') <> 'boolean' then
+      return jsonb_build_object('ok', false, 'error', 'open_all_weeks must be a boolean.');
+    end if;
+  end if;
+
+  if p_calendar ? 'timezone' and nullif(btrim(coalesce(p_calendar ->> 'timezone', '')), '') is not null then
+    if not exists (select 1 from pg_catalog.pg_timezone_names where name = btrim(p_calendar ->> 'timezone')) then
+      return jsonb_build_object('ok', false, 'error', 'Unknown IANA timezone name.');
+    end if;
+  end if;
+
+  v_norm := private.normalize_class_calendar(p_calendar);
+
+  update public.classes
+  set calendar = v_norm,
+      updated_at = now()
+  where id = p_class_id;
+
+  v_sched := public.compute_class_calendar_schedule(v_norm, now());
+  select coalesce(max((e ->> 'week')::integer) filter (where (e ->> 'is_current')::boolean), 0)
+  into v_current_week
+  from jsonb_array_elements(v_sched) as e;
+
+  for v_stu in
+    select cm.student_id
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+  loop
+    perform private.recompute_student_checkpoint_grade(v_stu.student_id, p_class_id, now());
+    v_recomputed := v_recomputed + 1;
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'course_id', v_class.course_id,
+    'has_calendar', (nullif(v_norm ->> 'term_start', '') is not null),
+    'calendar', v_norm,
+    'schedule', v_sched,
+    'current_week', v_current_week,
+    'recomputed_students', v_recomputed
+  );
+end;
+$$;
+
+revoke all on function public.teacher_set_class_calendar(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.teacher_set_class_calendar(uuid, jsonb) to authenticated;
+
+-- 12g) teacher_set_checkpoint_policy (teacher-only; saves policy & immediately recomputes class grades!)
+create or replace function public.teacher_set_checkpoint_policy(
+  p_class_id uuid,
+  p_policy jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_norm jsonb;
+  v_stu record;
+  v_recomputed integer := 0;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id into v_class from public.classes where id = p_class_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  if p_policy is null or jsonb_typeof(p_policy) <> 'object' then
+    return jsonb_build_object('ok', false, 'error', 'Policy must be a JSON object.');
+  end if;
+
+  if p_policy ? 'grade_weight_pct' and p_policy -> 'grade_weight_pct' <> 'null'::jsonb then
+    if coalesce(p_policy ->> 'grade_weight_pct', '') !~ '^\d+(?:\.\d+)?$'
+       or (p_policy ->> 'grade_weight_pct')::numeric < 0
+       or (p_policy ->> 'grade_weight_pct')::numeric > 100 then
+      return jsonb_build_object('ok', false, 'error', 'grade_weight_pct must be between 0 and 100.');
+    end if;
+  end if;
+
+  if p_policy ? 'late_penalty_pct' and p_policy -> 'late_penalty_pct' <> 'null'::jsonb then
+    if coalesce(p_policy ->> 'late_penalty_pct', '') !~ '^\d+(?:\.\d+)?$'
+       or (p_policy ->> 'late_penalty_pct')::numeric < 0
+       or (p_policy ->> 'late_penalty_pct')::numeric > 100 then
+      return jsonb_build_object('ok', false, 'error', 'late_penalty_pct must be between 0 and 100.');
+    end if;
+  end if;
+
+  if p_policy ? 'drop_lowest' and p_policy -> 'drop_lowest' <> 'null'::jsonb then
+    if coalesce(p_policy ->> 'drop_lowest', '') !~ '^\d+$'
+       or (p_policy ->> 'drop_lowest')::integer < 0
+       or (p_policy ->> 'drop_lowest')::integer > 10 then
+      return jsonb_build_object('ok', false, 'error', 'drop_lowest must be an integer between 0 and 10.');
+    end if;
+  end if;
+
+  if p_policy ? 'max_attempts' and p_policy -> 'max_attempts' <> 'null'::jsonb then
+    if coalesce(p_policy ->> 'max_attempts', '') !~ '^\d+$'
+       or (p_policy ->> 'max_attempts')::integer < 1
+       or (p_policy ->> 'max_attempts')::integer > 10 then
+      return jsonb_build_object('ok', false, 'error', 'max_attempts must be an integer between 1 and 10.');
+    end if;
+  end if;
+
+  if p_policy ? 'retry_new_variant' and p_policy -> 'retry_new_variant' <> 'null'::jsonb then
+    if jsonb_typeof(p_policy -> 'retry_new_variant') <> 'boolean' then
+      return jsonb_build_object('ok', false, 'error', 'retry_new_variant must be a boolean.');
+    end if;
+  end if;
+
+  v_norm := private.normalize_checkpoint_policy(p_policy);
+
+  update public.classes
+  set checkpoint_policy = v_norm,
+      updated_at = now()
+  where id = p_class_id;
+
+  for v_stu in
+    select cm.student_id
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+  loop
+    perform private.recompute_student_checkpoint_grade(v_stu.student_id, p_class_id, now());
+    v_recomputed := v_recomputed + 1;
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'course_id', v_class.course_id,
+    'policy', v_norm,
+    'recomputed_students', v_recomputed
+  );
+end;
+$$;
+
+revoke all on function public.teacher_set_checkpoint_policy(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.teacher_set_checkpoint_policy(uuid, jsonb) to authenticated;
+
+-- 12h) teacher_set_checkpoint_excused (teacher-only; excuses/unexcuses week & recomputes grade)
+create or replace function public.teacher_set_checkpoint_excused(
+  p_class_id uuid,
+  p_student_id uuid,
+  p_week integer,
+  p_excused boolean,
+  p_reason text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_class record;
+  v_cal jsonb;
+  v_total_weeks integer;
+  v_sched jsonb;
+  v_due_at timestamptz;
+  v_exc boolean;
+  v_reason text;
+  v_grade jsonb;
+  v_chk public.checkpoints%rowtype;
+begin
+  v_uid := auth.uid();
+  if v_uid is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id, calendar into v_class from public.classes where id = p_class_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  if p_student_id is null or not exists (
+    select 1 from public.class_memberships cm
+    where cm.class_id = p_class_id and cm.student_id = p_student_id and cm.active = true
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'Student is not enrolled in this class.');
+  end if;
+
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_total_weeks := coalesce((v_cal ->> 'total_weeks')::integer, 14);
+  if p_week is null or p_week not between 1 and v_total_weeks then
+    return jsonb_build_object('ok', false, 'error', format('Week must be between 1 and %s.', v_total_weeks));
+  end if;
+
+  v_sched := public.compute_class_calendar_schedule(v_cal, now());
+  v_due_at := case when nullif((v_sched -> (p_week - 1)) ->> 'due_at', '') is not null
+    then ((v_sched -> (p_week - 1)) ->> 'due_at')::timestamptz else null end;
+
+  v_exc := coalesce(p_excused, false);
+  v_reason := case when v_exc then nullif(left(btrim(coalesce(p_reason, '')), 240), '') else null end;
+
+  insert into public.checkpoints (
+    student_id, class_id, course_id, week, due_at,
+    excused, excused_reason, excused_by, excused_at, status
+  )
+  values (
+    p_student_id, p_class_id, v_class.course_id, p_week::smallint, v_due_at,
+    v_exc, v_reason, case when v_exc then v_uid else null end, case when v_exc then now() else null end,
+    case when v_exc then 'excused' else 'not_started' end
+  )
+  on conflict (student_id, class_id, week) do update set
+    excused = v_exc,
+    excused_reason = v_reason,
+    excused_by = case when v_exc then v_uid else null end,
+    excused_at = case when v_exc then now() else null end,
+    due_at = coalesce(v_due_at, public.checkpoints.due_at),
+    updated_at = now();
+
+  v_grade := private.recompute_student_checkpoint_grade(p_student_id, p_class_id, now());
+
+  select * into v_chk
+  from public.checkpoints
+  where student_id = p_student_id and class_id = p_class_id and week = p_week::smallint;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', p_class_id,
+    'student_id', p_student_id,
+    'week', p_week,
+    'checkpoint', jsonb_build_object(
+      'week', v_chk.week,
+      'status', v_chk.status,
+      'excused', v_chk.excused,
+      'excused_reason', v_chk.excused_reason,
+      'excused_at', v_chk.excused_at,
+      'attempt_count', v_chk.attempt_count,
+      'first_attempt_score', v_chk.first_attempt_score,
+      'best_before_due_score', v_chk.best_before_due_score,
+      'best_after_due_score', v_chk.best_after_due_score,
+      'effective_score', v_chk.effective_score,
+      'is_late', v_chk.is_late,
+      'due_at', v_chk.due_at,
+      'first_submitted_at', v_chk.first_submitted_at,
+      'last_submitted_at', v_chk.last_submitted_at
+    ),
+    'grade', v_grade
+  );
+end;
+$$;
+
+revoke all on function public.teacher_set_checkpoint_excused(uuid, uuid, integer, boolean, text) from public, anon, authenticated;
+grant execute on function public.teacher_set_checkpoint_excused(uuid, uuid, integer, boolean, text) to authenticated;
+
+-- 12i) start_checkpoint_attempt (Google & PIN students; server-clock only; enforces enrollment, week lock, attempts, variant rotation)
+create or replace function public.start_checkpoint_attempt(
+  p_class_id uuid,
+  p_week integer,
+  p_variant_count integer default 3,
+  p_item_ids jsonb default '[]'::jsonb,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_caller record;
+  v_class record;
+  v_is_enrolled boolean := false;
+  v_has_review boolean := false;
+  v_cal jsonb;
+  v_pol jsonb;
+  v_sched jsonb;
+  v_total_weeks integer;
+  v_wk_obj jsonb;
+  v_unlocked boolean;
+  v_due_at timestamptz;
+  v_max_attempts integer;
+  v_retry_new boolean;
+  v_vcount integer;
+  v_clean_items jsonb := '[]'::jsonb;
+  v_elem jsonb;
+  v_item_txt text;
+  v_existing public.checkpoint_attempts%rowtype;
+  v_submitted_count integer := 0;
+  v_last_variant integer := null;
+  v_next_attempt_num integer;
+  v_next_variant integer;
+  v_seed text;
+  v_attempt_id uuid;
+  v_now timestamptz := now();
+  v_rl_bucket text;
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+
+  select id, course_id, display_name, active, calendar, checkpoint_policy
+  into v_class
+  from public.classes
+  where id = p_class_id and active = true;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'class_not_found', 'code', 'CLASS_NOT_FOUND', 'message', 'Class not found.');
+  end if;
+
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_pol := private.normalize_checkpoint_policy(v_class.checkpoint_policy);
+  v_total_weeks := coalesce((v_cal ->> 'total_weeks')::integer, 14);
+  v_max_attempts := coalesce((v_pol ->> 'max_attempts')::integer, 2);
+  v_retry_new := coalesce((v_pol ->> 'retry_new_variant')::boolean, true);
+
+  if p_week is null or p_week not between 1 and v_total_weeks then
+    return jsonb_build_object('ok', false, 'error', 'invalid_week', 'code', 'INVALID_WEEK', 'message', 'Invalid checkpoint week.');
+  end if;
+
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+  v_wk_obj := v_sched -> (p_week - 1);
+  v_unlocked := coalesce((v_wk_obj ->> 'unlocked')::boolean, false);
+  v_due_at := case when nullif(v_wk_obj ->> 'due_at', '') is not null then (v_wk_obj ->> 'due_at')::timestamptz else null end;
+
+  if v_caller.is_teacher then
+    return jsonb_build_object(
+      'ok', true, 'demo', true, 'resumed', false, 'attempt_id', null,
+      'class_id', v_class.id, 'course_id', v_class.course_id, 'week', p_week,
+      'attempt_number', 1, 'max_attempts', v_max_attempts,
+      'attempts_remaining_after_this', greatest(0, v_max_attempts - 1),
+      'variant_index', 0, 'variant_seed', 'demo',
+      'item_ids', coalesce(case when jsonb_typeof(p_item_ids) = 'array' then p_item_ids else '[]'::jsonb end, '[]'::jsonb),
+      'due_at', v_due_at, 'is_late_now', (v_due_at is not null and v_now > v_due_at)
+    );
+  end if;
+
+  if v_caller.student_id is null then
+    return jsonb_build_object('ok', false, 'error', 'class_required', 'code', 'CLASS_REQUIRED', 'message', 'Sign in to your class first.');
+  end if;
+
+  -- Strictly verify ACTIVE enrollment in p_class_id (review-only access MUST NOT allow checkpoints!)
+  select exists (
+    select 1 from public.class_memberships cm
+    where cm.class_id = p_class_id
+      and cm.student_id = v_caller.student_id
+      and cm.role = 'student'
+      and cm.active = true
+  ) into v_is_enrolled;
+
+  if not v_is_enrolled then
+    select exists (
+      select 1
+      from public.class_memberships cm
+      join public.classes c on c.id = cm.class_id
+      join public.review_grants rg on rg.class_id = c.id
+      where cm.student_id = v_caller.student_id
+        and cm.active = true
+        and c.active = true
+        and rg.enabled = true
+        and rg.target_course_id = v_class.course_id
+    ) into v_has_review;
+
+    if v_has_review then
+      return jsonb_build_object(
+        'ok', false, 'error', 'review_mode_no_checkpoints', 'code', 'REVIEW_MODE_NO_CHECKPOINTS',
+        'message', 'Checkpoints are only available in your enrolled classes, not in review courses.'
+      );
+    end if;
+
+    return jsonb_build_object(
+      'ok', false, 'error', 'not_enrolled', 'code', 'NOT_ENROLLED',
+      'message', 'You are not enrolled in this class.'
+    );
+  end if;
+
+  v_rl_bucket := 'chk_start:stu:' || v_caller.student_id::text;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 30, 60) then
+    return jsonb_build_object(
+      'ok', false, 'error', 'rate_limited', 'code', 'RATE_LIMITED',
+      'message', 'Too many checkpoint requests. Please wait a moment.',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
+  end if;
+
+  if not v_unlocked then
+    return jsonb_build_object(
+      'ok', false, 'error', 'week_locked', 'code', 'WEEK_LOCKED',
+      'week', p_week, 'open_date', v_wk_obj ->> 'open_date', 'open_at', v_wk_obj -> 'open_at',
+      'message', 'This week is not open yet.'
+    );
+  end if;
+
+  -- Clean item_ids array
+  if p_item_ids is not null and jsonb_typeof(p_item_ids) = 'array' then
+    if jsonb_array_length(p_item_ids) > 40 then
+      return jsonb_build_object('ok', false, 'error', 'too_many_items', 'code', 'TOO_MANY_ITEMS', 'message', 'Too many items in checkpoint.');
+    end if;
+    for v_elem in select value from jsonb_array_elements(p_item_ids) loop
+      v_item_txt := left(btrim(coalesce(v_elem #>> '{}', '')), 120);
+      if v_item_txt <> '' and not (v_clean_items ? v_item_txt) then
+        v_clean_items := v_clean_items || jsonb_build_array(v_item_txt);
+      end if;
+    end loop;
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('chk_att:' || v_caller.student_id::text || ':' || p_class_id::text || ':' || p_week::text, 0)
+  );
+
+  -- If an attempt is already in progress for this week, resume it (prevents refresh-shopping variants!)
+  select * into v_existing
+  from public.checkpoint_attempts ca
+  where ca.student_id = v_caller.student_id
+    and ca.class_id = p_class_id
+    and ca.week = p_week::smallint
+    and ca.status = 'in_progress'
+  order by ca.attempt_number desc
+  limit 1;
+
+  if found then
+    return jsonb_build_object(
+      'ok', true,
+      'resumed', true,
+      'attempt_id', v_existing.id,
+      'class_id', p_class_id,
+      'course_id', v_class.course_id,
+      'week', p_week,
+      'attempt_number', v_existing.attempt_number,
+      'max_attempts', v_max_attempts,
+      'attempts_remaining_after_this', greatest(0, v_max_attempts - v_existing.attempt_number),
+      'variant_index', v_existing.variant_index,
+      'variant_seed', v_existing.variant_seed,
+      'item_ids', v_existing.item_ids,
+      'due_at', v_due_at,
+      'is_late_now', (v_due_at is not null and v_now > v_due_at)
+    );
+  end if;
+
+  select
+    count(*) filter (where ca.status = 'submitted')::integer,
+    (array_agg(ca.variant_index order by ca.attempt_number desc))[1]
+  into v_submitted_count, v_last_variant
+  from public.checkpoint_attempts ca
+  where ca.student_id = v_caller.student_id
+    and ca.class_id = p_class_id
+    and ca.week = p_week::smallint;
+
+  if v_submitted_count >= v_max_attempts then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'max_attempts_reached',
+      'code', 'MAX_ATTEMPTS_REACHED',
+      'attempts_used', v_submitted_count,
+      'max_attempts', v_max_attempts,
+      'message', 'You have used all allowed attempts for this checkpoint.'
+    );
+  end if;
+
+  v_next_attempt_num := coalesce((
+    select max(ca.attempt_number) from public.checkpoint_attempts ca
+    where ca.student_id = v_caller.student_id and ca.class_id = p_class_id and ca.week = p_week::smallint
+  ), 0) + 1;
+
+  v_vcount := greatest(1, least(50, coalesce(p_variant_count, 3)));
+  if v_last_variant is null then
+    v_next_variant := abs(pg_catalog.hashtext(v_caller.student_id::text || ':' || p_class_id::text || ':' || p_week::text)) % v_vcount;
+  elsif v_retry_new and v_vcount > 1 then
+    -- Strictly rotates variant index so retries NEVER repeat the previous variant
+    v_next_variant := (v_last_variant + 1) % v_vcount;
+  else
+    v_next_variant := v_last_variant % v_vcount;
+  end if;
+
+  v_seed := pg_catalog.encode(extensions.gen_random_bytes(8), 'hex');
+
+  insert into public.checkpoint_attempts (
+    student_id, class_id, course_id, week, attempt_number,
+    variant_index, variant_seed, item_ids, started_at, due_at, status
+  )
+  values (
+    v_caller.student_id, p_class_id, v_class.course_id, p_week::smallint, v_next_attempt_num,
+    v_next_variant, v_seed, v_clean_items, v_now, v_due_at, 'in_progress'
+  )
+  returning id into v_attempt_id;
+
+  insert into public.checkpoints (
+    student_id, class_id, course_id, week, due_at,
+    active_attempt_id, last_variant_index, status
+  )
+  values (
+    v_caller.student_id, p_class_id, v_class.course_id, p_week::smallint, v_due_at,
+    v_attempt_id, v_next_variant, 'in_progress'
+  )
+  on conflict (student_id, class_id, week) do update set
+    active_attempt_id = v_attempt_id,
+    last_variant_index = v_next_variant,
+    due_at = coalesce(v_due_at, public.checkpoints.due_at),
+    status = case when public.checkpoints.status = 'not_started' then 'in_progress' else public.checkpoints.status end,
+    updated_at = now();
+
+  return jsonb_build_object(
+    'ok', true,
+    'resumed', false,
+    'attempt_id', v_attempt_id,
+    'class_id', p_class_id,
+    'course_id', v_class.course_id,
+    'week', p_week,
+    'attempt_number', v_next_attempt_num,
+    'max_attempts', v_max_attempts,
+    'attempts_remaining_after_this', greatest(0, v_max_attempts - v_next_attempt_num),
+    'variant_index', v_next_variant,
+    'variant_seed', v_seed,
+    'item_ids', v_clean_items,
+    'due_at', v_due_at,
+    'is_late_now', (v_due_at is not null and v_now > v_due_at)
+  );
+end;
+$$;
+
+revoke all on function public.start_checkpoint_attempt(uuid, integer, integer, jsonb, text) from public, anon, authenticated;
+grant execute on function public.start_checkpoint_attempt(uuid, integer, integer, jsonb, text) to anon, authenticated;
+
+-- 12j) submit_checkpoint_attempt (Google & PIN students; 100% server-graded; idempotent; server clock only!)
+create or replace function public.submit_checkpoint_attempt(
+  p_attempt_id uuid,
+  p_submissions jsonb,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_caller record;
+  v_att public.checkpoint_attempts%rowtype;
+  v_class record;
+  v_cal jsonb;
+  v_pol jsonb;
+  v_sched jsonb;
+  v_wk_obj jsonb;
+  v_due_at timestamptz;
+  v_max_attempts integer;
+  v_late_pen numeric;
+  v_now timestamptz := now();
+  v_is_late boolean := false;
+  v_item_ids text[] := array[]::text[];
+  v_seen text[] := array[]::text[];
+  v_elem jsonb;
+  v_item_id text;
+  v_sub jsonb;
+  v_mode text;
+  v_res jsonb;
+  v_item_results jsonb := '[]'::jsonb;
+  v_total_items integer := 0;
+  v_passed_items integer := 0;
+  v_raw_score numeric := 0;
+  v_grade_summary jsonb;
+  v_chk public.checkpoints%rowtype;
+  v_rl_bucket text;
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+
+  if v_caller.is_teacher and p_attempt_id is null then
+    return jsonb_build_object('ok', true, 'demo', true, 'raw_score', 0, 'effective_score', 0, 'item_results', '[]'::jsonb);
+  end if;
+
+  if v_caller.student_id is null then
+    return jsonb_build_object('ok', false, 'error', 'class_required', 'code', 'CLASS_REQUIRED', 'message', 'Sign in to your class first.');
+  end if;
+
+  v_rl_bucket := 'chk_submit:stu:' || v_caller.student_id::text;
+  if not private.check_rpc_rate_limit(v_rl_bucket, 60, 30, 60) then
+    return jsonb_build_object(
+      'ok', false, 'error', 'rate_limited', 'code', 'RATE_LIMITED',
+      'message', 'Too many checkpoint submissions. Please wait a moment.',
+      'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+    );
+  end if;
+
+  if p_attempt_id is null then
+    return jsonb_build_object('ok', false, 'error', 'attempt_not_found', 'code', 'ATTEMPT_NOT_FOUND', 'message', 'Checkpoint attempt not found.');
+  end if;
+
+  if p_submissions is null or jsonb_typeof(p_submissions) <> 'array' then
+    return jsonb_build_object('ok', false, 'error', 'invalid_submissions', 'code', 'INVALID_SUBMISSIONS', 'message', 'Submissions must be a JSON array.');
+  end if;
+
+  if jsonb_array_length(p_submissions) > 40 or pg_catalog.octet_length(p_submissions::text) > 250000 then
+    return jsonb_build_object('ok', false, 'error', 'payload_too_large', 'code', 'PAYLOAD_TOO_LARGE', 'message', 'Submission payload exceeds limits.');
+  end if;
+
+  -- Lock attempt row; strictly verify ownership!
+  select * into v_att
+  from public.checkpoint_attempts ca
+  where ca.id = p_attempt_id
+    and ca.student_id = v_caller.student_id
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'attempt_not_found', 'code', 'ATTEMPT_NOT_FOUND', 'message', 'Checkpoint attempt not found.');
+  end if;
+
+  -- Idempotency guard: an already submitted attempt can NEVER be re-submitted or altered!
+  if v_att.status <> 'in_progress' then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'attempt_already_submitted',
+      'code', 'ATTEMPT_ALREADY_SUBMITTED',
+      'attempt_id', v_att.id,
+      'raw_score', v_att.raw_score,
+      'message', 'This checkpoint attempt has already been submitted.'
+    );
+  end if;
+
+  select id, course_id, active, calendar, checkpoint_policy
+  into v_class
+  from public.classes
+  where id = v_att.class_id and active = true;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'class_not_found', 'code', 'CLASS_NOT_FOUND', 'message', 'Class not found.');
+  end if;
+
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_pol := private.normalize_checkpoint_policy(v_class.checkpoint_policy);
+  v_max_attempts := coalesce((v_pol ->> 'max_attempts')::integer, 2);
+  v_late_pen := coalesce((v_pol ->> 'late_penalty_pct')::numeric, 0);
+
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+  v_wk_obj := v_sched -> (v_att.week - 1);
+  v_due_at := coalesce(
+    case when nullif(v_wk_obj ->> 'due_at', '') is not null then (v_wk_obj ->> 'due_at')::timestamptz else null end,
+    v_att.due_at
+  );
+  v_is_late := (v_due_at is not null and v_now > v_due_at);
+
+  -- Build authoritative item list: if item_ids were pinned at attempt start, grade EVERY pinned item (omitted = 0!)
+  if jsonb_typeof(v_att.item_ids) = 'array' and jsonb_array_length(v_att.item_ids) > 0 then
+    for v_elem in select value from jsonb_array_elements(v_att.item_ids) loop
+      v_item_id := left(btrim(coalesce(v_elem #>> '{}', '')), 120);
+      if v_item_id <> '' and not (v_item_id = any(v_item_ids)) then
+        v_item_ids := array_append(v_item_ids, v_item_id);
+      end if;
+    end loop;
+  else
+    for v_elem in select value from jsonb_array_elements(p_submissions) loop
+      if jsonb_typeof(v_elem) = 'object' then
+        v_item_id := left(btrim(coalesce(v_elem ->> 'item_id', '')), 120);
+        if v_item_id <> '' and not (v_item_id = any(v_seen)) then
+          v_seen := array_append(v_seen, v_item_id);
+          v_item_ids := array_append(v_item_ids, v_item_id);
+        end if;
+      end if;
+    end loop;
+  end if;
+
+  v_total_items := coalesce(cardinality(v_item_ids), 0);
+  if v_total_items = 0 then
+    return jsonb_build_object('ok', false, 'error', 'empty_submission', 'code', 'EMPTY_SUBMISSION', 'message', 'No checkpoint items to grade.');
+  end if;
+
+  foreach v_item_id in array v_item_ids loop
+    select elem into v_sub
+    from jsonb_array_elements(p_submissions) as elem
+    where jsonb_typeof(elem) = 'object'
+      and left(btrim(coalesce(elem ->> 'item_id', '')), 120) = v_item_id
+    limit 1;
+
+    if v_sub is null then
+      v_res := jsonb_build_object(
+        'item_id', v_item_id, 'mode', 'quiz', 'correct', false, 'score', 0,
+        'skills', '[]'::jsonb, 'misconception', null, 'message', 'No answer submitted.'
+      );
+    else
+      v_mode := lower(btrim(coalesce(nullif(v_sub ->> 'mode', ''), 'quiz')));
+      v_res := private.grade_checkpoint_item(v_att.course_id, v_item_id, v_mode, v_sub, v_att.variant_index);
+    end if;
+
+    if coalesce((v_res ->> 'correct')::boolean, false) then
+      v_passed_items := v_passed_items + 1;
+    end if;
+
+    v_item_results := v_item_results || jsonb_build_array(v_res);
+  end loop;
+
+  v_raw_score := round((100.0 * v_passed_items::numeric) / v_total_items::numeric, 2);
+
+  update public.checkpoint_attempts
+  set status = 'submitted',
+      submitted_at = v_now,
+      due_at = v_due_at,
+      is_late = v_is_late,
+      raw_score = v_raw_score,
+      item_results = v_item_results,
+      updated_at = now()
+  where id = v_att.id;
+
+  -- Ensure checkpoints summary row exists & clear active_attempt_id before server grade recomputation
+  insert into public.checkpoints (
+    student_id, class_id, course_id, week, due_at, active_attempt_id, last_variant_index, status
+  )
+  values (
+    v_att.student_id, v_att.class_id, v_att.course_id, v_att.week, v_due_at,
+    null, v_att.variant_index, case when v_is_late then 'late' else 'submitted' end
+  )
+  on conflict (student_id, class_id, week) do update set
+    active_attempt_id = null,
+    last_variant_index = v_att.variant_index,
+    due_at = coalesce(v_due_at, public.checkpoints.due_at),
+    updated_at = now();
+
+  v_grade_summary := private.recompute_student_checkpoint_grade(v_att.student_id, v_att.class_id, v_now);
+
+  select * into v_chk
+  from public.checkpoints
+  where student_id = v_att.student_id and class_id = v_att.class_id and week = v_att.week;
+
+  return jsonb_build_object(
+    'ok', true,
+    'attempt_id', v_att.id,
+    'class_id', v_att.class_id,
+    'course_id', v_att.course_id,
+    'week', v_att.week,
+    'raw_score', v_raw_score,
+    'effective_score', v_chk.effective_score,
+    'is_late', v_is_late,
+    'late_penalty_pct', v_late_pen,
+    'attempt_number', v_att.attempt_number,
+    'max_attempts', v_max_attempts,
+    'attempts_remaining', greatest(0, v_max_attempts - v_chk.attempt_count),
+    'submitted_at', v_now,
+    'due_at', v_due_at,
+    'passed_items', v_passed_items,
+    'total_items', v_total_items,
+    'item_results', v_item_results,
+    'grade_summary', v_grade_summary
+  );
+end;
+$$;
+
+revoke all on function public.submit_checkpoint_attempt(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function public.submit_checkpoint_attempt(uuid, jsonb, text) to anon, authenticated;
+
+-- 12k) submit_placement_diagnostic (Google & PIN students; 100% server-graded; counts_toward_grade = false; NEVER modifies public.grades!)
+create or replace function public.submit_placement_diagnostic(
+  p_class_id uuid,
+  p_course_id text,
+  p_diagnostic_id text,
+  p_submissions jsonb,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_caller record;
+  v_access record;
+  v_cid text;
+  v_class_id uuid;
+  v_diag_id text;
+  v_elem jsonb;
+  v_item_id text;
+  v_mode text;
+  v_seen text[] := array[]::text[];
+  v_res jsonb;
+  v_item_results jsonb := '[]'::jsonb;
+  v_total_items integer := 0;
+  v_passed_items integer := 0;
+  v_overall numeric := 0;
+  v_item_skills jsonb;
+  v_sk_elem jsonb;
+  v_sk text;
+  v_skill_map jsonb := '{}'::jsonb;
+  v_sk_cur jsonb;
+  v_sk_corr integer;
+  v_sk_tot integer;
+  v_skill_scores jsonb := '{}'::jsonb;
+  v_weak_skills jsonb := '[]'::jsonb;
+  v_now timestamptz := now();
+  v_rl_bucket text;
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+
+  v_cid := nullif(lower(btrim(coalesce(p_course_id, ''))), '');
+  if v_cid is null and p_class_id is not null then
+    select c.course_id into v_cid from public.classes c where c.id = p_class_id;
+  end if;
+  v_cid := coalesce(v_cid, v_caller.token_course_id, 'cp1');
+
+  v_diag_id := left(btrim(coalesce(p_diagnostic_id, '')), 120);
+  if v_diag_id = '' then
+    return jsonb_build_object('ok', false, 'error', 'invalid_diagnostic_id', 'code', 'INVALID_DIAGNOSTIC_ID', 'message', 'Diagnostic ID is required.');
+  end if;
+
+  if p_submissions is null or jsonb_typeof(p_submissions) <> 'array' or jsonb_array_length(p_submissions) = 0 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_submissions', 'code', 'INVALID_SUBMISSIONS', 'message', 'Diagnostic submissions must be a non-empty JSON array.');
+  end if;
+
+  if jsonb_array_length(p_submissions) > 50 or pg_catalog.octet_length(p_submissions::text) > 250000 then
+    return jsonb_build_object('ok', false, 'error', 'payload_too_large', 'code', 'PAYLOAD_TOO_LARGE', 'message', 'Submission payload exceeds limits.');
+  end if;
+
+  if not v_caller.is_teacher then
+    if v_caller.student_id is null then
+      return jsonb_build_object('ok', false, 'error', 'class_required', 'code', 'CLASS_REQUIRED', 'message', 'Sign in to your class first.');
+    end if;
+
+    v_rl_bucket := 'diag_submit:stu:' || v_caller.student_id::text;
+    if not private.check_rpc_rate_limit(v_rl_bucket, 60, 20, 60) then
+      return jsonb_build_object(
+        'ok', false, 'error', 'rate_limited', 'code', 'RATE_LIMITED',
+        'message', 'Too many diagnostic submissions. Please wait a moment.',
+        'retry_after_sec', private.rpc_rate_limit_retry_after(v_rl_bucket)
+      );
+    end if;
+
+    select * into v_access from private.student_has_course_access(v_caller.student_id, v_cid);
+    if not coalesce(v_access.allowed, false) then
+      return jsonb_build_object('ok', false, 'error', 'course_access_denied', 'code', 'COURSE_ACCESS_DENIED', 'message', 'You do not have access to this course.');
+    end if;
+
+    if p_class_id is not null and exists (
+      select 1 from public.class_memberships cm
+      join public.classes c on c.id = cm.class_id
+      where cm.class_id = p_class_id and cm.student_id = v_caller.student_id and cm.active = true and c.course_id = v_cid
+    ) then
+      v_class_id := p_class_id;
+    else
+      v_class_id := v_access.class_id;
+    end if;
+  else
+    v_class_id := p_class_id;
+  end if;
+
+  for v_elem in select value from jsonb_array_elements(p_submissions) loop
+    if jsonb_typeof(v_elem) <> 'object' then
+      continue;
+    end if;
+    v_item_id := left(btrim(coalesce(v_elem ->> 'item_id', '')), 120);
+    if v_item_id = '' or v_item_id = any(v_seen) then
+      continue;
+    end if;
+    v_seen := array_append(v_seen, v_item_id);
+    v_mode := lower(btrim(coalesce(nullif(v_elem ->> 'mode', ''), 'quiz')));
+
+    v_res := private.grade_checkpoint_item(v_cid, v_item_id, v_mode, v_elem, 0);
+    v_total_items := v_total_items + 1;
+    if coalesce((v_res ->> 'correct')::boolean, false) then
+      v_passed_items := v_passed_items + 1;
+    end if;
+
+    v_item_results := v_item_results || jsonb_build_array(v_res);
+
+    -- Prefer server-authoritative skill tags; fallback to submission grouping label ONLY when server key lacks skills
+    v_item_skills := case
+      when jsonb_typeof(v_res -> 'skills') = 'array' and jsonb_array_length(v_res -> 'skills') > 0 then v_res -> 'skills'
+      when jsonb_typeof(v_elem -> 'skills') = 'array' and jsonb_array_length(v_elem -> 'skills') > 0 then v_elem -> 'skills'
+      else '["general"]'::jsonb
+    end;
+
+    for v_sk_elem in select value from jsonb_array_elements(v_item_skills) loop
+      v_sk := left(lower(btrim(coalesce(v_sk_elem #>> '{}', ''))), 64);
+      if v_sk = '' then continue; end if;
+      v_sk_cur := coalesce(v_skill_map -> v_sk, '{"correct":0,"total":0}'::jsonb);
+      v_sk_corr := coalesce((v_sk_cur ->> 'correct')::integer, 0) + case when coalesce((v_res ->> 'correct')::boolean, false) then 1 else 0 end;
+      v_sk_tot := coalesce((v_sk_cur ->> 'total')::integer, 0) + 1;
+      v_skill_map := v_skill_map || jsonb_build_object(
+        v_sk,
+        jsonb_build_object('correct', v_sk_corr, 'total', v_sk_tot, 'score', round((100.0 * v_sk_corr::numeric) / v_sk_tot::numeric, 2))
+      );
+    end loop;
+  end loop;
+
+  if v_total_items = 0 then
+    return jsonb_build_object('ok', false, 'error', 'empty_submission', 'code', 'EMPTY_SUBMISSION', 'message', 'No diagnostic items to grade.');
+  end if;
+
+  v_overall := round((100.0 * v_passed_items::numeric) / v_total_items::numeric, 2);
+  v_skill_scores := v_skill_map;
+
+  select coalesce(jsonb_agg(key order by (value ->> 'score')::numeric asc, key asc), '[]'::jsonb)
+  into v_weak_skills
+  from jsonb_each(v_skill_scores)
+  where (value ->> 'score')::numeric < 70;
+
+  if not v_caller.is_teacher and v_caller.student_id is not null then
+    insert into public.diagnostic_results (
+      student_id, class_id, course_id, diagnostic_id,
+      overall_score, skill_scores, weak_skills, item_results,
+      counts_toward_grade, completed_at
+    )
+    values (
+      v_caller.student_id, v_class_id, v_cid, v_diag_id,
+      v_overall, v_skill_scores, v_weak_skills, v_item_results,
+      false, v_now
+    )
+    on conflict (student_id, course_id, diagnostic_id) do update set
+      class_id = coalesce(excluded.class_id, public.diagnostic_results.class_id),
+      overall_score = excluded.overall_score,
+      skill_scores = excluded.skill_scores,
+      weak_skills = excluded.weak_skills,
+      item_results = excluded.item_results,
+      counts_toward_grade = false,
+      completed_at = excluded.completed_at,
+      updated_at = now();
+  end if;
+
+  -- Strictly NEVER modifies public.grades or public.checkpoints!
+  return jsonb_build_object(
+    'ok', true,
+    'demo', v_caller.is_teacher,
+    'course_id', v_cid,
+    'class_id', v_class_id,
+    'diagnostic_id', v_diag_id,
+    'counts_toward_grade', false,
+    'overall_score', v_overall,
+    'passed_items', v_passed_items,
+    'total_items', v_total_items,
+    'skill_scores', v_skill_scores,
+    'weak_skills', v_weak_skills,
+    'item_results', v_item_results,
+    'completed_at', v_now
+  );
+end;
+$$;
+
+revoke all on function public.submit_placement_diagnostic(uuid, text, text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.submit_placement_diagnostic(uuid, text, text, jsonb, text) to anon, authenticated;
+
+-- 12l) get_my_course_pacing (Google & PIN students; strictly own checkpoints, grade & diagnostics; server clock only!)
+create or replace function public.get_my_course_pacing(
+  p_course_id text,
+  p_class_id uuid default null,
+  p_guest_token text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_caller record;
+  v_access record;
+  v_cid text;
+  v_class record;
+  v_has_class boolean := false;
+  v_cal jsonb;
+  v_pol jsonb;
+  v_sched jsonb;
+  v_current_week integer := 0;
+  v_max_attempts integer := 2;
+  v_total_weeks integer := 14;
+  v_grade jsonb := null;
+  v_chks jsonb := '[]'::jsonb;
+  v_chks_by_week jsonb := '{}'::jsonb;
+  v_diags jsonb := '[]'::jsonb;
+  v_w integer;
+  v_wk_obj jsonb;
+  v_due_at timestamptz;
+  v_unlocked boolean;
+  v_is_exam boolean;
+  v_chk public.checkpoints%rowtype;
+  v_has_chk boolean;
+  v_is_missing boolean;
+  v_chk_obj jsonb;
+  v_now timestamptz := now();
+begin
+  select * into v_caller from private.resolve_caller_student(p_guest_token);
+  v_cid := lower(btrim(coalesce(nullif(p_course_id, ''), v_caller.token_course_id, 'cp1')));
+
+  -- Teacher demo view
+  if v_caller.is_teacher then
+    if p_class_id is not null then
+      select id, course_id, display_name, calendar, checkpoint_policy
+      into v_class from public.classes where id = p_class_id and active = true;
+      v_has_class := found;
+    else
+      select id, course_id, display_name, calendar, checkpoint_policy
+      into v_class from public.classes where course_id = v_cid and active = true order by created_at asc limit 1;
+      v_has_class := found;
+    end if;
+
+    v_cal := private.normalize_class_calendar(case when v_has_class then v_class.calendar else '{}'::jsonb end);
+    v_pol := private.normalize_checkpoint_policy(case when v_has_class then v_class.checkpoint_policy else '{}'::jsonb end);
+    v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+    select coalesce(max((e ->> 'week')::integer) filter (where (e ->> 'is_current')::boolean), 0)
+    into v_current_week
+    from jsonb_array_elements(v_sched) as e;
+
+    return jsonb_build_object(
+      'ok', true,
+      'demo', true,
+      'course_id', v_cid,
+      'class_id', case when v_has_class then v_class.id else null end,
+      'display_name', case when v_has_class then v_class.display_name else '' end,
+      'is_review', false,
+      'has_calendar', (nullif(v_cal ->> 'term_start', '') is not null),
+      'calendar', v_cal,
+      'schedule', v_sched,
+      'current_week', v_current_week,
+      'policy', v_pol,
+      'checkpoints', '[]'::jsonb,
+      'checkpoints_by_week', '{}'::jsonb,
+      'grade', null,
+      'diagnostics', '[]'::jsonb
+    );
+  end if;
+
+  if v_caller.student_id is null then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_REQUIRED', 'error', 'Class pass is invalid or expired.');
+  end if;
+
+  select * into v_access from private.student_has_course_access(v_caller.student_id, v_cid);
+  if not coalesce(v_access.allowed, false) then
+    return jsonb_build_object('ok', false, 'code', 'COURSE_ACCESS_DENIED', 'error', 'You do not have access to this course.');
+  end if;
+
+  -- Own diagnostics for this course (available in both enrolled & review modes)
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'diagnostic_id', dr.diagnostic_id,
+      'overall_score', dr.overall_score,
+      'skill_scores', dr.skill_scores,
+      'weak_skills', dr.weak_skills,
+      'counts_toward_grade', false,
+      'completed_at', dr.completed_at
+    )
+    order by dr.completed_at desc
+  ), '[]'::jsonb)
+  into v_diags
+  from public.diagnostic_results dr
+  where dr.student_id = v_caller.student_id
+    and dr.course_id = v_cid;
+
+  -- Review-only mode: all built weeks unlocked, NO checkpoints, NO grade!
+  if coalesce(v_access.is_review, false) then
+    v_cal := private.normalize_class_calendar('{"open_all_weeks":true,"total_weeks":14}'::jsonb);
+    v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+    return jsonb_build_object(
+      'ok', true,
+      'course_id', v_cid,
+      'class_id', null,
+      'display_name', '',
+      'is_review', true,
+      'has_calendar', false,
+      'calendar', v_cal,
+      'schedule', v_sched,
+      'current_week', 14,
+      'policy', null,
+      'checkpoints', '[]'::jsonb,
+      'checkpoints_by_week', '{}'::jsonb,
+      'grade', null,
+      'diagnostics', v_diags
+    );
+  end if;
+
+  -- Enrolled student: resolve exact class (honoring p_class_id only if student is actively enrolled in it for v_cid)
+  if p_class_id is not null then
+    select c.id, c.course_id, c.display_name, c.calendar, c.checkpoint_policy
+    into v_class
+    from public.classes c
+    join public.class_memberships cm on cm.class_id = c.id
+    where c.id = p_class_id
+      and c.course_id = v_cid
+      and c.active = true
+      and cm.student_id = v_caller.student_id
+      and cm.active = true
+    limit 1;
+    v_has_class := found;
+  end if;
+
+  if not v_has_class then
+    select c.id, c.course_id, c.display_name, c.calendar, c.checkpoint_policy
+    into v_class
+    from public.classes c
+    where c.id = v_access.class_id and c.active = true
+    limit 1;
+    v_has_class := found;
+  end if;
+
+  if not v_has_class then
+    return jsonb_build_object('ok', false, 'code', 'CLASS_NOT_FOUND', 'error', 'Active class not found.');
+  end if;
+
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_pol := private.normalize_checkpoint_policy(v_class.checkpoint_policy);
+  v_total_weeks := coalesce((v_cal ->> 'total_weeks')::integer, 14);
+  v_max_attempts := coalesce((v_pol ->> 'max_attempts')::integer, 2);
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+
+  select coalesce(max((e ->> 'week')::integer) filter (where (e ->> 'is_current')::boolean), 0)
+  into v_current_week
+  from jsonb_array_elements(v_sched) as e;
+
+  -- Always compute fresh server grade (reflects elapsed deadlines & latest policy!)
+  v_grade := private.recompute_student_checkpoint_grade(v_caller.student_id, v_class.id, v_now);
+
+  for v_w in 1..v_total_weeks loop
+    v_wk_obj := v_sched -> (v_w - 1);
+    v_due_at := case when nullif(v_wk_obj ->> 'due_at', '') is not null then (v_wk_obj ->> 'due_at')::timestamptz else null end;
+    v_unlocked := coalesce((v_wk_obj ->> 'unlocked')::boolean, false);
+    v_is_exam := coalesce((v_wk_obj ->> 'is_exam_week')::boolean, false);
+
+    select * into v_chk
+    from public.checkpoints cp
+    where cp.student_id = v_caller.student_id
+      and cp.class_id = v_class.id
+      and cp.week = v_w;
+    v_has_chk := found;
+
+    v_is_missing := (
+      v_due_at is not null
+      and v_due_at < v_now
+      and v_unlocked
+      and not v_is_exam
+      and (not v_has_chk or (not v_chk.excused and v_chk.attempt_count = 0))
+    );
+
+    if v_has_chk or v_is_missing then
+      v_chk_obj := jsonb_build_object(
+        'week', v_w,
+        'status', case when v_has_chk then v_chk.status else 'not_started' end,
+        'attempt_count', case when v_has_chk then v_chk.attempt_count else 0 end,
+        'max_attempts', v_max_attempts,
+        'attempts_remaining', greatest(0, v_max_attempts - case when v_has_chk then v_chk.attempt_count else 0 end),
+        'first_attempt_score', case when v_has_chk then v_chk.first_attempt_score else null end,
+        'best_before_due_score', case when v_has_chk then v_chk.best_before_due_score else null end,
+        'best_after_due_score', case when v_has_chk then v_chk.best_after_due_score else null end,
+        'effective_score', case when v_has_chk then v_chk.effective_score when v_is_missing then 0 else null end,
+        'is_late', case when v_has_chk then v_chk.is_late else false end,
+        'is_missing', v_is_missing,
+        'excused', case when v_has_chk then v_chk.excused else false end,
+        'excused_reason', case when v_has_chk then v_chk.excused_reason else null end,
+        'due_at', coalesce(case when v_has_chk then v_chk.due_at else null end, v_due_at),
+        'first_submitted_at', case when v_has_chk then v_chk.first_submitted_at else null end,
+        'last_submitted_at', case when v_has_chk then v_chk.last_submitted_at else null end,
+        'active_attempt_id', case when v_has_chk then v_chk.active_attempt_id else null end,
+        'last_variant_index', case when v_has_chk then v_chk.last_variant_index else null end
+      );
+      v_chks := v_chks || jsonb_build_array(v_chk_obj);
+      v_chks_by_week := v_chks_by_week || jsonb_build_object(v_w::text, v_chk_obj);
+    end if;
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'course_id', v_cid,
+    'class_id', v_class.id,
+    'display_name', v_class.display_name,
+    'is_review', false,
+    'has_calendar', (nullif(v_cal ->> 'term_start', '') is not null),
+    'calendar', v_cal,
+    'schedule', v_sched,
+    'current_week', v_current_week,
+    'policy', v_pol,
+    'checkpoints', v_chks,
+    'checkpoints_by_week', v_chks_by_week,
+    'grade', v_grade,
+    'diagnostics', v_diags
+  );
+end;
+$$;
+
+revoke all on function public.get_my_course_pacing(text, uuid, text) from public, anon, authenticated;
+grant execute on function public.get_my_course_pacing(text, uuid, text) to anon, authenticated;
+
+-- 12m) teacher_get_class_pacing_grid (teacher-only; full Student x Week pacing grid, server grades, misconceptions, diagnostics & review activity)
+create or replace function public.teacher_get_class_pacing_grid(p_class_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_class record;
+  v_cal jsonb;
+  v_pol jsonb;
+  v_sched jsonb;
+  v_has_cal boolean;
+  v_total_weeks integer;
+  v_current_week integer := 0;
+  v_max_attempts integer;
+  v_now timestamptz := now();
+  v_stu record;
+  v_grade jsonb;
+  v_chks_map jsonb;
+  v_core_map jsonb;
+  v_w integer;
+  v_wk_obj jsonb;
+  v_due_at timestamptz;
+  v_unlocked boolean;
+  v_is_exam boolean;
+  v_chk public.checkpoints%rowtype;
+  v_has_chk boolean;
+  v_is_missing boolean;
+  v_behind_weeks integer;
+  v_missed_core integer[];
+  v_has_late_or_pending boolean;
+  v_status_label text;
+  v_core_src jsonb;
+  v_core_wk jsonb;
+  v_core_done integer;
+  v_core_total integer;
+  v_act_total integer;
+  v_act_done integer;
+  v_diag jsonb;
+  v_rev_courses text[];
+  v_rev_skills jsonb;
+  v_rev_count integer;
+  v_rev_activity jsonb;
+  v_students jsonb := '[]'::jsonb;
+  v_enrolled_count integer := 0;
+  v_on_track_count integer := 0;
+  v_catching_up_count integer := 0;
+  v_behind_count integer := 0;
+  v_excused_total integer := 0;
+  v_missing_total integer := 0;
+  v_grade_sum numeric := 0;
+  v_grade_n integer := 0;
+  v_top_mis jsonb := '[]'::jsonb;
+  v_diag_summary jsonb := '[]'::jsonb;
+begin
+  if auth.uid() is null or not private.is_teacher() then
+    raise exception 'Teacher access required';
+  end if;
+
+  select id, course_id, course_key, display_name, academic_year, calendar, checkpoint_policy
+  into v_class
+  from public.classes
+  where id = p_class_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Class not found.');
+  end if;
+
+  v_cal := private.normalize_class_calendar(v_class.calendar);
+  v_pol := private.normalize_checkpoint_policy(v_class.checkpoint_policy);
+  v_has_cal := (nullif(v_cal ->> 'term_start', '') is not null);
+  v_total_weeks := coalesce((v_cal ->> 'total_weeks')::integer, 14);
+  v_max_attempts := coalesce((v_pol ->> 'max_attempts')::integer, 2);
+  v_sched := public.compute_class_calendar_schedule(v_cal, v_now);
+
+  select coalesce(max((e ->> 'week')::integer) filter (where (e ->> 'is_current')::boolean), 0)
+  into v_current_week
+  from jsonb_array_elements(v_sched) as e;
+
+  select coalesce(array_agg(rg.target_course_id order by rg.target_course_id), array[]::text[])
+  into v_rev_courses
+  from public.review_grants rg
+  where rg.class_id = p_class_id and rg.enabled = true;
+
+  for v_stu in
+    select
+      s.id as student_id,
+      s.student_no,
+      s.full_name,
+      coalesce(pp.state, '{}'::jsonb) as state
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    left join public.player_progress pp
+      on pp.student_id = s.id and pp.course_id = v_class.course_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+    order by s.full_name asc, s.student_no asc, s.id asc
+  loop
+    v_enrolled_count := v_enrolled_count + 1;
+    v_grade := private.recompute_student_checkpoint_grade(v_stu.student_id, p_class_id, v_now);
+
+    if v_grade ->> 'checkpoint_avg' is not null then
+      v_grade_sum := v_grade_sum + (v_grade ->> 'checkpoint_avg')::numeric;
+      v_grade_n := v_grade_n + 1;
+    end if;
+
+    -- Read engine-synced CORE summary (supports both state.pacingCore and state.coreByWeek)
+    v_core_src := case
+      when jsonb_typeof(v_stu.state -> 'pacingCore') = 'object' then v_stu.state -> 'pacingCore'
+      when jsonb_typeof(v_stu.state -> 'coreByWeek') = 'object' then v_stu.state -> 'coreByWeek'
+      else '{}'::jsonb
+    end;
+
+    v_chks_map := '{}'::jsonb;
+    v_core_map := '{}'::jsonb;
+    v_behind_weeks := 0;
+    v_missed_core := array[]::integer[];
+    v_has_late_or_pending := false;
+
+    for v_w in 1..v_total_weeks loop
+      v_wk_obj := v_sched -> (v_w - 1);
+      v_due_at := case when nullif(v_wk_obj ->> 'due_at', '') is not null then (v_wk_obj ->> 'due_at')::timestamptz else null end;
+      v_unlocked := coalesce((v_wk_obj ->> 'unlocked')::boolean, false);
+      v_is_exam := coalesce((v_wk_obj ->> 'is_exam_week')::boolean, false);
+
+      -- Per-week CORE completion
+      v_core_done := 0;
+      v_core_total := 0;
+      v_core_wk := v_core_src -> (v_w::text);
+      if v_core_wk is not null and jsonb_typeof(v_core_wk) = 'object' then
+        v_core_done := greatest(0, coalesce(case when coalesce(v_core_wk ->> 'done', '') ~ '^\d+$' then (v_core_wk ->> 'done')::integer else 0 end, 0));
+        v_core_total := greatest(0, coalesce(case when coalesce(v_core_wk ->> 'total', '') ~ '^\d+$' then (v_core_wk ->> 'total')::integer else 0 end, 0));
+      else
+        -- Fallback to public.activities(part='core') + public.attempts / state.done
+        select
+          count(*)::integer,
+          count(*) filter (
+            where exists (
+              select 1 from public.attempts a
+              where a.student_id = v_stu.student_id and a.course_id = v_class.course_id and a.item_id = act.id and a.solved_at is not null
+            ) or (jsonb_typeof(v_stu.state -> 'done') = 'object' and (v_stu.state -> 'done') ? act.id)
+          )::integer
+        into v_act_total, v_act_done
+        from public.activities act
+        where act.course_id = v_class.course_id
+          and act.week = v_w
+          and act.part = 'core'
+          and act.active = true;
+        v_core_total := coalesce(v_act_total, 0);
+        v_core_done := coalesce(v_act_done, 0);
+      end if;
+
+      v_core_map := v_core_map || jsonb_build_object(
+        v_w::text,
+        jsonb_build_object('done', v_core_done, 'total', v_core_total)
+      );
+
+      -- Per-week checkpoint status
+      select * into v_chk
+      from public.checkpoints cp
+      where cp.student_id = v_stu.student_id
+        and cp.class_id = p_class_id
+        and cp.week = v_w;
+      v_has_chk := found;
+
+      v_is_missing := (
+        v_due_at is not null
+        and v_due_at < v_now
+        and v_unlocked
+        and not v_is_exam
+        and (not v_has_chk or (not v_chk.excused and v_chk.attempt_count = 0))
+      );
+
+      if v_has_chk and v_chk.excused then
+        v_excused_total := v_excused_total + 1;
+      end if;
+      if v_is_missing then
+        v_missing_total := v_missing_total + 1;
+      end if;
+
+      v_chks_map := v_chks_map || jsonb_build_object(
+        v_w::text,
+        jsonb_build_object(
+          'week', v_w,
+          'status', case
+            when v_has_chk and v_chk.excused then 'excused'
+            when v_is_missing then 'missing'
+            when v_has_chk then v_chk.status
+            else 'not_started'
+          end,
+          'attempt_count', case when v_has_chk then v_chk.attempt_count else 0 end,
+          'max_attempts', v_max_attempts,
+          'first_attempt_score', case when v_has_chk then v_chk.first_attempt_score else null end,
+          'best_before_due_score', case when v_has_chk then v_chk.best_before_due_score else null end,
+          'best_after_due_score', case when v_has_chk then v_chk.best_after_due_score else null end,
+          'effective_score', case when v_has_chk then v_chk.effective_score when v_is_missing then 0 else null end,
+          'is_late', case when v_has_chk then v_chk.is_late else false end,
+          'is_missing', v_is_missing,
+          'excused', case when v_has_chk then v_chk.excused else false end,
+          'excused_reason', case when v_has_chk then v_chk.excused_reason else null end,
+          'due_at', coalesce(case when v_has_chk then v_chk.due_at else null end, v_due_at),
+          'last_submitted_at', case when v_has_chk then v_chk.last_submitted_at else null end
+        )
+      );
+
+      -- Pacing classification across past & current unlocked non-exam weeks
+      if v_has_cal and v_unlocked and not v_is_exam and v_current_week > 0 then
+        if v_w < v_current_week then
+          if (v_core_total > 0 and v_core_done < v_core_total) or v_is_missing then
+            v_behind_weeks := v_behind_weeks + 1;
+            v_missed_core := array_append(v_missed_core, v_w);
+          elsif v_has_chk and v_chk.is_late then
+            v_has_late_or_pending := true;
+          end if;
+        elsif v_w = v_current_week then
+          if v_is_missing or (v_has_chk and v_chk.is_late) then
+            v_has_late_or_pending := true;
+          end if;
+        end if;
+      end if;
+    end loop;
+
+    if v_behind_weeks = 1 then
+      v_status_label := 'Behind by 1 week';
+      v_behind_count := v_behind_count + 1;
+    elsif v_behind_weeks > 1 then
+      v_status_label := format('Behind by %s weeks', v_behind_weeks);
+      v_behind_count := v_behind_count + 1;
+    elsif v_has_late_or_pending then
+      v_status_label := 'Catching up';
+      v_catching_up_count := v_catching_up_count + 1;
+    else
+      v_status_label := 'On track';
+      v_on_track_count := v_on_track_count + 1;
+    end if;
+
+    -- Latest placement diagnostic for this student in this course
+    select jsonb_build_object(
+      'diagnostic_id', dr.diagnostic_id,
+      'overall_score', dr.overall_score,
+      'skill_scores', dr.skill_scores,
+      'weak_skills', dr.weak_skills,
+      'counts_toward_grade', false,
+      'completed_at', dr.completed_at
+    )
+    into v_diag
+    from public.diagnostic_results dr
+    where dr.student_id = v_stu.student_id
+      and dr.course_id = v_class.course_id
+    order by dr.completed_at desc
+    limit 1;
+
+    -- Review activity in other courses (combines state.reviewActivity hook + granted review courses progress/attempts)
+    v_rev_skills := '[]'::jsonb;
+    v_rev_count := 0;
+    if jsonb_typeof(v_stu.state -> 'reviewActivity') = 'object' then
+      if coalesce(v_stu.state -> 'reviewActivity' ->> 'count', '') ~ '^\d+$' then
+        v_rev_count := (v_stu.state -> 'reviewActivity' ->> 'count')::integer;
+      end if;
+      if jsonb_typeof(v_stu.state -> 'reviewActivity' -> 'skills') = 'array' then
+        v_rev_skills := v_stu.state -> 'reviewActivity' -> 'skills';
+      end if;
+    end if;
+
+    if coalesce(cardinality(v_rev_courses), 0) > 0 then
+      select
+        greatest(v_rev_count, count(distinct a.item_id)::integer)
+      into v_rev_count
+      from public.attempts a
+      where a.student_id = v_stu.student_id
+        and a.course_id = any(v_rev_courses)
+        and a.solved_at is not null;
+
+      select coalesce(jsonb_agg(distinct sk order by sk), '[]'::jsonb)
+      into v_rev_skills
+      from (
+        select value #>> '{}' as sk from jsonb_array_elements(v_rev_skills)
+        union
+        select m.topic as sk
+        from public.mastery m
+        where m.student_id = v_stu.student_id
+          and m.course_id = any(v_rev_courses)
+          and m.distinct_solved > 0
+      ) rsk
+      where nullif(btrim(coalesce(sk, '')), '') is not null;
+    end if;
+
+    v_rev_activity := jsonb_build_object(
+      'courses', coalesce(to_jsonb(v_rev_courses), '[]'::jsonb),
+      'skills_visited', coalesce(v_rev_skills, '[]'::jsonb),
+      'completed_count', coalesce(v_rev_count, 0)
+    );
+
+    v_students := v_students || jsonb_build_array(
+      jsonb_build_object(
+        'student_id', v_stu.student_id,
+        'student_no', v_stu.student_no,
+        'full_name', v_stu.full_name,
+        'status_label', v_status_label,
+        'behind_weeks', v_behind_weeks,
+        'missed_core_weeks', coalesce(to_jsonb(v_missed_core), '[]'::jsonb),
+        'checkpoints_by_week', v_chks_map,
+        'grade', v_grade,
+        'progress_core_by_week', v_core_map,
+        'diagnostic', v_diag,
+        'review_activity', v_rev_activity
+      )
+    );
+  end loop;
+
+  -- Aggregate top misconceptions (from state.misconceptions, legacy state.mis, and checkpoint attempt item_results)
+  with class_students as (
+    select cm.student_id, coalesce(pp.state, '{}'::jsonb) as state
+    from public.class_memberships cm
+    join public.students s on s.id = cm.student_id
+    left join public.player_progress pp
+      on pp.student_id = cm.student_id and pp.course_id = v_class.course_id
+    where cm.class_id = p_class_id
+      and cm.active = true
+      and cm.role = 'student'
+      and (s.auth_user_id is null or not exists (select 1 from public.user_roles ur where ur.user_id = s.auth_user_id and ur.role = 'teacher'))
+  ),
+  raw_mis as (
+    -- From state.misconceptions: { tag: { count, week, weeks: { "2": count } } } or { tag: number }
+    select
+      cs.student_id,
+      e.key as misconception,
+      case
+        when jsonb_typeof(e.value) = 'object'
+             and v_current_week > 0
+             and jsonb_typeof(e.value -> 'weeks') = 'object'
+             and coalesce(e.value -> 'weeks' ->> (v_current_week::text), '') ~ '^\d+$'
+          then (e.value -> 'weeks' ->> (v_current_week::text))::integer
+        when jsonb_typeof(e.value) = 'object' and coalesce(e.value ->> 'count', '') ~ '^\d+$'
+          then (e.value ->> 'count')::integer
+        when jsonb_typeof(e.value) = 'number'
+          then greatest(0, (e.value #>> '{}')::integer)
+        else 0
+      end as cnt,
+      case
+        when jsonb_typeof(e.value) = 'object'
+             and v_current_week > 0
+             and jsonb_typeof(e.value -> 'weeks') = 'object'
+             and (e.value -> 'weeks') ? (v_current_week::text)
+          then v_current_week
+        when jsonb_typeof(e.value) = 'object' and coalesce(e.value ->> 'week', '') ~ '^\d+$'
+          then (e.value ->> 'week')::integer
+        else greatest(1, v_current_week)
+      end as wk
+    from class_students cs
+    cross join lateral jsonb_each(
+      case when jsonb_typeof(cs.state -> 'misconceptions') = 'object' then cs.state -> 'misconceptions' else '{}'::jsonb end
+    ) as e
+
+    union all
+
+    -- Fallback legacy state.mis when state.misconceptions is empty
+    select
+      cs.student_id,
+      e.key as misconception,
+      case when coalesce(e.value #>> '{}', '') ~ '^\d+$' then (e.value #>> '{}')::integer else 0 end as cnt,
+      greatest(1, v_current_week) as wk
+    from class_students cs
+    cross join lateral jsonb_each(
+      case
+        when jsonb_typeof(cs.state -> 'misconceptions') <> 'object'
+             and jsonb_typeof(cs.state -> 'mis') = 'object'
+          then cs.state -> 'mis'
+        else '{}'::jsonb
+      end
+    ) as e
+
+    union all
+
+    -- Server-graded checkpoint attempt misconceptions
+    select
+      ca.student_id,
+      btrim(ir ->> 'misconception') as misconception,
+      1 as cnt,
+      ca.week::integer as wk
+    from public.checkpoint_attempts ca
+    join class_students cs on cs.student_id = ca.student_id
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(ca.item_results) = 'array' then ca.item_results else '[]'::jsonb end
+    ) as ir
+    where ca.class_id = p_class_id
+      and ca.status = 'submitted'
+      and nullif(btrim(coalesce(ir ->> 'misconception', '')), '') is not null
+  ),
+  agg_mis as (
+    select
+      misconception,
+      sum(cnt)::integer as total_cnt,
+      count(distinct student_id)::integer as stu_cnt,
+      max(wk)::integer as wk
+    from raw_mis
+    where cnt > 0 and nullif(btrim(coalesce(misconception, '')), '') is not null
+    group by misconception
+    order by sum(cnt) desc, count(distinct student_id) desc, misconception asc
+    limit 15
+  )
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'misconception', a.misconception,
+        'count', a.total_cnt,
+        'students_count', a.stu_cnt,
+        'week', a.wk
+      )
+      order by a.total_cnt desc, a.stu_cnt desc, a.misconception asc
+    ),
+    '[]'::jsonb
+  )
+  into v_top_mis
+  from agg_mis a;
+
+  -- Aggregate diagnostic results per skill across active students in this class
+  with latest_diags as (
+    select distinct on (dr.student_id)
+      dr.student_id,
+      dr.skill_scores
+    from public.diagnostic_results dr
+    join public.class_memberships cm
+      on cm.student_id = dr.student_id and cm.class_id = p_class_id and cm.active = true and cm.role = 'student'
+    where dr.course_id = v_class.course_id
+    order by dr.student_id, dr.completed_at desc
+  ),
+  skill_rows as (
+    select
+      ld.student_id,
+      e.key as skill_id,
+      (e.value ->> 'score')::numeric as score
+    from latest_diags ld
+    cross join lateral jsonb_each(
+      case when jsonb_typeof(ld.skill_scores) = 'object' then ld.skill_scores else '{}'::jsonb end
+    ) as e
+    where coalesce(e.value ->> 'score', '') ~ '^\d+(?:\.\d+)?$'
+  ),
+  skill_agg as (
+    select
+      skill_id,
+      round(avg(score), 1) as avg_score,
+      count(distinct student_id)::integer as students_tested,
+      count(distinct student_id) filter (where score < 70)::integer as weak_student_count
+    from skill_rows
+    group by skill_id
+    order by avg(score) asc, count(distinct student_id) filter (where score < 70) desc, skill_id asc
+  )
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'skill_id', sa.skill_id,
+        'avg_score', sa.avg_score,
+        'students_tested', sa.students_tested,
+        'weak_student_count', sa.weak_student_count
+      )
+      order by sa.avg_score asc, sa.weak_student_count desc, sa.skill_id asc
+    ),
+    '[]'::jsonb
+  )
+  into v_diag_summary
+  from skill_agg sa;
+
+  return jsonb_build_object(
+    'ok', true,
+    'class_id', v_class.id,
+    'course_id', v_class.course_id,
+    'course_key', v_class.course_key,
+    'display_name', v_class.display_name,
+    'academic_year', v_class.academic_year,
+    'has_calendar', v_has_cal,
+    'calendar', v_cal,
+    'schedule', v_sched,
+    'policy', v_pol,
+    'current_week', v_current_week,
+    'summary', jsonb_build_object(
+      'enrolled_count', v_enrolled_count,
+      'on_track_count', v_on_track_count,
+      'catching_up_count', v_catching_up_count,
+      'behind_count', v_behind_count,
+      'avg_checkpoint_grade', case when v_grade_n > 0 then round(v_grade_sum / v_grade_n::numeric, 2) else null end,
+      'excused_count', v_excused_total,
+      'missing_count', v_missing_total
+    ),
+    'students', v_students,
+    'top_misconceptions', v_top_mis,
+    'diagnostic_skill_summary', v_diag_summary
+  );
+end;
+$$;
+
+revoke all on function public.teacher_get_class_pacing_grid(uuid) from public, anon, authenticated;
+grant execute on function public.teacher_get_class_pacing_grid(uuid) to authenticated;
 
 -- Harden Supabase's pre-installed event trigger helper if present
 do $$
