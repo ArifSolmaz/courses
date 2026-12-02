@@ -169,7 +169,7 @@
     .hbtn { font-size: 10px; padding: 2px 5px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-rows: 268px auto minmax(0, 1fr);
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -568,6 +568,11 @@
   }
   btnReset.addEventListener("click", resetAll);
 
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
+
   function fmtVal(sys, v) {
     if (sys === "rc_filter") return `${v.toFixed(4)}`;
     if (sys === "ac_generator") return `${v.toFixed(2)} V`;
@@ -575,6 +580,11 @@
   }
 
   function drawConfigurationDiagram(ctx, x, y, w, h, ph) {
+    const compact = w < 480;
+    const fHdr = compact ? 10 : 13;
+    const fLbl = compact ? 9.5 : 12.5;
+    const fPole = compact ? 12 : 16;
+
     ctx.save();
     ctx.fillStyle = "#fcfbf8";
     ctx.strokeStyle = "#d8d4ca";
@@ -585,124 +595,206 @@
     ctx.stroke();
 
     const cfg = SYSTEMS[ph.system];
+    const hdrH = compact ? 18 : 26;
     ctx.fillStyle = "#0369a1";
-    ctx.font = "700 10.5px ui-monospace, monospace";
+    ctx.font = `700 ${fHdr}px ui-monospace, monospace`;
     ctx.textAlign = "left";
-    ctx.fillText(`STEP 1 • ${cfg.title}`, x + 10, y + 15);
+    ctx.textBaseline = "middle";
+    const hdrTitle = compact
+      ? (ph.system === "rc_filter" ? "STEP 1 • RC Low-Pass Filter"
+        : (ph.system === "ac_generator" ? "STEP 1 • AC Generator (A=0.004 m²)"
+          : "STEP 1 • 2-Lens Camera (d_o1=36cm)"))
+      : `STEP 1 • ${cfg.title}`;
+    ctx.fillText(hdrTitle, x + (compact ? 8 : 12), y + hdrH * 0.55);
 
+    const bodyTop = y + hdrH + (compact ? 2 : 4);
+    const bodyBot = y + h - (compact ? 6 : 10);
+    const bodyH = Math.max(36, bodyBot - bodyTop);
     const cx = x + w * 0.5;
-    const cy = y + h * 0.56;
+    const cy = bodyTop + bodyH * 0.5;
 
     if (ph.system === "rc_filter") {
-      // Clean RC low-pass schematic
-      const xIn = x + Math.max(24, w * 0.14);
+      // Scaled RC low-pass schematic filling the diagram cleanly
+      const xIn = x + Math.max(compact ? 42 : 76, w * 0.14);
       const xNode = x + w * 0.62;
-      const xOut = x + w * 0.86;
-      const yTop = cy - 16;
-      const yGnd = cy + 24;
+      const xOut = x + w * 0.87;
+      const halfSpanY = Math.min(bodyH * 0.30, compact ? 22 : 48);
+      const yTop = Math.max(bodyTop + (compact ? 18 : 24), cy - halfSpanY);
+      const yGnd = Math.min(bodyBot - (compact ? 6 : 12), cy + halfSpanY);
+      const midY = (yTop + yGnd) * 0.5;
 
       ctx.strokeStyle = "#1e1c1a";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = compact ? 1.9 : 2.4;
       ctx.beginPath();
       ctx.moveTo(xIn, yTop);
-      ctx.lineTo(xIn + 24, yTop);
-      // Resistor zigzag
-      const rW = Math.min(72, (xNode - xIn) * 0.45);
+      const rW = Math.min(compact ? 64 : 132, (xNode - xIn) * 0.48);
       const r0 = xIn + (xNode - xIn - rW) * 0.5;
+      const zigH = compact ? 6 : 10;
       ctx.lineTo(r0, yTop);
       for (let i = 0; i < 6; i++) {
-        ctx.lineTo(r0 + (i + 0.5) * (rW / 6), yTop + (i % 2 === 0 ? -7 : 7));
+        ctx.lineTo(r0 + (i + 0.5) * (rW / 6), yTop + (i % 2 === 0 ? -zigH : zigH));
       }
       ctx.lineTo(r0 + rW, yTop);
       ctx.lineTo(xOut, yTop);
       ctx.stroke();
 
       // Capacitor branch
+      const capW = compact ? 14 : 24;
+      const capGap = compact ? 7 : 10;
       ctx.beginPath();
       ctx.moveTo(xNode, yTop);
-      ctx.lineTo(xNode, cy + 1);
-      ctx.moveTo(xNode - 14, cy + 1); ctx.lineTo(xNode + 14, cy + 1);
-      ctx.moveTo(xNode - 14, cy + 8); ctx.lineTo(xNode + 14, cy + 8);
-      ctx.moveTo(xNode, cy + 8); ctx.lineTo(xNode, yGnd);
+      ctx.lineTo(xNode, midY - capGap * 0.5);
+      ctx.moveTo(xNode - capW, midY - capGap * 0.5); ctx.lineTo(xNode + capW, midY - capGap * 0.5);
+      ctx.moveTo(xNode - capW, midY + capGap * 0.5); ctx.lineTo(xNode + capW, midY + capGap * 0.5);
+      ctx.moveTo(xNode, midY + capGap * 0.5); ctx.lineTo(xNode, yGnd);
       ctx.moveTo(xIn, yGnd); ctx.lineTo(xOut, yGnd);
       ctx.stroke();
 
-      // Labels
-      ctx.font = "700 10px ui-monospace, monospace";
+      // Node & terminal dots
+      [[xIn, yTop], [xIn, yGnd], [xOut, yTop], [xOut, yGnd]].forEach(([tx, ty]) => {
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#1e1c1a";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(tx, ty, compact ? 3.2 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      });
+      ctx.fillStyle = "#1e1c1a";
+      ctx.beginPath(); ctx.arc(xNode, yTop, compact ? 3 : 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(xNode, yGnd, compact ? 3 : 4, 0, Math.PI * 2); ctx.fill();
+
+      // Labels — guaranteed clear of header and bottom border
+      ctx.font = `700 ${fLbl}px ui-monospace, monospace`;
       ctx.fillStyle = "#0369a1";
       ctx.textAlign = "center";
-      ctx.fillText(`R = ${(ph.p1 / 1e3).toFixed(2)} kΩ`, r0 + rW * 0.5, yTop - 11);
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`R = ${(ph.p1 / 1e3).toFixed(2)} kΩ`, r0 + rW * 0.5, yTop - zigH - 4);
+
       ctx.textAlign = "left";
-      ctx.fillText(`C = ${(ph.p2 * 1e9).toFixed(0)} nF`, xNode + 18, cy + 7);
+      ctx.textBaseline = "middle";
+      ctx.fillText(`C = ${(ph.p2 * 1e9).toFixed(0)} nF`, xNode + capW + (compact ? 6 : 10), midY);
+
       ctx.fillStyle = "#1e1c1a";
       ctx.textAlign = "center";
-      ctx.fillText(`V_in`, xIn, yTop - 6);
-      ctx.fillText(`f=${ph.p3.toFixed(0)} Hz`, xIn, yGnd + 12);
+      ctx.textBaseline = "bottom";
+      ctx.fillText("V_in", xIn, yTop - 6);
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#58544e";
+      ctx.fillText(`f=${ph.p3.toFixed(0)} Hz`, xIn, midY);
+
       ctx.fillStyle = "#15803d";
-      ctx.fillText(`V_out`, xOut, yTop - 6);
+      ctx.textBaseline = "bottom";
+      ctx.fillText("V_out", xOut, yTop - 6);
+      markDrawn("sys_rc_filter");
     } else if (ph.system === "ac_generator") {
-      // Rotating coil between N and S poles
-      const poleW = Math.min(46, w * 0.13);
-      const gapHalf = Math.min(68, w * 0.20);
-      ctx.fillStyle = "#fee2e2"; ctx.strokeStyle = "#b91c1c"; ctx.lineWidth = 1.5;
-      ctx.fillRect(cx - gapHalf - poleW, cy - 22, poleW, 44);
-      ctx.strokeRect(cx - gapHalf - poleW, cy - 22, poleW, 44);
+      // Rotating coil between N and S poles, scaled to fill box cleanly
+      const paramH = compact ? 15 : 22;
+      const gMidY = bodyTop + (bodyH - paramH) * 0.5;
+      const poleW = Math.min(compact ? 42 : 76, w * 0.14);
+      const poleH = Math.min(compact ? 46 : 108, (bodyH - paramH) * 0.78);
+      const gapHalf = Math.min(compact ? 68 : 136, w * 0.22);
+
+      ctx.fillStyle = "#fee2e2"; ctx.strokeStyle = "#b91c1c"; ctx.lineWidth = 1.8;
+      ctx.fillRect(cx - gapHalf - poleW, gMidY - poleH * 0.5, poleW, poleH);
+      ctx.strokeRect(cx - gapHalf - poleW, gMidY - poleH * 0.5, poleW, poleH);
       ctx.fillStyle = "#e0f2fe"; ctx.strokeStyle = "#0369a1";
-      ctx.fillRect(cx + gapHalf, cy - 22, poleW, 44);
-      ctx.strokeRect(cx + gapHalf, cy - 22, poleW, 44);
+      ctx.fillRect(cx + gapHalf, gMidY - poleH * 0.5, poleW, poleH);
+      ctx.strokeRect(cx + gapHalf, gMidY - poleH * 0.5, poleW, poleH);
 
-      ctx.font = "700 13px ui-monospace, monospace";
+      ctx.font = `700 ${fPole}px ui-monospace, monospace`;
       ctx.textAlign = "center";
-      ctx.fillStyle = "#b91c1c"; ctx.fillText("N", cx - gapHalf - poleW / 2, cy + 5);
-      ctx.fillStyle = "#0369a1"; ctx.fillText("S", cx + gapHalf + poleW / 2, cy + 5);
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#b91c1c"; ctx.fillText("N", cx - gapHalf - poleW * 0.5, gMidY);
+      ctx.fillStyle = "#0369a1"; ctx.fillText("S", cx + gapHalf + poleW * 0.5, gMidY);
 
-      // Field arrows
-      ctx.strokeStyle = "rgba(3, 105, 161, 0.35)";
-      ctx.lineWidth = 1.2;
-      [-12, 0, 12].forEach(dy => {
-        ctx.beginPath(); ctx.moveTo(cx - gapHalf + 4, cy + dy); ctx.lineTo(cx + gapHalf - 4, cy + dy); ctx.stroke();
+      // Magnetic field arrows across gap
+      ctx.strokeStyle = "rgba(3, 105, 161, 0.42)";
+      ctx.fillStyle = "rgba(3, 105, 161, 0.55)";
+      ctx.lineWidth = 1.4;
+      [-0.3, 0, 0.3].forEach(frac => {
+        const fy = gMidY + frac * poleH;
+        const x1 = cx - gapHalf + 6;
+        const x2 = cx + gapHalf - 6;
+        ctx.beginPath(); ctx.moveTo(x1, fy); ctx.lineTo(x2, fy); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x2, fy); ctx.lineTo(x2 - 6, fy - 3.5); ctx.lineTo(x2 - 6, fy + 3.5);
+        ctx.closePath(); ctx.fill();
       });
 
-      // Tilted coil loop
-      ctx.strokeStyle = "#c2410c"; ctx.lineWidth = 2.6;
+      // Tilted rotating coil loop
+      ctx.strokeStyle = "#c2410c"; ctx.lineWidth = compact ? 2.6 : 3.2;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, gapHalf * 0.55, 18, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(cx, gMidY, gapHalf * 0.54, Math.max(12, poleH * 0.34), -0.25, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.font = "700 10px ui-monospace, monospace";
+      // Parameter summary cleanly inside bottom margin
+      ctx.font = `700 ${fLbl}px ui-monospace, monospace`;
       ctx.fillStyle = "#1e1c1a";
-      ctx.fillText(`N=${ph.p1}, B=${ph.p2.toFixed(2)} T, f=${ph.p3.toFixed(1)} Hz, A=0.004 m²`, cx, y + h - 8);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`N=${ph.p1}, B=${ph.p2.toFixed(2)} T, f=${ph.p3.toFixed(1)} Hz, A=0.004 m²`, cx, bodyBot - paramH * 0.42);
+      markDrawn("sys_ac_generator");
     } else {
-      // Two-lens optical bench preview
-      const ox = x + 36;
-      const l1x = x + w * 0.42;
-      const l2x = x + w * 0.72;
-      ctx.strokeStyle = "#58544e"; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(x + 14, cy); ctx.lineTo(x + w - 14, cy); ctx.stroke();
+      // Two-lens optical bench preview, scaled cleanly
+      const lblH = compact ? 14 : 20;
+      const optY = bodyTop + (bodyH - lblH) * 0.54;
+      const lensH = Math.max(16, Math.min(compact ? 24 : 58, (bodyH - lblH) * 0.44));
+      const ox = x + (compact ? 30 : 62);
+      const l1x = x + w * 0.40;
+      const l2x = x + w * 0.70;
+
+      // Optical axis
+      ctx.strokeStyle = "#58544e"; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(x + 14, optY); ctx.lineTo(x + w - 14, optY); ctx.stroke();
 
       // Object arrow
-      ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(ox, cy); ctx.lineTo(ox, cy - 22); ctx.stroke();
+      const objH = lensH * 0.72;
+      ctx.strokeStyle = "#0369a1"; ctx.fillStyle = "#0369a1"; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(ox, optY); ctx.lineTo(ox, optY - objH); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ox, optY - objH - 2);
+      ctx.lineTo(ox - 5, optY - objH + 7);
+      ctx.lineTo(ox + 5, optY - objH + 7);
+      ctx.closePath(); ctx.fill();
+
       // Lens 1 and Lens 2
+      const bulge = compact ? 8 : 13;
       [l1x, l2x].forEach((lx, idx) => {
         ctx.fillStyle = "rgba(3, 105, 161, 0.16)";
-        ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 1.6;
+        ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(lx, cy - 26); ctx.quadraticCurveTo(lx + 9, cy, lx, cy + 26);
-        ctx.quadraticCurveTo(lx - 9, cy, lx, cy - 26); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "#1e1c1a"; ctx.font = "700 9.5px ui-monospace, monospace"; ctx.textAlign = "center";
-        ctx.fillText(idx === 0 ? `f₁=${(ph.p1 * 100).toFixed(1)}cm` : `f₂=${(ph.p2 * 100).toFixed(1)}cm`, lx, cy + 37);
+        ctx.moveTo(lx, optY - lensH); ctx.quadraticCurveTo(lx + bulge, optY, lx, optY + lensH);
+        ctx.quadraticCurveTo(lx - bulge, optY, lx, optY - lensH);
+        ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = "#1e1c1a";
+        ctx.font = `700 ${fLbl}px ui-monospace, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(idx === 0 ? `f₁=${(ph.p1 * 100).toFixed(1)}cm` : `f₂=${(ph.p2 * 100).toFixed(1)}cm`, lx, optY + lensH + 3);
       });
-      ctx.fillStyle = "#58544e"; ctx.font = "600 9.5px ui-monospace, monospace"; ctx.textAlign = "center";
-      ctx.fillText(`d_o1=36cm`, (ox + l1x) * 0.5, cy - 6);
-      ctx.fillText(`L=${(ph.p3 * 100).toFixed(1)}cm`, (l1x + l2x) * 0.5, cy - 6);
-      ctx.fillStyle = "#c2410c"; ctx.font = "700 10px ui-monospace, monospace";
-      ctx.fillText(`d_i2 = ?`, l2x + (x + w - l2x) * 0.5, cy - 8);
+
+      ctx.fillStyle = "#58544e";
+      ctx.font = `600 ${fLbl}px ui-monospace, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("d_o1=36 cm", (ox + l1x) * 0.5, optY - 6);
+      ctx.fillText(`L=${(ph.p3 * 100).toFixed(1)} cm`, (l1x + l2x) * 0.5, optY - 6);
+      ctx.fillStyle = "#c2410c";
+      ctx.font = `700 ${fLbl}px ui-monospace, monospace`;
+      ctx.fillText("d_i2 = ?", l2x + (x + w - l2x) * 0.48, optY - 8);
+      markDrawn("sys_two_lens_camera");
     }
     ctx.restore();
+    if (w > 20 && h > 20) markDrawn("config_diagram");
   }
 
   function drawVerificationPlot(ctx, x, y, w, h, ph) {
+    const compact = w < 480;
+    const fTitle = compact ? 11 : 14;
+    const fLaw = compact ? 10 : 13;
+    const fSub = compact ? 9.5 : 12.5;
+    const fTick = compact ? 9.5 : 12;
+    const fVerdict = compact ? 10 : 12.5;
+
     ctx.save();
     ctx.fillStyle = "#ffffff";
     ctx.strokeStyle = "#d8d4ca";
@@ -722,23 +814,42 @@
       ctx.fill();
 
       ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       ctx.fillStyle = "#0369a1";
-      ctx.font = "700 12px ui-monospace, monospace";
-      ctx.fillText("VERIFICATION PLOT LOCKED", x + w * 0.5, y + h * 0.34);
+      ctx.font = `700 ${fTitle}px ui-monospace, monospace`;
+      ctx.fillText("VERIFICATION PLOT LOCKED", x + w * 0.5, y + h * 0.30);
 
+      // Highlighted governing law pill
+      const lawTxt = compact ? cfg.law : `Governing law:  ${cfg.law}`;
+      ctx.font = `700 ${fLaw}px ui-monospace, monospace`;
+      const lw = Math.min(w - 24, ctx.measureText(lawTxt).width + (compact ? 14 : 24));
+      const lh = compact ? 22 : 30;
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x + (w - lw) * 0.5, y + h * 0.52 - lh * 0.5, lw, lh, 5);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = "#1e1c1a";
-      ctx.font = "600 11px system-ui, sans-serif";
-      ctx.fillText(`Governing law: ${cfg.law}`, x + w * 0.5, y + h * 0.54);
+      ctx.fillText(lawTxt, x + w * 0.5, y + h * 0.52 + 0.5);
 
       ctx.fillStyle = "#58544e";
-      ctx.font = "500 10.5px system-ui, sans-serif";
-      ctx.fillText(`Enter your prediction for ${cfg.targetName} (${cfg.targetUnit}) & click Run & Verify`, x + w * 0.5, y + h * 0.72);
+      ctx.font = `500 ${fSub}px system-ui, sans-serif`;
+      const promptTxt = compact
+        ? `Predict ${cfg.targetName} & click Run & Verify`
+        : `Enter your prediction for ${cfg.targetName} (${cfg.targetUnit}) & click Run & Verify`;
+      ctx.fillText(promptTxt, x + w * 0.5, y + h * 0.76);
       ctx.restore();
+      if (w > 20 && h > 20) markDrawn("verification_plot");
       return;
     }
 
     // Unlocked: render live physics verification plot + prediction comparison!
-    const padL = 44, padR = 14, padT = 24, padB = 22;
+    const padL = compact ? 42 : 60;
+    const padR = compact ? 14 : 24;
+    const padT = compact ? 22 : 32;
+    const padB = compact ? 22 : 34;
     const pw = Math.max(40, w - padL - padR);
     const phH = Math.max(36, h - padT - padB);
     const px0 = x + padL, py0 = y + padT, pyBot = py0 + phH;
@@ -747,15 +858,20 @@
     const good = ph.relErrorPct <= 1.0;
     const close = ph.relErrorPct <= 5.0;
     const badgeCol = good ? "#15803d" : (close ? "#0369a1" : "#b91c1c");
-    const verdict = good
-      ? `VERIFIED! Exact ${fmtVal(ph.system, ph.trueValue)}  (${ph.relErrorPct.toFixed(2)}% error)`
-      : (close
-        ? `CLOSE! Exact ${fmtVal(ph.system, ph.trueValue)} vs Pred ${fmtVal(ph.system, ph.prediction)} (${ph.relErrorPct.toFixed(2)}%)`
-        : `CHECK MATH: Exact ${fmtVal(ph.system, ph.trueValue)} vs Pred ${fmtVal(ph.system, ph.prediction)} (${ph.relErrorPct.toFixed(1)}%)`);
+    const verdict = compact
+      ? (good
+        ? `VERIFIED! ${fmtVal(ph.system, ph.trueValue)} (${ph.relErrorPct.toFixed(1)}%)`
+        : `Exact ${fmtVal(ph.system, ph.trueValue)} vs ${fmtVal(ph.system, ph.prediction)} (${ph.relErrorPct.toFixed(1)}%)`)
+      : (good
+        ? `VERIFIED! Exact ${fmtVal(ph.system, ph.trueValue)}  (${ph.relErrorPct.toFixed(2)}% error)`
+        : (close
+          ? `CLOSE! Exact ${fmtVal(ph.system, ph.trueValue)} vs Pred ${fmtVal(ph.system, ph.prediction)} (${ph.relErrorPct.toFixed(2)}%)`
+          : `CHECK MATH: Exact ${fmtVal(ph.system, ph.trueValue)} vs Pred ${fmtVal(ph.system, ph.prediction)} (${ph.relErrorPct.toFixed(1)}%)`));
     ctx.fillStyle = badgeCol;
-    ctx.font = "700 10.5px ui-monospace, monospace";
+    ctx.font = `700 ${fVerdict}px ui-monospace, monospace`;
     ctx.textAlign = "left";
-    ctx.fillText(verdict, x + 10, y + 15);
+    ctx.textBaseline = "middle";
+    ctx.fillText(verdict, x + (compact ? 8 : 12), y + padT * 0.52);
 
     ctx.fillStyle = "#fcfbf8";
     ctx.fillRect(px0, py0, pw, phH);
@@ -768,17 +884,30 @@
       const toY = g => pyBot - g * phH;
 
       // Grid
-      ctx.font = "500 9px ui-monospace, monospace";
-      ctx.fillStyle = "#58544e"; ctx.textAlign = "right";
+      ctx.font = `500 ${fTick}px ui-monospace, monospace`;
+      ctx.fillStyle = "#58544e"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
       [0, 0.5, 0.707, 1.0].forEach(v => {
         const yy = toY(v);
         ctx.strokeStyle = "#eceae3";
         ctx.beginPath(); ctx.moveTo(px0, yy); ctx.lineTo(px0 + pw, yy); ctx.stroke();
-        ctx.fillText(v.toFixed(2), px0 - 4, yy + 3);
+        if (compact && v === 0.707) return;
+        ctx.fillText(v.toFixed(2), px0 - 6, yy);
       });
 
-      // Bode |H(f)| curve
-      ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.2;
+      // Bode |H(f)| curve + soft fill
+      ctx.beginPath();
+      ctx.moveTo(px0, pyBot);
+      for (let i = 0; i <= 160; i++) {
+        const f = (i / 160) * fMax;
+        const g = 1 / Math.sqrt(1 + Math.pow(2 * Math.PI * f * ph.extra.tau, 2));
+        ctx.lineTo(toX(f), toY(g));
+      }
+      ctx.lineTo(px0 + pw, pyBot);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(3, 105, 161, 0.12)";
+      ctx.fill();
+
+      ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.4;
       ctx.beginPath();
       for (let i = 0; i <= 160; i++) {
         const f = (i / 160) * fMax;
@@ -791,36 +920,43 @@
       // Exact operating point (green)
       const ex = toX(ph.p3), ey = toY(ph.trueValue);
       ctx.fillStyle = "#15803d";
-      ctx.beginPath(); ctx.arc(ex, ey, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ex, ey, compact ? 5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
       // Student prediction line & marker (orange)
-      const pyPred = toY(Math.max(0, Math.min(1.05, ph.prediction)));
-      ctx.strokeStyle = "#c2410c"; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
+      const pyPred = toY(Math.max(0, Math.min(1.0, ph.prediction)));
+      ctx.strokeStyle = "#c2410c"; ctx.lineWidth = 1.8; ctx.setLineDash([6, 4]);
       ctx.beginPath(); ctx.moveTo(px0, pyPred); ctx.lineTo(px0 + pw, pyPred); ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = "#c2410c";
-      ctx.beginPath(); ctx.arc(ex, pyPred, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex, pyPred, compact ? 4.2 : 5.2, 0, Math.PI * 2); ctx.fill();
+      markDrawn("prediction_marker");
 
-      ctx.fillStyle = "#58544e"; ctx.textAlign = "center";
-      ctx.fillText(`Frequency f (0 to ${fMax.toFixed(0)} Hz) — Green: Exact |H(f)|, Orange: Prediction`, px0 + pw * 0.5, y + h - 5);
+      ctx.fillStyle = "#58544e"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+      ctx.font = `500 ${fTick}px ui-monospace, monospace`;
+      const cap = compact
+        ? `f (0..${fMax.toFixed(0)} Hz) • Green: Exact, Orange: Pred`
+        : `Frequency f (0 to ${fMax.toFixed(0)} Hz) — Green: Exact |H(f)|, Orange: Prediction`;
+      ctx.fillText(cap, px0 + pw * 0.5, y + h - (compact ? 5 : 8));
     } else if (ph.system === "ac_generator") {
       const yLim = Math.max(5, Math.max(Math.abs(ph.trueValue), Math.abs(ph.prediction)) * 1.25);
       const periods = 2.0;
       const tMax = periods / Math.max(0.1, ph.p3);
       const toX = t => px0 + (t / tMax) * pw;
-      const toY = v => py0 + phH * 0.5 - (v / yLim) * (phH * 0.45);
+      const toY = v => py0 + phH * 0.5 - (v / yLim) * (phH * 0.44);
 
       ctx.strokeStyle = "#eceae3";
       ctx.beginPath(); ctx.moveTo(px0, toY(0)); ctx.lineTo(px0 + pw, toY(0)); ctx.stroke();
 
-      ctx.font = "500 9px ui-monospace, monospace";
-      ctx.fillStyle = "#58544e"; ctx.textAlign = "right";
-      ctx.fillText(`+${yLim.toFixed(0)}V`, px0 - 4, toY(yLim) + 4);
-      ctx.fillText("0", px0 - 4, toY(0) + 3);
-      ctx.fillText(`-${yLim.toFixed(0)}V`, px0 - 4, toY(-yLim) + 3);
+      ctx.font = `500 ${fTick}px ui-monospace, monospace`;
+      ctx.fillStyle = "#58544e"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText(`+${yLim.toFixed(0)}V`, px0 - 6, toY(yLim));
+      ctx.fillText("0", px0 - 6, toY(0));
+      ctx.fillText(`-${yLim.toFixed(0)}V`, px0 - 6, toY(-yLim));
 
       // EMF sine wave
-      ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.4;
       ctx.beginPath();
       for (let i = 0; i <= 180; i++) {
         const t = (i / 180) * tMax;
@@ -832,23 +968,27 @@
 
       // Exact peak horizontal line (green)
       const yTrue = toY(ph.trueValue);
-      ctx.strokeStyle = "#15803d"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "#15803d"; ctx.lineWidth = 1.7; ctx.setLineDash([5, 3]);
       ctx.beginPath(); ctx.moveTo(px0, yTrue); ctx.lineTo(px0 + pw, yTrue); ctx.stroke();
 
       // Student prediction line (orange)
       const yPred = toY(Math.max(-yLim, Math.min(yLim, ph.prediction)));
-      ctx.strokeStyle = "#c2410c"; ctx.lineWidth = 1.8; ctx.setLineDash([5, 3]);
+      ctx.strokeStyle = "#c2410c"; ctx.lineWidth = 2.0; ctx.setLineDash([6, 4]);
       ctx.beginPath(); ctx.moveTo(px0, yPred); ctx.lineTo(px0 + pw, yPred); ctx.stroke();
       ctx.setLineDash([]);
+      markDrawn("prediction_marker");
 
-      ctx.fillStyle = "#58544e"; ctx.textAlign = "center";
-      ctx.fillText(`Time t (2 cycles = ${(tMax * 1000).toFixed(1)} ms) — Green: Exact ℰ₀, Orange: Prediction`, px0 + pw * 0.5, y + h - 5);
+      ctx.fillStyle = "#58544e"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+      const cap = compact
+        ? `Time (2 cyc = ${(tMax * 1000).toFixed(1)} ms) • Green: ℰ₀, Orange: Pred`
+        : `Time t (2 cycles = ${(tMax * 1000).toFixed(1)} ms) — Green: Exact ℰ₀, Orange: Prediction`;
+      ctx.fillText(cap, px0 + pw * 0.5, y + h - (compact ? 5 : 8));
     } else {
       // Verified two-lens ray diagram!
       const ex = ph.extra;
       const xFinal = ex.L + ex.di2;
       const xPred = ex.L + ph.prediction;
-      const xMin = -CAM_DO1 - 0.06;
+      const xMin = Math.min(-CAM_DO1 - 0.06, Math.max(-1.0, xPred - 0.06));
       const xMax = Math.max(ex.L + 0.25, Math.min(ex.L + 1.2, Math.max(xFinal, xPred) + 0.08));
       const toX = xm => px0 + ((xm - xMin) / (xMax - xMin)) * pw;
       const cy = py0 + phH * 0.5;
@@ -856,25 +996,25 @@
       const h1 = h0 * ex.m1;
       const h2 = h1 * ex.m2;
       const maxH = Math.max(0.06, Math.abs(h0), Math.min(0.25, Math.abs(h1)), Math.min(0.25, Math.abs(h2))) * 1.25;
-      const toY = ym => cy - (ym / maxH) * (phH * 0.44);
+      const toY = ym => cy - (ym / maxH) * (phH * 0.42);
 
-      ctx.strokeStyle = "#58544e"; ctx.lineWidth = 1;
+      ctx.strokeStyle = "#58544e"; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(px0, cy); ctx.lineTo(px0 + pw, cy); ctx.stroke();
 
       // Lenses at x=0 and x=L
       [0, ex.L].forEach(lx => {
         const px = toX(lx);
-        ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(px, py0 + 6); ctx.lineTo(px, pyBot - 6); ctx.stroke();
+        ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(px, py0 + 8); ctx.lineTo(px, pyBot - 8); ctx.stroke();
       });
 
       // Object arrow
-      ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.8;
       ctx.beginPath(); ctx.moveTo(toX(-CAM_DO1), cy); ctx.lineTo(toX(-CAM_DO1), toY(h0)); ctx.stroke();
 
       // Rays Obj -> Lens1 -> I1 -> Lens2 -> I2
       if (Math.abs(ex.di1) < 2.0 && Math.abs(ex.di2) < 2.0) {
-        ctx.strokeStyle = "rgba(3, 105, 161, 0.7)"; ctx.lineWidth = 1.4;
+        ctx.strokeStyle = "rgba(3, 105, 161, 0.72)"; ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(toX(-CAM_DO1), toY(h0));
         ctx.lineTo(toX(0), toY(h0));
@@ -884,30 +1024,35 @@
         ctx.stroke();
 
         // Intermediate image (gray)
-        ctx.strokeStyle = "#58544e"; ctx.lineWidth = 2;
+        ctx.strokeStyle = "#58544e"; ctx.lineWidth = 2.2;
         ctx.beginPath(); ctx.moveTo(toX(ex.di1), cy); ctx.lineTo(toX(ex.di1), toY(h1)); ctx.stroke();
 
         // Final exact image (green)
-        ctx.strokeStyle = "#15803d"; ctx.lineWidth = 2.8;
+        ctx.strokeStyle = "#15803d"; ctx.lineWidth = 3.0;
         ctx.beginPath(); ctx.moveTo(toX(xFinal), cy); ctx.lineTo(toX(xFinal), toY(h2)); ctx.stroke();
       }
 
-      // Student predicted sensor plane (orange dashed)
-      if (xPred >= xMin && xPred <= xMax) {
-        const xp = toX(xPred);
-        ctx.strokeStyle = "#c2410c"; ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]);
-        ctx.beginPath(); ctx.moveTo(xp, py0 + 4); ctx.lineTo(xp, pyBot - 4); ctx.stroke();
-        ctx.setLineDash([]);
-      }
+      // Student predicted sensor plane (orange dashed, clamped inside plot bounds if off-scale)
+      const xpClamped = Math.max(px0 + 4, Math.min(px0 + pw - 4, toX(xPred)));
+      ctx.strokeStyle = "#c2410c"; ctx.lineWidth = 2.0; ctx.setLineDash([5, 3]);
+      ctx.beginPath(); ctx.moveTo(xpClamped, py0 + 4); ctx.lineTo(xpClamped, pyBot - 4); ctx.stroke();
+      ctx.setLineDash([]);
+      markDrawn("prediction_marker");
 
-      ctx.fillStyle = "#58544e"; ctx.font = "500 9px ui-monospace, monospace"; ctx.textAlign = "center";
-      ctx.fillText("Optical Axis (m) — Green: Exact final image, Orange dashed: Your predicted d_i2", px0 + pw * 0.5, y + h - 5);
+      ctx.fillStyle = "#58544e"; ctx.font = `500 ${fTick}px ui-monospace, monospace`;
+      ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+      const cap = compact
+        ? "Optical Axis • Green: Exact I₂, Orange: Pred d_i2"
+        : "Optical Axis (m) — Green: Exact final image, Orange dashed: Your predicted d_i2";
+      ctx.fillText(cap, px0 + pw * 0.5, y + h - (compact ? 5 : 8));
     }
 
     ctx.restore();
+    if (w > 20 && h > 20) markDrawn("verification_plot");
   }
 
   function render() {
+    _drawn = [];
     const ph = computeSystem(state.system, state.p1, state.p2, state.p3, state.prediction);
     roPred.textContent = fmtVal(ph.system, ph.prediction);
 
@@ -967,6 +1112,7 @@
       }
     },
     reset() { resetAll(); },
+    drawn() { return _drawn.slice(); },
     getState() {
       const ph = computeSystem(state.system, state.p1, state.p2, state.p3, state.prediction);
       return {

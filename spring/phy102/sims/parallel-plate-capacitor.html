@@ -317,7 +317,9 @@
     ];
     for (let i = 0; i < prefixes.length; i++) {
       if (abs >= prefixes[i][0] * 0.9999) {
-        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+        const scaled = val / prefixes[i][0];
+        const numStr = (sig <= 2 && Math.abs(scaled) >= 99.5) ? String(Math.round(scaled)) : scaled.toPrecision(sig);
+        return numStr + " " + prefixes[i][1] + unit;
       }
     }
     return val.toExponential(sig - 1) + " " + unit;
@@ -375,131 +377,288 @@
   }
 
   const cv = document.getElementById("cv");
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (_drawn.indexOf(tag) === -1) _drawn.push(tag);
+  }
+  function inBounds(x, y, w, h) {
+    return isFinite(x) && isFinite(y) && x >= -4 && x <= w + 4 && y >= -4 && y <= h + 4;
+  }
 
   function draw() {
+    _drawn = [];
     const fitted = fitCanvas(cv);
     const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
     ctx.clearRect(0, 0, w, h);
 
     const compact = h < 240;
-    const leftW = w * 0.50;
-    const rightX = leftW + 8;
-    const rightW = w - rightX - 10;
+    const fSm = compact ? 8.5 : 12;
+    const fMd = compact ? 9.5 : 12.5;
+    const fTitle = compact ? 10 : 14;
 
-    // --- LEFT: Physical Plate Cross-Section + Battery Circuit ---
-    const capCx = leftW * 0.56;
-    const capCy = h * 0.50;
-    const plateW = Math.max(60, Math.min(leftW * 0.62, 240 * Math.sqrt(Math.max(0.15, Math.min(1.5, state.A / 0.04)))));
-    const gapPx = Math.max(compact ? 26 : 36, Math.min(compact ? 74 : 126, (compact ? 38 : 66) * Math.min(2.2, Math.max(0.5, state.d / 0.001))));
-    const xL = capCx - plateW / 2;
-    const xR = capCx + plateW / 2;
+    const leftW = state.showCompare ? w * (compact ? 0.50 : 0.54) : w;
+    const rightX = leftW + 8;
+    const rightW = Math.max(60, w - rightX - 10);
+
+    // --- LEFT: LARGE Parallel-Plate Capacitor + Battery/Switch Circuit ---
+    const batZone = compact ? 38 : 88;
+    const rightPad = compact ? 12 : 28;
+    const availCapW = Math.max(60, leftW - batZone - rightPad);
+    const aScale = Math.sqrt(Math.max(0.20, Math.min(1.4, state.A / 0.04)));
+    const plateW = Math.max(compact ? 70 : 160, Math.min(availCapW * 0.92, availCapW * (0.62 + 0.30 * Math.min(1, aScale))));
+
+    const maxGapPx = compact ? Math.min(92, h - 78) : Math.min(265, h - 190);
+    const minGapPx = compact ? 48 : 125;
+    const dFactor = Math.min(1, Math.max(0, (state.d - 0.0002) / 0.0038));
+    const gapPx = minGapPx + (maxGapPx - minGapPx) * (0.28 + 0.72 * dFactor);
+
+    const xL = batZone + Math.max(4, (availCapW - plateW) * 0.45);
+    const xR = xL + plateW;
+    const capCx = 0.5 * (xL + xR);
+    const capCy = compact ? h * 0.52 : h * 0.50;
     const yTop = capCy - gapPx / 2;
     const yBot = capCy + gapPx / 2;
-    const pThick = compact ? 7 : 9;
+    const pThick = compact ? 11 : 22;
 
     // Battery & switch wires on left side of plates
-    const wireX = Math.max(18, xL - (compact ? 28 : 48));
+    const isConn = state.mode === "constV";
+    const wireX = Math.max(compact ? 16 : 30, xL - (compact ? 24 : 56));
+    const topWireY = yTop - pThick / 2;
+    const botWireY = yBot + pThick / 2;
+    const batHalf = compact ? 14 : 26;
+
     ctx.save();
-    ctx.strokeStyle = "#58544e";
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = isConn ? "#292524" : "#9ca3af";
+    ctx.lineWidth = compact ? 1.8 : 2.6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.beginPath();
-    // Top wire from plate center-left
-    ctx.moveTo(xL + 8, yTop - pThick / 2);
-    ctx.lineTo(wireX, yTop - pThick / 2);
-    ctx.lineTo(wireX, capCy - 18);
+    // Top wire from plate left edge to switch & down to battery
+    ctx.moveTo(xL, topWireY);
+    ctx.lineTo(wireX, topWireY);
+    ctx.lineTo(wireX, capCy - batHalf);
     // Bottom wire
-    ctx.moveTo(xL + 8, yBot + pThick / 2);
-    ctx.lineTo(wireX, yBot + pThick / 2);
-    ctx.lineTo(wireX, capCy + 10);
+    ctx.moveTo(xL, botWireY);
+    ctx.lineTo(wireX, botWireY);
+    ctx.lineTo(wireX, capCy + batHalf);
     ctx.stroke();
 
-    // Switch symbol in top branch
-    const swX = wireX + (xL - wireX) * 0.45;
-    const swY = yTop - pThick / 2;
+    // Large, unmistakable Knife Switch in top branch
+    const swSpan = compact ? 16 : 30;
+    const swMid = wireX + (xL - wireX) * 0.50;
+    const swL = Math.max(wireX + 3, swMid - swSpan / 2);
+    const swR = Math.min(xL - 3, swMid + swSpan / 2);
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(swX - 10, swY - 5, 20, 10);
-    ctx.strokeStyle = state.mode === "constV" ? "#15803d" : "#b91c1c";
-    ctx.lineWidth = 2;
+    ctx.fillRect(swL - 2, topWireY - 6, (swR - swL) + 4, 12);
+
+    ctx.strokeStyle = isConn ? "#15803d" : "#b91c1c";
+    ctx.lineWidth = compact ? 2.4 : 3.4;
     ctx.beginPath();
-    ctx.moveTo(swX - 10, swY);
-    if (state.mode === "constV") {
-      ctx.lineTo(swX + 10, swY);
+    ctx.moveTo(swL, topWireY);
+    if (isConn) {
+      ctx.lineTo(swR, topWireY);
     } else {
-      ctx.lineTo(swX + 8, swY - 10);
+      ctx.lineTo(swL + (swR - swL) * 0.78, topWireY - (compact ? 11 : 20));
     }
     ctx.stroke();
     ctx.fillStyle = "#1e1c1a";
-    ctx.beginPath(); ctx.arc(swX - 10, swY, 2.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(swX + 10, swY, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(swL, topWireY, compact ? 2.8 : 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(swR, topWireY, compact ? 2.8 : 4, 0, Math.PI * 2); ctx.fill();
 
-    // Battery symbol
-    ctx.strokeStyle = state.mode === "constV" ? "#1e1c1a" : "#a8a29e";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(wireX - 10, capCy - 8); ctx.lineTo(wireX + 10, capCy - 8); ctx.stroke();
-    ctx.lineWidth = 3.2;
-    ctx.beginPath(); ctx.moveTo(wireX - 5, capCy + 2); ctx.lineTo(wireX + 5, capCy + 2); ctx.stroke();
-    ctx.strokeStyle = "#58544e";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(wireX, capCy - 18); ctx.lineTo(wireX, capCy - 8); ctx.moveTo(wireX, capCy + 2); ctx.lineTo(wireX, capCy + 10); ctx.stroke();
+    // Multi-cell Battery symbol
+    const cellWLong = compact ? 12 : 20;
+    const cellWShort = compact ? 6 : 10;
+    ctx.strokeStyle = isConn ? "#1e1c1a" : "#9ca3af";
+    // Long thin (+) plate
+    ctx.lineWidth = compact ? 2.2 : 3.0;
+    ctx.beginPath(); ctx.moveTo(wireX - cellWLong, capCy - (compact ? 6 : 11)); ctx.lineTo(wireX + cellWLong, capCy - (compact ? 6 : 11)); ctx.stroke();
+    // Short thick (-) plate
+    ctx.lineWidth = compact ? 3.8 : 5.2;
+    ctx.beginPath(); ctx.moveTo(wireX - cellWShort, capCy + (compact ? 5 : 9)); ctx.lineTo(wireX + cellWShort, capCy + (compact ? 5 : 9)); ctx.stroke();
+    // Connecting stubs into battery plates
+    ctx.strokeStyle = isConn ? "#292524" : "#9ca3af";
+    ctx.lineWidth = compact ? 1.8 : 2.6;
+    ctx.beginPath();
+    ctx.moveTo(wireX, capCy - batHalf); ctx.lineTo(wireX, capCy - (compact ? 6 : 11));
+    ctx.moveTo(wireX, capCy + (compact ? 5 : 9)); ctx.lineTo(wireX, capCy + batHalf);
+    ctx.stroke();
 
     if (!compact) {
-      ctx.fillStyle = state.mode === "constV" ? "#15803d" : "#b91c1c";
-      ctx.font = "700 9.5px ui-monospace, monospace";
+      // Polarity + / - next to battery
+      ctx.font = "700 13px ui-monospace, monospace";
+      ctx.textAlign = "right";
+      ctx.fillStyle = isConn ? "#b91c1c" : "#9ca3af";
+      ctx.fillText("+", wireX - cellWLong - 4, capCy - 7);
+      ctx.fillStyle = isConn ? "#0369a1" : "#9ca3af";
+      ctx.fillText("\u2212", wireX - cellWShort - 8, capCy + 14);
+
+      // Battery voltage pill cleanly below battery with white backdrop (wire never cuts text!)
+      const v0Txt = "V0=" + state.V0.toFixed(0) + "V";
+      ctx.font = "700 12px ui-monospace, monospace";
+      const v0Tw = ctx.measureText(v0Txt).width + 8;
+      const v0Cx = Math.max(v0Tw / 2 + 4, wireX + 2);
+      const v0Y = capCy + batHalf + 18;
+      ctx.fillStyle = "rgba(255,255,255,0.94)";
+      ctx.fillRect(v0Cx - v0Tw / 2, v0Y - 12, v0Tw, 16);
+      ctx.fillStyle = isConn ? "#1e1c1a" : "#78736a";
       ctx.textAlign = "center";
-      ctx.fillText(state.mode === "constV" ? "CLOSED" : "OPEN", swX, swY - 12);
-      ctx.fillStyle = "#58544e";
-      ctx.fillText("V0=" + state.V0.toFixed(0) + "V", wireX, capCy + 24);
+      ctx.fillText(v0Txt, v0Cx, v0Y);
+
+      // Switch state badge cleanly above switch
+      const swTxt = isConn ? "CLOSED" : "OPEN";
+      ctx.font = "700 12px ui-monospace, monospace";
+      const stw = ctx.measureText(swTxt).width + 12;
+      const sxBadge = Math.max(8, Math.min(xL - stw - 4, swMid - stw / 2));
+      const syBadge = topWireY - 42;
+      ctx.fillStyle = isConn ? "#f0fdf4" : "#fef2f2";
+      ctx.strokeStyle = isConn ? "#86efac" : "#fca5a5";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(sxBadge, syBadge, stw, 20);
+      ctx.strokeRect(sxBadge, syBadge, stw, 20);
+      ctx.fillStyle = isConn ? "#15803d" : "#b91c1c";
+      ctx.textAlign = "center";
+      ctx.fillText(swTxt, sxBadge + stw / 2, syBadge + 14);
+    } else {
+      ctx.fillStyle = isConn ? "#15803d" : "#b91c1c";
+      ctx.font = "700 8px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(isConn ? "ON" : "OPEN", swMid, topWireY - 12);
     }
     ctx.restore();
+    if (inBounds(wireX, capCy, w, h)) {
+      markDrawn(isConn ? "battery_connected" : "battery_disconnected");
+    }
 
-    // Dielectric slab sliding in from right
+    // Dielectric slab sliding in from right (ONLY when f > 0!)
     const slabW = plateW * state.f;
     const slabX = xR - slabW;
-    if (slabW > 1) {
+    if (state.f > 1e-4 && slabW > 0.5) {
       ctx.save();
-      const alphaFill = Math.min(0.45, 0.14 + (state.kappa - 1) * 0.045);
+      const alphaFill = Math.min(0.46, 0.14 + (state.kappa - 1) * 0.048);
       ctx.fillStyle = "rgba(194, 65, 12, " + alphaFill.toFixed(2) + ")";
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 1.6;
-      ctx.fillRect(slabX, yTop + 2, slabW, gapPx - 4);
-      ctx.strokeRect(slabX, yTop + 2, slabW, gapPx - 4);
+      ctx.lineWidth = compact ? 1.8 : 2.2;
+      ctx.fillRect(slabX, yTop + 3, slabW, gapPx - 6);
+      ctx.strokeRect(slabX, yTop + 3, slabW, gapPx - 6);
 
-      // Bound surface charge signs inside dielectric if kappa > 1
-      if (state.kappa > 1.05 && slabW > 18) {
-        const nb = Math.max(2, Math.min(7, Math.floor(slabW / 24)));
-        ctx.fillStyle = "#9a3412";
-        ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+      // Subtle dashed tail protruding right when partially inserted (0 < f < 0.99)
+      if (state.f < 0.99 && leftW - xR > 12) {
+        const tailW = Math.min(leftW - xR - 8, (1 - state.f) * plateW * 0.35);
+        if (tailW > 5) {
+          ctx.fillStyle = "rgba(194, 65, 12, 0.09)";
+          ctx.setLineDash([4, 3]);
+          ctx.fillRect(xR, yTop + 3, tailW, gapPx - 6);
+          ctx.strokeRect(xR, yTop + 3, tailW, gapPx - 6);
+          ctx.setLineDash([]);
+        }
+      }
+
+      ctx.restore();
+      markDrawn("dielectric_slab");
+
+      // Explicit Bound Surface Charges inside dielectric when f > 0 && kappa > 1
+      if (state.kappa > 1.001) {
+        const nb = Math.max(1, Math.min(compact ? 6 : 9, Math.round((slabW / (compact ? 22 : 34)) * Math.min(1.6, 0.6 + 0.25 * (state.kappa - 1)))));
+        ctx.save();
+        const br = compact ? 4.5 : 8;
+        ctx.font = "700 " + (compact ? "8.5px" : "12px") + " ui-monospace, monospace";
         ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
         for (let i = 0; i < nb; i++) {
           const bx = slabX + (i + 0.5) * (slabW / nb);
-          ctx.fillText("\u2212", bx, yTop + (compact ? 10 : 13));
-          ctx.fillText("+", bx, yBot - (compact ? 3 : 5));
+          // Bound (-) facing top (+) plate
+          const byTop = yTop + (compact ? 10 : 16);
+          ctx.fillStyle = "rgba(255,255,255,0.88)";
+          ctx.strokeStyle = "#9a3412";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(bx, byTop, br, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#9a3412";
+          ctx.fillText("\u2212", bx, byTop + 0.5);
+
+          // Bound (+) facing bottom (-) plate
+          const byBot = yBot - (compact ? 10 : 16);
+          ctx.fillStyle = "rgba(255,255,255,0.88)";
+          ctx.beginPath(); ctx.arc(bx, byBot, br, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#9a3412";
+          ctx.fillText("+", bx, byBot + 0.5);
         }
+        ctx.restore();
+        markDrawn("bound_charges");
+      }
+    }
+
+    // Uniform Electric Field lines inside gap (density/opacity reflects E/E0)
+    const eRatio = state.E0 > 0 ? state.E / state.E0 : 1;
+    const nE = compact ? 5 : 8;
+    const eAlpha = Math.max(0.28, Math.min(0.92, 0.24 + 0.68 * eRatio));
+    const eCol = "rgba(3, 105, 161, " + eAlpha.toFixed(2) + ")";
+    const eStartY = yTop + (compact ? 16 : 28);
+    const eEndY = yBot - (compact ? 16 : 28);
+    for (let i = 0; i < nE; i++) {
+      const fx = xL + (i + 0.5) * (plateW / nE);
+      drawArrow(ctx, fx, eStartY, fx, eEndY, eCol, compact ? 1.5 : 2.1, compact ? 5.5 : 8);
+    }
+    // Draw E and kappa pills AFTER field lines so arrows never strike through labels, separated cleanly!
+    if (!compact && plateW > 60) {
+      ctx.save();
+      const eLbl = "E = " + fmtSI(state.E, "V/m", 2);
+      ctx.font = "700 12px ui-monospace, monospace";
+      const etw = ctx.measureText(eLbl).width + 12;
+      const showKappaPill = state.f > 1e-4 && slabW > 64;
+      const stackVert = showKappaPill && state.f > 0.58;
+      const airW = plateW * (1 - state.f);
+      const ex = (showKappaPill && !stackVert && airW > etw + 8)
+        ? (xL + airW * 0.5)
+        : capCx;
+      const ec = Math.max(xL + etw / 2 + 4, Math.min(xR - etw / 2 - 4, ex));
+      const ey = stackVert ? (capCy - 16) : capCy;
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.strokeStyle = "#bae6fd";
+      ctx.lineWidth = 1;
+      ctx.fillRect(ec - etw / 2, ey - 10, etw, 20);
+      ctx.strokeRect(ec - etw / 2, ey - 10, etw, 20);
+      ctx.fillStyle = "#0369a1";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(eLbl, ec, ey);
+
+      if (showKappaPill) {
+        const kLbl = "\u03ba = " + state.kappa.toFixed(1);
+        ctx.font = "700 12.5px ui-monospace, monospace";
+        const ktw = ctx.measureText(kLbl).width + 12;
+        const kx = stackVert ? capCx : (slabX + slabW * 0.5);
+        const ky = stackVert ? (capCy + 16) : capCy;
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.strokeStyle = "#fdba74";
+        ctx.fillRect(kx - ktw / 2, ky - 10, ktw, 20);
+        ctx.strokeRect(kx - ktw / 2, ky - 10, ktw, 20);
+        ctx.fillStyle = "#9a3412";
+        ctx.fillText(kLbl, kx, ky);
       }
       ctx.restore();
     }
+    markDrawn("field_lines");
 
-    // Electric field lines inside gap (density/opacity reflects E/E0)
-    const eRatio = state.E0 > 0 ? state.E / state.E0 : 1;
-    const nE = compact ? 5 : 7;
-    for (let i = 0; i < nE; i++) {
-      const fx = xL + (i + 0.5) * (plateW / nE);
-      const col = "rgba(3, 105, 161, " + Math.max(0.22, Math.min(0.85, 0.2 + 0.65 * eRatio)).toFixed(2) + ")";
-      drawArrow(ctx, fx, yTop + 5, fx, yBot - 5, col, 1.5, 5.5);
-    }
-
-    // Plates (+Q top, -Q bottom)
+    // Thick Conductive Plates (+Q top, -Q bottom)
     ctx.save();
     ctx.fillStyle = "#b91c1c";
+    ctx.strokeStyle = "#7f1d1d";
+    ctx.lineWidth = 1.4;
     ctx.fillRect(xL, yTop - pThick, plateW, pThick);
-    ctx.fillStyle = "#0369a1";
-    ctx.fillRect(xL, yBot, plateW, pThick);
+    ctx.strokeRect(xL, yTop - pThick, plateW, pThick);
 
-    // Free charge indicators scaled with Q/Q0
+    ctx.fillStyle = "#0369a1";
+    ctx.strokeStyle = "#0c4a6e";
+    ctx.fillRect(xL, yBot, plateW, pThick);
+    ctx.strokeRect(xL, yBot, plateW, pThick);
+    markDrawn("plates");
+
+    // Free surface charge signs (+ / -) count proportional to Q / Q0
     const qRatio = state.Q0 > 0 ? state.Q / state.Q0 : 1;
-    const nCh = Math.max(3, Math.min(12, Math.round(4 * Math.sqrt(qRatio))));
+    const maxCh = Math.max(4, Math.floor(plateW / (compact ? 14 : 20)));
+    const nCh = Math.max(3, Math.min(maxCh, Math.round(4 * Math.min(4.0, Math.max(0.5, qRatio)))));
     ctx.fillStyle = "#ffffff";
-    ctx.font = "700 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? "9px" : "13px") + " ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (let i = 0; i < nCh; i++) {
@@ -507,38 +666,48 @@
       ctx.fillText("+", qx, yTop - pThick / 2 + 0.5);
       ctx.fillText("\u2212", qx, yBot + pThick / 2 + 0.5);
     }
+    markDrawn("plate_charges");
 
-    // Titles & slab tag
+    // Titles & bottom caption
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? "10px" : "11.5px") + " system-ui, sans-serif";
+    ctx.font = "700 " + fTitle + "px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(state.mode === "constV" ? "Battery Connected (V = V0)" : "Isolated Plates (Q = Q0)", leftW * 0.52, compact ? 14 : 20);
+    ctx.fillText(isConn ? "Battery Connected (V = V0)" : "Isolated Plates (Q = Q0)", leftW * 0.50, compact ? 14 : 24);
 
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
-    ctx.fillText("\u03ba = " + state.kappa.toFixed(1) + "  (" + Math.round(state.f * 100) + "% inserted)", capCx, yBot + pThick + (compact ? 14 : 18));
+    ctx.font = "600 " + fMd + "px ui-monospace, monospace";
+    const capTxt = "\u03ba = " + state.kappa.toFixed(1) + "  (" + Math.round(state.f * 100) + "% inserted)";
+    ctx.fillText(capTxt, capCx, Math.min(h - (compact ? 6 : 30), yBot + pThick + (compact ? 15 : 24)));
+
+    if (!compact) {
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.fillStyle = "#78736a";
+      ctx.fillText("Plate: free +/\u2212 (Q)   |   Dielectric: bound \u2212/+", leftW * 0.50, h - 10);
+    }
     ctx.restore();
 
     // Vertical divider
-    ctx.save();
-    ctx.strokeStyle = "#e7e4dc";
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
-    ctx.restore();
+    if (state.showCompare) {
+      ctx.save();
+      ctx.strokeStyle = "#e7e4dc";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(leftW, 10); ctx.lineTo(leftW, h - 10); ctx.stroke();
+      ctx.restore();
+    }
 
     // --- RIGHT: Top = Before vs After Ratio Bars, Bottom = U(f) Curves ---
     if (state.showCompare) {
-      const topBoxH = compact ? h * 0.46 : h * 0.45;
-      const barTop = compact ? 20 : 28;
-      const barBot = topBoxH - (compact ? 14 : 18);
+      const topBoxH = compact ? h * 0.48 : h * 0.48;
+      const barTop = compact ? 28 : 48;
+      const barBot = topBoxH - (compact ? 15 : 24);
       const barH = Math.max(24, barBot - barTop);
 
       ctx.save();
       ctx.fillStyle = "#1e1c1a";
-      ctx.font = "700 " + (compact ? "9.5px" : "11px") + " system-ui, sans-serif";
+      ctx.font = "700 " + (compact ? "9.5px" : "13.5px") + " system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText("After / Before Ratio (Air = 1.0\u00d7)", rightX + 4, compact ? 13 : 19);
+      ctx.fillText(compact ? "After / Before (Air=1\u00d7)" : "After / Before Ratio (Air = 1.0\u00d7)", rightX + 4, compact ? 13 : 24);
 
       const items = [
         { k: "C", r: state.C0 > 0 ? state.C / state.C0 : 1, col: "#0369a1" },
@@ -547,7 +716,7 @@
         { k: "E", r: state.E0 > 0 ? state.E / state.E0 : 1, col: "#0f766e" },
         { k: "U", r: state.U0 > 0 ? state.U / state.U0 : 1, col: "#c2410c" }
       ];
-      const maxRatio = Math.max(2.0, state.kappa, ...items.map(it => it.r)) * 1.12;
+      const maxRatio = Math.max(2.0, state.kappa, ...items.map(it => it.r)) * 1.16;
       const yOne = barBot - (1 / maxRatio) * barH;
 
       // Baseline 1.0x dashed line
@@ -557,44 +726,51 @@
       ctx.beginPath(); ctx.moveTo(rightX + 4, yOne); ctx.lineTo(rightX + rightW - 4, yOne); ctx.stroke();
       ctx.setLineDash([]);
 
-      const slotW = (rightW - 12) / items.length;
-      const bw = Math.min(28, slotW * 0.62);
+      const slotW = (rightW - 10) / items.length;
+      const bw = Math.min(compact ? 22 : 42, slotW * 0.62);
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        const bx = rightX + 6 + i * slotW + (slotW - bw) / 2;
+        const bx = rightX + 5 + i * slotW + (slotW - bw) / 2;
         const bh = Math.max(2, (it.r / maxRatio) * barH);
         ctx.fillStyle = it.col;
         ctx.fillRect(bx, barBot - bh, bw, bh);
 
         ctx.fillStyle = "#1e1c1a";
-        ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+        ctx.font = "700 " + fSm + "px ui-monospace, monospace";
         ctx.textAlign = "center";
-        ctx.fillText(it.k, bx + bw / 2, barBot + (compact ? 10 : 13));
+        ctx.fillText(it.k, bx + bw / 2, barBot + (compact ? 11 : 17));
         ctx.fillStyle = it.col;
-        ctx.font = "600 " + (compact ? "8px" : "9.5px") + " ui-monospace, monospace";
-        ctx.fillText(it.r.toFixed(2) + "\u00d7", bx + bw / 2, Math.max(barTop + 8, barBot - bh - 3));
+        ctx.font = "700 " + (compact ? "8px" : "12px") + " ui-monospace, monospace";
+        ctx.fillText(it.r.toFixed(2) + "\u00d7", bx + bw / 2, Math.max(barTop - 4, barBot - bh - 5));
       }
       ctx.restore();
 
-      // Bottom-Right: U(f) vs insertion fraction (active mode solid, opposite mode dashed)
-      const pL = rightX + (compact ? 30 : 40);
+      // Bottom-Right: U(f) vs insertion fraction
+      const pL = rightX + (compact ? 42 : 64);
       const pR = rightX + rightW - 8;
-      const pT = topBoxH + (compact ? 16 : 22);
-      const pB = h - (compact ? 16 : 24);
+      const pT = topBoxH + (compact ? 20 : 34);
+      const pB = h - (compact ? 18 : 34);
       const pW = Math.max(30, pR - pL);
       const pH = Math.max(24, pB - pT);
 
       const uMax = Math.max(1e-18, state.U0 * state.kappa) * 1.15;
       ctx.save();
-      ctx.strokeStyle = "#cbc5b9";
-      ctx.lineWidth = 1.2;
+      // Subtle gridlines
+      ctx.strokeStyle = "#efece5";
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        const gy = pB - (i / 3) * pH;
+        ctx.beginPath(); ctx.moveTo(pL, gy); ctx.lineTo(pR, gy); ctx.stroke();
+      }
+      ctx.strokeStyle = "#b8b2a6";
+      ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.moveTo(pL, pT); ctx.lineTo(pL, pB); ctx.lineTo(pR, pB); ctx.stroke();
 
       function drawUCurve(modeName, color, dashed) {
         ctx.save();
         ctx.strokeStyle = color;
-        ctx.lineWidth = dashed ? 1.4 : 2.2;
-        if (dashed) ctx.setLineDash([4, 3]);
+        ctx.lineWidth = dashed ? 1.6 : (compact ? 2.2 : 2.8);
+        if (dashed) ctx.setLineDash([5, 4]);
         ctx.beginPath();
         for (let i = 0; i <= 50; i++) {
           const fv = i / 50;
@@ -608,24 +784,43 @@
         ctx.restore();
       }
 
-      drawUCurve("constV", state.mode === "constV" ? "#c2410c" : "rgba(194,65,12,0.45)", state.mode !== "constV");
-      drawUCurve("constQ", state.mode === "constQ" ? "#0369a1" : "rgba(3,105,161,0.45)", state.mode !== "constQ");
+      drawUCurve("constV", isConn ? "#c2410c" : "rgba(194,65,12,0.45)", !isConn);
+      drawUCurve("constQ", !isConn ? "#0369a1" : "rgba(3,105,161,0.45)", isConn);
 
       // Active point dot
       const dx = pL + state.f * pW;
       const dy = pB - (state.U / uMax) * pH;
-      ctx.fillStyle = state.mode === "constV" ? "#c2410c" : "#0369a1";
-      ctx.beginPath(); ctx.arc(dx, dy, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = isConn ? "#c2410c" : "#0369a1";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(dx, dy, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Inline mode curve labels on desktop (positioned cleanly above each curve end)
+      if (!compact) {
+        const yQEnd = pB - ((state.U0 / state.kappa) / uMax) * pH;
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#c2410c";
+        ctx.fillText("const V", pR - 6, pT + 18);
+        ctx.fillStyle = "#0369a1";
+        ctx.fillText("const Q", pR - 6, Math.min(pB - 14, yQEnd - 8));
+      }
+
+      // Plot title & axes (strictly inside right panel bounds, zero right-edge clipping!)
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 " + (compact ? "8.5px" : "12.5px") + " system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(compact ? "Energy U(f): V vs Q" : "Energy U(f): const-V vs const-Q", rightX + 6, pT - (compact ? 6 : 10));
 
       ctx.fillStyle = "#58544e";
-      ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
-      ctx.textAlign = "left";
-      ctx.fillText("Energy U(f): const-V vs const-Q", pL, pT - 4);
+      ctx.font = "600 " + fSm + "px ui-monospace, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("Insertion f (0% \u2192 100%)", pL + pW / 2, pB + (compact ? 11 : 15));
+      ctx.fillText(compact ? "Insertion f (0\u2192100%)" : "Insertion f (0% \u2192 100%)", pL + pW / 2, pB + (compact ? 12 : 20));
       ctx.textAlign = "right";
-      ctx.fillText(fmtSI(uMax, "J", 2), pL - 3, pT + 6);
+      ctx.fillText(fmtSI(uMax, "J", 2), pL - 5, pT + (compact ? 7 : 10));
+      ctx.fillText("0", pL - 5, pB + 4);
       ctx.restore();
+      markDrawn("energy_plot");
     }
   }
 
@@ -712,6 +907,7 @@
     setFraction: function (f) { ctlF.setSI(f); },
     setV0: function (v) { ctlV0.setSI(v); },
     reset: resetAll,
+    drawn: function () { return _drawn.slice(); },
     getState: function () {
       return {
         mode: state.mode,

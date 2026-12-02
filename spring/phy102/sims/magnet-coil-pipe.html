@@ -292,6 +292,10 @@
 
   let rafId = null;
   let lastFrame = 0;
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
   function fluxAt(z, dipole, a) {
     const r2 = a * a + z * z;
@@ -490,7 +494,7 @@
     ctx.closePath(); ctx.fill();
   }
 
-  function drawMagnet(ctx, cx, cy, mw, mh, alpha = 1) {
+  function drawMagnet(ctx, cx, cy, mw, mh, alpha = 1, compact = false) {
     ctx.save();
     ctx.globalAlpha = alpha;
     // Top half S (blue), bottom half N (red) — falling North-pole-down
@@ -499,17 +503,53 @@
     ctx.fillStyle = "#dc2626";
     ctx.fillRect(cx - mw / 2, cy, mw, mh / 2);
     ctx.strokeStyle = "#1e1c1a";
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.3;
     ctx.strokeRect(cx - mw / 2, cy - mh / 2, mw, mh);
     ctx.fillStyle = "#ffffff";
-    ctx.font = "700 " + Math.max(8, Math.min(11, mh * 0.38)) + "px ui-monospace, monospace";
+    const fSize = compact ? Math.max(9, Math.min(11, mh * 0.38)) : Math.max(12, Math.min(15, Math.round(mh * 0.36)));
+    ctx.font = "700 " + fSize + "px ui-monospace, monospace";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("S", cx, cy - mh * 0.25);
     ctx.fillText("N", cx, cy + mh * 0.25);
     ctx.restore();
   }
 
+  function drawDipoleFieldLines(ctx, cx, cy, mw, mh, spanX, alpha = 0.45) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#0369a1";
+    ctx.fillStyle = "#0369a1";
+    ctx.lineWidth = 1.25;
+    const loops = [0.65, 1.05];
+    for (const side of [-1, 1]) {
+      for (const frac of loops) {
+        const rx = mw * 0.5 + spanX * frac;
+        const yN = cy + mh * 0.42;
+        const yS = cy - mh * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(cx + side * mw * 0.28, yN);
+        ctx.bezierCurveTo(
+          cx + side * rx, yN + mh * (0.45 + 0.35 * frac),
+          cx + side * rx, yS - mh * (0.45 + 0.35 * frac),
+          cx + side * mw * 0.28, yS
+        );
+        ctx.stroke();
+        // Upward arrowhead along outer return path (N bottom -> S top)
+        const ax = cx + side * (mw * 0.28 * 0.25 + rx * 0.75);
+        const ay = cy;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay - 4);
+        ctx.lineTo(ax - 3, ay + 2);
+        ctx.lineTo(ax + 3, ay + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function draw() {
+    _drawn = [];
     const cv = document.getElementById("cv");
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
@@ -520,8 +560,8 @@
     const pipeNow = pipePosVel(state.t);
     const zFreeNow = Z0 - 0.5 * G * state.t * state.t;
 
-    // Split canvas: Left = physical drop apparatus (38%), Right = stacked v(t) & emf(t) plots (62%)
-    const splitX = Math.round(w * (compact ? 0.40 : 0.37));
+    // Split canvas: Left = physical drop apparatus, Right = stacked v(t) & emf(t) plots
+    const splitX = Math.round(w * (compact ? 0.39 : 0.37));
 
     // Divider
     ctx.strokeStyle = "#e6e2d8";
@@ -529,32 +569,35 @@
     ctx.beginPath(); ctx.moveTo(splitX, 8); ctx.lineTo(splitX, h - 8); ctx.stroke();
 
     // --- LEFT: PHYSICAL DROP TUBES ---
-    const padT = compact ? 18 : 26;
-    const padB = compact ? 14 : 24;
+    const padT = compact ? 18 : 30;
+    const padB = compact ? 14 : 30;
     const zTop = 0.14, zBot = -0.22;
     const zToY = zv => padT + ((zTop - zv) / (zTop - zBot)) * (h - padT - padB);
     const yCoil = zToY(0);
 
-    const leftPad = 10;
+    const leftPad = compact ? 8 : 14;
     const colW = splitX - leftPad * 2;
     const x1 = state.compare ? leftPad + colW * 0.28 : leftPad + colW * 0.50;
-    const x2 = leftPad + colW * 0.75;
-    const tubeW = Math.min(compact ? 36 : 54, colW * (state.compare ? 0.34 : 0.45));
-    const mw = Math.max(12, tubeW * 0.52);
-    const mh = compact ? 22 : 32;
+    const x2 = leftPad + colW * 0.76;
+    const tubeW = compact
+      ? Math.min(34, colW * (state.compare ? 0.32 : 0.44))
+      : Math.min(82, colW * (state.compare ? 0.34 : 0.46));
+    const mw = Math.max(compact ? 14 : 30, tubeW * 0.50);
+    const mh = compact ? 24 : 46;
 
     // Header labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9.5 : 11) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9.5 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
     if (state.view === "coil") {
-      ctx.fillText("N-Turn Coil", x1, compact ? 12 : 16);
+      ctx.fillText("N-Turn Coil", x1, compact ? 12 : 20);
     } else {
-      ctx.fillText("Copper Pipe", x1, compact ? 12 : 16);
+      ctx.fillText("Copper Pipe", x1, compact ? 12 : 20);
     }
     if (state.compare) {
       ctx.fillStyle = "#c2410c";
-      ctx.fillText("Plastic Pipe", x2, compact ? 12 : 16);
+      ctx.fillText("Plastic Pipe", x2, compact ? 12 : 20);
     }
 
     // Draw Tube 1 (Coil or Copper Pipe)
@@ -563,22 +606,22 @@
       ctx.fillStyle = "rgba(3,105,161,0.06)";
       ctx.fillRect(x1 - tubeW / 2, padT, tubeW, h - padT - padB);
       ctx.strokeStyle = "#cbd5e1";
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(x1 - tubeW / 2, padT, tubeW, h - padT - padB);
 
       // Coil windings around z = 0
-      const coilH = compact ? 24 : 36;
-      const coilW = tubeW + (compact ? 12 : 18);
+      const coilH = compact ? 26 : 52;
+      const coilW = tubeW + (compact ? 12 : 24);
       const glow = Math.min(1, Math.abs(inst.I) / Math.max(0.05, 0.4 * state.dipole * state.N / (200 * state.Rcoil)));
       ctx.fillStyle = inst.I < 0
-        ? `rgba(3,105,161,${0.12 + 0.38 * glow})`
+        ? `rgba(3,105,161,${0.12 + 0.36 * glow})`
         : inst.I > 0
-          ? `rgba(194,65,12,${0.12 + 0.38 * glow})`
+          ? `rgba(194,65,12,${0.12 + 0.36 * glow})`
           : "rgba(180,83,9,0.12)";
       ctx.fillRect(x1 - coilW / 2, yCoil - coilH / 2, coilW, coilH);
       ctx.strokeStyle = "#b45309";
-      ctx.lineWidth = 1.6;
-      const nLines = compact ? 5 : 7;
+      ctx.lineWidth = compact ? 1.6 : 2.1;
+      const nLines = compact ? 5 : 8;
       for (let i = 0; i < nLines; i++) {
         const yy = yCoil - coilH / 2 + (i + 0.5) * (coilH / nLines);
         ctx.beginPath();
@@ -587,31 +630,59 @@
         ctx.stroke();
       }
       ctx.strokeRect(x1 - coilW / 2, yCoil - coilH / 2, coilW, coilH);
+      markDrawn("coil_or_pipe");
+
+      // Draw magnet + dipole field lines in coil
+      const ym = Math.max(padT + mh / 2, Math.min(h - padB - mh / 2, zToY(state.z)));
+      drawDipoleFieldLines(ctx, x1, ym, mw, mh, compact ? 14 : 26, compact ? 0.38 : 0.48);
+      markDrawn("field_lines");
+      drawMagnet(ctx, x1, ym, mw, mh, 1, compact);
+      markDrawn("magnet");
 
       // Lenz induced-current direction arrow across coil
-      if (Math.abs(inst.I) > 1e-4) {
+      if (Math.abs(inst.I) > 1e-6) {
         const dir = inst.I < 0 ? 1 : -1;
-        const ax1 = x1 - dir * (coilW * 0.36);
-        const ax2 = x1 + dir * (coilW * 0.36);
-        drawArrow(ctx, ax1, yCoil - coilH / 2 - 5, ax2, yCoil - coilH / 2 - 5, dir > 0 ? "#0369a1" : "#c2410c", 2);
+        const ax1 = x1 - dir * (coilW * 0.38);
+        const ax2 = x1 + dir * (coilW * 0.38);
+        drawArrow(ctx, ax1, yCoil - coilH / 2 - (compact ? 5 : 8), ax2, yCoil - coilH / 2 - (compact ? 5 : 8), dir > 0 ? "#0369a1" : "#c2410c", compact ? 2 : 2.6);
+        markDrawn("induced_current");
         if (!compact) {
           ctx.fillStyle = dir > 0 ? "#0369a1" : "#c2410c";
-          ctx.font = "600 9.5px ui-monospace, monospace";
-          ctx.fillText(dir > 0 ? "I_ind (repel N)" : "I_ind (pull S)", x1, yCoil + coilH / 2 + 11);
+          ctx.font = "700 12px ui-monospace, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(dir > 0 ? "I_ind (repel N)" : "I_ind (pull S)", x1, yCoil + coilH / 2 + 16);
         }
       }
 
-      // Draw magnet in coil
-      const ym = Math.max(padT + mh / 2, Math.min(h - padB - mh / 2, zToY(state.z)));
-      drawMagnet(ctx, x1, ym, mw, mh, 1);
-
       // Force vectors on magnet (mg down, Fbrake up)
-      const fScale = (compact ? 18 : 28) / Math.max(0.05, state.mass * G);
-      drawArrow(ctx, x1 - mw * 0.85, ym, x1 - mw * 0.85, ym + state.mass * G * fScale, "#64748b", 1.8);
+      const fScale = (compact ? 18 : 34) / Math.max(0.05, state.mass * G);
+      const mgLen = Math.min(compact ? 32 : 52, state.mass * G * fScale);
+      const xMg = x1 - mw * 0.78;
+      drawArrow(ctx, xMg, ym, xMg, ym + mgLen, "#64748b", compact ? 1.8 : 2.3);
+      if (!compact) {
+        ctx.fillStyle = "#475569";
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.textAlign = "right";
+        ctx.fillText("mg", xMg - 4, ym + mgLen * 0.75);
+      }
       if (Math.abs(inst.Fbrake) > 1e-4) {
-        const fbLen = Math.min(compact ? 38 : 65, Math.abs(inst.Fbrake) * fScale);
+        const fbLen = Math.min(compact ? 38 : 74, Math.abs(inst.Fbrake) * fScale);
         const fbDir = inst.Fbrake > 0 ? -1 : 1;
-        drawArrow(ctx, x1 + mw * 0.85, ym, x1 + mw * 0.85, ym + fbDir * fbLen, "#b91c1c", 2.2);
+        const xFb = x1 + mw * 0.78;
+        drawArrow(ctx, xFb, ym, xFb, ym + fbDir * fbLen, "#b91c1c", compact ? 2.2 : 2.6);
+        if (!compact && fbLen > 10) {
+          ctx.fillStyle = "#b91c1c";
+          ctx.font = "700 12px ui-monospace, monospace";
+          ctx.textAlign = "left";
+          ctx.fillText("F_B", xFb + 4, ym + fbDir * Math.min(fbLen, 42));
+        }
+      }
+
+      if (!compact) {
+        ctx.fillStyle = "#58544e";
+        ctx.font = "600 12px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("N=" + Math.round(state.N) + ", R=" + state.Rcoil.toFixed(1) + "\u03a9", x1, h - 10);
       }
     } else {
       // Copper Pipe continuous view
@@ -622,23 +693,32 @@
       ctx.fillStyle = grad;
       ctx.fillRect(x1 - tubeW / 2, padT, tubeW, h - padT - padB);
       ctx.strokeStyle = "#b45309";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.strokeRect(x1 - tubeW / 2, padT, tubeW, h - padT - padB);
+      markDrawn("coil_or_pipe");
 
       const yp = Math.max(padT + mh / 2, Math.min(h - padB - mh / 2, zToY(pipeNow.zPipe)));
-      // Eddy-current rings above & below magnet in copper pipe
-      ctx.strokeStyle = "rgba(3,105,161,0.65)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.ellipse(x1, yp + mh * 0.72, tubeW * 0.48, 4, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = "rgba(194,65,12,0.65)";
-      ctx.beginPath(); ctx.ellipse(x1, yp - mh * 0.72, tubeW * 0.48, 4, 0, 0, Math.PI * 2); ctx.stroke();
+      drawDipoleFieldLines(ctx, x1, yp, mw, mh, compact ? 14 : 26, compact ? 0.35 : 0.45);
+      markDrawn("field_lines");
 
-      drawMagnet(ctx, x1, yp, mw, mh, 1);
+      // Eddy-current rings above & below magnet in copper pipe
+      if (Math.abs(pipeNow.vPipe) > 1e-5 || Math.abs(inst.I) > 1e-6) {
+        ctx.strokeStyle = "rgba(3,105,161,0.75)";
+        ctx.lineWidth = compact ? 1.6 : 2.1;
+        ctx.beginPath(); ctx.ellipse(x1, yp + mh * 0.72, tubeW * 0.48, compact ? 4 : 6, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(194,65,12,0.75)";
+        ctx.beginPath(); ctx.ellipse(x1, yp - mh * 0.72, tubeW * 0.48, compact ? 4 : 6, 0, 0, Math.PI * 2); ctx.stroke();
+        if (Math.abs(inst.I) > 1e-6) markDrawn("induced_current");
+      }
+
+      drawMagnet(ctx, x1, yp, mw, mh, 1, compact);
+      markDrawn("magnet");
 
       if (!compact) {
         ctx.fillStyle = "#92400e";
-        ctx.font = "600 9.5px ui-monospace, monospace";
-        ctx.fillText("v_t=" + vt.toFixed(2) + " m/s", x1, h - 8);
+        ctx.font = "600 12px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("v_t=" + vt.toFixed(2) + " m/s", x1, h - 10);
       }
     }
 
@@ -648,37 +728,38 @@
       ctx.fillRect(x2 - tubeW / 2, padT, tubeW, h - padT - padB);
       ctx.strokeStyle = "#94a3b8";
       ctx.setLineDash([4, 3]);
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.4;
       ctx.strokeRect(x2 - tubeW / 2, padT, tubeW, h - padT - padB);
       ctx.setLineDash([]);
 
       const yf = Math.max(padT + mh / 2, Math.min(h - padB - mh / 2, zToY(zFreeNow)));
-      drawMagnet(ctx, x2, yf, mw, mh, zFreeNow < zBot ? 0.35 : 0.9);
+      drawMagnet(ctx, x2, yf, mw, mh, zFreeNow < zBot ? 0.35 : 0.92, compact);
       if (!compact) {
         ctx.fillStyle = "#64748b";
-        ctx.font = "600 9.5px ui-monospace, monospace";
-        ctx.fillText("Free fall (g)", x2, h - 8);
+        ctx.font = "600 12px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("Free fall (g)", x2, h - 10);
       }
     }
 
     // z=0 dashed level across apparatus
-    ctx.strokeStyle = "rgba(180,83,9,0.35)";
+    ctx.strokeStyle = "rgba(180,83,9,0.40)";
     ctx.setLineDash([3, 3]);
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(6, yCoil); ctx.lineTo(splitX - 6, yCoil); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = "#92400e";
-    ctx.font = "600 8.5px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 9 : 12) + "px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText("z=0", 6, yCoil - 3);
+    ctx.fillText("z=0", 6, yCoil - 5);
 
     // --- RIGHT: STACKED PLOTS ---
-    const rx0 = splitX + (compact ? 30 : 44);
-    const rx1 = w - (compact ? 8 : 14);
+    const rx0 = splitX + (compact ? 42 : 76);
+    const rx1 = w - (compact ? 8 : 16);
     const rw = Math.max(40, rx1 - rx0);
-    const gapY = compact ? 18 : 26;
-    const pTop1 = compact ? 16 : 22;
-    const pH = Math.max(44, Math.floor((h - pTop1 - gapY - (compact ? 16 : 24)) / 2));
+    const gapY = compact ? 20 : 34;
+    const pTop1 = compact ? 18 : 28;
+    const pH = Math.max(44, Math.floor((h - pTop1 - gapY - (compact ? 18 : 30)) / 2));
     const pBot1 = pTop1 + pH;
     const pTop2 = pBot1 + gapY;
     const pBot2 = pTop2 + pH;
@@ -710,7 +791,7 @@
     // Plastic free-fall curve
     if (state.compare) {
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.7;
       ctx.setLineDash([5, 3]);
       ctx.beginPath();
       pts.forEach((p, idx) => {
@@ -724,7 +805,7 @@
     // Copper pipe curve (shown solid in pipe view, subtle dotted in coil view when compare on)
     if (state.view === "pipe" || state.compare) {
       ctx.strokeStyle = "#15803d";
-      ctx.lineWidth = state.view === "pipe" ? 2.2 : 1.3;
+      ctx.lineWidth = state.view === "pipe" ? 2.4 : 1.5;
       if (state.view !== "pipe") ctx.setLineDash([2, 2]);
       ctx.beginPath();
       pts.forEach((p, idx) => {
@@ -745,7 +826,7 @@
 
     // Primary coil |v(t)| curve
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     pts.forEach((p, idx) => {
       const px = tToX(p.t), py = vToY(p.v);
@@ -756,26 +837,26 @@
     // Marker at current t on Plot 1
     const txNow = tToX(state.t);
     ctx.strokeStyle = "rgba(3,105,161,0.35)";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(txNow, pTop1); ctx.lineTo(txNow, pBot1); ctx.stroke();
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(txNow, vToY(state.v), 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(txNow, vToY(state.v), compact ? 3.8 : 4.8, 0, Math.PI * 2); ctx.fill();
 
     // Plot 1 Labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Speed |v(t)| (m/s)", rx0 + 2, pTop1 - 4);
+    ctx.fillText(compact ? "|v(t)| (m/s)" : "Speed |v(t)| (m/s)", rx0 + 2, pTop1 - 6);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
     ctx.fillStyle = "#0369a1";
-    const leg1 = state.compare
-      ? `Coil  --Plastic  ··Cu(v_t=${vt.toFixed(2)})`
-      : "Coil |v|";
-    ctx.fillText(leg1, rx1, pTop1 - 4);
+    const leg1 = compact
+      ? (state.compare ? "Coil --Pl ··Cu" : "Coil |v|")
+      : (state.compare ? `Coil  --Plastic  ··Cu(v_t=${vt.toFixed(2)})` : "Coil |v|");
+    ctx.fillText(leg1, rx1, pTop1 - 6);
     ctx.fillStyle = "#58544e";
-    ctx.fillText(vMax.toFixed(1), rx0 - 4, pTop1 + 7);
-    ctx.fillText("0", rx0 - 4, pBot1);
+    ctx.fillText(vMax.toFixed(1), rx0 - 6, pTop1 + (compact ? 8 : 11));
+    ctx.fillText("0", rx0 - 6, pBot1);
 
     // Plot 2: Induced EMF ε(t) (V) & scaled Flux Φ_B(t)
     let emfMax = 0.01, phiMax = 1e-9;
@@ -785,8 +866,8 @@
     }
     emfMax *= 1.18;
     const midY2 = pTop2 + pH / 2;
-    const emfToY = ev => midY2 - (ev / emfMax) * (pH * 0.46);
-    const phiToY = pv => midY2 - (pv / phiMax) * (pH * 0.42);
+    const emfToY = ev => midY2 - (ev / emfMax) * (pH * 0.45);
+    const phiToY = pv => midY2 - (pv / phiMax) * (pH * 0.41);
 
     ctx.fillStyle = "#fcfbf9";
     ctx.fillRect(rx0, pTop2, rw, pH);
@@ -800,8 +881,8 @@
 
     // Flux Φ(t) dashed purple overlay
     ctx.strokeStyle = "#6d28d9";
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.7;
+    ctx.setLineDash([5, 3]);
     ctx.beginPath();
     pts.forEach((p, idx) => {
       const px = tToX(p.t), py = phiToY(p.flux);
@@ -812,42 +893,45 @@
 
     // EMF ε(t) solid curve
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     pts.forEach((p, idx) => {
       const px = tToX(p.t), py = emfToY(p.emf);
       if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     });
     ctx.stroke();
+    markDrawn("plots_emf_v");
 
     // Current marker on Plot 2
     ctx.strokeStyle = "rgba(194,65,12,0.35)";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(txNow, pTop2); ctx.lineTo(txNow, pBot2); ctx.stroke();
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(txNow, emfToY(inst.emf), 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(txNow, emfToY(inst.emf), compact ? 3.8 : 4.8, 0, Math.PI * 2); ctx.fill();
+    markDrawn("operating_point");
 
     // Plot 2 Labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Induced EMF ε(t) & Flux Φ(t)", rx0 + 2, pTop2 - 4);
+    ctx.fillText(compact ? "EMF \u03b5(t) & \u03a6(t)" : "Induced EMF \u03b5(t) & Flux \u03a6(t)", rx0 + 2, pTop2 - 6);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
     ctx.fillStyle = "#c2410c";
-    ctx.fillText("—ε(t)  --Φ_B(t)", rx1, pTop2 - 4);
+    ctx.fillText(compact ? "\u2014\u03b5  --\u03a6" : "\u2014\u03b5(t)  --\u03a6_B(t)", rx1, pTop2 - 6);
     ctx.fillStyle = "#58544e";
-    ctx.fillText("+" + fmtSI(emfMax, "V"), rx0 - 4, pTop2 + 8);
-    ctx.fillText("0", rx0 - 4, midY2 + 3);
-    ctx.fillText("-" + fmtSI(emfMax, "V"), rx0 - 4, pBot2);
+    ctx.fillText("+" + fmtSI(emfMax, "V"), rx0 - 6, pTop2 + (compact ? 8 : 11));
+    ctx.fillText("0", rx0 - 6, midY2 + 4);
+    ctx.fillText("-" + fmtSI(emfMax, "V"), rx0 - 6, pBot2);
 
     // Time axis labels
+    const yTick = pBot2 + (compact ? 11 : 16);
     ctx.textAlign = "left";
-    ctx.fillText("0 ms", rx0, pBot2 + (compact ? 11 : 13));
+    ctx.fillText("0 ms", rx0, yTick);
     ctx.textAlign = "center";
-    ctx.fillText((T_SPAN * 500).toFixed(0) + " ms", rx0 + rw / 2, pBot2 + (compact ? 11 : 13));
+    ctx.fillText((T_SPAN * 500).toFixed(0) + " ms", rx0 + rw / 2, yTick);
     ctx.textAlign = "right";
-    ctx.fillText((T_SPAN * 1000).toFixed(0) + " ms", rx1, pBot2 + (compact ? 11 : 13));
+    ctx.fillText((T_SPAN * 1000).toFixed(0) + " ms", rx1, yTick);
   }
 
   function updateUI() {
@@ -1024,7 +1108,8 @@
         I: inst.I,
         Fbrake: inst.Fbrake
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   autoDt();

@@ -266,6 +266,11 @@
     compare: true
   };
 
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
+
   function compute() {
     const ratio = state.N2 / state.N1;
     const V2 = state.V1 * ratio;
@@ -311,6 +316,7 @@
   }
 
   function draw() {
+    _drawn = [];
     const cv = document.getElementById("cv");
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
@@ -318,16 +324,16 @@
     const compact = w < 460 || h < 250;
     const m = compute();
 
-    // Top 50%: Laminated iron core schematic; Bottom 50%: Waveforms + Power/Zref bars
-    const splitY = Math.round(h * (compact ? 0.50 : 0.51));
+    // Top 51%: Laminated iron core schematic; Bottom 49%: Waveforms + Power/Zref bars
+    const splitY = Math.round(h * (compact ? 0.50 : 0.52));
 
     // --- TOP: TRANSFORMER SCHEMATIC ---
     const cx = w * 0.50;
-    const coreW = Math.min(compact ? 110 : 186, w * 0.36);
-    const coreH = Math.min(compact ? 68 : 132, splitY - (compact ? 30 : 48));
+    const coreW = compact ? Math.min(110, w * 0.32) : Math.min(310, w * 0.36);
+    const coreH = compact ? Math.min(58, splitY - 38) : Math.min(205, splitY - 76);
     const coreX = cx - coreW / 2;
-    const coreY = (compact ? 22 : 34) + (splitY - (compact ? 28 : 42) - coreH) / 2;
-    const thick = Math.max(10, Math.min(20, coreW * 0.14));
+    const coreY = (compact ? 25 : 44) + Math.max(0, (splitY - (compact ? 40 : 72) - coreH) / 2);
+    const thick = compact ? Math.max(10, Math.min(16, coreW * 0.14)) : Math.max(22, Math.min(34, coreW * 0.13));
 
     // Mode badge at top center
     const isStepUp = m.ratio > 1.001;
@@ -339,69 +345,85 @@
         : "ISOLATION (1 : 1)";
     const badgeCol = isStepUp ? "#c2410c" : isStepDown ? "#0369a1" : "#15803d";
     ctx.fillStyle = badgeCol;
-    ctx.font = "700 " + (compact ? 9.5 : 11.5) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 9.5 : 14) + "px ui-monospace, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(badgeTxt, cx, compact ? 13 : 19);
+    ctx.fillText(badgeTxt, cx, compact ? 12 : 24);
 
     // Draw iron core outer & inner window
     ctx.fillStyle = "#e2e8f0";
     ctx.strokeStyle = "#475569";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = compact ? 1.6 : 2.2;
     ctx.fillRect(coreX, coreY, coreW, coreH);
     ctx.strokeRect(coreX, coreY, coreW, coreH);
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(coreX + thick, coreY + thick, coreW - 2 * thick, coreH - 2 * thick);
     ctx.strokeRect(coreX + thick, coreY + thick, coreW - 2 * thick, coreH - 2 * thick);
+    markDrawn("iron_core");
 
-    // Core shared magnetic flux dashed loop
+    // Core shared magnetic flux dashed loop + arrowheads
+    const flX = coreX + thick / 2, flY = coreY + thick / 2;
+    const flW = coreW - thick, flH = coreH - thick;
     ctx.strokeStyle = "#6d28d9";
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([4, 3]);
-    ctx.strokeRect(coreX + thick / 2, coreY + thick / 2, coreW - thick, coreH - thick);
+    ctx.lineWidth = compact ? 1.4 : 2.0;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(flX, flY, flW, flH);
     ctx.setLineDash([]);
+    // Top right-pointing arrow & bottom left-pointing arrow on flux loop
     ctx.fillStyle = "#6d28d9";
-    ctx.font = "700 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
-    ctx.fillText("\u03a6_core(t)", cx, coreY + coreH / 2 + 3);
+    const fAh = compact ? 4 : 6;
+    ctx.beginPath();
+    ctx.moveTo(cx + fAh, flY); ctx.lineTo(cx - fAh, flY - fAh * 0.7); ctx.lineTo(cx - fAh, flY + fAh * 0.7);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - fAh, flY + flH); ctx.lineTo(cx + fAh, flY + flH - fAh * 0.7); ctx.lineTo(cx + fAh, flY + flH + fAh * 0.7);
+    ctx.closePath(); ctx.fill();
+
+    ctx.font = "700 " + (compact ? 8 : 13) + "px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("\u03a6_core(t)", cx, coreY + coreH / 2 + 4);
+    markDrawn("flux_loop");
 
     // Primary winding turns (left leg)
-    const turnsVis1 = Math.max(3, Math.min(11, Math.round(3 + 8 * Math.log10(Math.max(10, state.N1) / 10) / 2.3)));
-    const turnsVis2 = Math.max(3, Math.min(11, Math.round(3 + 8 * Math.log10(Math.max(10, state.N2) / 10) / 2.3)));
+    const turnsVis1 = Math.max(3, Math.min(12, Math.round(3 + 8 * Math.log10(Math.max(10, state.N1) / 10) / 2.3)));
+    const turnsVis2 = Math.max(3, Math.min(12, Math.round(3 + 8 * Math.log10(Math.max(10, state.N2) / 10) / 2.3)));
 
-    const wTop = coreY + thick * 0.7;
-    const wBot = coreY + coreH - thick * 0.7;
-    const wH = Math.max(20, wBot - wTop);
+    const wTop = coreY + thick * 0.72;
+    const wBot = coreY + coreH - thick * 0.72;
+    const wH = Math.max(18, wBot - wTop);
 
     // Draw primary coil (blue)
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = compact ? 2.2 : 3.2;
     for (let i = 0; i < turnsVis1; i++) {
       const yy = wTop + (i + 0.5) * (wH / turnsVis1);
       ctx.beginPath();
-      ctx.moveTo(coreX - 4, yy);
-      ctx.lineTo(coreX + thick + 4, yy);
+      ctx.moveTo(coreX - (compact ? 4 : 7), yy);
+      ctx.lineTo(coreX + thick + (compact ? 4 : 7), yy);
       ctx.stroke();
     }
+    markDrawn("primary_coil");
 
     // Draw secondary coil (orange)
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = compact ? 2.2 : 3.2;
     for (let i = 0; i < turnsVis2; i++) {
       const yy = wTop + (i + 0.5) * (wH / turnsVis2);
       ctx.beginPath();
-      ctx.moveTo(coreX + coreW - thick - 4, yy);
-      ctx.lineTo(coreX + coreW + 4, yy);
+      ctx.moveTo(coreX + coreW - thick - (compact ? 4 : 7), yy);
+      ctx.lineTo(coreX + coreW + (compact ? 4 : 7), yy);
       ctx.stroke();
     }
+    markDrawn("secondary_coil");
 
     // Primary AC Source circuit (left of core)
-    const srcX = Math.max(compact ? 26 : 56, coreX - (compact ? 42 : 84));
+    const srcX = Math.max(compact ? 36 : 84, coreX - (compact ? 54 : 150));
     const midY = coreY + coreH / 2;
-    const srcR = compact ? 11 : 16;
+    const srcR = compact ? 11 : 22;
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = compact ? 1.6 : 2.3;
     ctx.beginPath();
-    ctx.moveTo(coreX - 4, wTop + 2); ctx.lineTo(srcX, wTop + 2); ctx.lineTo(srcX, midY - srcR);
-    ctx.moveTo(coreX - 4, wBot - 2); ctx.lineTo(srcX, wBot - 2); ctx.lineTo(srcX, midY + srcR);
+    ctx.moveTo(coreX - (compact ? 4 : 7), wTop + 2); ctx.lineTo(srcX, wTop + 2); ctx.lineTo(srcX, midY - srcR);
+    ctx.moveTo(coreX - (compact ? 4 : 7), wBot - 2); ctx.lineTo(srcX, wBot - 2); ctx.lineTo(srcX, midY + srcR);
     ctx.stroke();
     ctx.fillStyle = "#e0f2fe";
     ctx.beginPath(); ctx.arc(srcX, midY, srcR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -409,42 +431,44 @@
     ctx.beginPath();
     for (let i = -8; i <= 8; i++) {
       const sx = srcX + i * (srcR * 0.08);
-      const sy = midY - Math.sin((i / 8) * Math.PI) * (srcR * 0.35);
+      const sy = midY - Math.sin((i / 8) * Math.PI) * (srcR * 0.36);
       if (i === -8) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
     }
     ctx.stroke();
 
     // Primary labels
     ctx.fillStyle = "#0369a1";
-    ctx.font = "700 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 8.5 : 13) + "px ui-monospace, monospace";
     ctx.textAlign = "center";
-    ctx.fillText("N\u2081=" + state.N1, coreX + thick / 2, coreY - 4);
-    ctx.fillText("V\u2081=" + state.V1.toFixed(0) + "V", srcX, wTop - 4);
-    ctx.fillText("I\u2081=" + fmtSI(m.I1, "A"), (srcX + coreX) / 2, wBot + (compact ? 10 : 13));
+    ctx.fillText("N\u2081=" + state.N1, coreX + thick / 2, coreY - (compact ? 4 : 8));
+    ctx.fillText("V\u2081=" + state.V1.toFixed(0) + "V", srcX, wTop - (compact ? 4 : 8));
+    ctx.fillText("I\u2081=" + fmtSI(m.I1, "A"), (srcX + coreX) / 2, coreY + coreH + (compact ? 9 : 18));
 
     // Secondary Load circuit (right of core)
-    const loadX = Math.min(w - (compact ? 26 : 56), coreX + coreW + (compact ? 42 : 84));
-    const rBoxH = Math.min(wH * 0.56, compact ? 28 : 42);
+    const loadX = Math.min(w - (compact ? 36 : 114), coreX + coreW + (compact ? 54 : 150));
+    const rBoxH = Math.min(wH * 0.58, compact ? 26 : 66);
+    const rBoxW = compact ? 14 : 22;
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = compact ? 1.6 : 2.3;
     ctx.beginPath();
-    ctx.moveTo(coreX + coreW + 4, wTop + 2); ctx.lineTo(loadX, wTop + 2); ctx.lineTo(loadX, midY - rBoxH / 2);
-    ctx.moveTo(coreX + coreW + 4, wBot - 2); ctx.lineTo(loadX, wBot - 2); ctx.lineTo(loadX, midY + rBoxH / 2);
+    ctx.moveTo(coreX + coreW + (compact ? 4 : 7), wTop + 2); ctx.lineTo(loadX, wTop + 2); ctx.lineTo(loadX, midY - rBoxH / 2);
+    ctx.moveTo(coreX + coreW + (compact ? 4 : 7), wBot - 2); ctx.lineTo(loadX, wBot - 2); ctx.lineTo(loadX, midY + rBoxH / 2);
     ctx.stroke();
     ctx.fillStyle = "#ffedd5";
-    ctx.fillRect(loadX - 7, midY - rBoxH / 2, 14, rBoxH);
-    ctx.strokeRect(loadX - 7, midY - rBoxH / 2, 14, rBoxH);
+    ctx.fillRect(loadX - rBoxW / 2, midY - rBoxH / 2, rBoxW, rBoxH);
+    ctx.strokeRect(loadX - rBoxW / 2, midY - rBoxH / 2, rBoxW, rBoxH);
 
     // Secondary labels
     ctx.fillStyle = "#c2410c";
     ctx.textAlign = "center";
-    ctx.fillText("N\u2082=" + state.N2, coreX + coreW - thick / 2, coreY - 4);
-    ctx.fillText("V\u2082=" + fmtSI(m.V2, "V"), loadX, wTop - 4);
-    ctx.fillText("I\u2082=" + fmtSI(m.I2, "A"), (coreX + coreW + loadX) / 2, wBot + (compact ? 10 : 13));
+    ctx.fillText("N\u2082=" + state.N2, coreX + coreW - thick / 2, coreY - (compact ? 4 : 8));
+    ctx.fillText("V\u2082=" + fmtSI(m.V2, "V"), loadX, wTop - (compact ? 4 : 8));
+    ctx.fillText("I\u2082=" + fmtSI(m.I2, "A"), (coreX + coreW + loadX) / 2, coreY + coreH + (compact ? 9 : 18));
     if (!compact) {
       ctx.fillStyle = "#58544e";
       ctx.textAlign = "left";
-      ctx.fillText("R_L=" + state.Rload + "\u03a9", loadX + 11, midY + 3);
+      ctx.font = "700 13px ui-monospace, monospace";
+      ctx.fillText("R_L=" + state.Rload + "\u03a9", loadX + rBoxW / 2 + 10, midY + 5);
     }
 
     // Horizontal divider
@@ -453,11 +477,11 @@
     ctx.beginPath(); ctx.moveTo(8, splitY); ctx.lineTo(w - 8, splitY); ctx.stroke();
 
     // --- BOTTOM LEFT: V1(t) vs V2(t) WAVEFORMS ---
-    const midSplitX = Math.round(w * 0.54);
-    const pTop = splitY + (compact ? 16 : 22);
-    const pBot = h - (compact ? 14 : 20);
+    const midSplitX = Math.round(w * (compact ? 0.50 : 0.53));
+    const pTop = splitY + (compact ? 18 : 28);
+    const pBot = h - (compact ? 12 : 18);
     const pH = Math.max(40, pBot - pTop);
-    const p1L = compact ? 32 : 46, p1R = midSplitX - (compact ? 8 : 14), p1W = Math.max(40, p1R - p1L);
+    const p1L = compact ? 46 : 78, p1R = midSplitX - (compact ? 8 : 16), p1W = Math.max(40, p1R - p1L);
 
     ctx.fillStyle = "#fcfbf9";
     ctx.fillRect(p1L, pTop, p1W, pH);
@@ -476,7 +500,7 @@
 
     // v1(t) blue
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.0;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const ph = (i / Np) * 4 * Math.PI;
@@ -488,7 +512,7 @@
 
     // v2(t) orange
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const ph = (i / Np) * 4 * Math.PI;
@@ -497,23 +521,24 @@
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
     ctx.stroke();
+    markDrawn("waveforms");
 
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 8.5 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("AC Voltages v\u2081(t) & v\u2082(t)", p1L + 2, pTop - 4);
+    ctx.fillText(compact ? "v\u2081(t) & v\u2082(t)" : "AC Voltages v\u2081(t) & v\u2082(t)", p1L + 2, pTop - 6);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9) + "px ui-monospace, monospace";
-    ctx.fillStyle = "#0369a1"; ctx.fillText("v\u2081 ", p1R - 18, pTop - 4);
-    ctx.fillStyle = "#c2410c"; ctx.fillText("v\u2082", p1R, pTop - 4);
+    ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
+    ctx.fillStyle = "#0369a1"; ctx.fillText("v\u2081", p1R - (compact ? 18 : 26), pTop - 6);
+    ctx.fillStyle = "#c2410c"; ctx.fillText("v\u2082", p1R, pTop - 6);
     ctx.fillStyle = "#58544e";
-    ctx.fillText("+" + fmtSI(vLim, "V"), p1L - 4, pTop + 7);
-    ctx.fillText("0", p1L - 4, midY1 + 3);
-    ctx.fillText("-" + fmtSI(vLim, "V"), p1L - 4, pBot);
+    ctx.fillText("+" + fmtSI(vLim, "V"), p1L - 5, pTop + (compact ? 8 : 11));
+    ctx.fillText("0", p1L - 5, midY1 + 4);
+    ctx.fillText("-" + fmtSI(vLim, "V"), p1L - 5, pBot);
 
     // --- BOTTOM RIGHT: POWER BALANCE & REFLECTED IMPEDANCE ---
-    const p2L = midSplitX + (compact ? 6 : 12);
-    const p2R = w - (compact ? 8 : 14);
+    const p2L = midSplitX + (compact ? 6 : 14);
+    const p2R = w - (compact ? 8 : 16);
     const p2W = Math.max(60, p2R - p2L);
 
     ctx.fillStyle = "#fcfbf9";
@@ -522,12 +547,12 @@
     ctx.strokeRect(p2L, pTop, p2W, pH);
 
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 8.5 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Power & Impedance Scaling", p2L + 2, pTop - 4);
+    ctx.fillText(compact ? "Power & Z_ref" : "Power & Impedance Scaling", p2L + 2, pTop - 6);
 
     // Horizontal bar chart inside right panel
-    const innerPad = compact ? 6 : 10;
+    const innerPad = compact ? 6 : 14;
     const barL = p2L + innerPad;
     const barW = Math.max(20, p2W - innerPad * 2);
     const rowH = (pH - innerPad * 2) / 3;
@@ -535,16 +560,16 @@
 
     const drawBarRow = (idx, label, frac, color, valTxt, idealFrac = null) => {
       const ry = pTop + innerPad + idx * rowH;
-      const bh = Math.max(7, rowH * 0.42);
+      const bh = Math.max(7, rowH * (compact ? 0.36 : 0.44));
       ctx.fillStyle = "#1e1c1a";
-      ctx.font = "600 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
+      ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
       ctx.textAlign = "left";
-      ctx.fillText(label, barL, ry + 8);
+      ctx.fillText(label, barL, ry + (compact ? 8 : 12));
       ctx.textAlign = "right";
       ctx.fillStyle = color;
-      ctx.fillText(valTxt, barL + barW, ry + 8);
+      ctx.fillText(valTxt, barL + barW, ry + (compact ? 8 : 12));
 
-      const by = ry + (compact ? 11 : 13);
+      const by = ry + (compact ? 11 : 18);
       ctx.fillStyle = "#ece9e1";
       ctx.fillRect(barL, by, barW, bh);
       ctx.fillStyle = color;
@@ -552,16 +577,21 @@
       if (idealFrac !== null && state.compare) {
         const ix = barL + Math.min(1, idealFrac) * barW;
         ctx.strokeStyle = "#1e1c1a";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(ix, by - 1); ctx.lineTo(ix, by + bh + 1); ctx.stroke();
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(ix, by - 2); ctx.lineTo(ix, by + bh + 2); ctx.stroke();
       }
     };
 
-    drawBarRow(0, "P_in (src)", 1.0, "#0369a1", fmtSI(m.Pin, "W"), m.Pout / pRef);
-    drawBarRow(1, "P_out (load)", m.Pout / pRef, "#15803d", fmtSI(m.Pout, "W"));
+    drawBarRow(0, compact ? "P_in" : "P_in (src)", 1.0, "#0369a1", fmtSI(m.Pin, "W"), m.Pout / pRef);
+    drawBarRow(1, compact ? "P_out" : "P_out (load)", m.Pout / pRef, "#15803d", fmtSI(m.Pout, "W"));
     const zScale = Math.log10(Math.max(1, m.Zref) / Math.max(1, state.Rload));
     const zBarFrac = Math.min(1, Math.max(0.08, 0.5 + zScale * 0.22));
-    drawBarRow(2, "Z_ref vs R_L", zBarFrac, "#6d28d9", fmtSI(m.Zref, "\u03a9") + " (" + ((state.N1 / state.N2) ** 2).toFixed(2) + "\u00d7)");
+    const zMult = ((state.N1 / state.N2) ** 2);
+    const zTxt = compact
+      ? fmtSI(m.Zref, "\u03a9") + " (" + (zMult >= 10 ? zMult.toFixed(0) : zMult.toFixed(1)) + "\u00d7)"
+      : fmtSI(m.Zref, "\u03a9") + " (" + zMult.toFixed(2) + "\u00d7)";
+    drawBarRow(2, compact ? "Z_ref" : "Z_ref vs R_L", zBarFrac, "#6d28d9", zTxt);
+    markDrawn("power_bars");
   }
 
   function updateUI() {
@@ -674,7 +704,8 @@
         Pin: m.Pin,
         Zref: m.Zref
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   updateUI();

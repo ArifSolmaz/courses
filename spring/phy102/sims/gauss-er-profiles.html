@@ -331,7 +331,9 @@
     ];
     for (let i = 0; i < prefixes.length; i++) {
       if (abs >= prefixes[i][0] * 0.9999) {
-        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+        const scaled = val / prefixes[i][0];
+        const numStr = (sig <= 2 && Math.abs(scaled) >= 99.5) ? String(Math.round(scaled)) : scaled.toPrecision(sig);
+        return numStr + " " + prefixes[i][1] + unit;
       }
     }
     return val.toExponential(sig - 1) + " " + unit;
@@ -369,30 +371,67 @@
   }
 
   const cv = document.getElementById("cv");
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (_drawn.indexOf(tag) === -1) _drawn.push(tag);
+  }
+  function inBounds(x, y, w, h) {
+    return isFinite(x) && isFinite(y) && x >= -4 && x <= w + 4 && y >= -4 && y <= h + 4;
+  }
+
+  function drawMiniArrow(ctx, x1, y1, x2, y2, color, lw, hl) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 3) return;
+    const ang = Math.atan2(dy, dx);
+    const hlen = Math.min(hl || 6, len * 0.45);
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw || 1.4;
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - Math.cos(ang) * hlen * 0.6, y2 - Math.sin(ang) * hlen * 0.6);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hlen * Math.cos(ang - 0.42), y2 - hlen * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - hlen * Math.cos(ang + 0.42), y2 - hlen * Math.sin(ang + 0.42));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
 
   function draw() {
+    _drawn = [];
     const fitted = fitCanvas(cv);
     const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
     ctx.clearRect(0, 0, w, h);
 
     const compact = h < 240;
-    const leftW = w * 0.42;
-    const rightX = leftW + 6;
+    const fSm = compact ? 8.5 : 12;
+    const fMd = compact ? 9.5 : 12.5;
+    const fTitle = compact ? 10 : 14;
+
+    const leftW = w * (compact ? 0.42 : 0.44);
+    const rightX = leftW + 8;
     const rightW = w - rightX - 10;
 
     const r1 = Math.max(1e-6, state.R1);
     const r2 = Math.max(r1, state.R2);
     const rMax = Math.max(0.18, r2 * 1.45, state.r * 1.15);
 
-    // --- LEFT: Cross-Section Diagram ---
+    // --- LEFT: Cross-Section Diagram (scaled generously to fill left panel!) ---
     const cx = leftW * 0.5;
-    const cy = h * 0.53;
-    const maxRadPx = Math.min(leftW * 0.43, (h - (compact ? 30 : 48)) * 0.45);
-    const radScale = maxRadPx / rMax;
+    const cy = h * (compact ? 0.52 : 0.51);
+    const maxRadPx = Math.min(leftW * 0.43, (h - (compact ? 42 : 92)) * 0.46);
+    const visualMaxR = state.geometry === "insulating_sphere"
+      ? Math.max(r1 * 1.55, state.r * 1.08, 0.085)
+      : (state.geometry === "parallel_plates"
+        ? Math.max(r1 * 1.55, state.r * 1.12, 0.085)
+        : Math.max(r2 * 1.28, state.r * 1.08, 0.11));
+    const radScale = maxRadPx / visualMaxR;
+    const qSign = state.Q >= 0 ? 1 : -1;
+    const qChar = qSign > 0 ? "+" : "\u2212";
 
     ctx.save();
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? "9.5px" : "11px") + " system-ui, sans-serif";
+    ctx.font = "700 " + fTitle + "px system-ui, sans-serif";
     ctx.textAlign = "center";
     const titles = {
       insulating_sphere: "Insulating Sphere (R1)",
@@ -400,78 +439,214 @@
       coax_cylinder: "Coaxial Cable (R1, R2)",
       parallel_plates: "Parallel Plates (Gap R1)"
     };
-    ctx.fillText(titles[state.geometry], cx, compact ? 14 : 20);
+    ctx.fillText(titles[state.geometry], cx, compact ? 14 : 24);
 
     if (state.geometry === "parallel_plates") {
-      const pTop = compact ? 28 : 44;
-      const pBot = h - (compact ? 22 : 34);
-      const xStart = leftW * 0.22;
+      const pTop = compact ? 30 : 54;
+      const pBot = h - (compact ? 28 : 54);
+      const xStart = leftW * 0.18;
       const xEnd = leftW * 0.86;
-      const xScale = (xEnd - xStart) / rMax;
-      const xGap = xStart + r1 * xScale;
+      const xScale = (xEnd - xStart) / visualMaxR;
+      const xGap = Math.min(xEnd - 8, xStart + r1 * xScale);
+      const pThick = compact ? 6 : 10;
 
-      // Uniform field shading between x=0 and x=R1
+      // Uniform field shading & horizontal E-field arrows between x=0 and x=R1
       ctx.fillStyle = "rgba(3, 105, 161, 0.10)";
       ctx.fillRect(xStart, pTop, Math.max(2, xGap - xStart), pBot - pTop);
+      const nArr = compact ? 4 : 7;
+      for (let i = 0; i < nArr; i++) {
+        const ay = pTop + ((i + 0.5) / nArr) * (pBot - pTop);
+        if (xGap - xStart > 22) {
+          if (qSign > 0) drawMiniArrow(ctx, xStart + 8, ay, xGap - 8, ay, "rgba(3, 105, 161, 0.55)", 1.5, 6);
+          else drawMiniArrow(ctx, xGap - 8, ay, xStart + 8, ay, "rgba(3, 105, 161, 0.55)", 1.5, 6);
+        }
+      }
       // Plates
-      ctx.fillStyle = "#b91c1c";
-      ctx.fillRect(xStart - 5, pTop, 5, pBot - pTop);
-      ctx.fillStyle = "#0369a1";
-      ctx.fillRect(xGap, pTop, 5, pBot - pTop);
+      ctx.fillStyle = qSign > 0 ? "#b91c1c" : "#0369a1";
+      ctx.fillRect(xStart - pThick, pTop, pThick, pBot - pTop);
+      ctx.fillStyle = qSign > 0 ? "#0369a1" : "#b91c1c";
+      ctx.fillRect(xGap, pTop, pThick, pBot - pTop);
+
+      // Surface charge signs on plates
+      if (!compact) {
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (let i = 0; i < 6; i++) {
+          const sy = pTop + ((i + 0.5) / 6) * (pBot - pTop);
+          ctx.fillText(qSign > 0 ? "+" : "\u2212", xStart - pThick / 2, sy);
+          ctx.fillText(qSign > 0 ? "\u2212" : "+", xGap + pThick / 2, sy);
+        }
+        ctx.textBaseline = "alphabetic";
+      }
+
       // Probe vertical dashed line at r
-      const px = Math.min(leftW - 10, xStart + state.r * xScale);
+      const px = Math.min(leftW - 14, Math.max(xStart - 2, xStart + state.r * xScale));
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.setLineDash([5, 4]);
-      ctx.beginPath(); ctx.moveTo(px, pTop - 6); ctx.lineTo(px, pBot + 6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px, pTop - 8); ctx.lineTo(px, pBot + 8); ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = "#c2410c";
-      ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
-      ctx.fillText("r", px, pTop - 9);
-      ctx.fillStyle = "#b91c1c"; ctx.fillText("+\u03c3", xStart - 3, pBot + 12);
-      ctx.fillStyle = "#0369a1"; ctx.fillText("\u2212\u03c3", xGap + 3, pBot + 12);
+      ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("r=" + (state.r * 100).toFixed(1) + "cm", Math.min(leftW - 34, Math.max(34, px)), pTop - (compact ? 9 : 13));
+      ctx.fillStyle = "#b91c1c"; ctx.fillText(qSign > 0 ? "+\u03c3" : "\u2212\u03c3", xStart - pThick / 2, pBot + (compact ? 14 : 20));
+      ctx.fillStyle = "#0369a1"; ctx.fillText(qSign > 0 ? "\u2212\u03c3" : "+\u03c3", xGap + pThick / 2, pBot + (compact ? 14 : 20));
+      if (!compact && leftW - xGap > 48) {
+        ctx.fillStyle = "#78736a";
+        ctx.font = "600 12px ui-monospace, monospace";
+        ctx.fillText("E = 0", 0.5 * (xGap + pThick + leftW - 6), cy);
+      }
+      markDrawn("cross_section");
+      markDrawn("parallel_plates");
     } else {
+      const r1Px = Math.max(4, r1 * radScale);
+      const r2Px = Math.max(r1Px + 4, r2 * radScale);
+      const rProbePx = Math.max(3, Math.min(maxRadPx * 1.04, state.r * radScale));
+
+      // Subtle radial E-field lines where E != 0
+      const nRad = compact ? 8 : 12;
       if (state.geometry === "insulating_sphere") {
-        ctx.fillStyle = "rgba(3, 105, 161, 0.22)";
+        // Sphere body
+        ctx.fillStyle = "rgba(3, 105, 161, 0.18)";
         ctx.strokeStyle = "#0369a1";
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(cx, cy, r1 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = compact ? 2 : 2.6;
+        ctx.beginPath(); ctx.arc(cx, cy, r1Px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        // Radial field arrows outside sphere
+        const outerR = Math.min(maxRadPx * 1.02, r1Px + (compact ? 22 : 52));
+        if (outerR > r1Px + 10) {
+          for (let k = 0; k < nRad; k++) {
+            const a = (k / nRad) * Math.PI * 2;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            if (qSign > 0) drawMiniArrow(ctx, cx + (r1Px + 4) * ca, cy + (r1Px + 4) * sa, cx + outerR * ca, cy + outerR * sa, "rgba(3, 105, 161, 0.45)", 1.3, 5.5);
+            else drawMiniArrow(ctx, cx + outerR * ca, cy + outerR * sa, cx + (r1Px + 4) * ca, cy + (r1Px + 4) * sa, "rgba(3, 105, 161, 0.45)", 1.3, 5.5);
+          }
+        }
+        // Uniform distributed volume charges inside sphere
+        ctx.fillStyle = qSign > 0 ? "rgba(185, 28, 28, 0.65)" : "rgba(3, 105, 161, 0.75)";
+        ctx.font = "700 " + (compact ? "9px" : "12px") + " ui-monospace, monospace";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        const rings = compact ? [[0, 1], [0.55, 6]] : [[0, 1], [0.42, 6], [0.76, 10]];
+        for (let ri = 0; ri < rings.length; ri++) {
+          const rf = rings[ri][0], cnt = rings[ri][1];
+          if (r1Px * rf < (compact ? 6 : 10) && rf > 0) continue;
+          for (let k = 0; k < cnt; k++) {
+            const a = (k / cnt) * Math.PI * 2 + ri * 0.35;
+            ctx.fillText(qChar, cx + r1Px * rf * Math.cos(a), cy + r1Px * rf * Math.sin(a));
+          }
+        }
+        ctx.textBaseline = "alphabetic";
+        markDrawn("insulating_sphere");
       } else if (state.geometry === "conducting_shell") {
-        // Outer metallic shell annulus [R1, R2]
-        ctx.fillStyle = "rgba(100, 116, 139, 0.34)";
+        // Metallic shell annulus [R1, R2]
+        ctx.fillStyle = "rgba(100, 116, 139, 0.30)";
         ctx.strokeStyle = "#475569";
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(cx, cy, r2 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = compact ? 2 : 2.4;
+        ctx.beginPath(); ctx.arc(cx, cy, r2Px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = "#ffffff";
-        ctx.beginPath(); ctx.arc(cx, cy, r1 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, r1Px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         // Surface charge ring on outer edge R2
         ctx.strokeStyle = "#b91c1c";
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(cx, cy, r2 * radScale, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(cx, cy, r2Px, 0, Math.PI * 2); ctx.stroke();
+
+        // Outer surface charges & external field arrows
+        ctx.fillStyle = "#b91c1c";
+        ctx.font = "700 " + (compact ? "9px" : "12px") + " ui-monospace, monospace";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        for (let k = 0; k < nRad; k++) {
+          const a = (k / nRad) * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          ctx.fillText(qChar, cx + (r2Px + (compact ? 6 : 9)) * ca, cy + (r2Px + (compact ? 6 : 9)) * sa);
+          const outerR = Math.min(maxRadPx * 1.05, r2Px + (compact ? 22 : 44));
+          if (outerR > r2Px + 14) {
+            if (qSign > 0) drawMiniArrow(ctx, cx + (r2Px + 14) * ca, cy + (r2Px + 14) * sa, cx + outerR * ca, cy + outerR * sa, "rgba(3, 105, 161, 0.45)", 1.3, 5);
+            else drawMiniArrow(ctx, cx + outerR * ca, cy + outerR * sa, cx + (r2Px + 14) * ca, cy + (r2Px + 14) * sa, "rgba(3, 105, 161, 0.45)", 1.3, 5);
+          }
+        }
+        ctx.textBaseline = "alphabetic";
+        markDrawn("conducting_shell");
       } else if (state.geometry === "coax_cylinder") {
-        // Dielectric between R1 and R2
+        // Dielectric between R1 and R2 + outer grounded shield
         ctx.fillStyle = "rgba(3, 105, 161, 0.12)";
         ctx.strokeStyle = "#475569";
-        ctx.lineWidth = 3.2;
-        ctx.beginPath(); ctx.arc(cx, cy, r2 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = compact ? 3.2 : 5;
+        ctx.beginPath(); ctx.arc(cx, cy, r2Px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Radial E arrows strictly inside gap [R1, R2]
+        if (r2Px - r1Px > 14) {
+          for (let k = 0; k < nRad; k++) {
+            const a = (k / nRad) * Math.PI * 2;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            if (qSign > 0) drawMiniArrow(ctx, cx + (r1Px + 4) * ca, cy + (r1Px + 4) * sa, cx + (r2Px - 5) * ca, cy + (r2Px - 5) * sa, "rgba(3, 105, 161, 0.55)", 1.4, 5.5);
+            else drawMiniArrow(ctx, cx + (r2Px - 5) * ca, cy + (r2Px - 5) * sa, cx + (r1Px + 4) * ca, cy + (r1Px + 4) * sa, "rgba(3, 105, 161, 0.55)", 1.4, 5.5);
+          }
+        }
         // Copper inner conductor core
         ctx.fillStyle = "#c2410c";
         ctx.strokeStyle = "#9a3412";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(cx, cy, r1 * radScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, r1Px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (r1Px > 12) {
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(qSign > 0 ? "+\u03bb" : "\u2212\u03bb", cx, cy);
+          ctx.textBaseline = "alphabetic";
+        }
+        markDrawn("coax_cylinder");
+      }
+
+      // Radius leader tick for R1 (and R2 if applicable) on desktop
+      if (!compact) {
+        ctx.strokeStyle = "#1e1c1a";
+        ctx.lineWidth = 1.4;
+        const a1 = -Math.PI * 0.25;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r1Px * Math.cos(a1), cy + r1Px * Math.sin(a1)); ctx.stroke();
+        const l1x = cx + (r1Px + 14) * Math.cos(a1), l1y = cy + (r1Px + 14) * Math.sin(a1);
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
+        ctx.fillRect(l1x - 12, l1y - 10, 24, 15);
+        ctx.fillStyle = "#1e1c1a";
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("R1", l1x, l1y + 2);
+        if (state.geometry === "conducting_shell" || state.geometry === "coax_cylinder") {
+          const a2 = Math.PI * 0.25;
+          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r2Px * Math.cos(a2), cy + r2Px * Math.sin(a2)); ctx.stroke();
+          const l2x = cx + (r2Px + 16) * Math.cos(a2), l2y = cy + (r2Px + 16) * Math.sin(a2);
+          ctx.fillStyle = "rgba(255,255,255,0.88)";
+          ctx.fillRect(l2x - 12, l2y - 10, 24, 15);
+          ctx.fillStyle = "#475569";
+          ctx.fillText("R2", l2x, l2y + 2);
+        }
       }
 
       // Gaussian probe dashed circle at state.r
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 4]);
-      ctx.beginPath(); ctx.arc(cx, cy, Math.max(2, state.r * radScale), 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = compact ? 2 : 2.6;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.arc(cx, cy, rProbePx, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
 
-      // Radius indicator
+      // Draw E = 0 cavity badge on top of radius lines for conducting shell
+      if (state.geometry === "conducting_shell" && r1Px > (compact ? 18 : 28)) {
+        ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+        const etw = ctx.measureText("E = 0").width + 8;
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.fillRect(cx - etw / 2, cy - (compact ? 7 : 9), etw, compact ? 13 : 17);
+        ctx.fillStyle = "#58544e";
+        ctx.textAlign = "center";
+        ctx.fillText("E = 0", cx, cy + (compact ? 3.5 : 4.5));
+      }
+
+      // Radius indicator at bottom of left panel
       ctx.fillStyle = "#c2410c";
-      ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
-      ctx.fillText("Gaussian r = " + (state.r * 100).toFixed(1) + " cm", cx, h - (compact ? 6 : 10));
+      ctx.font = "700 " + fMd + "px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Gaussian r = " + (state.r * 100).toFixed(1) + " cm", cx, h - (compact ? 7 : 14));
+      markDrawn("cross_section");
     }
     ctx.restore();
 
@@ -483,10 +658,10 @@
     ctx.restore();
 
     // --- RIGHT: E(r) Profile Plot ---
-    const pL = rightX + (compact ? 38 : 50);
-    const pR = w - 12;
-    const pT = compact ? 22 : 30;
-    const pB = h - (compact ? 22 : 32);
+    const pL = rightX + (compact ? 40 : 62);
+    const pR = w - (compact ? 10 : 18);
+    const pT = compact ? 30 : 48;
+    const pB = h - (compact ? 24 : 44);
     const pW = Math.max(40, pR - pL);
     const pH = Math.max(40, pB - pT);
 
@@ -500,6 +675,28 @@
     const eToPx = ev => pB - (Math.min(yMax, Math.abs(ev)) / yMax) * pH;
 
     ctx.save();
+    // Title cleanly ABOVE plot top (zero overlap with R1/R2 labels!)
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + fTitle + "px system-ui, sans-serif";
+    ctx.fillText("|E(r)| Profile (V/m)" + (state.compareGhost ? " [Saved]" : ""), compact ? rightX + 6 : pL, compact ? 13 : 24);
+
+    // Subtle shaded interior region bands on plot
+    const xR1 = rToPx(r1);
+    const xR2 = rToPx(r2);
+    if (state.geometry === "insulating_sphere" || state.geometry === "parallel_plates") {
+      ctx.fillStyle = "rgba(3, 105, 161, 0.045)";
+      ctx.fillRect(pL, pT, Math.max(0, xR1 - pL), pH);
+    } else if (state.geometry === "conducting_shell") {
+      ctx.fillStyle = "rgba(100, 116, 139, 0.10)";
+      ctx.fillRect(xR1, pT, Math.max(0, xR2 - xR1), pH);
+    } else if (state.geometry === "coax_cylinder") {
+      ctx.fillStyle = "rgba(194, 65, 12, 0.07)";
+      ctx.fillRect(pL, pT, Math.max(0, xR1 - pL), pH);
+      ctx.fillStyle = "rgba(3, 105, 161, 0.05)";
+      ctx.fillRect(xR1, pT, Math.max(0, xR2 - xR1), pH);
+    }
+
     // Grid lines
     ctx.strokeStyle = "#efece5";
     ctx.lineWidth = 1;
@@ -508,36 +705,36 @@
       ctx.beginPath(); ctx.moveTo(pL, gy); ctx.lineTo(pR, gy); ctx.stroke();
     }
 
-    // Boundary markers R1 and R2
+    // Boundary markers R1 and R2 (positioned cleanly between title and pT!)
     ctx.strokeStyle = "#a8a29e";
-    ctx.setLineDash([3, 3]);
-    ctx.lineWidth = 1.2;
-    const xR1 = rToPx(r1);
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.moveTo(xR1, pT); ctx.lineTo(xR1, pB); ctx.stroke();
+    ctx.fillStyle = "#58544e";
+    ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    const lblY = pT - (compact ? 4 : 7);
     if (state.geometry === "conducting_shell" || state.geometry === "coax_cylinder") {
-      const xR2 = rToPx(r2);
       ctx.beginPath(); ctx.moveTo(xR2, pT); ctx.lineTo(xR2, pB); ctx.stroke();
-      ctx.fillStyle = "#58544e";
-      ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText("R2", xR2, pT - 4);
+      const close = Math.abs(xR2 - xR1) < (compact ? 18 : 28);
+      ctx.fillText("R1", close ? xR1 - 7 : xR1, lblY);
+      ctx.fillText("R2", close ? xR2 + 7 : xR2, lblY);
+    } else {
+      ctx.fillText("R1", xR1, lblY);
     }
     ctx.setLineDash([]);
-    ctx.fillStyle = "#58544e";
-    ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText("R1", xR1, pT - 4);
 
     // Axes
     ctx.strokeStyle = "#b8b2a6";
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(pL, pT); ctx.lineTo(pL, pB); ctx.lineTo(pR, pB); ctx.stroke();
+    markDrawn("er_plot");
 
     function plotProfile(geom, Q, R1v, R2v, color, dashed, fill) {
-      const N = 220;
+      const N = 240;
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.lineWidth = dashed ? 1.7 : 2.5;
+      ctx.lineWidth = dashed ? 1.8 : (compact ? 2.4 : 2.8);
       if (dashed) ctx.setLineDash([5, 4]);
       ctx.beginPath();
       for (let i = 0; i <= N; i++) {
@@ -549,7 +746,7 @@
       ctx.stroke();
       if (fill) {
         ctx.lineTo(pR, pB); ctx.lineTo(pL, pB); ctx.closePath();
-        ctx.fillStyle = "rgba(3, 105, 161, 0.10)";
+        ctx.fillStyle = "rgba(3, 105, 161, 0.11)";
         ctx.fill();
       }
       ctx.restore();
@@ -560,36 +757,55 @@
       plotProfile(g.geometry, g.Q, g.R1, g.R2, "#6d28d9", true, false);
     }
     plotProfile(state.geometry, state.Q, state.R1, state.R2, "#0369a1", false, true);
+    markDrawn("curve_er");
+
+    // Inline scaling-law hint on desktop where spacious (with crisp white backdrop)
+    if (!compact) {
+      const hintMap = {
+        insulating_sphere: "E \u221d r (r<R1) | E \u221d 1/r\u00b2 (r>R1)",
+        conducting_shell: "E = 0 (r<R2) | E \u221d 1/r\u00b2 (r>R2)",
+        coax_cylinder: "E \u221d 1/r (R1<r<R2) | E = 0 outside",
+        parallel_plates: "E = \u03c3/\u03b50 (0<r<R1) | E = 0 outside"
+      };
+      const hTxt = hintMap[state.geometry];
+      ctx.font = "600 12px ui-monospace, monospace";
+      const htw = ctx.measureText(hTxt).width + 10;
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.fillRect(pR - htw - 4, pT + 5, htw, 18);
+      ctx.fillStyle = "#0369a1";
+      ctx.textAlign = "right";
+      ctx.fillText(hTxt, pR - 8, pT + 18);
+    }
 
     // Probe vertical line & dot
     const prPx = rToPx(state.r);
     const pePx = eToPx(state.E);
-    ctx.strokeStyle = "rgba(194, 65, 12, 0.5)";
-    ctx.setLineDash([2, 2]);
+    ctx.strokeStyle = "rgba(194, 65, 12, 0.55)";
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(prPx, pT); ctx.lineTo(prPx, pB); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(prPx, pePx, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(prPx, pePx, compact ? 5 : 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (inBounds(prPx, pePx, w, h)) markDrawn("probe_marker");
 
     // Axis labels
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+    ctx.font = "600 " + fSm + "px ui-monospace, monospace";
     ctx.textAlign = "right";
-    ctx.fillText(fmtSI(yMax, "", 2), pL - 4, pT + 6);
-    ctx.fillText(fmtSI(yMax * 0.5, "", 2), pL - 4, pT + pH * 0.5 + 3);
-    ctx.fillText("0", pL - 4, pB + 3);
+    ctx.fillText(fmtSI(yMax, "", 2), pL - 6, pT + (compact ? 7 : 10));
+    ctx.fillText(fmtSI(yMax * 0.5, "", 2), pL - 6, pT + pH * 0.5 + 4);
+    ctx.fillText("0", pL - 6, pB + 4);
 
     ctx.textAlign = "center";
     for (let i = 0; i <= 4; i++) {
       const rv = (i / 4) * rMax;
-      ctx.fillText((rv * 100).toFixed(0), rToPx(rv), pB + (compact ? 10 : 13));
+      ctx.fillText((rv * 100).toFixed(0), rToPx(rv), pB + (compact ? 11 : 17));
     }
-    ctx.fillText("Distance r (cm)", pL + pW / 2, h - (compact ? 2 : 5));
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? "9px" : "10.5px") + " system-ui, sans-serif";
-    ctx.fillText("|E(r)| Profile (V/m)" + (state.compareGhost ? "  [purple = Saved]" : ""), pL + 4, compact ? 13 : 17);
+    ctx.font = "600 " + fMd + "px ui-monospace, monospace";
+    ctx.fillText("Distance r (cm)", pL + pW / 2, h - (compact ? 2 : 7));
     ctx.restore();
   }
 
@@ -709,6 +925,7 @@
     setR2: function (r) { ctlR2.setSI(r); },
     setProbeR: function (r) { ctlProbe.setSI(r); },
     reset: resetAll,
+    drawn: function () { return _drawn.slice(); },
     getState: function () {
       return {
         geometry: state.geometry,

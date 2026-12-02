@@ -137,7 +137,7 @@
     .hbtn { font-size: 10px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-rows: 275px auto minmax(0, 1fr);
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -256,6 +256,11 @@
   const DEFAULTS = { source: "solenoid", I: 5.0, R: 0.05, N: 400, kappaM: 1, probe: 0.05 };
   const state = { ...DEFAULTS };
   let showRef = true;
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
+  const COS_PHI = Array.from({ length: 12 }, (_, k) => Math.cos(((k + 0.5) * Math.PI) / 12));
 
   const cv = document.getElementById("cv");
   const stage = document.getElementById("stage");
@@ -370,111 +375,423 @@
     return { ctx, w, h };
   }
 
-  function drawSchematic(ctx, x, y, w, h) {
+  function loopField2D(z, rho, R) {
+    let Bz = 0, Br = 0;
+    const soft = 0.004 * R * R;
+    const base = z * z + rho * rho + R * R + soft;
+    const twoRr = 2 * R * rho;
+    for (let k = 0; k < COS_PHI.length; k++) {
+      const c = COS_PHI[k];
+      const r2 = base - twoRr * c;
+      const invR3 = 1 / (r2 * Math.sqrt(r2));
+      Bz += R * (R - rho * c) * invR3;
+      Br += R * z * c * invR3;
+    }
+    return { Bz, Br };
+  }
+
+  function solenoidField2D(z, rho, R, L) {
+    let Bz = 0, Br = 0;
+    const M = 9;
+    for (let i = 0; i < M; i++) {
+      const zi = -0.5 * L + (i / (M - 1)) * L;
+      const f = loopField2D(z - zi, rho, R);
+      Bz += f.Bz;
+      Br += f.Br;
+    }
+    return { Bz, Br };
+  }
+
+  function drawMiniArrowHead(ctx, x, y, ang, size, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x + size * 0.55 * Math.cos(ang), y + size * 0.55 * Math.sin(ang));
+    ctx.lineTo(x - size * 0.65 * Math.cos(ang - 0.52), y - size * 0.65 * Math.sin(ang - 0.52));
+    ctx.lineTo(x - size * 0.65 * Math.cos(ang + 0.52), y - size * 0.65 * Math.sin(ang + 0.52));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawCurrentDot(ctx, x, y, r, isOut, color) {
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = r >= 6 ? 2 : 1.5;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (isOut) {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(x, y, Math.max(1.8, r * 0.36), 0, Math.PI * 2); ctx.fill();
+    } else {
+      const d = r * 0.52;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = r >= 6 ? 1.8 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d);
+      ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d);
+      ctx.stroke();
+    }
+  }
+
+  function traceStreamline(fieldFn, z0, r0, ds, maxSteps, bounds, stopTest) {
+    const traceOne = dir => {
+      const pts = [];
+      let z = z0, r = r0;
+      for (let i = 0; i < maxSteps; i++) {
+        const f1 = fieldFn(z, r);
+        const m1 = Math.hypot(f1.Bz, f1.Br);
+        if (m1 < 1e-12) break;
+        const hz = (f1.Bz / m1) * ds * dir;
+        const hr = (f1.Br / m1) * ds * dir;
+        const f2 = fieldFn(z + 0.5 * hz, r + 0.5 * hr);
+        const m2 = Math.hypot(f2.Bz, f2.Br);
+        if (m2 < 1e-12) break;
+        z += (f2.Bz / m2) * ds * dir;
+        r += (f2.Br / m2) * ds * dir;
+        if (z < bounds.zMin || z > bounds.zMax || r < bounds.rMin || r > bounds.rMax) {
+          pts.push([z, r]);
+          break;
+        }
+        if (stopTest && stopTest(z, r)) break;
+        pts.push([z, r]);
+        if (i > 16 && Math.hypot(z - z0, r - r0) < ds * 1.45) {
+          pts.push([z0, r0]);
+          break;
+        }
+      }
+      return pts;
+    };
+    const back = traceOne(-1).reverse();
+    const fwd = traceOne(1);
+    return back.concat([[z0, r0]], fwd);
+  }
+
+  function drawStreamline(ctx, pts, toSx, toSy, color, lw, arrowDistPx) {
+    if (pts.length < 2) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const sx = toSx(pts[i][0]), sy = toSy(pts[i][1]);
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+
+    // Place clean directional arrowheads spaced along the curve
+    let acc = arrowDistPx * 0.45;
+    for (let i = 1; i < pts.length; i++) {
+      const x1 = toSx(pts[i - 1][0]), y1 = toSy(pts[i - 1][1]);
+      const x2 = toSx(pts[i][0]), y2 = toSy(pts[i][1]);
+      const seg = Math.hypot(x2 - x1, y2 - y1);
+      acc += seg;
+      if (acc >= arrowDistPx) {
+        acc = 0;
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        drawMiniArrowHead(ctx, (x1 + x2) * 0.5, (y1 + y2) * 0.5, ang, lw > 1.5 ? 7 : 5.5, color);
+      }
+    }
+  }
+
+  function drawFieldMap2D(ctx, x, y, w, h, compact) {
     ctx.save();
     ctx.fillStyle = "#fbfaf8";
     ctx.strokeStyle = "#d8d4ca";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.fill(); ctx.stroke();
 
-    const cx = x + w * 0.5, cy = y + h * 0.52;
-    const coreTint = state.kappaM > 1.5 ? "rgba(109, 40, 217, 0.16)" : "rgba(3, 105, 161, 0.05)";
+    const headerH = compact ? 18 : 28;
+    const mapY = y + headerH;
+    const mapH = h - headerH - (compact ? 14 : 26);
+    const cx = x + w * 0.5;
+    const cy = mapY + mapH * 0.5;
+    const coreTint = state.kappaM > 1.5 ? "rgba(109, 40, 217, 0.16)" : "rgba(3, 105, 161, 0.08)";
+    const fieldCol = "rgba(3, 105, 161, 0.72)";
+    const lineW = compact ? 1.3 : 1.75;
 
+    // Panel title
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "700 9.5px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(state.source.toUpperCase() + (state.kappaM > 1 ? " (κ_m=" + state.kappaM.toFixed(0) + ")" : " (air)"), x + 8, y + 16);
+    const srcTitle = state.source.toUpperCase() + (state.kappaM > 1 ? " (κ_m=" + state.kappaM.toFixed(0) + ")" : " (air)");
+    ctx.fillText(srcTitle, x + (compact ? 6 : 12), y + (compact ? 13 : 20));
+    if (!compact) {
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText("⊙ out  ⊗ in", x + w - 12, y + 20);
+    }
+
+    // Clip field drawing cleanly inside the map area
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 3, mapY, w - 6, mapH);
+    ctx.clip();
 
     if (state.source === "wire") {
-      // Concentric circular B field lines around wire at center
-      const maxRad = Math.min(w, h) * 0.36;
-      for (let k = 1; k <= 3; k++) {
-        const rr = (k / 3) * maxRad;
-        ctx.strokeStyle = "rgba(3, 105, 161, " + (0.65 - k * 0.14) + ")";
-        ctx.lineWidth = 1.6;
+      markDrawn("source_wire");
+      const maxRad = Math.min(w * 0.43, mapH * 0.45);
+      // Concentric circular B field lines (CCW for I > 0)
+      const nRings = compact ? 4 : 6;
+      for (let k = 1; k <= nRings; k++) {
+        const rr = (k / nRings) * maxRad;
+        const alpha = 0.85 - (k - 1) * (0.45 / nRings);
+        const col = "rgba(3, 105, 161, " + alpha.toFixed(2) + ")";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = k === 1 ? lineW + 0.5 : lineW;
         ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+        // Directional arrowheads (CCW in standard xy => screen angle decreases => tangent is ang - pi/2)
+        const nArr = k <= 2 ? 2 : 4;
+        for (let a = 0; a < nArr; a++) {
+          const th = (a / nArr) * Math.PI * 2 + Math.PI / 4;
+          const ax = cx + rr * Math.cos(th);
+          const ay = cy + rr * Math.sin(th);
+          // Screen-CCW (physical CCW around +z out of page): tangent vector (-sin(-th)? wait: screen y is down!
+          // Physical (x,y) = (r cos a, r sin a) CCW => screen (cx + r cos a, cy - r sin a) => d/da = (-sin a, -cos a).
+          // In screen coords (x = cx + r cos th, y = cy + r sin th), decreasing th is CCW!
+          // Tangent of decreasing th: (+sin th, -cos th), angle = th - pi/2!
+          drawMiniArrowHead(ctx, ax, ay, th - Math.PI / 2, compact ? 5.5 : 7, col);
+        }
       }
-      ctx.fillStyle = "#c2410c";
-      ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.fill();
-      // Probe dot
-      const pr = Math.min(maxRad, (state.probe / 0.25) * maxRad);
+      markDrawn("field_map_2d");
+
+      // Radial probe axis & marker
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "rgba(21, 128, 61, 0.5)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + maxRad * 1.04, cy); ctx.stroke();
+      ctx.restore();
+
+      const rPlotMax = Math.max(0.25, state.probe * 1.15, state.R * 2.5);
+      const pr = Math.min(maxRad, (state.probe / rPlotMax) * maxRad);
+      // Tangent B vector at probe (points UP on +x axis for CCW field)
+      ctx.strokeStyle = "#15803d";
+      ctx.lineWidth = compact ? 1.8 : 2.4;
+      const bArrowLen = compact ? 18 : 30;
+      ctx.beginPath(); ctx.moveTo(cx + pr, cy); ctx.lineTo(cx + pr, cy - bArrowLen); ctx.stroke();
+      drawMiniArrowHead(ctx, cx + pr, cy - bArrowLen, -Math.PI / 2, compact ? 6 : 8, "#15803d");
+
       ctx.fillStyle = "#15803d";
-      ctx.beginPath(); ctx.arc(cx + pr, cy, 4, 0, Math.PI * 2); ctx.fill();
-    } else if (state.source === "loop") {
-      // Edge-on loop + on-axis field line
-      const radPx = Math.min(h * 0.30, 44);
-      ctx.strokeStyle = "#0369a1";
+      ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(x + 14, cy); ctx.lineTo(x + w - 14, cy); ctx.stroke();
-      ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(cx - 24, cy, 8, radPx, 0, 0, Math.PI * 2); ctx.stroke();
-      const px = cx - 24 + Math.min(w * 0.42, (state.probe / 0.25) * w * 0.42);
-      ctx.fillStyle = "#15803d";
-      ctx.beginPath(); ctx.arc(px, cy, 4.5, 0, Math.PI * 2); ctx.fill();
-    } else if (state.source === "solenoid") {
-      const sw = w * 0.62, sh = Math.min(h * 0.40, 56);
-      ctx.fillStyle = coreTint;
-      ctx.fillRect(cx - sw / 2, cy - sh / 2, sw, sh);
-      // Field lines through core
-      ctx.strokeStyle = "rgba(3, 105, 161, 0.55)";
-      ctx.lineWidth = 1.4;
-      for (let k = -1; k <= 1; k++) {
-        const ly = cy + k * sh * 0.28;
-        ctx.beginPath(); ctx.moveTo(cx - sw * 0.68, ly); ctx.lineTo(cx + sw * 0.68, ly); ctx.stroke();
-      }
-      // Windings top & bottom dots/crosses
-      const turns = 9;
-      for (let i = 0; i < turns; i++) {
-        const tx = cx - sw / 2 + (i + 0.5) * (sw / turns);
+      ctx.beginPath(); ctx.arc(cx + pr, cy, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      markDrawn("probe_marker");
+
+      // Center wire symbol
+      drawCurrentDot(ctx, cx, cy, compact ? 8 : 12, true, "#c2410c");
+      markDrawn("current_symbols");
+
+      if (!compact) {
         ctx.fillStyle = "#c2410c";
-        ctx.beginPath(); ctx.arc(tx, cy - sh / 2, 3.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#0369a1";
-        ctx.beginPath(); ctx.arc(tx, cy + sh / 2, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("I = " + state.I.toFixed(1) + " A", cx, cy + 28);
       }
-      // Probe along axis
-      const L = Math.max(0.20, 6 * state.R);
-      const px = cx + Math.min(sw * 0.72, (state.probe / (L * 0.5)) * (sw * 0.5));
-      ctx.fillStyle = "#15803d";
-      ctx.beginPath(); ctx.arc(px, cy, 4.5, 0, Math.PI * 2); ctx.fill();
-    } else if (state.source === "toroid") {
-      const rOut = Math.min(w, h) * 0.36;
-      const rIn = rOut * 0.52;
-      const rMean = 0.5 * (rOut + rIn);
-      ctx.fillStyle = coreTint;
-      ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(cx, cy, rOut, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#fbfaf8";
-      ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (state.source === "loop") {
+      markDrawn("source_loop");
+      const Rw = 1.0;
+      const scalePx = Math.min(w * 0.21, mapH * 0.22);
+      const toSx = z => cx + z * scalePx;
+      const toSy = r => cy - r * scalePx;
+      const zLim = (w * 0.5) / scalePx + 0.3;
+      const rLim = (mapH * 0.5) / scalePx + 0.3;
+      const bounds = { zMin: -zLim, zMax: zLim, rMin: -rLim, rMax: rLim };
+      const fieldFn = (z, r) => loopField2D(z, r, Rw);
+      const stopTest = (z, r) => Math.hypot(z, r - Rw) < 0.14 || Math.hypot(z, r + Rw) < 0.14;
+
+      // Center straight axial field line
+      ctx.strokeStyle = fieldCol;
+      ctx.lineWidth = lineW + 0.3;
+      ctx.beginPath(); ctx.moveTo(x + 8, cy); ctx.lineTo(x + w - 8, cy); ctx.stroke();
+      drawMiniArrowHead(ctx, cx - scalePx * 1.05, cy, 0, compact ? 5.5 : 7, fieldCol);
+      drawMiniArrowHead(ctx, cx + scalePx * 0.15, cy, 0, compact ? 5.5 : 7, fieldCol);
+      drawMiniArrowHead(ctx, cx + scalePx * 1.15, cy, 0, compact ? 5.5 : 7, fieldCol);
+
+      // Symmetric dipole field lines above and below axis
+      const seeds = compact ? [0.34, 0.64, 0.84] : [0.26, 0.50, 0.72, 0.87];
+      seeds.forEach(s => {
+        const pTop = traceStreamline(fieldFn, 0, s * Rw, 0.055, 220, bounds, stopTest);
+        const pBot = pTop.map(([z, r]) => [z, -r]);
+        drawStreamline(ctx, pTop, toSx, toSy, fieldCol, lineW, compact ? 42 : 64);
+        drawStreamline(ctx, pBot, toSx, toSy, fieldCol, lineW, compact ? 42 : 64);
+      });
+      markDrawn("field_map_2d");
+
+      // Subtle vertical coil plane line connecting top & bottom windings
       ctx.save();
       ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = "#0369a1";
+      ctx.strokeStyle = "rgba(194, 65, 12, 0.45)";
       ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(cx, cy, rMean, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, toSy(Rw)); ctx.lineTo(cx, toSy(-Rw)); ctx.stroke();
       ctx.restore();
-      const pr = Math.min(rOut * 1.15, (state.probe / Math.max(0.01, state.R)) * rMean);
+
+      // Top ⊙ and bottom ⊗ loop current cross-sections
+      const symR = compact ? 6.5 : 9.5;
+      drawCurrentDot(ctx, cx, toSy(Rw), symR, true, "#c2410c");
+      drawCurrentDot(ctx, cx, toSy(-Rw), symR, false, "#0369a1");
+      markDrawn("current_symbols");
+
+      // Axial probe marker at z = state.probe
+      const zScaleRef = Math.max(0.25, state.probe * 1.15, state.R * 2.5);
+      const zNorm = (state.probe / Math.max(0.01, state.R));
+      const pSx = Math.min(x + w - 12, cx + Math.min(zLim * 0.82, zNorm * 0.55) * scalePx);
       ctx.fillStyle = "#15803d";
-      ctx.beginPath(); ctx.arc(cx + pr, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(pSx, cy, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      markDrawn("probe_marker");
+
+      if (!compact) {
+        ctx.fillStyle = "#c2410c";
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText("R=" + (state.R * 100).toFixed(1) + "cm", cx + 14, toSy(Rw) + 4);
+      }
+    } else if (state.source === "solenoid") {
+      markDrawn("source_solenoid");
+      const Rw = 1.0;
+      const Lw = 3.2; // visual aspect ratio showing crisp bore + flared ends
+      const scalePx = Math.min(w * 0.175, mapH * 0.21);
+      const toSx = z => cx + z * scalePx;
+      const toSy = r => cy - r * scalePx;
+      const zLim = (w * 0.5) / scalePx + 0.3;
+      const rLim = (mapH * 0.5) / scalePx + 0.3;
+      const bounds = { zMin: -zLim, zMax: zLim, rMin: -rLim, rMax: rLim };
+      const fieldFn = (z, r) => solenoidField2D(z, r, Rw, Lw);
+      const stopTest = (z, r) => Math.abs(z) <= 0.52 * Lw && (Math.abs(r - Rw) < 0.12 || Math.abs(r + Rw) < 0.12);
+
+      // Core shading inside solenoid bore
+      const solX = toSx(-0.5 * Lw), solW = Lw * scalePx;
+      const solY = toSy(Rw), solH = 2 * Rw * scalePx;
+      ctx.fillStyle = coreTint;
+      ctx.fillRect(solX, solY, solW, solH);
+
+      // Center axial field line
+      ctx.strokeStyle = fieldCol;
+      ctx.lineWidth = lineW + 0.3;
+      ctx.beginPath(); ctx.moveTo(x + 6, cy); ctx.lineTo(x + w - 6, cy); ctx.stroke();
+      drawMiniArrowHead(ctx, cx - solW * 0.32, cy, 0, compact ? 5.5 : 7, fieldCol);
+      drawMiniArrowHead(ctx, cx, cy, 0, compact ? 5.5 : 7, fieldCol);
+      drawMiniArrowHead(ctx, cx + solW * 0.32, cy, 0, compact ? 5.5 : 7, fieldCol);
+
+      // Uniform internal lines flaring cleanly at ends + outer return arcs
+      const seeds = compact ? [0.35, 0.70] : [0.26, 0.52, 0.74, 0.89];
+      seeds.forEach(s => {
+        const pTop = traceStreamline(fieldFn, 0, s * Rw, 0.068, 300, bounds, stopTest);
+        const pBot = pTop.map(([z, r]) => [z, -r]);
+        drawStreamline(ctx, pTop, toSx, toSy, fieldCol, lineW, compact ? 48 : 70);
+        drawStreamline(ctx, pBot, toSx, toSy, fieldCol, lineW, compact ? 48 : 70);
+      });
+      markDrawn("field_map_2d");
+
+      // Top row of ⊙ windings and bottom row of ⊗ windings
+      const turns = compact ? 7 : 9;
+      const symR = compact ? 4.5 : 6.8;
+      for (let i = 0; i < turns; i++) {
+        const tx = solX + (i + 0.5) * (solW / turns);
+        drawCurrentDot(ctx, tx, solY, symR, true, "#c2410c");
+        drawCurrentDot(ctx, tx, solY + solH, symR, false, "#0369a1");
+      }
+      markDrawn("current_symbols");
+
+      // Axial probe marker along solenoid axis
+      const Lphys = Math.max(0.20, 6 * state.R);
+      const px = Math.min(x + w - 12, Math.max(x + 12, cx + (state.probe / (Lphys * 0.5)) * (solW * 0.5)));
+      ctx.fillStyle = "#15803d";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(px, cy, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      markDrawn("probe_marker");
+    } else if (state.source === "toroid") {
+      markDrawn("source_toroid");
+      const rOut = Math.min(w * 0.42, mapH * 0.43);
+      const rIn = rOut * 0.48;
+      const rMean = 0.5 * (rIn + rOut);
+
+      // Annular torus core
+      ctx.fillStyle = coreTint;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rOut, 0, Math.PI * 2);
+      ctx.arc(cx, cy, rIn, 0, Math.PI * 2, true);
+      ctx.fill("evenodd");
+
+      ctx.strokeStyle = "#8a847a";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, rOut, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, Math.PI * 2); ctx.stroke();
+
+      // Concentric circular field lines strictly INSIDE torus core (CCW)
+      const fracs = compact ? [0.3, 0.7] : [0.25, 0.5, 0.75];
+      fracs.forEach(f => {
+        const rr = rIn + f * (rOut - rIn);
+        ctx.strokeStyle = fieldCol;
+        ctx.lineWidth = lineW;
+        ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+        const nArr = 4;
+        for (let a = 0; a < nArr; a++) {
+          const th = (a / nArr) * Math.PI * 2 + Math.PI / 4;
+          drawMiniArrowHead(ctx, cx + rr * Math.cos(th), cy + rr * Math.sin(th), th - Math.PI / 2, compact ? 5.5 : 7, fieldCol);
+        }
+      });
+      markDrawn("field_map_2d");
+
+      // Inner ⊙ windings and outer ⊗ windings around ring
+      const nWind = compact ? 10 : 14;
+      const symR = compact ? 3.8 : 5.5;
+      for (let i = 0; i < nWind; i++) {
+        const ang = (i / nWind) * Math.PI * 2;
+        drawCurrentDot(ctx, cx + rIn * Math.cos(ang), cy + rIn * Math.sin(ang), symR, true, "#c2410c");
+        drawCurrentDot(ctx, cx + rOut * Math.cos(ang), cy + rOut * Math.sin(ang), symR, false, "#0369a1");
+      }
+      markDrawn("current_symbols");
+
+      // Radial probe line & dot
+      const pr = Math.min(rOut * 1.15, (state.probe / Math.max(0.01, state.R)) * rMean);
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "rgba(21, 128, 61, 0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.max(pr, rOut * 1.06), cy); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#15803d";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(cx + pr, cy, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      markDrawn("probe_marker");
+
+      if (!compact) {
+        ctx.fillStyle = "#58544e";
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("B=0", cx, cy + 4);
+        ctx.fillText("B = 0 outside core", cx, Math.min(mapY + mapH - 6, cy + rOut + 20));
+      }
     }
+
+    ctx.restore(); // end clip
+
+    // Footer caption inside cross-section card
+    ctx.fillStyle = "#15803d";
+    ctx.font = (compact ? "600 8.5px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    const pTxt = (state.source === "wire" || state.source === "toroid" ? "● Probe r=" : "● Probe z=") + (state.probe * 100).toFixed(1) + " cm";
+    ctx.fillText(pTxt, cx, y + h - (compact ? 4 : 8));
     ctx.restore();
   }
 
   function draw() {
+    _drawn = [];
     const { ctx, w, h } = fitCanvas(cv);
+    const compact = w < 520;
     ctx.clearRect(0, 0, w, h);
 
-    const sideBySide = w >= 490;
-    const schW = sideBySide ? Math.floor(w * 0.34) : 0;
-    if (sideBySide) {
-      drawSchematic(ctx, 10, 10, schW - 14, h - 20);
-    }
+    // Always draw BOTH the prominent 2D magnetic field map AND the on-axis/radial B plot
+    const schW = compact ? Math.floor(w * 0.44) : Math.floor(w * 0.46);
+    drawFieldMap2D(ctx, compact ? 5 : 12, compact ? 5 : 12, schW - (compact ? 8 : 16), h - (compact ? 10 : 24), compact);
 
-    const gx0 = sideBySide ? schW + 52 : 52;
-    const gr = 16, gt = 26, gb = 32;
-    const pw = Math.max(80, w - gx0 - gr);
+    const gx0 = schW + (compact ? 40 : 64);
+    const gr = compact ? 10 : 20;
+    const gt = compact ? 24 : 36;
+    const gb = compact ? 28 : 44;
+    const pw = Math.max(70, w - gx0 - gr);
     const ph = Math.max(70, h - gt - gb);
 
     const src = state.source;
@@ -512,14 +829,14 @@
       ctx.beginPath(); ctx.moveTo(gx, gt); ctx.lineTo(gx, gt + ph); ctx.stroke();
     }
 
-    // Solenoid physical extent shaded region [-L/2, +L/2]
+    // Physical core extent shading
     if (src === "solenoid") {
       const xl = xOf(-Lsol / 2), xr = xOf(Lsol / 2);
-      ctx.fillStyle = "rgba(3, 105, 161, 0.06)";
+      ctx.fillStyle = "rgba(3, 105, 161, 0.07)";
       ctx.fillRect(xl, gt, xr - xl, ph);
     } else if (src === "toroid") {
       const xl = xOf(Math.max(xMin, state.R * 0.7)), xr = xOf(Math.min(xMax, state.R * 1.3));
-      ctx.fillStyle = "rgba(3, 105, 161, 0.07)";
+      ctx.fillStyle = "rgba(3, 105, 161, 0.08)";
       ctx.fillRect(xl, gt, xr - xl, ph);
     }
 
@@ -534,7 +851,7 @@
     ctx.save();
     if (src === "solenoid") ctx.setLineDash([6, 4]);
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     vals.forEach((p, i) => {
       const px = xOf(p.x), py = yOf(p.b);
@@ -543,12 +860,12 @@
     ctx.stroke();
     ctx.restore();
 
-    // Comparison / Reference curve (Finite Biot-Savart on solenoid, Air core on others)
+    // Comparison / Reference curve
     if (showRef) {
       ctx.save();
       if (src !== "solenoid") ctx.setLineDash([5, 4]);
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = src === "solenoid" ? 2.6 : 1.9;
+      ctx.lineWidth = src === "solenoid" ? 2.8 : 2.1;
       ctx.beginPath();
       refVals.forEach((p, i) => {
         const px = xOf(p.x), py = yOf(p.b);
@@ -557,48 +874,59 @@
       ctx.stroke();
       ctx.restore();
     }
+    markDrawn("on_axis_plot");
 
-    // Probe vertical line & dot
+    // Probe vertical line & dot on graph
     const pClamped = Math.max(xMin, Math.min(xMax, state.probe));
     const px = xOf(pClamped);
     const bNow = fieldAt(src, state.I, state.R, state.N, state.kappaM, state.probe);
-    ctx.strokeStyle = "rgba(21,128,61,0.5)";
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = "rgba(21,128,61,0.55)";
+    ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(px, gt); ctx.lineTo(px, gt + ph); ctx.stroke();
     ctx.fillStyle = "#15803d";
-    ctx.beginPath(); ctx.arc(px, yOf(bNow), 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px, yOf(bNow), compact ? 4.2 : 5.5, 0, Math.PI * 2); ctx.fill();
 
     if (src === "solenoid" && showRef) {
       const bf = finiteSolenoidAt(state.I, state.R, state.N, state.kappaM, state.probe);
       ctx.fillStyle = "#c2410c";
-      ctx.beginPath(); ctx.arc(px, yOf(bf), 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(px, yOf(bf), compact ? 3.8 : 5, 0, Math.PI * 2); ctx.fill();
     }
 
     // Ticks & labels
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "600 9px " : "600 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
     for (let k = 0; k <= 4; k++) {
       const xv = xMin + (k / 4) * (xMax - xMin);
-      ctx.fillText((xv * 100).toFixed(0), xOf(xv), gt + ph + 13);
+      ctx.fillText((xv * 100).toFixed(0), xOf(xv), gt + ph + (compact ? 11 : 17));
     }
-    ctx.fillText((src === "wire" || src === "toroid" ? "Radial distance r (cm)" : "Axial position z (cm)"), gx0 + pw / 2, gt + ph + 26);
+    ctx.font = (compact ? "700 9.5px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText(
+      compact
+        ? (src === "wire" || src === "toroid" ? "r (cm)" : "z (cm)")
+        : (src === "wire" || src === "toroid" ? "Radial distance r (cm)" : "Axial position z (cm)"),
+      gx0 + pw / 2, gt + ph + (compact ? 23 : 36)
+    );
 
+    ctx.font = (compact ? "600 8.8px " : "600 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "right";
     for (let k = 0; k <= 4; k++) {
       const bv = (1 - k / 4) * bMax;
       const lbl = bMax >= 1 ? bv.toFixed(2) + "T" : bMax >= 1e-3 ? (bv * 1e3).toFixed(1) + "mT" : (bv * 1e6).toFixed(0) + "µT";
-      ctx.fillText(lbl, gx0 - 4, gt + (k / 4) * ph + 3);
+      ctx.fillText(lbl, gx0 - 5, gt + (k / 4) * ph + 4);
     }
 
-    // Legend
+    // Legend cleanly above plot top edge
     ctx.textAlign = "left";
-    ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "700 8.8px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    const t1 = src === "solenoid" ? (compact ? "-- Ideal" : "--- Ideal κ_mμ₀nI") : (compact ? "— B(κ)" : "— B (κ_m=" + state.kappaM.toFixed(0) + ")");
     ctx.fillStyle = "#0369a1";
-    ctx.fillText(src === "solenoid" ? "--- Ideal κ_m μ₀nI" : "— B (κ_m=" + state.kappaM.toFixed(0) + ")", gx0 + 6, gt - 8);
+    ctx.fillText(t1, gx0 + 2, gt - (compact ? 7 : 11));
     if (showRef) {
+      const t1w = ctx.measureText(t1).width;
+      const t2 = src === "solenoid" ? (compact ? "— Finite" : "— Finite Biot-Savart") : (compact ? "-- Air" : "--- Air (κ_m=1)");
       ctx.fillStyle = "#c2410c";
-      ctx.fillText(src === "solenoid" ? "— Finite Biot-Savart" : "--- Air core (κ_m=1)", gx0 + 126, gt - 8);
+      ctx.fillText(t2, gx0 + 2 + t1w + (compact ? 8 : 16), gt - (compact ? 7 : 11));
     }
   }
 
@@ -666,7 +994,8 @@
         probe: state.probe,
         B
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   setSource(DEFAULTS.source);

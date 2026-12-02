@@ -427,12 +427,38 @@
   btnReset.addEventListener("click", resetAll);
 
   let mapMeta = { cx: 200, cy: 150, scale: 600, w: 400, h: 300 };
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
+
+  function drawDarkPill(ctx, text, cx, cy, fg, fontStr, w, h) {
+    ctx.save();
+    ctx.font = fontStr;
+    const fSize = parseFloat(fontStr.match(/(\d+(?:\.\d+)?)px/)?.[1] || "12");
+    const tw = ctx.measureText(text).width;
+    const padX = fSize >= 12 ? 6 : 4;
+    const bw = tw + padX * 2;
+    const bh = Math.round(fSize + 5);
+    const bx = Math.max(6, Math.min(w - bw - 6, cx - bw * 0.5));
+    const by = Math.max(6, Math.min(h - bh - 6, cy - bh * 0.5));
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 4);
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+    ctx.restore();
+  }
 
   function fmtDist(m) {
     return `${(m * 100).toFixed(2)} cm`;
   }
 
   function render() {
+    _drawn = [];
     const ph = computePhysics(state.lambda, state.d, state.phi0Deg, state.x, state.y);
 
     // Update readouts
@@ -453,6 +479,12 @@
     }
 
     const { ctx, w, h } = fitCanvas(cv);
+    const compact = w < 520;
+    const fPath = compact ? 10.5 : 12.5;
+    const fSrc = compact ? 10.5 : 12.5;
+    const fProbe = compact ? 10 : 12;
+    const fBadge = compact ? 10 : 12.5;
+    const fScale = compact ? 10 : 12;
 
     // Physical viewport half-extent scales cleanly to fit sources + probe
     const needX = Math.max(0.36, ph.d * 0.9, Math.abs(ph.x) * 1.25);
@@ -462,9 +494,9 @@
     const cy = h * 0.5;
     mapMeta = { cx, cy, scale, w, h };
 
-    // Render 2D wave / intensity field into offscreen buffer (~180px wide)
-    const gw = Math.min(200, Math.max(90, Math.round(w * 0.32)));
-    const gh = Math.max(60, Math.round(gw * (h / w)));
+    // Render 2D wave / intensity field into offscreen buffer
+    const gw = Math.min(compact ? 180 : 260, Math.max(96, Math.round(w * 0.34)));
+    const gh = Math.max(64, Math.round(gw * (h / w)));
     if (off.width !== gw || off.height !== gh) {
       off.width = gw;
       off.height = gh;
@@ -498,12 +530,10 @@
 
         let R, G, B;
         if (isWave) {
-          // Gentle 1/sqrt(r) visual taper prevents clipping at sources while keeping far field crisp
           const a1 = 1 / (1 + 2.2 * r1);
           const a2 = 1 / (1 + 2.2 * r2);
           const norm = 1 / (a1 + a2);
           const psi = (a1 * Math.cos(k * r1 - wt) + a2 * Math.cos(k * r2 - wt + phi0)) * norm;
-          // Clean scientific diverging palette: deep navy (-1) -> slate neutral (0) -> bright cyan-white (+1)
           if (psi >= 0) {
             const t = psi;
             R = Math.round(24 + t * 185);
@@ -516,7 +546,6 @@
             B = Math.round(86 - t * 50);
           }
         } else {
-          // Time-averaged intensity cos^2(dPhi/2)
           const dPhi = k * (r2 - r1) + phi0;
           const c = Math.cos(dPhi * 0.5);
           const I = c * c;
@@ -534,6 +563,7 @@
 
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(off, 0, 0, w, h);
+    if (w > 20 && h > 20) markDrawn("wave_field");
 
     const toPxX = xm => cx + xm * scale;
     const toPxY = ym => cy - ym * scale;
@@ -552,22 +582,20 @@
     // Optional nodal-line hyperbolas: r2 - r1 = (m + 0.5 - phi0/(2pi)) * lambda
     if (state.showNodes) {
       ctx.save();
-      ctx.strokeStyle = "rgba(251, 146, 60, 0.85)";
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = "rgba(251, 146, 60, 0.88)";
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([5, 4]);
       const phiFrac = ph.phi0Deg / 360;
       const maxM = Math.ceil(ph.d / ph.lambda) + 1;
+      let drewNode = false;
       for (let m = -maxM; m <= maxM; m++) {
         const delta = (m + 0.5 - phiFrac) * ph.lambda;
         if (Math.abs(delta) >= ph.d * 0.995) continue;
-        // Hyperbola: x^2/a^2 - y^2/b^2 = 1 where a = delta/2, c = d/2, b = sqrt(c^2 - a^2)
-        // Wait: r2 - r1 = delta => if delta > 0, r2 > r1 => x < 0 (left branch)!
         const a = Math.abs(delta) * 0.5;
         const c = ph.d * 0.5;
         const sgnX = delta > 0 ? -1 : 1;
         ctx.beginPath();
         if (a < 1e-6) {
-          // Vertical bisector x = 0
           ctx.moveTo(toPxX(0), 0);
           ctx.lineTo(toPxX(0), h);
         } else {
@@ -577,13 +605,15 @@
             const t = (s / 40) * maxT;
             const hx = sgnX * a * Math.cosh(t);
             const hy = b * Math.sinh(t);
-            const px = toPxX(hx), py = toPxY(hy);
-            if (s === -40) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            const pxH = toPxX(hx), pyH = toPxY(hy);
+            if (s === -40) ctx.moveTo(pxH, pyH); else ctx.lineTo(pxH, pyH);
           }
         }
         ctx.stroke();
+        drewNode = true;
       }
       ctx.restore();
+      if (drewNode) markDrawn("nodal_lines");
     }
 
     // Source coordinates
@@ -593,92 +623,118 @@
 
     // Path lines r1 and r2 from sources to probe
     ctx.save();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.lineWidth = 1.8;
     ctx.setLineDash([5, 3]);
     ctx.beginPath();
     ctx.moveTo(s1x, s1y); ctx.lineTo(px, py);
     ctx.moveTo(s2x, s2y); ctx.lineTo(px, py);
     ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Label r1 and r2 at midpoints
-    ctx.font = "700 10px ui-monospace, monospace";
-    ctx.fillStyle = "#ffffff";
-    ctx.textAlign = "center";
-    ctx.fillText(`r₁`, (s1x + px) * 0.5 - 8, (s1y + py) * 0.5 - 4);
-    ctx.fillText(`r₂`, (s2x + px) * 0.5 + 8, (s2y + py) * 0.5 - 4);
     ctx.restore();
+    if (Number.isFinite(px) && Number.isFinite(py)) markDrawn("path_lines");
+
+    // Label r1 and r2 cleanly offset from midpoints with dark pill halo
+    const rFont = `700 ${fPath}px ui-monospace, monospace`;
+    drawDarkPill(ctx, "r₁", (s1x + px) * 0.5 - (compact ? 11 : 14), (s1y + py) * 0.5 - 4, "#ffffff", rFont, w, h);
+    drawDarkPill(ctx, "r₂", (s2x + px) * 0.5 + (compact ? 11 : 14), (s2y + py) * 0.5 - 4, "#ffffff", rFont, w, h);
 
     // Draw Sources S1 and S2
+    let srcVisible = false;
     [[s1x, s1y, "S₁"], [s2x, s2y, "S₂"]].forEach(([sx, sy, lbl]) => {
       ctx.save();
       ctx.fillStyle = "#38bdf8";
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+      ctx.arc(sx, sy, compact ? 6.2 : 7.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.font = "700 10.5px ui-monospace, monospace";
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.fillText(lbl, sx, sy + 18);
       ctx.restore();
+      drawDarkPill(ctx, lbl, sx, sy + (compact ? 16 : 20), "#ffffff", `700 ${fSrc}px ui-monospace, monospace`, w, h);
+      if (sx >= 0 && sx <= w && sy >= 0 && sy <= h) srcVisible = true;
     });
+    if (srcVisible) markDrawn("sources");
 
-    // Draw draggable Probe P
-    ctx.save();
-    ctx.strokeStyle = "#fb923c";
-    ctx.fillStyle = "#ffffff";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(px, py, 8, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "#c2410c";
-    ctx.beginPath();
-    ctx.arc(px, py, 3.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Probe badge near P
-    const pText = `P (${(ph.x * 100).toFixed(1)}, ${(ph.y * 100).toFixed(1)}) cm`;
-    ctx.font = "700 10px ui-monospace, monospace";
-    const tw = ctx.measureText(pText).width + 10;
-    const bx = Math.min(w - tw - 6, Math.max(6, px + 11));
-    const by = Math.max(6, py - 22);
-    ctx.fillStyle = "rgba(17, 24, 39, 0.78)";
-    ctx.beginPath();
-    ctx.roundRect(bx, by, tw, 18, 4);
-    ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(pText, bx + 5, by + 9);
-    ctx.restore();
-
-    // Top-left legend pill
-    ctx.save();
+    // Top-left legend pill (compute first so Probe badge never overlaps it)
     const badge = state.view === "wave"
-      ? `2D Superposition  •  d/λ = ${(ph.d / ph.lambda).toFixed(2)}`
-      : `Intensity I/I_max = cos²(Δφ/2)  •  d/λ = ${(ph.d / ph.lambda).toFixed(2)}`;
-    ctx.font = "700 10.5px ui-monospace, monospace";
-    const bw = ctx.measureText(badge).width + 14;
-    ctx.fillStyle = "rgba(17, 24, 39, 0.75)";
+      ? `2D Superposition • d/λ = ${(ph.d / ph.lambda).toFixed(2)}`
+      : (compact
+        ? `Intensity cos²(Δφ/2) • d/λ = ${(ph.d / ph.lambda).toFixed(2)}`
+        : `Intensity I/I_max = cos²(Δφ/2) • d/λ = ${(ph.d / ph.lambda).toFixed(2)}`);
+    ctx.save();
+    ctx.font = `700 ${fBadge}px ui-monospace, monospace`;
+    const bw = ctx.measureText(badge).width + (compact ? 14 : 18);
+    const bh = compact ? 21 : 26;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.80)";
     ctx.beginPath();
-    ctx.roundRect(8, 8, bw, 20, 5);
+    ctx.roundRect(8, 8, bw, bh, 5);
     ctx.fill();
     ctx.fillStyle = "#e0f2fe";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(badge, 15, 18);
+    ctx.fillText(badge, 8 + (compact ? 7 : 9), 8 + bh * 0.5 + 0.5);
     ctx.restore();
 
-    // Scale bar bottom-right
-    const barM = ph.lambda;
-    const barPx = Math.max(20, Math.min(110, barM * scale));
-    const sx0 = w - barPx - 14;
-    const sy0 = h - 14;
+    // Draw draggable Probe P
     ctx.save();
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(px, py, compact ? 7.5 : 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath();
+    ctx.arc(px, py, compact ? 3.5 : 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Probe badge near P (clamped clear of canvas edges & top-left badge)
+    const pText = `P (${(ph.x * 100).toFixed(1)}, ${(ph.y * 100).toFixed(1)}) cm`;
+    ctx.font = `700 ${fProbe}px ui-monospace, monospace`;
+    const tw = ctx.measureText(pText).width + (compact ? 10 : 14);
+    const pbh = compact ? 19 : 23;
+    let bx = px + 12;
+    if (bx + tw > w - 8) bx = px - tw - 12;
+    bx = Math.max(8, Math.min(w - tw - 8, bx));
+    let by = py - pbh - 4;
+    if (by < 8 || (bx < 8 + bw + 6 && by < 8 + bh + 6)) {
+      by = Math.min(h - pbh - 44, py + 12);
+    }
+    by = Math.max(8, Math.min(h - pbh - 8, by));
+    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tw, pbh, 4);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pText, bx + tw * 0.5, by + pbh * 0.5 + 0.5);
+    ctx.restore();
+    if (px >= 0 && px <= w && py >= 0 && py <= h) markDrawn("probe");
+
+    // Scale bar bottom-right inside dark pill container (NEVER clips off right edge!)
+    const barM = ph.lambda;
+    const barPx = Math.max(24, Math.min(compact ? 72 : 120, barM * scale));
+    const scaleTxt = `1 λ = ${(ph.lambda * 100).toFixed(1)} cm`;
+    ctx.save();
+    ctx.font = `700 ${fScale}px ui-monospace, monospace`;
+    const stw = ctx.measureText(scaleTxt).width;
+    const pillW = Math.max(barPx, stw) + (compact ? 14 : 20);
+    const pillH = compact ? 29 : 36;
+    const pillX = w - pillW - 8;
+    const pillY = h - pillH - 8;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 5);
+    ctx.fill();
+
+    const midPillX = pillX + pillW * 0.5;
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(scaleTxt, midPillX, pillY + (compact ? 10 : 12));
+
+    const sx0 = midPillX - barPx * 0.5;
+    const sy0 = pillY + pillH - (compact ? 7 : 9);
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -686,10 +742,6 @@
     ctx.moveTo(sx0, sy0 - 4); ctx.lineTo(sx0, sy0 + 4);
     ctx.moveTo(sx0 + barPx, sy0 - 4); ctx.lineTo(sx0 + barPx, sy0 + 4);
     ctx.stroke();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "700 9.5px ui-monospace, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(`1 λ = ${(ph.lambda * 100).toFixed(1)} cm`, sx0 + barPx * 0.5, sy0 - 7);
     ctx.restore();
   }
 
@@ -738,6 +790,7 @@
       ctlPy.setSI(y);
     },
     reset() { resetAll(); },
+    drawn() { return _drawn.slice(); },
     getState() {
       const ph = computePhysics(state.lambda, state.d, state.phi0Deg, state.x, state.y);
       return {

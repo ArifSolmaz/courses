@@ -389,7 +389,9 @@
     ];
     for (let i = 0; i < prefixes.length; i++) {
       if (abs >= prefixes[i][0] * 0.9999) {
-        return (val / prefixes[i][0]).toPrecision(sig) + " " + prefixes[i][1] + unit;
+        const scaled = val / prefixes[i][0];
+        const numStr = (sig <= 2 && Math.abs(scaled) >= 99.5) ? String(Math.round(scaled)) : scaled.toPrecision(sig);
+        return numStr + " " + prefixes[i][1] + unit;
       }
     }
     return val.toExponential(sig - 1) + " " + unit;
@@ -444,12 +446,20 @@
     const denom = Math.max(1e-18, Math.abs(state.workAB));
     const ok = diff / denom < 0.02;
     const el = document.getElementById("roPathDiff");
-    el.textContent = ok ? "Equal (" + fmtSI(state.workPath2, "J", 2) + ")" : fmtSI(state.workPath2, "J", 2);
+    el.textContent = ok ? "Equal (" + fmtSI(state.workPath2, "J", 3) + ")" : fmtSI(state.workPath2, "J", 3);
     el.style.color = ok ? "#15803d" : "#c2410c";
   }
 
   const cv = document.getElementById("cv");
   const offCv = document.createElement("canvas");
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (_drawn.indexOf(tag) === -1) _drawn.push(tag);
+  }
+  function inBounds(x, y, w, h) {
+    return isFinite(x) && isFinite(y) && x >= -4 && x <= w + 4 && y >= -4 && y <= h + 4;
+  }
+
   let view = { w: 400, h: 300, scale: 300, ox: 200, oy: 150, halfX: 0.6, halfY: 0.4 };
 
   function computeView(w, h) {
@@ -462,25 +472,36 @@
   function toPx(x, y) { return [view.ox + x * view.scale, view.oy - y * view.scale]; }
   function toWorld(px, py) { return [(px - view.ox) / view.scale, (view.oy - py) / view.scale]; }
 
+  // Marching squares edge lookup table for 4-bit case (TL=8, TR=4, BR=2, BL=1)
+  // Edges: 0=top (TL-TR), 1=right (TR-BR), 2=bottom (BL-BR), 3=left (TL-BL)
+  const MS_TABLE = [
+    [], [3, 2], [2, 1], [3, 1],
+    [0, 1], [0, 3, 2, 1], [0, 2], [0, 3],
+    [0, 3], [0, 2], [0, 1, 3, 2], [0, 1],
+    [3, 1], [2, 1], [3, 2], []
+  ];
+
   function draw() {
+    _drawn = [];
     const fitted = fitCanvas(cv);
     const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
     computeView(w, h);
     ctx.clearRect(0, 0, w, h);
 
     const compact = h < 240;
+    const fSm = compact ? 9 : 12;
+    const fMd = compact ? 9.5 : 12.5;
     const a = state.sep * 0.5;
 
-    // 1. Potential Heatmap + Equipotential Contour Lines on low-res grid
-    const gw = Math.max(80, Math.min(180, Math.round(w / 3)));
-    const gh = Math.max(60, Math.min(140, Math.round(h / 3)));
+    // 1. Smooth Continuous Potential Heatmap (NO pixelated contours baked into ImageData!)
+    const gw = Math.max(96, Math.min(200, Math.round(w / 3)));
+    const gh = Math.max(64, Math.min(150, Math.round(h / 3)));
     if (offCv.width !== gw || offCv.height !== gh) {
       offCv.width = gw; offCv.height = gh;
     }
     const octx = offCv.getContext("2d");
     const img = octx.createImageData(gw, gh);
     const data = img.data;
-    const gridV = new Float32Array(gw * gh);
 
     const qRef = Math.max(1e-10, Math.abs(state.q1), Math.abs(state.q2));
     const vScale = (K_E * qRef) / Math.max(0.08, state.sep * 0.45);
@@ -493,79 +514,158 @@
         const r1 = Math.max(0.025, Math.hypot(wx + a, wy));
         const r2 = Math.max(0.025, Math.hypot(wx - a, wy));
         const v = K_E * (state.q1 / r1 + state.q2 / r2);
-        gridV[j * gw + i] = v;
 
-        // Soft diverging map (warm coral for +V, cool sky for -V)
         const norm = Math.tanh(v / (vScale * 1.15));
         let r = 252, g = 251, b = 249;
         if (norm > 0) {
           r = 252 - Math.round(20 * norm);
-          g = 251 - Math.round(135 * norm);
-          b = 249 - Math.round(150 * norm);
+          g = 251 - Math.round(132 * norm);
+          b = 249 - Math.round(146 * norm);
         } else {
           const an = -norm;
-          r = 252 - Math.round(165 * an);
-          g = 251 - Math.round(92 * an);
+          r = 252 - Math.round(162 * an);
+          g = 251 - Math.round(90 * an);
           b = 249 - Math.round(18 * an);
         }
         const idx = (j * gw + i) * 4;
         data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 255;
       }
     }
+    octx.putImageData(img, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(offCv, 0, 0, w, h);
+    ctx.restore();
+    markDrawn("heatmap");
 
-    // Crisp equipotential contour pixels (zero-crossing of quantized V/stepV)
-    for (let j = 0; j < gh - 1; j++) {
-      for (let i = 0; i < gw - 1; i++) {
-        const v0 = gridV[j * gw + i];
-        const vx = gridV[j * gw + i + 1];
-        const vy = gridV[(j + 1) * gw + i];
-        if (Math.abs(v0) > vScale * 4.5) continue;
-        const k0 = Math.floor(v0 / stepV);
-        const kx = Math.floor(vx / stepV);
-        const ky = Math.floor(vy / stepV);
-        if (k0 !== kx || k0 !== ky) {
-          const isZero = (v0 * vx <= 0) || (v0 * vy <= 0);
-          const idx = (j * gw + i) * 4;
-          if (isZero) {
-            data[idx] = 30; data[idx + 1] = 28; data[idx + 2] = 26; data[idx + 3] = 255;
-          } else {
-            data[idx] = Math.round(data[idx] * 0.68);
-            data[idx + 1] = Math.round(data[idx + 1] * 0.68);
-            data[idx + 2] = Math.round(data[idx + 2] * 0.68);
+    // 2. Smooth Equipotential Contours via Marching Squares with Linear Interpolation on Fine Grid!
+    const nx = compact ? 84 : 126;
+    const ny = compact ? 56 : 86;
+    const cols = nx + 1;
+    const gridV = new Float32Array(cols * (ny + 1));
+    const dxPx = w / nx;
+    const dyPx = h / ny;
+
+    for (let j = 0; j <= ny; j++) {
+      const wy = view.halfY - (j / ny) * (2 * view.halfY);
+      const rowOff = j * cols;
+      for (let i = 0; i <= nx; i++) {
+        const wx = -view.halfX + (i / nx) * (2 * view.halfX);
+        const r1 = Math.max(0.018, Math.hypot(wx + a, wy));
+        const r2 = Math.max(0.018, Math.hypot(wx - a, wy));
+        gridV[rowOff + i] = K_E * (state.q1 / r1 + state.q2 / r2);
+      }
+    }
+
+    const levels = [];
+    for (let k = -8; k <= 8; k++) {
+      if (k !== 0) levels.push(k * stepV);
+    }
+    levels.push(0); // Draw V = 0 contour cleanly with subtle thin styling
+
+    let totalSegs = 0;
+    const skipR = 0.026;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let li = 0; li < levels.length; li++) {
+      const L = levels[li];
+      const isZero = L === 0;
+      ctx.beginPath();
+      let segs = 0;
+      for (let j = 0; j < ny; j++) {
+        const r0 = j * cols;
+        const r1 = (j + 1) * cols;
+        const y0 = j * dyPx;
+        const y1 = (j + 1) * dyPx;
+        const wyMid = view.halfY - ((j + 0.5) / ny) * (2 * view.halfY);
+        for (let i = 0; i < nx; i++) {
+          const v00 = gridV[r0 + i];
+          const v10 = gridV[r0 + i + 1];
+          const v11 = gridV[r1 + i + 1];
+          const v01 = gridV[r1 + i];
+          const idx = (v00 >= L ? 8 : 0) | (v10 >= L ? 4 : 0) | (v11 >= L ? 2 : 0) | (v01 >= L ? 1 : 0);
+          if (idx === 0 || idx === 15) continue;
+          const wxMid = -view.halfX + ((i + 0.5) / nx) * (2 * view.halfX);
+          if (Math.hypot(wxMid + a, wyMid) < skipR || Math.hypot(wxMid - a, wyMid) < skipR) continue;
+
+          const x0 = i * dxPx;
+          const x1 = (i + 1) * dxPx;
+          function edgePt(e) {
+            if (e === 0) {
+              const t = Math.max(0, Math.min(1, (L - v00) / ((v10 - v00) || 1e-18)));
+              return [x0 + t * dxPx, y0];
+            } else if (e === 1) {
+              const t = Math.max(0, Math.min(1, (L - v10) / ((v11 - v10) || 1e-18)));
+              return [x1, y0 + t * dyPx];
+            } else if (e === 2) {
+              const t = Math.max(0, Math.min(1, (L - v01) / ((v11 - v01) || 1e-18)));
+              return [x0 + t * dxPx, y1];
+            } else {
+              const t = Math.max(0, Math.min(1, (L - v00) / ((v01 - v00) || 1e-18)));
+              return [x0, y0 + t * dyPx];
+            }
+          }
+
+          let pairs = MS_TABLE[idx];
+          if (idx === 5 || idx === 10) {
+            const vc = 0.25 * (v00 + v10 + v11 + v01);
+            if (idx === 5) pairs = vc >= L ? [0, 1, 3, 2] : [0, 3, 2, 1];
+            else pairs = vc >= L ? [0, 3, 2, 1] : [0, 1, 3, 2];
+          }
+          for (let p = 0; p < pairs.length; p += 2) {
+            const pa = edgePt(pairs[p]);
+            const pb = edgePt(pairs[p + 1]);
+            ctx.moveTo(pa[0], pa[1]);
+            ctx.lineTo(pb[0], pb[1]);
+            segs++;
           }
         }
       }
+      if (segs > 0) {
+        if (isZero) {
+          // Thin, subtle central dividing line (never dominates the map!)
+          ctx.strokeStyle = "rgba(30, 28, 26, 0.30)";
+          ctx.lineWidth = 1.05;
+          ctx.setLineDash([5, 4]);
+        } else {
+          ctx.strokeStyle = L > 0 ? "rgba(153, 27, 27, 0.42)" : "rgba(7, 89, 133, 0.42)";
+          ctx.lineWidth = compact ? 1.05 : 1.3;
+          ctx.setLineDash([]);
+        }
+        ctx.stroke();
+        totalSegs += segs;
+      }
     }
-    octx.putImageData(img, 0, 0);
-    ctx.drawImage(offCv, 0, 0, w, h);
+    ctx.setLineDash([]);
+    ctx.restore();
+    if (totalSegs > 0) markDrawn("equipotentials");
 
-    // Subtle axes
+    // Subtle axes (lighter and thinner so central divider never dominates)
     ctx.save();
-    ctx.strokeStyle = "rgba(30,28,26,0.18)";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(30,28,26,0.12)";
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.moveTo(0, view.oy); ctx.lineTo(w, view.oy);
     ctx.moveTo(view.ox, 0); ctx.lineTo(view.ox, h);
     ctx.stroke();
     ctx.restore();
 
-    // 2. Two-Path Work Comparison (Path 1 straight dashed, Path 2 curved detour)
+    // 3. Two-Path Work Comparison (Path 1 straight dashed, Path 2 curved detour)
     if (state.showPaths) {
       const pA = toPx(state.xA, state.yA);
       const pB = toPx(state.xB, state.yB);
       const pC = toPx(state.detourC.x, state.detourC.y);
 
       ctx.save();
-      // Path 1: straight
       ctx.strokeStyle = "#15803d";
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = compact ? 2.2 : 2.6;
       ctx.setLineDash([6, 4]);
       ctx.beginPath(); ctx.moveTo(pA[0], pA[1]); ctx.lineTo(pB[0], pB[1]); ctx.stroke();
       ctx.setLineDash([]);
 
-      // Path 2: curved detour
       ctx.strokeStyle = "#6d28d9";
-      ctx.lineWidth = 2.3;
+      ctx.lineWidth = compact ? 2.3 : 2.7;
       ctx.beginPath();
       ctx.moveTo(pA[0], pA[1]);
       ctx.quadraticCurveTo(pC[0], pC[1], pB[0], pB[1]);
@@ -576,95 +676,156 @@
       const pm2 = toPx(mid2[0], mid2[1]);
       ctx.fillStyle = "#ffffff";
       ctx.strokeStyle = "#6d28d9";
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(pm2[0], pm2[1], 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#6d28d9";
-      ctx.font = "700 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
-      ctx.textAlign = "left";
-      ctx.fillText("Path 2", pm2[0] + 7, pm2[1] + 3);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(pm2[0], pm2[1], compact ? 5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
+      ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+      const p2Txt = "Path 2";
+      const p2W = ctx.measureText(p2Txt).width;
+      const p2X = Math.min(w - p2W - 6, pm2[0] + 9);
+      const p2Y = pm2[1] + 4;
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillRect(p2X - 2, p2Y - (compact ? 9 : 11), p2W + 4, compact ? 12 : 15);
+      ctx.fillStyle = "#6d28d9";
+      ctx.textAlign = "left";
+      ctx.fillText(p2Txt, p2X, p2Y);
+
+      const p1Txt = "Path 1";
+      const p1W = ctx.measureText(p1Txt).width;
+      const p1X = 0.5 * (pA[0] + pB[0]) - p1W - 8;
+      const p1Y = 0.5 * (pA[1] + pB[1]) + (compact ? 9 : 12);
+      const p1Xc = Math.max(6, Math.min(w - p1W - 6, p1X));
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillRect(p1Xc - 2, p1Y - (compact ? 9 : 11), p1W + 4, compact ? 12 : 15);
       ctx.fillStyle = "#15803d";
-      ctx.fillText("Path 1", 0.5 * (pA[0] + pB[0]) + 6, 0.5 * (pA[1] + pB[1]) - 5);
+      ctx.fillText(p1Txt, p1Xc, p1Y);
       ctx.restore();
+      markDrawn("paths");
     }
 
-    // 3. Source charges q1, q2
-    const cr = compact ? 10 : 12;
+    // 4. Source charges q1, q2
+    const cr = compact ? 10 : 14;
+    let chDrawn = 0;
     [[-a, state.q1, "q1"], [a, state.q2, "q2"]].forEach(item => {
       const cp = toPx(item[0], 0);
       const q = item[1];
       const col = q > 0 ? "#b91c1c" : (q < 0 ? "#0369a1" : "#6b7280");
       const bg = q > 0 ? "#fee2e2" : (q < 0 ? "#e0f2fe" : "#f3f4f6");
       ctx.save();
-      ctx.fillStyle = bg; ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+      ctx.fillStyle = bg; ctx.strokeStyle = col; ctx.lineWidth = 2.4;
       ctx.beginPath(); ctx.arc(cp[0], cp[1], cr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = col;
-      ctx.font = "700 " + (compact ? "11px" : "13px") + " ui-monospace, monospace";
+      ctx.font = "700 " + (compact ? "11px" : "14px") + " ui-monospace, monospace";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(q > 0 ? "+" : (q < 0 ? "\u2212" : "0"), cp[0], cp[1] + 0.5);
-      ctx.fillStyle = "#1e1c1a";
-      ctx.font = "600 9.5px ui-monospace, monospace";
+      ctx.font = "700 " + fSm + "px ui-monospace, monospace";
       ctx.textBaseline = "alphabetic";
-      ctx.fillText(item[2], cp[0], cp[1] + cr + 11);
+      const tw = ctx.measureText(item[2]).width;
+      const ly = cp[1] + cr + (compact ? 11 : 15);
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillRect(cp[0] - tw / 2 - 3, ly - (compact ? 9 : 11), tw + 6, compact ? 12 : 15);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.fillText(item[2], cp[0], ly);
       ctx.restore();
+      if (inBounds(cp[0], cp[1], w, h)) chDrawn++;
     });
+    if (chDrawn > 0) markDrawn("charges");
 
-    // 4. E = -grad V vector at Probe A
+    // 5. E = -grad V vector at Probe A
     const pA = toPx(state.xA, state.yA);
     const eMagA = Math.hypot(state.ExA, state.EyA);
     if (eMagA > 1e-6) {
       const ux = state.ExA / eMagA;
       const uy = -state.EyA / eMagA;
-      const len = compact ? 30 : 48;
-      drawArrow(ctx, pA[0], pA[1], pA[0] + ux * len, pA[1] + uy * len, "#1e1c1a", 2.4, 8);
+      const len = compact ? 30 : 54;
+      const tipX = pA[0] + ux * len;
+      const tipY = pA[1] + uy * len;
+      drawArrow(ctx, pA[0], pA[1], tipX, tipY, "#1e1c1a", compact ? 2.2 : 2.6, compact ? 7 : 9);
       ctx.save();
+      const eTxt = "E=-\u2207V";
+      ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+      const eTw = ctx.measureText(eTxt).width;
+      let ex = tipX + (ux >= 0 ? 5 : -5);
+      let ey = tipY + (uy < 0 ? -4 : 12);
+      // Avoid collision with Path 2 midpoint handle/label if nearby
+      if (state.showPaths) {
+        const pm2 = toPx(path2Fn(0.5)[0], path2Fn(0.5)[1]);
+        if (Math.hypot(ex - pm2[0], ey - pm2[1]) < 46) {
+          ey = pm2[1] + (compact ? 16 : 20);
+        }
+      }
+      if (ux >= 0) {
+        if (ex + eTw > w - 6) ex = w - eTw - 6;
+        ctx.textAlign = "left";
+      } else {
+        if (ex - eTw < 6) ex = eTw + 6;
+        ctx.textAlign = "right";
+      }
+      ey = Math.max(compact ? 14 : 18, Math.min(h - 6, ey));
+      const bx = ctx.textAlign === "left" ? ex - 2 : ex - eTw - 2;
+      ctx.fillStyle = "rgba(255,255,255,0.86)";
+      ctx.fillRect(bx, ey - (compact ? 9 : 11), eTw + 4, compact ? 12 : 15);
       ctx.fillStyle = "#1e1c1a";
-      ctx.font = "700 10px ui-monospace, monospace";
-      ctx.textAlign = ux >= 0 ? "left" : "right";
-      ctx.fillText("E=-\u2207V", pA[0] + ux * len + (ux >= 0 ? 4 : -4), pA[1] + uy * len + 3);
+      ctx.fillText(eTxt, ex, ey);
       ctx.restore();
+      if (inBounds(pA[0], pA[1], w, h)) markDrawn("field_arrow");
     }
 
-    // 5. Probe A and Probe B badges
-    function drawProbe(wx, wy, tag, col, vVal) {
+    // 6. Probe A and Probe B badges (smart label placement avoids q1/q2 and E arrow!)
+    function drawProbe(wx, wy, tag, col, vVal, drawnTag) {
       const pp = toPx(wx, wy);
+      const pr = compact ? 7.5 : 9.5;
       ctx.save();
       ctx.fillStyle = "#ffffff";
       ctx.strokeStyle = col;
       ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.arc(pp[0], pp[1], 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(pp[0], pp[1], pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = col;
-      ctx.font = "700 10px ui-monospace, monospace";
+      ctx.font = "700 " + (compact ? "10px" : "12px") + " ui-monospace, monospace";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(tag, pp[0], pp[1] + 0.5);
-      ctx.textBaseline = "alphabetic";
-      ctx.fillStyle = "#1e1c1a";
-      ctx.font = "700 9.5px ui-monospace, monospace";
-      ctx.fillText(fmtSI(vVal, "V", 2), pp[0], pp[1] - 11);
-      ctx.restore();
-    }
-    drawProbe(state.xA, state.yA, "A", "#15803d", state.VA);
-    drawProbe(state.xB, state.yB, "B", "#6d28d9", state.VB);
 
-    // 6. Path-Independence Work Comparison Overlay (top-left)
+      const vTxt = fmtSI(vVal, "V", 3);
+      ctx.textBaseline = "alphabetic";
+      ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+      const tw = ctx.measureText(vTxt).width;
+      // If probe is in lower half near x-axis (e.g. Probe B near q2), place voltage badge BELOW probe!
+      const putBelow = wy < -0.02 || (pp[1] < (compact ? 42 : 60));
+      const ly = putBelow ? Math.min(h - 6, pp[1] + pr + (compact ? 12 : 15)) : Math.max(compact ? 14 : 18, pp[1] - pr - 5);
+      const lx = Math.min(w - tw / 2 - 6, Math.max(tw / 2 + 6, pp[0]));
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.fillRect(lx - tw / 2 - 3, ly - (compact ? 9 : 11), tw + 6, compact ? 12 : 15);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.fillText(vTxt, lx, ly);
+      ctx.restore();
+      if (inBounds(pp[0], pp[1], w, h)) markDrawn(drawnTag);
+    }
+    drawProbe(state.xA, state.yA, "A", "#15803d", state.VA, "probe_a");
+    drawProbe(state.xB, state.yB, "B", "#6d28d9", state.VB, "probe_b");
+
+    // 7. Path-Independence Work Comparison Overlay (top-left)
     if (state.showPaths) {
       ctx.save();
-      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+      const l1 = "Path 1 (-\u222bqE\u00b7dl): " + fmtSI(state.workPath1, "J", 3);
+      const l2 = "Path 2 (-\u222bqE\u00b7dl): " + fmtSI(state.workPath2, "J", 3);
+      const l3 = "Exact q(VB\u2212VA):  " + fmtSI(state.workAB, "J", 3);
+      const maxTw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width, compact ? 0 : ctx.measureText(l3).width);
+      const bw = Math.min(w - 16, maxTw + (compact ? 14 : 20));
+      const bh = compact ? 30 : 58;
+      ctx.fillStyle = "rgba(255,255,255,0.94)";
       ctx.strokeStyle = "#d8d4ca";
-      ctx.lineWidth = 1;
-      const bw = compact ? 168 : 230;
-      const bh = compact ? 32 : 46;
+      ctx.lineWidth = 1.1;
       ctx.fillRect(8, 8, bw, bh);
       ctx.strokeRect(8, 8, bw, bh);
-      ctx.font = "700 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
       ctx.textAlign = "left";
       ctx.fillStyle = "#15803d";
-      ctx.fillText("Path 1 (-\u222bqE\u00b7dl): " + fmtSI(state.workPath1, "J", 3), 14, compact ? 20 : 21);
+      ctx.fillText(l1, 15, compact ? 20 : 24);
       ctx.fillStyle = "#6d28d9";
-      ctx.fillText("Path 2 (-\u222bqE\u00b7dl): " + fmtSI(state.workPath2, "J", 3), 14, compact ? 33 : 34);
+      ctx.fillText(l2, 15, compact ? 32 : 41);
       if (!compact) {
         ctx.fillStyle = "#1e1c1a";
-        ctx.fillText("Exact q(VB\u2212VA):  " + fmtSI(state.workAB, "J", 3), 14, 47);
+        ctx.fillText(l3, 15, 58);
       }
       ctx.restore();
     }
@@ -808,6 +969,7 @@
     setProbeB: function (x, y) { ctlXB.setSI(x); ctlYB.setSI(y); },
     setQTest: function (q) { ctlQt.setSI(q); },
     reset: resetAll,
+    drawn: function () { return _drawn.slice(); },
     getState: function () {
       return {
         q1: state.q1,

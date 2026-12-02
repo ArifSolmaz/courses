@@ -66,7 +66,7 @@
   }
   .readouts {
     grid-area: readouts;
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    display: grid; grid-template-columns: 1.38fr repeat(5, minmax(0, 1fr));
     gap: 5px; padding: 4px 10px 8px; min-width: 0;
   }
   .ro {
@@ -137,7 +137,7 @@
     .hbtn { font-size: 10px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-rows: 248px auto minmax(0, 1fr);
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -416,7 +416,257 @@
     return { ctx, w, h };
   }
 
-  function drawBodeCurrent(ctx, x0, y0, pw, ph, compact, m) {
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
+
+  let flowPhase = 0;
+  let oscPhase = 0;
+  let flowRafId = null;
+  let flowLast = 0;
+
+  function ensureFlowLoop() {
+    if (flowRafId !== null) return;
+    flowLast = performance.now();
+    function tick(now) {
+      const dtReal = Math.min(0.05, Math.max(0, (now - flowLast) / 1000));
+      flowLast = now;
+      const m = evalAC();
+      const iPeakRef = Math.max(1e-6, state.Vrms / Math.max(state.R, 1e-3));
+      if (state.view === "free") {
+        const normI = state.I / iPeakRef;
+        if (Math.abs(normI) > 1e-4) {
+          flowPhase = (flowPhase + dtReal * 1.15 * Math.max(-1.5, Math.min(1.5, normI))) % 1;
+          if (flowPhase < 0) flowPhase += 1;
+          draw();
+          flowRafId = requestAnimationFrame(tick);
+        } else {
+          flowRafId = null;
+        }
+      } else if (m.Irms > 1e-6) {
+        const visHz = Math.max(0.35, Math.min(1.4, 0.7 * Math.pow(state.freq / Math.max(1, m.f0), 0.35)));
+        oscPhase = (oscPhase + dtReal * 2 * Math.PI * visHz) % (2 * Math.PI);
+        const phiRad = (m.phaseDeg * Math.PI) / 180;
+        const instNorm = (m.Irms / iPeakRef) * Math.cos(oscPhase - phiRad);
+        flowPhase = (flowPhase + dtReal * 0.95 * instNorm) % 1;
+        if (flowPhase < 0) flowPhase += 1;
+        draw();
+        flowRafId = requestAnimationFrame(tick);
+      } else {
+        flowRafId = null;
+      }
+    }
+    flowRafId = requestAnimationFrame(tick);
+  }
+
+  function drawCurrentDots(ctx, pts, phase, count, dirSign, color, radius) {
+    const segs = [];
+    let totalLen = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const dx = pts[i + 1][0] - pts[i][0];
+      const dy = pts[i + 1][1] - pts[i][1];
+      const len = Math.hypot(dx, dy);
+      if (len > 0.5) {
+        segs.push({ x0: pts[i][0], y0: pts[i][1], dx, dy, len, start: totalLen });
+        totalLen += len;
+      }
+    }
+    if (totalLen <= 1) return false;
+    ctx.save();
+    for (let k = 0; k < count; k++) {
+      const u = ((k / count + phase) % 1 + 1) % 1;
+      const dist = u * totalLen;
+      for (const s of segs) {
+        if (dist >= s.start && dist <= s.start + s.len + 1e-6) {
+          const f = (dist - s.start) / s.len;
+          const x = s.x0 + s.dx * f;
+          const y = s.y0 + s.dy * f;
+          ctx.fillStyle = "rgba(255,255,255,0.88)";
+          ctx.beginPath(); ctx.arc(x, y, radius + 1.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+          if (k % 2 === 0 && s.len > 14 && dirSign !== 0) {
+            const ux = (s.dx / s.len) * dirSign;
+            const uy = (s.dy / s.len) * dirSign;
+            const ah = radius * 1.45;
+            ctx.beginPath();
+            ctx.moveTo(x + ux * (ah + 1.4), y + uy * (ah + 1.4));
+            ctx.lineTo(x - ux * 1.4 + uy * ah * 0.65, y - uy * 1.4 - ux * ah * 0.65);
+            ctx.lineTo(x - ux * 1.4 - uy * ah * 0.65, y - uy * 1.4 + ux * ah * 0.65);
+            ctx.closePath();
+            ctx.fill();
+          }
+          break;
+        }
+      }
+    }
+    ctx.restore();
+    return true;
+  }
+
+  function drawSeriesRLCCircuit(ctx, w, circH, compact, m) {
+    const padX = compact ? 30 : 72;
+    const xL = padX;
+    const xR = w - (compact ? 22 : 52);
+    const yTop = compact ? 20 : 42;
+    const yBot = circH - (compact ? 14 : 28);
+    const midY = (yTop + yBot) / 2;
+    const spanX = Math.max(120, xR - xL);
+    const isFree = state.view === "free";
+
+    // Title on desktop
+    if (!compact) {
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(isFree ? "Series RLC Loop (Free Oscillation: Switch Closed)" : "Series RLC AC Circuit", 14, 18);
+    }
+
+    // Component horizontal slots along top rail
+    const rCenter = xL + spanX * 0.24;
+    const lCenter = xL + spanX * 0.54;
+    const cCenter = xL + spanX * 0.82;
+    const rHalf = Math.min(compact ? 20 : 38, spanX * 0.10);
+    const lHalf = Math.min(compact ? 22 : 44, spanX * 0.11);
+    const cGap = compact ? 5 : 9;
+    const cPlateH = compact ? 16 : 30;
+    const srcR = compact ? 11 : 20;
+
+    // Main loop wires
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = compact ? 1.8 : 2.4;
+    ctx.beginPath();
+    // Left vertical rail (around AC source)
+    ctx.moveTo(xL, yTop); ctx.lineTo(xL, midY - srcR);
+    ctx.moveTo(xL, midY + srcR); ctx.lineTo(xL, yBot);
+    // Top rail segments between components
+    ctx.moveTo(xL, yTop); ctx.lineTo(rCenter - rHalf, yTop);
+    ctx.moveTo(rCenter + rHalf, yTop); ctx.lineTo(lCenter - lHalf, yTop);
+    ctx.moveTo(lCenter + lHalf, yTop); ctx.lineTo(cCenter - cGap, yTop);
+    ctx.moveTo(cCenter + cGap, yTop); ctx.lineTo(xR, yTop);
+    // Right vertical & bottom return rail
+    ctx.lineTo(xR, yBot);
+    ctx.lineTo(xL, yBot);
+    ctx.stroke();
+    markDrawn("circuit");
+
+    // Left component: AC Sinusoidal Source (or closed-switch bypass indicator in Free mode)
+    ctx.fillStyle = isFree ? "#f1f5f9" : "#e0f2fe";
+    ctx.strokeStyle = isFree ? "#64748b" : "#0369a1";
+    ctx.lineWidth = compact ? 1.7 : 2.3;
+    ctx.beginPath(); ctx.arc(xL, midY, srcR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Sine wave inside circle
+    ctx.beginPath();
+    for (let i = -8; i <= 8; i++) {
+      const sx = xL + i * (srcR * 0.08);
+      const sy = midY - Math.sin((i / 8) * Math.PI) * (srcR * 0.36);
+      if (i === -8) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+    if (isFree) {
+      // Closed bypass switch line across source for free-damping mode
+      ctx.strokeStyle = "#15803d";
+      ctx.lineWidth = compact ? 2 : 2.6;
+      ctx.beginPath();
+      ctx.moveTo(xL + srcR + 5, midY - srcR * 0.8);
+      ctx.lineTo(xL + srcR + 5, midY + srcR * 0.8);
+      ctx.stroke();
+    }
+    markDrawn("ac_source");
+
+    // Resistor R (zigzag on top rail)
+    ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = compact ? 1.9 : 2.5;
+    const zSteps = 6;
+    const zAmp = compact ? 5.5 : 10;
+    ctx.beginPath();
+    ctx.moveTo(rCenter - rHalf, yTop);
+    for (let i = 0; i < zSteps; i++) {
+      const zx = (rCenter - rHalf) + (i + 0.5) * ((2 * rHalf) / zSteps);
+      const zy = yTop + (i % 2 === 0 ? -zAmp : zAmp);
+      ctx.lineTo(zx, zy);
+    }
+    ctx.lineTo(rCenter + rHalf, yTop);
+    ctx.stroke();
+    markDrawn("resistor");
+
+    // Inductor L (4 crisp coils on top rail)
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = compact ? 1.9 : 2.5;
+    const bumps = 4;
+    const bR = (2 * lHalf) / (2 * bumps);
+    ctx.beginPath();
+    for (let i = 0; i < bumps; i++) {
+      const bx = (lCenter - lHalf) + (2 * i + 1) * bR;
+      ctx.arc(bx, yTop, bR, Math.PI, 0, false);
+    }
+    ctx.stroke();
+    markDrawn("inductor");
+
+    // Capacitor C (parallel plates on top rail)
+    ctx.strokeStyle = "#6d28d9";
+    ctx.lineWidth = compact ? 2.4 : 3.4;
+    ctx.beginPath();
+    ctx.moveTo(cCenter - cGap, yTop - cPlateH / 2);
+    ctx.lineTo(cCenter - cGap, yTop + cPlateH / 2);
+    ctx.moveTo(cCenter + cGap, yTop - cPlateH / 2);
+    ctx.lineTo(cCenter + cGap, yTop + cPlateH / 2);
+    ctx.stroke();
+    markDrawn("capacitor");
+
+    // Instantaneous current sign & animated current dots around series loop!
+    const phiRad = (m.phaseDeg * Math.PI) / 180;
+    const instAC = Math.cos(oscPhase - phiRad);
+    const hasCurrent = isFree ? (Math.abs(state.I) > 1e-6 || state.Vrms > 0) : (m.Irms > 1e-6);
+    if (hasCurrent) {
+      const dirSign = isFree
+        ? (state.I >= 0 ? 1 : -1)
+        : (instAC >= 0 ? 1 : -1);
+      const dotColor = isFree ? "#15803d" : (dirSign >= 0 ? "#0369a1" : "#c2410c");
+      const loopPts = [
+        [xL, yBot], [xL, yTop], [xR, yTop], [xR, yBot], [xL, yBot]
+      ];
+      if (drawCurrentDots(ctx, loopPts, flowPhase, compact ? 14 : 22, dirSign, dotColor, compact ? 2.4 : 3.8)) {
+        markDrawn("current_dots");
+      }
+      ensureFlowLoop();
+    }
+
+    // Component labels (>= 12px on desktop, clean non-overlapping on phone!)
+    ctx.font = "700 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText("R=" + state.R.toFixed(0) + "\u03a9", rCenter, yTop + zAmp + (compact ? 10 : 16));
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText("L=" + (state.L * 1e3).toFixed(0) + "mH", lCenter, yTop + (compact ? 14 : 24));
+    ctx.fillStyle = "#6d28d9";
+    ctx.fillText("C=" + (state.C * 1e6).toFixed(0) + "\u00b5F", cCenter, yTop + cPlateH / 2 + (compact ? 10 : 15));
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = isFree ? "#15803d" : "#0369a1";
+    const srcLabel = isFree
+      ? (compact ? "Free" : "Switch Closed")
+      : (compact ? state.Vrms.toFixed(0) + "V" : "V=" + state.Vrms.toFixed(0) + "V, " + state.freq.toFixed(0) + "Hz");
+    ctx.fillText(srcLabel, xL + srcR + (compact ? 4 : 10), midY + 4);
+
+    // Bottom rail current summary
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#1e1c1a";
+    const iTxt = isFree
+      ? "I(t)=" + fmtSI(state.I, "A") + "   V_C=" + (state.q / state.C).toFixed(2) + " V"
+      : (compact
+          ? "I=" + fmtSI(m.Irms, "A") + " \u03c6=" + m.phaseDeg.toFixed(0) + "\u00b0"
+          : "I_rms = " + fmtSI(m.Irms, "A") + "   \u03c6 = " + (m.phaseDeg >= 0 ? "+" : "") + m.phaseDeg.toFixed(1) + "\u00b0   f\u2080 = " + m.f0.toFixed(1) + " Hz");
+    ctx.fillText(iTxt, (xL + xR) / 2, yBot + (compact ? 10 : 18));
+
+    // Divider line under circuit
+    ctx.strokeStyle = "#e6e2d8";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(8, circH); ctx.lineTo(w - 8, circH); ctx.stroke();
+  }
+
+  function drawBodeCurrent(ctx, x0, y0, pw, ph, compact, m, overlayPhase = false) {
     const fMin = Math.max(5, Math.min(state.freq * 0.4, m.f0 * 0.15));
     const fMax = Math.max(m.f0 * 2.5, state.freq * 1.35, fMin + 100);
     const iPeak = state.Vrms / state.R;
@@ -439,16 +689,17 @@
 
     // Resonant vertical line f0
     const xf0 = fToX(m.f0);
-    ctx.strokeStyle = "rgba(3,105,161,0.45)";
+    ctx.strokeStyle = "rgba(3,105,161,0.50)";
     ctx.setLineDash([4, 3]);
     ctx.beginPath(); ctx.moveTo(xf0, y0); ctx.lineTo(xf0, y0 + ph); ctx.stroke();
     ctx.setLineDash([]);
+    markDrawn("resonance_marker");
 
     const Np = 200;
     // Compare 0.5*R curve (doubles peak current & doubles Q, same f0!)
     if (state.compare) {
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.7;
       ctx.setLineDash([5, 3]);
       ctx.beginPath();
       for (let i = 0; i <= Np; i++) {
@@ -461,9 +712,41 @@
       ctx.setLineDash([]);
     }
 
+    // Optional Phase phi(f) curve overlaid on secondary right axis (Split View!)
+    if (overlayPhase) {
+      const midY = y0 + ph / 2;
+      const phToY = deg => midY - (deg / 95) * (ph * 0.45);
+      ctx.strokeStyle = "rgba(109,40,217,0.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x0, midY); ctx.lineTo(x0 + pw, midY); ctx.stroke();
+
+      ctx.strokeStyle = "#6d28d9";
+      ctx.lineWidth = compact ? 1.5 : 1.9;
+      ctx.beginPath();
+      for (let i = 0; i <= Np; i++) {
+        const ff = fMin + (i / Np) * (fMax - fMin);
+        const deg = evalAC(ff, state.R).phaseDeg;
+        const px = fToX(ff), py = phToY(deg);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = "#6d28d9";
+      ctx.beginPath(); ctx.arc(fToX(state.freq), phToY(m.phaseDeg), compact ? 3.2 : 4.2, 0, Math.PI * 2); ctx.fill();
+      markDrawn("bode_phase");
+
+      // Right-hand phase axis ticks
+      ctx.fillStyle = "#6d28d9";
+      ctx.font = "600 " + (compact ? 7.5 : 12) + "px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("+90\u00b0", x0 + pw + 4, y0 + (compact ? 8 : 11));
+      ctx.fillText("0\u00b0", x0 + pw + 4, midY + 4);
+      ctx.fillText("-90\u00b0", x0 + pw + 4, y0 + ph);
+    }
+
     // Main I_rms(f) resonance curve
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const ff = fMin + (i / Np) * (fMax - fMin);
@@ -476,24 +759,40 @@
     // Live operating point at drive freq f
     const xf = fToX(state.freq);
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(xf, iToY(m.Irms), 4.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(xf, iToY(m.Irms), compact ? 3.8 : 5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.2; ctx.stroke();
+    markDrawn("bode_current");
 
     // Labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 8.5 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Resonance I_rms(f)", x0 + 2, y0 - 4);
+    ctx.fillText(overlayPhase ? (compact ? "I_rms(f) & \u03c6(f)" : "Resonance I_rms(f) & Phase \u03c6(f)") : "Resonance I_rms(f)", x0 + 2, y0 - 5);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
-    ctx.fillStyle = state.compare ? "#c2410c" : "#0369a1";
-    ctx.fillText(state.compare ? "f\u2080=" + m.f0.toFixed(1) + "Hz  --R/2 (2Q)" : "f\u2080=" + m.f0.toFixed(1) + "Hz  \u0394f=" + df.toFixed(1) + "Hz", x0 + pw, y0 - 4);
+    ctx.font = "600 " + (compact ? 7.5 : 12) + "px ui-monospace, monospace";
+    if (overlayPhase) {
+      ctx.fillStyle = "#6d28d9";
+      ctx.fillText("\u2014\u03c6", x0 + pw, y0 - 5);
+      const phiW = ctx.measureText("\u2014\u03c6  ").width;
+      ctx.fillStyle = state.compare ? "#c2410c" : "#0369a1";
+      const legBase = state.compare
+        ? (compact ? "--R/2" : "f\u2080=" + m.f0.toFixed(1) + "Hz  --R/2 (2Q)")
+        : "f\u2080=" + m.f0.toFixed(1) + "Hz  \u0394f=" + df.toFixed(1) + "Hz";
+      ctx.fillText(legBase, x0 + pw - phiW, y0 - 5);
+    } else {
+      ctx.fillStyle = state.compare ? "#c2410c" : "#0369a1";
+      const legR = state.compare
+        ? (compact ? "--R/2" : "f\u2080=" + m.f0.toFixed(1) + "Hz  --R/2 (2Q)")
+        : "f\u2080=" + m.f0.toFixed(1) + "Hz  \u0394f=" + df.toFixed(1) + "Hz";
+      ctx.fillText(legR, x0 + pw, y0 - 5);
+    }
     ctx.fillStyle = "#58544e";
-    ctx.fillText(fmtSI(iLim, "A"), x0 - 4, y0 + 7);
-    ctx.fillText("0", x0 - 4, y0 + ph);
-    ctx.textAlign = "left"; ctx.fillText(fMin.toFixed(0) + " Hz", x0, y0 + ph + (compact ? 10 : 12));
-    ctx.textAlign = "center"; ctx.fillText("f\u2080=" + m.f0.toFixed(0), Math.min(x0 + pw - 22, Math.max(x0 + 22, xf0)), y0 + ph + (compact ? 10 : 12));
-    ctx.textAlign = "right"; ctx.fillText(fMax.toFixed(0) + " Hz", x0 + pw, y0 + ph + (compact ? 10 : 12));
+    ctx.fillText(fmtSI(iLim, "A"), x0 - 6, y0 + (compact ? 8 : 11));
+    ctx.fillText("0", x0 - 6, y0 + ph);
+    const yTick = y0 + ph + (compact ? 10 : 15);
+    ctx.textAlign = "left"; ctx.fillText(fMin.toFixed(0) + " Hz", x0, yTick);
+    ctx.textAlign = "center"; ctx.fillText("f\u2080=" + m.f0.toFixed(0), Math.min(x0 + pw - 26, Math.max(x0 + 26, xf0)), yTick);
+    ctx.textAlign = "right"; ctx.fillText(fMax.toFixed(0) + " Hz", x0 + pw, yTick);
   }
 
   function drawBodePhase(ctx, x0, y0, pw, ph, compact, m) {
@@ -516,11 +815,12 @@
     ctx.setLineDash([4, 3]);
     ctx.beginPath(); ctx.moveTo(xf0, y0); ctx.lineTo(xf0, y0 + ph); ctx.stroke();
     ctx.setLineDash([]);
+    markDrawn("resonance_marker");
 
     const Np = 180;
     if (state.compare) {
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([5, 3]);
       ctx.beginPath();
       for (let i = 0; i <= Np; i++) {
@@ -534,7 +834,7 @@
     }
 
     ctx.strokeStyle = "#6d28d9";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const ff = fMin + (i / Np) * (fMax - fMin);
@@ -545,19 +845,21 @@
     ctx.stroke();
 
     ctx.fillStyle = "#6d28d9";
-    ctx.beginPath(); ctx.arc(fToX(state.freq), phToY(m.phaseDeg), 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(fToX(state.freq), phToY(m.phaseDeg), compact ? 3.8 : 5, 0, Math.PI * 2); ctx.fill();
+    markDrawn("bode_phase");
 
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 8.5 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Phase \u03c6(f) = atan((X_L \u2212 X_C)/R)", x0 + 2, y0 - 4);
+    ctx.fillText(compact ? "Phase \u03c6(f)" : "Phase \u03c6(f) = atan((X_L \u2212 X_C)/R)", x0 + 2, y0 - 5);
     ctx.fillStyle = "#58544e"; ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9) + "px ui-monospace, monospace";
-    ctx.fillText("+90\u00b0", x0 - 4, y0 + 8);
-    ctx.fillText("0\u00b0", x0 - 4, midY + 3);
-    ctx.fillText("-90\u00b0", x0 - 4, y0 + ph);
-    ctx.textAlign = "left"; ctx.fillText(fMin.toFixed(0) + " Hz", x0, y0 + ph + (compact ? 10 : 12));
-    ctx.textAlign = "right"; ctx.fillText(fMax.toFixed(0) + " Hz", x0 + pw, y0 + ph + (compact ? 10 : 12));
+    ctx.font = "600 " + (compact ? 7.5 : 12) + "px ui-monospace, monospace";
+    ctx.fillText("+90\u00b0", x0 - 6, y0 + (compact ? 8 : 11));
+    ctx.fillText("0\u00b0", x0 - 6, midY + 4);
+    ctx.fillText("-90\u00b0", x0 - 6, y0 + ph);
+    const yTick = y0 + ph + (compact ? 10 : 15);
+    ctx.textAlign = "left"; ctx.fillText(fMin.toFixed(0) + " Hz", x0, yTick);
+    ctx.textAlign = "right"; ctx.fillText(fMax.toFixed(0) + " Hz", x0 + pw, yTick);
   }
 
   function drawFreeTransient(ctx, x0, y0, pw, ph, compact, m) {
@@ -575,11 +877,11 @@
     ctx.strokeStyle = "#cbd5e1";
     ctx.beginPath(); ctx.moveTo(x0, midY); ctx.lineTo(x0 + pw, midY); ctx.stroke();
 
-    // Compare 3 damping regimes: Critically damped (R_crit) & Overdamped (2*R_crit)
+    // Compare 3 damping regimes: Critically damped (R_crit) & Overdamped (2.2*R_crit)
     if (state.compare) {
       // Critical (green dashed)
       ctx.strokeStyle = "#15803d";
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.7;
       ctx.setLineDash([5, 3]);
       ctx.beginPath();
       for (let i = 0; i <= Np; i++) {
@@ -604,7 +906,7 @@
 
     // Active free response V_C(t) = q(t)/C
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const tt = (i / Np) * tSpan;
@@ -617,55 +919,64 @@
     const vcNow = state.q / state.C;
     const tx = tToX(state.t);
     ctx.strokeStyle = "rgba(30,28,26,0.25)";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(tx, y0); ctx.lineTo(tx, y0 + ph); ctx.stroke();
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(tx, vToY(vcNow), 4.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx, vToY(vcNow), compact ? 3.8 : 5, 0, Math.PI * 2); ctx.fill();
+    markDrawn("transient_plot");
 
     // Labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 8.5 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Free ODE V_C(t) = q(t)/C", x0 + 2, y0 - 4);
+    ctx.fillText(compact ? "Free V_C(t)" : "Free ODE V_C(t) = q(t)/C", x0 + 2, y0 - 5);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.font = "600 " + (compact ? 7.5 : 12) + "px ui-monospace, monospace";
     if (state.compare) {
       ctx.fillStyle = "#15803d";
-      ctx.fillText("--Crit(" + m.Rcrit.toFixed(0) + "\u03a9) ", x0 + pw - (compact ? 50 : 66), y0 - 4);
+      ctx.fillText("--Crit(" + m.Rcrit.toFixed(0) + "\u03a9)", x0 + pw - (compact ? 42 : 66), y0 - 5);
       ctx.fillStyle = "#c2410c";
-      ctx.fillText("\u00b7\u00b7Over", x0 + pw, y0 - 4);
+      ctx.fillText("\u00b7\u00b7Over", x0 + pw, y0 - 5);
     } else {
       ctx.fillStyle = "#0369a1";
-      ctx.fillText("R_crit=" + m.Rcrit.toFixed(1) + "\u03a9", x0 + pw, y0 - 4);
+      ctx.fillText("R_crit=" + m.Rcrit.toFixed(1) + "\u03a9", x0 + pw, y0 - 5);
     }
     ctx.fillStyle = "#58544e";
-    ctx.fillText("+" + state.Vrms.toFixed(0) + "V", x0 - 4, y0 + 8);
-    ctx.fillText("0", x0 - 4, midY + 3);
-    ctx.fillText("-" + state.Vrms.toFixed(0) + "V", x0 - 4, y0 + ph);
-    ctx.textAlign = "left"; ctx.fillText("0 ms", x0, y0 + ph + (compact ? 10 : 12));
-    ctx.textAlign = "right"; ctx.fillText((tSpan * 1000).toFixed(1) + " ms", x0 + pw, y0 + ph + (compact ? 10 : 12));
+    ctx.fillText("+" + state.Vrms.toFixed(0) + "V", x0 - 6, y0 + (compact ? 8 : 11));
+    ctx.fillText("0", x0 - 6, midY + 4);
+    ctx.fillText("-" + state.Vrms.toFixed(0) + "V", x0 - 6, y0 + ph);
+    const yTick = y0 + ph + (compact ? 10 : 15);
+    ctx.textAlign = "left"; ctx.fillText("0 ms", x0, yTick);
+    ctx.textAlign = "right"; ctx.fillText((tSpan * 1000).toFixed(1) + " ms", x0 + pw, yTick);
   }
 
   function draw() {
+    _drawn = [];
     const cv = document.getElementById("cv");
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
 
-    const compact = w < 460 || h < 250;
+    const compact = w < 460 || h < 270;
     const m = evalAC();
-    const x0 = compact ? 38 : 54;
-    const x1 = w - (compact ? 10 : 16);
+
+    // Top 28%: Series RLC circuit diagram with animated current dots!
+    const circH = Math.round(h * (compact ? 0.28 : 0.27));
+    drawSeriesRLCCircuit(ctx, w, circH, compact, m);
+
+    const x0 = compact ? 44 : 74;
+    const rightM = (state.view === "both") ? (compact ? 28 : 48) : (compact ? 10 : 18);
+    const x1 = w - rightM;
     const pw = Math.max(60, x1 - x0);
-    const topM = compact ? 16 : 22;
-    const botM = compact ? 15 : 20;
-    const gapY = compact ? 22 : 30;
-    const halfH = Math.max(44, Math.floor((h - topM - botM - gapY) / 2));
+    const topM = circH + (compact ? 16 : 26);
+    const botM = compact ? 14 : 22;
+    const gapY = compact ? 22 : 36;
+    const halfH = Math.max(38, Math.floor((h - topM - botM - gapY) / 2));
 
     if (state.view === "both") {
-      drawBodeCurrent(ctx, x0, topM, pw, halfH, compact, m);
+      drawBodeCurrent(ctx, x0, topM, pw, halfH, compact, m, true);
       drawFreeTransient(ctx, x0, topM + halfH + gapY, pw, halfH, compact, m);
     } else if (state.view === "bode") {
-      drawBodeCurrent(ctx, x0, topM, pw, halfH, compact, m);
+      drawBodeCurrent(ctx, x0, topM, pw, halfH, compact, m, false);
       drawBodePhase(ctx, x0, topM + halfH + gapY, pw, halfH, compact, m);
     } else {
       drawFreeTransient(ctx, x0, topM, pw, h - topM - botM, compact, m);
@@ -819,7 +1130,8 @@
         q: state.q,
         I: state.I
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   autoDt();

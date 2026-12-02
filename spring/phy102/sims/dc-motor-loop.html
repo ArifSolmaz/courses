@@ -137,7 +137,7 @@
     .hbtn { font-size: 10px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-rows: 255px auto minmax(0, 1fr);
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -257,6 +257,10 @@
   let rafId = 0;
   let lastTs = 0;
   let oscPhase = 0;
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
   const cv = document.getElementById("cv");
   const stage = document.getElementById("stage");
@@ -361,147 +365,188 @@
     ctx.fill();
   }
 
-  function drawCoil3D(ctx, x, y, w, h, res) {
+  function drawCoil3D(ctx, x, y, w, h, res, compact) {
     ctx.save();
     ctx.fillStyle = "#fbfaf8";
     ctx.strokeStyle = "#d8d4ca";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.fill(); ctx.stroke();
+
+    if (!compact) {
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 13.5px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("3D Motor Coil & Commutator", x + 12, y + 22);
+    }
 
     const cx = x + w * 0.5;
-    const cy = y + h * 0.46;
-    const poleW = Math.min(26, w * 0.11);
-    const poleH = Math.min(92, h * 0.46);
+    const cy = y + h * (compact ? 0.40 : 0.44);
+    const poleW = compact ? Math.min(20, w * 0.12) : Math.min(34, w * 0.11);
+    const poleH = compact ? Math.min(92, h * 0.44) : Math.min(240, h * 0.50);
 
     // North (left, red) & South (right, blue) magnet poles -> B points +x (left to right)
+    const pPad = compact ? 6 : 12;
     ctx.fillStyle = "rgba(185, 28, 28, 0.14)";
     ctx.strokeStyle = "#b91c1c";
-    ctx.lineWidth = 1.6;
-    ctx.fillRect(x + 8, cy - poleH / 2, poleW, poleH);
-    ctx.strokeRect(x + 8, cy - poleH / 2, poleW, poleH);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(x + pPad, cy - poleH / 2, poleW, poleH, 4); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#b91c1c";
-    ctx.font = "700 13px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "700 12px " : "700 16px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
-    ctx.fillText("N", x + 8 + poleW / 2, cy + 5);
+    ctx.fillText("N", x + pPad + poleW / 2, cy + 5);
 
     ctx.fillStyle = "rgba(3, 105, 161, 0.14)";
     ctx.strokeStyle = "#0369a1";
-    ctx.fillRect(x + w - 8 - poleW, cy - poleH / 2, poleW, poleH);
-    ctx.strokeRect(x + w - 8 - poleW, cy - poleH / 2, poleW, poleH);
+    ctx.beginPath(); ctx.roundRect(x + w - pPad - poleW, cy - poleH / 2, poleW, poleH, 4); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#0369a1";
-    ctx.fillText("S", x + w - 8 - poleW / 2, cy + 5);
+    ctx.fillText("S", x + w - pPad - poleW / 2, cy + 5);
+    markDrawn("magnet_poles");
 
     // Uniform B arrows horizontally from N to S
-    ctx.strokeStyle = "rgba(3,105,161,0.22)";
-    ctx.fillStyle = "rgba(3,105,161,0.28)";
-    for (let k = -1; k <= 1; k++) {
-      const by = cy + k * (poleH * 0.34);
-      drawArrow(ctx, x + poleW + 14, by, x + w - poleW - 14, by, "rgba(3,105,161,0.28)", 1.3);
-    }
+    const bLines = compact ? [-1, 0, 1] : [-2, -1, 0, 1, 2];
+    const bSpacing = compact ? poleH * 0.32 : poleH * 0.21;
+    bLines.forEach(k => {
+      const by = cy + k * bSpacing;
+      drawArrow(ctx, x + pPad + poleW + 6, by, x + w - pPad - poleW - 6, by, "rgba(3,105,161,0.26)", 1.3);
+    });
     ctx.fillStyle = "#0369a1";
-    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "700 9.5px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "right";
-    ctx.fillText("B →", x + w - poleW - 16, cy - poleH * 0.42);
+    ctx.fillText("B →", x + w - pPad - poleW - 8, cy - poleH * 0.48 - (compact ? 2 : 6));
+    markDrawn("field_b");
 
-    // 3D-projected rectangular loop rotating around vertical/tilted axle
-    // Angle theta is between coil normal mu and B (+x axis):
-    // When theta = 0: mu points +x, coil plane is perpendicular to B (edge-on in front view -> saw tilted perspective!)
-    // When theta = 90: mu points up (+y), coil plane is horizontal (parallel to B -> max lever arm!)
+    // 3D-projected rectangular loop rotating around axle
     const th = res.rad;
-    // Coil normal in (x, y) cross-section: (cos th, sin th)
-    // Coil plane vector in (x, y) cross-section: (-sin th, cos th)
-    const armLen = Math.min(w * 0.24, h * 0.28);
-    const depthX = armLen * 0.36, depthY = -armLen * 0.24; // 3D oblique extrusion
+    const armLen = compact ? Math.min(w * 0.24, h * 0.22) : Math.min(w * 0.26, h * 0.24);
+    const depthX = armLen * 0.36, depthY = -armLen * 0.24;
     const dx = -Math.sin(th) * armLen;
-    const dy = -Math.cos(th) * armLen; // screen y inverted
+    const dy = -Math.cos(th) * armLen;
 
-    // Four corners of loop
     const p1 = { x: cx + dx - depthX, y: cy + dy - depthY };
     const p2 = { x: cx + dx + depthX, y: cy + dy + depthY };
     const p3 = { x: cx - dx + depthX, y: cy - dy + depthY };
     const p4 = { x: cx - dx - depthX, y: cy - dy - depthY };
 
     // Filled translucent coil plane
-    ctx.fillStyle = "rgba(194, 65, 12, 0.11)";
+    ctx.fillStyle = "rgba(194, 65, 12, 0.13)";
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y);
     ctx.closePath();
     ctx.fill();
 
-    // Coil wires (arm 1-2 in orange, arm 3-4 in purple to see 180° flip)
+    // Coil wires (arm 1-2 orange, arm 3-4 purple)
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = compact ? 3 : 4;
     ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
     ctx.strokeStyle = "#6d28d9";
     ctx.beginPath(); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
     ctx.strokeStyle = "#58544e";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = compact ? 1.8 : 2.4;
     ctx.beginPath();
     ctx.moveTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
     ctx.moveTo(p4.x, p4.y); ctx.lineTo(p1.x, p1.y);
     ctx.stroke();
+    markDrawn("coil_loop");
 
-    // Force arrows on arms (perpendicular to B -> vertical!)
-    // Commutator flips current when sin(theta) < 0 so torque stays same sign
+    // Force arrows on arms (perpendicular to B -> vertical) when I != 0 and B != 0
     const flip = (commutatorOn && Math.sin(th) < 0) ? -1 : 1;
-    const fLen = Math.min(34, 14 + Math.abs(state.I * state.B) * 5);
-    const arm1x = (p1.x + p2.x) / 2, arm1y = (p1.y + p2.y) / 2;
-    const arm2x = (p3.x + p4.x) / 2, arm2y = (p3.y + p4.y) / 2;
-    drawArrow(ctx, arm1x, arm1y, arm1x, arm1y - flip * fLen, "#15803d", 2.2);
-    drawArrow(ctx, arm2x, arm2y, arm2x, arm2y + flip * fLen, "#15803d", 2.2);
+    if (Math.abs(state.I) > 1e-9 && Math.abs(state.B) > 1e-9) {
+      const fLen = compact ? Math.min(26, 14 + Math.abs(state.I * state.B) * 4) : Math.min(54, 24 + Math.abs(state.I * state.B) * 8);
+      const arm1x = (p1.x + p2.x) / 2, arm1y = (p1.y + p2.y) / 2;
+      const arm2x = (p3.x + p4.x) / 2, arm2y = (p3.y + p4.y) / 2;
+      drawArrow(ctx, arm1x, arm1y, arm1x, arm1y - flip * fLen, "#15803d", compact ? 2 : 2.8);
+      drawArrow(ctx, arm2x, arm2y, arm2x, arm2y + flip * fLen, "#15803d", compact ? 2 : 2.8);
+      if (!compact) {
+        ctx.fillStyle = "#15803d";
+        ctx.font = "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText("F", arm1x + 7, arm1y - flip * (fLen * 0.72) + 4);
+        ctx.fillText("F", arm2x + 7, arm2y + flip * (fLen * 0.72) + 4);
+      }
+      markDrawn("force_arrows");
+    }
 
-    // Magnetic moment mu normal arrow from center
-    const muLen = armLen * 0.85;
+    // Angle theta arc between +x (B) and mu (desktop)
+    const muLen = armLen * 0.92;
     const mx = cx + Math.cos(th) * muLen * flip;
     const my = cy - Math.sin(th) * muLen * flip;
-    drawArrow(ctx, cx, cy, mx, my, "#0369a1", 2.2);
-    ctx.fillStyle = "#0369a1";
-    ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText("μ", mx + (mx >= cx ? 9 : -9), my + 3);
+    if (!compact) {
+      const muAng = Math.atan2(my - cy, mx - cx);
+      ctx.strokeStyle = "rgba(3,105,161,0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24, Math.min(0, muAng), Math.max(0, muAng));
+      ctx.stroke();
+    }
 
-    // Split-ring commutator graphic at bottom of coil panel
-    const comY = y + h - 22;
-    const comR = 11;
+    // Magnetic moment mu normal arrow from center
+    drawArrow(ctx, cx, cy, mx, my, "#0369a1", compact ? 2 : 2.8);
+    ctx.fillStyle = "#0369a1";
+    ctx.font = (compact ? "700 10px " : "700 13.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("μ", mx + (mx >= cx ? (compact ? 8 : 12) : (compact ? -8 : -12)), my + 4);
+    markDrawn("normal_mu");
+
+    // Split-ring commutator graphic at bottom with ZERO text overlap on BOTH desktop and phone
+    const comR = compact ? 11 : 19;
+    const comY = y + h - (compact ? 26 : 44);
+    const comX = cx;
+
+    // Divider line separating commutator inset cleanly on desktop
+    if (!compact) {
+      ctx.strokeStyle = "#e6e2d8";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 12, comY - comR - 22); ctx.lineTo(x + w - 12, comY - comR - 22); ctx.stroke();
+    }
+
+    // Label placed cleanly ABOVE the commutator graphic (phone) or nicely centered above/beside (desktop)
+    ctx.fillStyle = "#58544e";
+    ctx.font = (compact ? "700 9px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(commutatorOn ? "Split-ring: ON" : "Slip rings: OFF", comX, comY - comR - (compact ? 6 : 9));
+
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = compact ? 3 : 4.2;
     ctx.beginPath();
-    ctx.arc(cx, comY, comR, -th + 0.25, -th + Math.PI - 0.25);
+    ctx.arc(comX, comY, comR, -th + 0.25, -th + Math.PI - 0.25);
     ctx.stroke();
     ctx.strokeStyle = "#6d28d9";
     ctx.beginPath();
-    ctx.arc(cx, comY, comR, -th + Math.PI + 0.25, -th + 2 * Math.PI - 0.25);
+    ctx.arc(comX, comY, comR, -th + Math.PI + 0.25, -th + 2 * Math.PI - 0.25);
     ctx.stroke();
-    // Carbon brushes
-    ctx.fillStyle = "#1e1c1a";
-    ctx.fillRect(cx - comR - 6, comY - 3, 5, 6);
-    ctx.fillRect(cx + comR + 1, comY - 3, 5, 6);
 
-    ctx.fillStyle = "#58544e";
-    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "left";
-    ctx.fillText(commutatorOn ? "Split-ring: ON" : "Slip rings: OFF", x + 10, comY + 3);
+    // Carbon brushes left & right of commutator
+    const bW = compact ? 6 : 9, bH = compact ? 6 : 9;
+    ctx.fillStyle = "#1e1c1a";
+    ctx.fillRect(comX - comR - bW - 1, comY - bH / 2, bW, bH);
+    ctx.fillRect(comX + comR + 1, comY - bH / 2, bW, bH);
+    if (!compact) {
+      ctx.fillStyle = "#b91c1c";
+      ctx.font = "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText("+", comX - comR - bW - 6, comY + 4);
+      ctx.fillStyle = "#0369a1";
+      ctx.textAlign = "left";
+      ctx.fillText("−", comX + comR + bW + 6, comY + 4);
+    }
     ctx.restore();
   }
 
   function draw() {
+    _drawn = [];
     const { ctx, w, h } = fitCanvas(cv);
     const res = compute();
+    const compact = w < 520;
     ctx.clearRect(0, 0, w, h);
 
-    const sideBySide = w >= 480;
-    const leftW = sideBySide ? Math.floor(w * 0.44) : w;
-    if (sideBySide) {
-      drawCoil3D(ctx, 10, 10, leftW - 14, h - 20, res);
-    } else {
-      // Compact phone layout: left mini coil + right torque plot
-      const cw = Math.floor(w * 0.42);
-      drawCoil3D(ctx, 6, 6, cw - 8, h - 12, res);
-    }
+    const leftW = compact ? Math.floor(w * 0.43) : Math.floor(w * 0.44);
+    drawCoil3D(ctx, compact ? 5 : 12, compact ? 5 : 12, leftW - (compact ? 8 : 16), h - (compact ? 10 : 24), res, compact);
 
     // Torque vs Angle plot (0 to 360 deg): Commutator ON vs OFF
-    const gx0 = sideBySide ? leftW + 44 : Math.floor(w * 0.42) + 38;
-    const gr = 14, gt = 26, gb = 30;
+    const gx0 = leftW + (compact ? 38 : 60);
+    const gr = compact ? 10 : 20;
+    const gt = compact ? 24 : 34;
+    const gb = compact ? 28 : 42;
     const pw = Math.max(70, w - gx0 - gr);
     const ph = Math.max(70, h - gt - gb);
 
@@ -521,7 +566,7 @@
       ctx.beginPath(); ctx.moveTo(gx0, gy); ctx.lineTo(gx0 + pw, gy); ctx.stroke();
     });
 
-    // Zero torque line
+    // Zero torque line & Y axis
     ctx.strokeStyle = "#8a847a";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -534,16 +579,16 @@
     ctx.save();
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle = "#15803d";
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(gx0, yAvg); ctx.lineTo(gx0 + pw, yAvg); ctx.stroke();
     ctx.restore();
 
     const N = 180;
-    // Commutator OFF curve: tau(theta) = NIAB sin(theta) (dashed orange)
+    // Commutator OFF curve: tau(theta) = NIAB sin(theta)
     ctx.save();
     ctx.setLineDash(commutatorOn ? [5, 4] : []);
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = commutatorOn ? 1.8 : 2.6;
+    ctx.lineWidth = commutatorOn ? 2.0 : 2.8;
     ctx.beginPath();
     for (let i = 0; i <= N; i++) {
       const d = (i / N) * 360;
@@ -554,11 +599,11 @@
     ctx.stroke();
     ctx.restore();
 
-    // Commutator ON curve: |NIAB sin(theta)| (solid bold blue)
+    // Commutator ON curve: |NIAB sin(theta)|
     ctx.save();
     ctx.setLineDash(commutatorOn ? [] : [5, 4]);
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = commutatorOn ? 2.6 : 1.8;
+    ctx.lineWidth = commutatorOn ? 2.8 : 2.0;
     ctx.beginPath();
     for (let i = 0; i <= N; i++) {
       const d = (i / N) * 360;
@@ -568,44 +613,51 @@
     }
     ctx.stroke();
     ctx.restore();
+    markDrawn("torque_plot");
 
-    // Current angle vertical line & markers
+    // Current angle vertical line & operating point markers
     const degNorm = ((state.thetaDeg % 360) + 360) % 360;
     const xCur = xOfDeg(degNorm);
     ctx.strokeStyle = "rgba(30,28,26,0.35)";
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.moveTo(xCur, gt); ctx.lineTo(xCur, gt + ph); ctx.stroke();
 
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(xCur, yOfT(res.torque), 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(xCur, yOfT(res.torque), compact ? 4 : 5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(xCur, yOfT(res.tauComm), 4.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(xCur, yOfT(res.tauComm), compact ? 4.5 : 5.8, 0, Math.PI * 2); ctx.fill();
+    markDrawn("operating_point");
 
     // Axis labels
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "600 9px " : "600 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
     [0, 90, 180, 270, 360].forEach(d => {
-      ctx.fillText(d + "°", xOfDeg(d), gt + ph + 13);
+      ctx.fillText(d + "°", xOfDeg(d), gt + ph + (compact ? 11 : 17));
     });
-    ctx.fillText("Coil Angle θ (deg)", gx0 + pw / 2, gt + ph + 25);
+    ctx.font = (compact ? "700 9.5px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText("Coil Angle θ (deg)", gx0 + pw / 2, gt + ph + (compact ? 23 : 35));
 
+    ctx.font = (compact ? "600 9px " : "600 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "right";
     const fmtT = v => Math.abs(v) < 0.01 ? (v * 1e3).toFixed(1) + "m" : v.toFixed(2);
-    ctx.fillText("+" + fmtT(res.tauMax), gx0 - 4, yOfT(res.tauMax) + 3);
-    ctx.fillText("0", gx0 - 4, yOfT(0) + 3);
-    ctx.fillText("-" + fmtT(res.tauMax), gx0 - 4, yOfT(-res.tauMax) + 3);
+    ctx.fillText("+" + fmtT(res.tauMax), gx0 - 5, yOfT(res.tauMax) + 4);
+    ctx.fillText("0", gx0 - 5, yOfT(0) + 4);
+    ctx.fillText("-" + fmtT(res.tauMax), gx0 - 5, yOfT(-res.tauMax) + 4);
 
-    // Legend
-    ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    // Legend cleanly above plot top margin
+    ctx.font = (compact ? "700 9px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "left";
+    const l1 = "— Comm ON";
     ctx.fillStyle = "#0369a1";
-    ctx.fillText("— Comm ON", gx0 + 4, gt - 8);
+    ctx.fillText(l1, gx0 + 2, gt - (compact ? 8 : 11));
+    const l1w = ctx.measureText(l1).width;
     ctx.fillStyle = "#c2410c";
-    ctx.fillText("--- Comm OFF", gx0 + 76, gt - 8);
-    if (pw > 180) {
+    ctx.fillText("--- Comm OFF", gx0 + 2 + l1w + (compact ? 8 : 18), gt - (compact ? 8 : 11));
+    if (!compact) {
       ctx.fillStyle = "#15803d";
-      ctx.fillText("τ_avg", gx0 + pw - 34, yAvg - 4);
+      ctx.textAlign = "right";
+      ctx.fillText("τ_avg", gx0 + pw - 4, yAvg - 6);
     }
   }
 
@@ -695,7 +747,8 @@
         torque: r.torque,
         U: r.U
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   update();

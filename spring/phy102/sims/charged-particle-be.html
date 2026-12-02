@@ -137,7 +137,7 @@
     .hbtn { font-size: 10px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-rows: 255px auto minmax(0, 1fr);
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -270,6 +270,10 @@
   let lastTs = 0;
   let trail = [];
   let ghostTrail = [];
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
   const cv = document.getElementById("cv");
   const stage = document.getElementById("stage");
@@ -539,17 +543,54 @@
     return { ctx, w, h };
   }
 
+  function drawVectorArrow(ctx, x1, y1, x2, y2, color, lw, headLen, dashed) {
+    ctx.save();
+    if (dashed) ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - headLen * Math.cos(ang - 0.42), y2 - headLen * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - headLen * Math.cos(ang + 0.42), y2 - headLen * Math.sin(ang + 0.42));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawVectorLabel(ctx, text, x, y, color, font, w, h) {
+    ctx.save();
+    ctx.font = font;
+    const tw = ctx.measureText(text).width;
+    const padX = 4, padY = 2;
+    const cx = Math.max(tw / 2 + padX + 4, Math.min(w - tw / 2 - padX - 4, x));
+    const cy = Math.max(16, Math.min(h - 8, y));
+    ctx.fillStyle = "rgba(255,255,255,0.90)";
+    ctx.beginPath();
+    ctx.roundRect(cx - tw / 2 - padX, cy - 11 - padY, tw + padX * 2, 14 + padY * 2, 4);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.fillText(text, cx, cy);
+    ctx.restore();
+  }
+
   function draw() {
+    _drawn = [];
     const { ctx, w, h } = fitCanvas(cv);
+    const compact = w < 480 || h < 280;
     ctx.clearRect(0, 0, w, h);
 
-    // Compute symmetric world bounds around trail & ghostTrail
-    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    // Compute tight world bounds around actual trajectory & ghostTrail so motion fills canvas cleanly
     const rc = rCycOf();
     const refScale = rc > 0 ? rc : Math.max(1e-6, state.v0 * Math.max(state.t, 1e-7));
-    minX = -0.4 * refScale; maxX = 1.6 * refScale;
-    minY = -1.2 * refScale; maxY = 1.2 * refScale;
-
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;
     trail.forEach(p => {
       if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
       if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
@@ -558,68 +599,88 @@
       if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
       if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
     });
+    // Guarantee non-degenerate viewport even at t = 0 or straight velocity-selector path
+    const rawSpanX = maxX - minX;
+    const rawSpanY = maxY - minY;
+    const minSpan = Math.max(refScale * 0.85, 1e-6);
+    if (rawSpanX < minSpan) {
+      const mid = 0.5 * (minX + maxX);
+      minX = mid - 0.5 * minSpan; maxX = mid + 0.5 * minSpan;
+    }
+    if (rawSpanY < minSpan) {
+      const mid = 0.5 * (minY + maxY);
+      minY = mid - 0.5 * minSpan; maxY = mid + 0.5 * minSpan;
+    }
 
-    const pad = 34;
-    const vw = Math.max(80, w - 2 * pad);
-    const vh = Math.max(80, h - 2 * pad);
-    const spanX = Math.max(1e-9, (maxX - minX) * 1.25);
-    const spanY = Math.max(1e-9, (maxY - minY) * 1.25);
+    const padL = compact ? 28 : 48;
+    const padR = compact ? 28 : 48;
+    const padT = compact ? 42 : 52;
+    const padB = compact ? 30 : 44;
+    const vw = Math.max(80, w - padL - padR);
+    const vh = Math.max(80, h - padT - padB);
+    const spanX = Math.max(1e-9, (maxX - minX) * 1.24);
+    const spanY = Math.max(1e-9, (maxY - minY) * 1.24);
     const scale = Math.min(vw / spanX, vh / spanY);
     const cxWorld = 0.5 * (minX + maxX);
     const cyWorld = 0.5 * (minY + maxY);
+    const viewCx = padL + vw * 0.5;
+    const viewCy = padT + vh * 0.5;
 
-    const sx = x => w * 0.5 + (x - cxWorld) * scale;
-    const sy = y => h * 0.5 - (y - cyWorld) * scale;
+    const sx = x => viewCx + (x - cxWorld) * scale;
+    const sy = y => viewCy - (y - cyWorld) * scale;
 
     // Background field symbols: B_z dots/crosses
     if (Math.abs(state.B) > 1e-6) {
       const outOfPage = state.B > 0;
-      ctx.strokeStyle = "rgba(3, 105, 161, 0.18)";
-      ctx.fillStyle = "rgba(3, 105, 161, 0.24)";
-      ctx.lineWidth = 1.1;
-      const stepPx = 44;
-      for (let gx = 28; gx < w - 18; gx += stepPx) {
-        for (let gy = 28; gy < h - 18; gy += stepPx) {
-          ctx.beginPath(); ctx.arc(gx, gy, 5.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(3, 105, 161, 0.20)";
+      ctx.fillStyle = "rgba(3, 105, 161, 0.28)";
+      ctx.lineWidth = 1.2;
+      const stepPx = compact ? 46 : 54;
+      for (let gx = 30; gx < w - 18; gx += stepPx) {
+        for (let gy = 30; gy < h - 18; gy += stepPx) {
+          ctx.beginPath(); ctx.arc(gx, gy, compact ? 5 : 6, 0, Math.PI * 2); ctx.stroke();
           if (outOfPage) {
-            ctx.beginPath(); ctx.arc(gx, gy, 1.8, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(gx, gy, 2, 0, Math.PI * 2); ctx.fill();
           } else {
             ctx.beginPath();
-            ctx.moveTo(gx - 3.5, gy - 3.5); ctx.lineTo(gx + 3.5, gy + 3.5);
-            ctx.moveTo(gx + 3.5, gy - 3.5); ctx.lineTo(gx - 3.5, gy + 3.5);
+            ctx.moveTo(gx - 3.8, gy - 3.8); ctx.lineTo(gx + 3.8, gy + 3.8);
+            ctx.moveTo(gx + 3.8, gy - 3.8); ctx.lineTo(gx - 3.8, gy + 3.8);
             ctx.stroke();
           }
         }
       }
+      markDrawn("field_b");
     }
 
     // Background E_y vertical field arrows
     if (Math.abs(state.E) > 1e-3) {
       const dir = state.E > 0 ? -1 : 1; // +y is UP on screen (-1 px)
-      ctx.strokeStyle = "rgba(194, 65, 12, 0.22)";
-      ctx.fillStyle = "rgba(194, 65, 12, 0.28)";
-      ctx.lineWidth = 1.4;
-      for (let gx = 48; gx < w - 36; gx += 76) {
+      ctx.strokeStyle = "rgba(194, 65, 12, 0.24)";
+      ctx.fillStyle = "rgba(194, 65, 12, 0.34)";
+      ctx.lineWidth = 1.5;
+      const eStep = compact ? 64 : 84;
+      for (let gx = 48; gx < w - 34; gx += eStep) {
         ctx.beginPath();
         ctx.moveTo(gx, h - 26); ctx.lineTo(gx, 26);
         ctx.stroke();
         const tipY = dir < 0 ? 26 : h - 26;
         ctx.beginPath();
         ctx.moveTo(gx, tipY);
-        ctx.lineTo(gx - 4, tipY - dir * 8);
-        ctx.lineTo(gx + 4, tipY - dir * 8);
+        ctx.lineTo(gx - 4.5, tipY - dir * 9);
+        ctx.lineTo(gx + 4.5, tipY - dir * 9);
         ctx.closePath();
         ctx.fill();
       }
+      markDrawn("field_e");
     }
 
     // Axes through origin (0, 0)
     const ox = sx(0), oy = sy(0);
     ctx.strokeStyle = "#d8d4ca";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(10, oy); ctx.lineTo(w - 10, oy);
-    ctx.moveTo(ox, 10); ctx.lineTo(ox, h - 10);
+    if (oy >= 8 && oy <= h - 8) { ctx.moveTo(10, oy); ctx.lineTo(w - 10, oy); }
+    if (ox >= 8 && ox <= w - 8) { ctx.moveTo(ox, 10); ctx.lineTo(ox, h - 10); }
     ctx.stroke();
 
     // Ghost 2m isotope trajectory (Mass Spectrometer comparison)
@@ -627,7 +688,7 @@
       ctx.save();
       ctx.setLineDash([5, 4]);
       ctx.strokeStyle = "#6d28d9";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ghostTrail.forEach((p, i) => {
         const px = sx(p.x), py = sy(p.y);
@@ -637,13 +698,13 @@
       ctx.restore();
       const gl = ghostTrail[ghostTrail.length - 1];
       ctx.fillStyle = "#6d28d9";
-      ctx.beginPath(); ctx.arc(sx(gl.x), sy(gl.y), 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sx(gl.x), sy(gl.y), 4.5, 0, Math.PI * 2); ctx.fill();
     }
 
     // Main particle trajectory
     if (trail.length > 1) {
       ctx.strokeStyle = state.q > 0 ? "#0369a1" : "#c2410c";
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = compact ? 2.4 : 3;
       ctx.beginPath();
       trail.forEach((p, i) => {
         const px = sx(p.x), py = sy(p.y);
@@ -651,67 +712,135 @@
       });
       ctx.stroke();
     }
+    markDrawn("trajectory");
 
     // Origin launch marker
     ctx.fillStyle = "#15803d";
-    ctx.beginPath(); ctx.arc(ox, oy, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ox, oy, compact ? 3.5 : 4.5, 0, Math.PI * 2); ctx.fill();
 
-    // Current particle dot + velocity vector arrow
+    // Particle screen coordinates + live velocity (v) & Lorentz force (F) vectors
     const px = sx(state.x), py = sy(state.y);
     const spd = Math.hypot(state.vx, state.vy);
+    const vecFont = (compact ? "700 10.5px " : "700 13.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    const subFont = (compact ? "700 9.5px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+
+    // Velocity vector v (green, tangent to trajectory)
     if (spd > 1e-6) {
       const vxN = state.vx / spd, vyN = state.vy / spd;
-      const alen = 28;
-      const tx = px + vxN * alen, ty = py - vyN * alen;
-      ctx.strokeStyle = "#15803d";
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
-      const ang = Math.atan2(ty - py, tx - px);
-      ctx.fillStyle = "#15803d";
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - 7 * Math.cos(ang - 0.4), ty - 7 * Math.sin(ang - 0.4));
-      ctx.lineTo(tx - 7 * Math.cos(ang + 0.4), ty - 7 * Math.sin(ang + 0.4));
-      ctx.closePath();
-      ctx.fill();
+      const vRatio = spd / Math.max(1e-6, state.v0);
+      const baseV = compact ? 32 : 58;
+      const vLen = Math.max(compact ? 22 : 34, Math.min(compact ? 48 : 82, baseV * vRatio));
+      const tx = px + vxN * vLen;
+      const ty = py - vyN * vLen;
+      drawVectorArrow(ctx, px, py, tx, ty, "#15803d", compact ? 2.3 : 3.0, compact ? 8 : 10, false);
+      // Offset label slightly past tip
+      drawVectorLabel(ctx, "v", tx + vxN * (compact ? 11 : 15), ty - vyN * (compact ? 11 : 15) + 4, "#15803d", vecFont, w, h);
+      markDrawn("velocity_arrow");
     }
 
-    ctx.fillStyle = state.q > 0 ? "#0369a1" : "#c2410c";
-    ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(state.q > 0 ? "+" : "−", px, py + 3.5);
+    // Lorentz force vector F = q(E + v x B) (red/amber, dynamically scaled & rotated)
+    const FeY = state.q * state.E;
+    const FbX = state.q * state.vy * state.B;
+    const FbY = -state.q * state.vx * state.B;
+    const Fx = FbX;
+    const Fy = FeY + FbY;
+    const Fmag = Math.hypot(Fx, Fy);
+    const FeMag = Math.abs(FeY);
+    const FbMag = Math.hypot(FbX, FbY);
+    const refF = Math.max(FeMag, FbMag, Math.abs(state.q) * Math.max(state.v0, spd) * Math.abs(state.B));
 
-    // Top-left field & scale HUD badge
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
-    ctx.strokeStyle = "#d8d4ca";
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(10, 10, 218, showMassSpec ? 42 : 26, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "left";
+    if (refF > 1e-30) {
+      const baseF = compact ? 32 : 58;
+      const balanced = (FeMag > 1e-30 && FbMag > 1e-30 && Fmag < 0.14 * refF);
+      if (balanced) {
+        // Exact / near velocity selector (v ≈ E/B): draw balanced F_E and F_B component arrows!
+        const eLen = compact ? 30 : 52;
+        const bLen = compact ? 30 : 52;
+        const eSign = FeY >= 0 ? -1 : 1; // screen y
+        drawVectorArrow(ctx, px, py, px, py + eSign * eLen, "#d97706", compact ? 2.1 : 2.6, compact ? 7.5 : 9.5, false);
+        drawVectorLabel(ctx, "F_E", px + (compact ? 15 : 22), py + eSign * (eLen * 0.72) + 4, "#b45309", subFont, w, h);
+        const bxN = FbX / FbMag, byN = FbY / FbMag;
+        drawVectorArrow(ctx, px, py, px + bxN * bLen, py - byN * bLen, "#dc2626", compact ? 2.1 : 2.6, compact ? 7.5 : 9.5, false);
+        drawVectorLabel(ctx, "F_B", px + bxN * (bLen * 0.72) + (compact ? 15 : 22), py - byN * (bLen * 0.72) + 4, "#dc2626", subFont, w, h);
+        markDrawn("force_arrow");
+      } else if (Fmag > 1e-30) {
+        // If both E and B active, draw translucent component arrows F_E and F_B first
+        if (FeMag > 0.08 * refF && FbMag > 0.08 * refF && !compact) {
+          const eLen = Math.max(20, Math.min(62, baseF * (FeMag / refF)));
+          const eSign = FeY >= 0 ? -1 : 1;
+          drawVectorArrow(ctx, px, py, px, py + eSign * eLen, "rgba(217, 119, 6, 0.75)", 1.9, 8, true);
+          drawVectorLabel(ctx, "F_E", px + 18, py + eSign * eLen + 4, "#b45309", subFont, w, h);
+        }
+        const fxN = Fx / Fmag, fyN = Fy / Fmag;
+        const fLen = Math.max(compact ? 22 : 34, Math.min(compact ? 48 : 80, baseF * (Fmag / refF)));
+        const ftx = px + fxN * fLen;
+        const fty = py - fyN * fLen;
+        drawVectorArrow(ctx, px, py, ftx, fty, "#dc2626", compact ? 2.3 : 3.0, compact ? 8 : 10, false);
+        drawVectorLabel(ctx, "F", ftx + fxN * (compact ? 11 : 15), fty - fyN * (compact ? 11 : 15) + 4, "#dc2626", vecFont, w, h);
+        markDrawn("force_arrow");
+      }
+    }
+
+    // Particle circle + charge sign on top of vector tails
+    const pRad = compact ? 7 : 9;
+    ctx.fillStyle = state.q > 0 ? "#0369a1" : "#c2410c";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, py, pRad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = (compact ? "700 10.5px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(state.q > 0 ? "+" : "−", px, py + (compact ? 3.5 : 4.5));
+    markDrawn("particle");
+
+    // Top-left field & vector legend HUD badge
+    const hudFont = (compact ? "700 9.5px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = hudFont;
     const bTxt = state.B > 0 ? "B_z ⊙ (out)" : state.B < 0 ? "B_z ⊗ (in)" : "B_z = 0";
     const eTxt = state.E > 0 ? "E_y ↑" : state.E < 0 ? "E_y ↓" : "E_y = 0";
-    ctx.fillText(bTxt + "   " + eTxt, 18, 26);
+    const line1 = bTxt + "  " + eTxt;
+    const line2 = "→ v (vel)   → F (Lorentz)";
+    const line3 = showMassSpec ? "--- 2× mass isotope (r ∝ m)" : "";
+    const hudW = Math.min(w - 20, Math.max(
+      ctx.measureText(line1).width,
+      compact ? 0 : ctx.measureText(line2).width,
+      showMassSpec ? ctx.measureText(line3).width : 0
+    ) + (compact ? 16 : 24));
+    const hudH = compact ? (showMassSpec ? 34 : 22) : (showMassSpec ? 64 : 46);
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(10, 8, hudW, hudH, 6); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = "#1e1c1a";
+    ctx.textAlign = "left";
+    ctx.fillText(line1, 18, compact ? 22 : 25);
+    if (!compact) {
+      ctx.fillStyle = "#15803d";
+      ctx.fillText("→ v (vel)", 18, 44);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillText("→ F (Lorentz)", 106, 44);
+    }
     if (showMassSpec) {
       ctx.fillStyle = "#6d28d9";
-      ctx.fillText("--- 2× mass isotope (r ∝ m)", 18, 42);
+      ctx.fillText(line3, 18, compact ? 36 : 62);
     }
 
     // Physical scale bar bottom-right
-    const barPx = 64;
+    const barPx = compact ? 58 : 76;
     const barWorld = barPx / scale;
+    ctx.fillStyle = "rgba(255,255,255,0.86)";
+    ctx.beginPath(); ctx.roundRect(w - 22 - barPx, h - (compact ? 32 : 38), barPx + 12, compact ? 24 : 28, 4); ctx.fill();
     ctx.strokeStyle = "#1e1c1a";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(w - 16 - barPx, h - 16);
-    ctx.lineTo(w - 16, h - 16);
+    ctx.moveTo(w - 16 - barPx, h - 14);
+    ctx.lineTo(w - 16, h - 14);
     ctx.stroke();
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "600 9.5px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(fmtLen(barWorld), w - 16 - barPx / 2, h - 22);
+    ctx.fillText(fmtLen(barWorld), w - 16 - barPx / 2, h - (compact ? 19 : 21));
   }
 
   function updateUI() {
@@ -832,7 +961,8 @@
         speed,
         KE
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   reset();

@@ -293,6 +293,10 @@
 
   let rafId = null;
   let lastFrame = 0;
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
   function dampingK(B = state.B, L = state.L, R = state.R) {
     return (B * B * L * L) / Math.max(R, 1e-12);
@@ -444,6 +448,7 @@
   }
 
   function draw() {
+    _drawn = [];
     const cv = document.getElementById("cv");
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
@@ -456,22 +461,21 @@
     const splitY = Math.round(h * (compact ? 0.43 : 0.44));
 
     // --- TOP: RAILS SCHEMATIC ---
-    const rPadX = compact ? 18 : 34;
-    const rTop = compact ? 16 : 24;
-    const rBot = splitY - (compact ? 14 : 20);
+    const rTop = compact ? 18 : 34;
+    const rBot = splitY - (compact ? 14 : 24);
     const rH = Math.max(40, rBot - rTop);
-    const railL = rPadX + (compact ? 16 : 26);
-    const railR = w - rPadX;
+    const railL = compact ? 52 : 82;
+    const railR = w - (compact ? 54 : 86);
     const railSpan = Math.max(80, railR - railL);
 
     // Uniform B field crosses (into page)
     ctx.fillStyle = "rgba(3,105,161,0.05)";
     ctx.fillRect(railL, rTop, railSpan, rH);
-    const nx = Math.max(5, Math.floor(railSpan / (compact ? 38 : 54)));
+    const nx = Math.max(5, Math.floor(railSpan / (compact ? 36 : 54)));
     const ny = compact ? 2 : 3;
-    ctx.strokeStyle = "rgba(3,105,161,0.28)";
-    ctx.lineWidth = 1.2;
-    const cs = compact ? 3.5 : 4.5;
+    ctx.strokeStyle = "rgba(3,105,161,0.32)";
+    ctx.lineWidth = compact ? 1.2 : 1.5;
+    const cs = compact ? 3.5 : 5.0;
     for (let ix = 0; ix < nx; ix++) {
       for (let iy = 0; iy < ny; iy++) {
         const bx = railL + (ix + 0.5) * (railSpan / nx);
@@ -482,33 +486,45 @@
         ctx.stroke();
       }
     }
+    markDrawn("field_b");
 
     // B-field label
     ctx.fillStyle = "#0369a1";
-    ctx.font = "700 " + (compact ? 9 : 11) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 9 : 13) + "px ui-monospace, monospace";
     ctx.textAlign = "right";
-    ctx.fillText("B = " + state.B.toFixed(2) + " T (\u2297 into page)", railR - 4, rTop - 4);
+    ctx.fillText("B = " + state.B.toFixed(2) + " T (\u2297 into page)", railR, rTop - (compact ? 5 : 9));
+
+    // Rod horizontal position mapped cleanly onto rails (wrapping smoothly if x is large)
+    const xMaxVis = Math.max(1.5, Math.max(m.vTerminal, state.v0) * span * 0.85);
+    const frac = Math.min(0.86, Math.max(0.16, 0.16 + 0.68 * ((state.x % (xMaxVis * 1.15)) / (xMaxVis * 1.15))));
+    const rodX = railL + frac * railSpan;
+
+    // Shaded active flux loop
+    ctx.fillStyle = "rgba(194,65,12,0.09)";
+    ctx.fillRect(railL, rTop, rodX - railL, rH);
+    markDrawn("flux_area");
 
     // Top & bottom metallic rails
     ctx.strokeStyle = "#475569";
-    ctx.lineWidth = compact ? 3 : 4;
+    ctx.lineWidth = compact ? 3 : 4.5;
     ctx.beginPath();
     ctx.moveTo(railL, rTop); ctx.lineTo(railR, rTop);
     ctx.moveTo(railL, rBot); ctx.lineTo(railR, rBot);
     ctx.stroke();
+    markDrawn("rails");
 
     // Left end wire + Zigzag Resistor R
     const rMidY = (rTop + rBot) / 2;
-    const zigH = Math.min(rH * 0.52, compact ? 28 : 42);
+    const zigH = Math.min(rH * 0.54, compact ? 28 : 48);
     ctx.strokeStyle = "#1e1c1a";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = compact ? 2 : 2.4;
     ctx.beginPath();
     ctx.moveTo(railL, rTop);
     ctx.lineTo(railL, rMidY - zigH / 2);
     const zSteps = 6;
     for (let i = 0; i < zSteps; i++) {
       const zy = rMidY - zigH / 2 + (i + 0.5) * (zigH / zSteps);
-      const zx = railL + (i % 2 === 0 ? -6 : 6);
+      const zx = railL + (i % 2 === 0 ? -7 : 7);
       ctx.lineTo(zx, zy);
     }
     ctx.lineTo(railL, rMidY + zigH / 2);
@@ -516,70 +532,76 @@
     ctx.stroke();
 
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 11) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 9 : 13) + "px ui-monospace, monospace";
     ctx.textAlign = "right";
-    ctx.fillText("R=" + state.R.toFixed(1) + "\u03a9", railL - 8, rMidY + 3);
-
-    // Rod horizontal position mapped cleanly onto rails (wrapping smoothly if x is large)
-    const xMaxVis = Math.max(1.5, Math.max(m.vTerminal, state.v0) * span * 0.85);
-    const frac = Math.min(0.88, Math.max(0.14, 0.14 + 0.72 * ((state.x % (xMaxVis * 1.15)) / (xMaxVis * 1.15))));
-    const rodX = railL + frac * railSpan;
-
-    // Shaded active flux loop
-    ctx.fillStyle = "rgba(194,65,12,0.08)";
-    ctx.fillRect(railL, rTop, rodX - railL, rH);
+    ctx.fillText("R=" + state.R.toFixed(1) + "\u03a9", railL - (compact ? 9 : 12), rMidY + 4);
+    markDrawn("resistor");
 
     // Sliding rod
+    const rodW = compact ? 8 : 11;
     ctx.fillStyle = "#c2410c";
-    ctx.fillRect(rodX - 4, rTop - 5, 8, rH + 10);
+    ctx.fillRect(rodX - rodW / 2, rTop - 5, rodW, rH + 10);
     ctx.strokeStyle = "#7c2d12";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(rodX - 4, rTop - 5, 8, rH + 10);
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(rodX - rodW / 2, rTop - 5, rodW, rH + 10);
+    markDrawn("sliding_rod");
 
     // Induced current arrows (CCW for B into page & rod moving +x: UP through rod, LEFT on top rail, DOWN through R)
-    if (Math.abs(m.I) > 1e-3) {
+    if (Math.abs(m.I) > 1e-6) {
       const dir = m.I > 0 ? 1 : -1;
       const curCol = "#0369a1";
       // Along rod (upward if v>0)
-      drawArrow(ctx, rodX, rMidY + dir * (rH * 0.24), rodX, rMidY - dir * (rH * 0.24), "#ffffff", 2);
-      // Along top rail (leftward if v>0)
+      drawArrow(ctx, rodX, rMidY + dir * (rH * 0.28), rodX, rMidY - dir * (rH * 0.28), "#ffffff", compact ? 2 : 2.4);
+      // Along top & bottom rails
       const midRailX = (railL + rodX) / 2;
-      if (rodX - railL > 44) {
-        drawArrow(ctx, midRailX + dir * 14, rTop - 7, midRailX - dir * 14, rTop - 7, curCol, 1.8);
-        drawArrow(ctx, midRailX - dir * 14, rBot + 7, midRailX + dir * 14, rBot + 7, curCol, 1.8);
+      if (rodX - railL > 34) {
+        const aHalf = Math.min(16, (rodX - railL) * 0.28);
+        drawArrow(ctx, midRailX + dir * aHalf, rTop - (compact ? 7 : 10), midRailX - dir * aHalf, rTop - (compact ? 7 : 10), curCol, compact ? 1.8 : 2.3);
+        drawArrow(ctx, midRailX - dir * aHalf, rBot + (compact ? 7 : 10), midRailX + dir * aHalf, rBot + (compact ? 7 : 10), curCol, compact ? 1.8 : 2.3);
       }
       if (!compact) {
         ctx.fillStyle = curCol;
-        ctx.textAlign = "center";
-        ctx.font = "700 10px ui-monospace, monospace";
-        ctx.fillText("I = " + m.I.toFixed(2) + " A (CCW)", midRailX, rTop - 13);
+        ctx.textAlign = "left";
+        ctx.font = "700 12px ui-monospace, monospace";
+        const iLabel = "I = " + Math.abs(m.I).toFixed(2) + " A (" + (dir > 0 ? "CCW" : "CW") + ")";
+        ctx.fillText(iLabel, railL, rTop - 16);
       }
+      markDrawn("current_arrows");
     }
 
     // Force vectors on rod: F_app (green right), F_B (red left)
     const fRef = Math.max(0.5, state.Fapp, Math.abs(m.Fb));
-    const maxArr = Math.min(compact ? 42 : 76, railSpan * 0.24);
+    const maxArr = Math.min(compact ? 42 : 84, railSpan * 0.24);
     if (state.Fapp > 1e-4) {
       const len = (state.Fapp / fRef) * maxArr;
-      drawArrow(ctx, rodX + 5, rMidY - 8, rodX + 5 + len, rMidY - 8, "#15803d", 2.4);
+      drawArrow(ctx, rodX + rodW / 2 + 2, rMidY - 10, rodX + rodW / 2 + 2 + len, rMidY - 10, "#15803d", compact ? 2.4 : 2.8);
       ctx.fillStyle = "#15803d"; ctx.textAlign = "left";
-      ctx.font = "700 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
-      ctx.fillText("F_app", rodX + 7, rMidY - 14);
+      ctx.font = "700 " + (compact ? 8.5 : 12) + "px ui-monospace, monospace";
+      ctx.fillText("F_app", rodX + rodW / 2 + 5, rMidY - 18);
     }
     if (Math.abs(m.Fb) > 1e-4) {
       const len = (Math.abs(m.Fb) / fRef) * maxArr;
       const dir = m.Fb > 0 ? -1 : 1;
-      drawArrow(ctx, rodX - 5, rMidY + 8, rodX - 5 + dir * len, rMidY + 8, "#b91c1c", 2.4);
-      ctx.fillStyle = "#b91c1c"; ctx.textAlign = "right";
-      ctx.font = "700 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
-      ctx.fillText("F_B", rodX - 8, rMidY + 20);
+      drawArrow(ctx, rodX - rodW / 2 - 2, rMidY + 10, rodX - rodW / 2 - 2 + dir * len, rMidY + 10, "#b91c1c", compact ? 2.4 : 2.8);
+      ctx.fillStyle = "#b91c1c"; ctx.textAlign = dir < 0 ? "right" : "left";
+      ctx.font = "700 " + (compact ? 8.5 : 12) + "px ui-monospace, monospace";
+      ctx.fillText("F_B", rodX - rodW / 2 + (dir < 0 ? -6 : 6), rMidY + (compact ? 21 : 26));
     }
 
-    // L dimension bracket on right side
+    // L dimension bracket on right side (cleanly inside canvas!)
+    const brX = railR + (compact ? 6 : 10);
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(brX - 3, rTop); ctx.lineTo(brX + 3, rTop);
+    ctx.moveTo(brX, rTop); ctx.lineTo(brX, rBot);
+    ctx.moveTo(brX - 3, rBot); ctx.lineTo(brX + 3, rBot);
+    ctx.stroke();
+
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 8.5 : 12) + "px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText("L=" + state.L.toFixed(2) + "m", railR + 4, rMidY + 3);
+    ctx.fillText("L=" + state.L.toFixed(2) + "m", brX + (compact ? 4 : 6), rMidY + 4);
 
     // Horizontal divider
     ctx.strokeStyle = "#e6e2d8";
@@ -587,13 +609,13 @@
     ctx.beginPath(); ctx.moveTo(8, splitY); ctx.lineTo(w - 8, splitY); ctx.stroke();
 
     // --- BOTTOM: TWO SIDE-BY-SIDE PLOTS ---
-    const pTop = splitY + (compact ? 18 : 24);
-    const pBot = h - (compact ? 16 : 22);
+    const pTop = splitY + (compact ? 20 : 30);
+    const pBot = h - (compact ? 18 : 26);
     const pH = Math.max(40, pBot - pTop);
     const midX = Math.round(w * 0.50);
 
-    const p1L = compact ? 30 : 44, p1R = midX - (compact ? 10 : 16), p1W = Math.max(40, p1R - p1L);
-    const p2L = midX + (compact ? 26 : 42), p2R = w - (compact ? 8 : 14), p2W = Math.max(40, p2R - p2L);
+    const p1L = compact ? 34 : 54, p1R = midX - (compact ? 10 : 18), p1W = Math.max(40, p1R - p1L);
+    const p2L = midX + (compact ? 30 : 52), p2R = w - (compact ? 8 : 16), p2W = Math.max(40, p2R - p2L);
 
     // Analytic curves for plotting (exact for linear ODE; marker uses live RK4 state!)
     const Np = 120;
@@ -629,15 +651,15 @@
       ctx.setLineDash([]);
       if (!compact) {
         ctx.fillStyle = "#0369a1"; ctx.textAlign = "right";
-        ctx.font = "600 9px ui-monospace, monospace";
-        ctx.fillText("v_t=" + vt1.toFixed(2), p1R - 3, yVt - 3);
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.fillText("v_t=" + vt1.toFixed(2) + " m/s", p1R - 6, yVt - 5);
       }
     }
 
     // Compare 2B curve
     if (state.compare) {
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.setLineDash([5, 3]);
       ctx.beginPath();
       for (let i = 0; i <= Np; i++) {
@@ -651,7 +673,7 @@
 
     // Main v(t) curve
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const tt = (i / Np) * span;
@@ -663,24 +685,26 @@
     // RK4 live dot on v(t)
     const tx1 = tToX1(state.t);
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(tx1, vToY(state.v), 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx1, vToY(state.v), compact ? 4 : 5, 0, Math.PI * 2); ctx.fill();
+    markDrawn("velocity_plot");
 
     // Plot 1 Labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Velocity v(t) (m/s)", p1L, pTop - 4);
+    ctx.fillText(compact ? "v(t) (m/s)" : "Velocity v(t) (m/s)", p1L, pTop - 6);
     if (state.compare) {
       ctx.fillStyle = "#c2410c"; ctx.textAlign = "right";
-      ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
-      ctx.fillText("--2B (v_t/4)", p1R, pTop - 4);
+      ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
+      ctx.fillText(compact ? "--2B" : "--2B (v_t/4)", p1R, pTop - 6);
     }
     ctx.fillStyle = "#58544e"; ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9) + "px ui-monospace, monospace";
-    ctx.fillText(vMax.toFixed(1), p1L - 4, pTop + 7);
-    ctx.fillText("0", p1L - 4, pBot);
-    ctx.textAlign = "left"; ctx.fillText("0s", p1L, pBot + (compact ? 11 : 13));
-    ctx.textAlign = "right"; ctx.fillText(span.toFixed(1) + "s", p1R, pBot + (compact ? 11 : 13));
+    ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
+    ctx.fillText(vMax.toFixed(1), p1L - 6, pTop + (compact ? 8 : 11));
+    ctx.fillText("0", p1L - 6, pBot);
+    const yTick = pBot + (compact ? 12 : 16);
+    ctx.textAlign = "left"; ctx.fillText("0s", p1L, yTick);
+    ctx.textAlign = "right"; ctx.fillText(span.toFixed(1) + "s", p1R, yTick);
 
     // Plot 2: Mechanical Power vs Electrical Power
     ctx.fillStyle = "#fcfbf9";
@@ -709,7 +733,7 @@
 
     // P_mech curve (green)
     ctx.strokeStyle = "#15803d";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const tt = (i / Np) * span;
@@ -721,7 +745,7 @@
 
     // P_elec curve (purple)
     ctx.strokeStyle = "#6d28d9";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const tt = (i / Np) * span;
@@ -734,28 +758,29 @@
     // Live markers on Power plot
     const tx2 = tToX2(state.t);
     ctx.fillStyle = "#15803d";
-    ctx.beginPath(); ctx.arc(tx2, pToY(m.Pmech), 3.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx2, pToY(m.Pmech), compact ? 3.8 : 4.8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#6d28d9";
-    ctx.beginPath(); ctx.arc(tx2, pToY(m.Pelec), 3.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx2, pToY(m.Pelec), compact ? 3.8 : 4.8, 0, Math.PI * 2); ctx.fill();
+    markDrawn("power_plot");
 
     // Plot 2 Labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Power (W)", p2L, pTop - 4);
+    ctx.fillText("Power (W)", p2L, pTop - 6);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
     ctx.fillStyle = "#15803d";
-    ctx.fillText("P_mech", p2R - (compact ? 38 : 48), pTop - 4);
+    ctx.fillText("P_mech", p2R - (compact ? 36 : 56), pTop - 6);
     ctx.fillStyle = "#6d28d9";
-    ctx.fillText("P_elec", p2R, pTop - 4);
+    ctx.fillText("P_elec", p2R, pTop - 6);
 
     ctx.fillStyle = "#58544e"; ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9) + "px ui-monospace, monospace";
-    ctx.fillText(pMax.toFixed(1), p2L - 4, pTop + 7);
-    ctx.fillText("0", p2L - 4, pBot);
-    ctx.textAlign = "left"; ctx.fillText("0s", p2L, pBot + (compact ? 11 : 13));
-    ctx.textAlign = "right"; ctx.fillText(span.toFixed(1) + "s", p2R, pBot + (compact ? 11 : 13));
+    ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
+    ctx.fillText(pMax.toFixed(1), p2L - 6, pTop + (compact ? 8 : 11));
+    ctx.fillText("0", p2L - 6, pBot);
+    ctx.textAlign = "left"; ctx.fillText("0s", p2L, yTick);
+    ctx.textAlign = "right"; ctx.fillText(span.toFixed(1) + "s", p2R, yTick);
   }
 
   function updateUI() {
@@ -926,7 +951,8 @@
         Pmech: m.Pmech,
         Pelec: m.Pelec
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   autoDt();
