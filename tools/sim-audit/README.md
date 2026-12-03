@@ -22,7 +22,7 @@ node tools/sim-audit/sweep.mjs "$PWD/spring/phy102/sims" out-1240 1240 760
 node tools/sim-audit/sweep.mjs "$PWD/spring/phy102/sims" out-760  760 760   # week-page embed width
 node tools/sim-audit/sweep.mjs "$PWD/spring/phy102/sims" out-390  390 700   # phone
 # optional: only some sims
-node tools/sim-audit/sweep.mjs "$PWD/spring/phy102/sims" out hanging-balls,thin-lens-mirror 1240 760
+node tools/sim-audit/sweep.mjs "$PWD/spring/phy102/sims" out 1240 760 hanging-balls,thin-lens-mirror
 ```
 Output: `out-*/report.json` and a screenshot of every flagged state in `out-*/shots/`.
 Text drawn over shapes (a label on top of a ball or a curve) is NOT detected; look at
