@@ -138,7 +138,7 @@
     .hbtn { font-size: 10px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-rows: 295px auto minmax(0, 1fr);
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -249,6 +249,10 @@
   const state = { ...DEFAULTS };
   let showCompareOpp = false;
   let dragging = false;
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
   const cv = document.getElementById("cv");
   const stage = document.getElementById("stage");
@@ -366,139 +370,325 @@
     ctx.fill();
   }
 
-  let viewMeta = { halfX: 0.16, mapW: 400, ox: 200 };
+  function drawPillText(ctx, text, cx, cy, textCol, font, bgCol, borderCol) {
+    ctx.save();
+    ctx.font = font;
+    const tw = ctx.measureText(text).width;
+    const m = font.match(/(\d+(?:\.\d+)?)px/);
+    const fsz = m ? parseFloat(m[1]) : 12;
+    const padX = Math.max(4, fsz * 0.45);
+    const padY = Math.max(2, fsz * 0.25);
+    const bw = tw + padX * 2;
+    const bh = fsz + padY * 2;
+    ctx.fillStyle = bgCol || "rgba(255,255,255,0.92)";
+    ctx.beginPath();
+    ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, 4);
+    ctx.fill();
+    if (borderCol) {
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.fillStyle = textCol;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, cx, cy + 0.5);
+    ctx.restore();
+    return { x1: cx - bw / 2, y1: cy - bh / 2, x2: cx + bw / 2, y2: cy + bh / 2 };
+  }
+
+  function drawContourFieldLines(ctx, w, mapH, ox, oy, scale, compact) {
+    const I1 = state.I1, I2 = state.I2, d = state.d;
+    if (Math.abs(I1) < 1e-6 && Math.abs(I2) < 1e-6) return false;
+
+    const nx = compact ? 44 : 68;
+    const ny = compact ? 26 : 40;
+    const x1w = -0.5 * d, x2w = 0.5 * d;
+    const eps2 = Math.pow(d * 0.08, 2);
+
+    const potAt = (wx, wy) => {
+      const r1 = Math.sqrt((wx - x1w) * (wx - x1w) + wy * wy + eps2);
+      const r2 = Math.sqrt((wx - x2w) * (wx - x2w) + wy * wy + eps2);
+      return -I1 * Math.log(r1) - I2 * Math.log(r2);
+    };
+
+    const grid = new Float64Array((nx + 1) * (ny + 1));
+    const xPad = 8, yPad = 6;
+    const dx = (w - 2 * xPad) / nx;
+    const dy = (mapH - 2 * yPad) / ny;
+    let aMin = Infinity, aMax = -Infinity;
+
+    for (let j = 0; j <= ny; j++) {
+      const py = yPad + j * dy;
+      const wy = (oy - py) / scale;
+      for (let i = 0; i <= nx; i++) {
+        const px = xPad + i * dx;
+        const wx = (px - ox) / scale;
+        const val = potAt(wx, wy);
+        grid[j * (nx + 1) + i] = val;
+        if (Math.hypot(wx - x1w, wy) > d * 0.22 && Math.hypot(wx - x2w, wy) > d * 0.22) {
+          if (val < aMin) aMin = val;
+          if (val > aMax) aMax = val;
+        }
+      }
+    }
+    if (!isFinite(aMin) || !isFinite(aMax) || Math.abs(aMax - aMin) < 1e-9) return false;
+
+    // Choose well-spaced contour levels around both wires
+    const nLevels = compact ? 10 : 14;
+    const levels = [];
+    for (let k = 1; k <= nLevels; k++) {
+      levels.push(aMin + (k / (nLevels + 1)) * (aMax - aMin));
+    }
+
+    const placedArrows = [];
+    const minArrowDist = compact ? 44 : 66;
+    const w1x = ox + x1w * scale, w2x = ox + x2w * scale;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(4, 4, w - 8, mapH - 6);
+    ctx.clip();
+
+    ctx.strokeStyle = "rgba(3, 105, 161, 0.48)";
+    ctx.lineWidth = compact ? 1.25 : 1.55;
+
+    const interp = (p1, p2, v1, v2, lv) => {
+      const t = Math.abs(v2 - v1) > 1e-12 ? (lv - v1) / (v2 - v1) : 0.5;
+      return [p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])];
+    };
+
+    for (let l = 0; l < levels.length; l++) {
+      const lv = levels[l];
+      ctx.beginPath();
+      for (let j = 0; j < ny; j++) {
+        const y0 = yPad + j * dy, y1 = y0 + dy;
+        for (let i = 0; i < nx; i++) {
+          const x0 = xPad + i * dx, x1 = x0 + dx;
+          const v00 = grid[j * (nx + 1) + i];
+          const v10 = grid[j * (nx + 1) + i + 1];
+          const v11 = grid[(j + 1) * (nx + 1) + i + 1];
+          const v01 = grid[(j + 1) * (nx + 1) + i];
+
+          const pts = [];
+          if ((v00 < lv) !== (v10 < lv)) pts.push(interp([x0, y0], [x1, y0], v00, v10, lv));
+          if ((v10 < lv) !== (v11 < lv)) pts.push(interp([x1, y0], [x1, y1], v10, v11, lv));
+          if ((v11 < lv) !== (v01 < lv)) pts.push(interp([x1, y1], [x0, y1], v11, v01, lv));
+          if ((v01 < lv) !== (v00 < lv)) pts.push(interp([x0, y1], [x0, y0], v01, v00, lv));
+
+          if (pts.length >= 2) {
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            ctx.lineTo(pts[1][0], pts[1][1]);
+            if (pts.length === 4) {
+              ctx.moveTo(pts[2][0], pts[2][1]);
+              ctx.lineTo(pts[3][0], pts[3][1]);
+            }
+            // Place well-spaced directional arrowheads right onto contours away from center axis & wires
+            const mx = 0.5 * (pts[0][0] + pts[1][0]);
+            const my = 0.5 * (pts[0][1] + pts[1][1]);
+            if (
+              Math.abs(my - oy) > (compact ? 18 : 26) &&
+              my > (compact ? 26 : 36) && my < mapH - 12 &&
+              mx > 16 && mx < w - 16 &&
+              Math.hypot(mx - w1x, my - oy) > (compact ? 22 : 30) &&
+              Math.hypot(mx - w2x, my - oy) > (compact ? 22 : 30)
+            ) {
+              let tooClose = false;
+              for (let a = 0; a < placedArrows.length; a++) {
+                if (Math.hypot(mx - placedArrows[a][0], my - placedArrows[a][1]) < minArrowDist) {
+                  tooClose = true;
+                  break;
+                }
+              }
+              if (!tooClose) {
+                placedArrows.push([mx, my]);
+              }
+            }
+          }
+        }
+      }
+      ctx.stroke();
+    }
+
+    // Draw crisp directional arrowheads using exact field vector (Bx, -By)
+    ctx.fillStyle = "rgba(3, 105, 161, 0.82)";
+    const ah = compact ? 5.5 : 7;
+    placedArrows.forEach(([mx, my]) => {
+      const wx = (mx - ox) / scale;
+      const wy = (oy - my) / scale;
+      const { Bx, By } = field2D(wx, wy, I1, I2, d);
+      const mag = Math.hypot(Bx, By);
+      if (mag < 1e-12) return;
+      const ang = Math.atan2(-By, Bx);
+      ctx.beginPath();
+      ctx.moveTo(mx + ah * 0.6 * Math.cos(ang), my + ah * 0.6 * Math.sin(ang));
+      ctx.lineTo(mx - ah * 0.65 * Math.cos(ang - 0.5), my - ah * 0.65 * Math.sin(ang - 0.5));
+      ctx.lineTo(mx - ah * 0.65 * Math.cos(ang + 0.5), my - ah * 0.65 * Math.sin(ang + 0.5));
+      ctx.closePath();
+      ctx.fill();
+    });
+
+    ctx.restore();
+    return true;
+  }
+
+  let viewMeta = { halfX: 0.16, scale: 1200, ox: 200 };
 
   function draw() {
+    _drawn = [];
     const { ctx, w, h } = fitCanvas(cv);
     const res = compute();
+    const compact = w < 520;
     ctx.clearRect(0, 0, w, h);
 
-    const showProfile = h >= 260;
-    const mapH = showProfile ? Math.floor(h * 0.64) : h;
+    const mapH = Math.floor(h * (compact ? 0.62 : 0.64));
     const halfX = Math.max(0.16, state.d * 1.6, Math.abs(state.probeX) * 1.25);
-    const scale = (w - 40) / (2 * halfX);
-    const ox = w * 0.5, oy = mapH * 0.5;
+    const scale = (w - (compact ? 28 : 48)) / (2 * halfX);
+    const ox = w * 0.5, oy = mapH * 0.48;
     viewMeta = { halfX, scale, ox };
 
     const sx = x => ox + x * scale;
-    const sy = y => oy - y * scale;
 
-    // 2D Magnetic vector field grid in top region
-    const cols = w > 520 ? 19 : 13;
-    const rows = mapH > 200 ? 9 : 7;
-    const dxPx = (w - 36) / (cols - 1);
-    const dyPx = (mapH - 36) / (rows - 1);
-    const refB = Math.max(1e-6, (MU0 * Math.max(1, Math.abs(state.I1), Math.abs(state.I2))) / (2 * Math.PI * (state.d * 0.5)));
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const px = 18 + c * dxPx;
-        const py = 18 + r * dyPx;
-        const wx = (px - ox) / scale;
-        const wy = (oy - py) / scale;
-        // Skip very close to wires
-        if (Math.hypot(wx + state.d / 2, wy) < state.d * 0.18 || Math.hypot(wx - state.d / 2, wy) < state.d * 0.18) continue;
-        const { Bx, By } = field2D(wx, wy, state.I1, state.I2, state.d);
-        const mag = Math.hypot(Bx, By);
-        if (mag < 1e-12) continue;
-        const ux = Bx / mag, uy = -By / mag; // screen y inverted
-        const strength = Math.min(1, Math.log10(1 + (mag / refB) * 6) / Math.log10(7));
-        const len = 7 + strength * 11;
-        const alpha = 0.22 + strength * 0.58;
-        ctx.strokeStyle = "rgba(3, 105, 161, " + alpha.toFixed(2) + ")";
-        ctx.fillStyle = "rgba(3, 105, 161, " + alpha.toFixed(2) + ")";
-        ctx.lineWidth = 1.3;
-        const x1 = px - ux * len * 0.5, y1 = py - uy * len * 0.5;
-        const x2 = px + ux * len * 0.5, y2 = py + uy * len * 0.5;
-        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-        const a = Math.atan2(y2 - y1, x2 - x1);
-        ctx.beginPath();
-        ctx.moveTo(x2, y2);
-        ctx.lineTo(x2 - 4 * Math.cos(a - 0.5), y2 - 4 * Math.sin(a - 0.5));
-        ctx.lineTo(x2 - 4 * Math.cos(a + 0.5), y2 - 4 * Math.sin(a + 0.5));
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
+    // 1. Clean smooth curved magnetic field lines with spaced directional arrowheads
+    const fieldOk = drawContourFieldLines(ctx, w, mapH, ox, oy, scale, compact);
+    if (fieldOk) markDrawn("field_map_2d");
 
     // Center x-axis line
-    ctx.strokeStyle = "#d8d4ca";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#cfc9be";
+    ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(12, oy); ctx.lineTo(w - 12, oy); ctx.stroke();
 
     // Wire positions
     const w1x = sx(-state.d * 0.5), w2x = sx(state.d * 0.5);
+    const wireR = compact ? 10 : 13.5;
 
-    // Force arrows (Attract inward green vs Repel outward red)
+    // 2. Force arrows (Attract inward green vs Repel outward red) — clamped cleanly so zero overlap
     if (Math.abs(state.I1 * state.I2) > 1e-6) {
       const fCol = res.attractive ? "#15803d" : "#b91c1c";
-      const fLen = Math.min(44, Math.max(18, 16 + Math.log10(1 + res.FperL * 1e5) * 14));
+      const gapHalf = Math.max(12, (w2x - w1x) * 0.5 - wireR - (compact ? 10 : 14));
+      const desiredLen = compact ? Math.min(34, 16 + Math.log10(1 + res.FperL * 1e5) * 10) : Math.min(54, 22 + Math.log10(1 + res.FperL * 1e5) * 16);
+      const fLen = res.attractive ? Math.min(desiredLen, Math.max(14, gapHalf)) : desiredLen;
       if (res.attractive) {
-        drawArrow(ctx, w1x + 14, oy, w1x + 14 + fLen, oy, fCol, 2.5);
-        drawArrow(ctx, w2x - 14, oy, w2x - 14 - fLen, oy, fCol, 2.5);
+        drawArrow(ctx, w1x + wireR + 3, oy, w1x + wireR + 3 + fLen, oy, fCol, compact ? 2.2 : 3);
+        drawArrow(ctx, w2x - wireR - 3, oy, w2x - wireR - 3 - fLen, oy, fCol, compact ? 2.2 : 3);
       } else {
-        drawArrow(ctx, w1x - 14, oy, w1x - 14 - fLen, oy, fCol, 2.5);
-        drawArrow(ctx, w2x + 14, oy, w2x + 14 + fLen, oy, fCol, 2.5);
+        drawArrow(ctx, w1x - wireR - 3, oy, w1x - wireR - 3 - fLen, oy, fCol, compact ? 2.2 : 3);
+        drawArrow(ctx, w2x + wireR + 3, oy, w2x + wireR + 3 + fLen, oy, fCol, compact ? 2.2 : 3);
       }
-      ctx.fillStyle = fCol;
-      ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(res.attractive ? "ATTRACT" : "REPEL", ox, oy - 24);
+      const badgeTxt = (res.attractive ? "ATTRACT  " : "REPEL  ") + "F/L = " + fmtForce(res.FperL);
+      drawPillText(
+        ctx,
+        badgeTxt,
+        ox,
+        oy - (compact ? 28 : 68),
+        fCol,
+        (compact ? "700 9.5px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
+        "rgba(255,255,255,0.94)",
+        res.attractive ? "rgba(21,128,61,0.35)" : "rgba(185,28,28,0.35)"
+      );
+      markDrawn("force_arrows");
     }
 
-    // Draw Wire 1 & Wire 2 symbols (dot = out +z, cross = in -z)
-    [[w1x, state.I1, "I₁"], [w2x, state.I2, "I₂"]].forEach(([wx, cur, lbl]) => {
+    // 3. Draw Wire 1 & Wire 2 symbols with guaranteed separated label pills
+    const lblFont = (compact ? "700 9.5px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    const minSep = compact ? 74 : 104;
+    let l1x = w1x, l2x = w2x;
+    if (l2x - l1x < minSep) {
+      const mid = (w1x + w2x) * 0.5;
+      l1x = mid - minSep * 0.5;
+      l2x = mid + minSep * 0.5;
+    }
+    const wireLblY = oy + wireR + (compact ? 14 : 20);
+
+    [[w1x, l1x, state.I1, "I₁"], [w2x, l2x, state.I2, "I₂"]].forEach(([wx, lx, cur, lbl]) => {
       const col = cur >= 0 ? "#0369a1" : "#c2410c";
       ctx.fillStyle = "#ffffff";
       ctx.strokeStyle = col;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.arc(wx, oy, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = compact ? 2.4 : 3;
+      ctx.beginPath(); ctx.arc(wx, oy, wireR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       if (Math.abs(cur) > 1e-6) {
         if (cur > 0) {
           ctx.fillStyle = col;
-          ctx.beginPath(); ctx.arc(wx, oy, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(wx, oy, compact ? 3.5 : 4.8, 0, Math.PI * 2); ctx.fill();
         } else {
+          const cr = compact ? 4.5 : 6;
           ctx.strokeStyle = col;
-          ctx.lineWidth = 2.2;
+          ctx.lineWidth = compact ? 2 : 2.5;
           ctx.beginPath();
-          ctx.moveTo(wx - 5, oy - 5); ctx.lineTo(wx + 5, oy + 5);
-          ctx.moveTo(wx + 5, oy - 5); ctx.lineTo(wx - 5, oy + 5);
+          ctx.moveTo(wx - cr, oy - cr); ctx.lineTo(wx + cr, oy + cr);
+          ctx.moveTo(wx + cr, oy - cr); ctx.lineTo(wx - cr, oy + cr);
           ctx.stroke();
         }
       }
-      ctx.fillStyle = "#1e1c1a";
-      ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(lbl + "=" + cur.toFixed(1) + "A", wx, oy + 24);
+      drawPillText(ctx, lbl + "=" + cur.toFixed(1) + "A", lx, wireLblY, col, lblFont, "rgba(255,255,255,0.93)", "#e2ded5");
     });
+    markDrawn("wires");
 
-    // Probe marker at (probeX, 0) + live By arrow
+    // 4. Clean distance 'd' dimension bracket below wire labels
+    const dimY = wireLblY + (compact ? 18 : 26);
+    if (dimY < mapH - 8) {
+      ctx.strokeStyle = "#58544e";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(w1x, dimY); ctx.lineTo(w2x, dimY);
+      ctx.moveTo(w1x, dimY - 5); ctx.lineTo(w1x, dimY + 5);
+      ctx.moveTo(w2x, dimY - 5); ctx.lineTo(w2x, dimY + 5);
+      ctx.stroke();
+      drawPillText(
+        ctx,
+        "d = " + (state.d * 100).toFixed(1) + " cm",
+        ox,
+        dimY,
+        "#1e1c1a",
+        (compact ? "700 9px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
+        "rgba(255,255,255,0.94)",
+        null
+      );
+    }
+
+    // 5. Probe marker at (probeX, 0) + live By arrow & clean non-overlapping pill
     const px = sx(state.probeX);
     if (Math.abs(res.ByProbe) > 1e-10) {
-      const byLen = Math.min(46, 12 + Math.log10(1 + Math.abs(res.ByProbe) * 1e5) * 14);
+      const byLen = compact
+        ? Math.min(34, 12 + Math.log10(1 + Math.abs(res.ByProbe) * 1e5) * 10)
+        : Math.min(54, 16 + Math.log10(1 + Math.abs(res.ByProbe) * 1e5) * 16);
       const dir = res.ByProbe > 0 ? -1 : 1; // +y is UP on screen
-      drawArrow(ctx, px, oy, px, oy + dir * byLen, "#6d28d9", 2.4);
+      drawArrow(ctx, px, oy, px, oy + dir * byLen, "#6d28d9", compact ? 2.2 : 2.8);
+      if (!compact) {
+        const lblX = Math.max(62, Math.min(w - 62, px + (px > w * 0.72 ? -64 : 64)));
+        const lblY = Math.max(46, Math.min(mapH - 18, oy + dir * (byLen * 0.62)));
+        drawPillText(ctx, "B_y=" + fmtB(res.ByProbe), lblX, lblY, "#6d28d9", "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", "rgba(255,255,255,0.93)", "rgba(109,40,217,0.3)");
+      }
     }
     ctx.fillStyle = "#6d28d9";
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(px, oy, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(px, oy, compact ? 4.8 : 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    markDrawn("probe_marker");
 
     // Top-left hint badge
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    const hintFont = (compact ? "600 9px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    const hintTxt = compact ? "⊙ +I  ⊗ −I  Drag probe" : "⊙ +I (out)   ⊗ −I (in)   •   Drag probe";
+    ctx.font = hintFont;
+    const hw = ctx.measureText(hintTxt).width + (compact ? 14 : 20);
+    const hh = compact ? 19 : 25;
+    ctx.fillStyle = "rgba(255,255,255,0.93)";
     ctx.strokeStyle = "#d8d4ca";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(10, 8, 224, 22, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(10, 7, hw, hh, 5); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "left";
-    ctx.fillText("⊙ +I (out)   ⊗ −I (in)   Drag probe", 16, 22);
+    ctx.fillText(hintTxt, 18, compact ? 19 : 23);
 
-    // --- BOTTOM 1D PROFILE: B_y(x) along x-axis ---
-    if (showProfile) {
-      const pt = mapH + 14, pb = 22, ml = 46, mr = 16;
-      const pw = Math.max(80, w - ml - mr);
-      const ph = Math.max(50, h - pt - pb);
+    // --- BOTTOM 1D PROFILE: B_y(x) along x-axis (always drawn on desktop AND phone!) ---
+    {
+      const pt = mapH + (compact ? 14 : 22);
+      const pb = compact ? 22 : 34;
+      const ml = compact ? 44 : 62;
+      const mr = compact ? 10 : 18;
+      const pw = Math.max(70, w - ml - mr);
+      const ph = Math.max(46, h - pt - pb);
+      const refB = Math.max(1e-6, (MU0 * Math.max(1, Math.abs(state.I1), Math.abs(state.I2))) / (2 * Math.PI * (state.d * 0.5)));
       const bClip = Math.max(5e-5, refB * 2.5);
       const yMid = pt + ph * 0.5;
       const yOfB = b => yMid - (Math.max(-bClip, Math.min(bClip, b)) / bClip) * (ph * 0.44);
@@ -518,7 +708,7 @@
         ctx.save();
         if (dashed) ctx.setLineDash([4, 4]);
         ctx.strokeStyle = color;
-        ctx.lineWidth = dashed ? 1.6 : 2.2;
+        ctx.lineWidth = dashed ? 1.8 : 2.5;
         ctx.beginPath();
         let started = false;
         const N = 220;
@@ -540,29 +730,34 @@
         drawByCurve(state.I1, -state.I2, "#c2410c", true);
       }
       drawByCurve(state.I1, state.I2, "#0369a1", false);
+      markDrawn("by_plot");
 
       // Probe marker on profile
       const ppx = xOfW(Math.max(-halfX, Math.min(halfX, state.probeX)));
       ctx.fillStyle = "#6d28d9";
-      ctx.beginPath(); ctx.arc(ppx, yOfB(res.ByProbe), 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ppx, yOfB(res.ByProbe), compact ? 3.8 : 5, 0, Math.PI * 2); ctx.fill();
 
       ctx.fillStyle = "#58544e";
-      ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.font = (compact ? "600 8.5px " : "600 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textAlign = "right";
-      ctx.fillText("+" + (bClip * 1e6).toFixed(0) + "µT", ml - 4, pt + 9);
-      ctx.fillText("0", ml - 4, yMid + 3);
-      ctx.fillText("-" + (bClip * 1e6).toFixed(0) + "µT", ml - 4, pt + ph - 2);
+      ctx.fillText("+" + (bClip * 1e6).toFixed(0) + "µT", ml - 5, pt + (compact ? 8 : 11));
+      ctx.fillText("0", ml - 5, yMid + 4);
+      ctx.fillText("-" + (bClip * 1e6).toFixed(0) + "µT", ml - 5, pt + ph - 2);
 
       ctx.textAlign = "left";
+      ctx.font = (compact ? "700 8.8px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+      const t1 = "— B_y(x) along y=0";
       ctx.fillStyle = "#0369a1";
-      ctx.fillText("— B_y(x) along y=0", ml + 6, pt - 3);
+      ctx.fillText(t1, ml + 4, pt - (compact ? 4 : 6));
       if (showCompareOpp) {
+        const t1w = ctx.measureText(t1).width;
         ctx.fillStyle = "#c2410c";
-        ctx.fillText("--- Opposite I₂", ml + 130, pt - 3);
+        ctx.fillText("--- Opposite I₂", ml + 4 + t1w + (compact ? 10 : 18), pt - (compact ? 4 : 6));
       }
       ctx.fillStyle = "#58544e";
+      ctx.font = (compact ? "700 9px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("Position x (−" + (halfX * 100).toFixed(0) + " to +" + (halfX * 100).toFixed(0) + " cm)", ml + pw / 2, pt + ph + 14);
+      ctx.fillText("Position x (−" + (halfX * 100).toFixed(0) + " to +" + (halfX * 100).toFixed(0) + " cm)", ml + pw / 2, pt + ph + (compact ? 14 : 22));
     }
   }
 
@@ -651,7 +846,8 @@
         FperL: r.FperL,
         attractive: r.attractive
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   update();

@@ -68,7 +68,7 @@
   .stage canvas:active { cursor: grabbing; }
   .readouts {
     grid-area: readouts;
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    display: grid; grid-template-columns: 1.55fr 1fr 1.05fr 0.88fr 0.96fr 0.96fr;
     gap: 5px; padding: 4px 10px 8px; min-width: 0;
   }
   .ro {
@@ -148,17 +148,17 @@
     .hbtn { font-size: 10px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-rows: 228px auto minmax(0, 1fr);
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
     .readouts {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: 1.24fr 0.88fr 0.88fr;
       gap: 3px; padding: 2px 6px 4px;
     }
     .ro { padding: 2px 5px; }
-    .ro-k { font-size: 8.5px; }
-    .ro-v { font-size: 10.5px; }
+    .ro-k { font-size: 8.5px; letter-spacing: 0.02em; }
+    .ro-v { font-size: 10px; }
     .ctrl {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
       align-content: start; gap: 4px 5px;
@@ -317,6 +317,7 @@
       element,
       f: fSafe,
       do_,
+      ho,
       di,
       m,
       hi,
@@ -410,60 +411,144 @@
 
   // Viewport transform stored for drag mapping
   let viewMeta = { cx: 300, cy: 200, sx: 400, sy: 1000 };
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
+  function segVisible(x1, y1, x2, y2, w, h) {
+    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return false;
+    if (Math.hypot(x2 - x1, y2 - y1) < 0.5) return false;
+    if (Math.max(x1, x2) < 0 || Math.min(x1, x2) > w || Math.max(y1, y2) < 0 || Math.min(y1, y2) > h) return false;
+    return true;
+  }
 
-  function drawVerticalArrow(ctx, x, y0, y1, color, width, dashed, label) {
+  function drawPillLabel(ctx, text, x, y, fg, fontStr, align, w, h) {
+    ctx.save();
+    ctx.font = fontStr;
+    const tw = ctx.measureText(text).width;
+    const padX = 5;
+    const fSize = parseFloat(fontStr.match(/(\d+(?:\.\d+)?)px/)?.[1] || "12");
+    const bh = Math.round(fSize + 6);
+    const bw = tw + padX * 2;
+    let bx = align === "right" ? x - bw : (align === "left" ? x : x - bw * 0.5);
+    let by = y - bh * 0.5;
+    bx = Math.max(6, Math.min(w - bw - 6, bx));
+    by = Math.max(32, Math.min(h - bh - 24, by));
+    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 4);
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+    ctx.restore();
+  }
+
+  function drawVerticalArrow(ctx, x, y0, y1, color, width, dashed, label, fontStr, w, h) {
+    if (!Number.isFinite(x) || !Number.isFinite(y0) || !Number.isFinite(y1)) return false;
+    const y1Clamped = Math.max(20, Math.min(h - 24, y1));
     ctx.save();
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = width;
-    if (dashed) ctx.setLineDash([5, 4]);
+    if (dashed) ctx.setLineDash([6, 4]);
     ctx.beginPath();
     ctx.moveTo(x, y0);
-    ctx.lineTo(x, y1);
+    ctx.lineTo(x, y1Clamped);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const dir = y1 < y0 ? -1 : 1;
-    const head = Math.min(10, Math.max(5, Math.abs(y1 - y0) * 0.35));
-    ctx.beginPath();
-    ctx.moveTo(x, y1);
-    ctx.lineTo(x - head * 0.55, y1 - dir * head);
-    ctx.lineTo(x + head * 0.55, y1 - dir * head);
-    ctx.closePath();
-    ctx.fill();
-
-    if (label) {
-      ctx.font = "700 10.5px ui-monospace, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(label, x, y1 + (dir < 0 ? -7 : 13));
+    const dir = y1Clamped < y0 ? -1 : 1;
+    const len = Math.abs(y1Clamped - y0);
+    if (len >= 3) {
+      const head = Math.min(12, Math.max(6, len * 0.32));
+      ctx.beginPath();
+      ctx.moveTo(x, y1Clamped);
+      ctx.lineTo(x - head * 0.55, y1Clamped - dir * head);
+      ctx.lineTo(x + head * 0.55, y1Clamped - dir * head);
+      ctx.closePath();
+      ctx.fill();
     }
     ctx.restore();
+
+    if (label) {
+      const ly = y1Clamped + (dir < 0 ? -13 : 15);
+      drawPillLabel(ctx, label, x, ly, color, fontStr, "center", w, h);
+    }
+    return x >= 0 && x <= w;
   }
 
-  function drawRaySegment(ctx, x1, y1, x2, y2, color, width, dashed) {
+  function drawRaySegment(ctx, x1, y1, x2, y2, color, width, dashed, withArrow, w, h) {
+    if (!segVisible(x1, y1, x2, y2, w, h)) return false;
     ctx.save();
     ctx.strokeStyle = color;
+    ctx.fillStyle = color;
     ctx.lineWidth = width;
-    if (dashed) ctx.setLineDash([5, 4]);
+    if (dashed) ctx.setLineDash([6, 4]);
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (withArrow && !dashed) {
+      // Place arrowhead on the visible portion of the segment
+      let t0 = 0, t1 = 1;
+      const dx = x2 - x1, dy = y2 - y1;
+      const clips = [
+        [-dx, x1 - 12],
+        [dx, (w - 12) - x1],
+        [-dy, y1 - 30],
+        [dy, (h - 26) - y1]
+      ];
+      let ok = true;
+      for (let i = 0; i < 4; i++) {
+        const p = clips[i][0], q = clips[i][1];
+        if (Math.abs(p) < 1e-9) {
+          if (q < 0) { ok = false; break; }
+        } else {
+          const r = q / p;
+          if (p < 0) { if (r > t1) { ok = false; break; } if (r > t0) t0 = r; }
+          else { if (r < t0) { ok = false; break; } if (r < t1) t1 = r; }
+        }
+      }
+      if (ok && t1 > t0) {
+        const visLen = Math.hypot(dx * (t1 - t0), dy * (t1 - t0));
+        if (visLen > 24) {
+          const tm = t0 + (t1 - t0) * 0.52;
+          const mx = x1 + dx * tm;
+          const my = y1 + dy * tm;
+          const ang = Math.atan2(dy, dx);
+          const sz = Math.max(6.5, width * 3.1);
+          ctx.beginPath();
+          ctx.moveTo(mx + Math.cos(ang) * sz * 0.85, my + Math.sin(ang) * sz * 0.85);
+          ctx.lineTo(mx + Math.cos(ang + 2.48) * sz * 0.85, my + Math.sin(ang + 2.48) * sz * 0.85);
+          ctx.lineTo(mx + Math.cos(ang - 2.48) * sz * 0.85, my + Math.sin(ang - 2.48) * sz * 0.85);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
     ctx.restore();
+    return true;
   }
 
   function drawLensShape(ctx, cx, cy, halfH, isConv) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(halfH) || halfH < 10) return false;
     ctx.save();
     ctx.fillStyle = "rgba(3, 105, 161, 0.14)";
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     if (isConv) {
+      const bulge = Math.max(14, Math.min(26, halfH * 0.14));
       ctx.moveTo(cx, cy - halfH);
-      ctx.quadraticCurveTo(cx + 18, cy, cx, cy + halfH);
-      ctx.quadraticCurveTo(cx - 18, cy, cx, cy - halfH);
+      ctx.quadraticCurveTo(cx + bulge, cy, cx, cy + halfH);
+      ctx.quadraticCurveTo(cx - bulge, cy, cx, cy - halfH);
     } else {
-      const wTop = 10, wMid = 3;
+      const wTop = Math.max(10, Math.min(16, halfH * 0.08));
+      const wMid = Math.max(3, wTop * 0.28);
       ctx.moveTo(cx - wTop, cy - halfH);
       ctx.lineTo(cx + wTop, cy - halfH);
       ctx.quadraticCurveTo(cx + wMid, cy, cx + wTop, cy + halfH);
@@ -475,28 +560,57 @@
     ctx.stroke();
 
     // Principal plane dashed line
-    ctx.strokeStyle = "rgba(3, 105, 161, 0.45)";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(3, 105, 161, 0.5)";
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(cx, cy - halfH - 8);
-    ctx.lineTo(cx, cy + halfH + 8);
+    ctx.moveTo(cx, cy - halfH - 10);
+    ctx.lineTo(cx, cy + halfH + 10);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Standard thin-lens tip chevrons (outward for converging, inward for diverging)
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.2;
+    const tipYTop = cy - halfH - 4;
+    const tipYBot = cy + halfH + 4;
+    const aw = 7, ah = 7;
+    ctx.beginPath();
+    if (isConv) {
+      ctx.moveTo(cx - aw, tipYTop + ah); ctx.lineTo(cx, tipYTop); ctx.lineTo(cx + aw, tipYTop + ah);
+      ctx.moveTo(cx - aw, tipYBot - ah); ctx.lineTo(cx, tipYBot); ctx.lineTo(cx + aw, tipYBot - ah);
+    } else {
+      ctx.moveTo(cx - aw, tipYTop - ah * 0.5); ctx.lineTo(cx, tipYTop + ah * 0.6); ctx.lineTo(cx + aw, tipYTop - ah * 0.5);
+      ctx.moveTo(cx - aw, tipYBot + ah * 0.5); ctx.lineTo(cx, tipYBot - ah * 0.6); ctx.lineTo(cx + aw, tipYBot + ah * 0.5);
+    }
     ctx.stroke();
     ctx.restore();
+    return true;
   }
 
   function drawMirrorShape(ctx, cx, cy, halfH, isConcave) {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(halfH) || halfH < 10) return false;
     ctx.save();
-    const sag = isConcave ? -16 : 16; // concave curves left at top/bottom toward object
+    const sagMag = Math.max(12, Math.min(24, halfH * 0.13));
+    const sag = isConcave ? -sagMag : sagMag; // concave curves left toward object
     // Paraxial plane
-    ctx.strokeStyle = "rgba(88, 84, 78, 0.35)";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(88, 84, 78, 0.4)";
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 3]);
     ctx.beginPath();
     ctx.moveTo(cx, cy - halfH - 8);
     ctx.lineTo(cx, cy + halfH + 8);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Subtle reflective backing band
+    ctx.strokeStyle = "rgba(3, 105, 161, 0.22)";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx + sag + 3, cy - halfH);
+    ctx.quadraticCurveTo(cx - sag * 0.5 + 3, cy, cx + sag + 3, cy + halfH);
+    ctx.stroke();
 
     // Reflective surface
     ctx.strokeStyle = "#0369a1";
@@ -507,26 +621,37 @@
     ctx.stroke();
 
     // Back hatching
-    ctx.strokeStyle = "#8a857d";
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 14; i++) {
-      const t = i / 14;
+    ctx.strokeStyle = "#7a756c";
+    ctx.lineWidth = 1.1;
+    const steps = Math.max(12, Math.round(halfH / 10));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
       const omt = 1 - t;
       const bx = omt * omt * (cx + sag) + 2 * omt * t * (cx - sag * 0.5) + t * t * (cx + sag);
       const by = (cy - halfH) + t * (2 * halfH);
       ctx.beginPath();
-      ctx.moveTo(bx + 1, by);
-      ctx.lineTo(bx + 8, by + 5);
+      ctx.moveTo(bx + 2, by);
+      ctx.lineTo(bx + 10, by + 6);
       ctx.stroke();
     }
     ctx.restore();
+    return true;
   }
 
   function render() {
+    _drawn = [];
     const ph = computeOptics(state.element, state.f, state.do_, state.ho);
 
-    // Readouts
-    roDi.textContent = ph.atFocus ? "∞ (at focus)" : `${(ph.di * 100).toFixed(1)} cm (${ph.di.toFixed(3)} m)`;
+    // Readouts (formatted cleanly to prevent truncation at both 1240 and 390)
+    if (ph.atFocus) {
+      roDi.textContent = "∞ (at focus)";
+    } else if (Math.abs(ph.di) >= 10) {
+      roDi.textContent = `${ph.di.toFixed(1)} m`;
+    } else if (Math.abs(ph.di) >= 1.0) {
+      roDi.textContent = `${(ph.di * 100).toFixed(0)} cm (${ph.di.toFixed(2)} m)`;
+    } else {
+      roDi.textContent = `${(ph.di * 100).toFixed(1)} cm (${ph.di.toFixed(3)} m)`;
+    }
     roMag.textContent = ph.atFocus ? "∞" : `${ph.m >= 0 ? "+" : ""}${ph.m.toFixed(2)}×`;
     roHi.textContent = ph.atFocus ? "∞" : `${(ph.hi * 100).toFixed(2)} cm`;
     roType.textContent = ph.atFocus ? "AT INFINITY" : (ph.isReal ? "REAL" : "VIRTUAL");
@@ -537,224 +662,358 @@
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
 
-    // Compute world bounds in meters
+    const compact = w < 520;
+    const fTick = compact ? 10 : 12;
+    const fMarker = compact ? 10.5 : 12.5;
+    const fArrow = compact ? 10.5 : 12.5;
+    const fBadge = compact ? 10.5 : 12.5;
+    const fLegend = compact ? 10 : 12;
+
+    // Compute world bounds in meters so diagram fills canvas cleanly
     const xImg = ph.element === "lens" ? ph.di : -ph.di;
-    const xImgVis = Math.max(-1.8, Math.min(1.8, xImg));
-    const maxSpanX = Math.max(
-      0.55,
-      ph.do_ * 1.25,
-      Math.abs(ph.f) * 2.4,
-      Math.abs(ph.atFocus ? 0.6 : xImgVis) * 1.22
-    );
-    const cx = ph.element === "lens" ? w * 0.50 : w * 0.55;
-    const cy = h * 0.52;
-    const sx = Math.min((cx - 28) / maxSpanX, (w - cx - 28) / maxSpanX);
-    const maxY = Math.max(0.08, ph.ho * 2.1, Math.min(0.45, Math.abs(ph.atFocus ? ph.ho : ph.hi) * 1.45));
-    const sy = Math.min((h * 0.40) / maxY, sx * 3.0);
+    const xImgVis = ph.atFocus ? 0 : Math.max(-1.6, Math.min(1.6, xImg));
+    const absF = Math.abs(ph.f);
+
+    let leftNeed = Math.max(0.28, ph.do_ * 1.18);
+    let rightNeed = 0.22;
+    if (ph.element === "lens") {
+      leftNeed = Math.max(leftNeed, absF * 2.18);
+      rightNeed = Math.max(0.28, absF * 2.18);
+    } else {
+      if (ph.f > 0) {
+        leftNeed = Math.max(leftNeed, absF * 2.18);
+        rightNeed = Math.max(0.16, ph.isReal ? absF * 0.65 : absF * 1.4);
+      } else {
+        rightNeed = Math.max(0.28, absF * 2.18);
+      }
+    }
+    if (!ph.atFocus) {
+      if (xImgVis < 0) leftNeed = Math.max(leftNeed, Math.abs(xImgVis) * 1.18);
+      else rightNeed = Math.max(rightNeed, Math.abs(xImgVis) * 1.18);
+    }
+    if (state.compare) {
+      const phB = computeOptics(state.element, -state.f, state.do_, state.ho);
+      if (!phB.atFocus) {
+        const xB = phB.element === "lens" ? phB.di : -phB.di;
+        const xBVis = Math.max(-1.6, Math.min(1.6, xB));
+        if (xBVis < 0) leftNeed = Math.max(leftNeed, Math.abs(xBVis) * 1.15);
+        else rightNeed = Math.max(rightNeed, Math.abs(xBVis) * 1.15);
+      }
+    }
+
+    const padX = compact ? 18 : 28;
+    const cxFrac = Math.min(0.72, Math.max(0.32, leftNeed / (leftNeed + rightNeed)));
+    const cx = ph.element === "lens"
+      ? (padX + (w - padX * 2) * Math.min(0.60, Math.max(0.40, cxFrac)))
+      : (padX + (w - padX * 2) * cxFrac);
+    const cy = h * (compact ? 0.54 : 0.52);
+    const sx = Math.min((cx - padX) / leftNeed, (w - cx - padX) / rightNeed);
+
+    const hiForScale = ph.atFocus ? ph.ho : Math.min(0.38, Math.abs(ph.hi));
+    const maxY = Math.max(0.06, ph.ho * 1.65, hiForScale * 1.32);
+    const topRoom = cy - (compact ? 38 : 48);
+    const botRoom = h - cy - (compact ? 26 : 34);
+    const sy = Math.min(Math.min(topRoom, botRoom) / maxY, sx * 3.4);
     viewMeta = { cx, cy, sx, sy };
 
     const toX = xm => cx + xm * sx;
     const toY = ym => cy - ym * sy;
 
-    // Subtle vertical grid lines every 10cm or 20cm
-    const tickCm = maxSpanX > 1.2 ? 20 : 10;
+    // Subtle vertical grid lines
+    const totalSpanM = (w - padX * 2) / sx;
+    const tickCm = totalSpanM > 2.4 ? 40 : (totalSpanM > 1.35 ? 20 : 10);
     const tickM = tickCm * 0.01;
     ctx.save();
     ctx.strokeStyle = "#eceae3";
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#7a756c";
-    ctx.font = "500 9.5px ui-monospace, monospace";
+    ctx.fillStyle = "#6c675e";
+    ctx.font = `500 ${fTick}px ui-monospace, monospace`;
     ctx.textAlign = "center";
-    const maxN = Math.ceil(maxSpanX / tickM) + 2;
-    for (let k = -maxN; k <= maxN; k++) {
+    ctx.textBaseline = "alphabetic";
+    const kMin = Math.floor((14 - cx) / (sx * tickM));
+    const kMax = Math.ceil((w - 14 - cx) / (sx * tickM));
+    const minTickGap = compact ? 28 : 38;
+    let lastLblX = -999;
+    for (let k = kMin; k <= kMax; k++) {
       const gx = toX(k * tickM);
       if (gx < 16 || gx > w - 16) continue;
       ctx.beginPath();
-      ctx.moveTo(gx, 28);
-      ctx.lineTo(gx, h - 18);
+      ctx.moveTo(gx, 32);
+      ctx.lineTo(gx, h - (compact ? 18 : 22));
       ctx.stroke();
-      if (k !== 0) {
-        ctx.fillText(`${k * tickCm}`, gx, h - 6);
+      if (k === 0 || gx - lastLblX >= minTickGap) {
+        if (k !== 0 && Math.abs(gx - cx) < minTickGap * 0.85) continue;
+        ctx.fillText(k === 0 ? "0 cm" : `${k * tickCm}`, gx, h - (compact ? 5 : 7));
+        lastLblX = gx;
       }
     }
-    ctx.fillText("0 cm", cx, h - 6);
     ctx.restore();
 
     // Optical axis
-    ctx.strokeStyle = "#58544e";
-    ctx.lineWidth = 1.2;
+    ctx.save();
+    ctx.strokeStyle = "#4b4742";
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(8, cy);
     ctx.lineTo(w - 8, cy);
     ctx.stroke();
+    ctx.restore();
+    markDrawn("axis");
 
-    // Draw element
-    const elHalfH = Math.min(h * 0.39, Math.max(44, sy * ph.ho * 1.55));
+    // Draw element (sized cleanly to cover ray intersections & fill vertical space)
+    const maxRayHitY = Math.max(ph.ho, ph.atFocus ? ph.ho : Math.min(maxY * 0.92, Math.abs(ph.hi)));
+    const elHalfH = Math.min(Math.min(topRoom, botRoom) * 0.96, Math.max(compact ? 48 : 88, sy * maxRayHitY * 1.25));
     if (ph.element === "lens") {
-      drawLensShape(ctx, cx, cy, elHalfH, ph.f > 0);
+      if (drawLensShape(ctx, cx, cy, elHalfH, ph.f > 0)) markDrawn("lens");
     } else {
-      drawMirrorShape(ctx, cx, cy, elHalfH, ph.f > 0);
+      if (drawMirrorShape(ctx, cx, cy, elHalfH, ph.f > 0)) markDrawn("mirror");
     }
 
     // Focal points and 2F/C markers
-    function drawMarker(xm, label, color) {
+    function drawMarker(xm, label, color, isFocal) {
       const px = toX(xm);
-      if (px < 12 || px > w - 12) return;
+      if (!Number.isFinite(px) || px < 14 || px > w - 14) return;
       ctx.save();
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(px, cy, 3.8, 0, Math.PI * 2);
+      ctx.arc(px, cy, compact ? 3.8 : 4.6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = "700 10px ui-monospace, monospace";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.font = `700 ${fMarker}px ui-monospace, monospace`;
       ctx.textAlign = "center";
-      ctx.fillText(label, px, cy + 15);
+      ctx.textBaseline = "top";
+      ctx.fillStyle = color;
+      ctx.fillText(label, px, cy + (compact ? 7 : 9));
       ctx.restore();
+      if (isFocal) markDrawn("focal_points");
     }
 
     if (ph.element === "lens") {
-      drawMarker(-Math.abs(ph.f), ph.f > 0 ? "F" : "F'", "#b91c1c");
-      drawMarker(+Math.abs(ph.f), ph.f > 0 ? "F'" : "F", "#b91c1c");
-      drawMarker(-2 * Math.abs(ph.f), "2F", "#7a756c");
-      drawMarker(+2 * Math.abs(ph.f), "2F'", "#7a756c");
+      drawMarker(-absF, ph.f > 0 ? "F" : "F'", "#b91c1c", true);
+      drawMarker(+absF, ph.f > 0 ? "F'" : "F", "#b91c1c", true);
+      drawMarker(-2 * absF, "2F", "#6c675e", false);
+      drawMarker(+2 * absF, "2F'", "#6c675e", false);
     } else {
-      drawMarker(-ph.f, "F", "#b91c1c");
-      drawMarker(-2 * ph.f, "C", "#7a756c");
-    }
-
-    // Optional Compare -f ghost image
-    if (state.compare) {
-      const phB = computeOptics(state.element, -state.f, state.do_, state.ho);
-      if (!phB.atFocus) {
-        const xImgB = phB.element === "lens" ? phB.di : -phB.di;
-        const pxB = toX(xImgB);
-        if (pxB > 12 && pxB < w - 12) {
-          drawVerticalArrow(ctx, pxB, cy, toY(phB.hi), "rgba(109, 40, 217, 0.55)", 2, true, `Case B (−f)`);
-        }
-      }
-      ctx.fillStyle = "#6d28d9";
-      ctx.font = "600 10px ui-monospace, monospace";
-      ctx.textAlign = "right";
-      ctx.fillText(`Compare −f: d_i=${(phB.di * 100).toFixed(1)} cm, m=${phB.m.toFixed(2)}× (${phB.isReal ? "Real" : "Virt"})`, w - 10, h - 22);
+      drawMarker(-ph.f, "F", "#b91c1c", true);
+      drawMarker(-2 * ph.f, "C", "#6c675e", false);
     }
 
     // World horizontal edge coordinates for extending rays
     const worldLeft = (8 - cx) / sx;
     const worldRight = (w - 8 - cx) / sx;
-
     const xo = -ph.do_;
     const yo = ph.ho;
 
+    // Clip all rays cleanly inside the plot region
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(8, compact ? 30 : 34, w - 16, h - (compact ? 48 : 58));
+    ctx.clip();
+
+    const rayW = compact ? 1.9 : 2.3;
+    const extW = compact ? 1.5 : 1.8;
+
     // --- Principal Ray 1 (Parallel -> Focus): Blue ---
-    drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(yo), "#0369a1", 2.0, false);
+    let r1Ok = drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(yo), "#0369a1", rayW, false, true, w, h);
     if (ph.element === "lens") {
-      // Transmitted right side from (0, yo) with slope s1 = -yo / f
       const s1 = -yo / ph.f;
-      const xr = worldRight;
-      drawRaySegment(ctx, toX(0), toY(yo), toX(xr), toY(yo + s1 * xr), "#0369a1", 2.0, false);
-      if (!ph.isReal && !ph.atFocus) {
-        drawRaySegment(ctx, toX(0), toY(yo), toX(xImg), toY(ph.hi), "#0369a1", 1.5, true);
+      r1Ok = drawRaySegment(ctx, toX(0), toY(yo), toX(worldRight), toY(yo + s1 * worldRight), "#0369a1", rayW, false, true, w, h) || r1Ok;
+      if (!ph.isReal && !ph.atFocus && Number.isFinite(ph.di)) {
+        if (drawRaySegment(ctx, toX(0), toY(yo), toX(xImg), toY(ph.hi), "#0369a1", extW, true, false, w, h)) {
+          markDrawn("virtual_extensions");
+        }
       }
     } else {
-      // Reflected left side from (0, yo) with slope s1 = +yo / f
       const s1 = yo / ph.f;
-      const xl = worldLeft;
-      drawRaySegment(ctx, toX(0), toY(yo), toX(xl), toY(yo + s1 * xl), "#0369a1", 2.0, false);
-      if (!ph.isReal && !ph.atFocus) {
-        drawRaySegment(ctx, toX(0), toY(yo), toX(xImg), toY(ph.hi), "#0369a1", 1.5, true);
+      r1Ok = drawRaySegment(ctx, toX(0), toY(yo), toX(worldLeft), toY(yo + s1 * worldLeft), "#0369a1", rayW, false, true, w, h) || r1Ok;
+      if (!ph.isReal && !ph.atFocus && Number.isFinite(ph.di)) {
+        if (drawRaySegment(ctx, toX(0), toY(yo), toX(xImg), toY(ph.hi), "#0369a1", extW, true, false, w, h)) {
+          markDrawn("virtual_extensions");
+        }
       }
     }
+    if (r1Ok) markDrawn("ray1");
 
     // --- Principal Ray 2 (Center / Vertex): Orange ---
-    drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(0), "#c2410c", 2.0, false);
+    let r2Ok = drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(0), "#c2410c", rayW, false, true, w, h);
     if (ph.element === "lens") {
       const s2 = -yo / ph.do_;
-      const xr = worldRight;
-      drawRaySegment(ctx, toX(0), toY(0), toX(xr), toY(s2 * xr), "#c2410c", 2.0, false);
-      if (!ph.isReal && !ph.atFocus) {
-        drawRaySegment(ctx, toX(0), toY(0), toX(xImg), toY(ph.hi), "#c2410c", 1.5, true);
+      r2Ok = drawRaySegment(ctx, toX(0), toY(0), toX(worldRight), toY(s2 * worldRight), "#c2410c", rayW, false, true, w, h) || r2Ok;
+      if (!ph.isReal && !ph.atFocus && Number.isFinite(ph.di)) {
+        const startX = xImg < xo ? xo : 0;
+        const startY = xImg < xo ? yo : 0;
+        if (drawRaySegment(ctx, toX(startX), toY(startY), toX(xImg), toY(ph.hi), "#c2410c", extW, true, false, w, h)) {
+          markDrawn("virtual_extensions");
+        }
       }
     } else {
       const s2 = yo / ph.do_;
-      const xl = worldLeft;
-      drawRaySegment(ctx, toX(0), toY(0), toX(xl), toY(s2 * xl), "#c2410c", 2.0, false);
-      if (!ph.isReal && !ph.atFocus) {
-        drawRaySegment(ctx, toX(0), toY(0), toX(xImg), toY(ph.hi), "#c2410c", 1.5, true);
+      r2Ok = drawRaySegment(ctx, toX(0), toY(0), toX(worldLeft), toY(s2 * worldLeft), "#c2410c", rayW, false, true, w, h) || r2Ok;
+      if (!ph.isReal && !ph.atFocus && Number.isFinite(ph.di)) {
+        if (drawRaySegment(ctx, toX(0), toY(0), toX(xImg), toY(ph.hi), "#c2410c", extW, true, false, w, h)) {
+          markDrawn("virtual_extensions");
+        }
       }
     }
+    if (r2Ok) markDrawn("ray2");
 
-    // --- Principal Ray 3 (Focus -> Parallel): Green ---
-    if (!ph.atFocus && Math.abs(ph.hi) < ph.ho * 6.5) {
-      drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(ph.hi), "#15803d", 1.8, false);
+    // --- Principal Ray 3 (Focus -> Parallel; exact paraxial ray if |hi| off-aperture or atFocus): Green ---
+    let r3Ok = false;
+    const maxApertureM = (elHalfH * 0.92) / sy;
+    if (!ph.atFocus && Math.abs(ph.hi) <= maxApertureM) {
+      r3Ok = drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(ph.hi), "#15803d", rayW, false, true, w, h);
       if (ph.element === "lens") {
-        drawRaySegment(ctx, toX(0), toY(ph.hi), toX(worldRight), toY(ph.hi), "#15803d", 1.8, false);
-        if (!ph.isReal) {
-          drawRaySegment(ctx, toX(0), toY(ph.hi), toX(xImg), toY(ph.hi), "#15803d", 1.4, true);
+        r3Ok = drawRaySegment(ctx, toX(0), toY(ph.hi), toX(worldRight), toY(ph.hi), "#15803d", rayW, false, true, w, h) || r3Ok;
+        if (!ph.isReal && Number.isFinite(ph.di)) {
+          if (drawRaySegment(ctx, toX(0), toY(ph.hi), toX(xImg), toY(ph.hi), "#15803d", extW, true, false, w, h)) {
+            markDrawn("virtual_extensions");
+          }
         }
       } else {
-        drawRaySegment(ctx, toX(0), toY(ph.hi), toX(worldLeft), toY(ph.hi), "#15803d", 1.8, false);
-        if (!ph.isReal) {
-          drawRaySegment(ctx, toX(0), toY(ph.hi), toX(xImg), toY(ph.hi), "#15803d", 1.4, true);
+        r3Ok = drawRaySegment(ctx, toX(0), toY(ph.hi), toX(worldLeft), toY(ph.hi), "#15803d", rayW, false, true, w, h) || r3Ok;
+        if (!ph.isReal && Number.isFinite(ph.di)) {
+          if (drawRaySegment(ctx, toX(0), toY(ph.hi), toX(xImg), toY(ph.hi), "#15803d", extW, true, false, w, h)) {
+            markDrawn("virtual_extensions");
+          }
+        }
+      }
+    } else {
+      // Exact paraxial ray hitting element at yHit inside aperture (converges to image, or parallel if atFocus)
+      const yHit = ph.atFocus ? -Math.min(maxApertureM * 0.75, yo * 0.75) : Math.sign(ph.hi || -1) * maxApertureM * 0.85;
+      const mIn = (yHit - yo) / (0 - xo);
+      r3Ok = drawRaySegment(ctx, toX(xo), toY(yo), toX(0), toY(yHit), "#15803d", rayW, false, true, w, h);
+      if (ph.element === "lens") {
+        const mOut = mIn - yHit / ph.f;
+        r3Ok = drawRaySegment(ctx, toX(0), toY(yHit), toX(worldRight), toY(yHit + mOut * worldRight), "#15803d", rayW, false, true, w, h) || r3Ok;
+        if (!ph.isReal && !ph.atFocus && Number.isFinite(ph.di)) {
+          if (drawRaySegment(ctx, toX(0), toY(yHit), toX(xImg), toY(ph.hi), "#15803d", extW, true, false, w, h)) {
+            markDrawn("virtual_extensions");
+          }
+        }
+      } else {
+        const mOut = -mIn + yHit / ph.f;
+        r3Ok = drawRaySegment(ctx, toX(0), toY(yHit), toX(worldLeft), toY(yHit + mOut * worldLeft), "#15803d", rayW, false, true, w, h) || r3Ok;
+        if (!ph.isReal && !ph.atFocus && Number.isFinite(ph.di)) {
+          if (drawRaySegment(ctx, toX(0), toY(yHit), toX(xImg), toY(ph.hi), "#15803d", extW, true, false, w, h)) {
+            markDrawn("virtual_extensions");
+          }
         }
       }
     }
+    if (r3Ok) markDrawn("ray3");
+    ctx.restore(); // end ray clip
 
-    // Object arrow (with drag handle at tip)
+    // Optional Compare -f ghost image
+    if (state.compare) {
+      const phB = computeOptics(state.element, -state.f, state.do_, state.ho);
+      if (!phB.atFocus && Number.isFinite(phB.di)) {
+        const xImgB = phB.element === "lens" ? phB.di : -phB.di;
+        const pxB = toX(xImgB);
+        if (pxB > 12 && pxB < w - 12) {
+          drawVerticalArrow(ctx, pxB, cy, toY(phB.hi), "rgba(109, 40, 217, 0.65)", 2.4, true, "Case B (−f)", `700 ${fArrow}px ui-monospace, monospace`, w, h);
+        }
+      }
+      const cmpText = compact
+        ? `−f: d_i=${(phB.di * 100).toFixed(1)}cm (${phB.isReal ? "Real" : "Virt"})`
+        : `Compare −f: d_i=${(phB.di * 100).toFixed(1)} cm, m=${phB.m.toFixed(2)}× (${phB.isReal ? "Real" : "Virt"})`;
+      drawPillLabel(ctx, cmpText, w - 10, h - (compact ? 26 : 34), "#6d28d9", `600 ${fLegend}px ui-monospace, monospace`, "right", w, h);
+    }
+
+    // Object arrow (with visible draggable handle at tip)
     const objX = toX(xo);
     const objTipY = toY(yo);
-    drawVerticalArrow(ctx, objX, cy, objTipY, "#0369a1", 3.2, false, "Object");
-    ctx.save();
-    ctx.fillStyle = "#0369a1";
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(objX, objTipY, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    if (drawVerticalArrow(ctx, objX, cy, objTipY, "#0369a1", 3.4, false, "Object", `700 ${fArrow}px ui-monospace, monospace`, w, h)) {
+      markDrawn("object");
+    }
+    if (Number.isFinite(objX) && Number.isFinite(objTipY)) {
+      ctx.save();
+      ctx.fillStyle = "#0369a1";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(objX, objTipY, compact ? 5.2 : 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    // Image arrow
-    if (!ph.atFocus) {
+    // Image arrow (solid when real, dashed when virtual; handle do == f cleanly)
+    if (ph.atFocus) {
+      drawPillLabel(ctx, "Parallel rays → Image at ∞", w - 12, cy - 22, "#6d28d9", `700 ${fArrow}px ui-monospace, monospace`, "right", w, h);
+    } else if (Number.isFinite(ph.di)) {
       const imgPx = toX(xImg);
       const imgTipY = toY(ph.hi);
-      if (imgPx >= 10 && imgPx <= w - 10) {
+      if (imgPx >= 8 && imgPx <= w - 8) {
         const col = ph.isReal ? "#15803d" : "#6d28d9";
         const lbl = ph.isReal ? "Real Image" : "Virtual Image";
-        drawVerticalArrow(ctx, imgPx, cy, imgTipY, col, 3.2, !ph.isReal, lbl);
+        if (drawVerticalArrow(ctx, imgPx, cy, imgTipY, col, 3.4, !ph.isReal, lbl, `700 ${fArrow}px ui-monospace, monospace`, w, h)) {
+          markDrawn("image");
+        }
       }
     }
 
     // Top-left status badge
     const kindLabel = ph.element === "lens"
-      ? (ph.f > 0 ? "Converging Lens (+f)" : "Diverging Lens (−f)")
+      ? (ph.f > 0 ? (compact ? "Conv. Lens (+f)" : "Converging Lens (+f)") : (compact ? "Div. Lens (−f)" : "Diverging Lens (−f)"))
       : (ph.f > 0 ? "Concave Mirror (+f)" : "Convex Mirror (−f)");
     const imgSummary = ph.atFocus
-      ? "Rays Parallel (Image at ∞)"
+      ? (compact ? "Image at ∞" : "Rays Parallel (Image at ∞)")
       : `${ph.isReal ? "Real" : "Virtual"}, ${ph.isUpright ? "Upright" : "Inverted"}`;
-    const badgeText = `${kindLabel}  •  ${imgSummary}`;
+    const badgeText = `${kindLabel} • ${imgSummary}`;
     ctx.save();
-    ctx.font = "700 11px ui-monospace, monospace";
-    const bw = ctx.measureText(badgeText).width + 16;
-    ctx.fillStyle = ph.isReal ? "#dcfce7" : "#f3e8ff";
-    ctx.strokeStyle = ph.isReal ? "#15803d" : "#6d28d9";
-    ctx.lineWidth = 1;
+    ctx.font = `700 ${fBadge}px ui-monospace, monospace`;
+    const bw = Math.min(w - 20, ctx.measureText(badgeText).width + 18);
+    const bh = compact ? 22 : 26;
+    ctx.fillStyle = ph.atFocus ? "#f3e8ff" : (ph.isReal ? "#dcfce7" : "#f3e8ff");
+    ctx.strokeStyle = ph.atFocus ? "#6d28d9" : (ph.isReal ? "#15803d" : "#6d28d9");
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(10, 8, bw, 22, 5);
+    ctx.roundRect(10, 7, bw, bh, 6);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = ph.isReal ? "#15803d" : "#6d28d9";
+    ctx.fillStyle = ph.atFocus ? "#6d28d9" : (ph.isReal ? "#15803d" : "#6d28d9");
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(badgeText, 18, 19);
+    ctx.fillText(badgeText, 19, 7 + bh * 0.5 + 0.5);
     ctx.restore();
 
-    // Legend top-right
-    if (w > 460) {
+    // Legend top-right (desktop)
+    if (!compact) {
       ctx.save();
-      ctx.font = "600 10px ui-monospace, monospace";
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#0369a1"; ctx.fillText("— Ray 1 (Parallel)", w - 12, 16);
-      ctx.fillStyle = "#c2410c"; ctx.fillText("— Ray 2 (Center)", w - 12, 29);
-      ctx.fillStyle = "#15803d"; ctx.fillText("— Ray 3 (Focus)", w - 12, 42);
+      ctx.font = `600 ${fLegend}px ui-monospace, monospace`;
+      const items = [
+        ["#0369a1", "Ray 1 (Parallel)"],
+        ["#c2410c", "Ray 2 (Center)"],
+        ["#15803d", "Ray 3 (Focus)"]
+      ];
+      const maxTw = Math.max(...items.map(it => ctx.measureText(it[1]).width));
+      const boxW = maxTw + 36;
+      const boxH = 56;
+      const boxX = w - boxW - 10;
+      const boxY = 7;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.90)";
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      items.forEach(([col, txt], idx) => {
+        const ly = boxY + 12 + idx * 16;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(boxX + 9, ly);
+        ctx.lineTo(boxX + 25, ly);
+        ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.fillText(txt, boxX + 30, ly + 0.5);
+      });
       ctx.restore();
     }
   }
@@ -790,6 +1049,7 @@
     setDo(m) { ctlDo.setSI(m); },
     setHo(m) { ctlHo.setSI(m); },
     reset() { resetAll(); },
+    drawn() { return _drawn.slice(); },
     getState() {
       const ph = computeOptics(state.element, state.f, state.do_, state.ho);
       return {

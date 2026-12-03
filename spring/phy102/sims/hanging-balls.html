@@ -341,7 +341,8 @@
     for (let i = 0; i < prefixes.length; i++) {
       if (abs >= prefixes[i][0] * 0.9999) {
         const scaled = val / prefixes[i][0];
-        return scaled.toPrecision(sig) + " " + prefixes[i][1] + unit;
+        const numStr = (sig <= 2 && Math.abs(scaled) >= 99.5) ? String(Math.round(scaled)) : scaled.toPrecision(sig);
+        return numStr + " " + prefixes[i][1] + unit;
       }
     }
     return val.toExponential(sig - 1) + " " + unit;
@@ -415,8 +416,26 @@
   }
 
   const cv = document.getElementById("cv");
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (_drawn.indexOf(tag) === -1) _drawn.push(tag);
+  }
+  function inCanvas(x, y, w, h) {
+    return isFinite(x) && isFinite(y) && x >= -2 && x <= w + 2 && y >= -2 && y <= h + 2;
+  }
+
+  function niceScaleValue(maxVal) {
+    if (!(maxVal > 0) || !isFinite(maxVal)) return 0.1;
+    const exp = Math.floor(Math.log10(maxVal));
+    const base = Math.pow(10, exp);
+    const norm = maxVal / base;
+    if (norm >= 5) return 5 * base;
+    if (norm >= 2) return 2 * base;
+    return base;
+  }
 
   function draw() {
+    _drawn = [];
     const fitted = fitCanvas(cv);
     const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
 
@@ -436,51 +455,101 @@
     ctx.restore();
 
     const compact = h < 240;
-    const pivX = w * 0.5;
-    const pivY = compact ? 22 : 34;
+    const fSz = compact ? 9.5 : 12;
+    const fMed = compact ? 10 : 12.5;
+    const fLg = compact ? 11 : 13.5;
+
+    // Reserve right-side FBD Verification + Legend card on desktop
+    const showSidePanel = !compact && state.showFbd && w >= 520;
+    const panelW = showSidePanel ? Math.min(256, Math.max(210, Math.round(w * 0.285))) : 0;
+    const panelX = showSidePanel ? w - panelW - 14 : w;
+    const mainRight = showSidePanel ? panelX - 14 : w - 12;
+    const mainLeft = 12;
+    const mainW = Math.max(120, mainRight - mainLeft);
+
+    const pivX = mainLeft + mainW * (compact ? 0.48 : 0.49);
+    const pivY = compact ? 20 : 38;
 
     // Ceiling bar
     ctx.save();
     ctx.fillStyle = "#e7e4dc";
     ctx.strokeStyle = "#b8b2a6";
-    ctx.lineWidth = 1.5;
-    const barW = Math.min(w * 0.55, 220);
-    ctx.fillRect(pivX - barW / 2, pivY - 12, barW, 12);
+    ctx.lineWidth = 1.6;
+    const barW = Math.min(mainW * 0.56, compact ? 170 : 260);
+    const barH = compact ? 10 : 14;
+    ctx.fillRect(pivX - barW / 2, pivY - barH, barW, barH);
     ctx.beginPath();
     ctx.moveTo(pivX - barW / 2, pivY);
     ctx.lineTo(pivX + barW / 2, pivY);
     ctx.stroke();
-    // Hatching on ceiling
     ctx.strokeStyle = "#c8c2b6";
     ctx.lineWidth = 1;
     for (let hx = pivX - barW / 2 + 8; hx < pivX + barW / 2; hx += 12) {
       ctx.beginPath();
       ctx.moveTo(hx, pivY);
-      ctx.lineTo(hx - 6, pivY - 10);
+      ctx.lineTo(hx - 6, pivY - barH + 2);
       ctx.stroke();
     }
     ctx.restore();
+    if (inCanvas(pivX, pivY, w, h)) markDrawn("ceiling");
 
-    // Scale string length visually within available stage space
-    const maxStrPx = Math.min(h - pivY - (compact ? 42 : 76), w * 0.40);
-    const strLenPx = Math.max(48, maxStrPx * (0.45 + 0.55 * Math.min(1, Math.max(0.15, state.L / 1.0))));
-    const ballR = compact ? 10 : Math.min(18, Math.max(10, 9 + 2.4 * Math.cbrt(state.m * 1000)));
+    // Compute pendulum & common-scale force arrow geometry jointly to fill canvas cleanly
+    const mg = state.m * state.g;
+    const maxF = Math.max(mg, state.Fe, state.T, 1e-12);
+    const sinT = Math.sin(state.thetaRad);
+    const cosT = Math.cos(state.thetaRad);
+    const ballR = compact ? 10 : Math.min(20, Math.max(13, 11 + 2.4 * Math.cbrt(state.m * 1000)));
+
+    const lFactor = 0.58 + 0.42 * Math.min(1, Math.max(0.15, state.L / 1.0));
+    const baseMaxStr = compact
+      ? Math.min(h - pivY - 58, mainW * 0.36)
+      : Math.min((h - pivY - 110) / Math.max(0.45, cosT * 0.82 + 0.22), mainW * 0.54);
+    let strLenPx = Math.max(compact ? 52 : 140, baseMaxStr * lFactor);
+
+    // Target generous force vector length (T = largest force) that also fits 1:1 inside side panel
+    let maxVecPx = compact
+      ? Math.min(54, h * 0.27)
+      : Math.min(185, h * 0.30, showSidePanel ? panelW - 58 : mainW * 0.26);
+
+    // Enforce comfortable canvas bounds on left, right (including Fe), and bottom (including mg & r dim)
+    const availL = Math.max(36, pivX - mainLeft - ballR - (compact ? 42 : 76));
+    const availR = Math.max(46, mainRight - pivX - ballR - (compact ? 28 : 44));
+    const availY = Math.max(46, h - pivY - ballR - (compact ? 30 : 66));
+
+    if (sinT > 0.01 && strLenPx * sinT > availL) {
+      strLenPx = availL / sinT;
+    }
+    const feRatio = state.showFbd && state.Fe > 0 ? state.Fe / maxF : 0;
+    const mgRatio = state.showFbd && mg > 0 ? mg / maxF : 0;
+
+    if (strLenPx * sinT + maxVecPx * feRatio > availR) {
+      const ratio = availR / Math.max(1, strLenPx * sinT + maxVecPx * feRatio);
+      strLenPx *= Math.max(0.68, ratio);
+      maxVecPx = Math.min(maxVecPx, Math.max(compact ? 28 : 85, (availR - strLenPx * sinT) / Math.max(0.01, feRatio)));
+    }
+    if (strLenPx * cosT + maxVecPx * mgRatio > availY) {
+      const ratio = availY / Math.max(1, strLenPx * cosT + maxVecPx * mgRatio);
+      strLenPx *= Math.max(0.68, ratio);
+      maxVecPx = Math.min(maxVecPx, Math.max(compact ? 28 : 85, (availY - strLenPx * cosT) / Math.max(0.01, mgRatio)));
+    }
+    const forceScale = maxVecPx / maxF; // Strict common force scale (px/N)
 
     // Vertical reference line
     ctx.save();
     ctx.strokeStyle = "#c9c4b8";
     ctx.setLineDash([5, 4]);
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(pivX, pivY);
-    ctx.lineTo(pivX, pivY + strLenPx + (compact ? 12 : 24));
+    ctx.lineTo(pivX, Math.min(h - 14, pivY + strLenPx * Math.max(0.75, cosT) + (compact ? 22 : 44)));
     ctx.stroke();
     ctx.restore();
 
     // Draw Compare Case B ghost if active
     if (state.ghost) {
       const g = state.ghost;
-      const gStrPx = Math.max(48, maxStrPx * (0.45 + 0.55 * Math.min(1, Math.max(0.15, g.L / 1.0))));
+      const gFactor = 0.54 + 0.46 * Math.min(1, Math.max(0.15, g.L / 1.0));
+      const gStrPx = Math.min(strLenPx * (gFactor / Math.max(0.1, lFactor)), Math.max(strLenPx, availY));
       const gxL = pivX - gStrPx * Math.sin(g.thetaRad);
       const gxR = pivX + gStrPx * Math.sin(g.thetaRad);
       const gy = pivY + gStrPx * Math.cos(g.thetaRad);
@@ -511,21 +580,19 @@
       ctx.save();
       ctx.strokeStyle = "rgba(21, 128, 61, 0.55)";
       ctx.setLineDash([2, 3]);
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(pivX, pivY); ctx.lineTo(sxL, sy);
       ctx.moveTo(pivX, pivY); ctx.lineTo(sxR, sy);
       ctx.stroke();
       ctx.fillStyle = "#15803d";
-      ctx.font = "600 10.5px ui-monospace, monospace";
+      ctx.font = "600 " + fSz + "px ui-monospace, monospace";
       ctx.textAlign = "left";
-      ctx.fillText("Small-\u03b8 approx: " + (thSmall * 180 / Math.PI).toFixed(1) + "\u00b0", 10, h - 10);
+      ctx.fillText("Small-\u03b8 approx: " + (thSmall * 180 / Math.PI).toFixed(1) + "\u00b0", 14, h - (compact ? 8 : 14));
       ctx.restore();
     }
 
     // Current ball coordinates
-    const sinT = Math.sin(state.thetaRad);
-    const cosT = Math.cos(state.thetaRad);
     const offset = state.thetaRad === 0 ? ballR * 1.02 : strLenPx * sinT;
     const xL = pivX - offset;
     const xR = pivX + offset;
@@ -534,152 +601,250 @@
     // Strings
     ctx.save();
     ctx.strokeStyle = "#47433e";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = compact ? 2 : 2.4;
     ctx.beginPath();
     ctx.moveTo(pivX, pivY); ctx.lineTo(xL, yB);
     ctx.moveTo(pivX, pivY); ctx.lineTo(xR, yB);
     ctx.stroke();
-
-    // Pivot pin
     ctx.fillStyle = "#1e1c1a";
-    ctx.beginPath(); ctx.arc(pivX, pivY, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(pivX, pivY, compact ? 3.5 : 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
+    if (inCanvas(xL, yB, w, h) && inCanvas(xR, yB, w, h)) markDrawn("strings");
 
-    // Angle arc theta (right side)
+    // Angle arc theta on the LEFT side (completely separated from right-side Tension T!)
     if (state.thetaRad > 0.025) {
-      const arcR = Math.min(44, strLenPx * 0.36);
+      const arcR = compact ? Math.min(34, strLenPx * 0.34) : Math.min(68, strLenPx * 0.30);
+      const startA = Math.PI / 2;
+      const endA = Math.PI / 2 + state.thetaRad;
       ctx.save();
       ctx.strokeStyle = "#0369a1";
-      ctx.fillStyle = "rgba(3, 105, 161, 0.10)";
-      ctx.lineWidth = 1.6;
+      ctx.fillStyle = "rgba(3, 105, 161, 0.12)";
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(pivX, pivY);
-      ctx.arc(pivX, pivY, arcR, Math.PI / 2 - state.thetaRad, Math.PI / 2);
+      ctx.arc(pivX, pivY, arcR, startA, endA);
       ctx.closePath();
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(pivX, pivY, arcR, Math.PI / 2 - state.thetaRad, Math.PI / 2);
+      ctx.arc(pivX, pivY, arcR, startA, endA);
       ctx.stroke();
+
+      const midA = Math.PI / 2 + state.thetaRad * 0.5;
+      const lblR = arcR + (compact ? 11 : 16);
+      const lx = pivX + lblR * Math.cos(midA);
+      const ly = pivY + lblR * Math.sin(midA) + (compact ? 4 : 6);
+      const lbl = "\u03b8=" + state.thetaDeg.toFixed(1) + "\u00b0";
+      ctx.font = "700 " + fMed + "px ui-monospace, monospace";
+      const tw = ctx.measureText(lbl).width;
+      // Place cleanly to the left of vertical reference line with white pill backdrop
+      const tx = Math.min(pivX - tw / 2 - 4, Math.max(mainLeft + tw / 2 + 4, lx - (compact ? 6 : 8)));
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.fillRect(tx - tw / 2 - 3, ly - (compact ? 9 : 11), tw + 6, compact ? 12 : 15);
       ctx.fillStyle = "#0369a1";
-      ctx.font = "700 " + (compact ? "10px" : "11.5px") + " ui-monospace, monospace";
-      const midA = Math.PI / 2 - state.thetaRad * 0.5;
-      ctx.textAlign = "left";
-      ctx.fillText("\u03b8=" + state.thetaDeg.toFixed(1) + "\u00b0", pivX + (arcR + 6) * Math.cos(midA), pivY + (arcR + 6) * Math.sin(midA) + 3);
+      ctx.textAlign = "center";
+      ctx.fillText(lbl, tx, ly);
       ctx.restore();
+      markDrawn("angle_arc");
     }
 
-    // Separation dimension line r
+    // Free-body diagram vectors on right ball (STRICT common px/N force scale!)
+    const mgPx = state.showFbd && mg > 0 ? mg * forceScale : 0;
+    const fePx = state.showFbd && state.Fe > 0 ? state.Fe * forceScale : 0;
+    const tPx  = state.showFbd && state.T > 0 ? state.T * forceScale : 0;
+
+    // Separation dimension line r (placed cleanly below balls or below mg tip if needed)
     if (state.thetaRad > 0.02 && (xR - xL) > 26) {
-      const dimY = Math.min(h - (compact ? 14 : 24), yB + ballR + (compact ? 18 : 34));
+      const dimY = compact
+        ? Math.min(h - 12, yB + Math.max(ballR + 18, mgPx * 0.58 + 12))
+        : Math.min(h - 24, yB + Math.max(ballR + 40, mgPx + 30));
       ctx.save();
       ctx.strokeStyle = "#58544e";
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(xL, yB + ballR + 2); ctx.lineTo(xL, dimY);
-      ctx.moveTo(xR, yB + ballR + 2); ctx.lineTo(xR, dimY);
+      ctx.moveTo(xL, yB + ballR + 3); ctx.lineTo(xL, dimY);
+      ctx.moveTo(xR, yB + ballR + 3); ctx.lineTo(xR, dimY);
       ctx.stroke();
       ctx.setLineDash([]);
-      drawArrow(ctx, pivX, dimY, xL + 2, dimY, "#58544e", 1.3, 6);
-      drawArrow(ctx, pivX, dimY, xR - 2, dimY, "#58544e", 1.3, 6);
+      drawArrow(ctx, pivX, dimY, xL + 2, dimY, "#58544e", 1.4, 7);
+      drawArrow(ctx, pivX, dimY, xR - 2, dimY, "#58544e", 1.4, 7);
       const label = "r = " + fmtSI(state.r, "m", 3);
-      ctx.font = "600 " + (compact ? "10px" : "11px") + " ui-monospace, monospace";
+      ctx.font = "600 " + fSz + "px ui-monospace, monospace";
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(pivX - tw / 2 - 4, dimY - 8, tw + 8, 15);
+      ctx.fillRect(pivX - tw / 2 - 5, dimY - (compact ? 7 : 9), tw + 10, compact ? 13 : 17);
       ctx.fillStyle = "#1e1c1a";
       ctx.textAlign = "center";
-      ctx.fillText(label, pivX, dimY + 3.5);
+      ctx.fillText(label, pivX, dimY + (compact ? 3.5 : 4.5));
       ctx.restore();
     }
 
-    // Free-body diagram vectors on right ball
+    // Draw FBD Vectors on right ball
     if (state.showFbd && state.m > 0 && state.g > 0) {
-      const mg = state.m * state.g;
-      const maxF = Math.max(mg, state.Fe, state.T, 1e-12);
-      const maxVecPx = compact ? 42 : Math.min(82, Math.min(w * 0.16, h * 0.22));
-      const scale = maxVecPx / maxF;
-
-      const mgPx = Math.max(16, mg * scale);
-      const fePx = state.Fe > 0 ? Math.max(12, state.Fe * scale) : 0;
-      const tPx = Math.max(16, state.T * scale);
+      const lw = compact ? 2.4 : 3.0;
+      const hl = compact ? 8 : 11;
 
       // Weight mg downward
-      drawArrow(ctx, xR, yB, xR, yB + mgPx, "#44403c", 2.2, 8);
+      if (mgPx > 1) {
+        drawArrow(ctx, xR, yB, xR, yB + mgPx, "#44403c", lw, hl);
+        if (inCanvas(xR, yB + mgPx, w, h)) markDrawn("vector_mg");
+      }
       // Electric force Fe outward (+x)
-      if (fePx > 2) {
-        drawArrow(ctx, xR, yB, xR + fePx, yB, "#c2410c", 2.4, 8);
+      if (fePx > 1) {
+        drawArrow(ctx, xR, yB, xR + fePx, yB, "#c2410c", lw, hl);
+        if (inCanvas(xR + fePx, yB, w, h)) markDrawn("vector_fe");
       }
       // Tension T up along string
-      const tdx = (pivX - xR) / Math.max(1, Math.hypot(pivX - xR, pivY - yB));
-      const tdy = (pivY - yB) / Math.max(1, Math.hypot(pivX - xR, pivY - yB));
-      drawArrow(ctx, xR, yB, xR + tdx * tPx, yB + tdy * tPx, "#0369a1", 2.4, 8);
-
-      // Vector labels
-      ctx.save();
-      ctx.font = "700 " + (compact ? "9.5px" : "11px") + " ui-monospace, monospace";
-      ctx.fillStyle = "#44403c";
-      ctx.textAlign = "left";
-      ctx.fillText("mg", xR + 5, yB + mgPx - 2);
-      if (fePx > 2) {
-        ctx.fillStyle = "#c2410c";
-        ctx.fillText("Fe", Math.min(w - 22, xR + fePx + 4), yB - 5);
+      const strDist = Math.max(1, Math.hypot(pivX - xR, pivY - yB));
+      const tdx = (pivX - xR) / strDist;
+      const tdy = (pivY - yB) / strDist;
+      const tEndX = xR + tdx * tPx;
+      const tEndY = yB + tdy * tPx;
+      if (tPx > 1) {
+        drawArrow(ctx, xR, yB, tEndX, tEndY, "#0369a1", lw, hl);
+        if (inCanvas(tEndX, tEndY, w, h)) markDrawn("vector_t");
       }
-      ctx.fillStyle = "#0369a1";
-      ctx.fillText("T", xR + tdx * tPx + 7, yB + tdy * tPx + 4);
+
+      // Vector labels (cleanly separated from strings, balls, and theta arc)
+      ctx.save();
+      ctx.font = "700 " + fMed + "px ui-monospace, monospace";
+
+      // mg label to the right of arrow shaft near tip
+      if (mgPx > 1) {
+        ctx.fillStyle = "#44403c";
+        ctx.textAlign = "left";
+        const mgLbl = compact ? "mg" : ("mg = " + fmtSI(mg, "N", 2));
+        const mgX = Math.min(mainRight - ctx.measureText(mgLbl).width - 2, xR + 7);
+        ctx.fillText(mgLbl, mgX, Math.min(h - 8, yB + mgPx - 2));
+      }
+
+      // Fe label: below Fe arrow when mg is tall, above Fe arrow when mg is short (zero overlap at all angles!)
+      if (fePx > 1) {
+        ctx.fillStyle = "#c2410c";
+        const feLbl = compact ? "Fe" : ("Fe = " + fmtSI(state.Fe, "N", 2));
+        const feTw = ctx.measureText(feLbl).width;
+        if (!compact) {
+          const fx = Math.min(mainRight - feTw / 2 - 4, Math.max(xR + ballR + feTw / 2 + 6, xR + fePx * 0.56));
+          const fy = mgPx < 54 ? (yB - 11) : (yB + 19);
+          ctx.fillStyle = "rgba(255,255,255,0.88)";
+          ctx.fillRect(fx - feTw / 2 - 3, fy - 12, feTw + 6, 15);
+          ctx.fillStyle = "#c2410c";
+          ctx.textAlign = "center";
+          ctx.fillText(feLbl, fx, fy);
+        } else if (xR + fePx + 5 + feTw <= mainRight) {
+          ctx.textAlign = "left";
+          ctx.fillText(feLbl, xR + fePx + 5, yB + 4);
+        } else {
+          ctx.textAlign = "right";
+          ctx.fillText(feLbl, Math.min(mainRight - 2, xR + fePx), yB - 7);
+        }
+      }
+
+      // T label offset outward-right & slightly above the T arrow midpoint (never touches Fe or q2)
+      if (tPx > 1) {
+        const nx = -tdy;
+        const ny = tdx;
+        const tLbl = compact ? "T" : ("T = " + fmtSI(state.T, "N", 2));
+        const tTw = ctx.measureText(tLbl).width;
+        const midTX = xR + tdx * (tPx * 0.56) + nx * (compact ? 11 : 16);
+        const midTY = yB + tdy * (tPx * 0.56) + ny * (compact ? 11 : 16);
+        const tx = Math.min(mainRight - tTw - 4, Math.max(pivX + 10, midTX));
+        const ty = Math.max(pivY + 14, Math.min(yB - ballR - (compact ? 6 : 12), midTY));
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
+        ctx.fillRect(tx - 3, ty - (compact ? 9 : 12), tTw + 6, compact ? 12 : 15);
+        ctx.fillStyle = "#0369a1";
+        ctx.textAlign = "left";
+        ctx.fillText(tLbl, tx, ty);
+      }
       ctx.restore();
     }
 
     // Draw pith balls
-    function drawBall(x, y, q, tag) {
+    function drawBall(x, y, q, tag, isLeft) {
       const col = q > 0 ? "#b91c1c" : (q < 0 ? "#0369a1" : "#6b7280");
       const fill = q > 0 ? "#fee2e2" : (q < 0 ? "#e0f2fe" : "#f3f4f6");
       ctx.save();
       ctx.fillStyle = fill;
       ctx.strokeStyle = col;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = compact ? 2.2 : 2.6;
       ctx.beginPath();
       ctx.arc(x, y, ballR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = col;
-      ctx.font = "700 " + (compact ? "11px" : "13px") + " ui-monospace, monospace";
+      ctx.font = "700 " + (compact ? "11px" : "15px") + " ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(q > 0 ? "+" : (q < 0 ? "\u2212" : "0"), x, y + 0.5);
 
-      ctx.fillStyle = "#1e1c1a";
-      ctx.font = "600 " + (compact ? "9.5px" : "10.5px") + " ui-monospace, monospace";
+      // Position charge labels in quadrants guaranteed free of strings & force arrows
+      const qTxt = tag + "=" + fmtSI(q, "C", 2);
+      ctx.font = "600 " + fSz + "px ui-monospace, monospace";
+      const tw = ctx.measureText(qTxt).width;
       ctx.textBaseline = "alphabetic";
-      ctx.fillText(tag + " = " + fmtSI(q, "C", 2), x, y - ballR - 6);
+      let lx, ly;
+      if (isLeft) {
+        if (x - ballR - 8 - tw >= mainLeft) {
+          ctx.textAlign = "right";
+          lx = x - ballR - 7;
+          ly = y + 4;
+        } else {
+          ctx.textAlign = "center";
+          lx = Math.max(mainLeft + tw / 2 + 2, x);
+          ly = y + ballR + (compact ? 12 : 16);
+        }
+      } else if (!compact) {
+        // On desktop right ball, LOWER-LEFT quadrant (left of mg, below string) is ALWAYS 100% clear!
+        ctx.textAlign = "right";
+        lx = x - ballR - 8;
+        ly = y + 10;
+      } else {
+        // On phone, upper-right above Fe is clear
+        const tryX = x + ballR + 5;
+        if (tryX + tw <= mainRight) {
+          ctx.textAlign = "left";
+          lx = tryX;
+          ly = y - ballR - 2;
+        } else {
+          ctx.textAlign = "right";
+          lx = x - ballR - 7;
+          ly = y + 14;
+        }
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      const boxX = ctx.textAlign === "right" ? lx - tw - 2 : (ctx.textAlign === "center" ? lx - tw / 2 - 2 : lx - 2);
+      ctx.fillRect(boxX, ly - (compact ? 9 : 11), tw + 4, compact ? 12 : 15);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.fillText(qTxt, lx, ly);
       ctx.restore();
     }
 
-    drawBall(xL, yB, state.q1, "q1");
-    drawBall(xR, yB, state.q2, "q2");
+    drawBall(xL, yB, state.q1, "q1", true);
+    drawBall(xR, yB, state.q2, "q2", false);
+    if (inCanvas(xL, yB, w, h) && inCanvas(xR, yB, w, h)) markDrawn("balls");
 
     // Status pill for attractive/neutral case
     if (state.q1 * state.q2 < 0) {
       ctx.save();
       ctx.fillStyle = "#fef2f2";
       ctx.strokeStyle = "#b91c1c";
-      ctx.lineWidth = 1;
-      const msg = "Opposite charges attract — balls meet at center (\u03b8 = 0\u00b0)";
-      ctx.font = "600 11px system-ui, sans-serif";
-      const mw = ctx.measureText(msg).width + 16;
-      ctx.fillRect(pivX - mw / 2, h - 28, mw, 22);
-      ctx.strokeRect(pivX - mw / 2, h - 28, mw, 22);
+      ctx.lineWidth = 1.2;
+      const msg = "Opposite charges attract \u2014 balls meet at center (\u03b8 = 0\u00b0)";
+      ctx.font = "600 " + fSz + "px system-ui, sans-serif";
+      const mw = Math.min(mainW - 12, ctx.measureText(msg).width + 18);
+      ctx.fillRect(pivX - mw / 2, h - (compact ? 24 : 34), mw, compact ? 18 : 24);
+      ctx.strokeRect(pivX - mw / 2, h - (compact ? 24 : 34), mw, compact ? 18 : 24);
       ctx.fillStyle = "#b91c1c";
       ctx.textAlign = "center";
-      ctx.fillText(msg, pivX, h - 13);
+      ctx.fillText(msg, pivX, h - (compact ? 12 : 18));
       ctx.restore();
     } else if (state.q1 * state.q2 === 0) {
       ctx.save();
       ctx.fillStyle = "#58544e";
-      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.font = "600 " + fSz + "px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Zero electrostatic repulsion (q1\u00b7q2 = 0) \u2192 \u03b8 = 0\u00b0", pivX, h - 12);
+      ctx.fillText("Zero electrostatic repulsion (q1\u00b7q2 = 0) \u2192 \u03b8 = 0\u00b0", pivX, h - (compact ? 10 : 14));
       ctx.restore();
     }
 
@@ -688,34 +853,177 @@
       const g = state.ghost;
       const dTh = state.thetaDeg - g.thetaDeg;
       ctx.save();
-      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.fillStyle = "rgba(255,255,255,0.94)";
       ctx.strokeStyle = "#6d28d9";
       ctx.lineWidth = 1.2;
-      const bx = 10, by = 10, bw = compact ? 156 : 190, bh = compact ? 38 : 48;
+      const bx = 10, by = 10, bw = compact ? 148 : 216, bh = compact ? 34 : 56;
       ctx.fillRect(bx, by, bw, bh);
       ctx.strokeRect(bx, by, bw, bh);
       ctx.fillStyle = "#6d28d9";
-      ctx.font = "700 " + (compact ? "9.5px" : "10.5px") + " ui-monospace, monospace";
+      ctx.font = "700 " + fSz + "px ui-monospace, monospace";
       ctx.textAlign = "left";
-      ctx.fillText("CASE B GHOST", bx + 7, by + 13);
+      ctx.fillText("CASE B GHOST", bx + 8, by + (compact ? 12 : 16));
       ctx.fillStyle = "#1e1c1a";
-      ctx.font = "600 " + (compact ? "9.5px" : "10.5px") + " ui-monospace, monospace";
-      ctx.fillText("\u03b8_B=" + g.thetaDeg.toFixed(1) + "\u00b0  \u0394\u03b8=" + (dTh >= 0 ? "+" : "") + dTh.toFixed(1) + "\u00b0", bx + 7, by + (compact ? 29 : 30));
+      ctx.font = "600 " + fSz + "px ui-monospace, monospace";
+      ctx.fillText("\u03b8B=" + g.thetaDeg.toFixed(1) + "\u00b0  \u0394\u03b8=" + (dTh >= 0 ? "+" : "") + dTh.toFixed(1) + "\u00b0", bx + 8, by + (compact ? 26 : 34));
       if (!compact) {
-        ctx.fillText("r_B=" + fmtSI(g.r, "m", 3) + "  Fe_B=" + fmtSI(g.Fe, "N", 2), bx + 7, by + 43);
+        ctx.fillText("rB=" + fmtSI(g.r, "m", 3) + " FeB=" + fmtSI(g.Fe, "N", 2), bx + 8, by + 50);
       }
       ctx.restore();
     }
 
-    // Legend (top-right on desktop)
-    if (!compact && state.showFbd) {
+    // Right-side Legend + Scale Bar + Closed Force Triangle Verification Panel (Desktop)
+    if (showSidePanel) {
+      const px = panelX, pw = panelW;
+      const legY = 14, legH = 122;
+
+      // 1. Legend & Common Force Scale card (fully inside canvas margins)
       ctx.save();
-      ctx.font = "600 10.5px ui-monospace, monospace";
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#0369a1"; ctx.fillText("\u2197 Tension T", w - 12, 20);
-      ctx.fillStyle = "#c2410c"; ctx.fillText("\u2192 Coulomb Fe", w - 12, 34);
-      ctx.fillStyle = "#44403c"; ctx.fillText("\u2193 Weight mg", w - 12, 48);
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(px, legY, pw, legH);
+      ctx.strokeRect(px, legY, pw, legH);
+
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.fillStyle = "#1e1c1a";
+      ctx.textAlign = "left";
+      ctx.fillText("Force Vectors (Common Scale)", px + 10, legY + 20);
+
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.fillStyle = "#0369a1"; ctx.fillText("\u2196 Tension T   = " + fmtSI(state.T, "N", 3), px + 10, legY + 41);
+      ctx.fillStyle = "#c2410c"; ctx.fillText("\u2192 Coulomb Fe  = " + fmtSI(state.Fe, "N", 3), px + 10, legY + 59);
+      ctx.fillStyle = "#44403c"; ctx.fillText("\u2193 Weight mg   = " + fmtSI(mg, "N", 3), px + 10, legY + 77);
+
+      // Architectural Scale Bar matching exact px/N forceScale
+      const targetBarF = niceScaleValue((pw - 74) / Math.max(1e-9, forceScale) * 0.65);
+      let barPx = targetBarF * forceScale;
+      let barF = targetBarF;
+      if (barPx > pw - 28) { barF *= 0.5; barPx = barF * forceScale; }
+      if (barPx < 36 && barF * 2 * forceScale <= pw - 28) { barF *= 2; barPx = barF * forceScale; }
+      const sbX = px + 12, sbY = legY + 102;
+      ctx.strokeStyle = "#1e1c1a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sbX, sbY - 4); ctx.lineTo(sbX, sbY + 4);
+      ctx.moveTo(sbX, sbY); ctx.lineTo(sbX + barPx, sbY);
+      ctx.moveTo(sbX + barPx, sbY - 4); ctx.lineTo(sbX + barPx, sbY + 4);
+      ctx.stroke();
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("Scale: " + fmtSI(barF, "N", 2), sbX + barPx + 8, sbY + 4);
       ctx.restore();
+      markDrawn("scale_bar");
+
+      // 2. Closed Vector Triangle card: T + Fe + mg = 0 (at exact 1:1 px/N scale!)
+      const triY = legY + legH + 12;
+      const triH = Math.max(160, h - triY - 14);
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(px, triY, pw, triH);
+      ctx.strokeRect(px, triY, pw, triH);
+
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("Equilibrium: T + Fe + mg = 0", px + 10, triY + 22);
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.fillText("Head-to-tail (same px/N scale)", px + 10, triY + 40);
+
+      // Fit triangle inside card inner area (1:1 scale whenever possible)
+      const innerT = triY + 54;
+      const innerB = triY + triH - 44;
+      const innerH = Math.max(50, innerB - innerT);
+      const innerW = pw - 58;
+      let triScale = forceScale;
+      let triNote = "1:1 scale";
+      if (fePx > innerW || mgPx > innerH) {
+        const k = Math.min(innerW / Math.max(1, fePx), innerH / Math.max(1, mgPx));
+        triScale = forceScale * k;
+        triNote = (k * 100).toFixed(0) + "% scale";
+      }
+      const tMg = mg * triScale;
+      const tFe = state.Fe * triScale;
+      const vx0 = px + Math.round((pw - tFe) * 0.5) - 4;
+      const vy0 = innerT + Math.round((innerH - tMg) * 0.5);
+      const vx1 = vx0;
+      const vy1 = vy0 + tMg;
+      const vx2 = vx0 + tFe;
+      const vy2 = vy1;
+
+      if (tFe > 4 && tMg > 4) {
+        // Right-angle corner square at (vx1, vy1)
+        const sq = Math.min(10, tFe * 0.25, tMg * 0.25);
+        ctx.strokeStyle = "#a8a29e";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(vx1, vy1 - sq, sq, sq);
+
+        // mg down, Fe right, T closing hypotenuse back to origin (vx0, vy0)
+        drawArrow(ctx, vx0, vy0, vx1, vy1, "#44403c", 2.8, 10);
+        drawArrow(ctx, vx1, vy1, vx2, vy2, "#c2410c", 2.8, 10);
+        drawArrow(ctx, vx2, vy2, vx0, vy0, "#0369a1", 2.8, 10);
+
+        // Origin closure dot
+        ctx.fillStyle = "#15803d";
+        ctx.beginPath(); ctx.arc(vx0, vy0, 4, 0, Math.PI * 2); ctx.fill();
+
+        // Side labels
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.fillStyle = "#44403c";
+        ctx.textAlign = "right";
+        ctx.fillText("mg", vx0 - 6, vy0 + tMg * 0.5 + 4);
+        ctx.fillStyle = "#c2410c";
+        ctx.textAlign = "center";
+        ctx.fillText("Fe", vx1 + tFe * 0.5, vy1 + 16);
+        ctx.fillStyle = "#0369a1";
+        ctx.textAlign = "left";
+        ctx.fillText("T", vx0 + tFe * 0.5 + 8, vy0 + tMg * 0.5 - 4);
+        markDrawn("force_triangle");
+      } else {
+        // Vertical equilibrium only (T = mg)
+        drawArrow(ctx, px + pw * 0.45, vy0, px + pw * 0.45, vy1, "#44403c", 2.8, 10);
+        drawArrow(ctx, px + pw * 0.55, vy1, px + pw * 0.55, vy0, "#0369a1", 2.8, 10);
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.fillStyle = "#44403c"; ctx.textAlign = "right";
+        ctx.fillText("mg", px + pw * 0.45 - 6, vy0 + tMg * 0.5 + 4);
+        ctx.fillStyle = "#0369a1"; ctx.textAlign = "left";
+        ctx.fillText("T", px + pw * 0.55 + 6, vy0 + tMg * 0.5 + 4);
+      }
+
+      // Closure check pill at bottom of card
+      ctx.fillStyle = "#f0fdf4";
+      ctx.strokeStyle = "#86efac";
+      ctx.lineWidth = 1;
+      ctx.fillRect(px + 10, triY + triH - 34, pw - 20, 24);
+      ctx.strokeRect(px + 10, triY + triH - 34, pw - 20, 24);
+      ctx.fillStyle = "#15803d";
+      ctx.font = "700 12px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("\u03a3F = 0 closed (" + triNote + ")", px + pw * 0.5, triY + triH - 18);
+      ctx.restore();
+    } else if (compact && state.showFbd) {
+      // Compact scale bar in bottom-left on phone (fully inside margins)
+      const targetBarF = niceScaleValue(52 / Math.max(1e-9, forceScale));
+      const barPx = Math.min(60, Math.max(22, targetBarF * forceScale));
+      ctx.save();
+      ctx.strokeStyle = "#58544e";
+      ctx.lineWidth = 1.6;
+      const sbX = 10, sbY = h - 10;
+      ctx.beginPath();
+      ctx.moveTo(sbX, sbY - 3); ctx.lineTo(sbX, sbY + 3);
+      ctx.moveTo(sbX, sbY); ctx.lineTo(sbX + barPx, sbY);
+      ctx.moveTo(sbX + barPx, sbY - 3); ctx.lineTo(sbX + barPx, sbY + 3);
+      ctx.stroke();
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 9px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(fmtSI(targetBarF, "N", 2), sbX + barPx + 4, sbY + 3);
+      ctx.restore();
+      markDrawn("scale_bar");
     }
   }
 
@@ -834,6 +1142,7 @@
     setL:  function (m) { ctlL.setSI(m); },
     setG:  function (g) { ctlG.setSI(g); },
     reset: resetAll,
+    drawn: function () { return _drawn.slice(); },
     getState: function () {
       return {
         q1: state.q1,

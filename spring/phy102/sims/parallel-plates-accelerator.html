@@ -355,6 +355,13 @@
   }
 
   const cv = document.getElementById("cv");
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (_drawn.indexOf(tag) === -1) _drawn.push(tag);
+  }
+  function inBounds(x, y, w, h) {
+    return isFinite(x) && isFinite(y) && x >= -4 && x <= w + 4 && y >= -4 && y <= h + 4;
+  }
 
   function recompute() {
     const res = solve(state.particle, state.V, state.d);
@@ -378,6 +385,7 @@
   }
 
   function draw() {
+    _drawn = [];
     const fitted = fitCanvas(cv);
     const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
     ctx.clearRect(0, 0, w, h);
@@ -385,25 +393,27 @@
     const pInfo = PARTICLES[state.particle] || PARTICLES.electron;
     const isNeg = pInfo.q < 0;
     const compact = h < 240;
+    const fSm = compact ? 8.5 : 12;
+    const fMd = compact ? 9.5 : 12.5;
+    const fLg = compact ? 10 : 13.5;
 
     // Split top (plates schematic) and bottom (speed/energy chart)
-    const topH = compact ? h * 0.56 : h * 0.52;
+    const topH = compact ? h * 0.55 : h * 0.52;
     const botY = topH + (compact ? 6 : 12);
     const botH = h - botY - (compact ? 8 : 14);
 
     // --- TOP: Parallel-Plate Accelerator Schematic ---
-    const padX = compact ? 24 : 46;
+    const padX = compact ? 28 : 54;
     const maxGapPx = w - 2 * padX - 24;
     const gapFrac = Math.max(0.28, Math.min(1.0, state.d / 0.10));
-    const gapPx = maxGapPx * (0.42 + 0.58 * gapFrac);
+    const gapPx = maxGapPx * (0.56 + 0.44 * gapFrac);
     const cx = w * 0.5;
     const xL = cx - gapPx / 2;
     const xR = cx + gapPx / 2;
-    const plateTop = compact ? 16 : 26;
-    const plateBot = topH - (compact ? 18 : 26);
+    const plateTop = compact ? 18 : 34;
+    const plateBot = topH - (compact ? 18 : 28);
     const plateMid = 0.5 * (plateTop + plateBot);
 
-    // Left plate is source (0 V for e-, +V for p+/alpha) so particle always accelerates left -> right!
     const leftSign = isNeg ? "\u2212" : "+";
     const rightSign = isNeg ? "+" : "\u2212";
     const leftCol = isNeg ? "#0369a1" : "#b91c1c";
@@ -412,18 +422,17 @@
     // Uniform E-field arrows (always from + plate toward - plate)
     const nField = compact ? 4 : 6;
     for (let i = 0; i < nField; i++) {
-      const fy = plateTop + 12 + (i + 0.5) * ((plateBot - plateTop - 24) / nField);
+      const fy = plateTop + 14 + (i + 0.5) * ((plateBot - plateTop - 28) / nField);
       if (isNeg) {
-        // + is on right, so E points right -> left
-        drawArrow(ctx, xR - 10, fy, xL + 10, fy, "rgba(3, 105, 161, 0.28)", 1.3, 6);
+        drawArrow(ctx, xR - 10, fy, xL + 10, fy, "rgba(3, 105, 161, 0.34)", compact ? 1.3 : 1.7, compact ? 6 : 8);
       } else {
-        // + is on left, so E points left -> right
-        drawArrow(ctx, xL + 10, fy, xR - 10, fy, "rgba(185, 28, 28, 0.25)", 1.3, 6);
+        drawArrow(ctx, xL + 10, fy, xR - 10, fy, "rgba(185, 28, 28, 0.32)", compact ? 1.3 : 1.7, compact ? 6 : 8);
       }
     }
+    markDrawn("field_lines");
 
     // Plates
-    const pw = compact ? 8 : 11;
+    const pw = compact ? 9 : 14;
     ctx.save();
     ctx.fillStyle = leftCol;
     ctx.fillRect(xL - pw, plateTop, pw, plateBot - plateTop);
@@ -432,69 +441,85 @@
 
     // Exit aperture slit in right plate
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(xR - 1, plateMid - 9, pw + 2, 18);
+    ctx.fillRect(xR - 1, plateMid - (compact ? 9 : 13), pw + 2, compact ? 18 : 26);
+    markDrawn("plates");
 
     // Plate polarity symbols
     ctx.fillStyle = "#ffffff";
-    ctx.font = "700 " + (compact ? "10px" : "11px") + " ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? "10px" : "13px") + " ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    for (let k = 0; k < 3; k++) {
-      const sy = plateTop + 14 + k * ((plateBot - plateTop - 28) / 2);
+    const nSym = compact ? 3 : 5;
+    for (let k = 0; k < nSym; k++) {
+      const sy = plateTop + 16 + k * ((plateBot - plateTop - 32) / Math.max(1, nSym - 1));
       ctx.fillText(leftSign, xL - pw / 2, sy);
-      if (Math.abs(sy - plateMid) > 10) ctx.fillText(rightSign, xR + pw / 2, sy);
+      if (Math.abs(sy - plateMid) > (compact ? 11 : 16)) ctx.fillText(rightSign, xR + pw / 2, sy);
     }
 
     // Labels above plates
     ctx.textBaseline = "alphabetic";
-    ctx.font = "600 " + (compact ? "9.5px" : "11px") + " ui-monospace, monospace";
+    ctx.font = "700 " + fMd + "px ui-monospace, monospace";
     ctx.fillStyle = leftCol;
-    ctx.fillText(isNeg ? "0 V (Cathode)" : "+" + state.V.toFixed(0) + " V", xL - pw / 2, plateTop - 4);
+    const lblL = isNeg ? "0 V (Cathode)" : "+" + state.V.toFixed(0) + " V";
+    const twL = ctx.measureText(lblL).width;
+    ctx.fillText(lblL, Math.max(twL / 2 + 6, xL - pw / 2), plateTop - (compact ? 5 : 9));
+
     ctx.fillStyle = rightCol;
-    ctx.fillText(isNeg ? "+" + state.V.toFixed(0) + " V (Anode)" : "0 V", xR + pw / 2, plateTop - 4);
+    const lblR = isNeg ? "+" + state.V.toFixed(0) + " V (Anode)" : "0 V";
+    const twR = ctx.measureText(lblR).width;
+    ctx.fillText(lblR, Math.min(w - twR / 2 - 6, xR + pw / 2), plateTop - (compact ? 5 : 9));
 
     // E-field label & gap dimension
     ctx.fillStyle = "#58544e";
-    ctx.fillText("d = " + fmtSI(state.d, "m", 3) + "   E = " + fmtSI(state.E, "V/m", 3) + (isNeg ? " (\u2190)" : " (\u2192)"), cx, plateBot + (compact ? 12 : 16));
+    ctx.font = "600 " + fMd + "px ui-monospace, monospace";
+    ctx.fillText("d = " + fmtSI(state.d, "m", 3) + "   E = " + fmtSI(state.E, "V/m", 3) + (isNeg ? " (\u2190)" : " (\u2192)"), cx, plateBot + (compact ? 12 : 20));
     ctx.restore();
 
     // Particle trajectory dashed track
     ctx.save();
-    ctx.strokeStyle = "rgba(194, 65, 12, 0.35)";
+    ctx.strokeStyle = "rgba(194, 65, 12, 0.38)";
     ctx.setLineDash([4, 3]);
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(xL + 2, plateMid);
-    ctx.lineTo(xR + pw + 18, plateMid);
+    ctx.lineTo(Math.min(w - 8, xR + pw + 24), plateMid);
     ctx.stroke();
     ctx.restore();
 
     // Particle position at frac
     const px = xL + 4 + state.frac * (gapPx - 8);
     const vCur = state.speed * Math.sqrt(state.frac);
-    const arrowLen = Math.max(0, Math.sqrt(state.frac) * Math.min(72, gapPx * 0.34));
+    const arrowLen = state.speed > 0 && state.frac > 0 ? Math.max(12, Math.sqrt(state.frac) * Math.min(compact ? 52 : 92, gapPx * 0.34)) : 0;
     if (arrowLen > 4) {
-      drawArrow(ctx, px, plateMid, px + arrowLen, plateMid, "#c2410c", 2.6, 8);
+      drawArrow(ctx, px, plateMid, Math.min(w - 8, px + arrowLen), plateMid, "#c2410c", compact ? 2.6 : 3.2, compact ? 8 : 11);
+      markDrawn("velocity_arrow");
     }
 
     // Particle circle
-    const pr = compact ? 8 : 11;
+    const pr = compact ? 9 : 15;
     ctx.save();
     ctx.fillStyle = pInfo.color;
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.arc(px, plateMid, pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#ffffff";
-    ctx.font = "700 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? "8.5px" : "12px") + " ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(pInfo.sym, px, plateMid + 0.5);
 
-    ctx.fillStyle = "#1e1c1a";
-    ctx.font = "600 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+    const vTxt = "v = " + fmtSI(vCur, "m/s", 3);
+    ctx.font = "700 " + fMd + "px ui-monospace, monospace";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText("v = " + fmtSI(vCur, "m/s", 3), px, plateMid - pr - 5);
+    const vTw = ctx.measureText(vTxt).width;
+    const vxLbl = Math.min(w - vTw / 2 - 6, Math.max(vTw / 2 + 6, px));
+    const vyLbl = plateMid - pr - (compact ? 5 : 8);
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillRect(vxLbl - vTw / 2 - 3, vyLbl - (compact ? 9 : 12), vTw + 6, compact ? 12 : 16);
+    ctx.fillStyle = "#1e1c1a";
+    ctx.fillText(vTxt, vxLbl, vyLbl);
     ctx.restore();
+    if (inBounds(px, plateMid, w, h)) markDrawn("particle");
 
     // Relativistic check badge if v/c > 0.1
     const beta = state.speed / C_LIGHT;
@@ -503,30 +528,36 @@
       ctx.fillStyle = "#fef3c7";
       ctx.strokeStyle = "#d97706";
       ctx.lineWidth = 1;
-      const msg = "v/c = " + beta.toFixed(2) + " (classical model shown)";
-      ctx.font = "600 10px ui-monospace, monospace";
-      const mw = ctx.measureText(msg).width + 12;
-      ctx.fillRect(w - mw - 10, plateTop + 2, mw, 18);
-      ctx.strokeRect(w - mw - 10, plateTop + 2, mw, 18);
+      const msg = "v/c = " + beta.toFixed(2) + " (classical)";
+      ctx.font = "600 12px ui-monospace, monospace";
+      const mw = ctx.measureText(msg).width + 14;
+      ctx.fillRect(w - mw - 10, plateTop + 4, mw, 22);
+      ctx.strokeRect(w - mw - 10, plateTop + 4, mw, 22);
       ctx.fillStyle = "#92400e";
       ctx.textAlign = "right";
-      ctx.fillText(msg, w - 16, plateTop + 14);
+      ctx.fillText(msg, w - 17, plateTop + 19);
       ctx.restore();
     }
 
     // --- BOTTOM: Speed v(x) curve & Energy Conversion Bars ---
-    const splitX = w * 0.62;
-    const plotL = compact ? 38 : 54;
-    const plotR = splitX - 10;
-    const plotT = botY + (compact ? 12 : 16);
-    const plotB = botY + botH - (compact ? 14 : 22);
+    const splitX = w * (compact ? 0.62 : 0.60);
+    const plotL = compact ? 54 : 80;
+    const plotR = splitX - 12;
+    const plotT = botY + (compact ? 14 : 24);
+    const plotB = botY + botH - (compact ? 15 : 26);
     const plotW = Math.max(40, plotR - plotL);
     const plotH = Math.max(30, plotB - plotT);
 
-    // Axes for v(x)
+    // Subtle horizontal gridlines + Axes for v(x)
     ctx.save();
-    ctx.strokeStyle = "#cbc5b9";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "#efece5";
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 2; i++) {
+      const gy = plotB - (i / 2) * plotH;
+      ctx.beginPath(); ctx.moveTo(plotL, gy); ctx.lineTo(plotR, gy); ctx.stroke();
+    }
+    ctx.strokeStyle = "#b8b2a6";
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(plotL, plotT); ctx.lineTo(plotL, plotB); ctx.lineTo(plotR, plotB);
     ctx.stroke();
@@ -538,7 +569,7 @@
     if (state.ghost) {
       ctx.strokeStyle = "#6d28d9";
       ctx.setLineDash([4, 3]);
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.9;
       ctx.beginPath();
       for (let i = 0; i <= 60; i++) {
         const f = i / 60;
@@ -554,7 +585,7 @@
 
     // Active v(x) curve
     ctx.strokeStyle = pInfo.color;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = compact ? 2.2 : 2.8;
     ctx.beginPath();
     for (let i = 0; i <= 60; i++) {
       const f = i / 60;
@@ -570,34 +601,44 @@
     const mx = plotL + ((state.frac * state.d) / maxD) * plotW;
     const my = plotB - (vCur / maxV) * plotH;
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(mx, my, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(mx, my, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-    // Labels
-    ctx.fillStyle = "#58544e";
-    ctx.font = "600 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+    // Labels (zero left-edge clipping!)
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + fSm + "px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText("Speed v(x) = \u221a(2ax)" + (state.ghost ? "  [purple = Case B]" : ""), plotL + 2, plotT - 3);
+    ctx.fillText("Speed v(x) = \u221a(2ax)" + (state.ghost ? " [purple=B]" : ""), plotL + 2, plotT - (compact ? 4 : 8));
+    ctx.fillStyle = "#58544e";
+    ctx.font = "600 " + fSm + "px ui-monospace, monospace";
     ctx.textAlign = "center";
-    ctx.fillText("Position x (0 to " + fmtSI(maxD, "m", 2) + ")", plotL + plotW / 2, plotB + (compact ? 11 : 15));
+    ctx.fillText("Position x (0 to " + fmtSI(maxD, "m", 2) + ")", plotL + plotW / 2, plotB + (compact ? 12 : 20));
     ctx.textAlign = "right";
-    ctx.fillText(fmtSI(maxV, "m/s", 2), plotL - 4, plotT + 6);
-    ctx.fillText("0", plotL - 4, plotB + 3);
+    ctx.fillText(fmtSI(maxV, "m/s", 2), plotL - 5, plotT + (compact ? 7 : 10));
+    if (!compact) {
+      ctx.fillText(fmtSI(maxV * 0.5, "m/s", 2), plotL - 5, plotT + plotH * 0.5 + 4);
+    }
+    ctx.fillText("0", plotL - 5, plotB + 4);
     ctx.restore();
 
     // --- RIGHT BOTTOM: Energy Bar Chart (K vs U) ---
-    const barL = splitX + 12;
-    const barW = Math.max(50, w - barL - 12);
+    const barL = splitX + (compact ? 10 : 20);
+    const barW = Math.max(54, w - barL - (compact ? 10 : 18));
     const kFrac = state.frac;
     const uFrac = 1 - state.frac;
 
     ctx.save();
-    ctx.fillStyle = "#58544e";
-    ctx.font = "600 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + fSm + "px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText("Energy (K + U = " + fmtSI(state.KE_eV, "eV", 3) + ")", barL, plotT - 3);
+    const eTitle = compact
+      ? ("Energy: " + fmtSI(state.KE_eV, "eV", 3))
+      : ("Energy (K + U = " + fmtSI(state.KE_eV, "eV", 3) + ")");
+    ctx.fillText(eTitle, barL, plotT - (compact ? 4 : 8));
 
-    const colW = Math.min(44, (barW - 24) / 3);
-    const gapB = Math.min(18, (barW - colW * 3) / 2);
+    const colW = Math.min(compact ? 32 : 70, (barW - (compact ? 14 : 28)) / 3);
+    const gapB = Math.min(compact ? 10 : 22, (barW - colW * 3) / 2);
     const bars = [
       { label: "K", frac: kFrac, col: "#15803d" },
       { label: "U", frac: uFrac, col: "#0369a1" },
@@ -610,12 +651,19 @@
       ctx.fillRect(bx, plotT, colW, plotH);
       ctx.fillStyle = bars[i].col;
       ctx.fillRect(bx, plotB - bh, colW, bh);
+      if (!compact && bh > 22) {
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(Math.round(bars[i].frac * 100) + "%", bx + colW / 2, plotB - bh + 17);
+      }
       ctx.fillStyle = "#1e1c1a";
-      ctx.font = "700 " + (compact ? "9px" : "10px") + " ui-monospace, monospace";
+      ctx.font = "700 " + fMd + "px ui-monospace, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(bars[i].label, bx + colW / 2, plotB + (compact ? 11 : 15));
+      ctx.fillText(bars[i].label, bx + colW / 2, plotB + (compact ? 12 : 20));
     }
     ctx.restore();
+    markDrawn("energy_chart");
   }
 
   function bindControl(slId, numId, scaleToSI, scaleFromSI, decimals, onSI) {
@@ -750,6 +798,7 @@
     setV: function (v) { ctlV.setSI(v); },
     setD: function (d) { ctlD.setSI(d); },
     reset: resetAll,
+    drawn: function () { return _drawn.slice(); },
     getState: function () {
       return {
         particle: state.particle,

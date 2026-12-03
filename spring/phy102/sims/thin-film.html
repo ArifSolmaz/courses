@@ -494,22 +494,55 @@
   }
   btnReset.addEventListener("click", resetAll);
 
-  let specBounds = { padL: 44, plotW: 300, plotTop: 100, plotBot: 200 };
+  let specBounds = { padL: 54, plotW: 300, plotTop: 100, plotBot: 200 };
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
-  function drawArrowHead(ctx, x1, y1, x2, y2, color) {
-    const mx = x1 + (x2 - x1) * 0.55;
-    const my = y1 + (y2 - y1) * 0.55;
+  function drawArrowHead(ctx, x1, y1, x2, y2, color, frac = 0.54, size = 6.5) {
+    const mx = x1 + (x2 - x1) * frac;
+    const my = y1 + (y2 - y1) * frac;
     const a = Math.atan2(y2 - y1, x2 - x1);
+    ctx.save();
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(mx + Math.cos(a) * 6, my + Math.sin(a) * 6);
-    ctx.lineTo(mx + Math.cos(a + 2.45) * 5, my + Math.sin(a + 2.45) * 5);
-    ctx.lineTo(mx + Math.cos(a - 2.45) * 5, my + Math.sin(a - 2.45) * 5);
+    ctx.moveTo(mx + Math.cos(a) * size, my + Math.sin(a) * size);
+    ctx.lineTo(mx + Math.cos(a + 2.45) * (size * 0.82), my + Math.sin(a + 2.45) * (size * 0.82));
+    ctx.lineTo(mx + Math.cos(a - 2.45) * (size * 0.82), my + Math.sin(a - 2.45) * (size * 0.82));
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPhaseBadge(ctx, text, anchorX, centerY, hasShift, fontStr, alignRight, minX, maxX) {
+    ctx.save();
+    ctx.font = fontStr;
+    const fSize = parseFloat(fontStr.match(/(\d+(?:\.\d+)?)px/)?.[1] || "12");
+    const tw = ctx.measureText(text).width;
+    const padX = fSize >= 12 ? 8 : 5;
+    const bw = tw + padX * 2;
+    const bh = Math.round(fSize + (fSize >= 12 ? 8 : 6));
+    let bx = alignRight ? anchorX - bw : anchorX;
+    bx = Math.max(minX, Math.min(maxX - bw, bx));
+    const by = centerY - bh * 0.5;
+    ctx.fillStyle = hasShift ? "#fee2e2" : "#dcfce7";
+    ctx.strokeStyle = hasShift ? "#b91c1c" : "#15803d";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = hasShift ? "#b91c1c" : "#15803d";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+    ctx.restore();
+    return { x1: bx, x2: bx + bw, y1: by, y2: by + bh };
   }
 
   function render() {
+    _drawn = [];
     const ph = computePhysics(state.n1, state.nFilm, state.n3, state.t, state.lambda);
 
     // Update readouts
@@ -533,140 +566,274 @@
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
 
-    const topH = Math.round(h * 0.44);
-    const padL = 44;
-    const padR = 14;
+    const compact = w < 520;
+    const fLayer = compact ? 9.5 : 12.5;
+    const fRay = compact ? 9.5 : 12;
+    const fBadge = compact ? 9.5 : 12;
+    const fSwTitle = compact ? 9.5 : 12;
+    const fSwVal = compact ? 9.5 : 12.5;
+    const fPlotTitle = compact ? 10 : 12.5;
+    const fTick = compact ? 10 : 12;
+    const fAxis = compact ? 10.5 : 12.5;
 
-    // --- TOP PANEL: Film Schematic (left) + Perceived Swatches (right) ---
-    const swatchPanelW = Math.max(92, Math.min(148, Math.round(w * 0.25)));
-    const diagW = w - swatchPanelW - 18;
-    const diagX = 8;
-    const diagY = 8;
-    const diagH = topH - 12;
+    const topH = Math.round(h * (compact ? 0.46 : 0.48));
+    const padL = compact ? 38 : 54;
+    const padR = compact ? 14 : 22;
 
-    const topBoundY = diagY + diagH * 0.36;
-    const filmPxH = Math.max(18, Math.min(diagH * 0.36, 16 + (ph.t * 1e9 / 1000) * (diagH * 0.24)));
-    const botBoundY = topBoundY + filmPxH;
+    // --- TOP PANEL: Enlarged Film Schematic (left) + Perceived Swatches (right) ---
+    const swatchPanelW = compact ? 92 : Math.max(156, Math.min(188, Math.round(w * 0.21)));
+    const diagX = compact ? 6 : 10;
+    const diagY = compact ? 6 : 10;
+    const gapPanel = compact ? 6 : 10;
+    const diagW = w - swatchPanelW - diagX * 2 - gapPanel;
+    const diagH = topH - diagY - (compact ? 4 : 6);
+
+    // Balanced vertical layer proportions: generous air, enlarged film layer, tidy substrate
+    const airH = Math.round(diagH * 0.35);
+    const topBoundY = diagY + airH;
+    const filmFrac = 0.29 + 0.13 * Math.min(1, (ph.t * 1e9) / 800);
+    const filmPxH = Math.max(compact ? 26 : 64, Math.round(diagH * filmFrac));
+    const botBoundY = Math.min(diagY + diagH - (compact ? 22 : 44), topBoundY + filmPxH);
+    const actualFilmH = botBoundY - topBoundY;
+    const subH = (diagY + diagH) - botBoundY;
 
     // Layer fills
-    ctx.fillStyle = `rgba(3, 105, 161, ${(0.03 + (ph.n1 - 1) * 0.08).toFixed(3)})`;
-    ctx.fillRect(diagX, diagY, diagW, topBoundY - diagY);
-    ctx.fillStyle = `rgba(21, 128, 61, ${(0.10 + (ph.nFilm - 1) * 0.12).toFixed(3)})`;
-    ctx.fillRect(diagX, topBoundY, diagW, filmPxH);
-    ctx.fillStyle = `rgba(88, 84, 78, ${(0.08 + (ph.n3 - 1) * 0.14).toFixed(3)})`;
-    ctx.fillRect(diagX, botBoundY, diagW, diagY + diagH - botBoundY);
+    ctx.fillStyle = `rgba(3, 105, 161, ${(0.04 + (ph.n1 - 1) * 0.09).toFixed(3)})`;
+    ctx.fillRect(diagX, diagY, diagW, airH);
+    ctx.fillStyle = `rgba(21, 128, 61, ${(0.12 + (ph.nFilm - 1) * 0.12).toFixed(3)})`;
+    ctx.fillRect(diagX, topBoundY, diagW, actualFilmH);
+    ctx.fillStyle = `rgba(88, 84, 78, ${(0.10 + (ph.n3 - 1) * 0.13).toFixed(3)})`;
+    ctx.fillRect(diagX, botBoundY, diagW, subH);
 
+    // Subtle crisp borders + interface lines
     ctx.strokeStyle = "#8a857d";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.1;
     ctx.strokeRect(diagX, diagY, diagW, diagH);
     ctx.strokeStyle = "#1e1c1a";
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(diagX, topBoundY); ctx.lineTo(diagX + diagW, topBoundY);
     ctx.moveTo(diagX, botBoundY); ctx.lineTo(diagX + diagW, botBoundY);
     ctx.stroke();
+    if (diagW > 20 && diagH > 20) markDrawn("film_layers");
 
-    // Rays (slight visual angle for clarity of Ray 1 vs Ray 2)
-    const xHit1 = diagX + diagW * 0.34;
-    const dxRay = Math.min(46, diagW * 0.14);
-    const dxIn = Math.min(34, diagW * 0.10);
-    const xHit2 = xHit1 + dxIn;
-    const xExit = xHit2 + dxIn;
+    // Rays centered cleanly clear of left layer labels and right phase badges
+    const xHit1 = diagX + diagW * (compact ? 0.42 : 0.40);
+    const dxAir = Math.min(diagW * (compact ? 0.11 : 0.12), airH * 0.72);
+    const dxFilm = Math.min(diagW * (compact ? 0.095 : 0.105), actualFilmH * 0.74);
+    const xHit2 = xHit1 + dxFilm;
+    const xExit = xHit2 + dxFilm;
+    const rayTopY = diagY + (compact ? 4 : 8);
+
+    // Subtle surface normals at both bounce points
+    ctx.save();
+    ctx.strokeStyle = "rgba(88, 84, 78, 0.38)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(xHit1, diagY + 4); ctx.lineTo(xHit1, botBoundY);
+    ctx.moveTo(xHit2, topBoundY); ctx.lineTo(xHit2, diagY + diagH - 4);
+    ctx.stroke();
+    ctx.restore();
 
     const [pr, pg, pb] = wavelengthToRGBUnit(ph.lambda * 1e9);
     const rayCol = state.lightMode === "mono"
-      ? `rgb(${Math.round(pr * 210)}, ${Math.round(pg * 190)}, ${Math.round(pb * 220)})`
+      ? `rgb(${Math.round(pr * 205)}, ${Math.round(pg * 185)}, ${Math.round(pb * 215)})`
       : "#0369a1";
 
-    ctx.lineWidth = 2.4;
+    const lw = compact ? 2.2 : 2.8;
+    const arrSz = compact ? 5.5 : 7.5;
+
     // Incident ray
+    ctx.save();
     ctx.strokeStyle = rayCol;
+    ctx.lineWidth = lw;
     ctx.beginPath();
-    ctx.moveTo(xHit1 - dxRay, diagY + 4);
+    ctx.moveTo(xHit1 - dxAir, rayTopY);
     ctx.lineTo(xHit1, topBoundY);
     ctx.stroke();
-    drawArrowHead(ctx, xHit1 - dxRay, diagY + 4, xHit1, topBoundY, rayCol);
+    ctx.restore();
+    drawArrowHead(ctx, xHit1 - dxAir, rayTopY, xHit1, topBoundY, rayCol, 0.52, arrSz);
+    markDrawn("incident_ray");
 
-    // Ray 1 reflected at top boundary
+    // Ray 1: top-surface reflection (orange)
+    ctx.save();
     ctx.strokeStyle = "#c2410c";
+    ctx.lineWidth = lw;
     ctx.beginPath();
     ctx.moveTo(xHit1, topBoundY);
-    ctx.lineTo(xHit1 + dxRay, diagY + 4);
+    ctx.lineTo(xHit1 + dxAir, rayTopY);
     ctx.stroke();
-    drawArrowHead(ctx, xHit1, topBoundY, xHit1 + dxRay, diagY + 4, "#c2410c");
+    ctx.fillStyle = "#c2410c";
+    ctx.beginPath();
+    ctx.arc(xHit1, topBoundY, compact ? 3 : 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawArrowHead(ctx, xHit1, topBoundY, xHit1 + dxAir, rayTopY, "#c2410c", 0.56, arrSz);
+    markDrawn("ray1");
 
-    // Ray 2 inside film & exiting
+    // Ray 2: refracted into film -> bottom-surface reflection -> transmitted out top (green)
+    ctx.save();
     ctx.strokeStyle = "#15803d";
+    ctx.lineWidth = lw;
     ctx.beginPath();
     ctx.moveTo(xHit1, topBoundY);
     ctx.lineTo(xHit2, botBoundY);
     ctx.lineTo(xExit, topBoundY);
-    ctx.lineTo(xExit + dxRay, diagY + 4);
+    ctx.lineTo(xExit + dxAir, rayTopY);
     ctx.stroke();
-    drawArrowHead(ctx, xExit, topBoundY, xExit + dxRay, diagY + 4, "#15803d");
+    ctx.fillStyle = "#15803d";
+    ctx.beginPath();
+    ctx.arc(xHit2, botBoundY, compact ? 3 : 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawArrowHead(ctx, xHit1, topBoundY, xHit2, botBoundY, "#15803d", 0.54, arrSz * 0.88);
+    drawArrowHead(ctx, xHit2, botBoundY, xExit, topBoundY, "#15803d", 0.54, arrSz * 0.88);
+    drawArrowHead(ctx, xExit, topBoundY, xExit + dxAir, rayTopY, "#15803d", 0.56, arrSz);
+    markDrawn("ray2");
 
-    // Phase-shift callouts at boundaries
-    ctx.font = "700 9.5px ui-monospace, monospace";
-    ctx.textAlign = "left";
-    ctx.fillStyle = ph.shift1 ? "#b91c1c" : "#15803d";
-    ctx.fillText(ph.shift1 ? "Ray 1: +π shift" : "Ray 1: 0 shift", xHit1 + 6, topBoundY - 5);
-    ctx.fillStyle = ph.shift2 ? "#b91c1c" : "#15803d";
-    ctx.fillText(ph.shift2 ? "Ray 2: +π shift" : "Ray 2: 0 shift", xHit2 + 6, Math.min(diagY + diagH - 4, botBoundY + 12));
+    // Ray labels on desktop (cleanly placed beside top ray endpoints)
+    if (!compact) {
+      ctx.save();
+      ctx.font = `700 ${fRay}px ui-monospace, monospace`;
+      ctx.textBaseline = "top";
+      ctx.fillStyle = rayCol;
+      ctx.textAlign = "right";
+      ctx.fillText("Incident", xHit1 - dxAir - 6, diagY + 8);
+      ctx.fillStyle = "#c2410c";
+      ctx.textAlign = "left";
+      ctx.fillText("Ray 1", xHit1 + dxAir + 5, diagY + 8);
+      ctx.fillStyle = "#15803d";
+      ctx.fillText("Ray 2", xExit + dxAir + 5, diagY + 8);
+      ctx.restore();
+    }
 
-    // Layer labels (left edge)
+    // Film thickness dimension arrow on right side of film band (desktop)
+    if (!compact && actualFilmH >= 36) {
+      const dimX = diagX + diagW - 14;
+      ctx.save();
+      ctx.strokeStyle = "#15803d";
+      ctx.fillStyle = "#15803d";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(dimX, topBoundY + 4);
+      ctx.lineTo(dimX, botBoundY - 4);
+      ctx.stroke();
+      // Top & bottom arrowheads
+      ctx.beginPath();
+      ctx.moveTo(dimX, topBoundY + 3); ctx.lineTo(dimX - 4, topBoundY + 10); ctx.lineTo(dimX + 4, topBoundY + 10); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(dimX, botBoundY - 3); ctx.lineTo(dimX - 4, botBoundY - 10); ctx.lineTo(dimX + 4, botBoundY - 10); ctx.closePath(); ctx.fill();
+      ctx.font = `700 ${fRay}px ui-monospace, monospace`;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`t = ${(ph.t * 1e9).toFixed(0)} nm`, dimX - 8, topBoundY + actualFilmH * 0.5);
+      ctx.restore();
+    }
+
+    // Phase-shift badges (crisp pills in right-side open space — zero collision with rays!)
+    const badgeFont = `700 ${fBadge}px ui-monospace, monospace`;
+    const r1Txt = compact ? (ph.shift1 ? "R1: +π" : "R1: 0") : (ph.shift1 ? "Ray 1: +π shift" : "Ray 1: 0 shift");
+    const r2Txt = compact ? (ph.shift2 ? "R2: +π" : "R2: 0") : (ph.shift2 ? "Ray 2: +π shift" : "Ray 2: 0 shift");
+    drawPhaseBadge(ctx, r1Txt, diagX + diagW - (compact ? 5 : 10), diagY + airH * (compact ? 0.54 : 0.66), ph.shift1, badgeFont, true, xExit + dxAir + 4, diagX + diagW - 4);
+    drawPhaseBadge(ctx, r2Txt, diagX + diagW - (compact ? 5 : 10), botBoundY + subH * 0.52, ph.shift2, badgeFont, true, diagX + diagW * 0.48, diagX + diagW - 4);
+
+    // Layer labels on left edge (cleanly separated from rays!)
+    ctx.save();
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 10px system-ui, sans-serif";
-    ctx.fillText(`n₁ = ${ph.n1.toFixed(2)}`, diagX + 6, diagY + 13);
-    ctx.fillText(`Film n_f = ${ph.nFilm.toFixed(2)} (t=${(ph.t * 1e9).toFixed(0)} nm)`, diagX + 6, topBoundY + filmPxH * 0.5 + 3);
-    ctx.fillText(`Substrate n₃ = ${ph.n3.toFixed(2)}`, diagX + 6, Math.min(diagY + diagH - 4, botBoundY + 13));
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${fLayer}px system-ui, sans-serif`;
+    if (compact) {
+      ctx.fillText(`n₁ = ${ph.n1.toFixed(2)}`, diagX + 5, diagY + airH * 0.45);
+      ctx.fillText(`n_f = ${ph.nFilm.toFixed(2)}`, diagX + 5, topBoundY + actualFilmH * 0.34);
+      ctx.font = `600 ${fLayer}px ui-monospace, monospace`;
+      ctx.fillText(`t = ${(ph.t * 1e9).toFixed(0)} nm`, diagX + 5, topBoundY + actualFilmH * 0.72);
+      ctx.font = `700 ${fLayer}px system-ui, sans-serif`;
+      ctx.fillText(`n₃ = ${ph.n3.toFixed(2)}`, diagX + 5, botBoundY + subH * 0.52);
+    } else {
+      ctx.fillText(`Incident  n₁ = ${ph.n1.toFixed(2)}`, diagX + 10, diagY + airH * 0.46);
+      ctx.fillText(`Film  n_film = ${ph.nFilm.toFixed(2)}`, diagX + 10, topBoundY + actualFilmH * 0.38);
+      ctx.fillStyle = "#15803d";
+      ctx.font = `700 ${fRay}px ui-monospace, monospace`;
+      ctx.fillText(`t = ${(ph.t * 1e9).toFixed(0)} nm`, diagX + 10, topBoundY + actualFilmH * 0.68);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = `700 ${fLayer}px system-ui, sans-serif`;
+      ctx.fillText(`Substrate  n₃ = ${ph.n3.toFixed(2)}`, diagX + 10, botBoundY + subH * 0.52);
+    }
+    ctx.restore();
 
     // Perceived reflected swatches panel (right)
-    const swX = diagX + diagW + 8;
-    const swW = w - swX - 8;
+    const swX = diagX + diagW + gapPanel;
+    const swW = w - swX - diagX;
     const [fR, fG, fB] = perceivedReflectedRGB(ph.n1, ph.nFilm, ph.n3, ph.t, state.lightMode, ph.lambda);
     const [bR, bG, bB] = bareSwatchRGB(ph.bareReflectance, state.lightMode, ph.lambda);
 
-    const halfSwH = Math.floor((diagH - 18) / 2);
+    const swHdrH = compact ? 15 : 22;
+    const swGap = compact ? 5 : 8;
+    const halfSwH = Math.floor((diagH - swHdrH - swGap) / 2);
+
+    ctx.save();
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 9.5px ui-monospace, monospace";
+    ctx.font = `700 ${fSwTitle}px ui-monospace, monospace`;
     ctx.textAlign = "center";
-    ctx.fillText(state.lightMode === "white" ? "White-Light Swatch" : `Mono ${(ph.lambda * 1e9).toFixed(0)}nm`, swX + swW / 2, diagY + 10);
+    ctx.textBaseline = "middle";
+    const swTitle = state.lightMode === "white"
+      ? (compact ? "White-Light" : "Perceived Color")
+      : (compact ? `Mono ${(ph.lambda * 1e9).toFixed(0)}nm` : `Mono ${(ph.lambda * 1e9).toFixed(0)} nm`);
+    ctx.fillText(swTitle, swX + swW / 2, diagY + swHdrH * 0.45);
 
     // Coated swatch
-    const ySw1 = diagY + 15;
+    const ySw1 = diagY + swHdrH;
     ctx.fillStyle = `rgb(${fR}, ${fG}, ${fB})`;
-    ctx.fillRect(swX, ySw1, swW, halfSwH - 2);
+    ctx.beginPath();
+    ctx.roundRect(swX, ySw1, swW, halfSwH, 6);
+    ctx.fill();
     ctx.strokeStyle = "#8a857d";
-    ctx.strokeRect(swX, ySw1, swW, halfSwH - 2);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
     const luma1 = 0.299 * fR + 0.587 * fG + 0.114 * fB;
     ctx.fillStyle = luma1 > 125 ? "#1e1c1a" : "#ffffff";
-    ctx.font = "700 9.5px ui-monospace, monospace";
-    ctx.fillText(`Coated ${(ph.reflectance * 100).toFixed(1)}%`, swX + swW / 2, ySw1 + (halfSwH - 2) / 2 + 3);
+    ctx.font = `700 ${fSwVal}px ui-monospace, monospace`;
+    ctx.fillText(`Coated ${(ph.reflectance * 100).toFixed(1)}%`, swX + swW / 2, ySw1 + halfSwH * 0.5 + 0.5);
 
     // Bare swatch
-    const ySw2 = ySw1 + halfSwH + 2;
+    const ySw2 = ySw1 + halfSwH + swGap;
     ctx.fillStyle = `rgb(${bR}, ${bG}, ${bB})`;
-    ctx.fillRect(swX, ySw2, swW, halfSwH - 2);
+    ctx.beginPath();
+    ctx.roundRect(swX, ySw2, swW, halfSwH, 6);
+    ctx.fill();
     ctx.strokeStyle = "#8a857d";
-    ctx.strokeRect(swX, ySw2, swW, halfSwH - 2);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
     const luma2 = 0.299 * bR + 0.587 * bG + 0.114 * bB;
     ctx.fillStyle = luma2 > 125 ? "#1e1c1a" : "#ffffff";
-    ctx.fillText(`Bare ${(ph.bareReflectance * 100).toFixed(1)}%`, swX + swW / 2, ySw2 + (halfSwH - 2) / 2 + 3);
+    ctx.fillText(`Bare ${(ph.bareReflectance * 100).toFixed(1)}%`, swX + swW / 2, ySw2 + halfSwH * 0.5 + 0.5);
+    ctx.restore();
+    if (swW > 20 && halfSwH > 10) markDrawn("color_swatch");
 
     // --- BOTTOM PANEL: Spectral Reflectance R(lambda) ---
-    const plotTop = topH + 14;
-    const plotBot = h - 26;
+    const plotTop = topH + (compact ? 15 : 22);
+    const plotBot = h - (compact ? 25 : 38);
     const plotW = Math.max(60, w - padL - padR);
     const plotH = Math.max(40, plotBot - plotTop);
     specBounds = { padL, plotW, plotTop, plotBot };
 
-    // Determine Y scale cleanly
-    let maxR = Math.max(0.10, ph.bareReflectance * 1.4, ph.reflectance * 1.2);
+    // Determine tight Y scale cleanly so curves fill the spectrum plot with no dead space
+    let maxR = Math.max(0.04, ph.bareReflectance * 1.22, ph.reflectance * 1.15);
     for (let nm = 380; nm <= 750; nm += 10) {
       const rv = airyReflectance(ph.n1, ph.nFilm, ph.n3, ph.t, nm * 1e-9);
       if (rv > maxR) maxR = rv;
     }
-    const yMaxPct = Math.min(100, Math.ceil((maxR * 100) / 5) * 5 + 2);
+    if (state.overlayAR) {
+      for (let nm = 380; nm <= 750; nm += 10) {
+        const rv = airyReflectance(ph.n1, ph.nFilm, ph.n3, ph.minAR_t, nm * 1e-9);
+        if (rv > maxR) maxR = rv;
+      }
+    }
+    const rawPct = maxR * 100 * 1.18;
+    const yStep = rawPct <= 10 ? 2 : (rawPct <= 25 ? 5 : 10);
+    const yMaxPct = Math.min(100, Math.max(6, Math.ceil(rawPct / yStep) * yStep));
 
     const toPxX = nm => padL + ((nm - 380) / (750 - 380)) * plotW;
     const toPxY = pct => plotBot - (pct / yMaxPct) * plotH;
@@ -674,7 +841,7 @@
     // Background + rainbow base bar
     ctx.fillStyle = "#fcfbf8";
     ctx.fillRect(padL, plotTop, plotW, plotH);
-    const barH = 5;
+    const barH = compact ? 5 : 8;
     for (let i = 0; i < plotW; i += 2) {
       const nm = 380 + (i / plotW) * 370;
       const [rr, gg, bb] = wavelengthToRGBUnit(nm);
@@ -687,30 +854,39 @@
     ctx.strokeRect(padL, plotTop, plotW, plotH);
 
     // Grid & Y ticks
-    ctx.font = "500 9.5px ui-monospace, monospace";
+    ctx.save();
+    ctx.font = `500 ${fTick}px ui-monospace, monospace`;
     ctx.fillStyle = "#58544e";
     ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
     [0, 0.5, 1.0].forEach(frac => {
       const val = yMaxPct * frac;
       const py = toPxY(val);
       ctx.strokeStyle = "#eceae3";
       ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + plotW, py); ctx.stroke();
-      ctx.fillText(`${val.toFixed(0)}%`, padL - 5, py + 3);
+      ctx.fillText(`${val.toFixed(0)}%`, padL - 6, py);
     });
 
     // X ticks
     ctx.textAlign = "center";
-    [400, 500, 550, 600, 700].forEach(nm => {
+    ctx.textBaseline = "top";
+    [400, 450, 500, 550, 600, 650, 700].forEach((nm, idx) => {
+      if (compact && idx % 2 === 1) return;
       const px = toPxX(nm);
-      ctx.fillText(`${nm}`, px, plotBot + 11);
+      ctx.fillText(`${nm}`, px, plotBot + (compact ? 3 : 5));
     });
-    ctx.font = "600 10px system-ui, sans-serif";
-    ctx.fillText("Wavelength λ (nm)", padL + plotW / 2, h - 3);
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `600 ${fAxis}px system-ui, sans-serif`;
+    ctx.fillText("Wavelength λ (nm)", padL + plotW / 2, h - (compact ? 3 : 6));
+    ctx.restore();
 
     ctx.save();
-    ctx.translate(12, plotTop + plotH / 2);
+    ctx.translate(compact ? 11 : 16, plotTop + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#58544e";
+    ctx.font = `600 ${fAxis}px system-ui, sans-serif`;
     ctx.fillText("R(λ) %", 0, 0);
     ctx.restore();
 
@@ -718,25 +894,35 @@
     const yBare = toPxY(ph.bareReflectance * 100);
     ctx.save();
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 4]);
     ctx.beginPath();
     ctx.moveTo(padL, yBare);
     ctx.lineTo(padL + plotW, yBare);
     ctx.stroke();
     ctx.setLineDash([]);
+    const bareLbl = `Uncoated ${(ph.bareReflectance * 100).toFixed(1)}%`;
+    ctx.font = `700 ${fTick}px ui-monospace, monospace`;
+    const bareW = ctx.measureText(bareLbl).width + 10;
+    const bareH = Math.round(fTick + 5);
+    const bareY = Math.max(plotTop + 4, Math.min(plotBot - barH - bareH - 4, yBare - bareH - 3));
+    const bareX = padL + plotW - bareW - 6;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(bareX, bareY, bareW, bareH, 4);
+    ctx.fill();
     ctx.fillStyle = "#c2410c";
-    ctx.font = "600 9.5px ui-monospace, monospace";
-    ctx.textAlign = "right";
-    ctx.fillText(`Uncoated ${(ph.bareReflectance * 100).toFixed(1)}%`, padL + plotW - 4, Math.max(plotTop + 10, yBare - 4));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(bareLbl, bareX + bareW * 0.5, bareY + bareH * 0.5 + 0.5);
     ctx.restore();
 
     // Optional AR optimal overlay curve
     if (state.overlayAR) {
       ctx.save();
       ctx.strokeStyle = "#6d28d9";
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 3]);
       ctx.beginPath();
       for (let i = 0; i <= 185; i++) {
         const nm = 380 + i * 2;
@@ -751,19 +937,19 @@
     // Main coated reflectance curve R(lambda)
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(toPxX(380), plotBot);
+    ctx.moveTo(toPxX(380), plotBot - barH);
     for (let i = 0; i <= 185; i++) {
       const nm = 380 + i * 2;
       const pct = airyReflectance(ph.n1, ph.nFilm, ph.n3, ph.t, nm * 1e-9) * 100;
       ctx.lineTo(toPxX(nm), toPxY(pct));
     }
-    ctx.lineTo(toPxX(750), plotBot);
+    ctx.lineTo(toPxX(750), plotBot - barH);
     ctx.closePath();
-    ctx.fillStyle = "rgba(3, 105, 161, 0.14)";
+    ctx.fillStyle = "rgba(3, 105, 161, 0.16)";
     ctx.fill();
 
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     for (let i = 0; i <= 185; i++) {
       const nm = 380 + i * 2;
@@ -773,6 +959,7 @@
     }
     ctx.stroke();
     ctx.restore();
+    markDrawn("spectrum_plot");
 
     // Probe wavelength vertical cursor + dot
     const probeNm = ph.lambda * 1e9;
@@ -781,25 +968,53 @@
       const py = toPxY(ph.reflectance * 100);
       ctx.save();
       ctx.strokeStyle = "#1e1c1a";
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(px, plotTop); ctx.lineTo(px, plotBot); ctx.stroke();
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(px, plotTop); ctx.lineTo(px, plotBot - barH); ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = "#0369a1";
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.arc(px, py, compact ? 4.5 : 5.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
+      if (!compact) {
+        const pLbl = `λ=${probeNm.toFixed(0)} nm: ${(ph.reflectance * 100).toFixed(2)}%`;
+        ctx.font = `700 ${fTick}px ui-monospace, monospace`;
+        const pW = ctx.measureText(pLbl).width + 10;
+        const pH = Math.round(fTick + 6);
+        const pX = px + 8 + pW <= padL + plotW - 4 ? px + 8 : px - 8 - pW;
+        const pY = Math.max(plotTop + 4, Math.min(plotBot - barH - pH - 4, py - pH * 0.5));
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeStyle = "#0369a1";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(pX, pY, pW, pH, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#0369a1";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(pLbl, pX + pW * 0.5, pY + pH * 0.5 + 0.5);
+      }
       ctx.restore();
     }
 
     // Spectrum header line
-    ctx.font = "700 9.5px ui-monospace, monospace";
+    ctx.save();
+    ctx.font = `700 ${fPlotTitle}px ui-monospace, monospace`;
     ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#1e1c1a";
-    ctx.fillText("Spectral Reflectance R(λ) — Coated vs Uncoated", padL, plotTop - 4);
+    ctx.fillText(compact ? "Reflectance R(λ) — Coated vs Bare" : "Spectral Reflectance R(λ) — Coated vs Uncoated", padL, plotTop - (compact ? 4 : 6));
+    if (state.overlayAR && !compact) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#6d28d9";
+      ctx.fillText(`-- Optimal AR (t=${(ph.minAR_t * 1e9).toFixed(1)} nm)`, padL + plotW - 4, plotTop - 6);
+    }
+    ctx.restore();
   }
 
   // Click/drag inside spectrum plot to scrub wavelength lambda
@@ -832,6 +1047,7 @@
     setT(m) { ctlT.setSI(m); },
     setLambda(m) { ctlLam.setSI(m); },
     reset() { resetAll(); },
+    drawn() { return _drawn.slice(); },
     getState() {
       const ph = computePhysics(state.n1, state.nFilm, state.n3, state.t, state.lambda);
       return {

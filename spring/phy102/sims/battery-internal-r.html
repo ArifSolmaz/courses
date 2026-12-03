@@ -137,7 +137,7 @@
     .hbtn { font-size: 10px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 215px auto minmax(0, 1fr);
+      grid-template-rows: 295px auto minmax(0, 1fr);
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -238,6 +238,10 @@
   const DEFAULTS = { emf: 12, rInt: 1.5, rLoad: 6.0 };
   const state = { ...DEFAULTS };
   let showAged = false;
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
   const cv = document.getElementById("cv");
   const stage = document.getElementById("stage");
@@ -319,101 +323,207 @@
     return { ctx, w, h };
   }
 
-  function drawMiniCircuit(ctx, x, y, w, h, res) {
+  function drawMiniCircuit(ctx, x, y, w, h, res, compact) {
     ctx.save();
     ctx.fillStyle = "#fbfaf8";
     ctx.strokeStyle = "#d8d4ca";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.fill(); ctx.stroke();
 
-    const bx1 = x + 12, by1 = y + 20, bw = w * 0.44, bh = h - 32;
+    const headerH = compact ? 15 : 22;
+    const bx1 = x + (compact ? 8 : 16);
+    const by1 = y + headerH;
+    const bw = w * (compact ? 0.46 : 0.46);
+    const bh = h - headerH - (compact ? 7 : 12);
+
     // Dashed real battery enclosure
-    ctx.setLineDash([4, 3]);
+    ctx.setLineDash([5, 3]);
     ctx.strokeStyle = "#0369a1";
-    ctx.fillStyle = "rgba(3,105,161,0.05)";
-    ctx.beginPath(); ctx.roundRect(bx1, by1, bw, bh, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(3,105,161,0.055)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.roundRect(bx1, by1, bw, bh, 6); ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
 
     ctx.fillStyle = "#0369a1";
-    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "700 9.5px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "left";
-    ctx.fillText("Real Battery (ε=" + res.emf.toFixed(1) + "V, r=" + res.rInt.toFixed(1) + "Ω)", bx1 + 2, by1 - 5);
+    ctx.fillText(
+      compact
+        ? "Battery (ε=" + res.emf.toFixed(1) + "V, r=" + res.rInt.toFixed(1) + "Ω)"
+        : "Real Battery Model (ε = " + res.emf.toFixed(1) + " V, r_int = " + res.rInt.toFixed(1) + " Ω)",
+      bx1 + 2, by1 - (compact ? 4 : 6)
+    );
 
     const midY = by1 + bh * 0.5;
-    const topY = by1 + 12, botY = by1 + bh - 12;
-    const loadX = x + w - 26;
-    const batX = bx1 + 26;
-    const rIntX1 = batX + 18, rIntX2 = bx1 + bw - 14;
+    const topY = by1 + (compact ? 11 : 22);
+    const botY = by1 + bh - (compact ? 10 : 18);
+    const termX = bx1 + bw;
+    const loadX = x + w - (compact ? 22 : 42);
+    const batX = bx1 + (compact ? 24 : 52);
 
+    // Properly proportioned internal resistor zigzag inside battery box
+    const rCenter = (batX + termX) * 0.52;
+    const rLen = Math.min(compact ? 44 : 112, (termX - batX) * 0.56);
+    const rIntX1 = rCenter - rLen / 2;
+    const rIntX2 = rCenter + rLen / 2;
+
+    // Outer & internal wires
     ctx.strokeStyle = "#1e1c1a";
-    ctx.lineWidth = 1.8;
-    // Loop wires
+    ctx.lineWidth = compact ? 1.8 : 2.3;
     ctx.beginPath();
     ctx.moveTo(batX, botY); ctx.lineTo(loadX, botY); ctx.lineTo(loadX, topY);
     ctx.moveTo(batX, topY); ctx.lineTo(rIntX1, topY);
     ctx.moveTo(rIntX2, topY); ctx.lineTo(loadX, topY);
     ctx.stroke();
+    markDrawn("circuit");
 
     // Battery plates
+    const plateGap = compact ? 8 : 13;
+    ctx.strokeStyle = "#1e1c1a";
+    ctx.lineWidth = compact ? 1.8 : 2.3;
     ctx.beginPath();
-    ctx.moveTo(batX, topY); ctx.lineTo(batX, midY - 6);
-    ctx.moveTo(batX, midY + 6); ctx.lineTo(batX, botY);
+    ctx.moveTo(batX, topY); ctx.lineTo(batX, midY - plateGap / 2);
+    ctx.moveTo(batX, midY + plateGap / 2); ctx.lineTo(batX, botY);
     ctx.stroke();
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(batX - 10, midY - 6); ctx.lineTo(batX + 10, midY - 6); ctx.stroke();
-    ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.moveTo(batX - 5, midY + 6); ctx.lineTo(batX + 5, midY + 6); ctx.stroke();
+    ctx.lineWidth = compact ? 2.4 : 3;
+    ctx.beginPath();
+    ctx.moveTo(batX - (compact ? 10 : 16), midY - plateGap / 2);
+    ctx.lineTo(batX + (compact ? 10 : 16), midY - plateGap / 2);
+    ctx.stroke();
+    ctx.lineWidth = compact ? 3.8 : 4.8;
+    ctx.beginPath();
+    ctx.moveTo(batX - (compact ? 5 : 8), midY + plateGap / 2);
+    ctx.lineTo(batX + (compact ? 5 : 8), midY + plateGap / 2);
+    ctx.stroke();
+
+    if (!compact) {
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText("+", batX - 18, midY - plateGap / 2 + 4);
+      ctx.fillText("−", batX - 18, midY + plateGap / 2 + 5);
+      ctx.textAlign = "left";
+      ctx.fillText("ε=" + res.emf.toFixed(1) + "V", batX + 19, midY + 4);
+    }
+    markDrawn("battery");
 
     // Internal resistor zigzag (glows warmer with Pint)
     const heat = Math.min(1, res.Pint / Math.max(1e-3, res.Pmax * 2));
+    if (heat > 0.08) {
+      ctx.fillStyle = "rgba(194, 65, 12, " + (0.08 + heat * 0.18).toFixed(2) + ")";
+      ctx.beginPath();
+      ctx.roundRect(rIntX1 - 4, topY - (compact ? 7 : 12), rLen + 8, compact ? 14 : 24, 5);
+      ctx.fill();
+    }
     ctx.strokeStyle = heat > 0.35 ? "#b91c1c" : "#c2410c";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = compact ? 2 : 2.5;
     ctx.beginPath();
     ctx.moveTo(rIntX1, topY);
     const segs = 6;
+    const zAmp = compact ? 5 : 9;
     for (let i = 0; i < segs; i++) {
       const sx = rIntX1 + (i + 0.5) * (rIntX2 - rIntX1) / segs;
-      ctx.lineTo(sx, topY + (i % 2 === 0 ? -5 : 5));
+      ctx.lineTo(sx, topY + (i % 2 === 0 ? -zAmp : zAmp));
     }
     ctx.lineTo(rIntX2, topY);
     ctx.stroke();
-
-    // Load resistor box on right
-    ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = "#15803d";
-    ctx.lineWidth = 2;
-    ctx.fillRect(loadX - 9, midY - 16, 18, 32);
-    ctx.strokeRect(loadX - 9, midY - 16, 18, 32);
-
-    // Terminal dots & V_term label
-    const termX = bx1 + bw;
-    ctx.fillStyle = "#1e1c1a";
-    ctx.beginPath(); ctx.arc(termX, topY, 3.2, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(termX, botY, 3.2, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = "#c2410c";
-    ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillStyle = heat > 0.35 ? "#b91c1c" : "#c2410c";
+    ctx.font = (compact ? "700 9px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
-    ctx.fillText("V_term = " + res.Vterm.toFixed(2) + " V", (termX + loadX) / 2, midY - 2);
-    ctx.fillStyle = "#15803d";
-    ctx.fillText("R_L=" + res.rLoad.toFixed(1) + "Ω", (termX + loadX) / 2, midY + 13);
+    if (!compact) {
+      ctx.fillText("r_int = " + res.rInt.toFixed(1) + " Ω", rCenter, topY + 25);
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText("sag: " + (res.I * res.rInt).toFixed(2) + " V", rCenter, botY - 8);
+    } else {
+      ctx.fillText("r=" + res.rInt.toFixed(1) + "Ω", rCenter, topY + 15);
+    }
+    markDrawn("internal_resistor");
+
+    // Load resistor (vertical zigzag + clean enclosure) on right
+    const loadH = Math.min(compact ? 26 : 56, Math.max(20, (botY - topY) * 0.68));
+    const ly1 = midY - loadH / 2, ly2 = midY + loadH / 2;
+    ctx.fillStyle = "#f0fdf4";
+    ctx.strokeStyle = "#15803d";
+    ctx.lineWidth = compact ? 2 : 2.4;
+    const lw = compact ? 14 : 22;
+    ctx.beginPath();
+    ctx.roundRect(loadX - lw / 2, ly1, lw, loadH, 3);
+    ctx.fill();
+    ctx.stroke();
+    // Inner zigzag hint inside/over load block on desktop
+    if (!compact) {
+      ctx.strokeStyle = "#15803d";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(loadX, ly1 + 4);
+      for (let i = 0; i < 5; i++) {
+        const sy = ly1 + 6 + (i + 0.5) * ((loadH - 12) / 5);
+        ctx.lineTo(loadX + (i % 2 === 0 ? 6 : -6), sy);
+      }
+      ctx.lineTo(loadX, ly2 - 4);
+      ctx.stroke();
+    }
+    markDrawn("load_resistor");
+
+    // Terminal dots & current direction arrow
+    ctx.fillStyle = "#1e1c1a";
+    ctx.beginPath(); ctx.arc(termX, topY, compact ? 3 : 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(termX, botY, compact ? 3 : 4.2, 0, Math.PI * 2); ctx.fill();
+
+    // Current arrow on top wire between terminal and load
+    const arrX = termX + (loadX - termX) * 0.5;
+    if (res.I > 1e-4) {
+      ctx.fillStyle = "#0369a1";
+      ctx.beginPath();
+      ctx.moveTo(arrX + (compact ? 6 : 8), topY);
+      ctx.lineTo(arrX - (compact ? 3 : 5), topY - (compact ? 4 : 5.5));
+      ctx.lineTo(arrX - (compact ? 3 : 5), topY + (compact ? 4 : 5.5));
+      ctx.closePath();
+      ctx.fill();
+      if (!compact) {
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("I = " + res.I.toFixed(2) + " A", arrX, topY - 9);
+      }
+    }
+
+    // Center terminal voltage & load readout cleanly separated between termX and loadX
+    const midSpan = (termX + loadX) / 2;
+    ctx.textAlign = "center";
+    if (!compact) {
+      ctx.fillStyle = "#c2410c";
+      ctx.font = "700 13px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText("V_term = " + res.Vterm.toFixed(2) + " V", midSpan, midY - 6);
+      ctx.fillStyle = "#15803d";
+      ctx.font = "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText("R_L = " + res.rLoad.toFixed(1) + " Ω   (P_L = " + res.Pload.toFixed(2) + " W)", midSpan, midY + 15);
+    } else {
+      ctx.fillStyle = "#c2410c";
+      ctx.font = "700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText("V_t=" + res.Vterm.toFixed(1) + "V", midSpan, midY - 1);
+      ctx.fillStyle = "#15803d";
+      ctx.fillText("R_L=" + res.rLoad.toFixed(1) + "Ω", midSpan, midY + 11);
+    }
     ctx.restore();
   }
 
   function draw() {
+    _drawn = [];
     const { ctx, w, h } = fitCanvas(cv);
     const res = compute(state.emf, state.rInt, state.rLoad);
+    const compact = w < 500 || h < 340;
     ctx.clearRect(0, 0, w, h);
 
-    const showSchem = h >= 290;
-    const schemH = showSchem ? 92 : 0;
-    if (showSchem) {
-      drawMiniCircuit(ctx, 12, 10, w - 24, schemH, res);
-    }
+    const schemH = compact ? Math.round(Math.min(80, Math.max(68, h * 0.27))) : Math.round(Math.min(165, Math.max(138, h * 0.24)));
+    drawMiniCircuit(ctx, compact ? 8 : 14, compact ? 6 : 10, w - (compact ? 16 : 28), schemH, res, compact);
 
     // Main shared plot: P_load(R_L), V_term(R_L), eta(R_L)
-    const ml = 48, mr = 46, mt = showSchem ? schemH + 30 : 24, mb = 32;
+    const ml = compact ? 42 : 58;
+    const mr = compact ? 38 : 54;
+    const mt = schemH + (compact ? 26 : 38);
+    const mb = compact ? 30 : 42;
     const pw = Math.max(80, w - ml - mr);
     const ph = Math.max(80, h - mt - mb);
 
@@ -422,7 +532,7 @@
 
     const xOf = rl => ml + (rl / rMax) * pw;
     const yOfP = p => mt + ph - (p / pScale) * ph;
-    const yOfNorm = f => mt + ph - f * ph; // 0..1 for V_term/emf and efficiency
+    const yOfNorm = f => mt + ph - f * ph;
 
     // Grid
     ctx.strokeStyle = "#ece9e1";
@@ -436,7 +546,7 @@
 
     // Axes
     ctx.strokeStyle = "#8a847a";
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(ml, mt); ctx.lineTo(ml, mt + ph); ctx.lineTo(ml + pw, mt + ph);
     ctx.moveTo(ml + pw, mt); ctx.lineTo(ml + pw, mt + ph);
@@ -447,14 +557,10 @@
     if (xMatch >= ml && xMatch <= ml + pw) {
       ctx.save();
       ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = "rgba(3,105,161,0.5)";
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = "rgba(3,105,161,0.55)";
+      ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.moveTo(xMatch, mt); ctx.lineTo(xMatch, mt + ph); ctx.stroke();
       ctx.restore();
-      ctx.fillStyle = "#0369a1";
-      ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText("R_L=r_int", Math.min(ml + pw - 28, Math.max(ml + 28, xMatch)), mt - 5);
     }
 
     const N = 160;
@@ -464,7 +570,7 @@
       ctx.save();
       ctx.setLineDash([5, 4]);
       ctx.strokeStyle = "#6d28d9";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       for (let i = 0; i <= N; i++) {
         const rl = (i / N) * rMax;
@@ -476,10 +582,9 @@
       ctx.restore();
     }
 
-    // Efficiency eta(R_L) = R_L / (R_L + r_int) (same normalized curve as V_term/emf!)
-    // Draw V_term/emf as solid orange and eta as dashed green slightly visible
+    // Efficiency & V_term/emf curve
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i <= N; i++) {
       const rl = (i / N) * rMax;
@@ -492,7 +597,7 @@
     ctx.save();
     ctx.setLineDash([6, 4]);
     ctx.strokeStyle = "#15803d";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i <= N; i++) {
       const rl = (i / N) * rMax;
@@ -505,7 +610,7 @@
 
     // P_load(R_L) primary curve (blue)
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     for (let i = 0; i <= N; i++) {
       const rl = (i / N) * rMax;
@@ -514,14 +619,26 @@
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
+    markDrawn("power_plot");
 
-    // Peak marker at R_L = r_int
+    // Peak marker at R_L = r_int with clean pill label
     if (xMatch >= ml && xMatch <= ml + pw) {
       const yPeak = yOfP(res.Pmax);
       ctx.fillStyle = "#ffffff";
       ctx.strokeStyle = "#0369a1";
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(xMatch, yPeak, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(xMatch, yPeak, compact ? 4 : 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      const lbl = "R_L = r_int";
+      ctx.font = (compact ? "700 9.5px " : "700 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+      const tw = ctx.measureText(lbl).width;
+      const lx = Math.min(ml + pw - tw - 6, Math.max(ml + 4, xMatch + 6));
+      const ly = Math.max(mt + (compact ? 12 : 16), yPeak - (compact ? 8 : 10));
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.fillRect(lx - 3, ly - (compact ? 9 : 12), tw + 6, compact ? 12 : 16);
+      ctx.fillStyle = "#0369a1";
+      ctx.textAlign = "left";
+      ctx.fillText(lbl, lx, ly);
     }
 
     // Current operating point marker
@@ -530,30 +647,35 @@
     const yCurEff = yOfNorm(res.efficiency);
 
     ctx.strokeStyle = "rgba(30,28,26,0.35)";
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.moveTo(xCur, mt); ctx.lineTo(xCur, mt + ph); ctx.stroke();
 
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(xCur, yCurP, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(xCur, yCurP, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(xCur, yCurEff, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(xCur, yCurEff, compact ? 4 : 5.5, 0, Math.PI * 2); ctx.fill();
+    if (isFinite(xCur) && isFinite(yCurP) && xCur >= ml - 1 && xCur <= ml + pw + 1) {
+      markDrawn("operating_point");
+    }
 
     // Axis ticks & labels
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = (compact ? "600 9.5px " : "600 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
     for (let i = 0; i <= 4; i++) {
       const rv = (i / 4) * rMax;
-      ctx.fillText(rv.toFixed(1), ml + (i / 4) * pw, mt + ph + 13);
+      ctx.fillText(rv.toFixed(1), ml + (i / 4) * pw, mt + ph + (compact ? 12 : 17));
     }
-    ctx.fillText("Load Resistance R_L (Ω)", ml + pw / 2, mt + ph + 26);
+    ctx.font = (compact ? "700 10px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText("Load Resistance R_L (Ω)", ml + pw / 2, mt + ph + (compact ? 25 : 35));
 
     // Left Y-axis: Power (W)
     ctx.fillStyle = "#0369a1";
+    ctx.font = (compact ? "600 9.5px " : "600 12px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "right";
     for (let i = 0; i <= 4; i++) {
       const pv = (1 - i / 4) * pScale;
-      ctx.fillText(pv.toFixed(pv >= 10 ? 0 : 1) + "W", ml - 5, mt + (i / 4) * ph + 3);
+      ctx.fillText(pv.toFixed(pv >= 10 ? 0 : 1) + "W", ml - 6, mt + (i / 4) * ph + 4);
     }
 
     // Right Y-axis: V_term / ε and η (%)
@@ -561,20 +683,25 @@
     ctx.textAlign = "left";
     for (let i = 0; i <= 4; i++) {
       const pct = Math.round((1 - i / 4) * 100);
-      ctx.fillText(pct + "%", ml + pw + 5, mt + (i / 4) * ph + 3);
+      ctx.fillText(pct + "%", ml + pw + 6, mt + (i / 4) * ph + 4);
     }
 
-    // Compact legend
-    const lx = ml + pw - 8, ly = mt + 12;
-    ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "right";
+    // Horizontal legend cleanly ABOVE the plot border (zero overlap with curves!)
+    const legY = mt - (compact ? 8 : 11);
+    ctx.font = (compact ? "700 9.5px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "left";
+    let lx = ml + 2;
     ctx.fillStyle = "#0369a1";
-    ctx.fillText("— P_load(R_L)", lx, ly);
+    const s1 = "— P_load(R_L)";
+    ctx.fillText(s1, lx, legY);
+    lx += ctx.measureText(s1).width + (compact ? 10 : 20);
     ctx.fillStyle = "#c2410c";
-    ctx.fillText("— V_term/ε & η", lx, ly + 13);
+    const s2 = "— V_term/ε & η";
+    ctx.fillText(s2, lx, legY);
     if (showAged) {
+      lx += ctx.measureText(s2).width + (compact ? 10 : 20);
       ctx.fillStyle = "#6d28d9";
-      ctx.fillText("--- Aged (2×r_int)", lx, ly + 26);
+      ctx.fillText(compact ? "--- 2×r" : "--- Aged (2×r_int)", lx, legY);
     }
   }
 
@@ -629,7 +756,8 @@
         I: r.I, Vterm: r.Vterm, Pload: r.Pload,
         Pmax: r.Pmax, efficiency: r.efficiency
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   update();

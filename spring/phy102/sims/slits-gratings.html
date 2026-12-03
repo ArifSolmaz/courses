@@ -487,7 +487,36 @@
   }
   btnReset.addEventListener("click", resetAll);
 
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
+
+  function drawPill(ctx, text, x, y, fg, bg, fontStr, align, minX, maxX) {
+    ctx.save();
+    ctx.font = fontStr;
+    const tw = ctx.measureText(text).width;
+    const fSize = parseFloat(fontStr.match(/(\d+(?:\.\d+)?)px/)?.[1] || "12");
+    const padX = 5;
+    const bw = tw + padX * 2;
+    const bh = Math.round(fSize + 5);
+    let bx = align === "right" ? x - bw : (align === "center" ? x - bw * 0.5 : x);
+    bx = Math.max(minX, Math.min(maxX - bw, bx));
+    const by = y - bh * 0.5;
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 4);
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+    ctx.restore();
+    return { x1: bx, x2: bx + bw, y1: by, y2: by + bh };
+  }
+
   function render() {
+    _drawn = [];
     const ph = computePhysics(state.mode, state.lambda, state.d, state.a, state.N, state.L);
 
     roYmax.textContent = ph.mode === "single" ? "— (single)" : fmtLen(ph.yFirstMax);
@@ -501,6 +530,14 @@
 
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
+
+    const compact = w < 520;
+    const fScreen = compact ? 10 : 12;
+    const fTick = compact ? 10 : 12;
+    const fAxis = compact ? 10.5 : 12.5;
+    const fAnno = compact ? 9.5 : 12;
+    const fTitle = compact ? 10 : 12.5;
+    const fLeg = compact ? 9.5 : 12;
 
     // Choose y-axis window symmetrically around 0
     let ySpan;
@@ -516,12 +553,14 @@
     ySpan = Math.max(1e-4, ySpan);
 
     // Layout regions inside canvas
-    const padL = 44;
-    const padR = 16;
-    const screenTop = 10;
-    const screenH = Math.max(26, Math.min(46, Math.round(h * 0.16)));
-    const plotTop = screenTop + screenH + 22;
-    const plotBot = h - 28;
+    const padL = compact ? 42 : 56;
+    const padR = compact ? 16 : 24;
+    const screenTop = compact ? 8 : 10;
+    const screenH = compact
+      ? Math.max(26, Math.min(38, Math.round(h * 0.16)))
+      : Math.max(44, Math.min(68, Math.round(h * 0.15)));
+    const plotTop = screenTop + screenH + (compact ? 22 : 30);
+    const plotBot = h - (compact ? 28 : 38);
     const plotW = Math.max(40, w - padL - padR);
     const plotH = Math.max(40, plotBot - plotTop);
 
@@ -536,7 +575,7 @@
     // 1) Draw dark optical screen strip with realistic fringe glow
     ctx.fillStyle = "#111216";
     ctx.fillRect(padL, screenTop, plotW, screenH);
-    const cols = Math.min(plotW, 600);
+    const cols = Math.min(plotW, 640);
     const colW = plotW / cols;
     const stripH = state.compare ? Math.floor(screenH * 0.5) : screenH;
 
@@ -559,14 +598,12 @@
     ctx.strokeStyle = "#3f3d39";
     ctx.lineWidth = 1;
     ctx.strokeRect(padL, screenTop, plotW, screenH);
+    if (plotW > 10 && screenH > 10) markDrawn("fringe_screen");
 
-    // Screen label
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "700 9.5px ui-monospace, monospace";
-    ctx.textAlign = "left";
-    ctx.fillText(`Screen λ=${nm.toFixed(0)} nm`, padL + 6, screenTop + 12);
+    // Screen label with dark pill backdrop for contrast over bright fringes
+    drawPill(ctx, `Screen λ=${nm.toFixed(0)} nm`, padL + 5, screenTop + (state.compare ? stripH * 0.5 : Math.min(14, screenH * 0.5)), "#ffffff", "rgba(17, 18, 22, 0.72)", `700 ${fScreen}px ui-monospace, monospace`, "left", padL + 3, padL + plotW - 3);
     if (state.compare) {
-      ctx.fillText(`Compare λ_B=${(lamB * 1e9).toFixed(0)} nm`, padL + 6, screenTop + stripH + 11);
+      drawPill(ctx, `Compare λ_B=${(lamB * 1e9).toFixed(0)} nm`, padL + 5, screenTop + stripH + (screenH - stripH) * 0.5, "#ffffff", "rgba(17, 18, 22, 0.72)", `700 ${fScreen}px ui-monospace, monospace`, "left", padL + 3, padL + plotW - 3);
     }
 
     // 2) Plot frame & grid
@@ -580,9 +617,10 @@
     const toPxY = val => plotBot - val * plotH;
 
     // Horizontal grid lines (0, 0.5, 1.0)
-    ctx.font = "500 9.5px ui-monospace, monospace";
+    ctx.font = `500 ${fTick}px ui-monospace, monospace`;
     ctx.fillStyle = "#58544e";
     ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
     [0, 0.5, 1.0].forEach(v => {
       const py = toPxY(v);
       ctx.strokeStyle = "#eceae3";
@@ -590,7 +628,7 @@
       ctx.moveTo(padL, py);
       ctx.lineTo(padL + plotW, py);
       ctx.stroke();
-      ctx.fillText(v.toFixed(1), padL - 5, py + 3);
+      ctx.fillText(v.toFixed(1), padL - 6, py);
     });
 
     // Vertical center line y = 0
@@ -603,24 +641,30 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // X ticks
-    ctx.textAlign = "center";
+    // X ticks (keep outermost labels cleanly within canvas margins)
     ctx.fillStyle = "#58544e";
+    ctx.font = `500 ${fTick}px ui-monospace, monospace`;
+    ctx.textBaseline = "top";
     const unitScale = ySpan < 0.05 ? 1e3 : 1e2;
     const unitLbl = ySpan < 0.05 ? "mm" : "cm";
     [-1, -0.5, 0, 0.5, 1].forEach(f => {
       const xv = f * ySpan;
       const px = toPxX(xv);
-      ctx.fillText((xv * unitScale).toFixed(1), px, plotBot + 12);
+      ctx.textAlign = f === -1 ? "left" : (f === 1 ? "right" : "center");
+      ctx.fillText((xv * unitScale).toFixed(1), px, plotBot + (compact ? 3 : 5));
     });
-    ctx.font = "600 10px system-ui, sans-serif";
-    ctx.fillText(`Screen position y (${unitLbl})`, padL + plotW / 2, h - 4);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.font = `600 ${fAxis}px system-ui, sans-serif`;
+    ctx.fillText(`Screen position y (${unitLbl})`, padL + plotW / 2, h - (compact ? 4 : 6));
 
     // Y axis title
     ctx.save();
-    ctx.translate(12, plotTop + plotH / 2);
+    ctx.translate(compact ? 12 : 16, plotTop + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `600 ${fAxis}px system-ui, sans-serif`;
     ctx.fillText("I(y) / I₀", 0, 0);
     ctx.restore();
 
@@ -630,8 +674,8 @@
     // Optional Compare lambda_B curve
     if (state.compare) {
       ctx.save();
-      ctx.strokeStyle = `rgba(${Math.round(br * 0.85)}, ${Math.round(bg * 0.72)}, ${Math.round(bb * 0.88)}, 0.75)`;
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = `rgba(${Math.round(br * 0.85)}, ${Math.round(bg * 0.72)}, ${Math.round(bb * 0.88)}, 0.78)`;
+      ctx.lineWidth = 1.8;
       ctx.setLineDash([5, 3]);
       ctx.beginPath();
       for (let i = 0; i <= samples; i++) {
@@ -646,11 +690,11 @@
     }
 
     // Single-slit diffraction envelope (dashed) in double & grating modes
-    if (ph.mode !== "single") {
+    if (ph.mode !== "single" && ph.a > 0) {
       ctx.save();
-      ctx.strokeStyle = "rgba(194, 65, 12, 0.78)";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(194, 65, 12, 0.82)";
+      ctx.lineWidth = 1.7;
+      ctx.setLineDash([6, 4]);
       ctx.beginPath();
       for (let i = 0; i <= 360; i++) {
         const y = ((i / 360) * 2 - 1) * ySpan;
@@ -661,6 +705,7 @@
       }
       ctx.stroke();
       ctx.restore();
+      markDrawn("envelope_curve");
     }
 
     // Main intensity curve + soft fill
@@ -679,7 +724,7 @@
     ctx.fill();
 
     ctx.strokeStyle = lineCol;
-    ctx.lineWidth = 2.0;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i <= samples; i++) {
       const y = ((i / samples) * 2 - 1) * ySpan;
@@ -690,53 +735,112 @@
     }
     ctx.stroke();
     ctx.restore();
+    markDrawn("intensity_plot");
+    markDrawn(ph.mode === "single" ? "mode_single" : (ph.mode === "double" ? "mode_double" : "mode_grating"));
 
-    // Key marker annotations (+yFirstMax and +yFirstMin)
+    // Key marker annotations (+yFirstMax and +yFirstMin) with collision avoidance
+    let m1Box = null;
     if (ph.mode !== "single" && ph.yFirstMax > 0 && ph.yFirstMax < ySpan * 0.96) {
       const px = toPxX(ph.yFirstMax);
       ctx.save();
       ctx.strokeStyle = "#0369a1";
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.4;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(px, plotTop);
       ctx.lineTo(px, plotBot);
       ctx.stroke();
-      ctx.fillStyle = "#0369a1";
-      ctx.font = "700 9.5px ui-monospace, monospace";
-      ctx.textAlign = "left";
-      ctx.fillText("m=1", px + 3, plotTop + 12);
       ctx.restore();
+      m1Box = drawPill(ctx, "m=1", px + 4, plotTop + (compact ? 11 : 14), "#0369a1", "rgba(255, 255, 255, 0.9)", `700 ${fAnno}px ui-monospace, monospace`, "left", padL + 4, padL + plotW - 4);
     }
 
     if (ph.yFirstMin > 0 && ph.yFirstMin < ySpan * 0.96) {
       const px = toPxX(ph.yFirstMin);
       ctx.save();
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.4;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(px, plotTop);
       ctx.lineTo(px, plotBot);
       ctx.stroke();
-      ctx.fillStyle = "#c2410c";
-      ctx.font = "700 9.5px ui-monospace, monospace";
-      ctx.textAlign = "right";
-      ctx.fillText("1st diff min", px - 3, plotTop + 24);
       ctx.restore();
+
+      const minFont = `700 ${fAnno}px ui-monospace, monospace`;
+      ctx.save();
+      ctx.font = minFont;
+      const minText = compact ? "1st min" : "1st diff min";
+      const minW = ctx.measureText(minText).width + 12;
+      ctx.restore();
+
+      const fitsRight = (px + 4 + minW) <= (padL + plotW - 4);
+      let align = fitsRight ? "left" : "right";
+      let lx = fitsRight ? px + 4 : px - 4;
+      let ly = plotTop + (compact ? 11 : 14);
+      if (!fitsRight && m1Box && (lx - minW < m1Box.x2 + 4)) {
+        ly = m1Box.y2 + (compact ? 11 : 14);
+      }
+      drawPill(ctx, minText, lx, ly, "#c2410c", "rgba(255, 255, 255, 0.9)", minFont, align, padL + 4, padL + plotW - 4);
     }
 
-    // Legend strip between screen and plot
-    ctx.font = "600 9.5px ui-monospace, monospace";
+    // Legend strip cleanly inside plot margins (never clipped at right edge!)
+    const stripY = plotTop - (compact ? 10 : 13);
+    const modeTitle = ph.mode === "single"
+      ? "Single-Slit Diffraction"
+      : (ph.mode === "double" ? "Double-Slit (N=2)" : `Grating (N=${ph.N})`);
+    ctx.save();
+    ctx.font = `700 ${fTitle}px ui-monospace, monospace`;
     ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
     ctx.fillStyle = "#1e1c1a";
-    const modeTitle = ph.mode === "single" ? "Single-Slit Diffraction" : (ph.mode === "double" ? "Double-Slit (N=2)" : `Diffraction Grating (N=${ph.N})`);
-    ctx.fillText(modeTitle, padL, plotTop - 6);
+    ctx.fillText(modeTitle, padL, stripY);
+    const titleEndX = padL + ctx.measureText(modeTitle).width + 10;
+
+    // Right-aligned legend items with crisp drawn line swatches inside [titleEndX, padL + plotW - 6]
+    const legItems = [];
     if (ph.mode !== "single") {
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#c2410c";
-      ctx.fillText("--- Single-slit envelope", padL + plotW, plotTop - 6);
+      legItems.push({ label: "Single-slit envelope", color: "#c2410c", dash: [5, 3] });
+    } else {
+      legItems.push({ label: `Intensity λ=${nm.toFixed(0)} nm`, color: lineCol, dash: [] });
     }
+    if (state.compare && !compact) {
+      legItems.push({ label: `λ_B=${(lamB * 1e9).toFixed(0)} nm`, color: `rgb(${Math.round(br * 0.82)}, ${Math.round(bg * 0.68)}, ${Math.round(bb * 0.85)})`, dash: [5, 3] });
+    }
+
+    ctx.font = `600 ${fLeg}px ui-monospace, monospace`;
+    const swatchLen = compact ? 14 : 20;
+    const itemGap = compact ? 10 : 16;
+    let cursorX = padL + plotW - (compact ? 4 : 8);
+    let legendDrawn = false;
+    for (let i = legItems.length - 1; i >= 0; i--) {
+      const it = legItems[i];
+      let text = it.label;
+      let tw = ctx.measureText(text).width;
+      let needW = swatchLen + 5 + tw;
+      if (cursorX - needW < titleEndX && text === "Single-slit envelope") {
+        text = "Slit envelope";
+        tw = ctx.measureText(text).width;
+        needW = swatchLen + 5 + tw;
+      }
+      if (cursorX - needW < titleEndX) continue;
+      const xStart = cursorX - needW;
+      ctx.strokeStyle = it.color;
+      ctx.lineWidth = 2;
+      ctx.setLineDash(it.dash);
+      ctx.beginPath();
+      ctx.moveTo(xStart, stripY);
+      ctx.lineTo(xStart + swatchLen, stripY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = it.color;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, xStart + swatchLen + 5, stripY + 0.5);
+      cursorX = xStart - itemGap;
+      legendDrawn = true;
+    }
+    ctx.restore();
+    if (legendDrawn || titleEndX > padL) markDrawn("legend");
   }
 
   new ResizeObserver(() => render()).observe(cv.parentElement);
@@ -749,6 +853,7 @@
     setN(n) { ctlN.setSI(n); },
     setL(m) { ctlL.setSI(m); },
     reset() { resetAll(); },
+    drawn() { return _drawn.slice(); },
     getState() {
       const ph = computePhysics(state.mode, state.lambda, state.d, state.a, state.N, state.L);
       return {

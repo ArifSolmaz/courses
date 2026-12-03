@@ -159,7 +159,7 @@
     .ctl { padding: 3px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 9.8px; }
-    .ctl input[type="number"] { width: 48px; height: 18px; font-size: 10px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 52px; height: 18px; font-size: 9.5px; padding: 0 2px; }
     .ctl-u { font-size: 9px; }
     .ctl input[type="range"] { height: 13px; }
     .note { display: none; }
@@ -203,32 +203,33 @@
       <div class="seg-row" role="group" aria-label="Optical and High-Energy presets">
         <button type="button" class="seg-btn" data-f="3.3126e14" aria-pressed="false">LiDAR</button>
         <button type="button" class="seg-btn" data-f="5.635e14" aria-pressed="false">Green</button>
-        <button type="button" class="seg-btn" data-f="8.213e14" aria-pressed="false">UV Cure</button>
+        <button type="button" class="seg-btn" data-f="8.213e14" aria-pressed="false">UV</button>
         <button type="button" class="seg-btn" data-f="3e18" aria-pressed="false">X-Ray</button>
+        <button type="button" class="seg-btn" data-f="3e20" aria-pressed="false">Gamma</button>
       </div>
 
       <div class="ctl">
         <div class="ctl-top">
           <label for="slLogF">Log₁₀ freq (Hz)</label>
-          <span class="ctl-num-wrap"><input type="number" id="numLogF" min="1" max="20" step="0.02" value="9.38"><span class="ctl-u">log₁₀</span></span>
+          <span class="ctl-num-wrap"><input type="number" id="numLogF" min="1" max="22" step="0.02" value="9.38"><span class="ctl-u">log₁₀</span></span>
         </div>
-        <input type="range" id="slLogF" min="1" max="20" step="0.02" value="9.38">
+        <input type="range" id="slLogF" min="1" max="22" step="0.02" value="9.38">
       </div>
 
       <div class="ctl">
         <div class="ctl-top">
           <label for="slLogL">Log₁₀ λ (m)</label>
-          <span class="ctl-num-wrap"><input type="number" id="numLogL" min="-11.52" max="7.48" step="0.02" value="-0.90"><span class="ctl-u">log₁₀</span></span>
+          <span class="ctl-num-wrap"><input type="number" id="numLogL" min="-13.52" max="7.48" step="0.02" value="-0.90"><span class="ctl-u">log₁₀</span></span>
         </div>
-        <input type="range" id="slLogL" min="-11.52" max="7.48" step="0.02" value="-0.90">
+        <input type="range" id="slLogL" min="-13.52" max="7.48" step="0.02" value="-0.90">
       </div>
 
       <div class="ctl">
         <div class="ctl-top">
           <label for="slCmpF">Compare B log₁₀ f</label>
-          <span class="ctl-num-wrap"><input type="number" id="numCmpF" min="1" max="20" step="0.02" value="14.52"><span class="ctl-u">log₁₀</span></span>
+          <span class="ctl-num-wrap"><input type="number" id="numCmpF" min="1" max="22" step="0.02" value="14.52"><span class="ctl-u">log₁₀</span></span>
         </div>
-        <input type="range" id="slCmpF" min="1" max="20" step="0.02" value="14.52">
+        <input type="range" id="slCmpF" min="1" max="22" step="0.02" value="14.52">
       </div>
 
       <div class="note">
@@ -258,14 +259,19 @@
     compare: true
   };
 
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
+
   const BANDS = [
-    { name: "Radio", lo: 1, hi: 8.477, col: "#0284c7", scale: "Meters to km (antennas & power lines)", apps: "50/60 Hz AC power, 125 kHz / 13.56 MHz RFID, AM/FM telemetry" },
-    { name: "Microwave", lo: 8.477, hi: 11.477, col: "#0d9488", scale: "mm to m (PCB trace / dipole length)", apps: "915 MHz UHF RFID, 2.4 GHz Wi-Fi/BLE, 24–77 GHz auto radar" },
-    { name: "Infrared", lo: 11.477, hi: 14.602, col: "#d97706", scale: "1 µm to 1 mm (cells & optical fibers)", apps: "10 µm FLIR thermal imaging, 905/1550 nm LiDAR, fiber telecom" },
-    { name: "Visible", lo: 14.602, hi: 14.875, col: "#16a34a", scale: "400–750 nm (microscope / encoder slit)", apps: "Optical shaft encoders, machine-vision LEDs, 532/635 nm lasers" },
-    { name: "Ultraviolet", lo: 14.875, hi: 16.477, col: "#7c3aed", scale: "10–400 nm (viruses & IC transistors)", apps: "365–405 nm UV resin curing, 193 nm chip lithography, sterilization" },
-    { name: "X-Ray", lo: 16.477, hi: 19.477, col: "#be185d", scale: "0.01–10 nm (crystal lattice / atoms)", apps: "PCB BGA solder-joint inspection, aerospace NDT, medical CT" },
-    { name: "Gamma Ray", lo: 19.477, hi: 20.5, col: "#991b1b", scale: "< 10 pm (atomic nuclei)", apps: "Nuclear level gauges, radiation sensors, radiotherapy" }
+    { name: "Radio", short: "Radio", lo: 1, hi: 8.477, col: "#0284c7", scale: "Meters to km (antennas & power lines)", apps: "50/60 Hz AC power, 125 kHz / 13.56 MHz RFID, AM/FM telemetry" },
+    { name: "Microwave", short: "Micro", lo: 8.477, hi: 11.477, col: "#0d9488", scale: "mm to m (PCB trace / dipole length)", apps: "915 MHz UHF RFID, 2.4 GHz Wi-Fi/BLE, 24\u201377 GHz auto radar" },
+    { name: "Infrared", short: "IR", lo: 11.477, hi: 14.602, col: "#d97706", scale: "1 \u00b5m to 1 mm (cells & optical fibers)", apps: "10 \u00b5m FLIR thermal imaging, 905/1550 nm LiDAR, fiber telecom" },
+    { name: "Visible", short: "Vis", lo: 14.602, hi: 14.875, col: "#16a34a", scale: "400\u2013750 nm (microscope / encoder slit)", apps: "Optical shaft encoders, machine-vision LEDs, 532/635 nm lasers" },
+    { name: "Ultraviolet", short: "UV", lo: 14.875, hi: 16.477, col: "#7c3aed", scale: "10\u2013400 nm (viruses & IC transistors)", apps: "365\u2013405 nm UV resin curing, 193 nm chip lithography, sterilization" },
+    { name: "X-Ray", short: "X-Ray", lo: 16.477, hi: 19.0, col: "#be185d", scale: "0.01\u201310 nm (crystal lattice / atoms)", apps: "PCB BGA solder-joint inspection, aerospace NDT, medical CT" },
+    { name: "Gamma Ray", short: "Gamma", lo: 19.0, hi: 22.0, col: "#991b1b", scale: "< 30 pm (atomic nuclei)", apps: "Nuclear & medical gamma inspection, PET imaging, cobalt-60 sterilization, radiotherapy" }
   ];
 
   function getBand(logF) {
@@ -335,6 +341,7 @@
   }
 
   function draw() {
+    _drawn = [];
     const cv = document.getElementById("cv");
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
@@ -342,24 +349,25 @@
     const compact = w < 460 || h < 250;
     const m = compute();
 
-    const padX = compact ? 10 : 18;
+    const padX = compact ? 10 : 20;
     const barW = Math.max(80, w - padX * 2);
-    const loF = 1, hiF = 20;
+    const loF = 1, hiF = 22;
     const lfToX = lf => padX + Math.min(1, Math.max(0, (lf - loF) / (hiF - loF))) * barW;
 
     // --- 1. MAIN LOGARITHMIC SPECTRUM RIBBON ---
-    const ribTop = compact ? 22 : 34;
-    const ribH = compact ? 30 : 48;
+    const ribTop = compact ? 29 : 50;
+    const ribH = compact ? 28 : 54;
 
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9.5 : 11.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9.5 : 14) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Logarithmic EM Spectrum (f = c/\u03bb,  E = hf)", padX, compact ? 12 : 16);
+    ctx.fillText("Logarithmic EM Spectrum (f = c/\u03bb,  E = hf)", padX, compact ? 11 : 21);
 
-    // Draw band blocks
+    // Draw band blocks (Radio through Gamma Ray up to 10^22 Hz)
     BANDS.forEach(b => {
       const x1 = lfToX(Math.max(loF, b.lo));
       const x2 = lfToX(Math.min(hiF, b.hi));
+      const bw = Math.max(2, x2 - x1);
       if (b.name === "Visible") {
         const g = ctx.createLinearGradient(x1, 0, x2, 0);
         g.addColorStop(0, "#ef4444");
@@ -371,49 +379,59 @@
       } else {
         ctx.fillStyle = b.col;
       }
-      ctx.globalAlpha = b.name === m.band.name ? 0.92 : 0.62;
-      ctx.fillRect(x1, ribTop, Math.max(2, x2 - x1), ribH);
+      ctx.globalAlpha = b.name === m.band.name ? 0.94 : 0.68;
+      ctx.fillRect(x1, ribTop, bw, ribH);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x1, ribTop, Math.max(2, x2 - x1), ribH);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(x1, ribTop, bw, ribH);
 
-      if (x2 - x1 > (compact ? 26 : 42)) {
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "700 " + (compact ? 8 : 10) + "px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(b.name, (x1 + x2) / 2, ribTop + ribH / 2 + 3);
+      if (b.name === "Gamma Ray" && bw >= 6 && x1 < w && x2 > 0) {
+        markDrawn("gamma_band");
+      }
+
+      // Dynamic non-overflowing band label
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 " + (compact ? 8 : 12) + "px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      const fullW = ctx.measureText(b.name).width;
+      const shortW = ctx.measureText(b.short).width;
+      if (fullW <= bw - 6) {
+        ctx.fillText(b.name, (x1 + x2) / 2, ribTop + ribH / 2 + (compact ? 3 : 4));
+      } else if (shortW <= bw - 4) {
+        ctx.fillText(b.short, (x1 + x2) / 2, ribTop + ribH / 2 + (compact ? 3 : 4));
       }
     });
+    markDrawn("spectrum_bar");
 
-    // Frequency decade ticks above ribbon & wavelength ticks below
-    ctx.font = "600 " + (compact ? 7.5 : 9) + "px ui-monospace, monospace";
+    // Frequency decade ticks above ribbon
+    ctx.font = "600 " + (compact ? 7.5 : 12) + "px ui-monospace, monospace";
     ctx.fillStyle = "#58544e";
-    ctx.textAlign = "center";
     const stepDec = compact ? 3 : 2;
-    for (let dec = 2; dec <= 20; dec += stepDec) {
+    for (let dec = 2; dec <= 22; dec += stepDec) {
       const tx = lfToX(dec);
       ctx.strokeStyle = "#94a3b8";
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(tx, ribTop - 3); ctx.lineTo(tx, ribTop); ctx.stroke();
-      ctx.fillText("10^" + dec, tx, ribTop - 5);
+      ctx.beginPath(); ctx.moveTo(tx, ribTop - 4); ctx.lineTo(tx, ribTop); ctx.stroke();
+      ctx.textAlign = dec >= 22 ? "right" : (dec <= 2 ? "left" : "center");
+      ctx.fillText("10^" + dec, dec >= 22 ? Math.min(w - 4, tx + 2) : tx, ribTop - 6);
     }
 
     // Marker A (active) & Compare Marker B
     const xA = lfToX(m.logFreq);
     const drawMarker = (xm, col, tag) => {
       ctx.strokeStyle = col;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = compact ? 2.2 : 2.8;
       ctx.beginPath(); ctx.moveTo(xm, ribTop - 4); ctx.lineTo(xm, ribTop + ribH + 4); ctx.stroke();
       ctx.fillStyle = col;
       ctx.beginPath();
       ctx.moveTo(xm, ribTop - 1);
-      ctx.lineTo(xm - 5, ribTop - 8);
-      ctx.lineTo(xm + 5, ribTop - 8);
+      ctx.lineTo(xm - (compact ? 4.5 : 6), ribTop - (compact ? 7 : 9));
+      ctx.lineTo(xm + (compact ? 4.5 : 6), ribTop - (compact ? 7 : 9));
       ctx.closePath(); ctx.fill();
-      ctx.font = "700 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+      ctx.font = "700 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(tag, xm, ribTop + ribH + (compact ? 11 : 14));
+      ctx.fillText(tag, Math.min(w - 10, Math.max(10, xm)), ribTop + ribH + (compact ? 11 : 17));
     };
 
     if (state.compare) {
@@ -423,31 +441,32 @@
       // Ratio bracket between A and B
       const ratioF = state.cmpFreq / state.freq;
       const midAB = (xA + xB) / 2;
-      const yBr = ribTop + ribH + (compact ? 11 : 14);
+      const yBr = ribTop + ribH + (compact ? 11 : 17);
       if (Math.abs(xB - xA) > 40) {
         ctx.strokeStyle = "rgba(194,65,12,0.5)";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(xA, yBr - 3); ctx.lineTo(xB, yBr - 3); ctx.stroke();
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(xA, yBr - 4); ctx.lineTo(xB, yBr - 4); ctx.stroke();
         const decDiff = logB - m.logFreq;
         const txt = "f_B/f_A = 10^" + (decDiff >= 0 ? "+" : "") + decDiff.toFixed(1) + " (" + ratioF.toExponential(1) + "\u00d7)";
         ctx.fillStyle = "#c2410c";
-        ctx.font = "700 " + (compact ? 7.8 : 9.5) + "px ui-monospace, monospace";
+        ctx.font = "700 " + (compact ? 7.8 : 12) + "px ui-monospace, monospace";
         ctx.textAlign = "center";
-        ctx.fillText(txt, Math.min(w - 70, Math.max(70, midAB)), yBr + (compact ? 10 : 12));
+        ctx.fillText(txt, Math.min(w - 95, Math.max(95, midAB)), yBr + (compact ? 10 : 16));
       }
     }
     drawMarker(xA, "#0369a1", "A");
+    markDrawn("marker");
 
     // --- 2. VISIBLE SPECTRUM ZOOM STRIP (380-750 nm) ---
-    const visTop = ribTop + ribH + (compact ? 24 : 36);
-    const visH = compact ? 16 : 24;
+    const visTop = ribTop + ribH + (compact ? 25 : 46);
+    const visH = compact ? 15 : 28;
     const visX1 = padX + barW * 0.16;
     const visX2 = padX + barW * 0.84;
     const visW = Math.max(60, visX2 - visX1);
 
     // Connector rays from visible sliver on main ribbon
     const slivL = lfToX(14.602), slivR = lfToX(14.875);
-    ctx.fillStyle = "rgba(22,163,74,0.08)";
+    ctx.fillStyle = "rgba(22,163,74,0.09)";
     ctx.beginPath();
     ctx.moveTo(slivL, ribTop + ribH);
     ctx.lineTo(slivR, ribTop + ribH);
@@ -472,25 +491,27 @@
     if (lamNm >= 380 && lamNm <= 750) {
       const vf = (750 - lamNm) / (750 - 380);
       const vx = visX1 + vf * visW;
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5;
       ctx.beginPath(); ctx.moveTo(vx, visTop); ctx.lineTo(vx, visTop + visH); ctx.stroke();
-      ctx.strokeStyle = "#1e1c1a"; ctx.lineWidth = 1.4;
+      ctx.strokeStyle = "#1e1c1a"; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(vx, visTop); ctx.lineTo(vx, visTop + visH); ctx.stroke();
     }
+    markDrawn("visible_zoom");
 
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 " + (compact ? 7.5 : 9) + "px ui-monospace, monospace";
-    ctx.textAlign = "right"; ctx.fillText("750 nm", visX1 - 4, visTop + visH * 0.72);
-    ctx.textAlign = "left"; ctx.fillText("380 nm", visX2 + 4, visTop + visH * 0.72);
+    ctx.font = "600 " + (compact ? 7.5 : 12) + "px ui-monospace, monospace";
+    ctx.textAlign = "right"; ctx.fillText("750 nm", visX1 - 6, visTop + visH * 0.72);
+    ctx.textAlign = "left"; ctx.fillText("380 nm", visX2 + 6, visTop + visH * 0.72);
     ctx.fillStyle = "#ffffff";
+    ctx.font = "700 " + (compact ? 7.5 : 12) + "px ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.fillText("Visible Light Zoom (400\u2013750 nm)", (visX1 + visX2) / 2, visTop + visH * 0.72);
 
-    // --- 3. BOTTOM PANEL: WAVE PREVIEW (LEFT) + MECHATRONICS CARD (RIGHT) ---
-    const botTop = visTop + visH + (compact ? 10 : 18);
-    const botH = Math.max(54, h - botTop - (compact ? 8 : 14));
+    // --- 3. BOTTOM PANEL: WAVE PREVIEW (LEFT) + ENGINEERING & COMPARISON CARD (RIGHT) ---
+    const botTop = visTop + visH + (compact ? 9 : 20);
+    const botH = Math.max(50, h - botTop - (compact ? 7 : 14));
     const midX = padX + barW * 0.45;
-    const gapX = compact ? 6 : 12;
+    const gapX = compact ? 6 : 14;
 
     // Left Box: Wave Visualization
     const wBoxW = Math.max(60, midX - padX - gapX / 2);
@@ -502,30 +523,56 @@
     const waveColor = (lamNm >= 380 && lamNm <= 750) ? wavelengthToRGB(lamNm) : m.band.col;
     const wCy = botTop + botH * 0.56;
     const wAmp = Math.max(10, botH * 0.28);
-    // Cycles visually increase smoothly with logFreq (1.2 cycles at 10 Hz up to 14 cycles at gamma)
-    const cycles = 1.2 + ((m.logFreq - 1) / 19) * 12.5;
+    // Cycles visually increase smoothly with logFreq (1.2 cycles at 10 Hz up to 15 cycles at gamma)
+    const cycles = 1.2 + ((m.logFreq - 1) / 21) * 13.8;
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(padX + 8, wCy); ctx.lineTo(padX + wBoxW - 8, wCy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padX + 10, wCy); ctx.lineTo(padX + wBoxW - 10, wCy); ctx.stroke();
 
     ctx.strokeStyle = waveColor;
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = compact ? 2.2 : 2.8;
     ctx.beginPath();
-    const nW = 160;
+    const nW = 180;
     for (let i = 0; i <= nW; i++) {
       const f = i / nW;
-      const px = padX + 8 + f * (wBoxW - 16);
+      const px = padX + 10 + f * (wBoxW - 20);
       const py = wCy - Math.sin(f * cycles * 2 * Math.PI) * wAmp;
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
     ctx.stroke();
 
-    ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 8.5 : 10.5) + "px system-ui, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("Wave Preview  (\u03bb = " + fmtSI(m.lambda, "m") + ")", padX + 8, botTop + (compact ? 12 : 16));
+    // One-wavelength bracket on desktop
+    if (!compact && cycles >= 1.5) {
+      const lamPx = (wBoxW - 20) / cycles;
+      const bx0 = padX + 10 + lamPx * 0.25;
+      const bx1 = bx0 + lamPx;
+      const by = wCy - wAmp - 14;
+      if (bx1 < padX + wBoxW - 14 && lamPx > 14) {
+        ctx.strokeStyle = "#58544e";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(bx0, by - 4); ctx.lineTo(bx0, by + 4);
+        ctx.moveTo(bx0, by); ctx.lineTo(bx1, by);
+        ctx.moveTo(bx1, by - 4); ctx.lineTo(bx1, by + 4);
+        ctx.stroke();
+        ctx.fillStyle = "#58544e";
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("\u03bb", (bx0 + bx1) / 2, by - 5);
+      }
+    }
 
-    // Right Box: Engineering & Scale Details Card
+    ctx.fillStyle = "#1e1c1a";
+    ctx.font = "700 " + (compact ? 8.5 : 13) + "px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Wave Preview  (\u03bb = " + fmtSI(m.lambda, "m") + ")", padX + 10, botTop + (compact ? 12 : 22));
+    if (!compact) {
+      ctx.fillStyle = "#58544e";
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.fillText("f = " + fmtSI(m.freq, "Hz") + "   E = " + fmtSI(m.energyEV, "eV"), padX + 10, botTop + botH - 12);
+    }
+
+    // Right Box: Engineering, Scale & Live Comparison Card
     const eBoxX = midX + gapX / 2;
     const eBoxW = Math.max(80, padX + barW - eBoxX);
     ctx.fillStyle = "#fcfbf9";
@@ -534,19 +581,19 @@
     ctx.strokeRect(eBoxX, botTop, eBoxW, botH);
     // Left color accent bar
     ctx.fillStyle = waveColor;
-    ctx.fillRect(eBoxX, botTop, 4, botH);
+    ctx.fillRect(eBoxX, botTop, 5, botH);
 
-    const tx = eBoxX + 10;
-    const maxTxtW = eBoxW - 16;
+    const tx = eBoxX + (compact ? 10 : 16);
+    const maxTxtW = eBoxW - (compact ? 16 : 26);
     ctx.fillStyle = waveColor;
-    ctx.font = "700 " + (compact ? 9.5 : 12) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9.5 : 15) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
     const ionizing = m.energyEV >= 10 ? " (Ionizing)" : " (Non-ionizing)";
-    ctx.fillText(m.band.name + ionizing, tx, botTop + (compact ? 13 : 19));
+    ctx.fillText(m.band.name + ionizing, tx, botTop + (compact ? 12 : 24));
 
     // Word-wrap helper for compact & desktop card text
     function drawWrapped(text, startY, lineH, font, color) {
-      ctx.font = font; ctx.fillStyle = color;
+      ctx.font = font; ctx.fillStyle = color; ctx.textAlign = "left";
       const words = text.split(" ");
       let line = "", y = startY;
       for (const word of words) {
@@ -555,18 +602,79 @@
           ctx.fillText(line, tx, y);
           line = word;
           y += lineH;
-          if (y > botTop + botH - 4) return y;
+          if (y > botTop + botH - 6) return y;
         } else {
           line = test;
         }
       }
-      if (line && y <= botTop + botH - 3) ctx.fillText(line, tx, y);
+      if (line && y <= botTop + botH - 4) ctx.fillText(line, tx, y);
       return y + lineH;
     }
 
-    const yNext = drawWrapped("Engineering: " + m.band.apps, botTop + (compact ? 25 : 37), compact ? 11 : 15, (compact ? "600 8.2px " : "600 10.5px ") + "system-ui, sans-serif", "#1e1c1a");
-    if (!compact && yNext < botTop + botH - 8) {
-      drawWrapped("Wavelength scale: " + m.band.scale, yNext + 4, 14, "500 10px ui-monospace, monospace", "#58544e");
+    const yNext = drawWrapped(
+      "Applications: " + m.band.apps,
+      botTop + (compact ? 24 : 46),
+      compact ? 11 : 19,
+      (compact ? "600 8px " : "600 13px ") + "system-ui, sans-serif",
+      "#1e1c1a"
+    );
+    if (!compact && yNext < botTop + botH - 20) {
+      const yScale = drawWrapped(
+        "Wavelength scale: " + m.band.scale,
+        yNext + 6,
+        18,
+        "600 12.5px ui-monospace, monospace",
+        "#58544e"
+      );
+
+      // Live Physics Summary & Marker A vs B comparison table filling remaining desktop card cleanly!
+      const tblTop = Math.max(yScale + 12, botTop + botH * 0.44);
+      const tblH = botTop + botH - tblTop - 12;
+      if (tblH >= 74) {
+        ctx.fillStyle = "#f4f3ee";
+        ctx.strokeStyle = "#d8d4ca";
+        ctx.lineWidth = 1;
+        ctx.fillRect(tx, tblTop, maxTxtW, tblH);
+        ctx.strokeRect(tx, tblTop, maxTxtW, tblH);
+
+        const rPad = 12;
+        const c1 = tx + rPad;
+        const c2 = tx + maxTxtW * 0.48;
+        ctx.font = "700 12.5px ui-monospace, monospace";
+        ctx.fillStyle = "#0369a1";
+        ctx.textAlign = "left";
+        ctx.fillText("Marker A (" + m.band.short + ")", c1, tblTop + 22);
+        if (state.compare) {
+          const logB = Math.log10(state.cmpFreq);
+          const bBand = getBand(logB);
+          ctx.fillStyle = "#c2410c";
+          ctx.fillText("Marker B (" + bBand.short + ")", c2, tblTop + 22);
+        }
+
+        ctx.strokeStyle = "#d8d4ca";
+        ctx.beginPath(); ctx.moveTo(tx + 8, tblTop + 30); ctx.lineTo(tx + maxTxtW - 8, tblTop + 30); ctx.stroke();
+
+        const lamB = C / state.cmpFreq;
+        const eB = (H_PLANCK * state.cmpFreq) / E_CHARGE;
+        const skinB = Math.sqrt(2 / (2 * Math.PI * state.cmpFreq * MU0 * SIGMA_CU));
+        const rows = [
+          ["f = " + fmtSI(m.freq, "Hz"), state.compare ? "f = " + fmtSI(state.cmpFreq, "Hz") : "c = f\u00b7\u03bb = 3.00e8 m/s"],
+          ["\u03bb = " + fmtSI(m.lambda, "m"), state.compare ? "\u03bb = " + fmtSI(lamB, "m") : "E = h\u00b7f"],
+          ["E = " + fmtSI(m.energyEV, "eV"), state.compare ? "E = " + fmtSI(eB, "eV") : "Ionizing: \u2265 10 eV"],
+          ["\u03b4_Cu = " + fmtSI(m.skinCu, "m"), state.compare ? "\u03b4_Cu = " + fmtSI(skinB, "m") : "E(J) = " + m.energyJ.toExponential(1)]
+        ];
+        const stepR = Math.min(34, (tblH - 42) / rows.length);
+        ctx.font = "600 12px ui-monospace, monospace";
+        rows.forEach((rw, idx) => {
+          const ry = tblTop + 52 + idx * stepR;
+          if (ry <= tblTop + tblH - 8) {
+            ctx.fillStyle = "#1e1c1a";
+            ctx.fillText(rw[0], c1, ry);
+            ctx.fillStyle = state.compare ? "#7c2d12" : "#58544e";
+            ctx.fillText(rw[1], c2, ry);
+          }
+        });
+      }
     }
   }
 
@@ -628,7 +736,7 @@
   numLogF.addEventListener("input", () => {
     const v = parseFloat(numLogF.value);
     if (isFinite(v)) {
-      const c = Math.min(20, Math.max(1, v));
+      const c = Math.min(22, Math.max(1, v));
       slLogF.value = c;
       state.freq = Math.pow(10, c);
       syncSlidersFromFreq();
@@ -648,7 +756,7 @@
   numLogL.addEventListener("input", () => {
     const v = parseFloat(numLogL.value);
     if (isFinite(v)) {
-      const c = Math.min(7.48, Math.max(-11.52, v));
+      const c = Math.min(7.48, Math.max(-13.52, v));
       slLogL.value = c;
       state.freq = C / Math.pow(10, c);
       syncSlidersFromFreq();
@@ -667,7 +775,7 @@
   numCmpF.addEventListener("input", () => {
     const v = parseFloat(numCmpF.value);
     if (isFinite(v)) {
-      const c = Math.min(20, Math.max(1, v));
+      const c = Math.min(22, Math.max(1, v));
       slCmpF.value = c;
       state.cmpFreq = Math.pow(10, c);
       draw();
@@ -711,7 +819,8 @@
         energyJ: m.energyJ,
         energyEV: m.energyEV
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   resetAll();

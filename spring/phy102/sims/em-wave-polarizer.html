@@ -266,6 +266,10 @@
 
   let rafId = null;
   let lastFrame = 0;
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
   function compute() {
     const B0 = state.E0 / C;
@@ -317,15 +321,15 @@
     return { ctx, w, h };
   }
 
-  function drawPolarizerDisc(ctx, cx, cy, r, angleDeg, label, active, color) {
+  function drawPolarizerDisc(ctx, cx, cy, r, angleDeg, label, active, color, compact) {
     ctx.save();
     ctx.globalAlpha = active ? 1.0 : 0.25;
     // Perspective ellipse for polarizer sheet
     const rx = r * 0.42;
     const ry = r;
-    ctx.fillStyle = active ? "rgba(224,242,254,0.65)" : "rgba(148,163,184,0.2)";
+    ctx.fillStyle = active ? "rgba(224,242,254,0.68)" : "rgba(148,163,184,0.2)";
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = compact ? 2 : 2.6;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -336,15 +340,15 @@
     const dy = -Math.cos(rad) * ry * 0.84;
     const dx = Math.sin(rad) * rx * 0.84;
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = compact ? 2.4 : 3.2;
     ctx.beginPath();
     ctx.moveTo(cx - dx, cy - dy);
     ctx.lineTo(cx + dx, cy + dy);
     ctx.stroke();
 
     // Parallel thin polarizing grid lines
-    ctx.strokeStyle = "rgba(30,28,26,0.18)";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(30,28,26,0.20)";
+    ctx.lineWidth = 1.1;
     for (const s of [-0.45, 0.45]) {
       const ox = Math.cos(rad) * rx * s;
       const oy = Math.sin(rad) * ry * s * 0.4;
@@ -356,12 +360,13 @@
 
     ctx.restore();
     ctx.fillStyle = active ? "#1e1c1a" : "#94a3b8";
-    ctx.font = "700 " + (r < 26 ? 8.5 : 10) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 8.5 : 12.5) + "px ui-monospace, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(label, cx, cy + ry + (r < 26 ? 11 : 14));
+    ctx.fillText(label, cx, cy + ry + (compact ? 11 : 18));
   }
 
   function draw() {
+    _drawn = [];
     const cv = document.getElementById("cv");
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
@@ -370,46 +375,59 @@
     const m = compute();
 
     // Top 42%: 3D Transverse Orthogonal E & B Wave; Bottom 58%: Polarizer Stack + Intensity Chart
-    const splitY = Math.round(h * (compact ? 0.42 : 0.43));
+    const splitY = Math.round(h * (compact ? 0.42 : 0.44));
 
     // --- TOP: SYNCHRONIZED TRANSVERSE E ⊥ B WAVE ---
-    const wx0 = compact ? 24 : 44;
-    const wx1 = w - (compact ? 18 : 30);
+    const wx0 = compact ? 24 : 52;
+    const wx1 = w - (compact ? 20 : 42);
     const ww = Math.max(80, wx1 - wx0);
-    const wy = splitY * 0.54;
-    const ampScale = Math.min(1, 0.42 + 0.58 * (state.E0 / 1200));
-    const ampE = (splitY * 0.34) * ampScale;
+    const wy = splitY * (compact ? 0.56 : 0.55);
+    const ampScale = Math.min(1, 0.50 + 0.50 * (state.E0 / 1200));
+    const ampE = (splitY * (compact ? 0.34 : 0.36)) * ampScale;
     const ampBx = ampE * 0.52;
     const ampBy = ampE * 0.36;
 
     // Propagation axis +x
     ctx.strokeStyle = "#94a3b8";
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = compact ? 1.4 : 1.8;
     ctx.beginPath(); ctx.moveTo(wx0, wy); ctx.lineTo(wx1, wy); ctx.stroke();
     // Arrowhead for c direction
     ctx.fillStyle = "#475569";
     ctx.beginPath();
-    ctx.moveTo(wx1 + 6, wy); ctx.lineTo(wx1 - 2, wy - 4); ctx.lineTo(wx1 - 2, wy + 4);
+    ctx.moveTo(wx1 + 7, wy); ctx.lineTo(wx1 - 2, wy - 4.5); ctx.lineTo(wx1 - 2, wy + 4.5);
     ctx.closePath(); ctx.fill();
+
+    // Axis legend indicators on desktop (E up, B angled, c right)
+    if (!compact) {
+      ctx.font = "700 13px ui-monospace, monospace";
+      ctx.fillStyle = "#475569";
+      ctx.textAlign = "left";
+      ctx.fillText("c", wx1 + 10, wy + 4);
+      ctx.fillStyle = "#0369a1";
+      ctx.textAlign = "right";
+      ctx.fillText("E", wx0 - 10, wy - ampE * 0.72);
+      ctx.fillStyle = "#c2410c";
+      ctx.fillText("B", wx0 - 10, wy + ampBy * 0.95 + 10);
+    }
 
     // Draw vertical E_y vectors (blue) and projected horizontal B_z vectors (orange)
     const cycles = 2.5;
-    const nVecs = compact ? 26 : 38;
+    const nVecs = compact ? 26 : 42;
     for (let i = 0; i <= nVecs; i++) {
       const f = i / nVecs;
       const px = wx0 + f * ww;
       const val = Math.sin(f * cycles * 2 * Math.PI - state.phase);
       // B_z projected diagonally into depth
-      ctx.strokeStyle = "rgba(194,65,12,0.48)";
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(194,65,12,0.50)";
+      ctx.lineWidth = compact ? 1.2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(px, wy);
       ctx.lineTo(px - val * ampBx, wy + val * ampBy);
       ctx.stroke();
 
       // E_y strictly vertical
-      ctx.strokeStyle = "rgba(3,105,161,0.52)";
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(3,105,161,0.55)";
+      ctx.lineWidth = compact ? 1.2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(px, wy);
       ctx.lineTo(px, wy - val * ampE);
@@ -419,7 +437,7 @@
     // Smooth envelopes for B (orange) and E (blue)
     const nCurve = 160;
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 2.0;
+    ctx.lineWidth = compact ? 2.0 : 2.5;
     ctx.beginPath();
     for (let i = 0; i <= nCurve; i++) {
       const f = i / nCurve;
@@ -429,9 +447,10 @@
       if (i === 0) ctx.moveTo(bx, by); else ctx.lineTo(bx, by);
     }
     ctx.stroke();
+    markDrawn("em_wave_b");
 
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = compact ? 2.3 : 2.8;
     ctx.beginPath();
     for (let i = 0; i <= nCurve; i++) {
       const f = i / nCurve;
@@ -441,18 +460,19 @@
       if (i === 0) ctx.moveTo(px, ey); else ctx.lineTo(px, ey);
     }
     ctx.stroke();
+    markDrawn("em_wave_e");
 
     // Top labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 11) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9 : 14) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Transverse EM Wave (E \u22a5 B \u22a5 c)", 10, compact ? 13 : 17);
+    ctx.fillText("Transverse EM Wave (E \u22a5 B \u22a5 c)", compact ? 10 : 14, compact ? 13 : 22);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 10) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 8 : 12.5) + "px ui-monospace, monospace";
     ctx.fillStyle = "#0369a1";
-    ctx.fillText("E\u2080=" + state.E0.toFixed(0) + " V/m  ", w - (compact ? 84 : 116), compact ? 13 : 17);
+    ctx.fillText("E\u2080=" + state.E0.toFixed(0) + " V/m", w - (compact ? 90 : 158), compact ? 13 : 22);
     ctx.fillStyle = "#c2410c";
-    ctx.fillText("B\u2080=" + fmtSI(m.B0, "T"), w - 10, compact ? 13 : 17);
+    ctx.fillText("B\u2080=" + fmtSI(m.B0, "T"), w - (compact ? 10 : 14), compact ? 13 : 22);
 
     // Divider
     ctx.strokeStyle = "#e6e2d8";
@@ -460,37 +480,43 @@
     ctx.beginPath(); ctx.moveTo(8, splitY); ctx.lineTo(w - 8, splitY); ctx.stroke();
 
     // --- BOTTOM LEFT: OPTICAL POLARIZER BENCH ---
-    const benchW = Math.round(w * (compact ? 0.62 : 0.64));
-    const bTop = splitY + (compact ? 14 : 20);
-    const bBot = h - (compact ? 10 : 14);
-    const bCy = (bTop + bBot) / 2 - (compact ? 2 : 4);
-    const discR = Math.min(compact ? 24 : 44, (bBot - bTop) * 0.36);
+    const benchW = Math.round(w * (compact ? 0.62 : 0.63));
+    const bTop = splitY + (compact ? 16 : 26);
+    const bBot = h - (compact ? 10 : 18);
+    const bCy = (bTop + bBot) / 2 - (compact ? 1 : 2);
+    const discR = compact
+      ? Math.min(24, (bBot - bTop) * 0.34)
+      : Math.min(72, (bBot - bTop) * 0.34);
 
-    const xSrc = compact ? 18 : 30;
-    const xP1 = xSrc + (benchW - xSrc - 24) * 0.25;
+    const xSrc = compact ? 18 : 38;
+    const xP1 = xSrc + (benchW - xSrc - 24) * 0.24;
     const xPm = xSrc + (benchW - xSrc - 24) * 0.54;
-    const xP2 = xSrc + (benchW - xSrc - 24) * 0.83;
+    const xP2 = xSrc + (benchW - xSrc - 24) * 0.84;
     const xDet = benchW - 10;
 
     // Beam segments with thickness & alpha proportional to intensity
     const drawBeam = (xa, xb, inten, col) => {
       const frac = Math.min(1, Math.max(0, inten / Math.max(1e-6, state.I0)));
-      const bh = Math.max(2, frac * (compact ? 16 : 26));
+      const bh = Math.max(2, frac * (compact ? 16 : 34));
       ctx.fillStyle = col;
-      ctx.globalAlpha = 0.14 + 0.56 * Math.sqrt(frac);
+      ctx.globalAlpha = 0.14 + 0.58 * Math.sqrt(frac);
       ctx.fillRect(xa, bCy - bh / 2, Math.max(2, xb - xa), bh);
       ctx.globalAlpha = 1;
     };
 
     drawBeam(xSrc, xP1, state.I0, "#f59e0b");
-    drawBeam(xP1, xPm, m.I1, "#0369a1");
-    drawBeam(xPm, xP2, m.Imid, "#6d28d9");
+    if (state.useMid) {
+      drawBeam(xP1, xPm, m.I1, "#0369a1");
+      drawBeam(xPm, xP2, m.Imid, "#6d28d9");
+    } else {
+      drawBeam(xP1, xP2, m.I1, "#0369a1");
+    }
     drawBeam(xP2, xDet, m.Iout, "#15803d");
 
     // Unpolarized source icon (multi-angle spokes)
     ctx.strokeStyle = "#d97706";
-    ctx.lineWidth = 1.5;
-    const sr = compact ? 9 : 13;
+    ctx.lineWidth = compact ? 1.5 : 2.2;
+    const sr = compact ? 9 : 18;
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 4;
       ctx.beginPath();
@@ -499,29 +525,41 @@
       ctx.stroke();
     }
 
-    // Polarizers P1 (0°), P_mid (theta1), P2 (theta2)
-    drawPolarizerDisc(ctx, xP1, bCy, discR, 0, "P1 (0\u00b0)", true, "#0369a1");
-    drawPolarizerDisc(ctx, xPm, bCy, discR, state.theta1Deg, "Mid (" + state.theta1Deg.toFixed(0) + "\u00b0)", state.useMid, "#6d28d9");
-    drawPolarizerDisc(ctx, xP2, bCy, discR, state.theta2Deg, "P2 (" + state.theta2Deg.toFixed(0) + "\u00b0)", true, "#15803d");
+    // Polarizers P1 (0°), optional P_mid (theta1), P2 (theta2)
+    drawPolarizerDisc(ctx, xP1, bCy, discR, 0, "P1 (0\u00b0)", true, "#0369a1", compact);
+    markDrawn("polarizer_1");
+
+    if (state.useMid) {
+      drawPolarizerDisc(ctx, xPm, bCy, discR, state.theta1Deg, "Mid (" + state.theta1Deg.toFixed(0) + "\u00b0)", true, "#6d28d9", compact);
+      markDrawn("polarizer_mid");
+    }
+
+    drawPolarizerDisc(ctx, xP2, bCy, discR, state.theta2Deg, "P2 (" + state.theta2Deg.toFixed(0) + "\u00b0)", true, "#15803d", compact);
+    markDrawn("polarizer_2");
 
     // Stage intensity callouts above each beam segment
-    ctx.font = "700 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
     ctx.textAlign = "center";
-    ctx.fillStyle = "#b45309"; ctx.fillText("I\u2080", (xSrc + xP1) / 2, bCy - discR - 2);
-    ctx.fillStyle = "#0369a1"; ctx.fillText("I\u2081=" + m.I1.toFixed(1), (xP1 + xPm) / 2, bCy - discR - 2);
-    ctx.fillStyle = "#6d28d9"; ctx.fillText(state.useMid ? "I_m=" + m.Imid.toFixed(1) : "bypass", (xPm + xP2) / 2, bCy - discR - 2);
-    ctx.fillStyle = "#15803d"; ctx.fillText("I_out=" + m.Iout.toFixed(1), (xP2 + xDet) / 2, bCy - discR - 2);
+    const calloutY = bCy - discR - (compact ? 4 : 10);
+    ctx.fillStyle = "#b45309"; ctx.fillText("I\u2080=" + state.I0.toFixed(0), (xSrc + xP1) / 2, calloutY);
+    if (state.useMid) {
+      ctx.fillStyle = "#0369a1"; ctx.fillText("I\u2081=" + m.I1.toFixed(1), (xP1 + xPm) / 2, calloutY);
+      ctx.fillStyle = "#6d28d9"; ctx.fillText("I_m=" + m.Imid.toFixed(1), (xPm + xP2) / 2, calloutY);
+    } else {
+      ctx.fillStyle = "#0369a1"; ctx.fillText("I\u2081 = " + m.I1.toFixed(1) + " (no mid)", (xP1 + xP2) / 2, calloutY);
+    }
+    ctx.fillStyle = "#15803d"; ctx.fillText("I_out=" + m.Iout.toFixed(1), Math.min(benchW - (compact ? 22 : 34), (xP2 + xDet) / 2), calloutY);
 
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9 : 13.5) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Polarizer Optical Bench", 10, splitY + (compact ? 12 : 16));
+    ctx.fillText("Polarizer Optical Bench", compact ? 10 : 14, splitY + (compact ? 12 : 22));
 
     // --- BOTTOM RIGHT: INTENSITY STAGE BARS & 2- vs 3-POLARIZER COMPARE ---
-    const rL = benchW + (compact ? 4 : 10);
-    const rR = w - (compact ? 8 : 14);
+    const rL = benchW + (compact ? 4 : 12);
+    const rR = w - (compact ? 8 : 16);
     const rW = Math.max(60, rR - rL);
-    const rTop = splitY + (compact ? 18 : 24);
+    const rTop = splitY + (compact ? 18 : 30);
     const rBot = h - (compact ? 10 : 14);
     const rH = Math.max(40, rBot - rTop);
 
@@ -531,35 +569,35 @@
     ctx.strokeRect(rL, rTop, rW, rH);
 
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 8.5 : 13.5) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Intensity & 2 vs 3 Compare", rL + 2, rTop - 4);
+    ctx.fillText(compact ? "Intensity (2P/3P)" : "Intensity & 2 vs 3 Compare", rL + 2, rTop - 6);
 
     const bars = [
       { lbl: "I\u2080 (unpol)", val: state.I0, col: "#d97706" },
       { lbl: "I\u2081 = I\u2080/2", val: m.I1, col: "#0369a1" },
       { lbl: state.useMid ? "I_mid" : "I_out (2P)", val: state.useMid ? m.Imid : m.Iout2Only, col: "#6d28d9" },
-      { lbl: state.compare ? "Out 3P vs 2P" : "I_out", val: m.Iout, col: "#15803d", cmp: state.compare ? (state.useMid ? m.Iout2Only : m.Iout3Mid) : null }
+      { lbl: state.compare ? (compact ? "3P vs 2P" : "Out 3P vs 2P") : "I_out", val: m.Iout, col: "#15803d", cmp: state.compare ? (state.useMid ? m.Iout2Only : m.Iout3Mid) : null }
     ];
-    const pad = compact ? 5 : 8;
+    const pad = compact ? 5 : 12;
     const rowH = (rH - pad * 2) / bars.length;
     const bW = Math.max(20, rW - pad * 2);
 
     bars.forEach((b, idx) => {
       const ry = rTop + pad + idx * rowH;
-      const bh = Math.max(6, rowH * 0.38);
-      ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+      const bh = Math.max(6, rowH * (compact ? 0.36 : 0.42));
+      ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
       ctx.fillStyle = "#1e1c1a";
       ctx.textAlign = "left";
-      ctx.fillText(b.lbl, rL + pad, ry + 8);
+      ctx.fillText(b.lbl, rL + pad, ry + (compact ? 8 : 13));
       ctx.textAlign = "right";
       ctx.fillStyle = b.col;
       const txt = b.cmp !== null && b.cmp !== undefined
         ? b.val.toFixed(1) + " / " + b.cmp.toFixed(1)
         : b.val.toFixed(1);
-      ctx.fillText(txt, rL + pad + bW, ry + 8);
+      ctx.fillText(txt, rL + pad + bW, ry + (compact ? 8 : 13));
 
-      const by = ry + (compact ? 10 : 12);
+      const by = ry + (compact ? 10 : 19);
       ctx.fillStyle = "#ece9e1";
       ctx.fillRect(rL + pad, by, bW, bh);
       const frac = Math.min(1, Math.max(0, b.val / Math.max(1e-6, state.I0)));
@@ -570,10 +608,11 @@
         const cFrac = Math.min(1, Math.max(0, b.cmp / Math.max(1e-6, state.I0)));
         const cxm = rL + pad + cFrac * bW;
         ctx.strokeStyle = "#c2410c";
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(cxm, by - 1); ctx.lineTo(cxm, by + bh + 1); ctx.stroke();
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(cxm, by - 2); ctx.lineTo(cxm, by + bh + 2); ctx.stroke();
       }
     });
+    markDrawn("intensity_bars");
   }
 
   function updateUI() {
@@ -703,7 +742,8 @@
         Iout: m.Iout,
         Savg: m.Savg
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   updateUI();

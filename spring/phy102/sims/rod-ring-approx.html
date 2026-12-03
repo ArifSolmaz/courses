@@ -374,8 +374,16 @@
   }
 
   const cv = document.getElementById("cv");
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (_drawn.indexOf(tag) === -1) _drawn.push(tag);
+  }
+  function inBounds(x, y, w, h) {
+    return isFinite(x) && isFinite(y) && x >= -2 && x <= w + 2 && y >= -2 && y <= h + 2;
+  }
 
   function draw() {
+    _drawn = [];
     const fitted = fitCanvas(cv);
     const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
     ctx.clearRect(0, 0, w, h);
@@ -383,74 +391,116 @@
     const compact = h < 240;
     const isRing = state.mode === "ring";
     const Qabs = Math.abs(state.Q);
-    const xMax = Math.max(0.60, state.x * 1.25, state.size * 4.5);
+    const x5 = (isRing ? 5.475 : 2.236) * state.size;
+    const xMax = Math.max(0.60, state.x * 1.25, x5 * 1.12);
 
-    // --- TOP SCHEMATIC STRIP ---
-    const topH = compact ? 54 : 84;
-    const schY = topH * 0.54;
-    const padL = compact ? 44 : 58;
-    const padR = 16;
+    const fSm = compact ? 9 : 12;
+    const fMd = compact ? 9.5 : 12.5;
+    const fLg = compact ? 10 : 13;
+
+    // --- TOP GEOMETRY INSET / SCHEMATIC STRIP ---
+    const insetX = compact ? 6 : 12;
+    const insetY = compact ? 5 : 10;
+    const insetW = w - 2 * insetX;
+    const topH = compact ? 58 : 104;
+    const padL = compact ? 48 : 70;
+    const padR = compact ? 14 : 20;
     const plotW = Math.max(60, w - padL - padR);
     const xToPx = xv => padL + (xv / xMax) * plotW;
 
+    // Framed inset card
     ctx.save();
-    // Axis line
-    ctx.strokeStyle = "#cbc5b9";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(padL - 18, schY); ctx.lineTo(w - padR, schY); ctx.stroke();
+    ctx.fillStyle = "#faf9f5";
+    ctx.strokeStyle = "#e2ddd3";
+    ctx.lineWidth = 1.1;
+    ctx.fillRect(insetX, insetY, insetW, topH);
+    ctx.strokeRect(insetX, insetY, insetW, topH);
+    markDrawn("inset_zoom");
+
+    const schY = insetY + topH * (compact ? 0.56 : 0.49);
+
+    // Axis line inside top inset
+    ctx.strokeStyle = "#bfb8aa";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(Math.max(insetX + 8, padL - 20), schY); ctx.lineTo(w - padR, schY); ctx.stroke();
+    markDrawn("axis");
 
     const qCol = state.Q >= 0 ? "#b91c1c" : "#0369a1";
+    const lblYTop = insetY + (compact ? 14 : 21);
     if (isRing) {
-      const rPx = Math.min(topH * 0.38, Math.max(12, (state.size / xMax) * plotW * 0.9));
+      const rPx = Math.min(topH * (compact ? 0.34 : 0.28), Math.max(compact ? 12 : 18, (state.size / xMax) * plotW * 0.78));
+      const rxPx = Math.max(compact ? 5 : 8, rPx * 0.30);
       ctx.strokeStyle = qCol;
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = compact ? 2.8 : 3.6;
       ctx.beginPath();
-      ctx.ellipse(padL, schY, Math.max(5, rPx * 0.28), rPx, 0, 0, Math.PI * 2);
+      ctx.ellipse(padL, schY, rxPx, rPx, 0, 0, Math.PI * 2);
       ctx.stroke();
+      // Place label cleanly to the RIGHT of the ring ellipse with generous horizontal gap
       ctx.fillStyle = qCol;
-      ctx.font = "700 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+      ctx.font = "700 " + fMd + "px ui-monospace, monospace";
       ctx.textAlign = "left";
-      ctx.fillText("Ring R=" + (state.size * 100).toFixed(1) + "cm", padL + 8, schY - rPx + 6);
+      ctx.fillText("Ring R = " + (state.size * 100).toFixed(1) + " cm", padL + rxPx + 12, lblYTop);
+      if (inBounds(padL, schY, w, h)) markDrawn("ring");
     } else {
-      const xEndPx = xToPx(state.size * 0.5);
-      const xStartPx = Math.max(10, padL - (xEndPx - padL));
+      const xEndPx = Math.max(padL + (compact ? 14 : 22), xToPx(state.size * 0.5));
+      const xStartPx = Math.max(insetX + 10, padL - (xEndPx - padL));
       ctx.strokeStyle = qCol;
-      ctx.lineWidth = 6;
+      ctx.lineWidth = compact ? 6 : 8;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(xStartPx, schY);
       ctx.lineTo(xEndPx, schY);
       ctx.stroke();
+      // Place rod label cleanly at top-left of inset, well above the rod and probe
       ctx.fillStyle = qCol;
-      ctx.font = "700 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
+      ctx.font = "700 " + fMd + "px ui-monospace, monospace";
       ctx.textAlign = "left";
-      ctx.fillText("Rod L=" + (state.size * 100).toFixed(1) + "cm (end at L/2)", padL + 4, schY - 12);
+      const rodLbl = compact
+        ? ("Rod L=" + (state.size * 100).toFixed(1) + "cm (\u00b1L/2)")
+        : ("Finite Rod L = " + (state.size * 100).toFixed(1) + " cm (ends at \u00b1L/2)");
+      ctx.fillText(rodLbl, Math.max(insetX + 10, padL - 10), lblYTop);
+      if (inBounds(xEndPx, schY, w, h)) markDrawn("rod");
     }
 
     // Center point-charge reference dot at x=0
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(padL, schY, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(padL, schY, compact ? 3.2 : 4.2, 0, Math.PI * 2); ctx.fill();
+    if (!compact) {
+      ctx.fillStyle = "#78736a";
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("x=0", padL, insetY + topH - 7);
+    }
 
     // Probe P at x
-    const probePx = Math.min(w - padR - 6, Math.max(padL + 4, xToPx(state.x)));
+    const probePx = Math.min(w - padR - 8, Math.max(padL + 6, xToPx(state.x)));
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(probePx, schY, 4.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? "9px" : "10.5px") + " ui-monospace, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText("P (x=" + (state.x * 100).toFixed(1) + "cm)", probePx, schY + (compact ? 14 : 18));
+    ctx.beginPath(); ctx.arc(probePx, schY, compact ? 4.5 : 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    if (inBounds(probePx, schY, w, h)) markDrawn("probe");
 
-    // Direction arrow at P
+    const pLbl = "P (x=" + (state.x * 100).toFixed(1) + "cm)";
+    ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+    const pTw = ctx.measureText(pLbl).width;
+    const pLblX = Math.min(w - padR - pTw / 2 - 4, Math.max(padL + (compact ? 22 : 34) + pTw / 2, probePx));
+    ctx.fillStyle = "#1e1c1a";
+    ctx.textAlign = "center";
+    ctx.fillText(pLbl, pLblX, schY + (compact ? 16 : 24));
+
+    // Direction arrow at P (positioned cleanly on/just above axis, below top label)
     if (Qabs > 1e-12) {
       const dir = state.Q >= 0 ? 1 : -1;
-      const aLen = compact ? 22 : 34;
-      drawArrow(ctx, probePx, schY - 9, probePx + dir * aLen, schY - 9, "#0369a1", 2, 6);
+      const aLen = compact ? 22 : 38;
+      const arrEnd = Math.min(w - padR - 6, Math.max(padL + 8, probePx + dir * aLen));
+      drawArrow(ctx, probePx, schY - (compact ? 8 : 13), arrEnd, schY - (compact ? 8 : 13), "#0369a1", compact ? 2 : 2.4, compact ? 6 : 8);
     }
     ctx.restore();
 
     // --- MAIN PLOT: Exact |E(x)| vs Point-Charge |E_pt(x)| ---
-    const pT = topH + (compact ? 8 : 14);
-    const pB = h - (compact ? 22 : 32);
+    const pT = insetY + topH + (compact ? 10 : 18);
+    const pB = h - (compact ? 24 : 44);
     const pH = Math.max(40, pB - pT);
 
     // Determine Y range cleanly
@@ -496,34 +546,30 @@
       ctx.setLineDash([]);
     }
 
-    // 5% error threshold line
-    const x5 = (isRing ? 5.475 : 2.236) * state.size;
-    if (x5 < xMax) {
-      const tx = xToPx(x5);
-      ctx.strokeStyle = "rgba(21, 128, 61, 0.55)";
-      ctx.setLineDash([4, 3]);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(tx, pT); ctx.lineTo(tx, pB); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#15803d";
-      ctx.font = "600 " + (compact ? "8.5px" : "9.5px") + " ui-monospace, monospace";
-      ctx.textAlign = tx > w - 80 ? "right" : "left";
-      ctx.fillText("<5% err", tx + (tx > w - 80 ? -4 : 4), pT + 11);
-    }
-
     // Peak line for ring
     if (isRing) {
       const xp = state.size / Math.SQRT2;
       const px = xToPx(xp);
-      ctx.strokeStyle = "rgba(3, 105, 161, 0.35)";
+      ctx.strokeStyle = "rgba(3, 105, 161, 0.38)";
       ctx.setLineDash([2, 3]);
       ctx.beginPath(); ctx.moveTo(px, pT); ctx.lineTo(px, pB); ctx.stroke();
       ctx.setLineDash([]);
     }
 
+    // 5% error threshold line (placed well clear of top-right legend!)
+    const tx = xToPx(Math.min(xMax, x5));
+    if (tx >= padL && tx <= w - padR) {
+      ctx.strokeStyle = "rgba(21, 128, 61, 0.65)";
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(tx, pT); ctx.lineTo(tx, pB); ctx.stroke();
+      ctx.setLineDash([]);
+      markDrawn("threshold_marker");
+    }
+
     // Axes box
     ctx.strokeStyle = "#b8b2a6";
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.moveTo(padL, pT); ctx.lineTo(padL, pB); ctx.lineTo(w - padR, pB); ctx.stroke();
 
     // Plot curves (clipped to plot region)
@@ -557,34 +603,38 @@
 
     // Point-charge approximation dashed orange curve
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 1.9;
+    ctx.lineWidth = compact ? 1.9 : 2.3;
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
-    let ptStart = false;
+    let ptCount = 0;
     for (let i = 1; i <= N; i++) {
       const xv = (i / N) * xMax;
       if (xv < 0.006) continue;
       const ep = Math.abs(evalPoint(state.Q, xv));
       if (!state.logScale && ep > yMax * 1.4) continue;
       const gx = xToPx(xv), gy = yToPx(ep);
-      if (!ptStart) { ctx.moveTo(gx, gy); ptStart = true; } else ctx.lineTo(gx, gy);
+      if (ptCount === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+      ptCount++;
     }
     ctx.stroke();
     ctx.setLineDash([]);
+    if (ptCount >= 2) markDrawn("curve_point");
 
     // Exact curve solid blue
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = compact ? 2.3 : 2.8;
     ctx.beginPath();
-    let exStart = false;
+    let exCount = 0;
     for (let i = 0; i <= N; i++) {
       const xv = startX + (i / N) * (xMax - startX);
       const ex = Math.abs(evalExact(state.mode, state.Q, state.size, xv));
       if (!state.logScale && ex > yMax * 1.4) continue;
       const gx = xToPx(xv), gy = yToPx(ex);
-      if (!exStart) { ctx.moveTo(gx, gy); exStart = true; } else ctx.lineTo(gx, gy);
+      if (exCount === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+      exCount++;
     }
     ctx.stroke();
+    if (exCount >= 2) markDrawn("curve_exact");
 
     // Vertical probe cursor & dots at state.x
     const curPx = xToPx(state.x);
@@ -597,33 +647,66 @@
     const yEx = yToPx(state.E_exact);
     const yPt = yToPx(state.E_point);
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(curPx, yPt, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(curPx, yPt, compact ? 4.5 : 5.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(curPx, yEx, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(curPx, yEx, compact ? 5 : 6, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
+
+    // Legend card top-right of plot (framed, cleanly inside margins)
+    const legLine1 = "\u2014 Exact " + (isRing ? "Ring" : "Rod") + " |E(x)|";
+    const legLine2 = "- - Point Charge kQ/x\u00b2";
+    ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+    const legW = Math.max(ctx.measureText(legLine1).width, ctx.measureText(legLine2).width) + (compact ? 14 : 20);
+    const legH = compact ? 30 : 44;
+    const legX = w - padR - legW - 6;
+    const legY = pT + 6;
+    ctx.fillStyle = "rgba(255,255,255,0.94)";
+    ctx.strokeStyle = "#d8d4ca";
+    ctx.lineWidth = 1;
+    ctx.fillRect(legX, legY, legW, legH);
+    ctx.strokeRect(legX, legY, legW, legH);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#0369a1";
+    ctx.fillText(legLine1, legX + (compact ? 7 : 10), legY + (compact ? 12 : 18));
+    ctx.fillStyle = "#c2410c";
+    ctx.fillText(legLine2, legX + (compact ? 7 : 10), legY + (compact ? 24 : 36));
+
+    // <5% err badge positioned cleanly BELOW legend box so it NEVER overlaps legend!
+    if (tx >= padL && tx <= w - padR) {
+      const thTxt = "<5% err";
+      ctx.font = "700 " + fSm + "px ui-monospace, monospace";
+      const thW = ctx.measureText(thTxt).width + 8;
+      const thH = compact ? 14 : 18;
+      // Place vertically below legend box (and above low curve tail)
+      const thY = Math.min(pB - thH - 6, legY + legH + (compact ? 6 : 12));
+      const putLeft = tx + thW + 6 > w - padR;
+      const bx = putLeft ? Math.max(padL + 2, tx - thW - 4) : Math.min(w - padR - thW - 2, tx + 4);
+      ctx.fillStyle = "rgba(240, 253, 244, 0.94)";
+      ctx.strokeStyle = "#86efac";
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx, thY, thW, thH);
+      ctx.strokeRect(bx, thY, thW, thH);
+      ctx.fillStyle = "#15803d";
+      ctx.textAlign = "center";
+      ctx.fillText(thTxt, bx + thW / 2, thY + (compact ? 10.5 : 13.5));
+    }
 
     // Axis ticks & labels
     ctx.fillStyle = "#58544e";
-    ctx.font = "600 " + (compact ? "8.5px" : "10px") + " ui-monospace, monospace";
+    ctx.font = "600 " + fSm + "px ui-monospace, monospace";
     ctx.textAlign = "center";
     for (let i = 0; i <= nXTicks; i++) {
       const xv = (i / nXTicks) * xMax;
-      ctx.fillText((xv * 100).toFixed(0), xToPx(xv), pB + (compact ? 10 : 13));
+      ctx.fillText((xv * 100).toFixed(0), xToPx(xv), pB + (compact ? 11 : 16));
     }
-    ctx.fillText("Axial distance x (cm)", padL + plotW / 2, h - (compact ? 2 : 5));
+    ctx.font = "600 " + fMd + "px ui-monospace, monospace";
+    ctx.fillText("Axial distance x (cm)", padL + plotW / 2, h - (compact ? 2 : 7));
 
+    ctx.font = "600 " + fSm + "px ui-monospace, monospace";
     ctx.textAlign = "right";
-    ctx.fillText(fmtSI(yMax, "", 2), padL - 5, pT + 6);
-    ctx.fillText(state.logScale ? fmtSI(Math.sqrt(yMax * yMinLog), "", 2) : fmtSI(yMax * 0.5, "", 2), padL - 5, pT + pH * 0.5 + 3);
-    ctx.fillText(state.logScale ? fmtSI(yMinLog, "", 2) : "0", padL - 5, pB + 3);
-
-    // Legend top-right of plot
-    const lgX = w - padR - 6;
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#0369a1";
-    ctx.fillText("\u2014 Exact " + (isRing ? "Ring" : "Rod") + " |E(x)|", lgX, pT + 12);
-    ctx.fillStyle = "#c2410c";
-    ctx.fillText("- - Point Charge kQ/x\u00b2", lgX, pT + (compact ? 23 : 26));
+    ctx.fillText(fmtSI(yMax, "", 2), padL - 7, pT + (compact ? 7 : 10));
+    ctx.fillText(state.logScale ? fmtSI(Math.sqrt(yMax * yMinLog), "", 2) : fmtSI(yMax * 0.5, "", 2), padL - 7, pT + pH * 0.5 + 4);
+    ctx.fillText(state.logScale ? fmtSI(yMinLog, "", 2) : "0", padL - 7, pB + 4);
     ctx.restore();
   }
 
@@ -718,6 +801,7 @@
     setSize: function (s) { ctlSize.setSI(s); },
     setX: function (x) { ctlX.setSI(x); },
     reset: resetAll,
+    drawn: function () { return _drawn.slice(); },
     getState: function () {
       return {
         mode: state.mode,

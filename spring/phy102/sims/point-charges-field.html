@@ -361,6 +361,14 @@
   }
 
   const cv = document.getElementById("cv");
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (_drawn.indexOf(tag) === -1) _drawn.push(tag);
+  }
+  function inBounds(x, y, w, h) {
+    return isFinite(x) && isFinite(y) && x >= -4 && x <= w + 4 && y >= -4 && y <= h + 4;
+  }
+
   let view = { w: 400, h: 300, scale: 300, ox: 200, oy: 150, halfX: 0.7, halfY: 0.48 };
 
   function computeView(w, h) {
@@ -439,10 +447,18 @@
   }
 
   function draw() {
+    _drawn = [];
     const fitted = fitCanvas(cv);
     const ctx = fitted.ctx, w = fitted.w, h = fitted.h;
     computeView(w, h);
     ctx.clearRect(0, 0, w, h);
+
+    const compact = h < 240;
+    const fTick = compact ? 9 : 12;
+    const fLbl = compact ? 9.5 : 12;
+    const fStrong = compact ? 10.5 : 13;
+    const active = state.charges.filter(c => c.active && Math.abs(c.q) > 1e-12);
+    const chargeR = compact ? 10 : 14;
 
     // Coordinate grid
     const gridStep = view.halfX > 1.2 ? 0.4 : 0.2;
@@ -459,43 +475,55 @@
     }
     // Axes
     ctx.strokeStyle = "#cbc5b9";
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.moveTo(0, view.oy); ctx.lineTo(w, view.oy);
     ctx.moveTo(view.ox, 0); ctx.lineTo(view.ox, h);
     ctx.stroke();
+    markDrawn("axes");
 
-    // Axis ticks
+    // Axis ticks (skip ticks that would collide with charges near the x-axis!)
     ctx.fillStyle = "#78736a";
-    ctx.font = "500 9.5px ui-monospace, monospace";
+    ctx.font = "500 " + fTick + "px ui-monospace, monospace";
     ctx.textAlign = "center";
+    const avoidX = chargeR + (compact ? 26 : 38);
     for (let gx = -Math.floor(view.halfX / gridStep) * gridStep; gx <= view.halfX; gx += gridStep) {
       if (Math.abs(gx) < 1e-6) continue;
       const p = toPx(gx, 0);
-      if (p[0] > 18 && p[0] < w - 18) ctx.fillText(gx.toFixed(1) + "m", p[0], Math.min(h - 4, view.oy + 12));
+      if (p[0] <= 24 || p[0] >= w - 24) continue;
+      let overlapsCharge = false;
+      for (let i = 0; i < state.charges.length; i++) {
+        const c = state.charges[i];
+        if (!c.active) continue;
+        const cp = toPx(c.x, c.y);
+        if (Math.abs(cp[1] - view.oy) < chargeR + 24 && Math.abs(cp[0] - p[0]) < avoidX) {
+          overlapsCharge = true;
+          break;
+        }
+      }
+      if (!overlapsCharge) {
+        ctx.fillText(gx.toFixed(1) + "m", p[0], Math.min(h - 6, view.oy + (compact ? 12 : 16)));
+      }
     }
     ctx.restore();
-
-    const active = state.charges.filter(c => c.active && Math.abs(c.q) > 1e-12);
 
     // Field lines
     if (state.showLines && active.length > 0) {
       ctx.save();
-      ctx.strokeStyle = "rgba(3, 105, 161, 0.42)";
-      ctx.fillStyle = "rgba(3, 105, 161, 0.72)";
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = "rgba(3, 105, 161, 0.46)";
+      ctx.fillStyle = "rgba(3, 105, 161, 0.78)";
+      ctx.lineWidth = compact ? 1.3 : 1.5;
       const stepM = Math.max(0.012, Math.min(0.03, view.halfX * 0.02));
       const anyPos = active.some(c => c.q > 0);
       const anyNeg = active.some(c => c.q < 0);
+      let linesDrawn = 0;
 
       for (let i = 0; i < active.length; i++) {
         const c = active[i];
-        // Trace outward from positive charges; trace inward from negative charges if no positive or extra neg flux
         const shouldTrace = c.q > 0 || !anyPos || (anyNeg && active.length <= 4);
         if (!shouldTrace) continue;
         const nLines = Math.max(8, Math.min(16, Math.round(6 + Math.abs(c.q) * 1.6e6)));
         const dir = c.q > 0 ? 1 : -1;
-        // Avoid double-drawing dipole lines heavily by reducing count from neg when pos exists
         const count = (c.q < 0 && anyPos) ? Math.min(8, Math.round(nLines * 0.5)) : nLines;
         for (let k = 0; k < count; k++) {
           const ang = (k + 0.5) * (2 * Math.PI / count);
@@ -511,6 +539,7 @@
             ctx.lineTo(pj[0], pj[1]);
           }
           ctx.stroke();
+          linesDrawn++;
 
           // Midpoint directional arrow
           const midIdx = Math.min(pts.length - 2, Math.max(2, Math.floor(pts.length * 0.45)));
@@ -529,15 +558,17 @@
         }
       }
       ctx.restore();
+      if (linesDrawn > 0) markDrawn("field_lines");
     }
 
     // Vector arrow grid
     if (state.showVecs && active.length > 0) {
       const nx = w < 380 ? 11 : 17;
-      const ny = h < 230 ? 7 : 11;
+      const ny = compact ? 7 : 11;
       const dxPx = w / (nx + 1);
       const dyPx = h / (ny + 1);
       const maxLen = Math.min(dxPx, dyPx) * 0.52;
+      let vecsDrawn = 0;
 
       for (let ix = 1; ix <= nx; ix++) {
         for (let iy = 1; iy <= ny; iy++) {
@@ -550,19 +581,21 @@
           if (near) continue;
           const f = fieldAt(pt[0], pt[1]);
           if (f.mag < 1e-6) continue;
-          const ux = f.ex / f.mag, uy = -f.ey / f.mag; // canvas y down
+          const ux = f.ex / f.mag, uy = -f.ey / f.mag;
           const strength = Math.min(1, Math.log10(1 + f.mag / 1e4) / 3.2);
           const len = maxLen * (0.45 + 0.55 * strength);
           const alpha = 0.28 + 0.52 * strength;
           drawArrow(ctx, px - ux * len * 0.45, py - uy * len * 0.45,
             px + ux * len * 0.55, py + uy * len * 0.55,
-            "rgba(30, 64, 175, " + alpha.toFixed(2) + ")", 1.3, 4.5);
+            "rgba(30, 64, 175, " + alpha.toFixed(2) + ")", 1.35, 4.8);
+          vecsDrawn++;
         }
       }
+      if (vecsDrawn > 0) markDrawn("vector_grid");
     }
 
     // Charges
-    const chargeR = h < 230 ? 10 : 13;
+    let chargesDrawn = 0;
     for (let i = 0; i < state.charges.length; i++) {
       const c = state.charges[i];
       if (!c.active) continue;
@@ -572,33 +605,41 @@
       ctx.save();
       ctx.fillStyle = bg;
       ctx.strokeStyle = col;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(cp[0], cp[1], chargeR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = col;
-      ctx.font = "700 " + (h < 230 ? "11px" : "13px") + " ui-monospace, monospace";
+      ctx.font = "700 " + (compact ? "11px" : "15px") + " ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(c.q > 0 ? "+" : (c.q < 0 ? "\u2212" : "0"), cp[0], cp[1] + 0.5);
-      ctx.fillStyle = "#1e1c1a";
-      ctx.font = "600 10px ui-monospace, monospace";
+
+      const qTxt = c.id + " (" + (c.q * 1e6).toFixed(1) + "\u00b5C)";
+      ctx.font = "700 " + fLbl + "px ui-monospace, monospace";
       ctx.textBaseline = "alphabetic";
-      ctx.fillText(c.id + " (" + (c.q * 1e6).toFixed(1) + "\u00b5C)", cp[0], cp[1] + chargeR + 12);
+      const tw = ctx.measureText(qTxt).width;
+      const lx = Math.min(w - tw / 2 - 4, Math.max(tw / 2 + 4, cp[0]));
+      const ly = Math.min(h - 6, cp[1] + chargeR + (compact ? 12 : 16));
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.fillRect(lx - tw / 2 - 3, ly - (compact ? 9 : 11), tw + 6, compact ? 12 : 15);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.fillText(qTxt, lx, ly);
       ctx.restore();
+      if (inBounds(cp[0], cp[1], w, h)) chargesDrawn++;
     }
+    if (chargesDrawn > 0) markDrawn("charges");
 
     // Draggable Probe P + E vector + Ex/Ey component dashes
     const pp = toPx(state.x, state.y);
     if (state.Emag > 1e-6) {
       const ux = state.Ex / state.Emag;
       const uy = state.Ey / state.Emag;
-      const vecLen = h < 230 ? 40 : 62;
+      const vecLen = compact ? 42 : 70;
       const vxPx = ux * vecLen;
       const vyPx = -uy * vecLen;
 
-      // Component dashed projections
       ctx.save();
       ctx.setLineDash([3, 3]);
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.5;
       ctx.strokeStyle = "rgba(194, 65, 12, 0.6)";
       ctx.beginPath();
       ctx.moveTo(pp[0], pp[1]); ctx.lineTo(pp[0] + vxPx, pp[1]);
@@ -606,27 +647,40 @@
       ctx.stroke();
       ctx.restore();
 
-      drawArrow(ctx, pp[0], pp[1], pp[0] + vxPx, pp[1] + vyPx, "#c2410c", 2.8, 9);
+      drawArrow(ctx, pp[0], pp[1], pp[0] + vxPx, pp[1] + vyPx, "#c2410c", compact ? 2.6 : 3.0, compact ? 8 : 10);
       ctx.save();
+      ctx.font = "700 " + fStrong + "px ui-monospace, monospace";
+      const eTw = ctx.measureText("E").width;
+      const ex = Math.min(w - eTw - 6, Math.max(6, pp[0] + vxPx + (vxPx >= 0 ? 6 : -6 - eTw)));
+      const ey = Math.max(compact ? 14 : 18, Math.min(h - 6, pp[1] + vyPx + 4));
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.fillRect(ex - 2, ey - (compact ? 10 : 12), eTw + 4, compact ? 13 : 16);
       ctx.fillStyle = "#c2410c";
-      ctx.font = "700 11px ui-monospace, monospace";
-      ctx.textAlign = vxPx >= 0 ? "left" : "right";
-      ctx.fillText("E", pp[0] + vxPx + (vxPx >= 0 ? 5 : -5), pp[1] + vyPx + 3);
+      ctx.textAlign = "left";
+      ctx.fillText("E", ex, ey);
       ctx.restore();
+      if (inBounds(pp[0], pp[1], w, h)) markDrawn("field_arrow");
     }
 
     // Probe circle
     ctx.save();
     ctx.fillStyle = "#fff7ed";
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(pp[0], pp[1], 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(pp[0], pp[1], compact ? 7 : 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(pp[0], pp[1], 2.5, 0, Math.PI * 2); ctx.fill();
-    ctx.font = "700 10.5px ui-monospace, monospace";
+    ctx.beginPath(); ctx.arc(pp[0], pp[1], compact ? 2.5 : 3, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "700 " + fStrong + "px ui-monospace, monospace";
+    const pTw = ctx.measureText("P").width;
+    const pxLbl = Math.min(w - pTw - 6, Math.max(6, pp[0] + (compact ? 9 : 11)));
+    const pyLbl = Math.max(compact ? 13 : 17, pp[1] - (compact ? 6 : 8));
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillRect(pxLbl - 2, pyLbl - (compact ? 10 : 12), pTw + 4, compact ? 13 : 16);
+    ctx.fillStyle = "#c2410c";
     ctx.textAlign = "left";
-    ctx.fillText("P", pp[0] + 9, pp[1] - 6);
+    ctx.fillText("P", pxLbl, pyLbl);
     ctx.restore();
+    if (inBounds(pp[0], pp[1], w, h)) markDrawn("probe");
   }
 
   // Pointer drag for probe and active charges
@@ -805,6 +859,7 @@
       ctlPy.setSI(y);
     },
     reset: resetAll,
+    drawn: function () { return _drawn.slice(); },
     getState: function () {
       return {
         q1: state.charges[0].q,

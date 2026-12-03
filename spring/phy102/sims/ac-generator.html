@@ -262,6 +262,10 @@
 
   let rafId = null;
   let lastFrame = 0;
+  let _drawn = [];
+  function markDrawn(tag) {
+    if (!_drawn.includes(tag)) _drawn.push(tag);
+  }
 
   function compute() {
     const omega = 2 * Math.PI * state.freq;
@@ -322,13 +326,14 @@
   }
 
   function draw() {
+    _drawn = [];
     const cv = document.getElementById("cv");
     const { ctx, w, h } = fitCanvas(cv);
     ctx.clearRect(0, 0, w, h);
 
     const compact = w < 460 || h < 240;
     const m = compute();
-    const splitX = Math.round(w * (compact ? 0.37 : 0.36));
+    const splitX = Math.round(w * (compact ? 0.36 : 0.41));
 
     // Divider
     ctx.strokeStyle = "#e6e2d8";
@@ -337,18 +342,20 @@
 
     // --- LEFT: ROTATING COIL CROSS-SECTION (END VIEW) ---
     const cx = splitX * 0.5;
-    const cy = h * 0.47;
-    const poleGap = Math.min(splitX * 0.66, h * 0.58);
-    const poleW = compact ? 16 : 24;
-    const poleH = poleGap * 0.92;
-    const coilR = poleGap * 0.36;
+    const cy = compact ? h * 0.48 : h * 0.44;
+    const poleW = compact ? 15 : Math.min(40, Math.round(splitX * 0.11));
+    const poleGap = compact
+      ? Math.min(splitX - 2 * poleW - 14, h * 0.56)
+      : Math.min(splitX - 2 * poleW - 26, h * 0.54);
+    const poleH = compact ? poleGap * 0.94 : Math.min(h * 0.58, poleGap * 1.12);
+    const coilR = poleGap * (compact ? 0.37 : 0.41);
 
     // N (left, red) & S (right, blue) magnet poles
     const nX = cx - poleGap * 0.5 - poleW;
     const sX = cx + poleGap * 0.5;
     ctx.fillStyle = "#fee2e2";
     ctx.strokeStyle = "#dc2626";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = compact ? 1.5 : 2.2;
     ctx.fillRect(nX, cy - poleH / 2, poleW, poleH);
     ctx.strokeRect(nX, cy - poleH / 2, poleW, poleH);
 
@@ -357,17 +364,25 @@
     ctx.fillRect(sX, cy - poleH / 2, poleW, poleH);
     ctx.strokeRect(sX, cy - poleH / 2, poleW, poleH);
 
-    ctx.font = "700 " + (compact ? 11 : 14) + "px ui-monospace, monospace";
+    ctx.font = "700 " + (compact ? 11 : 18) + "px ui-monospace, monospace";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = "#b91c1c"; ctx.fillText("N", nX + poleW / 2, cy);
     ctx.fillStyle = "#1d4ed8"; ctx.fillText("S", sX + poleW / 2, cy);
+    markDrawn("magnet_poles");
 
     // Uniform horizontal B-field lines from N to S
-    const nField = compact ? 5 : 7;
+    const nField = compact ? 5 : 9;
     for (let i = 0; i < nField; i++) {
-      const fy = cy - poleH * 0.40 + (i / (nField - 1)) * (poleH * 0.80);
-      drawArrow(ctx, nX + poleW + 3, fy, sX - 3, fy, "rgba(3,105,161,0.28)", 1.3);
+      const fy = cy - poleH * 0.42 + (i / (nField - 1)) * (poleH * 0.84);
+      drawArrow(ctx, nX + poleW + 4, fy, sX - 4, fy, "rgba(3,105,161,0.32)", compact ? 1.2 : 1.6);
     }
+    if (!compact) {
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "700 13px ui-monospace, monospace";
+      ctx.textAlign = "right"; ctx.textBaseline = "alphabetic";
+      ctx.fillText("B = " + state.B.toFixed(2) + " T", sX - 8, cy - poleH * 0.42 - 6);
+    }
+    markDrawn("field_b");
 
     // Coil plane orientation:
     // Normal vector n_hat makes angle theta = omega*t with +x (B direction).
@@ -376,69 +391,137 @@
     const nx = Math.cos(th), ny = -Math.sin(th); // normal vector (CCW rotation)
     const tx = Math.sin(th), ty = Math.cos(th);  // coil plane tangent
 
-    // Reference rotation circle
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.setLineDash([3, 3]);
-    ctx.lineWidth = 1;
+    // Reference rotation circle & horizontal B reference line for angle theta
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(cx, cy, coilR, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + coilR * 0.88, cy); ctx.stroke();
     ctx.setLineDash([]);
+
+    // Angle arc between +x (B) and n_hat
+    const degNorm = ((th * 180 / Math.PI) % 360 + 360) % 360;
+    const radNorm = (degNorm * Math.PI) / 180;
+    if (radNorm > 0.08 && radNorm < Math.PI * 2 - 0.08) {
+      const arcR = coilR * 0.34;
+      ctx.strokeStyle = "#0369a1";
+      ctx.lineWidth = compact ? 1.3 : 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcR, 0, -radNorm, true);
+      ctx.stroke();
+      if (!compact) {
+        const midA = -radNorm * 0.5;
+        ctx.fillStyle = "#0369a1";
+        ctx.font = "700 12px ui-monospace, monospace";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("\u03b8", cx + Math.cos(midA) * (arcR + 12), cy + Math.sin(midA) * (arcR + 12));
+      }
+    }
 
     // Coil bar (copper)
     const xA = cx + tx * coilR, yA = cy + ty * coilR;
     const xB = cx - tx * coilR, yB = cy - ty * coilR;
     ctx.strokeStyle = "#b45309";
-    ctx.lineWidth = compact ? 4 : 5.5;
+    ctx.lineWidth = compact ? 4.2 : 7.5;
     ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(xA, yA); ctx.lineTo(xB, yB); ctx.stroke();
     ctx.lineCap = "butt";
 
     // Wire conductors at tips showing induced current direction (dot vs cross)
     const curSign = m.emf >= 0 ? 1 : -1;
-    const tipR = compact ? 5.5 : 7;
+    const tipR = compact ? 5.5 : 9.5;
     const drawConductor = (px, py, outOfPage) => {
       ctx.fillStyle = Math.abs(m.emf) < 0.02 * m.emfMax ? "#94a3b8" : (outOfPage ? "#0369a1" : "#c2410c");
       ctx.beginPath(); ctx.arc(px, py, tipR, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.4;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = compact ? 1.4 : 2;
       if (outOfPage) {
         ctx.fillStyle = "#ffffff";
-        ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px, py, compact ? 2.1 : 3.2, 0, Math.PI * 2); ctx.fill();
       } else {
+        const d = compact ? 2.8 : 4.2;
         ctx.beginPath();
-        ctx.moveTo(px - 3, py - 3); ctx.lineTo(px + 3, py + 3);
-        ctx.moveTo(px + 3, py - 3); ctx.lineTo(px - 3, py + 3);
+        ctx.moveTo(px - d, py - d); ctx.lineTo(px + d, py + d);
+        ctx.moveTo(px + d, py - d); ctx.lineTo(px - d, py + d);
         ctx.stroke();
       }
     };
     drawConductor(xA, yA, curSign > 0);
     drawConductor(xB, yB, curSign <= 0);
+    markDrawn("rotating_coil");
 
     // Area normal vector n_hat (blue arrow)
-    drawArrow(ctx, cx, cy, cx + nx * (coilR * 0.92), cy + ny * (coilR * 0.92), "#0369a1", 2.2);
+    const nTipX = cx + nx * (coilR * 0.96), nTipY = cy + ny * (coilR * 0.96);
+    drawArrow(ctx, cx, cy, nTipX, nTipY, "#0369a1", compact ? 2.2 : 3.0);
+    if (!compact) {
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "700 13px ui-monospace, monospace";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("n\u0302", cx + nx * (coilR * 1.12), cy + ny * (coilR * 1.12));
+    }
+    markDrawn("normal_vector");
 
     // Center shaft dot
     ctx.fillStyle = "#1e1c1a";
-    ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, compact ? 3 : 4.5, 0, Math.PI * 2); ctx.fill();
 
-    // Angle & status labels
-    const degNorm = ((th * 180 / Math.PI) % 360 + 360) % 360;
+    // Header & Bottom Info Panel on Left
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9.5 : 11) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9.5 : 14) + "px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Coil End View (B \u2192)", cx, compact ? 13 : 18);
+    ctx.fillText("Coil End View (B \u2192)", cx, compact ? 13 : 24);
 
-    ctx.fillStyle = "#0369a1";
-    ctx.font = "600 " + (compact ? 8.5 : 10) + "px ui-monospace, monospace";
-    ctx.fillText("\u03b8=\u03c9t=" + degNorm.toFixed(0) + "\u00b0  \u03c9=" + m.omega.toFixed(0) + " rad/s", cx, h - (compact ? 6 : 12));
+    if (compact) {
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "600 8.5px ui-monospace, monospace";
+      ctx.fillText("\u03b8=" + degNorm.toFixed(0) + "\u00b0  \u03c9=" + m.omega.toFixed(0) + " rad/s", cx, h - 6);
+    } else {
+      // Informative generator status card filling lower-left cleanly
+      const cardX = 16, cardW = splitX - 32;
+      const cardY = Math.min(h - 122, cy + poleH / 2 + 22);
+      const cardH = Math.max(96, h - cardY - 14);
+      ctx.fillStyle = "#f8f7f3";
+      ctx.strokeStyle = "#d8d4ca";
+      ctx.lineWidth = 1;
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+      ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+      const nRows = cardH >= 120 ? 5 : 4;
+      const stepY = (cardH - 22) / nRows;
+      const baseY = cardY + 20;
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "700 13px ui-monospace, monospace";
+      ctx.fillText("\u03b8 = \u03c9t = " + degNorm.toFixed(0) + "\u00b0   (\u03c9 = " + m.omega.toFixed(0) + " rad/s)", cx, baseY);
+
+      ctx.fillStyle = "#1e1c1a";
+      ctx.font = "600 12px ui-monospace, monospace";
+      ctx.fillText("\u03a6_B = BA cos\u03b8 = " + fmtSI(m.flux, "Wb"), cx, baseY + stepY);
+
+      ctx.fillStyle = "#c2410c";
+      ctx.fillText("\u03b5 = NBA\u03c9 sin\u03b8 = " + fmtSI(m.emf, "V"), cx, baseY + stepY * 2);
+
+      if (nRows >= 5) {
+        ctx.fillStyle = "#15803d";
+        ctx.fillText("P_avg = \u03b5_rms\u00b2/R = " + fmtSI(m.Pavg, "W"), cx, baseY + stepY * 3);
+        ctx.fillStyle = "#58544e";
+        ctx.font = "600 12px system-ui, sans-serif";
+        ctx.fillText("\u2299 I out of page   \u2297 I into page", cx, baseY + stepY * 4);
+      } else {
+        ctx.fillStyle = "#58544e";
+        ctx.font = "600 12px system-ui, sans-serif";
+        ctx.fillText("\u2299 I out of page   \u2297 I into page", cx, baseY + stepY * 3);
+      }
+    }
 
     // --- RIGHT: TWO SYNCHRONIZED WAVEFORM PLOTS (2 PERIODS) ---
     const spanT = 2 / Math.max(state.freq, 0.1);
-    const rx0 = splitX + (compact ? 30 : 44);
-    const rx1 = w - (compact ? 8 : 14);
+    const rx0 = splitX + (compact ? 46 : 78);
+    const rx1 = w - (compact ? 8 : 16);
     const rw = Math.max(40, rx1 - rx0);
-    const gapY = compact ? 18 : 26;
-    const pTop1 = compact ? 16 : 22;
-    const pH = Math.max(42, Math.floor((h - pTop1 - gapY - (compact ? 16 : 24)) / 2));
+    const gapY = compact ? 20 : 34;
+    const pTop1 = compact ? 18 : 28;
+    const pH = Math.max(42, Math.floor((h - pTop1 - gapY - (compact ? 18 : 30)) / 2));
     const pBot1 = pTop1 + pH;
     const pTop2 = pBot1 + gapY;
     const pBot2 = pTop2 + pH;
@@ -464,7 +547,7 @@
     // 2f comparison curve (2x frequency AND 2x amplitude!)
     if (state.compare) {
       ctx.strokeStyle = "rgba(109,40,217,0.55)";
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.7;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
       for (let i = 0; i <= Np; i++) {
@@ -479,7 +562,7 @@
 
     // Flux Φ_B(t) dashed blue curve
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 1.7;
+    ctx.lineWidth = 1.9;
     ctx.setLineDash([5, 3]);
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
@@ -490,10 +573,11 @@
     }
     ctx.stroke();
     ctx.setLineDash([]);
+    markDrawn("flux_plot");
 
     // EMF ε(t) solid orange curve
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const tt = (i / Np) * spanT;
@@ -502,30 +586,31 @@
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
     ctx.stroke();
+    markDrawn("emf_plot");
 
     // Live vertical cursor & dots on Plot 1
     const txNow = tToX(tMod);
     ctx.strokeStyle = "rgba(30,28,26,0.28)";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(txNow, pTop1); ctx.lineTo(txNow, pBot1); ctx.stroke();
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(txNow, phiToY(m.flux), 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(txNow, phiToY(m.flux), compact ? 3.5 : 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(txNow, emfToY(m.emf), 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(txNow, emfToY(m.emf), compact ? 4 : 5, 0, Math.PI * 2); ctx.fill();
 
     // Plot 1 Labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("\u03b5(t) & \u03a6_B(t) (90\u00b0 shift)", rx0 + 2, pTop1 - 4);
+    ctx.fillText(compact ? "\u03b5(t) & \u03a6(t) (90\u00b0)" : "\u03b5(t) & \u03a6_B(t) (90\u00b0 shift)", rx0 + 2, pTop1 - 6);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
     ctx.fillStyle = "#c2410c";
-    ctx.fillText(state.compare ? "\u2014\u03b5  --\u03a6  \u00b7\u00b72f" : "\u2014\u03b5(t)  --\u03a6_B(t)", rx1, pTop1 - 4);
+    ctx.fillText(state.compare ? "\u2014\u03b5  --\u03a6  \u00b7\u00b72f" : "\u2014\u03b5(t)  --\u03a6_B(t)", rx1, pTop1 - 6);
     ctx.fillStyle = "#58544e";
-    ctx.fillText("+" + fmtSI(emfLim, "V"), rx0 - 4, pTop1 + 7);
-    ctx.fillText("0", rx0 - 4, midY1 + 3);
-    ctx.fillText("-" + fmtSI(emfLim, "V"), rx0 - 4, pBot1);
+    ctx.fillText("+" + fmtSI(emfLim, "V"), rx0 - 6, pTop1 + (compact ? 8 : 11));
+    ctx.fillText("0", rx0 - 6, midY1 + 4);
+    ctx.fillText("-" + fmtSI(emfLim, "V"), rx0 - 6, pBot1);
 
     // Plot 2: Instantaneous Power P(t) & Average Power P_avg
     const pPeak = Math.max(1e-6, (m.emfMax * m.emfMax) / state.R);
@@ -551,7 +636,7 @@
 
     // P(t) stroke
     ctx.strokeStyle = "#15803d";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     for (let i = 0; i <= Np; i++) {
       const tt = (i / Np) * spanT;
@@ -564,37 +649,38 @@
     // P_avg dashed horizontal line
     const yAvg = pToY(m.Pavg);
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.setLineDash([5, 3]);
     ctx.beginPath(); ctx.moveTo(rx0, yAvg); ctx.lineTo(rx1, yAvg); ctx.stroke();
     ctx.setLineDash([]);
 
     // Cursor & live dot on Plot 2
     ctx.strokeStyle = "rgba(30,28,26,0.28)";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(txNow, pTop2); ctx.lineTo(txNow, pBot2); ctx.stroke();
     ctx.fillStyle = "#15803d";
-    ctx.beginPath(); ctx.arc(txNow, pToY(m.Pinst), 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(txNow, pToY(m.Pinst), compact ? 3.8 : 4.8, 0, Math.PI * 2); ctx.fill();
 
     // Plot 2 Labels
     ctx.fillStyle = "#1e1c1a";
-    ctx.font = "700 " + (compact ? 9 : 10.5) + "px system-ui, sans-serif";
+    ctx.font = "700 " + (compact ? 9 : 13) + "px system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Load Power P(t) = \u03b5\u00b2/R", rx0 + 2, pTop2 - 4);
+    ctx.fillText(compact ? "Power P(t)" : "Load Power P(t) = \u03b5\u00b2/R", rx0 + 2, pTop2 - 6);
     ctx.textAlign = "right";
-    ctx.font = "600 " + (compact ? 8 : 9.5) + "px ui-monospace, monospace";
+    ctx.font = "600 " + (compact ? 8 : 12) + "px ui-monospace, monospace";
     ctx.fillStyle = "#0369a1";
-    ctx.fillText("--P_avg = " + fmtSI(m.Pavg, "W"), rx1, pTop2 - 4);
+    ctx.fillText("--P_avg = " + fmtSI(m.Pavg, "W"), rx1, pTop2 - 6);
     ctx.fillStyle = "#58544e";
-    ctx.fillText(fmtSI(pLim, "W"), rx0 - 4, pTop2 + 7);
-    ctx.fillText("0", rx0 - 4, pBot2);
+    ctx.fillText(fmtSI(pLim, "W"), rx0 - 6, pTop2 + (compact ? 8 : 11));
+    ctx.fillText("0", rx0 - 6, pBot2);
 
+    const yTick = pBot2 + (compact ? 11 : 16);
     ctx.textAlign = "left";
-    ctx.fillText("0 ms", rx0, pBot2 + (compact ? 11 : 13));
+    ctx.fillText("0 ms", rx0, yTick);
     ctx.textAlign = "center";
-    ctx.fillText("1T (" + (1000 / state.freq).toFixed(1) + " ms)", rx0 + rw / 2, pBot2 + (compact ? 11 : 13));
+    ctx.fillText("1T (" + (1000 / state.freq).toFixed(1) + " ms)", rx0 + rw / 2, yTick);
     ctx.textAlign = "right";
-    ctx.fillText("2T (" + (2000 / state.freq).toFixed(1) + " ms)", rx1, pBot2 + (compact ? 11 : 13));
+    ctx.fillText("2T (" + (2000 / state.freq).toFixed(1) + " ms)", rx1, yTick);
   }
 
   function updateUI() {
@@ -746,7 +832,8 @@
         Pinst: m.Pinst,
         Pavg: m.Pavg
       };
-    }
+    },
+    drawn() { return _drawn.slice(); }
   };
 
   syncTimeRange();
