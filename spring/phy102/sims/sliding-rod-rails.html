@@ -89,9 +89,107 @@
 
   .ctrl {
     grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
-    padding: 7px 9px; background: var(--panel);
+    padding: 6px 8px; background: var(--panel);
     border-left: 1px solid var(--border);
     min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .tab-bar {
+    display: flex; flex-wrap: wrap; gap: 3px; flex: none;
+    padding-bottom: 4px; border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    flex: 1 1 auto; font-family: var(--sans); font-size: 12px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap; line-height: 1.15;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tab-btn[aria-selected="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .tab-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column;
+  }
+  .tab-panel[hidden] { display: none !important; }
+  .tab-controls {
+    display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto; min-height: 0;
+  }
+  .tab-rich {
+    display: flex; flex-direction: column; gap: 8px; padding-right: 2px;
+    font-size: 12.5px; line-height: 1.4; color: var(--ink);
+  }
+  .rich-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 9px; min-width: 0;
+  }
+  .rich-card h3 {
+    margin: 0 0 5px; font-size: 13px; font-weight: 700; color: var(--accent);
+  }
+  .rich-card p, .rich-card li { margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; }
+  .rich-card ul, .rich-card ol { margin: 2px 0 4px; padding-left: 17px; }
+  .rich-card p:last-child, .rich-card ul:last-child { margin-bottom: 0; }
+  math { font-size: 13.5px; color: var(--ink); }
+  math[display="block"] {
+    margin: 5px 0; padding: 4px 6px;
+    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    background: var(--bg); border-radius: 4px;
+  }
+  .work-sub math[display="block"] {
+    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  }
+  .sym-list {
+    display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
+    font-size: 12px; color: var(--muted); margin: 4px 0;
+  }
+  .sym-list dt { font-family: var(--mono); font-weight: 700; color: var(--ink); }
+  .sym-list dd { margin: 0; }
+  .ex-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px;
+  }
+  .ex-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ex-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ex-field select {
+    width: 100%; height: 26px; font-size: 12px; font-family: var(--sans);
+    padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--ink);
+  }
+  .ex-toggles {
+    display: flex; align-items: center; gap: 12px; margin: 3px 0 5px;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+  }
+  .ex-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .ex-cv {
+    display: block; width: 100%; height: 185px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+  }
+  .ex-cv.err { height: 165px; }
+  .sens-tbl {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sens-tbl th, .sens-tbl td {
+    padding: 3px 5px; border-bottom: 1px solid var(--border); text-align: left;
+  }
+  .sens-tbl th { font-weight: 700; color: var(--muted); background: var(--bg); }
+  .sens-tbl td:nth-child(2), .sens-tbl td:nth-child(4) { text-align: right; font-family: var(--mono); }
+  .sens-tbl td:nth-child(3) { text-align: center; font-weight: 700; }
+  .dir-up { color: var(--green); }
+  .dir-dn { color: var(--accent2); }
+  .dir-eq { color: var(--muted); }
+  .exp-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 5px; padding: 6px 8px; margin-bottom: 6px;
+  }
+  .exp-card:last-child { margin-bottom: 0; }
+  .exp-title { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 3px; }
+  .exp-pred {
+    font-size: 12px; background: #fef3c7; color: #78350f;
+    padding: 4px 6px; border-radius: 4px; margin: 4px 0;
+  }
+  .exp-ans { margin-top: 4px; font-size: 12px; }
+  .exp-ans summary {
+    cursor: pointer; font-weight: 600; color: var(--accent); font-size: 12px;
   }
   .seg-label {
     font-family: var(--sans); font-size: 12px; font-weight: 700;
@@ -124,10 +222,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -152,7 +256,7 @@
     .hbtn { font-size: 12px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(190px, 1fr) auto auto;
+      grid-template-rows: minmax(180px, 1fr) auto auto;
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -164,10 +268,16 @@
     .ro-k { font-size: 12px; line-height: 1.1; }
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
+      max-height: 48vh;
       display: flex; flex-direction: column; gap: 3px;
       padding: 4px 6px 5px;
       border-left: 0; border-top: 1px solid var(--border);
     }
+    .tab-bar { gap: 2px; padding-bottom: 3px; }
+    .tab-btn { font-size: 12px; padding: 3px 4px; }
+    .tab-controls { gap: 3px; }
+    .ex-cv { height: 155px; }
+    .ex-cv.err { height: 145px; }
     .seg-label { display: none; }
     .seg-row { gap: 3px; }
     .seg-btn { font-size: 12px; padding: 2px 5px; }
@@ -179,7 +289,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -214,72 +324,253 @@
       <div class="ro"><span class="ro-k">P_elec = I²R</span><span class="ro-v" id="roPe">0 W</span></div>
     </section>
 
-    <aside class="ctrl">
-      <div class="seg-row" role="group" aria-label="Driving preset">
-        <button type="button" class="seg-btn" id="btnPrePull" data-preset="pull" aria-pressed="true">Pull from rest</button>
-        <button type="button" class="seg-btn" id="btnPreCoast" data-preset="coast" aria-pressed="false">Coast brake (F=0)</button>
+    <aside class="ctrl" aria-label="Simulation controls and learning tabs">
+      <div class="tab-bar" role="tablist" aria-label="Side panel sections">
+        <button type="button" class="tab-btn" role="tab" id="tab-controls" aria-selected="true" aria-controls="tp-controls" data-tab="controls">Controls</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-formulas" aria-selected="false" aria-controls="tp-formulas" data-tab="formulas">Formulas</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-how" aria-selected="false" aria-controls="tp-how" data-tab="how">How it works</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-explore" aria-selected="false" aria-controls="tp-explore" data-tab="explore">Explore</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-guide" aria-selected="false" aria-controls="tp-guide" data-tab="guide">Guide</button>
       </div>
 
-      <div class="ctl-grid">
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slB">Magnetic field B</label>
-            <span class="ctl-num-wrap"><input type="number" id="numB" min="0.1" max="3.0" step="0.05" value="1.00"><span class="ctl-u">T</span></span>
+      <div class="tab-body">
+        <!-- TAB 1: CONTROLS -->
+        <div class="tab-panel tab-controls" role="tabpanel" id="tp-controls" aria-labelledby="tab-controls" data-tab="controls">
+          <div class="seg-row" role="group" aria-label="Driving preset">
+            <button type="button" class="seg-btn" id="btnPrePull" data-preset="pull" aria-pressed="true">Pull from rest</button>
+            <button type="button" class="seg-btn" id="btnPreCoast" data-preset="coast" aria-pressed="false">Coast brake (F=0)</button>
           </div>
-          <input type="range" id="slB" min="0.1" max="3.0" step="0.05" value="1.00">
+
+          <div class="ctl-grid">
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slB">Magnetic field B</label>
+                <span class="ctl-num-wrap"><input type="number" id="numB" min="0.1" max="3.0" step="0.05" value="1.00"><span class="ctl-u">T</span></span>
+              </div>
+              <input type="range" id="slB" min="0.1" max="3.0" step="0.05" value="1.00">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slL">Rail spacing L</label>
+                <span class="ctl-num-wrap"><input type="number" id="numL" min="0.1" max="1.5" step="0.05" value="0.60"><span class="ctl-u">m</span></span>
+              </div>
+              <input type="range" id="slL" min="0.1" max="1.5" step="0.05" value="0.60">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slR">Resistance R</label>
+                <span class="ctl-num-wrap"><input type="number" id="numR" min="0.2" max="20" step="0.1" value="1.0"><span class="ctl-u">Ω</span></span>
+              </div>
+              <input type="range" id="slR" min="0.2" max="20" step="0.1" value="1.0">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slM">Rod mass m</label>
+                <span class="ctl-num-wrap"><input type="number" id="numM" min="0.05" max="2.0" step="0.05" value="0.20"><span class="ctl-u">kg</span></span>
+              </div>
+              <input type="range" id="slM" min="0.05" max="2.0" step="0.05" value="0.20">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slF">Applied force F_app</label>
+                <span class="ctl-num-wrap"><input type="number" id="numF" min="0" max="5.0" step="0.1" value="1.0"><span class="ctl-u">N</span></span>
+              </div>
+              <input type="range" id="slF" min="0" max="5.0" step="0.1" value="1.0">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slV0">Initial speed v₀</label>
+                <span class="ctl-num-wrap"><input type="number" id="numV0" min="0" max="10" step="0.2" value="0.0"><span class="ctl-u">m/s</span></span>
+              </div>
+              <input type="range" id="slV0" min="0" max="10" step="0.2" value="0.0">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slTime">Time probe t</label>
+                <span class="ctl-num-wrap"><input type="number" id="numTime" min="0" max="3.0" step="0.02" value="0.80"><span class="ctl-u">s</span></span>
+              </div>
+              <input type="range" id="slTime" min="0" max="3.0" step="0.02" value="0.80">
+            </div>
+          </div>
+
+          <div class="note">
+            <strong>Energy balance:</strong> Braking
+            <math><msub><mi>F</mi><mi>B</mi></msub><mo>=</mo><mfrac><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mi>v</mi></mrow><mi>R</mi></mfrac></math>
+            balances <math><msub><mi>F</mi><mtext>app</mtext></msub></math> at
+            <math><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>F</mi><mtext>app</mtext></msub><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math>,
+            where <math><msub><mi>P</mi><mtext>mech</mtext></msub><mo>=</mo><msub><mi>P</mi><mtext>elec</mtext></msub></math>.
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slL">Rail spacing L</label>
-            <span class="ctl-num-wrap"><input type="number" id="numL" min="0.1" max="1.5" step="0.05" value="0.60"><span class="ctl-u">m</span></span>
-          </div>
-          <input type="range" id="slL" min="0.1" max="1.5" step="0.05" value="0.60">
+        <!-- TAB 2: FORMULAS -->
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-formulas" aria-labelledby="tab-formulas" data-tab="formulas" hidden>
+          <div id="formulasMount"></div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slR">Resistance R</label>
-            <span class="ctl-num-wrap"><input type="number" id="numR" min="0.2" max="20" step="0.1" value="1.0"><span class="ctl-u">Ω</span></span>
+        <!-- TAB 3: HOW IT WORKS -->
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-how" aria-labelledby="tab-how" data-tab="how" hidden>
+          <div class="rich-card">
+            <h3>Physical Model</h3>
+            <p>A conducting rod of mass <math><mi>m</mi></math> and length <math><mi>L</mi></math> slides frictionlessly along parallel rails connected across a load resistor <math><mi>R</mi></math> inside a uniform perpendicular magnetic field <math><mi>B</mi></math> (directed into the page).</p>
+            <p>Motion at speed <math><mi>v</mi></math> expands the loop area at rate <math><mi>L</mi><mi>v</mi></math>, generating a motional EMF <math><mi>ε</mi><mo>=</mo><mi>B</mi><mi>L</mi><mi>v</mi></math> and induced current <math><mi>I</mi><mo>=</mo><mi>ε</mi><mo>/</mo><mi>R</mi></math>. The magnetic field exerts a Lorentz braking force <math><msub><mi>F</mi><mi>B</mi></msub><mo>=</mo><mi>B</mi><mi>L</mi><mi>I</mi><mo>=</mo><mo>(</mo><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mo>/</mo><mi>R</mi><mo>)</mo><mi>v</mi></math> opposing the motion, producing linear electromagnetic damping with time constant <math><mi>τ</mi><mo>=</mo><mi>m</mi><mi>R</mi><mo>/</mo><mo>(</mo><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mo>)</mo></math>.</p>
           </div>
-          <input type="range" id="slR" min="0.2" max="20" step="0.1" value="1.0">
+          <div class="rich-card">
+            <h3>Assumptions &amp; Idealizations</h3>
+            <ul>
+              <li><strong>Frictionless contact:</strong> Zero mechanical friction and zero contact resistance between the sliding rod and rails.</li>
+              <li><strong>Negligible self-inductance:</strong> The rail loop's inductance <math><msub><mi>L</mi><mtext>loop</mtext></msub></math> is ignored so <math><mi>I</mi><mo>(</mo><mi>t</mi><mo>)</mo></math> responds instantaneously to <math><mi>ε</mi><mo>(</mo><mi>t</mi><mo>)</mo></math>.</li>
+              <li><strong>Uniform static field:</strong> <math><mi>B</mi></math> is spatially uniform across the entire rail span, and the induced magnetic field from <math><mi>I</mi></math> is much smaller than <math><mi>B</mi></math>.</li>
+              <li><strong>Lumped resistance:</strong> All electrical resistance resides in the fixed resistor <math><mi>R</mi></math> (rail resistance does not grow with rod position <math><mi>x</mi></math>).</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>Validity Limits</h3>
+            <ul>
+              <li><strong>Zero field limit (<math><mi>B</mi><mo>→</mo><mn>0</mn></math>):</strong> Electromagnetic damping vanishes (<math><mi>k</mi><mo>→</mo><mn>0</mn></math>); a nonzero <math><msub><mi>F</mi><mtext>app</mtext></msub></math> accelerates the rod linearly without reaching a finite terminal speed.</li>
+              <li><strong>High current &amp; self-inductance:</strong> For very small <math><mi>R</mi></math> or rapid changes, loop self-inductance <math><msub><mi>L</mi><mtext>loop</mtext></msub></math> introduces a second-order RLC-like lag when <math><msub><mi>L</mi><mtext>loop</mtext></msub><mo>/</mo><mi>R</mi></math> becomes comparable to <math><mi>τ</mi></math>.</li>
+              <li><strong>Long rails:</strong> Real copper rails add resistance <math><mn>2</mn><mi>ρ</mi><mi>x</mi><mo>/</mo><msub><mi>A</mi><mi>w</mi></msub></math> proportional to displacement <math><mi>x</mi></math>, gradually raising <math><msub><mi>v</mi><mi>t</mi></msub></math> as the rod moves away from <math><mi>R</mi></math>.</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>Computation Method (RK4 ODE Integrator)</h3>
+            <p>The rod position and velocity satisfy <math><mi>d</mi><mi>x</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mi>v</mi></math> and <math><mi>m</mi><mo>(</mo><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>F</mi><mtext>app</mtext></msub><mo>−</mo><mo>(</mo><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mo>/</mo><mi>R</mi><mo>)</mo><mi>v</mi></math>, integrated numerically with a <strong>4th-order Runge-Kutta (RK4)</strong> scheme.</p>
+            <p>The step size scales automatically with the electromagnetic time constant: <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mo>max</mo><mo>(</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>6</mn></mrow></msup><mspace width="0.2em"/><mtext>s</mtext><mo>,</mo><mspace width="0.2em"/><mo>min</mo><mo>(</mo><mn>5</mn><mspace width="0.2em"/><mtext>ms</mtext><mo>,</mo><mspace width="0.2em"/><mi>τ</mi><mo>/</mo><mn>100</mn><mo>)</mo><mo>)</mo></math>. With <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global error, RK4 converges within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>) and matches the exact exponential solution to better than one part in <math><msup><mn>10</mn><mn>8</mn></msup></math> at default <math><mi>Δ</mi><mi>t</mi></math>.</p>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slM">Rod mass m</label>
-            <span class="ctl-num-wrap"><input type="number" id="numM" min="0.05" max="2.0" step="0.05" value="0.20"><span class="ctl-u">kg</span></span>
+        <!-- TAB 4: EXPLORE -->
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-explore" aria-labelledby="tab-explore" data-tab="explore" hidden>
+          <div class="rich-card">
+            <h3>Parameter Sweep</h3>
+            <div class="ex-row">
+              <div class="ex-field">
+                <label for="exX">X-axis input</label>
+                <select id="exX">
+                  <option value="B" selected>Field B (T)</option>
+                  <option value="L">Spacing L (m)</option>
+                  <option value="R">Resistance R (Ω)</option>
+                  <option value="m">Mass m (kg)</option>
+                  <option value="Fapp">Force F_app (N)</option>
+                  <option value="v0">Initial v₀ (m/s)</option>
+                  <option value="t">Time t (s)</option>
+                </select>
+              </div>
+              <div class="ex-field">
+                <label for="exY">Y-axis output</label>
+                <select id="exY">
+                  <option value="vTerminal" selected>Terminal v_t (m/s)</option>
+                  <option value="tau">Time const τ (s)</option>
+                  <option value="v">Speed v(t) (m/s)</option>
+                  <option value="emf">EMF ε (V)</option>
+                  <option value="I">Current I (A)</option>
+                  <option value="Pmech">P_mech (W)</option>
+                  <option value="Pelec">P_elec (W)</option>
+                </select>
+              </div>
+            </div>
+            <div class="ex-toggles">
+              <label><input type="checkbox" id="exLogX"> Log X</label>
+              <label><input type="checkbox" id="exLogY"> Log Y</label>
+            </div>
+            <canvas id="exploreCv" class="ex-cv" width="300" height="190" aria-label="Parameter sweep curve"></canvas>
           </div>
-          <input type="range" id="slM" min="0.05" max="2.0" step="0.05" value="0.20">
+
+          <div class="rich-card">
+            <h3>Live Sensitivity &amp; Scaling Laws</h3>
+            <table class="sens-tbl" id="sensTbl">
+              <thead><tr><th>Quantity</th><th>Value</th><th>Dir</th><th>Δ</th></tr></thead>
+              <tbody id="sensBody"></tbody>
+            </table>
+            <math display="block"><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>F</mi><mtext>app</mtext></msub><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac><mo>,</mo><mspace width="0.6em"/><mi>τ</mi><mo>=</mo><mfrac><mrow><mi>m</mi><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math>
+            <math display="block"><msub><mi>P</mi><mrow><mtext>elec</mtext><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><msub><mi>F</mi><mtext>app</mtext></msub><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mfrac><mrow><msubsup><mi>F</mi><mtext>app</mtext><mn>2</mn></msubsup><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math>
+          </div>
+
+          <div class="rich-card">
+            <h3>RK4 Accuracy: Error vs Step Ratio Δt / τ</h3>
+            <p>Relative error between RK4 numerical <math><mi>v</mi><mo>(</mo><mi>τ</mi><mo>)</mo></math> and the exact exponential solution as <math><mi>Δ</mi><mi>t</mi><mo>/</mo><mi>τ</mi></math> grows.</p>
+            <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="RK4 numerical error versus step ratio"></canvas>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slF">Applied force F_app</label>
-            <span class="ctl-num-wrap"><input type="number" id="numF" min="0" max="5.0" step="0.1" value="1.0"><span class="ctl-u">N</span></span>
+        <!-- TAB 5: GUIDE -->
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
+          <div class="rich-card">
+            <h3>What This Simulation Shows</h3>
+            <p>The top schematic shows a copper rod pulled rightward across conducting rails in a uniform magnetic field <math><mi>B</mi></math> (blue crosses into the page). The shaded orange area marks enclosed magnetic flux <math><msub><mi>Φ</mi><mi>B</mi></msub><mo>=</mo><mi>B</mi><mi>L</mi><mi>x</mi></math>, blue arrows indicate induced current <math><mi>I</mi></math>, and green/red vectors compare applied force <math><msub><mi>F</mi><mtext>app</mtext></msub></math> against magnetic braking <math><msub><mi>F</mi><mi>B</mi></msub></math>.</p>
+            <p>The bottom plots show speed <math><mi>v</mi><mo>(</mo><mi>t</mi><mo>)</mo></math> (with an optional dashed <math><mn>2</mn><mi>B</mi></math> comparison) alongside mechanical power <math><msub><mi>P</mi><mtext>mech</mtext></msub></math> (green) and electrical Joule power <math><msub><mi>P</mi><mtext>elec</mtext></msub></math> (purple). The shaded gap between the power curves is the rate of kinetic energy gain <math><mi>d</mi><mi>K</mi><mo>/</mo><mi>d</mi><mi>t</mi></math>.</p>
           </div>
-          <input type="range" id="slF" min="0" max="5.0" step="0.1" value="1.0">
-        </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slV0">Initial speed v₀</label>
-            <span class="ctl-num-wrap"><input type="number" id="numV0" min="0" max="10" step="0.2" value="0.0"><span class="ctl-u">m/s</span></span>
+          <div class="rich-card">
+            <h3>Controls at a Glance</h3>
+            <ul>
+              <li><strong>Pull from rest / Coast brake (F=0):</strong> Presets for constant-force acceleration versus pure regenerative braking from <math><msub><mi>v</mi><mn>0</mn></msub><mo>=</mo><mn>4</mn><mspace width="0.2em"/><mtext>m/s</mtext></math>.</li>
+              <li><strong>Field B, rail spacing L, resistance R:</strong> Set electromagnetic damping <math><mi>k</mi><mo>=</mo><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mo>/</mo><mi>R</mi></math>.</li>
+              <li><strong>Rod mass m, force F_app, initial speed v₀:</strong> Set inertia, driving force, and starting speed.</li>
+              <li><strong>Time probe t &amp; Play / Compare 2B:</strong> Scrub or animate <math><mi>t</mi></math>, and overlay the doubled-field <math><mn>2</mn><mi>B</mi></math> curve.</li>
+            </ul>
           </div>
-          <input type="range" id="slV0" min="0" max="10" step="0.2" value="0.0">
-        </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slTime">Time probe t</label>
-            <span class="ctl-num-wrap"><input type="number" id="numTime" min="0" max="3.0" step="0.02" value="0.80"><span class="ctl-u">s</span></span>
+          <div class="rich-card">
+            <h3>What to Look At First</h3>
+            <p>Notice the dashed orange <math><mn>2</mn><mi>B</mi></math> curve in the velocity plot sits at one-quarter the terminal speed of the blue curve, while in the power plot the green <math><msub><mi>P</mi><mtext>mech</mtext></msub></math> and purple <math><msub><mi>P</mi><mtext>elec</mtext></msub></math> curves converge to identical values once the rod approaches <math><msub><mi>v</mi><mi>t</mi></msub></math>.</p>
           </div>
-          <input type="range" id="slTime" min="0" max="3.0" step="0.02" value="0.80">
-        </div>
-      </div>
 
-      <div class="note">
-        <strong>Energy balance:</strong> Magnetic braking F_B = B²L²v/R balances F_app at v_t = F_app R/(B²L²), where P_mech = P_elec identically.
+          <div class="rich-card">
+            <h3>Guided Experiments</h3>
+            <div class="exp-card">
+              <div class="exp-title">Experiment 1: Quadratic Field Scaling (<math><msup><mi>B</mi><mn>2</mn></msup></math>)</div>
+              <p><strong>Setup:</strong> Click <em>Pull from rest</em> (<math><mi>B</mi><mo>=</mo><mn>1.0</mn><mspace width="0.2em"/><mtext>T</mtext></math>, <math><mi>L</mi><mo>=</mo><mn>0.60</mn><mspace width="0.2em"/><mtext>m</mtext></math>, <math><mi>R</mi><mo>=</mo><mn>1.0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><msub><mi>F</mi><mtext>app</mtext></msub><mo>=</mo><mn>1.0</mn><mspace width="0.2em"/><mtext>N</mtext></math>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> If you double <math><mi>B</mi></math> from <math><mn>1.0</mn><mspace width="0.2em"/><mtext>T</mtext></math> to <math><mn>2.0</mn><mspace width="0.2em"/><mtext>T</mtext></math>, by what factor do <math><msub><mi>v</mi><mi>t</mi></msub></math> and steady-state <math><msub><mi>P</mi><mtext>elec</mtext></msub></math> change?</div>
+              <p><strong>Try it:</strong> Raise <em>Magnetic field B</em> to <math><mn>2.00</mn><mspace width="0.2em"/><mtext>T</mtext></math> and compare the readouts (and switch to Explore with Log X/Y checked).</p>
+              <details class="exp-ans">
+                <summary>Reveal expected observation</summary>
+                <p>Both <math><msub><mi>v</mi><mi>t</mi></msub></math> and steady power drop by a factor of <strong>4</strong> (from <math><mn>2.78</mn><mspace width="0.2em"/><mtext>m/s</mtext></math> to <math><mn>0.694</mn><mspace width="0.2em"/><mtext>m/s</mtext></math>). Doubling <math><mi>B</mi></math> doubles EMF at a given speed <em>and</em> doubles the Lorentz force per ampere, so damping <math><mi>k</mi><mo>=</mo><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mo>/</mo><mi>R</mi></math> quadruples.</p>
+              </details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">Experiment 2: Pure Coast Braking &amp; Energy Conservation</div>
+              <p><strong>Setup:</strong> Click <em>Coast brake (F=0)</em> (<math><msub><mi>F</mi><mtext>app</mtext></msub><mo>=</mo><mn>0</mn></math>, <math><msub><mi>v</mi><mn>0</mn></msub><mo>=</mo><mn>4.0</mn><mspace width="0.2em"/><mtext>m/s</mtext></math>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> With zero applied force (<math><msub><mi>P</mi><mtext>mech</mtext></msub><mo>=</mo><mn>0</mn></math>), where does the electrical power <math><msub><mi>P</mi><mtext>elec</mtext></msub><mo>=</mo><msup><mi>I</mi><mn>2</mn></msup><mi>R</mi></math> come from, and does total heat depend on <math><mi>R</mi></math>?</div>
+              <p><strong>Try it:</strong> Scrub <em>Time probe t</em> from <math><mn>0</mn></math> to <math><mn>2</mn><mspace width="0.2em"/><mtext>s</mtext></math>, then double <math><mi>R</mi></math> from <math><mn>1</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> to <math><mn>2</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>.</p>
+              <details class="exp-ans">
+                <summary>Reveal expected observation</summary>
+                <p>The resistor dissipates the rod's kinetic energy: <math><msub><mi>P</mi><mtext>elec</mtext></msub><mo>=</mo><mo>−</mo><mi>d</mi><mi>K</mi><mo>/</mo><mi>d</mi><mi>t</mi></math>. Doubling <math><mi>R</mi></math> cuts initial peak power in half while doubling the stopping time <math><mi>τ</mi></math>, so the area under <math><msub><mi>P</mi><mtext>elec</mtext></msub><mo>(</mo><mi>t</mi><mo>)</mo></math> always equals <math><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>m</mi><msubsup><mi>v</mi><mn>0</mn><mn>2</mn></msubsup></math>, independent of <math><mi>R</mi></math>!</p>
+              </details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">Experiment 3: Open-Circuit vs. Short-Circuit Load</div>
+              <p><strong>Setup:</strong> Reset to <em>Pull from rest</em>, <math><mi>t</mi><mo>=</mo><mn>0.80</mn><mspace width="0.2em"/><mtext>s</mtext></math>.</p>
+              <div class="exp-pred"><strong>Predict first:</strong> Does making resistance <math><mi>R</mi></math> smaller make the rod easier or harder to pull?</div>
+              <p><strong>Try it:</strong> Lower <em>Resistance R</em> from <math><mn>5.0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> down to <math><mn>0.2</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and watch <math><msub><mi>v</mi><mi>t</mi></msub></math> and <math><mi>I</mi></math>.</p>
+              <details class="exp-ans">
+                <summary>Reveal expected observation</summary>
+                <p>Smaller <math><mi>R</mi></math> makes the rod much <strong>harder</strong> to move (<math><msub><mi>v</mi><mi>t</mi></msub></math> plummets linearly with <math><mi>R</mi></math>) because a smaller load permits larger induced current <math><mi>I</mi><mo>=</mo><mi>B</mi><mi>L</mi><mi>v</mi><mo>/</mo><mi>R</mi></math> and stronger opposing braking force <math><msub><mi>F</mi><mi>B</mi></msub></math>. That is why shorting a DC motor's terminals locks its shaft into strong dynamic braking!</p>
+              </details>
+            </div>
+          </div>
+
+          <div class="rich-card">
+            <h3>Common Misconceptions</h3>
+            <ul>
+              <li><strong>Myth:</strong> Magnetic forces do work to create the electrical energy in the resistor. → <strong>Reality:</strong> The magnetic Lorentz force does zero net work on charges; the external pulling agent (<math><msub><mi>F</mi><mtext>app</mtext></msub></math>) supplies all mechanical energy, and the magnetic field merely redirects force to transfer energy into the circuit.</li>
+              <li><strong>Myth:</strong> Higher load resistance <math><mi>R</mi></math> slows the rod down more. → <strong>Reality:</strong> Higher <math><mi>R</mi></math> reduces induced current <math><mi>I</mi></math> and weakens braking; an open circuit (<math><mi>R</mi><mo>→</mo><mi>∞</mi></math>) produces zero braking force!</li>
+              <li><strong>Myth:</strong> <math><msub><mi>P</mi><mtext>mech</mtext></msub></math> always equals <math><msub><mi>P</mi><mtext>elec</mtext></msub></math> at every instant. → <strong>Reality:</strong> During acceleration, <math><msub><mi>P</mi><mtext>mech</mtext></msub><mo>&gt;</mo><msub><mi>P</mi><mtext>elec</mtext></msub></math> because part of the input power builds kinetic energy; exact equality holds only at terminal speed (<math><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mn>0</mn></math>).</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>Mechatronics &amp; Engineering Link</h3>
+            <p>Every electric vehicle <strong>regenerative braking</strong> system and permanent-magnet DC servo motor obeys this exact linear-generator physics: back-EMF <math><mi>ε</mi><mo>=</mo><msub><mi>K</mi><mi>e</mi></msub><mi>ω</mi></math> plays the role of <math><mi>B</mi><mi>L</mi><mi>v</mi></math>, and replacing <math><mi>R</mi></math> with an active battery charger captures kinetic energy instead of burning it as heat. Conversely, shorting motor leads across a low-ohm dump resistor provides fail-safe dynamic braking on CNC gantries and elevators.</p>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
@@ -761,15 +1052,17 @@
     let pMax = Math.max(0.2, state.Fapp * vMax, k1 * vMax * vMax) * 1.05;
     if (state.Fapp === 0 && state.v0 > 0) pMax = Math.max(0.2, k1 * state.v0 * state.v0 * 1.15);
 
-    const vMaxLbl = fmtSI(vMax, "");
-    const pMaxLbl = fmtSI(pMax, "");
+    const vMaxLbl = fmtSI(vMax, "m/s", { sig: 3 });
+    const vZeroLbl = "0 m/s";
+    const pMaxLbl = fmtSI(pMax, "W", { sig: 3 });
+    const pZeroLbl = "0 W";
     ctx.font = tickFont;
-    const vTickW = Math.max(ctx.measureText(vMaxLbl).width, ctx.measureText("0").width);
-    const pTickW = Math.max(ctx.measureText(pMaxLbl).width, ctx.measureText("0").width);
+    const vTickW = Math.max(ctx.measureText(vMaxLbl).width, ctx.measureText(vZeroLbl).width);
+    const pTickW = Math.max(ctx.measureText(pMaxLbl).width, ctx.measureText(pZeroLbl).width);
 
     let p1L, p1R, p1T, p1B, p2L, p2R, p2T, p2B;
     if (stacked) {
-      const ml = Math.ceil(Math.max(46, Math.max(vTickW, pTickW) + 10));
+      const ml = Math.ceil(Math.max(60, Math.max(vTickW, pTickW) + 12));
       const mr = 12;
       const topM = splitY + 22;
       const botM = 20;
@@ -781,10 +1074,10 @@
       const topM = splitY + 30;
       const botM = 24;
       const midX = Math.round(w * 0.50);
-      p1L = Math.ceil(Math.max(48, vTickW + 12));
+      p1L = Math.ceil(Math.max(60, vTickW + 12));
       p1R = midX - 16;
       p1T = topM; p1B = h - botM;
-      p2L = midX + Math.ceil(Math.max(48, pTickW + 12));
+      p2L = midX + Math.ceil(Math.max(60, pTickW + 12));
       p2R = w - 16;
       p2T = topM; p2B = h - botM;
     }
@@ -851,7 +1144,7 @@
       });
     }
     placer.place(vMaxLbl, p1L - 5, p1T + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
-    placer.place("0", p1L - 5, p1B - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+    placer.place(vZeroLbl, p1L - 5, p1B - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     if (!stacked) {
       placer.place("0 s", p1L, p1B + 12, { align: "left", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
       placer.place(fmtSig(span, 3) + " s", p1R, p1B + 12, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
@@ -923,10 +1216,589 @@
     });
 
     placer.place(pMaxLbl, p2L - 5, p2T + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
-    placer.place("0", p2L - 5, p2B - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+    placer.place(pZeroLbl, p2L - 5, p2B - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     placer.place("0 s", p2L, p2B + 12, { align: "left", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     placer.place(fmtSig(span, 3) + " s", p2R, p2B + 12, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
   }
+
+  function computeModel(overrides = {}) {
+    const B = Math.max(0, overrides.B !== undefined ? Number(overrides.B) : state.B);
+    const L = Math.max(1e-4, overrides.L !== undefined ? Number(overrides.L) : state.L);
+    const R = Math.max(1e-4, overrides.R !== undefined ? Number(overrides.R) : state.R);
+    const m = Math.max(1e-4, overrides.m !== undefined ? Number(overrides.m) : state.m);
+    const Fapp = overrides.Fapp !== undefined ? Number(overrides.Fapp) : state.Fapp;
+    const v0 = overrides.v0 !== undefined ? Number(overrides.v0) : state.v0;
+    const t = Math.max(0, overrides.t !== undefined ? Number(overrides.t) : state.t);
+
+    const k = (B * B * L * L) / R;
+    const tau = k > 1e-12 ? m / k : 1e9;
+    const vTerminal = k > 1e-12 ? Fapp / k : 0;
+    const v = overrides.v !== undefined
+      ? Number(overrides.v)
+      : (k > 1e-12 ? vTerminal + (v0 - vTerminal) * Math.exp(-t / tau) : v0 + (Fapp / m) * t);
+    const emf = B * L * v;
+    const I = emf / R;
+    const Fb = B * L * I;
+    const Pmech = Fapp * v;
+    const Pelec = I * I * R;
+    return { B, L, R, m, Fapp, v0, t, k, tau, vTerminal, v, emf, I, Fb, Pmech, Pelec };
+  }
+
+  // --- Rich 5-Tab MathML Helpers & Explore Engine ---
+  function mEsc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function mVal(str) {
+    const s = String(str).trim();
+    const m = s.match(/^([−+-]?\d+(?:\.\d+)?)\s*(?:×\s*10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+))?\s*(.*)$/);
+    if (!m) return `<mtext>${mEsc(s)}</mtext>`;
+    const num = `<mn>${mEsc(m[1])}</mn>`;
+    const supMap = { "⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9","⁻":"−" };
+    const pow = m[2] ? `<mo>×</mo><msup><mn>10</mn><mn>${m[2].split("").map(c => supMap[c] || c).join("")}</mn></msup>` : "";
+    const unit = m[3] ? `<mspace width="0.22em"/><mtext>${mEsc(m[3])}</mtext>` : "";
+    return `<mrow>${num}${pow}${unit}</mrow>`;
+  }
+  function mPowVal(str, expNum) {
+    const s = String(str).trim();
+    if (s.includes("×")) {
+      const parts = [];
+      for (let i = 0; i < expNum; i++) parts.push(mVal(s));
+      return `<mrow>${parts.join("<mo>⋅</mo>")}</mrow>`;
+    }
+    return `<msup><mrow><mo>(</mo>${mVal(s)}<mo>)</mo></mrow><mn>${expNum}</mn></msup>`;
+  }
+  const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
+  const mBlock = inner => `<math display="block">${inner}</math>`;
+
+  let activeTab = "controls";
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+  const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
+
+  function mBaseSI(val, unit = "") {
+    if (!Number.isFinite(val)) return `<mi>∞</mi>`;
+    const uPart = unit ? `<mspace width="0.2em"/><mtext>${unit}</mtext>` : "";
+    if (val === 0 || Math.abs(val) < 1e-30) {
+      return `<mrow><mn>0</mn>${uPart}</mrow>`;
+    }
+    const abs = Math.abs(val);
+    const signMo = val < 0 ? `<mo>−</mo>` : "";
+    if (abs >= 0.0009995 && abs < 9995) {
+      return `<mrow>${signMo}<mn>${fmtSig(abs, 3)}</mn>${uPart}</mrow>`;
+    }
+    let exp = Math.floor(Math.log10(abs));
+    let mant = abs / Math.pow(10, exp);
+    let mStr = fmtSig(mant, 3);
+    if (parseFloat(mStr) >= 10) { mant /= 10; exp += 1; mStr = fmtSig(mant, 3); }
+    const expStr = exp < 0 ? `−${Math.abs(exp)}` : `${exp}`;
+    return `<mrow>${signMo}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${expStr}</mn></msup>${uPart}</mrow>`;
+  }
+  const mPowBase = (val, unit, exp) => `<msup><mrow><mo>(</mo>${mBaseSI(val, unit)}<mo>)</mo></mrow><mn>${exp}</mn></msup>`;
+  function updateFormulasTab() {
+    const mount = document.getElementById("formulasMount");
+    if (!mount) return;
+    const mod = computeModel({ v: state.v });
+    const sB = fmtSI(mod.B, "T");
+    const sL = fmtSI(mod.L, "m");
+    const sR = fmtSI(mod.R, "Ω");
+    const sM = fmtSI(mod.m * 1e3, "g");
+    const sF = fmtSI(mod.Fapp, "N");
+    const sV = fmtSI(mod.v, "m/s");
+    const sV0 = fmtSI(mod.v0, "m/s");
+    const sVt = fmtSI(mod.vTerminal, "m/s");
+    const sTau = fmtSI(mod.tau, "s");
+    const sT = fmtSI(mod.t, "s");
+    const sEmf = fmtSI(mod.emf, "V");
+    const sI = fmtSI(mod.I, "A");
+    const sFb = fmtSI(mod.Fb, "N");
+    const sPm = fmtSI(mod.Pmech, "W");
+    const sPe = fmtSI(mod.Pelec, "W");
+    const expStr = fmtSig(Math.exp(-mod.t / Math.max(mod.tau, 1e-12)), 3);
+
+    mount.innerHTML = `
+      <div class="rich-card">
+        <h3>Motional EMF (ε)</h3>
+        ${mBlock(`<mi>ε</mi><mo>=</mo><mi>B</mi><mi>L</mi><mi>v</mi>`)}
+        <dl class="sym-list">
+          <dt>B</dt><dd>Uniform magnetic field into page (T)</dd>
+          <dt>L</dt><dd>Conducting rod span between rails (m)</dd>
+          <dt>v</dt><dd>Instantaneous rod speed (m/s)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<mi>ε</mi><mo>=</mo>${mBaseSI(mod.B, "T")}<mo>⋅</mo>${mBaseSI(mod.L, "m")}<mo>⋅</mo>${mBaseSI(mod.v, "m/s")}<mo>=</mo>${mVal(sEmf)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Induced Current (I)</h3>
+        ${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(`<mi>ε</mi>`, `<mi>R</mi>`)}<mo>=</mo>${mFrac(`<mi>B</mi><mi>L</mi><mi>v</mi>`, `<mi>R</mi>`)}`)}
+        <dl class="sym-list">
+          <dt>R</dt><dd>Rail loop load resistance (Ω)</dd>
+          <dt>I</dt><dd>Induced loop current, CCW for rightward motion (A)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(mBaseSI(mod.emf, "V"), mBaseSI(mod.R, "Ω"))}<mo>=</mo>${mVal(sI)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Terminal Speed (v<sub>t</sub>) &amp; Magnetic Braking (F<sub>B</sub>)</h3>
+        ${mBlock(`<msub><mi>F</mi><mi>B</mi></msub><mo>=</mo><mi>B</mi><mi>L</mi><mi>I</mi><mo>=</mo>${mFrac(`<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mi>v</mi>`, `<mi>R</mi>`)}<mo>,</mo><mspace width="0.5em"/><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(`<msub><mi>F</mi><mtext>app</mtext></msub><mi>R</mi>`, `<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup>`)}`)}
+        <dl class="sym-list">
+          <dt>F_app</dt><dd>External pulling force on rod (N)</dd>
+          <dt>F_B</dt><dd>Opposing magnetic Lorentz braking force (${sFb})</dd>
+          <dt>v_t</dt><dd>Steady terminal speed where F_B balances F_app (m/s)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(`${mBaseSI(mod.Fapp, "N")}<mo>⋅</mo>${mBaseSI(mod.R, "Ω")}`, `${mPowBase(mod.B, "T", 2)}<mo>⋅</mo>${mPowBase(mod.L, "m", 2)}`)}<mo>=</mo>${mVal(sVt)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Speed Trajectory (v(t)) &amp; Time Constant (τ)</h3>
+        ${mBlock(`<mi>τ</mi><mo>=</mo>${mFrac(`<mi>m</mi><mi>R</mi>`, `<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup>`)}<mo>,</mo><mspace width="0.5em"/><mi>v</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><mo>(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>−</mo><msub><mi>v</mi><mi>t</mi></msub><mo>)</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup>`)}
+        <dl class="sym-list">
+          <dt>m</dt><dd>Sliding rod mass (${sM})</dd>
+          <dt>τ</dt><dd>Electromagnetic damping time constant (${sTau})</dd>
+          <dt>v₀, t</dt><dd>Initial speed (${sV0}) and elapsed time (${sT})</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<mi>v</mi><mo>(</mo>${mBaseSI(mod.t, "s")}<mo>)</mo><mo>=</mo>${mBaseSI(mod.vTerminal, "m/s")}<mo>+</mo><mo>(</mo>${mBaseSI(mod.v0, "m/s")}<mo>−</mo>${mBaseSI(mod.vTerminal, "m/s")}<mo>)</mo><mo>⋅</mo><mn>${expStr}</mn><mo>=</mo>${mVal(sV)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Mechanical Input Power (P<sub>mech</sub>)</h3>
+        ${mBlock(`<msub><mi>P</mi><mtext>mech</mtext></msub><mo>=</mo><msub><mi>F</mi><mtext>app</mtext></msub><mi>v</mi>`)}
+        <dl class="sym-list">
+          <dt>P_mech</dt><dd>Rate of work done by external pulling agent (W)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<msub><mi>P</mi><mtext>mech</mtext></msub><mo>=</mo>${mBaseSI(mod.Fapp, "N")}<mo>⋅</mo>${mBaseSI(mod.v, "m/s")}<mo>=</mo>${mVal(sPm)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Electrical Dissipation Power (P<sub>elec</sub>)</h3>
+        ${mBlock(`<msub><mi>P</mi><mtext>elec</mtext></msub><mo>=</mo><msup><mi>I</mi><mn>2</mn></msup><mi>R</mi><mo>=</mo>${mFrac(`<msup><mi>ε</mi><mn>2</mn></msup>`, `<mi>R</mi>`)}`)}
+        <dl class="sym-list">
+          <dt>P_elec</dt><dd>Joule heating rate in resistor R (W); equals P_mech at terminal speed</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<msub><mi>P</mi><mtext>elec</mtext></msub><mo>=</mo>${mPowBase(mod.I, "A", 2)}<mo>⋅</mo>${mBaseSI(mod.R, "Ω")}<mo>=</mo>${mVal(sPe)}`)}
+        </div>
+      </div>
+    `;
+  }
+
+  function fitPlotCanvas(cv) {
+    const cw = Math.floor(cv.clientWidth);
+    const ch = Math.floor(cv.clientHeight);
+    if (cw < 20 || ch < 20) return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bw = Math.round(cw * dpr), bh = Math.round(ch * dpr);
+    if (cv.width !== bw || cv.height !== bh) {
+      cv.width = bw;
+      cv.height = bh;
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: cw, h: ch, dpr };
+  }
+
+  function drawExplorePlot(cv, cfg) {
+    if (!cv || !cv.offsetParent || cv.clientWidth < 20 || cv.clientHeight < 20) return;
+    const fit = fitPlotCanvas(cv);
+    if (!fit) return;
+    const { ctx, w, h } = fit;
+    ctx.clearRect(0, 0, w, h);
+
+    const { xs, ys, curX, curY, title, xLabel, xUnit, yUnit, logX, logY, threshY, threshLabel, refY, clampYZero } = cfg;
+    const pts = [];
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], y = ys[i];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (logX && x <= 0) continue;
+      if (logY && y <= 0) continue;
+      pts.push([x, y]);
+    }
+
+    const placer = createLabelPlacer(ctx, w, h, 3);
+    if (pts.length < 2) {
+      placer.place("Log scale requires positive values", w / 2, h / 2, { color: "#b45309", bg: "#fef3c7" });
+      return;
+    }
+
+    const tx = v => logX ? Math.log10(v) : v;
+    const ty = v => logY ? Math.log10(v) : v;
+    let xLo = Math.min(...pts.map(p => tx(p[0]))), xHi = Math.max(...pts.map(p => tx(p[0])));
+    let yLo = Math.min(...pts.map(p => ty(p[1]))), yHi = Math.max(...pts.map(p => ty(p[1])));
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      yLo = Math.min(yLo, ty(threshY));
+      yHi = Math.max(yHi, ty(threshY));
+    }
+    if (xHi - xLo < 1e-12) { xLo -= 0.5; xHi += 0.5; }
+    if (yHi - yLo < 1e-12) { yLo -= 0.5; yHi += 0.5; }
+    const yPad = (yHi - yLo) * 0.12;
+    const allNonNegY = !logY && pts.every(p => p[1] >= 0);
+    yLo = ((clampYZero || allNonNegY) && !logY) ? 0 : (yLo - yPad);
+    yHi += yPad;
+
+    const fmtTick = (val, unit, isLog) => {
+      if (isLog) {
+        if (Math.abs(val - Math.round(val)) < 0.08) return "10" + toSuper(Math.round(val));
+        return fmtSI(Math.pow(10, val), unit, { sig: 2 });
+      }
+      if (unit === "%") return fmtSig(val, 2) + "%";
+      if (unit === "turns") return String(Math.round(val));
+      if (Math.abs(val) < 1e-12) return unit ? "0 " + unit : "0";
+      return fmtSI(val, unit, { sig: 2 });
+    };
+
+    ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    const yTicks = [yLo, (yLo + yHi) / 2, yHi];
+    const yTickStrs = yTicks.map(v => fmtTick(v, yUnit, logY));
+    const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
+
+    const padL = Math.min(Math.floor(w * 0.38), Math.max(50, Math.ceil(maxYW + 16)));
+    const padR = 12, padT = 24, padB = 40;
+    const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
+    const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
+    const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(padL, padT, pw, ph);
+    ctx.strokeStyle = "#e5e1d8";
+    ctx.lineWidth = 1;
+    yTicks.forEach(yv => {
+      const py = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pw, py); ctx.stroke();
+    });
+    ctx.strokeStyle = "#c8c3b8";
+    ctx.strokeRect(padL, padT, pw, ph);
+
+    if (Number.isFinite(refY) && (!logY || refY > 0)) {
+      const pyR = toPY(refY);
+      if (pyR >= padT && pyR <= padT + ph) {
+        ctx.save();
+        ctx.strokeStyle = "#15803d";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, pyR); ctx.lineTo(padL + pw, pyR); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      const pyT = toPY(threshY);
+      if (pyT >= padT && pyT <= padT + ph) {
+        ctx.save();
+        ctx.strokeStyle = "#b91c1c";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, pyT); ctx.lineTo(padL + pw, pyT); ctx.stroke();
+        ctx.restore();
+        if (threshLabel) {
+          placer.place(threshLabel, padL + pw - 4, Math.max(padT + 10, pyT - 10), {
+            align: "right", color: "#b91c1c", bg: "rgba(254,226,226,0.92)",
+            offsets: [[0, 0], [0, 18], [-30, 0]], fallback: false
+          });
+        }
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => {
+      const px = toPX(x), py = toPY(y);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    const validCur = Number.isFinite(curX) && Number.isFinite(curY) && (!logX || curX > 0) && (!logY || curY > 0);
+    if (validCur) {
+      const cx = toPX(curX), cy = toPY(curY);
+      if (cx >= padL && cx <= padL + pw && cy >= padT && cy <= padT + ph) {
+        ctx.strokeStyle = "rgba(194,65,12,0.45)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph);
+        ctx.moveTo(padL, cy); ctx.lineTo(padL + pw, cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#c2410c";
+        ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    const hasU = (lbl, u) => !u || lbl.includes("(" + u + ")") || (u === "°" && (lbl.includes("°") || lbl.includes("(deg)")));
+    const xTitle = hasU(xLabel, xUnit) ? xLabel : `${xLabel} (${xUnit})`;
+    let plotTitle = title;
+    const vsIdx = title.indexOf(" vs ");
+    if (vsIdx > 0) {
+      const tL = title.slice(0, vsIdx), tR = title.slice(vsIdx + 4);
+      const tLu = hasU(tL, yUnit) ? tL : `${tL} (${yUnit})`;
+      const tRu = hasU(tR, xUnit) ? tR : `${tR} (${xUnit})`;
+      plotTitle = `${tLu} vs ${tRu}`;
+    } else if (!hasU(title, yUnit)) {
+      plotTitle = `${title} (${yUnit})`;
+    }
+
+    placer.place(plotTitle, w / 2, 11, {
+      align: "center", bg: null, font: "700 12px system-ui, sans-serif", color: "#1e1c1a",
+      padX: 2, padY: 0, offsets: [[0, 0]], fallback: false
+    });
+    const yTickPos = [padT + ph - 8, padT + ph / 2, padT + 7];
+    yTicks.forEach((yv, idx) => {
+      placer.place(yTickStrs[idx], padL - 5, yTickPos[idx], {
+        align: "right", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]], fallback: false
+      });
+    });
+    const xTickY = padT + ph + 10;
+    placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, {
+      align: "left", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]], fallback: false
+    });
+    placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, {
+      align: "right", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]], fallback: false
+    });
+    placer.place(xTitle, padL + pw / 2, h - 9, {
+      align: "center", bg: null, color: "#1e1c1a", font: "600 12px system-ui, sans-serif",
+      padX: 2, padY: 0, offsets: [[0, 0]], fallback: false
+    });
+  }
+
+  const EX_X_META = {
+    B:    { label: "Field B", unit: "T", min: 0.1, max: 3.0, cur: () => state.B },
+    L:    { label: "Spacing L", unit: "m", min: 0.1, max: 1.5, cur: () => state.L },
+    R:    { label: "Resistance R", unit: "Ω", min: 0.2, max: 20, cur: () => state.R },
+    m:    { label: "Mass m", unit: "kg", min: 0.05, max: 2.0, cur: () => state.m },
+    Fapp: { label: "Force F_app", unit: "N", min: 0, max: 5.0, cur: () => state.Fapp },
+    v0:   { label: "Initial v₀", unit: "m/s", min: 0, max: 10, cur: () => state.v0 },
+    t:    { label: "Time t", unit: "s", min: 0.01, max: 3.0, cur: () => state.t }
+  };
+  const EX_Y_META = {
+    vTerminal: { label: "v_t", unit: "m/s" },
+    tau:       { label: "τ", unit: "s" },
+    v:         { label: "v(t)", unit: "m/s" },
+    emf:       { label: "ε", unit: "V" },
+    I:         { label: "I", unit: "A" },
+    Pmech:     { label: "P_mech", unit: "W" },
+    Pelec:     { label: "P_elec", unit: "W" }
+  };
+
+  let prevOutputs = null;
+  let lastOutputs = null;
+
+  function captureSensOutputs() {
+    const m = evalMetrics();
+    return {
+      v: state.v,
+      vTerminal: m.vTerminal,
+      tau: tauVal(),
+      emf: m.emf,
+      I: m.I,
+      Pmech: m.Pmech,
+      Pelec: m.Pelec
+    };
+  }
+
+  function recordSensitivity() {
+    const cur = captureSensOutputs();
+    if (!lastOutputs) {
+      lastOutputs = cur;
+      prevOutputs = { ...cur };
+      return;
+    }
+    const changed = Object.keys(cur).some(k => {
+      const a = cur[k], b = lastOutputs[k];
+      return Math.abs(a - b) > 1e-12 * Math.max(1, Math.abs(b));
+    });
+    if (changed) {
+      prevOutputs = lastOutputs;
+      lastOutputs = cur;
+    }
+  }
+
+  function renderSensitivityTable() {
+    const tbody = document.getElementById("sensBody");
+    if (!tbody || !lastOutputs || !prevOutputs) return;
+    const rows = [
+      ["Speed v(t)", lastOutputs.v, prevOutputs.v, v => fmtSI(v, "m/s")],
+      ["Terminal v_t", lastOutputs.vTerminal, prevOutputs.vTerminal, v => fmtSI(v, "m/s")],
+      ["Time const τ", lastOutputs.tau, prevOutputs.tau, v => fmtSI(v, "s")],
+      ["EMF ε", lastOutputs.emf, prevOutputs.emf, v => fmtSI(v, "V")],
+      ["Current I", lastOutputs.I, prevOutputs.I, v => fmtSI(v, "A")],
+      ["P_mech", lastOutputs.Pmech, prevOutputs.Pmech, v => fmtSI(v, "W")],
+      ["P_elec", lastOutputs.Pelec, prevOutputs.Pelec, v => fmtSI(v, "W")]
+    ];
+    tbody.innerHTML = rows.map(([name, cur, prev, fmtFn]) => {
+      const d = cur - prev;
+      let cls = "dir-eq", sym = "—", pct = "0%";
+      if (Math.abs(d) > 1e-12 * Math.max(1, Math.abs(prev))) {
+        cls = d > 0 ? "dir-up" : "dir-dn";
+        sym = d > 0 ? "↑" : "↓";
+        if (Math.abs(prev) > 1e-15) {
+          const p = (d / Math.abs(prev)) * 100;
+          pct = (p > 0 ? "+" : "−") + fmtSig(Math.abs(p), 2) + "%";
+        } else {
+          pct = "new";
+        }
+      }
+      return `<tr><td>${name}</td><td>${fmtFn(cur)}</td><td class="${cls}">${sym}</td><td>${pct}</td></tr>`;
+    }).join("");
+  }
+
+  function rk4LinearErrPct(hRatio) {
+    const k = dampingK();
+    const tau = k > 1e-12 ? state.m / k : 1.0;
+    const vt = k > 1e-12 ? state.Fapp / k : 0;
+    const useUnit = Math.abs(state.v0 - vt) < 1e-9;
+    const vStart = useUnit ? 0 : state.v0;
+    const vInf = useUnit ? 1 : vt;
+    const scale = Math.abs(vInf - vStart);
+    const nSteps = hRatio <= 1.0 ? Math.max(1, Math.round(1.0 / hRatio)) : 1;
+    const dt = hRatio * tau;
+    const tEnd = nSteps * dt;
+    const acc = vv => (vInf - vv) / tau;
+    let v = vStart;
+    for (let i = 0; i < nSteps; i++) {
+      const k1 = acc(v);
+      const k2 = acc(v + 0.5 * dt * k1);
+      const k3 = acc(v + 0.5 * dt * k2);
+      const k4 = acc(v + dt * k3);
+      v += (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+    }
+    const vExact = vInf + (vStart - vInf) * Math.exp(-tEnd / tau);
+    return Math.min(100, (Math.abs(v - vExact) / scale) * 100);
+  }
+
+  function computeAutoLogY(ys, logXOn) {
+    const fin = ys.filter(Number.isFinite);
+    if (fin.length < 2 || fin.some(v => v < 0)) return false;
+    const pos = fin.filter(v => v > 0);
+    if (pos.length < 2) return false;
+    const yMn = Math.min(...pos), yMx = Math.max(...pos);
+    if (yMn <= 0) return false;
+    if (yMx / yMn > 100) return true;
+    return Boolean(logXOn && yMx > yMn * 1.001);
+  }
+  let lastExploreAutoKey = "";
+  function drawExplore(forceAutoLog = false) {
+    const cv = document.getElementById("exploreCv");
+    const xKey = document.getElementById("exX").value;
+    const yKey = document.getElementById("exY").value;
+    const logXEl = document.getElementById("exLogX");
+    const logYEl = document.getElementById("exLogY");
+    const xm = EX_X_META[xKey], ym = EX_Y_META[yKey];
+    const xMin = xKey === "t" ? 0.01 : xm.min;
+    const xMax = xKey === "t" ? plotSpan() : xm.max;
+    const autoKey = `${xKey}|${yKey}`;
+    const doAuto = forceAutoLog || autoKey !== lastExploreAutoKey;
+    if (doAuto) {
+      lastExploreAutoKey = autoKey;
+      logXEl.checked = xKey !== "t" && xMin > 0 && (xMax / xMin) > 100;
+    }
+    const logX = logXEl.checked;
+    const effMin = logX ? Math.max(xMin, xMax * 1e-3, 1e-4) : xMin;
+    const nPts = 64;
+    const xs = [], ys = [];
+    for (let i = 0; i < nPts; i++) {
+      const f = i / (nPts - 1);
+      const xv = logX ? effMin * Math.pow(xMax / effMin, f) : effMin + f * (xMax - effMin);
+      const ov = {};
+      ov[xKey] = xv;
+      const out = computeModel(ov);
+      xs.push(xv);
+      ys.push(out[yKey]);
+    }
+    if (doAuto) {
+      logYEl.checked = computeAutoLogY(ys, logXEl.checked);
+    }
+    const logY = logYEl.checked;
+    if (!cv || !cv.offsetParent || cv.clientWidth < 20 || cv.clientHeight < 20) return;
+    const curX = xm.cur();
+    const curY = computeModel({ v: state.v })[yKey];
+    drawExplorePlot(cv, {
+      xs, ys, curX, curY,
+      title: `${ym.label} vs ${xm.label}`,
+      xLabel: xm.label, xUnit: xm.unit, yUnit: ym.unit,
+      logX, logY
+    });
+  }
+
+  function drawApproxErr() {
+    const cv = document.getElementById("errCv");
+    if (!cv || !cv.offsetParent || cv.clientWidth < 20 || cv.clientHeight < 20) return;
+    const hVals = [0.01, 0.02, 0.04, 0.0625, 0.1, 0.125, 0.2, 0.25, 1 / 3, 0.5, 0.67, 0.8, 1.0, 1.15, 1.3, 1.45, 1.6, 1.75, 1.9, 2.0];
+    const xs = hVals.slice();
+    const ys = hVals.map(h => rk4LinearErrPct(h));
+    const curRatio = Math.max(0.01, Math.min(2.0, state.dt / Math.max(tauVal(), 1e-9)));
+    const curErr = rk4LinearErrPct(curRatio);
+    drawExplorePlot(cv, {
+      xs, ys,
+      curX: curRatio,
+      curY: curErr,
+      title: "RK4 Error (%) vs Δt / τ",
+      xLabel: "Step ratio Δt / τ (log)",
+      xUnit: "",
+      yUnit: "%",
+      logX: true,
+      logY: false,
+      clampYZero: true,
+      refY: 1,
+      threshY: 5,
+      threshLabel: "5% limit"
+    });
+  }
+
+  function updateExploreTab() {
+    renderSensitivityTable();
+    drawExplore();
+    drawApproxErr();
+  }
+
+  function selectTab(name, focusBtn = false) {
+    activeTab = name;
+    tabBtns.forEach(b => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focusBtn) b.focus();
+    });
+    tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
+    if (name === "formulas") updateFormulasTab();
+    if (name === "explore") updateExploreTab();
+  }
+  tabBtns.forEach((b, idx) => {
+    b.tabIndex = idx === 0 ? 0 : -1;
+    b.addEventListener("click", () => selectTab(b.dataset.tab));
+    b.addEventListener("keydown", e => {
+      let next = idx;
+      if (e.key === "ArrowRight") next = (idx + 1) % tabBtns.length;
+      else if (e.key === "ArrowLeft") next = (idx - 1 + tabBtns.length) % tabBtns.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabBtns.length - 1;
+      else return;
+      e.preventDefault();
+      selectTab(tabBtns[next].dataset.tab, true);
+    });
+  });
+
+  ["exX", "exY"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", () => drawExplore(true));
+  });
+  ["exLogX", "exLogY"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", () => { if (activeTab === "explore") drawExplore(false); });
+  });
 
   function updateUI() {
     const m = evalMetrics();
@@ -936,7 +1808,10 @@
     document.getElementById("roI").textContent = fmtSI(m.I, "A");
     document.getElementById("roPm").textContent = fmtSI(m.Pmech, "W");
     document.getElementById("roPe").textContent = fmtSI(m.Pelec, "W");
+    recordSensitivity();
     draw();
+    if (activeTab === "formulas") updateFormulasTab();
+    if (activeTab === "explore") updateExploreTab();
   }
 
   function onParamChanged() {
@@ -1103,7 +1978,8 @@
         Pelec: m.Pelec
       };
     },
-    drawn() { return _drawn.slice(); }
+    drawn() { return _drawn.slice(); },
+    model(inputs) { return computeModel(inputs || {}); }
   };
 
   autoDt();
@@ -1111,9 +1987,15 @@
 
   const stageEl = document.querySelector(".stage");
   if (typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(() => draw()).observe(stageEl);
+    new ResizeObserver(() => {
+      draw();
+      if (activeTab === "explore") updateExploreTab();
+    }).observe(stageEl);
   }
-  window.addEventListener("resize", draw);
+  window.addEventListener("resize", () => {
+    draw();
+    if (activeTab === "explore") updateExploreTab();
+  });
 })();
 </script>
 </body>

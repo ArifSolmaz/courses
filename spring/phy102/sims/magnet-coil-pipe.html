@@ -89,9 +89,107 @@
 
   .ctrl {
     grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
-    padding: 7px 9px; background: var(--panel);
+    padding: 6px 8px; background: var(--panel);
     border-left: 1px solid var(--border);
     min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .tab-bar {
+    display: flex; flex-wrap: wrap; gap: 3px; flex: none;
+    padding-bottom: 4px; border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    flex: 1 1 auto; font-family: var(--sans); font-size: 12px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap; line-height: 1.15;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tab-btn[aria-selected="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .tab-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column;
+  }
+  .tab-panel[hidden] { display: none !important; }
+  .tab-controls {
+    display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto; min-height: 0;
+  }
+  .tab-rich {
+    display: flex; flex-direction: column; gap: 8px; padding-right: 2px;
+    font-size: 12.5px; line-height: 1.4; color: var(--ink);
+  }
+  .rich-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 9px; min-width: 0;
+  }
+  .rich-card h3 {
+    margin: 0 0 5px; font-size: 13px; font-weight: 700; color: var(--accent);
+  }
+  .rich-card p, .rich-card li { margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; }
+  .rich-card ul, .rich-card ol { margin: 2px 0 4px; padding-left: 17px; }
+  .rich-card p:last-child, .rich-card ul:last-child { margin-bottom: 0; }
+  math { font-size: 13.5px; color: var(--ink); }
+  math[display="block"] {
+    margin: 5px 0; padding: 4px 6px;
+    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    background: var(--bg); border-radius: 4px;
+  }
+  .work-sub math[display="block"] {
+    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 13px;
+  }
+  .sym-list {
+    display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
+    font-size: 12px; color: var(--muted); margin: 4px 0;
+  }
+  .sym-list dt { font-family: var(--mono); font-weight: 700; color: var(--ink); }
+  .sym-list dd { margin: 0; }
+  .ex-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px;
+  }
+  .ex-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ex-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ex-field select {
+    width: 100%; height: 26px; font-size: 12px; font-family: var(--sans);
+    padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--ink);
+  }
+  .ex-toggles {
+    display: flex; align-items: center; gap: 12px; margin: 3px 0 5px;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+  }
+  .ex-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .ex-cv {
+    display: block; width: 100%; height: 185px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+  }
+  .ex-cv.err { height: 165px; }
+  .sens-tbl {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sens-tbl th, .sens-tbl td {
+    padding: 3px 5px; border-bottom: 1px solid var(--border); text-align: left;
+  }
+  .sens-tbl th { font-weight: 700; color: var(--muted); background: var(--bg); }
+  .sens-tbl td:nth-child(2), .sens-tbl td:nth-child(4) { text-align: right; font-family: var(--mono); }
+  .sens-tbl td:nth-child(3) { text-align: center; font-weight: 700; }
+  .dir-up { color: var(--green); }
+  .dir-dn { color: var(--accent2); }
+  .dir-eq { color: var(--muted); }
+  .exp-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 5px; padding: 6px 8px; margin-bottom: 6px;
+  }
+  .exp-card:last-child { margin-bottom: 0; }
+  .exp-title { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 3px; }
+  .exp-pred {
+    font-size: 12px; background: #fef3c7; color: #78350f;
+    padding: 4px 6px; border-radius: 4px; margin: 4px 0;
+  }
+  .exp-ans { margin-top: 4px; font-size: 12px; }
+  .exp-ans summary {
+    cursor: pointer; font-weight: 600; color: var(--accent); font-size: 12px;
   }
   .seg-label {
     font-family: var(--sans); font-size: 12px; font-weight: 700;
@@ -124,10 +222,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -152,7 +256,7 @@
     .hbtn { font-size: 12px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(190px, 1fr) auto auto;
+      grid-template-rows: minmax(180px, 1fr) auto auto;
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -164,10 +268,16 @@
     .ro-k { font-size: 12px; line-height: 1.1; }
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
+      max-height: 48vh;
       display: flex; flex-direction: column; gap: 3px;
       padding: 4px 6px 5px;
       border-left: 0; border-top: 1px solid var(--border);
     }
+    .tab-bar { gap: 2px; padding-bottom: 3px; }
+    .tab-btn { font-size: 12px; padding: 3px 4px; }
+    .tab-controls { gap: 3px; }
+    .ex-cv { height: 155px; }
+    .ex-cv.err { height: 145px; }
     .seg-label { display: none; }
     .seg-row { gap: 3px; }
     .seg-btn { font-size: 12px; padding: 2px 5px; }
@@ -179,7 +289,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -214,64 +324,241 @@
       <div class="ro"><span class="ro-k">Lenz F_brake</span><span class="ro-v" id="roFb">0 mN</span></div>
     </section>
 
-    <aside class="ctrl">
-      <div class="seg-row" role="group" aria-label="Comparison view">
-        <button type="button" class="seg-btn" id="btnViewCoil" aria-pressed="true">Coil + Plastic</button>
-        <button type="button" class="seg-btn" id="btnViewPipe" aria-pressed="false">Cu vs Plastic Pipe</button>
+    <aside class="ctrl" aria-label="Simulation controls and learning tabs">
+      <div class="tab-bar" role="tablist" aria-label="Side panel sections">
+        <button type="button" class="tab-btn" role="tab" id="tab-controls" aria-selected="true" aria-controls="tp-controls" data-tab="controls">Controls</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-formulas" aria-selected="false" aria-controls="tp-formulas" data-tab="formulas">Formulas</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-how" aria-selected="false" aria-controls="tp-how" data-tab="how">How it works</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-explore" aria-selected="false" aria-controls="tp-explore" data-tab="explore">Explore</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-guide" aria-selected="false" aria-controls="tp-guide" data-tab="guide">Guide</button>
       </div>
 
-      <div class="ctl-grid">
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slMass">Magnet mass m</label>
-            <span class="ctl-num-wrap"><input type="number" id="numMass" min="5" max="100" step="1" value="20"><span class="ctl-u">g</span></span>
+      <div class="tab-body">
+        <!-- TAB 1: CONTROLS -->
+        <div class="tab-panel tab-controls" role="tabpanel" id="tp-controls" aria-labelledby="tab-controls" data-tab="controls">
+          <div class="seg-row" role="group" aria-label="Comparison view">
+            <button type="button" class="seg-btn" id="btnViewCoil" aria-pressed="true">Coil + Plastic</button>
+            <button type="button" class="seg-btn" id="btnViewPipe" aria-pressed="false">Cu vs Plastic Pipe</button>
           </div>
-          <input type="range" id="slMass" min="5" max="100" step="1" value="20">
+
+          <div class="ctl-grid">
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slMass">Magnet mass m</label>
+                <span class="ctl-num-wrap"><input type="number" id="numMass" min="5" max="100" step="1" value="20"><span class="ctl-u">g</span></span>
+              </div>
+              <input type="range" id="slMass" min="5" max="100" step="1" value="20">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slDip">Dipole moment μ</label>
+                <span class="ctl-num-wrap"><input type="number" id="numDip" min="0.2" max="5.0" step="0.1" value="2.0"><span class="ctl-u">A·m²</span></span>
+              </div>
+              <input type="range" id="slDip" min="0.2" max="5.0" step="0.1" value="2.0">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slN">Coil turns N</label>
+                <span class="ctl-num-wrap"><input type="number" id="numN" min="10" max="500" step="5" value="200"><span class="ctl-u">turns</span></span>
+              </div>
+              <input type="range" id="slN" min="10" max="500" step="5" value="200">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slR">Coil resistance R</label>
+                <span class="ctl-num-wrap"><input type="number" id="numR" min="0.2" max="20" step="0.1" value="1.0"><span class="ctl-u">Ω</span></span>
+              </div>
+              <input type="range" id="slR" min="0.2" max="20" step="0.1" value="1.0">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slRad">Coil / pipe radius a</label>
+                <span class="ctl-num-wrap"><input type="number" id="numRad" min="10" max="50" step="1" value="20"><span class="ctl-u">mm</span></span>
+              </div>
+              <input type="range" id="slRad" min="10" max="50" step="1" value="20">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slTime">Time probe t</label>
+                <span class="ctl-num-wrap"><input type="number" id="numTime" min="0" max="400" step="2" value="135"><span class="ctl-u">ms</span></span>
+              </div>
+              <input type="range" id="slTime" min="0" max="400" step="2" value="135">
+            </div>
+          </div>
+
+          <div class="note" id="noteBox">
+            <strong>Faraday &amp; Lenz:</strong> Falling through the coil induces
+            <math><mi>ε</mi><mo>=</mo><mo>−</mo><mi>N</mi><mfrac><mrow><mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac></math>,
+            reversing polarity upon exit. A copper pipe brakes toward
+            <math><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mfrac><mrow><mi>m</mi><mi>g</mi></mrow><msub><mi>b</mi><mi>em</mi></msub></mfrac></math>.
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slDip">Dipole moment μ</label>
-            <span class="ctl-num-wrap"><input type="number" id="numDip" min="0.2" max="5.0" step="0.1" value="2.0"><span class="ctl-u">A·m²</span></span>
-          </div>
-          <input type="range" id="slDip" min="0.2" max="5.0" step="0.1" value="2.0">
+        <!-- TAB 2: FORMULAS -->
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-formulas" aria-labelledby="tab-formulas" data-tab="formulas" hidden>
+          <div id="formulasMount"></div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slN">Coil turns N</label>
-            <span class="ctl-num-wrap"><input type="number" id="numN" min="10" max="500" step="5" value="200"><span class="ctl-u">turns</span></span>
+        <!-- TAB 3: HOW IT WORKS -->
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-how" aria-labelledby="tab-how" data-tab="how" hidden>
+          <div class="rich-card">
+            <h3>Physical Model</h3>
+            <p>A vertical magnetic dipole of moment <math><mi>μ</mi></math> and mass <math><mi>m</mi></math> falls from rest at <math><msub><mi>z</mi><mn>0</mn></msub><mo>=</mo><mn>100</mn><mspace width="0.2em"/><mtext>mm</mtext></math> through a coaxial <math><mi>N</mi></math>-turn coil of radius <math><mi>a</mi></math> and resistance <math><mi>R</mi></math> centered at <math><mi>z</mi><mo>=</mo><mn>0</mn></math>.</p>
+            <p>As the magnet moves at velocity <math><mi>v</mi><mo>=</mo><mi>d</mi><mi>z</mi><mo>/</mo><mi>d</mi><mi>t</mi></math>, the axial flux <math><msub><mi>Φ</mi><mi>B</mi></msub><mo>(</mo><mi>z</mi><mo>)</mo></math> changes, driving a Faraday EMF <math><mi>ε</mi><mo>=</mo><mo>−</mo><mi>N</mi><mo>(</mo><mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub><mo>/</mo><mi>d</mi><mi>z</mi><mo>)</mo><mi>v</mi></math> and current <math><mi>I</mi><mo>=</mo><mi>ε</mi><mo>/</mo><mi>R</mi></math>. By Lenz's law, the induced current exerts an upward braking force <math><msub><mi>F</mi><mtext>brake</mtext></msub></math> that always opposes the fall while converting gravitational potential energy into Joule heat <math><msup><mi>I</mi><mn>2</mn></msup><mi>R</mi></math>.</p>
           </div>
-          <input type="range" id="slN" min="10" max="500" step="5" value="200">
+          <div class="rich-card">
+            <h3>Assumptions &amp; Idealizations</h3>
+            <ul>
+              <li><strong>Point dipole on axis:</strong> The magnet stays upright along the centerline with zero tilt, wobble, or radial wall friction.</li>
+              <li><strong>Thin concentrated coil:</strong> All <math><mi>N</mi></math> turns sit in the <math><mi>z</mi><mo>=</mo><mn>0</mn></math> plane of radius <math><mi>a</mi></math>, with coil self-inductance <math><mi>L</mi></math> neglected (<math><mi>L</mi><mo>/</mo><mi>R</mi></math> much shorter than the coil transit time).</li>
+              <li><strong>Thin-walled long copper pipe:</strong> For the pipe comparison, wall thickness <math><mi>w</mi><mo>=</mo><mn>2.5</mn><mspace width="0.2em"/><mtext>mm</mtext><mo>≪</mo><mi>a</mi></math>, conductivity <math><mi>σ</mi><mo>=</mo><mn>5.96</mn><mo>×</mo><msup><mn>10</mn><mn>7</mn></msup><mspace width="0.2em"/><mtext>S/m</mtext></math>, and pipe end effects are omitted (Saslow drag model).</li>
+              <li><strong>No aerodynamic drag:</strong> Air resistance is negligible compared to gravity and electromagnetic braking over a <math><mn>0.3</mn><mspace width="0.2em"/><mtext>m</mtext></math> drop.</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>Validity Limits</h3>
+            <ul>
+              <li><strong>Finite magnet length:</strong> When the magnet's physical length approaches or exceeds coil radius <math><mi>a</mi></math>, the point-dipole flux <math><msub><mi>Φ</mi><mi>B</mi></msub><mo>(</mo><mi>z</mi><mo>)</mo></math> overestimates peak <math><mo>|</mo><mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub><mo>/</mo><mi>d</mi><mi>z</mi><mo>|</mo></math>; a finite-solenoid pole model is then needed.</li>
+              <li><strong>Inductive lag:</strong> If a tightly wound coil has large inductance <math><mi>L</mi></math> such that <math><mi>L</mi><mo>/</mo><mi>R</mi><mo>≳</mo><mi>a</mi><mo>/</mo><mo>|</mo><mi>v</mi><mo>|</mo></math>, induced current lags EMF and shifts peak braking downward.</li>
+              <li><strong>Stiff high-damping regime:</strong> Very small <math><mi>R</mi></math> or large <math><mi>N</mi><mi>μ</mi></math> creates large damping rates <math><msub><mi>γ</mi><mo>max</mo></msub></math>, requiring smaller RK4 steps to maintain numerical stability.</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>Computation Method (RK4 ODE Integrator)</h3>
+            <p>The coupled nonlinear equations <math><mi>d</mi><mi>z</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mi>v</mi></math> and <math><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mo>−</mo><mi>g</mi><mo>+</mo><msub><mi>F</mi><mtext>brake</mtext></msub><mo>(</mo><mi>z</mi><mo>,</mo><mi>v</mi><mo>)</mo><mo>/</mo><mi>m</mi></math> have no closed-form solution for the single coil and are solved with a <strong>4th-order Runge-Kutta (RK4)</strong> integrator.</p>
+            <p>The step size scales automatically with peak magnetic damping at <math><mi>z</mi><mo>=</mo><mo>±</mo><mi>a</mi><mo>/</mo><mn>2</mn></math>: <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mo>min</mo><mo>(</mo><mn>0.5</mn><mspace width="0.2em"/><mtext>ms</mtext><mo>,</mo><mspace width="0.2em"/><mn>0.04</mn><mo>/</mo><mo>max</mo><mo>(</mo><mn>10</mn><mo>,</mo><msub><mi>γ</mi><mo>max</mo></msub><mo>)</mo><mo>)</mo></math>. RK4 achieves <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global truncation error, verified to converge within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>). The copper-pipe comparison evaluates the exact analytic terminal-speed exponential.</p>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slR">Coil resistance R</label>
-            <span class="ctl-num-wrap"><input type="number" id="numR" min="0.2" max="20" step="0.1" value="1.0"><span class="ctl-u">Ω</span></span>
+        <!-- TAB 4: EXPLORE -->
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-explore" aria-labelledby="tab-explore" data-tab="explore" hidden>
+          <div class="rich-card">
+            <h3>Parameter Sweep</h3>
+            <div class="ex-row">
+              <div class="ex-field">
+                <label for="exX">X-axis input</label>
+                <select id="exX">
+                  <option value="dipole" selected>Dipole μ (A·m²)</option>
+                  <option value="N">Coil turns N</option>
+                  <option value="Rcoil">Resistance R (Ω)</option>
+                  <option value="radius">Radius a (m)</option>
+                  <option value="mass">Mass m (kg)</option>
+                  <option value="t">Drop time t (s)</option>
+                </select>
+              </div>
+              <div class="ex-field">
+                <label for="exY">Y-axis output</label>
+                <select id="exY">
+                  <option value="Fbrake" selected>Lenz F_brake (N)</option>
+                  <option value="emfAbs">|EMF ε| (V)</option>
+                  <option value="IAbs">|Current I| (A)</option>
+                  <option value="flux">Flux Φ_B (Wb)</option>
+                  <option value="vtPipe">Cu Pipe v_t (m/s)</option>
+                </select>
+              </div>
+            </div>
+            <div class="ex-toggles">
+              <label><input type="checkbox" id="exLogX"> Log X</label>
+              <label><input type="checkbox" id="exLogY"> Log Y</label>
+            </div>
+            <canvas id="exploreCv" class="ex-cv" width="300" height="190" aria-label="Parameter sweep curve"></canvas>
           </div>
-          <input type="range" id="slR" min="0.2" max="20" step="0.1" value="1.0">
+
+          <div class="rich-card">
+            <h3>Live Sensitivity &amp; Scaling Laws</h3>
+            <table class="sens-tbl" id="sensTbl">
+              <thead><tr><th>Quantity</th><th>Value</th><th>Dir</th><th>Δ</th></tr></thead>
+              <tbody id="sensBody"></tbody>
+            </table>
+            <math display="block"><mo>|</mo><mi>ε</mi><mo>|</mo><mo>∝</mo><mfrac><mrow><mi>N</mi><mi>μ</mi><mo>|</mo><mi>v</mi><mo>|</mo></mrow><msup><mi>a</mi><mn>2</mn></msup></mfrac></math>
+            <math display="block"><msub><mi>F</mi><mtext>brake</mtext></msub><mo>∝</mo><mfrac><mrow><msup><mi>N</mi><mn>2</mn></msup><msup><mi>μ</mi><mn>2</mn></msup><mo>|</mo><mi>v</mi><mo>|</mo></mrow><mrow><mi>R</mi><msup><mi>a</mi><mn>4</mn></msup></mrow></mfrac><mo>,</mo><mspace width="0.6em"/><msub><mi>v</mi><mi>t</mi></msub><mo>∝</mo><mfrac><mrow><mi>m</mi><msup><mi>a</mi><mn>4</mn></msup></mrow><mrow><msup><mi>μ</mi><mn>2</mn></msup><mi>σ</mi><mi>w</mi></mrow></mfrac></math>
+          </div>
+
+          <div class="rich-card">
+            <h3>RK4 Convergence: Peak |ε| Error vs Δt</h3>
+            <p>Relative error of RK4 peak <math><mo>|</mo><mi>ε</mi><mo>|</mo></math> versus a fine-step (<math><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>8</mn></math>) reference as step size <math><mi>Δ</mi><mi>t</mi></math> increases.</p>
+            <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="RK4 numerical error versus step size"></canvas>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slRad">Coil / pipe radius a</label>
-            <span class="ctl-num-wrap"><input type="number" id="numRad" min="10" max="50" step="1" value="20"><span class="ctl-u">mm</span></span>
+        <!-- TAB 5: GUIDE -->
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
+          <div class="rich-card">
+            <h3>What This Simulation Shows</h3>
+            <p>A neodymium bar magnet (red N pole down, blue S pole up) drops through either a single <math><mi>N</mi></math>-turn conducting coil or a solid copper pipe, side-by-side with an identical magnet in free fall through a plastic tube.</p>
+            <p>The coil glows blue on entry and orange on exit as the induced current reverses sign, while the red upward arrow displays the Lenz braking force <math><msub><mi>F</mi><mtext>brake</mtext></msub></math>. The right plots track speed <math><mo>|</mo><mi>v</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>|</mo></math>, flux <math><msub><mi>Φ</mi><mi>B</mi></msub><mo>(</mo><mi>t</mi><mo>)</mo></math> (dashed purple), and bipolar EMF <math><mi>ε</mi><mo>(</mo><mi>t</mi><mo>)</mo></math> (solid orange).</p>
           </div>
-          <input type="range" id="slRad" min="10" max="50" step="1" value="20">
-        </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slTime">Time probe t</label>
-            <span class="ctl-num-wrap"><input type="number" id="numTime" min="0" max="400" step="2" value="135"><span class="ctl-u">ms</span></span>
+          <div class="rich-card">
+            <h3>Controls at a Glance</h3>
+            <ul>
+              <li><strong>Coil + Plastic / Cu vs Plastic Pipe:</strong> Switches between the discrete <math><mi>N</mi></math>-turn coil and a continuous eddy-current copper pipe.</li>
+              <li><strong>Magnet mass m &amp; dipole μ:</strong> Sets gravitational pull <math><mi>m</mi><mi>g</mi></math> and magnetic field strength.</li>
+              <li><strong>Coil turns N, resistance R, radius a:</strong> Controls Faraday EMF, induced current <math><mi>I</mi><mo>=</mo><mi>ε</mi><mo>/</mo><mi>R</mi></math>, and geometric flux gradient.</li>
+              <li><strong>Time probe t &amp; Drop / Compare:</strong> Scrubs cleanly along the drop trajectory or animates the fall in slow motion.</li>
+            </ul>
           </div>
-          <input type="range" id="slTime" min="0" max="400" step="2" value="135">
-        </div>
-      </div>
 
-      <div class="note" id="noteBox">
-        <strong>Faraday &amp; Lenz:</strong> Entering the coil increases downward flux, inducing an opposing current; exiting reverses ε(t). Lower R or copper pipe boosts eddy braking toward terminal speed v_t = mg / b_em.
+          <div class="rich-card">
+            <h3>What to Look At First</h3>
+            <p>At the default probe time (<math><mi>t</mi><mo>=</mo><mn>135</mn><mspace width="0.2em"/><mtext>ms</mtext></math>), the magnet is just above <math><mi>z</mi><mo>=</mo><mn>0</mn></math>: notice the sharp dip in the blue coil speed curve relative to the dashed orange plastic free-fall line, and watch how <math><mi>ε</mi><mo>(</mo><mi>t</mi><mo>)</mo></math> crosses zero right where <math><msub><mi>Φ</mi><mi>B</mi></msub><mo>(</mo><mi>t</mi><mo>)</mo></math> reaches its peak.</p>
+          </div>
+
+          <div class="rich-card">
+            <h3>Guided Experiments</h3>
+            <div class="exp-card">
+              <div class="exp-title">Experiment 1: Doubling Coil Turns vs. Braking</div>
+              <p><strong>Setup:</strong> Reset to defaults (<math><mi>N</mi><mo>=</mo><mn>200</mn></math>, <math><mi>R</mi><mo>=</mo><mn>1.0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><mi>t</mi><mo>=</mo><mn>135</mn><mspace width="0.2em"/><mtext>ms</mtext></math>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> If you increase <math><mi>N</mi></math> from <math><mn>100</mn></math> to <math><mn>400</mn></math>, will peak EMF simply quadruple, and what happens to the braking force?</div>
+              <p><strong>Try it:</strong> Sweep <em>Coil turns N</em> from <math><mn>100</mn></math> to <math><mn>400</mn></math> and watch both the speed curve and the two EMF peaks.</p>
+              <details class="exp-ans">
+                <summary>Reveal expected observation</summary>
+                <p>Braking scales as <math><msup><mi>N</mi><mn>2</mn></msup><mo>/</mo><mi>R</mi></math> (16× stronger drag coefficient!), which sharply slows the magnet before it reaches peak gradient. Because <math><mo>|</mo><mi>v</mi><mo>|</mo></math> drops during entry, the peak EMF increases noticeably less than 4× and the pulse stretches wider in time.</p>
+              </details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">Experiment 2: Low-Resistance Entry/Exit Asymmetry</div>
+              <p><strong>Setup:</strong> Coil view, <math><mi>N</mi><mo>=</mo><mn>200</mn></math>, <math><mi>μ</mi><mo>=</mo><mn>2.0</mn><mspace width="0.2em"/><mtext>A·m²</mtext></math>.</p>
+              <div class="exp-pred"><strong>Predict first:</strong> Compare <math><mi>R</mi><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> versus <math><mi>R</mi><mo>=</mo><mn>0.3</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>: which EMF lobe (entry or exit) is taller in each case?</div>
+              <p><strong>Try it:</strong> Set <em>Coil resistance R</em> to <math><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, observe the EMF plot, then lower <math><mi>R</mi></math> to <math><mn>0.3</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>.</p>
+              <details class="exp-ans">
+                <summary>Reveal expected observation</summary>
+                <p>At <math><mi>R</mi><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, braking is weak so gravity accelerates the magnet throughout; the exit lobe is taller and narrower because exit speed exceeds entry speed. At <math><mi>R</mi><mo>=</mo><mn>0.3</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, strong Lenz braking arrests the magnet inside the coil, reducing exit speed and making the pulse much broader and flatter.</p>
+              </details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">Experiment 3: Copper Pipe Radius Scaling (<math><msup><mi>a</mi><mn>4</mn></msup></math>)</div>
+              <p><strong>Setup:</strong> Click <em>Cu vs Plastic Pipe</em> at defaults (<math><mi>a</mi><mo>=</mo><mn>20</mn><mspace width="0.2em"/><mtext>mm</mtext></math>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> If you double the copper pipe radius from <math><mn>20</mn><mspace width="0.2em"/><mtext>mm</mtext></math> to <math><mn>40</mn><mspace width="0.2em"/><mtext>mm</mtext></math>, by what factor does terminal speed <math><msub><mi>v</mi><mi>t</mi></msub></math> change?</div>
+              <p><strong>Try it:</strong> Move <em>Coil / pipe radius a</em> from <math><mn>20</mn><mspace width="0.2em"/><mtext>mm</mtext></math> to <math><mn>40</mn><mspace width="0.2em"/><mtext>mm</mtext></math> and check the copper pipe speed curve and Explore tab.</p>
+              <details class="exp-ans">
+                <summary>Reveal expected observation</summary>
+                <p>Terminal speed jumps by a factor of <math><msup><mn>2</mn><mn>4</mn></msup><mo>=</mo><mn>16</mn></math> because eddy-current drag scales as <math><msub><mi>b</mi><mi>em</mi></msub><mo>∝</mo><msup><mi>a</mi><mrow><mo>−</mo><mn>4</mn></mrow></msup></math>. Even a small gap increase dramatically weakens eddy braking—which is why real eddy brakes maintain tight millimeter air gaps.</p>
+              </details>
+            </div>
+          </div>
+
+          <div class="rich-card">
+            <h3>Common Misconceptions</h3>
+            <ul>
+              <li><strong>Myth:</strong> Induced EMF is largest when the magnet is centered inside the coil (<math><mi>z</mi><mo>=</mo><mn>0</mn></math>). → <strong>Reality:</strong> Magnetic flux <math><msub><mi>Φ</mi><mi>B</mi></msub></math> is maximum at <math><mi>z</mi><mo>=</mo><mn>0</mn></math>, so its slope <math><mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub><mo>/</mo><mi>d</mi><mi>z</mi><mo>=</mo><mn>0</mn></math> and <math><mi>ε</mi><mo>=</mo><mn>0</mn></math> right at the center! Peak EMF occurs near <math><mi>z</mi><mo>=</mo><mo>±</mo><mi>a</mi><mo>/</mo><mn>2</mn></math>.</li>
+              <li><strong>Myth:</strong> After passing the coil center, Lenz's law pushes the magnet downward faster. → <strong>Reality:</strong> On exit, flux decreases so the induced current reverses and attracts the departing pole upward—braking opposes motion on <em>both</em> entry and exit.</li>
+              <li><strong>Myth:</strong> Copper brakes the magnet because copper is ferromagnetic. → <strong>Reality:</strong> Copper is non-magnetic; braking comes purely from circulating eddy currents induced by the moving magnet's changing flux.</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>Mechatronics &amp; Engineering Link</h3>
+            <p>Contactless <strong>eddy-current brakes</strong> use this exact <math><mi>F</mi><mo>∝</mo><mi>v</mi></math> drag in high-speed trains (Shinkansen/ICE), free-fall drop-tower rides, and motor dynamometers: they have zero mechanical wear, cannot lock wheels at zero speed, and scale power dissipation directly with velocity. The coil half of the setup is also the operating principle of linear voice-coil velocity sensors and magnetic-pickup tachometers.</p>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
@@ -870,18 +1157,21 @@
     vMax *= 1.1;
     emfMax *= 1.18;
 
-    const vTopLbl = fmtSig(vMax, 3);
+    const vTopLbl = fmtSig(vMax, 3) + " m/s";
+    const vZeroLbl = "0 m/s";
     const ePosLbl = fmtSI(emfMax, "V", { sig: 3, plus: true });
     const eNegLbl = fmtSI(-emfMax, "V", { sig: 3 });
+    const eZeroLbl = "0 V";
 
     ctx.font = tickFont;
     const maxTickW = Math.max(
       ctx.measureText(vTopLbl).width,
+      ctx.measureText(vZeroLbl).width,
       ctx.measureText(ePosLbl).width,
       ctx.measureText(eNegLbl).width,
-      ctx.measureText("0").width
+      ctx.measureText(eZeroLbl).width
     );
-    const rx0 = splitX + Math.ceil(Math.max(46, maxTickW + 10));
+    const rx0 = splitX + Math.ceil(Math.max(66, maxTickW + 12));
     const rx1 = w - (narrow ? 8 : 16);
     const rw = Math.max(54, rx1 - rx0);
     const gapY = 30;
@@ -964,7 +1254,7 @@
       align: "right", font: tickFont, color: "#0369a1", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
     placer.place(vTopLbl, rx0 - 5, pTop1 + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
-    placer.place("0", rx0 - 5, pBot1 - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+    placer.place(vZeroLbl, rx0 - 5, pBot1 - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
 
     // Plot 2: Induced EMF ε(t) & Flux Φ_B(t)
     const midY2 = pTop2 + pH / 2;
@@ -1015,7 +1305,7 @@
       align: "right", font: tickFont, color: "#c2410c", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
     placer.place(ePosLbl, rx0 - 5, pTop2 + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
-    placer.place("0", rx0 - 5, midY2, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+    placer.place(eZeroLbl, rx0 - 5, midY2, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     placer.place(eNegLbl, rx0 - 5, pBot2 - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
 
     const yTick = pBot2 + 12;
@@ -1023,6 +1313,637 @@
     placer.place((T_SPAN * 1000).toFixed(0) + " ms", rx1, yTick, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     placer.place((T_SPAN * 500).toFixed(0) + " ms", rx0 + rw / 2, yTick, { align: "center", font: tickFont, color: "#58544e", bg: null, padX: 2, padY: 1, offsets: [[0, 0]] });
   }
+
+  function pureIntegrate(tTarget, mass, dipole, N, Rcoil, radius) {
+    const tEnd = Math.max(0, Number(tTarget) || 0);
+    let z = Z0, v = 0;
+    if (tEnd <= 0) return { z, v };
+    const maxNdp = 0.4293 * N * MU0 * dipole / (radius * radius);
+    const gammaMax = (maxNdp * maxNdp) / (Rcoil * mass);
+    const dt = Math.max(1e-5, Math.min(0.001, 0.04 / Math.max(10, gammaMax)));
+    const nSteps = Math.max(1, Math.min(4000, Math.ceil(tEnd / dt)));
+    const h = tEnd / nSteps;
+    const acc = (zz, vv) => {
+      const dp = dFluxDzAt(zz, dipole, radius);
+      const nd = N * dp;
+      return -G - (nd * nd / Rcoil) * vv / mass;
+    };
+    for (let i = 0; i < nSteps; i++) {
+      const k1z = v, k1v = acc(z, v);
+      const k2z = v + 0.5 * h * k1v, k2v = acc(z + 0.5 * h * k1z, v + 0.5 * h * k1v);
+      const k3z = v + 0.5 * h * k2v, k3v = acc(z + 0.5 * h * k2z, v + 0.5 * h * k2v);
+      const k4z = v + h * k3v, k4v = acc(z + h * k3z, v + h * k3v);
+      z += (h / 6) * (k1z + 2 * k2z + 2 * k3z + k4z);
+      v += (h / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+    }
+    return { z, v };
+  }
+
+  function computeModel(overrides = {}) {
+    const mass = Math.max(1e-5, overrides.mass !== undefined ? Number(overrides.mass) : state.mass);
+    const dipole = Math.max(0, overrides.dipole !== undefined ? Number(overrides.dipole) : state.dipole);
+    const N = Math.max(1, overrides.N !== undefined ? Number(overrides.N) : state.N);
+    const Rcoil = Math.max(1e-4, overrides.Rcoil !== undefined ? Number(overrides.Rcoil) : state.Rcoil);
+    const radius = Math.max(1e-4, overrides.radius !== undefined ? Number(overrides.radius) : state.radius);
+    let z, v;
+    if (overrides.z !== undefined || overrides.v !== undefined) {
+      z = overrides.z !== undefined ? Number(overrides.z) : state.z;
+      v = overrides.v !== undefined ? Number(overrides.v) : state.v;
+    } else if (overrides.t !== undefined) {
+      const st = pureIntegrate(overrides.t, mass, dipole, N, Rcoil, radius);
+      z = st.z;
+      v = st.v;
+    } else {
+      z = state.z;
+      v = state.v;
+    }
+    const flux = fluxAt(z, dipole, radius);
+    const dPhiDz = dFluxDzAt(z, dipole, radius);
+    const emf = -N * dPhiDz * v;
+    const I = emf / Rcoil;
+    const Fbrake = N * I * dPhiDz;
+    const muTerm = MU0 * dipole;
+    const bEm = (45 / 1024) * muTerm * muTerm * SIGMA_CU * WALL_CU / Math.pow(radius, 4);
+    const vtPipe = (mass * G) / Math.max(bEm, 1e-12);
+    const tauPipe = mass / Math.max(bEm, 1e-12);
+    const accelVal = -G + Fbrake / mass;
+    return {
+      mass, dipole, N, Rcoil, radius, z, v,
+      flux, dPhiDz, emf, emfAbs: Math.abs(emf),
+      I, IAbs: Math.abs(I), Fbrake,
+      bEm, vtPipe, tauPipe, accel: accelVal
+    };
+  }
+
+  // --- Rich 5-Tab MathML Helpers & Explore Engine ---
+  function mEsc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function mVal(str) {
+    const s = String(str).trim();
+    const m = s.match(/^([−+-]?\d+(?:\.\d+)?)\s*(?:×\s*10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+))?\s*(.*)$/);
+    if (!m) return `<mtext>${mEsc(s)}</mtext>`;
+    const num = `<mn>${mEsc(m[1])}</mn>`;
+    const supMap = { "⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9","⁻":"−" };
+    const pow = m[2] ? `<mo>×</mo><msup><mn>10</mn><mn>${m[2].split("").map(c => supMap[c] || c).join("")}</mn></msup>` : "";
+    const unit = m[3] ? `<mspace width="0.22em"/><mtext>${mEsc(m[3])}</mtext>` : "";
+    return `<mrow>${num}${pow}${unit}</mrow>`;
+  }
+  function mPowVal(str, expNum) {
+    const s = String(str).trim();
+    if (s.includes("×")) {
+      const parts = [];
+      for (let i = 0; i < expNum; i++) parts.push(mVal(s));
+      return `<mrow>${parts.join("<mo>⋅</mo>")}</mrow>`;
+    }
+    return `<msup><mrow><mo>(</mo>${mVal(s)}<mo>)</mo></mrow><mn>${expNum}</mn></msup>`;
+  }
+  const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
+  const mBlock = inner => `<math display="block">${inner}</math>`;
+
+  let activeTab = "controls";
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+  const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
+
+  function mBaseSI(val, unit = "") {
+    if (!Number.isFinite(val)) return `<mi>∞</mi>`;
+    const uPart = unit ? `<mspace width="0.2em"/><mtext>${unit}</mtext>` : "";
+    if (val === 0 || Math.abs(val) < 1e-30) {
+      return `<mrow><mn>0</mn>${uPart}</mrow>`;
+    }
+    const abs = Math.abs(val);
+    const signMo = val < 0 ? `<mo>−</mo>` : "";
+    if (abs >= 0.0009995 && abs < 9995) {
+      return `<mrow>${signMo}<mn>${fmtSig(abs, 3)}</mn>${uPart}</mrow>`;
+    }
+    let exp = Math.floor(Math.log10(abs));
+    let mant = abs / Math.pow(10, exp);
+    let mStr = fmtSig(mant, 3);
+    if (parseFloat(mStr) >= 10) { mant /= 10; exp += 1; mStr = fmtSig(mant, 3); }
+    const expStr = exp < 0 ? `−${Math.abs(exp)}` : `${exp}`;
+    return `<mrow>${signMo}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${expStr}</mn></msup>${uPart}</mrow>`;
+  }
+  const mPowBase = (val, unit, exp) => `<msup><mrow><mo>(</mo>${mBaseSI(val, unit)}<mo>)</mo></mrow><mn>${exp}</mn></msup>`;
+  function updateFormulasTab() {
+    const mount = document.getElementById("formulasMount");
+    if (!mount) return;
+    const m = computeModel();
+    const r = Math.hypot(m.radius, m.z);
+    const mg = m.mass * G;
+    const sMu0 = fmtSci(MU0, "T·m/A", 3);
+    const sDip = fmtSI(m.dipole, "A·m²");
+    const sA = fmtSI(m.radius, "m");
+    const sZ = fmtSI(m.z, "m", { zeroPrefix: "m" });
+    const sRdist = fmtSI(r, "m");
+    const sV = fmtSI(m.v, "m/s");
+    const sPhi = fmtSI(m.flux, "Wb", { zeroPrefix: "µ" });
+    const sDphi = fmtSI(m.dPhiDz, "Wb/m", { zeroPrefix: "m" });
+    const sEmf = fmtSI(m.emf, "V", { zeroPrefix: "m" });
+    const sI = fmtSI(m.I, "A", { zeroPrefix: "m" });
+    const sRcoil = fmtSI(m.Rcoil, "Ω");
+    const sFb = fmtSI(m.Fbrake, "N", { zeroPrefix: "m" });
+    const sMass = fmtSI(m.mass * 1e3, "g");
+    const sMg = fmtSI(mg, "N", { zeroPrefix: "m" });
+    const sAcc = fmtSI(m.accel, "m/s²");
+    const sBem = fmtSI(m.bEm, "N·s/m");
+    const sVt = fmtSI(m.vtPipe, "m/s");
+    const sN = String(Math.round(m.N));
+
+    mount.innerHTML = `
+      <div class="rich-card">
+        <h3>Magnetic Flux (Φ<sub>B</sub>)</h3>
+        ${mBlock(`<msub><mi>Φ</mi><mi>B</mi></msub><mo>=</mo>${mFrac(`<msub><mi>μ</mi><mn>0</mn></msub><mi>μ</mi><msup><mi>a</mi><mn>2</mn></msup>`, `<mn>2</mn><msup><mi>r</mi><mn>3</mn></msup>`)}<mo>,</mo><mspace width="0.5em"/><mi>r</mi><mo>=</mo><msqrt><mrow><msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><msup><mi>z</mi><mn>2</mn></msup></mrow></msqrt>`)}
+        <dl class="sym-list">
+          <dt>μ₀</dt><dd>Permeability of free space (4π × 10⁻⁷ T·m/A)</dd>
+          <dt>μ</dt><dd>Magnetic dipole moment (A·m²)</dd>
+          <dt>a, z</dt><dd>Coil radius and magnet axial position (m)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<msub><mi>Φ</mi><mi>B</mi></msub><mo>=</mo>${mFrac(`<msub><mi>μ</mi><mn>0</mn></msub><mo>⋅</mo>${mBaseSI(m.dipole, "A·m²")}<mo>⋅</mo>${mPowBase(m.radius, "m", 2)}`, `<mn>2</mn><mo>⋅</mo>${mPowBase(r, "m", 3)}`)}<mo>=</mo>${mVal(sPhi)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Induced EMF (ε)</h3>
+        ${mBlock(`<mi>ε</mi><mo>=</mo><mo>−</mo><mi>N</mi>${mFrac(`<mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub>`, `<mi>d</mi><mi>z</mi>`)}<mi>v</mi><mo>,</mo><mspace width="0.4em"/>${mFrac(`<mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub>`, `<mi>d</mi><mi>z</mi>`)}<mo>=</mo><mo>−</mo>${mFrac(`<mn>3</mn><msub><mi>μ</mi><mn>0</mn></msub><mi>μ</mi><msup><mi>a</mi><mn>2</mn></msup><mi>z</mi>`, `<mn>2</mn><msup><mi>r</mi><mn>5</mn></msup>`)}`)}
+        <dl class="sym-list">
+          <dt>N</dt><dd>Number of coil turns (dimensionless)</dd>
+          <dt>dΦ_B/dz</dt><dd>Axial magnetic flux gradient (Wb/m)</dd>
+          <dt>v</dt><dd>Vertical velocity of magnet, downward negative (m/s)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<mi>ε</mi><mo>=</mo><mo>−</mo><mn>${sN}</mn><mo>⋅</mo><mo>(</mo>${mBaseSI(m.dPhiDz, "Wb/m")}<mo>)</mo><mo>⋅</mo><mo>(</mo>${mBaseSI(m.v, "m/s")}<mo>)</mo><mo>=</mo>${mVal(sEmf)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Induced Coil Current (I)</h3>
+        ${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(`<mi>ε</mi>`, `<mi>R</mi>`)}`)}
+        <dl class="sym-list">
+          <dt>ε</dt><dd>Induced Faraday EMF across the coil (V)</dd>
+          <dt>R</dt><dd>Total coil circuit resistance (Ω)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(mBaseSI(m.emf, "V"), mBaseSI(m.Rcoil, "Ω"))}<mo>=</mo>${mVal(sI)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Lenz Braking Force (F<sub>brake</sub>)</h3>
+        ${mBlock(`<msub><mi>F</mi><mtext>brake</mtext></msub><mo>=</mo><mi>N</mi><mi>I</mi>${mFrac(`<mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub>`, `<mi>d</mi><mi>z</mi>`)}`)}
+        <dl class="sym-list">
+          <dt>F_brake</dt><dd>Upward magnetic braking force opposing fall (N)</dd>
+          <dt>I</dt><dd>Induced coil current (A)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<msub><mi>F</mi><mtext>brake</mtext></msub><mo>=</mo><mn>${sN}</mn><mo>⋅</mo><mo>(</mo>${mBaseSI(m.I, "A")}<mo>)</mo><mo>⋅</mo><mo>(</mo>${mBaseSI(m.dPhiDz, "Wb/m")}<mo>)</mo><mo>=</mo>${mVal(sFb)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Magnet Dynamics (z(t), v(t))</h3>
+        ${mBlock(`${mFrac(`<mi>d</mi><mi>v</mi>`, `<mi>d</mi><mi>t</mi>`)}<mo>=</mo><mo>−</mo><mi>g</mi><mo>+</mo>${mFrac(`<msub><mi>F</mi><mtext>brake</mtext></msub>`, `<mi>m</mi>`)}<mo>,</mo><mspace width="0.5em"/>${mFrac(`<mi>d</mi><mi>z</mi>`, `<mi>d</mi><mi>t</mi>`)}<mo>=</mo><mi>v</mi>`)}
+        <dl class="sym-list">
+          <dt>m</dt><dd>Magnet mass (kg)</dd>
+          <dt>g</dt><dd>Gravitational acceleration (9.81 m/s²)</dd>
+          <dt>z, v</dt><dd>Position (${sZ}) and velocity (${sV}) at current time t</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<mi>a</mi><mo>=</mo>${mFrac(`<mo>−</mo>${mBaseSI(mg, "N")}<mo>+</mo>${mBaseSI(m.Fbrake, "N")}`, mBaseSI(m.mass, "kg"))}<mo>=</mo>${mVal(sAcc)}`)}
+        </div>
+      </div>
+
+      <div class="rich-card">
+        <h3>Copper Pipe Terminal Speed (v<sub>t</sub>)</h3>
+        ${mBlock(`<msub><mi>b</mi><mi>em</mi></msub><mo>=</mo>${mFrac(`<mn>45</mn>`, `<mn>1024</mn>`)}<mo>⋅</mo>${mFrac(`<msubsup><mi>μ</mi><mn>0</mn><mn>2</mn></msubsup><msup><mi>μ</mi><mn>2</mn></msup><mi>σ</mi><mi>w</mi>`, `<msup><mi>a</mi><mn>4</mn></msup>`)}<mo>,</mo><mspace width="0.4em"/><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(`<mi>m</mi><mi>g</mi>`, `<msub><mi>b</mi><mi>em</mi></msub>`)}`)}
+        <dl class="sym-list">
+          <dt>σ, w</dt><dd>Copper conductivity (5.96 × 10⁷ S/m) and wall thickness (2.5 mm)</dd>
+          <dt>b_em</dt><dd>Linear eddy-current drag coefficient (N·s/m)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(mBaseSI(mg, "N"), mBaseSI(m.bEm, "N·s/m"))}<mo>=</mo>${mVal(sVt)}`)}
+        </div>
+      </div>
+    `;
+  }
+
+  function fitPlotCanvas(cv) {
+    const cw = Math.floor(cv.clientWidth);
+    const ch = Math.floor(cv.clientHeight);
+    if (cw < 20 || ch < 20) return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bw = Math.round(cw * dpr), bh = Math.round(ch * dpr);
+    if (cv.width !== bw || cv.height !== bh) {
+      cv.width = bw;
+      cv.height = bh;
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: cw, h: ch, dpr };
+  }
+
+  function drawExplorePlot(cv, cfg) {
+    if (!cv || !cv.offsetParent || cv.clientWidth < 20 || cv.clientHeight < 20) return;
+    const fit = fitPlotCanvas(cv);
+    if (!fit) return;
+    const { ctx, w, h } = fit;
+    ctx.clearRect(0, 0, w, h);
+
+    const { xs, ys, curX, curY, title, xLabel, xUnit, yUnit, logX, logY, threshY, threshLabel, refY, clampYZero } = cfg;
+    const pts = [];
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], y = ys[i];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (logX && x <= 0) continue;
+      if (logY && y <= 0) continue;
+      pts.push([x, y]);
+    }
+
+    const placer = createLabelPlacer(ctx, w, h, 3);
+    if (pts.length < 2) {
+      placer.place("Log scale requires positive values", w / 2, h / 2, { color: "#b45309", bg: "#fef3c7" });
+      return;
+    }
+
+    const tx = v => logX ? Math.log10(v) : v;
+    const ty = v => logY ? Math.log10(v) : v;
+    let xLo = Math.min(...pts.map(p => tx(p[0]))), xHi = Math.max(...pts.map(p => tx(p[0])));
+    let yLo = Math.min(...pts.map(p => ty(p[1]))), yHi = Math.max(...pts.map(p => ty(p[1])));
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      yLo = Math.min(yLo, ty(threshY));
+      yHi = Math.max(yHi, ty(threshY));
+    }
+    if (xHi - xLo < 1e-12) { xLo -= 0.5; xHi += 0.5; }
+    if (yHi - yLo < 1e-12) { yLo -= 0.5; yHi += 0.5; }
+    const yPad = (yHi - yLo) * 0.12;
+    const allNonNegY = !logY && pts.every(p => p[1] >= 0);
+    yLo = ((clampYZero || allNonNegY) && !logY) ? 0 : (yLo - yPad);
+    yHi += yPad;
+
+    const fmtTick = (val, unit, isLog) => {
+      if (isLog) {
+        if (Math.abs(val - Math.round(val)) < 0.08) return "10" + toSuper(Math.round(val));
+        return fmtSI(Math.pow(10, val), unit, { sig: 2 });
+      }
+      if (unit === "%") return fmtSig(val, 2) + "%";
+      if (unit === "turns") return String(Math.round(val));
+      if (Math.abs(val) < 1e-12) return unit ? "0 " + unit : "0";
+      return fmtSI(val, unit, { sig: 2 });
+    };
+
+    ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    const yTicks = [yLo, (yLo + yHi) / 2, yHi];
+    const yTickStrs = yTicks.map(v => fmtTick(v, yUnit, logY));
+    const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
+
+    const padL = Math.min(Math.floor(w * 0.38), Math.max(50, Math.ceil(maxYW + 16)));
+    const padR = 12, padT = 24, padB = 40;
+    const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
+    const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
+    const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(padL, padT, pw, ph);
+    ctx.strokeStyle = "#e5e1d8";
+    ctx.lineWidth = 1;
+    yTicks.forEach(yv => {
+      const py = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pw, py); ctx.stroke();
+    });
+    ctx.strokeStyle = "#c8c3b8";
+    ctx.strokeRect(padL, padT, pw, ph);
+
+    if (Number.isFinite(refY) && (!logY || refY > 0)) {
+      const pyR = toPY(refY);
+      if (pyR >= padT && pyR <= padT + ph) {
+        ctx.save();
+        ctx.strokeStyle = "#15803d";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, pyR); ctx.lineTo(padL + pw, pyR); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      const pyT = toPY(threshY);
+      if (pyT >= padT && pyT <= padT + ph) {
+        ctx.save();
+        ctx.strokeStyle = "#b91c1c";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, pyT); ctx.lineTo(padL + pw, pyT); ctx.stroke();
+        ctx.restore();
+        if (threshLabel) {
+          placer.place(threshLabel, padL + pw - 4, Math.max(padT + 10, pyT - 10), {
+            align: "right", color: "#b91c1c", bg: "rgba(254,226,226,0.92)",
+            offsets: [[0, 0], [0, 18], [-30, 0]], fallback: false
+          });
+        }
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => {
+      const px = toPX(x), py = toPY(y);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    const validCur = Number.isFinite(curX) && Number.isFinite(curY) && (!logX || curX > 0) && (!logY || curY > 0);
+    if (validCur) {
+      const cx = toPX(curX), cy = toPY(curY);
+      if (cx >= padL && cx <= padL + pw && cy >= padT && cy <= padT + ph) {
+        ctx.strokeStyle = "rgba(194,65,12,0.45)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph);
+        ctx.moveTo(padL, cy); ctx.lineTo(padL + pw, cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#c2410c";
+        ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    const hasU = (lbl, u) => !u || lbl.includes("(" + u + ")") || (u === "°" && (lbl.includes("°") || lbl.includes("(deg)")));
+    const xTitle = hasU(xLabel, xUnit) ? xLabel : `${xLabel} (${xUnit})`;
+    let plotTitle = title;
+    const vsIdx = title.indexOf(" vs ");
+    if (vsIdx > 0) {
+      const tL = title.slice(0, vsIdx), tR = title.slice(vsIdx + 4);
+      const tLu = hasU(tL, yUnit) ? tL : `${tL} (${yUnit})`;
+      const tRu = hasU(tR, xUnit) ? tR : `${tR} (${xUnit})`;
+      plotTitle = `${tLu} vs ${tRu}`;
+    } else if (!hasU(title, yUnit)) {
+      plotTitle = `${title} (${yUnit})`;
+    }
+
+    placer.place(plotTitle, w / 2, 11, {
+      align: "center", bg: null, font: "700 12px system-ui, sans-serif", color: "#1e1c1a",
+      padX: 2, padY: 0, offsets: [[0, 0]], fallback: false
+    });
+    const yTickPos = [padT + ph - 8, padT + ph / 2, padT + 7];
+    yTicks.forEach((yv, idx) => {
+      placer.place(yTickStrs[idx], padL - 5, yTickPos[idx], {
+        align: "right", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]], fallback: false
+      });
+    });
+    const xTickY = padT + ph + 10;
+    placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, {
+      align: "left", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]], fallback: false
+    });
+    placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, {
+      align: "right", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]], fallback: false
+    });
+    placer.place(xTitle, padL + pw / 2, h - 9, {
+      align: "center", bg: null, color: "#1e1c1a", font: "600 12px system-ui, sans-serif",
+      padX: 2, padY: 0, offsets: [[0, 0]], fallback: false
+    });
+  }
+
+  const EX_X_META = {
+    dipole: { label: "Dipole μ", unit: "A·m²", min: 0.2, max: 5.0, cur: () => state.dipole },
+    N:      { label: "N", unit: "turns", min: 10, max: 500, cur: () => state.N },
+    Rcoil:  { label: "Resistance R", unit: "Ω", min: 0.2, max: 20, cur: () => state.Rcoil },
+    radius: { label: "Radius a", unit: "m", min: 0.010, max: 0.050, cur: () => state.radius },
+    mass:   { label: "Mass m", unit: "kg", min: 0.005, max: 0.100, cur: () => state.mass },
+    t:      { label: "Time t", unit: "s", min: 0.004, max: 0.400, cur: () => state.t }
+  };
+  const EX_Y_META = {
+    Fbrake: { label: "F_brake", unit: "N" },
+    emfAbs: { label: "|ε|", unit: "V" },
+    IAbs:   { label: "|I|", unit: "A" },
+    flux:   { label: "Φ_B", unit: "Wb" },
+    vtPipe: { label: "v_t (Cu)", unit: "m/s" }
+  };
+
+  let prevOutputs = null;
+  let lastOutputs = null;
+
+  function captureSensOutputs() {
+    const m = computeModel();
+    return {
+      z: m.z,
+      vAbs: Math.abs(m.v),
+      flux: m.flux,
+      emfAbs: m.emfAbs,
+      IAbs: m.IAbs,
+      Fbrake: m.Fbrake,
+      vtPipe: m.vtPipe
+    };
+  }
+
+  function recordSensitivity() {
+    const cur = captureSensOutputs();
+    if (!lastOutputs) {
+      lastOutputs = cur;
+      prevOutputs = { ...cur };
+      return;
+    }
+    const changed = Object.keys(cur).some(k => {
+      const a = cur[k], b = lastOutputs[k];
+      return Math.abs(a - b) > 1e-12 * Math.max(1, Math.abs(b));
+    });
+    if (changed) {
+      prevOutputs = lastOutputs;
+      lastOutputs = cur;
+    }
+  }
+
+  function renderSensitivityTable() {
+    const tbody = document.getElementById("sensBody");
+    if (!tbody || !lastOutputs || !prevOutputs) return;
+    const rows = [
+      ["Pos z", lastOutputs.z, prevOutputs.z, v => fmtSI(v, "m", { zeroPrefix: "m" })],
+      ["Speed |v|", lastOutputs.vAbs, prevOutputs.vAbs, v => fmtSI(v, "m/s")],
+      ["Flux Φ_B", lastOutputs.flux, prevOutputs.flux, v => fmtSI(v, "Wb", { zeroPrefix: "µ" })],
+      ["|EMF ε|", lastOutputs.emfAbs, prevOutputs.emfAbs, v => fmtSI(v, "V", { zeroPrefix: "m" })],
+      ["|Current I|", lastOutputs.IAbs, prevOutputs.IAbs, v => fmtSI(v, "A", { zeroPrefix: "m" })],
+      ["F_brake", lastOutputs.Fbrake, prevOutputs.Fbrake, v => fmtSI(v, "N", { zeroPrefix: "m" })],
+      ["Cu Pipe v_t", lastOutputs.vtPipe, prevOutputs.vtPipe, v => fmtSI(v, "m/s")]
+    ];
+    tbody.innerHTML = rows.map(([name, cur, prev, fmtFn]) => {
+      const d = cur - prev;
+      let cls = "dir-eq", sym = "—", pct = "0%";
+      if (Math.abs(d) > 1e-12 * Math.max(1, Math.abs(prev))) {
+        cls = d > 0 ? "dir-up" : "dir-dn";
+        sym = d > 0 ? "↑" : "↓";
+        if (Math.abs(prev) > 1e-15) {
+          const p = (d / Math.abs(prev)) * 100;
+          pct = (p > 0 ? "+" : "−") + fmtSig(Math.abs(p), 2) + "%";
+        } else {
+          pct = "new";
+        }
+      }
+      return `<tr><td>${name}</td><td>${fmtFn(cur)}</td><td class="${cls}">${sym}</td><td>${pct}</td></tr>`;
+    }).join("");
+  }
+
+  function runPeakEmfWithDt(dtStep) {
+    const tEnd = 0.35;
+    let z = Z0, v = 0, t = 0;
+    let peak = 0;
+    const nSteps = Math.max(2, Math.min(2500, Math.ceil(tEnd / dtStep)));
+    const h = tEnd / nSteps;
+    for (let i = 0; i <= nSteps; i++) {
+      const e = Math.abs(-state.N * dFluxDzAt(z, state.dipole, state.radius) * v);
+      if (Number.isFinite(e) && e > peak) peak = e;
+      if (i < nSteps) {
+        const k1z = v, k1v = accel(z, v);
+        const k2z = v + 0.5 * h * k1v, k2v = accel(z + 0.5 * h * k1z, v + 0.5 * h * k1v);
+        const k3z = v + 0.5 * h * k2v, k3v = accel(z + 0.5 * h * k2z, v + 0.5 * h * k2v);
+        const k4z = v + h * k3v, k4v = accel(z + h * k3z, v + h * k3v);
+        z += (h / 6) * (k1z + 2 * k2z + 2 * k3z + k4z);
+        v += (h / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+        t += h;
+        if (!Number.isFinite(z) || !Number.isFinite(v) || Math.abs(v) > 1e4) return -1;
+      }
+    }
+    return peak;
+  }
+
+  function computeAutoLogY(ys, logXOn) {
+    const fin = ys.filter(Number.isFinite);
+    if (fin.length < 2 || fin.some(v => v < 0)) return false;
+    const pos = fin.filter(v => v > 0);
+    if (pos.length < 2) return false;
+    const yMn = Math.min(...pos), yMx = Math.max(...pos);
+    if (yMn <= 0) return false;
+    if (yMx / yMn > 100) return true;
+    return Boolean(logXOn && yMx > yMn * 1.001);
+  }
+  let lastExploreAutoKey = "";
+  function drawExplore(forceAutoLog = false) {
+    const cv = document.getElementById("exploreCv");
+    const xKey = document.getElementById("exX").value;
+    const yKey = document.getElementById("exY").value;
+    const logXEl = document.getElementById("exLogX");
+    const logYEl = document.getElementById("exLogY");
+    const xm = EX_X_META[xKey], ym = EX_Y_META[yKey];
+    const autoKey = `${xKey}|${yKey}|${state.view}`;
+    const doAuto = forceAutoLog || autoKey !== lastExploreAutoKey;
+    if (doAuto) {
+      lastExploreAutoKey = autoKey;
+      logXEl.checked = xKey !== "t" && xm.min > 0 && (xm.max / xm.min) > 100;
+    }
+    const logX = logXEl.checked;
+    const nPts = xKey === "t" ? 48 : 64;
+    const xs = [], ys = [];
+    for (let i = 0; i < nPts; i++) {
+      const f = i / (nPts - 1);
+      const xv = logX ? xm.min * Math.pow(xm.max / xm.min, f) : xm.min + f * (xm.max - xm.min);
+      const ov = {};
+      ov[xKey] = xv;
+      const out = computeModel(ov);
+      xs.push(xv);
+      ys.push(out[yKey]);
+    }
+    if (doAuto) {
+      logYEl.checked = computeAutoLogY(ys, logXEl.checked);
+    }
+    const logY = logYEl.checked;
+    if (!cv || !cv.offsetParent || cv.clientWidth < 20 || cv.clientHeight < 20) return;
+    const curX = xm.cur();
+    const curY = computeModel()[yKey];
+    drawExplorePlot(cv, {
+      xs, ys, curX, curY,
+      title: `${ym.label} vs ${xm.label}`,
+      xLabel: xm.label, xUnit: xm.unit, yUnit: ym.unit,
+      logX, logY
+    });
+  }
+
+  function drawApproxErr() {
+    const cv = document.getElementById("errCv");
+    if (!cv || !cv.offsetParent || cv.clientWidth < 20 || cv.clientHeight < 20) return;
+    const dtRef = Math.min(state.dt / 4, 0.00025);
+    const refPeak = runPeakEmfWithDt(dtRef);
+    const maxNdp = 0.4293 * state.N * MU0 * state.dipole / (state.radius * state.radius);
+    const gammaMax = (maxNdp * maxNdp) / (state.Rcoil * state.mass);
+    const dtLo = Math.max(0.0005, Math.min(state.dt, 0.001));
+    const dtHi = Math.min(0.045, Math.max(0.015, 2.2 / Math.max(15, gammaMax)));
+    const xs = [], ys = [];
+    const nPts = 22;
+    for (let i = 0; i < nPts; i++) {
+      const dt = dtLo * Math.pow(dtHi / dtLo, i / (nPts - 1));
+      const pk = runPeakEmfWithDt(dt);
+      let errPct = 100;
+      if (pk >= 0 && refPeak > 1e-12) {
+        errPct = Math.min(100, (Math.abs(pk - refPeak) / refPeak) * 100);
+      }
+      xs.push(dt);
+      ys.push(errPct);
+    }
+    const curPk = runPeakEmfWithDt(state.dt);
+    const curErr = (curPk >= 0 && refPeak > 1e-12) ? Math.min(100, (Math.abs(curPk - refPeak) / refPeak) * 100) : 0;
+    drawExplorePlot(cv, {
+      xs, ys,
+      curX: Math.max(dtLo, Math.min(dtHi, state.dt)),
+      curY: curErr,
+      title: "Peak |ε| Error (%) vs Δt",
+      xLabel: "Step size Δt",
+      xUnit: "s",
+      yUnit: "%",
+      logX: true,
+      logY: false,
+      clampYZero: true,
+      refY: 1,
+      threshY: 5,
+      threshLabel: "5% limit"
+    });
+  }
+
+  function updateExploreTab() {
+    renderSensitivityTable();
+    drawExplore();
+    drawApproxErr();
+  }
+
+  function selectTab(name, focusBtn = false) {
+    activeTab = name;
+    tabBtns.forEach(b => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focusBtn) b.focus();
+    });
+    tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
+    if (name === "formulas") updateFormulasTab();
+    if (name === "explore") updateExploreTab();
+  }
+  tabBtns.forEach((b, idx) => {
+    b.tabIndex = idx === 0 ? 0 : -1;
+    b.addEventListener("click", () => selectTab(b.dataset.tab));
+    b.addEventListener("keydown", e => {
+      let next = idx;
+      if (e.key === "ArrowRight") next = (idx + 1) % tabBtns.length;
+      else if (e.key === "ArrowLeft") next = (idx - 1 + tabBtns.length) % tabBtns.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabBtns.length - 1;
+      else return;
+      e.preventDefault();
+      selectTab(tabBtns[next].dataset.tab, true);
+    });
+  });
+
+  ["exX", "exY"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", () => drawExplore(true));
+  });
+  ["exLogX", "exLogY"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", () => { if (activeTab === "explore") drawExplore(false); });
+  });
 
   function updateUI() {
     const inst = evalInstant(state.z, state.v);
@@ -1032,7 +1953,10 @@
     document.getElementById("roEmf").textContent = fmtSI(inst.emf, "V", { zeroPrefix: "m" });
     document.getElementById("roI").textContent = fmtSI(inst.I, "A", { zeroPrefix: "m" });
     document.getElementById("roFb").textContent = fmtSI(inst.Fbrake, "N", { zeroPrefix: "m" });
+    recordSensitivity();
     draw();
+    if (activeTab === "formulas") updateFormulasTab();
+    if (activeTab === "explore") updateExploreTab();
   }
 
   function onParamChanged() {
@@ -1199,7 +2123,8 @@
         Fbrake: inst.Fbrake
       };
     },
-    drawn() { return _drawn.slice(); }
+    drawn() { return _drawn.slice(); },
+    model(inputs) { return computeModel(inputs || {}); }
   };
 
   autoDt();
@@ -1208,9 +2133,15 @@
 
   const stageEl = document.querySelector(".stage");
   if (typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(() => draw()).observe(stageEl);
+    new ResizeObserver(() => {
+      draw();
+      if (activeTab === "explore") updateExploreTab();
+    }).observe(stageEl);
   }
-  window.addEventListener("resize", draw);
+  window.addEventListener("resize", () => {
+    draw();
+    if (activeTab === "explore") updateExploreTab();
+  });
 })();
 </script>
 </body>

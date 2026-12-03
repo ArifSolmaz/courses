@@ -89,9 +89,111 @@
 
   .ctrl {
     grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
-    padding: 7px 9px; background: var(--panel);
+    padding: 6px 8px; background: var(--panel);
     border-left: 1px solid var(--border);
     min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .tab-bar {
+    display: flex; flex-wrap: wrap; gap: 3px; flex: none;
+    padding-bottom: 4px; border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    flex: 1 1 auto; font-family: var(--sans); font-size: 12px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap; line-height: 1.15;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tab-btn[aria-selected="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .tab-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column;
+  }
+  .tab-panel[hidden] { display: none !important; }
+  .tab-controls {
+    display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto; min-height: 0;
+  }
+  .tab-rich {
+    display: flex; flex-direction: column; gap: 8px; padding-right: 2px;
+    font-size: 12.5px; line-height: 1.4; color: var(--ink);
+  }
+  .rich-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 9px; min-width: 0;
+  }
+  .rich-card h3 {
+    margin: 0 0 5px; font-size: 13px; font-weight: 700; color: var(--accent);
+  }
+  .rich-card p, .rich-card li { margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; }
+  .rich-card ul, .rich-card ol { margin: 2px 0 4px; padding-left: 17px; }
+  .rich-card p:last-child, .rich-card ul:last-child { margin-bottom: 0; }
+
+  math { font-size: 13.5px; color: var(--ink); }
+  math[display="block"] {
+    margin: 5px 0; padding: 4px 6px;
+    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    background: var(--bg); border-radius: 4px;
+  }
+  .work-sub math[display="block"] {
+    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  }
+  .sym-list {
+    display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
+    font-size: 12px; color: var(--muted); margin: 4px 0;
+  }
+  .sym-list dt { font-family: var(--mono); font-weight: 700; color: var(--ink); font-size: 12px; }
+  .sym-list dd { margin: 0; font-size: 12px; }
+
+  .ex-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px;
+  }
+  .ex-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ex-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ex-field select {
+    width: 100%; height: 26px; font-size: 12px; font-family: var(--sans);
+    padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--ink);
+  }
+  .ex-toggles {
+    display: flex; align-items: center; gap: 12px; margin: 3px 0 5px;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+  }
+  .ex-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; }
+  .ex-cv {
+    display: block; width: 100%; height: 190px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+  }
+  .ex-cv.err { height: 165px; }
+
+  .sens-tbl {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sens-tbl th, .sens-tbl td {
+    padding: 3px 5px; border-bottom: 1px solid var(--border); text-align: left; font-size: 12px;
+  }
+  .sens-tbl th { font-weight: 700; color: var(--muted); background: var(--bg); }
+  .sens-tbl td:nth-child(2), .sens-tbl td:nth-child(4) { text-align: right; font-family: var(--mono); }
+  .sens-tbl td:nth-child(3) { text-align: center; font-weight: 700; }
+  .dir-up { color: var(--green); }
+  .dir-dn { color: var(--accent2); }
+  .dir-eq { color: var(--muted); }
+
+  .exp-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 5px; padding: 6px 8px; margin-bottom: 6px;
+  }
+  .exp-card:last-child { margin-bottom: 0; }
+  .exp-title { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 3px; }
+  .exp-pred {
+    font-size: 12px; background: #fef3c7; color: #78350f;
+    padding: 4px 6px; border-radius: 4px; margin: 4px 0;
+  }
+  .exp-ans { margin-top: 4px; font-size: 12px; }
+  .exp-ans summary {
+    cursor: pointer; font-weight: 600; color: var(--accent); font-size: 12px;
   }
   .seg-label {
     font-family: var(--sans); font-size: 12px; font-weight: 700;
@@ -124,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -152,7 +260,7 @@
     .hbtn { font-size: 12px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(190px, 1fr) auto auto;
+      grid-template-rows: minmax(180px, 1fr) auto auto;
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -165,9 +273,15 @@
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
       display: flex; flex-direction: column; gap: 3px;
+      max-height: 48vh;
       padding: 4px 6px 5px;
       border-left: 0; border-top: 1px solid var(--border);
     }
+    .tab-bar { gap: 2px; padding-bottom: 3px; }
+    .tab-btn { font-size: 12px; padding: 3px 4px; }
+    .tab-controls { gap: 3px; }
+    .ex-cv { height: 155px; }
+    .ex-cv.err { height: 145px; }
     .seg-label { display: none; }
     .seg-row { gap: 3px; }
     .seg-btn { font-size: 12px; padding: 2px 5px; }
@@ -179,7 +293,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -213,58 +327,221 @@
       <div class="ro"><span class="ro-k">Source Law</span><span class="ro-v" id="roLaw">—</span></div>
     </section>
 
-    <aside class="ctrl" aria-label="Source parameters">
-      <div class="seg-row" role="group" aria-label="Magnetic field source">
-        <button type="button" class="seg-btn" data-src="wire" aria-pressed="false">Wire</button>
-        <button type="button" class="seg-btn" data-src="loop" aria-pressed="false">Loop</button>
-        <button type="button" class="seg-btn" data-src="solenoid" aria-pressed="true">Solenoid</button>
-        <button type="button" class="seg-btn" data-src="toroid" aria-pressed="false">Toroid</button>
+    <aside class="ctrl" aria-label="Source parameters and learning tabs">
+      <div class="tab-bar" role="tablist" aria-label="Side panel sections">
+        <button type="button" class="tab-btn" role="tab" id="tab-controls" aria-selected="true" aria-controls="tp-controls" data-tab="controls">Controls</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-formulas" aria-selected="false" aria-controls="tp-formulas" data-tab="formulas">Formulas</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-how" aria-selected="false" aria-controls="tp-how" data-tab="how">How it works</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-explore" aria-selected="false" aria-controls="tp-explore" data-tab="explore">Explore</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-guide" aria-selected="false" aria-controls="tp-guide" data-tab="guide">Guide</button>
       </div>
 
-      <div class="ctl-grid">
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slI">Current I</label>
-            <span class="ctl-num-wrap"><input id="numI" type="number" min="0.5" max="20" step="0.5" value="5"><span class="ctl-u">A</span></span>
+      <div class="tab-body">
+        <div class="tab-panel tab-controls" role="tabpanel" id="tp-controls" aria-labelledby="tab-controls" data-tab="controls">
+          <div class="seg-row" role="group" aria-label="Magnetic field source">
+            <button type="button" class="seg-btn" data-src="wire" aria-pressed="false">Wire</button>
+            <button type="button" class="seg-btn" data-src="loop" aria-pressed="false">Loop</button>
+            <button type="button" class="seg-btn" data-src="solenoid" aria-pressed="true">Solenoid</button>
+            <button type="button" class="seg-btn" data-src="toroid" aria-pressed="false">Toroid</button>
           </div>
-          <input id="slI" type="range" min="0.5" max="20" step="0.5" value="5">
+
+          <div class="ctl-grid">
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slI">Current I</label>
+                <span class="ctl-num-wrap"><input id="numI" type="number" min="0.5" max="20" step="0.5" value="5"><span class="ctl-u">A</span></span>
+              </div>
+              <input id="slI" type="range" min="0.5" max="20" step="0.5" value="5">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slR" id="lblR">Coil Radius R</label>
+                <span class="ctl-num-wrap"><input id="numR" type="number" min="1" max="20" step="0.5" value="5"><span class="ctl-u">cm</span></span>
+              </div>
+              <input id="slR" type="range" min="1" max="20" step="0.5" value="5">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slN" id="lblN">Turn Density n</label>
+                <span class="ctl-num-wrap"><input id="numN" type="number" min="1" max="1000" step="10" value="400"><span class="ctl-u" id="uN">/m</span></span>
+              </div>
+              <input id="slN" type="range" min="1" max="1000" step="10" value="400">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slKm">Core Perm. κ_m</label>
+                <span class="ctl-num-wrap"><input id="numKm" type="number" min="1" max="500" step="1" value="1"><span class="ctl-u">×μ₀</span></span>
+              </div>
+              <input id="slKm" type="range" min="1" max="500" step="1" value="1">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slP" id="lblP">Axial Probe z</label>
+                <span class="ctl-num-wrap"><input id="numP" type="number" min="0" max="25" step="0.5" value="5"><span class="ctl-u">cm</span></span>
+              </div>
+              <input id="slP" type="range" min="0" max="25" step="0.5" value="5">
+            </div>
+          </div>
+
+          <div class="note">
+            <strong>Core Amplification:</strong> Ferromagnetic cores (<math><msub><mi>κ</mi><mi>m</mi></msub><mo>≫</mo><mn>1</mn></math>) boost the field as
+            <math><mi>B</mi><mo>=</mo><msub><mi>κ</mi><mi>m</mi></msub><msub><mi>B</mi><mtext>air</mtext></msub></math>, while toroidal windings confine flux inside the ring-shaped core away from nearby sensors.
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slR" id="lblR">Coil Radius R</label>
-            <span class="ctl-num-wrap"><input id="numR" type="number" min="1" max="20" step="0.5" value="5"><span class="ctl-u">cm</span></span>
-          </div>
-          <input id="slR" type="range" min="1" max="20" step="0.5" value="5">
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-formulas" aria-labelledby="tab-formulas" data-tab="formulas" hidden>
+          <div id="formulasMount"></div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slN" id="lblN">Turn Density n</label>
-            <span class="ctl-num-wrap"><input id="numN" type="number" min="1" max="1000" step="10" value="400"><span class="ctl-u" id="uN">/m</span></span>
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-how" aria-labelledby="tab-how" data-tab="how" hidden>
+          <div class="rich-card">
+            <h3>1. Physical Model</h3>
+            <p>Steady currents create magnetic fields governed by the Biot-Savart law and, for high-symmetry conductors (long wire, ideal solenoid, toroid), by Ampère's law <math><mo>∮</mo><mi>B</mi><mo>⋅</mo><mi>d</mi><mi>l</mi><mo>=</mo><msub><mi>κ</mi><mi>m</mi></msub><msub><mi>μ</mi><mn>0</mn></msub><msub><mi>I</mi><mtext>enc</mtext></msub></math>.</p>
+            <p>Inserting a linear ferromagnetic or ferrite core aligns microscopic magnetic domains along the applied field, scaling internal flux density by the relative permeability <math><msub><mi>κ</mi><mi>m</mi></msub></math>.</p>
           </div>
-          <input id="slN" type="range" min="1" max="1000" step="10" value="400">
+          <div class="rich-card">
+            <h3>2. Assumptions &amp; Idealizations</h3>
+            <ul>
+              <li>Steady DC current <math><mi>I</mi></math> carried by thin, closely wound filamentary conductors with negligible helical pitch.</li>
+              <li>Linear, isotropic, non-saturating core material with constant <math><msub><mi>κ</mi><mi>m</mi></msub></math> (ignores magnetic hysteresis and saturation knees).</li>
+              <li>Infinitely long straight wire in Wire mode and completely enclosed windings with zero exterior leakage in Toroid mode.</li>
+              <li>Axial-only exact Biot-Savart evaluation in Loop mode and finite-solenoid reference mode (<math><mi>L</mi><mo>=</mo><mi>max</mi><mo>(</mo><mn>20</mn><mtext> cm</mtext><mo>,</mo><mn>6</mn><mi>R</mi><mo>)</mo></math>).</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>3. Validity Limits</h3>
+            <ul>
+              <li><strong>Finite solenoid end effects:</strong> Ideal <math><mi>B</mi><mo>=</mo><msub><mi>κ</mi><mi>m</mi></msub><msub><mi>μ</mi><mn>0</mn></msub><mi>n</mi><mi>I</mi></math> overpredicts the center field by more than 5% when aspect ratio <math><mi>L</mi><mo>/</mo><mi>R</mi><mo>&lt;</mo><mn>6.1</mn></math>, and falls to 50% right at the coil mouths (<math><mi>z</mi><mo>=</mo><mo>±</mo><mi>L</mi><mo>/</mo><mn>2</mn></math>).</li>
+              <li><strong>Wire core &amp; toroid walls:</strong> Inside a real wire of radius <math><mi>a</mi></math>, <math><mi>B</mi><mo>∝</mo><mi>r</mi></math> rather than diverging at <math><mi>r</mi><mo>→</mo><mn>0</mn></math>. For a toroid, the <math><mn>1</mn><mo>/</mo><mi>r</mi></math> law applies only inside the ring-shaped core cavity; outside and inside the central hole, <math><mi>B</mi><mo>≈</mo><mn>0</mn></math>.</li>
+              <li><strong>Core saturation:</strong> Real ferrites saturate near 0.3–0.5 T and silicon steel near 1.5–2.0 T, limiting linear amplification at high <math><mi>n</mi><mi>I</mi></math>.</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>4. Computation Method</h3>
+            <p>All field readouts and 1D axial/radial curves are computed via closed-form Ampère and Biot-Savart formulas inside pure <code>window.demo.model(inputs)</code>, alongside the exact closed-form finite solenoid integral.</p>
+            <p>2D cross-section field lines for Loop and Solenoid modes are traced by 2nd-order midpoint streamline integration of a 12-point azimuthal Biot-Savart quadrature (superposed over 9 discrete rings for the solenoid).</p>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slKm">Core Perm. κ_m</label>
-            <span class="ctl-num-wrap"><input id="numKm" type="number" min="1" max="500" step="1" value="1"><span class="ctl-u">×μ₀</span></span>
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-explore" aria-labelledby="tab-explore" data-tab="explore" hidden>
+          <div class="rich-card">
+            <h3>Parameter Sweep</h3>
+            <div class="ex-row">
+              <div class="ex-field">
+                <label for="exX">X-axis Input</label>
+                <select id="exX">
+                  <option value="I" selected>Current I (A)</option>
+                  <option value="probe">Probe pos r/z (m)</option>
+                  <option value="R">Radius R (m)</option>
+                  <option value="N">Turns N or n</option>
+                  <option value="kappaM">Core κ_m</option>
+                </select>
+              </div>
+              <div class="ex-field">
+                <label for="exY">Y-axis Output</label>
+                <select id="exY">
+                  <option value="B" selected>Field B (T)</option>
+                  <option value="B_finite">Finite Solenoid B</option>
+                  <option value="B_air">Air-Core B₀</option>
+                  <option value="B_ref">Ref Overlay B</option>
+                </select>
+              </div>
+            </div>
+            <div class="ex-toggles">
+              <label><input type="checkbox" id="exLogX"> Log X</label>
+              <label><input type="checkbox" id="exLogY"> Log Y</label>
+            </div>
+            <canvas id="exploreCv" class="ex-cv" width="300" height="190" aria-label="Parameter sweep plot"></canvas>
           </div>
-          <input id="slKm" type="range" min="1" max="500" step="1" value="1">
+
+          <div class="rich-card">
+            <h3>Live Sensitivity</h3>
+            <table class="sens-tbl">
+              <thead><tr><th>Output</th><th>Current</th><th>Dir</th><th>Δ%</th></tr></thead>
+              <tbody id="sensBody"></tbody>
+            </table>
+          </div>
+
+          <div class="rich-card">
+            <h3>Scaling Laws</h3>
+            <math display="block"><msub><mi>B</mi><mtext>wire</mtext></msub><mo>∝</mo><mfrac><mrow><msub><mi>κ</mi><mi>m</mi></msub><mi>I</mi></mrow><mi>r</mi></mfrac><mo>,</mo><mspace width="0.5em"/><msub><mi>B</mi><mtext>sol</mtext></msub><mo>∝</mo><msub><mi>κ</mi><mi>m</mi></msub><mi>n</mi><mi>I</mi></math>
+            <math display="block"><msub><mi>B</mi><mtext>loop</mtext></msub><mo>(</mo><mi>z</mi><mo>≫</mo><mi>R</mi><mo>)</mo><mo>∝</mo><mfrac><mrow><msub><mi>κ</mi><mi>m</mi></msub><mi>N</mi><mi>I</mi><msup><mi>R</mi><mn>2</mn></msup></mrow><msup><mi>z</mi><mn>3</mn></msup></mfrac></math>
+            <math display="block"><msub><mi>B</mi><mtext>tor</mtext></msub><mo>∝</mo><mfrac><mrow><msub><mi>κ</mi><mi>m</mi></msub><mi>N</mi><mi>I</mi></mrow><mi>r</mi></mfrac></math>
+          </div>
+
+          <div class="rich-card">
+            <h3>Approx Error: Infinite vs Finite Solenoid</h3>
+            <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="Infinite versus finite solenoid error versus aspect ratio"></canvas>
+            <p>Center-field error <math><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>B</mi><mtext>fin</mtext></msub><mo>(</mo><mn>0</mn><mo>)</mo><mo>/</mo><msub><mi>B</mi><mtext>ideal</mtext></msub><mo>)</mo></math> versus aspect ratio <math><mi>L</mi><mo>/</mo><mi>R</mi></math>. Drops below 5% once <math><mi>L</mi><mo>/</mo><mi>R</mi><mo>&gt;</mo><mn>6.1</mn></math>.</p>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slP" id="lblP">Axial Probe z</label>
-            <span class="ctl-num-wrap"><input id="numP" type="number" min="0" max="25" step="0.5" value="5"><span class="ctl-u">cm</span></span>
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
+          <div class="rich-card">
+            <h3>What This Simulation Shows</h3>
+            <p>The left diagram renders a 2D magnetic cross-section with current direction markers (<math><mo>⊙</mo></math> out of page in orange, <math><mo>⊗</mo></math> into page in blue), directional field lines, and a green probe dot. Shaded core tint deepens when <math><msub><mi>κ</mi><mi>m</mi></msub><mo>&gt;</mo><mn>1</mn></math>.</p>
+            <p>The right graph plots <math><mi>B</mi></math> versus axial distance <math><mi>z</mi></math> or radial distance <math><mi>r</mi></math>, comparing the primary law (blue) against a reference overlay (orange: finite Biot-Savart in Solenoid mode, air-core <math><msub><mi>κ</mi><mi>m</mi></msub><mo>=</mo><mn>1</mn></math> otherwise).</p>
           </div>
-          <input id="slP" type="range" min="0" max="25" step="0.5" value="5">
-        </div>
-      </div>
 
-      <div class="note">
-        <strong>Mechatronics tie:</strong> Solenoid valves &amp; toroidal inductors use ferromagnetic cores (<em>κ_m ≫ 1</em>) to boost <em>B</em> while confining stray flux away from nearby sensor circuits.
+          <div class="rich-card">
+            <h3>Controls at a Glance</h3>
+            <ul>
+              <li><strong>Wire / Loop / Solenoid / Toroid:</strong> Switch the conductor geometry and active Ampère/Biot-Savart law.</li>
+              <li><strong>Overlay Ref / Reset:</strong> Toggle the orange reference curve or restore default parameters.</li>
+              <li><strong>I, R, n / N, κ_m, Probe sliders:</strong> Adjust current, coil radius, turn density or total turns, core permeability, and probe coordinate.</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>What to Look at First</h3>
+            <p>On initial <em>Solenoid</em> load, compare the flat blue dashed ideal line against the curved orange Biot-Savart profile: inside the middle third the field is nearly uniform, but near the coil mouths it rolls off sharply to half strength.</p>
+          </div>
+
+          <div class="rich-card">
+            <h3>Guided Experiments</h3>
+            <div class="exp-card">
+              <div class="exp-title">1. Solenoid End-Fringing Drop</div>
+              <p><strong>Setup:</strong> Reset to defaults (<em>Solenoid</em>, <math><mi>I</mi><mo>=</mo><mn>5</mn><mtext> A</mtext></math>, <math><mi>R</mi><mo>=</mo><mn>5</mn><mtext> cm</mtext></math>, <math><mi>n</mi><mo>=</mo><mn>400</mn><mtext> /m</mtext></math>, <math><msub><mi>κ</mi><mi>m</mi></msub><mo>=</mo><mn>1</mn></math>; coil length <math><mi>L</mi><mo>=</mo><mn>30</mn><mtext> cm</mtext></math>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> How does the finite solenoid field at the mouth (<math><mi>z</mi><mo>=</mo><mn>15</mn><mtext> cm</mtext></math>) compare with the center (<math><mi>z</mi><mo>=</mo><mn>0</mn><mtext> cm</mtext></math>)?</div>
+              <p><strong>Try it:</strong> Move <em>Axial Probe z</em> to <math><mn>0</mn><mtext> cm</mtext></math>, record <em>Finite B(z)</em>, then slide to <math><mn>15</mn><mtext> cm</mtext></math>.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>At the center <math><mi>z</mi><mo>=</mo><mn>0</mn></math>, <math><msub><mi>B</mi><mtext>fin</mtext></msub><mo>=</mo><mn>2.39</mn><mtext> mT</mtext></math> (about 95% of ideal <math><mn>2.51</mn><mtext> mT</mtext></math>). At the mouth <math><mi>z</mi><mo>=</mo><mn>15</mn><mtext> cm</mtext></math>, only half of the solenoid extends to one side, so <math><msub><mi>B</mi><mtext>fin</mtext></msub></math> drops by half to <math><mn>1.24</mn><mtext> mT</mtext></math>.</p></details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">2. Toroid Core Amplification &amp; Confinement</div>
+              <p><strong>Setup:</strong> Click <em>Toroid</em>, keep <math><mi>I</mi><mo>=</mo><mn>5</mn><mtext> A</mtext></math>, <math><mi>R</mi><mo>=</mo><mn>5</mn><mtext> cm</mtext></math>, <math><mi>N</mi><mo>=</mo><mn>400</mn></math>, probe <math><mi>r</mi><mo>=</mo><mn>5</mn><mtext> cm</mtext></math>, <math><msub><mi>κ</mi><mi>m</mi></msub><mo>=</mo><mn>1</mn></math>.</p>
+              <div class="exp-pred"><strong>Predict first:</strong> If you raise <math><msub><mi>κ</mi><mi>m</mi></msub></math> from <math><mn>1</mn></math> to <math><mn>100</mn></math>, how much stronger is <math><mi>B</mi></math> inside the core, and what happens outside the core?</div>
+              <p><strong>Try it:</strong> Increase <em>Core Perm. κ_m</em> to <math><mn>100</mn></math> and compare <em>Field B</em> against <em>Air B (κ=1)</em>.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Field <math><mi>B</mi></math> jumps 100× from <math><mn>8.00</mn><mtext> mT</mtext></math> to <math><mn>800</mn><mtext> mT</mtext></math> while the air baseline stays at <math><mn>8.00</mn><mtext> mT</mtext></math>. Because every Ampèrian loop outside the toroid encloses zero net current, stray exterior field remains zero.</p></details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">3. Loop 1/z³ Roll-Off vs Wire 1/r Decay</div>
+              <p><strong>Setup:</strong> Switch to <em>Loop</em> (<math><mi>R</mi><mo>=</mo><mn>5</mn><mtext> cm</mtext></math>, <math><mi>N</mi><mo>=</mo><mn>400</mn></math>, <math><mi>I</mi><mo>=</mo><mn>5</mn><mtext> A</mtext></math>, <math><msub><mi>κ</mi><mi>m</mi></msub><mo>=</mo><mn>1</mn></math>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> When doubling probe distance from <math><mn>10</mn><mtext> cm</mtext></math> to <math><mn>20</mn><mtext> cm</mtext></math>, which geometry decays faster: Loop or Wire?</div>
+              <p><strong>Try it:</strong> Compare <em>Field B</em> at <math><mn>10</mn><mtext> cm</mtext></math> and <math><mn>20</mn><mtext> cm</mtext></math> in <em>Loop</em> mode, then repeat in <em>Wire</em> mode.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>In <em>Wire</em> mode, <math><mi>B</mi><mo>∝</mo><mn>1</mn><mo>/</mo><mi>r</mi></math> drops by exactly 2× (<math><mn>10.0</mn><mtext> µT</mtext></math> to <math><mn>5.00</mn><mtext> µT</mtext></math>). In <em>Loop</em> mode, far-field dipole decay scales as <math><mn>1</mn><mo>/</mo><msup><mi>z</mi><mn>3</mn></msup></math>, dropping by more than 6× (<math><mn>2.25</mn><mtext> mT</mtext></math> down to <math><mn>359</mn><mtext> µT</mtext></math>).</p></details>
+            </div>
+          </div>
+
+          <div class="rich-card">
+            <h3>Common Misconceptions</h3>
+            <ul>
+              <li><strong>Myth:</strong> A solenoid's internal field scales with coil radius <math><mi>R</mi></math>. <strong>Reality:</strong> Ideal <math><mi>B</mi><mo>=</mo><msub><mi>κ</mi><mi>m</mi></msub><msub><mi>μ</mi><mn>0</mn></msub><mi>n</mi><mi>I</mi></math> depends only on turn density <math><mi>n</mi></math>, current <math><mi>I</mi></math>, and core <math><msub><mi>κ</mi><mi>m</mi></msub></math>; radius <math><mi>R</mi></math> enters only through finite-length end effects.</li>
+              <li><strong>Myth:</strong> The field inside a toroid is completely uniform. <strong>Reality:</strong> Ampère's law gives <math><mi>B</mi><mo>∝</mo><mn>1</mn><mo>/</mo><mi>r</mi></math>, so flux is denser along the inner core wall than the outer wall.</li>
+              <li><strong>Myth:</strong> A high-<math><msub><mi>κ</mi><mi>m</mi></msub></math> core gives stronger fields for free. <strong>Reality:</strong> Increasing <math><msub><mi>κ</mi><mi>m</mi></msub></math> raises inductance <math><mi>L</mi></math> proportionally, requiring <math><msub><mi>κ</mi><mi>m</mi></msub></math> times more stored energy <math><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>L</mi><msup><mi>I</mi><mn>2</mn></msup></math> from the power supply.</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>Mechatronics &amp; Engineering Link</h3>
+            <p>Proportional hydraulic solenoid valves, electromagnetic relays, and toroidal EMI chokes on motor-driver PCBs pair high-<math><msub><mi>κ</mi><mi>m</mi></msub></math> iron or ferrite cores with closed-flux geometries to maximize force and inductance without corrupting nearby Hall-effect or magnetometer sensors.</p>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
@@ -316,6 +593,23 @@
     const t1 = (z + half) / Math.hypot(z + half, R);
     const t2 = (z - half) / Math.hypot(z - half, R);
     return 0.5 * kappaM * MU0 * n * I * (t1 - t2);
+  }
+
+  function computeModel(overrides = {}) {
+    const source = overrides.source !== undefined ? String(overrides.source) : state.source;
+    const I = overrides.I !== undefined ? Number(overrides.I) : state.I;
+    const R = overrides.R !== undefined ? Number(overrides.R) : state.R;
+    const turnVal = source === "solenoid"
+      ? (overrides.n !== undefined ? Number(overrides.n) : (overrides.N !== undefined ? Number(overrides.N) : state.N))
+      : (overrides.N !== undefined ? Number(overrides.N) : (overrides.n !== undefined ? Number(overrides.n) : state.N));
+    const kappaM = overrides.kappaM !== undefined ? Number(overrides.kappaM) : state.kappaM;
+    const probe = overrides.probe !== undefined ? Number(overrides.probe) : state.probe;
+    const B = fieldAt(source, I, R, turnVal, kappaM, probe);
+    const B_air = fieldAt(source, I, R, turnVal, 1, probe);
+    const L_sol = Math.max(0.20, 6 * R);
+    const B_finite = finiteSolenoidAt(I, R, turnVal, kappaM, probe);
+    const B_ref = source === "solenoid" ? B_finite : B_air;
+    return { B, B_finite, B_air, B_ref, L_sol };
   }
 
   const SUPER_MAP = { "0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","-":"⁻","+":"" };
@@ -940,9 +1234,19 @@
     ctx.font = tickFont;
     const yTicks = [];
     let maxTickW = 24;
+    let bZeroUnit = "T";
     for (let k = 0; k <= yTickCount; k++) {
       const bv = (1 - k / yTickCount) * bMax;
-      const lbl = k === yTickCount ? "0" : fmtSI(bv, "T");
+      let lbl;
+      if (k === yTickCount) {
+        lbl = "0 " + bZeroUnit;
+      } else {
+        lbl = fmtSI(bv, "T");
+        if (k === 0) {
+          const parts = lbl.split(" ");
+          if (parts.length > 1) bZeroUnit = parts[parts.length - 1];
+        }
+      }
       yTicks.push({ k, lbl });
       maxTickW = Math.max(maxTickW, ctx.measureText(lbl).width);
     }
@@ -950,9 +1254,9 @@
     const gx0 = plotX + Math.ceil(Math.max(48, maxTickW + 10));
     const gr = stacked ? 12 : 16;
     const gt = plotY + 24;
-    const gb = stacked ? 36 : 42;
+    const gb = stacked ? 40 : 44;
     const pw = Math.max(70, plotX + plotW - gx0 - gr);
-    const ph = Math.max(58, plotY + plotH - gt - gb);
+    const ph = Math.max(48, plotY + plotH - gt - gb);
 
     const xOf = xv => gx0 + ((xv - xMin) / (xMax - xMin)) * pw;
     const yOf = bv => gt + ph - (Math.min(bMax, Math.max(0, bv)) / bMax) * ph;
@@ -1033,16 +1337,16 @@
     for (let k = 0; k <= 4; k++) {
       const xv = xMin + (k / 4) * (xMax - xMin);
       const al = k === 0 ? "left" : k === 4 ? "right" : "center";
-      placer.place((xv * 100).toFixed(0), xOf(xv), gt + ph + 11, {
-        align: al, font: tickFont, color: "#58544e", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+      placer.place((xv * 100).toFixed(0), xOf(xv), gt + ph + 10, {
+        align: al, font: tickFont, color: "#58544e", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
       });
     }
     placer.place(
       stacked
         ? (src === "wire" || src === "toroid" ? "r (cm)" : "z (cm)")
         : (src === "wire" || src === "toroid" ? "Radial distance r (cm)" : "Axial position z (cm)"),
-      gx0 + pw / 2, gt + ph + 28,
-      { font: titleFont, color: "#58544e", bg: null, padX: 2, padY: 1, offsets: [[0, 0]] }
+      gx0 + pw / 2, gt + ph + 29,
+      { font: titleFont, color: "#58544e", bg: null, padX: 2, padY: 0, offsets: [[0, 0]] }
     );
 
     // Y-ticks
@@ -1073,17 +1377,470 @@
     }
   }
 
+  // --- Rich 5-Tab MathML, Explore Sweep, Sensitivity & Error Plot ---
+  function mEsc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function mVal(str) {
+    const s = String(str).trim();
+    const m = s.match(/^([−+-]?\d+(?:\.\d+)?)\s*(?:×\s*10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+))?\s*(.*)$/);
+    if (!m) return `<mtext>${mEsc(s)}</mtext>`;
+    const num = `<mn>${mEsc(m[1])}</mn>`;
+    const supMap = { "⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9","⁻":"−" };
+    const pow = m[2] ? `<mo>×</mo><msup><mn>10</mn><mn>${m[2].split("").map(c => supMap[c] || c).join("")}</mn></msup>` : "";
+    const unit = m[3] ? `<mspace width="0.22em"/><mtext>${mEsc(m[3])}</mtext>` : "";
+    return `<mrow>${num}${pow}${unit}</mrow>`;
+  }
+  const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
+  const mSqrt = x => `<msqrt><mrow>${x}</mrow></msqrt>`;
+  const mSub = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
+  const mBlock = inner => `<math display="block">${inner}</math>`;
+
+  const formulasMount = document.getElementById("formulasMount");
+  const exXEl = document.getElementById("exX");
+  const exYEl = document.getElementById("exY");
+  const exLogXEl = document.getElementById("exLogX");
+  const exLogYEl = document.getElementById("exLogY");
+  const exploreCv = document.getElementById("exploreCv");
+  const errCv = document.getElementById("errCv");
+  const sensBody = document.getElementById("sensBody");
+
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+  const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
+  let activeTab = "controls";
+
+  function mBaseSI(val, unit = "") {
+    if (!Number.isFinite(val)) return `<mi>∞</mi>`;
+    const uPart = unit ? `<mspace width="0.2em"/><mtext>${unit}</mtext>` : "";
+    if (val === 0 || Math.abs(val) < 1e-30) {
+      return `<mrow><mn>0</mn>${uPart}</mrow>`;
+    }
+    const abs = Math.abs(val);
+    const signMo = val < 0 ? `<mo>−</mo>` : "";
+    if (abs >= 0.0009995 && abs < 9995) {
+      return `<mrow>${signMo}<mn>${fmtSig(abs, 3)}</mn>${uPart}</mrow>`;
+    }
+    let exp = Math.floor(Math.log10(abs));
+    let mant = abs / Math.pow(10, exp);
+    let mStr = fmtSig(mant, 3);
+    if (parseFloat(mStr) >= 10) { mant /= 10; exp += 1; mStr = fmtSig(mant, 3); }
+    const expStr = exp < 0 ? `−${Math.abs(exp)}` : `${exp}`;
+    return `<mrow>${signMo}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${expStr}</mn></msup>${uPart}</mrow>`;
+  }
+  const mPowBase = (val, unit, exp) => `<msup><mrow><mo>(</mo>${mBaseSI(val, unit)}<mo>)</mo></mrow><mn>${exp}</mn></msup>`;
+  function updateFormulasTab() {
+    if (!formulasMount) return;
+    const m = computeModel();
+    const src = state.source;
+    const mu0Math = `<mn>4</mn><mi>π</mi><mo>×</mo><msup><mn>10</mn><mn>−7</mn></msup><mspace width="0.22em"/><mtext>T·m/A</mtext>`;
+    const kmM = `<mn>${state.kappaM.toFixed(0)}</mn>`;
+    const iM = mBaseSI(state.I, "A");
+    const rM = mBaseSI(state.R, "m");
+    const pM = mBaseSI(state.probe, "m");
+    const bBase = mBaseSI(m.B, "T");
+    const bM = mVal(fmtB(m.B));
+
+    let activeCard = "";
+    if (src === "wire") {
+      const subW = Math.abs(state.probe) > 1e-6
+        ? mBlock(`<mi>B</mi><mo>=</mo>${mFrac(`${kmM}<mo>⋅</mo>${mu0Math}<mo>⋅</mo>${iM}`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${pM}`)}<mo>=</mo>${bM}`)
+        : mBlock(`<mi>B</mi><mo>=</mo><mtext>Probe at r = 0 (wire center)</mtext>`);
+      activeCard = `<div class="rich-card">
+        <h3>Straight Wire Field (<math><mi>B</mi></math>)</h3>
+        ${mBlock(`<mi>B</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}`)}
+        <dl class="sym-list">
+          <dt>I</dt><dd>Steady wire current (A)</dd>
+          <dt>r</dt><dd>Radial distance from wire axis (m)</dd>
+          <dt>κ_m</dt><dd>Relative permeability of surrounding medium</dd>
+        </dl>
+        <div class="work-sub">${subW}</div>
+      </div>`;
+    } else if (src === "loop") {
+      const sVal = Math.hypot(state.R, state.probe);
+      activeCard = `<div class="rich-card">
+        <h3>Circular Loop Axial Field (<math><mi>B</mi></math>)</h3>
+        ${mBlock(`<mi>B</mi><mo>(</mo><mi>z</mi><mo>)</mo><mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi><msup><mi>R</mi><mn>2</mn></msup>`, `<mn>2</mn><msup><mi>s</mi><mn>3</mn></msup>`)}`)}
+        ${mBlock(`<mi>s</mi><mo>=</mo>${mSqrt(`<msup><mi>R</mi><mn>2</mn></msup><mo>+</mo><msup><mi>z</mi><mn>2</mn></msup>`)}`)}
+        <dl class="sym-list">
+          <dt>N, R</dt><dd>Loop turns and coil radius (m)</dd>
+          <dt>z, s</dt><dd>Axial distance and slant distance from rim (m)</dd>
+        </dl>
+        <div class="work-sub">
+          ${mBlock(`<mi>s</mi><mo>=</mo>${mSqrt(`<msup><mrow><mo>(</mo>${rM}<mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo>${pM}<mo>)</mo></mrow><mn>2</mn></msup>`)}<mo>=</mo>${mVal(fmtSI(sVal, "m"))}`)}
+          ${mBlock(`<mi>B</mi><mo>=</mo>${mFrac(`${kmM}<mo>⋅</mo>${mu0Math}<mo>⋅</mo><mn>${state.N.toFixed(0)}</mn><mo>⋅</mo>${iM}<mo>⋅</mo><msup><mrow><mo>(</mo>${rM}<mo>)</mo></mrow><mn>2</mn></msup>`, `<mn>2</mn><mo>⋅</mo>${mPowBase(sVal, "m", 3)}`)}<mo>=</mo>${bM}`)}
+        </div>
+      </div>`;
+    } else if (src === "solenoid") {
+      activeCard = `<div class="rich-card">
+        <h3>Ideal Long Solenoid Field (<math><mi>B</mi></math>)</h3>
+        ${mBlock(`${mSub("B", "ideal")}<mo>=</mo>${mSub("κ", "m")}${mSub("μ", "0")}<mi>n</mi><mi>I</mi>`)}
+        <dl class="sym-list">
+          <dt>n</dt><dd>Turn density per unit length (turns/m)</dd>
+          <dt>I</dt><dd>Solenoid coil current (A)</dd>
+          <dt>κ_m</dt><dd>Core relative permeability (dimensionless)</dd>
+        </dl>
+        <div class="work-sub">${mBlock(`${mSub("B", "ideal")}<mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}<mo>⋅</mo><mn>${state.N.toFixed(0)}</mn><mspace width="0.2em"/><mtext>/m</mtext><mo>⋅</mo>${iM}<mo>=</mo>${bM}`)}</div>
+      </div>`;
+    } else {
+      const subT = Math.abs(state.probe) > 1e-6
+        ? mBlock(`<mi>B</mi><mo>=</mo>${mFrac(`${kmM}<mo>⋅</mo>${mu0Math}<mo>⋅</mo><mn>${state.N.toFixed(0)}</mn><mo>⋅</mo>${iM}`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${pM}`)}<mo>=</mo>${bM}`)
+        : mBlock(`<mi>B</mi><mo>=</mo><mtext>Probe at r = 0 (inside central hole)</mtext>`);
+      activeCard = `<div class="rich-card">
+        <h3>Toroid Core Field (<math><mi>B</mi></math>)</h3>
+        ${mBlock(`<mi>B</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}`)}
+        <dl class="sym-list">
+          <dt>N</dt><dd>Total turns wound around ring-shaped core</dd>
+          <dt>r</dt><dd>Radial probe coordinate inside core (m)</dd>
+        </dl>
+        <div class="work-sub">${subT}</div>
+      </div>`;
+    }
+
+    const halfL = m.L_sol * 0.5;
+    const aSol = state.probe + halfL, bSol = state.probe - halfL;
+    const c1 = aSol / Math.hypot(aSol, state.R);
+    const c2 = bSol / Math.hypot(bSol, state.R);
+
+    const refCard = src === "solenoid"
+      ? `<div class="rich-card">
+          <h3>Finite Solenoid Biot-Savart (<math>${mSub("B", "fin")}</math>)</h3>
+          ${mBlock(`${mSub("B", "fin")}<mo>(</mo><mi>z</mi><mo>)</mo><mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}${mSub("B", "ideal")}<mo>(</mo>${mFrac("<mi>a</mi>", mSqrt("<msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup>"))}<mo>−</mo>${mFrac("<mi>b</mi>", mSqrt("<msup><mi>b</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup>"))}<mo>)</mo>`)}
+          <dl class="sym-list">
+            <dt>a, b</dt><dd><math><mi>z</mi><mo>+</mo><mi>L</mi><mo>/</mo><mn>2</mn></math> and <math><mi>z</mi><mo>−</mo><mi>L</mi><mo>/</mo><mn>2</mn></math> with <math><mi>L</mi><mo>=</mo>${mVal(fmtSI(m.L_sol, "m"))}</math></dd>
+          </dl>
+          <div class="work-sub">${mBlock(`${mSub("B", "fin")}<mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}<mo>⋅</mo>${bBase}<mo>⋅</mo><mo>(</mo><mn>${fmtSig(c1, 3)}</mn><mo>−</mo><mo>(</mo><mn>${fmtSig(c2, 3)}</mn><mo>)</mo><mo>)</mo><mo>=</mo>${mVal(fmtB(m.B_finite))}`)}</div>
+        </div>`
+      : `<div class="rich-card">
+          <h3>Air-Core Baseline (<math>${mSub("B", "air")}</math>)</h3>
+          ${mBlock(`${mSub("B", "air")}<mo>=</mo>${mFrac("<mi>B</mi>", mSub("κ", "m"))}`)}
+          <dl class="sym-list">
+            <dt>B_air</dt><dd>Reference magnetic field with air core (<math>${mSub("κ", "m")}<mo>=</mo><mn>1</mn></math>)</dd>
+          </dl>
+          <div class="work-sub">${mBlock(`${mSub("B", "air")}<mo>=</mo>${mFrac(bBase, kmM)}<mo>=</mo>${mVal(fmtB(m.B_air))}`)}</div>
+        </div>`;
+
+    const muEff = state.kappaM * MU0;
+    const coreCard = `<div class="rich-card">
+      <h3>Core Permeability (<math>${mSub("κ", "m")}</math>) &amp; Winding</h3>
+      ${mBlock(`<mi>μ</mi><mo>=</mo>${mSub("κ", "m")}${mSub("μ", "0")}`)}
+      <dl class="sym-list">
+        <dt>μ</dt><dd>Effective magnetic permeability of core (T·m/A)</dd>
+        <dt>Probe</dt><dd>${src === "wire" || src === "toroid" ? "Radial r" : "Axial z"} = ${(state.probe * 100).toFixed(1)} cm; ${src === "solenoid" ? `n = ${state.N.toFixed(0)} /m` : (src === "wire" ? "1 wire" : `N = ${state.N.toFixed(0)} turns`)}</dd>
+      </dl>
+      <div class="work-sub">${mBlock(`<mi>μ</mi><mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}<mo>=</mo>${mVal(fmtSci(muEff, "T·m/A", 3))}`)}</div>
+    </div>`;
+
+    const lawCard = `<div class="rich-card">
+      <h3>All Four Source Laws</h3>
+      ${mBlock(`${mSub("B", "wire")}<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}<mo>,</mo><mspace width="0.5em"/>${mSub("B", "sol")}<mo>=</mo>${mSub("κ", "m")}${mSub("μ", "0")}<mi>n</mi><mi>I</mi>`)}
+      ${mBlock(`${mSub("B", "loop")}<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi><msup><mi>R</mi><mn>2</mn></msup>`, `<mn>2</mn><msup><mi>s</mi><mn>3</mn></msup>`)}<mo>,</mo><mspace width="0.5em"/>${mSub("B", "tor")}<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}`)}
+    </div>`;
+
+    formulasMount.innerHTML = activeCard + refCard + coreCard + lawCard;
+  }
+
+  function drawExplorePlot(cvEl, cfg) {
+    if (!cvEl || !cvEl.offsetParent || cvEl.clientWidth < 20 || cvEl.clientHeight < 20) return;
+    const { ctx, w, h } = fitCanvas(cvEl);
+    ctx.clearRect(0, 0, w, h);
+
+    const { xs, ys, curX, curY, xLabel, yLabel, xUnit, yUnit, logX, logY, threshY, threshLabel } = cfg;
+    const pts = [];
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], y = ys[i];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (logX && x <= 0) continue;
+      if (logY && y <= 0) continue;
+      pts.push([x, y]);
+    }
+
+    const placer = createLabelPlacer(ctx, w, h, 3);
+    if (pts.length < 2) {
+      placer.place("Log scale needs positive values", w / 2, h / 2, {
+        font: "600 12px system-ui, sans-serif", color: "#b45309", bg: "#fef3c7"
+      });
+      return;
+    }
+
+    const tx = v => logX ? Math.log10(v) : v;
+    const ty = v => logY ? Math.log10(v) : v;
+    let xLo = Math.min(...pts.map(p => tx(p[0]))), xHi = Math.max(...pts.map(p => tx(p[0])));
+    let yLo = Math.min(...pts.map(p => ty(p[1]))), yHi = Math.max(...pts.map(p => ty(p[1])));
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      yLo = Math.min(yLo, ty(threshY));
+      yHi = Math.max(yHi, ty(threshY));
+    }
+    if (xHi - xLo < 1e-12) { xLo -= 0.5; xHi += 0.5; }
+    if (yHi - yLo < 1e-12) { yLo -= 0.5; yHi += 0.5; }
+    const yPad = (yHi - yLo) * 0.12;
+    yLo -= yPad; yHi += yPad;
+
+    const fmtTick = (val, unit, isLog) => {
+      if (isLog) return "10" + toSuper(Math.round(val));
+      if (unit === "%") return fmtSig(val, 2) + "%";
+      if (unit === "turns") return String(Math.round(val));
+      if (Math.abs(val) < 1e-12) return unit ? "0 " + unit : "0";
+      return fmtSI(val, unit, { sig: 2 });
+    };
+
+    const tickFont = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = tickFont;
+    const yTicks = [yLo, (yLo + yHi) / 2, yHi];
+    const yTickStrs = yTicks.map(v => fmtTick(v, yUnit, logY));
+    const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
+
+    const padL = Math.min(Math.floor(w * 0.38), Math.max(50, Math.ceil(maxYW + 18)));
+    const padR = 12, padT = 26, padB = 40;
+    const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
+    const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
+    const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
+
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(padL, padT, pw, ph);
+    ctx.strokeStyle = "#e5e1d8"; ctx.lineWidth = 1;
+    yTicks.forEach(yv => {
+      const py = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pw, py); ctx.stroke();
+    });
+    ctx.strokeStyle = "#c8c3b8"; ctx.strokeRect(padL, padT, pw, ph);
+
+    let pyThresh = null;
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      const pyT = toPY(threshY);
+      if (pyT >= padT && pyT <= padT + ph) {
+        pyThresh = pyT;
+        ctx.save(); ctx.strokeStyle = "#b91c1c"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, pyT); ctx.lineTo(padL + pw, pyT); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+    ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => {
+      const px = toPX(x), py = toPY(y);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    const validCur = Number.isFinite(curX) && Number.isFinite(curY) && (!logX || curX > 0) && (!logY || curY > 0);
+    if (validCur) {
+      const cx = toPX(curX), cy = toPY(curY);
+      if (cx >= padL - 2 && cx <= padL + pw + 2 && cy >= padT - 2 && cy <= padT + ph + 2) {
+        ctx.strokeStyle = "rgba(194,65,12,0.45)"; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph);
+        ctx.moveTo(padL, cy); ctx.lineTo(padL + pw, cy);
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#c2410c"; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    const hasU = (lbl, u) => !u || lbl.includes("(" + u + ")") || (u === "°" && (lbl.includes("°") || lbl.includes("(deg)")));
+    const xTitle = hasU(xLabel, xUnit) ? xLabel : `${xLabel} (${xUnit})`;
+    const yTitle = hasU(yLabel, yUnit) ? yLabel : `${yLabel} (${yUnit})`;
+
+    placer.place(`${yTitle} vs ${xTitle}`, 6, 10, {
+      align: "left", bg: null, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", padX: 2, padY: 0, offsets: [[0, 0]]
+    });
+    yTicks.forEach((yv, idx) => {
+      const rawPy = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      const py = idx === 0 ? rawPy - 6 : idx === 2 ? rawPy + 6 : rawPy;
+      placer.place(yTickStrs[idx], padL - 5, py, {
+        align: "right", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+      });
+    });
+    const xTickY = padT + ph + 10;
+    placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, {
+      align: "left", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+    });
+    placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, {
+      align: "right", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+    });
+    placer.place(xTitle, padL + pw / 2, h - 10, {
+      align: "center", bg: null, font: "600 12px system-ui, sans-serif", color: "#1e1c1a", padX: 2, padY: 0, offsets: [[0, 0]]
+    });
+
+    if (pyThresh !== null && threshLabel) {
+      placer.place(threshLabel, padL + pw - 4, pyThresh - 11, {
+        align: "right", font: tickFont, color: "#b91c1c", bg: "rgba(254,226,226,0.92)",
+        padX: 3, padY: 1, offsets: [[0, 0], [0, 22], [-28, -11], [-28, 22]]
+      });
+    }
+  }
+
+  const EX_INPUTS = {
+    I: { label: "Current I", min: 0.5, max: 20, unit: "A" },
+    probe: { label: "Probe pos", min: 0.005, max: 0.25, unit: "m" },
+    R: { label: "Radius R", min: 0.01, max: 0.20, unit: "m" },
+    N: { label: "Turns/n", min: 1, max: 1000, unit: "" },
+    kappaM: { label: "Core κ_m", min: 1, max: 500, unit: "" }
+  };
+  const EX_OUTPUTS = {
+    B: { label: "Field B", unit: "T" },
+    B_finite: { label: "Finite B", unit: "T" },
+    B_air: { label: "Air B₀", unit: "T" },
+    B_ref: { label: "Ref B", unit: "T" }
+  };
+  const SENS_SPEC = [
+    { key: "B", label: "Field B", unit: "T" },
+    { key: "B_finite", label: "Finite B", unit: "T" },
+    { key: "B_air", label: "Air B₀", unit: "T" }
+  ];
+  let prevOutputs = null;
+  let currOutputs = null;
+
+  function trackSensitivity(out) {
+    if (!currOutputs) {
+      currOutputs = { ...out };
+      prevOutputs = { ...out };
+      return;
+    }
+    const changed = SENS_SPEC.some(s => {
+      const a = currOutputs[s.key], b = out[s.key];
+      return Math.abs(b - a) > 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+    });
+    if (changed) {
+      prevOutputs = { ...currOutputs };
+      currOutputs = { ...out };
+    }
+  }
+
+  function renderSensitivityTable() {
+    if (!sensBody || !currOutputs || !prevOutputs) return;
+    sensBody.innerHTML = SENS_SPEC.map(s => {
+      const cur = currOutputs[s.key], prev = prevOutputs[s.key];
+      const delta = cur - prev;
+      const unchanged = Math.abs(delta) <= 1e-12 * Math.max(1, Math.abs(prev));
+      let dir = "—", cls = "dir-eq", pct = "0%";
+      if (!unchanged) {
+        dir = delta > 0 ? "↑" : "↓";
+        cls = delta > 0 ? "dir-up" : "dir-dn";
+        if (Math.abs(prev) > 1e-15) {
+          const p = (delta / Math.abs(prev)) * 100;
+          pct = (p > 0 ? "+" : "−") + fmtSig(Math.abs(p), 3) + "%";
+        } else {
+          pct = "new";
+        }
+      }
+      return `<tr><td>${s.label}</td><td>${fmtSI(cur, s.unit)}</td><td class="${cls}">${dir}</td><td class="${cls}">${pct}</td></tr>`;
+    }).join("");
+  }
+
+  function computeAutoLogY(ys, logXOn) {
+    const fin = ys.filter(Number.isFinite);
+    if (fin.length < 2 || fin.some(v => v < 0)) return false;
+    const pos = fin.filter(v => v > 0);
+    if (pos.length < 2) return false;
+    const yMn = Math.min(...pos), yMx = Math.max(...pos);
+    if (yMn <= 0) return false;
+    if (yMx / yMn > 100) return true;
+    return Boolean(logXOn && yMx > yMn * 1.001);
+  }
+  let lastExploreAutoKey = "";
+  function updateExploreTab(forceAutoLog = false) {
+    renderSensitivityTable();
+    const xKey = exXEl.value, yKey = exYEl.value;
+    const xMeta = EX_INPUTS[xKey], yMeta = EX_OUTPUTS[yKey];
+    const xMin = (xKey === "probe" && (state.source === "loop" || state.source === "solenoid")) ? 0 : xMeta.min;
+    const xMax = xMeta.max;
+    const autoKey = `${xKey}|${yKey}|${state.source}`;
+    const doAuto = forceAutoLog || autoKey !== lastExploreAutoKey;
+    if (doAuto) {
+      lastExploreAutoKey = autoKey;
+      exLogXEl.checked = xMin > 0 && (xMax / xMin) > 100;
+    }
+    const logX = exLogXEl.checked;
+    const nPts = 80;
+    const xs = [], ys = [];
+    for (let i = 0; i <= nPts; i++) {
+      let xv;
+      if (logX && xMax > 0) {
+        const lo = Math.max(xMin > 0 ? xMin : xMax * 1e-3, 1e-4);
+        xv = lo * Math.pow(xMax / lo, i / nPts);
+      } else {
+        xv = xMin + (i / nPts) * (xMax - xMin);
+      }
+      const res = computeModel({ [xKey]: xv });
+      xs.push(xv);
+      ys.push(res[yKey]);
+    }
+    if (doAuto) {
+      exLogYEl.checked = computeAutoLogY(ys, exLogXEl.checked);
+    }
+    const logY = exLogYEl.checked;
+    if (!exploreCv || !exploreCv.offsetParent) return;
+    const curRes = computeModel();
+    drawExplorePlot(exploreCv, {
+      xs, ys, curX: state[xKey], curY: curRes[yKey],
+      xLabel: xMeta.label, yLabel: yMeta.label, xUnit: xMeta.unit, yUnit: yMeta.unit,
+      logX, logY
+    });
+
+    // Approximation error: infinite solenoid mu0*n*I vs finite solenoid B_fin(0) vs aspect ratio L/R
+    const curRatio = curRes.L_sol / Math.max(1e-4, state.R);
+    const maxRatio = Math.max(15, Math.min(30, curRatio * 1.2));
+    const exs = [], eys = [];
+    for (let i = 0; i <= 70; i++) {
+      const a = 1.0 + (i / 70) * (maxRatio - 1.0);
+      exs.push(a);
+      eys.push((1 - a / Math.hypot(a, 2)) * 100);
+    }
+    const curErr = (1 - curRatio / Math.hypot(curRatio, 2)) * 100;
+    drawExplorePlot(errCv, {
+      xs: exs, ys: eys, curX: curRatio, curY: curErr,
+      xLabel: "Aspect L/R", yLabel: "Error", xUnit: "", yUnit: "%",
+      logX: false, logY: false, threshY: 5, threshLabel: "5% limit"
+    });
+  }
+
+  function selectTab(name, focusBtn = false) {
+    activeTab = name;
+    tabBtns.forEach(b => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focusBtn) b.focus();
+    });
+    tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
+    if (name === "formulas") updateFormulasTab();
+    if (name === "explore") updateExploreTab();
+  }
+  tabBtns.forEach((b, idx) => {
+    b.tabIndex = idx === 0 ? 0 : -1;
+    b.addEventListener("click", () => selectTab(b.dataset.tab));
+    b.addEventListener("keydown", e => {
+      let next = idx;
+      if (e.key === "ArrowRight") next = (idx + 1) % tabBtns.length;
+      else if (e.key === "ArrowLeft") next = (idx - 1 + tabBtns.length) % tabBtns.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabBtns.length - 1;
+      else return;
+      e.preventDefault();
+      selectTab(tabBtns[next].dataset.tab, true);
+    });
+  });
+  [exXEl, exYEl].forEach(el => {
+    if (el) el.addEventListener("change", () => updateExploreTab(true));
+  });
+  [exLogXEl, exLogYEl].forEach(el => {
+    if (el) el.addEventListener("change", () => updateExploreTab(false));
+  });
+
   function update() {
-    const B = fieldAt(state.source, state.I, state.R, state.N, state.kappaM, state.probe);
+    const m = computeModel();
+    trackSensitivity(m);
+    const B = m.B;
     document.getElementById("roB").textContent = fmtB(B);
     if (state.source === "solenoid") {
-      const bf = finiteSolenoidAt(state.I, state.R, state.N, state.kappaM, state.probe);
+      const bf = m.B_finite;
       document.getElementById("roRefK").textContent = "Finite B(z)";
       document.getElementById("roRef").textContent = fmtB(bf);
       document.getElementById("roLaw").textContent = "κ_m μ₀ n I";
       document.getElementById("roN").textContent = state.N.toFixed(0) + " /m";
     } else {
-      const bair = fieldAt(state.source, state.I, state.R, state.N, 1, state.probe);
+      const bair = m.B_air;
       document.getElementById("roRefK").textContent = "Air B (κ=1)";
       document.getElementById("roRef").textContent = fmtB(bair);
       document.getElementById("roLaw").textContent =
@@ -1095,6 +1852,8 @@
     document.getElementById("roPrb").textContent = (state.probe * 100).toFixed(1) + " cm";
     document.getElementById("roKm").textContent = state.kappaM.toFixed(0) + " ×";
     draw();
+    if (activeTab === "formulas") updateFormulasTab();
+    if (activeTab === "explore") updateExploreTab();
   }
 
   btnCompare.addEventListener("click", () => {
@@ -1116,7 +1875,13 @@
   }
   btnReset.addEventListener("click", reset);
 
-  new ResizeObserver(() => draw()).observe(stage);
+  new ResizeObserver(() => {
+    draw();
+    if (activeTab === "explore") updateExploreTab();
+  }).observe(stage);
+  window.addEventListener("resize", () => {
+    if (activeTab === "explore") updateExploreTab();
+  });
 
   window.demo = {
     setSource(s) { setSource(s); },
@@ -1138,7 +1903,8 @@
         B
       };
     },
-    drawn() { return _drawn.slice(); }
+    drawn() { return _drawn.slice(); },
+    model(inputs) { return computeModel(inputs || {}); }
   };
 
   setSource(DEFAULTS.source);

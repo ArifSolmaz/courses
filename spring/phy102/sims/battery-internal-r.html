@@ -226,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -286,7 +292,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -1209,6 +1215,16 @@
   const mSubT = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  function fmtBaseSI(val, unit = "", plus = false) {
+    if (!Number.isFinite(val)) return "—";
+    const v = snap0(val, 1e-14);
+    const pfx = (plus && v > 0) ? "+" : "";
+    if (v === 0) return `0${unit ? " " + unit : ""}`;
+    const abs = Math.abs(v);
+    if (abs >= 0.001 && abs < 10000) return pfx + fmtSig(v, 3) + (unit ? " " + unit : "");
+    return pfx + fmtSci(v, unit, 3);
+  }
+  const mBaseSI = (val, unit = "", plus = false) => mVal(fmtBaseSI(val, unit, plus));
 
   function computeModel(overrides = {}) {
     const emf = overrides.emf !== undefined ? Number(overrides.emf) : state.emf;
@@ -1311,8 +1327,14 @@
     }
     ctx.restore();
 
-    placer.place(`${yLabel} vs ${xLabel}`, padL + 2, 11, {
-      align: "left", bg: null, padX: 1, padY: 0, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0, 0]]
+    const xTitle = xUnit && !xLabel.includes(xUnit) ? `${xLabel} (${xUnit})` : xLabel;
+    const yTitle = yUnit && !yLabel.includes(yUnit) ? `${yLabel} (${yUnit})` : yLabel;
+    const hdrFont = "700 12px system-ui, sans-serif";
+    const hdrTxt = `${yTitle} vs ${xTitle}`;
+    ctx.font = hdrFont;
+    const hdrFitsRight = ctx.measureText(hdrTxt).width <= (w - padL - 8);
+    placer.place(hdrTxt, hdrFitsRight ? (padL + 2) : (w / 2), 11, {
+      align: hdrFitsRight ? "left" : "center", bg: null, padX: 1, padY: 0, font: hdrFont, color: "#1e1c1a", offsets: [[0, 0]]
     });
     yTicks.forEach((yv, idx) => {
       const rawPy = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
@@ -1322,7 +1344,7 @@
     const xTickY = padT + ph + 12;
     placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, { align: "left", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]] });
     placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, { align: "right", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]] });
-    placer.place(xLabel, padL + pw / 2, h - 10, {
+    placer.place(xTitle, padL + pw / 2, h - 10, {
       align: "center", bg: null, padX: 1, padY: 0, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0, 0]]
     });
 
@@ -1374,18 +1396,39 @@
   const exLogY = document.getElementById("exLogY");
   EX_INPUTS.forEach(inp => { const o = document.createElement("option"); o.value = inp.key; o.textContent = inp.label; exXSel.appendChild(o); });
   EX_OUTPUTS.forEach(out => { const o = document.createElement("option"); o.value = out.key; o.textContent = out.label; exYSel.appendChild(o); });
+  function autoSetExploreLog() {
+    const xSpec = EX_INPUTS.find(s => s.key === exXSel.value) || EX_INPUTS[0];
+    const ySpec = EX_OUTPUTS.find(s => s.key === exYSel.value) || EX_OUTPUTS[0];
+    const wantLogX = xSpec.min > 0 && (xSpec.max / xSpec.min) > 100;
+    exLogX.checked = wantLogX;
+    const lo = wantLogX ? Math.max(1e-12, xSpec.min) : xSpec.min;
+    const hi = xSpec.max;
+    let yMin = 1e300, yMax = -1e300, allPos = true;
+    for (let i = 0; i <= 40; i++) {
+      const f = i / 40;
+      const x = wantLogX ? Math.pow(10, Math.log10(lo) + f * (Math.log10(hi) - Math.log10(lo))) : (lo + f * (hi - lo));
+      const y = computeModel({ [xSpec.key]: x })[ySpec.key];
+      if (!Number.isFinite(y) || y <= 0) { allPos = false; break; }
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+    }
+    exLogY.checked = allPos && yMin > 0 && (yMax / yMin) > 100;
+  }
   exXSel.value = "rLoad";
   exYSel.value = "Pload";
-  [exXSel, exYSel, exLogX, exLogY].forEach(el => el.addEventListener("change", () => updateExploreTab()));
+  autoSetExploreLog();
+  [exXSel, exYSel].forEach(el => el.addEventListener("change", () => { autoSetExploreLog(); updateExploreTab(); }));
+  [exLogX, exLogY].forEach(el => el.addEventListener("change", () => updateExploreTab()));
 
   function updateFormulasTab() {
     const mount = document.getElementById("formulasMount");
     if (!mount) return;
     const r = computeModel();
     const pPre = siPrefixFor(Math.max(r.Pmax, r.Pload, r.Pint));
-    const sE = fmtSI(r.emf, "V", { sig: 3 });
-    const sRi = fmtSI(r.rInt, "Ω", { sig: 3 });
-    const sRL = fmtSI(r.rLoad, "Ω", { sig: 3 });
+    const bE = mBaseSI(r.emf, "V");
+    const bRi = mBaseSI(r.rInt, "Ω");
+    const bRL = mBaseSI(r.rLoad, "Ω");
+    const bI = mBaseSI(r.I, "A");
     const sI = fmtSI(snap0(r.I), "A", { sig: 3 });
     const sVt = fmtSI(snap0(r.Vterm), "V", { sig: 3 });
     const sPl = fmtSI(snap0(r.Pload), "W", { sig: 3, zeroPrefix: pPre });
@@ -1401,7 +1444,7 @@
           <dt>ε</dt><dd>Open-circuit battery EMF (V)</dd>
           <dt>r_int, R_L</dt><dd>Internal and load resistances (Ω)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(mVal(sE), `${mVal(sRi)}<mo>+</mo>${mVal(sRL)}`)}<mo>=</mo>${mVal(sI)}`)}</div>
+        <div class="work-sub">${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(bE, `${bRi}<mo>+</mo>${bRL}`)}<mo>=</mo>${mVal(sI)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1410,7 +1453,7 @@
         <dl class="sym-list">
           <dt>I r_int</dt><dd>Internal voltage sag under load (V)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSubT("V", "term")}<mo>=</mo>${mVal(sE)}<mo>−</mo>${mVal(sI)}<mo>⋅</mo>${mVal(sRi)}<mo>=</mo>${mVal(sVt)}`)}</div>
+        <div class="work-sub">${mBlock(`${mSubT("V", "term")}<mo>=</mo>${bE}<mo>−</mo>${bI}<mo>⋅</mo>${bRi}<mo>=</mo>${mVal(sVt)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1419,7 +1462,7 @@
         <dl class="sym-list">
           <dt>P_L</dt><dd>Useful electrical power delivered to load (W)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("P", "L")}<mo>=</mo>${mSup(`<mo>(</mo>${mVal(sI)}<mo>)</mo>`, "<mn>2</mn>")}<mo>⋅</mo>${mVal(sRL)}<mo>=</mo>${mVal(sPl)}`)}</div>
+        <div class="work-sub">${mBlock(`${mSub("P", "L")}<mo>=</mo>${mSup(`<mo>(</mo>${bI}<mo>)</mo>`, "<mn>2</mn>")}<mo>⋅</mo>${bRL}<mo>=</mo>${mVal(sPl)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1428,7 +1471,7 @@
         <dl class="sym-list">
           <dt>Condition</dt><dd>Achieved at matched load R_L = r_int (W)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSubT("P", "max")}<mo>=</mo>${mFrac(mSup(`<mo>(</mo>${mVal(sE)}<mo>)</mo>`, "<mn>2</mn>"), `<mn>4</mn><mo>⋅</mo>${mVal(sRi)}`)}<mo>=</mo>${mVal(sPm)}`)}</div>
+        <div class="work-sub">${mBlock(`${mSubT("P", "max")}<mo>=</mo>${mFrac(mSup(`<mo>(</mo>${bE}<mo>)</mo>`, "<mn>2</mn>"), `<mn>4</mn><mo>⋅</mo>${bRi}`)}<mo>=</mo>${mVal(sPm)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1437,7 +1480,7 @@
         <dl class="sym-list">
           <dt>η</dt><dd>Fraction of battery power reaching load (%)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>η</mi><mo>=</mo>${mFrac(mVal(sRL), `${mVal(sRi)}<mo>+</mo>${mVal(sRL)}`)}<mo>=</mo>${mVal(sEff)}`)}</div>
+        <div class="work-sub">${mBlock(`<mi>η</mi><mo>=</mo>${mFrac(bRL, `${bRi}<mo>+</mo>${bRL}`)}<mo>=</mo>${mVal(sEff)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1446,7 +1489,7 @@
         <dl class="sym-list">
           <dt>P_int</dt><dd>Joule heat wasted inside the battery (W)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSubT("P", "int")}<mo>=</mo>${mSup(`<mo>(</mo>${mVal(sI)}<mo>)</mo>`, "<mn>2</mn>")}<mo>⋅</mo>${mVal(sRi)}<mo>=</mo>${mVal(sPi)}`)}</div>
+        <div class="work-sub">${mBlock(`${mSubT("P", "int")}<mo>=</mo>${mSup(`<mo>(</mo>${bI}<mo>)</mo>`, "<mn>2</mn>")}<mo>⋅</mo>${bRi}<mo>=</mo>${mVal(sPi)}`)}</div>
       </div>`
     ].join("");
   }

@@ -14,6 +14,7 @@ Flags:
 - `tiny`      canvas text smaller than 11.5 CSS px
 - `badnum`    NaN / Infinity / undefined / null drawn on the canvas
 - `badreadout` NaN / Infinity / undefined / null in the HTML readouts
+- `inputcut`  a visible `<input type="number">` is too narrow for its value (or its slider's longest min/max/step value)
 - `error`     JavaScript errors; `scroll` page larger than the viewport
 
 ```bash
