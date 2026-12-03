@@ -89,10 +89,99 @@
 
   .ctrl {
     grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
-    padding: 7px 9px; background: var(--panel);
+    padding: 6px 8px; background: var(--panel);
     border-left: 1px solid var(--border);
     min-height: 0; min-width: 0; overflow: hidden;
   }
+  .tab-bar {
+    display: flex; flex-wrap: wrap; gap: 3px; flex: none;
+    padding-bottom: 4px; border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    flex: 1 1 auto; font-family: var(--sans); font-size: 12px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap; line-height: 1.15;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tab-btn[aria-selected="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .tab-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column;
+  }
+  .tab-panel[hidden] { display: none !important; }
+  .tab-controls {
+    display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto; min-height: 0;
+  }
+  .tab-rich {
+    display: flex; flex-direction: column; gap: 8px; padding-right: 2px;
+    font-size: 12.5px; line-height: 1.4; color: var(--ink);
+  }
+  .rich-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 9px; min-width: 0;
+  }
+  .rich-card h3 {
+    margin: 0 0 5px; font-size: 13px; font-weight: 700; color: var(--accent);
+  }
+  .rich-card p, .rich-card li { margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; }
+  .rich-card ul, .rich-card ol { margin: 2px 0 4px; padding-left: 17px; }
+  .rich-card p:last-child, .rich-card ul:last-child { margin-bottom: 0; }
+  math { font-size: 13.5px; color: var(--ink); }
+  math[display="block"] {
+    margin: 5px 0; padding: 4px 6px;
+    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    background: var(--bg); border-radius: 4px;
+  }
+  .work-sub math[display="block"] {
+    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 13px;
+  }
+  .sym-list {
+    display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
+    font-size: 12px; color: var(--muted); margin: 4px 0;
+  }
+  .sym-list dt { font-family: var(--mono); font-weight: 700; color: var(--ink); }
+  .sym-list dd { margin: 0; }
+  .ex-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px; }
+  .ex-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ex-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ex-field select {
+    width: 100%; height: 26px; font-size: 12px; font-family: var(--sans);
+    padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--ink);
+  }
+  .ex-toggles {
+    display: flex; align-items: center; gap: 12px; margin: 3px 0 5px;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+  }
+  .ex-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .ex-cv {
+    display: block; width: 100%; height: 185px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+  }
+  .ex-cv.err { height: 165px; }
+  .sens-tbl { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .sens-tbl th, .sens-tbl td { padding: 3px 5px; border-bottom: 1px solid var(--border); text-align: left; }
+  .sens-tbl th { font-weight: 700; color: var(--muted); background: var(--bg); }
+  .sens-tbl td:nth-child(2), .sens-tbl td:nth-child(4) { text-align: right; font-family: var(--mono); }
+  .sens-tbl td:nth-child(3) { text-align: center; font-weight: 700; }
+  .dir-up { color: var(--green); }
+  .dir-dn { color: var(--accent2); }
+  .dir-eq { color: var(--muted); }
+  .exp-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 5px; padding: 6px 8px; margin-bottom: 6px;
+  }
+  .exp-card:last-child { margin-bottom: 0; }
+  .exp-title { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 3px; }
+  .exp-pred {
+    font-size: 12px; background: #fef3c7; color: #78350f;
+    padding: 4px 6px; border-radius: 4px; margin: 4px 0;
+  }
+  .exp-ans { margin-top: 4px; font-size: 12px; }
+  .exp-ans summary { cursor: pointer; font-weight: 600; color: var(--accent); font-size: 12px; }
   .seg-label {
     font-family: var(--sans); font-size: 12px; font-weight: 700;
     color: var(--muted); line-height: 1.15; margin-bottom: -2px;
@@ -166,14 +255,19 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 3px; padding: 2px 6px 3px;
     }
-    .ro { padding: 2px 5px; }
+    .ro { padding: 2px 3px; }
     .ro-k { font-size: 12px; line-height: 1.1; }
-    .ro-v { font-size: 14px; line-height: 1.15; }
+    .ro-v { font-size: 14px; line-height: 1.15; letter-spacing: -0.025em; }
     .ctrl {
       display: flex; flex-direction: column; gap: 3px;
-      padding: 4px 6px 5px;
+      max-height: 52vh; padding: 4px 6px 5px;
       border-left: 0; border-top: 1px solid var(--border);
     }
+    .tab-bar { gap: 2px; padding-bottom: 3px; }
+    .tab-btn { font-size: 12px; padding: 3px 4px; }
+    .tab-controls { gap: 3px; }
+    .ex-cv { height: 155px; }
+    .ex-cv.err { height: 145px; }
     .seg-label { display: none; }
     .seg-row { gap: 3px; }
     .seg-btn { font-size: 12px; padding: 2px 3px; }
@@ -215,53 +309,181 @@
       <div class="ro"><span class="ro-k">Frequency f</span><span class="ro-v" id="roFreq">2.40 GHz</span></div>
       <div class="ro"><span class="ro-k">Wavelength λ</span><span class="ro-v" id="roLam">125 mm</span></div>
       <div class="ro"><span class="ro-k">Photon E (eV)</span><span class="ro-v" id="roEv">9.93 µeV</span></div>
-      <div class="ro"><span class="ro-k">Photon E (J)</span><span class="ro-v" id="roEj">1.59 × 10⁻²⁴ J</span></div>
+      <div class="ro"><span class="ro-k">Photon E (J)</span><span class="ro-v" id="roEj">1.59 × 10⁻²⁴</span></div>
       <div class="ro"><span class="ro-k">Cu Skin Depth</span><span class="ro-v" id="roSkin">1.33 µm</span></div>
     </section>
 
     <aside class="ctrl">
-      <div class="seg-row" role="group" aria-label="RF and Microwave presets">
-        <button type="button" class="seg-btn" data-preset="rfid" data-f="13.56e6" aria-pressed="false">RFID</button>
-        <button type="button" class="seg-btn" data-preset="wifi" data-f="2.4e9" aria-pressed="true">Wi-Fi</button>
-        <button type="button" class="seg-btn" data-preset="radar" data-f="77e9" aria-pressed="false">Radar</button>
-        <button type="button" class="seg-btn" data-preset="ir" data-f="3e13" aria-pressed="false">IR</button>
-      </div>
-      <div class="seg-row" role="group" aria-label="Optical and High-Energy presets">
-        <button type="button" class="seg-btn" data-preset="lidar" data-f="3.3126e14" aria-pressed="false">LiDAR</button>
-        <button type="button" class="seg-btn" data-preset="green" data-f="5.635e14" aria-pressed="false">Green</button>
-        <button type="button" class="seg-btn" data-preset="uv" data-f="8.213e14" aria-pressed="false">UV</button>
-        <button type="button" class="seg-btn" data-preset="xray" data-f="3e18" aria-pressed="false">X-Ray</button>
-        <button type="button" class="seg-btn" data-preset="gamma" data-f="3e20" aria-pressed="false">Gamma</button>
+      <div class="tab-bar" role="tablist" aria-label="Simulation panels">
+        <button type="button" class="tab-btn" role="tab" id="tab-controls" data-tab="controls" aria-selected="true" aria-controls="tp-controls" tabindex="0">Controls</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-formulas" data-tab="formulas" aria-selected="false" aria-controls="tp-formulas" tabindex="-1">Formulas</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-how" data-tab="how" aria-selected="false" aria-controls="tp-how" tabindex="-1">How it works</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-explore" data-tab="explore" aria-selected="false" aria-controls="tp-explore" tabindex="-1">Explore</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-guide" data-tab="guide" aria-selected="false" aria-controls="tp-guide" tabindex="-1">Guide</button>
       </div>
 
-      <div class="ctl-grid">
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slLogF">Log₁₀ freq (Hz)</label>
-            <span class="ctl-num-wrap"><input type="number" id="numLogF" min="1" max="22" step="0.02" value="9.38"><span class="ctl-u">log₁₀</span></span>
+      <div class="tab-body">
+        <div class="tab-panel tab-controls" id="tp-controls" data-tab="controls" role="tabpanel" aria-labelledby="tab-controls">
+          <div class="seg-row" role="group" aria-label="RF and Microwave presets">
+            <button type="button" class="seg-btn" data-preset="rfid" data-f="13.56e6" aria-pressed="false">RFID</button>
+            <button type="button" class="seg-btn" data-preset="wifi" data-f="2.4e9" aria-pressed="true">Wi-Fi</button>
+            <button type="button" class="seg-btn" data-preset="radar" data-f="77e9" aria-pressed="false">Radar</button>
+            <button type="button" class="seg-btn" data-preset="ir" data-f="3e13" aria-pressed="false">IR</button>
           </div>
-          <input type="range" id="slLogF" min="1" max="22" step="0.02" value="9.38">
+          <div class="seg-row" role="group" aria-label="Optical and High-Energy presets">
+            <button type="button" class="seg-btn" data-preset="lidar" data-f="3.3126e14" aria-pressed="false">LiDAR</button>
+            <button type="button" class="seg-btn" data-preset="green" data-f="5.635e14" aria-pressed="false">Green</button>
+            <button type="button" class="seg-btn" data-preset="uv" data-f="8.213e14" aria-pressed="false">UV</button>
+            <button type="button" class="seg-btn" data-preset="xray" data-f="3e18" aria-pressed="false">X-Ray</button>
+            <button type="button" class="seg-btn" data-preset="gamma" data-f="3e20" aria-pressed="false">Gamma</button>
+          </div>
+
+          <div class="ctl-grid">
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slLogF">Log₁₀ freq (Hz)</label>
+                <span class="ctl-num-wrap"><input type="number" id="numLogF" min="1" max="22" step="0.02" value="9.38"><span class="ctl-u">log₁₀</span></span>
+              </div>
+              <input type="range" id="slLogF" min="1" max="22" step="0.02" value="9.38">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slLogL">Log₁₀ λ (m)</label>
+                <span class="ctl-num-wrap"><input type="number" id="numLogL" min="-13.52" max="7.48" step="0.02" value="-0.90"><span class="ctl-u">log₁₀</span></span>
+              </div>
+              <input type="range" id="slLogL" min="-13.52" max="7.48" step="0.02" value="-0.90">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slCmpF">Compare B log₁₀ f</label>
+                <span class="ctl-num-wrap"><input type="number" id="numCmpF" min="1" max="22" step="0.02" value="14.52"><span class="ctl-u">log₁₀</span></span>
+              </div>
+              <input type="range" id="slCmpF" min="1" max="22" step="0.02" value="14.52">
+            </div>
+          </div>
+
+          <div class="note">
+            <strong>One spectrum, one speed <math><mi>c</mi></math>:</strong> Every band obeys <math><mi>c</mi><mo>=</mo><mi>f</mi><mi>λ</mi></math> and photon energy <math><mi>E</mi><mo>=</mo><mi>h</mi><mi>f</mi></math>. Marker A (Wi-Fi) vs Marker B (LiDAR): <math><msup><mn>10</mn><mn>5</mn></msup><mo>×</mo></math> higher <math><mi>f</mi></math> gives <math><msup><mn>10</mn><mn>5</mn></msup><mo>×</mo></math> shorter <math><mi>λ</mi></math> and higher photon energy.
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slLogL">Log₁₀ λ (m)</label>
-            <span class="ctl-num-wrap"><input type="number" id="numLogL" min="-13.52" max="7.48" step="0.02" value="-0.90"><span class="ctl-u">log₁₀</span></span>
-          </div>
-          <input type="range" id="slLogL" min="-13.52" max="7.48" step="0.02" value="-0.90">
+        <div class="tab-panel tab-rich" id="tp-formulas" data-tab="formulas" role="tabpanel" aria-labelledby="tab-formulas" hidden>
+          <div id="formulasMount"></div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slCmpF">Compare B log₁₀ f</label>
-            <span class="ctl-num-wrap"><input type="number" id="numCmpF" min="1" max="22" step="0.02" value="14.52"><span class="ctl-u">log₁₀</span></span>
+        <div class="tab-panel tab-rich" id="tp-how" data-tab="how" role="tabpanel" aria-labelledby="tab-how" hidden>
+          <div class="rich-card">
+            <h3>Physical Model</h3>
+            <p>All electromagnetic radiation — from power-line ELF waves to nuclear gamma rays — consists of transverse oscillating electric and magnetic fields traveling in vacuum at <math><mi>c</mi></math>. Frequency <math><mi>f</mi></math> uniquely determines both classical wavelength <math><mi>λ</mi></math> and quantum photon energy <math><mi>E</mi></math>.</p>
           </div>
-          <input type="range" id="slCmpF" min="1" max="22" step="0.02" value="14.52">
+          <div class="rich-card">
+            <h3>Key Assumptions</h3>
+            <ul>
+              <li>Vacuum propagation (<math><mi>n</mi><mo>=</mo><mn>1</mn></math>, phase velocity <math><mi>v</mi><mo>=</mo><mi>c</mi></math>).</li>
+              <li>Monochromatic single-frequency carrier wave.</li>
+              <li>Good-conductor ohmic skin depth in pure room-temperature copper (<math><msub><mi>σ</mi><mtext>Cu</mtext></msub><mo>=</mo><mn>5.96</mn><mo>×</mo><msup><mn>10</mn><mn>7</mn></msup><mspace width="0.2em"/><mtext>S/m</mtext></math>).</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>Validity &amp; Limits</h3>
+            <ul>
+              <li><strong>Conductor skin depth:</strong> Assumes <math><mi>σ</mi><mo>≫</mo><mn>2</mn><mi>π</mi><mi>f</mi><msub><mi>ε</mi><mn>0</mn></msub></math> and frequencies well below copper's optical plasma/interband regime (~<math><msup><mn>10</mn><mn>13</mn></msup></math> Hz).</li>
+              <li><strong>Classical thermal radiation:</strong> Above ~600 GHz at 300 K, classical Rayleigh–Jeans equipartition diverges from Planck's quantum law because <math><mi>h</mi><mi>f</mi></math> is no longer small compared to <math><msub><mi>k</mi><mi>B</mi></msub><mi>T</mi></math>.</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>Computation Method</h3>
+            <p>Exact closed-form evaluation across 21 decades in logarithmic frequency space (<math><msup><mn>10</mn><mn>1</mn></msup></math> to <math><msup><mn>10</mn><mn>22</mn></msup><mspace width="0.2em"/><mtext>Hz</mtext></math>), with piecewise visible-spectrum RGB conversion (380–750 nm) and direct band-boundary lookup.</p>
+          </div>
         </div>
-      </div>
 
-      <div class="note">
-        <strong>One spectrum, one speed c:</strong> Every band obeys c = fλ and photon energy E = hf. Compare Marker A (2.4 GHz Wi-Fi) vs Marker B (905 nm LiDAR): 10⁵× higher f means 10⁵× shorter λ and 10⁵× higher photon energy!
+        <div class="tab-panel tab-rich" id="tp-explore" data-tab="explore" role="tabpanel" aria-labelledby="tab-explore" hidden>
+          <div class="rich-card">
+            <h3>Parameter Sweep</h3>
+            <div class="ex-row">
+              <div class="ex-field">
+                <label for="exX">X-axis input</label>
+                <select id="exX">
+                  <option value="freq" selected>Frequency f (Hz)</option>
+                  <option value="lambda">Wavelength λ (m)</option>
+                </select>
+              </div>
+              <div class="ex-field">
+                <label for="exY">Y-axis output</label>
+                <select id="exY">
+                  <option value="energyEV" selected>Photon E (eV)</option>
+                  <option value="lambda">Wavelength λ (m)</option>
+                  <option value="skinCu">Cu Skin Depth δ (m)</option>
+                  <option value="energyJ">Photon E (J)</option>
+                </select>
+              </div>
+            </div>
+            <div class="ex-toggles">
+              <label><input type="checkbox" id="exLogX" checked> Log X</label>
+              <label><input type="checkbox" id="exLogY" checked> Log Y</label>
+            </div>
+            <canvas id="exploreCv" class="ex-cv" width="300" height="190" aria-label="Parameter sweep plot"></canvas>
+          </div>
+
+          <div class="rich-card">
+            <h3>Live Output Sensitivity</h3>
+            <table class="sens-tbl">
+              <thead><tr><th>Quantity</th><th>Value</th><th>Dir</th><th>Δ%</th></tr></thead>
+              <tbody id="sensBody"></tbody>
+            </table>
+          </div>
+
+          <div class="rich-card">
+            <h3>Scaling Laws</h3>
+            <math display="block"><mi>λ</mi><mo>∝</mo><msup><mi>f</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mspace width="0.9em"/><mi>E</mi><mo>∝</mo><mi>f</mi><mspace width="0.9em"/><mi>δ</mi><mo>∝</mo><msup><mi>f</mi><mrow><mo>−</mo><mn>1</mn><mo>/</mo><mn>2</mn></mrow></msup></math>
+            <p>Each 100× rise in frequency shortens <math><mi>λ</mi></math> by 100×, multiplies photon energy by 100×, and shrinks copper skin depth <math><mi>δ</mi></math> by 10×.</p>
+          </div>
+
+          <div class="rich-card">
+            <h3>Rayleigh–Jeans vs Planck Quantum Error (300 K)</h3>
+            <p>Classical equipartition error <math><mo>|</mo><mfrac><mrow><msup><mi>e</mi><mi>x</mi></msup><mo>−</mo><mn>1</mn></mrow><mi>x</mi></mfrac><mo>−</mo><mn>1</mn><mo>|</mo></math> (<math><mi>x</mi><mo>=</mo><mfrac><mrow><mi>h</mi><mi>f</mi></mrow><mrow><msub><mi>k</mi><mi>B</mi></msub><mi>T</mi></mrow></mfrac></math>) vs <math><mi>f</mi></math>:</p>
+            <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="Rayleigh-Jeans classical approximation error versus frequency"></canvas>
+          </div>
+        </div>
+
+        <div class="tab-panel tab-rich" id="tp-guide" data-tab="guide" role="tabpanel" aria-labelledby="tab-guide" hidden>
+          <div class="rich-card">
+            <h3>Guided Experiments</h3>
+            <div class="exp-card">
+              <div class="exp-title">1. Five-Decade Jump: Wi-Fi vs LiDAR</div>
+              <p>Keep Marker B on 905 nm LiDAR and select <strong>Wi-Fi</strong>, then click <strong>LiDAR</strong>.</p>
+              <div class="exp-pred"><strong>Predict:</strong> How do wavelength and photon energy compare between 2.4 GHz Wi-Fi and 905 nm LiDAR?</div>
+              <details class="exp-ans"><summary>Show observation</summary><p>LiDAR sits ~1.38 × 10⁵× higher in frequency: its wavelength drops from 125 mm to 905 nm and photon energy jumps from 9.93 µeV to 1.37 eV (still non-ionizing).</p></details>
+            </div>
+            <div class="exp-card">
+              <div class="exp-title">2. Copper Skin Depth from RFID to Auto Radar</div>
+              <p>Click <strong>RFID</strong> (13.56 MHz), then <strong>Wi-Fi</strong> (2.4 GHz), then <strong>Radar</strong> (77 GHz) and track Cu Skin Depth.</p>
+              <div class="exp-pred"><strong>Predict:</strong> Since frequency grows ~5,700× from RFID to 77 GHz radar, by roughly what factor does copper skin depth shrink?</div>
+              <details class="exp-ans"><summary>Show observation</summary><p>Because <math><mi>δ</mi><mo>∝</mo><msup><mi>f</mi><mrow><mo>−</mo><mn>1</mn><mo>/</mo><mn>2</mn></mrow></msup></math>, skin depth falls by √5700 ≈ 75× — from 17.7 µm down to just 235 nm, meaning 77 GHz PCB currents flow strictly along the surface copper roughness.</p></details>
+            </div>
+            <div class="exp-card">
+              <div class="exp-title">3. Ionizing Radiation Threshold</div>
+              <p>Sweep <strong>Log₁₀ freq</strong> upward from <strong>Green</strong> through <strong>UV</strong> into <strong>X-Ray</strong> and watch Photon E (eV) cross 10 eV.</p>
+              <div class="exp-pred"><strong>Predict:</strong> Around what wavelength does a single photon carry enough energy (~10 eV) to ionize chemical bonds?</div>
+              <details class="exp-ans"><summary>Show observation</summary><p>Around <math><mi>f</mi><mo>≈</mo><mn>2.4</mn><mo>×</mo><msup><mn>10</mn><mn>15</mn></msup><mspace width="0.2em"/><mtext>Hz</mtext></math> (<math><mi>λ</mi><mo>≈</mo><mn>124</mn><mspace width="0.2em"/><mtext>nm</mtext></math>, far-UV). Radio, Wi-Fi, 5G, IR, and visible light photons are orders of magnitude below the ionizing threshold.</p></details>
+            </div>
+          </div>
+
+          <div class="rich-card">
+            <h3>Common Misconceptions</h3>
+            <ul>
+              <li><strong>"Higher-frequency waves travel faster":</strong> In vacuum, radio waves and gamma rays both travel at exactly <math><mi>c</mi></math>; higher <math><mi>f</mi></math> means shorter <math><mi>λ</mi></math> and more energy per photon, not higher speed.</li>
+              <li><strong>"Visible light is a huge part of the EM spectrum":</strong> Visible light (380–750 nm) spans less than one octave out of more than 70 octaves across the full spectrum.</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>Mechatronics Connection</h3>
+            <p>Autonomous robots combine multiple EM bands: 2.4 GHz Wi-Fi/BLE telemetry (quarter-wave antennas ~31 mm), 77 GHz automotive radar (3.9 mm wavelength penetrates fog), 905/1550 nm LiDAR for 3D point clouds, and copper EMI shields sized to exceed several skin depths at switching harmonics.</p>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
@@ -272,6 +494,7 @@
   const C = 2.99792458e8;
   const H_PLANCK = 6.62607015e-34;
   const E_CHARGE = 1.602176634e-19;
+  const KB = 1.380649e-23;
   const MU0 = 4e-7 * Math.PI;
   const SIGMA_CU = 5.96e7;
   const LOG_C = Math.log10(C);
@@ -455,8 +678,15 @@
     return `rgb(${ch(r)},${ch(g)},${ch(b)})`;
   }
 
-  function compute() {
-    const freq = state.freq;
+  function computeModel(overrides = {}) {
+    let freq;
+    if (overrides.freq !== undefined && isFinite(Number(overrides.freq)) && Number(overrides.freq) > 0) {
+      freq = Number(overrides.freq);
+    } else if (overrides.lambda !== undefined && isFinite(Number(overrides.lambda)) && Number(overrides.lambda) > 0) {
+      freq = C / Number(overrides.lambda);
+    } else {
+      freq = state.freq;
+    }
     const lambda = C / freq;
     const logFreq = Math.log10(freq);
     const energyJ = H_PLANCK * freq;
@@ -465,6 +695,7 @@
     const band = getBand(logFreq);
     return { freq, lambda, logFreq, energyJ, energyEV, skinCu, band };
   }
+  function compute() { return computeModel(); }
 
   function fitCanvas(cv) {
     const cw = Math.max(120, Math.floor(cv.clientWidth || cv.parentElement.clientWidth));
@@ -489,6 +720,7 @@
 
     const narrow = w < 580;
     const short = h < 420;
+    const veryShort = h < 260;
     const m = compute();
     const placer = createLabelPlacer(ctx, w, h, 5);
 
@@ -498,8 +730,8 @@
     const lfToX = lf => padX + Math.min(1, Math.max(0, (lf - loF) / (hiF - loF))) * barW;
 
     // --- 1. MAIN LOGARITHMIC SPECTRUM RIBBON ---
-    const ribTop = short ? 46 : 56;
-    const ribH = short ? 36 : 50;
+    const ribTop = veryShort ? 38 : (short ? 46 : 56);
+    const ribH = veryShort ? 26 : (short ? 36 : 50);
 
     placer.place(
       narrow ? "Log EM Spectrum (c = fλ)" : "Logarithmic EM Spectrum (f = c/λ, E = hf)",
@@ -579,8 +811,8 @@
       ctx.closePath(); ctx.fill();
     };
 
-    const yTag = ribTop + ribH + 14;
-    const yRatio = ribTop + ribH + 34;
+    const yTag = ribTop + ribH + (veryShort ? 12 : 14);
+    const yRatio = ribTop + ribH + (veryShort ? 29 : 34);
 
     if (state.compare) {
       const logB = Math.log10(state.cmpFreq);
@@ -650,8 +882,8 @@
     markDrawn("marker");
 
     // --- 2. VISIBLE SPECTRUM ZOOM STRIP (380-750 nm) ---
-    const visTop = ribTop + ribH + 48;
-    const visH = short ? 24 : 28;
+    const visTop = ribTop + ribH + (veryShort ? 42 : 48);
+    const visH = veryShort ? 22 : (short ? 24 : 28);
     const sideLblW = 58;
     const visX1 = narrow ? (padX + sideLblW) : (padX + barW * 0.16);
     const visX2 = narrow ? (padX + barW - sideLblW) : (padX + barW * 0.84);
@@ -701,15 +933,17 @@
     });
 
     // --- 3. BOTTOM PANEL: WAVE PREVIEW + ENGINEERING & COMPARISON CARD ---
-    const botTop = visTop + visH + (short ? 10 : 16);
-    const botH = Math.max(80, h - botTop - 10);
+    const botTop = visTop + visH + (veryShort ? 6 : (short ? 10 : 16));
+    const botH = Math.max(0, h - botTop - 8);
+    if (botH < 34) return;
     const midX = padX + barW * 0.45;
     const gapX = 12;
+    const showEngCard = !narrow || botH >= 96;
 
     const wBoxX = padX;
     const wBoxY = botTop;
     const wBoxW = narrow ? barW : Math.max(80, midX - padX - gapX / 2);
-    const wBoxH = narrow ? Math.round(botH * 0.36) : botH;
+    const wBoxH = narrow ? (showEngCard ? Math.round(botH * 0.36) : botH) : botH;
     ctx.fillStyle = "#fcfbf9";
     ctx.fillRect(wBoxX, wBoxY, wBoxW, wBoxH);
     ctx.strokeStyle = "#d8d4ca";
@@ -717,7 +951,7 @@
 
     const waveColor = (lamNm >= 380 && lamNm <= 750) ? wavelengthToRGB(lamNm) : m.band.col;
     const wCy = wBoxY + (narrow ? wBoxH * 0.62 : wBoxH * 0.56);
-    const wAmp = Math.max(8, Math.min(wBoxH * 0.25, wCy - wBoxY - 26, wBoxY + wBoxH - wCy - (narrow ? 8 : 26)));
+    const wAmp = Math.max(5, Math.min(wBoxH * 0.24, wCy - wBoxY - 22, wBoxY + wBoxH - wCy - (narrow ? 6 : 26)));
     const cycles = 1.2 + ((m.logFreq - 1) / 21) * 13.8;
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 1;
@@ -754,7 +988,7 @@
       }
     }
 
-    placer.place("Wave Preview (λ = " + fmtSI(m.lambda, "m") + ")", wBoxX + 10, wBoxY + 15, {
+    placer.place("Wave Preview (λ = " + fmtSI(m.lambda, "m") + ")", wBoxX + 10, wBoxY + 13, {
       font: "700 12.5px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
     if (!narrow) {
@@ -763,11 +997,14 @@
       });
     }
 
+    if (!showEngCard) return;
+
     // Engineering & Live Comparison Card
     const eBoxX = narrow ? padX : (midX + gapX / 2);
     const eBoxY = narrow ? (wBoxY + wBoxH + 8) : botTop;
     const eBoxW = narrow ? barW : Math.max(80, padX + barW - eBoxX);
-    const eBoxH = narrow ? Math.max(60, botTop + botH - eBoxY) : botH;
+    const eBoxH = Math.max(0, Math.min(h - 6 - eBoxY, narrow ? (botTop + botH - eBoxY) : botH));
+    if (eBoxH < 44) return;
     ctx.fillStyle = "#fcfbf9";
     ctx.fillRect(eBoxX, eBoxY, eBoxW, eBoxH);
     ctx.strokeStyle = "#d8d4ca";
@@ -784,6 +1021,7 @@
     });
 
     function drawWrapped(text, startY, lineH, font, color, maxY) {
+      const safeMaxY = Math.min(maxY, h - 6);
       ctx.save();
       ctx.font = font; ctx.fillStyle = color; ctx.textAlign = "left"; ctx.textBaseline = "middle";
       const words = text.split(" ");
@@ -791,7 +1029,7 @@
       for (const word of words) {
         const test = line ? line + " " + word : word;
         if (ctx.measureText(test).width > maxTxtW && line) {
-          if (y + lineH * 0.5 > maxY) { ctx.restore(); return y; }
+          if (y + lineH * 0.5 > safeMaxY) { ctx.restore(); return y; }
           ctx.fillText(line, tx, y);
           placer.reserve(tx, y - lineH * 0.5, ctx.measureText(line).width, lineH);
           line = word;
@@ -800,7 +1038,7 @@
           line = test;
         }
       }
-      if (line && y + lineH * 0.5 <= maxY) {
+      if (line && y + lineH * 0.5 <= safeMaxY) {
         ctx.fillText(line, tx, y);
         placer.reserve(tx, y - lineH * 0.5, ctx.measureText(line).width, lineH);
         y += lineH;
@@ -894,16 +1132,323 @@
     numL.value = Number(ll.toFixed(2));
   }
 
+  function mEsc(s) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function mVal(str) {
+    const s = String(str).trim();
+    const m = s.match(/^([−+-]?\d+(?:\.\d+)?)\s*(?:×\s*10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+))?\s*(.*)$/);
+    if (!m) return `<mtext>${mEsc(s)}</mtext>`;
+    const num = `<mn>${mEsc(m[1])}</mn>`;
+    const supMap = {"⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9","⁻":"−"};
+    const pow = m[2] ? `<mo>×</mo><msup><mn>10</mn><mn>${m[2].split("").map(c => supMap[c] || c).join("")}</mn></msup>` : "";
+    const unit = m[3] ? `<mspace width="0.22em"/><mtext>${mEsc(m[3])}</mtext>` : "";
+    return `<mrow>${num}${pow}${unit}</mrow>`;
+  }
+  const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
+  const mBlock = inner => `<math display="block">${inner}</math>`;
+  function fmtBaseSI(val, baseUnit = "", sig = 3) {
+    if (!Number.isFinite(val)) return "—";
+    if (val === 0) return "0" + (baseUnit ? " " + baseUnit : "");
+    const abs = Math.abs(val);
+    if (abs >= 0.001 && abs < 10000) return fmtSig(val, sig) + (baseUnit ? " " + baseUnit : "");
+    return fmtSci(val, baseUnit, sig);
+  }
+  const mBaseSI = (val, baseUnit = "", sig = 3) => mVal(fmtBaseSI(val, baseUnit, sig));
+
+  function drawExplorePlot(cv, cfg) {
+    if (!cv || !cv.offsetParent || cv.clientWidth < 20 || cv.clientHeight < 20) return;
+    const { ctx, w, h } = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+
+    const { xs, ys, curX, curY, xLabel, yLabel, xUnit, yUnit, logX, logY, threshY, threshLabel } = cfg;
+    const pts = [];
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], y = ys[i];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (logX && x <= 0) continue;
+      if (logY && y <= 0) continue;
+      pts.push([x, y]);
+    }
+    const placer = createLabelPlacer(ctx, w, h, 3);
+    if (pts.length < 2) {
+      placer.place("Log scale needs positive values", w / 2, h / 2, { color: "#b45309", bg: "#fef3c7" });
+      return;
+    }
+
+    const tx = v => logX ? Math.log10(v) : v;
+    const ty = v => logY ? Math.log10(v) : v;
+    let xLo = Math.min(...pts.map(p => tx(p[0]))), xHi = Math.max(...pts.map(p => tx(p[0])));
+    let yLo = Math.min(...pts.map(p => ty(p[1]))), yHi = Math.max(...pts.map(p => ty(p[1])));
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      yLo = Math.min(yLo, ty(threshY));
+      yHi = Math.max(yHi, ty(threshY));
+    }
+    if (Math.abs(xHi - xLo) <= 1e-12 * Math.max(1e-30, Math.abs(xHi))) { const s = Math.abs(xHi) > 1e-30 ? Math.abs(xHi) * 0.2 : 0.5; xLo -= s; xHi += s; }
+    if (Math.abs(yHi - yLo) <= 1e-12 * Math.max(1e-30, Math.abs(yHi))) { const s = Math.abs(yHi) > 1e-30 ? Math.abs(yHi) * 0.25 : 0.5; yLo -= s; yHi += s; }
+    const yPad = (yHi - yLo) * 0.1; yLo -= yPad; yHi += yPad;
+
+    const fmtTick = (val, unit, isLog) => {
+      const rv = isLog ? Math.pow(10, val) : val;
+      if (!Number.isFinite(rv)) return "—";
+      if (unit === "%" || unit === "°" || unit === "—") return fmtSig(rv, 2) + (unit === "—" ? "" : unit);
+      if (unit === "J") return fmtSci(rv, "J", 2);
+      if (Math.abs(rv) >= 1e21 || (Math.abs(rv) > 0 && Math.abs(rv) < 1e-15)) return fmtSci(rv, unit, 2);
+      return fmtSI(rv, unit, { sig: 2 });
+    };
+
+    ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    const yTicks = [yLo, (yLo + yHi) / 2, yHi];
+    const yTickStrs = yTicks.map(v => fmtTick(v, yUnit, logY));
+    const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
+
+    const padL = Math.max(58, Math.ceil(maxYW + 18));
+    const padR = 12, padT = 22, padB = 36;
+    const pw = Math.max(60, w - padL - padR), ph = Math.max(40, h - padT - padB);
+    const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
+    const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
+
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(padL, padT, pw, ph);
+    ctx.strokeStyle = "#e5e1d8"; ctx.lineWidth = 1;
+    yTicks.forEach(yv => {
+      const py = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pw, py); ctx.stroke();
+    });
+    ctx.strokeStyle = "#c8c3b8"; ctx.strokeRect(padL, padT, pw, ph);
+
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      const pyT = toPY(threshY);
+      if (pyT >= padT && pyT <= padT + ph) {
+        ctx.save(); ctx.strokeStyle = "#b91c1c"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, pyT); ctx.lineTo(padL + pw, pyT); ctx.stroke();
+        ctx.restore();
+        if (threshLabel) {
+          placer.place(threshLabel, padL + pw - 4, pyT - 10, {
+            align: "right", color: "#b91c1c", bg: "rgba(254,226,226,0.92)", offsets: [[0,0],[0,20],[-45,0]]
+          });
+        }
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+    ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => {
+      const px = toPX(x), py = toPY(y);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    const validCur = Number.isFinite(curX) && Number.isFinite(curY) && (!logX || curX > 0) && (!logY || curY > 0);
+    if (validCur) {
+      const cx = toPX(curX), cy = toPY(curY);
+      if (cx >= padL && cx <= padL + pw && cy >= padT && cy <= padT + ph) {
+        ctx.strokeStyle = "rgba(194,65,12,0.45)"; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph);
+        ctx.moveTo(padL, cy); ctx.lineTo(padL + pw, cy);
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#c2410c"; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    const xTitle = xUnit && xUnit !== "—" && !xLabel.includes(xUnit) ? `${xLabel} (${xUnit})` : xLabel;
+    const yTitle = yUnit && yUnit !== "—" && !yLabel.includes(yUnit) ? `${yLabel} (${yUnit})` : yLabel;
+    placer.place(`${yTitle} vs ${xTitle}`, padL + 2, 10, { align: "left", bg: null, padX: 1, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]] });
+    yTicks.forEach((yv, idx) => {
+      const py = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      placer.place(yTickStrs[idx], padL - 6, py, { align: "right", bg: null, padX: 1, padY: 1, color: "#58544e", offsets: [[0,0]] });
+    });
+    const xTickY = padT + ph + 11;
+    placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, { align: "left", bg: null, padX: 1, padY: 1, color: "#58544e", offsets: [[0,0]] });
+    placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, { align: "right", bg: null, padX: 1, padY: 1, color: "#58544e", offsets: [[0,0]] });
+    placer.place(xTitle, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 1, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
+  }
+
+  let activeTab = "controls";
+  let lastStableOut = null;
+  let lastDiffOut = null;
+  const SENS_KEYS = [
+    ["freq", "Freq f", v => fmtSI(v, "Hz", { sig: 3 })],
+    ["lambda", "Wave λ", v => fmtSI(v, "m", { sig: 3 })],
+    ["energyEV", "E (eV)", v => fmtSI(v, "eV", { sig: 3 })],
+    ["energyJ", "E (J)", v => fmtSci(v, "J", 3)],
+    ["skinCu", "Cu δ", v => fmtSI(v, "m", { sig: 3 })]
+  ];
+  function trackSensitivity(m) {
+    if (!lastStableOut) {
+      lastStableOut = { ...m };
+      lastDiffOut = { ...m };
+      return;
+    }
+    const changed = SENS_KEYS.some(([k]) => Math.abs(m[k] - lastStableOut[k]) > 1e-12 * Math.max(1e-35, Math.abs(lastStableOut[k])));
+    if (changed) {
+      lastDiffOut = { ...lastStableOut };
+      lastStableOut = { ...m };
+    }
+  }
+
+  function updateFormulasTab() {
+    const mount = document.getElementById("formulasMount");
+    if (!mount) return;
+    const m = computeModel();
+    mount.innerHTML = [
+      `<div class="rich-card"><h3>Wavelength–Frequency Relation</h3>` +
+      mBlock(`<mi>λ</mi><mo>=</mo>` + mFrac(`<mi>c</mi>`, `<mi>f</mi>`)) +
+      `<dl class="sym-list"><dt>c</dt><dd>Speed of light in vacuum (2.998 × 10⁸ m/s)</dd><dt>f, λ</dt><dd>Wave frequency (Hz) and vacuum wavelength (m)</dd></dl>` +
+      `<div class="work-sub">` + mBlock(`<mi>λ</mi><mo>=</mo>` + mFrac(mVal("3.00 × 10⁸ m/s"), mBaseSI(m.freq, "Hz")) + `<mo>=</mo>` + mVal(fmtSI(m.lambda, "m"))) + `</div></div>`,
+
+      `<div class="rich-card"><h3>Planck Photon Energy (Joules)</h3>` +
+      mBlock(`<mi>E</mi><mo>=</mo><mi>h</mi><mi>f</mi>`) +
+      `<dl class="sym-list"><dt>h</dt><dd>Planck constant (6.626 × 10⁻³⁴ J·s)</dd><dt>E</dt><dd>Single-photon quantum energy (J)</dd></dl>` +
+      `<div class="work-sub">` + mBlock(`<mi>E</mi><mo>=</mo>${mVal("6.63 × 10⁻³⁴ J·s")}<mo>⋅</mo>${mBaseSI(m.freq, "Hz")}<mo>=</mo>${mVal(fmtSci(m.energyJ, "J", 3))}`) + `</div></div>`,
+
+      `<div class="rich-card"><h3>Photon Energy in Electronvolts</h3>` +
+      mBlock(`<msub><mi>E</mi><mtext>eV</mtext></msub><mo>=</mo>` + mFrac(`<mrow><mi>h</mi><mi>f</mi></mrow>`, `<mi>e</mi>`)) +
+      `<dl class="sym-list"><dt>e</dt><dd>Elementary charge (1.602 × 10⁻¹⁹ C)</dd><dt>10 eV</dt><dd>Approximate ionizing threshold for chemical bonds</dd></dl>` +
+      `<div class="work-sub">` + mBlock(`<msub><mi>E</mi><mtext>eV</mtext></msub><mo>=</mo>` + mFrac(mBaseSI(m.energyJ, "J"), mVal("1.60 × 10⁻¹⁹ C")) + `<mo>=</mo>` + mVal(fmtSI(m.energyEV, "eV"))) + `</div></div>`,
+
+      `<div class="rich-card"><h3>Copper Skin Depth</h3>` +
+      mBlock(`<msub><mi>δ</mi><mtext>Cu</mtext></msub><mo>=</mo><msqrt>` + mFrac(`<mn>2</mn>`, `<mrow><mn>2</mn><mi>π</mi><mi>f</mi><msub><mi>μ</mi><mn>0</mn></msub><msub><mi>σ</mi><mtext>Cu</mtext></msub></mrow>`) + `</msqrt>`) +
+      `<dl class="sym-list"><dt>σ_Cu</dt><dd>Copper conductivity (5.96 × 10⁷ S/m)</dd><dt>δ_Cu</dt><dd>1/e field penetration depth in copper (m)</dd></dl>` +
+      `<div class="work-sub">` + mBlock(`<msub><mi>δ</mi><mtext>Cu</mtext></msub><mo>=</mo><msqrt>` + mFrac(`<mn>1</mn>`, `<mrow><mi>π</mi><mo>⋅</mo>${mBaseSI(m.freq, "Hz")}<mo>⋅</mo>${mVal("74.9 s/m²")}</mrow>`) + `</msqrt><mo>=</mo>${mVal(fmtSI(m.skinCu, "m"))}`) + `</div></div>`
+    ].join("");
+  }
+
+  const EX_INPUTS = {
+    freq: { logMin: 1, logMax: 22, label: "f (Hz)", unit: "Hz" },
+    lambda: { logMin: -13.52, logMax: 7.48, label: "λ (m)", unit: "m" }
+  };
+  const EX_OUTPUTS = {
+    energyEV: { label: "E (eV)", unit: "eV" },
+    lambda: { label: "λ (m)", unit: "m" },
+    skinCu: { label: "Cu δ (m)", unit: "m" },
+    energyJ: { label: "E (J)", unit: "J" }
+  };
+
+  function updateExploreTab() {
+    const m = computeModel();
+    const tbody = document.getElementById("sensBody");
+    if (tbody && lastDiffOut) {
+      tbody.innerHTML = SENS_KEYS.map(([k, lbl, fmt]) => {
+        const cur = m[k], prev = lastDiffOut[k];
+        const delta = cur - prev;
+        let cls = "dir-eq", arrow = "—", pctStr = "0%";
+        if (Math.abs(delta) > 1e-12 * Math.max(1e-35, Math.abs(prev))) {
+          cls = delta > 0 ? "dir-up" : "dir-dn";
+          arrow = delta > 0 ? "↑" : "↓";
+          const pctVal = Math.abs(delta / prev) * 100;
+          const pctFmt = pctVal >= 9999 ? fmtSci(pctVal, "%", 2) : (fmtSig(pctVal, 3) + "%");
+          pctStr = Math.abs(prev) > 1e-35 ? ((delta > 0 ? "+" : "−") + pctFmt) : "new";
+        }
+        return `<tr><td>${lbl}</td><td>${fmt(cur)}</td><td class="${cls}">${arrow}</td><td class="${cls}">${pctStr}</td></tr>`;
+      }).join("");
+    }
+
+    const exCv = document.getElementById("exploreCv");
+    if (exCv && exCv.offsetParent) {
+      const xKey = document.getElementById("exX").value;
+      const yKey = document.getElementById("exY").value;
+      const logX = document.getElementById("exLogX").checked;
+      const logY = document.getElementById("exLogY").checked;
+      const xSpec = EX_INPUTS[xKey], ySpec = EX_OUTPUTS[yKey];
+      const curX = xKey === "freq" ? m.freq : m.lambda;
+      const N = 80, xs = [], ys = [];
+      for (let i = 0; i <= N; i++) {
+        let xv;
+        if (logX) {
+          const lf = xSpec.logMin + (i / N) * (xSpec.logMax - xSpec.logMin);
+          xv = Math.pow(10, lf);
+        } else {
+          xv = curX * (0.1 + (i / N) * 2.9);
+        }
+        const res = computeModel({ [xKey]: xv });
+        xs.push(xv); ys.push(res[yKey]);
+      }
+      drawExplorePlot(exCv, {
+        xs, ys, curX, curY: m[yKey],
+        xLabel: xSpec.label, yLabel: ySpec.label, xUnit: xSpec.unit, yUnit: ySpec.unit, logX, logY
+      });
+    }
+
+    const errCv = document.getElementById("errCv");
+    if (errCv && errCv.offsetParent) {
+      const T = 300;
+      const xs = [], ys = [];
+      for (let i = 0; i <= 75; i++) {
+        const f = Math.pow(10, 10.0 + (i / 75) * 2.8);
+        const x = (H_PLANCK * f) / (KB * T);
+        const relErrPct = 100 * Math.abs((Math.exp(x) - 1) / x - 1);
+        xs.push(f);
+        ys.push(relErrPct);
+      }
+      const xCur = (H_PLANCK * m.freq) / (KB * T);
+      const curErr = xCur < 50 ? 100 * Math.abs((Math.exp(xCur) - 1) / Math.max(1e-12, xCur) - 1) : NaN;
+      drawExplorePlot(errCv, {
+        xs, ys, curX: m.freq, curY: curErr,
+        xLabel: "Frequency f (Hz)", yLabel: "RJ Error", xUnit: "Hz", yUnit: "%",
+        logX: true, logY: false, threshY: 5, threshLabel: "5% limit"
+      });
+    }
+  }
+
   function updateUI() {
-    const m = compute();
+    const m = computeModel();
+    trackSensitivity(m);
     document.getElementById("roBand").textContent = m.band.name;
     document.getElementById("roFreq").textContent = fmtSI(m.freq, "Hz", { sig: 3 });
     document.getElementById("roLam").textContent = fmtSI(m.lambda, "m", { sig: 3 });
     document.getElementById("roEv").textContent = fmtSI(m.energyEV, "eV", { sig: 3 });
-    document.getElementById("roEj").textContent = fmtSci(m.energyJ, "J", 3);
+    document.getElementById("roEj").textContent = fmtSci(m.energyJ, "", 3);
     document.getElementById("roSkin").textContent = fmtSI(m.skinCu, "m", { sig: 3 });
     draw();
+    updateFormulasTab();
+    if (activeTab === "explore") updateExploreTab();
   }
+
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+  const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
+  function selectTab(name, focusBtn = false) {
+    activeTab = name;
+    tabBtns.forEach(b => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focusBtn) b.focus();
+    });
+    tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
+    if (name === "formulas") updateFormulasTab();
+    if (name === "explore") requestAnimationFrame(updateExploreTab);
+  }
+  tabBtns.forEach((b, idx) => {
+    b.addEventListener("click", () => selectTab(b.dataset.tab));
+    b.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight") { e.preventDefault(); selectTab(tabBtns[(idx + 1) % tabBtns.length].dataset.tab, true); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); selectTab(tabBtns[(idx - 1 + tabBtns.length) % tabBtns.length].dataset.tab, true); }
+      else if (e.key === "Home") { e.preventDefault(); selectTab(tabBtns[0].dataset.tab, true); }
+      else if (e.key === "End") { e.preventDefault(); selectTab(tabBtns[tabBtns.length - 1].dataset.tab, true); }
+    });
+  });
+  function autoSetExploreLogs() {
+    const xEl = document.getElementById("exX"), yEl = document.getElementById("exY");
+    const logXEl = document.getElementById("exLogX"), logYEl = document.getElementById("exLogY");
+    if (!xEl || !yEl || !logXEl || !logYEl) return;
+    const xSpec = EX_INPUTS[xEl.value];
+    const wantLogX = (xSpec.logMax - xSpec.logMin) > 2;
+    logXEl.checked = wantLogX;
+    logYEl.checked = true;
+  }
+
+  ["exX", "exY"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", () => { autoSetExploreLogs(); updateExploreTab(); });
+  });
+  ["exLogX", "exLogY"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", updateExploreTab);
+  });
+  autoSetExploreLogs();
 
   function setFreqDirect(hz) {
     if (!isFinite(hz) || hz <= 0) return;
@@ -1027,6 +1572,7 @@
         energyEV: m.energyEV
       };
     },
+    model(inputs) { return computeModel(inputs || {}); },
     drawn() { return _drawn.slice(); }
   };
 
@@ -1034,9 +1580,9 @@
 
   const stageEl = document.querySelector(".stage");
   if (typeof ResizeObserver !== "undefined") {
-    new ResizeObserver(() => draw()).observe(stageEl);
+    new ResizeObserver(() => { draw(); if (activeTab === "explore") updateExploreTab(); }).observe(stageEl);
   }
-  window.addEventListener("resize", draw);
+  window.addEventListener("resize", () => { draw(); if (activeTab === "explore") updateExploreTab(); });
 })();
 </script>
 </body>
