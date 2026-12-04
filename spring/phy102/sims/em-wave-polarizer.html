@@ -1009,16 +1009,17 @@
 
     // --- POLARIZER OPTICAL BENCH ---
     const benchW = narrow ? w : Math.round(w * 0.63);
-    const bTop = benchTop + 22;
+    const bTop = benchTop + (narrow ? 34 : 26);
     const bBot = benchBot - 22;
     const bCy = (bTop + bBot) / 2;
-    const discR = Math.max(18, Math.min(narrow ? 34 : 68, (bBot - bTop) * 0.34));
+    const discR = Math.max(16, Math.min(narrow ? 30 : 66, (bBot - bTop) * 0.34));
 
-    const xSrc = narrow ? 24 : 38;
-    const xP1 = xSrc + (benchW - xSrc - 24) * 0.24;
-    const xPm = xSrc + (benchW - xSrc - 24) * 0.54;
-    const xP2 = xSrc + (benchW - xSrc - 24) * 0.84;
-    const xDet = benchW - 12;
+    const xSrc = narrow ? 20 : 34;
+    const bSpan = benchW - xSrc - (narrow ? 14 : 20);
+    const xP1 = xSrc + bSpan * 0.22;
+    const xPm = xSrc + bSpan * 0.50;
+    const xP2 = xSrc + bSpan * 0.78;
+    const xDet = benchW - 10;
 
     const drawBeam = (xa, xb, inten, col) => {
       const frac = Math.min(1, Math.max(0, inten / Math.max(1e-6, state.I0)));
@@ -1050,7 +1051,7 @@
       ctx.stroke();
     }
 
-    placer.place("Polarizer Optical Bench", narrow ? 10 : 14, benchTop + 14, {
+    placer.place(narrow ? "Optical Bench" : "Polarizer Optical Bench", narrow ? 10 : 14, benchTop + 14, {
       font: narrow ? "700 12.5px system-ui, sans-serif" : "700 13.5px system-ui, sans-serif",
       align: "left", bg: "rgba(255,255,255,0.85)", padX: 3, padY: 1, offsets: [[0, 0]]
     });
@@ -1066,24 +1067,53 @@
     drawPolarizerDisc(ctx, placer, xP2, bCy, discR, state.theta2Deg, "P2 (" + state.theta2Deg.toFixed(0) + "°)", true, "#15803d", narrow);
     markDrawn("polarizer_2");
 
-    // Stage intensity callouts above beam (routed through LabelPlacer at 12px)
-    const calloutY = Math.max(benchTop + 32, bCy - discR - 10);
+    // Stage intensity callouts above beam — unified I_{0}, I_{1}, I_{mid}, I_{out} with W/m² units
+    let rpReserveIdx = -1;
+    if (!narrow) {
+      // Reserve right-panel boundary so bench labels never cross into Intensity Bars panel
+      rpReserveIdx = placer.boxes.length;
+      placer.reserve(benchW + 2, waveH, w - benchW, h - waveH);
+    }
+    const calloutY = Math.max(benchTop + 34, bCy - discR - 11);
+    const staggerUpY = Math.max(benchTop + 14, calloutY - 21);
     const fmtBeam = v => fmtSig(Math.abs(v) < 1e-12 ? 0 : v, 3);
-    const callOpts = col => ({
+    const callOpts = (col, align = "center", offsets = [[0, 0], [0, -20], [0, 16], [-18, -20], [18, -20]]) => ({
       font: "700 12px ui-monospace, monospace", color: col,
-      bg: "rgba(255,255,255,0.88)", padX: 3, padY: 1,
-      offsets: [[0, 0], [0, -14], [0, 14]]
+      bg: "rgba(255,255,255,0.92)", padX: 3, padY: 1,
+      align,
+      offsets
     });
-    if (!narrow || w >= 420) {
-      placer.place("I_{0}=" + fmtBeam(state.I0), (xSrc + xP1) / 2, calloutY, callOpts("#b45309"));
-    }
-    if (state.useMid) {
-      placer.place("I_{1}=" + fmtBeam(m.I1), (xP1 + xPm) / 2, calloutY, callOpts("#0369a1"));
-      placer.place("I_{mid}=" + fmtBeam(m.Imid), (xPm + xP2) / 2, calloutY, callOpts("#6d28d9"));
+
+    const lblI0 = "I_{0}=" + fmtBeam(state.I0) + " W/m²";
+    const lblI1 = "I_{1}=" + fmtBeam(m.I1) + " W/m²";
+    const lblImid = "I_{mid}=" + fmtBeam(m.Imid) + " W/m²";
+    const lblIout = "I_{out}=" + fmtBeam(m.Iout) + " W/m²";
+
+    if (narrow) {
+      // Two-row staggered layout above narrow bench so all 4 W/m² labels fit with zero overlap even at 390px
+      const rowLo = Math.max(benchTop + 33, bCy - discR - 9);
+      const rowHi = benchTop + 14;
+      placer.place(lblI0, 8, rowLo, callOpts("#b45309", "left", [[0, 0], [0, 14]]));
+      if (state.useMid) {
+        placer.place(lblI1, (xP1 + xPm) / 2, rowHi, callOpts("#0369a1", "center", [[0, 0], [16, 0], [-16, 0], [0, 18]]));
+        placer.place(lblImid, (xPm + xP2) / 2, rowLo, callOpts("#6d28d9", "center", [[0, 0], [-14, 0], [14, 0]]));
+      } else {
+        placer.place(lblI1, (xP1 + xP2) / 2, rowLo, callOpts("#0369a1", "center", [[0, 0], [0, -18]]));
+      }
+      placer.place(lblIout, benchW - 6, rowHi, callOpts("#15803d", "right", [[0, 0], [0, 18]]));
     } else {
-      placer.place(narrow ? "I_{1}=" + fmtBeam(m.I1) : "I_{1} = " + fmtBeam(m.I1) + " (no mid)", (xP1 + xP2) / 2, calloutY, callOpts("#0369a1"));
+      // Desktop / wide: place on beam row or clean upper stagger row, strictly inside [6, benchW - 6]
+      placer.place(lblI0, Math.max(8, (xSrc + xP1) / 2), calloutY, callOpts("#b45309", "center", [[0, 0], [10, 0], [0, -21]]));
+      if (state.useMid) {
+        placer.place(lblI1, (xP1 + xPm) / 2, calloutY, callOpts("#0369a1", "center", [[0, 0], [0, staggerUpY - calloutY], [-12, staggerUpY - calloutY]]));
+        placer.place(lblImid, (xPm + xP2) / 2, calloutY, callOpts("#6d28d9", "center", [[0, 0], [0, staggerUpY - calloutY], [12, staggerUpY - calloutY]]));
+      } else {
+        placer.place(lblI1, (xP1 + xP2) / 2, calloutY, callOpts("#0369a1", "center", [[0, 0], [0, staggerUpY - calloutY]]));
+      }
+      placer.place(lblIout, benchW - 6, calloutY, callOpts("#15803d", "right", [[0, 0], [0, staggerUpY - calloutY]]));
+      // Remove temporary right-panel reservation before placing right-panel bar labels
+      if (rpReserveIdx >= 0) placer.boxes.splice(rpReserveIdx, 1);
     }
-    placer.place("I_{out}=" + fmtBeam(m.Iout), Math.min(benchW - 36, (xP2 + xDet) / 2), calloutY, callOpts("#15803d"));
 
     // --- INTENSITY STAGE BARS & 2- vs 3-POLARIZER COMPARE ---
     if (narrow) {

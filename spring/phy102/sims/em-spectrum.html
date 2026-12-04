@@ -523,6 +523,7 @@
   const KB = 1.380649e-23;
   const MU0 = 4e-7 * Math.PI;
   const SIGMA_CU = 5.96e7;
+  const SKIN_VALID_MAX_HZ = 1e13;
   const LOG_C = Math.log10(C);
 
   const DEFAULTS = {
@@ -820,8 +821,9 @@
     const energyJ = H_PLANCK * freq;
     const energyEV = energyJ / E_CHARGE;
     const skinCu = Math.sqrt(2 / (2 * Math.PI * freq * MU0 * SIGMA_CU));
+    const skinCuValid = freq <= SKIN_VALID_MAX_HZ;
     const band = getBand(logFreq);
-    return { freq, lambda, logFreq, energyJ, energyEV, skinCu, band };
+    return { freq, lambda, logFreq, energyJ, energyEV, skinCu, skinCuValid, band };
   }
   function compute() { return computeModel(); }
 
@@ -946,20 +948,41 @@
       const logB = Math.log10(state.cmpFreq);
       const xB = lfToX(logB);
       const closeDist = Math.abs(xB - xA);
+      const logDiff = Math.abs(logB - m.logFreq);
+      const trulyEqual = logDiff < 0.02;
       drawMarkerLine(xB, "#c2410c");
       drawMarkerLine(xA, "#0369a1");
 
-      if (closeDist < 8) {
-        // Coincident A and B (e.g. LiDAR preset)
-        placer.place("A = B", (xA + xB) / 2, yTag, {
+      const ratioF = state.cmpFreq / state.freq;
+      const ratioStr = trulyEqual
+        ? "1.00"
+        : ((ratioF >= 0.01 && ratioF < 1000) ? fmtSig(ratioF, 3) + "×" : fmtSci(ratioF, "", 3));
+      const midAB = (xA + xB) / 2;
+
+      if (trulyEqual) {
+        // Truly coincident A and B (|log10(f_B) - log10(f_A)| < 0.02, e.g. LiDAR preset)
+        placer.place("A = B", midAB, yTag, {
           font: "700 12px ui-monospace, monospace", color: "#1e1c1a",
           bg: "#fef3c7", border: "#d97706", padX: 6, padY: 1,
           offsets: [[0, 0], [-18, 0], [18, 0]]
         });
-        placer.place("f_{B}/f_{A} = 1.00", (xA + xB) / 2, yRatio, {
+        placer.place("f_{B}/f_{A} = 1.00", midAB, yRatio, {
           font: "700 12px ui-monospace, monospace", color: "#c2410c",
           bg: "rgba(255,255,255,0.92)", padX: 5, padY: 1,
           offsets: [[0, 0]]
+        });
+      } else if (closeDist < 8) {
+        // Visually close in pixels on narrow viewports, but distinct frequencies -> compact A,B + TRUE ratio!
+        placer.place("A,B", midAB, yTag, {
+          font: "700 12px ui-monospace, monospace", color: "#1e1c1a",
+          bg: "rgba(255,255,255,0.94)", border: "#0369a1", padX: 5, padY: 1,
+          offsets: [[0, 0], [-18, 0], [18, 0]]
+        });
+        placer.place("f_{B}/f_{A} = " + ratioStr, midAB, yRatio, {
+          font: "700 12px ui-monospace, monospace", color: "#c2410c",
+          bg: "rgba(255,255,255,0.94)", border: "rgba(194,65,12,0.35)", padX: 6, padY: 1,
+          clamp: true,
+          offsets: [[0, 0], [-40, 0], [40, 0], [-90, 0], [90, 0]]
         });
       } else {
         // Place A and B cleanly separated
@@ -987,11 +1010,6 @@
           ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.moveTo(xA, yTag); ctx.lineTo(xB, yTag); ctx.stroke();
         }
-        const ratioF = state.cmpFreq / state.freq;
-        const ratioStr = (ratioF >= 0.01 && ratioF < 1000)
-          ? fmtSig(ratioF, 3) + "×"
-          : fmtSci(ratioF, "", 3);
-        const midAB = (xA + xB) / 2;
         placer.place("f_{B}/f_{A} = " + ratioStr, midAB, yRatio, {
           font: "700 12px ui-monospace, monospace", color: "#c2410c",
           bg: "rgba(255,255,255,0.94)", border: "rgba(194,65,12,0.35)", padX: 6, padY: 1,
@@ -1143,10 +1161,37 @@
     const tx = eBoxX + 14;
     const maxTxtW = Math.max(60, eBoxW - 22);
     const ionizing = m.energyEV >= 10 ? " (Ionizing)" : " (Non-ionizing)";
-    placer.place(m.band.name + ionizing, tx, eBoxY + 16, {
+    const hdrY = eBoxY + 16;
+    placer.place(m.band.name + ionizing, tx, hdrY, {
       font: narrow ? "700 13px system-ui, sans-serif" : "700 14.5px system-ui, sans-serif",
       color: waveColor, align: "left", bg: null, padX: 0, padY: 0, offsets: [[0, 0]]
     });
+
+    if (!m.skinCuValid) {
+      const chipText = narrow ? "Cu δ invalid > 10^{13} Hz" : "Cu skin depth invalid > 10^{13} Hz";
+      const chipPlaced = placer.place(chipText, eBoxX + eBoxW - 8, hdrY, {
+        font: "700 12px system-ui, -apple-system, sans-serif",
+        bg: "#fef3c7",
+        border: "#d97706",
+        color: "#92400e",
+        align: "right",
+        padX: narrow ? 6 : 8,
+        padY: 2,
+        offsets: [[0, 0], [0, 18]]
+      });
+      if (!chipPlaced) {
+        placer.place("Cu δ > 10^{13} Hz: n/a", wBoxX + wBoxW - 8, wBoxY + 13, {
+          font: "700 12px system-ui, -apple-system, sans-serif",
+          bg: "#fef3c7",
+          border: "#d97706",
+          color: "#92400e",
+          align: "right",
+          padX: 6,
+          padY: 2,
+          offsets: [[0, 0]]
+        });
+      }
+    }
 
     function drawWrapped(text, startY, lineH, font, color, maxY) {
       const safeMaxY = Math.min(maxY, h - 6);
@@ -1175,9 +1220,10 @@
       return y;
     }
 
+    const wrapStartY = !m.skinCuValid && narrow ? (eBoxY + 37) : (eBoxY + 35);
     const yNext = drawWrapped(
       "Apps: " + m.band.apps,
-      eBoxY + 34,
+      wrapStartY,
       16,
       "600 12px system-ui, sans-serif",
       "#1e1c1a",
@@ -1220,11 +1266,13 @@
       const lamB = C / state.cmpFreq;
       const eB = (H_PLANCK * state.cmpFreq) / E_CHARGE;
       const skinB = Math.sqrt(2 / (2 * Math.PI * state.cmpFreq * MU0 * SIGMA_CU));
+      const skinBValid = state.cmpFreq <= SKIN_VALID_MAX_HZ;
+      const fmtSkinCell = (val, valid) => valid ? "δ = " + fmtSI(val, "m") : (narrow ? "δ = — (>10^{13} Hz)" : "δ = — (> 10^{13} Hz)");
       const rows = [
         ["f = " + fmtSI(m.freq, "Hz"), state.compare ? "f = " + fmtSI(state.cmpFreq, "Hz") : "c = 3.00 × 10^{8} m/s"],
         ["λ = " + fmtSI(m.lambda, "m"), state.compare ? "λ = " + fmtSI(lamB, "m") : "E = h·f"],
         ["E = " + fmtSI(m.energyEV, "eV"), state.compare ? "E = " + fmtSI(eB, "eV") : "Ionizing ≥ 10 eV"],
-        ["δ = " + fmtSI(m.skinCu, "m"), state.compare ? "δ = " + fmtSI(skinB, "m") : "E = " + fmtSci(m.energyJ, "J", 2)]
+        [fmtSkinCell(m.skinCu, m.skinCuValid), state.compare ? fmtSkinCell(skinB, skinBValid) : "E = " + fmtSci(m.energyJ, "J", 2)]
       ];
       const maxRows = Math.min(rows.length, Math.floor((tblH - 30) / 20));
       const stepR = Math.min(30, (tblH - 34) / Math.max(1, maxRows));
@@ -1407,7 +1455,7 @@
     ["lambda", "Wave λ", v => fmtSI(v, "m", { sig: 3 })],
     ["energyEV", "E (eV)", v => fmtSI(v, "eV", { sig: 3 })],
     ["energyJ", "E (J)", v => fmtSci(v, "J", 3)],
-    ["skinCu", "Cu δ", v => fmtSI(v, "m", { sig: 3 })]
+    ["skinCu", "Cu δ", (v, m) => (m && !m.skinCuValid) ? "— (>10¹³ Hz)" : fmtSI(v, "m", { sig: 3 })]
   ];
   function trackSensitivity(m) {
     if (!lastStableOut) {
@@ -1454,12 +1502,15 @@
 
       `<div class="rich-card"><h3>Copper Skin Depth</h3>` +
       mBlock(`<msub><mi>δ</mi><mtext>Cu</mtext></msub><mo>=</mo><msqrt>` + mFrac(`<mn>2</mn>`, `<mrow><mn>2</mn><mi>π</mi><mi>f</mi><msub><mi>μ</mi><mn>0</mn></msub><msub><mi>σ</mi><mtext>Cu</mtext></msub></mrow>`) + `</msqrt>`) +
-      `<dl class="sym-list"><dt>σ<sub>Cu</sub></dt><dd>Copper conductivity (5.96 × 10⁷ S/m)</dd><dt>δ<sub>Cu</sub></dt><dd>1/e field penetration depth in copper (m)</dd></dl>` +
-      `<div class="work-sub">` + mAlign([
-        [`<msub><mi>δ</mi><mtext>Cu</mtext></msub>`, `<mo>=</mo><msqrt>` + mFrac(`<mn>1</mn>`, `<mrow><mi>π</mi><mo>⋅</mo>${mVal("74.9 s/m²")}</mrow>`) + `</msqrt>`],
-        ["", `<mspace width="0.8em"/><mo>⋅</mo>` + mFrac(`<mn>1</mn>`, `<msqrt>${mBaseSI(m.freq, "Hz")}</msqrt>`)],
-        ["", `<mo>=</mo>${mVal(fmtSI(m.skinCu, "m"))}`]
-      ]) + `</div></div>`
+      `<dl class="sym-list"><dt>σ<sub>Cu</sub></dt><dd>Copper conductivity (5.96 × 10⁷ S/m)</dd><dt>δ<sub>Cu</sub></dt><dd>1/e ohmic penetration depth (valid for f ≤ 10¹³ Hz)</dd></dl>` +
+      (m.skinCuValid
+        ? `<div class="work-sub">` + mAlign([
+            [`<msub><mi>δ</mi><mtext>Cu</mtext></msub>`, `<mo>=</mo><msqrt>` + mFrac(`<mn>1</mn>`, `<mrow><mi>π</mi><mo>⋅</mo>${mVal("74.9 s/m²")}</mrow>`) + `</msqrt>`],
+            ["", `<mspace width="0.8em"/><mo>⋅</mo>` + mFrac(`<mn>1</mn>`, `<msqrt>${mBaseSI(m.freq, "Hz")}</msqrt>`)],
+            ["", `<mo>=</mo>${mVal(fmtSI(m.skinCu, "m"))}`]
+          ]) + `</div>`
+        : `<p style="margin:6px 0 0;padding:5px 7px;background:#fef3c7;border:1px solid #d97706;border-radius:4px;color:#92400e;font-weight:600">Ohmic skin-depth model not valid above ~10<sup>13</sup> Hz (copper enters optical/plasma regime).</p>`) +
+      `</div>`
     ].join("");
   }
 
@@ -1489,7 +1540,7 @@
           const pctFmt = pctVal >= 9999 ? fmtSci(pctVal, "%", 2) : (fmtSig(pctVal, 3) + "%");
           pctStr = Math.abs(prev) > 1e-35 ? ((delta > 0 ? "+" : "−") + pctFmt) : "new";
         }
-        return `<tr><td>${lbl}</td><td>${fmt(cur)}</td><td class="${cls}">${arrow}</td><td class="${cls}">${pctStr}</td></tr>`;
+        return `<tr><td>${lbl}</td><td>${fmt(cur, m)}</td><td class="${cls}">${arrow}</td><td class="${cls}">${pctStr}</td></tr>`;
       }).join("");
     }
 
@@ -1548,7 +1599,14 @@
     document.getElementById("roLam").textContent = fmtSI(m.lambda, "m", { sig: 3 });
     document.getElementById("roEv").textContent = fmtSI(m.energyEV, "eV", { sig: 3 });
     document.getElementById("roEj").textContent = fmtSci(m.energyJ, "", 3);
-    document.getElementById("roSkin").textContent = fmtSI(m.skinCu, "m", { sig: 3 });
+    const roSkinEl = document.getElementById("roSkin");
+    if (m.skinCuValid) {
+      roSkinEl.textContent = fmtSI(m.skinCu, "m", { sig: 3 });
+      roSkinEl.title = "";
+    } else {
+      roSkinEl.textContent = "— (>10¹³ Hz)";
+      roSkinEl.title = "Classical ohmic skin-depth model is not valid above ~10¹³ Hz";
+    }
     draw();
     updateFormulasTab();
     if (activeTab === "explore") updateExploreTab();
@@ -1716,7 +1774,8 @@
         lambda: m.lambda,
         logFreq: m.logFreq,
         energyJ: m.energyJ,
-        energyEV: m.energyEV
+        energyEV: m.energyEV,
+        skinCuValid: m.skinCuValid
       };
     },
     model(inputs) { return computeModel(inputs || {}); },

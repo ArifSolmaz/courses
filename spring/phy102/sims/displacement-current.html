@@ -885,67 +885,92 @@
       ctx.stroke();
     }
 
-    // --- SIDE VIEW OF CHARGING CAPACITOR ---
+    // --- SIDE VIEW OF CHARGING CAPACITOR (enlarged to fill >= 60% of panel, G5) ---
+    const rNorm = Math.min(1, Math.max(0, (state.Rplate - 0.01) / (0.12 - 0.01)));
+    const dNorm = Math.min(1, Math.max(0, (state.d - 0.005) / (0.05 - 0.005)));
+    const sTopPad = narrow ? 44 : 48;
+    const sBotPad = narrow ? 8 : 18;
+    const availH = Math.max(52, sideBox.h - sTopPad - sBotPad);
     const sCx = sideBox.x + sideBox.w * 0.50;
-    const sCy = sideBox.y + sideBox.h * 0.58;
+    const sCy = sideBox.y + sTopPad + availH * 0.50;
     const gapPx = narrow
-      ? Math.max(24, Math.min(48, (state.d / 0.05) * 48))
-      : Math.max(48, Math.min(96, (state.d / 0.05) * 96));
-    const plateH = narrow
-      ? Math.max(38, Math.min(sideBox.h - 54, (state.Rplate / 0.12) * 58 + 20))
-      : Math.max(90, Math.min(sideBox.h - 74, (state.Rplate / 0.12) * 134 + 46));
+      ? Math.max(46, Math.min(sideBox.w * 0.46, sideBox.w * (0.28 + 0.18 * dNorm)))
+      : Math.max(92, Math.min(sideBox.w * 0.48, sideBox.w * (0.26 + 0.22 * dNorm)));
+    const plateH = Math.max(
+      narrow ? 52 : 140,
+      Math.min(availH * (narrow ? 0.94 : 0.96), availH * (0.74 + 0.20 * rNorm))
+    );
     const pLx = sCx - gapPx / 2;
     const pRx = sCx + gapPx / 2;
-    const plateW = narrow ? 5 : 8;
+    const plateW = narrow ? 7 : 11;
 
+    // Subtle gap field tint so the enlarged capacitor volume reads clearly
+    ctx.fillStyle = "rgba(3,105,161,0.065)";
+    ctx.fillRect(pLx, sCy - plateH / 2, gapPx, plateH);
+
+    // Conduction wires + I_c arrows
     ctx.strokeStyle = "#334155";
-    ctx.lineWidth = narrow ? 2.4 : 3.2;
+    ctx.lineWidth = narrow ? 2.6 : 3.6;
     ctx.beginPath();
-    ctx.moveTo(sideBox.x + 10, sCy); ctx.lineTo(pLx, sCy);
-    ctx.moveTo(pRx, sCy); ctx.lineTo(sideBox.x + sideBox.w - 10, sCy);
+    ctx.moveTo(sideBox.x + 10, sCy); ctx.lineTo(pLx - plateW, sCy);
+    ctx.moveTo(pRx + plateW, sCy); ctx.lineTo(sideBox.x + sideBox.w - 10, sCy);
     ctx.stroke();
-    drawArrow(ctx, sideBox.x + 14, sCy - 11, pLx - 8, sCy - 11, "#c2410c", narrow ? 1.8 : 2.4);
-    drawArrow(ctx, pRx + 8, sCy - 11, sideBox.x + sideBox.w - 14, sCy - 11, "#c2410c", narrow ? 1.8 : 2.4);
+    const wireArrowY = sCy - (narrow ? 11 : 14);
+    if (pLx - plateW - (sideBox.x + 14) >= 18) {
+      drawArrow(ctx, sideBox.x + 14, wireArrowY, pLx - plateW - 6, wireArrowY, "#c2410c", narrow ? 1.9 : 2.5);
+      drawArrow(ctx, pRx + plateW + 6, wireArrowY, sideBox.x + sideBox.w - 14, wireArrowY, "#c2410c", narrow ? 1.9 : 2.5);
+    }
 
+    // Parallel plates (+Q red, -Q blue)
     ctx.fillStyle = "#b91c1c";
     ctx.fillRect(pLx - plateW, sCy - plateH / 2, plateW, plateH);
     ctx.fillStyle = "#1d4ed8";
     ctx.fillRect(pRx, sCy - plateH / 2, plateW, plateH);
     if (!narrow) {
-      placer.place("+Q", pLx - plateW - 14, sCy - plateH / 2 + 10, { font: "700 12.5px ui-monospace, monospace", color: "#b91c1c", bg: "rgba(255,255,255,0.8)", padX: 2, padY: 1 });
-      placer.place("−Q", pRx + plateW + 14, sCy - plateH / 2 + 10, { font: "700 12.5px ui-monospace, monospace", color: "#1d4ed8", bg: "rgba(255,255,255,0.8)", padX: 2, padY: 1 });
+      placer.place("+Q", pLx - plateW - 14, sCy - plateH / 2 + 12, { font: "700 12.5px ui-monospace, monospace", color: "#b91c1c", bg: "rgba(255,255,255,0.86)", padX: 2, padY: 1, offsets: [[0, 0], [-10, 0]] });
+      placer.place("−Q", pRx + plateW + 14, sCy - plateH / 2 + 12, { font: "700 12.5px ui-monospace, monospace", color: "#1d4ed8", bg: "rgba(255,255,255,0.86)", padX: 2, padY: 1, offsets: [[0, 0], [10, 0]] });
     }
     markDrawn("capacitor_side");
 
-    const nE = narrow ? 3 : 5;
+    // E-field arrows across enlarged gap
+    const nE = narrow ? 4 : 6;
     for (let i = 0; i < nE; i++) {
-      const ey = sCy - plateH * 0.36 + (i / Math.max(1, nE - 1)) * (plateH * 0.72);
-      drawArrow(ctx, pLx + 5, ey, pRx - 5, ey, "#0369a1", narrow ? 1.5 : 2.0);
+      const ey = sCy - plateH * 0.40 + (i / Math.max(1, nE - 1)) * (plateH * 0.80);
+      drawArrow(ctx, pLx + 6, ey, pRx - 6, ey, "#0369a1", narrow ? 1.7 : 2.2);
     }
     markDrawn("e_field_gap");
 
-    const rRatio = Math.min(1.26, state.r / state.Rplate);
+    // Amperian loop cross-section cut inside gap (clamped cleanly below dE/dt label)
+    const dEdtY = Math.max(sideBox.y + (narrow ? 32 : 34), sCy - plateH / 2 - 11);
+    const rRatio = Math.min(1.18, state.r / state.Rplate);
     const loopHalfH = (plateH / 2) * rRatio;
     ctx.strokeStyle = "#6d28d9";
-    ctx.lineWidth = narrow ? 1.6 : 2.2;
-    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = narrow ? 1.8 : 2.4;
+    ctx.setLineDash([5, 3]);
     ctx.beginPath();
-    ctx.moveTo(sCx, Math.max(sideBox.y + 26, sCy - loopHalfH));
-    ctx.lineTo(sCx, Math.min(sideBox.y + sideBox.h - 8, sCy + loopHalfH));
+    ctx.moveTo(sCx, Math.max(dEdtY + 9, sCy - loopHalfH));
+    ctx.lineTo(sCx, Math.min(sideBox.y + sideBox.h - 4, sCy + loopHalfH));
     ctx.stroke();
     ctx.setLineDash([]);
 
     placer.place(
       narrow ? "Side: I_{c} → I_{d}" : "Side View: Wire I_{c} → Gap I_{d}",
-      sideBox.x + 10, sideBox.y + 14,
-      { font: narrow ? "700 12.5px system-ui, sans-serif" : "700 13.5px system-ui, sans-serif", align: "left", bg: "rgba(255,255,255,0.85)", padX: 2, padY: 1, offsets: [[0, 0]] }
+      sideBox.x + 10, sideBox.y + (narrow ? 12 : 14),
+      { font: narrow ? "700 12.5px system-ui, sans-serif" : "700 13.5px system-ui, sans-serif", align: "left", bg: "rgba(255,255,255,0.88)", padX: 2, padY: 1, offsets: [[0, 0]] }
     );
-    placer.place("I_{c}", (sideBox.x + 12 + pLx) / 2, sCy - 22, {
-      font: "700 12px ui-monospace, monospace", color: "#c2410c", bg: "rgba(255,255,255,0.85)", padX: 2, padY: 1
+    placer.place("I_{c}", (sideBox.x + 12 + pLx - plateW) / 2, wireArrowY - 12, {
+      font: "700 12px ui-monospace, monospace", color: "#c2410c", bg: "rgba(255,255,255,0.88)", padX: 2, padY: 1,
+      offsets: [[0, 0], [0, 28], [-10, 0]]
     });
-    placer.place("dE/dt", sCx, Math.max(sideBox.y + 34, sCy - plateH / 2 - 12), {
-      font: "700 12px ui-monospace, monospace", color: "#0369a1", bg: "rgba(255,255,255,0.85)", padX: 2, padY: 1
+    placer.place("dE/dt", sCx, dEdtY, {
+      font: "700 12px ui-monospace, monospace", color: "#0369a1", bg: "rgba(255,255,255,0.92)", padX: 3, padY: 1,
+      offsets: [[0, 0], [0, -3]]
     });
+    if (!narrow && sideBox.y + sideBox.h - (sCy + plateH / 2) >= 16) {
+      placer.place("d = " + (state.d * 100).toFixed(1) + " cm", sCx, Math.min(sideBox.y + sideBox.h - 9, sCy + plateH / 2 + 11), {
+        font: "600 12px ui-monospace, monospace", color: "#58544e", bg: "rgba(255,255,255,0.86)", padX: 2, padY: 0, offsets: [[0, 0]]
+      });
+    }
 
     // --- GAP END-ON CROSS-SECTION ---
     const eCx = endBox.x + endBox.w * 0.50;

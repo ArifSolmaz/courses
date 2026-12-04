@@ -1632,11 +1632,11 @@
     const cy = h * 0.54;
     const sx = Math.min((cx - padX) / leftNeed, (w - cx - padX) / rightNeed);
 
-    const hiForScale = ph.atFocus ? ph.ho : Math.min(0.38, Math.abs(ph.hi));
-    const maxY = Math.max(0.06, ph.ho * 1.65, hiForScale * 1.32);
-    const topRoom = cy - (state.fClamped ? 64 : 46);
-    const botRoom = h - cy - 34;
-    const sy = Math.min(Math.max(20, Math.min(topRoom, botRoom)) / maxY, sx * 3.4);
+    const hiForScale = ph.atFocus ? ph.ho : Math.min(Math.max(ph.ho * 4.5, 0.35), Math.abs(ph.hi));
+    const maxY = Math.max(0.008, ph.ho * 1.45, hiForScale * 1.28);
+    const topRoom = cy - (state.fClamped ? 66 : 48);
+    const botRoom = h - cy - 36;
+    const sy = Math.max(20, Math.min(topRoom, botRoom)) / maxY;
     viewMeta = { cx, cy, sx, sy };
 
     const toX = xm => cx + xm * sx;
@@ -1914,53 +1914,90 @@
       });
     });
 
-    // Priority 3: Object label (NEVER hidden by Virtual Image!)
+    // Tier 0: Reserve arrow tips & focal dots so labels never cover arrowheads or optical element axis
     if (objArrow && objArrow.visible) {
-      const objLy = objArrow.y1Clamped + (objArrow.dir < 0 ? -15 : 15);
-      placer.place("Object", objArrow.x, objLy, {
+      placer.reserve(objArrow.x - 6, objArrow.y1Clamped - 6, 12, 12);
+    }
+    if (imgArrow && imgArrow.visible) {
+      placer.reserve(imgArrow.x - 6, imgArrow.y1Clamped - 6, 12, 12);
+    }
+
+    // Priority 3 & 4: Object & Image labels (G4: NEVER overlap even at small d_o or h_o!)
+    const closeObjImg = Boolean(
+      objArrow && objArrow.visible && imgArrow && imgArrow.visible &&
+      Math.abs(objArrow.x - imgArrow.x) < 105 &&
+      Math.abs(objArrow.y1Clamped - imgArrow.y1Clamped) < 64
+    );
+    const objIsLeft = !imgArrow || objArrow.x <= imgArrow.x;
+
+    if (objArrow && objArrow.visible) {
+      const baseDy = objArrow.dir < 0 ? -16 : 16;
+      const objAlign = closeObjImg ? (objIsLeft ? "right" : "left") : "center";
+      const objOffsets = closeObjImg
+        ? (objIsLeft
+            ? [[-12, baseDy * 0.4], [-12, baseDy * 1.4], [-12, -baseDy * 0.8], [0, baseDy * 1.6], [14, baseDy * 0.4], [-12, baseDy * 2.4]]
+            : [[12, baseDy * 0.4], [12, baseDy * 1.4], [12, -baseDy * 0.8], [0, baseDy * 1.6], [-14, baseDy * 0.4], [12, baseDy * 2.4]])
+        : [[0, baseDy], [-44, baseDy * 0.5], [0, baseDy * 2.2], [-44, -baseDy], [44, baseDy * 0.5], [0, -baseDy * 1.6], [-58, baseDy * 1.6], [58, baseDy * 1.6]];
+      placer.place("Object", objArrow.x, objArrow.y1Clamped, {
         font: "700 12px ui-monospace, monospace", color: "#0369a1",
-        bg: "rgba(255,255,255,0.94)", border: "rgba(3,105,161,0.35)", padX: 5, padY: 2,
+        bg: "rgba(255,255,255,0.95)", border: "rgba(3,105,161,0.40)", padX: 5, padY: 2,
+        align: objAlign,
         leader: true, leaderColor: "#0369a1",
-        offsets: [[0, 0], [-42, -4], [0, -24], [-42, 20], [42, -4], [0, 32], [-56, -24], [56, -24]]
+        offsets: objOffsets
       });
     }
 
-    // Priority 4: Image label (Real Image / Virtual Image)
     if (imgArrow && imgArrow.visible) {
       const col = ph.isReal ? "#15803d" : "#6d28d9";
       const lbl = ph.isReal ? "Real Image" : "Virtual Image";
-      const imgLy = imgArrow.y1Clamped + (imgArrow.dir < 0 ? -15 : 15);
-      placer.place(lbl, imgArrow.x, imgLy, {
+      const baseDy = imgArrow.dir < 0 ? -16 : 16;
+      const imgAlign = closeObjImg ? (objIsLeft ? "left" : "right") : "center";
+      const imgOffsets = closeObjImg
+        ? (objIsLeft
+            ? [[14, baseDy * 0.4], [14, baseDy * 1.5], [14, -baseDy * 0.9], [0, baseDy * 2.2], [0, -baseDy * 1.5], [-14, baseDy * 2.0]]
+            : [[-14, baseDy * 0.4], [-14, baseDy * 1.5], [-14, -baseDy * 0.9], [0, baseDy * 2.2], [0, -baseDy * 1.5], [14, baseDy * 2.0]])
+        : [
+            [0, baseDy], [0, -baseDy], [0, baseDy * 2.4], [62, 0], [-62, 0],
+            [62, baseDy], [-62, baseDy], [62, -baseDy], [-62, -baseDy], [0, -baseDy * 2.4]
+          ];
+      placer.place(lbl, imgArrow.x, imgArrow.y1Clamped, {
         font: "700 12px ui-monospace, monospace", color: col,
-        bg: "rgba(255,255,255,0.94)", border: col, padX: 5, padY: 2,
+        bg: "rgba(255,255,255,0.95)", border: col, padX: 5, padY: 2,
+        align: imgAlign,
         leader: true, leaderColor: col,
-        offsets: [
-          [0, 0], [0, 26], [0, -26], [58, 0], [-58, 0],
-          [58, 24], [-58, 24], [58, -24], [-58, -24], [0, 50], [0, -50]
-        ]
+        offsets: imgOffsets
       });
     }
 
-    // Priority 5: Focal markers (F, F' first; then 2F, 2F', C staggered alternating above/below!)
+    // Priority 5: Focal markers (F, F' first; then 2F, 2F', C staggered cleanly away from lens at large d_o!)
     focalItems.sort((a, b) => a.priority - b.priority);
-    const tightF = absF * sx < 44;
-    focalItems.forEach((fm, idx) => {
+    const focalGapPx = absF * sx;
+    const tightF = focalGapPx < 54;
+    const veryTightF = focalGapPx < 24;
+    focalItems.forEach(fm => {
+      const isLeft = fm.px < cx;
+      const outSign = isLeft ? -1 : 1;
       const preferBelow = fm.priority === 1 || !tightF;
-      const baseOff = preferBelow ? 15 : -15;
-      const altOff = -baseOff;
-      const side = fm.px < cx ? -16 : 16;
-      placer.place(fm.label, fm.px, cy + baseOff, {
+      const baseY = preferBelow ? 16 : -16;
+      const altY = -baseY;
+      // When focal spacing is very tight near the lens (large d_o), push left markers left and right markers right
+      const align = (veryTightF || (tightF && Math.abs(fm.px - cx) < 28)) ? (isLeft ? "right" : "left") : "center";
+      const outDx = veryTightF ? outSign * (fm.priority === 1 ? 8 : 22) : (tightF ? outSign * 4 : 0);
+      const stepX = outSign * (veryTightF ? 26 : 18);
+      placer.place(fm.label, fm.px, cy, {
         font: "700 12px ui-monospace, monospace", color: fm.color,
-        bg: "rgba(255,255,255,0.92)", padX: 3, padY: 1,
+        bg: "rgba(255,255,255,0.93)", padX: 3, padY: 1,
+        align,
         leader: true, leaderColor: fm.color,
         offsets: [
-          [0, 0],
-          [0, altOff - baseOff],
-          [side, 0],
-          [side, altOff - baseOff],
-          [-side, 0],
-          [0, baseOff > 0 ? 22 : -22],
-          [0, altOff - baseOff + (altOff > 0 ? 22 : -22)]
+          [outDx, baseY],
+          [outDx, altY],
+          [outDx + stepX, baseY],
+          [outDx + stepX, altY],
+          [outDx, baseY > 0 ? 34 : -34],
+          [outDx, altY > 0 ? 34 : -34],
+          [outDx + stepX * 1.8, baseY],
+          [outDx + stepX * 1.8, altY]
         ]
       });
     });

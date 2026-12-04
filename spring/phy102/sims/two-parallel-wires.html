@@ -308,7 +308,7 @@
       gap: 3px; padding: 2px 6px 3px;
     }
     .ro { padding: 2px 5px; }
-    .ro-k { font-size: 12px; line-height: 1.1; }
+    .ro-k { font-size: 12px; line-height: 1.18; padding-bottom: 3px; }
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
       display: flex; flex-direction: column; gap: 3px;
@@ -623,10 +623,12 @@
     const d = Math.max(1e-5, dRaw);
     const probeX = overrides.probeX !== undefined ? Number(overrides.probeX) : state.probeX;
     const c = MU0 / (2 * Math.PI);
-    const ByProbe = c * (I1 * safeInv(probeX + 0.5 * d) + I2 * safeInv(probeX - 0.5 * d));
     const FperL = c * Math.abs(I1 * I2) / d;
     const attractive = (I1 * I2) > 0;
     const B1at2 = c * Math.abs(I1) / d;
+    const rawBy = c * (I1 * safeInv(probeX + 0.5 * d) + I2 * safeInv(probeX - 0.5 * d));
+    const bRefScale = Math.max(1e-9, B1at2, c * Math.abs(I2) / d);
+    const ByProbe = Math.abs(rawBy) < 1e-12 * bRefScale ? 0 : rawBy;
     let xZero = null;
     if (Math.abs(I1 + I2) > 1e-9 && I1 !== 0 && I2 !== 0) {
       xZero = 0.5 * d * (I1 - I2) / (I1 + I2);
@@ -1129,14 +1131,15 @@
     const res = compute();
     const narrow = w < 520;
     ctx.clearRect(0, 0, w, h);
-    const placer = createLabelPlacer(ctx, w, h, 3);
     const monoFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
     const tickFont = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
 
     const mapH = Math.floor(h * (narrow ? 0.58 : 0.62));
-    const halfX = Math.max(0.16, state.d * 1.6, Math.abs(state.probeX) * 1.25);
+    const mapPlacer = createLabelPlacer(ctx, w, mapH - 2, 4);
+    const placer = createLabelPlacer(ctx, w, h, 3);
+    const halfX = Math.max(Math.min(0.16, Math.max(state.d * 2.6, 0.06)), state.d * 1.6, Math.abs(state.probeX) * 1.25);
     const scale = (w - (narrow ? 28 : 48)) / (2 * halfX);
-    const ox = w * 0.5, oy = mapH * 0.48;
+    const ox = w * 0.5, oy = mapH * 0.45;
     viewMeta = { halfX, scale, ox };
 
     const sx = x => ox + x * scale;
@@ -1150,86 +1153,144 @@
     ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(12, oy); ctx.lineTo(w - 12, oy); ctx.stroke();
 
-    // Wire positions
+    // Wire positions & adaptive wire circle radius so d = 1 cm wires remain distinct
     const w1x = sx(-state.d * 0.5), w2x = sx(state.d * 0.5);
-    const wireR = narrow ? 10 : 13.5;
+    const wireDist = Math.abs(w2x - w1x);
+    const wireR = Math.max(5.5, Math.min(narrow ? 10 : 13.5, Math.floor(wireDist * 0.42)));
 
-    // Top-left hint badge (placed & reserved FIRST!)
+    // Tier 0: Top-left hint badge + wire circle reservations
     const hintTxt = narrow ? "⊙ +I  ⊗ −I  Drag probe" : "⊙ +I (out)   ⊗ −I (in)  •  Drag probe";
-    placer.place(hintTxt, 10, 18, {
+    mapPlacer.place(hintTxt, 10, 16, {
       align: "left", font: monoFont, color: "#58544e",
       bg: "rgba(255,255,255,0.93)", border: "#d8d4ca", padX: 7, padY: 3, offsets: [[0, 0]]
     });
 
-    // Reserve wire circles so labels never cover them
-    placer.reserve(w1x - wireR - 2, oy - wireR - 2, wireR * 2 + 4, wireR * 2 + 4);
-    placer.reserve(w2x - wireR - 2, oy - wireR - 2, wireR * 2 + 4, wireR * 2 + 4);
+    mapPlacer.reserve(w1x - wireR - 4, oy - wireR - 4, wireR * 2 + 8, wireR * 2 + 8);
+    mapPlacer.reserve(w2x - wireR - 4, oy - wireR - 4, wireR * 2 + 8, wireR * 2 + 8);
 
-    // 2. Force arrows (Attract inward green vs Repel outward red)
+    // 2. Force arrows (Attract inward green vs Repel outward red, >= 18px per G3)
     if (Math.abs(state.I1 * state.I2) > 1e-6) {
       const fCol = res.attractive ? "#15803d" : "#b91c1c";
-      const gapHalf = Math.max(12, (w2x - w1x) * 0.5 - wireR - (narrow ? 10 : 14));
-      const desiredLen = narrow ? Math.min(34, 16 + Math.log10(1 + res.FperL * 1e5) * 10) : Math.min(54, 22 + Math.log10(1 + res.FperL * 1e5) * 16);
-      const fLen = res.attractive ? Math.min(desiredLen, Math.max(14, gapHalf)) : desiredLen;
+      const innerGap = (w2x - wireR) - (w1x + wireR);
+      const desiredLen = Math.max(
+        18,
+        narrow
+          ? Math.min(34, 18 + Math.log10(1 + res.FperL * 1e5) * 9)
+          : Math.min(54, 22 + Math.log10(1 + res.FperL * 1e5) * 16)
+      );
       if (res.attractive) {
-        drawArrow(ctx, w1x + wireR + 3, oy, w1x + wireR + 3 + fLen, oy, fCol, narrow ? 2.2 : 3);
-        drawArrow(ctx, w2x - wireR - 3, oy, w2x - wireR - 3 - fLen, oy, fCol, narrow ? 2.2 : 3);
+        if (innerGap >= 46) {
+          const fLen = Math.max(18, Math.min(desiredLen, Math.floor(innerGap * 0.5 - 5)));
+          drawArrow(ctx, w1x + wireR + 3, oy, w1x + wireR + 3 + fLen, oy, fCol, narrow ? 2.2 : 3);
+          drawArrow(ctx, w2x - wireR - 3, oy, w2x - wireR - 3 - fLen, oy, fCol, narrow ? 2.2 : 3);
+          mapPlacer.reserve(w1x + wireR, oy - 8, fLen + 6, 16);
+          mapPlacer.reserve(w2x - wireR - fLen - 6, oy - 8, fLen + 6, 16);
+        } else {
+          // Tight spacing (e.g. d = 1 cm): draw inward attractive arrows cleanly outside each wire
+          const fLen = desiredLen;
+          drawArrow(ctx, w1x - wireR - 4 - fLen, oy, w1x - wireR - 4, oy, fCol, narrow ? 2.2 : 3);
+          drawArrow(ctx, w2x + wireR + 4 + fLen, oy, w2x + wireR + 4, oy, fCol, narrow ? 2.2 : 3);
+          mapPlacer.reserve(w1x - wireR - 6 - fLen, oy - 8, fLen + 6, 16);
+          mapPlacer.reserve(w2x + wireR, oy - 8, fLen + 6, 16);
+        }
       } else {
+        const fLen = desiredLen;
         drawArrow(ctx, w1x - wireR - 3, oy, w1x - wireR - 3 - fLen, oy, fCol, narrow ? 2.2 : 3);
         drawArrow(ctx, w2x + wireR + 3, oy, w2x + wireR + 3 + fLen, oy, fCol, narrow ? 2.2 : 3);
+        mapPlacer.reserve(w1x - wireR - 5 - fLen, oy - 8, fLen + 6, 16);
+        mapPlacer.reserve(w2x + wireR, oy - 8, fLen + 6, 16);
       }
       const badgeTxt = (res.attractive ? "ATTRACT  " : "REPEL  ") + "F/L = " + fmtForce(res.FperL);
-      placer.place(badgeTxt, ox, Math.max(46, oy - (narrow ? 42 : 66)), {
+      mapPlacer.place(badgeTxt, ox, Math.max(40, oy - (narrow ? 44 : 68)), {
         font: monoFont, color: fCol, bg: "rgba(255,255,255,0.94)",
         border: res.attractive ? "rgba(21,128,61,0.35)" : "rgba(185,28,28,0.35)",
         padX: 6, padY: 3, offsets: [[0, 0], [0, -18], [0, 18]]
       });
       markDrawn("force_arrows");
     } else if (Math.abs(state.I1) < 1e-6 && Math.abs(state.I2) < 1e-6) {
-      drawLimitBanner(ctx, placer, w, Math.max(46, oy - 42), "Zero current (I_{1} = I_{2} = 0) — B = 0, F/L = 0", "info");
+      drawLimitBanner(ctx, mapPlacer, w, Math.max(42, oy - 42), "Zero current (I_{1} = I_{2} = 0) — B = 0, F/L = 0", "info");
     }
 
-    // 3. Wire 1 & Wire 2 symbols with guaranteed separated label pills
+    // 3. Draw Probe dot + live B_y arrow FIRST and reserve shaft/tip so NO label collides with arrow!
+    const px = sx(state.probeX);
+    const wireLblY = Math.min(mapH - 42, oy + wireR + 20);
+    const dimY = Math.min(mapH - 22, wireLblY + 21);
+    const probeBetweenWires = px >= w1x - 24 && px <= w2x + 24;
+    let probeArrowInfo = null;
+    if (Math.abs(res.ByProbe) > 1e-10) {
+      let byLen = Math.max(
+        18,
+        narrow
+          ? Math.min(34, 18 + Math.log10(1 + Math.abs(res.ByProbe) * 1e5) * 9)
+          : Math.min(54, 20 + Math.log10(1 + Math.abs(res.ByProbe) * 1e5) * 15)
+      );
+      const dir = res.ByProbe > 0 ? -1 : 1;
+      // Keep downward arrow between wires cleanly above the 'd' dimension bracket
+      if (probeBetweenWires && dir > 0) {
+        byLen = Math.max(18, Math.min(byLen, Math.floor(dimY - oy - 11)));
+      }
+      const tipY = oy + dir * byLen;
+      drawArrow(ctx, px, oy, px, tipY, "#6d28d9", narrow ? 2.2 : 2.8);
+      mapPlacer.reserve(px - 8, Math.min(oy, tipY) - 8, 16, byLen + 16);
+      probeArrowInfo = { tipY, dir, byLen };
+    } else {
+      mapPlacer.reserve(px - 8, oy - 8, 16, 16);
+    }
+
+    // 4. Wire 1 & Wire 2 symbols with guaranteed non-overlapping I_1 / I_2 pills + connectors when displaced
     const l1Txt = "I_{1}=" + fmtSig(state.I1, 3) + "A";
     const l2Txt = "I_{2}=" + fmtSig(state.I2, 3) + "A";
-    const minSep = Math.ceil((measureRich(ctx, l1Txt, monoFont) + measureRich(ctx, l2Txt, monoFont)) * 0.5 + 22);
+    const w1Lbl = Math.ceil(measureRich(ctx, l1Txt, monoFont) + 12);
+    const w2Lbl = Math.ceil(measureRich(ctx, l2Txt, monoFont) + 12);
+    const minSep = Math.ceil((w1Lbl + w2Lbl) * 0.5 + 14);
     let l1x = w1x, l2x = w2x;
     if (l2x - l1x < minSep) {
       const mid = (w1x + w2x) * 0.5;
-      l1x = mid - minSep * 0.5;
-      l2x = mid + minSep * 0.5;
+      l1x = mid - (w1Lbl * 0.5 + 7);
+      l2x = mid + (w2Lbl * 0.5 + 7);
     }
-    const wireLblY = oy + wireR + 18;
 
-    [[w1x, l1x, state.I1, l1Txt], [w2x, l2x, state.I2, l2Txt]].forEach(([wx, lx, cur, txt]) => {
+    [[w1x, l1x, state.I1, l1Txt, -1], [w2x, l2x, state.I2, l2Txt, 1]].forEach(([wx, lx, cur, txt, side]) => {
       const col = cur >= 0 ? "#0369a1" : "#c2410c";
       ctx.fillStyle = "#ffffff";
       ctx.strokeStyle = col;
-      ctx.lineWidth = narrow ? 2.4 : 3;
+      ctx.lineWidth = narrow ? 2.2 : 2.8;
       ctx.beginPath(); ctx.arc(wx, oy, wireR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       if (Math.abs(cur) > 1e-6) {
         if (cur > 0) {
           ctx.fillStyle = col;
-          ctx.beginPath(); ctx.arc(wx, oy, narrow ? 3.5 : 4.8, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(wx, oy, Math.max(2.2, wireR * 0.36), 0, Math.PI * 2); ctx.fill();
         } else {
-          const cr = narrow ? 4.5 : 6;
+          const cr = Math.max(2.8, wireR * 0.45);
           ctx.strokeStyle = col;
-          ctx.lineWidth = narrow ? 2 : 2.5;
+          ctx.lineWidth = wireR < 8 ? 1.6 : 2.3;
           ctx.beginPath();
           ctx.moveTo(wx - cr, oy - cr); ctx.lineTo(wx + cr, oy + cr);
           ctx.moveTo(wx + cr, oy - cr); ctx.lineTo(wx - cr, oy + cr);
           ctx.stroke();
         }
       }
-      placer.place(txt, lx, wireLblY, {
-        font: monoFont, color: col, bg: "rgba(255,255,255,0.93)", border: "#e2ded5", padX: 4, padY: 2
+      if (Math.abs(lx - wx) > 8) {
+        ctx.save();
+        ctx.strokeStyle = col === "#0369a1" ? "rgba(3,105,161,0.45)" : "rgba(194,65,12,0.45)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(wx, oy + wireR + 2);
+        ctx.lineTo(lx, wireLblY - 9);
+        ctx.stroke();
+        ctx.restore();
+      }
+      mapPlacer.place(txt, lx, wireLblY, {
+        font: monoFont, color: col, bg: "rgba(255,255,255,0.94)", border: "#e2ded5", padX: 4, padY: 2,
+        offsets: [[0, 0], [side * 16, 0], [side * 32, 0], [0, 18], [side * 16, 18], [0, -wireR * 2 - 36]]
       });
     });
     markDrawn("wires");
 
-    // 4. Distance 'd' dimension bracket below wire labels
-    const dimY = wireLblY + 24;
-    if (dimY < mapH - 12) {
+    // 5. Distance 'd' dimension bracket cleanly below I_1 / I_2 labels
+    const dTxt = "d = " + (state.d * 100).toFixed(1) + " cm";
+    const dW = Math.ceil(measureRich(ctx, dTxt, monoFont) + 10);
+    if (dimY < mapH - 8) {
       ctx.strokeStyle = "#58544e";
       ctx.lineWidth = 1.3;
       ctx.beginPath();
@@ -1237,33 +1298,60 @@
       ctx.moveTo(w1x, dimY - 5); ctx.lineTo(w1x, dimY + 5);
       ctx.moveTo(w2x, dimY - 5); ctx.lineTo(w2x, dimY + 5);
       ctx.stroke();
-      placer.place("d = " + (state.d * 100).toFixed(1) + " cm", ox, dimY, {
-        font: monoFont, color: "#1e1c1a", bg: "rgba(255,255,255,0.94)", padX: 4, padY: 1, offsets: [[0, 0]]
+      const dLabelBelow = wireDist < dW + 10;
+      const dLblY = dLabelBelow ? Math.min(mapH - 12, dimY + 13) : dimY;
+      if (dLabelBelow) {
+        mapPlacer.reserve(w1x - 4, dimY - 6, wireDist + 8, 12);
+      }
+      mapPlacer.place(dTxt, ox, dLblY, {
+        font: monoFont, color: "#1e1c1a", bg: "rgba(255,255,255,0.95)", padX: 4, padY: 1,
+        offsets: [[0, 0], [0, 14], [0, -14], [48, 0], [-48, 0]]
       });
-    }
-
-    // 5. Probe marker at (probeX, 0) + live By arrow & non-overlapping pill
-    const px = sx(state.probeX);
-    if (Math.abs(res.ByProbe) > 1e-10) {
-      const byLen = narrow
-        ? Math.min(34, 12 + Math.log10(1 + Math.abs(res.ByProbe) * 1e5) * 10)
-        : Math.min(54, 16 + Math.log10(1 + Math.abs(res.ByProbe) * 1e5) * 16);
-      const dir = res.ByProbe > 0 ? -1 : 1;
-      drawArrow(ctx, px, oy, px, oy + dir * byLen, "#6d28d9", narrow ? 2.2 : 2.8);
-      if (!narrow) {
-        const lblX = Math.max(66, Math.min(w - 66, px + (px > w * 0.72 ? -64 : 64)));
-        const lblY = Math.max(46, Math.min(mapH - 18, oy + dir * (byLen * 0.62)));
-        placer.place("B_{y}=" + fmtB(res.ByProbe), lblX, lblY, {
-          font: monoFont, color: "#6d28d9", bg: "rgba(255,255,255,0.93)",
-          border: "rgba(109,40,217,0.3)", leader: true
-        });
+      if (!dLabelBelow) {
+        mapPlacer.reserve(w1x - 2, dimY - 6, wireDist + 4, 12);
       }
     }
+
+    // 6. Probe marker dot on top + collision-free B_y pill (Tier 2, after wires/I_1/I_2/d reserved!)
     ctx.fillStyle = "#6d28d9";
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.arc(px, oy, narrow ? 4.8 : 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     markDrawn("probe_marker");
+
+    if (probeArrowInfo && !narrow) {
+      const { tipY, dir } = probeArrowInfo;
+      const byTxt = "B_{y}=" + fmtB(res.ByProbe);
+      const preferRight = px <= ox ? -1 : 1;
+      if (probeBetweenWires && dir > 0) {
+        // Downward arrow between wires: place B_y cleanly in open upper space above probe so leader never crosses 'd = ... cm'!
+        mapPlacer.place(byTxt, px, oy - 6, {
+          font: monoFont, color: "#6d28d9", bg: "rgba(255,255,255,0.95)",
+          border: "rgba(109,40,217,0.35)", padX: 5, padY: 2, leader: true,
+          leaderColor: "rgba(109,40,217,0.55)",
+          offsets: [
+            [0, -24], [preferRight * 58, -22], [-preferRight * 58, -22],
+            [preferRight * 86, -18], [-preferRight * 86, -18],
+            [0, -40], [preferRight * 116, -24], [-preferRight * 116, -24]
+          ]
+        });
+      } else {
+        mapPlacer.place(byTxt, px, tipY, {
+          font: monoFont, color: "#6d28d9", bg: "rgba(255,255,255,0.95)",
+          border: "rgba(109,40,217,0.35)", padX: 5, padY: 2, leader: true,
+          leaderColor: "rgba(109,40,217,0.55)",
+          offsets: [
+            [0, dir * 16],
+            [preferRight * 62, dir * 10], [-preferRight * 62, dir * 10],
+            [preferRight * 64, -dir * 6], [-preferRight * 64, -dir * 6],
+            [0, dir * 34], [preferRight * 92, dir * 22], [-preferRight * 92, dir * 22],
+            [preferRight * 96, -24], [-preferRight * 96, -24],
+            [preferRight * 124, 0], [-preferRight * 124, 0],
+            [0, -dir * 52], [preferRight * 72, -dir * 42], [-preferRight * 72, -dir * 42]
+          ]
+        });
+      }
+    }
 
     // --- BOTTOM 1D PROFILE: B_y(x) along x-axis (dynamic ml, ALL >= 12px!) ---
     {

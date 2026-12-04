@@ -924,17 +924,25 @@
     });
     markDrawn("flux_loop");
 
-    // Primary & secondary winding turns
-    const turnsVis1 = Math.max(3, Math.min(12, Math.round(3 + 8 * Math.log10(Math.max(10, state.N1) / 10) / 2.3)));
-    const turnsVis2 = Math.max(3, Math.min(12, Math.round(3 + 8 * Math.log10(Math.max(10, state.N2) / 10) / 2.3)));
+    // Primary & secondary winding turns proportional to N1 and N2, clamped cleanly to [4, 20]
+    let turnsVis1 = Math.max(4, Math.min(20, Math.round(state.N1 / 50)));
+    let turnsVis2 = Math.max(4, Math.min(20, Math.round(state.N2 / 50)));
+    if (turnsVis1 === 4 && turnsVis2 === 4 && Math.abs(state.N1 - state.N2) > 1e-6) {
+      if (state.N1 > state.N2) turnsVis1 = Math.max(5, Math.min(20, Math.round(4 * state.N1 / Math.max(1, state.N2))));
+      else turnsVis2 = Math.max(5, Math.min(20, Math.round(4 * state.N2 / Math.max(1, state.N1))));
+    }
     const wTop = coreY + thick * 0.72;
     const wBot = coreY + coreH - thick * 0.72;
     const wH = Math.max(18, wBot - wTop);
 
+    const pitch1 = wH / turnsVis1;
+    const lw1 = Math.max(1.2, Math.min(narrow ? 2.2 : 3.0, pitch1 * 0.45));
+    const y1First = wTop + 0.5 * pitch1;
+    const y1Last = wBot - 0.5 * pitch1;
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = narrow ? 2.2 : 3.2;
+    ctx.lineWidth = lw1;
     for (let i = 0; i < turnsVis1; i++) {
-      const yy = wTop + (i + 0.5) * (wH / turnsVis1);
+      const yy = wTop + (i + 0.5) * pitch1;
       ctx.beginPath();
       ctx.moveTo(coreX - (narrow ? 4 : 7), yy);
       ctx.lineTo(coreX + thick + (narrow ? 4 : 7), yy);
@@ -942,10 +950,14 @@
     }
     markDrawn("primary_coil");
 
+    const pitch2 = wH / turnsVis2;
+    const lw2 = Math.max(1.2, Math.min(narrow ? 2.2 : 3.0, pitch2 * 0.45));
+    const y2First = wTop + 0.5 * pitch2;
+    const y2Last = wBot - 0.5 * pitch2;
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = narrow ? 2.2 : 3.2;
+    ctx.lineWidth = lw2;
     for (let i = 0; i < turnsVis2; i++) {
-      const yy = wTop + (i + 0.5) * (wH / turnsVis2);
+      const yy = wTop + (i + 0.5) * pitch2;
       ctx.beginPath();
       ctx.moveTo(coreX + coreW - thick - (narrow ? 4 : 7), yy);
       ctx.lineTo(coreX + coreW + (narrow ? 4 : 7), yy);
@@ -960,8 +972,8 @@
     ctx.strokeStyle = "#0369a1";
     ctx.lineWidth = narrow ? 1.7 : 2.3;
     ctx.beginPath();
-    ctx.moveTo(coreX - (narrow ? 4 : 7), wTop + 2); ctx.lineTo(srcX, wTop + 2); ctx.lineTo(srcX, midY - srcR);
-    ctx.moveTo(coreX - (narrow ? 4 : 7), wBot - 2); ctx.lineTo(srcX, wBot - 2); ctx.lineTo(srcX, midY + srcR);
+    ctx.moveTo(coreX - (narrow ? 4 : 7), y1First); ctx.lineTo(srcX, y1First); ctx.lineTo(srcX, midY - srcR);
+    ctx.moveTo(coreX - (narrow ? 4 : 7), y1Last); ctx.lineTo(srcX, y1Last); ctx.lineTo(srcX, midY + srcR);
     ctx.stroke();
     ctx.fillStyle = "#e0f2fe";
     ctx.beginPath(); ctx.arc(srcX, midY, srcR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -980,8 +992,8 @@
     ctx.strokeStyle = "#c2410c";
     ctx.lineWidth = narrow ? 1.7 : 2.3;
     ctx.beginPath();
-    ctx.moveTo(coreX + coreW + (narrow ? 4 : 7), wTop + 2); ctx.lineTo(loadX, wTop + 2); ctx.lineTo(loadX, midY - rBoxH / 2);
-    ctx.moveTo(coreX + coreW + (narrow ? 4 : 7), wBot - 2); ctx.lineTo(loadX, wBot - 2); ctx.lineTo(loadX, midY + rBoxH / 2);
+    ctx.moveTo(coreX + coreW + (narrow ? 4 : 7), y2First); ctx.lineTo(loadX, y2First); ctx.lineTo(loadX, midY - rBoxH / 2);
+    ctx.moveTo(coreX + coreW + (narrow ? 4 : 7), y2Last); ctx.lineTo(loadX, y2Last); ctx.lineTo(loadX, midY + rBoxH / 2);
     ctx.stroke();
     ctx.fillStyle = "#ffedd5";
     ctx.fillRect(loadX - rBoxW / 2, midY - rBoxH / 2, rBoxW, rBoxH);

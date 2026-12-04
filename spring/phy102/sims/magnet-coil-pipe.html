@@ -1124,24 +1124,42 @@
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(splitX, 8); ctx.lineTo(splitX, h - 8); ctx.stroke();
 
-    // --- LEFT: PHYSICAL DROP TUBES ---
+    // --- LEFT: PHYSICAL DROP TUBES (adaptive z-window keeps magnet + mg arrow inside tube & above footer!) ---
     const padT = 28;
-    const padB = narrow ? 16 : 30;
-    const zTop = 0.14, zBot = -0.22;
-    const zToY = zv => padT + ((zTop - zv) / (zTop - zBot)) * (h - padT - padB);
-    const yCoil = zToY(0);
+    const footerH = narrow ? 16 : 26;
+    const tubeBot = h - footerH - 4;
+    const tubeH = Math.max(72, tubeBot - padT);
 
     const leftPad = narrow ? 6 : 14;
     const colW = splitX - leftPad * 2;
-    const x1 = state.compare ? leftPad + colW * 0.27 : leftPad + colW * 0.50;
-    const x2 = leftPad + colW * 0.76;
     const tubeW = narrow
-      ? Math.min(34, colW * (state.compare ? 0.34 : 0.44))
-      : Math.min(82, colW * (state.compare ? 0.34 : 0.46));
-    const mw = Math.max(narrow ? 18 : 30, tubeW * 0.56);
+      ? Math.min(30, colW * (state.compare ? 0.30 : 0.42))
+      : Math.min(80, colW * (state.compare ? 0.34 : 0.46));
+    const x1 = narrow
+      ? (state.compare ? Math.max(34 + tubeW * 0.5, leftPad + colW * 0.36) : leftPad + colW * 0.55)
+      : (state.compare ? leftPad + colW * 0.29 : leftPad + colW * 0.50);
+    const x2 = narrow
+      ? Math.min(splitX - 10 - tubeW * 0.5, leftPad + colW * 0.81)
+      : leftPad + colW * 0.77;
+    const mw = Math.max(narrow ? 18 : 30, tubeW * 0.58);
     const mh = narrow ? 34 : 46; // >= 34px ensures 12px S and N never collide!
 
-    // Header labels (ALL >= 12px via LabelPlacer!)
+    const mgLen = narrow ? 20 : 34; // strictly >= 18px per G3
+    const botClear = state.view === "coil"
+      ? (narrow ? Math.max(mh * 0.5 + 4, mgLen + 8) : Math.max(mh * 0.5 + 6, mgLen + 14))
+      : Math.ceil(mh * 0.84 + 6);
+    const yTopZ = padT + mh * 0.5 + 4;
+    const yBotZ = Math.max(yTopZ + 32, tubeBot - botClear);
+
+    const zTop = 0.14;
+    const zTrack = state.view === "coil" ? state.z : pipeNow.zPipe;
+    const zBotRaw = Math.min(-0.22, zTrack - 0.03);
+    const zBot = zBotRaw < -0.22 ? -Math.ceil(Math.abs(zBotRaw) * 10) / 10 : -0.22;
+    const pxPerM = (yBotZ - yTopZ) / (zTop - zBot);
+    const zToY = zv => yTopZ + ((zTop - zv) / (zTop - zBot)) * (yBotZ - yTopZ);
+    const yCoil = zToY(0);
+
+    // Tier 0: Header labels & bottom footer captions (placed & reserved BEFORE force labels so nothing overlaps!)
     const h1Txt = state.view === "coil" ? (narrow ? "Coil" : "N-Turn Coil") : (narrow ? "Cu Pipe" : "Copper Pipe");
     placer.place(h1Txt, x1, 14, { font: titleFont, color: "#1e1c1a", bg: null, padX: 2, padY: 1, offsets: [[0, 0]] });
     if (state.compare) {
@@ -1149,17 +1167,31 @@
         font: titleFont, color: "#c2410c", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
       });
     }
+    if (!narrow) {
+      const f1Txt = state.view === "coil"
+        ? "N=" + Math.round(state.N) + ", R=" + fmtSig(state.Rcoil, 3) + "Ω"
+        : "v_{t}=" + fmtSI(vt, "m/s");
+      placer.place(f1Txt, x1, h - 12, {
+        font: monoFont, color: state.view === "coil" ? "#58544e" : "#92400e",
+        bg: "rgba(255,255,255,0.92)", padX: 2, padY: 1, offsets: [[0, 0]]
+      });
+      if (state.compare) {
+        placer.place("Free fall (g)", x2, h - 12, {
+          font: monoFont, color: "#64748b", bg: "rgba(255,255,255,0.92)", padX: 2, padY: 1, offsets: [[0, 0]]
+        });
+      }
+    }
 
     const pendingLeft = [];
 
     if (state.view === "coil") {
       ctx.fillStyle = "rgba(3,105,161,0.06)";
-      ctx.fillRect(x1 - tubeW / 2, padT, tubeW, h - padT - padB);
+      ctx.fillRect(x1 - tubeW / 2, padT, tubeW, tubeH);
       ctx.strokeStyle = "#cbd5e1";
       ctx.lineWidth = 1.2;
-      ctx.strokeRect(x1 - tubeW / 2, padT, tubeW, h - padT - padB);
+      ctx.strokeRect(x1 - tubeW / 2, padT, tubeW, tubeH);
 
-      const coilH = narrow ? 30 : 52;
+      const coilH = Math.max(narrow ? 20 : 28, Math.min(narrow ? 30 : 52, Math.round(0.055 * pxPerM)));
       const coilW = tubeW + (narrow ? 10 : 24);
       const glow = Math.min(1, Math.abs(inst.I) / Math.max(0.05, 0.4 * state.dipole * state.N / (200 * state.Rcoil)));
       ctx.fillStyle = inst.I < 0
@@ -1170,7 +1202,7 @@
       ctx.fillRect(x1 - coilW / 2, yCoil - coilH / 2, coilW, coilH);
       ctx.strokeStyle = "#b45309";
       ctx.lineWidth = narrow ? 1.6 : 2.1;
-      const nLines = narrow ? 5 : 8;
+      const nLines = narrow ? 5 : (coilH < 36 ? 6 : 8);
       for (let i = 0; i < nLines; i++) {
         const yy = yCoil - coilH / 2 + (i + 0.5) * (coilH / nLines);
         ctx.beginPath();
@@ -1179,10 +1211,11 @@
         ctx.stroke();
       }
       ctx.strokeRect(x1 - coilW / 2, yCoil - coilH / 2, coilW, coilH);
+      placer.reserve(x1 - coilW / 2 - 2, yCoil - coilH / 2 - 2, coilW + 4, coilH + 4);
       markDrawn("coil_or_pipe");
 
-      const ym = Math.max(padT + mh / 2, Math.min(h - padB - mh / 2, zToY(state.z)));
-      drawDipoleFieldLines(ctx, x1, ym, mw, mh, narrow ? 14 : 26, narrow ? 0.38 : 0.48);
+      const ym = Math.max(yTopZ, Math.min(yBotZ, zToY(state.z)));
+      drawDipoleFieldLines(ctx, x1, ym, mw, mh, narrow ? 14 : 24, narrow ? 0.38 : 0.48);
       markDrawn("field_lines");
       drawMagnet(ctx, placer, x1, ym, mw, mh, 1);
       markDrawn("magnet");
@@ -1201,25 +1234,30 @@
         }
       }
 
-      const fScale = (narrow ? 18 : 34) / Math.max(0.05, state.mass * G);
-      const mgLen = Math.min(narrow ? 32 : 52, state.mass * G * fScale);
+      const fScale = mgLen / Math.max(0.05, state.mass * G);
       const xMg = x1 - mw * 0.78;
-      drawArrow(ctx, xMg, ym, xMg, ym + mgLen, "#64748b", narrow ? 1.8 : 2.3);
+      const mgTipY = ym + mgLen;
+      drawArrow(ctx, xMg, ym, xMg, mgTipY, "#64748b", narrow ? 1.8 : 2.3);
+      placer.reserve(xMg - 5, mgTipY - 5, 10, 10);
       if (!narrow) {
-        pendingLeft.push({ text: "mg", ax: xMg - 5, ay: ym + mgLen * 0.72, align: "right", color: "#475569" });
+        pendingLeft.push({
+          text: "mg", ax: xMg - 6, ay: ym + mgLen * 0.72, align: "right", color: "#475569",
+          offsets: [[0, 0], [0, -14], [0, 12], [24, 0], [24, -14], [-8, -22]]
+        });
       }
       if (Math.abs(inst.Fbrake) > 1e-4) {
-        const fbLen = Math.min(narrow ? 38 : 74, Math.abs(inst.Fbrake) * fScale);
+        const fbLen = Math.max(18, Math.min(narrow ? 38 : 70, Math.abs(inst.Fbrake) * fScale));
         const fbDir = inst.Fbrake > 0 ? -1 : 1;
         const xFb = x1 + mw * 0.78;
-        drawArrow(ctx, xFb, ym, xFb, ym + fbDir * fbLen, "#b91c1c", narrow ? 2.2 : 2.6);
-        if (!narrow && fbLen > 10) {
-          pendingLeft.push({ text: "F_{brake}", ax: xFb + 5, ay: ym + fbDir * Math.min(fbLen, 42), align: "left", color: "#b91c1c" });
+        const fbTipY = Math.max(padT + 8, Math.min(tubeBot - 8, ym + fbDir * fbLen));
+        drawArrow(ctx, xFb, ym, xFb, fbTipY, "#b91c1c", narrow ? 2.2 : 2.6);
+        placer.reserve(xFb - 5, fbTipY - 5, 10, 10);
+        if (!narrow) {
+          pendingLeft.push({
+            text: "F_{brake}", ax: xFb + 6, ay: ym + fbDir * Math.min(Math.abs(fbTipY - ym), 42),
+            align: "left", color: "#b91c1c"
+          });
         }
-      }
-
-      if (!narrow) {
-        pendingLeft.push({ text: "N=" + Math.round(state.N) + ", R=" + fmtSig(state.Rcoil, 3) + "Ω", ax: x1, ay: h - 12, color: "#58544e" });
       }
     } else {
       const grad = ctx.createLinearGradient(x1 - tubeW / 2, 0, x1 + tubeW / 2, 0);
@@ -1227,14 +1265,14 @@
       grad.addColorStop(0.5, "rgba(251,191,36,0.16)");
       grad.addColorStop(1, "rgba(180,83,9,0.34)");
       ctx.fillStyle = grad;
-      ctx.fillRect(x1 - tubeW / 2, padT, tubeW, h - padT - padB);
+      ctx.fillRect(x1 - tubeW / 2, padT, tubeW, tubeH);
       ctx.strokeStyle = "#b45309";
       ctx.lineWidth = 2.2;
-      ctx.strokeRect(x1 - tubeW / 2, padT, tubeW, h - padT - padB);
+      ctx.strokeRect(x1 - tubeW / 2, padT, tubeW, tubeH);
       markDrawn("coil_or_pipe");
 
-      const yp = Math.max(padT + mh / 2, Math.min(h - padB - mh / 2, zToY(pipeNow.zPipe)));
-      drawDipoleFieldLines(ctx, x1, yp, mw, mh, narrow ? 14 : 26, narrow ? 0.35 : 0.45);
+      const yp = Math.max(yTopZ, Math.min(yBotZ, zToY(pipeNow.zPipe)));
+      drawDipoleFieldLines(ctx, x1, yp, mw, mh, narrow ? 14 : 24, narrow ? 0.35 : 0.45);
       markDrawn("field_lines");
 
       if (Math.abs(pipeNow.vPipe) > 1e-5 || Math.abs(inst.I) > 1e-6) {
@@ -1248,43 +1286,53 @@
 
       drawMagnet(ctx, placer, x1, yp, mw, mh, 1);
       markDrawn("magnet");
-
-      if (!narrow) {
-        pendingLeft.push({ text: "v_{t}=" + fmtSI(vt, "m/s"), ax: x1, ay: h - 12, color: "#92400e" });
-      }
     }
 
     if (state.compare) {
       ctx.fillStyle = "rgba(148,163,184,0.10)";
-      ctx.fillRect(x2 - tubeW / 2, padT, tubeW, h - padT - padB);
+      ctx.fillRect(x2 - tubeW / 2, padT, tubeW, tubeH);
       ctx.strokeStyle = "#94a3b8";
       ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1.4;
-      ctx.strokeRect(x2 - tubeW / 2, padT, tubeW, h - padT - padB);
+      ctx.strokeRect(x2 - tubeW / 2, padT, tubeW, tubeH);
       ctx.setLineDash([]);
 
-      const yf = Math.max(padT + mh / 2, Math.min(h - padB - mh / 2, zToY(zFreeNow)));
+      const yf = Math.max(yTopZ, Math.min(tubeBot - mh * 0.5 - 4, zToY(zFreeNow)));
       drawMagnet(ctx, placer, x2, yf, mw, mh, zFreeNow < zBot ? 0.35 : 0.92);
-      if (!narrow) {
-        pendingLeft.push({ text: "Free fall (g)", ax: x2, ay: h - 12, color: "#64748b" });
-      }
     }
 
-    // z=0 dashed level across apparatus
+    // z=0 dashed level + adaptive z-scale ruler ticks so zoomed-out drop range is always clear
     ctx.strokeStyle = "rgba(180,83,9,0.40)";
     ctx.setLineDash([3, 3]);
     ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.moveTo(6, yCoil); ctx.lineTo(splitX - 6, yCoil); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(4, yCoil); ctx.lineTo(splitX - 6, yCoil); ctx.stroke();
     ctx.setLineDash([]);
-    placer.place("z=0", 6, yCoil - 11, {
-      align: "left", font: monoFont, color: "#92400e", bg: "rgba(255,255,255,0.88)", padX: 2, padY: 1,
+    if (narrow && state.view === "pipe") {
+      // Reserve copper pipe horizontal extent so z=0 sits strictly in the clear left margin outside the pipe wall
+      placer.reserve(x1 - tubeW / 2 - 2, padT, tubeW + 4, tubeH);
+    }
+    placer.place("z=0", narrow ? 4 : 6, yCoil - 11, {
+      align: "left", font: monoFont, color: "#92400e", bg: "rgba(255,255,255,0.92)", padX: 2, padY: 1,
       offsets: [[0, 0], [0, 22], [0, -22]]
     });
+    if (!narrow && zBot < -0.25) {
+      ctx.strokeStyle = "rgba(100,116,139,0.45)";
+      ctx.setLineDash([2, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(6, yBotZ); ctx.lineTo(splitX - 6, yBotZ); ctx.stroke();
+      ctx.setLineDash([]);
+      pendingLeft.push({
+        text: "−" + Math.round(Math.abs(zBot) * 100) + "cm",
+        ax: 6, ay: yBotZ + 12, align: "left", color: "#64748b",
+        offsets: [[0, 0], [0, -24]]
+      });
+    }
 
     for (const item of pendingLeft) {
       placer.place(item.text, item.ax, item.ay, {
         align: item.align || "center", font: monoFont, color: item.color,
-        bg: "rgba(255,255,255,0.88)", padX: 2, padY: 1
+        bg: "rgba(255,255,255,0.88)", padX: 2, padY: 1,
+        offsets: item.offsets
       });
     }
 

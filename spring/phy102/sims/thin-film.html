@@ -79,13 +79,16 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.25; padding-bottom: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
     display: block; font-family: var(--mono); font-size: 14px;
     font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
     line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ro-v.two-line {
+    font-size: 12px; line-height: 1.12; white-space: normal; overflow: visible;
   }
   .ro-v.good { color: var(--green); }
   .ro-v.warn { color: var(--accent2); }
@@ -1072,7 +1075,11 @@
     roRefl.className = "ro-v " + (ph.reflectance < ph.bareReflectance * 0.85 ? "good" : (ph.reflectance > ph.bareReflectance * 1.15 ? "warn" : ""));
     roBare.textContent = `${fmtSig(ph.bareReflectance * 100, 3)} %`;
     roAr.textContent = `${fmtSig(ph.minAR_t * 1e9, 3)} nm`;
-    if (ph.corr < -0.5) {
+    const noFilm = ph.t <= 1e-12;
+    if (noFilm) {
+      roCond.innerHTML = `no film <span style="display:block;font-size:12px;font-weight:600;color:var(--muted)">(R = bare)</span>`;
+      roCond.className = "ro-v two-line";
+    } else if (ph.corr < -0.5) {
       roCond.textContent = "DESTRUCT AR";
       roCond.className = "ro-v good";
     } else if (ph.corr > 0.5) {
@@ -1130,12 +1137,39 @@
     ctx.stroke();
     if (diagW > 20 && diagH > 20) markDrawn("film_layers");
 
-    const xHit1 = diagX + diagW * (narrow ? 0.44 : 0.40);
-    const dxAir = Math.min(diagW * 0.11, airH * 0.70);
-    const dxFilm = Math.min(diagW * 0.095, actualFilmH * 0.72);
+    // Snell's-law ray geometry: n1 sin(θi) = nf sin(θf) = n3 sin(θt)
+    const rayTopY = diagY + 6;
+    const rayBotY = diagY + diagH - 6;
+    const hAir = Math.max(12, topBoundY - rayTopY);
+    const hFilm = Math.max(12, actualFilmH);
+    const hSub = Math.max(12, rayBotY - botBoundY);
+
+    let thetaI = (narrow ? 30 : 35) * (Math.PI / 180);
+    const maxRaySpan = diagW * (narrow ? 0.34 : 0.38);
+    // Keep exact Snell ratios while ensuring rays fit cleanly between left labels and right badges
+    const snellAngles = thI => {
+      const sI = Math.sin(thI);
+      const sF = Math.min(0.86, (ph.n1 / ph.nFilm) * sI);
+      const sT = Math.min(0.86, (ph.n1 / ph.n3) * sI);
+      return { thI, thF: Math.asin(sF), thT: Math.asin(sT) };
+    };
+    let angs = snellAngles(thetaI);
+    let dxAir = hAir * Math.tan(angs.thI);
+    let dxFilm = hFilm * Math.tan(angs.thF);
+    let dxSub = hSub * Math.tan(angs.thT);
+    const totalSpan = 2 * dxAir + 2 * dxFilm;
+    if (totalSpan > maxRaySpan && totalSpan > 1) {
+      const shrink = maxRaySpan / totalSpan;
+      thetaI = Math.atan(Math.tan(thetaI) * shrink);
+      angs = snellAngles(thetaI);
+      dxAir = hAir * Math.tan(angs.thI);
+      dxFilm = hFilm * Math.tan(angs.thF);
+      dxSub = hSub * Math.tan(angs.thT);
+    }
+
+    const xHit1 = diagX + diagW * (narrow ? 0.37 : 0.39);
     const xHit2 = xHit1 + dxFilm;
     const xExit = xHit2 + dxFilm;
-    const rayTopY = diagY + 6;
 
     ctx.save();
     ctx.strokeStyle = "rgba(88, 84, 78, 0.38)";
@@ -1155,6 +1189,7 @@
     const lw = narrow ? 2.2 : 2.8;
     const arrSz = narrow ? 5.8 : 7.5;
 
+    // Incident ray
     ctx.save();
     ctx.strokeStyle = rayCol; ctx.lineWidth = lw;
     ctx.beginPath(); ctx.moveTo(xHit1 - dxAir, rayTopY); ctx.lineTo(xHit1, topBoundY); ctx.stroke();
@@ -1162,6 +1197,7 @@
     drawArrowHead(ctx, xHit1 - dxAir, rayTopY, xHit1, topBoundY, rayCol, 0.52, arrSz);
     markDrawn("incident_ray");
 
+    // Ray 1 (top-surface reflection)
     ctx.save();
     ctx.strokeStyle = "#c2410c"; ctx.lineWidth = lw;
     ctx.beginPath(); ctx.moveTo(xHit1, topBoundY); ctx.lineTo(xHit1 + dxAir, rayTopY); ctx.stroke();
@@ -1171,6 +1207,7 @@
     drawArrowHead(ctx, xHit1, topBoundY, xHit1 + dxAir, rayTopY, "#c2410c", 0.56, arrSz);
     markDrawn("ray1");
 
+    // Ray 2 (refracted in film by Snell's law, reflected at bottom, refracted back into medium 1)
     ctx.save();
     ctx.strokeStyle = "#15803d"; ctx.lineWidth = lw;
     ctx.beginPath();
@@ -1184,6 +1221,22 @@
     drawArrowHead(ctx, xHit2, botBoundY, xExit, topBoundY, "#15803d", 0.54, arrSz * 0.88);
     drawArrowHead(ctx, xExit, topBoundY, xExit + dxAir, rayTopY, "#15803d", 0.56, arrSz);
     markDrawn("ray2");
+
+    // Transmitted ray refracting into substrate (n_f sin θ_f = n_3 sin θ_t)
+    const txEnd = Math.min(diagX + diagW - 6, xHit2 + dxSub);
+    const tyEnd = xHit2 + dxSub > diagX + diagW - 6
+      ? botBoundY + ((txEnd - xHit2) / Math.max(1e-6, dxSub)) * hSub
+      : rayBotY;
+    ctx.save();
+    ctx.strokeStyle = "#0369a1";
+    ctx.lineWidth = lw * 0.92;
+    ctx.beginPath();
+    ctx.moveTo(xHit2, botBoundY);
+    ctx.lineTo(txEnd, tyEnd);
+    ctx.stroke();
+    ctx.restore();
+    drawArrowHead(ctx, xHit2, botBoundY, txEnd, tyEnd, "#0369a1", 0.58, arrSz * 0.88);
+    markDrawn("transmitted_ray");
 
     // Layer labels (left) & Phase badges (right) routed via LabelPlacer (>= 12px)
     const r1Txt = narrow ? (ph.shift1 ? "Ray 1: +π" : "Ray 1: 0") : (ph.shift1 ? "Ray 1: +π shift" : "Ray 1: 0 shift");
@@ -1199,28 +1252,67 @@
       align: "right", padX: 6, padY: 2, offsets: [[0, 0]]
     });
 
+    if (noFilm) {
+      placer.place(narrow ? "no film (R=bare)" : "no film (R = bare)", diagX + diagW - 6, topBoundY + actualFilmH * 0.50, {
+        font: "700 12px system-ui, -apple-system, sans-serif",
+        bg: "#fef3c7", border: "#d97706", color: "#92400e",
+        align: "right", padX: narrow ? 5 : 7, padY: 2, offsets: [[0, 0], [-10, 0]]
+      });
+    }
+
     placer.place(narrow ? `n_{1}=${ph.n1.toFixed(2)}` : `Incident n_{1} = ${ph.n1.toFixed(2)}`, diagX + 8, diagY + airH * 0.50, {
       font: "700 12px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: "rgba(255,255,255,0.75)", padX: 3, padY: 1, offsets: [[0, 0]]
     });
-    placer.place(narrow ? `n_{f}=${ph.nFilm.toFixed(2)}` : `Film n_{f} = ${ph.nFilm.toFixed(2)}`, diagX + 8, topBoundY + actualFilmH * 0.30, {
-      font: "700 12px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: "rgba(255,255,255,0.75)", padX: 3, padY: 1, offsets: [[0, 0]]
-    });
-    placer.place(`t=${(ph.t * 1e9).toFixed(0)} nm`, diagX + 8, topBoundY + actualFilmH * 0.74, {
-      font: "700 12px ui-monospace, monospace", color: "#15803d", align: "left", bg: "rgba(255,255,255,0.75)", padX: 3, padY: 1, offsets: [[0, 0]]
-    });
+    if (actualFilmH < 50) {
+      placer.place(`n_{f}=${ph.nFilm.toFixed(2)}`, diagX + 8, topBoundY + 11, {
+        font: "700 12px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: "rgba(255,255,255,0.78)", padX: 3, padY: 0, offsets: [[0, 0]]
+      });
+      placer.place(`t=${(ph.t * 1e9).toFixed(0)} nm`, diagX + 8, botBoundY - 10, {
+        font: "700 12px ui-monospace, monospace", color: "#15803d", align: "left", bg: "rgba(255,255,255,0.78)", padX: 3, padY: 0, offsets: [[0, 0]]
+      });
+    } else {
+      placer.place(narrow ? `n_{f}=${ph.nFilm.toFixed(2)}` : `Film n_{f} = ${ph.nFilm.toFixed(2)}`, diagX + 8, topBoundY + actualFilmH * 0.30, {
+        font: "700 12px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: "rgba(255,255,255,0.75)", padX: 3, padY: 1, offsets: [[0, 0]]
+      });
+      placer.place(`t=${(ph.t * 1e9).toFixed(0)} nm`, diagX + 8, topBoundY + actualFilmH * 0.74, {
+        font: "700 12px ui-monospace, monospace", color: "#15803d", align: "left", bg: "rgba(255,255,255,0.75)", padX: 3, padY: 1, offsets: [[0, 0]]
+      });
+    }
     placer.place(narrow ? `n_{3}=${ph.n3.toFixed(2)}` : `Substrate n_{3} = ${ph.n3.toFixed(2)}`, diagX + 8, botBoundY + subH * 0.52, {
       font: "700 12px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: "rgba(255,255,255,0.75)", padX: 3, padY: 1, offsets: [[0, 0]]
     });
 
     if (!narrow) {
-      placer.place("Incident", xHit1 - dxAir - 6, diagY + 14, {
+      const lblY = diagY + 14;
+      const x1Top = xHit1 + dxAir;
+      const x2Top = xExit + dxAir;
+      const tightTopRays = (x2Top - x1Top) < 74;
+      placer.place("Incident", xHit1 - dxAir - 6, lblY, {
         font: "700 12px ui-monospace, monospace", color: rayCol, align: "right", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
       });
-      placer.place("Ray 1", xHit1 + dxAir + 5, diagY + 14, {
-        font: "700 12px ui-monospace, monospace", color: "#c2410c", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
-      });
-      placer.place("Ray 2", xExit + dxAir + 5, diagY + 14, {
-        font: "700 12px ui-monospace, monospace", color: "#15803d", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+      if (tightTopRays) {
+        // Place Ray 1 cleanly LEFT of Ray 1's bottom-edge x (inside Incident–Ray1 V-valley) and Ray 2 RIGHT of Ray 2 so neither ray crosses text!
+        const x1AtBot = x1Top - (lblY + 7 - rayTopY) * Math.tan(angs.thI);
+        placer.place("Ray 1", x1AtBot - 8, lblY, {
+          font: "700 12px ui-monospace, monospace", color: "#c2410c", align: "right",
+          bg: "rgba(255,255,255,0.85)", padX: 3, padY: 1, offsets: [[0, 0], [-4, 14]]
+        });
+        placer.place("Ray 2", x2Top + 6, lblY, {
+          font: "700 12px ui-monospace, monospace", color: "#15803d", align: "left",
+          bg: "rgba(255,255,255,0.85)", padX: 3, padY: 1, offsets: [[0, 0], [4, 14]]
+        });
+      } else {
+        placer.place("Ray 1", x1Top + 5, lblY, {
+          font: "700 12px ui-monospace, monospace", color: "#c2410c", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+        });
+        placer.place("Ray 2", x2Top + 5, lblY, {
+          font: "700 12px ui-monospace, monospace", color: "#15803d", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+        });
+      }
+      placer.place("Transmitted", txEnd + 6, botBoundY + subH * 0.55, {
+        font: "700 12px ui-monospace, monospace", color: "#0369a1", align: "left",
+        bg: "rgba(255,255,255,0.78)", padX: 3, padY: 1,
+        offsets: [[0, 0], [-14, 0], [0, -14]]
       });
     }
 
@@ -1637,7 +1729,7 @@
     const rBare = (ph.n1 - ph.n3) / (ph.n1 + ph.n3);
     const delta = (4 * Math.PI * ph.nFilm * ph.t) / ph.lambda;
     const cosD = Math.cos(delta);
-    const condLbl = ph.corr < -0.5 ? "DESTRUCT AR" : (ph.corr > 0.5 ? "CONSTRUCTIVE" : "INTERMEDIATE");
+    const condLbl = ph.t <= 1e-12 ? "no film (R = bare)" : (ph.corr < -0.5 ? "DESTRUCT AR" : (ph.corr > 0.5 ? "CONSTRUCTIVE" : "INTERMEDIATE"));
     const arDen = ph.phaseShifts === 1 ? "2" : "4";
 
     mount.innerHTML = [
