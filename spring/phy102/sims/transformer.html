@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -399,7 +406,8 @@
           <div class="rich-card">
             <h3>Physical Model</h3>
             <p>An AC voltage on the primary winding drives an alternating magnetic flux <math><mi>Φ</mi><mo>(</mo><mi>t</mi><mo>)</mo></math> around the closed high-permeability iron core. By Faraday's law, each turn links the same changing flux, so primary and secondary voltages scale directly with turn count while energy conservation constrains the currents.</p>
-            <math display="block"><mfrac><msub><mi>V</mi><mn>2</mn></msub><msub><mi>V</mi><mn>1</mn></msub></mfrac><mo>=</mo><mfrac><msub><mi>N</mi><mn>2</mn></msub><msub><mi>N</mi><mn>1</mn></msub></mfrac><mo>,</mo><mspace width="0.7em"/><msub><mi>P</mi><mtext>out</mtext></msub><mo>=</mo><mi>η</mi><msub><mi>P</mi><mtext>in</mtext></msub></math>
+            <math display="block"><mfrac><msub><mi>V</mi><mn>2</mn></msub><msub><mi>V</mi><mn>1</mn></msub></mfrac><mo>=</mo><mfrac><msub><mi>N</mi><mn>2</mn></msub><msub><mi>N</mi><mn>1</mn></msub></mfrac></math>
+            <math display="block"><msub><mi>P</mi><mtext>out</mtext></msub><mo>=</mo><mi>η</mi><msub><mi>P</mi><mtext>in</mtext></msub></math>
           </div>
           <div class="rich-card">
             <h3>Assumptions &amp; Idealizations</h3>
@@ -454,8 +462,10 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><msub><mi>V</mi><mn>2</mn></msub><mo>∝</mo><mfrac><msub><mi>N</mi><mn>2</mn></msub><msub><mi>N</mi><mn>1</mn></msub></mfrac><msub><mi>V</mi><mn>1</mn></msub><mo>,</mo><mspace width="0.6em"/><msub><mi>P</mi><mtext>out</mtext></msub><mo>∝</mo><mfrac><msubsup><mi>V</mi><mn>2</mn><mn>2</mn></msubsup><msub><mi>R</mi><mi>L</mi></msub></mfrac></math>
-            <math display="block"><msub><mi>Z</mi><mtext>ref</mtext></msub><mo>∝</mo><mfrac><msubsup><mi>N</mi><mn>1</mn><mn>2</mn></msubsup><msubsup><mi>N</mi><mn>2</mn><mn>2</mn></msubsup></mfrac><msub><mi>R</mi><mi>L</mi></msub><mo>,</mo><mspace width="0.6em"/><msub><mi>I</mi><mn>1</mn></msub><mo>∝</mo><mfrac><mn>1</mn><mi>η</mi></mfrac></math>
+            <math display="block"><msub><mi>V</mi><mn>2</mn></msub><mo>∝</mo><mfrac><msub><mi>N</mi><mn>2</mn></msub><msub><mi>N</mi><mn>1</mn></msub></mfrac><msub><mi>V</mi><mn>1</mn></msub></math>
+            <math display="block"><msub><mi>P</mi><mtext>out</mtext></msub><mo>∝</mo><mfrac><msubsup><mi>V</mi><mn>2</mn><mn>2</mn></msubsup><msub><mi>R</mi><mi>L</mi></msub></mfrac></math>
+            <math display="block"><msub><mi>Z</mi><mtext>ref</mtext></msub><mo>∝</mo><mfrac><msubsup><mi>N</mi><mn>1</mn><mn>2</mn></msubsup><msubsup><mi>N</mi><mn>2</mn><mn>2</mn></msubsup></mfrac><msub><mi>R</mi><mi>L</mi></msub></math>
+            <math display="block"><msub><mi>I</mi><mn>1</mn></msub><mo>∝</mo><mfrac><mn>1</mn><mi>η</mi></mfrac></math>
           </div>
 
           <div class="rich-card">
@@ -1019,6 +1029,11 @@
   const mSubT = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mSubN = (b, n) => `<msub><mi>${b}</mi><mn>${n}</mn></msub>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   function mBaseSI(val, unit = "") {
     if (!Number.isFinite(val)) return `<mi>∞</mi>`;
@@ -1049,37 +1064,55 @@
         title: "Secondary Voltage (V₂)",
         formula: mBlock(`${mSubN("V",2)}<mo>=</mo>${mSubN("V",1)}<mo>⋅</mo>${mFrac(mSubN("N",2), mSubN("N",1))}`),
         syms: `<dt>V₁</dt><dd>Primary RMS voltage (V)</dd><dt>N₁, N₂</dt><dd>Primary and secondary coil turns</dd>`,
-        sub: mBlock(`${mSubN("V",2)}<mo>=</mo>${mBaseSI(state.V1,"V")}<mo>⋅</mo>${mFrac(`<mn>${Math.round(state.N2)}</mn>`, `<mn>${Math.round(state.N1)}</mn>`)}<mo>=</mo>${mVal(fmtSI(m.V2,"V"))}`)
+        sub: mAlign([
+          [mSubN("V",2), `<mo>=</mo>${mBaseSI(state.V1,"V")}<mo>⋅</mo>${mFrac(`<mn>${Math.round(state.N2)}</mn>`, `<mn>${Math.round(state.N1)}</mn>`)}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.V2,"V"))}`]
+        ])
       },
       {
         title: "Secondary Current (I₂)",
         formula: mBlock(`${mSubN("I",2)}<mo>=</mo>${mFrac(mSubN("V",2), mSub("R","L"))}`),
         syms: `<dt>V₂</dt><dd>Secondary RMS voltage (V)</dd><dt>R_L</dt><dd>Secondary load resistance (Ω)</dd>`,
-        sub: mBlock(`${mSubN("I",2)}<mo>=</mo>${mFrac(mBaseSI(m.V2,"V"), mBaseSI(state.Rload,"Ω"))}<mo>=</mo>${mVal(fmtSI(m.I2,"A"))}`)
+        sub: mAlign([
+          [mSubN("I",2), `<mo>=</mo>${mFrac(mBaseSI(m.V2,"V"), mBaseSI(state.Rload,"Ω"))}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.I2,"A"))}`]
+        ])
       },
       {
         title: "Output Power (P_out)",
         formula: mBlock(`${mSubT("P","out")}<mo>=</mo>${mSubN("V",2)}<mo>⋅</mo>${mSubN("I",2)}<mo>=</mo>${mFrac(`<msubsup><mi>V</mi><mn>2</mn><mn>2</mn></msubsup>`, mSub("R","L"))}`),
         syms: `<dt>V₂, I₂</dt><dd>Secondary RMS voltage (V) and current (A)</dd>`,
-        sub: mBlock(`${mSubT("P","out")}<mo>=</mo>${mBaseSI(m.V2,"V")}<mo>⋅</mo>${mBaseSI(m.I2,"A")}<mo>=</mo>${mVal(fmtSI(m.Pout,"W"))}`)
+        sub: mAlign([
+          [mSubT("P","out"), `<mo>=</mo>${mBaseSI(m.V2,"V")}<mo>⋅</mo>${mBaseSI(m.I2,"A")}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.Pout,"W"))}`]
+        ])
       },
       {
         title: "Input Power (P_in)",
         formula: mBlock(`${mSubT("P","in")}<mo>=</mo>${mFrac(mSubT("P","out"), `<mi>η</mi>`)}`),
         syms: `<dt>η</dt><dd>Transformer efficiency (dimensionless, 0.50–1.00)</dd>`,
-        sub: mBlock(`${mSubT("P","in")}<mo>=</mo>${mFrac(mBaseSI(m.Pout,"W"), `<mn>${fmtSig(state.eff,3)}</mn>`)}<mo>=</mo>${mVal(fmtSI(m.Pin,"W"))}`)
+        sub: mAlign([
+          [mSubT("P","in"), `<mo>=</mo>${mFrac(mBaseSI(m.Pout,"W"), `<mn>${fmtSig(state.eff,3)}</mn>`)}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.Pin,"W"))}`]
+        ])
       },
       {
         title: "Primary Current (I₁)",
         formula: mBlock(`${mSubN("I",1)}<mo>=</mo>${mFrac(mSubT("P","in"), mSubN("V",1))}<mo>=</mo>${mFrac(`<mrow>${mSubN("N",2)}<mo>⋅</mo>${mSubN("I",2)}</mrow>`, `<mrow><mi>η</mi><mo>⋅</mo>${mSubN("N",1)}</mrow>`)}`),
         syms: `<dt>P_in</dt><dd>Primary source power (W); current efficiency ${effPct}</dd>`,
-        sub: mBlock(`${mSubN("I",1)}<mo>=</mo>${mFrac(mBaseSI(m.Pin,"W"), mBaseSI(state.V1,"V"))}<mo>=</mo>${mVal(fmtSI(m.I1,"A"))}`)
+        sub: mAlign([
+          [mSubN("I",1), `<mo>=</mo>${mFrac(mBaseSI(m.Pin,"W"), mBaseSI(state.V1,"V"))}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.I1,"A"))}`]
+        ])
       },
       {
         title: "Reflected Impedance (Z_ref)",
         formula: mBlock(`${mSubT("Z","ref")}<mo>=</mo>${mFrac(`<msubsup><mi>N</mi><mn>1</mn><mn>2</mn></msubsup>`, `<msubsup><mi>N</mi><mn>2</mn><mn>2</mn></msubsup>`)}<mo>⋅</mo>${mSub("R","L")}`),
         syms: `<dt>Z_ref</dt><dd>Effective load impedance seen by the primary source (Ω)</dd>`,
-        sub: mBlock(`${mSubT("Z","ref")}<mo>=</mo>${mFrac(`<msup><mn>${Math.round(state.N1)}</mn><mn>2</mn></msup>`, `<msup><mn>${Math.round(state.N2)}</mn><mn>2</mn></msup>`)}<mo>⋅</mo>${mBaseSI(state.Rload,"Ω")}<mo>=</mo>${mVal(fmtSI(m.Zref,"Ω"))}`)
+        sub: mAlign([
+          [mSubT("Z","ref"), `<mo>=</mo>${mFrac(`<msup><mn>${Math.round(state.N1)}</mn><mn>2</mn></msup>`, `<msup><mn>${Math.round(state.N2)}</mn><mn>2</mn></msup>`)}<mo>⋅</mo>${mBaseSI(state.Rload,"Ω")}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.Zref,"Ω"))}`]
+        ])
       }
     ];
     mount.innerHTML = cards.map(c =>

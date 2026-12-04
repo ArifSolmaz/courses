@@ -132,12 +132,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 13px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -438,7 +445,13 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><msub><mi>B</mi><mtext>in</mtext></msub><mo>∝</mo><mfrac><mrow><msub><mi>I</mi><mi>c</mi></msub><mi>r</mi></mrow><msup><mi>R</mi><mn>2</mn></msup></mfrac><mspace width="0.8em"/><msub><mi>B</mi><mtext>out</mtext></msub><mo>∝</mo><mfrac><msub><mi>I</mi><mi>c</mi></msub><mi>r</mi></mfrac><mspace width="0.8em"/><mfrac><mrow><mi>d</mi><mi>E</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>∝</mo><mfrac><msub><mi>I</mi><mi>c</mi></msub><msup><mi>R</mi><mn>2</mn></msup></mfrac></math>
+            <math display="block">
+              <mtable class="eq-align" displaystyle="true">
+                <mtr><mtd><msub><mi>B</mi><mtext>in</mtext></msub></mtd><mtd><mo>∝</mo><mfrac><mrow><msub><mi>I</mi><mi>c</mi></msub><mi>r</mi></mrow><msup><mi>R</mi><mn>2</mn></msup></mfrac></mtd></mtr>
+                <mtr><mtd><msub><mi>B</mi><mtext>out</mtext></msub></mtd><mtd><mo>∝</mo><mfrac><msub><mi>I</mi><mi>c</mi></msub><mi>r</mi></mfrac></mtd></mtr>
+                <mtr><mtd><mfrac><mrow><mi>d</mi><mi>E</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac></mtd><mtd><mo>∝</mo><mfrac><msub><mi>I</mi><mi>c</mi></msub><msup><mi>R</mi><mn>2</mn></msup></mfrac></mtd></mtr>
+              </mtable>
+            </math>
             <p>Notice that plate gap <math><mi>d</mi></math> does not appear in <math><mi>B</mi><mo>(</mo><mi>r</mi><mo>)</mo></math> or <math><msub><mi>I</mi><mi>d</mi></msub><mo>(</mo><mi>r</mi><mo>)</mo></math> for fixed <math><msub><mi>I</mi><mi>c</mi></msub></math> (it only changes the voltage rate <math><mi>d</mi><mi>V</mi><mo>/</mo><mi>d</mi><mi>t</mi></math>).</p>
           </div>
 
@@ -1004,6 +1017,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, baseUnit = "", sig = 3) {
     if (!Number.isFinite(val)) return "—";
     if (val === 0) return "0" + (baseUnit ? " " + baseUnit : "");
@@ -1159,19 +1177,29 @@
       `<dl class="sym-list"><dt>I_c</dt><dd>Conduction current in wire (A)</dd><dt>r, R</dt><dd>Amperian loop radius and plate radius (m)</dd></dl>` +
       `<div class="work-sub">` +
       (m.inside
-        ? mBlock(`<msub><mi>I</mi><mi>d</mi></msub><mo>=</mo>${mBaseSI(state.Ic, "A")}` + mFrac(mSup(`<mo>(</mo>${mBaseSI(state.r, "m")}<mo>)</mo>`, `<mn>2</mn>`), mSup(`<mo>(</mo>${mBaseSI(state.Rplate, "m")}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(fmtSI(m.Id, "A"))}`)
+        ? mAlign([
+            [`<msub><mi>I</mi><mi>d</mi></msub>`, `<mo>=</mo>${mBaseSI(state.Ic, "A")}` + mFrac(mSup(`<mo>(</mo>${mBaseSI(state.r, "m")}<mo>)</mo>`, `<mn>2</mn>`), mSup(`<mo>(</mo>${mBaseSI(state.Rplate, "m")}<mo>)</mo>`, `<mn>2</mn>`))],
+            ["", `<mo>=</mo>${mVal(fmtSI(m.Id, "A"))}`]
+          ])
         : mBlock(`<msub><mi>I</mi><mi>d</mi></msub><mo>=</mo>${mBaseSI(state.Ic, "A")}<mo>=</mo>${mVal(fmtSI(m.Id, "A"))}`)) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Electric Flux Rate</h3>` +
       mBlock(mFrac(`<mrow><mi>d</mi><msub><mi>Φ</mi><mi>E</mi></msub></mrow>`, `<mrow><mi>d</mi><mi>t</mi></mrow>`) + `<mo>=</mo>` + mFrac(`<msub><mi>I</mi><mi>c</mi></msub>`, `<msub><mi>ε</mi><mn>0</mn></msub>`)) +
       `<dl class="sym-list"><dt>ε₀</dt><dd>Vacuum permittivity (8.854 × 10⁻¹² F/m)</dd><dt>Φ_E</dt><dd>Total electric flux across gap (V·m)</dd></dl>` +
-      `<div class="work-sub">` + mBlock(mFrac(`<mrow><mi>d</mi><msub><mi>Φ</mi><mi>E</mi></msub></mrow>`, `<mrow><mi>d</mi><mi>t</mi></mrow>`) + `<mo>=</mo>` + mFrac(mBaseSI(state.Ic, "A"), mVal("8.85 × 10⁻¹² F/m")) + `<mo>=</mo>` + mVal(fmtSci(m.dPhiEdt, "V·m/s", 3))) + `</div></div>`,
+      `<div class="work-sub">` + mAlign([
+        [mFrac(`<mrow><mi>d</mi><msub><mi>Φ</mi><mi>E</mi></msub></mrow>`, `<mrow><mi>d</mi><mi>t</mi></mrow>`), `<mo>=</mo>` + mFrac(mBaseSI(state.Ic, "A"), mVal("8.85 × 10⁻¹² F/m"))],
+        ["", `<mo>=</mo>` + mVal(fmtSci(m.dPhiEdt, "V·m/s", 3))]
+      ]) + `</div></div>`,
 
       `<div class="rich-card"><h3>Gap Electric Field Rate</h3>` +
       mBlock(mFrac(`<mrow><mi>d</mi><mi>E</mi></mrow>`, `<mrow><mi>d</mi><mi>t</mi></mrow>`) + `<mo>=</mo>` + mFrac(`<msub><mi>I</mi><mi>c</mi></msub>`, `<mrow><msub><mi>ε</mi><mn>0</mn></msub><mi>π</mi><msup><mi>R</mi><mn>2</mn></msup></mrow>`)) +
       `<dl class="sym-list"><dt>π R²</dt><dd>Circular plate area (m²)</dd></dl>` +
-      `<div class="work-sub">` + mBlock(mFrac(`<mrow><mi>d</mi><mi>E</mi></mrow>`, `<mrow><mi>d</mi><mi>t</mi></mrow>`) + `<mo>=</mo>` + mFrac(mBaseSI(state.Ic, "A"), `<mrow>${mVal("8.85 × 10⁻¹²")}<mo>⋅</mo><mi>π</mi>${mSup(`<mo>(</mo>${mBaseSI(state.Rplate, "m")}<mo>)</mo>`, `<mn>2</mn>`)}</mrow>`) + `<mo>=</mo>` + mVal(fmtSci(m.dEdt, "V/m·s", 3))) + `</div></div>`,
+      `<div class="work-sub">` + mAlign([
+        [mFrac(`<mrow><mi>d</mi><mi>E</mi></mrow>`, `<mrow><mi>d</mi><mi>t</mi></mrow>`), `<mo>=</mo>` + mFrac(`<mn>1</mn>`, mVal("8.85 × 10⁻¹² F/m"))],
+        ["", `<mspace width="0.8em"/><mo>⋅</mo>` + mFrac(mBaseSI(state.Ic, "A"), `<mrow><mi>π</mi>${mSup(`<mo>(</mo>${mBaseSI(state.Rplate, "m")}<mo>)</mo>`, `<mn>2</mn>`)}</mrow>`)],
+        ["", `<mo>=</mo>` + mVal(fmtSci(m.dEdt, "V/m·s", 3))]
+      ]) + `</div></div>`,
 
       `<div class="rich-card"><h3>Ampère–Maxwell Magnetic Field</h3>` +
       (m.inside
@@ -1180,14 +1208,26 @@
       `<dl class="sym-list"><dt>μ₀</dt><dd>Vacuum permeability (4π × 10⁻⁷ T·m/A)</dd><dt>B(r)</dt><dd>Azimuthal magnetic field at radius r (T)</dd></dl>` +
       `<div class="work-sub">` +
       (m.inside
-        ? mBlock(`<mi>B</mi><mo>=</mo>` + mFrac(`<mrow>${mVal("1.26 × 10⁻⁶")}<mo>⋅</mo>${mBaseSI(state.Ic, "A")}<mo>⋅</mo>${mBaseSI(state.r, "m")}</mrow>`, `<mrow><mn>2</mn><mi>π</mi>${mSup(`<mo>(</mo>${mBaseSI(state.Rplate, "m")}<mo>)</mo>`, `<mn>2</mn>`)}</mrow>`) + `<mo>=</mo>` + mVal(fmtSI(m.B, "T", { zeroPrefix: "µ" })))
-        : mBlock(`<mi>B</mi><mo>=</mo>` + mFrac(`<mrow>${mVal("1.26 × 10⁻⁶")}<mo>⋅</mo>${mBaseSI(state.Ic, "A")}</mrow>`, `<mrow><mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(state.r, "m")}</mrow>`) + `<mo>=</mo>` + mVal(fmtSI(m.B, "T", { zeroPrefix: "µ" })))) +
+        ? mAlign([
+            [`<mi>B</mi>`, `<mo>=</mo>${mVal("1.26 × 10⁻⁶ T·m/A")}`],
+            ["", `<mspace width="0.8em"/><mo>⋅</mo>` + mFrac(`<mrow>${mBaseSI(state.Ic, "A")}<mo>⋅</mo>${mBaseSI(state.r, "m")}</mrow>`, `<mrow><mn>2</mn><mi>π</mi>${mSup(`<mo>(</mo>${mBaseSI(state.Rplate, "m")}<mo>)</mo>`, `<mn>2</mn>`)}</mrow>`)],
+            ["", `<mo>=</mo>${mVal(fmtSI(m.B, "T", { zeroPrefix: "µ" }))}`]
+          ])
+        : mAlign([
+            [`<mi>B</mi>`, `<mo>=</mo>${mVal("1.26 × 10⁻⁶ T·m/A")}`],
+            ["", `<mspace width="0.8em"/><mo>⋅</mo>` + mFrac(mBaseSI(state.Ic, "A"), `<mrow><mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(state.r, "m")}</mrow>`)],
+            ["", `<mo>=</mo>${mVal(fmtSI(m.B, "T", { zeroPrefix: "µ" }))}`]
+          ])) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Peak Field at Plate Rim</h3>` +
       mBlock(`<msub><mi>B</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<mrow><msub><mi>μ</mi><mn>0</mn></msub><msub><mi>I</mi><mi>c</mi></msub></mrow>`, `<mrow><mn>2</mn><mi>π</mi><mi>R</mi></mrow>`)) +
       `<dl class="sym-list"><dt>B_max</dt><dd>Maximum field right at the rim of the capacitor plates (T)</dd></dl>` +
-      `<div class="work-sub">` + mBlock(`<msub><mi>B</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<mrow>${mVal("1.26 × 10⁻⁶")}<mo>⋅</mo>${mBaseSI(state.Ic, "A")}</mrow>`, `<mrow><mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(state.Rplate, "m")}</mrow>`) + `<mo>=</mo>` + mVal(fmtSI(m.Bmax, "T", { zeroPrefix: "µ" }))) + `</div></div>`
+      `<div class="work-sub">` + mAlign([
+        [`<msub><mi>B</mi><mtext>max</mtext></msub>`, `<mo>=</mo>${mVal("1.26 × 10⁻⁶ T·m/A")}`],
+        ["", `<mspace width="0.8em"/><mo>⋅</mo>` + mFrac(mBaseSI(state.Ic, "A"), `<mrow><mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(state.Rplate, "m")}</mrow>`)],
+        ["", `<mo>=</mo>${mVal(fmtSI(m.Bmax, "T", { zeroPrefix: "µ" }))}`]
+      ]) + `</div></div>`
     ].join("");
   }
 

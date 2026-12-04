@@ -135,12 +135,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -456,8 +463,12 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><mrow><msub><mi>Φ</mi><mi>E</mi></msub><mo>=</mo><mfrac><msub><mi>Q</mi><mtext>enc</mtext></msub><msub><mi>ε</mi><mn>0</mn></msub></mfrac><mo>∝</mo><msup><mi>R</mi><mn>0</mn></msup><mspace width="0.5em"/><mtext>(fixed enclosure)</mtext></mrow></math>
-            <math display="block"><mrow><msub><mi>A</mi><mtext>sphere</mtext></msub><mo>=</mo><mn>4</mn><mi>π</mi><msup><mi>R</mi><mn>2</mn></msup><mo>,</mo><mspace width="0.8em"/><mover><mi>E</mi><mo>¯</mo></mover><mo>=</mo><mfrac><mrow><mo>|</mo><msub><mi>Φ</mi><mi>E</mi></msub><mo>|</mo></mrow><mi>A</mi></mfrac><mo>∝</mo><mfrac><mn>1</mn><msup><mi>R</mi><mn>2</mn></msup></mfrac></mrow></math>
+            <math display="block"><mtable class="eq-align" displaystyle="true">
+              <mtr><mtd><msub><mi>Φ</mi><mi>E</mi></msub></mtd><mtd><mo>=</mo><mfrac><msub><mi>Q</mi><mtext>enc</mtext></msub><msub><mi>ε</mi><mn>0</mn></msub></mfrac><mo>∝</mo><msup><mi>R</mi><mn>0</mn></msup></mtd></mtr>
+              <mtr><mtd></mtd><mtd><mtext>(fixed enclosure)</mtext></mtd></mtr>
+            </mtable></math>
+            <math display="block"><mrow><msub><mi>A</mi><mtext>sphere</mtext></msub><mo>=</mo><mn>4</mn><mi>π</mi><msup><mi>R</mi><mn>2</mn></msup></mrow></math>
+            <math display="block"><mrow><mover><mi>E</mi><mo>¯</mo></mover><mo>=</mo><mfrac><mrow><mo>|</mo><msub><mi>Φ</mi><mi>E</mi></msub><mo>|</mo></mrow><mi>A</mi></mfrac><mo>∝</mo><mfrac><mn>1</mn><msup><mi>R</mi><mn>2</mn></msup></mfrac></mrow></math>
           </div>
 
           <div class="rich-card">
@@ -1426,6 +1437,11 @@
   }
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function mBaseSI(val, baseUnit, sig = 3) {
     if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
     const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
@@ -1462,21 +1478,44 @@
     const areaS = fmtSig(out.area, 3) + " m²";
     const avgES = fmtSI(out.avgE, "V/m", { sig: 3 });
 
-    const qTerms = encList.length
-      ? encList.map(c => mBaseSI(c.q, "C")).join("<mo>+</mo>")
-      : mBaseSI(0, "C");
-
     const rB = mBaseSI(state.radius, "m");
     const cxB = mBaseSI(state.cx, "m");
-    const subQenc = mBlock(`<msub><mi>Q</mi><mtext>enc</mtext></msub><mo>=</mo>${qTerms}<mo>=</mo>${mVal(qEncS)}`);
-    const subFlux = mBlock(`<msub><mi>Φ</mi><mi>E</mi></msub><mo>=</mo>` + mFrac(mBaseSI(out.qEnc, "C"), mBaseSI(EPS0, "F/m")) + `<mo>=</mo>${mVal(fluxS)}`);
+    let subQenc;
+    if (encList.length === 0) {
+      subQenc = mBlock(`<msub><mi>Q</mi><mtext>enc</mtext></msub><mo>=</mo>${mVal(qEncS)}`);
+    } else if (encList.length === 1) {
+      subQenc = mAlign([
+        [`<msub><mi>Q</mi><mtext>enc</mtext></msub>`, `<mo>=</mo>${mBaseSI(encList[0].q, "C")}`],
+        ["", `<mo>=</mo>${mVal(qEncS)}`]
+      ]);
+    } else {
+      const qRows = encList.map((c, idx) => [
+        idx === 0 ? `<msub><mi>Q</mi><mtext>enc</mtext></msub>` : "",
+        (idx === 0 ? `<mo>=</mo>` : `<mrow></mrow><mo>+</mo>`) + (c.q < 0 && idx > 0 ? `<mo>(</mo>${mBaseSI(c.q, "C")}<mo>)</mo>` : mBaseSI(c.q, "C"))
+      ]);
+      qRows.push(["", `<mo>=</mo>${mVal(qEncS)}`]);
+      subQenc = mAlign(qRows);
+    }
+    const subFlux = mAlign([
+      [`<msub><mi>Φ</mi><mi>E</mi></msub>`, `<mo>=</mo>` + mFrac(mBaseSI(out.qEnc, "C"), mBaseSI(EPS0, "F/m"))],
+      ["", `<mo>=</mo>${mVal(fluxS)}`]
+    ]);
     const subNum  = mBlock(`<mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi><mo>=</mo>${mVal(numS)}`);
-    const subArea = state.shape === "box"
-      ? mBlock(`<mi>A</mi><mo>=</mo><mn>24</mn><mo>⋅</mo><msup><mrow><mo>(</mo>${rB}<mo>)</mo></mrow><mn>2</mn></msup><mo>=</mo>${mVal(areaS)}`)
-      : mBlock(`<mi>A</mi><mo>=</mo><mn>4</mn><mi>π</mi><mo>⋅</mo><msup><mrow><mo>(</mo>${rB}<mo>)</mo></mrow><mn>2</mn></msup><mo>=</mo>${mVal(areaS)}`);
-    const subAvgE = mBlock(`<mover><mi>E</mi><mo>¯</mo></mover><mo>=</mo>` + mFrac(`<mo>|</mo>${mBaseSI(Math.abs(out.flux), "V·m")}<mo>|</mo>`, mBaseSI(out.area, "m²")) + `<mo>=</mo>${mVal(avgES)}`);
+    const subArea = mAlign([
+      [`<mi>A</mi>`, state.shape === "box"
+        ? `<mo>=</mo><mn>24</mn><mo>⋅</mo><msup><mrow><mo>(</mo>${rB}<mo>)</mo></mrow><mn>2</mn></msup>`
+        : `<mo>=</mo><mn>4</mn><mi>π</mi><mo>⋅</mo><msup><mrow><mo>(</mo>${rB}<mo>)</mo></mrow><mn>2</mn></msup>`],
+      ["", `<mo>=</mo>${mVal(areaS)}`]
+    ]);
+    const subAvgE = mAlign([
+      [`<mover><mi>E</mi><mo>¯</mo></mover>`, `<mo>=</mo>` + mFrac(`<mo>|</mo>${mBaseSI(Math.abs(out.flux), "V·m")}<mo>|</mo>`, mBaseSI(out.area, "m²"))],
+      ["", `<mo>=</mo>${mVal(avgES)}`]
+    ]);
     const insideTxt = encList.length ? encList.map(c => c.id).join(", ") : "None";
-    const subCond = mBlock(`<msub><mi>c</mi><mi>x</mi></msub><mo>=</mo>${cxB}<mo>,</mo><mspace width="0.5em"/><mi>R</mi><mo>=</mo>${rB}<mo>⇒</mo><mtext>Inside: ${insideTxt}</mtext>`);
+    const subCond = mAlign([
+      [`<msub><mi>c</mi><mi>x</mi></msub>`, `<mo>=</mo>${cxB}<mo>,</mo><mspace width="0.5em"/><mi>R</mi><mo>=</mo>${rB}`],
+      ["", `<mo>⇒</mo><mtext>Inside: ${insideTxt}</mtext>`]
+    ]);
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>1. Enclosed Charge (Q<sub>enc</sub>)</h3>` +

@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -452,7 +459,8 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><msub><mi>e</mi><mtext>load</mtext></msub><mo>=</mo><mfrac><msub><mi>R</mi><mtext>th</mtext></msub><mrow><msub><mi>R</mi><mtext>th</mtext></msub><mo>+</mo><msub><mi>R</mi><mi>L</mi></msub></mrow></mfrac><mo>,</mo><mspace width="0.6em"/><msub><mi>R</mi><mtext>th</mtext></msub><mo>=</mo><mfrac><mrow><msub><mi>R</mi><mtext>top</mtext></msub><msub><mi>R</mi><mi>s</mi></msub></mrow><mrow><msub><mi>R</mi><mtext>top</mtext></msub><mo>+</mo><msub><mi>R</mi><mi>s</mi></msub></mrow></mfrac></math>
+            <math display="block"><msub><mi>e</mi><mtext>load</mtext></msub><mo>=</mo><mfrac><msub><mi>R</mi><mtext>th</mtext></msub><mrow><msub><mi>R</mi><mtext>th</mtext></msub><mo>+</mo><msub><mi>R</mi><mi>L</mi></msub></mrow></mfrac></math>
+            <math display="block"><msub><mi>R</mi><mtext>th</mtext></msub><mo>=</mo><mfrac><mrow><msub><mi>R</mi><mtext>top</mtext></msub><msub><mi>R</mi><mi>s</mi></msub></mrow><mrow><msub><mi>R</mi><mtext>top</mtext></msub><mo>+</mo><msub><mi>R</mi><mi>s</mi></msub></mrow></mfrac></math>
             <math display="block"><mi>Δ</mi><msub><mi>V</mi><mtext>LSB</mtext></msub><mo>=</mo><mfrac><msub><mi>V</mi><mtext>in</mtext></msub><mrow><msup><mn>2</mn><mi>N</mi></msup><mo>−</mo><mn>1</mn></mrow></mfrac></math>
           </div>
 
@@ -1217,6 +1225,16 @@
   const mSubT = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
+  const mStack = rows => mBlock(
+    `<mtable displaystyle="true">` +
+    rows.map(r => `<mtr><mtd style="text-align:left;padding:2px 1px">${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, unit = "", plus = false) {
     if (!Number.isFinite(val)) return "—";
     const v = snap0(val, 1e-14);
@@ -1446,7 +1464,10 @@
         <h3>LDR Light Conversion</h3>
         ${mBlock(`<mi>L</mi><mo>=</mo><mn>100</mn><mspace width="0.2em"/><mtext>lux</mtext><mo>⋅</mo>${mSup(`<mrow><mo>(</mo>${mFrac(mSub("R", "s"), mSub("R", "0"))}<mo>)</mo></mrow>`, `<mrow><mo>−</mo><mn>1</mn><mo>/</mo><mn>0.7</mn></mrow>`)}`)}
         <dl class="sym-list"><dt>L, R₀</dt><dd>Estimated illuminance (lux); reference 10 kΩ at 100 lux</dd></dl>
-        <div class="work-sub">${mBlock(`<mi>L</mi><mo>=</mo><mn>100</mn><mspace width="0.2em"/><mtext>lux</mtext><mo>⋅</mo>${mSup(`<mrow><mo>(</mo>${mFrac(bRs, mBaseSI(10000, "Ω"))}<mo>)</mo></mrow>`, `<mrow><mo>−</mo><mn>1</mn><mo>/</mo><mn>0.7</mn></mrow>`)}<mo>=</mo>${mVal(eq.v)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [`<mi>L</mi>`, `<mo>=</mo><mn>100</mn><mspace width="0.2em"/><mtext>lux</mtext><mo>⋅</mo>${mSup(`<mrow><mo>(</mo>${mFrac(bRs, mBaseSI(10000, "Ω"))}<mo>)</mo></mrow>`, `<mrow><mo>−</mo><mn>1</mn><mo>/</mo><mn>0.7</mn></mrow>`)}`],
+          ["", `<mo>=</mo>${mVal(eq.v)}`]
+        ])}</div>
       </div>`;
     } else if (sensorType === "ntc") {
       sensCard = `<div class="rich-card">
@@ -1460,7 +1481,10 @@
         <h3>Loaded Divider Ratio</h3>
         ${mBlock(`${mFrac(mSubT("V", "loaded"), mSubT("V", "in"))}<mo>=</mo>${mFrac(mSubT("R", "eff"), `${mSubT("R", "top")}<mo>+</mo>${mSubT("R", "eff")}`)}`)}
         <dl class="sym-list"><dt>Ratio</dt><dd>Fraction of supply reaching ADC input (%)</dd></dl>
-        <div class="work-sub">${mBlock(`<mtext>Ratio</mtext><mo>=</mo>${mFrac(bVld, bVin)}<mo>=</mo>${mVal(eq.v)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [`<mtext>Ratio</mtext>`, `<mo>=</mo>${mFrac(bVld, bVin)}`],
+          ["", `<mo>=</mo>${mVal(eq.v)}`]
+        ])}</div>
       </div>`;
     }
 
@@ -1472,35 +1496,52 @@
           <dt>V_in</dt><dd>Divider supply voltage (V)</dd>
           <dt>R_top, R_s</dt><dd>Fixed upper &amp; sensor lower resistances (Ω)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSubT("V", "ideal")}<mo>=</mo>${bVin}<mo>⋅</mo>${mFrac(bRs, `${bRt}<mo>+</mo>${bRs}`)}<mo>=</mo>${mVal(sVid)}`)}</div>
+        <div class="work-sub">${mStack([
+          `${mSubT("V", "ideal")}<mo>=</mo>${bVin}`,
+          `<mspace width="0.6em"/><mo>⋅</mo>${mFrac(bRs, `${bRt}<mo>+</mo>${bRs}`)}`,
+          `<mo>=</mo>${mVal(sVid)}`
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
         <h3>Parallel Loaded Sensor Resistance</h3>
         ${mBlock(`${mSubT("R", "eff")}<mo>=</mo>${mSub("R", "s")}<mo>∥</mo>${mSub("R", "L")}<mo>=</mo>${mFrac(`${mSub("R", "s")}${mSub("R", "L")}`, `${mSub("R", "s")}<mo>+</mo>${mSub("R", "L")}`)}`)}
         <dl class="sym-list"><dt>R_L</dt><dd>ADC input impedance (Ω)</dd></dl>
-        <div class="work-sub">${mBlock(`${mSubT("R", "eff")}<mo>=</mo>${mFrac(`${bRs}<mo>⋅</mo>${bRL}`, `${bRs}<mo>+</mo>${bRL}`)}<mo>=</mo>${mVal(sReff)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSubT("R", "eff"), `<mo>=</mo>${mFrac(`${bRs}<mo>⋅</mo>${bRL}`, `${bRs}<mo>+</mo>${bRL}`)}`],
+          ["", `<mo>=</mo>${mVal(sReff)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
         <h3>Loaded Output Voltage</h3>
         ${mBlock(`${mSubT("V", "loaded")}<mo>=</mo>${mSubT("V", "in")}${mFrac(mSubT("R", "eff"), `${mSubT("R", "top")}<mo>+</mo>${mSubT("R", "eff")}`)}`)}
         <dl class="sym-list"><dt>V_loaded</dt><dd>Actual voltage at ADC input pin (V)</dd></dl>
-        <div class="work-sub">${mBlock(`${mSubT("V", "loaded")}<mo>=</mo>${bVin}<mo>⋅</mo>${mFrac(bReff, `${bRt}<mo>+</mo>${bReff}`)}<mo>=</mo>${mVal(sVld)}`)}</div>
+        <div class="work-sub">${mStack([
+          `${mSubT("V", "loaded")}<mo>=</mo>${bVin}`,
+          `<mspace width="0.6em"/><mo>⋅</mo>${mFrac(bReff, `${bRt}<mo>+</mo>${bReff}`)}`,
+          `<mo>=</mo>${mVal(sVld)}`
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
         <h3>ADC Loading Error</h3>
         ${mBlock(`${mSubT("e", "load")}<mo>=</mo>${mFrac(`${mSubT("V", "ideal")}<mo>−</mo>${mSubT("V", "loaded")}`, mSubT("V", "ideal"))}<mo>×</mo><mn>100</mn><mo>%</mo>`)}
         <dl class="sym-list"><dt>e_load</dt><dd>Fractional voltage sag caused by R_L (%)</dd></dl>
-        <div class="work-sub">${mBlock(`${mSubT("e", "load")}<mo>=</mo>${mFrac(`${bVid}<mo>−</mo>${bVld}`, bVid)}<mo>×</mo><mn>100</mn><mo>%</mo><mo>=</mo>${mVal(sErr)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSubT("e", "load"), `<mo>=</mo>${mFrac(`${bVid}<mo>−</mo>${bVld}`, bVid)}<mo>×</mo><mn>100</mn><mo>%</mo>`],
+          ["", `<mo>=</mo>${mVal(sErr)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
         <h3>ADC Digital Code</h3>
         ${mBlock(`<mtext>Code</mtext><mo>=</mo><mtext>round</mtext><mrow><mo>(</mo>${mFrac(mSubT("V", "loaded"), mSubT("V", "in"))}<mrow><mo>(</mo>${mSup("<mn>2</mn>", "<mi>N</mi>")}<mo>−</mo><mn>1</mn><mo>)</mo></mrow><mo>)</mo></mrow>`)}
         <dl class="sym-list"><dt>N</dt><dd>ADC bit resolution (${r.bits}-bit, max ${r.maxCode})</dd></dl>
-        <div class="work-sub">${mBlock(`<mtext>Code</mtext><mo>=</mo><mtext>round</mtext><mrow><mo>(</mo>${mFrac(bVld, bVin)}<mo>⋅</mo><mn>${r.maxCode}</mn><mo>)</mo></mrow><mo>=</mo><mn>${r.adcCode}</mn>`)}</div>
+        <div class="work-sub">${mAlign([
+          [`<mtext>Code</mtext>`, `<mo>=</mo><mtext>round</mtext><mrow><mo>(</mo>${mFrac(bVld, bVin)}<mo>⋅</mo><mn>${r.maxCode}</mn><mo>)</mo></mrow>`],
+          ["", `<mo>=</mo><mn>${r.adcCode}</mn>`]
+        ])}</div>
       </div>`,
 
       sensCard

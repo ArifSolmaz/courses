@@ -134,12 +134,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -1233,6 +1240,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSub = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   const formulasMount = document.getElementById("formulasMount");
   const exXEl = document.getElementById("exX");
@@ -1279,16 +1291,25 @@
     const intLabel = Math.abs(state.I1 * state.I2) < 1e-9 ? "Zero" : (r.attractive ? "Attractive" : "Repulsive");
 
     const bySub = nearWire
-      ? mBlock(`${mSub("B", "y")}<mo>=</mo><mtext>Probe sits on wire center (clamped)</mtext>`)
-      : mBlock(
-          `${mSub("B", "y")}<mo>=</mo>${mFrac(mu0Math, "<mn>2</mn><mi>π</mi>")}<mo>(</mo>${mFrac(i1M, mBaseSI(dx1, "m"))}<mo>+</mo>${mFrac(i2M, mBaseSI(dx2, "m"))}<mo>)</mo><mo>=</mo>${mVal(fmtB(r.ByProbe))}`
-        );
+      ? mAlign([
+          [mSub("B", "y"), `<mo>:</mo><mspace width="0.2em"/><mtext>Probe on wire center</mtext>`],
+          ["", `<mtext>(field clamped)</mtext>`]
+        ])
+      : mAlign([
+          [mSub("B", "y"), `<mo>=</mo>${mFrac(mu0Math, "<mn>2</mn><mi>π</mi>")}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo><mrow><mo>(</mo>${mFrac(i1M, mBaseSI(dx1, "m"))}<mo>+</mo>${mFrac(i2M, mBaseSI(dx2, "m"))}<mo>)</mo></mrow>`],
+          ["", `<mo>=</mo>${mVal(fmtB(r.ByProbe))}`]
+        ]);
 
     const zSub = r.zeroX !== null
-      ? mBlock(
-          `${mSub("x", "0")}<mo>=</mo>${mBaseSI(0.5 * r.d, "m")}<mo>⋅</mo>${mFrac(mBaseSI(state.I1 - state.I2, "A"), mBaseSI(state.I1 + state.I2, "A"))}<mo>=</mo>${mVal(fmtSI(r.zeroX, "m"))}`
-        )
-      : mBlock(`${mSub("x", "0")}<mo>:</mo><mspace width="0.25em"/><mtext>No finite zero-field point</mtext>`);
+      ? mAlign([
+          [mSub("x", "0"), `<mo>=</mo>${mBaseSI(0.5 * r.d, "m")}<mo>⋅</mo>${mFrac(mBaseSI(state.I1 - state.I2, "A"), mBaseSI(state.I1 + state.I2, "A"))}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(r.zeroX, "m"))}`]
+        ])
+      : mAlign([
+          [mSub("x", "0"), `<mo>:</mo><mspace width="0.2em"/><mtext>No finite</mtext>`],
+          ["", `<mtext>zero-field point</mtext>`]
+        ]);
 
     formulasMount.innerHTML = [
       `<div class="rich-card">
@@ -1299,7 +1320,11 @@
           <dt>d</dt><dd>Center-to-center wire spacing (m)</dd>
           <dt>Sign</dt><dd>Attractive if <math>${mSub("I", "1")}${mSub("I", "2")}<mo>&gt;</mo><mn>0</mn></math>, repulsive if <math>${mSub("I", "1")}${mSub("I", "2")}<mo>&lt;</mo><mn>0</mn></math> (now: ${intLabel})</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mFrac("<mi>F</mi>", "<mi>L</mi>")}<mo>=</mo>${mFrac(`${mu0Math}<mo>⋅</mo><mo>|</mo>${i1M}<mo>⋅</mo>${i2M}<mo>|</mo>`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${dM}`)}<mo>=</mo>${mVal(fmtForce(r.FperL))}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mFrac("<mi>F</mi>", "<mi>L</mi>"), `<mo>=</mo>${mFrac(mu0Math, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${dM}`)}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo><mo>|</mo>${i1M}<mo>⋅</mo>${i2M}<mo>|</mo>`],
+          ["", `<mo>=</mo>${mVal(fmtForce(r.FperL))}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1318,7 +1343,11 @@
         <dl class="sym-list">
           <dt>B₁</dt><dd>Magnetic field produced by Wire 1 at Wire 2 (T); force follows <math><mi>F</mi><mo>/</mo><mi>L</mi><mo>=</mo><mo>|</mo>${mSub("I", "2")}<mo>|</mo>${mSub("B", "1")}</math></dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("B", "1")}<mo>=</mo>${mFrac(`${mu0Math}<mo>⋅</mo>${mBaseSI(Math.abs(state.I1), "A")}`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${dM}`)}<mo>=</mo>${mVal(fmtB(r.B1at2))}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("B", "1"), `<mo>=</mo>${mFrac(mu0Math, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${dM}`)}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo>${mBaseSI(Math.abs(state.I1), "A")}`],
+          ["", `<mo>=</mo>${mVal(fmtB(r.B1at2))}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">

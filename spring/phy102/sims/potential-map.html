@@ -135,12 +135,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -427,7 +434,8 @@
           <div class="rich-card">
             <h3>Physical Model</h3>
             <p>The electrostatic field is conservative (<math><mrow><mo>∇</mo><mo>×</mo><mi mathvariant="bold">E</mi><mo>=</mo><mn>0</mn></mrow></math>), so it can be written as the negative gradient of a scalar electric potential <math><mrow><mi>V</mi><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo></mrow></math>:</p>
-            <math display="block"><mrow><mi>V</mi><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><msub><mi>q</mi><mn>1</mn></msub></mrow><msub><mi>r</mi><mn>1</mn></msub></mfrac><mo>+</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><msub><mi>q</mi><mn>2</mn></msub></mrow><msub><mi>r</mi><mn>2</mn></msub></mfrac><mo>,</mo><mspace width="0.8em"/><mi mathvariant="bold">E</mi><mo>=</mo><mo>−</mo><mo>∇</mo><mi>V</mi></mrow></math>
+            <math display="block"><mrow><mi>V</mi><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><msub><mi>q</mi><mn>1</mn></msub></mrow><msub><mi>r</mi><mn>1</mn></msub></mfrac><mo>+</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><msub><mi>q</mi><mn>2</mn></msub></mrow><msub><mi>r</mi><mn>2</mn></msub></mfrac></mrow></math>
+            <math display="block"><mrow><mi mathvariant="bold">E</mi><mo>=</mo><mo>−</mo><mo>∇</mo><mi>V</mi></mrow></math>
             <p>Moving a test charge <math><msub><mi>q</mi><mtext>test</mtext></msub></math> quasi-statically from A to B requires external work <math><mrow><mi>W</mi><mo>=</mo><mo>−</mo><msub><mi>q</mi><mtext>test</mtext></msub><msubsup><mo>∫</mo><mi>A</mi><mi>B</mi></msubsup><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">l</mi><mo>=</mo><msub><mi>q</mi><mtext>test</mtext></msub><mo>(</mo><msub><mi>V</mi><mi>B</mi></msub><mo>−</mo><msub><mi>V</mi><mi>A</mi></msub><mo>)</mo></mrow></math>, completely independent of the route taken.</p>
           </div>
           <div class="rich-card">
@@ -482,7 +490,11 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><mrow><mi>V</mi><mo>∝</mo><mfrac><mi>q</mi><mi>r</mi></mfrac><mo>,</mo><mspace width="0.8em"/><mi>W</mi><mo>=</mo><msub><mi>q</mi><mtext>test</mtext></msub><mi>Δ</mi><mi>V</mi><mo>,</mo><mspace width="0.8em"/><mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo><mo>=</mo><mo>|</mo><mo>−</mo><mo>∇</mo><mi>V</mi><mo>|</mo><mo>∝</mo><mfrac><mn>1</mn><msup><mi>r</mi><mn>2</mn></msup></mfrac></mrow></math>
+            <math display="block"><mtable class="eq-align" displaystyle="true">
+              <mtr><mtd><mi>V</mi></mtd><mtd><mo>∝</mo><mfrac><mi>q</mi><mi>r</mi></mfrac></mtd></mtr>
+              <mtr><mtd><mi>W</mi></mtd><mtd><mo>=</mo><msub><mi>q</mi><mtext>test</mtext></msub><mi>Δ</mi><mi>V</mi></mtd></mtr>
+              <mtr><mtd><mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo></mtd><mtd><mo>=</mo><mo>|</mo><mo>−</mo><mo>∇</mo><mi>V</mi><mo>|</mo><mo>∝</mo><mfrac><mn>1</mn><msup><mi>r</mi><mn>2</mn></msup></mfrac></mtd></mtr>
+            </mtable></math>
           </div>
 
           <div class="rich-card">
@@ -1491,6 +1503,11 @@
   const mSqrt = x => `<msqrt><mrow>${x}</mrow></msqrt>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function mBaseSI(val, baseUnit, sig = 3) {
     if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
     const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
@@ -1543,12 +1560,34 @@
     const exB = mBaseSI(out.ExA, "V/m");
     const eyB = mBaseSI(out.EyA, "V/m");
 
-    const subVA = mBlock(`<mi>V</mi><mo>(</mo><mi>A</mi><mo>)</mo><mo>=</mo>${mVal("8.99 × 10⁹")}<mo>(</mo>` + mFrac(q1B, mBaseSI(r1A, "m")) + `<mo>+</mo>` + mFrac(q2B, mBaseSI(r2A, "m")) + `<mo>)</mo><mo>=</mo>${mVal(vaS)}`);
-    const subVB = mBlock(`<mi>V</mi><mo>(</mo><mi>B</mi><mo>)</mo><mo>=</mo>${mVal("8.99 × 10⁹")}<mo>(</mo>` + mFrac(q1B, mBaseSI(r1B, "m")) + `<mo>+</mo>` + mFrac(q2B, mBaseSI(r2B, "m")) + `<mo>)</mo><mo>=</mo>${mVal(vbS)}`);
-    const subDV = mBlock(`<mi>Δ</mi><mi>V</mi><mo>=</mo>${vbB}<mo>−</mo><mo>(</mo>${vaB}<mo>)</mo><mo>=</mo>${mVal(dvS)}`);
-    const subW  = mBlock(`<mi>W</mi><mo>=</mo>${qtB}<mo>⋅</mo>${dvB}<mo>=</mo>${mVal(wS)}`);
-    const subEA = mBlock(`<mo>|</mo><mi mathvariant="bold">E</mi><mo>(</mo><mi>A</mi><mo>)</mo><mo>|</mo><mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${exB}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${eyB}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(eaS)}`);
-    const subP  = mBlock(`<msub><mi>W</mi><mn>1</mn></msub><mo>=</mo>${mVal(w1S)}`) + mBlock(`<msub><mi>W</mi><mn>2</mn></msub><mo>=</mo>${mVal(w2S)}`);
+    const subVA = mAlign([
+      [`<mi>V</mi><mo>(</mo><mi>A</mi><mo>)</mo>`, `<mo>=</mo>${mVal("8.99 × 10⁹")}<mo>⋅</mo>` + mFrac(q1B, mBaseSI(r1A, "m"))],
+      ["", `<mrow></mrow><mo>+</mo>${mVal("8.99 × 10⁹")}<mo>⋅</mo>` + mFrac(q2B, mBaseSI(r2A, "m"))],
+      ["", `<mo>=</mo>${mVal(vaS)}`]
+    ]);
+    const subVB = mAlign([
+      [`<mi>V</mi><mo>(</mo><mi>B</mi><mo>)</mo>`, `<mo>=</mo>${mVal("8.99 × 10⁹")}<mo>⋅</mo>` + mFrac(q1B, mBaseSI(r1B, "m"))],
+      ["", `<mrow></mrow><mo>+</mo>${mVal("8.99 × 10⁹")}<mo>⋅</mo>` + mFrac(q2B, mBaseSI(r2B, "m"))],
+      ["", `<mo>=</mo>${mVal(vbS)}`]
+    ]);
+    const subDV = mAlign([
+      [`<mi>Δ</mi><mi>V</mi>`, `<mo>=</mo>${vbB}<mo>−</mo><mo>(</mo>${vaB}<mo>)</mo>`],
+      ["", `<mo>=</mo>${mVal(dvS)}`]
+    ]);
+    const dvTerm = out.dV < 0 ? `<mo>(</mo>${dvB}<mo>)</mo>` : dvB;
+    const subW  = mAlign([
+      [`<mi>W</mi>`, `<mo>=</mo>${qtB}<mo>⋅</mo>${dvTerm}`],
+      ["", `<mo>=</mo>${mVal(wS)}`]
+    ]);
+    const subEA = mAlign([
+      [`<msup><mrow><mo>|</mo><mi mathvariant="bold">E</mi><mo>(</mo><mi>A</mi><mo>)</mo><mo>|</mo></mrow><mn>2</mn></msup>`, `<mo>=</mo>` + mSup(`<mo>(</mo>${exB}<mo>)</mo>`, `<mn>2</mn>`)],
+      ["", `<mspace width="0.6em"/><mo>+</mo>` + mSup(`<mo>(</mo>${eyB}<mo>)</mo>`, `<mn>2</mn>`)],
+      [`<mo>|</mo><mi mathvariant="bold">E</mi><mo>(</mo><mi>A</mi><mo>)</mo><mo>|</mo>`, `<mo>=</mo>${mVal(eaS)}`]
+    ]);
+    const subP  = mAlign([
+      [`<msub><mi>W</mi><mn>1</mn></msub>`, `<mo>=</mo>${mVal(w1S)}`],
+      [`<msub><mi>W</mi><mn>2</mn></msub>`, `<mo>=</mo>${mVal(w2S)}`]
+    ]);
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>1. Potential at Probe A — V(A)</h3>` +
@@ -1568,7 +1607,10 @@
         `<dl class="sym-list"><dt>W</dt><dd>Quasi-static external work = &Delta;U (J)</dd><dt>q<sub>test</sub></dt><dd>Moved test charge (C)</dd></dl>` +
         `<div class="work-sub">${subW}</div></div>`,
       `<div class="rich-card"><h3>5. Gradient Field at A — |E(A)|</h3>` +
-        mBlock(`<mi mathvariant="bold">E</mi><mo>=</mo><mo>−</mo><mo>∇</mo><mi>V</mi><mo>,</mo><mspace width="0.6em"/><mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo><mo>=</mo>` + mSqrt(`<msubsup><mi>E</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>E</mi><mi>y</mi><mn>2</mn></msubsup>`)) +
+        mAlign([
+          [`<mi mathvariant="bold">E</mi>`, `<mo>=</mo><mo>−</mo><mo>∇</mo><mi>V</mi>`],
+          [`<mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo>`, `<mo>=</mo>` + mSqrt(`<msubsup><mi>E</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>E</mi><mi>y</mi><mn>2</mn></msubsup>`)]
+        ]) +
         `<dl class="sym-list"><dt>&minus;&nabla;V</dt><dd>Steepest downhill potential gradient (V/m)</dd></dl>` +
         `<div class="work-sub">${subEA}</div></div>`,
       `<div class="rich-card"><h3>6. Path-Independent Line Integral</h3>` +

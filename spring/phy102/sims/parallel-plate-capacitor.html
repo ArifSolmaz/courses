@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -454,7 +461,11 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><mrow><mi>C</mi><mo>=</mo><mfrac><mrow><mi>κ</mi><msub><mi>ε</mi><mn>0</mn></msub><mi>A</mi></mrow><mi>d</mi></mfrac><mo>,</mo><mspace width="0.8em"/><msub><mi>U</mi><mi>V</mi></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>C</mi><msubsup><mi>V</mi><mn>0</mn><mn>2</mn></msubsup><mo>,</mo><mspace width="0.8em"/><msub><mi>U</mi><mi>Q</mi></msub><mo>=</mo><mfrac><msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup><mrow><mn>2</mn><mi>C</mi></mrow></mfrac></mrow></math>
+            <math display="block"><mtable class="eq-align" displaystyle="true">
+              <mtr><mtd><mi>C</mi></mtd><mtd><mo>=</mo><mfrac><mrow><mi>κ</mi><msub><mi>ε</mi><mn>0</mn></msub><mi>A</mi></mrow><mi>d</mi></mfrac></mtd></mtr>
+              <mtr><mtd><msub><mi>U</mi><mi>V</mi></msub></mtd><mtd><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>C</mi><msubsup><mi>V</mi><mn>0</mn><mn>2</mn></msubsup></mtd></mtr>
+              <mtr><mtd><msub><mi>U</mi><mi>Q</mi></msub></mtd><mtd><mo>=</mo><mfrac><msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup><mrow><mn>2</mn><mi>C</mi></mrow></mfrac></mtd></mtr>
+            </mtable></math>
           </div>
 
           <div class="rich-card">
@@ -1343,6 +1354,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function mBaseSI(val, baseUnit, sig = 3) {
     if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
     const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
@@ -1393,27 +1409,46 @@
       `<div class="rich-card"><h3>1. Capacitance (C)</h3>` +
         mBlock(`<mi>C</mi><mo>=</mo>` + mFrac(`<msub><mi>ε</mi><mn>0</mn></msub><mi>A</mi>`, `<mi>d</mi>`) + `<mo>[</mo><mo>(</mo><mn>1</mn><mo>−</mo><mi>f</mi><mo>)</mo><mo>+</mo><mi>κ</mi><mi>f</mi><mo>]</mo>`) +
         `<dl class="sym-list"><dt>C<sub>0</sub></dt><dd>Air baseline capacitance = ${mEsc(c0S)}</dd><dt>&kappa;, f</dt><dd>Dielectric constant &amp; insertion fraction</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>C</mi><mo>=</mo>${c0B}<mo>⋅</mo>${mVal(fac.toFixed(2))}<mo>=</mo>${mVal(cS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mAlign([
+          [`<mi>C</mi>`, `<mo>=</mo>${c0B}<mo>⋅</mo>${mVal(fac.toFixed(2))}`],
+          ["", `<mo>=</mo>${mVal(cS)}`]
+        ]) + `</div></div>`,
       `<div class="rich-card"><h3>2. Stored Charge (Q)</h3>` +
         (isV ? mBlock(`<mi>Q</mi><mo>=</mo><mi>C</mi><msub><mi>V</mi><mn>0</mn></msub>`) : mBlock(`<mi>Q</mi><mo>=</mo><msub><mi>Q</mi><mn>0</mn></msub><mo>=</mo><msub><mi>C</mi><mn>0</mn></msub><msub><mi>V</mi><mn>0</mn></msub><mspace width="0.5em"/><mtext>(isolated)</mtext>`)) +
         `<dl class="sym-list"><dt>Q</dt><dd>Free charge on positive plate (C)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>Q</mi><mo>=</mo>${isV ? cB : c0B}<mo>⋅</mo>${v0B}<mo>=</mo>${mVal(qS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mAlign([
+          [`<mi>Q</mi>`, `<mo>=</mo>${isV ? cB : c0B}<mo>⋅</mo>${v0B}`],
+          ["", `<mo>=</mo>${mVal(qS)}`]
+        ]) + `</div></div>`,
       `<div class="rich-card"><h3>3. Plate Voltage (V)</h3>` +
         (isV ? mBlock(`<mi>V</mi><mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mspace width="0.5em"/><mtext>(battery connected)</mtext>`) : mBlock(`<mi>V</mi><mo>=</mo>` + mFrac(`<msub><mi>Q</mi><mn>0</mn></msub>`, `<mi>C</mi>`))) +
         `<dl class="sym-list"><dt>V</dt><dd>Potential difference across plates (V)</dd></dl>` +
-        `<div class="work-sub">` + (isV ? mBlock(`<mi>V</mi><mo>=</mo>${mVal(vS)}`) : mBlock(`<mi>V</mi><mo>=</mo>` + mFrac(qB, cB) + `<mo>=</mo>${mVal(vS)}`)) + `</div></div>`,
+        `<div class="work-sub">` + (isV ? mBlock(`<mi>V</mi><mo>=</mo>${mVal(vS)}`) : mAlign([
+          [`<mi>V</mi>`, `<mo>=</mo>` + mFrac(qB, cB)],
+          ["", `<mo>=</mo>${mVal(vS)}`]
+        ])) + `</div></div>`,
       `<div class="rich-card"><h3>4. Uniform Electric Field (E)</h3>` +
         mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`<mi>V</mi>`, `<mi>d</mi>`)) +
         `<dl class="sym-list"><dt>E</dt><dd>Electric field across gap (V/m)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(vB, dB) + `<mo>=</mo>${mVal(eS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mAlign([
+          [`<mi>E</mi>`, `<mo>=</mo>` + mFrac(vB, dB)],
+          ["", `<mo>=</mo>${mVal(eS)}`]
+        ]) + `</div></div>`,
       `<div class="rich-card"><h3>5. Stored Electrostatic Energy (U)</h3>` +
         (isV ? mBlock(`<mi>U</mi><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>C</mi><msup><mi>V</mi><mn>2</mn></msup>`) : mBlock(`<mi>U</mi><mo>=</mo>` + mFrac(`<msubsup><mi>Q</mi><mn>0</mn><mn>2</mn></msubsup>`, `<mn>2</mn><mi>C</mi>`))) +
         `<dl class="sym-list"><dt>U</dt><dd>Electrostatic field energy stored between plates (J)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>U</mi><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${cB}<mo>⋅</mo>${mSup(`<mo>(</mo>${vB}<mo>)</mo>`, `<mn>2</mn>`)}<mo>=</mo>${mVal(uS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mAlign([
+          [`<mi>U</mi>`, `<mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${cB}`],
+          ["", `<mspace width="0.6em"/><mo>⋅</mo>${mSup(`<mo>(</mo>${vB}<mo>)</mo>`, `<mn>2</mn>`)}`],
+          ["", `<mo>=</mo>${mVal(uS)}`]
+        ]) + `</div></div>`,
       `<div class="rich-card"><h3>6. Air Breakdown Margin</h3>` +
         mBlock(`<mtext>Air %</mtext><mo>=</mo>` + mFrac(`<mi>E</mi>`, `<msub><mi>E</mi><mtext>air</mtext></msub>`) + `<mo>×</mo><mn>100</mn><mo>%</mo>`) +
         `<dl class="sym-list"><dt>E<sub>air</sub></dt><dd>Dry air breakdown strength = 3.00 MV/m</dd></dl>` +
-        `<div class="work-sub">` + mBlock(mFrac(eB, mBaseSI(3e6, "V/m")) + `<mo>×</mo><mn>100</mn><mo>%</mo><mo>=</mo>${mVal(pctS)}`) + `</div></div>`
+        `<div class="work-sub">` + mAlign([
+          [`<mtext>Air %</mtext>`, `<mo>=</mo>` + mFrac(eB, mBaseSI(3e6, "V/m")) + `<mo>×</mo><mn>100</mn><mo>%</mo>`],
+          ["", `<mo>=</mo>${mVal(pctS)}`]
+        ]) + `</div></div>`
     ].join("");
   }
 

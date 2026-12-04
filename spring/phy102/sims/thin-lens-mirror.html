@@ -136,12 +136,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -456,9 +463,10 @@
             </table>
             <math display="block">
               <mfrac><mn>1</mn><msub><mi>d</mi><mi>i</mi></msub></mfrac><mo>=</mo><mfrac><mn>1</mn><mi>f</mi></mfrac><mo>−</mo><mfrac><mn>1</mn><msub><mi>d</mi><mi>o</mi></msub></mfrac>
-              <mspace width="0.7em"/><mo>,</mo><mspace width="0.7em"/>
+            </math>
+            <math display="block">
               <mi>P</mi><mo>∝</mo><mfrac><mn>1</mn><mi>f</mi></mfrac>
-              <mspace width="0.7em"/><mo>,</mo><mspace width="0.7em"/>
+              <mspace width="0.8em"/><mo>,</mo><mspace width="0.8em"/>
               <msub><mi>h</mi><mi>i</mi></msub><mo>∝</mo><msub><mi>h</mi><mi>o</mi></msub>
             </math>
           </div>
@@ -1077,6 +1085,11 @@
   }
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, baseUnit = "", sig = 3) {
     if (!Number.isFinite(val)) return "—";
     if (val === 0) return "0" + (baseUnit ? " " + baseUnit : "");
@@ -1244,16 +1257,26 @@
     const ph = computeModel();
 
     const diSub = ph.atFocus
-      ? mBlock(`<msub><mi>d</mi><mi>o</mi></msub><mo>=</mo><mi>f</mi><mo>=</mo>${mBaseSI(ph.f, "m")}<mspace width="0.4em"/><mo>⇒</mo><mspace width="0.4em"/><msub><mi>d</mi><mi>i</mi></msub><mo>→</mo><mi>∞</mi>`)
-      : mBlock(`<msub><mi>d</mi><mi>i</mi></msub><mo>=</mo>` + mFrac(`${mBaseSI(ph.do_, "m")}<mo>⋅</mo><mo>(</mo>${mBaseSI(ph.f, "m")}<mo>)</mo>`, `${mBaseSI(ph.do_, "m")}<mo>−</mo><mo>(</mo>${mBaseSI(ph.f, "m")}<mo>)</mo>`) + `<mo>=</mo>${mVal(fmtLenCm(ph.di))}`);
+      ? mBlock(`<msub><mi>d</mi><mi>o</mi></msub><mo>=</mo><mi>f</mi><mo>=</mo>${mBaseSI(ph.f, "m")}`) +
+        mBlock(`<mo>⇒</mo><mspace width="0.3em"/><msub><mi>d</mi><mi>i</mi></msub><mo>→</mo><mi>∞</mi>`)
+      : mAlign([
+          [`<msub><mi>d</mi><mi>i</mi></msub>`, `<mo>=</mo>` + mFrac(`${mBaseSI(ph.do_, "m")}<mo>⋅</mo><mo>(</mo>${mBaseSI(ph.f, "m")}<mo>)</mo>`, `${mBaseSI(ph.do_, "m")}<mo>−</mo><mo>(</mo>${mBaseSI(ph.f, "m")}<mo>)</mo>`)],
+          ["", `<mo>=</mo>${mVal(fmtLenCm(ph.di))}`]
+        ]);
 
     const magSub = ph.atFocus
-      ? mBlock(`<mi>m</mi><mo>→</mo><mi>∞</mi><mspace width="0.4em"/><mtext>(object at focus)</mtext>`)
-      : mBlock(`<mi>m</mi><mo>=</mo><mo>−</mo>` + mFrac(mBaseSI(ph.di, "m"), mBaseSI(ph.do_, "m")) + `<mo>=</mo>${mVal(`${ph.m >= 0 ? "+" : ""}${fmtSig(ph.m, 3)}×`)}`);
+      ? mBlock(`<mi>m</mi><mo>→</mo><mi>∞</mi>`) + mBlock(`<mtext>(object at focus)</mtext>`)
+      : mAlign([
+          [`<mi>m</mi>`, `<mo>=</mo><mo>−</mo>` + mFrac(mBaseSI(ph.di, "m"), mBaseSI(ph.do_, "m"))],
+          ["", `<mo>=</mo>${mVal(`${ph.m >= 0 ? "+" : ""}${fmtSig(ph.m, 3)}×`)}`]
+        ]);
 
     const hiSub = ph.atFocus
-      ? mBlock(`<msub><mi>h</mi><mi>i</mi></msub><mo>→</mo><mi>∞</mi><mspace width="0.4em"/><mtext>(parallel emerging rays)</mtext>`)
-      : mBlock(`<msub><mi>h</mi><mi>i</mi></msub><mo>=</mo><mo>(</mo>${mVal(fmtSig(ph.m, 3))}<mo>)</mo><mo>⋅</mo>${mBaseSI(ph.ho, "m")}<mo>=</mo>${mVal(fmtSig(ph.hi * 100, 3) + " cm")}`);
+      ? mBlock(`<msub><mi>h</mi><mi>i</mi></msub><mo>→</mo><mi>∞</mi>`) + mBlock(`<mtext>(parallel emerging rays)</mtext>`)
+      : mAlign([
+          [`<msub><mi>h</mi><mi>i</mi></msub>`, `<mo>=</mo><mo>(</mo>${mVal(fmtSig(ph.m, 3))}<mo>)</mo><mo>⋅</mo>${mBaseSI(ph.ho, "m")}`],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.hi * 100, 3) + " cm")}`]
+        ]);
 
     const classStr = ph.atFocus
       ? "Image at ∞ (collimated)"
@@ -1261,7 +1284,8 @@
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>Gaussian Image Distance (d_i)</h3>` +
-      mBlock(mFrac(`<mn>1</mn>`, `<mi>f</mi>`) + `<mo>=</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>d</mi><mi>o</mi></msub>`) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>d</mi><mi>i</mi></msub>`) + `<mspace width="0.5em"/><mo>⇒</mo><mspace width="0.5em"/><msub><mi>d</mi><mi>i</mi></msub><mo>=</mo>` + mFrac(`<msub><mi>d</mi><mi>o</mi></msub><mi>f</mi>`, `<msub><mi>d</mi><mi>o</mi></msub><mo>−</mo><mi>f</mi>`)) +
+      mBlock(mFrac(`<mn>1</mn>`, `<mi>f</mi>`) + `<mo>=</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>d</mi><mi>o</mi></msub>`) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>d</mi><mi>i</mi></msub>`)) +
+      mBlock(`<msub><mi>d</mi><mi>i</mi></msub><mo>=</mo>` + mFrac(`<msub><mi>d</mi><mi>o</mi></msub><mi>f</mi>`, `<msub><mi>d</mi><mi>o</mi></msub><mo>−</mo><mi>f</mi>`)) +
       `<dl class="sym-list"><dt>f</dt><dd>Focal length (+ converging / concave, − diverging / convex)</dd><dt>d_o, d_i</dt><dd>Object and image distances from element vertex (m)</dd></dl>` +
       `<div class="work-sub">${diSub}</div></div>`,
 
@@ -1279,7 +1303,10 @@
       mBlock(`<mi>P</mi><mo>=</mo>` + mFrac(`<mn>1</mn>`, `<mi>f</mi>`)) +
       `<dl class="sym-list"><dt>P</dt><dd>Optical power in diopters (1 D = 1 m⁻¹); f in meters</dd><dt>Sign</dt><dd>d_i &gt; 0 is real; d_i &lt; 0 is virtual (${classStr})</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<mi>P</mi><mo>=</mo>` + mFrac(`<mn>1</mn>`, mBaseSI(ph.f, "m")) + `<mo>=</mo>${mVal(`${ph.powerD >= 0 ? "+" : ""}${fmtSig(ph.powerD, 3)} D`)}`) +
+      mAlign([
+        [`<mi>P</mi>`, `<mo>=</mo>` + mFrac(`<mn>1</mn>`, mBaseSI(ph.f, "m"))],
+        ["", `<mo>=</mo>${mVal(`${ph.powerD >= 0 ? "+" : ""}${fmtSig(ph.powerD, 3)} D`)}`]
+      ]) +
       `</div></div>`
     ].join("");
   }

@@ -137,12 +137,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -457,7 +464,8 @@
             </table>
             <math display="block">
               <mi>sin</mi><msub><mi>θ</mi><mi>c</mi></msub><mo>=</mo><mfrac><msub><mi>n</mi><mn>2</mn></msub><msub><mi>n</mi><mn>1</mn></msub></mfrac>
-              <mspace width="0.7em"/><mo>,</mo><mspace width="0.7em"/>
+            </math>
+            <math display="block">
               <mtext>NA</mtext><mo>∝</mo><msqrt><msubsup><mi>n</mi><mn>1</mn><mn>2</mn></msubsup><mo>−</mo><msubsup><mi>n</mi><mn>2</mn><mn>2</mn></msubsup></msqrt>
             </math>
           </div>
@@ -1375,6 +1383,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSqrt = x => `<msqrt><mrow>${x}</mrow></msqrt>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   function drawExplorePlot(cvEl, cfg) {
     if (!cvEl || !cvEl.offsetParent || cvEl.clientWidth < 20 || cvEl.clientHeight < 20) return;
@@ -1532,27 +1545,44 @@
     if (!isFiber) {
       const sin2 = (ph.n1 / ph.n2) * Math.sin(ph.theta1Deg * DEG);
       const subExpr = ph.tir
-        ? mBlock(`<mi>sin</mi><msub><mi>θ</mi><mn>2</mn></msub><mo>=</mo>` + mFrac(mVal(ph.n1.toFixed(2)), mVal(ph.n2.toFixed(2))) + `<mi>sin</mi><mo>(</mo>${mVal(fmtSig(ph.theta1Deg, 3) + "°")}<mo>)</mo><mo>=</mo>${mVal(fmtSig(sin2, 3))}<mo>≥</mo><mn>1</mn><mspace width="0.3em"/><mtext>(TIR)</mtext>`)
-        : mBlock(`<msub><mi>θ</mi><mn>2</mn></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(mVal(ph.n1.toFixed(2)), mVal(ph.n2.toFixed(2))) + `<mi>sin</mi><mo>(</mo>${mVal(fmtSig(ph.theta1Deg, 3) + "°")}<mo>)</mo><mo>)</mo><mo>=</mo>${mVal(fmtSig(ph.theta2Deg, 3) + "°")}`);
+        ? mAlign([
+            [`<mi>sin</mi><msub><mi>θ</mi><mn>2</mn></msub>`, `<mo>=</mo>` + mFrac(mVal(ph.n1.toFixed(2)), mVal(ph.n2.toFixed(2))) + `<mi>sin</mi><mo>(</mo>${mVal(fmtSig(ph.theta1Deg, 3) + "°")}<mo>)</mo>`],
+            ["", `<mo>=</mo>${mVal(fmtSig(sin2, 3))}<mo>≥</mo><mn>1</mn><mspace width="0.3em"/><mtext>(TIR)</mtext>`]
+          ])
+        : mAlign([
+            [`<msub><mi>θ</mi><mn>2</mn></msub>`, `<mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(mVal(ph.n1.toFixed(2)), mVal(ph.n2.toFixed(2))) + `<mi>sin</mi><mo>(</mo>${mVal(fmtSig(ph.theta1Deg, 3) + "°")}<mo>)</mo><mo>)</mo>`],
+            ["", `<mo>=</mo>${mVal(fmtSig(ph.theta2Deg, 3) + "°")}`]
+          ]);
       snellCard =
         `<div class="rich-card"><h3>Snell's Law &amp; Refracted Angle (θ₂)</h3>` +
-        mBlock(`<msub><mi>n</mi><mn>1</mn></msub><mi>sin</mi><msub><mi>θ</mi><mn>1</mn></msub><mo>=</mo><msub><mi>n</mi><mn>2</mn></msub><mi>sin</mi><msub><mi>θ</mi><mn>2</mn></msub><mspace width="0.5em"/><mo>⇒</mo><mspace width="0.5em"/><msub><mi>θ</mi><mn>2</mn></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(`<msub><mi>n</mi><mn>1</mn></msub>`, `<msub><mi>n</mi><mn>2</mn></msub>`) + `<mi>sin</mi><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo>`) +
+        mBlock(`<msub><mi>n</mi><mn>1</mn></msub><mi>sin</mi><msub><mi>θ</mi><mn>1</mn></msub><mo>=</mo><msub><mi>n</mi><mn>2</mn></msub><mi>sin</mi><msub><mi>θ</mi><mn>2</mn></msub>`) +
+        mBlock(`<msub><mi>θ</mi><mn>2</mn></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(`<msub><mi>n</mi><mn>1</mn></msub>`, `<msub><mi>n</mi><mn>2</mn></msub>`) + `<mi>sin</mi><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo>`) +
         `<dl class="sym-list"><dt>n₁, n₂</dt><dd>Refractive indices of incident and transmitted media</dd><dt>θ₁, θ₂</dt><dd>Angles from surface normal (°)</dd></dl>` +
         `<div class="work-sub">${subExpr}</div></div>`;
     } else {
       snellCard =
         `<div class="rich-card"><h3>Fiber Core &amp; Wall Angles (θ₂, θ_wall)</h3>` +
-        mBlock(`<msub><mi>θ</mi><mn>2</mn></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(`<mi>sin</mi><msub><mi>θ</mi><mn>1</mn></msub>`, `<msub><mi>n</mi><mn>1</mn></msub>`) + `<mo>)</mo><mspace width="0.5em"/><mo>,</mo><mspace width="0.5em"/><msub><mi>θ</mi><mtext>wall</mtext></msub><mo>=</mo><mn>90</mn><mo>°</mo><mo>−</mo><msub><mi>θ</mi><mn>2</mn></msub>`) +
+        mBlock(`<msub><mi>θ</mi><mn>2</mn></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(`<mi>sin</mi><msub><mi>θ</mi><mn>1</mn></msub>`, `<msub><mi>n</mi><mn>1</mn></msub>`) + `<mo>)</mo>`) +
+        mBlock(`<msub><mi>θ</mi><mtext>wall</mtext></msub><mo>=</mo><mn>90</mn><mo>°</mo><mo>−</mo><msub><mi>θ</mi><mn>2</mn></msub>`) +
         `<dl class="sym-list"><dt>θ₁</dt><dd>Air launch angle relative to fiber axis (°)</dd><dt>θ_wall</dt><dd>Incidence angle at core–cladding boundary (°)</dd></dl>` +
         `<div class="work-sub">` +
-        mBlock(`<msub><mi>θ</mi><mn>2</mn></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(`<mi>sin</mi><mo>(</mo>${mVal(fmtSig(ph.theta1Deg, 3) + "°")}<mo>)</mo>`, mVal(ph.n1.toFixed(2))) + `<mo>)</mo><mo>=</mo>${mVal(fmtSig(ph.theta2Deg, 3) + "°")}`) +
-        mBlock(`<msub><mi>θ</mi><mtext>wall</mtext></msub><mo>=</mo><mn>90</mn><mo>°</mo><mo>−</mo>${mVal(fmtSig(ph.theta2Deg, 3) + "°")}<mo>=</mo>${mVal(fmtSig(ph.wallAngleDeg, 3) + "°")}<mspace width="0.4em"/><mtext>(${ph.tir ? "Guided" : "Leaks"})</mtext>`) +
+        mAlign([
+          [`<msub><mi>θ</mi><mn>2</mn></msub>`, `<mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(`<mi>sin</mi><mo>(</mo>${mVal(fmtSig(ph.theta1Deg, 3) + "°")}<mo>)</mo>`, mVal(ph.n1.toFixed(2))) + `<mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.theta2Deg, 3) + "°")}`]
+        ]) +
+        mAlign([
+          [`<msub><mi>θ</mi><mtext>wall</mtext></msub>`, `<mo>=</mo><mn>90</mn><mo>°</mo><mo>−</mo>${mVal(fmtSig(ph.theta2Deg, 3) + "°")}`],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.wallAngleDeg, 3) + "°")}<mspace width="0.4em"/><mtext>(${ph.tir ? "Guided" : "Leaks"})</mtext>`]
+        ]) +
         `</div></div>`;
     }
 
     const tcSub = ph.n1 > ph.n2
-      ? mBlock(`<msub><mi>θ</mi><mi>c</mi></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(mVal(ph.n2.toFixed(2)), mVal(ph.n1.toFixed(2))) + `<mo>)</mo><mo>=</mo>${mVal(fmtSig(ph.thetaCritDeg, 3) + "°")}`)
-      : mBlock(`<mtext>No critical angle (requires </mtext><msub><mi>n</mi><mn>1</mn></msub><mo>&gt;</mo><msub><mi>n</mi><mn>2</mn></msub><mtext>)</mtext>`);
+      ? mAlign([
+          [`<msub><mi>θ</mi><mi>c</mi></msub>`, `<mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(mVal(ph.n2.toFixed(2)), mVal(ph.n1.toFixed(2))) + `<mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.thetaCritDeg, 3) + "°")}`]
+        ])
+      : mBlock(`<mtext>No critical angle</mtext>`) + mBlock(`<mtext>(requires </mtext><msub><mi>n</mi><mn>1</mn></msub><mo>&gt;</mo><msub><mi>n</mi><mn>2</mn></msub><mtext>)</mtext>`);
     const tcCard =
       `<div class="rich-card"><h3>Critical Angle (θ_c)</h3>` +
       mBlock(`<msub><mi>θ</mi><mi>c</mi></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(`<msub><mi>n</mi><mn>2</mn></msub>`, `<msub><mi>n</mi><mn>1</mn></msub>`) + `<mo>)</mo>`) +
@@ -1560,25 +1590,36 @@
       `<div class="work-sub">${tcSub}</div></div>`;
 
     const naSub = ph.n1 > ph.n2
-      ? mBlock(`<mtext>NA</mtext><mo>=</mo><mi>min</mi><mo>(</mo><mn>1</mn><mo>,</mo>` + mSqrt(`<msup><mn>${ph.n1.toFixed(2)}</mn><mn>2</mn></msup><mo>−</mo><msup><mn>${ph.n2.toFixed(2)}</mn><mn>2</mn></msup>`) + `<mo>)</mo><mo>=</mo>${mVal(ph.naDisplay.toFixed(3))}`) +
-        mBlock(`<msub><mi>θ</mi><mtext>acc</mtext></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>${mVal(ph.naDisplay.toFixed(3))}<mo>)</mo><mo>=</mo>${mVal(fmtSig(ph.acceptDeg, 3) + "°")}`)
-      : mBlock(`<mtext>NA</mtext><mo>=</mo><mn>0</mn><mspace width="0.5em"/><mo>,</mo><mspace width="0.5em"/><msub><mi>θ</mi><mtext>acc</mtext></msub><mo>=</mo><mn>0</mn><mo>°</mo><mspace width="0.4em"/><mtext>(n₁ ≤ n₂)</mtext>`);
+      ? mAlign([
+          [`<mtext>NA</mtext>`, `<mo>=</mo><mi>min</mi><mo>(</mo><mn>1</mn><mo>,</mo>` + mSqrt(`<msup><mn>${ph.n1.toFixed(2)}</mn><mn>2</mn></msup><mo>−</mo><msup><mn>${ph.n2.toFixed(2)}</mn><mn>2</mn></msup>`) + `<mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(ph.naDisplay.toFixed(3))}`]
+        ]) +
+        mAlign([
+          [`<msub><mi>θ</mi><mtext>acc</mtext></msub>`, `<mo>=</mo><mi>arcsin</mi><mo>(</mo>${mVal(ph.naDisplay.toFixed(3))}<mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.acceptDeg, 3) + "°")}`]
+        ])
+      : mBlock(`<mtext>NA</mtext><mo>=</mo><mn>0</mn><mspace width="0.4em"/><mtext>(</mtext><msub><mi>n</mi><mn>1</mn></msub><mo>≤</mo><msub><mi>n</mi><mn>2</mn></msub><mtext>)</mtext>`) +
+        mBlock(`<msub><mi>θ</mi><mtext>acc</mtext></msub><mo>=</mo><mn>0</mn><mo>°</mo>`);
     const naCard =
       `<div class="rich-card"><h3>Fiber Numerical Aperture &amp; Acceptance Cone</h3>` +
-      mBlock(`<mtext>NA</mtext><mo>=</mo><mi>min</mi><mo>(</mo><mn>1</mn><mo>,</mo>` + mSqrt(`<msubsup><mi>n</mi><mn>1</mn><mn>2</mn></msubsup><mo>−</mo><msubsup><mi>n</mi><mn>2</mn><mn>2</mn></msubsup>`) + `<mo>)</mo><mspace width="0.5em"/><mo>,</mo><mspace width="0.5em"/><msub><mi>θ</mi><mtext>acc</mtext></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo><mtext>NA</mtext><mo>)</mo>`) +
+      mBlock(`<mtext>NA</mtext><mo>=</mo><mi>min</mi><mo>(</mo><mn>1</mn><mo>,</mo>` + mSqrt(`<msubsup><mi>n</mi><mn>1</mn><mn>2</mn></msubsup><mo>−</mo><msubsup><mi>n</mi><mn>2</mn><mn>2</mn></msubsup>`) + `<mo>)</mo>`) +
+      mBlock(`<msub><mi>θ</mi><mtext>acc</mtext></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo><mtext>NA</mtext><mo>)</mo>`) +
       `<dl class="sym-list"><dt>NA</dt><dd>Light-gathering numerical aperture in air (n₀ = 1)</dd><dt>θ_acc</dt><dd>Maximum half-angle of guided air cone (°)</dd></dl>` +
       `<div class="work-sub">${naSub}</div></div>`;
 
     let reflSub;
     if (ph.tir) {
-      reflSub = mBlock(`<mi>R</mi><mo>=</mo><mn>100</mn><mo>%</mo><mspace width="0.4em"/><mtext>(Total Internal Reflection)</mtext>`);
+      reflSub = mBlock(`<mi>R</mi><mo>=</mo><mn>100</mn><mo>%</mo>`) + mBlock(`<mtext>(Total Internal Reflection)</mtext>`);
     } else {
       const a1 = isFiber ? ph.wallAngleDeg * DEG : ph.theta1Deg * DEG;
       const a2 = isFiber ? Math.asin(Math.min(1, (ph.n1 / ph.n2) * Math.sin(a1))) : ph.theta2Deg * DEG;
       const c1 = Math.cos(a1), c2 = Math.cos(a2);
       const rs = (ph.n1 * c1 - ph.n2 * c2) / Math.max(1e-12, ph.n1 * c1 + ph.n2 * c2);
       const rp = (ph.n1 * c2 - ph.n2 * c1) / Math.max(1e-12, ph.n1 * c2 + ph.n2 * c1);
-      reflSub = mBlock(`<mi>R</mi><mo>=</mo>` + mFrac(`<msup><mrow><mo>(</mo>${mVal(fmtSig(rs, 3))}<mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo>${mVal(fmtSig(rp, 3))}<mo>)</mo></mrow><mn>2</mn></msup>`, `<mn>2</mn>`) + `<mo>=</mo>${mVal(fmtSig(ph.reflectance * 100, 3) + " %")}`);
+      reflSub = mAlign([
+        [`<mi>R</mi>`, `<mo>=</mo>` + mFrac(`<msup><mrow><mo>(</mo>${mVal(fmtSig(rs, 3))}<mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo>${mVal(fmtSig(rp, 3))}<mo>)</mo></mrow><mn>2</mn></msup>`, `<mn>2</mn>`)],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.reflectance * 100, 3) + " %")}`]
+      ]);
     }
     const reflCard =
       `<div class="rich-card"><h3>Unpolarized Fresnel Reflectance (R)</h3>` +

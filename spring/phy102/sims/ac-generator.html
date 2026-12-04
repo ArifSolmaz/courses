@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -441,7 +448,8 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><msub><mi>ε</mi><mtext>max</mtext></msub><mo>∝</mo><mi>N</mi><mi>B</mi><mi>A</mi><mi>f</mi><mo>,</mo><mspace width="0.6em"/><msub><mi>ε</mi><mtext>rms</mtext></msub><mo>=</mo><mfrac><msub><mi>ε</mi><mtext>max</mtext></msub><msqrt><mn>2</mn></msqrt></mfrac></math>
+            <math display="block"><msub><mi>ε</mi><mtext>max</mtext></msub><mo>∝</mo><mi>N</mi><mi>B</mi><mi>A</mi><mi>f</mi></math>
+            <math display="block"><msub><mi>ε</mi><mtext>rms</mtext></msub><mo>=</mo><mfrac><msub><mi>ε</mi><mtext>max</mtext></msub><msqrt><mn>2</mn></msqrt></mfrac></math>
             <math display="block"><msub><mi>P</mi><mtext>avg</mtext></msub><mo>∝</mo><mfrac><mrow><msup><mi>N</mi><mn>2</mn></msup><msup><mi>B</mi><mn>2</mn></msup><msup><mi>A</mi><mn>2</mn></msup><msup><mi>f</mi><mn>2</mn></msup></mrow><mi>R</mi></mfrac></math>
           </div>
 
@@ -1084,6 +1092,11 @@
   const mSub = (b, s) => `<msub><mi>${b}</mi><mi>${s}</mi></msub>`;
   const mSubT = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   function mBaseSI(val, unit = "") {
     if (!Number.isFinite(val)) return `<mi>∞</mi>`;
@@ -1116,37 +1129,57 @@
         title: "Magnetic Flux Φ_B(t)",
         formula: mBlock(`${mSub("Φ","B")}<mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><mi>B</mi><mi>A</mi><mi>cos</mi><mo>(</mo><mi>ω</mi><mi>t</mi><mo>)</mo>`),
         syms: `<dt>B, A</dt><dd>Magnetic field (T) and coil area (${areaCm2} = ${areaM2})</dd><dt>ω = 2πf</dt><dd>Angular speed (${fmtSI(m.omega,"rad/s")}); angle θ = ${deg.toFixed(1)}°</dd>`,
-        sub: mBlock(`${mSub("Φ","B")}<mo>=</mo>${mBaseSI(state.B,"T")}<mo>⋅</mo>${mBaseSI(state.A,"m²")}<mo>⋅</mo><mi>cos</mi><mo>(</mo><mn>${deg.toFixed(1)}°</mn><mo>)</mo><mo>=</mo>${mVal(fmtSI(m.flux,"Wb",{zeroPrefix:"m"}))}`)
+        sub: mAlign([
+          [mSub("Φ","B"), `<mo>=</mo>${mBaseSI(state.B,"T")}<mo>⋅</mo>${mBaseSI(state.A,"m²")}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo><mi>cos</mi><mo>(</mo><mn>${deg.toFixed(1)}°</mn><mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.flux,"Wb",{zeroPrefix:"m"}))}`]
+        ])
       },
       {
         title: "Peak Induced EMF (ε_max)",
         formula: mBlock(`${mSubT("ε","max")}<mo>=</mo><mi>N</mi><mi>B</mi><mi>A</mi><mi>ω</mi><mo>=</mo><mn>2</mn><mi>π</mi><mi>f</mi><mi>N</mi><mi>B</mi><mi>A</mi>`),
         syms: `<dt>N</dt><dd>Number of coil turns (${Math.round(state.N)})</dd><dt>f</dt><dd>Rotation frequency (${fmtSI(state.freq,"Hz")})</dd>`,
-        sub: mBlock(`${mSubT("ε","max")}<mo>=</mo><mn>${Math.round(state.N)}</mn><mo>⋅</mo>${mBaseSI(state.B,"T")}<mo>⋅</mo>${mBaseSI(state.A,"m²")}<mo>⋅</mo>${mBaseSI(m.omega,"rad/s")}<mo>=</mo>${mVal(fmtSI(m.emfMax,"V"))}`)
+        sub: mAlign([
+          [mSubT("ε","max"), `<mo>=</mo><mn>${Math.round(state.N)}</mn><mo>⋅</mo>${mBaseSI(state.B,"T")}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo>${mBaseSI(state.A,"m²")}<mo>⋅</mo>${mBaseSI(m.omega,"rad/s")}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.emfMax,"V"))}`]
+        ])
       },
       {
         title: "Instantaneous EMF ε(t)",
         formula: mBlock(`<mi>ε</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo>${mSubT("ε","max")}<mi>sin</mi><mo>(</mo><mi>ω</mi><mi>t</mi><mo>)</mo>`),
         syms: `<dt>ωt</dt><dd>Instantaneous rotor angle θ = ${deg.toFixed(1)}° at t = ${fmtSI(state.t,"s")}</dd>`,
-        sub: mBlock(`<mi>ε</mi><mo>=</mo>${mBaseSI(m.emfMax,"V")}<mo>⋅</mo><mi>sin</mi><mo>(</mo><mn>${deg.toFixed(1)}°</mn><mo>)</mo><mo>=</mo>${mVal(fmtSI(m.emf,"V"))}`)
+        sub: mAlign([
+          [`<mi>ε</mi>`, `<mo>=</mo>${mBaseSI(m.emfMax,"V")}<mo>⋅</mo><mi>sin</mi><mo>(</mo><mn>${deg.toFixed(1)}°</mn><mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.emf,"V"))}`]
+        ])
       },
       {
         title: "RMS EMF (ε_rms)",
         formula: mBlock(`${mSubT("ε","rms")}<mo>=</mo>${mFrac(mSubT("ε","max"), mSqrt(`<mn>2</mn>`))}`),
         syms: `<dt>ε_rms</dt><dd>Root-mean-square equivalent DC voltage (V)</dd>`,
-        sub: mBlock(`${mSubT("ε","rms")}<mo>=</mo>${mFrac(mBaseSI(m.emfMax,"V"), mSqrt(`<mn>2</mn>`))}<mo>=</mo>${mVal(fmtSI(m.emfRms,"V"))}`)
+        sub: mAlign([
+          [mSubT("ε","rms"), `<mo>=</mo>${mFrac(mBaseSI(m.emfMax,"V"), mSqrt(`<mn>2</mn>`))}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.emfRms,"V"))}`]
+        ])
       },
       {
         title: "Load Current I(t)",
         formula: mBlock(`<mi>I</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo>${mFrac(`<mi>ε</mi><mo>(</mo><mi>t</mi><mo>)</mo>`, `<mi>R</mi>`)}`),
         syms: `<dt>R</dt><dd>Resistive load (${fmtSI(state.R,"Ω")})</dd>`,
-        sub: mBlock(`<mi>I</mi><mo>=</mo>${mFrac(mBaseSI(m.emf,"V"), mBaseSI(state.R,"Ω"))}<mo>=</mo>${mVal(fmtSI(m.I,"A"))}`)
+        sub: mAlign([
+          [`<mi>I</mi>`, `<mo>=</mo>${mFrac(mBaseSI(m.emf,"V"), mBaseSI(state.R,"Ω"))}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.I,"A"))}`]
+        ])
       },
       {
         title: "Average Load Power (P_avg)",
         formula: mBlock(`${mSubT("P","avg")}<mo>=</mo>${mFrac(`<msubsup><mi>ε</mi><mtext>rms</mtext><mn>2</mn></msubsup>`, `<mi>R</mi>`)}<mo>=</mo>${mFrac(`<msubsup><mi>ε</mi><mtext>max</mtext><mn>2</mn></msubsup>`, `<mn>2</mn><mi>R</mi>`)}`),
         syms: `<dt>P_avg</dt><dd>Cycle-averaged electrical power delivered to load (W)</dd>`,
-        sub: mBlock(`${mSubT("P","avg")}<mo>=</mo>${mFrac(mPowBase(m.emfRms,"V",2), mBaseSI(state.R,"Ω"))}<mo>=</mo>${mVal(fmtSI(m.Pavg,"W"))}`)
+        sub: mAlign([
+          [mSubT("P","avg"), `<mo>=</mo>${mFrac(mPowBase(m.emfRms,"V",2), mBaseSI(state.R,"Ω"))}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.Pavg,"W"))}`]
+        ])
       }
     ];
     mount.innerHTML = cards.map(c =>

@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -454,7 +461,8 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><msub><mi>V</mi><mi>A</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>G</mi><mn>1</mn></msub><msub><mi>ε</mi><mn>1</mn></msub><mo>+</mo><msub><mi>G</mi><mn>2</mn></msub><msub><mi>ε</mi><mn>2</mn></msub></mrow><mrow><msub><mi>G</mi><mn>1</mn></msub><mo>+</mo><msub><mi>G</mi><mn>2</mn></msub><mo>+</mo><msub><mi>G</mi><mn>3</mn></msub></mrow></mfrac><mspace width="0.8em"/><mo>(</mo><mtext>linear superposition</mtext><mo>)</mo></math>
+            <math display="block"><msub><mi>V</mi><mi>A</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>G</mi><mn>1</mn></msub><msub><mi>ε</mi><mn>1</mn></msub><mo>+</mo><msub><mi>G</mi><mn>2</mn></msub><msub><mi>ε</mi><mn>2</mn></msub></mrow><mrow><msub><mi>G</mi><mn>1</mn></msub><mo>+</mo><msub><mi>G</mi><mn>2</mn></msub><mo>+</mo><msub><mi>G</mi><mn>3</mn></msub></mrow></mfrac></math>
+            <p style="font-size:12px;color:var(--muted);margin:0 0 4px;">Linear superposition in <math><msub><mi>ε</mi><mn>1</mn></msub></math> and <math><msub><mi>ε</mi><mn>2</mn></msub></math> with <math><msub><mi>G</mi><mi>k</mi></msub><mo>=</mo><mn>1</mn><mo>/</mo><msub><mi>R</mi><mi>k</mi></msub></math>.</p>
             <math display="block"><msub><mi>P</mi><mtext>res</mtext></msub><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mn>3</mn></munderover><msubsup><mi>I</mi><mi>k</mi><mn>2</mn></msubsup><msub><mi>R</mi><mi>k</mi></msub><mo>∝</mo><msup><mi>ε</mi><mn>2</mn></msup></math>
           </div>
 
@@ -1351,6 +1359,11 @@
   const mSub = (b, s) => `<msub><mi>${b}</mi><mi>${s}</mi></msub>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, unit = "", plus = false) {
     if (!Number.isFinite(val)) return "—";
     const v = snap0(val, 1e-14);
@@ -1604,13 +1617,13 @@
           <dt>ε₁, ε₂</dt><dd>Source EMFs (V)</dd>
           <dt>R₁, R₂, R₃</dt><dd>Branch &amp; center resistances (Ω)</dd>
         </dl>
-        <div class="work-sub">${mBlock(
-          `${mSub("V", "A")}<mo>=</mo>` +
-          mFrac(
+        <div class="work-sub">${mAlign([
+          [mSub("V", "A"), `<mo>=</mo>` + mFrac(
             `${mFrac(bE1, bR1)}<mo>+</mo>${mFrac(bE2, bR2)}`,
             `${mFrac("<mn>1</mn>", bR1)}<mo>+</mo>${mFrac("<mn>1</mn>", bR2)}<mo>+</mo>${mFrac("<mn>1</mn>", bR3)}`
-          ) + `<mo>=</mo>${mVal(sVA)}`
-        )}</div>
+          )],
+          ["", `<mo>=</mo>${mVal(sVA)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1619,9 +1632,10 @@
         <dl class="sym-list">
           <dt>I₁</dt><dd>Current leaving source 1 toward node A (A)</dd>
         </dl>
-        <div class="work-sub">${mBlock(
-          `${mSub("I", "1")}<mo>=</mo>${mFrac(`${bE1}<mo>−</mo><mrow><mo>(</mo>${bVA}<mo>)</mo></mrow>`, bR1)}<mo>=</mo>${mVal(sI1)}`
-        )}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("I", "1"), `<mo>=</mo>${mFrac(`${bE1}<mo>−</mo><mrow><mo>(</mo>${bVA}<mo>)</mo></mrow>`, bR1)}`],
+          ["", `<mo>=</mo>${mVal(sI1)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1630,9 +1644,10 @@
         <dl class="sym-list">
           <dt>I₂</dt><dd>Current leaving source 2 toward node A; negative means charging (A)</dd>
         </dl>
-        <div class="work-sub">${mBlock(
-          `${mSub("I", "2")}<mo>=</mo>${mFrac(`${bE2}<mo>−</mo><mrow><mo>(</mo>${bVA}<mo>)</mo></mrow>`, bR2)}<mo>=</mo>${mVal(sI2)}`
-        )}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("I", "2"), `<mo>=</mo>${mFrac(`${bE2}<mo>−</mo><mrow><mo>(</mo>${bVA}<mo>)</mo></mrow>`, bR2)}`],
+          ["", `<mo>=</mo>${mVal(sI2)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1641,9 +1656,10 @@
         <dl class="sym-list">
           <dt>I₃</dt><dd>Downward current through shared load resistor (A)</dd>
         </dl>
-        <div class="work-sub">${mBlock(
-          `${mSub("I", "3")}<mo>=</mo>${mFrac(bVA, bR3)}<mo>=</mo>${mVal(sI3)}`
-        )}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("I", "3"), `<mo>=</mo>${mFrac(bVA, bR3)}`],
+          ["", `<mo>=</mo>${mVal(sI3)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1653,23 +1669,27 @@
         <dl class="sym-list">
           <dt>KCL / KVL</dt><dd>Exact charge &amp; loop-voltage balance (A, V)</dd>
         </dl>
-        <div class="work-sub">${mBlock(
-          `<mtext>KCL</mtext><mo>=</mo>${bI1}<mo>+</mo><mrow><mo>(</mo>${bI2}<mo>)</mo></mrow><mo>−</mo><mrow><mo>(</mo>${bI3}<mo>)</mo></mrow><mo>=</mo>${mVal("0.00 " + iPre + "A")}`
-        )}</div>
+        <div class="work-sub">${mAlign([
+          [`<mtext>KCL</mtext>`, `<mo>=</mo>${bI1}<mo>+</mo><mrow><mo>(</mo>${bI2}<mo>)</mo></mrow>`],
+          ["", `<mspace width="0.9em"/><mo>−</mo><mrow><mo>(</mo>${bI3}<mo>)</mo></mrow>`],
+          ["", `<mo>=</mo>${mVal("0.00 " + iPre + "A")}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
         <h3>Power Conservation</h3>
-        ${mBlock(
-          `${mSub("P", "src")}<mo>=</mo>${mSub("ε", "1")}${mSub("I", "1")}<mo>+</mo>${mSub("ε", "2")}${mSub("I", "2")}` +
-          `<mo>=</mo>${mSup(mSub("I", "1"), "<mn>2</mn>")}${mSub("R", "1")}<mo>+</mo>${mSup(mSub("I", "2"), "<mn>2</mn>")}${mSub("R", "2")}<mo>+</mo>${mSup(mSub("I", "3"), "<mn>2</mn>")}${mSub("R", "3")}`
-        )}
+        ${mAlign([
+          [mSub("P", "src"), `<mo>=</mo>${mSub("ε", "1")}${mSub("I", "1")}<mo>+</mo>${mSub("ε", "2")}${mSub("I", "2")}`],
+          ["", `<mo>=</mo><msubsup><mi>I</mi><mn>1</mn><mn>2</mn></msubsup>${mSub("R", "1")}<mo>+</mo><msubsup><mi>I</mi><mn>2</mn><mn>2</mn></msubsup>${mSub("R", "2")}<mo>+</mo><msubsup><mi>I</mi><mn>3</mn><mn>2</mn></msubsup>${mSub("R", "3")}`]
+        ])}
         <dl class="sym-list">
           <dt>P_src, P_res</dt><dd>Net source power equals total Joule heating (W)</dd>
         </dl>
-        <div class="work-sub">${mBlock(
-          `${mSub("P", "src")}<mo>=</mo>${bE1}<mo>⋅</mo><mrow><mo>(</mo>${bI1}<mo>)</mo></mrow><mo>+</mo>${bE2}<mo>⋅</mo><mrow><mo>(</mo>${bI2}<mo>)</mo></mrow><mo>=</mo>${mVal(sP)}`
-        )}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("P", "src"), `<mo>=</mo>${bE1}<mo>⋅</mo><mrow><mo>(</mo>${bI1}<mo>)</mo></mrow>`],
+          ["", `<mspace width="0.9em"/><mo>+</mo>${bE2}<mo>⋅</mo><mrow><mo>(</mo>${bI2}<mo>)</mo></mrow>`],
+          ["", `<mo>=</mo>${mVal(sP)}`]
+        ])}</div>
       </div>`
     ].join("");
   }

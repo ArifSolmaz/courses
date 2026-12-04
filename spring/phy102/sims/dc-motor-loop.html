@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -1139,6 +1146,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSub = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   const formulasMount = document.getElementById("formulasMount");
   const exXEl = document.getElementById("exX");
@@ -1197,7 +1209,11 @@
           <dt>I</dt><dd>Armature coil current (A)</dd>
           <dt>A</dt><dd>Planar loop area (m²)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>μ</mi><mo>=</mo><mn>${fmtSig(state.N, 3)}</mn><mo>⋅</mo>${mBaseSI(state.I, "A")}<mo>⋅</mo>${mBaseSI(state.A, "m²")}<mo>=</mo>${mVal(muStr)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [`<mi>μ</mi>`, `<mo>=</mo><mn>${fmtSig(state.N, 3)}</mn><mo>⋅</mo>${mBaseSI(state.I, "A")}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo>${mBaseSI(state.A, "m²")}`],
+          ["", `<mo>=</mo>${mVal(muStr)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1208,7 +1224,11 @@
           <dt>B</dt><dd>Uniform stator magnetic field (T)</dd>
           <dt>θ</dt><dd>Angle from dipole μ to field B (deg)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>τ</mi><mo>=</mo>${muB}<mo>⋅</mo>${bB}<mo>⋅</mo><mi>sin</mi><mo>(</mo><mn>${state.thetaDeg.toFixed(0)}</mn><mo>°</mo><mo>)</mo><mo>=</mo>${mVal(tauStr)}`)}
+        <div class="work-sub">${mAlign([
+          [`<mi>τ</mi>`, `<mo>=</mo>${muB}<mo>⋅</mo>${bB}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo><mi>sin</mi><mo>(</mo><mn>${state.thetaDeg.toFixed(0)}</mn><mo>°</mo><mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(tauStr)}`]
+        ])}
         ${commutatorOn ? mBlock(`${mSub("τ", "comm")}<mo>=</mo>${mVal(tCommStr)}`) : ""}</div>
       </div>`,
 
@@ -1218,7 +1238,10 @@
         <dl class="sym-list">
           <dt>τ_max</dt><dd>Maximum torque at θ = 90° or 270° (N·m)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("τ", "max")}<mo>=</mo>${muB}<mo>⋅</mo>${bB}<mo>=</mo>${mVal(tMaxStr)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("τ", "max"), `<mo>=</mo>${muB}<mo>⋅</mo>${bB}`],
+          ["", `<mo>=</mo>${mVal(tMaxStr)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1227,7 +1250,11 @@
         <dl class="sym-list">
           <dt>U</dt><dd>Dipole orientation energy (J; minimum at θ = 0°)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>U</mi><mo>=</mo><mo>−</mo>${muB}<mo>⋅</mo>${bB}<mo>⋅</mo><mn>${fmtSig(c, 3)}</mn><mo>=</mo>${mVal(uStr)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [`<mi>U</mi>`, `<mo>=</mo><mo>−</mo>${muB}<mo>⋅</mo>${bB}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo><mn>${fmtSig(c, 3)}</mn>`],
+          ["", `<mo>=</mo>${mVal(uStr)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1236,7 +1263,10 @@
         <dl class="sym-list">
           <dt>τ_avg</dt><dd>Mean full-cycle torque with split-ring commutation (N·m)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("τ", "avg")}<mo>=</mo>${mFrac("<mn>2</mn>", "<mi>π</mi>")}<mo>⋅</mo>${mBaseSI(r.tauMax, "N·m")}<mo>=</mo>${mVal(tAvgStr)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("τ", "avg"), `<mo>=</mo>${mFrac("<mn>2</mn>", "<mi>π</mi>")}<mo>⋅</mo>${mBaseSI(r.tauMax, "N·m")}`],
+          ["", `<mo>=</mo>${mVal(tAvgStr)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1245,7 +1275,10 @@
         <dl class="sym-list">
           <dt>θ</dt><dd>Angle between coil normal μ and field B (deg / rad)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("θ", "rad")}<mo>=</mo><mn>${state.thetaDeg.toFixed(0)}</mn><mo>°</mo><mo>⋅</mo>${mFrac("<mi>π</mi>", "<mn>180</mn><mo>°</mo>")}<mo>=</mo>${mVal(fmtSig(r.rad, 3) + " rad")}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("θ", "rad"), `<mo>=</mo><mn>${state.thetaDeg.toFixed(0)}</mn><mo>°</mo><mo>⋅</mo>${mFrac("<mi>π</mi>", "<mn>180</mn><mo>°</mo>")}`],
+          ["", `<mo>=</mo>${mVal(fmtSig(r.rad, 3) + " rad")}`]
+        ])}</div>
       </div>`
     ].join("");
   }
