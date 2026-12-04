@@ -78,9 +78,10 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.15; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  .ro-k.wrap { white-space: normal; overflow: visible; text-overflow: clip; }
   .ro-v {
     display: block; font-family: var(--mono); font-size: 14px;
     font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
@@ -228,7 +229,7 @@
     gap: 4px; margin-bottom: 2px; min-width: 0;
   }
   .ctl label {
-    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2;
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
@@ -345,7 +346,7 @@
       <div class="ro"><span class="ro-k">Voltage V</span><span class="ro-v" id="roV">—</span></div>
       <div class="ro"><span class="ro-k">Field E</span><span class="ro-v" id="roE">—</span></div>
       <div class="ro"><span class="ro-k">Stored Energy U</span><span class="ro-v" id="roU">—</span></div>
-      <div class="ro"><span class="ro-k">Air Breakdown</span><span class="ro-v" id="roBrk">—</span></div>
+      <div class="ro" id="roBrkCard"><span class="ro-k wrap" id="roBrkKey">Air Breakdown</span><span class="ro-v" id="roBrk">—</span></div>
     </section>
 
     <aside class="ctrl" aria-label="Capacitor controls and learning tabs">
@@ -931,9 +932,18 @@
     document.getElementById("roE").textContent = fmtSI(state.E, "V/m", { sig: 3 });
     document.getElementById("roU").textContent = fmtSI(state.U, "J", { sig: 3 });
     const pct = (state.E / E_AIR_BREAK) * 100;
+    const hasDiel = state.kappa > 1.001 && state.f > 1e-4;
+    const keyEl = document.getElementById("roBrkKey");
     const el = document.getElementById("roBrk");
-    el.textContent = pct >= 100 ? "BREAK (" + fmtSig(pct, 3) + "%)" : pct.toFixed(1) + "% air";
-    el.style.color = pct >= 100 ? "#b91c1c" : (pct >= 50 ? "#c2410c" : "#15803d");
+    if (hasDiel) {
+      if (keyEl) keyEl.innerHTML = "E / E<sub>breakdown</sub>(air)";
+      el.textContent = pct >= 100 ? fmtSig(pct, 3) + "%" : pct.toFixed(1) + "%";
+      el.style.color = pct >= 100 ? "#b45309" : (pct >= 50 ? "#c2410c" : "#15803d");
+    } else {
+      if (keyEl) keyEl.textContent = "Air Breakdown";
+      el.textContent = pct >= 100 ? "BREAK (" + fmtSig(pct, 3) + "%)" : pct.toFixed(1) + "% air";
+      el.style.color = pct >= 100 ? "#b91c1c" : (pct >= 50 ? "#c2410c" : "#15803d");
+    }
   }
 
   const cv = document.getElementById("cv");
@@ -1267,9 +1277,15 @@
         ctx.textAlign = "center";
         drawRich(ctx, it.k, bx + bw / 2, barBot + 15);
         if (!sideBySideBot) {
-          ctx.fillStyle = it.col;
+          const valLbl = it.r.toFixed(2) + "×";
+          const lx = bx + bw / 2;
+          const ly = Math.max(barTop - 4, barBot - bh - 5);
           ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-          drawRich(ctx, it.r.toFixed(2) + "×", bx + bw / 2, Math.max(barTop - 4, barBot - bh - 5));
+          const tw = measureRich(ctx, valLbl);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(lx - tw / 2 - 3, ly - 11, tw + 6, 13);
+          ctx.fillStyle = it.col;
+          drawRich(ctx, valLbl, lx, ly);
         }
       }
       ctx.restore();
@@ -1345,15 +1361,32 @@
       ctx.beginPath(); ctx.arc(dx, dy, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
       // Reserve title, axes ticks, and active dot in plotPlacer
-      plotPlacer.place(sideBySideBot ? "Energy U(f)" : "Energy U(f): const-V vs const-Q", plotZoneX + 4, pT - 11, {
-        font: "700 12px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
-      });
+      const compactHeaderLegend = !sideBySideBot && pH < 75 && Math.abs(state.kappa - 1) >= 0.05;
+      plotPlacer.place(
+        sideBySideBot ? "Energy U(f)" : (compactHeaderLegend ? "Energy U(f)" : "Energy U(f): const-V vs const-Q"),
+        plotZoneX + 4, pT - 11,
+        { font: "700 12px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]] }
+      );
+      if (compactHeaderLegend) {
+        const legQ = (!isConn ? "— " : "- - ") + "const Q";
+        const legV = (isConn ? "— " : "- - ") + "const V";
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        const qW = measureRich(ctx, legQ);
+        plotPlacer.place(legQ, pR, pT - 11, {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+          color: "#0369a1", align: "right", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+        });
+        plotPlacer.place(legV, pR - qW - 12, pT - 11, {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+          color: "#c2410c", align: "right", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+        });
+      }
       plotPlacer.reserve(dx - 8, dy - 8, 16, 16);
       plotPlacer.reserve(plotZoneX, pB - 2, plotZoneW, h - pB + 4);
       plotPlacer.reserve(plotZoneX, pT, pL - plotZoneX, pH);
 
-      // Mode curve end labels via plotPlacer (skip if ultra-narrow compactStacked)
-      if (!sideBySideBot) {
+      // Mode curve end labels via plotPlacer (skip if ultra-narrow compactStacked or using compact header legend)
+      if (!sideBySideBot && !compactHeaderLegend) {
         if (Math.abs(state.kappa - 1) < 0.05) {
           const yFlat = pB - (state.U0 / uMax) * pH;
           plotPlacer.place("const V = const Q (κ=1)", pL + pW * 0.5, yFlat + 16, {
@@ -1558,11 +1591,11 @@
           ["", `<mspace width="0.6em"/><mo>⋅</mo>${mSup(`<mo>(</mo>${vB}<mo>)</mo>`, `<mn>2</mn>`)}`],
           ["", `<mo>=</mo>${mVal(uS)}`]
         ]) + `</div></div>`,
-      `<div class="rich-card"><h3>6. Air Breakdown Margin</h3>` +
-        mBlock(`<mtext>Air %</mtext><mo>=</mo>` + mFrac(`<mi>E</mi>`, `<msub><mi>E</mi><mtext>air</mtext></msub>`) + `<mo>×</mo><mn>100</mn><mo>%</mo>`) +
-        `<dl class="sym-list"><dt>E<sub>air</sub></dt><dd>Dry air breakdown strength = 3.00 MV/m</dd></dl>` +
+      `<div class="rich-card"><h3>6. ${(state.kappa > 1.001 && state.f > 1e-4) ? "Field vs. Air Breakdown Reference" : "Air Breakdown Margin"}</h3>` +
+        mBlock(mFrac(`<mi>E</mi>`, `<msub><mi>E</mi><mtext>breakdown</mtext></msub>`) + `<mo>×</mo><mn>100</mn><mo>%</mo>`) +
+        `<dl class="sym-list"><dt>E<sub>breakdown</sub></dt><dd>Dry air reference = 3.00 MV/m${(state.kappa > 1.001 && state.f > 1e-4) ? " (dielectrics withstand higher fields)" : ""}</dd></dl>` +
         `<div class="work-sub">` + mAlign([
-          [`<mtext>Air %</mtext>`, `<mo>=</mo>` + mFrac(eB, mBaseSI(3e6, "V/m")) + `<mo>×</mo><mn>100</mn><mo>%</mo>`],
+          [`<mtext>Ratio</mtext>`, `<mo>=</mo>` + mFrac(eB, mBaseSI(3e6, "V/m")) + `<mo>×</mo><mn>100</mn><mo>%</mo>`],
           ["", `<mo>=</mo>${mVal(pctS)}`]
         ]) + `</div></div>`
     ].join("");

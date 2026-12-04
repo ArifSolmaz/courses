@@ -80,7 +80,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.15; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -230,7 +230,7 @@
     gap: 4px; margin-bottom: 1px; min-width: 0;
   }
   .ctl label {
-    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.15;
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.15; padding-bottom: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
@@ -1361,21 +1361,30 @@
     });
     if (chDrawn > 0) markDrawn("charges");
 
-    // 6. Draw E = -∇V arrow at Probe A (label placed later via LabelPlacer)
+    // 6. Draw E = -∇V arrow at Probe A & reserve its shaft/tip in LabelPlacer (G3/G4)
     const eMagA = Math.hypot(state.ExA, state.EyA);
     let eTip = null;
     if (eMagA > 1e-6) {
       const ux = state.ExA / eMagA;
       const uy = -state.EyA / eMagA;
-      const len = narrow ? 40 : 54;
+      let len = narrow ? 40 : 54;
+      const edgePad = 24;
+      if (ux > 1e-4) len = Math.min(len, Math.max(18, (w - edgePad - pA[0]) / ux));
+      else if (ux < -1e-4) len = Math.min(len, Math.max(18, (pA[0] - edgePad) / (-ux)));
+      if (uy > 1e-4) len = Math.min(len, Math.max(18, (h - edgePad - pA[1]) / uy));
+      else if (uy < -1e-4) len = Math.min(len, Math.max(18, (pA[1] - edgePad) / (-uy)));
+      len = Math.max(18, len);
       const tipX = pA[0] + ux * len;
       const tipY = pA[1] + uy * len;
       drawArrow(ctx, pA[0], pA[1], tipX, tipY, "#1e1c1a", 2.5, 8);
+      placer.reserve(pA[0] + ux * len * 0.45 - 6, pA[1] + uy * len * 0.45 - 6, 12, 12);
+      placer.reserve(pA[0] + ux * len * 0.78 - 6, pA[1] + uy * len * 0.78 - 6, 12, 12);
+      placer.reserve(tipX - 8, tipY - 8, 16, 16);
       eTip = { x: tipX, y: tipY, ux, uy };
       if (inBounds(pA[0], pA[1], w, h)) markDrawn("field_arrow");
     }
 
-    // 7. Draw Probe A & Probe B markers (handle A = B cleanly + avoid overlap with charges!)
+    // 7. Draw Probe A & Probe B markers (handle A = B cleanly + reserve probe circle + avoid overlap with E arrow & charges!)
     const pr = 10;
     if (probesCoincide) {
       ctx.save();
@@ -1386,13 +1395,20 @@
       ctx.strokeStyle = "#6d28d9";
       ctx.beginPath(); ctx.arc(pA[0], pA[1], pr, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
       ctx.restore();
-      placer.place("A = B", pA[0], pA[1] - pr - 12, {
-        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#1e1c1a", bg: "rgba(255,255,255,0.95)", border: "#6d28d9", leader: true,
-        offsets: [[0, 0], [0, pr * 2 + 24], [32, 0], [-32, 0], [32, -16], [-32, -16]]
-      });
+      placer.reserve(pA[0] - pr - 2, pA[1] - pr - 2, (pr + 2) * 2, (pr + 2) * 2);
       if (inBounds(pA[0], pA[1], w, h)) { markDrawn("probe_a"); markDrawn("probe_b"); }
       drawLimitBanner(ctx, placer, w, h - 18, "A and B coincide: W = 0", "info");
+      // Anchor "A = B" cleanly opposite the E-vector direction so it never collides with the E arrow or "E = -∇V"
+      const oppX = eTip ? (eTip.ux >= 0 ? -36 : 36) : 0;
+      const oppY = eTip ? (eTip.uy <= 0 ? 22 : -22) : -(pr + 14);
+      placer.place("A = B", pA[0], pA[1], {
+        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+        color: "#1e1c1a", bg: "rgba(255,255,255,0.95)", border: "#6d28d9",
+        offsets: [
+          [oppX, oppY], [0, -(pr + 14)], [0, pr + 14],
+          [-38, 0], [38, 0], [-38, -20], [38, -20], [-38, 20], [38, 20]
+        ]
+      });
     } else {
       const drawProbeDot = (pp, tag, col, drawnTag) => {
         ctx.save();
@@ -1428,32 +1444,45 @@
       drawLimitBanner(ctx, placer, w, h - 18, "Both charges zero → V = 0, W = 0", "info");
     }
 
-    // 8. Place Primary Labels (q1, q2, V(A), V(B)) via LabelPlacer
-    chargePx.forEach(({ cp, name }) => {
-      placer.place(name, cp[0], cp[1] + cr + 13, {
-        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#1e1c1a", bg: "rgba(255,255,255,0.90)",
-        offsets: [[0, 0], [0, -(cr * 2 + 26)], [-28, 0], [28, 0], [0, 22]]
-      });
+    // 8. Place Primary Labels (q1, q2 with tight-d separation, V(A), V(B)) via LabelPlacer
+    const tightCharges = chargePx.length === 2 &&
+      Math.hypot(chargePx[0].cp[0] - chargePx[1].cp[0], chargePx[0].cp[1] - chargePx[1].cp[1]) < 84;
+    chargePx.forEach(({ cp, name }, idx) => {
+      if (tightCharges) {
+        const isLeft = idx === 0;
+        placer.place(name, cp[0] + (isLeft ? -(cr + 8) : (cr + 8)), cp[1] + (isLeft ? -10 : 10), {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+          color: "#1e1c1a", bg: "rgba(255,255,255,0.92)",
+          align: isLeft ? "right" : "left",
+          offsets: [[0, 0], [0, isLeft ? 22 : -22], [0, isLeft ? -18 : 18], [isLeft ? -8 : 8, 0]]
+        });
+      } else {
+        placer.place(name, cp[0], cp[1] + cr + 13, {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+          color: "#1e1c1a", bg: "rgba(255,255,255,0.92)",
+          offsets: [[0, 0], [0, -(cr * 2 + 26)], [-28, 0], [28, 0], [0, 22]]
+        });
+      }
     });
 
     if (probesCoincide) {
-      placer.place("V=" + fmtSI(state.VA, "V", { sig: 3 }), pA[0], pA[1] + pr + 14, {
+      const vPrefY = eTip && eTip.uy > 0 ? -(pr + 16) : (pr + 16);
+      placer.place("V=" + fmtSI(state.VA, "V", { sig: 3 }), pA[0], pA[1] + vPrefY, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#1e1c1a", leader: true,
-        offsets: [[0, 0], [0, -34], [42, 0], [-42, 0], [0, 24]]
+        color: "#1e1c1a",
+        offsets: [[0, 0], [0, -vPrefY * 2], [44, 0], [-44, 0], [36, vPrefY], [-36, vPrefY]]
       });
     } else {
       const aBelow = state.yA < -0.02 || pA[1] < 72;
       placer.place(fmtSI(state.VA, "V", { sig: 3 }), pA[0], pA[1] + (aBelow ? pr + 14 : -(pr + 14)), {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#15803d", leader: true,
+        color: "#15803d",
         offsets: [[0, 0], [0, aBelow ? -36 : 36], [42, 0], [-42, 0], [32, -22], [-32, -22], [32, 22], [-32, 22]]
       });
       const bBelow = state.yB < -0.02 || pB[1] < 72;
       placer.place(fmtSI(state.VB, "V", { sig: 3 }), pB[0], pB[1] + (bBelow ? pr + 14 : -(pr + 14)), {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#6d28d9", leader: true,
+        color: "#6d28d9",
         offsets: [[0, 0], [0, bBelow ? -36 : 36], [42, 0], [-42, 0], [32, -22], [-32, -22], [32, 22], [-32, 22]]
       });
     }
@@ -1464,12 +1493,12 @@
       const mid1Y = 0.5 * (pA[1] + pB[1]);
       placer.place("Path 1", mid1X, mid1Y, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#15803d", leader: true,
+        color: "#15803d",
         offsets: [[-36, 12], [36, -12], [0, 18], [0, -18], [-44, -14], [44, 14], [0, 36], [0, -36]]
       });
       placer.place("Path 2", pm2[0], pm2[1], {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#6d28d9", leader: true,
+        color: "#6d28d9",
         offsets: [[36, 0], [-36, 0], [0, -20], [0, 20], [36, -18], [-36, -18], [36, 18], [-36, 18]]
       });
     }
@@ -1479,7 +1508,7 @@
       const sy = eTip.uy >= 0 ? 14 : -14;
       placer.place("E=−∇V", eTip.x, eTip.y, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#1e1c1a", leader: true,
+        color: "#1e1c1a",
         offsets: [[sx, sy], [sx, -sy], [-sx, sy], [0, -22], [0, 22], [44, 0], [-44, 0]]
       });
     }

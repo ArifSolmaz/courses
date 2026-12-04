@@ -972,7 +972,7 @@
 
   function drawBatteryV(ctx, placer, x, yTop, yBot, emf, label, charging, side, narrow) {
     const mid = (yTop + yBot) / 2;
-    const gap = narrow ? 10 : 12;
+    const gap = narrow ? 13 : 16;
     ctx.strokeStyle = "#1e1c1a";
     ctx.lineWidth = narrow ? 2 : 2.3;
     ctx.beginPath();
@@ -982,31 +982,45 @@
     ctx.lineTo(x, yBot);
     ctx.stroke();
 
-    const posUp = emf >= 0;
+    const isZero = Math.abs(emf) < 1e-9;
+    const isRev = emf < -1e-9;
+    const posUp = !isRev;
     const longY = posUp ? mid - gap / 2 : mid + gap / 2;
     const shortY = posUp ? mid + gap / 2 : mid - gap / 2;
-    const longHalf = narrow ? 11 : 15;
-    const shortHalf = narrow ? 6 : 8;
-    const col = charging ? "#c2410c" : "#0369a1";
+    const longHalf = narrow ? 12 : 16;
+    const shortHalf = narrow ? 5.5 : 7.5;
+    const col = isZero ? "#64748b" : (charging ? "#c2410c" : "#0369a1");
+
     ctx.strokeStyle = col;
     ctx.lineWidth = narrow ? 2.4 : 2.8;
     ctx.beginPath();
     ctx.moveTo(x - longHalf, longY);
     ctx.lineTo(x + longHalf, longY);
     ctx.stroke();
-    ctx.lineWidth = narrow ? 3.8 : 4.5;
+    ctx.lineWidth = narrow ? 4.0 : 4.8;
     ctx.beginPath();
     ctx.moveTo(x - shortHalf, shortY);
     ctx.lineTo(x + shortHalf, shortY);
     ctx.stroke();
 
-    // Place "+" polarity symbol on outer side of battery plates, reserved via placer
-    const plusFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-    const plusAx = side === "right" ? x - longHalf - 4 : x + longHalf + 4;
-    placer.place("+", plusAx, longY, {
-      font: plusFont, color: col, align: side === "right" ? "right" : "left",
-      bg: null, padX: 1, padY: 0, offsets: [[0, 0], [0, posUp ? -14 : 14]]
-    });
+    // Place both "+" (long thin plate) and "−" (short thick plate) polarity symbols on outer side
+    if (!isZero) {
+      const signFont = "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const signAx = side === "right" ? x - longHalf - 4 : x + longHalf + 4;
+      const signAlign = side === "right" ? "right" : "left";
+      const plusY = longY + (posUp ? -3 : 3);
+      const minusY = shortY + (posUp ? 3 : -3);
+      placer.place("+", signAx, plusY, {
+        font: signFont, color: col, align: signAlign,
+        bg: null, padX: 1, padY: 0, offsets: [[0, 0], [0, posUp ? -4 : 4]]
+      });
+      placer.place("−", signAx, minusY, {
+        font: signFont, color: "#475569", align: signAlign,
+        bg: null, padX: 1, padY: 0, offsets: [[0, 0], [0, posUp ? 4 : -4]]
+      });
+    }
+    // Reserve plate region after placing polarity signs so other labels never collide with plates
+    placer.reserve(x - longHalf, mid - gap / 2 - 2, longHalf * 2, gap + 4);
 
     const font = (narrow ? "700 12px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     const emfStr = fmtSI(snap0(emf), "V", { sig: 3 });
@@ -1018,10 +1032,13 @@
       font, color: col, align, bg: "rgba(255,255,255,0.90)", padX: 3, padY: 1,
       offsets: [[0, 0], [0, -18], [0, 18]]
     });
-    if (charging) {
-      placer.place("charging", ax, mid + 19, {
-        font: "600 12px system-ui, sans-serif", color: "#c2410c", align,
-        bg: "rgba(255,247,237,0.92)", padX: 4, padY: 1,
+    if (charging || isRev) {
+      const badgeTxt = (charging && isRev) ? "rev · charging" : (charging ? "charging" : "reversed");
+      const badgeCol = charging ? "#c2410c" : "#6d28d9";
+      const badgeBg = charging ? "rgba(255,247,237,0.92)" : "rgba(243,232,255,0.92)";
+      placer.place(badgeTxt, ax, mid + 19, {
+        font: "600 12px system-ui, sans-serif", color: badgeCol, align,
+        bg: badgeBg, padX: 4, padY: 1,
         offsets: [[0, 0], [0, -38], [0, 18]]
       });
     }
@@ -1155,16 +1172,16 @@
       bannerText = "Zero current: ε_{1} = ε_{2} = 0 V";
       bannerTone = "warn";
     } else if (Math.abs(r.I2) < 1e-5) {
-      bannerText = "Balanced branch: I_{2} = 0 (V_{A} = ε_{2})";
+      bannerText = narrow ? "Balanced: I_{2} = 0 (V_{A} = ε_{2})" : "Balanced branch: I_{2} = 0 (V_{A} = ε_{2})";
     } else if (Math.abs(r.I1) < 1e-5) {
-      bannerText = "Balanced branch: I_{1} = 0 (V_{A} = ε_{1})";
+      bannerText = narrow ? "Balanced: I_{1} = 0 (V_{A} = ε_{1})" : "Balanced branch: I_{1} = 0 (V_{A} = ε_{1})";
     } else if (Math.abs(r.I3) < 1e-5) {
-      bannerText = "Zero center current: I_{3} = 0 (V_{A} = 0 V)";
+      bannerText = narrow ? "Zero center current: I_{3} = 0" : "Zero center current: I_{3} = 0 (V_{A} = 0 V)";
     }
 
-    const bannerShift = bannerText ? 26 : 0;
     const short = cH < 300;
-    const padX = narrow ? 30 : 52;
+    const bannerShift = bannerText ? (short ? 34 : 32) : 0;
+    const padX = narrow ? 32 : 54;
     const padTop = (short ? 26 : (narrow ? 34 : 44)) + bannerShift;
     const padBot = short ? 28 : (narrow ? 36 : 46);
     const xL = padX;
@@ -1174,6 +1191,7 @@
     const yBot = cH - padBot;
     const yMid = (yTop + yBot) / 2;
 
+    // Tier 1: limit / balance banner strictly above top wire & Node A
     if (bannerText) {
       drawLimitBanner(ctx, placer, cW, 15, bannerText, bannerTone);
     }
@@ -1203,8 +1221,9 @@
     placer.place(nodeTxt, xM, yTop - 16, {
       font: (narrow ? "700 12px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
       color: "#0369a1", bg: "rgba(255,255,255,0.92)", padX: 4, padY: 1,
-      offsets: [[0, 0], [0, 18]]
+      offsets: [[0, 0], [0, -6], [64, 0], [-64, 0], [54, 24], [-54, 24]]
     });
+    placer.reserve(xM - 5, yTop - 5, 10, 10);
 
     ctx.fillStyle = "#58544e";
     ctx.beginPath(); ctx.arc(xM, yBot, narrow ? 3.8 : 4.5, 0, Math.PI * 2); ctx.fill();
@@ -1249,8 +1268,8 @@
 
     // Animated current dots flowing directly along each full branch path
     const dotR = narrow ? 2.8 : 3.6;
-    const ex1 = [{ x: xL, y: (yMid + yBot) / 2, rx: 14, ry: 12 }];
-    const ex2 = [{ x: xR, y: (yMid + yBot) / 2, rx: 14, ry: 12 }];
+    const ex1 = [{ x: xL, y: (yMid + yBot) / 2, rx: 16, ry: 16 }];
+    const ex2 = [{ x: xR, y: (yMid + yBot) / 2, rx: 16, ry: 16 }];
     const ex3 = [];
     const path1 = [[xM, yBot], [xL, yBot], [xL, yTop], [xM, yTop]];
     const path2 = [[xM, yBot], [xR, yBot], [xR, yTop], [xM, yTop]];
