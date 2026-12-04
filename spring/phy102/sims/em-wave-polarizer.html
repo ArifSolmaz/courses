@@ -78,7 +78,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.25; padding-bottom: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -237,9 +237,24 @@
   }
   .note {
     margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.3; color: var(--muted);
+    font-size: 12px; line-height: 1.35; color: var(--muted);
     background: var(--surface); border: 1px solid var(--border);
     border-left: 3px solid var(--accent); border-radius: 4px;
+    min-width: 0; overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block; font-size: 12px; font-weight: 700;
+    color: var(--ink); margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto; padding: 3px 4px;
+    font-size: 16px; text-align: center;
+    background: var(--bg); border-radius: 4px;
+    overflow: visible; color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -314,10 +329,10 @@
 
     <section class="readouts" aria-live="polite">
       <div class="ro"><span class="ro-k">Wave B₀ = E₀/c</span><span class="ro-v" id="roB0">0.00 µT</span></div>
-      <div class="ro"><span class="ro-k">Poynting S_avg</span><span class="ro-v" id="roSavg">0.00 W/m²</span></div>
+      <div class="ro"><span class="ro-k">Poynting S<sub>avg</sub></span><span class="ro-v" id="roSavg">0.00 W/m²</span></div>
       <div class="ro"><span class="ro-k">After P1 (I₁)</span><span class="ro-v" id="roI1">0.00 W/m²</span></div>
-      <div class="ro"><span class="ro-k">After Mid (I_mid)</span><span class="ro-v" id="roImid">0.00 W/m²</span></div>
-      <div class="ro"><span class="ro-k">Output I_out</span><span class="ro-v" id="roIout">0.00 W/m²</span></div>
+      <div class="ro"><span class="ro-k">After Mid (I<sub>mid</sub>)</span><span class="ro-v" id="roImid">0.00 W/m²</span></div>
+      <div class="ro"><span class="ro-k">Output I<sub>out</sub></span><span class="ro-v" id="roIout">0.00 W/m²</span></div>
       <div class="ro"><span class="ro-k">Transmitted %</span><span class="ro-v" id="roPct">0.00%</span></div>
     </section>
 
@@ -372,10 +387,11 @@
           </div>
 
           <div class="note">
-            <strong>Transverse EM &amp; Malus's law:</strong>
-            <math><msub><mi>B</mi><mn>0</mn></msub><mo>=</mo><mfrac><msub><mi>E</mi><mn>0</mn></msub><mi>c</mi></mfrac></math>,
-            <math><msub><mi>S</mi><mtext>avg</mtext></msub><mo>=</mo><mfrac><msup><mi>E</mi><mn>2</mn></msup><mrow><mn>2</mn><msub><mi>μ</mi><mn>0</mn></msub><mi>c</mi></mrow></mfrac></math>.
-            Unpolarized light halves at P1 (<math><msub><mi>I</mi><mn>1</mn></msub><mo>=</mo><mfrac><msub><mi>I</mi><mn>0</mn></msub><mn>2</mn></mfrac></math>); each sheet multiplies by <math><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><mi>Δ</mi><mi>θ</mi><mo>)</mo></math>.
+            <span class="note-title">Transverse EM &amp; Malus's Law</span>
+            <math display="block">
+              <msub><mi>I</mi><mtext>out</mtext></msub><mo>=</mo><msub><mi>I</mi><mn>1</mn></msub><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><mi>Δ</mi><mi>θ</mi><mo>)</mo>
+            </math>
+            <p class="note-sub">In vacuum, <math><msub><mi>B</mi><mn>0</mn></msub><mo>=</mo><msub><mi>E</mi><mn>0</mn></msub><mo>/</mo><mi>c</mi></math> and <math><msub><mi>S</mi><mtext>avg</mtext></msub><mo>=</mo><msubsup><mi>E</mi><mn>0</mn><mn>2</mn></msubsup><mo>/</mo><mo>(</mo><mn>2</mn><msub><mi>μ</mi><mn>0</mn></msub><mi>c</mi><mo>)</mo></math>; P1 halves unpolarized light (<math><msub><mi>I</mi><mn>1</mn></msub><mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><mo>/</mo><mn>2</mn></math>).</p>
           </div>
         </div>
 
@@ -427,10 +443,10 @@
               <div class="ex-field">
                 <label for="exY">Y-axis output</label>
                 <select id="exY">
-                  <option value="Iout" selected>Output I_out (W/m²)</option>
-                  <option value="Imid">After Mid I_mid (W/m²)</option>
+                  <option value="Iout" selected>Output intensity (W/m²)</option>
+                  <option value="Imid">Mid-polarizer intensity (W/m²)</option>
                   <option value="pct">Transmitted (%)</option>
-                  <option value="Savg">Poynting S_avg (W/m²)</option>
+                  <option value="Savg">Average Poynting flux (W/m²)</option>
                   <option value="B0">Wave B₀ (T)</option>
                 </select>
               </div>
@@ -622,6 +638,106 @@
     return fmtSci(val, unit, sig);
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, w, h, margin = 4) {
     const boxes = [];
     const gap = 3;
@@ -646,9 +762,10 @@
 
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 2);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 2));
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [
         [0, 0], [0, -dy], [0, dy], [dx, 0], [-dx, 0],
@@ -676,9 +793,10 @@
         ctx.beginPath(); ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 4); ctx.stroke();
       }
       ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5, {
+        align: "center",
+        baseline: "middle"
+      });
       ctx.restore();
       boxes.push(chosen);
       return true;
@@ -872,13 +990,13 @@
       { font: narrow ? "700 12.5px system-ui, sans-serif" : "700 14px system-ui, sans-serif", align: "left", bg: "rgba(255,255,255,0.85)", padX: 3, padY: 1, offsets: [[0, 0]] }
     );
     placer.place(
-      "B₀=" + fmtSI(m.B0, "T"),
+      "B_{0}=" + fmtSI(m.B0, "T"),
       w - 10, 15,
       { font: "700 12px ui-monospace, monospace", color: "#c2410c", align: "right", bg: "rgba(255,255,255,0.85)", padX: 3, padY: 1, offsets: [[0, 0]] }
     );
     if (!narrow) {
       placer.place(
-        "E₀=" + fmtSI(state.E0, "V/m"),
+        "E_{0}=" + fmtSI(state.E0, "V/m"),
         w - 140, 15,
         { font: "700 12px ui-monospace, monospace", color: "#0369a1", align: "right", bg: "rgba(255,255,255,0.85)", padX: 3, padY: 1, offsets: [[0, 0], [-30, 0]] }
       );
@@ -957,15 +1075,15 @@
       offsets: [[0, 0], [0, -14], [0, 14]]
     });
     if (!narrow || w >= 420) {
-      placer.place("I₀=" + fmtBeam(state.I0), (xSrc + xP1) / 2, calloutY, callOpts("#b45309"));
+      placer.place("I_{0}=" + fmtBeam(state.I0), (xSrc + xP1) / 2, calloutY, callOpts("#b45309"));
     }
     if (state.useMid) {
-      placer.place("I₁=" + fmtBeam(m.I1), (xP1 + xPm) / 2, calloutY, callOpts("#0369a1"));
-      placer.place("I_m=" + fmtBeam(m.Imid), (xPm + xP2) / 2, calloutY, callOpts("#6d28d9"));
+      placer.place("I_{1}=" + fmtBeam(m.I1), (xP1 + xPm) / 2, calloutY, callOpts("#0369a1"));
+      placer.place("I_{mid}=" + fmtBeam(m.Imid), (xPm + xP2) / 2, calloutY, callOpts("#6d28d9"));
     } else {
-      placer.place(narrow ? "I₁=" + fmtBeam(m.I1) : "I₁ = " + fmtBeam(m.I1) + " (no mid)", (xP1 + xP2) / 2, calloutY, callOpts("#0369a1"));
+      placer.place(narrow ? "I_{1}=" + fmtBeam(m.I1) : "I_{1} = " + fmtBeam(m.I1) + " (no mid)", (xP1 + xP2) / 2, calloutY, callOpts("#0369a1"));
     }
-    placer.place("I_out=" + fmtBeam(m.Iout), Math.min(benchW - 36, (xP2 + xDet) / 2), calloutY, callOpts("#15803d"));
+    placer.place("I_{out}=" + fmtBeam(m.Iout), Math.min(benchW - 36, (xP2 + xDet) / 2), calloutY, callOpts("#15803d"));
 
     // --- INTENSITY STAGE BARS & 2- vs 3-POLARIZER COMPARE ---
     if (narrow) {
@@ -992,14 +1110,14 @@
     );
 
     const bars = narrow ? [
-      { lbl: "I₁ = I₀/2", val: m.I1, col: "#0369a1" },
-      { lbl: state.useMid ? "I_mid" : "I_out (2P)", val: state.useMid ? m.Imid : m.Iout2Only, col: "#6d28d9" },
-      { lbl: state.compare ? "Out (3P / 2P)" : "I_out", val: m.Iout, col: "#15803d", cmp: state.compare ? (state.useMid ? m.Iout2Only : m.Iout3Mid) : null }
+      { lbl: "I_{1} = I_{0}/2", val: m.I1, col: "#0369a1" },
+      { lbl: state.useMid ? "I_{mid}" : "I_{out} (2P)", val: state.useMid ? m.Imid : m.Iout2Only, col: "#6d28d9" },
+      { lbl: state.compare ? "Out (3P / 2P)" : "I_{out}", val: m.Iout, col: "#15803d", cmp: state.compare ? (state.useMid ? m.Iout2Only : m.Iout3Mid) : null }
     ] : [
-      { lbl: "I₀ (unpol)", val: state.I0, col: "#d97706" },
-      { lbl: "I₁ = I₀/2", val: m.I1, col: "#0369a1" },
-      { lbl: state.useMid ? "I_mid" : "I_out (2P)", val: state.useMid ? m.Imid : m.Iout2Only, col: "#6d28d9" },
-      { lbl: state.compare ? "Out 3P vs 2P" : "I_out", val: m.Iout, col: "#15803d", cmp: state.compare ? (state.useMid ? m.Iout2Only : m.Iout3Mid) : null }
+      { lbl: "I_{0} (unpol)", val: state.I0, col: "#d97706" },
+      { lbl: "I_{1} = I_{0}/2", val: m.I1, col: "#0369a1" },
+      { lbl: state.useMid ? "I_{mid}" : "I_{out} (2P)", val: state.useMid ? m.Imid : m.Iout2Only, col: "#6d28d9" },
+      { lbl: state.compare ? "Out 3P vs 2P" : "I_{out}", val: m.Iout, col: "#15803d", cmp: state.compare ? (state.useMid ? m.Iout2Only : m.Iout3Mid) : null }
     ];
     const pad = narrow ? 7 : 12;
     const rowH = (rH - pad * 2) / bars.length;
@@ -1110,7 +1228,7 @@
     ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
     const yTicks = [yLo, (yLo + yHi) / 2, yHi];
     const yTickStrs = yTicks.map(v => fmtTick(v, yUnit, logY));
-    const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
+    const maxYW = Math.max(...yTickStrs.map(s => measureRich(ctx, s)));
 
     const padL = Math.max(58, Math.ceil(maxYW + 18));
     const padR = 12, padT = 22, padB = 36;
@@ -1181,10 +1299,10 @@
   let lastDiffOut = null;
   const SENS_KEYS = [
     ["B0", "B₀", v => fmtSI(v, "T", { sig: 3, zeroPrefix: "µ" })],
-    ["Savg", "S_avg", v => fmtSI(v, "W/m²", { sig: 3 })],
+    ["Savg", "S<sub>avg</sub>", v => fmtSI(v, "W/m²", { sig: 3 })],
     ["I1", "I₁", v => fmtSI(v, "W/m²", { sig: 3 })],
-    ["Imid", "I_mid", v => fmtSI(v, "W/m²", { sig: 3 })],
-    ["Iout", "I_out", v => fmtSI(v, "W/m²", { sig: 3 })],
+    ["Imid", "I<sub>mid</sub>", v => fmtSI(v, "W/m²", { sig: 3 })],
+    ["Iout", "I<sub>out</sub>", v => fmtSI(v, "W/m²", { sig: 3 })],
     ["pct", "Trans %", v => fmtSig(v, 3) + "%"]
   ];
   function trackSensitivity(m) {
@@ -1215,9 +1333,9 @@
         ["", `<mo>=</mo>` + mVal(fmtSI(m.B0, "T", { zeroPrefix: "µ" }))]
       ]) + `</div></div>`,
 
-      `<div class="rich-card"><h3>Average Poynting Flux (S_avg)</h3>` +
+      `<div class="rich-card"><h3>Average Poynting Flux (S<sub>avg</sub>)</h3>` +
       mBlock(`<msub><mi>S</mi><mtext>avg</mtext></msub><mo>=</mo>` + mFrac(mSup(`<msub><mi>E</mi><mn>0</mn></msub>`, `<mn>2</mn>`), `<mrow><mn>2</mn><msub><mi>μ</mi><mn>0</mn></msub><mi>c</mi></mrow>`)) +
-      `<dl class="sym-list"><dt>μ₀</dt><dd>Vacuum permeability (4π × 10⁻⁷ T·m/A)</dd><dt>S_avg</dt><dd>Time-averaged wave intensity (W/m²)</dd></dl>` +
+      `<dl class="sym-list"><dt>μ₀</dt><dd>Vacuum permeability (4π × 10⁻⁷ T·m/A)</dd><dt>S<sub>avg</sub></dt><dd>Time-averaged wave intensity (W/m²)</dd></dl>` +
       `<div class="work-sub">` + mAlign([
         [`<msub><mi>S</mi><mtext>avg</mtext></msub>`, `<mo>=</mo>` + mFrac(mSup(`<mo>(</mo>${mBaseSI(state.E0, "V/m")}<mo>)</mo>`, `<mn>2</mn>`), `<mrow><mn>2</mn><mo>⋅</mo>${mVal("377 Ω")}</mrow>`)],
         ["", `<mo>=</mo>` + mVal(fmtSI(m.Savg, "W/m²"))]
@@ -1252,7 +1370,7 @@
 
       `<div class="rich-card"><h3>Transmitted Percentage</h3>` +
       mBlock(`<mtext>Trans %</mtext><mo>=</mo>` + mFrac(`<msub><mi>I</mi><mtext>out</mtext></msub>`, `<msub><mi>I</mi><mn>0</mn></msub>`) + `<mo>×</mo><mn>100</mn><mo>%</mo>`) +
-      `<dl class="sym-list"><dt>I_out / I₀</dt><dd>Fraction of incident power reaching detector</dd></dl>` +
+      `<dl class="sym-list"><dt>I<sub>out</sub> / I₀</dt><dd>Fraction of incident power reaching detector</dd></dl>` +
       `<div class="work-sub">` + mAlign([
         [`<mtext>Trans %</mtext>`, `<mo>=</mo>` + mFrac(mBaseSI(m.Iout, "W/m²"), mBaseSI(state.I0, "W/m²")) + `<mo>×</mo><mn>100</mn><mo>%</mo>`],
         ["", `<mo>=</mo>${mVal(fmtSig(m.pct, 3) + "%")}`]
@@ -1261,17 +1379,17 @@
   }
 
   const EX_INPUTS = {
-    theta1Deg: { min: 0, max: 180, label: "θ₁ (°)", unit: "°" },
-    theta2Deg: { min: 0, max: 180, label: "θ₂ (°)", unit: "°" },
-    I0: { min: 5, max: 200, label: "I₀ (W/m²)", unit: "W/m²" },
-    E0: { min: 50, max: 1200, label: "E₀ (V/m)", unit: "V/m" }
+    theta1Deg: { min: 0, max: 180, label: "θ_{1} (°)", unit: "°" },
+    theta2Deg: { min: 0, max: 180, label: "θ_{2} (°)", unit: "°" },
+    I0: { min: 5, max: 200, label: "I_{0} (W/m²)", unit: "W/m²" },
+    E0: { min: 50, max: 1200, label: "E_{0} (V/m)", unit: "V/m" }
   };
   const EX_OUTPUTS = {
-    Iout: { label: "I_out", unit: "W/m²" },
-    Imid: { label: "I_mid", unit: "W/m²" },
+    Iout: { label: "I_{out}", unit: "W/m²" },
+    Imid: { label: "I_{mid}", unit: "W/m²" },
     pct: { label: "Trans %", unit: "%" },
-    Savg: { label: "S_avg", unit: "W/m²" },
-    B0: { label: "B₀", unit: "T" }
+    Savg: { label: "S_{avg}", unit: "W/m²" },
+    B0: { label: "B_{0}", unit: "T" }
   };
 
   function autoSetExploreLogs() {
@@ -1344,7 +1462,7 @@
       const curPct = computeModel({ theta1Deg: Math.min(90, state.theta1Deg), theta2Deg: 90, useMid: true }).pct;
       drawExplorePlot(errCv, {
         xs, ys, curX: Math.min(90, state.theta1Deg), curY: curPct,
-        xLabel: "Mid angle θ₁ (°)", yLabel: "3P Trans %", xUnit: "°", yUnit: "%",
+        xLabel: "Mid angle θ_{1} (°)", yLabel: "3P Trans %", xUnit: "°", yUnit: "%",
         logX: false, logY: false, threshY: 12.5, threshLabel: "12.5% peak"
       });
     }

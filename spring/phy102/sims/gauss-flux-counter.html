@@ -252,9 +252,24 @@
   }
   .note {
     margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.3; color: var(--muted);
+    font-size: 12px; line-height: 1.35; color: var(--muted);
     background: var(--surface); border: 1px solid var(--border);
     border-left: 3px solid var(--accent); border-radius: 4px;
+    min-width: 0; overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block; font-size: 12px; font-weight: 700;
+    color: var(--ink); margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto; padding: 3px 4px;
+    font-size: 16px; text-align: center;
+    background: var(--bg); border-radius: 4px;
+    overflow: visible; color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -393,10 +408,12 @@
             </div>
           </div>
 
-          <div class="note">
-            <strong>Gauss's Law:</strong>
-            <math><mrow><msub><mi>Φ</mi><mi>E</mi></msub><mo>=</mo><mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi><mo>=</mo><mfrac><msub><mi>Q</mi><mtext>enc</mtext></msub><msub><mi>ε</mi><mn>0</mn></msub></mfrac></mrow></math>.
-            Drag the orange surface or resize its right handle; outside charges give zero net flux.
+          <div class="note" id="noteBox">
+            <span class="note-title">Gauss&rsquo;s Law</span>
+            <math display="block">
+              <mrow><msub><mi>Φ</mi><mi>E</mi></msub><mo>=</mo><mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi><mo>=</mo><mfrac><msub><mi>Q</mi><mtext>enc</mtext></msub><msub><mi>ε</mi><mn>0</mn></msub></mfrac></mrow>
+            </math>
+            <p class="note-sub">Drag the orange surface or resize its right handle; outside charges give zero net flux.</p>
           </div>
         </div>
 
@@ -640,6 +657,106 @@
     return String(Number(v.toFixed(decimals)));
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, w, h, margin = 4) {
     const boxes = [];
     const gap = 3;
@@ -669,9 +786,10 @@
 
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 2);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 2));
 
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [
@@ -716,9 +834,10 @@
         ctx.beginPath(); ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 4); ctx.stroke();
       }
       ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5, {
+        align: "center",
+        baseline: "middle"
+      });
       ctx.restore();
       boxes.push(chosen);
       return true;
@@ -896,8 +1015,10 @@
     document.getElementById("roNum").textContent = fmtSI(state.fluxIntegral, "V·m", { sig: 3 });
     document.getElementById("roCx").textContent = state.cx.toFixed(2) + " m";
     document.getElementById("roR").textContent = state.radius.toFixed(2) + " m";
-    const encIds = state.charges.filter(c => isEnclosed(c) && Math.abs(c.q) > 1e-18).map(c => c.id);
-    document.getElementById("roInside").textContent = encIds.length ? encIds.join(", ") : "None";
+    const encCharges = state.charges.filter(c => isEnclosed(c) && Math.abs(c.q) > 1e-18);
+    document.getElementById("roInside").innerHTML = encCharges.length
+      ? encCharges.map(c => `q<sub>${c.id.slice(1)}</sub>`).join(", ")
+      : "None";
   }
 
   const cv = document.getElementById("cv");
@@ -1214,7 +1335,7 @@
     const tightSpacing = 0.30 * view.scale < 120;
     for (let i = 0; i < chargePts.length; i++) {
       const { c, cp } = chargePts[i];
-      const qValTxt = c.id + " (" + fmtSI(c.q, "C", { sig: 3, zeroPrefix: "n" }) + ")";
+      const qValTxt = "q_{" + c.id.slice(1) + "} (" + fmtSI(c.q, "C", { sig: 3, zeroPrefix: "n" }) + ")";
       const dy = cr + 15;
       let offsets;
       if (tightSpacing && i === 1) {
@@ -1234,7 +1355,7 @@
     }
 
     if (active.length === 0) {
-      placer.place("All charges zero → Φ = 0", w / 2, h - 18, {
+      placer.place("All charges zero → Φ_{E} = 0", w / 2, h - 18, {
         font: "700 12px system-ui, sans-serif", color: "#075985", bg: "#e0f2fe", border: "#0369a1", padX: 10, padY: 4
       });
     }
@@ -1242,8 +1363,8 @@
     // Top HUD: Live Crossing Counter + Flux (all text >= 12px, guaranteed no overlap!)
     const netCross = nOut - nIn;
     const netStr = (netCross > 0 ? "+" : "") + netCross;
-    const fluxFull = "Φ = Qenc/ε0 = " + fmtSI(state.flux, "V·m", { sig: 3 });
-    const fluxShort = "Φ=" + fmtSI(state.flux, "V·m", { sig: 3 });
+    const fluxFull = "Φ_{E} = Q_{enc}/ε_{0} = " + fmtSI(state.flux, "V·m", { sig: 3 });
+    const fluxShort = "Φ_{E}=" + fmtSI(state.flux, "V·m", { sig: 3 });
 
     ctx.save();
     ctx.fillStyle = "rgba(255,255,255,0.96)";
@@ -1268,43 +1389,37 @@
       { txt: "Net:" + netStr, col: "#0369a1" }
     ];
 
-    const measureSegs = segs => segs.reduce((acc, s) => acc + ctx.measureText(s.txt).width, 0);
+    const measureSegs = segs => segs.reduce((acc, s) => acc + measureRich(ctx, s.txt), 0);
     const fullLeftW = measureSegs(segsFull);
-    const fullRightW = ctx.measureText(fluxFull).width;
+    const fullRightW = measureRich(ctx, fluxFull);
     const compactLeftW = measureSegs(segsCompact);
-    const compactRightW = ctx.measureText(fluxShort).width;
+    const compactRightW = measureRich(ctx, fluxShort);
 
-    ctx.textBaseline = "middle";
     if (!twoRowHud && fullLeftW + fullRightW + 32 <= hudW) {
       let cxPos = hudX + 10;
       const midY = hudY + hudH * 0.5;
-      ctx.textAlign = "left";
       for (const s of segsFull) {
-        ctx.fillStyle = s.col; ctx.fillText(s.txt, cxPos, midY); cxPos += ctx.measureText(s.txt).width;
+        ctx.fillStyle = s.col; cxPos += drawRich(ctx, s.txt, cxPos, midY, { align: "left", baseline: "middle" });
       }
-      ctx.textAlign = "right";
       ctx.fillStyle = "#1e1c1a";
-      ctx.fillText(fluxFull, hudX + hudW - 10, midY);
+      drawRich(ctx, fluxFull, hudX + hudW - 10, midY, { align: "right", baseline: "middle" });
     } else if (!twoRowHud && compactLeftW + compactRightW + 22 <= hudW) {
       let cxPos = hudX + 8;
       const midY = hudY + hudH * 0.5;
-      ctx.textAlign = "left";
       for (const s of segsCompact) {
-        ctx.fillStyle = s.col; ctx.fillText(s.txt, cxPos, midY); cxPos += ctx.measureText(s.txt).width;
+        ctx.fillStyle = s.col; cxPos += drawRich(ctx, s.txt, cxPos, midY, { align: "left", baseline: "middle" });
       }
-      ctx.textAlign = "right";
       ctx.fillStyle = "#1e1c1a";
-      ctx.fillText(fluxShort, hudX + hudW - 8, midY);
+      drawRich(ctx, fluxShort, hudX + hudW - 8, midY, { align: "right", baseline: "middle" });
     } else {
       // 2-row compact HUD fallback if extremely narrow
       const r1Y = hudY + 12, r2Y = hudY + 31;
       let cxPos = hudX + 8;
-      ctx.textAlign = "left";
       for (const s of segsCompact) {
-        ctx.fillStyle = s.col; ctx.fillText(s.txt, cxPos, r1Y); cxPos += ctx.measureText(s.txt).width;
+        ctx.fillStyle = s.col; cxPos += drawRich(ctx, s.txt, cxPos, r1Y, { align: "left", baseline: "middle" });
       }
       ctx.fillStyle = "#1e1c1a";
-      ctx.fillText(fluxFull, hudX + 8, r2Y);
+      drawRich(ctx, fluxFull, hudX + 8, r2Y, { align: "left", baseline: "middle" });
     }
     ctx.restore();
     markDrawn("crossing_counter");
@@ -1511,10 +1626,12 @@
       [`<mover><mi>E</mi><mo>¯</mo></mover>`, `<mo>=</mo>` + mFrac(`<mo>|</mo>${mBaseSI(Math.abs(out.flux), "V·m")}<mo>|</mo>`, mBaseSI(out.area, "m²"))],
       ["", `<mo>=</mo>${mVal(avgES)}`]
     ]);
-    const insideTxt = encList.length ? encList.map(c => c.id).join(", ") : "None";
+    const insideMath = encList.length
+      ? encList.map(c => `<msub><mi>q</mi><mn>${c.id.slice(1)}</mn></msub>`).join(`<mo>,</mo><mspace width="0.2em"/>`)
+      : `<mtext>None</mtext>`;
     const subCond = mAlign([
       [`<msub><mi>c</mi><mi>x</mi></msub>`, `<mo>=</mo>${cxB}<mo>,</mo><mspace width="0.5em"/><mi>R</mi><mo>=</mo>${rB}`],
-      ["", `<mo>⇒</mo><mtext>Inside: ${insideTxt}</mtext>`]
+      ["", `<mo>⇒</mo><mtext>Inside:</mtext><mspace width="0.25em"/>${insideMath}`]
     ]);
 
     mount.innerHTML = [
@@ -1653,7 +1770,7 @@
     ctx.font = "700 12px system-ui, sans-serif";
     const hdrFull = `${yTitle} vs ${xTitle}`;
     const hdrShort = `${yTitle} vs ${xLabel}`;
-    const hdrTxt = ctx.measureText(hdrFull).width <= (w - padL - 6) ? hdrFull : hdrShort;
+    const hdrTxt = measureRich(ctx, hdrFull) <= (w - padL - 6) ? hdrFull : hdrShort;
     placer.place(hdrTxt, padL + 2, 11, {
       align: "left", bg: null, padX: 2, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]]
     });
@@ -1674,18 +1791,18 @@
   }
 
   const EX_INPUTS = [
-    { key: "radius", label: "R",  full: "Surface Radius R (m)", min: 0.06,  max: 0.60,  unit: "m", getCur: () => state.radius },
-    { key: "cx",     label: "cx", full: "Surface Center cx (m)", min: -0.45, max: 0.45, unit: "m", getCur: () => state.cx },
-    { key: "q1",     label: "q₁", full: "Charge q₁ (nC)",       min: -10e-9, max: 10e-9, unit: "C", getCur: () => state.charges[0].q },
-    { key: "q2",     label: "q₂", full: "Charge q₂ (nC)",       min: -10e-9, max: 10e-9, unit: "C", getCur: () => state.charges[1].q },
-    { key: "q3",     label: "q₃", full: "Charge q₃ (nC)",       min: -10e-9, max: 10e-9, unit: "C", getCur: () => state.charges[2].q }
+    { key: "radius", label: "R",     full: "Surface Radius R (m)",  min: 0.06,  max: 0.60,  unit: "m", getCur: () => state.radius },
+    { key: "cx",     label: "c_{x}", full: "Surface Center cₓ (m)", min: -0.45, max: 0.45,  unit: "m", getCur: () => state.cx },
+    { key: "q1",     label: "q_{1}", full: "Charge q₁ (nC)",        min: -10e-9, max: 10e-9, unit: "C", getCur: () => state.charges[0].q },
+    { key: "q2",     label: "q_{2}", full: "Charge q₂ (nC)",        min: -10e-9, max: 10e-9, unit: "C", getCur: () => state.charges[1].q },
+    { key: "q3",     label: "q_{3}", full: "Charge q₃ (nC)",        min: -10e-9, max: 10e-9, unit: "C", getCur: () => state.charges[2].q }
   ];
   const EX_OUTPUTS = [
-    { key: "flux",         label: "Φ = Q/ε₀", full: "Gauss Flux Φ (V·m)",      unit: "V·m", fmt: v => fmtSI(v, "V·m", { sig: 3 }) },
-    { key: "qEnc",         label: "Qenc",     full: "Enclosed Qenc (C)",       unit: "C",   fmt: v => fmtSI(v, "C", { sig: 3, zeroPrefix: "n" }) },
-    { key: "fluxIntegral", label: "∮ E·dA",   full: "Direct Integral (V·m)",   unit: "V·m", fmt: v => fmtSI(v, "V·m", { sig: 3 }) },
-    { key: "area",         label: "Area A",   full: "Surface Area A (m²)",     unit: "m²",  fmt: v => fmtSI(v, "m²", { sig: 3 }) },
-    { key: "avgE",         label: "Mean |E|", full: "Area-Mean |E| (V/m)",     unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) }
+    { key: "flux",         label: "Φ_{E}",    html: "Φ<sub>E</sub>",     full: "Gauss Flux Φ (V·m)",      unit: "V·m", fmt: v => fmtSI(v, "V·m", { sig: 3 }) },
+    { key: "qEnc",         label: "Q_{enc}",  html: "Q<sub>enc</sub>",   full: "Enclosed Charge (C)",     unit: "C",   fmt: v => fmtSI(v, "C", { sig: 3, zeroPrefix: "n" }) },
+    { key: "fluxIntegral", label: "∮ E·dA",   html: "∮ E·dA",            full: "Direct Integral (V·m)",   unit: "V·m", fmt: v => fmtSI(v, "V·m", { sig: 3 }) },
+    { key: "area",         label: "Area A",   html: "Area A",            full: "Surface Area A (m²)",     unit: "m²",  fmt: v => fmtSI(v, "m²", { sig: 3 }) },
+    { key: "avgE",         label: "Mean |E|", html: "Mean |E|",          full: "Area-Mean |E| (V/m)",     unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) }
   ];
 
   const exXSel = document.getElementById("exX");
@@ -1717,7 +1834,7 @@
             pctStr = "new";
           }
         }
-        return `<tr><td>${mEsc(o.label)}</td><td>${mEsc(o.fmt(curV))}</td><td class="${cls}">${sym}</td><td>${pctStr}</td></tr>`;
+        return `<tr><td>${o.html || mEsc(o.label)}</td><td>${mEsc(o.fmt(curV))}</td><td class="${cls}">${sym}</td><td>${pctStr}</td></tr>`;
       }).join("");
     }
 

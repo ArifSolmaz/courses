@@ -77,7 +77,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.15; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -216,7 +216,7 @@
     gap: 4px; margin-bottom: 2px; min-width: 0;
   }
   .ctl label {
-    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2;
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
@@ -237,10 +237,41 @@
     display: block; width: 100%; height: 15px; margin: 0; accent-color: var(--accent);
   }
   .note {
-    margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.3; color: var(--muted);
-    background: var(--surface); border: 1px solid var(--border);
-    border-left: 3px solid var(--accent); border-radius: 4px;
+    margin-top: auto;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    min-width: 0;
+    overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto;
+    padding: 3px 4px;
+    font-size: 16px;
+    text-align: center;
+    background: var(--bg);
+    border-radius: 4px;
+    overflow: visible;
+    color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -316,10 +347,10 @@
     <section class="readouts" aria-live="polite">
       <div class="ro"><span class="ro-k">Time const τ</span><span class="ro-v" id="roTau">0 ms</span></div>
       <div class="ro"><span class="ro-k">Current I(t)</span><span class="ro-v" id="roI">0 A</span></div>
-      <div class="ro"><span class="ro-k">Inductor V_L</span><span class="ro-v" id="roVl">0 V</span></div>
-      <div class="ro"><span class="ro-k">Peak |V_L|</span><span class="ro-v" id="roVpk">0 V</span></div>
-      <div class="ro"><span class="ro-k">Energy U_B</span><span class="ro-v" id="roUb">0 mJ</span></div>
-      <div class="ro"><span class="ro-k">I_analytic</span><span class="ro-v" id="roIa">0 A</span></div>
+      <div class="ro"><span class="ro-k">Inductor V<sub>L</sub></span><span class="ro-v" id="roVl">0 V</span></div>
+      <div class="ro"><span class="ro-k">Peak |V<sub>L</sub>|</span><span class="ro-v" id="roVpk">0 V</span></div>
+      <div class="ro"><span class="ro-k">Energy U<sub>B</sub></span><span class="ro-v" id="roUb">0 mJ</span></div>
+      <div class="ro"><span class="ro-k">I<sub>analytic</sub></span><span class="ro-v" id="roIa">0 A</span></div>
     </section>
 
     <aside class="ctrl" aria-label="Simulation controls and learning tabs">
@@ -366,7 +397,7 @@
 
             <div class="ctl">
               <div class="ctl-top">
-                <label for="slRs">Snubber / off R_snub</label>
+                <label for="slRs">Snubber / off R<sub>snub</sub></label>
                 <span class="ctl-num-wrap"><input type="number" id="numRs" min="0" max="500" step="5" value="90"><span class="ctl-u">Ω</span></span>
               </div>
               <input type="range" id="slRs" min="0" max="500" step="5" value="90">
@@ -382,11 +413,11 @@
           </div>
 
           <div class="note">
-            <strong>Flyback protection:</strong> Opening with large <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> forces
-            <math><msub><mi>V</mi><mi>L</mi></msub><mo>=</mo><mo>−</mo><msub><mi>I</mi><mn>0</mn></msub><mo>(</mo><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>)</mo></math>.
-            A flyback diode (<math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>→</mo><mn>0</mn></math>) clamps
-            <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo><mo>≤</mo><msub><mi>V</mi><mn>0</mn></msub></math>
-            while safely draining <math><msub><mi>U</mi><mi>B</mi></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>L</mi><msubsup><mi>I</mi><mn>0</mn><mn>2</mn></msubsup></math>.
+            <span class="note-title">Flyback Protection &amp; Peak Spike</span>
+            <math display="block">
+              <msub><mi>V</mi><mi>L</mi></msub><mo>=</mo><mo>−</mo><msub><mi>I</mi><mn>0</mn></msub><mrow><mo>(</mo><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>)</mo></mrow>
+            </math>
+            <p class="note-sub">A flyback diode (<math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>→</mo><mn>0</mn></math>) clamps <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo><mo>≤</mo><msub><mi>V</mi><mn>0</mn></msub></math> while safely draining magnetic energy <math><msub><mi>U</mi><mi>B</mi></msub></math>.</p>
           </div>
         </div>
 
@@ -434,7 +465,7 @@
               <div class="ex-field">
                 <label for="exX">X-axis input</label>
                 <select id="exX">
-                  <option value="Rsnub" selected>Snubber R_snub (Ω)</option>
+                  <option value="Rsnub" selected>Snubber resistance (Ω)</option>
                   <option value="R">Coil R (Ω)</option>
                   <option value="L">Inductance L (H)</option>
                   <option value="V0">Supply V₀ (V)</option>
@@ -444,11 +475,11 @@
               <div class="ex-field">
                 <label for="exY">Y-axis output</label>
                 <select id="exY">
-                  <option value="Vpeak" selected>Peak |V_L| (V)</option>
+                  <option value="Vpeak" selected>Peak inductor voltage (V)</option>
                   <option value="tau">Time const τ (s)</option>
                   <option value="I">Current I(t) (A)</option>
-                  <option value="VlAbs">|Inductor V_L| (V)</option>
-                  <option value="Ub">Energy U_B (J)</option>
+                  <option value="VlAbs">Inductor voltage |V| (V)</option>
+                  <option value="Ub">Magnetic energy U (J)</option>
                 </select>
               </div>
             </div>
@@ -491,7 +522,7 @@
             <ul>
               <li><strong>Switch ON (Rise) / Switch OFF (Decay):</strong> Toggles between energizing the inductor from <math><mi>I</mi><mo>=</mo><mn>0</mn></math> and switching it off from <math><msub><mi>I</mi><mn>0</mn></msub><mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mo>/</mo><mi>R</mi></math>.</li>
               <li><strong>Supply V₀, coil R, inductance L:</strong> Sets steady current <math><msub><mi>I</mi><mn>0</mn></msub></math>, stored energy <math><msub><mi>U</mi><mi>B</mi></msub></math>, and rise time constant <math><mi>L</mi><mo>/</mo><mi>R</mi></math>.</li>
-              <li><strong>Snubber R_snub:</strong> Models the turn-off dissipation path (<math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> = ideal flyback diode; large <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> = unprotected arc/snubber).</li>
+              <li><strong>Snubber R<sub>snub</sub>:</strong> Models the turn-off dissipation path (<math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> = ideal flyback diode; large <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> = unprotected arc/snubber).</li>
               <li><strong>Probe time t / τ &amp; Play / Compare Diode:</strong> Scrubs across <math><mn>0</mn><mtext>–</mtext><mn>5</mn><mi>τ</mi></math> and overlays the ideal flyback curve.</li>
             </ul>
           </div>
@@ -507,7 +538,7 @@
               <div class="exp-title">Experiment 1: Flyback Diode Clamping</div>
               <p><strong>Setup:</strong> Switch OFF (Decay), <math><msub><mi>V</mi><mn>0</mn></msub><mo>=</mo><mn>12</mn><mspace width="0.2em"/><mtext>V</mtext></math>, <math><mi>R</mi><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><mi>L</mi><mo>=</mo><mn>50</mn><mspace width="0.2em"/><mtext>mH</mtext></math>, <math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>=</mo><mn>90</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>.</p>
               <div class="exp-pred"><strong>Predict first:</strong> When you drop <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> to <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> (adding a flyback diode), what happens to BOTH Peak <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> AND decay time <math><mi>τ</mi></math>?</div>
-              <p><strong>Try it:</strong> Drag <em>Snubber R_snub</em> down to <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and compare both lower plots and the spark indicator.</p>
+              <p><strong>Try it:</strong> Drag <em>Snubber R<sub>snub</sub></em> down to <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and compare both lower plots and the spark indicator.</p>
               <details class="exp-ans">
                 <summary>Reveal expected observation</summary>
                 <p>Peak <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> drops 10× from <math><mn>120</mn><mspace width="0.2em"/><mtext>V</mtext></math> down to <math><mn>12</mn><mspace width="0.2em"/><mtext>V</mtext></math> and the switch arc disappears—but decay time <math><mi>τ</mi></math> increases 10× from <math><mn>0.50</mn><mspace width="0.2em"/><mtext>ms</mtext></math> to <math><mn>5.0</mn><mspace width="0.2em"/><mtext>ms</mtext></math>! Lower voltage means slower extraction of the same stored energy <math><msub><mi>U</mi><mi>B</mi></msub></math>.</p>
@@ -518,7 +549,7 @@
               <div class="exp-title">Experiment 2: Fast Solenoid Release Trade-off</div>
               <p><strong>Setup:</strong> Decay mode, <math><msub><mi>V</mi><mn>0</mn></msub><mo>=</mo><mn>24</mn><mspace width="0.2em"/><mtext>V</mtext></math>, <math><mi>R</mi><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><mi>L</mi><mo>=</mo><mn>100</mn><mspace width="0.2em"/><mtext>mH</mtext></math>.</p>
               <div class="exp-pred"><strong>Predict first:</strong> If a <math><mn>60</mn><mspace width="0.2em"/><mtext>V</mtext></math> MOSFET drives this <math><mn>24</mn><mspace width="0.2em"/><mtext>V</mtext></math> coil, how large can <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> be before <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> plus <math><msub><mi>V</mi><mn>0</mn></msub></math> exceeds the transistor rating?</div>
-              <p><strong>Try it:</strong> Increase <em>Snubber R_snub</em> from <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> to <math><mn>15</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and check Peak <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> and <math><mi>τ</mi></math>.</p>
+              <p><strong>Try it:</strong> Increase <em>Snubber R<sub>snub</sub></em> from <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> to <math><mn>15</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and check Peak <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> and <math><mi>τ</mi></math>.</p>
               <details class="exp-ans">
                 <summary>Reveal expected observation</summary>
                 <p>At <math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo><mo>=</mo><mn>48</mn><mspace width="0.2em"/><mtext>V</mtext></math> (so transistor drain reaches <math><msub><mi>V</mi><mn>0</mn></msub><mo>+</mo><msub><mi>I</mi><mn>0</mn></msub><msub><mi>R</mi><mtext>snub</mtext></msub><mo>=</mo><mn>48</mn><mspace width="0.2em"/><mtext>V</mtext></math>), cutting <math><mi>τ</mi></math> in half from <math><mn>10</mn><mspace width="0.2em"/><mtext>ms</mtext></math> to <math><mn>5.0</mn><mspace width="0.2em"/><mtext>ms</mtext></math>. Engineers routinely add a series Zener or snubber resistor in relay drivers to achieve faster drop-out while staying safely below transistor breakdown.</p>
@@ -763,6 +794,106 @@
     return fmtSci(val, unit, sig);
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, w, h, margin = 3) {
     const boxes = [];
     const gap = 3;
@@ -786,9 +917,10 @@
       const fpx = parseFloat((font.match(/([\d.]+)px/) || [0, 12])[1]);
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 1);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 1));
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [[0, 0], [0, -dy], [0, dy], [dx, 0], [-dx, 0]];
       let chosen = null;
@@ -821,9 +953,10 @@
       }
       if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.strokeRect(chosen.x, chosen.y, chosen.w, chosen.h); }
       ctx.fillStyle = color;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + padX, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + padX, chosen.y + chosen.h / 2 + 0.5, {
+        align: "left",
+        baseline: "middle"
+      });
       ctx.restore();
       return chosen;
     }
@@ -1078,13 +1211,13 @@
       align: "center", font: FONT_MONO_B, color: state.mode === "rise" ? "#15803d" : "#b91c1c",
       offsets: [[0, 0], [0, 16], [0, -14]]
     });
-    placer.place("V\u2080=" + fmtSI(state.V0, "V"), cx0 + 13, midY + 4, {
+    placer.place("V_{0}=" + fmtSI(state.V0, "V"), cx0 + 13, midY + 4, {
       align: "left", font: FONT_MONO_B, color: "#1e1c1a",
       offsets: [[0, 0], [0, 16], [0, -16]]
     });
     const diodeLabel = diodeProtected
       ? (narrow ? "Flyback" : "Flyback (0 \u03a9)")
-      : (narrow ? "Rs=" + fmtSI(state.Rsnub, "\u03a9") : "R_snub=" + fmtSI(state.Rsnub, "\u03a9"));
+      : ("R_{snub}=" + fmtSI(state.Rsnub, "\u03a9"));
     placer.place(diodeLabel, midX + 12, midY + 4, {
       align: "left", font: FONT_MONO_B, color: diodeColor,
       offsets: [[0, 0], [0, -16], [0, 16]]
@@ -1201,9 +1334,8 @@
     });
     if (state.mode === "decay" && state.compare) {
       const legFly = narrow ? "--Flyback" : "--With flyback";
-      const legSnub = narrow ? "\u2014Snub" : "\u2014No diode (R_snub)";
-      ctx.font = FONT_MONO;
-      const wFly = ctx.measureText(legFly).width;
+      const legSnub = narrow ? "\u2014Snub" : "\u2014No diode (R_{snub})";
+      const wFly = measureRich(ctx, legFly, FONT_MONO);
       placer.place(legFly, lx1, pTop1 - 11, {
         align: "right", font: FONT_MONO, color: "#15803d", bg: null, offsets: [[0, 0]], fallback: false
       });
@@ -1212,8 +1344,8 @@
       });
     } else {
       const legRise = narrow
-        ? ("I\u2080=" + fmtSI(m.I0, "A"))
-        : ("I\u2080=" + fmtSI(m.I0, "A") + "  \u03c4=" + fmtSI(m.tau, "s"));
+        ? ("I_{0}=" + fmtSI(m.I0, "A"))
+        : ("I_{0}=" + fmtSI(m.I0, "A") + "  \u03c4=" + fmtSI(m.tau, "s"));
       placer.place(legRise, lx1, pTop1 - 11, {
         align: "right", font: FONT_MONO, color: "#0369a1", bg: null, offsets: [[0, 0]], fallback: false
       });
@@ -1251,7 +1383,7 @@
       ctx.beginPath(); ctx.arc(txNow, vToY(m.Vl), narrow ? 4 : 5, 0, Math.PI * 2); ctx.fill();
       markDrawn("plot_vl");
 
-      placer.place(narrow ? "Voltage V_L(t)" : "Inductor Voltage V_L(t) = V\u2080 e^(\u2212t/\u03c4)", lx0 + 2, pTop2 - 11, {
+      placer.place(narrow ? "Voltage V_{L}(t)" : "Inductor Voltage V_{L}(t) = V_{0} e^{\u2212t/\u03c4}", lx0 + 2, pTop2 - 11, {
         align: "left", font: FONT_TITLE, color: "#1e1c1a", bg: null, offsets: [[0, 0]]
       });
       placer.place(tickV1, lx0 - 6, pTop2 + 8, {
@@ -1324,7 +1456,7 @@
       markDrawn("plot_vl");
 
       // Labels via LabelPlacer
-      placer.place(narrow ? "Spike V_L(t)" : "Switch-Off Spike V_L(t)", lx0 + 2, pTop2 - 11, {
+      placer.place(narrow ? "Spike V_{L}(t)" : "Switch-Off Spike V_{L}(t)", lx0 + 2, pTop2 - 11, {
         align: "left", font: FONT_TITLE, color: "#1e1c1a", bg: null, offsets: [[0, 0]]
       });
       const pkTxt = "Peak " + fmtSI(-vSpike, "V");
@@ -1524,7 +1656,7 @@
         ${tauEq}
         <dl class="sym-list">
           <dt>L</dt><dd>Coil self-inductance (H)</dd>
-          <dt>R, R_snub</dt><dd>Coil resistance and turn-off snubber resistance (Ω)</dd>
+          <dt>R, R<sub>snub</sub></dt><dd>Coil resistance and turn-off snubber resistance (Ω)</dd>
         </dl>
         <div class="work-sub">${tauSub}</div>
       </div>
@@ -1535,7 +1667,7 @@
         <dl class="sym-list">
           <dt>V₀</dt><dd>DC supply voltage (${sV0})</dd>
           <dt>I₀</dt><dd>Steady-state coil current V₀/R (${sI0})</dd>
-          <dt>I_RK4</dt><dd>Numerical RK4 current (${sI}), agreeing with exact analytic I(${sT})</dd>
+          <dt>I<sub>RK4</sub></dt><dd>Numerical RK4 current (${sI}), agreeing with exact analytic I(${sT})</dd>
         </dl>
         <div class="work-sub">${curSub}</div>
       </div>
@@ -1544,8 +1676,8 @@
         <h3>Inductor Voltage (V<sub>L</sub>)</h3>
         ${vlEq}
         <dl class="sym-list">
-          <dt>V_L</dt><dd>Self-induced back-EMF across coil terminals (V)</dd>
-          <dt>R_eff</dt><dd>Active loop resistance (${sReff})</dd>
+          <dt>V<sub>L</sub></dt><dd>Self-induced back-EMF across coil terminals (V)</dd>
+          <dt>R<sub>eff</sub></dt><dd>Active loop resistance (${sReff})</dd>
         </dl>
         <div class="work-sub">${vlSub}</div>
       </div>
@@ -1554,7 +1686,7 @@
         <h3>Peak Inductor Voltage (V<sub>peak</sub>)</h3>
         ${vpkEq}
         <dl class="sym-list">
-          <dt>V_peak</dt><dd>Maximum magnitude |V_L| occurring right at t = 0 (V)</dd>
+          <dt>V<sub>peak</sub></dt><dd>Maximum magnitude |V<sub>L</sub>| occurring right at t = 0 (V)</dd>
         </dl>
         <div class="work-sub">${vpkSub}</div>
       </div>
@@ -1563,7 +1695,7 @@
         <h3>Stored Magnetic Energy (U<sub>B</sub>)</h3>
         ${mBlock(`<msub><mi>U</mi><mi>B</mi></msub><mo>=</mo>${mFrac(`<mn>1</mn>`, `<mn>2</mn>`)}<mi>L</mi><msup><mi>I</mi><mn>2</mn></msup>`)}
         <dl class="sym-list">
-          <dt>U_B</dt><dd>Energy stored in the inductor's magnetic field (J)</dd>
+          <dt>U<sub>B</sub></dt><dd>Energy stored in the inductor's magnetic field (J)</dd>
         </dl>
         <div class="work-sub">
           ${mAlign([
@@ -1760,18 +1892,18 @@
   }
 
   const EX_X_META = {
-    Rsnub:    { label: "R_snub", unit: "Ω", min: 0, max: 500, cur: () => state.Rsnub },
+    Rsnub:    { label: "R_{snub}", unit: "Ω", min: 0, max: 500, cur: () => state.Rsnub },
     R:        { label: "Coil R", unit: "Ω", min: 1, max: 100, cur: () => state.R },
     L:        { label: "Inductance L", unit: "H", min: 0.005, max: 0.500, cur: () => state.L },
-    V0:       { label: "Supply V₀", unit: "V", min: 1, max: 48, cur: () => state.V0 },
+    V0:       { label: "Supply V_{0}", unit: "V", min: 1, max: 48, cur: () => state.V0 },
     tOverTau: { label: "Time t / τ", unit: "", min: 0, max: 5.0, cur: () => state.t / Math.max(tauVal(), 1e-12) }
   };
   const EX_Y_META = {
-    Vpeak: { label: "Peak |V_L|", unit: "V" },
+    Vpeak: { label: "Peak |V_{L}|", unit: "V" },
     tau:   { label: "τ", unit: "s" },
     I:     { label: "I(t)", unit: "A" },
-    VlAbs: { label: "|V_L|", unit: "V" },
-    Ub:    { label: "U_B", unit: "J" }
+    VlAbs: { label: "|V_{L}|", unit: "V" },
+    Ub:    { label: "U_{B}", unit: "J" }
   };
 
   let prevOutputs = null;
@@ -1812,10 +1944,10 @@
     const rows = [
       ["Time const τ", lastOutputs.tau, prevOutputs.tau, v => fmtSI(v, "s")],
       ["Current I(t)", lastOutputs.I, prevOutputs.I, v => fmtSI(v, "A")],
-      ["Inductor V_L", lastOutputs.Vl, prevOutputs.Vl, v => fmtSI(v, "V")],
-      ["Peak |V_L|", lastOutputs.Vpeak, prevOutputs.Vpeak, v => fmtSI(v, "V")],
-      ["Energy U_B", lastOutputs.Ub, prevOutputs.Ub, v => fmtSI(v, "J")],
-      ["I_analytic", lastOutputs.Ianalytic, prevOutputs.Ianalytic, v => fmtSI(v, "A")]
+      ["Inductor V<sub>L</sub>", lastOutputs.Vl, prevOutputs.Vl, v => fmtSI(v, "V")],
+      ["Peak |V<sub>L</sub>|", lastOutputs.Vpeak, prevOutputs.Vpeak, v => fmtSI(v, "V")],
+      ["Energy U<sub>B</sub>", lastOutputs.Ub, prevOutputs.Ub, v => fmtSI(v, "J")],
+      ["I<sub>analytic</sub>", lastOutputs.Ianalytic, prevOutputs.Ianalytic, v => fmtSI(v, "A")]
     ];
     tbody.innerHTML = rows.map(([name, cur, prev, fmtFn]) => {
       const d = cur - prev;

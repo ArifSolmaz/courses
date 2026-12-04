@@ -250,9 +250,24 @@
   }
   .note {
     margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.3; color: var(--muted);
+    font-size: 12px; line-height: 1.35; color: var(--muted);
     background: var(--surface); border: 1px solid var(--border);
     border-left: 3px solid var(--accent); border-radius: 4px;
+    min-width: 0; overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block; font-size: 12px; font-weight: 700;
+    color: var(--ink); margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto; padding: 3px 4px;
+    font-size: 16px; text-align: center;
+    background: var(--bg); border-radius: 4px;
+    overflow: visible; color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -382,9 +397,11 @@
           </div>
 
           <div class="note" id="noteBox">
-            <strong>Ring axial field:</strong>
-            <math><mrow><mi>E</mi><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>x</mi></mrow><msup><mrow><mo>(</mo><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup><mo>)</mo></mrow><mrow><mn>3</mn><mo>/</mo><mn>2</mn></mrow></msup></mfrac></mrow></math>
-            peaks at <math><mrow><mi>x</mi><mo>=</mo><mi>R</mi><mo>/</mo><msqrt><mn>2</mn></msqrt></mrow></math>; error falls below 5% beyond <math><mrow><mi>x</mi><mo>≈</mo><mn>5.5</mn><mi>R</mi></mrow></math>.
+            <span class="note-title">Ring Axial Field</span>
+            <math display="block">
+              <mrow><mi>E</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>x</mi></mrow><msup><mrow><mo>(</mo><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup><mo>)</mo></mrow><mrow><mn>3</mn><mo>/</mo><mn>2</mn></mrow></msup></mfrac></mrow>
+            </math>
+            <p class="note-sub">Peaks at <math><mrow><mi>x</mi><mo>=</mo><mi>R</mi><mo>/</mo><msqrt><mn>2</mn></msqrt></mrow></math>; &lt;5% error beyond <math><mrow><mi>x</mi><mo>≈</mo><mn>5.5</mn><mi>R</mi></mrow></math>.</p>
           </div>
         </div>
 
@@ -625,6 +642,106 @@
     return String(Number(v.toFixed(decimals)));
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, w, h, margin = 4) {
     const boxes = [];
     const gap = 3;
@@ -654,9 +771,10 @@
 
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 2);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 2));
 
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [
@@ -691,9 +809,10 @@
         ctx.beginPath(); ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 4); ctx.stroke();
       }
       ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5, {
+        align: "center",
+        baseline: "middle"
+      });
       ctx.restore();
       boxes.push(chosen);
       return true;
@@ -1114,10 +1233,10 @@
 
     // Legend card top-right of plot (reserved in LabelPlacer)
     const legLine1 = narrow ? ("— Exact " + (isRing ? "Ring" : "Rod")) : ("— Exact " + (isRing ? "Ring" : "Rod") + " |E(x)|");
-    const legLine2 = narrow ? "- - Point kQ/x²" : "- - Point Charge kQ/x²";
+    const legLine2 = narrow ? "- - Point k_{e}Q/x^{2}" : "- - Point Charge k_{e}Q/x^{2}";
     ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-    const legW = Math.max(ctx.measureText(legLine1).width, ctx.measureText(legLine2).width) + 18;
-    const legH = 42;
+    const legW = Math.max(measureRich(ctx, legLine1), measureRich(ctx, legLine2)) + 18;
+    const legH = 44;
     const legX = w - padR - legW - 6;
     const legY = pT + 6;
     ctx.fillStyle = "rgba(255,255,255,0.95)";
@@ -1125,12 +1244,10 @@
     ctx.lineWidth = 1;
     ctx.fillRect(legX, legY, legW, legH);
     ctx.strokeRect(legX, legY, legW, legH);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#0369a1";
-    ctx.fillText(legLine1, legX + 9, legY + 17);
+    drawRich(ctx, legLine1, legX + 9, legY + 17, { align: "left", baseline: "alphabetic" });
     ctx.fillStyle = "#c2410c";
-    ctx.fillText(legLine2, legX + 9, legY + 34);
+    drawRich(ctx, legLine2, legX + 9, legY + 35, { align: "left", baseline: "alphabetic" });
     placer.reserve(legX - 2, legY - 2, legW + 4, legH + 4);
 
     // Limit banners if Q=0 or probe inside rod
@@ -1159,24 +1276,21 @@
     // X-axis ticks & title
     ctx.fillStyle = "#58544e";
     ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
     for (let i = 0; i <= nXTicks; i++) {
       const xv = (i / nXTicks) * xMax;
       const gx = xToPx(xv);
-      ctx.fillText((xv * 100).toFixed(0), gx, pB + 16);
+      drawRich(ctx, (xv * 100).toFixed(0), gx, pB + 16, { align: "center", baseline: "alphabetic" });
     }
     ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.fillText("Axial distance x (cm)", padL + plotW / 2, h - 7);
+    drawRich(ctx, "Axial distance x (cm)", padL + plotW / 2, h - 7, { align: "center", baseline: "alphabetic" });
 
     // Y-axis ticks (always inside padL margin)
     ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "right";
-    ctx.fillText(yTickTop, padL - 7, pT + 10);
+    drawRich(ctx, yTickTop, padL - 7, pT + 10, { align: "right", baseline: "alphabetic" });
     if (pH >= 56) {
-      ctx.fillText(yTickMid, padL - 7, pT + pH * 0.5 + 4);
+      drawRich(ctx, yTickMid, padL - 7, pT + pH * 0.5 + 4, { align: "right", baseline: "alphabetic" });
     }
-    ctx.fillText(yTickBot, padL - 7, pB + 1);
+    drawRich(ctx, yTickBot, padL - 7, pB + 1, { align: "right", baseline: "alphabetic" });
     ctx.restore();
   }
 
@@ -1238,8 +1352,8 @@
     document.getElementById("btnRod").setAttribute("aria-pressed", String(mode === "rod"));
     document.getElementById("lblSize").textContent = mode === "ring" ? "Ring Radius R" : "Rod Length L";
     document.getElementById("noteBox").innerHTML = mode === "ring"
-      ? `<strong>Ring axial field:</strong> <math><mrow><mi>E</mi><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>x</mi></mrow><msup><mrow><mo>(</mo><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup><mo>)</mo></mrow><mrow><mn>3</mn><mo>/</mo><mn>2</mn></mrow></msup></mfrac></mrow></math> peaks at <math><mrow><mi>x</mi><mo>=</mo><mi>R</mi><mo>/</mo><msqrt><mn>2</mn></msqrt></mrow></math>; error falls below 5% beyond <math><mrow><mi>x</mi><mo>≈</mo><mn>5.5</mn><mi>R</mi></mrow></math>.`
-      : `<strong>Finite rod axial field:</strong> <math><mrow><mi>E</mi><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi></mrow><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>−</mo><msup><mi>L</mi><mn>2</mn></msup><mo>/</mo><mn>4</mn></mrow></mfrac></mrow></math> (for <math><mrow><mi>x</mi><mo>&gt;</mo><mi>L</mi><mo>/</mo><mn>2</mn></mrow></math>) exceeds the point-charge value; error falls below 5% beyond <math><mrow><mi>x</mi><mo>≈</mo><mn>2.24</mn><mi>L</mi></mrow></math>.`;
+      ? `<span class="note-title">Ring Axial Field</span><math display="block"><mrow><mi>E</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>x</mi></mrow><msup><mrow><mo>(</mo><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup><mo>)</mo></mrow><mrow><mn>3</mn><mo>/</mo><mn>2</mn></mrow></msup></mfrac></mrow></math><p class="note-sub">Peaks at <math><mrow><mi>x</mi><mo>=</mo><mi>R</mi><mo>/</mo><msqrt><mn>2</mn></msqrt></mrow></math>; &lt;5% error beyond <math><mrow><mi>x</mi><mo>≈</mo><mn>5.5</mn><mi>R</mi></mrow></math>.</p>`
+      : `<span class="note-title">Finite Rod Axial Field</span><math display="block"><mrow><mi>E</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi></mrow><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>−</mo><msup><mi>L</mi><mn>2</mn></msup><mo>/</mo><mn>4</mn></mrow></mfrac></mrow></math><p class="note-sub">Valid for <math><mrow><mi>x</mi><mo>&gt;</mo><mi>L</mi><mo>/</mo><mn>2</mn></mrow></math>; &lt;5% error beyond <math><mrow><mi>x</mi><mo>≈</mo><mn>2.24</mn><mi>L</mi></mrow></math>.</p>`;
     if (fromUI && mode === "rod" && state.x <= state.size * 0.55) {
       setActivePreset(null);
       applyAutoLog();
@@ -1510,7 +1624,7 @@
     ctx.font = "700 12px system-ui, sans-serif";
     const hdrFull = `${yTitle} vs ${xTitle}`;
     const hdrShort = `${yTitle} vs ${xLabel}`;
-    const hdrTxt = ctx.measureText(hdrFull).width <= (w - padL - 6) ? hdrFull : hdrShort;
+    const hdrTxt = measureRich(ctx, hdrFull) <= (w - padL - 6) ? hdrFull : hdrShort;
     placer.place(hdrTxt, padL + 2, 11, {
       align: "left", bg: null, padX: 2, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]]
     });
@@ -1536,10 +1650,10 @@
     { key: "x",    label: "x",    full: "Axial Distance x (cm)", min: 0.01, max: 0.60,  unit: "m" }
   ];
   const EX_OUTPUTS = [
-    { key: "E_exact", label: "E exact", full: "Exact E(x) (N/C)", unit: "N/C", fmt: v => fmtSI(v, "N/C", { sig: 3 }) },
-    { key: "E_point", label: "E point", full: "Point kQ/x² (N/C)", unit: "N/C", fmt: v => fmtSI(v, "N/C", { sig: 3 }) },
-    { key: "errPct",  label: "Error %", full: "Approx Error (%)", unit: "%",   fmt: v => v >= 1000 ? fmtSig(v, 3) + "%" : v.toFixed(2) + "%" },
-    { key: "ratio",   label: "x/size",  full: "Distance Ratio",   unit: "",    fmt: v => v.toFixed(2) + "×" }
+    { key: "E_exact", label: "E_{exact}", html: "E<sub>exact</sub>", full: "Exact E(x) (N/C)",   unit: "N/C", fmt: v => fmtSI(v, "N/C", { sig: 3 }) },
+    { key: "E_point", label: "E_{pt}",    html: "E<sub>pt</sub>",    full: "Point kₑQ/x² (N/C)", unit: "N/C", fmt: v => fmtSI(v, "N/C", { sig: 3 }) },
+    { key: "errPct",  label: "Error %",   html: "Error %",           full: "Approx Error (%)",   unit: "%",   fmt: v => v >= 1000 ? fmtSig(v, 3) + "%" : v.toFixed(2) + "%" },
+    { key: "ratio",   label: "x/size",    html: "x / size",          full: "Distance Ratio",     unit: "",    fmt: v => v.toFixed(2) + "×" }
   ];
 
   const exXSel = document.getElementById("exX");
@@ -1571,7 +1685,7 @@
             pctStr = "new";
           }
         }
-        return `<tr><td>${mEsc(o.label)}</td><td>${mEsc(o.fmt(curV))}</td><td class="${cls}">${sym}</td><td>${pctStr}</td></tr>`;
+        return `<tr><td>${o.html || mEsc(o.label)}</td><td>${mEsc(o.fmt(curV))}</td><td class="${cls}">${sym}</td><td>${pctStr}</td></tr>`;
       }).join("");
     }
 

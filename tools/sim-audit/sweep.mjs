@@ -1,8 +1,9 @@
-// Edge-case sweep for PHY102 simulations.
+// Edge-case & notation sweep for PHY102 simulations.
 // For every sim: every mode button × every slider at min and max, plus all-min / all-max,
-// at a given viewport. Records every canvas fillText/strokeText of the last full redraw,
-// converts to CSS px, and flags: tiny text, overlapping text, text off the canvas,
-// NaN/Infinity/undefined in canvas text or readouts, clipped numeric inputs, page errors, page scrolling.
+// at a given viewport. Records every canvas fillText/strokeText (and unified drawRich boxes)
+// of the last full redraw, converts to CSS px, and flags: tiny text, overlapping text,
+// text off the canvas, NaN/Infinity/undefined in canvas text or readouts, raw math notation
+// in canvas or visible HTML text, clipped numeric inputs, page errors, page scrolling.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 const require = createRequire(import.meta.url);
@@ -15,31 +16,58 @@ const ONLY = process.argv[6] ? process.argv[6].split(",") : null; // optional 4t
 const MIN_PX = 11.5;
 fs.mkdirSync(OUT + "/shots", { recursive: true });
 
+const RE_RAW_SUB = /[\p{L}]_[\p{L}0-9{(]/u;
+const RE_CARET = /\^/;
+const RE_PLAIN_SYM = /(?<![A-Za-z0-9_])(q[123]|C[123]|R[123]|N[12]|V[12]|I[123]|Fe|FeB|rB|θB)(?![A-Za-z0-9_])/u;
+
+function findNotationHit(text, checkPlainSym = true) {
+  let m = text.match(RE_RAW_SUB);
+  if (m) return m[0];
+  m = text.match(RE_CARET);
+  if (m) return m[0];
+  if (checkPlainSym) {
+    m = text.match(RE_PLAIN_SYM);
+    if (m) return m[0];
+  }
+  return null;
+}
+
 const HOOK = `(() => {
   const P = CanvasRenderingContext2D.prototype;
-  const gens = new WeakMap(); window.__txt = [];
+  const gens = new WeakMap(); window.__txt = []; window.__suppressTxt = 0;
   const full = (ctx, x, y, w, h) => { const c = ctx.canvas; const t = ctx.getTransform();
     const X0 = t.a*x + t.c*y + t.e, Y0 = t.b*x + t.d*y + t.f, X1 = t.a*(x+w) + t.c*(y+h) + t.e, Y1 = t.b*(x+w) + t.d*(y+h) + t.f;
     return Math.min(X0,X1) <= 1 && Math.min(Y0,Y1) <= 1 && Math.max(X0,X1) >= c.width - 1 && Math.max(Y0,Y1) >= c.height - 1; };
   const bump = (ctx) => { const c = ctx.canvas; gens.set(c, (gens.get(c) || 0) + 1); window.__txt = window.__txt.filter(r => r.canvas !== c); };
   const oc = P.clearRect; P.clearRect = function (x, y, w, h) { if (full(this, x, y, w, h)) bump(this); return oc.apply(this, arguments); };
   const of = P.fillRect; P.fillRect = function (x, y, w, h) { if (full(this, x, y, w, h)) bump(this); return of.apply(this, arguments); };
-  const rec = (ctx, text, x, y) => { try {
+  const pushBox = (ctx, text, x0, y, w, fpx, baseline, runs) => { try {
     const c = ctx.canvas; if (!c.isConnected) return; const s = String(text); if (!s.trim()) return;
-    const t = ctx.getTransform(); const m = ctx.measureText(s);
-    const fpx = parseFloat((ctx.font.match(/([\\d.]+)px/) || [0, 10])[1]);
-    const sx = Math.hypot(t.a, t.b), sy = Math.hypot(t.c, t.d);
+    const t = ctx.getTransform();
+    const sy = Math.hypot(t.c, t.d);
     const k = c.clientWidth / c.width;
-    let w = m.width, h = fpx; let x0 = x;
-    if (ctx.textAlign === 'center') x0 -= w / 2; else if (ctx.textAlign === 'right' || ctx.textAlign === 'end') x0 -= w;
-    let y0 = y; const b = ctx.textBaseline;
+    const h = fpx;
+    let y0 = y; const b = baseline;
     if (b === 'middle') y0 -= h / 2; else if (b === 'top' || b === 'hanging') y0 += 0; else if (b === 'bottom' || b === 'ideographic') y0 -= h; else y0 -= h * 0.8;
     const pts = [[x0, y0], [x0 + w, y0], [x0, y0 + h], [x0 + w, y0 + h]].map(([px, py]) => [(t.a*px + t.c*py + t.e) * k, (t.b*px + t.d*py + t.f) * k]);
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     window.__txt.push({ canvas: c, cid: c.id || ('c' + [...document.querySelectorAll('canvas')].indexOf(c)), text: s,
+      runs: runs ? runs.map(r => ({ kind: r.kind, text: String(r.text ?? '') })) : null,
       x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys),
       css: fpx * sy * k, alpha: ctx.globalAlpha, cw: c.clientWidth, ch: c.clientHeight, rot: Math.abs(t.b) > 1e-6 });
   } catch (e) {} };
+  const rec = (ctx, text, x, y) => { try {
+    if (window.__suppressTxt > 0) return;
+    const s = String(text); if (!s.trim()) return;
+    const m = ctx.measureText(s);
+    const fpx = parseFloat((ctx.font.match(/([\\d.]+)px/) || [0, 10])[1]);
+    let x0 = x;
+    if (ctx.textAlign === 'center') x0 -= m.width / 2; else if (ctx.textAlign === 'right' || ctx.textAlign === 'end') x0 -= m.width;
+    pushBox(ctx, s, x0, y, m.width, fpx, ctx.textBaseline, null);
+  } catch (e) {} };
+  window.__recRich = (ctx, rawText, x0, y, totalW, basePx, baseline, runs) => {
+    pushBox(ctx, rawText, x0, y, totalW, basePx, baseline, runs);
+  };
   const ft = P.fillText; P.fillText = function (s, x, y) { rec(this, s, x, y); return ft.apply(this, arguments); };
   const st = P.strokeText; P.strokeText = function (s, x, y) { rec(this, s, x, y); return st.apply(this, arguments); };
 })();`;
@@ -54,6 +82,16 @@ function analyse(recs) {
     if (r.css < MIN_PX) issues.push({ kind: 'tiny', text: r.text, px: +r.css.toFixed(1) });
     if (r.x < -2 || r.y < -2 || r.x + r.w > r.cw + 2 || r.y + r.h > r.ch + 2) issues.push({ kind: 'offcanvas', text: r.text });
     if (/NaN|Infinity|undefined|null/.test(r.text)) issues.push({ kind: 'badnum', text: r.text });
+    let hit = null;
+    if (Array.isArray(r.runs) && r.runs.length) {
+      for (const run of r.runs) {
+        hit = findNotationHit(run.text, run.kind === 'plain');
+        if (hit) break;
+      }
+    } else {
+      hit = findNotationHit(r.text, true);
+    }
+    if (hit) issues.push({ kind: 'notation', src: 'canvas', match: hit, text: r.text });
   }
   for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
     const a = R[i], b = R[j]; if (a.cid !== b.cid || a.alpha < 0.15 || b.alpha < 0.15) continue;
@@ -65,7 +103,7 @@ function analyse(recs) {
   return issues;
 }
 
-const sims = fs.readdirSync(DIR).filter(f => f.endsWith('.html') && f !== 'index.html').map(f => f.replace('.html', '')).filter(s => !ONLY || ONLY.includes(s));
+const sims = fs.readdirSync(DIR).filter(f => f.endsWith('.html') && f !== 'index.html').sort().map(f => f.replace('.html', '')).filter(s => !ONLY || ONLY.includes(s));
 const browser = await chromium.launch();
 const report = {};
 
@@ -87,6 +125,8 @@ async function runSim(sim) {
   });
   const modes = [{ i: -1, text: '(default)' }, ...ctrl.buttons];
   const states = [];
+  const seenNotationShotKeys = new Set();
+  let notationShots = 0;
   const capture = async (name) => {
     await page.waitForTimeout(350);
     const res = await page.evaluate(() => {
@@ -122,15 +162,42 @@ async function runSim(sim) {
           inputcut.push(`${el.id || 'num'}="${worstVal}" (${Math.round(worstTw)}px > ${Math.round(avail)}px${hasSpin ? ', spin' : ''})`);
         }
       }
-      return { recs, ro, inputcut, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight };
+      const RE_RAW_SUB = /[\p{L}]_[\p{L}0-9{(]/u;
+      const RE_CARET = /\^/;
+      const RE_PLAIN_SYM = /(?<![A-Za-z0-9_])(q[123]|C[123]|R[123]|N[12]|V[12]|I[123]|Fe|FeB|rB|θB)(?![A-Za-z0-9_])/u;
+      const notationHtml = [];
+      const seenNot = new Set();
+      const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = tw.nextNode())) {
+        const txt = node.nodeValue;
+        if (!txt || !txt.trim()) continue;
+        const el = node.parentElement;
+        if (!el || el.closest('math, script, style, noscript, template, canvas, svg')) continue;
+        const vis = el.tagName === 'OPTION'
+          ? Boolean(el.closest('select')?.offsetParent)
+          : (el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden');
+        if (!vis) continue;
+        const m = txt.match(RE_RAW_SUB) || txt.match(RE_CARET) || txt.match(RE_PLAIN_SYM);
+        if (m) {
+          const snip = txt.trim().replace(/\s+/g, ' ').slice(0, 80);
+          const key = m[0] + '|' + snip;
+          if (!seenNot.has(key)) { seenNot.add(key); notationHtml.push({ match: m[0], text: snip }); }
+        }
+      }
+      return { recs, ro, inputcut, notationHtml, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight };
     });
     const issues = analyse(res.recs);
     res.ro.forEach(t => issues.push({ kind: 'badreadout', text: t }));
     res.inputcut.forEach(t => issues.push({ kind: 'inputcut', text: t }));
+    res.notationHtml.forEach(t => issues.push({ kind: 'notation', src: 'html', match: t.match, text: t.text }));
     if (res.sw > W + 1 || res.sh > H + 1) issues.push({ kind: 'scroll', text: `${res.sw}x${res.sh}` });
     errors.splice(0).forEach(e => issues.push({ kind: 'error', text: e }));
     const st = { name, issues };
-    if (issues.some(x => x.kind !== 'tiny')) {
+    const hasSevere = issues.some(x => x.kind !== 'tiny' && x.kind !== 'notation');
+    const newNot = issues.filter(x => x.kind === 'notation' && !seenNotationShotKeys.has(x.src + '|' + x.match));
+    if (hasSevere || (newNot.length && notationShots < 5)) {
+      if (!hasSevere) { notationShots++; newNot.forEach(x => seenNotationShotKeys.add(x.src + '|' + x.match)); }
       const f = `${sim}__${states.length}.png`; await page.screenshot({ path: OUT + '/shots/' + f }); st.shot = f;
     }
     states.push(st);
@@ -156,10 +223,26 @@ async function runSim(sim) {
   await ctx.close();
   report[sim] = { controls: ctrl, states };
   const n = states.filter(s => s.issues.length).length;
-  console.log(`${sim}: ${states.length} states, ${n} with issues`);
+  const notStates = states.filter(s => s.issues.some(x => x.kind === 'notation')).length;
+  const otherStates = states.filter(s => s.issues.some(x => x.kind !== 'notation')).length;
+  console.log(`${sim}: ${states.length} states, ${n} with issues (non-notation: ${otherStates}, notation: ${notStates})`);
 }
 
 const queue = [...sims]; const workers = 4;
 await Promise.all(Array.from({ length: workers }, async () => { while (queue.length) await runSim(queue.shift()); }));
 await browser.close();
 fs.writeFileSync(OUT + '/report.json', JSON.stringify(report, null, 1));
+const totals = {};
+let totalStates = 0, notationSims = 0;
+for (const sim of Object.keys(report)) {
+  let simHasNot = false;
+  for (const st of report[sim].states) {
+    totalStates++;
+    for (const iss of st.issues) {
+      totals[iss.kind] = (totals[iss.kind] || 0) + 1;
+      if (iss.kind === 'notation') simHasNot = true;
+    }
+  }
+  if (simHasNot) notationSims++;
+}
+console.log(`SUMMARY (${W}x${H}, ${Object.keys(report).length} sims, ${totalStates} states):`, JSON.stringify(totals), `notation_sims=${notationSims}`);

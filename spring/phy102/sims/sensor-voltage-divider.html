@@ -78,7 +78,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.15; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -228,7 +228,7 @@
     gap: 4px; margin-bottom: 2px; min-width: 0;
   }
   .ctl label {
-    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2;
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
@@ -249,10 +249,41 @@
     display: block; width: 100%; height: 15px; margin: 0; accent-color: var(--accent);
   }
   .note {
-    margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.3; color: var(--muted);
-    background: var(--surface); border: 1px solid var(--border);
-    border-left: 3px solid var(--accent); border-radius: 4px;
+    margin-top: auto;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    min-width: 0;
+    overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto;
+    padding: 3px 4px;
+    font-size: 16px;
+    text-align: center;
+    background: var(--bg);
+    border-radius: 4px;
+    overflow: visible;
+    color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -314,7 +345,7 @@
       <h1>Sensor Voltage Divider &amp; ADC Loading</h1>
     </div>
     <div class="hdr-btns">
-      <button type="button" class="hbtn on" id="btnCompare">Compare R_top</button>
+      <button type="button" class="hbtn on" id="btnCompare">Compare R<sub>top</sub></button>
       <button type="button" class="hbtn" id="btnReset">Reset</button>
     </div>
   </header>
@@ -325,11 +356,11 @@
     </div>
 
     <section class="readouts" aria-label="Divider readouts">
-      <div class="ro"><span class="ro-k">Ideal V_out</span><span class="ro-v" id="roVid">—</span></div>
-      <div class="ro"><span class="ro-k">Loaded V_out</span><span class="ro-v" id="roVld">—</span></div>
+      <div class="ro"><span class="ro-k">Ideal V<sub>ideal</sub></span><span class="ro-v" id="roVid">—</span></div>
+      <div class="ro"><span class="ro-k">Loaded V<sub>loaded</sub></span><span class="ro-v" id="roVld">—</span></div>
       <div class="ro"><span class="ro-k">Load Error</span><span class="ro-v" id="roErr">—</span></div>
       <div class="ro"><span class="ro-k">ADC Code</span><span class="ro-v" id="roAdc">—</span></div>
-      <div class="ro"><span class="ro-k">R_s ‖ R_load</span><span class="ro-v" id="roReff">—</span></div>
+      <div class="ro"><span class="ro-k">R<sub>s</sub> ‖ R<sub>L</sub></span><span class="ro-v" id="roReff">—</span></div>
       <div class="ro"><span class="ro-k" id="roPhysK">Sensor Equiv</span><span class="ro-v" id="roPhys">—</span></div>
     </section>
 
@@ -347,13 +378,13 @@
           <div class="seg-row" role="group" aria-label="Sensor type">
             <button type="button" class="seg-btn" data-sensor="ldr" aria-pressed="true">LDR (Light)</button>
             <button type="button" class="seg-btn" data-sensor="ntc" aria-pressed="false">NTC (Temp)</button>
-            <button type="button" class="seg-btn" data-sensor="generic" aria-pressed="false">Manual R_s</button>
+            <button type="button" class="seg-btn" data-sensor="generic" aria-pressed="false">Manual R<sub>s</sub></button>
           </div>
 
           <div class="ctl-grid">
             <div class="ctl">
               <div class="ctl-top">
-                <label for="slVin">Supply V_in</label>
+                <label for="slVin">Supply V<sub>in</sub></label>
                 <span class="ctl-num-wrap"><input id="numVin" type="number" min="1" max="12" step="0.1" value="5"><span class="ctl-u">V</span></span>
               </div>
               <input id="slVin" type="range" min="1" max="12" step="0.1" value="5">
@@ -361,7 +392,7 @@
 
             <div class="ctl">
               <div class="ctl-top">
-                <label for="slRtop">Fixed R_top</label>
+                <label for="slRtop">Fixed R<sub>top</sub></label>
                 <span class="ctl-num-wrap"><input id="numRtop" type="number" min="0.5" max="100" step="0.5" value="10"><span class="ctl-u">kΩ</span></span>
               </div>
               <input id="slRtop" type="range" min="0.5" max="100" step="0.5" value="10">
@@ -369,7 +400,7 @@
 
             <div class="ctl">
               <div class="ctl-top">
-                <label for="slRs">Sensor R_s</label>
+                <label for="slRs">Sensor R<sub>s</sub></label>
                 <span class="ctl-num-wrap"><input id="numRs" type="number" min="0.5" max="100" step="0.5" value="10"><span class="ctl-u">kΩ</span></span>
               </div>
               <input id="slRs" type="range" min="0.5" max="100" step="0.5" value="10">
@@ -377,7 +408,7 @@
 
             <div class="ctl">
               <div class="ctl-top">
-                <label for="slRload">ADC Load R_L</label>
+                <label for="slRload">ADC Load R<sub>L</sub></label>
                 <span class="ctl-num-wrap"><input id="numRload" type="number" min="1" max="1000" step="1" value="100"><span class="ctl-u">kΩ</span></span>
               </div>
               <input id="slRload" type="range" min="1" max="1000" step="1" value="100">
@@ -393,7 +424,11 @@
           </div>
 
           <div class="note">
-            <strong>Arduino ADC rule:</strong> Keep source impedance <math><msub><mi>R</mi><mtext>top</mtext></msub><mo>∥</mo><msub><mi>R</mi><mi>s</mi></msub><mo>≪</mo><msub><mi>R</mi><mtext>load</mtext></msub></math> (under 10 kΩ for AVR ADC) to prevent loading sag, and pick <math><msub><mi>R</mi><mtext>top</mtext></msub><mo>≈</mo><msub><mi>R</mi><mi>s</mi></msub></math> at mid-range for peak sensitivity.
+            <span class="note-title">Loaded Divider &amp; ADC Rule</span>
+            <math display="block">
+              <msub><mi>V</mi><mtext>loaded</mtext></msub><mo>=</mo><msub><mi>V</mi><mtext>in</mtext></msub><mfrac><msub><mi>R</mi><mtext>eff</mtext></msub><mrow><msub><mi>R</mi><mtext>top</mtext></msub><mo>+</mo><msub><mi>R</mi><mtext>eff</mtext></msub></mrow></mfrac>
+            </math>
+            <p class="note-sub">Keep <math><msub><mi>R</mi><mtext>top</mtext></msub><mo>∥</mo><msub><mi>R</mi><mi>s</mi></msub><mo>≪</mo><msub><mi>R</mi><mi>L</mi></msub></math> (under 10 kΩ for AVR) to limit sag; match <math><msub><mi>R</mi><mtext>top</mtext></msub><mo>≈</mo><msub><mi>R</mi><mi>s</mi></msub></math> mid-range.</p>
           </div>
         </div>
 
@@ -500,7 +535,7 @@
             </div>
             <div class="exp-card">
               <div class="exp-title">2. Matching <math><msub><mi>R</mi><mtext>top</mtext></msub></math> to the Operating Range</div>
-              <p><strong>Setup:</strong> Reset to defaults with <em>Compare R_top</em> ON.</p>
+              <p><strong>Setup:</strong> Reset to defaults with <em>Compare R<sub>top</sub></em> ON.</p>
               <div class="exp-pred"><strong>Predict first:</strong> Compare the slope of the solid curve (<math><msub><mi>R</mi><mtext>top</mtext></msub><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>) vs the dashed purple curve (<math><mn>40</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>) near <math><msub><mi>R</mi><mi>s</mi></msub><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math> vs <math><mn>40</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>. Where is each steepest?</div>
               <p><strong>Try it:</strong> Sweep <math><msub><mi>R</mi><mtext>top</mtext></msub></math> to <math><mn>40</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math> and observe how the steepest region shifts horizontally along log <math><msub><mi>R</mi><mi>s</mi></msub></math>.</p>
               <details class="exp-ans"><summary>Reveal expected observation</summary><p>The divider's fractional sensitivity peaks right where <math><msub><mi>R</mi><mtext>top</mtext></msub><mo>=</mo><msub><mi>R</mi><mi>s</mi></msub></math>. Choosing <math><msub><mi>R</mi><mtext>top</mtext></msub></math> near the middle of your sensor's target range maximizes ADC counts per decade of light or temperature.</p></details>
@@ -604,6 +639,106 @@
     return Math.abs(v) < eps ? 0 : v;
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, w, h, margin = 4) {
     const boxes = [];
     const gap = 3;
@@ -629,9 +764,10 @@
       const fpx = parseFloat((font.match(/([\d.]+)px/) || [0, 12])[1]);
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 2);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 2));
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [
         [0, 0], [0, -dy], [0, dy], [dx, 0], [-dx, 0],
@@ -671,9 +807,10 @@
         ctx.beginPath(); ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 4); ctx.stroke();
       }
       ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5, {
+        align: "center",
+        baseline: "middle"
+      });
       ctx.restore();
       boxes.push(chosen);
       return true;
@@ -796,7 +933,7 @@
       return { k: "NTC Temp", v: fmtSig(snap0(tempC, 0.05), 3) + " °C" };
     }
     const pct = (state.Vin > 0 ? compute(state).Vloaded / state.Vin : 0) * 100;
-    return { k: "V_out / V_in", v: fmtSig(snap0(pct, 1e-6), 3) + " %" };
+    return { k: "V<sub>loaded</sub> / V<sub>in</sub>", v: fmtSig(snap0(pct, 1e-6), 3) + " %" };
   }
 
   function drawDividerSchematic(ctx, placer, x, y, w, h, r, stacked) {
@@ -821,7 +958,7 @@
     ctx.stroke();
     ctx.fillStyle = "#0369a1";
     ctx.beginPath(); ctx.arc(cx, topY, stacked ? 3.2 : 3.8, 0, Math.PI * 2); ctx.fill();
-    placer.place("V_in = " + fmtSI(snap0(r.Vin), "V", { sig: 3 }), cx, topY - 13, {
+    placer.place("V_{in} = " + fmtSI(snap0(r.Vin), "V", { sig: 3 }), cx, topY - 13, {
       font: (stacked ? "700 12px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
       color: "#0369a1", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
@@ -871,12 +1008,12 @@
     const r1MidY = r1Y + rBoxH / 2;
     const lblRightX = cx - rBoxW / 2 - 7;
     if (stacked) {
-      placer.place("R_top " + fmtOhm(r.Rtop), lblRightX, r1MidY, {
+      placer.place("R_{top} " + fmtOhm(r.Rtop), lblRightX, r1MidY, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
         color: "#0369a1", align: "right", bg: "rgba(255,255,255,0.88)", padX: 3, padY: 1, offsets: [[0, 0]]
       });
     } else {
-      placer.place("R_top", lblRightX, r1MidY - 9, {
+      placer.place("R_{top}", lblRightX, r1MidY - 9, {
         font: "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace",
         color: "#0369a1", align: "right", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
       });
@@ -909,7 +1046,7 @@
       ctx.stroke();
     }
     const r2MidY = r2Y + rBoxH / 2;
-    const sLbl = sensorType === "ldr" ? "LDR" : sensorType === "ntc" ? "NTC" : "R_s";
+    const sLbl = sensorType === "ldr" ? "LDR" : sensorType === "ntc" ? "NTC" : "R_{s}";
     if (stacked) {
       placer.place(sLbl + " " + fmtOhm(r.Rsensor), lblRightX, r2MidY, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -940,7 +1077,7 @@
       placer.place("Arduino ADC", adcX, adcY + adcH * 0.27, {
         font: "700 12.5px system-ui, sans-serif", color: "#6d28d9", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
       });
-      placer.place("R_L=" + fmtOhm(r.Rload), adcX, adcY + adcH * 0.53, {
+      placer.place("R_{L}=" + fmtOhm(r.Rload), adcX, adcY + adcH * 0.53, {
         font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#6d28d9", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
       });
       placer.place(r.bits + "-bit input", adcX, adcY + adcH * 0.78, {
@@ -959,8 +1096,8 @@
     // V_out tap node & badge
     ctx.fillStyle = "#15803d";
     ctx.beginPath(); ctx.arc(cx, midY, stacked ? 4 : 5, 0, Math.PI * 2); ctx.fill();
-    const vOutTxt = "V_out=" + fmtSI(snap0(r.Vloaded), "V", { sig: 3 });
-    placer.place(stacked ? vOutTxt : ("V_out = " + fmtSI(snap0(r.Vloaded), "V", { sig: 3 })), (cx + adcX) / 2 + 4, midY - 14, {
+    const vOutTxt = "V_{out}=" + fmtSI(snap0(r.Vloaded), "V", { sig: 3 });
+    placer.place(stacked ? vOutTxt : ("V_{out} = " + fmtSI(snap0(r.Vloaded), "V", { sig: 3 })), (cx + adcX) / 2 + 4, midY - 14, {
       font: (stacked ? "700 12px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
       color: "#15803d", bg: "rgba(255,255,255,0.92)", padX: 3, padY: 1,
       offsets: [[0, 0], [0, -18], [0, 18]]
@@ -1157,13 +1294,13 @@
     const legY = gt - 13;
     const t1 = "— Ideal";
     placer.place(t1, lx, legY, { font: legFont, color: "#0369a1", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]] });
-    lx += ctx.measureText(t1).width + (stacked ? 12 : 18);
+    lx += measureRich(ctx, t1, legFont) + (stacked ? 12 : 18);
     const t2 = "— Loaded";
     placer.place(t2, lx, legY, { font: legFont, color: "#c2410c", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]] });
     if (showCompare) {
       const rTopAlt = r.Rtop >= 20000 ? r.Rtop / 4 : r.Rtop * 4;
-      lx += ctx.measureText(t2).width + (stacked ? 12 : 18);
-      const t3 = stacked ? "-- Alt" : "--- Alt R_top=" + fmtOhm(rTopAlt);
+      lx += measureRich(ctx, t2, legFont) + (stacked ? 12 : 18);
+      const t3 = stacked ? "-- Alt" : "--- Alt R_{top}=" + fmtOhm(rTopAlt);
       placer.place(t3, lx, legY, { font: legFont, color: "#6d28d9", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]] });
     }
 
@@ -1179,7 +1316,7 @@
         font: tickFont, color: "#58544e", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
       });
     });
-    placer.place(stacked ? "Sensor R_s (log Ω)" : "Sensor Resistance R_s (log Ω)", gx0 + pw / 2, gt + ph + 35, {
+    placer.place(stacked ? "Sensor R_{s} (log Ω)" : "Sensor Resistance R_{s} (log Ω)", gx0 + pw / 2, gt + ph + 35, {
       font: (stacked ? "700 12px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
       color: "#58544e", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
     });
@@ -1193,11 +1330,11 @@
 
     // Edge-case limit banner inside plot top
     if (r.Vin <= 1e-6) {
-      drawLimitBanner(ctx, placer, gx0 + pw / 2, gt + 16, "Supply V_in = 0 V: output is zero", "warn");
+      drawLimitBanner(ctx, placer, gx0 + pw / 2, gt + 16, "Supply V_{in} = 0 V: output is zero", "warn");
     } else if (r.loadErrorPct >= 15) {
       const msg = stacked
         ? "Heavy ADC sag (" + fmtSig(r.loadErrorPct, 3) + "% error)"
-        : "Heavy ADC loading (" + fmtSig(r.loadErrorPct, 3) + "% sag): raise R_L or lower R_top";
+        : "Heavy ADC loading (" + fmtSig(r.loadErrorPct, 3) + "% sag): raise R_{L} or lower R_{top}";
       drawLimitBanner(ctx, placer, gx0 + pw / 2, gt + 16, msg, "warn");
     }
   }
@@ -1352,7 +1489,7 @@
     const hdrFont = "700 12px system-ui, sans-serif";
     const hdrTxt = `${yTitle} vs ${xTitle}`;
     ctx.font = hdrFont;
-    const hdrFitsRight = ctx.measureText(hdrTxt).width <= (w - padL - 8);
+    const hdrFitsRight = measureRich(ctx, hdrTxt, hdrFont) <= (w - padL - 8);
     placer.place(hdrTxt, hdrFitsRight ? (padL + 2) : (w / 2), 11, {
       align: hdrFitsRight ? "left" : "center", bg: null, padX: 1, padY: 0, font: hdrFont, color: "#1e1c1a", offsets: [[0, 0]]
     });
@@ -1380,25 +1517,25 @@
   }
 
   const EX_INPUTS = [
-    { key: "Rsensor", label: "Sensor R_s", unit: "Ω", min: 500, max: 100000 },
-    { key: "Rtop", label: "Fixed R_top", unit: "Ω", min: 500, max: 100000 },
-    { key: "Rload", label: "ADC Load R_L", unit: "Ω", min: 1000, max: 1000000 },
-    { key: "Vin", label: "Supply V_in", unit: "V", min: 1, max: 12 },
-    { key: "bits", label: "ADC Bits", unit: "bit", min: 6, max: 16 }
+    { key: "Rsensor", label: "Sensor Rₛ", plotLabel: "Sensor R_{s}", unit: "Ω", min: 500, max: 100000 },
+    { key: "Rtop", label: "Fixed upper R", plotLabel: "Fixed R_{top}", unit: "Ω", min: 500, max: 100000 },
+    { key: "Rload", label: "ADC load resistance", plotLabel: "ADC Load R_{L}", unit: "Ω", min: 1000, max: 1000000 },
+    { key: "Vin", label: "Supply voltage", plotLabel: "Supply V_{in}", unit: "V", min: 1, max: 12 },
+    { key: "bits", label: "ADC Bits", plotLabel: "ADC Bits", unit: "bit", min: 6, max: 16 }
   ];
   const EX_OUTPUTS = [
-    { key: "Vloaded", label: "Loaded V_out", unit: "V" },
-    { key: "Videal", label: "Ideal V_out", unit: "V" },
-    { key: "loadErrorPct", label: "Load Error", unit: "%" },
-    { key: "adcCode", label: "ADC Code", unit: "cnt" },
-    { key: "Reff", label: "R_s ‖ R_L", unit: "Ω" }
+    { key: "Vloaded", label: "Loaded output V", plotLabel: "Loaded V_{loaded}", unit: "V" },
+    { key: "Videal", label: "Ideal output V", plotLabel: "Ideal V_{ideal}", unit: "V" },
+    { key: "loadErrorPct", label: "Load Error", plotLabel: "Load Error", unit: "%" },
+    { key: "adcCode", label: "ADC Code", plotLabel: "ADC Code", unit: "cnt" },
+    { key: "Reff", label: "Effective load R", plotLabel: "R_{s} ‖ R_{L}", unit: "Ω" }
   ];
   const SENS_SPECS = [
-    { key: "Videal", label: "Ideal V_out", unit: "V" },
-    { key: "Vloaded", label: "Loaded V_out", unit: "V" },
-    { key: "loadErrorPct", label: "Load Error", unit: "%" },
-    { key: "adcCode", label: "ADC Code", unit: "cnt" },
-    { key: "Reff", label: "R_s ‖ R_L", unit: "Ω" }
+    { key: "Videal", label: "Ideal V", html: "Ideal V<sub>ideal</sub>", unit: "V" },
+    { key: "Vloaded", label: "Loaded V", html: "Loaded V<sub>loaded</sub>", unit: "V" },
+    { key: "loadErrorPct", label: "Load Error", html: "Load Error", unit: "%" },
+    { key: "adcCode", label: "ADC Code", html: "ADC Code", unit: "cnt" },
+    { key: "Reff", label: "Effective R", html: "R<sub>s</sub> ‖ R<sub>L</sub>", unit: "Ω" }
   ];
   let lastSnap = null, prevSnap = null;
   function recordSensitivity(cur) {
@@ -1493,8 +1630,8 @@
         <h3>Ideal Unloaded Output</h3>
         ${mBlock(`${mSubT("V", "ideal")}<mo>=</mo>${mSubT("V", "in")}${mFrac(mSub("R", "s"), `${mSubT("R", "top")}<mo>+</mo>${mSub("R", "s")}`)}`)}
         <dl class="sym-list">
-          <dt>V_in</dt><dd>Divider supply voltage (V)</dd>
-          <dt>R_top, R_s</dt><dd>Fixed upper &amp; sensor lower resistances (Ω)</dd>
+          <dt>V<sub>in</sub></dt><dd>Divider supply voltage (V)</dd>
+          <dt>R<sub>top</sub>, R<sub>s</sub></dt><dd>Fixed upper &amp; sensor lower resistances (Ω)</dd>
         </dl>
         <div class="work-sub">${mStack([
           `${mSubT("V", "ideal")}<mo>=</mo>${bVin}`,
@@ -1506,7 +1643,7 @@
       `<div class="rich-card">
         <h3>Parallel Loaded Sensor Resistance</h3>
         ${mBlock(`${mSubT("R", "eff")}<mo>=</mo>${mSub("R", "s")}<mo>∥</mo>${mSub("R", "L")}<mo>=</mo>${mFrac(`${mSub("R", "s")}${mSub("R", "L")}`, `${mSub("R", "s")}<mo>+</mo>${mSub("R", "L")}`)}`)}
-        <dl class="sym-list"><dt>R_L</dt><dd>ADC input impedance (Ω)</dd></dl>
+        <dl class="sym-list"><dt>R<sub>L</sub></dt><dd>ADC input impedance (Ω)</dd></dl>
         <div class="work-sub">${mAlign([
           [mSubT("R", "eff"), `<mo>=</mo>${mFrac(`${bRs}<mo>⋅</mo>${bRL}`, `${bRs}<mo>+</mo>${bRL}`)}`],
           ["", `<mo>=</mo>${mVal(sReff)}`]
@@ -1516,7 +1653,7 @@
       `<div class="rich-card">
         <h3>Loaded Output Voltage</h3>
         ${mBlock(`${mSubT("V", "loaded")}<mo>=</mo>${mSubT("V", "in")}${mFrac(mSubT("R", "eff"), `${mSubT("R", "top")}<mo>+</mo>${mSubT("R", "eff")}`)}`)}
-        <dl class="sym-list"><dt>V_loaded</dt><dd>Actual voltage at ADC input pin (V)</dd></dl>
+        <dl class="sym-list"><dt>V<sub>loaded</sub></dt><dd>Actual voltage at ADC input pin (V)</dd></dl>
         <div class="work-sub">${mStack([
           `${mSubT("V", "loaded")}<mo>=</mo>${bVin}`,
           `<mspace width="0.6em"/><mo>⋅</mo>${mFrac(bReff, `${bRt}<mo>+</mo>${bReff}`)}`,
@@ -1527,7 +1664,7 @@
       `<div class="rich-card">
         <h3>ADC Loading Error</h3>
         ${mBlock(`${mSubT("e", "load")}<mo>=</mo>${mFrac(`${mSubT("V", "ideal")}<mo>−</mo>${mSubT("V", "loaded")}`, mSubT("V", "ideal"))}<mo>×</mo><mn>100</mn><mo>%</mo>`)}
-        <dl class="sym-list"><dt>e_load</dt><dd>Fractional voltage sag caused by R_L (%)</dd></dl>
+        <dl class="sym-list"><dt>e<sub>load</sub></dt><dd>Fractional voltage sag caused by R<sub>L</sub> (%)</dd></dl>
         <div class="work-sub">${mAlign([
           [mSubT("e", "load"), `<mo>=</mo>${mFrac(`${bVid}<mo>−</mo>${bVld}`, bVid)}<mo>×</mo><mn>100</mn><mo>%</mo>`],
           ["", `<mo>=</mo>${mVal(sErr)}`]
@@ -1568,7 +1705,7 @@
     }
     drawExplorePlot(document.getElementById("exploreCv"), {
       xs, ys, curX: state[xSpec.key], curY: cur[ySpec.key],
-      xLabel: xSpec.label, yLabel: ySpec.label, xUnit: xSpec.unit, yUnit: ySpec.unit,
+      xLabel: xSpec.plotLabel || xSpec.label, yLabel: ySpec.plotLabel || ySpec.label, xUnit: xSpec.unit, yUnit: ySpec.unit,
       logX, logY
     });
 
@@ -1595,7 +1732,7 @@
         if (sp.unit === "%") vStr = fmtSig(snap0(v, 1e-6), 3) + "%";
         else if (sp.unit === "cnt") vStr = String(Math.round(v));
         else vStr = fmtSI(snap0(v), sp.unit, { sig: 3, zeroPrefix: sp.unit === "V" ? vPre : "" });
-        return `<tr><td>${mEsc(sp.label)}</td><td>${mEsc(vStr)}</td><td class="${cls}">${dir}</td><td class="${cls}">${mEsc(pctStr)}</td></tr>`;
+        return `<tr><td>${sp.html || mEsc(sp.label)}</td><td>${mEsc(vStr)}</td><td class="${cls}">${dir}</td><td class="${cls}">${mEsc(pctStr)}</td></tr>`;
       }).join("");
     }
 
@@ -1609,8 +1746,8 @@
     const curRatio = Math.max(0.5, Math.min(40, cur.Rload / Math.max(1e-6, cur.Rth)));
     drawExplorePlot(document.getElementById("errCv"), {
       xs: errXs, ys: errYs, curX: curRatio, curY: cur.loadErrorPct,
-      xLabel: "Ratio R_L / R_th", yLabel: "Loading Error", xUnit: "", yUnit: "%",
-      logX: false, logY: false, threshY: 5, threshLabel: "5% at 19 R_th"
+      xLabel: "Ratio R_{L} / R_{th}", yLabel: "Loading Error", xUnit: "", yUnit: "%",
+      logX: false, logY: false, threshY: 5, threshLabel: "5% at 19 R_{th}"
     });
   }
 
@@ -1654,7 +1791,7 @@
     document.getElementById("roErr").textContent = fmtSig(snap0(r.loadErrorPct, 1e-6), 3) + " %";
     document.getElementById("roAdc").textContent = r.adcCode + "/" + r.maxCode;
     document.getElementById("roReff").textContent = fmtOhm(r.Reff);
-    document.getElementById("roPhysK").textContent = eq.k;
+    document.getElementById("roPhysK").innerHTML = eq.k;
     document.getElementById("roPhys").textContent = eq.v;
     draw();
     if (activeTab === "formulas") updateFormulasTab();
