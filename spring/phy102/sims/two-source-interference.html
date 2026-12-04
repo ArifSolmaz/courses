@@ -1236,6 +1236,11 @@
     ctx.restore();
     placer.reserve(pillX - 2, pillY - 2, pillW + 4, pillH + 4);
 
+    // Tier 0: Reserve source & probe markers so labels never obscure dots
+    placer.reserve(s1x - 9, s1y - 9, 18, 18);
+    placer.reserve(s2x - 9, s2y - 9, 18, 18);
+    placer.reserve(px - 10, py - 10, 20, 20);
+
     // 2. Probe P badge
     const pText = `P (${(ph.x * 100).toFixed(1)}, ${(ph.y * 100).toFixed(1)}) cm`;
     const pLeft = px > w * 0.55;
@@ -1247,16 +1252,16 @@
     });
 
     // 3. Sources S1 and S2 labels (spread apart horizontally if d is small!)
-    const tightSrc = Math.abs(s2x - s1x) < 36;
-    placer.place("S_{1}", s1x + (tightSrc ? -14 : 0), s1y + 20, {
+    const tightSrc = Math.abs(s2x - s1x) < 42;
+    placer.place("S_{1}", s1x, s1y, {
       font: "700 12px ui-monospace, monospace", color: "#ffffff", bg: "rgba(15, 23, 42, 0.82)",
       padX: 5, padY: 2, leader: true, leaderColor: "#38bdf8",
-      offsets: [[0, 0], [-14, 0], [0, -40], [-20, -24], [0, 22]]
+      offsets: [[tightSrc ? -18 : 0, 22], [tightSrc ? -22 : -14, 22], [tightSrc ? -18 : 0, -24], [-24, -22], [0, 38]]
     });
-    placer.place("S_{2}", s2x + (tightSrc ? 14 : 0), s2y + 20, {
+    placer.place("S_{2}", s2x, s2y, {
       font: "700 12px ui-monospace, monospace", color: "#ffffff", bg: "rgba(15, 23, 42, 0.82)",
       padX: 5, padY: 2, leader: true, leaderColor: "#38bdf8",
-      offsets: [[0, 0], [14, 0], [0, -40], [20, -24], [0, 22]]
+      offsets: [[tightSrc ? 18 : 0, 22], [tightSrc ? 22 : 14, 22], [tightSrc ? 18 : 0, -24], [24, -22], [0, 38]]
     });
 
     // 4. Secondary path labels r1 & r2 (gracefully yield if crowded!)

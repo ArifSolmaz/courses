@@ -994,9 +994,25 @@
   }
 
   function setMode(m) {
-    state.mode = (m === "fiber") ? "fiber" : "interface";
+    const nextMode = (m === "fiber") ? "fiber" : "interface";
+    const enteringFiber = nextMode === "fiber" && state.mode !== "fiber";
+    state.mode = nextMode;
     setActivePreset(null);
     updateModeUI();
+    if (enteringFiber) {
+      // Default to realistic Silica Fiber preset (n_core = 1.46, n_clad = 1.44) instead of n2 = 1.00
+      state.n1 = 1.46;
+      state.n2 = 1.44;
+      if (state.theta1Deg > 12.0) state.theta1Deg = 10.0;
+      const syncInp = (slId, numId, val) => {
+        const sl = document.getElementById(slId), num = document.getElementById(numId);
+        if (sl) sl.value = Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), val));
+        if (num) num.value = Number(val.toFixed(4));
+      };
+      syncInp("slN1", "numN1", state.n1);
+      syncInp("slN2", "numN2", state.n2);
+      syncInp("slTheta", "numTheta", state.theta1Deg);
+    }
     render();
   }
 

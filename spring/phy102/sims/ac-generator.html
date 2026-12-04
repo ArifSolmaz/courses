@@ -324,7 +324,7 @@
     </div>
     <div class="hdr-btns">
       <button type="button" class="hbtn" id="btnPlay">Spin</button>
-      <button type="button" class="hbtn on" id="btnCmp" aria-pressed="true">Compare 2f</button>
+      <button type="button" class="hbtn" id="btnCmp" aria-pressed="false">Compare 2f</button>
       <button type="button" class="hbtn" id="btnReset">Reset</button>
     </div>
   </header>
@@ -513,7 +513,7 @@
               <div class="exp-title">1. Double Frequency, Quadruple Power</div>
               <p><strong>Setup:</strong> Start at defaults (<math><mi>f</mi><mo>=</mo><mn>50</mn><mspace width="0.2em"/><mtext>Hz</mtext></math>, <math><msub><mi>ε</mi><mtext>max</mtext></msub><mo>=</mo><mn>94.2</mn><mspace width="0.2em"/><mtext>V</mtext></math>, <math><msub><mi>P</mi><mtext>avg</mtext></msub><mo>=</mo><mn>222</mn><mspace width="0.2em"/><mtext>W</mtext></math>).</p>
               <div class="exp-pred"><strong>Predict first:</strong> Before doubling rotation frequency from 50 Hz to 100 Hz, by what factor will peak EMF <math><msub><mi>ε</mi><mtext>max</mtext></msub></math> and average power <math><msub><mi>P</mi><mtext>avg</mtext></msub></math> grow?</div>
-              <p><strong>Try it:</strong> Set Rotation freq <math><mi>f</mi></math> to 100 Hz (and notice the dashed purple 2f comparison curve).</p>
+              <p><strong>Try it:</strong> Set Rotation freq <math><mi>f</mi></math> to 100 Hz (or toggle <strong>Compare 2f</strong> to overlay the dashed purple 2f comparison curve).</p>
               <details class="exp-ans"><summary>Reveal expected observation</summary><p>Doubling <math><mi>f</mi></math> doubles both the oscillation rate and the peak amplitude (<math><msub><mi>ε</mi><mtext>max</mtext></msub></math> rises from 94.2 V to 188 V). Because power goes as voltage squared, <math><msub><mi>P</mi><mtext>avg</mtext></msub></math> quadruples from 222 W to 888 W.</p></details>
             </div>
             <div class="exp-card">
@@ -566,7 +566,7 @@
     freq: DEFAULTS.freq,
     R: DEFAULTS.R,
     t: DEFAULTS.t,
-    compare: true,
+    compare: false,
     playing: false
   };
 
@@ -952,8 +952,8 @@
       ctx.beginPath();
       ctx.arc(cx, cy, arcR, 0, -radNorm, true);
       ctx.stroke();
-      if (!stacked) {
-        const midA = -radNorm * 0.5;
+      if (!stacked && degNorm >= 22 && degNorm <= 338) {
+        const midA = Math.abs(degNorm - 180) < 18 ? -radNorm * 0.35 : -radNorm * 0.5;
         placer.place("θ", cx + Math.cos(midA) * (arcR + 13), cy + Math.sin(midA) * (arcR + 13), {
           font: monoFont, color: "#0369a1", bg: "rgba(255,255,255,0.85)", padX: 2, padY: 1
         });
@@ -1137,9 +1137,20 @@
     placer.place(stacked ? "ε(t) & Φ_{B}(t)" : "ε(t) & Φ_{B}(t) (90° shift)", rx0, pTop1 - 11, {
       align: "left", font: titleFont, color: "#1e1c1a", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
-    placer.place(state.compare ? "—ε  --Φ_{B}  ··2f" : "—ε(t)  --Φ_{B}(t)", rx1, pTop1 - 11, {
-      align: "right", font: tickFont, color: "#c2410c", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
-    });
+    {
+      let lx = rx1;
+      const gapL = stacked ? 7 : 10;
+      if (state.compare) {
+        const s2f = "··2f";
+        placer.place(s2f, lx, pTop1 - 11, { align: "right", font: tickFont, color: "#6d28d9", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+        lx -= measureRich(ctx, s2f, tickFont) + gapL;
+      }
+      const sPhi = state.compare ? "--Φ_{B}" : "--Φ_{B}(t)";
+      placer.place(sPhi, lx, pTop1 - 11, { align: "right", font: tickFont, color: "#0369a1", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+      lx -= measureRich(ctx, sPhi, tickFont) + gapL;
+      const sEmf = state.compare ? "—ε" : "—ε(t)";
+      placer.place(sEmf, lx, pTop1 - 11, { align: "right", font: tickFont, color: "#c2410c", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+    }
     placer.place(ePosLbl, rx0 - 5, pTop1 + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     placer.place("0 V", rx0 - 5, midY1, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     placer.place(eNegLbl, rx0 - 5, pBot1 - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
@@ -1709,6 +1720,12 @@
 
   function resetAll() {
     stopAnim();
+    state.compare = false;
+    const cmpBtn = document.getElementById("btnCmp");
+    if (cmpBtn) {
+      cmpBtn.classList.remove("on");
+      cmpBtn.setAttribute("aria-pressed", "false");
+    }
     ctlN.setSI(DEFAULTS.N);
     ctlA.setSI(DEFAULTS.A);
     ctlB.setSI(DEFAULTS.B);

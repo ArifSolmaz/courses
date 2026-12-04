@@ -1046,17 +1046,34 @@
     const span = Math.max(1e-6, logMax - logMin);
     const fToX = ff => x0 + Math.min(1, Math.max(0, (Math.log10(Math.max(1e-6, ff)) - logMin) / span)) * pw;
     const pts = [];
-    const Np = 180;
+    // Full-range uniform log sweep
+    const Np = 200;
     for (let i = 0; i <= Np; i++) {
       pts.push(Math.pow(10, logMin + (i / Np) * span));
     }
-    const qEff = Math.max(1, m.Q);
-    for (let k = -28; k <= 28; k++) {
-      const ff = m.f0 * (1 + k / (10 * qEff));
-      if (ff > fMin && ff < fMax) pts.push(ff);
+    // Adaptive multi-scale sampling around f0 covering both main BW and 2Q (--R/2) peak
+    const bw = m.f0 / Math.max(0.5, m.Q);
+    const bwCmp = bw * 0.5;
+    if (m.f0 > fMin && m.f0 < fMax) pts.push(m.f0);
+    if (state.freq > fMin && state.freq < fMax) pts.push(state.freq);
+    const coreK = [0.02, 0.05, 0.1, 0.16, 0.24, 0.35, 0.5, 0.7, 1.0];
+    for (let i = 0; i < coreK.length; i++) {
+      const df = coreK[i] * bwCmp;
+      if (m.f0 - df > fMin) pts.push(m.f0 - df);
+      if (m.f0 + df < fMax) pts.push(m.f0 + df);
+    }
+    const wingK = [0.65, 0.85, 1.1, 1.4, 1.8, 2.4, 3.2, 4.4, 6.0, 8.5, 12.0, 18.0, 26.0];
+    for (let i = 0; i < wingK.length; i++) {
+      const df = wingK[i] * bw;
+      if (m.f0 - df > fMin) pts.push(m.f0 - df);
+      if (m.f0 + df < fMax) pts.push(m.f0 + df);
     }
     pts.sort((a, b) => a - b);
-    return { fMin, fMax, fToX, pts };
+    const uniq = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i] > uniq[uniq.length - 1] * (1 + 1e-9)) uniq.push(pts[i]);
+    }
+    return { fMin, fMax, fToX, pts: uniq };
   }
 
   function drawSeriesRLCCircuit(ctx, placer, w, circH, narrow, m) {
@@ -1884,19 +1901,30 @@
     }
     const useLogX = exLogXEl.checked && xDef.min > 0 && xDef.max > xDef.min;
     const N = 120;
-    const xs = [], ys = [];
-    for (let i = 0; i <= N; i++) {
-      let xv;
-      if (xDef.key === "freq") {
-        // Log-spaced sweep centered on f0 & slider range so sharp resonance peaks render cleanly
-        const lo = Math.min(xDef.min, Math.max(1, curM.f0 / 4));
-        const hi = Math.max(xDef.max, curM.f0 * 4);
-        xv = Math.pow(10, Math.log10(lo) + (i / N) * (Math.log10(hi) - Math.log10(lo)));
-      } else if (useLogX) {
-        xv = xDef.min * Math.pow(xDef.max / xDef.min, i / N);
-      } else {
-        xv = xDef.min + (i / N) * (xDef.max - xDef.min);
+    let rawXs = [];
+    if (xDef.key === "freq") {
+      // Full-range log sweep + dense adaptive sampling around f0 ± k*BW so narrow high-Q peaks resolve exactly
+      const lo = Math.min(xDef.min, Math.max(1, curM.f0 / 4));
+      const hi = Math.max(xDef.max, curM.f0 * 4);
+      for (let i = 0; i <= N; i++) {
+        rawXs.push(Math.pow(10, Math.log10(lo) + (i / N) * (Math.log10(hi) - Math.log10(lo))));
       }
+      const bw = curM.f0 / Math.max(0.5, curM.Q);
+      if (curM.f0 >= lo && curM.f0 <= hi) rawXs.push(curM.f0);
+      [0.05, 0.12, 0.25, 0.45, 0.7, 1.0, 1.5, 2.2, 3.5, 5.5, 9.0, 15.0].forEach(k => {
+        if (curM.f0 - k * bw >= lo) rawXs.push(curM.f0 - k * bw);
+        if (curM.f0 + k * bw <= hi) rawXs.push(curM.f0 + k * bw);
+      });
+      rawXs.sort((a, b) => a - b);
+    } else {
+      for (let i = 0; i <= N; i++) {
+        rawXs.push(useLogX ? xDef.min * Math.pow(xDef.max / xDef.min, i / N) : xDef.min + (i / N) * (xDef.max - xDef.min));
+      }
+    }
+    const xs = [], ys = [];
+    for (let i = 0; i < rawXs.length; i++) {
+      const xv = rawXs[i];
+      if (xs.length && xv <= xs[xs.length - 1] * (1 + 1e-9)) continue;
       const ov = {}; ov[xDef.key] = xv;
       const res = computeModel(ov);
       xs.push(xv);

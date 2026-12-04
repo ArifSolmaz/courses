@@ -1141,6 +1141,11 @@
     if (sys === "ac_generator") return fmtSI(v, "V", { sig: 3 });
     return fmtSI(v, "m", { sig: 3 });
   }
+  function fmtErrPct(pct, sig = 3) {
+    if (!Number.isFinite(pct)) return "—";
+    if (pct < 0.005) return "0.00";
+    return fmtSig(pct, sig);
+  }
 
   function drawConfigurationDiagram(ctx, placer, x, y, w, h, ph) {
     const narrow = w < 480;
@@ -1394,8 +1399,8 @@
 
     const padL = ph.system === "two_lens_camera" ? 16 : Math.max(52, Math.ceil(maxTickW + 14));
     const padR = 16;
-    const padT = 30;
-    const padB = 30;
+    const padT = 36;
+    const padB = 28;
     const pw = Math.max(60, w - padL - padR);
     const phH = Math.max(44, h - padT - padB);
     const px0 = x + padL, py0 = y + padT, pyBot = py0 + phH;
@@ -1405,14 +1410,14 @@
     const badgeCol = good ? "#15803d" : (close ? "#0369a1" : "#b91c1c");
     const verdict = narrow
       ? (good
-        ? `VERIFIED! ${fmtVal(ph.system, ph.trueValue)} (${fmtSig(ph.relErrorPct, 2)}%)`
-        : `${fmtVal(ph.system, ph.trueValue)} vs ${fmtVal(ph.system, ph.prediction)} (${fmtSig(ph.relErrorPct, 2)}%)`)
+        ? `VERIFIED! ${fmtVal(ph.system, ph.trueValue)} (${fmtErrPct(ph.relErrorPct, 2)}%)`
+        : `${fmtVal(ph.system, ph.trueValue)} vs ${fmtVal(ph.system, ph.prediction)} (${fmtErrPct(ph.relErrorPct, 2)}%)`)
       : (good
-        ? `VERIFIED! Exact ${fmtVal(ph.system, ph.trueValue)} (${fmtSig(ph.relErrorPct, 3)}% error)`
+        ? `VERIFIED! Exact ${fmtVal(ph.system, ph.trueValue)} (${fmtErrPct(ph.relErrorPct, 3)}% error)`
         : (close
-          ? `CLOSE! Exact ${fmtVal(ph.system, ph.trueValue)} vs Pred ${fmtVal(ph.system, ph.prediction)} (${fmtSig(ph.relErrorPct, 3)}%)`
-          : `CHECK MATH: Exact ${fmtVal(ph.system, ph.trueValue)} vs Pred ${fmtVal(ph.system, ph.prediction)} (${fmtSig(ph.relErrorPct, 3)}%)`));
-    placer.place(verdict, x + 10, y + 15, {
+          ? `CLOSE! Exact ${fmtVal(ph.system, ph.trueValue)} vs Pred ${fmtVal(ph.system, ph.prediction)} (${fmtErrPct(ph.relErrorPct, 3)}%)`
+          : `CHECK MATH: Exact ${fmtVal(ph.system, ph.trueValue)} vs Pred ${fmtVal(ph.system, ph.prediction)} (${fmtErrPct(ph.relErrorPct, 3)}%)`));
+    placer.place(verdict, x + 10, y + 14, {
       font: "700 12px ui-monospace, monospace", color: badgeCol, align: "left", offsets: [[0, 0]]
     });
 
@@ -1426,7 +1431,7 @@
       const toX = f => px0 + (f / fMax) * pw;
       const toY = g => pyBot - g * phH;
 
-      const vals = narrow ? [0, 0.5, 1.0] : [0, 0.5, 0.707, 1.0];
+      const vals = (narrow || phH < 110) ? [0, 0.5, 1.0] : [0, 0.5, 0.707, 1.0];
       vals.forEach(v => {
         const yy = toY(v);
         ctx.strokeStyle = "#eceae3";
@@ -1435,10 +1440,10 @@
           font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", offsets: [[0, 0]]
         });
       });
-      placer.place("|H(f)| (gain)", px0 + pw - 4, y + 15, {
+      placer.place("|H(f)| (gain)", px0 + pw - 4, y + 14, {
         font: "700 12px ui-monospace, monospace", color: "#58544e", align: "right",
-        bg: "rgba(255,255,255,0.88)", padX: 3, padY: 1,
-        offsets: [[0, 0], [0, 22]]
+        bg: "rgba(255,255,255,0.90)", padX: 3, padY: 1,
+        offsets: [[0, 0], [0, 32]]
       });
 
       ctx.beginPath();
@@ -1474,6 +1479,17 @@
       ctx.fillStyle = "#c2410c";
       ctx.beginPath(); ctx.arc(ex, pyPred, 4.8, 0, Math.PI * 2); ctx.fill();
       markDrawn("prediction_marker");
+
+      if (ph.prediction > 1.0 || ph.prediction < 0) {
+        const offLbl = ph.prediction > 1.0
+          ? `Pred=${fmtSig(ph.prediction, 3)} (off-scale ↑)`
+          : `Pred=${fmtSig(ph.prediction, 3)} (off-scale ↓)`;
+        placer.place(offLbl, px0 + pw - 6, ph.prediction > 1.0 ? py0 + 13 : pyBot - 13, {
+          font: "700 12px ui-monospace, monospace", color: "#c2410c",
+          bg: "rgba(255,247,237,0.94)", border: "#c2410c", align: "right", padX: 5, padY: 1,
+          offsets: [[0, 0], [0, 20], [-60, 0]]
+        });
+      }
 
       const cap = narrow
         ? `f (0..${fmtSI(fMax, "Hz", { sig: 3 })}) • Grn: Exact, Org: Pred`
@@ -1565,11 +1581,26 @@
         ctx.beginPath(); ctx.moveTo(toX(xFinal), cy); ctx.lineTo(toX(xFinal), toY(h2)); ctx.stroke();
       }
 
-      const xpClamped = Math.max(px0 + 4, Math.min(px0 + pw - 4, toX(xPred)));
+      const xpRaw = toX(xPred);
+      const predOffRight = xpRaw > px0 + pw - 4;
+      const predOffLeft = xpRaw < px0 + 4;
+      const xpClamped = Math.max(px0 + 4, Math.min(px0 + pw - 4, xpRaw));
       ctx.strokeStyle = "#c2410c"; ctx.lineWidth = 2.0; ctx.setLineDash([5, 3]);
       ctx.beginPath(); ctx.moveTo(xpClamped, py0 + 4); ctx.lineTo(xpClamped, pyBot - 4); ctx.stroke();
       ctx.setLineDash([]);
       markDrawn("prediction_marker");
+
+      if (predOffRight || predOffLeft) {
+        const offLbl = predOffRight
+          ? `Pred ${fmtVal(ph.system, ph.prediction)} →`
+          : `← Pred ${fmtVal(ph.system, ph.prediction)}`;
+        placer.place(offLbl, predOffRight ? px0 + pw - 8 : px0 + 8, py0 + 14, {
+          font: "700 12px ui-monospace, monospace", color: "#c2410c",
+          bg: "rgba(255,247,237,0.94)", border: "#c2410c",
+          align: predOffRight ? "right" : "left", padX: 5, padY: 1,
+          offsets: [[0, 0], [0, 20]]
+        });
+      }
 
       const cap = narrow
         ? "Optical Axis • Green: Exact I_{2}, Orange: Pred"
@@ -1599,7 +1630,7 @@
     } else {
       roTrue.textContent = fmtVal(ph.system, ph.trueValue);
       roTrue.className = "ro-v good";
-      roErr.textContent = `${fmtSig(ph.relErrorPct, 3)} %`;
+      roErr.textContent = `${fmtErrPct(ph.relErrorPct, 3)} %`;
       roErr.className = "ro-v " + (ph.relErrorPct <= 5.0 ? "good" : "warn");
 
       if (ph.system === "rc_filter") {

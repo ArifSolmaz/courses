@@ -304,7 +304,7 @@
       gap: 3px; padding: 2px 6px 3px;
     }
     .ro { padding: 2px 5px; }
-    .ro-k { font-size: 12px; line-height: 1.1; }
+    .ro-k { font-size: 12px; line-height: 1.18; padding-bottom: 3px; }
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
       display: flex; flex-direction: column; gap: 3px;
@@ -1156,10 +1156,66 @@
     ctx.clearRect(0, 0, w, h);
     const placer = createLabelPlacer(ctx, w, h, 4);
 
-    // Compute tight world bounds around actual trajectory & ghostTrail so motion fills canvas cleanly
+    // Precompute live velocity & force vector geometry so viewport pads keep particle + vectors cleanly inside canvas
+    const spd = Math.hypot(state.vx, state.vy);
+    const FeY = state.q * state.E;
+    const FbX = state.q * state.vy * state.B;
+    const FbY = -state.q * state.vx * state.B;
+    const Fx = FbX;
+    const Fy = FeY + FbY;
+    const Fmag = Math.hypot(Fx, Fy);
+    const FeMag = Math.abs(FeY);
+    const FbMag = Math.hypot(FbX, FbY);
+    const refF = Math.max(FeMag, FbMag, Math.abs(state.q) * Math.max(state.v0, spd) * Math.abs(state.B));
+    const balanced = (refF > 1e-30 && FeMag > 1e-30 && FbMag > 1e-30 && Fmag < 0.14 * refF);
+
+    let vLen = 0, vxN = 0, vyN = 0;
+    if (spd > 1e-6) {
+      vxN = state.vx / spd; vyN = state.vy / spd;
+      const vRatio = spd / Math.max(1e-6, state.v0);
+      const baseV = narrow ? 36 : 56;
+      vLen = Math.max(narrow ? 24 : 32, Math.min(narrow ? 50 : 76, baseV * vRatio));
+    }
+    const baseF = narrow ? 36 : 56;
+    let fLen = 0, fxN = 0, fyN = 0, eLen = 0, bLen = 0, bxN = 0, byN = 0;
+    const eSign = FeY >= 0 ? -1 : 1;
+    if (refF > 1e-30) {
+      if (balanced) {
+        eLen = narrow ? 34 : 50;
+        bLen = narrow ? 34 : 50;
+        bxN = FbX / FbMag; byN = FbY / FbMag;
+      } else if (Fmag > 1e-30) {
+        fxN = Fx / Fmag; fyN = Fy / Fmag;
+        fLen = Math.max(narrow ? 24 : 32, Math.min(narrow ? 50 : 76, baseF * (Fmag / refF)));
+        if (FeMag > 0.08 * refF && FbMag > 0.08 * refF && !narrow) {
+          eLen = Math.max(22, Math.min(60, baseF * (FeMag / refF)));
+        }
+      }
+    }
+
+    // Pixel reach of live vectors in screen coordinates (+x right, +y down)
+    let vecL = 16, vecR = 16, vecT = 16, vecB = 16;
+    const addVecReach = (dxPx, dyPx) => {
+      if (dxPx < 0) vecL = Math.max(vecL, -dxPx + 24);
+      if (dxPx > 0) vecR = Math.max(vecR, dxPx + 24);
+      if (dyPx < 0) vecT = Math.max(vecT, -dyPx + 22);
+      if (dyPx > 0) vecB = Math.max(vecB, dyPx + 22);
+    };
+    if (vLen > 0) addVecReach(vxN * vLen, -vyN * vLen);
+    if (balanced) {
+      addVecReach(0, eSign * eLen);
+      addVecReach(bxN * bLen, -byN * bLen);
+    } else if (fLen > 0) {
+      addVecReach(fxN * fLen, -fyN * fLen);
+      if (eLen > 0) addVecReach(0, eSign * eLen);
+    }
+
+    // Compute tight world bounds around trajectory, ghostTrail, and current particle so motion + vectors stay clearly visible
     const rc = rCycOf();
     const refScale = rc > 0 ? rc : Math.max(1e-6, state.v0 * Math.max(state.t, 1e-7));
-    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    let minX = state.x, maxX = state.x, minY = state.y, maxY = state.y;
+    if (0 < minX) minX = 0; if (0 > maxX) maxX = 0;
+    if (0 < minY) minY = 0; if (0 > maxY) maxY = 0;
     trail.forEach(p => {
       if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
       if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
@@ -1180,14 +1236,22 @@
       minY = mid - 0.5 * minSpan; maxY = mid + 0.5 * minSpan;
     }
 
-    const padL = narrow ? 32 : 48;
-    const padR = narrow ? 32 : 48;
-    const padT = (narrow ? 46 : 64) + (showMassSpec ? 20 : 0);
-    const padB = narrow ? 46 : 52;
+    const basePadL = narrow ? 36 : 52;
+    const basePadR = narrow ? 38 : 54;
+    const basePadT = (narrow ? 48 : 66) + (showMassSpec ? 20 : 0);
+    const basePadB = narrow ? 46 : 52;
+    const pFracX = (state.x - minX) / Math.max(1e-12, maxX - minX);
+    const pFracY = (state.y - minY) / Math.max(1e-12, maxY - minY);
+    const maxExtraX = Math.floor(w * 0.16);
+    const maxExtraY = Math.floor(h * 0.14);
+    const padL = Math.min(basePadL + maxExtraX, Math.max(basePadL, pFracX < 0.30 ? Math.ceil(vecL + 10) : basePadL));
+    const padR = Math.min(basePadR + maxExtraX, Math.max(basePadR, pFracX > 0.70 ? Math.ceil(vecR + 10) : basePadR));
+    const padT = Math.min(basePadT + maxExtraY, Math.max(basePadT, pFracY > 0.70 ? Math.ceil(vecT + 14) : basePadT));
+    const padB = Math.min(basePadB + maxExtraY, Math.max(basePadB, pFracY < 0.30 ? Math.ceil(vecB + 14) : basePadB));
     const vw = Math.max(80, w - padL - padR);
     const vh = Math.max(80, h - padT - padB);
-    const spanX = Math.max(1e-9, (maxX - minX) * 1.24);
-    const spanY = Math.max(1e-9, (maxY - minY) * 1.24);
+    const spanX = Math.max(1e-9, (maxX - minX) * 1.18);
+    const spanY = Math.max(1e-9, (maxY - minY) * 1.18);
     const scale = Math.min(vw / spanX, vh / spanY);
     const cxWorld = 0.5 * (minX + maxX);
     const cyWorld = 0.5 * (minY + maxY);
@@ -1346,7 +1410,12 @@
     // Particle screen coordinates & reserve particle circle (+ / − symbol inside)
     const px = sx(state.x), py = sy(state.y);
     const pRad = narrow ? 8 : 9;
-    placer.reserve(px - pRad - 2, py - pRad - 2, pRad * 2 + 4, pRad * 2 + 4);
+    const particleOffscreen = (px < 10 || px > w - 10 || py < 10 || py > h - 10);
+    if (!particleOffscreen) {
+      placer.reserve(px - pRad - 2, py - pRad - 2, pRad * 2 + 4, pRad * 2 + 4);
+    } else {
+      drawLimitBanner(ctx, placer, w, narrow ? 46 : 22, "Particle exited view", "warn");
+    }
 
     // Optional limit banner when B = 0
     if (Math.abs(state.B) < 1e-6 && Math.abs(state.E) < 1e-3) {
@@ -1354,19 +1423,16 @@
     }
 
     // Live velocity (v) & Lorentz force (F) vectors (arrows first, labels via LabelPlacer!)
-    const spd = Math.hypot(state.vx, state.vy);
     const vecFont = (narrow ? "700 12px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
     const subFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
     const pendingLabels = [];
 
-    if (spd > 1e-6) {
-      const vxN = state.vx / spd, vyN = state.vy / spd;
-      const vRatio = spd / Math.max(1e-6, state.v0);
-      const baseV = narrow ? 36 : 58;
-      const vLen = Math.max(narrow ? 26 : 34, Math.min(narrow ? 52 : 82, baseV * vRatio));
+    if (!particleOffscreen && vLen > 0) {
       const tx = px + vxN * vLen;
       const ty = py - vyN * vLen;
       drawVectorArrow(ctx, px, py, tx, ty, "#15803d", narrow ? 2.4 : 3.0, narrow ? 8 : 10, false);
+      placer.reserve(px + vxN * vLen * 0.52 - 7, py - vyN * vLen * 0.52 - 7, 14, 14);
+      placer.reserve(tx - 6, ty - 6, 12, 12);
       pendingLabels.push({
         text: "v", ax: tx + vxN * 14, ay: ty - vyN * 14,
         color: "#15803d", font: vecFont, leader: true
@@ -1374,50 +1440,37 @@
       markDrawn("velocity_arrow");
     }
 
-    const FeY = state.q * state.E;
-    const FbX = state.q * state.vy * state.B;
-    const FbY = -state.q * state.vx * state.B;
-    const Fx = FbX;
-    const Fy = FeY + FbY;
-    const Fmag = Math.hypot(Fx, Fy);
-    const FeMag = Math.abs(FeY);
-    const FbMag = Math.hypot(FbX, FbY);
-    const refF = Math.max(FeMag, FbMag, Math.abs(state.q) * Math.max(state.v0, spd) * Math.abs(state.B));
-
-    if (refF > 1e-30) {
-      const baseF = narrow ? 36 : 58;
-      const balanced = (FeMag > 1e-30 && FbMag > 1e-30 && Fmag < 0.14 * refF);
+    if (!particleOffscreen && refF > 1e-30) {
       if (balanced) {
-        const eLen = narrow ? 34 : 52;
-        const bLen = narrow ? 34 : 52;
-        const eSign = FeY >= 0 ? -1 : 1;
-        drawVectorArrow(ctx, px, py, px, py + eSign * eLen, "#d97706", narrow ? 2.2 : 2.6, narrow ? 8 : 9.5, false);
+        const ety = py + eSign * eLen;
+        drawVectorArrow(ctx, px, py, px, ety, "#d97706", narrow ? 2.2 : 2.6, narrow ? 8 : 9.5, false);
+        placer.reserve(px - 6, ety - 6, 12, 12);
         pendingLabels.push({
           text: "F_{E}", ax: px + (narrow ? 22 : 26), ay: py + eSign * (eLen * 0.78),
           color: "#b45309", font: subFont, leader: true
         });
-        const bxN = FbX / FbMag, byN = FbY / FbMag;
-        drawVectorArrow(ctx, px, py, px + bxN * bLen, py - byN * bLen, "#dc2626", narrow ? 2.2 : 2.6, narrow ? 8 : 9.5, false);
+        const btx = px + bxN * bLen, bty = py - byN * bLen;
+        drawVectorArrow(ctx, px, py, btx, bty, "#dc2626", narrow ? 2.2 : 2.6, narrow ? 8 : 9.5, false);
+        placer.reserve(btx - 6, bty - 6, 12, 12);
         pendingLabels.push({
           text: "F_{B}", ax: px + bxN * (bLen * 0.78) + (narrow ? 22 : 26), ay: py - byN * (bLen * 0.78),
           color: "#dc2626", font: subFont, leader: true
         });
         markDrawn("force_arrow");
-      } else if (Fmag > 1e-30) {
-        const fxN = Fx / Fmag, fyN = Fy / Fmag;
-        const fLen = Math.max(narrow ? 26 : 34, Math.min(narrow ? 52 : 80, baseF * (Fmag / refF)));
+      } else if (fLen > 0) {
         const ftx = px + fxN * fLen;
         const fty = py - fyN * fLen;
-        if (FeMag > 0.08 * refF && FbMag > 0.08 * refF && !narrow) {
-          const eLen = Math.max(22, Math.min(62, baseF * (FeMag / refF)));
-          const eSign = FeY >= 0 ? -1 : 1;
-          drawVectorArrow(ctx, px, py, px, py + eSign * eLen, "rgba(217, 119, 6, 0.75)", 1.9, 8, true);
+        if (eLen > 0) {
+          const ety = py + eSign * eLen;
+          drawVectorArrow(ctx, px, py, px, ety, "rgba(217, 119, 6, 0.75)", 1.9, 8, true);
+          placer.reserve(px - 5, ety - 5, 10, 10);
           pendingLabels.push({
-            text: "F_{E}", ax: px + 22, ay: py + eSign * eLen,
+            text: "F_{E}", ax: px + 22, ay: ety,
             color: "#b45309", font: subFont, leader: true, priority: 2
           });
         }
         drawVectorArrow(ctx, px, py, ftx, fty, "#dc2626", narrow ? 2.4 : 3.0, narrow ? 8 : 10, false);
+        placer.reserve(ftx - 6, fty - 6, 12, 12);
         pendingLabels.push({
           text: "F", ax: ftx + fxN * 14, ay: fty - fyN * 14,
           color: "#dc2626", font: vecFont, leader: true, priority: 1
@@ -1427,17 +1480,19 @@
     }
 
     // Particle circle + charge sign on top of vector tails (>= 12px!)
-    ctx.fillStyle = state.q > 0 ? "#0369a1" : "#c2410c";
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(px, py, pRad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    drawRich(ctx, state.q > 0 ? "+" : "−", px, py + 0.5, {
-      font: (narrow ? "700 12px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
-      color: "#ffffff",
-      align: "center",
-      baseline: "middle"
-    });
-    markDrawn("particle");
+    if (!particleOffscreen) {
+      ctx.fillStyle = state.q > 0 ? "#0369a1" : "#c2410c";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px, py, pRad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      drawRich(ctx, state.q > 0 ? "+" : "−", px, py + 0.5, {
+        font: (narrow ? "700 12px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
+        color: "#ffffff",
+        align: "center",
+        baseline: "middle"
+      });
+      markDrawn("particle");
+    }
 
     // Place all vector labels with collision avoidance (primary v & F first, F_E last)
     pendingLabels.sort((a, b) => (a.priority || 0) - (b.priority || 0));

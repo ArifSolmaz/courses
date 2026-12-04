@@ -307,7 +307,7 @@
       gap: 3px; padding: 2px 6px 3px;
     }
     .ro { padding: 2px 5px; }
-    .ro-k { font-size: 12px; line-height: 1.1; }
+    .ro-k { font-size: 12px; line-height: 1.18; padding-bottom: 3px; }
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
       display: flex; flex-direction: column; gap: 3px;
@@ -611,14 +611,21 @@
   const btnReset = document.getElementById("btnReset");
   const commBtns = Array.from(document.querySelectorAll("[data-comm]"));
 
+  function normAngleDeg(deg) {
+    let d = ((Number(deg) % 360) + 360) % 360;
+    if (Math.abs(d) < 1e-9 || Math.abs(d - 360) < 1e-9) d = 0;
+    return d;
+  }
+
   function computeModel(overrides = {}) {
     const N = overrides.N !== undefined ? Number(overrides.N) : state.N;
     const I = overrides.I !== undefined ? Number(overrides.I) : state.I;
     const A = overrides.A !== undefined ? Number(overrides.A) : state.A;
     const B = overrides.B !== undefined ? Number(overrides.B) : state.B;
     const thetaDeg = overrides.thetaDeg !== undefined ? Number(overrides.thetaDeg) : state.thetaDeg;
+    const degNorm = normAngleDeg(thetaDeg);
     const mu = N * I * A;
-    const rad = thetaDeg * (Math.PI / 180);
+    const rad = degNorm * (Math.PI / 180);
     const sRaw = Math.sin(rad);
     const cRaw = Math.cos(rad);
     const s = Math.abs(sRaw) < 1e-12 ? 0 : sRaw;
@@ -633,7 +640,8 @@
 
   function compute() {
     const m = computeModel();
-    return { ...m, rad: state.thetaDeg * (Math.PI / 180) };
+    const degNorm = normAngleDeg(state.thetaDeg);
+    return { ...m, degNorm, rad: degNorm * (Math.PI / 180) };
   }
 
   function stopSpin() {
@@ -851,11 +859,15 @@
     return totalW;
   }
 
-  function createLabelPlacer(ctx, w, h, margin = 3) {
+  function createLabelPlacer(ctx, w, h, margin = 3, bounds = null) {
     const boxes = [];
     const gap = 3;
+    const minX = bounds ? bounds.x + margin : margin;
+    const minY = bounds ? bounds.y + margin : margin;
+    const maxX = bounds ? bounds.x + bounds.w - margin : w - margin;
+    const maxY = bounds ? bounds.y + bounds.h - margin : h - margin;
     function collides(b) {
-      if (b.x < margin || b.y < margin || b.x + b.w > w - margin || b.y + b.h > h - margin) return true;
+      if (b.x < minX || b.y < minY || b.x + b.w > maxX || b.y + b.h > maxY) return true;
       for (let i = 0; i < boxes.length; i++) {
         const o = boxes[i];
         if (b.x < o.x + o.w + gap && b.x + b.w + gap > o.x && b.y < o.y + o.h + gap && b.y + b.h + gap > o.y) return true;
@@ -889,8 +901,8 @@
         let bx = align === "left" ? cx : align === "right" ? cx - bw : cx - bw / 2;
         let by = cy - bh / 2;
         if (opts.clamp !== false) {
-          bx = Math.max(margin, Math.min(w - margin - bw, bx));
-          by = Math.max(margin, Math.min(h - margin - bh, by));
+          bx = Math.max(minX, Math.min(maxX - bw, bx));
+          by = Math.max(minY, Math.min(maxY - bh, by));
         }
         const cand = { x: bx, y: by, w: bw, h: bh };
         if (!collides(cand)) { chosen = cand; break; }
@@ -944,7 +956,7 @@
     ctx.fill();
   }
 
-  function drawCoil3D(ctx, placer, x, y, w, h, res, stacked) {
+  function drawCoil3D(ctx, panelPlacer, x, y, w, h, res, stacked) {
     ctx.save();
     ctx.fillStyle = "#fbfaf8";
     ctx.strokeStyle = "#d8d4ca";
@@ -954,64 +966,78 @@
     const short = h < 230;
     const monoFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
     if (!short) {
-      placer.place("3D Motor Coil & Commutator", x + 10, y + 14, {
+      panelPlacer.place("3D Motor Coil & Commutator", x + 10, y + 14, {
         align: "left", font: "700 13px system-ui, sans-serif", color: "#1e1c1a", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
       });
     }
 
+    // Reserve compact bottom band for commutator so main magnet & coil zone fills >= 65% of panel (G5)
+    const comR = short ? 11 : Math.min(20, Math.max(15, Math.round(h * 0.036)));
+    const comY = y + h - (short ? 16 : comR + 14);
+    const comX = x + w * 0.5;
+    const comLabelY = comY - comR - (short ? 10 : 12);
+    const showDiv = !short && h >= 285;
+    const divY = comLabelY - (showDiv ? 13 : 8);
+
+    if (showDiv) {
+      ctx.strokeStyle = "#e6e2d8";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 12, divY); ctx.lineTo(x + w - 12, divY); ctx.stroke();
+    }
+
+    const topZoneY = y + (short ? 6 : 26);
+    const botZoneY = divY - (short ? 4 : 8);
+    const zoneH = Math.max(64, botZoneY - topZoneY);
     const cx = x + w * 0.5;
-    const cy = y + h * (short ? 0.37 : 0.43);
-    const poleW = Math.min(34, Math.max(22, w * 0.095));
-    const poleH = Math.min(230, h * (short ? 0.48 : 0.48));
+    const cy = topZoneY + zoneH * 0.50;
+    const pPad = short ? 8 : 10;
+    const poleW = Math.min(short ? 28 : 38, Math.max(20, Math.round(w * (short ? 0.08 : 0.105))));
+    const poleH = Math.min(zoneH * 0.88, Math.max(60, zoneH * (short ? 0.86 : 0.84)));
 
     // North (left, red) & South (right, blue) magnet poles
-    const pPad = short ? 8 : 12;
+    const leftPoleX = x + pPad;
+    const rightPoleX = x + w - pPad - poleW;
     ctx.fillStyle = "rgba(185, 28, 28, 0.14)";
     ctx.strokeStyle = "#b91c1c";
     ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.roundRect(x + pPad, cy - poleH / 2, poleW, poleH, 4); ctx.fill(); ctx.stroke();
-    placer.place("N", x + pPad + poleW / 2, cy, {
+    ctx.beginPath(); ctx.roundRect(leftPoleX, cy - poleH / 2, poleW, poleH, 4); ctx.fill(); ctx.stroke();
+    panelPlacer.place("N", leftPoleX + poleW / 2, cy, {
       font: (short ? "700 13px " : "700 15px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
       color: "#b91c1c", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
+    panelPlacer.reserve(leftPoleX - 2, cy - poleH / 2 - 2, poleW + 4, poleH + 4);
 
     ctx.fillStyle = "rgba(3, 105, 161, 0.14)";
     ctx.strokeStyle = "#0369a1";
-    ctx.beginPath(); ctx.roundRect(x + w - pPad - poleW, cy - poleH / 2, poleW, poleH, 4); ctx.fill(); ctx.stroke();
-    placer.place("S", x + w - pPad - poleW / 2, cy, {
+    ctx.beginPath(); ctx.roundRect(rightPoleX, cy - poleH / 2, poleW, poleH, 4); ctx.fill(); ctx.stroke();
+    panelPlacer.place("S", rightPoleX + poleW / 2, cy, {
       font: (short ? "700 13px " : "700 15px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
       color: "#0369a1", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
+    panelPlacer.reserve(rightPoleX - 2, cy - poleH / 2 - 2, poleW + 4, poleH + 4);
     markDrawn("magnet_poles");
 
     // Uniform B arrows horizontally from N to S
     const bLines = short ? [-1, 0, 1] : [-2, -1, 0, 1, 2];
-    const bSpacing = short ? poleH * 0.32 : poleH * 0.21;
+    const bSpacing = short ? poleH * 0.30 : poleH * 0.20;
     bLines.forEach(k => {
       const by = cy + k * bSpacing;
-      drawArrow(ctx, x + pPad + poleW + 6, by, x + w - pPad - poleW - 6, by, "rgba(3,105,161,0.26)", 1.3);
+      drawArrow(ctx, leftPoleX + poleW + 6, by, rightPoleX - 6, by, "rgba(3,105,161,0.24)", 1.3);
     });
-    placer.place("B →", x + w - pPad - poleW - 8, Math.max(y + 12, cy - poleH * 0.5 - 10), {
-      align: "right", font: monoFont, color: "#0369a1", bg: "rgba(251,250,248,0.85)", padX: 2, padY: 1, offsets: [[0, 0], [0, 14]]
+    panelPlacer.place("B →", rightPoleX - 8, Math.max(topZoneY + 8, cy - poleH * 0.5 - (short ? -10 : 8)), {
+      align: "right", font: monoFont, color: "#0369a1", bg: "rgba(251,250,248,0.88)", padX: 2, padY: 1, offsets: [[0, 0], [0, 14]]
     });
     markDrawn("field_b");
 
-    // Split-ring commutator graphic at bottom (reserve label early)
-    const comR = short ? 12 : 18;
-    const comY = y + h - (short ? 20 : 38);
-    const comX = cx;
-
-    if (!short) {
-      ctx.strokeStyle = "#e6e2d8";
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x + 12, comY - comR - 24); ctx.lineTo(x + w - 12, comY - comR - 24); ctx.stroke();
-    }
-
-    placer.place(commutatorOn ? "Split-ring: ON" : "Slip rings: OFF", comX, comY - comR - 11, {
+    // Split-ring commutator graphic at bottom (normalized angle ensures theta=0 and theta=360 are identical!)
+    panelPlacer.place(commutatorOn ? "Split-ring: ON" : "Slip rings: OFF", comX, comLabelY, {
       font: monoFont, color: "#58544e", bg: "rgba(251,250,248,0.88)", padX: 3, padY: 1, offsets: [[0, 0]]
     });
 
     const th = res.rad;
+    const sTh = Math.abs(Math.sin(th)) < 1e-12 ? 0 : Math.sin(th);
+    const cTh = Math.abs(Math.cos(th)) < 1e-12 ? 0 : Math.cos(th);
+
     ctx.strokeStyle = "#c2410c";
     ctx.lineWidth = short ? 3 : 4.2;
     ctx.beginPath();
@@ -1026,18 +1052,22 @@
     ctx.fillStyle = "#1e1c1a";
     ctx.fillRect(comX - comR - bW - 1, comY - bH / 2, bW, bH);
     ctx.fillRect(comX + comR + 1, comY - bH / 2, bW, bH);
-    placer.place("+", comX - comR - bW - 9, comY, {
+    panelPlacer.place("+", comX - comR - bW - 9, comY, {
       font: monoFont, color: "#b91c1c", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
-    placer.place("−", comX + comR + bW + 9, comY, {
+    panelPlacer.place("−", comX + comR + bW + 9, comY, {
       font: monoFont, color: "#0369a1", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
+    panelPlacer.reserve(x + 4, divY - 2, w - 8, y + h - divY + 2);
 
-    // 3D-projected rectangular loop rotating around axle
-    const armLen = Math.min(w * 0.22, poleH * 0.44);
-    const depthX = armLen * 0.36, depthY = -armLen * 0.24;
-    const dx = -Math.sin(th) * armLen;
-    const dy = -Math.cos(th) * armLen;
+    // Enlarged 3D-projected rectangular loop rotating around axle (>= 60% panel utilization)
+    const innerW = Math.max(70, rightPoleX - (leftPoleX + poleW) - 12);
+    const armLen = short
+      ? Math.min(innerW * 0.29, poleH * 0.36)
+      : Math.min(innerW * 0.35, poleH * 0.35);
+    const depthX = armLen * 0.34, depthY = -armLen * 0.22;
+    const dx = -sTh * armLen;
+    const dy = -cTh * armLen;
 
     const p1 = { x: cx + dx - depthX, y: cy + dy - depthY };
     const p2 = { x: cx + dx + depthX, y: cy + dy + depthY };
@@ -1051,56 +1081,101 @@
     ctx.fill();
 
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = short ? 3 : 4;
+    ctx.lineWidth = short ? 3 : 4.2;
     ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
     ctx.strokeStyle = "#6d28d9";
     ctx.beginPath(); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
     ctx.strokeStyle = "#58544e";
-    ctx.lineWidth = short ? 1.8 : 2.4;
+    ctx.lineWidth = short ? 1.8 : 2.5;
     ctx.beginPath();
     ctx.moveTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
     ctx.moveTo(p4.x, p4.y); ctx.lineTo(p1.x, p1.y);
     ctx.stroke();
     markDrawn("coil_loop");
 
-    // Force arrows on arms
-    const flip = (commutatorOn && Math.sin(th) < 0) ? -1 : 1;
-    const muLen = armLen * 0.92;
-    const mx = cx + Math.cos(th) * muLen * flip;
-    const my = cy - Math.sin(th) * muLen * flip;
+    // Reserve coil edges so F and mu labels never overlap the coil arms or side rails (G4)
+    const reserveEdge = (a, b, pad) => {
+      const steps = 5;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const ex = a.x + (b.x - a.x) * t;
+        const ey = a.y + (b.y - a.y) * t;
+        panelPlacer.reserve(ex - pad, ey - pad, pad * 2, pad * 2);
+      }
+    };
+    reserveEdge(p1, p2, 6);
+    reserveEdge(p3, p4, 6);
+    reserveEdge(p2, p3, 5);
+    reserveEdge(p4, p1, 5);
 
+    // Commutator flip using snapped sTh (guarantees flip === +1 at both theta=0 and theta=360!)
+    const flip = (commutatorOn && sTh < 0) ? -1 : 1;
+    const muLen = Math.max(24, armLen * 0.88);
+    const mx = cx + cTh * muLen * flip;
+    const my = cy - sTh * muLen * flip;
+
+    const pendingCoilLabels = [];
     if (Math.abs(state.I) > 1e-9 && Math.abs(state.B) > 1e-9) {
-      const fLen = Math.min(short ? 32 : 52, (short ? 16 : 24) + Math.abs(state.I * state.B) * (short ? 4 : 8));
+      const availVert = Math.max(20, (zoneH * 0.5) - armLen - (short ? 6 : 16));
+      const rawFLen = (short ? 18 : 26) + Math.abs(state.I * state.B) * (short ? 3 : 6.5);
+      const fLen = Math.max(18, Math.min(short ? 28 : Math.min(54, availVert), rawFLen));
       const arm1x = (p1.x + p2.x) / 2, arm1y = (p1.y + p2.y) / 2;
       const arm2x = (p3.x + p4.x) / 2, arm2y = (p3.y + p4.y) / 2;
-      drawArrow(ctx, arm1x, arm1y, arm1x, arm1y - flip * fLen, "#15803d", short ? 2.2 : 2.8);
-      drawArrow(ctx, arm2x, arm2y, arm2x, arm2y + flip * fLen, "#15803d", short ? 2.2 : 2.8);
+      const tip1y = arm1y - flip * fLen;
+      const tip2y = arm2y + flip * fLen;
+      drawArrow(ctx, arm1x, arm1y, arm1x, tip1y, "#15803d", short ? 2.2 : 2.8);
+      drawArrow(ctx, arm2x, arm2y, arm2x, tip2y, "#15803d", short ? 2.2 : 2.8);
+      panelPlacer.reserve(arm1x - 6, tip1y - 6, 12, 12);
+      panelPlacer.reserve(arm2x - 6, tip2y - 6, 12, 12);
       if (!short) {
-        placer.place("F", arm1x + 12, arm1y - flip * (fLen * 0.72), {
-          font: monoFont, color: "#15803d", bg: "rgba(255,255,255,0.85)", padX: 2, padY: 1
+        const side1 = arm1x >= cx ? 1 : -1;
+        const side2 = arm2x >= cx ? 1 : -1;
+        pendingCoilLabels.push({
+          text: "F", ax: arm1x, ay: tip1y, color: "#15803d", font: monoFont,
+          offsets: [
+            [side1 * 16, -flip * 6], [0, -flip * 14], [-side1 * 16, -flip * 6],
+            [side1 * 20, flip * 6], [-side1 * 20, flip * 6], [side1 * 28, -flip * 12], [-side1 * 28, -flip * 12]
+          ]
         });
-        placer.place("F", arm2x + 12, arm2y + flip * (fLen * 0.72), {
-          font: monoFont, color: "#15803d", bg: "rgba(255,255,255,0.85)", padX: 2, padY: 1
+        pendingCoilLabels.push({
+          text: "F", ax: arm2x, ay: tip2y, color: "#15803d", font: monoFont,
+          offsets: [
+            [side2 * 16, flip * 6], [0, flip * 14], [-side2 * 16, flip * 6],
+            [side2 * 20, -flip * 6], [-side2 * 20, -flip * 6], [side2 * 28, flip * 12], [-side2 * 28, flip * 12]
+          ]
         });
       }
       markDrawn("force_arrows");
     }
 
-    // Angle theta arc & magnetic moment mu normal arrow
-    if (!short) {
-      const muAng = Math.atan2(my - cy, mx - cx);
+    // Angle theta arc (only when nonzero angle — never draws stray arc at 0° or 360°!)
+    const muAng = Math.atan2(my - cy, mx - cx);
+    if (!short && Math.abs(muAng) > 1e-5) {
       ctx.strokeStyle = "rgba(3,105,161,0.45)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(cx, cy, 24, Math.min(0, muAng), Math.max(0, muAng));
+      ctx.arc(cx, cy, Math.min(30, armLen * 0.32), Math.min(0, muAng), Math.max(0, muAng));
       ctx.stroke();
     }
     drawArrow(ctx, cx, cy, mx, my, "#0369a1", short ? 2.2 : 2.8);
-    placer.place("μ", mx + (mx >= cx ? 13 : -13), my, {
+    panelPlacer.reserve(mx - 6, my - 6, 12, 12);
+    const muUx = cTh * flip, muUy = -sTh * flip;
+    pendingCoilLabels.push({
+      text: "μ", ax: mx + muUx * 14, ay: my + muUy * 14, color: "#0369a1",
       font: "700 13px ui-monospace, SFMono-Regular, Menlo, monospace",
-      color: "#0369a1", bg: "rgba(255,255,255,0.88)", padX: 2, padY: 1
+      offsets: [
+        [0, 0], [muUx * 10, muUy * 10], [0, -16], [0, 16], [16, 0], [-16, 0],
+        [18, -16], [-18, -16], [18, 16], [-18, 16]
+      ]
     });
     markDrawn("normal_mu");
+
+    for (const lbl of pendingCoilLabels) {
+      panelPlacer.place(lbl.text, lbl.ax, lbl.ay, {
+        font: lbl.font, color: lbl.color, bg: "rgba(255,255,255,0.92)", padX: 3, padY: 1,
+        offsets: lbl.offsets
+      });
+    }
     ctx.restore();
   }
 
@@ -1117,15 +1192,19 @@
 
     let plotX, plotY, plotW, plotH;
     if (stacked) {
-      const topH = Math.round(h * 0.50);
-      drawCoil3D(ctx, placer, 6, 6, w - 12, topH - 10, res, true);
+      const topH = Math.round(h * 0.52);
+      const coilBox = { x: 6, y: 6, w: w - 12, h: topH - 10 };
+      const coilPlacer = createLabelPlacer(ctx, w, h, 3, coilBox);
+      drawCoil3D(ctx, coilPlacer, coilBox.x, coilBox.y, coilBox.w, coilBox.h, res, true);
       plotX = 6;
       plotY = topH + 2;
       plotW = w - 12;
       plotH = h - topH - 6;
     } else {
       const leftW = Math.floor(w * 0.44);
-      drawCoil3D(ctx, placer, 12, 12, leftW - 16, h - 24, res, false);
+      const coilBox = { x: 12, y: 12, w: leftW - 16, h: h - 24 };
+      const coilPlacer = createLabelPlacer(ctx, w, h, 3, coilBox);
+      drawCoil3D(ctx, coilPlacer, coilBox.x, coilBox.y, coilBox.w, coilBox.h, res, false);
       plotX = leftW + 4;
       plotY = 12;
       plotW = w - leftW - 16;
@@ -1209,8 +1288,8 @@
     ctx.restore();
     markDrawn("torque_plot");
 
-    // Current angle vertical line & operating point markers
-    const degNorm = ((state.thetaDeg % 360) + 360) % 360;
+    // Current angle vertical line & operating point markers (normalized so 0° and 360° match)
+    const degNorm = res.degNorm;
     const xCur = xOfDeg(degNorm);
     ctx.strokeStyle = "rgba(30,28,26,0.35)";
     ctx.lineWidth = 1.3;

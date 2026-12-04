@@ -307,7 +307,7 @@
       gap: 3px; padding: 2px 6px 3px;
     }
     .ro { padding: 2px 5px; }
-    .ro-k { font-size: 12px; line-height: 1.1; }
+    .ro-k { font-size: 12px; line-height: 1.18; padding-bottom: 3px; }
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
       display: flex; flex-direction: column; gap: 3px;
@@ -425,12 +425,12 @@
             </div>
           </div>
 
-          <div class="note">
+          <div class="note" id="noteBox">
             <span class="note-title">Core Amplification</span>
             <math display="block">
               <mi>B</mi><mo>=</mo><msub><mi>κ</mi><mi>m</mi></msub><msub><mi>B</mi><mtext>air</mtext></msub>
             </math>
-            <p class="note-sub">Ferromagnetic cores (<math><msub><mi>κ</mi><mi>m</mi></msub><mo>≫</mo><mn>1</mn></math>) boost internal field; toroids confine flux inside the core ring.</p>
+            <p class="note-sub" id="noteSub">Ferromagnetic cores (<math><msub><mi>κ</mi><mi>m</mi></msub><mo>≫</mo><mn>1</mn></math>) boost internal field; toroids confine flux inside the core ring.</p>
           </div>
         </div>
 
@@ -1004,62 +1004,77 @@
     }
   }
 
-  function traceStreamline(fieldFn, z0, r0, ds, maxSteps, bounds, stopTest) {
-    const traceOne = dir => {
-      const pts = [];
-      let z = z0, r = r0;
-      for (let i = 0; i < maxSteps; i++) {
-        const f1 = fieldFn(z, r);
-        const m1 = Math.hypot(f1.Bz, f1.Br);
-        if (m1 < 1e-12) break;
-        const hz = (f1.Bz / m1) * ds * dir;
-        const hr = (f1.Br / m1) * ds * dir;
-        const f2 = fieldFn(z + 0.5 * hz, r + 0.5 * hr);
-        const m2 = Math.hypot(f2.Bz, f2.Br);
-        if (m2 < 1e-12) break;
-        z += (f2.Bz / m2) * ds * dir;
-        r += (f2.Br / m2) * ds * dir;
-        if (z < bounds.zMin || z > bounds.zMax || r < bounds.rMin || r > bounds.rMax) {
-          pts.push([z, r]);
-          break;
-        }
-        if (stopTest && stopTest(z, r)) break;
-        pts.push([z, r]);
-        if (i > 16 && Math.hypot(z - z0, r - r0) < ds * 1.45) {
-          pts.push([z0, r0]);
-          break;
-        }
+  // Exact 4-way mirror-symmetric streamline tracer for z=0 reflection-symmetric fields (Loop & Solenoid)
+  function traceSymmetricHalf(fieldFn, r0, ds, maxSteps, bounds, stopTest) {
+    const fwd = [[0, r0]];
+    let z = 0, r = r0, closed = false;
+    for (let i = 0; i < maxSteps; i++) {
+      const f1 = fieldFn(z, r);
+      const m1 = Math.hypot(f1.Bz, f1.Br);
+      if (m1 < 1e-12) break;
+      const hz = (f1.Bz / m1) * ds;
+      const hr = (f1.Br / m1) * ds;
+      const f2 = fieldFn(z + 0.5 * hz, r + 0.5 * hr);
+      const m2 = Math.hypot(f2.Bz, f2.Br);
+      if (m2 < 1e-12) break;
+      const nz = z + (f2.Bz / m2) * ds;
+      const nr = r + (f2.Br / m2) * ds;
+      if (i > 4 && nz <= 0 && z > 0) {
+        const t = z / (z - nz);
+        fwd.push([0, r + t * (nr - r)]);
+        closed = true;
+        break;
       }
-      return pts;
-    };
-    const back = traceOne(-1).reverse();
-    const fwd = traceOne(1);
-    return back.concat([[z0, r0]], fwd);
+      z = nz; r = nr;
+      if (z < 0 || z > bounds.zMax || r < 0 || r > bounds.rMax) {
+        fwd.push([z, r]);
+        break;
+      }
+      if (stopTest && stopTest(z, r)) break;
+      fwd.push([z, r]);
+    }
+    if (fwd.length < 2) return null;
+    // Mirror across z = 0 to build exact left-right symmetric upper streamline
+    const left = fwd.slice(1).reverse().map(([pz, pr]) => [-pz, pr]);
+    const pTop = left.concat(fwd);
+    const pBot = pTop.map(([pz, pr]) => [pz, -pr]);
+    return { pTop, pBot, closed };
   }
 
-  function drawStreamline(ctx, pts, toSx, toSy, color, lw, arrowDistPx) {
-    if (pts.length < 2) return;
+  function drawSymmetricStreamline(ctx, pts, closed, toSx, toSy, color, lw, short) {
+    if (!pts || pts.length < 2) return;
     ctx.strokeStyle = color;
     ctx.lineWidth = lw;
     ctx.beginPath();
+    const sPts = new Array(pts.length);
     for (let i = 0; i < pts.length; i++) {
       const sx = toSx(pts[i][0]), sy = toSy(pts[i][1]);
+      sPts[i] = [sx, sy];
       if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
     }
     ctx.stroke();
 
-    // Place clean directional arrowheads spaced along the curve
-    let acc = arrowDistPx * 0.45;
-    for (let i = 1; i < pts.length; i++) {
-      const x1 = toSx(pts[i - 1][0]), y1 = toSy(pts[i - 1][1]);
-      const x2 = toSx(pts[i][0]), y2 = toSy(pts[i][1]);
-      const seg = Math.hypot(x2 - x1, y2 - y1);
-      acc += seg;
-      if (acc >= arrowDistPx) {
-        acc = 0;
-        const ang = Math.atan2(y2 - y1, x2 - x1);
-        drawMiniArrowHead(ctx, (x1 + x2) * 0.5, (y1 + y2) * 0.5, ang, lw > 1.5 ? 7 : 5.5, color);
-      }
+    // Compute cumulative arc length in screen px to place strictly symmetric arrowheads
+    const cum = new Float64Array(sPts.length);
+    for (let i = 1; i < sPts.length; i++) {
+      cum[i] = cum[i - 1] + Math.hypot(sPts[i][0] - sPts[i - 1][0], sPts[i][1] - sPts[i - 1][1]);
+    }
+    const totalLen = cum[sPts.length - 1];
+    if (totalLen < 24) return;
+    const fracs = closed
+      ? (totalLen > 240 ? [0.16, 0.34, 0.66, 0.84] : [0.24, 0.76])
+      : [0.22, 0.50, 0.78];
+    const ahSize = lw > 1.5 ? (short ? 5.8 : 7.0) : 5.5;
+    for (let f = 0; f < fracs.length; f++) {
+      const target = fracs[f] * totalLen;
+      let idx = 1;
+      while (idx < sPts.length - 1 && cum[idx] < target) idx++;
+      const segLen = Math.max(1e-6, cum[idx] - cum[idx - 1]);
+      const t = Math.max(0, Math.min(1, (target - cum[idx - 1]) / segLen));
+      const mx = sPts[idx - 1][0] + t * (sPts[idx][0] - sPts[idx - 1][0]);
+      const my = sPts[idx - 1][1] + t * (sPts[idx][1] - sPts[idx - 1][1]);
+      const ang = Math.atan2(sPts[idx][1] - sPts[idx - 1][1], sPts[idx][0] - sPts[idx - 1][0]);
+      drawMiniArrowHead(ctx, mx, my, ang, ahSize, color);
     }
   }
 
@@ -1156,31 +1171,38 @@
     } else if (state.source === "loop") {
       markDrawn("source_loop");
       const Rw = 1.0;
-      const scalePx = Math.min(w * 0.21, mapH * 0.24);
+      // Scale cleanly with R while guaranteeing all closed dipole loops stay 100% unclipped & symmetric
+      const rFrac = Math.max(0, Math.min(1, (state.R - 0.01) / 0.19));
+      const maxScale = short ? Math.min(w * 0.16, mapH * 0.19) : Math.min(w * 0.19, mapH * 0.155);
+      const scalePx = maxScale * (0.78 + 0.22 * Math.sqrt(rFrac));
       const toSx = z => cx + z * scalePx;
       const toSy = r => cy - r * scalePx;
-      const zLim = (w * 0.5) / scalePx + 0.3;
-      const rLim = (mapH * 0.5) / scalePx + 0.3;
+      const zLim = (w * 0.5) / scalePx + 0.25;
+      const rLim = (mapH * 0.5) / scalePx + 0.25;
       const bounds = { zMin: -zLim, zMax: zLim, rMin: -rLim, rMax: rLim };
       const fieldFn = (z, r) => loopField2D(z, r, Rw);
-      const stopTest = (z, r) => Math.hypot(z, r - Rw) < 0.14 || Math.hypot(z, r + Rw) < 0.14;
+      const stopTest = (z, r) => Math.hypot(z, r - Rw) < 0.08;
 
+      // Exact central axis field line with symmetric arrowheads
       ctx.strokeStyle = fieldCol;
       ctx.lineWidth = lineW + 0.3;
       ctx.beginPath(); ctx.moveTo(x + 8, cy); ctx.lineTo(x + w - 8, cy); ctx.stroke();
-      drawMiniArrowHead(ctx, cx - scalePx * 1.05, cy, 0, short ? 5.5 : 7, fieldCol);
-      drawMiniArrowHead(ctx, cx + scalePx * 0.15, cy, 0, short ? 5.5 : 7, fieldCol);
-      drawMiniArrowHead(ctx, cx + scalePx * 1.15, cy, 0, short ? 5.5 : 7, fieldCol);
+      const axisOff = Math.min(w * 0.34, scalePx * 1.25);
+      drawMiniArrowHead(ctx, cx - axisOff, cy, 0, short ? 5.5 : 7, fieldCol);
+      drawMiniArrowHead(ctx, cx, cy, 0, short ? 5.5 : 7, fieldCol);
+      drawMiniArrowHead(ctx, cx + axisOff, cy, 0, short ? 5.5 : 7, fieldCol);
 
-      const seeds = short ? [0.34, 0.64, 0.84] : [0.26, 0.50, 0.72, 0.87];
+      // Strictly symmetric top & bottom lobes (all closed loops stay cleanly inside mapH)
+      const seeds = short ? [0.30, 0.64, 0.82] : [0.28, 0.57, 0.71, 0.84];
       seeds.forEach(s => {
-        const pTop = traceStreamline(fieldFn, 0, s * Rw, 0.055, 220, bounds, stopTest);
-        const pBot = pTop.map(([z, r]) => [z, -r]);
-        drawStreamline(ctx, pTop, toSx, toSy, fieldCol, lineW, short ? 42 : 64);
-        drawStreamline(ctx, pBot, toSx, toSy, fieldCol, lineW, short ? 42 : 64);
+        const tr = traceSymmetricHalf(fieldFn, s * Rw, 0.045, 360, bounds, stopTest);
+        if (!tr) return;
+        drawSymmetricStreamline(ctx, tr.pTop, tr.closed, toSx, toSy, fieldCol, lineW, short);
+        drawSymmetricStreamline(ctx, tr.pBot, tr.closed, toSx, toSy, fieldCol, lineW, short);
       });
       markDrawn("field_map_2d");
 
+      // Symmetric loop plane dashed diameter
       ctx.save();
       ctx.setLineDash([4, 3]);
       ctx.strokeStyle = "rgba(194, 65, 12, 0.45)";
@@ -1188,13 +1210,21 @@
       ctx.beginPath(); ctx.moveTo(cx, toSy(Rw)); ctx.lineTo(cx, toSy(-Rw)); ctx.stroke();
       ctx.restore();
 
+      // Exact mirror-image current symbols (⊙ top, ⊗ bottom)
       const symR = short ? 6.5 : 9.5;
       drawCurrentDot(ctx, cx, toSy(Rw), symR, true, "#c2410c");
       drawCurrentDot(ctx, cx, toSy(-Rw), symR, false, "#0369a1");
       markDrawn("current_symbols");
 
-      const zNorm = (state.probe / Math.max(0.01, state.R));
-      const pSx = Math.min(x + w - 12, cx + Math.min(zLim * 0.82, zNorm * 0.55) * scalePx);
+      // Probe marker at physical axial distance z
+      const halfSpanZ = Math.max(0.25, state.R * 2.5, state.probe * 1.12);
+      const pSx = Math.min(x + w - 12, cx + (state.probe / halfSpanZ) * (w * 0.45));
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "rgba(21, 128, 61, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(pSx, cy - 12); ctx.lineTo(pSx, cy + 12); ctx.stroke();
+      ctx.restore();
       ctx.fillStyle = "#15803d";
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.6;
@@ -1202,44 +1232,65 @@
       markDrawn("probe_marker");
 
       if (!short) {
-        pendingInner.push({ text: "R=" + (state.R * 100).toFixed(1) + "cm", ax: cx + 14, ay: toSy(Rw), align: "left", color: "#c2410c" });
+        pendingInner.push({ text: "R=" + (state.R * 100).toFixed(1) + "cm", ax: cx + 10, ay: cy - scalePx * 0.52, align: "left", color: "#c2410c" });
       }
     } else if (state.source === "solenoid") {
       markDrawn("source_solenoid");
+      // Responsive 2D geometry: scale solenoid radius with R, length with L=max(20cm,6R), turns with n, and place probe at true z!
+      const Lphys = Math.max(0.20, 6 * state.R);
+      const rFrac = Math.max(0, Math.min(1, (state.R - 0.01) / 0.19));
+      const solWTarget = w * (0.34 + 0.42 * Math.sqrt(rFrac));
+      let pxPerM = solWTarget / Lphys;
+      const maxProbePx = w * 0.5 - 16;
+      if (state.probe > 0 && state.probe * pxPerM > maxProbePx) {
+        pxPerM = maxProbePx / state.probe;
+      }
+      const solW = Math.max(short ? 56 : 74, Lphys * pxPerM);
+      const radPx = Math.max(short ? 14 : 20, Math.min(mapH * 0.33, mapH * (0.11 + 0.20 * Math.sqrt(rFrac))));
       const Rw = 1.0;
-      const Lw = 3.2;
-      const scalePx = Math.min(w * 0.175, mapH * 0.23);
+      const Lw = Math.max(1.2, solW / radPx);
+      const scalePx = radPx;
       const toSx = z => cx + z * scalePx;
       const toSy = r => cy - r * scalePx;
       const zLim = (w * 0.5) / scalePx + 0.3;
       const rLim = (mapH * 0.5) / scalePx + 0.3;
       const bounds = { zMin: -zLim, zMax: zLim, rMin: -rLim, rMax: rLim };
       const fieldFn = (z, r) => solenoidField2D(z, r, Rw, Lw);
-      const stopTest = (z, r) => Math.abs(z) <= 0.52 * Lw && (Math.abs(r - Rw) < 0.12 || Math.abs(r + Rw) < 0.12);
+      const stopTest = (z, r) => Math.abs(z) <= 0.52 * Lw && Math.abs(r - Rw) < 0.09;
 
-      const solX = toSx(-0.5 * Lw), solW = Lw * scalePx;
-      const solY = toSy(Rw), solH = 2 * Rw * scalePx;
+      const solX = cx - solW * 0.5;
+      const solY = cy - radPx;
+      const solH = 2 * radPx;
       ctx.fillStyle = coreTint;
       ctx.fillRect(solX, solY, solW, solH);
+      ctx.strokeStyle = state.kappaM > 1.5 ? "rgba(109, 40, 217, 0.32)" : "rgba(3, 105, 161, 0.22)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(solX, solY, solW, solH);
 
+      // Center axis line with symmetric arrowheads
       ctx.strokeStyle = fieldCol;
       ctx.lineWidth = lineW + 0.3;
       ctx.beginPath(); ctx.moveTo(x + 6, cy); ctx.lineTo(x + w - 6, cy); ctx.stroke();
-      drawMiniArrowHead(ctx, cx - solW * 0.32, cy, 0, short ? 5.5 : 7, fieldCol);
+      drawMiniArrowHead(ctx, cx - solW * 0.30, cy, 0, short ? 5.5 : 7, fieldCol);
       drawMiniArrowHead(ctx, cx, cy, 0, short ? 5.5 : 7, fieldCol);
-      drawMiniArrowHead(ctx, cx + solW * 0.32, cy, 0, short ? 5.5 : 7, fieldCol);
+      drawMiniArrowHead(ctx, cx + solW * 0.30, cy, 0, short ? 5.5 : 7, fieldCol);
 
-      const seeds = short ? [0.35, 0.70] : [0.26, 0.52, 0.74, 0.89];
+      // Strictly symmetric 2D Biot-Savart streamlines matching the live (R, L) aspect ratio
+      const seeds = short ? [0.35, 0.70] : [0.26, 0.52, 0.74, 0.88];
       seeds.forEach(s => {
-        const pTop = traceStreamline(fieldFn, 0, s * Rw, 0.068, 300, bounds, stopTest);
-        const pBot = pTop.map(([z, r]) => [z, -r]);
-        drawStreamline(ctx, pTop, toSx, toSy, fieldCol, lineW, short ? 48 : 70);
-        drawStreamline(ctx, pBot, toSx, toSy, fieldCol, lineW, short ? 48 : 70);
+        const tr = traceSymmetricHalf(fieldFn, s * Rw, 0.06, 360, bounds, stopTest);
+        if (!tr) return;
+        drawSymmetricStreamline(ctx, tr.pTop, tr.closed, toSx, toSy, fieldCol, lineW, short);
+        drawSymmetricStreamline(ctx, tr.pBot, tr.closed, toSx, toSy, fieldCol, lineW, short);
       });
       markDrawn("field_map_2d");
 
-      const turns = short ? 7 : 9;
-      const symR = short ? 4.5 : 6.8;
+      // Turn count responsive to turn density n (1..1000 /m -> 4..16 drawn turns per side)
+      const nFrac = Math.max(0, Math.min(1, (state.N - 1) / 999));
+      const minTurns = short ? 3 : 4;
+      const maxTurns = short ? 10 : 16;
+      const turns = Math.round(minTurns + Math.pow(nFrac, 0.7) * (maxTurns - minTurns));
+      const symR = Math.max(3.2, Math.min(short ? 4.8 : 6.6, (solW / turns) * 0.36));
       for (let i = 0; i < turns; i++) {
         const tx = solX + (i + 0.5) * (solW / turns);
         drawCurrentDot(ctx, tx, solY, symR, true, "#c2410c");
@@ -1247,13 +1298,34 @@
       }
       markDrawn("current_symbols");
 
-      const Lphys = Math.max(0.20, 6 * state.R);
-      const px = Math.min(x + w - 12, Math.max(x + 12, cx + (state.probe / (Lphys * 0.5)) * (solW * 0.5)));
+      // Subtle z=0 center tick so probe displacement z is immediately readable
+      ctx.save();
+      ctx.setLineDash([2, 2]);
+      ctx.strokeStyle = "rgba(88, 84, 78, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx, solY + 4); ctx.lineTo(cx, solY + solH - 4); ctx.stroke();
+      ctx.restore();
+
+      // Probe marker at its TRUE physical z position (same pxPerM scale as solenoid length Lphys!)
+      const px = Math.min(x + w - 12, Math.max(x + 12, cx + state.probe * pxPerM));
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "rgba(21, 128, 61, 0.55)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(px, Math.max(mapY + 6, solY - 8)); ctx.lineTo(px, Math.min(mapY + mapH - 6, solY + solH + 8)); ctx.stroke();
+      ctx.restore();
       ctx.fillStyle = "#15803d";
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(px, cy, short ? 4.5 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(px, cy, short ? 4.8 : 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       markDrawn("probe_marker");
+
+      if (!short) {
+        pendingInner.push({
+          text: "L=" + Math.round(Lphys * 100) + "cm, R=" + (state.R * 100).toFixed(1) + "cm",
+          ax: cx, ay: Math.min(mapY + mapH - 12, solY + solH + 22), color: "#58544e"
+        });
+      }
     } else if (state.source === "toroid") {
       markDrawn("source_toroid");
       const rOut = Math.min(w * 0.40, mapH * 0.43);
@@ -1334,9 +1406,13 @@
     const tickFont = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
     const titleFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
 
+    const mPre = computeModel();
+    const bPeakPre = state.source === "solenoid" ? Math.max(mPre.B, mPre.B_finite) : mPre.B;
+    const isSatLayout = state.kappaM > 1 && bPeakPre > 1.5;
+
     let plotX, plotY, plotW, plotH;
     if (stacked) {
-      const topH = Math.round(h * 0.49);
+      const topH = Math.round(h * (isSatLayout ? 0.45 : 0.49));
       drawFieldMap2D(ctx, placer, 6, 6, w - 12, topH - 10, true);
       plotX = 6;
       plotY = topH + 2;
@@ -1362,16 +1438,25 @@
     const refVals = [];
     for (let i = 0; i <= Npts; i++) {
       const xv = xMin + (i / Npts) * (xMax - xMin);
-      const bv = fieldAt(src, state.I, state.R, state.N, state.kappaM, xv);
-      const rv = src === "solenoid"
+      // In Solenoid mode, ALWAYS plot physical finite Biot-Savart as primary and Ideal mu0*n*I as toggleable ref!
+      const bv = src === "solenoid"
         ? finiteSolenoidAt(state.I, state.R, state.N, state.kappaM, xv)
+        : fieldAt(src, state.I, state.R, state.N, state.kappaM, xv);
+      const rv = src === "solenoid"
+        ? fieldAt("solenoid", state.I, state.R, state.N, state.kappaM, xv)
         : fieldAt(src, state.I, state.R, state.N, 1, xv);
       vals.push({ x: xv, b: bv });
       refVals.push({ x: xv, b: rv });
       if (bv > bMax) bMax = bv;
-      if (showRef && rv > bMax) bMax = rv;
+      if (src === "solenoid" || showRef) {
+        if (rv > bMax) bMax = rv;
+      }
     }
     bMax *= 1.12;
+
+    const mNow = computeModel();
+    const bPeakNow = src === "solenoid" ? Math.max(mNow.B, mNow.B_finite) : mNow.B;
+    const isSaturated = state.kappaM > 1 && bPeakNow > 1.5;
 
     // Measure y-axis ticks dynamically so labels NEVER clip offcanvas!
     const yTickCount = stacked ? 2 : 4;
@@ -1397,13 +1482,26 @@
 
     const gx0 = plotX + Math.ceil(Math.max(48, maxTickW + 10));
     const gr = stacked ? 12 : 16;
-    const gt = plotY + 24;
+    const gt = plotY + (isSaturated ? (stacked ? 46 : 48) : 24);
     const gb = stacked ? 40 : 44;
     const pw = Math.max(70, plotX + plotW - gx0 - gr);
     const ph = Math.max(48, plotY + plotH - gt - gb);
 
     const xOf = xv => gx0 + ((xv - xMin) / (xMax - xMin)) * pw;
     const yOf = bv => gt + ph - (Math.min(bMax, Math.max(0, bv)) / bMax) * ph;
+
+    // Tier 1: Core saturation G6 amber validity chip in dedicated strip between legend & plot box
+    if (isSaturated) {
+      const satTxt = w < 480
+        ? "Linear core; iron saturates ~1.5–2 T"
+        : "Linear core model; real iron saturates at ~1.5–2 T";
+      const chipCx = stacked ? (plotX + plotW * 0.5) : (gx0 + pw * 0.5);
+      placer.place(satTxt, chipCx, plotY + (stacked ? 33 : 34), {
+        font: "700 12px system-ui, -apple-system, sans-serif",
+        bg: "#fef3c7", border: "#d97706", color: "#92400e",
+        padX: 7, padY: 2, offsets: [[0, 0], [-14, 0], [14, 0]]
+      });
+    }
 
     // Grid
     ctx.strokeStyle = "#ece9e1";
@@ -1432,11 +1530,10 @@
     ctx.moveTo(gx0, gt); ctx.lineTo(gx0, gt + ph); ctx.lineTo(gx0 + pw, gt + ph);
     ctx.stroke();
 
-    // Primary curve
+    // Primary physical curve (ALWAYS drawn: smooth finite Biot-Savart in Solenoid mode; B(kappa_m) in Wire/Loop/Toroid)
     ctx.save();
-    if (src === "solenoid") ctx.setLineDash([6, 4]);
     ctx.strokeStyle = "#0369a1";
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     vals.forEach((p, i) => {
       const px = xOf(p.x), py = yOf(p.b);
@@ -1445,17 +1542,23 @@
     ctx.stroke();
     ctx.restore();
 
-    // Reference curve
+    // Reference overlay curve (toggled cleanly by Overlay Ref: dashed ideal mu0*n*I in Solenoid, Air kappa_m=1 in others)
     if (showRef) {
       ctx.save();
-      if (src !== "solenoid") ctx.setLineDash([5, 4]);
+      ctx.setLineDash([6, 4]);
       ctx.strokeStyle = "#c2410c";
-      ctx.lineWidth = src === "solenoid" ? 2.8 : 2.1;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      refVals.forEach((p, i) => {
-        const px = xOf(p.x), py = yOf(p.b);
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      });
+      if (src === "solenoid") {
+        const yIdeal = yOf(mNow.B);
+        ctx.moveTo(gx0, yIdeal);
+        ctx.lineTo(gx0 + pw, yIdeal);
+      } else {
+        refVals.forEach((p, i) => {
+          const px = xOf(p.x), py = yOf(p.b);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+      }
       ctx.stroke();
       ctx.restore();
     }
@@ -1464,17 +1567,16 @@
     // Probe vertical line & dot on graph
     const pClamped = Math.max(xMin, Math.min(xMax, state.probe));
     const px = xOf(pClamped);
-    const bNow = fieldAt(src, state.I, state.R, state.N, state.kappaM, state.probe);
+    const bPrimaryNow = src === "solenoid" ? mNow.B_finite : mNow.B;
     ctx.strokeStyle = "rgba(21,128,61,0.55)";
     ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(px, gt); ctx.lineTo(px, gt + ph); ctx.stroke();
     ctx.fillStyle = "#15803d";
-    ctx.beginPath(); ctx.arc(px, yOf(bNow), 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px, yOf(bPrimaryNow), 5, 0, Math.PI * 2); ctx.fill();
 
     if (src === "solenoid" && showRef) {
-      const bf = finiteSolenoidAt(state.I, state.R, state.N, state.kappaM, state.probe);
       ctx.fillStyle = "#c2410c";
-      ctx.beginPath(); ctx.arc(px, yOf(bf), 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(px, yOf(mNow.B), 4.5, 0, Math.PI * 2); ctx.fill();
     }
 
     // X-ticks & title (>= 12px via LabelPlacer!)
@@ -1502,9 +1604,9 @@
     }
 
     // Legend cleanly above plot top edge
-    const legY = gt - 12;
+    const legY = plotY + (isSaturated && stacked ? 9 : 12);
     const t1 = src === "solenoid"
-      ? (stacked ? "-- Ideal" : "--- Ideal κ_{m}μ_{0}nI")
+      ? (stacked ? "— Finite" : "— Finite Biot-Savart")
       : (stacked ? "— B(κ_{m})" : "— B (κ_{m}=" + state.kappaM.toFixed(0) + ")");
     placer.place(t1, gx0, legY, {
       align: "left", font: titleFont, color: "#0369a1", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
@@ -1512,7 +1614,7 @@
     if (showRef) {
       const t1w = measureRich(ctx, t1, titleFont);
       const t2 = src === "solenoid"
-        ? (stacked ? "— Finite" : "— Finite Biot-Savart")
+        ? (stacked ? "-- Ideal" : "--- Ideal κ_{m}μ_{0}nI")
         : (stacked ? "-- Air" : "--- Air (κ_{m}=1)");
       placer.place(t2, gx0 + t1w + 12, legY, {
         align: "left", font: titleFont, color: "#c2410c", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
@@ -2043,6 +2145,17 @@
     }
     document.getElementById("roPrb").textContent = (state.probe * 100).toFixed(1) + " cm";
     document.getElementById("roKm").textContent = state.kappaM.toFixed(0) + " ×";
+    const bPeak = state.source === "solenoid" ? Math.max(m.B, m.B_finite) : m.B;
+    const isSat = state.kappaM > 1 && bPeak > 1.5;
+    const noteBox = document.getElementById("noteBox");
+    const noteSub = document.getElementById("noteSub");
+    if (noteBox && noteSub) {
+      noteBox.style.borderLeftColor = isSat ? "#d97706" : "";
+      const nextSub = isSat
+        ? 'Linear core model (<math><mi>B</mi><mo>&gt;</mo><mn>1.5</mn><mspace width="0.18em"/><mtext>T</mtext></math>): real iron saturates around 1.5–2 T.'
+        : 'Ferromagnetic cores (<math><msub><mi>κ</mi><mi>m</mi></msub><mo>≫</mo><mn>1</mn></math>) boost internal field; toroids confine flux inside the core ring.';
+      if (noteSub.innerHTML !== nextSub) noteSub.innerHTML = nextSub;
+    }
     draw();
     if (activeTab === "formulas") updateFormulasTab();
     if (activeTab === "explore") updateExploreTab();

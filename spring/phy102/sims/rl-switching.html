@@ -1045,7 +1045,7 @@
 
     const m = evalMetrics();
     const tauRise = state.L / Math.max(state.R, 1e-9);
-    const diodeProtected = state.Rsnub <= 1;
+    const diodeProtected = state.Rsnub <= 1e-6;
 
     // Top ~30%: RL + Flyback Diode circuit diagram; Bottom ~70%: I(t) & V_L(t) stacked plots
     const splitY = Math.round(Math.max(106, Math.min(200, h * (shortH ? 0.31 : 0.30))));
@@ -1124,24 +1124,58 @@
       ctx.restore();
     }
 
-    // Middle branch: Flyback diode / Snubber path
+    // Middle branch: Flyback diode (when R_snub === 0) OR Snubber resistor (when R_snub > 0)
     const diodeColor = diodeProtected ? "#15803d" : "#c2410c";
-    ctx.strokeStyle = state.mode === "decay" ? diodeColor : "#94a3b8";
+    const branchColor = state.mode === "decay" ? diodeColor : "#94a3b8";
+    ctx.strokeStyle = branchColor;
     ctx.lineWidth = state.mode === "decay" ? (narrow ? 2.2 : 2.8) : (narrow ? 1.5 : 1.8);
-    const dHalf = shortH ? 8 : 12;
-    ctx.beginPath();
-    ctx.moveTo(midX, cyTop); ctx.lineTo(midX, midY - dHalf);
-    ctx.moveTo(midX, midY + dHalf); ctx.lineTo(midX, cyBot);
-    ctx.stroke();
-    // Diode triangle pointing UP
-    ctx.fillStyle = diodeColor;
-    ctx.beginPath();
-    ctx.moveTo(midX, midY - dHalf);
-    ctx.lineTo(midX - dHalf * 0.85, midY + dHalf * 0.55);
-    ctx.lineTo(midX + dHalf * 0.85, midY + dHalf * 0.55);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = diodeColor; ctx.lineWidth = narrow ? 2 : 2.6;
-    ctx.beginPath(); ctx.moveTo(midX - dHalf * 0.85, midY - dHalf); ctx.lineTo(midX + dHalf * 0.85, midY - dHalf); ctx.stroke();
+    if (diodeProtected) {
+      const dHalf = shortH ? 8 : 12;
+      ctx.beginPath();
+      ctx.moveTo(midX, cyTop); ctx.lineTo(midX, midY - dHalf);
+      ctx.moveTo(midX, midY + dHalf); ctx.lineTo(midX, cyBot);
+      ctx.stroke();
+      // Flyback diode triangle pointing UP + cathode bar
+      ctx.fillStyle = diodeColor;
+      ctx.beginPath();
+      ctx.moveTo(midX, midY - dHalf);
+      ctx.lineTo(midX - dHalf * 0.85, midY + dHalf * 0.55);
+      ctx.lineTo(midX + dHalf * 0.85, midY + dHalf * 0.55);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = diodeColor; ctx.lineWidth = narrow ? 2 : 2.6;
+      ctx.beginPath(); ctx.moveTo(midX - dHalf * 0.85, midY - dHalf); ctx.lineTo(midX + dHalf * 0.85, midY - dHalf); ctx.stroke();
+    } else {
+      // Snubber resistor symbol (boxed zigzag matching resistor convention) when R_snub > 0
+      const snH = Math.max(shortH ? 18 : 26, Math.min(shortH ? 24 : 38, (cyBot - cyTop) * 0.50));
+      const snTop = midY - snH / 2;
+      const snBot = midY + snH / 2;
+      const snW = narrow ? 12 : 16;
+      ctx.beginPath();
+      ctx.moveTo(midX, cyTop); ctx.lineTo(midX, snTop);
+      ctx.moveTo(midX, snBot); ctx.lineTo(midX, cyBot);
+      ctx.stroke();
+      ctx.fillStyle = state.mode === "decay" ? "#fff7ed" : "#f8fafc";
+      ctx.strokeStyle = diodeColor;
+      ctx.lineWidth = narrow ? 1.9 : 2.4;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(midX - snW / 2, snTop, snW, snH, 3);
+      else ctx.rect(midX - snW / 2, snTop, snW, snH);
+      ctx.fill();
+      ctx.stroke();
+      // Crisp zigzag inside snubber resistor box
+      const zSegs = 5;
+      const zAmp = snW * 0.30;
+      ctx.lineWidth = narrow ? 1.4 : 1.7;
+      ctx.beginPath();
+      ctx.moveTo(midX, snTop + 3);
+      for (let i = 0; i < zSegs; i++) {
+        const sy = snTop + 4 + (i + 0.5) * ((snH - 8) / zSegs);
+        ctx.lineTo(midX + (i % 2 === 0 ? -zAmp : zAmp), sy);
+      }
+      ctx.lineTo(midX, snBot - 3);
+      ctx.stroke();
+      markDrawn("snubber_resistor");
+    }
     markDrawn("flyback_diode");
 
     // Right branch: Coil R + Inductor L

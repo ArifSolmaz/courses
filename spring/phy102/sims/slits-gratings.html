@@ -78,7 +78,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.25; padding-bottom: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -397,11 +397,11 @@
               <div class="ctl-top">
                 <label for="slN">Number of slits N</label>
                 <span class="ctl-num-wrap">
-                  <input type="number" id="numN" min="2" max="40" step="1" value="8">
+                  <input type="number" id="numN" min="2" max="40" step="1" value="2" disabled>
                   <span class="ctl-u">slits</span>
                 </span>
               </div>
-              <input type="range" id="slN" min="2" max="40" step="1" value="8">
+              <input type="range" id="slN" min="2" max="40" step="1" value="2" disabled>
             </div>
 
             <div class="ctl">
@@ -580,12 +580,12 @@
     lambda: 550e-9,
     d: 100e-6,
     a: 25e-6,
-    N: 8,
+    N: 2,
     L: 1.20,
     compare: false
   };
 
-  const state = { ...DEFAULTS };
+  const state = { ...DEFAULTS, gratingN: 8, dClamped: false, dClampNote: "" };
 
   const cv = document.getElementById("cv");
   const mDouble = document.getElementById("mDouble");
@@ -896,8 +896,12 @@
       ? ((overrides.mode === "single" || overrides.mode === "grating") ? overrides.mode : "double")
       : state.mode;
     const lambda = Math.max(1e-9, Number(overrides.lambda ?? state.lambda));
-    const d = Math.max(1e-9, Number(overrides.d ?? state.d));
-    const a = Math.max(1e-9, Number(overrides.a ?? state.a));
+    let d = Math.max(1e-9, Number(overrides.d ?? state.d));
+    let a = Math.max(1e-9, Number(overrides.a ?? state.a));
+    if (mode !== "single" && d < a) {
+      if (overrides.a !== undefined && overrides.d === undefined) d = a;
+      else a = d;
+    }
     const N = Math.max(1, Math.round(Number(overrides.N ?? state.N)));
     const L = Math.max(0.01, Number(overrides.L ?? state.L));
     return computePhysics(mode, lambda, d, a, N, L);
@@ -969,18 +973,83 @@
     };
   }
 
+  function syncPair(slId, numId, dispVal) {
+    const sl = document.getElementById(slId);
+    const num = document.getElementById(numId);
+    if (sl) sl.value = Math.min(parseFloat(sl.max), Math.max(parseFloat(sl.min), dispVal));
+    if (num) num.value = Number(dispVal.toFixed(4));
+  }
+
   const ctlLam = bindControl("slLam", "numLam", v => v * 1e-9, s => s * 1e9, 100e-9, 2500e-9, v => { state.lambda = v; render(); });
-  const ctlD = bindControl("slD", "numD", v => v * 1e-6, s => s * 1e6, 0.5e-6, 1e-2, v => { state.d = v; render(); });
-  const ctlA = bindControl("slA", "numA", v => v * 1e-6, s => s * 1e6, 0.1e-6, 1e-2, v => { state.a = v; render(); });
-  const ctlN = bindControl("slN", "numN", v => Math.round(v), s => Math.round(s), 1, 5000, v => { state.N = v; render(); });
+  const ctlD = bindControl("slD", "numD", v => v * 1e-6, s => s * 1e6, 0.5e-6, 1e-2, v => {
+    state.d = v;
+    if (state.mode !== "single" && state.d < state.a) {
+      state.a = state.d;
+      state.dClamped = true;
+      state.dClampNote = "d ≥ a required (a clamped to d)";
+      syncPair("slA", "numA", state.a * 1e6);
+    } else {
+      state.dClamped = false;
+      state.dClampNote = "";
+    }
+    render();
+  });
+  const ctlA = bindControl("slA", "numA", v => v * 1e-6, s => s * 1e6, 0.1e-6, 1e-2, v => {
+    state.a = v;
+    if (state.mode !== "single" && state.a > state.d) {
+      state.d = state.a;
+      state.dClamped = true;
+      state.dClampNote = "d ≥ a required (d clamped to a)";
+      syncPair("slD", "numD", state.d * 1e6);
+    } else {
+      state.dClamped = false;
+      state.dClampNote = "";
+    }
+    render();
+  });
+  const ctlN = bindControl("slN", "numN", v => Math.round(v), s => Math.round(s), 1, 5000, v => {
+    state.N = v;
+    if (state.mode === "grating") state.gratingN = Math.max(2, v);
+    render();
+  });
   const ctlL = bindControl("slL", "numL", v => v, s => s, 0.05, 25.0, v => { state.L = v; render(); });
 
   function updateModeUI() {
     mDouble.setAttribute("aria-pressed", String(state.mode === "double"));
     mSingle.setAttribute("aria-pressed", String(state.mode === "single"));
     mGrating.setAttribute("aria-pressed", String(state.mode === "grating"));
-    ctlDBox.classList.toggle("dim", state.mode === "single");
-    ctlNBox.classList.toggle("dim", state.mode !== "grating");
+    const isSingle = state.mode === "single";
+    const isGrating = state.mode === "grating";
+    ctlDBox.classList.toggle("dim", isSingle);
+    ctlNBox.classList.toggle("dim", !isGrating);
+
+    const slD = document.getElementById("slD"), numD = document.getElementById("numD");
+    const slN = document.getElementById("slN"), numN = document.getElementById("numN");
+    if (slD) slD.disabled = isSingle;
+    if (numD) numD.disabled = isSingle;
+    if (slN) slN.disabled = !isGrating;
+    if (numN) numN.disabled = !isGrating;
+
+    if (state.mode === "double") {
+      state.N = 2;
+      if (slN) { slN.min = "2"; slN.value = "2"; }
+      if (numN) { numN.min = "2"; numN.value = "2"; }
+    } else if (isSingle) {
+      state.N = 1;
+      if (slN) { slN.min = "1"; slN.value = "1"; }
+      if (numN) { numN.min = "1"; numN.value = "1"; }
+    } else {
+      state.N = Math.max(2, Math.round(state.gratingN || 8));
+      if (slN) { slN.min = "2"; slN.value = String(Math.min(40, state.N)); }
+      if (numN) { numN.min = "2"; numN.value = String(state.N); }
+    }
+
+    if (!isSingle && state.d < state.a) {
+      state.d = state.a;
+      state.dClamped = true;
+      state.dClampNote = "d ≥ a required (d clamped to a)";
+      syncPair("slD", "numD", state.d * 1e6);
+    }
   }
 
   function setMode(m) {
@@ -996,18 +1065,25 @@
 
   const preYoung = document.getElementById("preYoung");
   preYoung.addEventListener("click", e => {
-    state.mode = "double"; updateModeUI();
-    ctlLam.setSI(550e-9); ctlD.setSI(100e-6); ctlA.setSI(25e-6); ctlL.setSI(1.2);
+    state.mode = "double"; state.dClamped = false; state.dClampNote = "";
+    updateModeUI();
+    state.a = 25e-6; syncPair("slA", "numA", 25);
+    state.d = 100e-6; syncPair("slD", "numD", 100);
+    ctlLam.setSI(550e-9); ctlL.setSI(1.2);
     setActivePreset(e.currentTarget);
   });
   document.getElementById("preSingle").addEventListener("click", e => {
-    state.mode = "single"; updateModeUI();
+    state.mode = "single"; state.dClamped = false; state.dClampNote = "";
+    updateModeUI();
     ctlLam.setSI(633e-9); ctlA.setSI(40e-6); ctlL.setSI(1.5);
     setActivePreset(e.currentTarget);
   });
   document.getElementById("preGrat").addEventListener("click", e => {
-    state.mode = "grating"; updateModeUI();
-    ctlLam.setSI(532e-9); ctlD.setSI(10e-6); ctlA.setSI(2.5e-6); ctlN.setSI(10); ctlL.setSI(1.0);
+    state.mode = "grating"; state.gratingN = 10; state.dClamped = false; state.dClampNote = "";
+    updateModeUI();
+    state.a = 2.5e-6; syncPair("slA", "numA", 2.5);
+    state.d = 10e-6; syncPair("slD", "numD", 10);
+    ctlLam.setSI(532e-9); ctlN.setSI(10); ctlL.setSI(1.0);
     setActivePreset(e.currentTarget);
   });
 
@@ -1020,14 +1096,16 @@
 
   function resetAll() {
     state.compare = false;
+    state.dClamped = false;
+    state.dClampNote = "";
+    state.gratingN = 8;
     btnCompare.classList.remove("on");
     btnCompare.setAttribute("aria-pressed", "false");
     state.mode = DEFAULTS.mode;
+    state.a = DEFAULTS.a; syncPair("slA", "numA", DEFAULTS.a * 1e6);
+    state.d = DEFAULTS.d; syncPair("slD", "numD", DEFAULTS.d * 1e6);
     updateModeUI();
     ctlLam.setSI(DEFAULTS.lambda);
-    ctlD.setSI(DEFAULTS.d);
-    ctlA.setSI(DEFAULTS.a);
-    ctlN.setSI(DEFAULTS.N);
     ctlL.setSI(DEFAULTS.L);
     setActivePreset(preYoung);
   }
@@ -1653,6 +1731,49 @@
       });
     }
     markDrawn("legend");
+
+    // Tier 1: G6 physical validity amber chips — sized to stay cleanly left of central y=0 peak!
+    const largeAngle = (ph.lambda / ph.a) > 0.2 || (ph.mode !== "single" && (ph.lambda / ph.d) > 0.2);
+    const chipFont = "700 12px system-ui, -apple-system, sans-serif";
+    const chipPadX = narrow ? 6 : 8;
+    const leftHalfAvail = plotW * 0.5 - 16;
+    const pickChipText = cands => {
+      ctx.save();
+      ctx.font = chipFont;
+      for (const t of cands) {
+        if (measureRich(ctx, t) + chipPadX * 2 <= leftHalfAvail) { ctx.restore(); return t; }
+      }
+      ctx.restore();
+      return cands[cands.length - 1];
+    };
+    let chipY = plotTop + 15;
+    if (state.dClamped && ph.mode !== "single") {
+      const clampTxt = pickChipText([
+        state.dClampNote || "d ≥ a required (clamped)",
+        "d ≥ a required (clamped)",
+        "d ≥ a (clamped)"
+      ]);
+      placer.place(clampTxt, padL + 6, chipY, {
+        font: chipFont,
+        bg: "#fef3c7", border: "#d97706", color: "#92400e",
+        align: "left", padX: chipPadX, padY: 2,
+        offsets: [[0, 0], [0, 24], [0, 48]]
+      });
+      chipY += 26;
+    }
+    if (largeAngle) {
+      const laTxt = pickChipText([
+        "Large-angle regime (small-angle approx. invalid)",
+        "Large-angle regime",
+        "Large-angle"
+      ]);
+      placer.place(laTxt, padL + 6, chipY, {
+        font: chipFont,
+        bg: "#fef3c7", border: "#d97706", color: "#92400e",
+        align: "left", padX: chipPadX, padY: 2,
+        offsets: [[0, 0], [0, 24], [0, 48]]
+      });
+    }
 
     // Key marker annotations (+yFirstMax and +yFirstMin) routed through LabelPlacer -> ZERO overlap!
     const hasM1 = ph.mode !== "single" && ph.yFirstMax > 0 && ph.yFirstMax < ySpan * 0.96;
