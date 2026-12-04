@@ -250,9 +250,24 @@
   }
   .note {
     margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.3; color: var(--muted);
+    font-size: 12px; line-height: 1.35; color: var(--muted);
     background: var(--surface); border: 1px solid var(--border);
     border-left: 3px solid var(--accent); border-radius: 4px;
+    min-width: 0; overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block; font-size: 12px; font-weight: 700;
+    color: var(--ink); margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto; padding: 3px 4px;
+    font-size: 16px; text-align: center;
+    background: var(--bg); border-radius: 4px;
+    overflow: visible; color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -386,9 +401,11 @@
           </div>
 
           <div class="note" id="noteBox">
-            <strong>Insulating sphere:</strong> Uniform density gives
-            <math><mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>r</mi></mrow><msubsup><mi>R</mi><mn>1</mn><mn>3</mn></msubsup></mfrac></mrow></math>
-            inside (<math><mrow><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>1</mn></msub></mrow></math>) and <math><mrow><mi>E</mi><mo>∝</mo><mn>1</mn><mo>/</mo><msup><mi>r</mi><mn>2</mn></msup></mrow></math> outside.
+            <span class="note-title">Insulating Sphere</span>
+            <math display="block">
+              <mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>r</mi></mrow><msubsup><mi>R</mi><mn>1</mn><mn>3</mn></msubsup></mfrac><mspace width="0.5em"/><mo>(</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>1</mn></msub><mo>)</mo></mrow>
+            </math>
+            <p class="note-sub">Uniform density gives linear interior growth; outside (<math><mrow><mi>r</mi><mo>&gt;</mo><msub><mi>R</mi><mn>1</mn></msub></mrow></math>), <math><mrow><mi>E</mi><mo>∝</mo><mn>1</mn><mo>/</mo><msup><mi>r</mi><mn>2</mn></msup></mrow></math>.</p>
           </div>
         </div>
 
@@ -634,6 +651,106 @@
     return String(Number(v.toFixed(decimals)));
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, x0, y0, x1, y1, margin = 4) {
     const boxes = [];
     const gap = 3;
@@ -663,9 +780,10 @@
 
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 2);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 2));
 
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [
@@ -700,9 +818,10 @@
         ctx.beginPath(); ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 4); ctx.stroke();
       }
       ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5, {
+        align: "center",
+        baseline: "middle"
+      });
       ctx.restore();
       boxes.push(chosen);
       return true;
@@ -743,7 +862,7 @@
       if (r < r2) return { reg: "Dielectric Gap", law: "E ∝ 1/r", shield: "Confined" };
       return { reg: "Outside Shield", law: "E = 0 (coax)", shield: "EMI Shielded" };
     } else {
-      if (r > 0 && r < r1) return { reg: "Between Plates", law: "E = σ/ε0 (const)", shield: "Confined" };
+      if (r > 0 && r < r1) return { reg: "Between Plates", law: "E = σ/ε₀ (const)", shield: "Confined" };
       return { reg: "Outside Plates", law: "E = 0 (cancels)", shield: "Zero external" };
     }
   }
@@ -876,10 +995,10 @@
 
     // --- LEFT (or TOP in stacked): Cross-Section Diagram ---
     const titles = {
-      insulating_sphere: "Insulating Sphere (R1)",
-      conducting_shell: "Conducting Shell (R1–R2)",
-      coax_cylinder: "Coaxial Cable (R1, R2)",
-      parallel_plates: "Parallel Plates (Gap R1)"
+      insulating_sphere: "Insulating Sphere (R_{1})",
+      conducting_shell: "Conducting Shell (R_{1}–R_{2})",
+      coax_cylinder: "Coaxial Cable (R_{1}, R_{2})",
+      parallel_plates: "Parallel Plates (Gap R_{1})"
     };
     topPlacer.place(titles[state.geometry], cx, titleY, {
       font: "700 " + (narrow ? "13px" : "14px") + " system-ui, sans-serif",
@@ -1086,14 +1205,14 @@
       ctx.lineWidth = 1.4;
       const a1 = -Math.PI * 0.28;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r1Px * Math.cos(a1), cy + r1Px * Math.sin(a1)); ctx.stroke();
-      topPlacer.place("R1", cx + (r1Px + 18) * Math.cos(a1), cy + (r1Px + 18) * Math.sin(a1), {
+      topPlacer.place("R_{1}", cx + (r1Px + 18) * Math.cos(a1), cy + (r1Px + 18) * Math.sin(a1), {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#1e1c1a", bg: "rgba(255,255,255,0.90)",
         offsets: [[0, 0], [16, -12], [22, 0], [-18, -14], [0, -22]]
       });
       if (state.geometry === "conducting_shell" || state.geometry === "coax_cylinder") {
         const a2 = Math.PI * 0.28;
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r2Px * Math.cos(a2), cy + r2Px * Math.sin(a2)); ctx.stroke();
-        topPlacer.place("R2", cx + (r2Px + 20) * Math.cos(a2), cy + (r2Px + 20) * Math.sin(a2), {
+        topPlacer.place("R_{2}", cx + (r2Px + 20) * Math.cos(a2), cy + (r2Px + 20) * Math.sin(a2), {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#475569", bg: "rgba(255,255,255,0.90)",
           offsets: [[0, 0], [16, 12], [22, 0], [-18, 14], [0, 22]]
         });
@@ -1180,21 +1299,21 @@
     if (state.geometry === "conducting_shell" || state.geometry === "coax_cylinder") {
       ctx.beginPath(); ctx.moveTo(xR2, pT); ctx.lineTo(xR2, pB); ctx.stroke();
       if (Math.abs(xR2 - xR1) < 22) {
-        plotPlacer.place("R1=R2", 0.5 * (xR1 + xR2), lblY, {
+        plotPlacer.place("R_{1}=R_{2}", 0.5 * (xR1 + xR2), lblY, {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#58544e", bg: "rgba(255,255,255,0.9)"
         });
       } else {
-        plotPlacer.place("R1", xR1, lblY, {
+        plotPlacer.place("R_{1}", xR1, lblY, {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#58544e", bg: "rgba(255,255,255,0.9)",
           offsets: [[0, 0], [-14, 0]]
         });
-        plotPlacer.place("R2", xR2, lblY, {
+        plotPlacer.place("R_{2}", xR2, lblY, {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#58544e", bg: "rgba(255,255,255,0.9)",
           offsets: [[0, 0], [14, 0]]
         });
       }
     } else {
-      plotPlacer.place("R1", xR1, lblY, {
+      plotPlacer.place("R_{1}", xR1, lblY, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#58544e", bg: "rgba(255,255,255,0.9)",
         offsets: [[0, 0]]
       });
@@ -1239,14 +1358,14 @@
     // Inline scaling-law hint (placed via plotPlacer, drops gracefully if cramped on phone)
     if (pW >= 240 && pH >= 110) {
       const hintMap = {
-        insulating_sphere: "E ∝ r (r<R1) | E ∝ 1/r² (r>R1)",
-        conducting_shell: "E = 0 (r<R2) | E ∝ 1/r² (r>R2)",
-        coax_cylinder: "E ∝ 1/r (R1<r<R2) | E = 0 out",
-        parallel_plates: "E = σ/ε0 (0<r<R1) | E = 0 out"
+        insulating_sphere: "E ∝ r (r < R_{1}) | E ∝ 1/r^{2} (r > R_{1})",
+        conducting_shell: "E = 0 (r < R_{2}) | E ∝ 1/r^{2} (r > R_{2})",
+        coax_cylinder: "E ∝ 1/r (R_{1} < r < R_{2}) | E = 0 out",
+        parallel_plates: "E = σ/ε_{0} (0 < r < R_{1}) | E = 0 out"
       };
       const hTxt = hintMap[state.geometry];
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      if (ctx.measureText(hTxt).width + 16 <= pW) {
+      if (measureRich(ctx, hTxt) + 16 <= pW) {
         plotPlacer.place(hTxt, pR - 6, pT + 14, {
           font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace",
           color: "#0369a1", align: "right", bg: "rgba(255,255,255,0.90)", offsets: [[0, 0]]
@@ -1271,22 +1390,19 @@
     // Y-axis ticks (always inside pL margin; omit mid tick if plot height is short)
     ctx.fillStyle = "#58544e";
     ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillText(yTickTop, pL - 7, pT + 10);
+    drawRich(ctx, yTickTop, pL - 7, pT + 10, { align: "right", baseline: "alphabetic" });
     if (pH >= 64) {
-      ctx.fillText(yTickMid, pL - 7, pT + pH * 0.5 + 4);
+      drawRich(ctx, yTickMid, pL - 7, pT + pH * 0.5 + 4, { align: "right", baseline: "alphabetic" });
     }
-    ctx.fillText(yTickBot, pL - 7, pB + 1);
+    drawRich(ctx, yTickBot, pL - 7, pB + 1, { align: "right", baseline: "alphabetic" });
 
     // X-axis ticks & title
-    ctx.textAlign = "center";
     const nXTicks = Math.max(3, Math.min(4, Math.floor(pW / 60)));
     for (let i = 0; i <= nXTicks; i++) {
       const rv = (i / nXTicks) * rMax;
-      ctx.fillText((rv * 100).toFixed(0), rToPx(rv), pB + 14);
+      drawRich(ctx, (rv * 100).toFixed(0), rToPx(rv), pB + 14, { align: "center", baseline: "alphabetic" });
     }
-    ctx.fillText("Distance r (cm)", pL + pW / 2, h - 6);
+    drawRich(ctx, "Distance r (cm)", pL + pW / 2, h - 6, { align: "center", baseline: "alphabetic" });
     ctx.restore();
   }
 
@@ -1351,19 +1467,19 @@
     if (g === "insulating_sphere") {
       lblQ.textContent = "Total Charge Q"; uQ.textContent = "nC";
       lblR1.innerHTML = "Sphere Radius R<sub>1</sub>"; lblR2.innerHTML = "Ref Radius R<sub>2</sub>";
-      note.innerHTML = `<strong>Insulating sphere:</strong> Uniform density gives <math><mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>r</mi></mrow><msubsup><mi>R</mi><mn>1</mn><mn>3</mn></msubsup></mfrac></mrow></math> inside (<math><mrow><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>1</mn></msub></mrow></math>) and <math><mrow><mi>E</mi><mo>∝</mo><mn>1</mn><mo>/</mo><msup><mi>r</mi><mn>2</mn></msup></mrow></math> outside.`;
+      note.innerHTML = `<span class="note-title">Insulating Sphere</span><math display="block"><mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>r</mi></mrow><msubsup><mi>R</mi><mn>1</mn><mn>3</mn></msubsup></mfrac><mspace width="0.5em"/><mo>(</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>1</mn></msub><mo>)</mo></mrow></math><p class="note-sub">Uniform density gives linear interior growth; outside (<math><mrow><mi>r</mi><mo>&gt;</mo><msub><mi>R</mi><mn>1</mn></msub></mrow></math>), <math><mrow><mi>E</mi><mo>∝</mo><mn>1</mn><mo>/</mo><msup><mi>r</mi><mn>2</mn></msup></mrow></math>.</p>`;
     } else if (g === "conducting_shell") {
       lblQ.textContent = "Shell Charge Q"; uQ.textContent = "nC";
       lblR1.innerHTML = "Inner Radius R<sub>1</sub>"; lblR2.innerHTML = "Outer Radius R<sub>2</sub>";
-      note.innerHTML = `<strong>Conducting shell:</strong> Charge sits on <math><msub><mi>R</mi><mn>2</mn></msub></math>; <math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math> for <math><mrow><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub></mrow></math> (Faraday shield) and <math><mrow><mi>E</mi><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac></mrow></math> outside.`;
+      note.innerHTML = `<span class="note-title">Conducting Shell</span><math display="block"><mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac><mspace width="0.5em"/><mo>(</mo><mi>r</mi><mo>&gt;</mo><msub><mi>R</mi><mn>2</mn></msub><mo>)</mo></mrow></math><p class="note-sub">Charge resides on <math><msub><mi>R</mi><mn>2</mn></msub></math>; Faraday shielding keeps <math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math> for <math><mrow><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub></mrow></math>.</p>`;
     } else if (g === "coax_cylinder") {
       lblQ.textContent = "Linear Density λ"; uQ.textContent = "nC/m";
       lblR1.innerHTML = "Core Radius R<sub>1</sub>"; lblR2.innerHTML = "Shield Radius R<sub>2</sub>";
-      note.innerHTML = `<strong>Coaxial cable:</strong> <math><mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mi>λ</mi><mrow><mn>2</mn><mi>π</mi><msub><mi>ε</mi><mn>0</mn></msub><mi>r</mi></mrow></mfrac></mrow></math> for <math><mrow><msub><mi>R</mi><mn>1</mn></msub><mo>&lt;</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub></mrow></math>, and <math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math> outside <math><msub><mi>R</mi><mn>2</mn></msub></math>.`;
+      note.innerHTML = `<span class="note-title">Coaxial Cable</span><math display="block"><mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mi>λ</mi><mrow><mn>2</mn><mi>π</mi><msub><mi>ε</mi><mn>0</mn></msub><mi>r</mi></mrow></mfrac><mspace width="0.4em"/><mo>(</mo><msub><mi>R</mi><mn>1</mn></msub><mo>&lt;</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub><mo>)</mo></mrow></math><p class="note-sub">Field is confined to the dielectric gap and vanishes (<math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math>) outside <math><msub><mi>R</mi><mn>2</mn></msub></math>.</p>`;
     } else {
       lblQ.textContent = "Surface Density σ"; uQ.textContent = "nC/m²";
       lblR1.innerHTML = "Plate Gap R<sub>1</sub>"; lblR2.innerHTML = "Ref Span R<sub>2</sub>";
-      note.innerHTML = `<strong>Parallel plates:</strong> Uniform <math><mrow><mi>E</mi><mo>=</mo><mfrac><mi>σ</mi><msub><mi>ε</mi><mn>0</mn></msub></mfrac></mrow></math> between plates (<math><mrow><mn>0</mn><mo>&lt;</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>1</mn></msub></mrow></math>) and <math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math> outside.`;
+      note.innerHTML = `<span class="note-title">Parallel Plates</span><math display="block"><mrow><mi>E</mi><mo>=</mo><mfrac><mi>σ</mi><msub><mi>ε</mi><mn>0</mn></msub></mfrac><mspace width="0.5em"/><mo>(</mo><mn>0</mn><mo>&lt;</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>1</mn></msub><mo>)</mo></mrow></math><p class="note-sub">Opposite sheets create a uniform gap field and cancel (<math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math>) outside.</p>`;
     }
     applyAutoLog();
     recompute();
@@ -1634,7 +1750,7 @@
     ctx.font = "700 12px system-ui, sans-serif";
     const hdrFull = `${yTitle} vs ${xTitle}`;
     const hdrShort = `${yTitle} vs ${xLabel}`;
-    const hdrTxt = ctx.measureText(hdrFull).width <= (w - padL - 6) ? hdrFull : hdrShort;
+    const hdrTxt = measureRich(ctx, hdrFull) <= (w - padL - 6) ? hdrFull : hdrShort;
     placer.place(hdrTxt, padL + 2, 11, {
       align: "left", bg: null, padX: 2, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]]
     });
@@ -1655,15 +1771,15 @@
   }
 
   const EX_INPUTS = [
-    { key: "r",  label: "r",  full: "Probe Radius r (cm)", min: 0.002, max: 0.18, unit: "m" },
-    { key: "Q",  label: "Q",  full: "Charge / Density Q",  min: 1e-9,  max: 50e-9, unit: "C" },
-    { key: "R1", label: "R₁", full: "Inner Radius R₁ (cm)", min: 0.01, max: 0.10, unit: "m" },
-    { key: "R2", label: "R₂", full: "Outer Radius R₂ (cm)", min: 0.03, max: 0.14, unit: "m" }
+    { key: "r",  label: "r",     full: "Probe Radius r (cm)",  min: 0.002, max: 0.18, unit: "m" },
+    { key: "Q",  label: "Q",     full: "Charge / Density Q",   min: 1e-9,  max: 50e-9, unit: "C" },
+    { key: "R1", label: "R_{1}", full: "Inner Radius R₁ (cm)", min: 0.01,  max: 0.10, unit: "m" },
+    { key: "R2", label: "R_{2}", full: "Outer Radius R₂ (cm)", min: 0.03,  max: 0.14, unit: "m" }
   ];
   const EX_OUTPUTS = [
-    { key: "E",       label: "E(r)",    full: "Field E(r) (V/m)",  unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) },
-    { key: "peakE",   label: "Peak E",  full: "Peak Field (V/m)",  unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) },
-    { key: "ratioR1", label: "r / R₁",  full: "Ratio r / R₁",      unit: "",    fmt: v => v.toFixed(2) + "×" }
+    { key: "E",       label: "E(r)",      html: "E(r)",             full: "Field E(r) (V/m)",  unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) },
+    { key: "peakE",   label: "E_{max}",   html: "E<sub>max</sub>",  full: "Peak Field (V/m)",  unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) },
+    { key: "ratioR1", label: "r / R_{1}", html: "r / R<sub>1</sub>", full: "Ratio r / R₁",      unit: "",    fmt: v => v.toFixed(2) + "×" }
   ];
 
   const exXSel = document.getElementById("exX");
@@ -1695,7 +1811,7 @@
             pctStr = "new";
           }
         }
-        return `<tr><td>${mEsc(o.label)}</td><td>${mEsc(o.fmt(curV))}</td><td class="${cls}">${sym}</td><td>${pctStr}</td></tr>`;
+        return `<tr><td>${o.html || mEsc(o.label)}</td><td>${mEsc(o.fmt(curV))}</td><td class="${cls}">${sym}</td><td>${pctStr}</td></tr>`;
       }).join("");
     }
 
@@ -1722,7 +1838,7 @@
     // Approximation error plot tailored to active geometry
     const g = state.geometry;
     const exs = [], eys = [];
-    let curX = NaN, curY = NaN, xLbl = "r / R₁", yLbl = "Point-q err";
+    let curX = NaN, curY = NaN, xLbl = "r / R_{1}", yLbl = "Point-q err";
     if (g === "parallel_plates") {
       // Finite circular plate of radius w=0.5m vs infinite sheet sigma/eps0 vs gap ratio d/w
       xLbl = "Gap d/w"; yLbl = "Edge err";
@@ -1747,7 +1863,7 @@
     } else {
       // Point-charge formula vs exact sphere/shell across r/R_boundary (0.4 .. 1.8)
       const Rb = g === "conducting_shell" ? Math.max(state.R1, state.R2) : state.R1;
-      xLbl = g === "conducting_shell" ? "Ratio r/R₂" : "Ratio r/R₁";
+      xLbl = g === "conducting_shell" ? "Ratio r/R_{2}" : "Ratio r/R_{1}";
       for (let i = 0; i <= 70; i++) {
         const u = 0.4 + (i / 70) * 1.4;
         const err = u >= 1 ? 0 : (g === "conducting_shell" ? 100 : (1 - u * u * u) * 100);

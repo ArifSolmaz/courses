@@ -78,7 +78,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.15; padding-bottom: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -209,7 +209,7 @@
     gap: 4px; margin-bottom: 2px; min-width: 0;
   }
   .ctl label {
-    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2;
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2; padding-bottom: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
@@ -230,10 +230,41 @@
     display: block; width: 100%; height: 15px; margin: 0; accent-color: var(--accent);
   }
   .note {
-    margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.35; color: var(--muted);
-    background: var(--surface); border: 1px solid var(--border);
-    border-left: 3px solid var(--accent); border-radius: 4px;
+    margin-top: auto;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    min-width: 0;
+    overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto;
+    padding: 3px 4px;
+    font-size: 16px;
+    text-align: center;
+    background: var(--bg);
+    border-radius: 4px;
+    overflow: visible;
+    color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -304,12 +335,12 @@
     </section>
 
     <section class="readouts" aria-live="polite">
-      <div class="ro"><span class="ro-k">Flux Φ_B(t)</span><span class="ro-v" id="roPhi">0 mWb</span></div>
+      <div class="ro"><span class="ro-k">Flux Φ<sub>B</sub>(t)</span><span class="ro-v" id="roPhi">0 mWb</span></div>
       <div class="ro"><span class="ro-k">EMF ε(t)</span><span class="ro-v" id="roEmf">0 V</span></div>
-      <div class="ro"><span class="ro-k">Peak ε_max</span><span class="ro-v" id="roMax">0 V</span></div>
-      <div class="ro"><span class="ro-k">RMS ε_rms</span><span class="ro-v" id="roRms">0 V</span></div>
+      <div class="ro"><span class="ro-k">Peak ε<sub>max</sub></span><span class="ro-v" id="roMax">0 V</span></div>
+      <div class="ro"><span class="ro-k">RMS ε<sub>rms</sub></span><span class="ro-v" id="roRms">0 V</span></div>
       <div class="ro"><span class="ro-k">Current I(t)</span><span class="ro-v" id="roI">0 A</span></div>
-      <div class="ro"><span class="ro-k">Avg Power P_avg</span><span class="ro-v" id="roPavg">0 W</span></div>
+      <div class="ro"><span class="ro-k">Avg Power P<sub>avg</sub></span><span class="ro-v" id="roPavg">0 W</span></div>
     </section>
 
     <aside class="ctrl" aria-label="Simulation controls and learning tabs">
@@ -374,14 +405,11 @@
           </div>
 
           <div class="note">
-            <strong>90° phase shift:</strong>
-            <math><msub><mi>Φ</mi><mi>B</mi></msub><mo>=</mo><mi>B</mi><mi>A</mi><mi>cos</mi><mo>(</mo><mi>ω</mi><mi>t</mi><mo>)</mo></math>
-            peaks where
-            <math><mi>ε</mi><mo>=</mo><mn>0</mn></math>;
-            peak
-            <math><msub><mi>ε</mi><mtext>max</mtext></msub><mo>=</mo><mi>N</mi><mi>B</mi><mi>A</mi><mi>ω</mi></math>
-            and
-            <math><msub><mi>P</mi><mtext>avg</mtext></msub><mo>=</mo><mfrac><msubsup><mi>ε</mi><mtext>rms</mtext><mn>2</mn></msubsup><mi>R</mi></mfrac></math>.
+            <span class="note-title">90° Phase Shift &amp; Peak EMF</span>
+            <math display="block">
+              <mi>ε</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><mi>N</mi><mi>B</mi><mi>A</mi><mi>ω</mi><mi>sin</mi><mo>(</mo><mi>ω</mi><mi>t</mi><mo>)</mo>
+            </math>
+            <p class="note-sub">Flux <math><msub><mi>Φ</mi><mi>B</mi></msub><mo>=</mo><mi>B</mi><mi>A</mi><mi>cos</mi><mo>(</mo><mi>ω</mi><mi>t</mi><mo>)</mo></math> peaks where <math><mi>ε</mi><mo>=</mo><mn>0</mn></math>; average load power is <math><msub><mi>P</mi><mtext>avg</mtext></msub><mo>=</mo><msubsup><mi>ε</mi><mtext>rms</mtext><mn>2</mn></msubsup><mo>/</mo><mi>R</mi></math>.</p>
           </div>
         </div>
 
@@ -635,6 +663,106 @@
     return fmtSci(val, unit, sig);
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, w, h, margin = 3) {
     const boxes = [];
     const gap = 3;
@@ -658,9 +786,10 @@
       const fpx = parseFloat((font.match(/([\d.]+)px/) || [0, 12])[1]);
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 1);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 2));
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [[0, 0], [0, -dy], [0, dy], [dx, 0], [-dx, 0]];
       let chosen = null;
@@ -685,9 +814,10 @@
         ctx.beginPath(); ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 4); ctx.stroke();
       }
       ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5, {
+        align: "center",
+        baseline: "middle"
+      });
       ctx.restore();
       boxes.push(chosen);
       return true;
@@ -889,14 +1019,14 @@
       placer.place("θ = ωt = " + degNorm.toFixed(0) + "°  (ω = " + fmtSig(m.omega, 3) + " rad/s)", cx, baseY, {
         font: monoFont, color: "#0369a1", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
       });
-      placer.place("Φ_B = BA cosθ = " + fmtSI(m.flux, "Wb"), cx, baseY + stepY, {
+      placer.place("Φ_{B} = BA cosθ = " + fmtSI(m.flux, "Wb"), cx, baseY + stepY, {
         font: tickFont, color: "#1e1c1a", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
       });
       placer.place("ε = NBAω sinθ = " + fmtSI(m.emf, "V"), cx, baseY + stepY * 2, {
         font: tickFont, color: "#c2410c", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
       });
       if (nRows >= 5) {
-        placer.place("P_avg = ε_rms²/R = " + fmtSI(m.Pavg, "W"), cx, baseY + stepY * 3, {
+        placer.place("P_{avg} = ε_{rms}²/R = " + fmtSI(m.Pavg, "W"), cx, baseY + stepY * 3, {
           font: tickFont, color: "#15803d", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
         });
         placer.place("⊙ I out of page   ⊗ I into page", cx, baseY + stepY * 4, {
@@ -1004,10 +1134,10 @@
     ctx.fillStyle = "#c2410c";
     ctx.beginPath(); ctx.arc(txNow, emfToY(m.emf), 4.8, 0, Math.PI * 2); ctx.fill();
 
-    placer.place(stacked ? "ε(t) & Φ(t)" : "ε(t) & Φ_B(t) (90° shift)", rx0, pTop1 - 11, {
+    placer.place(stacked ? "ε(t) & Φ_{B}(t)" : "ε(t) & Φ_{B}(t) (90° shift)", rx0, pTop1 - 11, {
       align: "left", font: titleFont, color: "#1e1c1a", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
-    placer.place(state.compare ? "—ε  --Φ  ··2f" : "—ε(t)  --Φ_B(t)", rx1, pTop1 - 11, {
+    placer.place(state.compare ? "—ε  --Φ_{B}  ··2f" : "—ε(t)  --Φ_{B}(t)", rx1, pTop1 - 11, {
       align: "right", font: tickFont, color: "#c2410c", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
     placer.place(ePosLbl, rx0 - 5, pTop1 + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
@@ -1059,7 +1189,7 @@
     placer.place(stacked ? "Power P(t)" : "Load Power P(t) = ε²/R", rx0, pTop2 - 11, {
       align: "left", font: titleFont, color: "#1e1c1a", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
-    placer.place("--P_avg = " + fmtSI(m.Pavg, "W"), rx1, pTop2 - 11, {
+    placer.place("--P_{avg} = " + fmtSI(m.Pavg, "W"), rx1, pTop2 - 11, {
       align: "right", font: tickFont, color: "#0369a1", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
     placer.place(pTopLbl, rx0 - 5, pTop2 + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
@@ -1126,7 +1256,7 @@
     const areaM2 = state.A >= 0.1 ? fmtSig(state.A, 3) + " m²" : fmtSci(state.A, "m²");
     const cards = [
       {
-        title: "Magnetic Flux Φ_B(t)",
+        title: "Magnetic Flux Φ<sub>B</sub>(t)",
         formula: mBlock(`${mSub("Φ","B")}<mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><mi>B</mi><mi>A</mi><mi>cos</mi><mo>(</mo><mi>ω</mi><mi>t</mi><mo>)</mo>`),
         syms: `<dt>B, A</dt><dd>Magnetic field (T) and coil area (${areaCm2} = ${areaM2})</dd><dt>ω = 2πf</dt><dd>Angular speed (${fmtSI(m.omega,"rad/s")}); angle θ = ${deg.toFixed(1)}°</dd>`,
         sub: mAlign([
@@ -1136,7 +1266,7 @@
         ])
       },
       {
-        title: "Peak Induced EMF (ε_max)",
+        title: "Peak Induced EMF (ε<sub>max</sub>)",
         formula: mBlock(`${mSubT("ε","max")}<mo>=</mo><mi>N</mi><mi>B</mi><mi>A</mi><mi>ω</mi><mo>=</mo><mn>2</mn><mi>π</mi><mi>f</mi><mi>N</mi><mi>B</mi><mi>A</mi>`),
         syms: `<dt>N</dt><dd>Number of coil turns (${Math.round(state.N)})</dd><dt>f</dt><dd>Rotation frequency (${fmtSI(state.freq,"Hz")})</dd>`,
         sub: mAlign([
@@ -1155,9 +1285,9 @@
         ])
       },
       {
-        title: "RMS EMF (ε_rms)",
+        title: "RMS EMF (ε<sub>rms</sub>)",
         formula: mBlock(`${mSubT("ε","rms")}<mo>=</mo>${mFrac(mSubT("ε","max"), mSqrt(`<mn>2</mn>`))}`),
-        syms: `<dt>ε_rms</dt><dd>Root-mean-square equivalent DC voltage (V)</dd>`,
+        syms: `<dt>ε<sub>rms</sub></dt><dd>Root-mean-square equivalent DC voltage (V)</dd>`,
         sub: mAlign([
           [mSubT("ε","rms"), `<mo>=</mo>${mFrac(mBaseSI(m.emfMax,"V"), mSqrt(`<mn>2</mn>`))}`],
           ["", `<mo>=</mo>${mVal(fmtSI(m.emfRms,"V"))}`]
@@ -1173,9 +1303,9 @@
         ])
       },
       {
-        title: "Average Load Power (P_avg)",
+        title: "Average Load Power (P<sub>avg</sub>)",
         formula: mBlock(`${mSubT("P","avg")}<mo>=</mo>${mFrac(`<msubsup><mi>ε</mi><mtext>rms</mtext><mn>2</mn></msubsup>`, `<mi>R</mi>`)}<mo>=</mo>${mFrac(`<msubsup><mi>ε</mi><mtext>max</mtext><mn>2</mn></msubsup>`, `<mn>2</mn><mi>R</mi>`)}`),
-        syms: `<dt>P_avg</dt><dd>Cycle-averaged electrical power delivered to load (W)</dd>`,
+        syms: `<dt>P<sub>avg</sub></dt><dd>Cycle-averaged electrical power delivered to load (W)</dd>`,
         sub: mAlign([
           [mSubT("P","avg"), `<mo>=</mo>${mFrac(mPowBase(m.emfRms,"V",2), mBaseSI(state.R,"Ω"))}`],
           ["", `<mo>=</mo>${mVal(fmtSI(m.Pavg,"W"))}`]
@@ -1315,12 +1445,12 @@
     { key: "t", label: "t", unit: "s", min: 0, max: 0.04, get: () => state.t, dynMax: () => 2 / Math.max(1, state.freq) }
   ];
   const SWEEP_OUTPUTS = [
-    { key: "flux", label: "Φ_B", unit: "Wb", zeroPrefix: "m" },
-    { key: "emf", label: "ε(t)", unit: "V" },
-    { key: "emfMax", label: "ε_max", unit: "V" },
-    { key: "emfRms", label: "ε_rms", unit: "V" },
-    { key: "I", label: "I(t)", unit: "A" },
-    { key: "Pavg", label: "P_avg", unit: "W" }
+    { key: "flux", optLabel: "Magnetic flux Φ", htmlLabel: "Φ<sub>B</sub>", label: "Φ_{B}", unit: "Wb", zeroPrefix: "m" },
+    { key: "emf", optLabel: "Instantaneous ε(t)", htmlLabel: "ε(t)", label: "ε(t)", unit: "V" },
+    { key: "emfMax", optLabel: "Peak EMF", htmlLabel: "ε<sub>max</sub>", label: "ε_{max}", unit: "V" },
+    { key: "emfRms", optLabel: "RMS EMF", htmlLabel: "ε<sub>rms</sub>", label: "ε_{rms}", unit: "V" },
+    { key: "I", optLabel: "Current I(t)", htmlLabel: "I(t)", label: "I(t)", unit: "A" },
+    { key: "Pavg", optLabel: "Average power", htmlLabel: "P<sub>avg</sub>", label: "P_{avg}", unit: "W" }
   ];
 
   const exXEl = document.getElementById("exX");
@@ -1333,7 +1463,7 @@
     exXEl.appendChild(o);
   });
   SWEEP_OUTPUTS.forEach((out, i) => {
-    const o = document.createElement("option"); o.value = out.key; o.textContent = `${out.label} (${out.unit})`;
+    const o = document.createElement("option"); o.value = out.key; o.textContent = `${out.optLabel} (${out.unit})`;
     if (i === 5) o.selected = true;
     exYEl.appendChild(o);
   });
@@ -1363,7 +1493,7 @@
           pctTxt = (pct > 0 ? "+" : "−") + fmtSig(Math.abs(pct), 3) + "%";
         } else { pctTxt = "new"; }
       }
-      return `<tr><td>${o.label}</td><td>${fmtSI(cur, o.unit, { zeroPrefix: o.zeroPrefix || "" })}</td><td class="${cls}">${dir}</td><td class="${cls}">${pctTxt}</td></tr>`;
+      return `<tr><td>${o.htmlLabel}</td><td>${fmtSI(cur, o.unit, { zeroPrefix: o.zeroPrefix || "" })}</td><td class="${cls}">${dir}</td><td class="${cls}">${pctTxt}</td></tr>`;
     }).join("");
   }
 

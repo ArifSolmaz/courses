@@ -249,10 +249,41 @@
     display: block; width: 100%; height: 15px; margin: 0; accent-color: var(--accent);
   }
   .note {
-    margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.3; color: var(--muted);
-    background: var(--surface); border: 1px solid var(--border);
-    border-left: 3px solid var(--accent); border-radius: 4px;
+    margin-top: auto;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    min-width: 0;
+    overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto;
+    padding: 3px 4px;
+    font-size: 16px;
+    text-align: center;
+    background: var(--bg);
+    border-radius: 4px;
+    overflow: visible;
+    color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -325,12 +356,12 @@
     </div>
 
     <section class="readouts" aria-label="Circuit readouts">
-      <div class="ro"><span class="ro-k">Branch I₁</span><span class="ro-v" id="roI1">—</span></div>
-      <div class="ro"><span class="ro-k">Branch I₂</span><span class="ro-v" id="roI2">—</span></div>
-      <div class="ro"><span class="ro-k">Center I₃</span><span class="ro-v" id="roI3">—</span></div>
-      <div class="ro"><span class="ro-k">Node V_A</span><span class="ro-v" id="roVn">—</span></div>
+      <div class="ro"><span class="ro-k">Branch I<sub>1</sub></span><span class="ro-v" id="roI1">—</span></div>
+      <div class="ro"><span class="ro-k">Branch I<sub>2</sub></span><span class="ro-v" id="roI2">—</span></div>
+      <div class="ro"><span class="ro-k">Center I<sub>3</sub></span><span class="ro-v" id="roI3">—</span></div>
+      <div class="ro"><span class="ro-k">Node V<sub>A</sub></span><span class="ro-v" id="roVn">—</span></div>
       <div class="ro"><span class="ro-k">KCL / KVL</span><span class="ro-v" id="roChk">—</span></div>
-      <div class="ro"><span class="ro-k">P_src = P_res</span><span class="ro-v" id="roPwr">—</span></div>
+      <div class="ro"><span class="ro-k">P<sub>src</sub> = P<sub>res</sub></span><span class="ro-v" id="roPwr">—</span></div>
     </section>
 
     <aside class="ctrl" aria-label="Circuit controls and learning tabs">
@@ -393,7 +424,13 @@
           </div>
 
           <div class="note">
-            <strong>Mechatronics tie:</strong> Dual-bus power sharing. When node voltage <math><msub><mi>V</mi><mi>A</mi></msub><mo>&gt;</mo><msub><mi>ε</mi><mn>2</mn></msub></math>, current <math><msub><mi>I</mi><mn>2</mn></msub><mo>&lt;</mo><mn>0</mn></math> flows backward into <math><msub><mi>ε</mi><mn>2</mn></msub></math> (trickle-charging a backup battery).
+            <span class="note-title">Nodal Balance &amp; Dual-Bus Sharing</span>
+            <math display="block">
+              <msub><mi>I</mi><mn>1</mn></msub><mo>+</mo><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><msub><mi>I</mi><mn>3</mn></msub><mo>,</mo>
+              <mspace width="0.5em"/>
+              <msub><mi>I</mi><mi>k</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>ε</mi><mi>k</mi></msub><mo>−</mo><msub><mi>V</mi><mi>A</mi></msub></mrow><msub><mi>R</mi><mi>k</mi></msub></mfrac>
+            </math>
+            <p class="note-sub">When <math><msub><mi>V</mi><mi>A</mi></msub><mo>&gt;</mo><msub><mi>ε</mi><mn>2</mn></msub></math>, current <math><msub><mi>I</mi><mn>2</mn></msub><mo>&lt;</mo><mn>0</mn></math> flows backward into <math><msub><mi>ε</mi><mn>2</mn></msub></math> (trickle-charging a backup battery).</p>
           </div>
         </div>
 
@@ -607,6 +644,106 @@
     return Math.abs(v) < eps ? 0 : v;
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, w, h, margin = 4) {
     const boxes = [];
     const gap = 3;
@@ -632,9 +769,10 @@
       const fpx = parseFloat((font.match(/([\d.]+)px/) || [0, 12])[1]);
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 2);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 2));
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [
         [0, 0], [0, -dy], [0, dy], [dx, 0], [-dx, 0],
@@ -674,9 +812,10 @@
         ctx.beginPath(); ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 4); ctx.stroke();
       }
       ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5, {
+        align: "center",
+        baseline: "middle"
+      });
       ctx.restore();
       boxes.push(chosen);
       return true;
@@ -1013,14 +1152,14 @@
     let bannerText = null;
     let bannerTone = "info";
     if (allZero) {
-      bannerText = "Zero current: ε₁ = ε₂ = 0 V";
+      bannerText = "Zero current: ε_{1} = ε_{2} = 0 V";
       bannerTone = "warn";
     } else if (Math.abs(r.I2) < 1e-5) {
-      bannerText = "Balanced branch: I₂ = 0 (V_A = ε₂)";
+      bannerText = "Balanced branch: I_{2} = 0 (V_{A} = ε_{2})";
     } else if (Math.abs(r.I1) < 1e-5) {
-      bannerText = "Balanced branch: I₁ = 0 (V_A = ε₁)";
+      bannerText = "Balanced branch: I_{1} = 0 (V_{A} = ε_{1})";
     } else if (Math.abs(r.I3) < 1e-5) {
-      bannerText = "Zero center current: I₃ = 0 (V_A = 0 V)";
+      bannerText = "Zero center current: I_{3} = 0 (V_{A} = 0 V)";
     }
 
     const bannerShift = bannerText ? 26 : 0;
@@ -1089,21 +1228,21 @@
     const i2x = xR - (xR - xM) * 0.30;
     const i3y = yTop + (yMid - yTop) * 0.42;
     const topLblY = yTop - 16;
-    const a1 = drawBranchArrowH(ctx, placer, i1x, yTop, 1, r.I1, "#0369a1", "I₁", topLblY, narrow);
-    const a2 = drawBranchArrowH(ctx, placer, i2x, yTop, -1, r.I2, "#c2410c", "I₂", topLblY, narrow);
-    const a3 = drawBranchArrowV(ctx, placer, xM, i3y, 1, r.I3, "#15803d", "I₃", "left", narrow);
+    const a1 = drawBranchArrowH(ctx, placer, i1x, yTop, 1, r.I1, "#0369a1", "I_{1}", topLblY, narrow);
+    const a2 = drawBranchArrowH(ctx, placer, i2x, yTop, -1, r.I2, "#c2410c", "I_{2}", topLblY, narrow);
+    const a3 = drawBranchArrowV(ctx, placer, xM, i3y, 1, r.I3, "#15803d", "I_{3}", "left", narrow);
     if (a1 && a2 && a3) markDrawn("current_arrows");
 
     // Left branch: R1 (top half), E1 (bottom half)
-    const r1ok = drawResistorV(ctx, placer, xL, yTop, yMid, "R₁", fmtSI(r.R1, "Ω", { sig: 3 }).replace(" ", ""), "right", narrow);
-    const b1ok = drawBatteryV(ctx, placer, xL, yMid, yBot, r.E1, "ε₁", r.E1 * r.I1 < -1e-6, "right", narrow);
+    const r1ok = drawResistorV(ctx, placer, xL, yTop, yMid, "R_{1}", fmtSI(r.R1, "Ω", { sig: 3 }).replace(" ", ""), "right", narrow);
+    const b1ok = drawBatteryV(ctx, placer, xL, yMid, yBot, r.E1, "ε_{1}", r.E1 * r.I1 < -1e-6, "right", narrow);
 
     // Right branch: R2 (top half), E2 (bottom half)
-    const r2ok = drawResistorV(ctx, placer, xR, yTop, yMid, "R₂", fmtSI(r.R2, "Ω", { sig: 3 }).replace(" ", ""), "left", narrow);
-    const b2ok = drawBatteryV(ctx, placer, xR, yMid, yBot, r.E2, "ε₂", r.E2 * r.I2 < -1e-6, "left", narrow);
+    const r2ok = drawResistorV(ctx, placer, xR, yTop, yMid, "R_{2}", fmtSI(r.R2, "Ω", { sig: 3 }).replace(" ", ""), "left", narrow);
+    const b2ok = drawBatteryV(ctx, placer, xR, yMid, yBot, r.E2, "ε_{2}", r.E2 * r.I2 < -1e-6, "left", narrow);
 
     // Center branch: R3
-    const r3ok = drawResistorV(ctx, placer, xM, yTop, yBot, "R₃", fmtSI(r.R3, "Ω", { sig: 3 }).replace(" ", ""), "right", narrow);
+    const r3ok = drawResistorV(ctx, placer, xM, yTop, yBot, "R_{3}", fmtSI(r.R3, "Ω", { sig: 3 }).replace(" ", ""), "right", narrow);
 
     if (r1ok && r2ok && r3ok) markDrawn("resistors");
     if (b1ok && b2ok) markDrawn("batteries");
@@ -1134,7 +1273,7 @@
         bg: null, padX: 3, padY: 1, offsets: [[0, 0], [0, 22], [0, -22]]
       });
     } else if (caseB && !hasBottomPanel) {
-      placer.place("B: V_A=" + fmtSI(snap0(caseB.Vnode), "V", { sig: 3 }) + " P=" + fmtSI(snap0(caseB.Psrc), "W", { sig: 3 }), xL, yBot + 14, {
+      placer.place("B: V_{A}=" + fmtSI(snap0(caseB.Vnode), "V", { sig: 3 }) + " P=" + fmtSI(snap0(caseB.Psrc), "W", { sig: 3 }), xL, yBot + 14, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#6d28d9",
         align: "left", bg: "rgba(243,232,255,0.92)", padX: 4, padY: 1, offsets: [[0, 0]]
       });
@@ -1152,19 +1291,17 @@
       ctx.stroke();
 
       let cy = py + 24;
-      ctx.fillStyle = "#1e1c1a";
-      ctx.font = "700 13.5px system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText("Branch Currents" + (caseB ? " (A vs B)" : ""), px + 12, cy);
+      drawRich(ctx, "Branch Currents" + (caseB ? " (A vs B)" : ""), px + 12, cy, {
+        font: "700 13.5px system-ui, sans-serif", color: "#1e1c1a", align: "left", baseline: "alphabetic"
+      });
       cy += 20;
 
       const maxI = Math.max(0.5, Math.abs(r.I1), Math.abs(r.I2), Math.abs(r.I3),
         caseB ? Math.max(Math.abs(caseB.I1), Math.abs(caseB.I2), Math.abs(caseB.I3)) : 0);
       const bars = [
-        { k: "I₁", v: r.I1, b: caseB ? caseB.I1 : null, c: "#0369a1" },
-        { k: "I₂", v: r.I2, b: caseB ? caseB.I2 : null, c: "#c2410c" },
-        { k: "I₃", v: r.I3, b: caseB ? caseB.I3 : null, c: "#15803d" }
+        { k: "I_{1}", v: r.I1, b: caseB ? caseB.I1 : null, c: "#0369a1" },
+        { k: "I_{2}", v: r.I2, b: caseB ? caseB.I2 : null, c: "#c2410c" },
+        { k: "I_{3}", v: r.I3, b: caseB ? caseB.I3 : null, c: "#15803d" }
       ];
       ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       const valStrs = bars.map(item => fmtSI(snap0(item.v), "A", { sig: 3, plus: true, zeroPrefix: iZeroPre }));
@@ -1177,10 +1314,9 @@
       ctx.beginPath(); ctx.moveTo(zeroX, cy - 6); ctx.lineTo(zeroX, cy + bars.length * 34 - 6); ctx.stroke();
 
       bars.forEach((item, idx) => {
-        ctx.fillStyle = item.c;
-        ctx.font = "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textAlign = "left";
-        ctx.fillText(item.k, px + 12, cy + 12);
+        drawRich(ctx, item.k, px + 12, cy + 12, {
+          font: "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace", color: item.c, align: "left", baseline: "alphabetic"
+        });
         const bw = (item.v / maxI) * (barW * 0.46);
         ctx.fillStyle = item.c;
         ctx.fillRect(bw >= 0 ? zeroX : zeroX + bw, cy + 1, Math.abs(bw), 13);
@@ -1189,10 +1325,9 @@
           ctx.fillStyle = "rgba(109, 40, 217, 0.45)";
           ctx.fillRect(bwb >= 0 ? zeroX : zeroX + bwb, cy + 16, Math.abs(bwb), 6);
         }
-        ctx.fillStyle = "#1e1c1a";
-        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textAlign = "right";
-        ctx.fillText(valStrs[idx], px + pw - 10, cy + 12);
+        drawRich(ctx, valStrs[idx], px + pw - 10, cy + 12, {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#1e1c1a", align: "right", baseline: "alphabetic"
+        });
         cy += 34;
       });
 
@@ -1201,29 +1336,24 @@
       ctx.beginPath(); ctx.moveTo(px + 12, cy); ctx.lineTo(px + pw - 12, cy); ctx.stroke();
       cy += 24;
 
-      ctx.fillStyle = "#1e1c1a";
-      ctx.font = "700 13.5px system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("Live Conservation Checks", px + 12, cy);
+      drawRich(ctx, "Live Conservation Checks", px + 12, cy, {
+        font: "700 13.5px system-ui, sans-serif", color: "#1e1c1a", align: "left", baseline: "alphabetic"
+      });
       cy += 24;
 
       const pPre = siPrefixFor(Math.max(Math.abs(r.Psrc), Math.abs(r.Pres)));
       const checks = [
-        ["KCL: I₁+I₂−I₃", fmtSI(snap0(Math.abs(r.kcl)), "A", { sig: 3, zeroPrefix: iZeroPre }), "#15803d"],
-        ["KVL₁: ε₁−I₁R₁−I₃R₃", fmtSI(snap0(Math.abs(r.kvl1)), "V", { sig: 3 }), "#15803d"],
-        ["KVL₂: ε₂−I₂R₂−I₃R₃", fmtSI(snap0(Math.abs(r.kvl2)), "V", { sig: 3 }), "#15803d"],
-        ["P_src (ε₁I₁+ε₂I₂)", fmtSI(snap0(r.Psrc), "W", { sig: 3, zeroPrefix: pPre }), "#0369a1"],
-        ["P_res (ΣIᵢ²Rᵢ)", fmtSI(snap0(r.Pres), "W", { sig: 3, zeroPrefix: pPre }), "#c2410c"]
+        ["KCL: I_{1}+I_{2}−I_{3}", fmtSI(snap0(Math.abs(r.kcl)), "A", { sig: 3, zeroPrefix: iZeroPre }), "#15803d"],
+        ["KVL_{1}: ε_{1}−I_{1}R_{1}−I_{3}R_{3}", fmtSI(snap0(Math.abs(r.kvl1)), "V", { sig: 3 }), "#15803d"],
+        ["KVL_{2}: ε_{2}−I_{2}R_{2}−I_{3}R_{3}", fmtSI(snap0(Math.abs(r.kvl2)), "V", { sig: 3 }), "#15803d"],
+        ["P_{src} (ε_{1}I_{1}+ε_{2}I_{2})", fmtSI(snap0(r.Psrc), "W", { sig: 3, zeroPrefix: pPre }), "#0369a1"],
+        ["P_{res} (ΣI_{i}^{2}R_{i})", fmtSI(snap0(r.Pres), "W", { sig: 3, zeroPrefix: pPre }), "#c2410c"]
       ];
-      ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const chkFont = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       checks.forEach(([k, v, col]) => {
         if (cy > py + ph - 20) return;
-        ctx.fillStyle = "#58544e";
-        ctx.textAlign = "left";
-        ctx.fillText(k, px + 12, cy);
-        ctx.fillStyle = col;
-        ctx.textAlign = "right";
-        ctx.fillText(v, px + pw - 12, cy);
+        drawRich(ctx, k, px + 12, cy, { font: chkFont, color: "#58544e", align: "left", baseline: "alphabetic" });
+        drawRich(ctx, v, px + pw - 12, cy, { font: chkFont, color: col, align: "right", baseline: "alphabetic" });
         cy += 24;
       });
 
@@ -1232,10 +1362,9 @@
         ctx.strokeStyle = "#e6e2d8";
         ctx.beginPath(); ctx.moveTo(px + 12, cy); ctx.lineTo(px + pw - 12, cy); ctx.stroke();
         cy += 24;
-        ctx.fillStyle = "#1e1c1a";
-        ctx.font = "700 13.5px system-ui, sans-serif";
-        ctx.textAlign = "left";
-        ctx.fillText("Power Dissipation (I²R)", px + 12, cy);
+        drawRich(ctx, "Power Dissipation (I^{2}R)", px + 12, cy, {
+          font: "700 13.5px system-ui, sans-serif", color: "#1e1c1a", align: "left", baseline: "alphabetic"
+        });
         cy += 20;
 
         const p1 = r.I1 * r.I1 * r.R1;
@@ -1243,40 +1372,35 @@
         const p3 = r.I3 * r.I3 * r.R3;
         const pMax = Math.max(1e-6, r.Pres);
         const pItems = [
-          { k: "P(R₁)", v: p1, c: "#0369a1" },
-          { k: "P(R₂)", v: p2, c: "#c2410c" },
-          { k: "P(R₃)", v: p3, c: "#15803d" }
+          { k: "P(R_{1})", v: p1, c: "#0369a1" },
+          { k: "P(R_{2})", v: p2, c: "#c2410c" },
+          { k: "P(R_{3})", v: p3, c: "#15803d" }
         ];
-        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        const pFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.font = pFont;
         const pStrs = pItems.map(pi => fmtSI(snap0(pi.v), "W", { sig: 3, zeroPrefix: pPre }));
         const maxPW = Math.max(...pStrs.map(s => ctx.measureText(s).width), 56);
         const pBarX = px + 62;
         const pBarW = Math.max(44, pw - 62 - maxPW - 22);
         pItems.forEach((pi, idx) => {
           if (cy > py + ph - 22) return;
-          ctx.fillStyle = pi.c;
-          ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-          ctx.textAlign = "left";
-          ctx.fillText(pi.k, px + 12, cy + 10);
+          drawRich(ctx, pi.k, px + 12, cy + 10, { font: pFont, color: pi.c, align: "left", baseline: "alphabetic" });
           ctx.fillStyle = "#ece9e1";
           ctx.fillRect(pBarX, cy, pBarW, 11);
           ctx.fillStyle = pi.c;
           ctx.fillRect(pBarX, cy, pi.v > 1e-9 ? Math.max(2, (pi.v / pMax) * pBarW) : 0, 11);
-          ctx.fillStyle = "#1e1c1a";
-          ctx.textAlign = "right";
-          ctx.fillText(pStrs[idx], px + pw - 12, cy + 10);
+          drawRich(ctx, pStrs[idx], px + pw - 12, cy + 10, { font: pFont, color: "#1e1c1a", align: "right", baseline: "alphabetic" });
           cy += 26;
         });
       }
 
       if (caseB && cy < py + ph - 16) {
         cy += 8;
-        ctx.fillStyle = "#6d28d9";
-        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textAlign = "left";
-        ctx.fillText(
-          "B: V_A=" + fmtSI(snap0(caseB.Vnode), "V", { sig: 3 }) + " P=" + fmtSI(snap0(caseB.Psrc), "W", { sig: 3 }),
-          px + 12, cy
+        drawRich(
+          ctx,
+          "B: V_{A}=" + fmtSI(snap0(caseB.Vnode), "V", { sig: 3 }) + " P=" + fmtSI(snap0(caseB.Psrc), "W", { sig: 3 }),
+          px + 12, cy,
+          { font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#6d28d9", align: "left", baseline: "alphabetic" }
         );
       }
     } else if (hasBottomPanel) {
@@ -1287,26 +1411,24 @@
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 6); ctx.fill(); ctx.stroke();
 
-      ctx.fillStyle = "#1e1c1a";
-      ctx.font = "700 12.5px system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText("Branch Currents" + (caseB ? " (A vs B)" : ""), px + 10, py + 20);
+      drawRich(ctx, "Branch Currents" + (caseB ? " (A vs B)" : ""), px + 10, py + 20, {
+        font: "700 12.5px system-ui, sans-serif", color: "#1e1c1a", align: "left", baseline: "alphabetic"
+      });
       if (caseB) {
-        ctx.fillStyle = "#6d28d9";
-        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textAlign = "right";
-        ctx.fillText("B: V_A=" + fmtSI(snap0(caseB.Vnode), "V", { sig: 3 }), px + pw - 10, py + 20);
+        drawRich(ctx, "B: V_{A}=" + fmtSI(snap0(caseB.Vnode), "V", { sig: 3 }), px + pw - 10, py + 20, {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#6d28d9", align: "right", baseline: "alphabetic"
+        });
       }
 
       const maxI = Math.max(0.5, Math.abs(r.I1), Math.abs(r.I2), Math.abs(r.I3),
         caseB ? Math.max(Math.abs(caseB.I1), Math.abs(caseB.I2), Math.abs(caseB.I3)) : 0);
       const bars = [
-        { k: "I₁", v: r.I1, b: caseB ? caseB.I1 : null, c: "#0369a1" },
-        { k: "I₂", v: r.I2, b: caseB ? caseB.I2 : null, c: "#c2410c" },
-        { k: "I₃", v: r.I3, b: caseB ? caseB.I3 : null, c: "#15803d" }
+        { k: "I_{1}", v: r.I1, b: caseB ? caseB.I1 : null, c: "#0369a1" },
+        { k: "I_{2}", v: r.I2, b: caseB ? caseB.I2 : null, c: "#c2410c" },
+        { k: "I_{3}", v: r.I3, b: caseB ? caseB.I3 : null, c: "#15803d" }
       ];
-      ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const botFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.font = botFont;
       const valStrs = bars.map(item => fmtSI(snap0(item.v), "A", { sig: 3, plus: true, zeroPrefix: iZeroPre }));
       const maxValW = Math.max(...valStrs.map(s => ctx.measureText(s).width), 68);
       const barX = px + 38;
@@ -1318,10 +1440,7 @@
 
       bars.forEach((item, idx) => {
         const ry = py + 34 + idx * 32;
-        ctx.fillStyle = item.c;
-        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textAlign = "left";
-        ctx.fillText(item.k, px + 10, ry + 11);
+        drawRich(ctx, item.k, px + 10, ry + 11, { font: botFont, color: item.c, align: "left", baseline: "alphabetic" });
         const bw = (item.v / maxI) * (barW * 0.46);
         ctx.fillStyle = item.c;
         ctx.fillRect(bw >= 0 ? zeroX : zeroX + bw, ry + 1, Math.abs(bw), 12);
@@ -1330,9 +1449,7 @@
           ctx.fillStyle = "rgba(109, 40, 217, 0.45)";
           ctx.fillRect(bwb >= 0 ? zeroX : zeroX + bwb, ry + 15, Math.abs(bwb), 5);
         }
-        ctx.fillStyle = "#1e1c1a";
-        ctx.textAlign = "right";
-        ctx.fillText(valStrs[idx], px + pw - 10, ry + 11);
+        drawRich(ctx, valStrs[idx], px + pw - 10, ry + 11, { font: botFont, color: "#1e1c1a", align: "right", baseline: "alphabetic" });
       });
     }
   }
@@ -1493,7 +1610,7 @@
     const hdrFont = "700 12px system-ui, sans-serif";
     const hdrTxt = `${yTitle} vs ${xTitle}`;
     ctx.font = hdrFont;
-    const hdrFitsRight = ctx.measureText(hdrTxt).width <= (w - padL - 8);
+    const hdrFitsRight = measureRich(ctx, hdrTxt, hdrFont) <= (w - padL - 8);
     placer.place(hdrTxt, hdrFitsRight ? (padL + 2) : (w / 2), 11, {
       align: hdrFitsRight ? "left" : "center", bg: null, padX: 1, padY: 0, font: hdrFont, color: "#1e1c1a", offsets: [[0, 0]]
     });
@@ -1521,25 +1638,25 @@
   }
 
   const EX_INPUTS = [
-    { key: "E1", label: "Source ε₁", unit: "V", min: -24, max: 24 },
-    { key: "E2", label: "Source ε₂", unit: "V", min: -24, max: 24 },
-    { key: "R1", label: "Resistor R₁", unit: "Ω", min: 1, max: 100 },
-    { key: "R2", label: "Resistor R₂", unit: "Ω", min: 1, max: 100 },
-    { key: "R3", label: "Center R₃", unit: "Ω", min: 1, max: 100 }
+    { key: "E1", label: "Source ε₁", plotLabel: "Source ε_{1}", unit: "V", min: -24, max: 24 },
+    { key: "E2", label: "Source ε₂", plotLabel: "Source ε_{2}", unit: "V", min: -24, max: 24 },
+    { key: "R1", label: "Resistor R₁", plotLabel: "Resistor R_{1}", unit: "Ω", min: 1, max: 100 },
+    { key: "R2", label: "Resistor R₂", plotLabel: "Resistor R_{2}", unit: "Ω", min: 1, max: 100 },
+    { key: "R3", label: "Center R₃", plotLabel: "Center R_{3}", unit: "Ω", min: 1, max: 100 }
   ];
   const EX_OUTPUTS = [
-    { key: "I2", label: "Branch I₂", unit: "A" },
-    { key: "I1", label: "Branch I₁", unit: "A" },
-    { key: "I3", label: "Center I₃", unit: "A" },
-    { key: "Vnode", label: "Node V_A", unit: "V" },
-    { key: "Psrc", label: "Power P_src", unit: "W" }
+    { key: "I2", label: "Branch I₂", plotLabel: "Branch I_{2}", unit: "A" },
+    { key: "I1", label: "Branch I₁", plotLabel: "Branch I_{1}", unit: "A" },
+    { key: "I3", label: "Center I₃", plotLabel: "Center I_{3}", unit: "A" },
+    { key: "Vnode", label: "Node A voltage", plotLabel: "Node V_{A}", unit: "V" },
+    { key: "Psrc", label: "Source power", plotLabel: "Power P_{src}", unit: "W" }
   ];
   const SENS_SPECS = [
-    { key: "I1", label: "Branch I₁", unit: "A", plus: true },
-    { key: "I2", label: "Branch I₂", unit: "A", plus: true },
-    { key: "I3", label: "Center I₃", unit: "A", plus: true },
-    { key: "Vnode", label: "Node V_A", unit: "V", plus: false },
-    { key: "Psrc", label: "Power P_src", unit: "W", plus: false }
+    { key: "I1", label: "Branch I₁", html: "Branch I<sub>1</sub>", unit: "A", plus: true },
+    { key: "I2", label: "Branch I₂", html: "Branch I<sub>2</sub>", unit: "A", plus: true },
+    { key: "I3", label: "Center I₃", html: "Center I<sub>3</sub>", unit: "A", plus: true },
+    { key: "Vnode", label: "Node A", html: "Node V<sub>A</sub>", unit: "V", plus: false },
+    { key: "Psrc", label: "Source power", html: "Power P<sub>src</sub>", unit: "W", plus: false }
   ];
   let lastSnap = null, prevSnap = null;
   function recordSensitivity(cur) {
@@ -1683,7 +1800,7 @@
           ["", `<mo>=</mo><msubsup><mi>I</mi><mn>1</mn><mn>2</mn></msubsup>${mSub("R", "1")}<mo>+</mo><msubsup><mi>I</mi><mn>2</mn><mn>2</mn></msubsup>${mSub("R", "2")}<mo>+</mo><msubsup><mi>I</mi><mn>3</mn><mn>2</mn></msubsup>${mSub("R", "3")}`]
         ])}
         <dl class="sym-list">
-          <dt>P_src, P_res</dt><dd>Net source power equals total Joule heating (W)</dd>
+          <dt>P<sub>src</sub>, P<sub>res</sub></dt><dd>Net source power equals total Joule heating (W)</dd>
         </dl>
         <div class="work-sub">${mAlign([
           [mSub("P", "src"), `<mo>=</mo>${bE1}<mo>⋅</mo><mrow><mo>(</mo>${bI1}<mo>)</mo></mrow>`],
@@ -1714,7 +1831,7 @@
     }
     drawExplorePlot(document.getElementById("exploreCv"), {
       xs, ys, curX: state[xSpec.key], curY: cur[ySpec.key],
-      xLabel: xSpec.label, yLabel: ySpec.label, xUnit: xSpec.unit, yUnit: ySpec.unit,
+      xLabel: xSpec.plotLabel || xSpec.label, yLabel: ySpec.plotLabel || ySpec.label, xUnit: xSpec.unit, yUnit: ySpec.unit,
       logX, logY
     });
 
@@ -1742,7 +1859,7 @@
         }
         const zPre = sp.unit === "A" ? iPre : (sp.unit === "W" ? pPre : "");
         const vStr = fmtSI(snap0(v), sp.unit, { sig: 3, plus: sp.plus, zeroPrefix: zPre });
-        return `<tr><td>${mEsc(sp.label)}</td><td>${mEsc(vStr)}</td><td class="${cls}">${dir}</td><td class="${cls}">${mEsc(pctStr)}</td></tr>`;
+        return `<tr><td>${sp.html || mEsc(sp.label)}</td><td>${mEsc(vStr)}</td><td class="${cls}">${dir}</td><td class="${cls}">${mEsc(pctStr)}</td></tr>`;
       }).join("");
     }
 
@@ -1756,7 +1873,7 @@
     }
     drawExplorePlot(document.getElementById("errCv"), {
       xs: errXs, ys: errYs, curX: state.R3, curY: cur.approxErrPct,
-      xLabel: "Center R₃", yLabel: "Open-Center Error", xUnit: "Ω", yUnit: "%",
+      xLabel: "Center R_{3}", yLabel: "Open-Center Error", xUnit: "Ω", yUnit: "%",
       logX: true, logY: false, threshY: 5, threshLabel: "5% limit"
     });
   }

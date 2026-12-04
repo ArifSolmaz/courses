@@ -250,9 +250,24 @@
   }
   .note {
     margin-top: auto; padding: 6px 8px;
-    font-size: 12px; line-height: 1.3; color: var(--muted);
+    font-size: 12px; line-height: 1.35; color: var(--muted);
     background: var(--surface); border: 1px solid var(--border);
     border-left: 3px solid var(--accent); border-radius: 4px;
+    min-width: 0; overflow: visible;
+  }
+  .note b, .note strong { color: var(--ink); }
+  .note-title {
+    display: block; font-size: 12px; font-weight: 700;
+    color: var(--ink); margin: 0 0 2px;
+  }
+  .note math[display="block"] {
+    margin: 4px auto; padding: 3px 4px;
+    font-size: 16px; text-align: center;
+    background: var(--bg); border-radius: 4px;
+    overflow: visible; color: var(--ink);
+  }
+  .note-sub {
+    margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted);
   }
 
   @media (max-width: 1060px) and (min-width: 720px) {
@@ -392,10 +407,12 @@
             </div>
           </div>
 
-          <div class="note">
-            <strong>Equilibrium:</strong>
-            <math><mrow><mi>m</mi><mi>g</mi><mi>tan</mi><mi>θ</mi><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mo>|</mo><msub><mi>q</mi><mn>1</mn></msub><msub><mi>q</mi><mn>2</mn></msub><mo>|</mo></mrow><msup><mrow><mo>(</mo><mn>2</mn><mi>L</mi><mi>sin</mi><mi>θ</mi><mo>)</mo></mrow><mn>2</mn></msup></mfrac></mrow></math>.
-            Use <strong>Compare B</strong> to freeze a ghost reference, then vary charges or <em>L</em>.
+          <div class="note" id="noteBox">
+            <span class="note-title">Equilibrium Balance</span>
+            <math display="block">
+              <mrow><mi>m</mi><mi>g</mi><mi>tan</mi><mi>θ</mi><mo>=</mo><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><mo>|</mo><msub><mi>q</mi><mn>1</mn></msub><msub><mi>q</mi><mn>2</mn></msub><mo>|</mo></mrow><msup><mrow><mo>(</mo><mn>2</mn><mi>L</mi><mi>sin</mi><mi>θ</mi><mo>)</mo></mrow><mn>2</mn></msup></mfrac></mrow>
+            </math>
+            <p class="note-sub">Use <strong>Compare B</strong> to freeze a ghost reference, then vary charges or <em>L</em>.</p>
           </div>
         </div>
 
@@ -642,6 +659,106 @@
     return String(Number(v.toFixed(decimals)));
   }
 
+  function parseRich(text) {
+    const s = String(text ?? "");
+    const runs = [];
+    const re = /([_^])\{([^}]*)\}/g;
+    let last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      if (m.index > last) runs.push({ kind: "plain", text: s.slice(last, m.index) });
+      runs.push({ kind: m[1] === "_" ? "sub" : "sup", text: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) runs.push({ kind: "plain", text: s.slice(last) });
+    return runs;
+  }
+
+  function measureRich(ctx, text, fontOrOpts) {
+    const runs = parseRich(text);
+    if (!runs.length) return 0;
+    const font = typeof fontOrOpts === "string"
+      ? fontOrOpts
+      : (fontOrOpts && fontOrOpts.font ? fontOrOpts.font : null);
+    ctx.save();
+    if (font) ctx.font = font;
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      totalW += ctx.measureText(runs[i].text).width;
+    }
+    ctx.restore();
+    return totalW;
+  }
+
+  function drawRich(ctx, text, x, y, opts = {}) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    const runs = parseRich(s);
+    ctx.save();
+    if (opts.font) ctx.font = opts.font;
+    if (opts.color) ctx.fillStyle = opts.color;
+    const align = opts.align || ctx.textAlign || "left";
+    const baseline = opts.baseline || ctx.textBaseline || "alphabetic";
+    const baseFont = ctx.font;
+    const basePx = parseFloat((baseFont.match(/([\d.]+)px/) || [0, 12])[1]);
+    const subFont = baseFont.replace(/([\d.]+)px/, `${+(basePx * 0.7).toFixed(2)}px`);
+
+    const widths = new Array(runs.length);
+    let totalW = 0;
+    for (let i = 0; i < runs.length; i++) {
+      ctx.font = runs[i].kind === "plain" ? baseFont : subFont;
+      widths[i] = ctx.measureText(runs[i].text).width;
+      totalW += widths[i];
+    }
+
+    let x0 = x;
+    if (align === "center") x0 -= totalW / 2;
+    else if (align === "right" || align === "end") x0 -= totalW;
+
+    let subDy, supDy;
+    if (baseline === "middle") {
+      subDy = basePx * 0.26; supDy = -basePx * 0.26;
+    } else if (baseline === "top" || baseline === "hanging") {
+      subDy = basePx * 0.44; supDy = -basePx * 0.08;
+    } else if (baseline === "bottom" || baseline === "ideographic") {
+      subDy = basePx * 0.14; supDy = -basePx * 0.44;
+    } else {
+      subDy = basePx * 0.24; supDy = -basePx * 0.34;
+    }
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = baseline;
+
+    const hasHook = typeof window !== "undefined" && typeof window.__recRich === "function";
+    if (hasHook) window.__suppressTxt = (window.__suppressTxt || 0) + 1;
+    try {
+      let cx = x0;
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        if (r.text) {
+          ctx.font = r.kind === "plain" ? baseFont : subFont;
+          const dy = r.kind === "sub" ? subDy : (r.kind === "sup" ? supDy : 0);
+          if (opts.halo) {
+            ctx.strokeStyle = opts.halo;
+            ctx.lineWidth = opts.haloWidth || 3;
+            ctx.lineJoin = "round";
+            ctx.strokeText(r.text, cx, y + dy);
+          }
+          ctx.fillText(r.text, cx, y + dy);
+        }
+        cx += widths[i];
+      }
+    } finally {
+      if (hasHook) window.__suppressTxt = Math.max(0, (window.__suppressTxt || 1) - 1);
+    }
+    if (hasHook) window.__recRich(ctx, s, x0, y, totalW, basePx, baseline, runs);
+    ctx.restore();
+    return totalW;
+  }
+
   function createLabelPlacer(ctx, w, h, margin = 4) {
     const boxes = [];
     const gap = 3;
@@ -671,9 +788,10 @@
 
       ctx.save();
       ctx.font = font;
-      const tw = ctx.measureText(text).width;
+      const tw = measureRich(ctx, text);
       const bw = tw + padX * 2;
-      const bh = Math.ceil(fpx + padY * 2 + 2);
+      const hasRich = /[_^]\{/.test(text);
+      const bh = Math.ceil(fpx + padY * 2 + (hasRich ? 4 : 2));
 
       const dx = Math.round(bw * 0.55 + 8), dy = bh + 5;
       const offsets = opts.offsets || [
@@ -718,9 +836,10 @@
         ctx.beginPath(); ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 4); ctx.stroke();
       }
       ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5);
+      drawRich(ctx, text, chosen.x + chosen.w / 2, chosen.y + chosen.h / 2 + 0.5, {
+        align: "center",
+        baseline: "middle"
+      });
       ctx.restore();
       boxes.push(chosen);
       return true;
@@ -988,14 +1107,14 @@
       const g = state.ghost;
       const dTh = state.thetaDeg - g.thetaDeg;
       const line1 = "CASE B GHOST";
-      const line2 = "θB=" + g.thetaDeg.toFixed(1) + "° Δθ=" + (dTh >= 0 ? "+" : "") + dTh.toFixed(1) + "°";
-      const line3 = (narrow || showBottomPanel) ? "" : ("rB=" + fmtSI(g.r, "m", { sig: 3 }) + " FeB=" + fmtSI(g.Fe, "N", { sig: 2 }));
+      const line2 = "θ_{B}=" + g.thetaDeg.toFixed(1) + "° Δθ=" + (dTh >= 0 ? "+" : "") + dTh.toFixed(1) + "°";
+      const line3 = (narrow || showBottomPanel) ? "" : ("r_{B}=" + fmtSI(g.r, "m", { sig: 3 }) + " F_{e,B}=" + fmtSI(g.Fe, "N", { sig: 2 }));
       ctx.save();
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       const gw = Math.min(mainW - 16, Math.max(
-        ctx.measureText(line1).width,
-        ctx.measureText(line2).width,
-        line3 ? ctx.measureText(line3).width : 0
+        measureRich(ctx, line1),
+        measureRich(ctx, line2),
+        line3 ? measureRich(ctx, line3) : 0
       ) + 18);
       const gh = line3 ? 56 : 38;
       ghostBox = { x: 10, y: 6, w: gw, h: gh, line1, line2, line3 };
@@ -1261,7 +1380,7 @@
         narrow ? "Balls touching — formula N/A" : "Balls touching — equilibrium formula N/A", "warn");
     } else if (isZeroQ) {
       drawLimitBanner(ctx, placer, pivX, bannerY,
-        narrow ? "No repulsion (q₁q₂ = 0)" : "No electrostatic repulsion (q₁q₂ = 0)", "info");
+        narrow ? "No repulsion (q_{1}q_{2} = 0)" : "No electrostatic repulsion (q_{1}q_{2} = 0)", "info");
     } else if (isNear90) {
       drawLimitBanner(ctx, placer, pivX, bannerY, "Gravity negligible (θ → 90°)", "warn");
     }
@@ -1275,21 +1394,19 @@
       ctx.beginPath(); ctx.roundRect(ghostBox.x, ghostBox.y, ghostBox.w, ghostBox.h, 5); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#6d28d9";
       ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(ghostBox.line1, ghostBox.x + 8, ghostBox.y + 6);
+      drawRich(ctx, ghostBox.line1, ghostBox.x + 8, ghostBox.y + 6, { align: "left", baseline: "top" });
       ctx.fillStyle = "#1e1c1a";
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.fillText(ghostBox.line2, ghostBox.x + 8, ghostBox.y + 22);
+      drawRich(ctx, ghostBox.line2, ghostBox.x + 8, ghostBox.y + 22, { align: "left", baseline: "top" });
       if (ghostBox.line3) {
-        ctx.fillText(ghostBox.line3, ghostBox.x + 8, ghostBox.y + 39);
+        drawRich(ctx, ghostBox.line3, ghostBox.x + 8, ghostBox.y + 39, { align: "left", baseline: "top" });
       }
       ctx.restore();
     }
 
     // 3. Place q1 and q2 charge labels cleanly outside balls via LabelPlacer (consistent µC unit!)
-    const q1Txt = "q1=" + fmtSI(state.q1, "C", { sig: 3, zeroPrefix: "µ" });
-    const q2Txt = "q2=" + fmtSI(state.q2, "C", { sig: 3, zeroPrefix: "µ" });
+    const q1Txt = "q_{1}=" + fmtSI(state.q1, "C", { sig: 3, zeroPrefix: "µ" });
+    const q2Txt = "q_{2}=" + fmtSI(state.q2, "C", { sig: 3, zeroPrefix: "µ" });
     const qFont = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
     placer.place(q1Txt, xL - ballR - 6, yB, {
       font: qFont, align: "right", leader: true,
@@ -1326,7 +1443,7 @@
     if (state.showFbd && state.m > 0 && state.g > 0) {
       const fFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       if (fePx > 1) {
-        const feLbl = narrow ? "Fe" : ("Fe = " + fmtSI(state.Fe, "N", { sig: 3 }));
+        const feLbl = narrow ? "F_{e}" : ("F_{e} = " + fmtSI(state.Fe, "N", { sig: 3 }));
         placer.place(feLbl, xR + Math.max(ballR + 16, fePx * 0.65), yB - 16, {
           font: fFont, color: "#c2410c", leader: true,
           offsets: [[0, 0], [0, 32], [18, -20], [18, 20], [-16, -24], [0, -36]]
@@ -1379,12 +1496,10 @@
 
       ctx.fillStyle = "#1e1c1a";
       ctx.font = "700 13px system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText(isCompactCard ? "T + Fe + mg = 0" : "Equilibrium: T + Fe + mg = 0", cx + 10, cy + 20);
+      drawRich(ctx, isCompactCard ? "T + F_{e} + mg = 0" : "Equilibrium: T + F_{e} + mg = 0", cx + 10, cy + 20, { align: "left", baseline: "alphabetic" });
       ctx.fillStyle = "#58544e";
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.fillText(isCompactCard ? "Head-to-tail sum" : "Head-to-tail (common scale)", cx + 10, cy + 37);
+      drawRich(ctx, isCompactCard ? "Head-to-tail sum" : "Head-to-tail (common scale)", cx + 10, cy + 37, { align: "left", baseline: "alphabetic" });
       tPlacer.reserve(cx, cy, cw, 46);
       tPlacer.reserve(cx, cy + ch - 36, cw, 36);
 
@@ -1421,13 +1536,13 @@
         tPlacer.place("mg", vx0 - 6, vy0 + drawMg * 0.5, {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#44403c", align: "right", bg: "rgba(255,255,255,0.85)"
         });
-        tPlacer.place("Fe", vx1 + drawFe * 0.5, vy1 + 14, {
+        tPlacer.place("F_{e}", vx1 + drawFe * 0.5, vy1 + 14, {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#c2410c", bg: "rgba(255,255,255,0.85)"
         });
         tPlacer.place("T", vx0 + drawFe * 0.52, vy0 - 12, {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#0369a1", bg: "rgba(255,255,255,0.85)"
         });
-        tPlacer.place("mg ≪ Fe (exag.)", cx + cw * 0.5, innerB - 6, {
+        tPlacer.place("mg ≪ F_{e} (exag.)", cx + cw * 0.5, innerB - 6, {
           font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#92400e", bg: "#fef3c7", border: "#d97706"
         });
         triNote = "mg exag.";
@@ -1452,7 +1567,7 @@
         tPlacer.place("mg", vx0 - 6, vy0 + rawMg * 0.5, {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#44403c", align: "right", bg: "rgba(255,255,255,0.85)"
         });
-        tPlacer.place("Fe", vx1 + rawFe * 0.5, vy1 + 14, {
+        tPlacer.place("F_{e}", vx1 + rawFe * 0.5, vy1 + 14, {
           font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#c2410c", bg: "rgba(255,255,255,0.85)"
         });
         tPlacer.place("T", vx0 + rawFe * 0.5 + 10, vy0 + rawMg * 0.5 - 10, {
@@ -1481,9 +1596,7 @@
       ctx.strokeRect(cx + 8, cy + ch - 32, cw - 16, 22);
       ctx.fillStyle = isAttract ? "#92400e" : "#15803d";
       ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(isAttract ? "Touching (contact N)" : ("ΣF = 0 (" + triNote + ")"), cx + cw * 0.5, cy + ch - 21);
+      drawRich(ctx, isAttract ? "Touching (contact N)" : ("ΣF = 0 (" + triNote + ")"), cx + cw * 0.5, cy + ch - 21, { align: "center", baseline: "middle" });
       ctx.restore();
     }
 
@@ -1500,14 +1613,13 @@
 
       ctx.font = "700 13px system-ui, sans-serif";
       ctx.fillStyle = "#1e1c1a";
-      ctx.textAlign = "left";
-      ctx.fillText("Force Vectors (Common Scale)", px + 10, legY + 20);
+      drawRich(ctx, "Force Vectors (Common Scale)", px + 10, legY + 20, { align: "left", baseline: "alphabetic" });
 
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       const fZero = mg < 1 ? "m" : "";
-      ctx.fillStyle = "#0369a1"; ctx.fillText("↖ T  = " + fmtSI(state.T, "N", { sig: 3, zeroPrefix: fZero }), px + 10, legY + 41);
-      ctx.fillStyle = "#c2410c"; ctx.fillText("→ Fe = " + fmtSI(state.Fe, "N", { sig: 3, zeroPrefix: fZero }), px + 10, legY + 60);
-      ctx.fillStyle = "#44403c"; ctx.fillText("↓ mg = " + fmtSI(mg, "N", { sig: 3, zeroPrefix: fZero }), px + 10, legY + 79);
+      ctx.fillStyle = "#0369a1"; drawRich(ctx, "↖ T  = " + fmtSI(state.T, "N", { sig: 3, zeroPrefix: fZero }), px + 10, legY + 41, { align: "left", baseline: "alphabetic" });
+      ctx.fillStyle = "#c2410c"; drawRich(ctx, "→ F_{e} = " + fmtSI(state.Fe, "N", { sig: 3, zeroPrefix: fZero }), px + 10, legY + 60, { align: "left", baseline: "alphabetic" });
+      ctx.fillStyle = "#44403c"; drawRich(ctx, "↓ mg = " + fmtSI(mg, "N", { sig: 3, zeroPrefix: fZero }), px + 10, legY + 79, { align: "left", baseline: "alphabetic" });
 
       const targetBarF = niceScaleValue((pw - 110) / Math.max(1e-9, forceScale) * 0.7);
       let barF = targetBarF;
@@ -1525,8 +1637,7 @@
       ctx.stroke();
       ctx.fillStyle = "#58544e";
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "left";
-      ctx.fillText(fmtSI(barF, "N", { sig: 2 }), sbX + barPx + 8, sbY + 4);
+      drawRich(ctx, fmtSI(barF, "N", { sig: 2 }), sbX + barPx + 8, sbY + 4, { align: "left", baseline: "alphabetic" });
       ctx.restore();
       markDrawn("scale_bar");
 
@@ -1551,16 +1662,15 @@
 
       ctx.font = "700 13px system-ui, sans-serif";
       ctx.fillStyle = "#1e1c1a";
-      ctx.textAlign = "left";
-      ctx.fillText("Force Vectors", leftCX + 10, cardY + 20);
+      drawRich(ctx, "Force Vectors", leftCX + 10, cardY + 20, { align: "left", baseline: "alphabetic" });
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillStyle = "#58544e";
-      ctx.fillText("Common px/N scale", leftCX + 10, cardY + 37);
+      drawRich(ctx, "Common px/N scale", leftCX + 10, cardY + 37, { align: "left", baseline: "alphabetic" });
 
       const fZero = mg < 1 ? "m" : "";
-      ctx.fillStyle = "#0369a1"; ctx.fillText("↖ T  = " + fmtSI(state.T, "N", { sig: 3, zeroPrefix: fZero }), leftCX + 10, cardY + 66);
-      ctx.fillStyle = "#c2410c"; ctx.fillText("→ Fe = " + fmtSI(state.Fe, "N", { sig: 3, zeroPrefix: fZero }), leftCX + 10, cardY + 88);
-      ctx.fillStyle = "#44403c"; ctx.fillText("↓ mg = " + fmtSI(mg, "N", { sig: 3, zeroPrefix: fZero }), leftCX + 10, cardY + 110);
+      ctx.fillStyle = "#0369a1"; drawRich(ctx, "↖ T  = " + fmtSI(state.T, "N", { sig: 3, zeroPrefix: fZero }), leftCX + 10, cardY + 66, { align: "left", baseline: "alphabetic" });
+      ctx.fillStyle = "#c2410c"; drawRich(ctx, "→ F_{e} = " + fmtSI(state.Fe, "N", { sig: 3, zeroPrefix: fZero }), leftCX + 10, cardY + 88, { align: "left", baseline: "alphabetic" });
+      ctx.fillStyle = "#44403c"; drawRich(ctx, "↓ mg = " + fmtSI(mg, "N", { sig: 3, zeroPrefix: fZero }), leftCX + 10, cardY + 110, { align: "left", baseline: "alphabetic" });
 
       const targetBarF = niceScaleValue((leftCW - 32) / Math.max(1e-9, forceScale) * 0.55);
       let barF = targetBarF;
@@ -1578,8 +1688,7 @@
       ctx.stroke();
       ctx.fillStyle = "#58544e";
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "left";
-      ctx.fillText("Scale: " + fmtSI(barF, "N", { sig: 2 }), sbX, sbY + 20);
+      drawRich(ctx, "Scale: " + fmtSI(barF, "N", { sig: 2 }), sbX, sbY + 20, { align: "left", baseline: "alphabetic" });
       ctx.restore();
       markDrawn("scale_bar");
 
@@ -1965,7 +2074,7 @@
     ctx.font = "700 12px system-ui, sans-serif";
     const hdrFull = `${yTitle} vs ${xTitle}`;
     const hdrShort = `${yTitle} vs ${xLabel}`;
-    const hdrTxt = ctx.measureText(hdrFull).width <= (w - padL - 6) ? hdrFull : hdrShort;
+    const hdrTxt = measureRich(ctx, hdrFull) <= (w - padL - 6) ? hdrFull : hdrShort;
     placer.place(hdrTxt, padL + 2, 11, {
       align: "left", bg: null, padX: 2, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]]
     });
@@ -1986,19 +2095,19 @@
   }
 
   const EX_INPUTS = [
-    { key: "q1", label: "q₁", full: "Charge q₁ (µC)", min: -10e-6, max: 10e-6, unit: "C" },
-    { key: "q2", label: "q₂", full: "Charge q₂ (µC)", min: -10e-6, max: 10e-6, unit: "C" },
-    { key: "m",  label: "m",  full: "Ball mass m (g)", min: 1e-3, max: 50e-3, unit: "kg" },
-    { key: "L",  label: "L",  full: "String length L (cm)", min: 0.15, max: 1.20, unit: "m" },
-    { key: "g",  label: "g",  full: "Gravity g (m/s²)", min: 1.62, max: 24.79, unit: "m/s²" }
+    { key: "q1", label: "q_{1}", full: "Charge q₁ (µC)", min: -10e-6, max: 10e-6, unit: "C" },
+    { key: "q2", label: "q_{2}", full: "Charge q₂ (µC)", min: -10e-6, max: 10e-6, unit: "C" },
+    { key: "m",  label: "m",     full: "Ball mass m (g)", min: 1e-3, max: 50e-3, unit: "kg" },
+    { key: "L",  label: "L",     full: "String length L (cm)", min: 0.15, max: 1.20, unit: "m" },
+    { key: "g",  label: "g",     full: "Gravity g (m/s²)", min: 1.62, max: 24.79, unit: "m/s²" }
   ];
   const EX_OUTPUTS = [
-    { key: "thetaDeg", label: "θ", full: "Angle θ (°)", unit: "°", fmt: v => v.toFixed(2) + "°" },
-    { key: "r",        label: "r", full: "Separation r (m)", unit: "m", fmt: v => fmtSI(v, "m", { sig: 3, zeroPrefix: "m" }) },
-    { key: "Fe",       label: "Fe", full: "Electric Fe (N)", unit: "N", fmt: v => fmtSI(v, "N", { sig: 3, zeroPrefix: "m" }) },
-    { key: "T",        label: "T", full: "Tension T (N)", unit: "N", fmt: v => fmtSI(v, "N", { sig: 3, zeroPrefix: "m" }) },
-    { key: "mg",       label: "mg", full: "Weight mg (N)", unit: "N", fmt: v => fmtSI(v, "N", { sig: 3, zeroPrefix: "m" }) },
-    { key: "ratio",    label: "Fe/mg", full: "Ratio Fe / mg", unit: "", fmt: v => v >= 1000 ? fmtSci(v, "", 3) : fmtSig(v, 3) }
+    { key: "thetaDeg", label: "θ",        html: "θ",                   full: "Angle θ (°)",       unit: "°", fmt: v => v.toFixed(2) + "°" },
+    { key: "r",        label: "r",        html: "r",                   full: "Separation r (m)",  unit: "m", fmt: v => fmtSI(v, "m", { sig: 3, zeroPrefix: "m" }) },
+    { key: "Fe",       label: "F_{e}",    html: "F<sub>e</sub>",       full: "Electric Fₑ (N)",   unit: "N", fmt: v => fmtSI(v, "N", { sig: 3, zeroPrefix: "m" }) },
+    { key: "T",        label: "T",        html: "T",                   full: "Tension T (N)",     unit: "N", fmt: v => fmtSI(v, "N", { sig: 3, zeroPrefix: "m" }) },
+    { key: "mg",       label: "mg",       html: "mg",                  full: "Weight mg (N)",     unit: "N", fmt: v => fmtSI(v, "N", { sig: 3, zeroPrefix: "m" }) },
+    { key: "ratio",    label: "F_{e}/mg", html: "F<sub>e</sub> / mg",  full: "Ratio Fₑ / mg",     unit: "",  fmt: v => v >= 1000 ? fmtSci(v, "", 3) : fmtSig(v, 3) }
   ];
 
   const exXSel = document.getElementById("exX");
@@ -2031,7 +2140,7 @@
             pctStr = "new";
           }
         }
-        return `<tr><td>${mEsc(o.label)}</td><td>${mEsc(o.fmt(curV))}</td><td class="${cls}">${sym}</td><td>${pctStr}</td></tr>`;
+        return `<tr><td>${o.html || mEsc(o.label)}</td><td>${mEsc(o.fmt(curV))}</td><td class="${cls}">${sym}</td><td>${pctStr}</td></tr>`;
       }).join("");
     }
 
