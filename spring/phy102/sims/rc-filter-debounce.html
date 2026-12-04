@@ -226,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -286,7 +292,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -857,6 +863,7 @@
     if (f !== "lpf" && f !== "hpf") return;
     state.filter = f;
     filterBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filter === f)));
+    if (typeof autoSetExploreLog === "function") autoSetExploreLog();
     autoPreview();
   }
   filterBtns.forEach(b => b.addEventListener("click", () => setFilter(b.dataset.filter)));
@@ -1605,6 +1612,16 @@
   const mSubT = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  function fmtBaseSI(val, unit = "", plus = false) {
+    if (!Number.isFinite(val)) return "—";
+    const v = snap0(val, 1e-14);
+    const pfx = (plus && v > 0) ? "+" : "";
+    if (v === 0) return `0${unit ? " " + unit : ""}`;
+    const abs = Math.abs(v);
+    if (abs >= 0.001 && abs < 10000) return pfx + fmtSig(v, 3) + (unit ? " " + unit : "");
+    return pfx + fmtSci(v, unit, 3);
+  }
+  const mBaseSI = (val, unit = "", plus = false) => mVal(fmtBaseSI(val, unit, plus));
 
   function computeModel(overrides = {}) {
     const filter = overrides.filter !== undefined ? overrides.filter : state.filter;
@@ -1718,8 +1735,14 @@
     }
     ctx.restore();
 
-    placer.place(`${yLabel} vs ${xLabel}`, padL + 2, 11, {
-      align: "left", bg: null, padX: 1, padY: 0, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0, 0]]
+    const xTitle = xUnit && !xLabel.includes(xUnit) ? `${xLabel} (${xUnit})` : xLabel;
+    const yTitle = yUnit && !yLabel.includes(yUnit) ? `${yLabel} (${yUnit})` : yLabel;
+    const hdrFont = "700 12px system-ui, sans-serif";
+    const hdrTxt = `${yTitle} vs ${xTitle}`;
+    ctx.font = hdrFont;
+    const hdrFitsRight = ctx.measureText(hdrTxt).width <= (w - padL - 8);
+    placer.place(hdrTxt, hdrFitsRight ? (padL + 2) : (w / 2), 11, {
+      align: hdrFitsRight ? "left" : "center", bg: null, padX: 1, padY: 0, font: hdrFont, color: "#1e1c1a", offsets: [[0, 0]]
     });
     yTicks.forEach((yv, idx) => {
       const rawPy = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
@@ -1729,7 +1752,7 @@
     const xTickY = padT + ph + 12;
     placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, { align: "left", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]] });
     placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, { align: "right", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]] });
-    placer.place(xLabel, padL + pw / 2, h - 10, {
+    placer.place(xTitle, padL + pw / 2, h - 10, {
       align: "center", bg: null, padX: 1, padY: 0, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0, 0]]
     });
 
@@ -1780,17 +1803,37 @@
   const exLogY = document.getElementById("exLogY");
   EX_INPUTS.forEach(inp => { const o = document.createElement("option"); o.value = inp.key; o.textContent = inp.label; exXSel.appendChild(o); });
   EX_OUTPUTS.forEach(out => { const o = document.createElement("option"); o.value = out.key; o.textContent = out.label; exYSel.appendChild(o); });
+  function autoSetExploreLog() {
+    const xSpec = EX_INPUTS.find(s => s.key === exXSel.value) || EX_INPUTS[0];
+    const ySpec = EX_OUTPUTS.find(s => s.key === exYSel.value) || EX_OUTPUTS[0];
+    const wantLogX = xSpec.min > 0 && (xSpec.max / xSpec.min) > 100;
+    exLogX.checked = wantLogX;
+    const lo = wantLogX ? Math.max(1e-12, xSpec.min) : xSpec.min;
+    const hi = xSpec.max;
+    let yMin = 1e300, yMax = -1e300, allPos = true;
+    for (let i = 0; i <= 40; i++) {
+      const f = i / 40;
+      const x = wantLogX ? Math.pow(10, Math.log10(lo) + f * (Math.log10(hi) - Math.log10(lo))) : (lo + f * (hi - lo));
+      const y = computeModel({ [xSpec.key]: x })[ySpec.key];
+      if (!Number.isFinite(y) || y <= 0) { allPos = false; break; }
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+    }
+    exLogY.checked = allPos && yMin > 0 && (yMax / yMin) > 100;
+  }
   exXSel.value = "freq";
   exYSel.value = "gain";
-  [exXSel, exYSel, exLogX, exLogY].forEach(el => el.addEventListener("change", () => updateExploreTab()));
+  autoSetExploreLog();
+  [exXSel, exYSel].forEach(el => el.addEventListener("change", () => { autoSetExploreLog(); updateExploreTab(); }));
+  [exLogX, exLogY].forEach(el => el.addEventListener("change", () => updateExploreTab()));
 
   function updateFormulasTab() {
     const mount = document.getElementById("formulasMount");
     if (!mount) return;
     const m = computeModel();
     const isLPF = m.filter === "lpf";
-    const sR = fmtOhm(m.R);
-    const sC = fmtCap(m.C);
+    const bR = mBaseSI(m.R, "Ω");
+    const bC = mBaseSI(m.C, "F");
     const sF = fmtSI(m.freq, "Hz", { sig: 3 });
     const sFc = fmtSI(m.fc, "Hz", { sig: 3 });
     const sTau = fmtSI(m.tau, "s", { sig: 3 });
@@ -1799,8 +1842,8 @@
     const sGain = m.gain >= 0.001 ? fmtSig(m.gain, 3) : fmtSci(m.gain, "", 3);
     const sDb = (Math.abs(m.gainDb) < 0.05 ? "0.00" : fmtSig(m.gainDb, 3)) + " dB";
     const sPh = (Math.abs(m.phaseDeg) < 0.05 ? "0.00" : fmtSig(m.phaseDeg, 3)) + "°";
-    const sVin = fmtSI(snap0(vInAt(state.t)), "V", { sig: 3 });
-    const sVc = fmtSI(snap0(state.Vc), "V", { sig: 3 });
+    const bVin = mBaseSI(vInAt(state.t), "V");
+    const bVc = mBaseSI(state.Vc, "V");
     const sVout = fmtSI(snap0(vOutOf(state.t, state.Vc)), "V", { sig: 3 });
 
     mount.innerHTML = [
@@ -1811,7 +1854,7 @@
           <dt>R, C</dt><dd>Filter resistance (Ω) and capacitance (F)</dd>
           <dt>f_c</dt><dd>Half-power corner frequency where X_C matches R (Hz)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("f", "c")}<mo>=</mo>${mFrac("<mn>1</mn>", `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mVal(sR)}<mo>⋅</mo>${mVal(sC)}`)}<mo>=</mo>${mVal(sFc)}`)}</div>
+        <div class="work-sub">${mBlock(`${mSub("f", "c")}<mo>=</mo>${mFrac("<mn>1</mn>", `<mn>2</mn><mi>π</mi><mo>⋅</mo>${bR}<mo>⋅</mo>${bC}`)}<mo>=</mo>${mVal(sFc)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1820,7 +1863,7 @@
         <dl class="sym-list">
           <dt>τ</dt><dd>Exponential smoothing window for switch chatter (s)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>τ</mi><mo>=</mo>${mVal(sR)}<mo>⋅</mo>${mVal(sC)}<mo>=</mo>${mVal(sTau)}`)}</div>
+        <div class="work-sub">${mBlock(`<mi>τ</mi><mo>=</mo>${bR}<mo>⋅</mo>${bC}<mo>=</mo>${mVal(sTau)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1866,7 +1909,7 @@
         </dl>
         <div class="work-sub">${isLPF
           ? mBlock(`${mSubT("V", "out")}<mo>=</mo>${mSub("V", "C")}<mo>=</mo>${mVal(sVout)}`)
-          : mBlock(`${mSubT("V", "out")}<mo>=</mo>${mVal(sVin)}<mo>−</mo>${mVal(sVc)}<mo>=</mo>${mVal(sVout)}`)}</div>
+          : mBlock(`${mSubT("V", "out")}<mo>=</mo>${bVin}<mo>−</mo>${bVc}<mo>=</mo>${mVal(sVout)}`)}</div>
       </div>`
     ].join("");
   }

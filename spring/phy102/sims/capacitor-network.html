@@ -226,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -286,7 +292,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -1053,6 +1059,7 @@
     document.getElementById("btnSeries").setAttribute("aria-pressed", String(t === "series"));
     document.getElementById("btnParallel").setAttribute("aria-pressed", String(t === "parallel"));
     document.getElementById("btnMixed").setAttribute("aria-pressed", String(t === "mixed"));
+    applyAutoLog();
     recompute();
   }
   document.getElementById("btnSeries").addEventListener("click", () => setTopology("series"));
@@ -1126,6 +1133,28 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  function mBaseSI(val, baseUnit, sig = 3) {
+    if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
+    const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
+    if (val === 0) return `<mrow><mn>0</mn>${u}</mrow>`;
+    const sign = val < 0 ? `<mo>−</mo>` : "";
+    const a = Math.abs(val);
+    if (a >= 0.001 && a < 10000) {
+      return `<mrow>${sign}<mn>${mEsc(fmtSig(a, sig))}</mn>${u}</mrow>`;
+    }
+    const exp = Math.floor(Math.log10(a));
+    let mant = a / Math.pow(10, exp);
+    let e = exp;
+    const dec = Math.max(0, sig - 1);
+    let mStr = mant.toFixed(dec);
+    if (parseFloat(mStr) >= 10) {
+      mant /= 10;
+      e += 1;
+      mStr = mant.toFixed(dec);
+    }
+    const eStr = e < 0 ? `−${Math.abs(e)}` : String(e);
+    return `<mrow>${sign}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${eStr}</mn></msup>${u}</mrow>`;
+  }
 
   function updateFormulasTab() {
     const mount = document.getElementById("formulasMount");
@@ -1139,25 +1168,35 @@
     const qtS  = fmtSI(out.Qtot, "C", { sig: 3 });
     const utS  = fmtSI(out.Utot, "J", { sig: 3 });
 
+    const c1B = mBaseSI(state.C1, "F");
+    const c2B = mBaseSI(state.C2, "F");
+    const c3B = mBaseSI(state.C3, "F");
+    const vB  = mBaseSI(state.V, "V");
+    const ceqB = mBaseSI(out.Ceq, "F");
+
     let eqCeq, subCeq;
     if (state.topology === "series") {
       eqCeq = mBlock(mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mtext>eq</mtext></msub>`) + `<mo>=</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mn>1</mn></msub>`) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mn>2</mn></msub>`) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mn>3</mn></msub>`));
-      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>` + mFrac(`<mn>1</mn>`, mFrac(`<mn>1</mn>`, mVal(c1S)) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, mVal(c2S)) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, mVal(c3S))) + `<mo>=</mo>${mVal(ceqS)}`);
+      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>` + mFrac(`<mn>1</mn>`, mFrac(`<mn>1</mn>`, c1B) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, c2B) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, c3B)) + `<mo>=</mo>${mVal(ceqS)}`);
     } else if (state.topology === "parallel") {
       eqCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo><msub><mi>C</mi><mn>1</mn></msub><mo>+</mo><msub><mi>C</mi><mn>2</mn></msub><mo>+</mo><msub><mi>C</mi><mn>3</mn></msub>`);
-      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>${mVal(c1S)}<mo>+</mo>${mVal(c2S)}<mo>+</mo>${mVal(c3S)}<mo>=</mo>${mVal(ceqS)}`);
+      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>${c1B}<mo>+</mo>${c2B}<mo>+</mo>${c3B}<mo>=</mo>${mVal(ceqS)}`);
     } else {
-      const c23S = fmtSI(state.C2 + state.C3, "F", { sig: 3 });
+      const c23B = mBaseSI(state.C2 + state.C3, "F");
       eqCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>` + mFrac(`<msub><mi>C</mi><mn>1</mn></msub><mo>(</mo><msub><mi>C</mi><mn>2</mn></msub><mo>+</mo><msub><mi>C</mi><mn>3</mn></msub><mo>)</mo>`, `<msub><mi>C</mi><mn>1</mn></msub><mo>+</mo><msub><mi>C</mi><mn>2</mn></msub><mo>+</mo><msub><mi>C</mi><mn>3</mn></msub>`));
-      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>` + mFrac(`${mVal(c1S)}<mo>⋅</mo>${mVal(c23S)}`, `${mVal(c1S)}<mo>+</mo>${mVal(c23S)}`) + `<mo>=</mo>${mVal(ceqS)}`);
+      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>` + mFrac(`${c1B}<mo>⋅</mo>${c23B}`, `${c1B}<mo>+</mo>${c23B}`) + `<mo>=</mo>${mVal(ceqS)}`);
     }
 
     const branchCard = (idx, cVal, vVal, qVal, uVal) => {
-      const vStr = fmtSig(vVal, 3) + " V", qStr = fmtSI(qVal, "C", { sig: 3 }), uStr = fmtSI(uVal, "J", { sig: 3 }), cStr = fmtSI(cVal, "F", { sig: 3 });
+      const qStr = fmtSI(qVal, "C", { sig: 3 }), uStr = fmtSI(uVal, "J", { sig: 3 }), cStr = fmtSI(cVal, "F", { sig: 3 });
+      const cBr = mBaseSI(cVal, "F"), vBr = mBaseSI(vVal, "V");
       return `<div class="rich-card"><h3>${idx + 3}. Branch C<sub>${idx}</sub> (V<sub>${idx}</sub>, Q<sub>${idx}</sub>, U<sub>${idx}</sub>)</h3>` +
         mBlock(`<msub><mi>Q</mi><mn>${idx}</mn></msub><mo>=</mo><msub><mi>C</mi><mn>${idx}</mn></msub><msub><mi>V</mi><mn>${idx}</mn></msub><mo>,</mo><mspace width="0.7em"/><msub><mi>U</mi><mn>${idx}</mn></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>C</mi><mn>${idx}</mn></msub><msubsup><mi>V</mi><mn>${idx}</mn><mn>2</mn></msubsup>`) +
         `<dl class="sym-list"><dt>C<sub>${idx}</sub></dt><dd>${mEsc(cStr)}</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<msub><mi>V</mi><mn>${idx}</mn></msub><mo>=</mo>${mVal(vStr)}<mo>,</mo><mspace width="0.5em"/><msub><mi>Q</mi><mn>${idx}</mn></msub><mo>=</mo>${mVal(qStr)}<mo>,</mo><mspace width="0.5em"/><msub><mi>U</mi><mn>${idx}</mn></msub><mo>=</mo>${mVal(uStr)}`) + `</div></div>`;
+        `<div class="work-sub">` +
+          mBlock(`<msub><mi>Q</mi><mn>${idx}</mn></msub><mo>=</mo>${cBr}<mo>⋅</mo>${vBr}<mo>=</mo>${mVal(qStr)}`) +
+          mBlock(`<msub><mi>U</mi><mn>${idx}</mn></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${cBr}<mo>⋅</mo>${mSup(`<mo>(</mo>${vBr}<mo>)</mo>`, `<mn>2</mn>`)}<mo>=</mo>${mVal(uStr)}`) +
+        `</div></div>`;
     };
 
     mount.innerHTML = [
@@ -1167,11 +1206,11 @@
       `<div class="rich-card"><h3>2. Total Charge Drawn (Q<sub>tot</sub>)</h3>` +
         mBlock(`<msub><mi>Q</mi><mtext>tot</mtext></msub><mo>=</mo><msub><mi>C</mi><mtext>eq</mtext></msub><mi>V</mi>`) +
         `<dl class="sym-list"><dt>V</dt><dd>Supply voltage (V)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<msub><mi>Q</mi><mtext>tot</mtext></msub><mo>=</mo>${mVal(ceqS)}<mo>⋅</mo>${mVal(vS)}<mo>=</mo>${mVal(qtS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mBlock(`<msub><mi>Q</mi><mtext>tot</mtext></msub><mo>=</mo>${ceqB}<mo>⋅</mo>${vB}<mo>=</mo>${mVal(qtS)}`) + `</div></div>`,
       `<div class="rich-card"><h3>3. Total Stored Energy (U<sub>tot</sub>)</h3>` +
         mBlock(`<msub><mi>U</mi><mtext>tot</mtext></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>C</mi><mtext>eq</mtext></msub><msup><mi>V</mi><mn>2</mn></msup><mo>=</mo><msub><mi>U</mi><mn>1</mn></msub><mo>+</mo><msub><mi>U</mi><mn>2</mn></msub><mo>+</mo><msub><mi>U</mi><mn>3</mn></msub>`) +
         `<dl class="sym-list"><dt>U<sub>tot</sub></dt><dd>Total electrostatic energy stored across all 3 capacitors (J)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<msub><mi>U</mi><mtext>tot</mtext></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${mVal(ceqS)}<mo>⋅</mo>${mSup(`<mo>(</mo>${mVal(vS)}<mo>)</mo>`, `<mn>2</mn>`)}<mo>=</mo>${mVal(utS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mBlock(`<msub><mi>U</mi><mtext>tot</mtext></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${ceqB}<mo>⋅</mo>${mSup(`<mo>(</mo>${vB}<mo>)</mo>`, `<mn>2</mn>`)}<mo>=</mo>${mVal(utS)}`) + `</div></div>`,
       branchCard(1, state.C1, out.V1, out.Q1, out.U1),
       branchCard(2, state.C2, out.V2, out.Q2, out.U2),
       branchCard(3, state.C3, out.V3, out.Q3, out.U3)
@@ -1230,7 +1269,7 @@
     const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
 
     const padL = Math.min(Math.floor(w * 0.36), Math.max(50, Math.ceil(maxYW + 12)));
-    const padR = 12, padT = 24, padB = 40;
+    const padR = 12, padT = 26, padB = 40;
     const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
     const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
     const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
@@ -1277,7 +1316,15 @@
     }
     ctx.restore();
 
-    placer.place(`${yLabel} vs ${xLabel}`, padL + 2, 11, {
+    const xDispU = xUnit === "m²" ? "cm²" : xUnit;
+    const yDispU = yUnit === "m²" ? "cm²" : yUnit;
+    const xTitle = xDispU && !xLabel.includes(xDispU) ? `${xLabel} (${xDispU})` : xLabel;
+    const yTitle = yDispU && !yLabel.includes(yDispU) ? `${yLabel} (${yDispU})` : yLabel;
+    ctx.font = "700 12px system-ui, sans-serif";
+    const hdrFull = `${yTitle} vs ${xTitle}`;
+    const hdrShort = `${yTitle} vs ${xLabel}`;
+    const hdrTxt = ctx.measureText(hdrFull).width <= (w - padL - 6) ? hdrFull : hdrShort;
+    placer.place(hdrTxt, padL + 2, 11, {
       align: "left", bg: null, padX: 2, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]]
     });
     yTicks.forEach((yv, idx) => {
@@ -1287,7 +1334,7 @@
     const xTickY = padT + ph + 10;
     placer.place(fmtTick(xLo, xUnit, logX), padL + 2, xTickY, { align: "left", bg: null, padX: 2, padY: 1, color: "#58544e", offsets: [[0,0]] });
     placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, { align: "right", bg: null, padX: 2, padY: 1, color: "#58544e", offsets: [[0,0]] });
-    placer.place(xLabel, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 2, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
+    placer.place(xTitle, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 2, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
     if (threshPy !== null && threshLabel) {
       placer.place(threshLabel, padL + pw - 4, threshPy - 10, {
         align: "right", color: "#b91c1c", bg: "rgba(254,226,226,0.92)", padX: 4, padY: 1,
@@ -1385,7 +1432,36 @@
     });
   }
 
-  [exXSel, exYSel, exLogX, exLogY].forEach(el => el.addEventListener("change", updateExploreTab));
+  var _autoLogInit = false;
+  function applyAutoLog() {
+    if (typeof exXSel === "undefined" || !exXSel || !exYSel || !exLogX || !exLogY) return;
+    const xDef = EX_INPUTS.find(i => i.key === exXSel.value) || EX_INPUTS[0];
+    const yDef = EX_OUTPUTS.find(o => o.key === exYSel.value) || EX_OUTPUTS[0];
+    const xMin = xDef.min, xMax = xDef.max;
+    const autoX = xMin > 0 && xMax / xMin > 100;
+    exLogX.checked = autoX;
+    let allNonNeg = true, posCount = 0, yMin = Infinity, yMax = -Infinity;
+    const N = 60;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const xv = autoX ? xMin * Math.pow(xMax / xMin, t) : xMin + t * (xMax - xMin);
+      const ov = {}; ov[xDef.key] = xv;
+      const res = computeModel(ov);
+      const yv = res[yDef.key];
+      if (!Number.isFinite(yv)) continue;
+      if (yv < -1e-15) { allNonNeg = false; break; }
+      if (yv > 1e-18) {
+        posCount++;
+        if (yv < yMin) yMin = yv;
+        if (yv > yMax) yMax = yv;
+      }
+    }
+    exLogY.checked = allNonNeg && posCount >= 10 && yMin > 0 && (autoX || yMax / yMin > 100);
+    _autoLogInit = true;
+  }
+  applyAutoLog();
+  [exXSel, exYSel].forEach(el => el.addEventListener("change", () => { applyAutoLog(); updateExploreTab(); }));
+  [exLogX, exLogY].forEach(el => el.addEventListener("change", updateExploreTab));
 
   const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
   const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
@@ -1399,7 +1475,7 @@
     });
     tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
     if (name === "formulas") updateFormulasTab();
-    if (name === "explore") updateExploreTab();
+    if (name === "explore") { if (!_autoLogInit) applyAutoLog(); updateExploreTab(); }
   }
   tabBtns.forEach((b, idx) => {
     b.tabIndex = idx === 0 ? 0 : -1;

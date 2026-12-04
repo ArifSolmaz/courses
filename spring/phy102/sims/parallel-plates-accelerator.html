@@ -226,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -286,7 +292,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -1004,12 +1010,13 @@
     // Measure speed-axis ticks dynamically BEFORE choosing plotL (0 left-edge cutoff!)
     const vTickTop = fmtSI(maxV, "m/s", { sig: 3 });
     const vTickMid = fmtSI(maxV * 0.5, "m/s", { sig: 3 });
+    const vTickBot = "0 m/s";
     ctx.save();
     ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
     const maxVTickW = Math.max(
       ctx.measureText(vTickTop).width,
       ctx.measureText(vTickMid).width,
-      ctx.measureText("0").width
+      ctx.measureText(vTickBot).width
     );
     ctx.restore();
 
@@ -1094,7 +1101,7 @@
     if (plotH >= 64) {
       ctx.fillText(vTickMid, plotL - 6, plotT + plotH * 0.5 + 4);
     }
-    ctx.fillText("0", plotL - 6, plotB + 3);
+    ctx.fillText(vTickBot, plotL - 6, plotB + 1);
     ctx.restore();
 
     // --- RIGHT BOTTOM: Energy Bar Chart (K vs U) ---
@@ -1199,6 +1206,7 @@
     document.getElementById("btnElectron").setAttribute("aria-pressed", String(key === "electron"));
     document.getElementById("btnProton").setAttribute("aria-pressed", String(key === "proton"));
     document.getElementById("btnAlpha").setAttribute("aria-pressed", String(key === "alpha"));
+    applyAutoLog();
     recompute();
   }
 
@@ -1283,6 +1291,28 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSqrt = x => `<msqrt><mrow>${x}</mrow></msqrt>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  function mBaseSI(val, baseUnit, sig = 3) {
+    if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
+    const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
+    if (val === 0) return `<mrow><mn>0</mn>${u}</mrow>`;
+    const sign = val < 0 ? `<mo>−</mo>` : "";
+    const a = Math.abs(val);
+    if (a >= 0.001 && a < 10000) {
+      return `<mrow>${sign}<mn>${mEsc(fmtSig(a, sig))}</mn>${u}</mrow>`;
+    }
+    const exp = Math.floor(Math.log10(a));
+    let mant = a / Math.pow(10, exp);
+    let e = exp;
+    const dec = Math.max(0, sig - 1);
+    let mStr = mant.toFixed(dec);
+    if (parseFloat(mStr) >= 10) {
+      mant /= 10;
+      e += 1;
+      mStr = mant.toFixed(dec);
+    }
+    const eStr = e < 0 ? `−${Math.abs(e)}` : String(e);
+    return `<mrow>${sign}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${eStr}</mn></msup>${u}</mrow>`;
+  }
 
   function updateFormulasTab() {
     const mount = document.getElementById("formulasMount");
@@ -1301,31 +1331,39 @@
     const qS = fmtSci(Math.abs(p.q), "C", 3);
     const mS = fmtSci(p.m, "kg", 3);
 
+    const vB = mBaseSI(state.V, "V");
+    const dB = mBaseSI(state.d, "m");
+    const eB = mBaseSI(out.E, "V/m");
+    const spdB = mBaseSI(out.speed, "m/s");
+    const keJB = mBaseSI(out.KE_J, "J");
+    const qB = mBaseSI(Math.abs(p.q), "C");
+    const mB = mBaseSI(p.m, "kg");
+
     mount.innerHTML = [
       `<div class="rich-card"><h3>1. Uniform Electric Field (E)</h3>` +
         mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`<mi>V</mi>`, `<mi>d</mi>`)) +
         `<dl class="sym-list"><dt>V</dt><dd>Accelerating voltage across plates (V)</dd><dt>d</dt><dd>Plate separation gap (m)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(mVal(vS), mVal(dS)) + `<mo>=</mo>${mVal(eS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(vB, dB) + `<mo>=</mo>${mVal(eS)}`) + `</div></div>`,
       `<div class="rich-card"><h3>2. Exit Speed (v)</h3>` +
         mBlock(`<mi>v</mi><mo>=</mo>` + mSqrt(mFrac(`<mn>2</mn><mo>|</mo><mi>q</mi><mo>|</mo><mi>V</mi>`, `<mi>m</mi>`))) +
         `<dl class="sym-list"><dt>|q|</dt><dd>Particle charge magnitude (${qMult}e)</dd><dt>m</dt><dd>${mEsc(p.name)} mass (kg)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>v</mi><mo>=</mo>` + mSqrt(mFrac(`<mn>2</mn><mo>⋅</mo>${mVal(keJS)}`, mVal(mS))) + `<mo>=</mo>${mVal(spdS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mBlock(`<mi>v</mi><mo>=</mo>` + mSqrt(mFrac(`<mn>2</mn><mo>⋅</mo>${keJB}`, mB)) + `<mo>=</mo>${mVal(spdS)}`) + `</div></div>`,
       `<div class="rich-card"><h3>3. Kinetic Energy in Electron-Volts</h3>` +
         mBlock(`<msub><mi>K</mi><mtext>eV</mtext></msub><mo>=</mo>` + mFrac(`<mo>|</mo><mi>q</mi><mo>|</mo>`, `<mi>e</mi>`) + `<mi>V</mi>`) +
         `<dl class="sym-list"><dt>1 eV</dt><dd>1.60 &times; 10<sup>&minus;19</sup> J</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<msub><mi>K</mi><mtext>eV</mtext></msub><mo>=</mo><mn>${qMult}</mn><mo>⋅</mo>${mVal(vS)}<mo>=</mo>${mVal(keEvS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mBlock(`<msub><mi>K</mi><mtext>eV</mtext></msub><mo>=</mo><mn>${qMult}</mn><mo>⋅</mo>${vB}<mo>=</mo>${mVal(keEvS)}`) + `</div></div>`,
       `<div class="rich-card"><h3>4. Kinetic Energy in Joules (K)</h3>` +
         mBlock(`<mi>K</mi><mo>=</mo><mo>|</mo><mi>q</mi><mo>|</mo><mi>V</mi>`) +
         `<dl class="sym-list"><dt>K</dt><dd>Kinetic energy gained across full gap (J)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>K</mi><mo>=</mo>${mVal(qS)}<mo>⋅</mo>${mVal(vS)}<mo>=</mo>${mVal(keJS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mBlock(`<mi>K</mi><mo>=</mo>${qB}<mo>⋅</mo>${vB}<mo>=</mo>${mVal(keJS)}`) + `</div></div>`,
       `<div class="rich-card"><h3>5. Transit Time (t)</h3>` +
         mBlock(`<mi>t</mi><mo>=</mo>` + mFrac(`<mn>2</mn><mi>d</mi>`, `<mi>v</mi>`)) +
         `<dl class="sym-list"><dt>t</dt><dd>Flight duration across gap from rest (s)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>t</mi><mo>=</mo>` + mFrac(`<mn>2</mn><mo>⋅</mo>${mVal(dS)}`, mVal(spdS)) + `<mo>=</mo>${mVal(tS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mBlock(`<mi>t</mi><mo>=</mo>` + mFrac(`<mn>2</mn><mo>⋅</mo>${dB}`, spdB) + `<mo>=</mo>${mVal(tS)}`) + `</div></div>`,
       `<div class="rich-card"><h3>6. Constant Acceleration (a)</h3>` +
         mBlock(`<mi>a</mi><mo>=</mo>` + mFrac(`<mo>|</mo><mi>q</mi><mo>|</mo><mi>E</mi>`, `<mi>m</mi>`)) +
         `<dl class="sym-list"><dt>a</dt><dd>Uniform electric acceleration (m/s&sup2;)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<mi>a</mi><mo>=</mo>` + mFrac(`${mVal(qS)}<mo>⋅</mo>${mVal(eS)}`, mVal(mS)) + `<mo>=</mo>${mVal(aS)}`) + `</div></div>`
+        `<div class="work-sub">` + mBlock(`<mi>a</mi><mo>=</mo>` + mFrac(`${qB}<mo>⋅</mo>${eB}`, mB) + `<mo>=</mo>${mVal(aS)}`) + `</div></div>`
     ].join("");
   }
 
@@ -1381,7 +1419,7 @@
     const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
 
     const padL = Math.min(Math.floor(w * 0.36), Math.max(50, Math.ceil(maxYW + 12)));
-    const padR = 12, padT = 24, padB = 40;
+    const padR = 12, padT = 26, padB = 40;
     const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
     const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
     const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
@@ -1428,7 +1466,15 @@
     }
     ctx.restore();
 
-    placer.place(`${yLabel} vs ${xLabel}`, padL + 2, 11, {
+    const xDispU = xUnit === "m²" ? "cm²" : xUnit;
+    const yDispU = yUnit === "m²" ? "cm²" : yUnit;
+    const xTitle = xDispU && !xLabel.includes(xDispU) ? `${xLabel} (${xDispU})` : xLabel;
+    const yTitle = yDispU && !yLabel.includes(yDispU) ? `${yLabel} (${yDispU})` : yLabel;
+    ctx.font = "700 12px system-ui, sans-serif";
+    const hdrFull = `${yTitle} vs ${xTitle}`;
+    const hdrShort = `${yTitle} vs ${xLabel}`;
+    const hdrTxt = ctx.measureText(hdrFull).width <= (w - padL - 6) ? hdrFull : hdrShort;
+    placer.place(hdrTxt, padL + 2, 11, {
       align: "left", bg: null, padX: 2, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]]
     });
     yTicks.forEach((yv, idx) => {
@@ -1438,7 +1484,7 @@
     const xTickY = padT + ph + 10;
     placer.place(fmtTick(xLo, xUnit, logX), padL + 2, xTickY, { align: "left", bg: null, padX: 2, padY: 1, color: "#58544e", offsets: [[0,0]] });
     placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, { align: "right", bg: null, padX: 2, padY: 1, color: "#58544e", offsets: [[0,0]] });
-    placer.place(xLabel, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 2, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
+    placer.place(xTitle, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 2, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
     if (threshPy !== null && threshLabel) {
       placer.place(threshLabel, padL + pw - 4, threshPy - 10, {
         align: "right", color: "#b91c1c", bg: "rgba(254,226,226,0.92)", padX: 4, padY: 1,
@@ -1535,7 +1581,36 @@
     });
   }
 
-  [exXSel, exYSel, exLogX, exLogY].forEach(el => el.addEventListener("change", updateExploreTab));
+  var _autoLogInit = false;
+  function applyAutoLog() {
+    if (typeof exXSel === "undefined" || !exXSel || !exYSel || !exLogX || !exLogY) return;
+    const xDef = EX_INPUTS.find(i => i.key === exXSel.value) || EX_INPUTS[0];
+    const yDef = EX_OUTPUTS.find(o => o.key === exYSel.value) || EX_OUTPUTS[0];
+    const xMin = xDef.min, xMax = xDef.max;
+    const autoX = xMin > 0 && xMax / xMin > 100;
+    exLogX.checked = autoX;
+    let allNonNeg = true, posCount = 0, yMin = Infinity, yMax = -Infinity;
+    const N = 60;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const xv = autoX ? xMin * Math.pow(xMax / xMin, t) : xMin + t * (xMax - xMin);
+      const ov = {}; ov[xDef.key] = xv;
+      const res = computeModel(ov);
+      const yv = res[yDef.key];
+      if (!Number.isFinite(yv)) continue;
+      if (yv < -1e-15) { allNonNeg = false; break; }
+      if (yv > 1e-18) {
+        posCount++;
+        if (yv < yMin) yMin = yv;
+        if (yv > yMax) yMax = yv;
+      }
+    }
+    exLogY.checked = allNonNeg && posCount >= 10 && yMin > 0 && (autoX || yMax / yMin > 100);
+    _autoLogInit = true;
+  }
+  applyAutoLog();
+  [exXSel, exYSel].forEach(el => el.addEventListener("change", () => { applyAutoLog(); updateExploreTab(); }));
+  [exLogX, exLogY].forEach(el => el.addEventListener("change", updateExploreTab));
 
   const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
   const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
@@ -1549,7 +1624,7 @@
     });
     tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
     if (name === "formulas") updateFormulasTab();
-    if (name === "explore") updateExploreTab();
+    if (name === "explore") { if (!_autoLogInit) applyAutoLog(); updateExploreTab(); }
   }
   tabBtns.forEach((b, idx) => {
     b.tabIndex = idx === 0 ? 0 : -1;

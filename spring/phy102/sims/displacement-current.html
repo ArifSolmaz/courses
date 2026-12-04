@@ -124,10 +124,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -179,7 +185,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -624,7 +630,7 @@
 
     ctx.save();
     ctx.font = "600 12px ui-monospace, monospace";
-    const yTickW = Math.max(ctx.measureText(bLimTxt).width, ctx.measureText("0").width);
+    const yTickW = Math.max(ctx.measureText(bLimTxt).width, ctx.measureText("0 µT").width);
     ctx.restore();
 
     const rx0 = rightBox.x + Math.max(66, Math.ceil(yTickW + 14));
@@ -710,23 +716,27 @@
     placer.place(bLimTxt, rx0 - 6, pTop + 8, {
       font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
-    placer.place("0", rx0 - 6, pBot - 4, {
+    placer.place("0 µT", rx0 - 6, pBot - 4, {
       font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
 
-    // X-axis ticks via LabelPlacer: guarantee "0" and "R=1.0cm" NEVER overlap!
+    // X-axis ticks via LabelPlacer: guarantee "0" and "R = 1.0 cm" NEVER overlap!
     const yTick = pBot + 13;
-    placer.place((rMax * 100).toFixed(1) + "cm", rx1, yTick, {
+    placer.place((rMax * 100).toFixed(1) + " cm", rx1, yTick, {
       font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
     placer.place("0", rx0, yTick, {
       font: "600 12px ui-monospace, monospace", color: "#58544e", align: "left", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
-    placer.place("R=" + (state.Rplate * 100).toFixed(1) + "cm", xR, yTick, {
+    placer.place("R = " + (state.Rplate * 100).toFixed(1) + " cm", xR, yTick, {
       font: "700 12px ui-monospace, monospace", color: "#0369a1", align: "center",
       bg: "rgba(255,255,255,0.88)", padX: 3, padY: 1,
       leader: true, leaderColor: "rgba(3,105,161,0.65)",
       offsets: [[0, 0], [22, 0], [38, 0], [54, 0], [-22, 0], [0, -24]]
+    });
+    placer.place("r (cm)", rx0 + rw * 0.65, yTick, {
+      font: "600 12px system-ui, sans-serif", color: "#58544e", align: "center", bg: null, padX: 2, padY: 1,
+      offsets: [[0, 0], [-40, 0], [36, 0]]
     });
 
     // Bottom comparison bars

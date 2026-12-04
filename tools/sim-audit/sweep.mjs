@@ -2,7 +2,7 @@
 // For every sim: every mode button × every slider at min and max, plus all-min / all-max,
 // at a given viewport. Records every canvas fillText/strokeText of the last full redraw,
 // converts to CSS px, and flags: tiny text, overlapping text, text off the canvas,
-// NaN/Infinity/undefined in canvas text or readouts, page errors, page scrolling.
+// NaN/Infinity/undefined in canvas text or readouts, clipped numeric inputs, page errors, page scrolling.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 const require = createRequire(import.meta.url);
@@ -92,10 +92,41 @@ async function runSim(sim) {
     const res = await page.evaluate(() => {
       const recs = window.__txt.map(r => ({ ...r, canvas: undefined }));
       const ro = [...document.querySelectorAll('body *')].filter(e => e.children.length === 0 && e.offsetParent && /NaN|Infinity|undefined|null/.test(e.textContent)).map(e => e.textContent.trim()).slice(0, 5);
-      return { recs, ro, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight };
+      const mc = document.createElement('canvas').getContext('2d');
+      const inputcut = [];
+      for (const el of document.querySelectorAll('input[type=number]')) {
+        if (!el.offsetParent) continue;
+        const val = String(el.value ?? '');
+        const cands = new Set(val ? [val] : []);
+        const sl = el.closest('.ctl')?.querySelector('input[type=range]');
+        if (sl) {
+          const mn = parseFloat(sl.min), mx = parseFloat(sl.max), st = parseFloat(sl.step);
+          const dec = (String(sl.step).split('.')[1] || '').length;
+          if (Number.isFinite(mn) && Number.isFinite(mx)) {
+            cands.add(String(mn)); cands.add(String(mx));
+            if (Number.isFinite(st) && st > 0 && dec > 0) {
+              cands.add(Number((mn + st).toFixed(dec)).toString());
+              cands.add(Number((mx - st).toFixed(dec)).toString());
+            }
+          }
+        }
+        const cs = getComputedStyle(el);
+        mc.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        let worstVal = val, worstTw = 0;
+        for (const s of cands) { const w = mc.measureText(s).width; if (w > worstTw) { worstTw = w; worstVal = s; } }
+        // In Chromium Blink, input[type=number].clientWidth already excludes border + padding;
+        // when native spinbuttons are active (appearance !== textfield/none), reserve 15px for them.
+        const hasSpin = cs.appearance !== 'textfield' && cs.appearance !== 'none';
+        const avail = el.clientWidth - (hasSpin ? 15 : 0);
+        if (el.scrollWidth > el.clientWidth + 0.5 || worstTw + 3 > avail) {
+          inputcut.push(`${el.id || 'num'}="${worstVal}" (${Math.round(worstTw)}px > ${Math.round(avail)}px${hasSpin ? ', spin' : ''})`);
+        }
+      }
+      return { recs, ro, inputcut, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight };
     });
     const issues = analyse(res.recs);
     res.ro.forEach(t => issues.push({ kind: 'badreadout', text: t }));
+    res.inputcut.forEach(t => issues.push({ kind: 'inputcut', text: t }));
     if (res.sw > W + 1 || res.sh > H + 1) issues.push({ kind: 'scroll', text: `${res.sw}x${res.sh}` });
     errors.splice(0).forEach(e => issues.push({ kind: 'error', text: e }));
     const st = { name, issues };

@@ -226,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -286,7 +292,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -847,6 +853,7 @@
     if (m !== "charge" && m !== "discharge") return;
     state.mode = m;
     modeBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+    if (typeof autoSetExploreLog === "function") autoSetExploreLog();
     autoPreview();
   }
   modeBtns.forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
@@ -1525,6 +1532,16 @@
   const mSubT = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  function fmtBaseSI(val, unit = "", plus = false) {
+    if (!Number.isFinite(val)) return "—";
+    const v = snap0(val, 1e-14);
+    const pfx = (plus && v > 0) ? "+" : "";
+    if (v === 0) return `0${unit ? " " + unit : ""}`;
+    const abs = Math.abs(v);
+    if (abs >= 0.001 && abs < 10000) return pfx + fmtSig(v, 3) + (unit ? " " + unit : "");
+    return pfx + fmtSci(v, unit, 3);
+  }
+  const mBaseSI = (val, unit = "", plus = false) => mVal(fmtBaseSI(val, unit, plus));
 
   function computeModel(overrides = {}) {
     const mode = overrides.mode !== undefined ? overrides.mode : state.mode;
@@ -1646,8 +1663,14 @@
     }
     ctx.restore();
 
-    placer.place(`${yLabel} vs ${xLabel}`, padL + 2, 11, {
-      align: "left", bg: null, padX: 1, padY: 0, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0, 0]]
+    const xTitle = xUnit && !xLabel.includes(xUnit) ? `${xLabel} (${xUnit})` : xLabel;
+    const yTitle = yUnit && !yLabel.includes(yUnit) ? `${yLabel} (${yUnit})` : yLabel;
+    const hdrFont = "700 12px system-ui, sans-serif";
+    const hdrTxt = `${yTitle} vs ${xTitle}`;
+    ctx.font = hdrFont;
+    const hdrFitsRight = ctx.measureText(hdrTxt).width <= (w - padL - 8);
+    placer.place(hdrTxt, hdrFitsRight ? (padL + 2) : (w / 2), 11, {
+      align: hdrFitsRight ? "left" : "center", bg: null, padX: 1, padY: 0, font: hdrFont, color: "#1e1c1a", offsets: [[0, 0]]
     });
     yTicks.forEach((yv, idx) => {
       const rawPy = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
@@ -1657,7 +1680,7 @@
     const xTickY = padT + ph + 12;
     placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, { align: "left", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]] });
     placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, { align: "right", bg: null, padX: 1, padY: 0, color: "#58544e", offsets: [[0, 0]] });
-    placer.place(xLabel, padL + pw / 2, h - 10, {
+    placer.place(xTitle, padL + pw / 2, h - 10, {
       align: "center", bg: null, padX: 1, padY: 0, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0, 0]]
     });
 
@@ -1710,9 +1733,31 @@
   const exLogY = document.getElementById("exLogY");
   EX_INPUTS.forEach(inp => { const o = document.createElement("option"); o.value = inp.key; o.textContent = inp.label; exXSel.appendChild(o); });
   EX_OUTPUTS.forEach(out => { const o = document.createElement("option"); o.value = out.key; o.textContent = out.label; exYSel.appendChild(o); });
+  function autoSetExploreLog() {
+    const xSpec = EX_INPUTS.find(s => s.key === exXSel.value) || EX_INPUTS[0];
+    const ySpec = EX_OUTPUTS.find(s => s.key === exYSel.value) || EX_OUTPUTS[0];
+    const xMin = xSpec.key === "t" ? 0 : xSpec.min;
+    const xMax = xSpec.key === "t" ? Math.max(5 * tauOf(), state.t) : xSpec.max;
+    const wantLogX = xMin > 0 && (xMax / xMin) > 100;
+    exLogX.checked = wantLogX;
+    const lo = wantLogX ? Math.max(1e-12, xMin) : xMin;
+    const hi = Math.max(lo * 1.05, xMax);
+    let yMin = 1e300, yMax = -1e300, allPos = true;
+    for (let i = 0; i <= 40; i++) {
+      const f = i / 40;
+      const x = wantLogX ? Math.pow(10, Math.log10(lo) + f * (Math.log10(hi) - Math.log10(lo))) : (lo + f * (hi - lo));
+      const y = computeModel({ [xSpec.key]: x })[ySpec.key];
+      if (!Number.isFinite(y) || y <= 0) { allPos = false; break; }
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+    }
+    exLogY.checked = allPos && yMin > 0 && (yMax / yMin) > 100;
+  }
   exXSel.value = "R";
   exYSel.value = "I0";
-  [exXSel, exYSel, exLogX, exLogY].forEach(el => el.addEventListener("change", () => updateExploreTab()));
+  autoSetExploreLog();
+  [exXSel, exYSel].forEach(el => el.addEventListener("change", () => { autoSetExploreLog(); updateExploreTab(); }));
+  [exLogX, exLogY].forEach(el => el.addEventListener("change", () => updateExploreTab()));
 
   function updateFormulasTab() {
     const mount = document.getElementById("formulasMount");
@@ -1724,10 +1769,13 @@
     const Uc = 0.5 * state.C * state.Vc * state.Vc;
     const Umax = 0.5 * state.C * state.V0 * state.V0;
     const ePre = siPrefixFor(Math.max(Umax, state.Ebat, state.Er));
-    const sR = fmtOhm(state.R);
-    const sC = fmtCap(state.C);
-    const sV0 = fmtSI(state.V0, "V", { sig: 3 });
-    const sVsrc = fmtSI(vSrcOf(), "V", { sig: 3 });
+    const bR = mBaseSI(state.R, "Ω");
+    const bC = mBaseSI(state.C, "F");
+    const bV0 = mBaseSI(state.V0, "V");
+    const bVsrc = mBaseSI(vSrcOf(), "V");
+    const bVc = mBaseSI(state.Vc, "V");
+    const bUc = mBaseSI(Uc, "J");
+    const bEr = mBaseSI(state.Er, "J");
     const sTau = fmtTime(tau);
     const sT = fmtTime(state.t);
     const sVc = fmtSI(snap0(state.Vc), "V", { sig: 3 });
@@ -1739,6 +1787,7 @@
     const sEbat = fmtEnergy(state.Ebat, ePre);
     const ratio = state.t / tau;
     const sRat = fmtSig(ratio, 3);
+    const s2Rat = fmtSig(2 * ratio, 3);
     const isCharge = state.mode === "charge";
 
     mount.innerHTML = [
@@ -1749,7 +1798,7 @@
           <dt>R, C</dt><dd>Series resistance (Ω) and capacitance (F)</dd>
           <dt>τ</dt><dd>Characteristic exponential response time (s)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>τ</mi><mo>=</mo>${mVal(sR)}<mo>⋅</mo>${mVal(sC)}<mo>=</mo>${mVal(sTau)}`)}</div>
+        <div class="work-sub">${mBlock(`<mi>τ</mi><mo>=</mo>${bR}<mo>⋅</mo>${bC}<mo>=</mo>${mVal(sTau)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1762,8 +1811,8 @@
           <dt>t / τ</dt><dd>Elapsed time in time constants (${mEsc(sT)} / ${mEsc(sTau)})</dd>
         </dl>
         <div class="work-sub">${isCharge
-          ? mBlock(`${mSub("V", "C")}<mo>=</mo>${mVal(sV0)}<mrow><mo>(</mo><mn>1</mn><mo>−</mo>${mSup("<mi>e</mi>", `<mo>−</mo><mn>${mEsc(sRat)}</mn>`)}<mo>)</mo></mrow><mo>=</mo>${mVal(sVc)}`)
-          : mBlock(`${mSub("V", "C")}<mo>=</mo>${mVal(sV0)}${mSup("<mi>e</mi>", `<mo>−</mo><mn>${mEsc(sRat)}</mn>`)}<mo>=</mo>${mVal(sVc)}`)}</div>
+          ? mBlock(`${mSub("V", "C")}<mo>=</mo>${bV0}<mrow><mo>(</mo><mn>1</mn><mo>−</mo>${mSup("<mi>e</mi>", `<mo>−</mo><mn>${mEsc(sRat)}</mn>`)}<mo>)</mo></mrow><mo>=</mo>${mVal(sVc)}`)
+          : mBlock(`${mSub("V", "C")}<mo>=</mo>${bV0}${mSup("<mi>e</mi>", `<mo>−</mo><mn>${mEsc(sRat)}</mn>`)}<mo>=</mo>${mVal(sVc)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1772,7 +1821,7 @@
         <dl class="sym-list">
           <dt>I₀</dt><dd>Initial peak current magnitude (${mEsc(sI0)})</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(`${mVal(sVsrc)}<mo>−</mo>${mVal(sVc)}`, mVal(sR))}<mo>=</mo>${mVal(sI)}`)}</div>
+        <div class="work-sub">${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(`${bVsrc}<mo>−</mo>${bVc}`, bR)}<mo>=</mo>${mVal(sI)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1781,7 +1830,7 @@
         <dl class="sym-list">
           <dt>U_max</dt><dd>Full electrostatic energy at V₀ (${mEsc(sUmax)})</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("U", "C")}<mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}<mo>⋅</mo>${mVal(sC)}<mo>⋅</mo>${mSup(`<mo>(</mo>${mVal(sVc)}<mo>)</mo>`, "<mn>2</mn>")}<mo>=</mo>${mVal(sUc)}`)}</div>
+        <div class="work-sub">${mBlock(`${mSub("U", "C")}<mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}<mo>⋅</mo>${bC}<mo>⋅</mo>${mSup(`<mo>(</mo>${bVc}<mo>)</mo>`, "<mn>2</mn>")}<mo>=</mo>${mVal(sUc)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1790,7 +1839,7 @@
         <dl class="sym-list">
           <dt>E_R</dt><dd>Cumulative Joule heat integrated via RK4 (J)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("E", "R")}<mrow><mo>(</mo>${mVal(sT)}<mo>)</mo></mrow><mo>=</mo>${mVal(sEr)}`)}</div>
+        <div class="work-sub">${mBlock(`${mSub("E", "R")}<mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}<mo>⋅</mo>${bC}<mo>⋅</mo>${mSup(`<mo>(</mo>${bV0}<mo>)</mo>`, "<mn>2</mn>")}<mrow><mo>(</mo><mn>1</mn><mo>−</mo>${mSup("<mi>e</mi>", `<mo>−</mo><mn>${mEsc(s2Rat)}</mn>`)}<mo>)</mo></mrow><mo>=</mo>${mVal(sEr)}`)}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1802,8 +1851,8 @@
           <dt>${isCharge ? "E_bat" : "U_C(0)"}</dt><dd>${isCharge ? "Total work done by constant supply V₀ (J)" : "Initial energy stored before switch B closes (J)"}</dd>
         </dl>
         <div class="work-sub">${isCharge
-          ? mBlock(`${mVal(sEbat)}<mo>=</mo>${mVal(sUc)}<mo>+</mo>${mVal(sEr)}`)
-          : mBlock(`${mVal(sUmax)}<mo>=</mo>${mVal(sUc)}<mo>+</mo>${mVal(sEr)}`)}</div>
+          ? mBlock(`${mSubT("E", "bat")}<mo>=</mo>${bUc}<mo>+</mo>${bEr}<mo>=</mo>${mVal(sEbat)}`)
+          : mBlock(`${mSub("U", "C")}<mrow><mo>(</mo><mn>0</mn><mo>)</mo></mrow><mo>=</mo>${bUc}<mo>+</mo>${bEr}<mo>=</mo>${mVal(sUmax)}`)}</div>
       </div>`
     ].join("");
   }

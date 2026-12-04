@@ -90,9 +90,111 @@
 
   .ctrl {
     grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
-    padding: 7px 9px; background: var(--panel);
+    padding: 6px 8px; background: var(--panel);
     border-left: 1px solid var(--border);
     min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .tab-bar {
+    display: flex; flex-wrap: wrap; gap: 3px; flex: none;
+    padding-bottom: 4px; border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    flex: 1 1 auto; font-family: var(--sans); font-size: 12px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap; line-height: 1.15;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tab-btn[aria-selected="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .tab-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column;
+  }
+  .tab-panel[hidden] { display: none !important; }
+  .tab-controls {
+    display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto; min-height: 0;
+  }
+  .tab-rich {
+    display: flex; flex-direction: column; gap: 8px; padding-right: 2px;
+    font-size: 12.5px; line-height: 1.4; color: var(--ink);
+  }
+  .rich-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 9px; min-width: 0;
+  }
+  .rich-card h3 {
+    margin: 0 0 5px; font-size: 13px; font-weight: 700; color: var(--accent);
+  }
+  .rich-card p, .rich-card li { margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; }
+  .rich-card ul, .rich-card ol { margin: 2px 0 4px; padding-left: 17px; }
+  .rich-card p:last-child, .rich-card ul:last-child { margin-bottom: 0; }
+
+  math { font-size: 13.5px; color: var(--ink); }
+  math[display="block"] {
+    margin: 5px 0; padding: 4px 6px;
+    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    background: var(--bg); border-radius: 4px;
+  }
+  .work-sub math[display="block"] {
+    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  }
+  .sym-list {
+    display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
+    font-size: 12px; color: var(--muted); margin: 4px 0;
+  }
+  .sym-list dt { font-family: var(--mono); font-weight: 700; color: var(--ink); font-size: 12px; }
+  .sym-list dd { margin: 0; font-size: 12px; }
+
+  .ex-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px;
+  }
+  .ex-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ex-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ex-field select {
+    width: 100%; height: 26px; font-size: 12px; font-family: var(--sans);
+    padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--ink);
+  }
+  .ex-toggles {
+    display: flex; align-items: center; gap: 12px; margin: 3px 0 5px;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+  }
+  .ex-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; }
+  .ex-cv {
+    display: block; width: 100%; height: 190px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+  }
+  .ex-cv.err { height: 165px; }
+
+  .sens-tbl {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sens-tbl th, .sens-tbl td {
+    padding: 3px 5px; border-bottom: 1px solid var(--border); text-align: left; font-size: 12px;
+  }
+  .sens-tbl th { font-weight: 700; color: var(--muted); background: var(--bg); }
+  .sens-tbl td:nth-child(2), .sens-tbl td:nth-child(4) { text-align: right; font-family: var(--mono); }
+  .sens-tbl td:nth-child(3) { text-align: center; font-weight: 700; }
+  .dir-up { color: var(--green); }
+  .dir-dn { color: var(--accent2); }
+  .dir-eq { color: var(--muted); }
+
+  .exp-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 5px; padding: 6px 8px; margin-bottom: 6px;
+  }
+  .exp-card:last-child { margin-bottom: 0; }
+  .exp-title { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 3px; }
+  .exp-pred {
+    font-size: 12px; background: #fef3c7; color: #78350f;
+    padding: 4px 6px; border-radius: 4px; margin: 4px 0;
+  }
+  .exp-ans { margin-top: 4px; font-size: 12px; }
+  .exp-ans summary {
+    cursor: pointer; font-weight: 600; color: var(--accent); font-size: 12px;
   }
   .seg-label {
     font-family: var(--sans); font-size: 12px; font-weight: 700;
@@ -125,10 +227,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -153,7 +261,7 @@
     .hbtn { font-size: 12px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(190px, 1fr) auto auto;
+      grid-template-rows: minmax(180px, 1fr) auto auto;
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -166,9 +274,15 @@
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
       display: flex; flex-direction: column; gap: 3px;
+      max-height: 48vh;
       padding: 4px 6px 5px;
       border-left: 0; border-top: 1px solid var(--border);
     }
+    .tab-bar { gap: 2px; padding-bottom: 3px; }
+    .tab-btn { font-size: 12px; padding: 3px 4px; }
+    .tab-controls { gap: 3px; }
+    .ex-cv { height: 155px; }
+    .ex-cv.err { height: 145px; }
     .seg-label { display: none; }
     .seg-row { gap: 3px; }
     .seg-btn { font-size: 12px; padding: 2px 5px; }
@@ -180,7 +294,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -214,49 +328,212 @@
       <div class="ro"><span class="ro-k">Probe x</span><span class="ro-v" id="roPx">—</span></div>
     </section>
 
-    <aside class="ctrl" aria-label="Wire parameters">
-      <div class="seg-row" role="group" aria-label="Current direction presets">
-        <button type="button" class="seg-btn" data-mode="same" data-preset="same" aria-pressed="true">Same (Attract)</button>
-        <button type="button" class="seg-btn" data-mode="opp" data-preset="opp" aria-pressed="false">Opposite (Repel)</button>
-        <button type="button" class="seg-btn" data-mode="asym" data-preset="asym" aria-pressed="false">2 : 1 Ratio</button>
+    <aside class="ctrl" aria-label="Wire parameters and learning tabs">
+      <div class="tab-bar" role="tablist" aria-label="Side panel sections">
+        <button type="button" class="tab-btn" role="tab" id="tab-controls" aria-selected="true" aria-controls="tp-controls" data-tab="controls">Controls</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-formulas" aria-selected="false" aria-controls="tp-formulas" data-tab="formulas">Formulas</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-how" aria-selected="false" aria-controls="tp-how" data-tab="how">How it works</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-explore" aria-selected="false" aria-controls="tp-explore" data-tab="explore">Explore</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-guide" aria-selected="false" aria-controls="tp-guide" data-tab="guide">Guide</button>
       </div>
 
-      <div class="ctl-grid">
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slI1">Current I₁ (left)</label>
-            <span class="ctl-num-wrap"><input id="numI1" type="number" min="-20" max="20" step="0.5" value="10"><span class="ctl-u">A</span></span>
+      <div class="tab-body">
+        <div class="tab-panel tab-controls" role="tabpanel" id="tp-controls" aria-labelledby="tab-controls" data-tab="controls">
+          <div class="seg-row" role="group" aria-label="Current direction presets">
+            <button type="button" class="seg-btn" data-mode="same" data-preset="same" aria-pressed="true">Same (Attract)</button>
+            <button type="button" class="seg-btn" data-mode="opp" data-preset="opp" aria-pressed="false">Opposite (Repel)</button>
+            <button type="button" class="seg-btn" data-mode="asym" data-preset="asym" aria-pressed="false">2 : 1 Ratio</button>
           </div>
-          <input id="slI1" type="range" min="-20" max="20" step="0.5" value="10">
+
+          <div class="ctl-grid">
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slI1">Current I₁ (left)</label>
+                <span class="ctl-num-wrap"><input id="numI1" type="number" min="-20" max="20" step="0.5" value="10"><span class="ctl-u">A</span></span>
+              </div>
+              <input id="slI1" type="range" min="-20" max="20" step="0.5" value="10">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slI2">Current I₂ (right)</label>
+                <span class="ctl-num-wrap"><input id="numI2" type="number" min="-20" max="20" step="0.5" value="10"><span class="ctl-u">A</span></span>
+              </div>
+              <input id="slI2" type="range" min="-20" max="20" step="0.5" value="10">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slD">Spacing d</label>
+                <span class="ctl-num-wrap"><input id="numD" type="number" min="1" max="20" step="0.5" value="6"><span class="ctl-u">cm</span></span>
+              </div>
+              <input id="slD" type="range" min="1" max="20" step="0.5" value="6">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slPx">Probe x</label>
+                <span class="ctl-num-wrap"><input id="numPx" type="number" min="-15" max="15" step="0.5" value="0"><span class="ctl-u">cm</span></span>
+              </div>
+              <input id="slPx" type="range" min="-15" max="15" step="0.5" value="0">
+            </div>
+          </div>
+
+          <div class="note">
+            <strong>Ampère Force &amp; EMI:</strong> Parallel wires exert
+            <math><mfrac><mi>F</mi><mi>L</mi></mfrac><mo>=</mo><mfrac><mrow><msub><mi>μ</mi><mn>0</mn></msub><mo>|</mo><msub><mi>I</mi><mn>1</mn></msub><msub><mi>I</mi><mn>2</mn></msub><mo>|</mo></mrow><mrow><mn>2</mn><mi>π</mi><mi>d</mi></mrow></mfrac></math>
+            (same-sign attract, opposite-sign repel). Twisting supply and return pairs (<math><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><mo>−</mo><msub><mi>I</mi><mn>1</mn></msub></math>) cancels stray exterior EMI.
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slI2">Current I₂ (right)</label>
-            <span class="ctl-num-wrap"><input id="numI2" type="number" min="-20" max="20" step="0.5" value="10"><span class="ctl-u">A</span></span>
-          </div>
-          <input id="slI2" type="range" min="-20" max="20" step="0.5" value="10">
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-formulas" aria-labelledby="tab-formulas" data-tab="formulas" hidden>
+          <div id="formulasMount"></div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slD">Spacing d</label>
-            <span class="ctl-num-wrap"><input id="numD" type="number" min="1" max="20" step="0.5" value="6"><span class="ctl-u">cm</span></span>
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-how" aria-labelledby="tab-how" data-tab="how" hidden>
+          <div class="rich-card">
+            <h3>1. Physical Model</h3>
+            <p>Each long straight conductor produces concentric circular magnetic field lines following the right-hand rule with magnitude <math><mi>B</mi><mo>=</mo><msub><mi>μ</mi><mn>0</mn></msub><mo>|</mo><mi>I</mi><mo>|</mo><mo>/</mo><mo>(</mo><mn>2</mn><mi>π</mi><mi>r</mi><mo>)</mo></math>. By linear superposition, the net field anywhere in the plane is the vector sum of both wires' fields.</p>
+            <p>Wire 2 sits inside Wire 1's field <math><msub><mi>B</mi><mn>1</mn></msub><mo>(</mo><mi>d</mi><mo>)</mo></math> and experiences a Lorentz force per unit length <math><mi>F</mi><mo>/</mo><mi>L</mi><mo>=</mo><mo>|</mo><msub><mi>I</mi><mn>2</mn></msub><mo>|</mo><msub><mi>B</mi><mn>1</mn></msub></math>; by Newton's third law, Wire 1 feels an equal and opposite force.</p>
           </div>
-          <input id="slD" type="range" min="1" max="20" step="0.5" value="6">
+          <div class="rich-card">
+            <h3>2. Assumptions &amp; Idealizations</h3>
+            <ul>
+              <li>Infinitely long, straight, rigid parallel conductors with negligible wire radius (<math><mi>a</mi><mo>≪</mo><mi>d</mi></math>).</li>
+              <li>Steady DC currents <math><msub><mi>I</mi><mn>1</mn></msub></math> and <math><msub><mi>I</mi><mn>2</mn></msub></math> in free space (<math><msub><mi>κ</mi><mi>m</mi></msub><mo>=</mo><mn>1</mn></math>) with no nearby ferromagnetic shields.</li>
+              <li>Quasi-static magnetostatics (neglects electromagnetic propagation delay and high-frequency proximity effect).</li>
+              <li>Uniform cross-section along the wire axis so the field depends only on <math><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo></math>.</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>3. Validity Limits</h3>
+            <ul>
+              <li><strong>Finite wire length:</strong> For finite parallel conductors of length <math><mi>L</mi></math>, end effects reduce the midpoint field and force per meter by over 5% whenever <math><mi>L</mi><mo>/</mo><mi>d</mi><mo>&lt;</mo><mn>6.1</mn></math>.</li>
+              <li><strong>Conductor interior:</strong> Inside a real wire of radius <math><mi>a</mi></math>, <math><mi>B</mi></math> decreases linearly to zero at the wire center instead of diverging like <math><mn>1</mn><mo>/</mo><mi>r</mi></math>.</li>
+              <li><strong>Equal opposite currents:</strong> When <math><msub><mi>I</mi><mn>1</mn></msub><mo>+</mo><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><mn>0</mn></math>, no finite zero-field point exists on the <math><mi>x</mi></math>-axis; the field only approaches zero asymptotically far away (<math><mo>∝</mo><mn>1</mn><mo>/</mo><msup><mi>x</mi><mn>2</mn></msup></math>).</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>4. Computation Method</h3>
+            <p>Exact closed-form algebraic expressions compute <math><mi>F</mi><mo>/</mo><mi>L</mi></math>, <math><msub><mi>B</mi><mi>y</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></math>, <math><msub><mi>B</mi><mn>1</mn></msub></math>, and <math><msub><mi>x</mi><mn>0</mn></msub></math> inside pure <code>window.demo.model(inputs)</code>, with singularity clamping (<math><mo>|</mo><mi>x</mi><mo>±</mo><mi>d</mi><mo>/</mo><mn>2</mn><mo>|</mo><mo>&lt;</mo><msup><mn>10</mn><mn>−5</mn></msup><mtext> m</mtext></math>) for smooth probe dragging.</p>
+            <p>The 2D field lines are traced via marching-squares iso-contours of the exact vector potential <math><msub><mi>A</mi><mi>z</mi></msub><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo><mo>∝</mo><mo>−</mo><msub><mi>I</mi><mn>1</mn></msub><mi>ln</mi><msub><mi>r</mi><mn>1</mn></msub><mo>−</mo><msub><mi>I</mi><mn>2</mn></msub><mi>ln</mi><msub><mi>r</mi><mn>2</mn></msub></math>, with arrowheads aligned to exact <math><mo>(</mo><msub><mi>B</mi><mi>x</mi></msub><mo>,</mo><msub><mi>B</mi><mi>y</mi></msub><mo>)</mo></math>.</p>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slPx">Probe x</label>
-            <span class="ctl-num-wrap"><input id="numPx" type="number" min="-15" max="15" step="0.5" value="0"><span class="ctl-u">cm</span></span>
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-explore" aria-labelledby="tab-explore" data-tab="explore" hidden>
+          <div class="rich-card">
+            <h3>Parameter Sweep</h3>
+            <div class="ex-row">
+              <div class="ex-field">
+                <label for="exX">X-axis Input</label>
+                <select id="exX">
+                  <option value="d" selected>Spacing d (m)</option>
+                  <option value="I1">Current I₁ (A)</option>
+                  <option value="I2">Current I₂ (A)</option>
+                  <option value="probeX">Probe x (m)</option>
+                </select>
+              </div>
+              <div class="ex-field">
+                <label for="exY">Y-axis Output</label>
+                <select id="exY">
+                  <option value="FperL" selected>Force F/L (N/m)</option>
+                  <option value="B1at2">B₁ at Wire 2 (T)</option>
+                  <option value="ByProbe">Probe B_y (T)</option>
+                  <option value="xZero">Zero-B x₀ (m)</option>
+                </select>
+              </div>
+            </div>
+            <div class="ex-toggles">
+              <label><input type="checkbox" id="exLogX"> Log X</label>
+              <label><input type="checkbox" id="exLogY"> Log Y</label>
+            </div>
+            <canvas id="exploreCv" class="ex-cv" width="300" height="190" aria-label="Parameter sweep plot"></canvas>
           </div>
-          <input id="slPx" type="range" min="-15" max="15" step="0.5" value="0">
-        </div>
-      </div>
 
-      <div class="note">
-        <strong>Ampere Force &amp; EMI:</strong> Parallel currents <strong>attract</strong> (<em>B</em> cancels between wires); antiparallel currents <strong>repel</strong> (<em>B</em> cancels outside — why power supply &amp; return cables are twisted together!).
+          <div class="rich-card">
+            <h3>Live Sensitivity</h3>
+            <table class="sens-tbl">
+              <thead><tr><th>Output</th><th>Current</th><th>Dir</th><th>Δ%</th></tr></thead>
+              <tbody id="sensBody"></tbody>
+            </table>
+          </div>
+
+          <div class="rich-card">
+            <h3>Scaling Laws</h3>
+            <math display="block"><mfrac><mi>F</mi><mi>L</mi></mfrac><mo>∝</mo><mfrac><mrow><mo>|</mo><msub><mi>I</mi><mn>1</mn></msub><msub><mi>I</mi><mn>2</mn></msub><mo>|</mo></mrow><mi>d</mi></mfrac></math>
+            <math display="block"><msub><mi>B</mi><mtext>far</mtext></msub><mo>(</mo><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><mo>−</mo><msub><mi>I</mi><mn>1</mn></msub><mo>)</mo><mo>∝</mo><mfrac><mrow><mi>I</mi><mi>d</mi></mrow><msup><mi>x</mi><mn>2</mn></msup></mfrac></math>
+            <math display="block"><msub><mi>x</mi><mn>0</mn></msub><mo>∝</mo><mi>d</mi></math>
+          </div>
+
+          <div class="rich-card">
+            <h3>Approx Error: Infinite vs Finite Wire</h3>
+            <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="Infinite wire versus finite wire length error plot"></canvas>
+            <p>Infinite-wire overprediction <math><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>B</mi><mtext>fin</mtext></msub><mo>/</mo><msub><mi>B</mi><mtext>inf</mtext></msub><mo>)</mo></math> versus length ratio <math><mi>L</mi><mo>/</mo><mi>d</mi></math> (dot marks a 36 cm cable harness). Falls under 5% once <math><mi>L</mi><mo>/</mo><mi>d</mi><mo>&gt;</mo><mn>6.1</mn></math>.</p>
+          </div>
+        </div>
+
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
+          <div class="rich-card">
+            <h3>What This Simulation Shows</h3>
+            <p>The upper map shows two straight parallel wires in cross-section (<math><mo>⊙</mo></math> blue out of page, <math><mo>⊗</mo></math> orange into page), curved magnetic field contours with arrowheads, green attractive or red repulsive force arrows, and a draggable purple field probe.</p>
+            <p>The lower graph plots the vertical field component <math><msub><mi>B</mi><mi>y</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></math> along the horizontal axis joining the wires, with an optional dashed orange overlay for the opposite-current case.</p>
+          </div>
+
+          <div class="rich-card">
+            <h3>Controls at a Glance</h3>
+            <ul>
+              <li><strong>Same / Opposite / 2:1 Ratio:</strong> Instant presets for attraction, repulsion, and asymmetric cancellation.</li>
+              <li><strong>Compare Opp. / Reset:</strong> Overlay the opposite-<math><msub><mi>I</mi><mn>2</mn></msub></math> curve on <math><msub><mi>B</mi><mi>y</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></math> or restore defaults.</li>
+              <li><strong>I₁, I₂, Spacing d, Probe x:</strong> Tune currents (signed), wire separation, and probe position (or drag the probe on the canvas).</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>What to Look at First</h3>
+            <p>On initial load (<math><msub><mi>I</mi><mn>1</mn></msub><mo>=</mo><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><mo>+</mo><mn>10</mn><mtext> A</mtext></math>), look at the midpoint <math><mi>x</mi><mo>=</mo><mn>0</mn></math>: the circular fields from both wires oppose and cancel (<math><msub><mi>B</mi><mi>y</mi></msub><mo>=</mo><mn>0</mn></math>), while outer contours wrap both wires together, pulling them inward.</p>
+          </div>
+
+          <div class="rich-card">
+            <h3>Guided Experiments</h3>
+            <div class="exp-card">
+              <div class="exp-title">1. Parallel Attraction vs Antiparallel Repulsion</div>
+              <p><strong>Setup:</strong> Click <em>Same (Attract)</em> (<math><mo>+</mo><mn>10</mn><mtext> A</mtext></math>, <math><mo>+</mo><mn>10</mn><mtext> A</mtext></math>, <math><mi>d</mi><mo>=</mo><mn>6</mn><mtext> cm</mtext></math>, <math><mi>x</mi><mo>=</mo><mn>0</mn></math>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> If you flip <math><msub><mi>I</mi><mn>2</mn></msub></math> to <math><mo>−</mo><mn>10</mn><mtext> A</mtext></math>, what happens to the midpoint field <math><msub><mi>B</mi><mi>y</mi></msub><mo>(</mo><mn>0</mn><mo>)</mo></math> and the force arrows?</div>
+              <p><strong>Try it:</strong> Click <em>Opposite (Repel)</em> and compare the midpoint field and force direction.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Force magnitude stays <math><mn>333</mn><mtext> µN/m</mtext></math> but flips from Attractive to Repulsive. Between the wires both fields now point upward and add to <math><msub><mi>B</mi><mi>y</mi></msub><mo>=</mo><mo>+</mo><mn>133</mn><mtext> µT</mtext></math>, while the zero-field point vanishes.</p></details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">2. Locating the Zero-Field Point (2:1 Ratio)</div>
+              <p><strong>Setup:</strong> Click <em>2 : 1 Ratio</em> (<math><msub><mi>I</mi><mn>1</mn></msub><mo>=</mo><mo>+</mo><mn>12</mn><mtext> A</mtext></math>, <math><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><mo>+</mo><mn>6</mn><mtext> A</mtext></math>, <math><mi>d</mi><mo>=</mo><mn>6</mn><mtext> cm</mtext></math>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> Should the zero-field point <math><msub><mi>x</mi><mn>0</mn></msub></math> lie closer to the stronger wire (<math><msub><mi>I</mi><mn>1</mn></msub></math>) or the weaker wire (<math><msub><mi>I</mi><mn>2</mn></msub></math>)?</div>
+              <p><strong>Try it:</strong> Drag the purple probe along the axis until <math><msub><mi>B</mi><mi>y</mi></msub><mo>=</mo><mn>0</mn></math> and check <em>Zero-B Pos</em>.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Since <math><mi>B</mi><mo>∝</mo><mi>I</mi><mo>/</mo><mi>r</mi></math>, cancellation requires <math><msub><mi>r</mi><mn>1</mn></msub><mo>/</mo><msub><mi>r</mi><mn>2</mn></msub><mo>=</mo><msub><mi>I</mi><mn>1</mn></msub><mo>/</mo><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><mn>2</mn></math>. Thus <math><msub><mi>x</mi><mn>0</mn></msub><mo>=</mo><mo>+</mo><mn>1.00</mn><mtext> cm</mtext></math> (<math><mn>4</mn><mtext> cm</mtext></math> from Wire 1, <math><mn>2</mn><mtext> cm</mtext></math> from the weaker Wire 2).</p></details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">3. Twisted-Pair EMI Cancellation</div>
+              <p><strong>Setup:</strong> Click <em>Opposite (Repel)</em>, set <em>Probe x</em> to <math><mn>15</mn><mtext> cm</mtext></math>, and enable <em>Compare Opp.</em></p>
+              <div class="exp-pred"><strong>Predict first:</strong> How strongly does the stray field at <math><mi>x</mi><mo>=</mo><mn>15</mn><mtext> cm</mtext></math> drop when spacing <math><mi>d</mi></math> shrinks from <math><mn>12</mn><mtext> cm</mtext></math> to <math><mn>1</mn><mtext> cm</mtext></math>?</div>
+              <p><strong>Try it:</strong> Set <math><mi>d</mi><mo>=</mo><mn>12</mn><mtext> cm</mtext></math>, note <em>B_y (probe)</em>, then slide <math><mi>d</mi></math> down to <math><mn>1</mn><mtext> cm</mtext></math>.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Stray field plunges from <math><mo>−</mo><mn>12.7</mn><mtext> µT</mtext></math> down to <math><mo>−</mo><mn>0.89</mn><mtext> µT</mtext></math> (more than a 14× reduction!). For antiparallel supply/return currents, exterior field scales as <math><mi>B</mi><mo>∝</mo><mi>I</mi><mi>d</mi><mo>/</mo><msup><mi>x</mi><mn>2</mn></msup></math>, explaining why tight spacing suppresses EMI.</p></details>
+            </div>
+          </div>
+
+          <div class="rich-card">
+            <h3>Common Misconceptions</h3>
+            <ul>
+              <li><strong>Myth:</strong> Like currents repel, just like like electric charges. <strong>Reality:</strong> Parallel currents in the same direction <em>attract</em>, whereas antiparallel currents <em>repel</em>.</li>
+              <li><strong>Myth:</strong> The wire with more current pushes harder than it gets pushed. <strong>Reality:</strong> Both wires feel identical force magnitude <math><mi>F</mi><mo>/</mo><mi>L</mi><mo>=</mo><msub><mi>μ</mi><mn>0</mn></msub><mo>|</mo><msub><mi>I</mi><mn>1</mn></msub><msub><mi>I</mi><mn>2</mn></msub><mo>|</mo><mo>/</mo><mo>(</mo><mn>2</mn><mi>π</mi><mi>d</mi><mo>)</mo></math> by Newton's third law.</li>
+              <li><strong>Myth:</strong> Zero field at <math><msub><mi>x</mi><mn>0</mn></msub></math> means neither wire creates a field there. <strong>Reality:</strong> Both wires produce equal and opposite nonzero fields that cancel vectorially at <math><msub><mi>x</mi><mn>0</mn></msub></math>.</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>Mechatronics &amp; Engineering Link</h3>
+            <p>Motor power harnesses, PCB differential traces, and CAN-bus / RS-485 twisted-pair cables route supply and return currents closely together (<math><mi>d</mi><mo>→</mo><mtext>small</mtext></math>) to cancel radiated EMI and reduce loop inductance, while high-current battery busbars must be clamped rigidly against huge short-circuit repulsive Ampère forces (<math><mi>F</mi><mo>/</mo><mi>L</mi><mo>∝</mo><msup><mi>I</mi><mn>2</mn></msup><mo>/</mo><mi>d</mi></math>).</p>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
@@ -299,19 +576,27 @@
     return 1 / dx;
   }
 
-  function compute() {
-    const d = Math.max(1e-5, state.d);
+  function computeModel(overrides = {}) {
+    const I1 = overrides.I1 !== undefined ? Number(overrides.I1) : state.I1;
+    const I2 = overrides.I2 !== undefined ? Number(overrides.I2) : state.I2;
+    const dRaw = overrides.d !== undefined ? Number(overrides.d) : state.d;
+    const d = Math.max(1e-5, dRaw);
+    const probeX = overrides.probeX !== undefined ? Number(overrides.probeX) : state.probeX;
     const c = MU0 / (2 * Math.PI);
-    const ByProbe = c * (state.I1 * safeInv(state.probeX + 0.5 * d) + state.I2 * safeInv(state.probeX - 0.5 * d));
-    const FperL = c * Math.abs(state.I1 * state.I2) / d;
-    const attractive = (state.I1 * state.I2) > 0;
-    const B1at2 = c * Math.abs(state.I1) / d;
-    let zeroX = null;
-    if (Math.abs(state.I1 + state.I2) > 1e-9 && state.I1 !== 0 && state.I2 !== 0) {
-      // I1 / (x + d/2) + I2 / (x - d/2) = 0 -> x = (d/2) * (I1 - I2) / (I1 + I2)
-      zeroX = 0.5 * d * (state.I1 - state.I2) / (state.I1 + state.I2);
+    const ByProbe = c * (I1 * safeInv(probeX + 0.5 * d) + I2 * safeInv(probeX - 0.5 * d));
+    const FperL = c * Math.abs(I1 * I2) / d;
+    const attractive = (I1 * I2) > 0;
+    const B1at2 = c * Math.abs(I1) / d;
+    let xZero = null;
+    if (Math.abs(I1 + I2) > 1e-9 && I1 !== 0 && I2 !== 0) {
+      xZero = 0.5 * d * (I1 - I2) / (I1 + I2);
     }
-    return { d, ByProbe, FperL, attractive, B1at2, zeroX };
+    return { FperL, ByProbe, B1at2, xZero, d, attractive };
+  }
+
+  function compute() {
+    const m = computeModel();
+    return { ...m, zeroX: m.xZero };
   }
 
   const SUPER_MAP = { "0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","-":"⁻","+":"" };
@@ -848,9 +1133,11 @@
       const bClip = Math.max(5e-5, refB * 2.5);
       const yPosStr = fmtSI(bClip, "T", { sig: 3, plus: true });
       const yNegStr = fmtSI(-bClip, "T", { sig: 3 });
+      const bZeroUnit = (yPosStr.split(" ").pop()) || "µT";
+      const yZeroStr = "0 " + bZeroUnit;
 
       ctx.font = tickFont;
-      const maxTickW = Math.max(ctx.measureText(yPosStr).width, ctx.measureText(yNegStr).width, ctx.measureText("0").width);
+      const maxTickW = Math.max(ctx.measureText(yPosStr).width, ctx.measureText(yNegStr).width, ctx.measureText(yZeroStr).width);
       const ml = Math.ceil(Math.max(48, maxTickW + 10));
       const mr = narrow ? 10 : 18;
       const pt = mapH + 22;
@@ -903,7 +1190,7 @@
       ctx.beginPath(); ctx.arc(ppx, yOfB(res.ByProbe), narrow ? 4 : 5, 0, Math.PI * 2); ctx.fill();
 
       placer.place(yPosStr, ml - 5, pt + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
-      placer.place("0", ml - 5, yMid, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+      placer.place(yZeroStr, ml - 5, yMid, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
       placer.place(yNegStr, ml - 5, pt + ph - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
 
       const t1 = narrow ? "— B_y(x)" : "— B_y(x) along y=0";
@@ -931,8 +1218,438 @@
     return fmtSI(f, "N/m", { zeroPrefix: "µ" });
   }
 
+  // --- Rich 5-Tab MathML, Explore Sweep, Sensitivity & Error Plot ---
+  function mEsc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function mVal(str) {
+    const s = String(str).trim();
+    const m = s.match(/^([−+-]?\d+(?:\.\d+)?)\s*(?:×\s*10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+))?\s*(.*)$/);
+    if (!m) return `<mtext>${mEsc(s)}</mtext>`;
+    const num = `<mn>${mEsc(m[1])}</mn>`;
+    const supMap = { "⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9","⁻":"−" };
+    const pow = m[2] ? `<mo>×</mo><msup><mn>10</mn><mn>${m[2].split("").map(c => supMap[c] || c).join("")}</mn></msup>` : "";
+    const unit = m[3] ? `<mspace width="0.22em"/><mtext>${mEsc(m[3])}</mtext>` : "";
+    return `<mrow>${num}${pow}${unit}</mrow>`;
+  }
+  const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
+  const mSub = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
+  const mBlock = inner => `<math display="block">${inner}</math>`;
+
+  const formulasMount = document.getElementById("formulasMount");
+  const exXEl = document.getElementById("exX");
+  const exYEl = document.getElementById("exY");
+  const exLogXEl = document.getElementById("exLogX");
+  const exLogYEl = document.getElementById("exLogY");
+  const exploreCv = document.getElementById("exploreCv");
+  const errCv = document.getElementById("errCv");
+  const sensBody = document.getElementById("sensBody");
+
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+  const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
+  let activeTab = "controls";
+
+  function mBaseSI(val, unit = "") {
+    if (!Number.isFinite(val)) return `<mi>∞</mi>`;
+    const uPart = unit ? `<mspace width="0.2em"/><mtext>${unit}</mtext>` : "";
+    if (val === 0 || Math.abs(val) < 1e-30) {
+      return `<mrow><mn>0</mn>${uPart}</mrow>`;
+    }
+    const abs = Math.abs(val);
+    const signMo = val < 0 ? `<mo>−</mo>` : "";
+    if (abs >= 0.0009995 && abs < 9995) {
+      return `<mrow>${signMo}<mn>${fmtSig(abs, 3)}</mn>${uPart}</mrow>`;
+    }
+    let exp = Math.floor(Math.log10(abs));
+    let mant = abs / Math.pow(10, exp);
+    let mStr = fmtSig(mant, 3);
+    if (parseFloat(mStr) >= 10) { mant /= 10; exp += 1; mStr = fmtSig(mant, 3); }
+    const expStr = exp < 0 ? `−${Math.abs(exp)}` : `${exp}`;
+    return `<mrow>${signMo}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${expStr}</mn></msup>${uPart}</mrow>`;
+  }
+  const mPowBase = (val, unit, exp) => `<msup><mrow><mo>(</mo>${mBaseSI(val, unit)}<mo>)</mo></mrow><mn>${exp}</mn></msup>`;
+  function updateFormulasTab() {
+    if (!formulasMount) return;
+    const r = compute();
+    const mu0Math = `<mn>4</mn><mi>π</mi><mo>×</mo><msup><mn>10</mn><mn>−7</mn></msup><mspace width="0.22em"/><mtext>T·m/A</mtext>`;
+    const i1M = mBaseSI(state.I1, "A");
+    const i2M = mBaseSI(state.I2, "A");
+    const dM = mBaseSI(r.d, "m");
+    const dx1 = state.probeX + 0.5 * r.d;
+    const dx2 = state.probeX - 0.5 * r.d;
+    const nearWire = Math.abs(dx1) < 1e-5 || Math.abs(dx2) < 1e-5;
+    const intLabel = Math.abs(state.I1 * state.I2) < 1e-9 ? "Zero" : (r.attractive ? "Attractive" : "Repulsive");
+
+    const bySub = nearWire
+      ? mBlock(`${mSub("B", "y")}<mo>=</mo><mtext>Probe sits on wire center (clamped)</mtext>`)
+      : mBlock(
+          `${mSub("B", "y")}<mo>=</mo>${mFrac(mu0Math, "<mn>2</mn><mi>π</mi>")}<mo>(</mo>${mFrac(i1M, mBaseSI(dx1, "m"))}<mo>+</mo>${mFrac(i2M, mBaseSI(dx2, "m"))}<mo>)</mo><mo>=</mo>${mVal(fmtB(r.ByProbe))}`
+        );
+
+    const zSub = r.zeroX !== null
+      ? mBlock(
+          `${mSub("x", "0")}<mo>=</mo>${mBaseSI(0.5 * r.d, "m")}<mo>⋅</mo>${mFrac(mBaseSI(state.I1 - state.I2, "A"), mBaseSI(state.I1 + state.I2, "A"))}<mo>=</mo>${mVal(fmtSI(r.zeroX, "m"))}`
+        )
+      : mBlock(`${mSub("x", "0")}<mo>:</mo><mspace width="0.25em"/><mtext>No finite zero-field point</mtext>`);
+
+    formulasMount.innerHTML = [
+      `<div class="rich-card">
+        <h3>Force per Unit Length (F/L) &amp; Interaction</h3>
+        ${mBlock(`${mFrac("<mi>F</mi>", "<mi>L</mi>")}<mo>=</mo>${mFrac(`${mSub("μ", "0")}<mo>|</mo>${mSub("I", "1")}${mSub("I", "2")}<mo>|</mo>`, `<mn>2</mn><mi>π</mi><mi>d</mi>`)}`)}
+        <dl class="sym-list">
+          <dt>I₁, I₂</dt><dd>Signed currents in Wire 1 and Wire 2 (A)</dd>
+          <dt>d</dt><dd>Center-to-center wire spacing (m)</dd>
+          <dt>Sign</dt><dd>Attractive if <math>${mSub("I", "1")}${mSub("I", "2")}<mo>&gt;</mo><mn>0</mn></math>, repulsive if <math>${mSub("I", "1")}${mSub("I", "2")}<mo>&lt;</mo><mn>0</mn></math> (now: ${intLabel})</dd>
+        </dl>
+        <div class="work-sub">${mBlock(`${mFrac("<mi>F</mi>", "<mi>L</mi>")}<mo>=</mo>${mFrac(`${mu0Math}<mo>⋅</mo><mo>|</mo>${i1M}<mo>⋅</mo>${i2M}<mo>|</mo>`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${dM}`)}<mo>=</mo>${mVal(fmtForce(r.FperL))}`)}</div>
+      </div>`,
+
+      `<div class="rich-card">
+        <h3>Vertical Field at Probe (B_y) &amp; Probe x</h3>
+        ${mBlock(`${mSub("B", "y")}<mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo>${mFrac(mSub("μ", "0"), "<mn>2</mn><mi>π</mi>")}<mo>(</mo>${mFrac(mSub("I", "1"), `<mi>x</mi><mo>+</mo><mi>d</mi><mo>/</mo><mn>2</mn>`)}<mo>+</mo>${mFrac(mSub("I", "2"), `<mi>x</mi><mo>−</mo><mi>d</mi><mo>/</mo><mn>2</mn>`)}<mo>)</mo>`)}
+        <dl class="sym-list">
+          <dt>x</dt><dd>Probe coordinate along axis joining wires (now ${(state.probeX * 100).toFixed(1)} cm)</dd>
+          <dt>B_y</dt><dd>Superposed vertical magnetic field at probe (T)</dd>
+        </dl>
+        <div class="work-sub">${bySub}</div>
+      </div>`,
+
+      `<div class="rich-card">
+        <h3>Field of Wire 1 at Wire 2 (B₁)</h3>
+        ${mBlock(`${mSub("B", "1")}<mo>(</mo><mi>d</mi><mo>)</mo><mo>=</mo>${mFrac(`${mSub("μ", "0")}<mo>|</mo>${mSub("I", "1")}<mo>|</mo>`, `<mn>2</mn><mi>π</mi><mi>d</mi>`)}`)}
+        <dl class="sym-list">
+          <dt>B₁</dt><dd>Magnetic field produced by Wire 1 at Wire 2 (T); force follows <math><mi>F</mi><mo>/</mo><mi>L</mi><mo>=</mo><mo>|</mo>${mSub("I", "2")}<mo>|</mo>${mSub("B", "1")}</math></dd>
+        </dl>
+        <div class="work-sub">${mBlock(`${mSub("B", "1")}<mo>=</mo>${mFrac(`${mu0Math}<mo>⋅</mo>${mBaseSI(Math.abs(state.I1), "A")}`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${dM}`)}<mo>=</mo>${mVal(fmtB(r.B1at2))}`)}</div>
+      </div>`,
+
+      `<div class="rich-card">
+        <h3>Zero-Field Position (x₀)</h3>
+        ${mBlock(`${mSub("x", "0")}<mo>=</mo>${mFrac("<mi>d</mi>", "<mn>2</mn>")}<mo>⋅</mo>${mFrac(`${mSub("I", "1")}<mo>−</mo>${mSub("I", "2")}`, `${mSub("I", "1")}<mo>+</mo>${mSub("I", "2")}`)}`)}
+        <dl class="sym-list">
+          <dt>x₀</dt><dd>Point on the x-axis where both wire fields cancel (<math>${mSub("B", "y")}<mo>=</mo><mn>0</mn></math>)</dd>
+        </dl>
+        <div class="work-sub">${zSub}</div>
+      </div>`
+    ].join("");
+  }
+
+  function drawExplorePlot(cvEl, cfg) {
+    if (!cvEl || !cvEl.offsetParent || cvEl.clientWidth < 20 || cvEl.clientHeight < 20) return;
+    const { ctx, w, h } = fitCanvas(cvEl);
+    ctx.clearRect(0, 0, w, h);
+
+    const { xs, ys, curX, curY, xLabel, yLabel, xUnit, yUnit, logX, logY, threshY, threshLabel } = cfg;
+    const validPts = [];
+    const segs = [];
+    let curSeg = [];
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], y = ys[i];
+      const ok = Number.isFinite(x) && Number.isFinite(y) && (!logX || x > 0) && (!logY || y > 0);
+      if (ok) {
+        validPts.push([x, y]);
+        curSeg.push([x, y]);
+      } else if (curSeg.length > 0) {
+        segs.push(curSeg);
+        curSeg = [];
+      }
+    }
+    if (curSeg.length > 0) segs.push(curSeg);
+
+    const placer = createLabelPlacer(ctx, w, h, 3);
+    if (validPts.length < 2) {
+      placer.place("Log scale needs positive values", w / 2, h / 2, {
+        font: "600 12px system-ui, sans-serif", color: "#b45309", bg: "#fef3c7"
+      });
+      return;
+    }
+
+    const tx = v => logX ? Math.log10(v) : v;
+    const ty = v => logY ? Math.log10(v) : v;
+    let xLo = Math.min(...validPts.map(p => tx(p[0]))), xHi = Math.max(...validPts.map(p => tx(p[0])));
+    let yLo = Math.min(...validPts.map(p => ty(p[1]))), yHi = Math.max(...validPts.map(p => ty(p[1])));
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      yLo = Math.min(yLo, ty(threshY));
+      yHi = Math.max(yHi, ty(threshY));
+    }
+    if (xHi - xLo < 1e-12) { xLo -= 0.5; xHi += 0.5; }
+    if (yHi - yLo < 1e-12) { yLo -= 0.5; yHi += 0.5; }
+    const yPad = (yHi - yLo) * 0.12;
+    yLo -= yPad; yHi += yPad;
+
+    const fmtTick = (val, unit, isLog) => {
+      if (isLog) return "10" + toSuper(Math.round(val));
+      if (unit === "%") return fmtSig(val, 2) + "%";
+      if (unit === "turns") return String(Math.round(val));
+      if (Math.abs(val) < 1e-12) return unit ? "0 " + unit : "0";
+      return fmtSI(val, unit, { sig: 2 });
+    };
+
+    const tickFont = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = tickFont;
+    const yTicks = [yLo, (yLo + yHi) / 2, yHi];
+    const yTickStrs = yTicks.map(v => fmtTick(v, yUnit, logY));
+    const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
+
+    const padL = Math.min(Math.floor(w * 0.38), Math.max(50, Math.ceil(maxYW + 18)));
+    const padR = 12, padT = 26, padB = 40;
+    const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
+    const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
+    const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
+
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(padL, padT, pw, ph);
+    ctx.strokeStyle = "#e5e1d8"; ctx.lineWidth = 1;
+    yTicks.forEach(yv => {
+      const py = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pw, py); ctx.stroke();
+    });
+    ctx.strokeStyle = "#c8c3b8"; ctx.strokeRect(padL, padT, pw, ph);
+
+    let pyThresh = null;
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      const pyT = toPY(threshY);
+      if (pyT >= padT && pyT <= padT + ph) {
+        pyThresh = pyT;
+        ctx.save(); ctx.strokeStyle = "#b91c1c"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, pyT); ctx.lineTo(padL + pw, pyT); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+    ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.2;
+    segs.forEach(seg => {
+      if (seg.length < 2) return;
+      ctx.beginPath();
+      seg.forEach(([x, y], i) => {
+        const px = toPX(x), py = toPY(y);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    });
+
+    const validCur = Number.isFinite(curX) && Number.isFinite(curY) && (!logX || curX > 0) && (!logY || curY > 0);
+    if (validCur) {
+      const cx = toPX(curX), cy = toPY(curY);
+      if (cx >= padL - 2 && cx <= padL + pw + 2 && cy >= padT - 2 && cy <= padT + ph + 2) {
+        ctx.strokeStyle = "rgba(194,65,12,0.45)"; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph);
+        ctx.moveTo(padL, cy); ctx.lineTo(padL + pw, cy);
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#c2410c"; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    const hasU = (lbl, u) => !u || lbl.includes("(" + u + ")") || (u === "°" && (lbl.includes("°") || lbl.includes("(deg)")));
+    const xTitle = hasU(xLabel, xUnit) ? xLabel : `${xLabel} (${xUnit})`;
+    const yTitle = hasU(yLabel, yUnit) ? yLabel : `${yLabel} (${yUnit})`;
+
+    placer.place(`${yTitle} vs ${xTitle}`, 6, 10, {
+      align: "left", bg: null, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", padX: 2, padY: 0, offsets: [[0, 0]]
+    });
+    yTicks.forEach((yv, idx) => {
+      const rawPy = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      const py = idx === 0 ? rawPy - 6 : idx === 2 ? rawPy + 6 : rawPy;
+      placer.place(yTickStrs[idx], padL - 5, py, {
+        align: "right", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+      });
+    });
+    const xTickY = padT + ph + 10;
+    placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, {
+      align: "left", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+    });
+    placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, {
+      align: "right", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+    });
+    placer.place(xTitle, padL + pw / 2, h - 10, {
+      align: "center", bg: null, font: "600 12px system-ui, sans-serif", color: "#1e1c1a", padX: 2, padY: 0, offsets: [[0, 0]]
+    });
+
+    if (pyThresh !== null && threshLabel) {
+      placer.place(threshLabel, padL + pw - 4, pyThresh - 11, {
+        align: "right", font: tickFont, color: "#b91c1c", bg: "rgba(254,226,226,0.92)",
+        padX: 3, padY: 1, offsets: [[0, 0], [0, 22], [-28, -11], [-28, 22]]
+      });
+    }
+  }
+
+  const EX_INPUTS = {
+    d: { label: "Spacing d", min: 0.01, max: 0.20, unit: "m" },
+    I1: { label: "Current I₁", min: -20, max: 20, unit: "A" },
+    I2: { label: "Current I₂", min: -20, max: 20, unit: "A" },
+    probeX: { label: "Probe x", min: -0.15, max: 0.15, unit: "m" }
+  };
+  const EX_OUTPUTS = {
+    FperL: { label: "Force F/L", unit: "N/m" },
+    B1at2: { label: "B₁ at W2", unit: "T" },
+    ByProbe: { label: "Probe B_y", unit: "T" },
+    xZero: { label: "Zero-B x₀", unit: "m" }
+  };
+  const SENS_SPEC = [
+    { key: "FperL", label: "Force F/L", unit: "N/m" },
+    { key: "B1at2", label: "B₁ at W2", unit: "T" },
+    { key: "ByProbe", label: "Probe B_y", unit: "T" },
+    { key: "xZero", label: "Zero-B x₀", unit: "m" }
+  ];
+  let prevOutputs = null;
+  let currOutputs = null;
+
+  function trackSensitivity(out) {
+    if (!currOutputs) {
+      currOutputs = { ...out };
+      prevOutputs = { ...out };
+      return;
+    }
+    const changed = SENS_SPEC.some(s => {
+      const a = currOutputs[s.key], b = out[s.key];
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return a !== b;
+      return Math.abs(b - a) > 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+    });
+    if (changed) {
+      prevOutputs = { ...currOutputs };
+      currOutputs = { ...out };
+    }
+  }
+
+  function renderSensitivityTable() {
+    if (!sensBody || !currOutputs || !prevOutputs) return;
+    sensBody.innerHTML = SENS_SPEC.map(s => {
+      const cur = currOutputs[s.key], prev = prevOutputs[s.key];
+      if (!Number.isFinite(cur)) {
+        return `<tr><td>${s.label}</td><td>None</td><td class="dir-eq">—</td><td class="dir-eq">—</td></tr>`;
+      }
+      if (!Number.isFinite(prev)) {
+        return `<tr><td>${s.label}</td><td>${fmtSI(cur, s.unit)}</td><td class="dir-eq">—</td><td class="dir-eq">new</td></tr>`;
+      }
+      const delta = cur - prev;
+      const unchanged = Math.abs(delta) <= 1e-12 * Math.max(1, Math.abs(prev));
+      let dir = "—", cls = "dir-eq", pct = "0%";
+      if (!unchanged) {
+        dir = delta > 0 ? "↑" : "↓";
+        cls = delta > 0 ? "dir-up" : "dir-dn";
+        if (Math.abs(prev) > 1e-15) {
+          const p = (delta / Math.abs(prev)) * 100;
+          pct = (p > 0 ? "+" : "−") + fmtSig(Math.abs(p), 3) + "%";
+        } else {
+          pct = "new";
+        }
+      }
+      return `<tr><td>${s.label}</td><td>${fmtSI(cur, s.unit)}</td><td class="${cls}">${dir}</td><td class="${cls}">${pct}</td></tr>`;
+    }).join("");
+  }
+
+  function computeAutoLogY(ys, logXOn) {
+    const fin = ys.filter(Number.isFinite);
+    if (fin.length < 2 || fin.some(v => v < 0)) return false;
+    const pos = fin.filter(v => v > 0);
+    if (pos.length < 2) return false;
+    const yMn = Math.min(...pos), yMx = Math.max(...pos);
+    if (yMn <= 0) return false;
+    if (yMx / yMn > 100) return true;
+    return Boolean(logXOn && yMx > yMn * 1.001);
+  }
+  let lastExploreAutoKey = "";
+  function updateExploreTab(forceAutoLog = false) {
+    renderSensitivityTable();
+    const xKey = exXEl.value, yKey = exYEl.value;
+    const xMeta = EX_INPUTS[xKey], yMeta = EX_OUTPUTS[yKey];
+    const autoKey = `${xKey}|${yKey}`;
+    const doAuto = forceAutoLog || autoKey !== lastExploreAutoKey;
+    if (doAuto) {
+      lastExploreAutoKey = autoKey;
+      exLogXEl.checked = xMeta.min > 0 && (xMeta.max / xMeta.min) > 100;
+    }
+    const logX = exLogXEl.checked;
+    const nPts = 90;
+    const xs = [], ys = [];
+    for (let i = 0; i <= nPts; i++) {
+      let xv;
+      if (logX && xMeta.max > 0) {
+        const lo = Math.max(xMeta.min > 0 ? xMeta.min : xMeta.max * 1e-2, 1e-4);
+        xv = lo * Math.pow(xMeta.max / lo, i / nPts);
+      } else {
+        xv = xMeta.min + (i / nPts) * (xMeta.max - xMeta.min);
+      }
+      if (xKey === "probeX" && yKey === "ByProbe") {
+        if (Math.abs(xv + 0.5 * state.d) < state.d * 0.09 || Math.abs(xv - 0.5 * state.d) < state.d * 0.09) {
+          xs.push(xv); ys.push(Number.NaN);
+          continue;
+        }
+      }
+      const res = computeModel({ [xKey]: xv });
+      const yv = res[yKey];
+      xs.push(xv);
+      ys.push(yv === null ? Number.NaN : yv);
+    }
+    if (doAuto) {
+      exLogYEl.checked = computeAutoLogY(ys, exLogXEl.checked);
+    }
+    const logY = exLogYEl.checked;
+    if (!exploreCv || !exploreCv.offsetParent) return;
+    const curRes = computeModel();
+    const curYVal = curRes[yKey] === null ? Number.NaN : curRes[yKey];
+    drawExplorePlot(exploreCv, {
+      xs, ys, curX: state[xKey], curY: curYVal,
+      xLabel: xMeta.label, yLabel: yMeta.label, xUnit: xMeta.unit, yUnit: yMeta.unit,
+      logX, logY
+    });
+
+    // Approximation error: infinite wire B = mu0*I/(2*pi*d) vs finite wire length L (ratio L/d)
+    const Lref = 0.36;
+    const curRatio = Lref / Math.max(1e-4, state.d);
+    const maxRatio = Math.max(16, Math.min(40, curRatio * 1.15));
+    const exs = [], eys = [];
+    for (let i = 0; i <= 70; i++) {
+      const a = 1.0 + (i / 70) * (maxRatio - 1.0);
+      exs.push(a);
+      eys.push((1 - a / Math.hypot(a, 2)) * 100);
+    }
+    const curErr = (1 - curRatio / Math.hypot(curRatio, 2)) * 100;
+    drawExplorePlot(errCv, {
+      xs: exs, ys: eys, curX: curRatio, curY: curErr,
+      xLabel: "Ratio L/d", yLabel: "Error", xUnit: "", yUnit: "%",
+      logX: false, logY: false, threshY: 5, threshLabel: "5% limit"
+    });
+  }
+
+  function selectTab(name, focusBtn = false) {
+    activeTab = name;
+    tabBtns.forEach(b => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focusBtn) b.focus();
+    });
+    tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
+    if (name === "formulas") updateFormulasTab();
+    if (name === "explore") updateExploreTab();
+  }
+  tabBtns.forEach((b, idx) => {
+    b.tabIndex = idx === 0 ? 0 : -1;
+    b.addEventListener("click", () => selectTab(b.dataset.tab));
+    b.addEventListener("keydown", e => {
+      let next = idx;
+      if (e.key === "ArrowRight") next = (idx + 1) % tabBtns.length;
+      else if (e.key === "ArrowLeft") next = (idx - 1 + tabBtns.length) % tabBtns.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabBtns.length - 1;
+      else return;
+      e.preventDefault();
+      selectTab(tabBtns[next].dataset.tab, true);
+    });
+  });
+  [exXEl, exYEl].forEach(el => {
+    if (el) el.addEventListener("change", () => updateExploreTab(true));
+  });
+  [exLogXEl, exLogYEl].forEach(el => {
+    if (el) el.addEventListener("change", () => updateExploreTab(false));
+  });
+
   function update() {
     const r = compute();
+    trackSensitivity(r);
     document.getElementById("roFL").textContent = fmtForce(r.FperL);
     document.getElementById("roInt").textContent =
       Math.abs(state.I1 * state.I2) < 1e-9 ? "Zero" : (r.attractive ? "Attractive" : "Repulsive");
@@ -941,6 +1658,8 @@
     document.getElementById("roZero").textContent = r.zeroX !== null ? fmtSI(r.zeroX, "m") : "None";
     document.getElementById("roPx").textContent = (state.probeX * 100).toFixed(1) + " cm";
     draw();
+    if (activeTab === "formulas") updateFormulasTab();
+    if (activeTab === "explore") updateExploreTab();
   }
 
   // Interactive probe drag on canvas
@@ -988,7 +1707,13 @@
   }
   btnReset.addEventListener("click", reset);
 
-  new ResizeObserver(() => draw()).observe(stage);
+  new ResizeObserver(() => {
+    draw();
+    if (activeTab === "explore") updateExploreTab();
+  }).observe(stage);
+  window.addEventListener("resize", () => {
+    if (activeTab === "explore") updateExploreTab();
+  });
 
   window.demo = {
     setI1(v) { ctlI1.setSI(Number(v)); },
@@ -1008,7 +1733,8 @@
         attractive: r.attractive
       };
     },
-    drawn() { return _drawn.slice(); }
+    drawn() { return _drawn.slice(); },
+    model(inputs) { return computeModel(inputs || {}); }
   };
 
   update();

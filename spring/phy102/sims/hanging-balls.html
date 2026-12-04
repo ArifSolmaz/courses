@@ -226,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -286,7 +292,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -1715,6 +1721,28 @@
   const mSub = (b, s) => `<msub><mi>${b}</mi><mi>${s}</mi></msub>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  function mBaseSI(val, baseUnit, sig = 3) {
+    if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
+    const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
+    if (val === 0) return `<mrow><mn>0</mn>${u}</mrow>`;
+    const sign = val < 0 ? `<mo>−</mo>` : "";
+    const a = Math.abs(val);
+    if (a >= 0.001 && a < 10000) {
+      return `<mrow>${sign}<mn>${mEsc(fmtSig(a, sig))}</mn>${u}</mrow>`;
+    }
+    const exp = Math.floor(Math.log10(a));
+    let mant = a / Math.pow(10, exp);
+    let e = exp;
+    const dec = Math.max(0, sig - 1);
+    let mStr = mant.toFixed(dec);
+    if (parseFloat(mStr) >= 10) {
+      mant /= 10;
+      e += 1;
+      mStr = mant.toFixed(dec);
+    }
+    const eStr = e < 0 ? `−${Math.abs(e)}` : String(e);
+    return `<mrow>${sign}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${eStr}</mn></msup>${u}</mrow>`;
+  }
 
   function updateFormulasTab() {
     const mount = document.getElementById("formulasMount");
@@ -1736,22 +1764,31 @@
     const repelling = state.q1 * state.q2 > 0;
     const alphaS = out.alpha >= 1000 || (out.alpha > 0 && out.alpha < 0.01) ? fmtSci(out.alpha, "", 3) : fmtSig(out.alpha, 3);
 
+    const q1B = mBaseSI(state.q1, "C");
+    const q2B = mBaseSI(state.q2, "C");
+    const mB  = mBaseSI(state.m, "kg");
+    const lB  = mBaseSI(state.L, "m");
+    const gB  = mBaseSI(state.g, "m/s²");
+    const rB  = mBaseSI(out.r, "m");
+    const feB = mBaseSI(out.Fe, "N");
+    const mgB = mBaseSI(mg, "N");
+
     const subTheta = repelling
-      ? mBlock(`<mi>α</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo><mo>|</mo>${mVal(q1S)}<mo>⋅</mo>${mVal(q2S)}<mo>|</mo>`, `<mn>4</mn><mo>⋅</mo>${mVal(mgS)}<mo>⋅</mo>${mSup(`<mo>(</mo>${mVal(lS)}<mo>)</mo>`, `<mn>2</mn>`)}`) + `<mo>=</mo>${mVal(alphaS)}`) +
+      ? mBlock(`<mi>α</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo><mo>|</mo>${q1B}<mo>⋅</mo>${q2B}<mo>|</mo>`, `<mn>4</mn><mo>⋅</mo>${mgB}<mo>⋅</mo>${mSup(`<mo>(</mo>${lB}<mo>)</mo>`, `<mn>2</mn>`)}`) + `<mo>=</mo>${mVal(alphaS)}`) +
         mBlock(`<mo>⇒</mo><mi>θ</mi><mo>=</mo>${mVal(thS)}`)
       : mBlock(`<msub><mi>q</mi><mn>1</mn></msub><msub><mi>q</mi><mn>2</mn></msub><mo>≤</mo><mn>0</mn><mo>⇒</mo><mtext>${state.q1 * state.q2 < 0 ? "Balls touching (no static repulsion)" : "No repulsion (θ = 0.00°)"}</mtext>`);
 
     const subR = repelling
-      ? mBlock(`<mi>r</mi><mo>=</mo><mn>2</mn><mo>⋅</mo>${mVal(lS)}<mo>⋅</mo><mi>sin</mi><mo>(</mo>${mVal(thS)}<mo>)</mo><mo>=</mo>${mVal(rS)}`)
-      : mBlock(`<mi>r</mi><mo>=</mo><mn>2</mn><mo>⋅</mo>${mVal(lS)}<mo>⋅</mo><mi>sin</mi><mo>(</mo><mn>0</mn><mo>°</mo><mo>)</mo><mo>=</mo>${mVal(rS)}`);
+      ? mBlock(`<mi>r</mi><mo>=</mo><mn>2</mn><mo>⋅</mo>${lB}<mo>⋅</mo><mi>sin</mi><mo>(</mo>${mVal(thS)}<mo>)</mo><mo>=</mo>${mVal(rS)}`)
+      : mBlock(`<mi>r</mi><mo>=</mo><mn>2</mn><mo>⋅</mo>${lB}<mo>⋅</mo><mi>sin</mi><mo>(</mo><mn>0</mn><mo>°</mo><mo>)</mo><mo>=</mo>${mVal(rS)}`);
 
     const subFe = repelling
-      ? mBlock(`<msub><mi>F</mi><mi>e</mi></msub><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo><mo>|</mo>${mVal(q1S)}<mo>⋅</mo>${mVal(q2S)}<mo>|</mo>`, mSup(`<mo>(</mo>${mVal(rS)}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(feS)}`)
+      ? mBlock(`<msub><mi>F</mi><mi>e</mi></msub><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo><mo>|</mo>${q1B}<mo>⋅</mo>${q2B}<mo>|</mo>`, mSup(`<mo>(</mo>${rB}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(feS)}`)
       : mBlock(`<msub><mi>F</mi><mi>e</mi></msub><mo>=</mo><mtext>${state.q1 * state.q2 < 0 ? "Contact balance (formula N/A)" : "0.00 " + fZero + "N"}</mtext>`);
 
-    const subT = mBlock(`<mi>T</mi><mo>=</mo>` + mFrac(mVal(mgS), `<mi>cos</mi><mo>(</mo>${mVal(thS)}<mo>)</mo>`) + `<mo>=</mo>${mVal(tS)}`);
-    const subMg = mBlock(`<mi>m</mi><mi>g</mi><mo>=</mo>${mVal(mS)}<mo>⋅</mo>${mVal(gS)}<mo>=</mo>${mVal(mgS)}`);
-    const subRat = mBlock(mFrac(`<msub><mi>F</mi><mi>e</mi></msub>`, `<mi>m</mi><mi>g</mi>`) + `<mo>=</mo>` + mFrac(mVal(feS), mVal(mgS)) + `<mo>=</mo><mi>tan</mi><mo>(</mo>${mVal(thS)}<mo>)</mo><mo>=</mo>${mVal(ratS)}`);
+    const subT = mBlock(`<mi>T</mi><mo>=</mo>` + mFrac(mgB, `<mi>cos</mi><mo>(</mo>${mVal(thS)}<mo>)</mo>`) + `<mo>=</mo>${mVal(tS)}`);
+    const subMg = mBlock(`<mi>m</mi><mi>g</mi><mo>=</mo>${mB}<mo>⋅</mo>${gB}<mo>=</mo>${mVal(mgS)}`);
+    const subRat = mBlock(mFrac(`<msub><mi>F</mi><mi>e</mi></msub>`, `<mi>m</mi><mi>g</mi>`) + `<mo>=</mo>` + mFrac(feB, mgB) + `<mo>=</mo><mi>tan</mi><mo>(</mo>${mVal(thS)}<mo>)</mo><mo>=</mo>${mVal(ratS)}`);
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>1. Equilibrium Angle (&theta;)</h3>` +
@@ -1833,7 +1870,7 @@
     const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
 
     const padL = Math.min(Math.floor(w * 0.36), Math.max(50, Math.ceil(maxYW + 12)));
-    const padR = 12, padT = 24, padB = 40;
+    const padR = 12, padT = 26, padB = 40;
     const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
     const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
     const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
@@ -1880,7 +1917,15 @@
     }
     ctx.restore();
 
-    placer.place(`${yLabel} vs ${xLabel}`, padL + 2, 11, {
+    const xDispU = xUnit === "m²" ? "cm²" : xUnit;
+    const yDispU = yUnit === "m²" ? "cm²" : yUnit;
+    const xTitle = xDispU && !xLabel.includes(xDispU) ? `${xLabel} (${xDispU})` : xLabel;
+    const yTitle = yDispU && !yLabel.includes(yDispU) ? `${yLabel} (${yDispU})` : yLabel;
+    ctx.font = "700 12px system-ui, sans-serif";
+    const hdrFull = `${yTitle} vs ${xTitle}`;
+    const hdrShort = `${yTitle} vs ${xLabel}`;
+    const hdrTxt = ctx.measureText(hdrFull).width <= (w - padL - 6) ? hdrFull : hdrShort;
+    placer.place(hdrTxt, padL + 2, 11, {
       align: "left", bg: null, padX: 2, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]]
     });
     yTicks.forEach((yv, idx) => {
@@ -1890,7 +1935,7 @@
     const xTickY = padT + ph + 10;
     placer.place(fmtTick(xLo, xUnit, logX), padL + 2, xTickY, { align: "left", bg: null, padX: 2, padY: 1, color: "#58544e", offsets: [[0,0]] });
     placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, { align: "right", bg: null, padX: 2, padY: 1, color: "#58544e", offsets: [[0,0]] });
-    placer.place(xLabel, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 2, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
+    placer.place(xTitle, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 2, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
     if (threshPy !== null && threshLabel) {
       placer.place(threshLabel, padL + pw - 4, threshPy - 10, {
         align: "right", color: "#b91c1c", bg: "rgba(254,226,226,0.92)", padX: 4, padY: 1,
@@ -1990,7 +2035,36 @@
     });
   }
 
-  [exXSel, exYSel, exLogX, exLogY].forEach(el => el.addEventListener("change", updateExploreTab));
+  var _autoLogInit = false;
+  function applyAutoLog() {
+    if (typeof exXSel === "undefined" || !exXSel || !exYSel || !exLogX || !exLogY) return;
+    const xDef = EX_INPUTS.find(i => i.key === exXSel.value) || EX_INPUTS[0];
+    const yDef = EX_OUTPUTS.find(o => o.key === exYSel.value) || EX_OUTPUTS[0];
+    const xMin = xDef.min, xMax = xDef.max;
+    const autoX = xMin > 0 && xMax / xMin > 100;
+    exLogX.checked = autoX;
+    let allNonNeg = true, posCount = 0, yMin = Infinity, yMax = -Infinity;
+    const N = 60;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const xv = autoX ? xMin * Math.pow(xMax / xMin, t) : xMin + t * (xMax - xMin);
+      const ov = {}; ov[xDef.key] = xv;
+      const res = computeModel(ov);
+      const yv = res[yDef.key];
+      if (!Number.isFinite(yv)) continue;
+      if (yv < -1e-15) { allNonNeg = false; break; }
+      if (yv > 1e-18) {
+        posCount++;
+        if (yv < yMin) yMin = yv;
+        if (yv > yMax) yMax = yv;
+      }
+    }
+    exLogY.checked = allNonNeg && posCount >= 10 && yMin > 0 && (autoX || yMax / yMin > 100);
+    _autoLogInit = true;
+  }
+  applyAutoLog();
+  [exXSel, exYSel].forEach(el => el.addEventListener("change", () => { applyAutoLog(); updateExploreTab(); }));
+  [exLogX, exLogY].forEach(el => el.addEventListener("change", updateExploreTab));
 
   const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
   const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
@@ -2004,7 +2078,7 @@
     });
     tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
     if (name === "formulas") updateFormulasTab();
-    if (name === "explore") updateExploreTab();
+    if (name === "explore") { if (!_autoLogInit) applyAutoLog(); updateExploreTab(); }
   }
   tabBtns.forEach((b, idx) => {
     b.tabIndex = idx === 0 ? 0 : -1;

@@ -127,10 +127,18 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button,
+  .pred-row input[type="number"]::-webkit-inner-spin-button,
+  .pred-row input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -150,8 +158,10 @@
   .pred-row input[type="number"] {
     flex: 1 1 80px; min-width: 0; height: 26px; padding: 2px 6px;
     font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--surface); border: 1px solid var(--accent); border-radius: 5px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
   }
   .pred-u {
     font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--ink); flex: none;
@@ -210,7 +220,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .pred-box { padding: 4px 6px; }
@@ -948,7 +958,7 @@
       yTicks = [0, 0.5, 1.0].map(v => v.toFixed(2));
     } else if (ph.system === "ac_generator") {
       yLim = Math.max(5, Math.max(Math.abs(ph.trueValue), Math.abs(ph.prediction)) * 1.25);
-      yTicks = ["+" + fmtSI(yLim, "V", { sig: 3 }), "0", "−" + fmtSI(yLim, "V", { sig: 3 })];
+      yTicks = ["+" + fmtSI(yLim, "V", { sig: 3 }), "0 V", "−" + fmtSI(yLim, "V", { sig: 3 })];
     }
     ctx.save();
     ctx.font = "600 12px ui-monospace, monospace";
@@ -997,6 +1007,11 @@
         placer.place(v.toFixed(2), px0 - 6, yy, {
           font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", offsets: [[0, 0]]
         });
+      });
+      placer.place("|H(f)| (gain)", px0 + pw - 4, y + 15, {
+        font: "700 12px ui-monospace, monospace", color: "#58544e", align: "right",
+        bg: "rgba(255,255,255,0.88)", padX: 3, padY: 1,
+        offsets: [[0, 0], [0, 22]]
       });
 
       ctx.beginPath();
@@ -1050,7 +1065,7 @@
       ctx.beginPath(); ctx.moveTo(px0, toY(0)); ctx.lineTo(px0 + pw, toY(0)); ctx.stroke();
 
       placer.place("+" + fmtSI(yLim, "V", { sig: 3 }), px0 - 6, toY(yLim), { font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", offsets: [[0, 0]] });
-      placer.place("0", px0 - 6, toY(0), { font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", offsets: [[0, 0]] });
+      placer.place("0 V", px0 - 6, toY(0), { font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", offsets: [[0, 0]] });
       placer.place("−" + fmtSI(yLim, "V", { sig: 3 }), px0 - 6, toY(-yLim), { font: "600 12px ui-monospace, monospace", color: "#58544e", align: "right", offsets: [[0, 0]] });
 
       ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.4;

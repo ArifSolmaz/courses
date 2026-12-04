@@ -89,9 +89,111 @@
 
   .ctrl {
     grid-area: ctrl; display: flex; flex-direction: column; gap: 5px;
-    padding: 7px 9px; background: var(--panel);
+    padding: 6px 8px; background: var(--panel);
     border-left: 1px solid var(--border);
     min-height: 0; min-width: 0; overflow: hidden;
+  }
+  .tab-bar {
+    display: flex; flex-wrap: wrap; gap: 3px; flex: none;
+    padding-bottom: 4px; border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    flex: 1 1 auto; font-family: var(--sans); font-size: 12px; font-weight: 600;
+    padding: 4px 5px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    white-space: nowrap; line-height: 1.15;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tab-btn[aria-selected="true"] {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .tab-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column;
+  }
+  .tab-panel[hidden] { display: none !important; }
+  .tab-controls {
+    display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto; min-height: 0;
+  }
+  .tab-rich {
+    display: flex; flex-direction: column; gap: 8px; padding-right: 2px;
+    font-size: 12.5px; line-height: 1.4; color: var(--ink);
+  }
+  .rich-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 9px; min-width: 0;
+  }
+  .rich-card h3 {
+    margin: 0 0 5px; font-size: 13px; font-weight: 700; color: var(--accent);
+  }
+  .rich-card p, .rich-card li { margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; }
+  .rich-card ul, .rich-card ol { margin: 2px 0 4px; padding-left: 17px; }
+  .rich-card p:last-child, .rich-card ul:last-child { margin-bottom: 0; }
+
+  math { font-size: 13.5px; color: var(--ink); }
+  math[display="block"] {
+    margin: 5px 0; padding: 4px 6px;
+    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    background: var(--bg); border-radius: 4px;
+  }
+  .work-sub math[display="block"] {
+    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  }
+  .sym-list {
+    display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
+    font-size: 12px; color: var(--muted); margin: 4px 0;
+  }
+  .sym-list dt { font-family: var(--mono); font-weight: 700; color: var(--ink); font-size: 12px; }
+  .sym-list dd { margin: 0; font-size: 12px; }
+
+  .ex-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px;
+  }
+  .ex-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ex-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .ex-field select {
+    width: 100%; height: 26px; font-size: 12px; font-family: var(--sans);
+    padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--ink);
+  }
+  .ex-toggles {
+    display: flex; align-items: center; gap: 12px; margin: 3px 0 5px;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+  }
+  .ex-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; }
+  .ex-cv {
+    display: block; width: 100%; height: 190px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+  }
+  .ex-cv.err { height: 165px; }
+
+  .sens-tbl {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sens-tbl th, .sens-tbl td {
+    padding: 3px 5px; border-bottom: 1px solid var(--border); text-align: left; font-size: 12px;
+  }
+  .sens-tbl th { font-weight: 700; color: var(--muted); background: var(--bg); }
+  .sens-tbl td:nth-child(2), .sens-tbl td:nth-child(4) { text-align: right; font-family: var(--mono); }
+  .sens-tbl td:nth-child(3) { text-align: center; font-weight: 700; }
+  .dir-up { color: var(--green); }
+  .dir-dn { color: var(--accent2); }
+  .dir-eq { color: var(--muted); }
+
+  .exp-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 5px; padding: 6px 8px; margin-bottom: 6px;
+  }
+  .exp-card:last-child { margin-bottom: 0; }
+  .exp-title { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 3px; }
+  .exp-pred {
+    font-size: 12px; background: #fef3c7; color: #78350f;
+    padding: 4px 6px; border-radius: 4px; margin: 4px 0;
+  }
+  .exp-ans { margin-top: 4px; font-size: 12px; }
+  .exp-ans summary {
+    cursor: pointer; font-weight: 600; color: var(--accent); font-size: 12px;
   }
   .seg-label {
     font-family: var(--sans); font-size: 12px; font-weight: 700;
@@ -124,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -152,7 +260,7 @@
     .hbtn { font-size: 12px; padding: 2px 6px; }
     .body {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(190px, 1fr) auto auto;
+      grid-template-rows: minmax(180px, 1fr) auto auto;
       grid-template-areas: "stage" "readouts" "ctrl";
     }
     .stage { padding: 4px 6px 2px; }
@@ -165,9 +273,15 @@
     .ro-v { font-size: 14px; line-height: 1.15; }
     .ctrl {
       display: flex; flex-direction: column; gap: 3px;
+      max-height: 48vh;
       padding: 4px 6px 5px;
       border-left: 0; border-top: 1px solid var(--border);
     }
+    .tab-bar { gap: 2px; padding-bottom: 3px; }
+    .tab-btn { font-size: 12px; padding: 3px 4px; }
+    .tab-controls { gap: 3px; }
+    .ex-cv { height: 155px; }
+    .ex-cv.err { height: 145px; }
     .seg-label { display: none; }
     .seg-row { gap: 3px; }
     .seg-btn { font-size: 12px; padding: 2px 5px; }
@@ -179,7 +293,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -213,56 +327,226 @@
       <div class="ro"><span class="ro-k">Angle θ</span><span class="ro-v" id="roAng">—</span></div>
     </section>
 
-    <aside class="ctrl" aria-label="Motor parameters">
-      <div class="seg-row" role="group" aria-label="Commutator state">
-        <button type="button" class="seg-btn" data-comm="on" aria-pressed="true">Commutator ON</button>
-        <button type="button" class="seg-btn" data-comm="off" aria-pressed="false">Commutator OFF</button>
+    <aside class="ctrl" aria-label="Motor parameters and learning tabs">
+      <div class="tab-bar" role="tablist" aria-label="Side panel sections">
+        <button type="button" class="tab-btn" role="tab" id="tab-controls" aria-selected="true" aria-controls="tp-controls" data-tab="controls">Controls</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-formulas" aria-selected="false" aria-controls="tp-formulas" data-tab="formulas">Formulas</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-how" aria-selected="false" aria-controls="tp-how" data-tab="how">How it works</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-explore" aria-selected="false" aria-controls="tp-explore" data-tab="explore">Explore</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-guide" aria-selected="false" aria-controls="tp-guide" data-tab="guide">Guide</button>
       </div>
 
-      <div class="ctl-grid">
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slN">Coil Turns N</label>
-            <span class="ctl-num-wrap"><input id="numN" type="number" min="1" max="200" step="1" value="50"><span class="ctl-u">turns</span></span>
+      <div class="tab-body">
+        <div class="tab-panel tab-controls" role="tabpanel" id="tp-controls" aria-labelledby="tab-controls" data-tab="controls">
+          <div class="seg-row" role="group" aria-label="Commutator state">
+            <button type="button" class="seg-btn" data-comm="on" aria-pressed="true">Commutator ON</button>
+            <button type="button" class="seg-btn" data-comm="off" aria-pressed="false">Commutator OFF</button>
           </div>
-          <input id="slN" type="range" min="1" max="200" step="1" value="50">
+
+          <div class="ctl-grid">
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slN">Coil Turns N</label>
+                <span class="ctl-num-wrap"><input id="numN" type="number" min="1" max="200" step="1" value="50"><span class="ctl-u">turns</span></span>
+              </div>
+              <input id="slN" type="range" min="1" max="200" step="1" value="50">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slI">Current I</label>
+                <span class="ctl-num-wrap"><input id="numI" type="number" min="0.1" max="10" step="0.1" value="2"><span class="ctl-u">A</span></span>
+              </div>
+              <input id="slI" type="range" min="0.1" max="10" step="0.1" value="2">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slA">Loop Area A</label>
+                <span class="ctl-num-wrap"><input id="numA" type="number" min="1" max="200" step="1" value="40"><span class="ctl-u">cm²</span></span>
+              </div>
+              <input id="slA" type="range" min="1" max="200" step="1" value="40">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slB">Magnetic B</label>
+                <span class="ctl-num-wrap"><input id="numB" type="number" min="0.05" max="2" step="0.05" value="0.5"><span class="ctl-u">T</span></span>
+              </div>
+              <input id="slB" type="range" min="0.05" max="2" step="0.05" value="0.5">
+            </div>
+
+            <div class="ctl">
+              <div class="ctl-top">
+                <label for="slTh">Angle θ (μ to B)</label>
+                <span class="ctl-num-wrap"><input id="numTh" type="number" min="0" max="360" step="1" value="60"><span class="ctl-u">deg</span></span>
+              </div>
+              <input id="slTh" type="range" min="0" max="360" step="1" value="60">
+            </div>
+          </div>
+
+          <div class="note">
+            <strong>DC Motor Commutator:</strong> Without commutation,
+            <math><mi>τ</mi><mo>=</mo><mi>N</mi><mi>I</mi><mi>A</mi><mi>B</mi><mi>sin</mi><mi>θ</mi></math>
+            reverses every 180° (average 0). Flipping current at
+            <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math>, <math><mn>180</mn><mo>°</mo></math>
+            gives continuous average torque
+            <math><msub><mi>τ</mi><mtext>avg</mtext></msub><mo>=</mo><mfrac><mn>2</mn><mi>π</mi></mfrac><mi>N</mi><mi>I</mi><mi>A</mi><mi>B</mi></math>.
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slI">Current I</label>
-            <span class="ctl-num-wrap"><input id="numI" type="number" min="0.1" max="10" step="0.1" value="2"><span class="ctl-u">A</span></span>
-          </div>
-          <input id="slI" type="range" min="0.1" max="10" step="0.1" value="2">
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-formulas" aria-labelledby="tab-formulas" data-tab="formulas" hidden>
+          <div id="formulasMount"></div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slA">Loop Area A</label>
-            <span class="ctl-num-wrap"><input id="numA" type="number" min="1" max="200" step="1" value="40"><span class="ctl-u">cm²</span></span>
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-how" aria-labelledby="tab-how" data-tab="how" hidden>
+          <div class="rich-card">
+            <h3>1. Physical Model</h3>
+            <p>Current flowing in opposite directions along the two active sides of the coil experiences equal and opposite Lorentz forces in the uniform stator field <math><mi>B</mi></math>. Because the perpendicular lever arm scales with <math><mi>sin</mi><mi>θ</mi></math>, the force couple generates a torque <math><mi>τ</mi><mo>=</mo><mi>μ</mi><mi>B</mi><mi>sin</mi><mi>θ</mi></math> that tries to align the magnetic dipole moment <math><mi>μ</mi><mo>=</mo><mi>N</mi><mi>I</mi><mi>A</mi></math> with <math><mi>B</mi></math>.</p>
+            <p>A split-ring commutator reverses coil current every half-turn at <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math> and <math><mn>180</mn><mo>°</mo></math>, rectifying the sinusoid into unidirectional torque <math><mo>|</mo><mi>τ</mi><mo>|</mo></math> with positive average <math><msub><mi>τ</mi><mtext>avg</mtext></msub><mo>=</mo><mfrac><mn>2</mn><mi>π</mi></mfrac><msub><mi>τ</mi><mtext>max</mtext></msub></math>.</p>
           </div>
-          <input id="slA" type="range" min="1" max="200" step="1" value="40">
+          <div class="rich-card">
+            <h3>2. Assumptions &amp; Idealizations</h3>
+            <ul>
+              <li>Uniform horizontal stator magnetic field <math><mi>B</mi></math> with no pole-tip fringing or armature reaction distortion.</li>
+              <li>Prescribed constant coil current <math><mi>I</mi></math> on the stage (back-EMF and armature resistance losses are analyzed separately in the Explore tab).</li>
+              <li>Instantaneous commutation at <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math> and <math><mn>180</mn><mo>°</mo></math> with zero brush drop, arcing, or mechanical friction.</li>
+              <li>Rigid planar rectangular winding with negligible self-inductance and eddy-current drag.</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>3. Validity Limits</h3>
+            <ul>
+              <li><strong>Resistive speed droop:</strong> In a real voltage-fed DC motor, load torque <math><msub><mi>τ</mi><mi>L</mi></msub></math> draws armature current <math><msub><mi>I</mi><mi>a</mi></msub><mo>=</mo><msub><mi>τ</mi><mi>L</mi></msub><mo>/</mo><mi>K</mi></math>; once <math><msub><mi>τ</mi><mi>L</mi></msub></math> exceeds 5% of stall torque, the ideal lossless speed model <math><msub><mi>ω</mi><mn>0</mn></msub><mo>=</mo><mi>V</mi><mo>/</mo><mi>K</mi></math> fails by over 5%.</li>
+              <li><strong>Single-coil dead zones:</strong> At <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math> or <math><mn>180</mn><mo>°</mo></math>, torque drops to zero; real motors cannot self-start from a dead zone without 3 or more angularly offset rotor coils.</li>
+              <li><strong>High-RPM commutation:</strong> Coil inductance <math><mi>L</mi></math> opposes abrupt current reversal, causing brush sparking at high speeds.</li>
+            </ul>
+          </div>
+          <div class="rich-card">
+            <h3>4. Computation Method</h3>
+            <p>All electromagnetic outputs (<math><mi>μ</mi></math>, <math><mi>τ</mi></math>, <math><msub><mi>τ</mi><mtext>max</mtext></msub></math>, <math><mi>U</mi></math>, <math><msub><mi>τ</mi><mtext>avg</mtext></msub></math>) are evaluated via exact closed-form algebraic and trigonometric equations inside pure <code>window.demo.model(inputs)</code>.</p>
+            <p>Values with <math><mo>|</mo><mi>sin</mi><mi>θ</mi><mo>|</mo><mo>&lt;</mo><msup><mn>10</mn><mn>−12</mn></msup></math> or <math><mo>|</mo><mi>cos</mi><mi>θ</mi><mo>|</mo><mo>&lt;</mo><msup><mn>10</mn><mn>−12</mn></msup></math> are snapped to exact zero to eliminate floating-point noise at cardinal angles. In Spin mode, angle updates kinematically per frame (steady rotation with commutator ON, oscillation around <math><mn>0</mn><mo>°</mo></math> when OFF).</p>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slB">Magnetic B</label>
-            <span class="ctl-num-wrap"><input id="numB" type="number" min="0.05" max="2" step="0.05" value="0.5"><span class="ctl-u">T</span></span>
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-explore" aria-labelledby="tab-explore" data-tab="explore" hidden>
+          <div class="rich-card">
+            <h3>Parameter Sweep</h3>
+            <div class="ex-row">
+              <div class="ex-field">
+                <label for="exX">X-axis Input</label>
+                <select id="exX">
+                  <option value="thetaDeg" selected>Angle θ (deg)</option>
+                  <option value="N">Turns N</option>
+                  <option value="I">Current I (A)</option>
+                  <option value="A">Loop Area A (m²)</option>
+                  <option value="B">Magnetic B (T)</option>
+                </select>
+              </div>
+              <div class="ex-field">
+                <label for="exY">Y-axis Output</label>
+                <select id="exY">
+                  <option value="tauComm" selected>Commutated τ</option>
+                  <option value="torque">Signed τ</option>
+                  <option value="tauMax">Peak τ_max</option>
+                  <option value="tauAvgComm">Average τ_avg</option>
+                  <option value="mu">Dipole μ</option>
+                  <option value="U">Energy U</option>
+                </select>
+              </div>
+            </div>
+            <div class="ex-toggles">
+              <label><input type="checkbox" id="exLogX"> Log X</label>
+              <label><input type="checkbox" id="exLogY"> Log Y</label>
+            </div>
+            <canvas id="exploreCv" class="ex-cv" width="300" height="190" aria-label="Parameter sweep plot"></canvas>
           </div>
-          <input id="slB" type="range" min="0.05" max="2" step="0.05" value="0.5">
+
+          <div class="rich-card">
+            <h3>Live Sensitivity</h3>
+            <table class="sens-tbl">
+              <thead><tr><th>Output</th><th>Current</th><th>Dir</th><th>Δ%</th></tr></thead>
+              <tbody id="sensBody"></tbody>
+            </table>
+          </div>
+
+          <div class="rich-card">
+            <h3>Scaling Laws</h3>
+            <math display="block"><mi>μ</mi><mo>∝</mo><mi>N</mi><mi>I</mi><mi>A</mi></math>
+            <math display="block"><msub><mi>τ</mi><mtext>max</mtext></msub><mo>∝</mo><mi>N</mi><mi>I</mi><mi>A</mi><mi>B</mi></math>
+            <math display="block"><msub><mi>τ</mi><mtext>avg</mtext></msub><mo>=</mo><mfrac><mn>2</mn><mi>π</mi></mfrac><msub><mi>τ</mi><mtext>max</mtext></msub></math>
+          </div>
+
+          <div class="rich-card">
+            <h3>Approx Error: Ideal vs Resistive Drop</h3>
+            <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="Ideal lossless motor versus resistive armature drop error plot"></canvas>
+            <p id="errNote">Speed droop <math><msub><mi>I</mi><mi>a</mi></msub><msub><mi>R</mi><mi>a</mi></msub><mo>/</mo><mi>V</mi></math> vs load torque <math><msub><mi>τ</mi><mi>L</mi></msub></math> for a 12 V, 0.5 Ω winding using motor constant <math><mi>K</mi><mo>=</mo><mfrac><mn>2</mn><mi>π</mi></mfrac><mi>N</mi><mi>A</mi><mi>B</mi></math>. Exceeds 5% once <math><msub><mi>τ</mi><mi>L</mi></msub><mo>&gt;</mo><mn>0.05</mn><mspace width="0.18em"/><msub><mi>τ</mi><mtext>stall</mtext></msub></math>.</p>
+          </div>
         </div>
 
-        <div class="ctl">
-          <div class="ctl-top">
-            <label for="slTh">Angle θ (μ to B)</label>
-            <span class="ctl-num-wrap"><input id="numTh" type="number" min="0" max="360" step="1" value="60"><span class="ctl-u">deg</span></span>
+        <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
+          <div class="rich-card">
+            <h3>What This Simulation Shows</h3>
+            <p>A rectangular current-carrying coil rotates inside a uniform horizontal magnetic field between North (red) and South (blue) poles. Green arrows display the Lorentz forces on the active wire arms, the blue arrow marks the dipole normal <math><mi>μ</mi></math>, and the split-ring commutator graphic at bottom shows current switching.</p>
+            <p>The right-hand plot compares unidirectional commutated torque (blue) against uncommutated sinusoidal torque (orange) and the cycle-average torque <math><msub><mi>τ</mi><mtext>avg</mtext></msub></math> (dashed green).</p>
           </div>
-          <input id="slTh" type="range" min="0" max="360" step="1" value="60">
-        </div>
-      </div>
 
-      <div class="note">
-        <strong>DC Motor Commutator:</strong> Without a split-ring commutator, torque <em>τ = NIAB sin θ</em> flips sign every 180° (average 0). Reversing coil current at <em>θ = 0°, 180°</em> yields continuous unidirectional torque <em>τ_avg = (2/π)NIAB</em>!
+          <div class="rich-card">
+            <h3>Controls at a Glance</h3>
+            <ul>
+              <li><strong>Commutator ON / OFF:</strong> Toggle split-ring current reversal every 180° versus slip rings.</li>
+              <li><strong>Spin / Reset:</strong> Animate rotation or restore factory defaults.</li>
+              <li><strong>N, I, A, B sliders:</strong> Scale turns, coil current, loop area, and stator magnetic field.</li>
+              <li><strong>Angle θ slider:</strong> Manually inspect torque and energy at any angle between <math><mi>μ</mi></math> and <math><mi>B</mi></math>.</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>What to Look at First</h3>
+            <p>Before changing any slider, look at the coil at <math><mi>θ</mi><mo>=</mo><mn>60</mn><mo>°</mo></math>: the green forces pull opposite arms up and down to rotate <math><mi>μ</mi></math> toward <math><mi>B</mi></math>, placing the operating dot just left of the <math><mn>90</mn><mo>°</mo></math> peak on the torque graph.</p>
+          </div>
+
+          <div class="rich-card">
+            <h3>Guided Experiments</h3>
+            <div class="exp-card">
+              <div class="exp-title">1. Why DC Motors Need a Commutator</div>
+              <p><strong>Setup:</strong> Reset to defaults, then switch to <em>Commutator OFF</em>.</p>
+              <div class="exp-pred"><strong>Predict first:</strong> If you press <em>Spin</em> with Commutator OFF, will the coil rotate continuously or oscillate?</div>
+              <p><strong>Try it:</strong> Click <em>Spin</em> with Commutator OFF, watch the operating dot on the orange curve, then switch to <em>Commutator ON</em>.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>With Commutator OFF, torque flips sign across <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math>, trapping the coil in back-and-forth oscillation around stable equilibrium. Turning Commutator ON reverses coil current at <math><mn>0</mn><mo>°</mo></math> and <math><mn>180</mn><mo>°</mo></math> so torque stays positive and the shaft spins continuously.</p></details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">2. Peak Torque vs Minimum Energy</div>
+              <p><strong>Setup:</strong> Pause spin, set <em>Commutator ON</em>, default <math><mi>N</mi></math>, <math><mi>I</mi></math>, <math><mi>A</mi></math>, <math><mi>B</mi></math>.</p>
+              <div class="exp-pred"><strong>Predict first:</strong> At which angles is torque <math><mi>τ</mi></math> largest, and at which angle is potential energy <math><mi>U</mi></math> lowest?</div>
+              <p><strong>Try it:</strong> Set <math><mi>θ</mi></math> to <math><mn>0</mn><mo>°</mo></math>, <math><mn>90</mn><mo>°</mo></math>, and <math><mn>180</mn><mo>°</mo></math> while watching the Torque and Energy readouts.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>At <math><mn>0</mn><mo>°</mo></math>, <math><mi>τ</mi><mo>=</mo><mn>0</mn></math> and <math><mi>U</mi><mo>=</mo><mo>−</mo><mn>200</mn><mtext> mJ</mtext></math> (stable equilibrium). At <math><mn>90</mn><mo>°</mo></math>, <math><mi>τ</mi></math> peaks at <math><mn>200</mn><mtext> mN·m</mtext></math> while <math><mi>U</mi><mo>=</mo><mn>0</mn></math>. At <math><mn>180</mn><mo>°</mo></math>, <math><mi>τ</mi><mo>=</mo><mn>0</mn></math> again but <math><mi>U</mi><mo>=</mo><mo>+</mo><mn>200</mn><mtext> mJ</mtext></math> (unstable equilibrium).</p></details>
+            </div>
+
+            <div class="exp-card">
+              <div class="exp-title">3. Scaling Actuator Torque</div>
+              <p><strong>Setup:</strong> Set <math><mi>θ</mi><mo>=</mo><mn>90</mn><mo>°</mo></math> at default <math><mi>N</mi><mo>=</mo><mn>50</mn></math>, <math><mi>I</mi><mo>=</mo><mn>2</mn><mtext> A</mtext></math>.</p>
+              <div class="exp-pred"><strong>Predict first:</strong> By what factor do <math><msub><mi>τ</mi><mtext>max</mtext></msub></math> and <math><msub><mi>τ</mi><mtext>avg</mtext></msub></math> grow if you double BOTH <math><mi>N</mi></math> and <math><mi>I</mi></math>?</div>
+              <p><strong>Try it:</strong> Increase <math><mi>N</mi></math> to <math><mn>100</mn></math> and <math><mi>I</mi></math> to <math><mn>4</mn><mtext> A</mtext></math>, then check the Explore Sensitivity table.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Because <math><msub><mi>τ</mi><mtext>max</mtext></msub><mo>=</mo><mi>N</mi><mi>I</mi><mi>A</mi><mi>B</mi></math> is linear in both <math><mi>N</mi></math> and <math><mi>I</mi></math>, doubling both quadruples peak torque from <math><mn>200</mn><mtext> mN·m</mtext></math> to <math><mn>800</mn><mtext> mN·m</mtext></math> and quadruples <math><msub><mi>τ</mi><mtext>avg</mtext></msub></math> from <math><mn>127</mn><mtext> mN·m</mtext></math> to <math><mn>509</mn><mtext> mN·m</mtext></math>.</p></details>
+            </div>
+          </div>
+
+          <div class="rich-card">
+            <h3>Common Misconceptions</h3>
+            <ul>
+              <li><strong>Myth:</strong> Torque is largest when the coil faces the poles (<math><mi>μ</mi><mo>∥</mo><mi>B</mi></math>, <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math>). <strong>Reality:</strong> At <math><mn>0</mn><mo>°</mo></math> the forces stretch the loop with zero lever arm; peak torque occurs at <math><mn>90</mn><mo>°</mo></math> when the loop plane lies parallel to <math><mi>B</mi></math>.</li>
+              <li><strong>Myth:</strong> A split-ring commutator makes torque steady. <strong>Reality:</strong> A single coil still drops to zero torque twice per revolution (<math><msub><mi>τ</mi><mtext>avg</mtext></msub><mo>≈</mo><mn>63.7</mn><mo>%</mo></math> of peak); practical motors add extra armature poles to smooth ripple.</li>
+              <li><strong>Myth:</strong> Reversing current with a commutator wastes magnetic energy. <strong>Reality:</strong> Switching keeps mechanical work <math><mi>τ</mi><mspace width="0.12em"/><mi>d</mi><mi>θ</mi><mo>&gt;</mo><mn>0</mn></math> every half-turn, continuously converting battery electrical power into shaft power.</li>
+            </ul>
+          </div>
+
+          <div class="rich-card">
+            <h3>Mechatronics &amp; Engineering Link</h3>
+            <p>Brushed DC gearmotors in mobile robots, gimbal actuators, and industrial servos use multi-segment commutators (or electronic H-bridge switching in brushless BLDC motors) to deliver proportional torque <math><mi>τ</mi><mo>=</mo><msub><mi>K</mi><mi>t</mi></msub><mi>I</mi></math> with minimal torque ripple during closed-loop PID velocity control.</p>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
@@ -290,19 +574,29 @@
   const btnReset = document.getElementById("btnReset");
   const commBtns = Array.from(document.querySelectorAll("[data-comm]"));
 
-  function compute() {
-    const mu = state.N * state.I * state.A;
-    const rad = state.thetaDeg * (Math.PI / 180);
+  function computeModel(overrides = {}) {
+    const N = overrides.N !== undefined ? Number(overrides.N) : state.N;
+    const I = overrides.I !== undefined ? Number(overrides.I) : state.I;
+    const A = overrides.A !== undefined ? Number(overrides.A) : state.A;
+    const B = overrides.B !== undefined ? Number(overrides.B) : state.B;
+    const thetaDeg = overrides.thetaDeg !== undefined ? Number(overrides.thetaDeg) : state.thetaDeg;
+    const mu = N * I * A;
+    const rad = thetaDeg * (Math.PI / 180);
     const sRaw = Math.sin(rad);
     const cRaw = Math.cos(rad);
     const s = Math.abs(sRaw) < 1e-12 ? 0 : sRaw;
     const c = Math.abs(cRaw) < 1e-12 ? 0 : cRaw;
-    const torque = s === 0 ? 0 : mu * state.B * s;
-    const U = c === 0 ? 0 : -mu * state.B * c;
-    const tauMax = Math.abs(mu * state.B);
+    const torque = s === 0 ? 0 : mu * B * s;
+    const U = c === 0 ? 0 : -mu * B * c;
+    const tauMax = Math.abs(mu * B);
     const tauComm = Math.abs(torque);
     const tauAvgComm = (2 / Math.PI) * tauMax;
-    return { mu, rad, torque, U, tauMax, tauComm, tauAvgComm };
+    return { mu, torque, U, tauMax, tauComm, tauAvgComm };
+  }
+
+  function compute() {
+    const m = computeModel();
+    return { ...m, rad: state.thetaDeg * (Math.PI / 180) };
   }
 
   function stopSpin() {
@@ -700,17 +994,18 @@
     }
 
     // Measure y-axis ticks dynamically so labels NEVER clip offcanvas!
-    const yPosStr = fmtSI(res.tauMax, "", { sig: 3, plus: true });
-    const yNegStr = fmtSI(-res.tauMax, "", { sig: 3 });
+    const yPosStr = fmtSI(res.tauMax, "N·m", { sig: 3, plus: true });
+    const yNegStr = fmtSI(-res.tauMax, "N·m", { sig: 3 });
+    const yZeroStr = "0 N·m";
     ctx.font = tickFont;
-    const maxTickW = Math.max(ctx.measureText(yPosStr).width, ctx.measureText(yNegStr).width, ctx.measureText("0").width);
+    const maxTickW = Math.max(ctx.measureText(yPosStr).width, ctx.measureText(yNegStr).width, ctx.measureText(yZeroStr).width);
 
-    const gx0 = plotX + Math.ceil(Math.max(42, maxTickW + 10));
+    const gx0 = plotX + Math.ceil(Math.max(72, maxTickW + 12));
     const gr = stacked ? 12 : 16;
     const gt = plotY + 24;
-    const gb = stacked ? 36 : 42;
+    const gb = stacked ? 40 : 44;
     const pw = Math.max(70, plotX + plotW - gx0 - gr);
-    const ph = Math.max(58, plotY + plotH - gt - gb);
+    const ph = Math.max(48, plotY + plotH - gt - gb);
 
     const tMax = Math.max(1e-6, res.tauMax) * 1.18;
     const xOfDeg = deg => gx0 + (deg / 360) * pw;
@@ -791,18 +1086,18 @@
     // Axis ticks & labels (ALL >= 12px via LabelPlacer!)
     [0, 90, 180, 270, 360].forEach(d => {
       const al = d === 0 ? "left" : d === 360 ? "right" : "center";
-      placer.place(d + "°", xOfDeg(d), gt + ph + 11, {
-        align: al, font: tickFont, color: "#58544e", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+      placer.place(d + "°", xOfDeg(d), gt + ph + 10, {
+        align: al, font: tickFont, color: "#58544e", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
       });
     });
-    placer.place("Coil Angle θ (deg)", gx0 + pw / 2, gt + ph + 28, {
-      font: titleFont, color: "#58544e", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+    placer.place("Coil Angle θ (deg)", gx0 + pw / 2, gt + ph + 29, {
+      font: titleFont, color: "#58544e", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
     });
 
     placer.place(yPosStr, gx0 - 5, yOfT(res.tauMax), {
       align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
-    placer.place("0", gx0 - 5, yOfT(0), {
+    placer.place(yZeroStr, gx0 - 5, yOfT(0), {
       align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
     placer.place(yNegStr, gx0 - 5, yOfT(-res.tauMax), {
@@ -819,13 +1114,442 @@
     placer.place("--- Comm OFF", gx0 + l1w + 14, legY, {
       align: "left", font: titleFont, color: "#c2410c", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
     });
+    if (!stacked) {
+      placer.place("Torque τ(θ) (N·m)", gx0 + pw, legY, {
+        align: "right", font: titleFont, color: "#1e1c1a", bg: null, padX: 2, padY: 1, offsets: [[0, 0]]
+      });
+    }
     placer.place("τ_avg", gx0 + pw - 2, yAvg - 10, {
       align: "right", font: tickFont, color: "#15803d", bg: "rgba(255,255,255,0.85)", padX: 2, padY: 1, offsets: [[0, 0], [0, 18]]
     });
   }
 
+  // --- Rich 5-Tab MathML, Explore Sweep, Sensitivity & Error Plot ---
+  function mEsc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function mVal(str) {
+    const s = String(str).trim();
+    const m = s.match(/^([−+-]?\d+(?:\.\d+)?)\s*(?:×\s*10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+))?\s*(.*)$/);
+    if (!m) return `<mtext>${mEsc(s)}</mtext>`;
+    const num = `<mn>${mEsc(m[1])}</mn>`;
+    const supMap = { "⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9","⁻":"−" };
+    const pow = m[2] ? `<mo>×</mo><msup><mn>10</mn><mn>${m[2].split("").map(c => supMap[c] || c).join("")}</mn></msup>` : "";
+    const unit = m[3] ? `<mspace width="0.22em"/><mtext>${mEsc(m[3])}</mtext>` : "";
+    return `<mrow>${num}${pow}${unit}</mrow>`;
+  }
+  const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
+  const mSub = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
+  const mBlock = inner => `<math display="block">${inner}</math>`;
+
+  const formulasMount = document.getElementById("formulasMount");
+  const exXEl = document.getElementById("exX");
+  const exYEl = document.getElementById("exY");
+  const exLogXEl = document.getElementById("exLogX");
+  const exLogYEl = document.getElementById("exLogY");
+  const exploreCv = document.getElementById("exploreCv");
+  const errCv = document.getElementById("errCv");
+  const sensBody = document.getElementById("sensBody");
+
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+  const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
+  let activeTab = "controls";
+
+  function mBaseSI(val, unit = "") {
+    if (!Number.isFinite(val)) return `<mi>∞</mi>`;
+    const uPart = unit ? `<mspace width="0.2em"/><mtext>${unit}</mtext>` : "";
+    if (val === 0 || Math.abs(val) < 1e-30) {
+      return `<mrow><mn>0</mn>${uPart}</mrow>`;
+    }
+    const abs = Math.abs(val);
+    const signMo = val < 0 ? `<mo>−</mo>` : "";
+    if (abs >= 0.0009995 && abs < 9995) {
+      return `<mrow>${signMo}<mn>${fmtSig(abs, 3)}</mn>${uPart}</mrow>`;
+    }
+    let exp = Math.floor(Math.log10(abs));
+    let mant = abs / Math.pow(10, exp);
+    let mStr = fmtSig(mant, 3);
+    if (parseFloat(mStr) >= 10) { mant /= 10; exp += 1; mStr = fmtSig(mant, 3); }
+    const expStr = exp < 0 ? `−${Math.abs(exp)}` : `${exp}`;
+    return `<mrow>${signMo}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${expStr}</mn></msup>${uPart}</mrow>`;
+  }
+  const mPowBase = (val, unit, exp) => `<msup><mrow><mo>(</mo>${mBaseSI(val, unit)}<mo>)</mo></mrow><mn>${exp}</mn></msup>`;
+  function updateFormulasTab() {
+    if (!formulasMount) return;
+    const r = compute();
+    const zeroTPre = Math.abs(r.tauMax) < 1 ? "m" : "";
+    const sRaw = Math.sin(r.rad), cRaw = Math.cos(r.rad);
+    const s = Math.abs(sRaw) < 1e-12 ? 0 : sRaw;
+    const c = Math.abs(cRaw) < 1e-12 ? 0 : cRaw;
+    const muStr = fmtSI(r.mu, "A·m²");
+    const muB = mBaseSI(r.mu, "A·m²");
+    const bB = mBaseSI(state.B, "T");
+    const tauStr = fmtSI(r.torque, "N·m", { zeroPrefix: zeroTPre });
+    const tMaxStr = fmtSI(r.tauMax, "N·m", { zeroPrefix: zeroTPre });
+    const tCommStr = fmtSI(r.tauComm, "N·m", { zeroPrefix: zeroTPre });
+    const uStr = fmtSI(r.U, "J", { zeroPrefix: zeroTPre });
+    const tAvgStr = fmtSI(r.tauAvgComm, "N·m", { zeroPrefix: zeroTPre });
+
+    formulasMount.innerHTML = [
+      `<div class="rich-card">
+        <h3>Magnetic Dipole Moment (μ)</h3>
+        ${mBlock(`<mi>μ</mi><mo>=</mo><mi>N</mi><mi>I</mi><mi>A</mi>`)}
+        <dl class="sym-list">
+          <dt>N</dt><dd>Number of coil turns (dimensionless)</dd>
+          <dt>I</dt><dd>Armature coil current (A)</dd>
+          <dt>A</dt><dd>Planar loop area (m²)</dd>
+        </dl>
+        <div class="work-sub">${mBlock(`<mi>μ</mi><mo>=</mo><mn>${fmtSig(state.N, 3)}</mn><mo>⋅</mo>${mBaseSI(state.I, "A")}<mo>⋅</mo>${mBaseSI(state.A, "m²")}<mo>=</mo>${mVal(muStr)}`)}</div>
+      </div>`,
+
+      `<div class="rich-card">
+        <h3>Instantaneous Torque (τ)</h3>
+        ${mBlock(`<mi>τ</mi><mo>=</mo><mi>μ</mi><mi>B</mi><mi>sin</mi><mi>θ</mi><mo>=</mo><mi>N</mi><mi>I</mi><mi>A</mi><mi>B</mi><mi>sin</mi><mi>θ</mi>`)}
+        ${mBlock(`${mSub("τ", "comm")}<mo>=</mo><mo>|</mo><mi>μ</mi><mi>B</mi><mi>sin</mi><mi>θ</mi><mo>|</mo>`)}
+        <dl class="sym-list">
+          <dt>B</dt><dd>Uniform stator magnetic field (T)</dd>
+          <dt>θ</dt><dd>Angle from dipole μ to field B (deg)</dd>
+        </dl>
+        <div class="work-sub">${mBlock(`<mi>τ</mi><mo>=</mo>${muB}<mo>⋅</mo>${bB}<mo>⋅</mo><mi>sin</mi><mo>(</mo><mn>${state.thetaDeg.toFixed(0)}</mn><mo>°</mo><mo>)</mo><mo>=</mo>${mVal(tauStr)}`)}
+        ${commutatorOn ? mBlock(`${mSub("τ", "comm")}<mo>=</mo>${mVal(tCommStr)}`) : ""}</div>
+      </div>`,
+
+      `<div class="rich-card">
+        <h3>Peak Torque (τ_max)</h3>
+        ${mBlock(`${mSub("τ", "max")}<mo>=</mo><mo>|</mo><mi>μ</mi><mi>B</mi><mo>|</mo><mo>=</mo><mi>N</mi><mi>I</mi><mi>A</mi><mi>B</mi>`)}
+        <dl class="sym-list">
+          <dt>τ_max</dt><dd>Maximum torque at θ = 90° or 270° (N·m)</dd>
+        </dl>
+        <div class="work-sub">${mBlock(`${mSub("τ", "max")}<mo>=</mo>${muB}<mo>⋅</mo>${bB}<mo>=</mo>${mVal(tMaxStr)}`)}</div>
+      </div>`,
+
+      `<div class="rich-card">
+        <h3>Magnetic Potential Energy (U)</h3>
+        ${mBlock(`<mi>U</mi><mo>=</mo><mo>−</mo><mi>μ</mi><mi>B</mi><mi>cos</mi><mi>θ</mi>`)}
+        <dl class="sym-list">
+          <dt>U</dt><dd>Dipole orientation energy (J; minimum at θ = 0°)</dd>
+        </dl>
+        <div class="work-sub">${mBlock(`<mi>U</mi><mo>=</mo><mo>−</mo>${muB}<mo>⋅</mo>${bB}<mo>⋅</mo><mn>${fmtSig(c, 3)}</mn><mo>=</mo>${mVal(uStr)}`)}</div>
+      </div>`,
+
+      `<div class="rich-card">
+        <h3>Commutated Average Torque (τ_avg)</h3>
+        ${mBlock(`${mSub("τ", "avg")}<mo>=</mo>${mFrac("<mn>2</mn>", "<mi>π</mi>")}${mSub("τ", "max")}<mo>=</mo>${mFrac("<mn>2</mn><mi>N</mi><mi>I</mi><mi>A</mi><mi>B</mi>", "<mi>π</mi>")}`)}
+        <dl class="sym-list">
+          <dt>τ_avg</dt><dd>Mean full-cycle torque with split-ring commutation (N·m)</dd>
+        </dl>
+        <div class="work-sub">${mBlock(`${mSub("τ", "avg")}<mo>=</mo>${mFrac("<mn>2</mn>", "<mi>π</mi>")}<mo>⋅</mo>${mBaseSI(r.tauMax, "N·m")}<mo>=</mo>${mVal(tAvgStr)}`)}</div>
+      </div>`,
+
+      `<div class="rich-card">
+        <h3>Orientation Angle (θ)</h3>
+        ${mBlock(`${mSub("θ", "rad")}<mo>=</mo>${mSub("θ", "deg")}<mo>⋅</mo>${mFrac("<mi>π</mi>", "<mn>180</mn><mo>°</mo>")}`)}
+        <dl class="sym-list">
+          <dt>θ</dt><dd>Angle between coil normal μ and field B (deg / rad)</dd>
+        </dl>
+        <div class="work-sub">${mBlock(`${mSub("θ", "rad")}<mo>=</mo><mn>${state.thetaDeg.toFixed(0)}</mn><mo>°</mo><mo>⋅</mo>${mFrac("<mi>π</mi>", "<mn>180</mn><mo>°</mo>")}<mo>=</mo>${mVal(fmtSig(r.rad, 3) + " rad")}`)}</div>
+      </div>`
+    ].join("");
+  }
+
+  function drawExplorePlot(cvEl, cfg) {
+    if (!cvEl || !cvEl.offsetParent || cvEl.clientWidth < 20 || cvEl.clientHeight < 20) return;
+    const { ctx, w, h } = fitCanvas(cvEl);
+    ctx.clearRect(0, 0, w, h);
+
+    const { xs, ys, curX, curY, xLabel, yLabel, xUnit, yUnit, logX, logY, threshY, threshLabel } = cfg;
+    const pts = [];
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], y = ys[i];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (logX && x <= 0) continue;
+      if (logY && y <= 0) continue;
+      pts.push([x, y]);
+    }
+
+    const placer = createLabelPlacer(ctx, w, h, 3);
+    if (pts.length < 2) {
+      placer.place("Log scale needs positive values", w / 2, h / 2, {
+        font: "600 12px system-ui, sans-serif", color: "#b45309", bg: "#fef3c7"
+      });
+      return;
+    }
+
+    const tx = v => logX ? Math.log10(v) : v;
+    const ty = v => logY ? Math.log10(v) : v;
+    let xLo = Math.min(...pts.map(p => tx(p[0]))), xHi = Math.max(...pts.map(p => tx(p[0])));
+    let yLo = Math.min(...pts.map(p => ty(p[1]))), yHi = Math.max(...pts.map(p => ty(p[1])));
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      yLo = Math.min(yLo, ty(threshY));
+      yHi = Math.max(yHi, ty(threshY));
+    }
+    if (xHi - xLo < 1e-12) { xLo -= 0.5; xHi += 0.5; }
+    if (yHi - yLo < 1e-12) { yLo -= 0.5; yHi += 0.5; }
+    const yPad = (yHi - yLo) * 0.12;
+    yLo -= yPad; yHi += yPad;
+
+    const fmtTick = (val, unit, isLog) => {
+      if (isLog) return "10" + toSuper(Math.round(val));
+      if (unit === "%") return fmtSig(val, 2) + "%";
+      if (unit === "°") return fmtSig(val, 3) + "°";
+      if (unit === "turns") return String(Math.round(val));
+      if (Math.abs(val) < 1e-12) return unit ? "0 " + unit : "0";
+      if (unit === "m²") return fmtSci(val, "m²", 2);
+      return fmtSI(val, unit, { sig: 2 });
+    };
+
+    const tickFont = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = tickFont;
+    const yTicks = [yLo, (yLo + yHi) / 2, yHi];
+    const yTickStrs = yTicks.map(v => fmtTick(v, yUnit, logY));
+    const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
+
+    const padL = Math.min(Math.floor(w * 0.38), Math.max(50, Math.ceil(maxYW + 18)));
+    const padR = 12, padT = 26, padB = 40;
+    const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
+    const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
+    const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
+
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(padL, padT, pw, ph);
+    ctx.strokeStyle = "#e5e1d8"; ctx.lineWidth = 1;
+    yTicks.forEach(yv => {
+      const py = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pw, py); ctx.stroke();
+    });
+    ctx.strokeStyle = "#c8c3b8"; ctx.strokeRect(padL, padT, pw, ph);
+
+    let pyThresh = null;
+    if (Number.isFinite(threshY) && (!logY || threshY > 0)) {
+      const pyT = toPY(threshY);
+      if (pyT >= padT && pyT <= padT + ph) {
+        pyThresh = pyT;
+        ctx.save(); ctx.strokeStyle = "#b91c1c"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, pyT); ctx.lineTo(padL + pw, pyT); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+    ctx.strokeStyle = "#0369a1"; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => {
+      const px = toPX(x), py = toPY(y);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    const validCur = Number.isFinite(curX) && Number.isFinite(curY) && (!logX || curX > 0) && (!logY || curY > 0);
+    if (validCur) {
+      const cx = toPX(curX), cy = toPY(curY);
+      if (cx >= padL - 2 && cx <= padL + pw + 2 && cy >= padT - 2 && cy <= padT + ph + 2) {
+        ctx.strokeStyle = "rgba(194,65,12,0.45)"; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph);
+        ctx.moveTo(padL, cy); ctx.lineTo(padL + pw, cy);
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#c2410c"; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    const hasU = (lbl, u) => !u || lbl.includes("(" + u + ")") || (u === "°" && (lbl.includes("°") || lbl.includes("(deg)")));
+    const xTitle = hasU(xLabel, xUnit) ? xLabel : `${xLabel} (${xUnit})`;
+    const yTitle = hasU(yLabel, yUnit) ? yLabel : `${yLabel} (${yUnit})`;
+
+    placer.place(`${yTitle} vs ${xTitle}`, 6, 10, {
+      align: "left", bg: null, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", padX: 2, padY: 0, offsets: [[0, 0]]
+    });
+    yTicks.forEach((yv, idx) => {
+      const rawPy = padT + ph - ((yv - yLo) / (yHi - yLo)) * ph;
+      const py = idx === 0 ? rawPy - 6 : idx === 2 ? rawPy + 6 : rawPy;
+      placer.place(yTickStrs[idx], padL - 5, py, {
+        align: "right", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+      });
+    });
+    const xTickY = padT + ph + 10;
+    placer.place(fmtTick(xLo, xUnit, logX), padL, xTickY, {
+      align: "left", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+    });
+    placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, {
+      align: "right", bg: null, font: tickFont, color: "#58544e", padX: 1, padY: 0, offsets: [[0, 0]]
+    });
+    placer.place(xTitle, padL + pw / 2, h - 10, {
+      align: "center", bg: null, font: "600 12px system-ui, sans-serif", color: "#1e1c1a", padX: 2, padY: 0, offsets: [[0, 0]]
+    });
+
+    if (pyThresh !== null && threshLabel) {
+      placer.place(threshLabel, padL + pw - 4, pyThresh - 11, {
+        align: "right", font: tickFont, color: "#b91c1c", bg: "rgba(254,226,226,0.92)",
+        padX: 3, padY: 1, offsets: [[0, 0], [0, 22], [-28, -11], [-28, 22]]
+      });
+    }
+  }
+
+  const EX_INPUTS = {
+    thetaDeg: { label: "Angle θ", min: 0, max: 360, unit: "°" },
+    N: { label: "N", min: 1, max: 200, unit: "turns" },
+    I: { label: "Current I", min: 0.1, max: 10, unit: "A" },
+    A: { label: "Area A", min: 1e-4, max: 200e-4, unit: "m²" },
+    B: { label: "Field B", min: 0.05, max: 2, unit: "T" }
+  };
+  const EX_OUTPUTS = {
+    tauComm: { label: "Comm τ", unit: "N·m" },
+    torque: { label: "Torque τ", unit: "N·m" },
+    tauMax: { label: "Peak τ_max", unit: "N·m" },
+    tauAvgComm: { label: "Avg τ_avg", unit: "N·m" },
+    mu: { label: "Dipole μ", unit: "A·m²" },
+    U: { label: "Energy U", unit: "J" }
+  };
+  const SENS_SPEC = [
+    { key: "mu", label: "Dipole μ", unit: "A·m²" },
+    { key: "torque", label: "Torque τ", unit: "N·m" },
+    { key: "tauMax", label: "Peak τ_max", unit: "N·m" },
+    { key: "U", label: "Energy U", unit: "J" },
+    { key: "tauAvgComm", label: "Avg τ_avg", unit: "N·m" }
+  ];
+  let prevOutputs = null;
+  let currOutputs = null;
+
+  function trackSensitivity(out) {
+    if (!currOutputs) {
+      currOutputs = { ...out };
+      prevOutputs = { ...out };
+      return;
+    }
+    const changed = SENS_SPEC.some(s => {
+      const a = currOutputs[s.key], b = out[s.key];
+      return Math.abs(b - a) > 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+    });
+    if (changed) {
+      prevOutputs = { ...currOutputs };
+      currOutputs = { ...out };
+    }
+  }
+
+  function renderSensitivityTable() {
+    if (!sensBody || !currOutputs || !prevOutputs) return;
+    sensBody.innerHTML = SENS_SPEC.map(s => {
+      const cur = currOutputs[s.key], prev = prevOutputs[s.key];
+      const delta = cur - prev;
+      const unchanged = Math.abs(delta) <= 1e-12 * Math.max(1, Math.abs(prev));
+      let dir = "—", cls = "dir-eq", pct = "0%";
+      if (!unchanged) {
+        dir = delta > 0 ? "↑" : "↓";
+        cls = delta > 0 ? "dir-up" : "dir-dn";
+        if (Math.abs(prev) > 1e-15) {
+          const p = (delta / Math.abs(prev)) * 100;
+          pct = (p > 0 ? "+" : "−") + fmtSig(Math.abs(p), 3) + "%";
+        } else {
+          pct = "new";
+        }
+      }
+      return `<tr><td>${s.label}</td><td>${fmtSI(cur, s.unit)}</td><td class="${cls}">${dir}</td><td class="${cls}">${pct}</td></tr>`;
+    }).join("");
+  }
+
+  function computeAutoLogY(ys, logXOn) {
+    const fin = ys.filter(Number.isFinite);
+    if (fin.length < 2 || fin.some(v => v < 0)) return false;
+    const pos = fin.filter(v => v > 0);
+    if (pos.length < 2) return false;
+    const yMn = Math.min(...pos), yMx = Math.max(...pos);
+    if (yMn <= 0) return false;
+    if (yMx / yMn > 100) return true;
+    return Boolean(logXOn && yMx > yMn * 1.001);
+  }
+  let lastExploreAutoKey = "";
+  function updateExploreTab(forceAutoLog = false) {
+    renderSensitivityTable();
+    const xKey = exXEl.value, yKey = exYEl.value;
+    const xMeta = EX_INPUTS[xKey], yMeta = EX_OUTPUTS[yKey];
+    const autoKey = `${xKey}|${yKey}|${commutatorOn}`;
+    const doAuto = forceAutoLog || autoKey !== lastExploreAutoKey;
+    if (doAuto) {
+      lastExploreAutoKey = autoKey;
+      exLogXEl.checked = xMeta.min > 0 && (xMeta.max / xMeta.min) > 100;
+    }
+    const logX = exLogXEl.checked;
+    const nPts = 90;
+    const xs = [], ys = [];
+    for (let i = 0; i <= nPts; i++) {
+      let xv;
+      if (logX && xMeta.max > 0) {
+        const lo = Math.max(xMeta.min > 0 ? xMeta.min : xMeta.max * 1e-3, 1e-6);
+        xv = lo * Math.pow(xMeta.max / lo, i / nPts);
+      } else {
+        xv = xMeta.min + (i / nPts) * (xMeta.max - xMeta.min);
+      }
+      const res = computeModel({ [xKey]: xv });
+      xs.push(xv);
+      ys.push(res[yKey]);
+    }
+    if (doAuto) {
+      exLogYEl.checked = computeAutoLogY(ys, exLogXEl.checked);
+    }
+    const logY = exLogYEl.checked;
+    if (!exploreCv || !exploreCv.offsetParent) return;
+    const curRes = computeModel();
+    drawExplorePlot(exploreCv, {
+      xs, ys, curX: state[xKey], curY: curRes[yKey],
+      xLabel: xMeta.label, yLabel: yMeta.label, xUnit: xMeta.unit, yUnit: yMeta.unit,
+      logX, logY
+    });
+
+    // Approximation error: ideal lossless motor speed (omega0 = V/K) vs resistive drop (Ia*Ra)
+    const Vsup = 12.0, Ra = 0.5;
+    const K = Math.max(1e-9, (2 / Math.PI) * state.N * state.A * state.B);
+    const tauStall = (K * Vsup) / Ra;
+    const curTauL = curRes.tauAvgComm;
+    const maxTauL = Math.max(0.25 * tauStall, curTauL * 1.15);
+    const exs = [], eys = [];
+    for (let i = 0; i <= 70; i++) {
+      const tL = (i / 70) * maxTauL;
+      exs.push(tL);
+      eys.push((tL / tauStall) * 100);
+    }
+    drawExplorePlot(errCv, {
+      xs: exs, ys: eys, curX: curTauL, curY: (curTauL / tauStall) * 100,
+      xLabel: "Load τ_L", yLabel: "Speed Drop", xUnit: "N·m", yUnit: "%",
+      logX: false, logY: false, threshY: 5, threshLabel: "5% drop"
+    });
+  }
+
+  function selectTab(name, focusBtn = false) {
+    activeTab = name;
+    tabBtns.forEach(b => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focusBtn) b.focus();
+    });
+    tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
+    if (name === "formulas") updateFormulasTab();
+    if (name === "explore") updateExploreTab();
+  }
+  tabBtns.forEach((b, idx) => {
+    b.tabIndex = idx === 0 ? 0 : -1;
+    b.addEventListener("click", () => selectTab(b.dataset.tab));
+    b.addEventListener("keydown", e => {
+      let next = idx;
+      if (e.key === "ArrowRight") next = (idx + 1) % tabBtns.length;
+      else if (e.key === "ArrowLeft") next = (idx - 1 + tabBtns.length) % tabBtns.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabBtns.length - 1;
+      else return;
+      e.preventDefault();
+      selectTab(tabBtns[next].dataset.tab, true);
+    });
+  });
+  [exXEl, exYEl].forEach(el => {
+    if (el) el.addEventListener("change", () => updateExploreTab(true));
+  });
+  [exLogXEl, exLogYEl].forEach(el => {
+    if (el) el.addEventListener("change", () => updateExploreTab(false));
+  });
+
   function update() {
     const r = compute();
+    trackSensitivity(r);
     const zeroTPre = Math.abs(r.tauMax) < 1 ? "m" : "";
     document.getElementById("roMu").textContent = fmtSI(r.mu, "A·m²");
     document.getElementById("roTau").textContent = fmtSI(r.torque, "N·m", { zeroPrefix: zeroTPre });
@@ -834,6 +1558,8 @@
     document.getElementById("roTavg").textContent = fmtSI(r.tauAvgComm, "N·m", { zeroPrefix: zeroTPre });
     document.getElementById("roAng").textContent = state.thetaDeg.toFixed(0) + "°";
     draw();
+    if (activeTab === "formulas") updateFormulasTab();
+    if (activeTab === "explore") updateExploreTab();
   }
 
   function spinTick(ts) {
@@ -884,7 +1610,13 @@
   }
   btnReset.addEventListener("click", reset);
 
-  new ResizeObserver(() => draw()).observe(stage);
+  new ResizeObserver(() => {
+    draw();
+    if (activeTab === "explore") updateExploreTab();
+  }).observe(stage);
+  window.addEventListener("resize", () => {
+    if (activeTab === "explore") updateExploreTab();
+  });
 
   window.demo = {
     setN(v) { stopSpin(); ctlN.setSI(Number(v)); },
@@ -906,7 +1638,8 @@
         U: r.U
       };
     },
-    drawn() { return _drawn.slice(); }
+    drawn() { return _drawn.slice(); },
+    model(inputs) { return computeModel(inputs || {}); }
   };
 
   update();

@@ -226,10 +226,16 @@
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
   .ctl input[type="number"] {
-    width: 60px; height: 22px; padding: 1px 4px;
+    width: 72px; height: 22px; padding: 1px 4px;
     font-family: var(--mono); font-size: 12px; color: var(--ink);
+    font-variant-numeric: tabular-nums;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     text-align: right;
+    -webkit-appearance: none; -moz-appearance: textfield; appearance: textfield;
+  }
+  .ctl input[type="number"]::-webkit-inner-spin-button,
+  .ctl input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none; margin: 0;
   }
   .ctl-u { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
   .ctl input[type="range"] {
@@ -286,7 +292,7 @@
     .ctl { padding: 2px 5px; }
     .ctl-top { margin-bottom: 1px; gap: 2px; }
     .ctl label { font-size: 12px; }
-    .ctl input[type="number"] { width: 48px; height: 20px; font-size: 12px; padding: 0 2px; }
+    .ctl input[type="number"] { width: 60px; height: 20px; font-size: 12px; padding: 0 3px; }
     .ctl-u { font-size: 12px; }
     .ctl input[type="range"] { height: 14px; }
     .note { display: none; }
@@ -1103,14 +1109,15 @@
     }
     yMax *= 1.18;
 
-    const yTickTop = fmtSI(yMax, "", { sig: 3 });
-    const yTickMid = fmtSI(yMax * 0.5, "", { sig: 3 });
+    const yTickTop = fmtSI(yMax, "V/m", { sig: 3 });
+    const yTickMid = fmtSI(yMax * 0.5, "V/m", { sig: 3 });
+    const yTickBot = "0 V/m";
     ctx.save();
     ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-    const maxTickW = Math.max(ctx.measureText(yTickTop).width, ctx.measureText(yTickMid).width, ctx.measureText("0").width);
+    const maxTickW = Math.max(ctx.measureText(yTickTop).width, ctx.measureText(yTickMid).width, ctx.measureText(yTickBot).width);
     ctx.restore();
 
-    const pL = rightX + Math.max(58, Math.ceil(maxTickW + 14));
+    const pL = rightX + Math.max(66, Math.ceil(maxTickW + 14));
     const pR = w - 20;
     const pT = plotAreaTop + (compactStacked ? 40 : 50);
     const pB = h - 40;
@@ -1258,7 +1265,7 @@
     if (pH >= 64) {
       ctx.fillText(yTickMid, pL - 7, pT + pH * 0.5 + 4);
     }
-    ctx.fillText("0", pL - 7, pB + 3);
+    ctx.fillText(yTickBot, pL - 7, pB + 1);
 
     // X-axis ticks & title
     ctx.textAlign = "center";
@@ -1346,6 +1353,7 @@
       lblR1.innerHTML = "Plate Gap R<sub>1</sub>"; lblR2.innerHTML = "Ref Span R<sub>2</sub>";
       note.innerHTML = `<strong>Parallel plates:</strong> Uniform <math><mrow><mi>E</mi><mo>=</mo><mfrac><mi>σ</mi><msub><mi>ε</mi><mn>0</mn></msub></mfrac></mrow></math> between plates (<math><mrow><mn>0</mn><mo>&lt;</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>1</mn></msub></mrow></math>) and <math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math> outside.`;
     }
+    applyAutoLog();
     recompute();
   }
 
@@ -1364,6 +1372,28 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  function mBaseSI(val, baseUnit, sig = 3) {
+    if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
+    const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
+    if (val === 0) return `<mrow><mn>0</mn>${u}</mrow>`;
+    const sign = val < 0 ? `<mo>−</mo>` : "";
+    const a = Math.abs(val);
+    if (a >= 0.001 && a < 10000) {
+      return `<mrow>${sign}<mn>${mEsc(fmtSig(a, sig))}</mn>${u}</mrow>`;
+    }
+    const exp = Math.floor(Math.log10(a));
+    let mant = a / Math.pow(10, exp);
+    let e = exp;
+    const dec = Math.max(0, sig - 1);
+    let mStr = mant.toFixed(dec);
+    if (parseFloat(mStr) >= 10) {
+      mant /= 10;
+      e += 1;
+      mStr = mant.toFixed(dec);
+    }
+    const eStr = e < 0 ? `−${Math.abs(e)}` : String(e);
+    return `<mrow>${sign}<mn>${mStr}</mn><mo>×</mo><msup><mn>10</mn><mn>${eStr}</mn></msup>${u}</mrow>`;
+  }
 
   function updateFormulasTab() {
     const mount = document.getElementById("formulasMount");
@@ -1378,49 +1408,52 @@
     const pkS = fmtSI(out.peakE, "V/m", { sig: 3 });
     const info = regionInfo();
 
+    const rB = mBaseSI(r, "m");
+    const r1B = mBaseSI(r1, "m");
+    const r2B = mBaseSI(r2, "m");
     let eqMain = "", syms = "", subMain = "", eqPeak = "", subPeak = "";
     if (g === "insulating_sphere") {
-      const qS = fmtSI(state.Q, "C", { sig: 3, zeroPrefix: "n" });
+      const qB = mBaseSI(state.Q, "C");
       eqMain = mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + (r < r1 ? mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>r</mi>`, `<msubsup><mi>R</mi><mn>1</mn><mn>3</mn></msubsup>`) : mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi>`, `<msup><mi>r</mi><mn>2</mn></msup>`)));
       syms = `<dt>Q</dt><dd>Total uniform sphere charge (C)</dd><dt>R<sub>1</sub></dt><dd>Sphere radius (m)</dd><dt>r</dt><dd>Probe radial distance (m)</dd>`;
       subMain = r < r1
-        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹ N·m²/C²")}<mo>⋅</mo>${mVal(qS)}<mo>⋅</mo>${mVal(fmtSI(r,"m"))}`, mSup(`<mo>(</mo>${mVal(fmtSI(r1,"m"))}<mo>)</mo>`, `<mn>3</mn>`)) + `<mo>=</mo>${mVal(eS)}`)
-        : mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹ N·m²/C²")}<mo>⋅</mo>${mVal(qS)}`, mSup(`<mo>(</mo>${mVal(fmtSI(r,"m"))}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(eS)}`);
+        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}<mo>⋅</mo>${rB}`, mSup(`<mo>(</mo>${r1B}<mo>)</mo>`, `<mn>3</mn>`)) + `<mo>=</mo>${mVal(eS)}`)
+        : mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${rB}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(eS)}`);
       eqPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mo>|</mo><mi>Q</mi><mo>|</mo>`, `<msubsup><mi>R</mi><mn>1</mn><mn>2</mn></msubsup>`));
-      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹ N·m²/C²")}<mo>⋅</mo>${mVal(qS)}`, mSup(`<mo>(</mo>${mVal(fmtSI(r1,"m"))}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(pkS)}`);
+      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${r1B}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(pkS)}`);
     } else if (g === "conducting_shell") {
-      const qS = fmtSI(state.Q, "C", { sig: 3, zeroPrefix: "n" });
+      const qB = mBaseSI(state.Q, "C");
       eqMain = r < r2
         ? mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mn>0</mn><mspace width="0.6em"/><mo>(</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub><mo>)</mo>`)
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi>`, `<msup><mi>r</mi><mn>2</mn></msup>`));
       syms = `<dt>Q</dt><dd>Net shell charge on outer radius R<sub>2</sub> (C)</dd><dt>R<sub>1</sub>, R<sub>2</sub></dt><dd>Inner &amp; outer shell radii (m)</dd>`;
       subMain = r < r2
-        ? mBlock(`<mi>r</mi><mo>=</mo>${mVal(rS)}<mo>&lt;</mo>${mVal(r2S)}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`)
-        : mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹ N·m²/C²")}<mo>⋅</mo>${mVal(qS)}`, mSup(`<mo>(</mo>${mVal(fmtSI(r,"m"))}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(eS)}`);
+        ? mBlock(`<mi>r</mi><mo>=</mo>${rB}<mo>&lt;</mo>${r2B}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`)
+        : mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${rB}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(eS)}`);
       eqPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mo>|</mo><mi>Q</mi><mo>|</mo>`, `<msubsup><mi>R</mi><mn>2</mn><mn>2</mn></msubsup>`));
-      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹ N·m²/C²")}<mo>⋅</mo>${mVal(qS)}`, mSup(`<mo>(</mo>${mVal(fmtSI(r2,"m"))}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(pkS)}`);
+      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${r2B}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(pkS)}`);
     } else if (g === "coax_cylinder") {
-      const lamS = fmtSI(state.Q, "C/m", { sig: 3, zeroPrefix: "n" });
+      const lamB = mBaseSI(state.Q, "C/m");
       eqMain = (r >= r1 && r < r2)
         ? mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + mFrac(`<mi>λ</mi>`, `<mn>2</mn><mi>π</mi><msub><mi>ε</mi><mn>0</mn></msub><mi>r</mi>`))
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mn>0</mn><mspace width="0.6em"/><mo>(</mo><mtext>${r < r1 ? "inside core" : "outside shield"}</mtext><mo>)</mo>`);
       syms = `<dt>&lambda;</dt><dd>Linear charge density on core (C/m)</dd><dt>R<sub>1</sub>, R<sub>2</sub></dt><dd>Core &amp; shield radii (m)</dd>`;
       subMain = (r >= r1 && r < r2)
-        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(mVal(lamS), `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mVal("8.85 × 10⁻¹² F/m")}<mo>⋅</mo>${mVal(fmtSI(r,"m"))}`) + `<mo>=</mo>${mVal(eS)}`)
-        : mBlock(`<mi>r</mi><mo>=</mo>${mVal(rS)}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`);
+        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(lamB, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(EPS0, "F/m")}<mo>⋅</mo>${rB}`) + `<mo>=</mo>${mVal(eS)}`)
+        : mBlock(`<mi>r</mi><mo>=</mo>${rB}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`);
       eqPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<mo>|</mo><mi>λ</mi><mo>|</mo>`, `<mn>2</mn><mi>π</mi><msub><mi>ε</mi><mn>0</mn></msub><msub><mi>R</mi><mn>1</mn></msub>`));
-      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(mVal(lamS), `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mVal("8.85 × 10⁻¹² F/m")}<mo>⋅</mo>${mVal(fmtSI(r1,"m"))}`) + `<mo>=</mo>${mVal(pkS)}`);
+      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(lamB, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(EPS0, "F/m")}<mo>⋅</mo>${r1B}`) + `<mo>=</mo>${mVal(pkS)}`);
     } else {
-      const sigS = fmtSI(state.Q, "C/m²", { sig: 3, zeroPrefix: "n" });
+      const sigB = mBaseSI(state.Q, "C/m²");
       eqMain = (r > 0 && r < r1)
         ? mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + mFrac(`<mi>σ</mi>`, `<msub><mi>ε</mi><mn>0</mn></msub>`))
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mn>0</mn><mspace width="0.6em"/><mo>(</mo><mi>r</mi><mo>≥</mo><msub><mi>R</mi><mn>1</mn></msub><mo>)</mo>`);
       syms = `<dt>&sigma;</dt><dd>Plate surface charge density (C/m&sup2;)</dd><dt>R<sub>1</sub></dt><dd>Plate gap spacing (m)</dd>`;
       subMain = (r > 0 && r < r1)
-        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(mVal(sigS), mVal("8.85 × 10⁻¹² F/m")) + `<mo>=</mo>${mVal(eS)}`)
-        : mBlock(`<mi>r</mi><mo>=</mo>${mVal(rS)}<mo>≥</mo>${mVal(r1S)}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`);
+        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(sigB, mBaseSI(EPS0, "F/m")) + `<mo>=</mo>${mVal(eS)}`)
+        : mBlock(`<mi>r</mi><mo>=</mo>${rB}<mo>≥</mo>${r1B}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`);
       eqPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<mo>|</mo><mi>σ</mi><mo>|</mo>`, `<msub><mi>ε</mi><mn>0</mn></msub>`));
-      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(mVal(sigS), mVal("8.85 × 10⁻¹² F/m")) + `<mo>=</mo>${mVal(pkS)}`);
+      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(sigB, mBaseSI(EPS0, "F/m")) + `<mo>=</mo>${mVal(pkS)}`);
     }
 
     mount.innerHTML = [
@@ -1432,7 +1465,7 @@
       `<div class="rich-card"><h3>3. Gauss Flux Balance &amp; Position Ratio</h3>` +
         mBlock(`<mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi><mo>=</mo>` + mFrac(`<msub><mi>Q</mi><mtext>enc</mtext></msub>`, `<msub><mi>ε</mi><mn>0</mn></msub>`)) +
         `<dl class="sym-list"><dt>r / R<sub>1</sub></dt><dd>Probe position normalized by inner boundary</dd><dt>Shielding</dt><dd>${mEsc(info.shield)}</dd></dl>` +
-        `<div class="work-sub">` + mBlock(mFrac(`<mi>r</mi>`, `<msub><mi>R</mi><mn>1</mn></msub>`) + `<mo>=</mo>` + mFrac(mVal(rS), mVal(r1S)) + `<mo>=</mo>${mVal(out.ratioR1.toFixed(2))}<mspace width="0.5em"/><mo>(</mo><mtext>${mEsc(info.law)}</mtext><mo>)</mo>`) + `</div></div>`
+        `<div class="work-sub">` + mBlock(mFrac(`<mi>r</mi>`, `<msub><mi>R</mi><mn>1</mn></msub>`) + `<mo>=</mo>` + mFrac(rB, r1B) + `<mo>=</mo>${mVal(out.ratioR1.toFixed(2))}<mspace width="0.5em"/><mo>(</mo><mtext>${mEsc(info.law)}</mtext><mo>)</mo>`) + `</div></div>`
     ].join("");
   }
 
@@ -1488,7 +1521,7 @@
     const maxYW = Math.max(...yTickStrs.map(s => ctx.measureText(s).width));
 
     const padL = Math.min(Math.floor(w * 0.36), Math.max(50, Math.ceil(maxYW + 12)));
-    const padR = 12, padT = 24, padB = 40;
+    const padR = 12, padT = 26, padB = 40;
     const pw = Math.max(40, w - padL - padR), ph = Math.max(40, h - padT - padB);
     const toPX = x => padL + ((tx(x) - xLo) / (xHi - xLo)) * pw;
     const toPY = y => padT + ph - ((ty(y) - yLo) / (yHi - yLo)) * ph;
@@ -1535,7 +1568,15 @@
     }
     ctx.restore();
 
-    placer.place(`${yLabel} vs ${xLabel}`, padL + 2, 11, {
+    const xDispU = xUnit === "m²" ? "cm²" : xUnit;
+    const yDispU = yUnit === "m²" ? "cm²" : yUnit;
+    const xTitle = xDispU && !xLabel.includes(xDispU) ? `${xLabel} (${xDispU})` : xLabel;
+    const yTitle = yDispU && !yLabel.includes(yDispU) ? `${yLabel} (${yDispU})` : yLabel;
+    ctx.font = "700 12px system-ui, sans-serif";
+    const hdrFull = `${yTitle} vs ${xTitle}`;
+    const hdrShort = `${yTitle} vs ${xLabel}`;
+    const hdrTxt = ctx.measureText(hdrFull).width <= (w - padL - 6) ? hdrFull : hdrShort;
+    placer.place(hdrTxt, padL + 2, 11, {
       align: "left", bg: null, padX: 2, padY: 1, font: "700 12px system-ui, sans-serif", color: "#1e1c1a", offsets: [[0,0]]
     });
     yTicks.forEach((yv, idx) => {
@@ -1545,7 +1586,7 @@
     const xTickY = padT + ph + 10;
     placer.place(fmtTick(xLo, xUnit, logX), padL + 2, xTickY, { align: "left", bg: null, padX: 2, padY: 1, color: "#58544e", offsets: [[0,0]] });
     placer.place(fmtTick(xHi, xUnit, logX), padL + pw, xTickY, { align: "right", bg: null, padX: 2, padY: 1, color: "#58544e", offsets: [[0,0]] });
-    placer.place(xLabel, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 2, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
+    placer.place(xTitle, padL + pw / 2, h - 9, { align: "center", bg: null, padX: 2, padY: 1, color: "#1e1c1a", font: "600 12px system-ui, sans-serif", offsets: [[0,0]] });
     if (threshPy !== null && threshLabel) {
       placer.place(threshLabel, padL + pw - 4, threshPy - 10, {
         align: "right", color: "#b91c1c", bg: "rgba(254,226,226,0.92)", padX: 4, padY: 1,
@@ -1666,7 +1707,36 @@
     });
   }
 
-  [exXSel, exYSel, exLogX, exLogY].forEach(el => el.addEventListener("change", updateExploreTab));
+  var _autoLogInit = false;
+  function applyAutoLog() {
+    if (typeof exXSel === "undefined" || !exXSel || !exYSel || !exLogX || !exLogY) return;
+    const xDef = EX_INPUTS.find(i => i.key === exXSel.value) || EX_INPUTS[0];
+    const yDef = EX_OUTPUTS.find(o => o.key === exYSel.value) || EX_OUTPUTS[0];
+    const xMin = xDef.min, xMax = xDef.max;
+    const autoX = xMin > 0 && xMax / xMin > 100;
+    exLogX.checked = autoX;
+    let allNonNeg = true, posCount = 0, yMin = Infinity, yMax = -Infinity;
+    const N = 60;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const xv = autoX ? xMin * Math.pow(xMax / xMin, t) : xMin + t * (xMax - xMin);
+      const ov = {}; ov[xDef.key] = xv;
+      const res = computeModel(ov);
+      const yv = res[yDef.key];
+      if (!Number.isFinite(yv)) continue;
+      if (yv < -1e-15) { allNonNeg = false; break; }
+      if (yv > 1e-18) {
+        posCount++;
+        if (yv < yMin) yMin = yv;
+        if (yv > yMax) yMax = yv;
+      }
+    }
+    exLogY.checked = allNonNeg && posCount >= 10 && yMin > 0 && (autoX || yMax / yMin > 100);
+    _autoLogInit = true;
+  }
+  applyAutoLog();
+  [exXSel, exYSel].forEach(el => el.addEventListener("change", () => { applyAutoLog(); updateExploreTab(); }));
+  [exLogX, exLogY].forEach(el => el.addEventListener("change", updateExploreTab));
 
   const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
   const tabPanels = Array.from(document.querySelectorAll('.tab-panel[role="tabpanel"]'));
@@ -1680,7 +1750,7 @@
     });
     tabPanels.forEach(p => { p.hidden = p.dataset.tab !== name; });
     if (name === "formulas") updateFormulasTab();
-    if (name === "explore") updateExploreTab();
+    if (name === "explore") { if (!_autoLogInit) applyAutoLog(); updateExploreTab(); }
   }
   tabBtns.forEach((b, idx) => {
     b.tabIndex = idx === 0 ? 0 : -1;
