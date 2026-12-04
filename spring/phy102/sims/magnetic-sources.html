@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -468,7 +475,8 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><msub><mi>B</mi><mtext>wire</mtext></msub><mo>∝</mo><mfrac><mrow><msub><mi>κ</mi><mi>m</mi></msub><mi>I</mi></mrow><mi>r</mi></mfrac><mo>,</mo><mspace width="0.5em"/><msub><mi>B</mi><mtext>sol</mtext></msub><mo>∝</mo><msub><mi>κ</mi><mi>m</mi></msub><mi>n</mi><mi>I</mi></math>
+            <math display="block"><msub><mi>B</mi><mtext>wire</mtext></msub><mo>∝</mo><mfrac><mrow><msub><mi>κ</mi><mi>m</mi></msub><mi>I</mi></mrow><mi>r</mi></mfrac></math>
+            <math display="block"><msub><mi>B</mi><mtext>sol</mtext></msub><mo>∝</mo><msub><mi>κ</mi><mi>m</mi></msub><mi>n</mi><mi>I</mi></math>
             <math display="block"><msub><mi>B</mi><mtext>loop</mtext></msub><mo>(</mo><mi>z</mi><mo>≫</mo><mi>R</mi><mo>)</mo><mo>∝</mo><mfrac><mrow><msub><mi>κ</mi><mi>m</mi></msub><mi>N</mi><mi>I</mi><msup><mi>R</mi><mn>2</mn></msup></mrow><msup><mi>z</mi><mn>3</mn></msup></mfrac></math>
             <math display="block"><msub><mi>B</mi><mtext>tor</mtext></msub><mo>∝</mo><mfrac><mrow><msub><mi>κ</mi><mi>m</mi></msub><mi>N</mi><mi>I</mi></mrow><mi>r</mi></mfrac></math>
           </div>
@@ -1393,6 +1401,11 @@
   const mSqrt = x => `<msqrt><mrow>${x}</mrow></msqrt>`;
   const mSub = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   const formulasMount = document.getElementById("formulasMount");
   const exXEl = document.getElementById("exX");
@@ -1441,8 +1454,15 @@
     let activeCard = "";
     if (src === "wire") {
       const subW = Math.abs(state.probe) > 1e-6
-        ? mBlock(`<mi>B</mi><mo>=</mo>${mFrac(`${kmM}<mo>⋅</mo>${mu0Math}<mo>⋅</mo>${iM}`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${pM}`)}<mo>=</mo>${bM}`)
-        : mBlock(`<mi>B</mi><mo>=</mo><mtext>Probe at r = 0 (wire center)</mtext>`);
+        ? mAlign([
+            [`<mi>B</mi>`, `<mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo>${mFrac(iM, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${pM}`)}`],
+            ["", `<mo>=</mo>${bM}`]
+          ])
+        : mAlign([
+            [`<mi>B</mi>`, `<mo>:</mo><mspace width="0.2em"/><mtext>Probe at r = 0</mtext>`],
+            ["", `<mtext>(wire center)</mtext>`]
+          ]);
       activeCard = `<div class="rich-card">
         <h3>Straight Wire Field (<math><mi>B</mi></math>)</h3>
         ${mBlock(`<mi>B</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}`)}
@@ -1464,8 +1484,17 @@
           <dt>z, s</dt><dd>Axial distance and slant distance from rim (m)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<mi>s</mi><mo>=</mo>${mSqrt(`<msup><mrow><mo>(</mo>${rM}<mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo>${pM}<mo>)</mo></mrow><mn>2</mn></msup>`)}<mo>=</mo>${mVal(fmtSI(sVal, "m"))}`)}
-          ${mBlock(`<mi>B</mi><mo>=</mo>${mFrac(`${kmM}<mo>⋅</mo>${mu0Math}<mo>⋅</mo><mn>${state.N.toFixed(0)}</mn><mo>⋅</mo>${iM}<mo>⋅</mo><msup><mrow><mo>(</mo>${rM}<mo>)</mo></mrow><mn>2</mn></msup>`, `<mn>2</mn><mo>⋅</mo>${mPowBase(sVal, "m", 3)}`)}<mo>=</mo>${bM}`)}
+          ${mAlign([
+            [`<msup><mi>s</mi><mn>2</mn></msup>`, `<mo>=</mo><msup><mrow><mo>(</mo>${rM}<mo>)</mo></mrow><mn>2</mn></msup>`],
+            ["", `<mspace width="0.9em"/><mo>+</mo><msup><mrow><mo>(</mo>${pM}<mo>)</mo></mrow><mn>2</mn></msup>`],
+            [`<mi>s</mi>`, `<mo>=</mo>${mVal(fmtSI(sVal, "m"))}`]
+          ])}
+          ${mAlign([
+            [`<mi>B</mi>`, `<mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo><mn>${state.N.toFixed(0)}</mn><mo>⋅</mo>${iM}`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo>${mFrac(`<msup><mrow><mo>(</mo>${rM}<mo>)</mo></mrow><mn>2</mn></msup>`, `<mn>2</mn><mo>⋅</mo>${mPowBase(sVal, "m", 3)}`)}`],
+            ["", `<mo>=</mo>${bM}`]
+          ])}
         </div>
       </div>`;
     } else if (src === "solenoid") {
@@ -1477,12 +1506,23 @@
           <dt>I</dt><dd>Solenoid coil current (A)</dd>
           <dt>κ_m</dt><dd>Core relative permeability (dimensionless)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("B", "ideal")}<mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}<mo>⋅</mo><mn>${state.N.toFixed(0)}</mn><mspace width="0.2em"/><mtext>/m</mtext><mo>⋅</mo>${iM}<mo>=</mo>${bM}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("B", "ideal"), `<mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo><mn>${state.N.toFixed(0)}</mn><mspace width="0.2em"/><mtext>/m</mtext><mo>⋅</mo>${iM}`],
+          ["", `<mo>=</mo>${bM}`]
+        ])}</div>
       </div>`;
     } else {
       const subT = Math.abs(state.probe) > 1e-6
-        ? mBlock(`<mi>B</mi><mo>=</mo>${mFrac(`${kmM}<mo>⋅</mo>${mu0Math}<mo>⋅</mo><mn>${state.N.toFixed(0)}</mn><mo>⋅</mo>${iM}`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${pM}`)}<mo>=</mo>${bM}`)
-        : mBlock(`<mi>B</mi><mo>=</mo><mtext>Probe at r = 0 (inside central hole)</mtext>`);
+        ? mAlign([
+            [`<mi>B</mi>`, `<mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo>${mFrac(`<mn>${state.N.toFixed(0)}</mn><mo>⋅</mo>${iM}`, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${pM}`)}`],
+            ["", `<mo>=</mo>${bM}`]
+          ])
+        : mAlign([
+            [`<mi>B</mi>`, `<mo>:</mo><mspace width="0.2em"/><mtext>Probe at r = 0</mtext>`],
+            ["", `<mtext>(inside central hole)</mtext>`]
+          ]);
       activeCard = `<div class="rich-card">
         <h3>Toroid Core Field (<math><mi>B</mi></math>)</h3>
         ${mBlock(`<mi>B</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}`)}
@@ -1502,11 +1542,18 @@
     const refCard = src === "solenoid"
       ? `<div class="rich-card">
           <h3>Finite Solenoid Biot-Savart (<math>${mSub("B", "fin")}</math>)</h3>
-          ${mBlock(`${mSub("B", "fin")}<mo>(</mo><mi>z</mi><mo>)</mo><mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}${mSub("B", "ideal")}<mo>(</mo>${mFrac("<mi>a</mi>", mSqrt("<msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup>"))}<mo>−</mo>${mFrac("<mi>b</mi>", mSqrt("<msup><mi>b</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup>"))}<mo>)</mo>`)}
+          ${mAlign([
+            ["", `${mSub("B", "fin")}<mo>(</mo><mi>z</mi><mo>)</mo><mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}${mSub("B", "ideal")}`],
+            ["", `<mspace width="1.2em"/><mo>⋅</mo><mrow><mo>(</mo>${mFrac("<mi>a</mi>", mSqrt("<msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup>"))}<mo>−</mo>${mFrac("<mi>b</mi>", mSqrt("<msup><mi>b</mi><mn>2</mn></msup><mo>+</mo><msup><mi>R</mi><mn>2</mn></msup>"))}<mo>)</mo></mrow>`]
+          ])}
           <dl class="sym-list">
             <dt>a, b</dt><dd><math><mi>z</mi><mo>+</mo><mi>L</mi><mo>/</mo><mn>2</mn></math> and <math><mi>z</mi><mo>−</mo><mi>L</mi><mo>/</mo><mn>2</mn></math> with <math><mi>L</mi><mo>=</mo>${mVal(fmtSI(m.L_sol, "m"))}</math></dd>
           </dl>
-          <div class="work-sub">${mBlock(`${mSub("B", "fin")}<mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}<mo>⋅</mo>${bBase}<mo>⋅</mo><mo>(</mo><mn>${fmtSig(c1, 3)}</mn><mo>−</mo><mo>(</mo><mn>${fmtSig(c2, 3)}</mn><mo>)</mo><mo>)</mo><mo>=</mo>${mVal(fmtB(m.B_finite))}`)}</div>
+          <div class="work-sub">${mAlign([
+            [mSub("B", "fin"), `<mo>=</mo>${mFrac("<mn>1</mn>", "<mn>2</mn>")}<mo>⋅</mo>${bBase}`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo><mo>(</mo><mn>${fmtSig(c1, 3)}</mn><mo>−</mo><mo>(</mo><mn>${fmtSig(c2, 3)}</mn><mo>)</mo><mo>)</mo>`],
+            ["", `<mo>=</mo>${mVal(fmtB(m.B_finite))}`]
+          ])}</div>
         </div>`
       : `<div class="rich-card">
           <h3>Air-Core Baseline (<math>${mSub("B", "air")}</math>)</h3>
@@ -1514,7 +1561,10 @@
           <dl class="sym-list">
             <dt>B_air</dt><dd>Reference magnetic field with air core (<math>${mSub("κ", "m")}<mo>=</mo><mn>1</mn></math>)</dd>
           </dl>
-          <div class="work-sub">${mBlock(`${mSub("B", "air")}<mo>=</mo>${mFrac(bBase, kmM)}<mo>=</mo>${mVal(fmtB(m.B_air))}`)}</div>
+          <div class="work-sub">${mAlign([
+            [mSub("B", "air"), `<mo>=</mo>${mFrac(bBase, kmM)}`],
+            ["", `<mo>=</mo>${mVal(fmtB(m.B_air))}`]
+          ])}</div>
         </div>`;
 
     const muEff = state.kappaM * MU0;
@@ -1525,13 +1575,20 @@
         <dt>μ</dt><dd>Effective magnetic permeability of core (T·m/A)</dd>
         <dt>Probe</dt><dd>${src === "wire" || src === "toroid" ? "Radial r" : "Axial z"} = ${(state.probe * 100).toFixed(1)} cm; ${src === "solenoid" ? `n = ${state.N.toFixed(0)} /m` : (src === "wire" ? "1 wire" : `N = ${state.N.toFixed(0)} turns`)}</dd>
       </dl>
-      <div class="work-sub">${mBlock(`<mi>μ</mi><mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}<mo>=</mo>${mVal(fmtSci(muEff, "T·m/A", 3))}`)}</div>
+      <div class="work-sub">${mAlign([
+        [`<mi>μ</mi>`, `<mo>=</mo>${kmM}<mo>⋅</mo>${mu0Math}`],
+        ["", `<mo>=</mo>${mVal(fmtSci(muEff, "T·m/A", 3))}`]
+      ])}</div>
     </div>`;
 
     const lawCard = `<div class="rich-card">
       <h3>All Four Source Laws</h3>
-      ${mBlock(`${mSub("B", "wire")}<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}<mo>,</mo><mspace width="0.5em"/>${mSub("B", "sol")}<mo>=</mo>${mSub("κ", "m")}${mSub("μ", "0")}<mi>n</mi><mi>I</mi>`)}
-      ${mBlock(`${mSub("B", "loop")}<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi><msup><mi>R</mi><mn>2</mn></msup>`, `<mn>2</mn><msup><mi>s</mi><mn>3</mn></msup>`)}<mo>,</mo><mspace width="0.5em"/>${mSub("B", "tor")}<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}`)}
+      ${mAlign([
+        [mSub("B", "wire"), `<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}`],
+        [mSub("B", "loop"), `<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi><msup><mi>R</mi><mn>2</mn></msup>`, `<mn>2</mn><msup><mi>s</mi><mn>3</mn></msup>`)}`],
+        [mSub("B", "sol"), `<mo>=</mo>${mSub("κ", "m")}${mSub("μ", "0")}<mi>n</mi><mi>I</mi>`],
+        [mSub("B", "tor"), `<mo>=</mo>${mFrac(`${mSub("κ", "m")}${mSub("μ", "0")}<mi>N</mi><mi>I</mi>`, `<mn>2</mn><mi>π</mi><mi>r</mi>`)}`]
+      ])}
     </div>`;
 
     formulasMount.innerHTML = activeCard + refCard + coreCard + lawCard;

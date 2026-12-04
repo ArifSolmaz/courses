@@ -135,12 +135,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -458,7 +465,10 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><mrow><msub><mi>E</mi><mtext>point</mtext></msub><mo>∝</mo><mfrac><mrow><mo>|</mo><mi>q</mi><mo>|</mo></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac><mo>,</mo><mspace width="0.8em"/><msub><mi>E</mi><mtext>dipole</mtext></msub><mo>∝</mo><mfrac><mrow><mo>|</mo><mi>q</mi><mo>|</mo><mi>d</mi></mrow><msup><mi>r</mi><mn>3</mn></msup></mfrac></mrow></math>
+            <math display="block"><mtable class="eq-align" displaystyle="true">
+              <mtr><mtd><msub><mi>E</mi><mtext>point</mtext></msub></mtd><mtd><mo>∝</mo><mfrac><mrow><mo>|</mo><mi>q</mi><mo>|</mo></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac></mtd></mtr>
+              <mtr><mtd><msub><mi>E</mi><mtext>dipole</mtext></msub></mtd><mtd><mo>∝</mo><mfrac><mrow><mo>|</mo><mi>q</mi><mo>|</mo><mi>d</mi></mrow><msup><mi>r</mi><mn>3</mn></msup></mfrac></mtd></mtr>
+            </mtable></math>
           </div>
 
           <div class="rich-card">
@@ -1370,6 +1380,11 @@
   const mSqrt = x => `<msqrt><mrow>${x}</mrow></msqrt>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function mBaseSI(val, baseUnit, sig = 3) {
     if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
     const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
@@ -1416,24 +1431,49 @@
     const eyB = mBaseSI(out.Ey, "V/m");
     const emB = mBaseSI(out.Emag, "V/m");
     const subMag = out.singular
-      ? mBlock(`<mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo><mo>=</mo><mtext>Singular (probe coincides with charge)</mtext>`)
-      : mBlock(`<mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo><mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${exB}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${eyB}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(emS)}`);
+      ? mBlock(`<mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo><mo>=</mo><mtext>Singular (at charge)</mtext>`)
+      : mAlign([
+          [`<msup><mrow><mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo></mrow><mn>2</mn></msup>`, `<mo>=</mo>` + mSup(`<mo>(</mo>${exB}<mo>)</mo>`, `<mn>2</mn>`)],
+          ["", `<mspace width="0.6em"/><mo>+</mo>` + mSup(`<mo>(</mo>${eyB}<mo>)</mo>`, `<mn>2</mn>`)],
+          [`<mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo>`, `<mo>=</mo>${mVal(emS)}`]
+        ]);
 
     const subEx = out.singular
       ? mBlock(`<msub><mi>E</mi><mi>x</mi></msub><mo>=</mo><mtext>Singular at charge</mtext>`)
-      : mBlock(`<msub><mi>E</mi><mi>x</mi></msub><mo>=</mo><mtext>${nAct} active charges</mtext><mo>⇒</mo>${mVal(exS)}`);
+      : mAlign([
+          [`<msub><mi>E</mi><mi>x</mi></msub>`, `<mo>:</mo><mspace width="0.25em"/><mtext>${nAct} active charges</mtext>`],
+          ["", `<mo>=</mo>${mVal(exS)}`]
+        ]);
 
     const subEy = out.singular
       ? mBlock(`<msub><mi>E</mi><mi>y</mi></msub><mo>=</mo><mtext>Singular at charge</mtext>`)
-      : mBlock(`<msub><mi>E</mi><mi>y</mi></msub><mo>=</mo><mtext>${nAct} active charges</mtext><mo>⇒</mo>${mVal(eyS)}`);
+      : mAlign([
+          [`<msub><mi>E</mi><mi>y</mi></msub>`, `<mo>:</mo><mspace width="0.25em"/><mtext>${nAct} active charges</mtext>`],
+          ["", `<mo>=</mo>${mVal(eyS)}`]
+        ]);
 
-    const subAng = mBlock(`<mi>φ</mi><mo>=</mo><mi>atan2</mi><mo>(</mo>${eyB}<mo>,</mo>${exB}<mo>)</mo><mo>=</mo>${mVal(angS)}`);
+    const subAng = mAlign([
+      [`<mi>φ</mi>`, `<mo>=</mo><mi>atan2</mi><mo>(</mo>${eyB}<mo>,</mo>`],
+      ["", `<mspace width="2.4em"/>${exB}<mo>)</mo>`],
+      ["", `<mo>=</mo>${mVal(angS)}`]
+    ]);
+    const dx1B = mBaseSI(state.x - c1.x, "m"), dy1B = mBaseSI(state.y - c1.y, "m");
+    const dx2B = mBaseSI(state.x - c2.x, "m"), dy2B = mBaseSI(state.y - c2.y, "m");
     const subDist =
-      mBlock(`<msub><mi>r</mi><mn>1</mn></msub><mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${mBaseSI(state.x - c1.x, "m")}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${mBaseSI(state.y - c1.y, "m")}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(r1S)}`) +
-      mBlock(`<msub><mi>r</mi><mn>2</mn></msub><mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${mBaseSI(state.x - c2.x, "m")}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${mBaseSI(state.y - c2.y, "m")}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(r2S)}`);
+      mAlign([
+        [`<msub><mi>r</mi><mn>1</mn></msub>`, `<mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${dx1B}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${dy1B}<mo>)</mo>`, `<mn>2</mn>`))],
+        ["", `<mo>=</mo>${mVal(r1S)}`]
+      ]) +
+      mAlign([
+        [`<msub><mi>r</mi><mn>2</mn></msub>`, `<mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${dx2B}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${dy2B}<mo>)</mo>`, `<mn>2</mn>`))],
+        ["", `<mo>=</mo>${mVal(r2S)}`]
+      ]);
     const subEsd = out.singular
       ? mBlock(`<mtext>Probe coincides with charge</mtext>`)
-      : mBlock(mFrac(`<mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo>`, `<msub><mi>E</mi><mtext>air</mtext></msub>`) + `<mo>=</mo>` + mFrac(emB, mBaseSI(3e6, "V/m")) + `<mo>=</mo>${mVal(pctS)}`);
+      : mAlign([
+          [mFrac(`<mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo>`, `<msub><mi>E</mi><mtext>air</mtext></msub>`), `<mo>=</mo>` + mFrac(emB, mBaseSI(3e6, "V/m"))],
+          ["", `<mo>=</mo>${mVal(pctS)}`]
+        ]);
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>1. Field Magnitude (|E| at Probe)</h3>` +

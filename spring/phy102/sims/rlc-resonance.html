@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -462,8 +469,10 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><msqrt><mi>L</mi><mi>C</mi></msqrt></mrow></mfrac><mo>,</mo><mspace width="0.6em"/><mi>Q</mi><mo>=</mo><mfrac><mn>1</mn><mi>R</mi></mfrac><msqrt><mfrac><mi>L</mi><mi>C</mi></mfrac></msqrt></math>
-            <math display="block"><mi>Δ</mi><mi>f</mi><mo>=</mo><mfrac><msub><mi>f</mi><mn>0</mn></msub><mi>Q</mi></mfrac><mo>,</mo><mspace width="0.6em"/><msub><mi>R</mi><mtext>crit</mtext></msub><mo>=</mo><mn>2</mn><msqrt><mfrac><mi>L</mi><mi>C</mi></mfrac></msqrt></math>
+            <math display="block"><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><msqrt><mi>L</mi><mi>C</mi></msqrt></mrow></mfrac></math>
+            <math display="block"><mi>Q</mi><mo>=</mo><mfrac><mn>1</mn><mi>R</mi></mfrac><msqrt><mfrac><mi>L</mi><mi>C</mi></mfrac></msqrt></math>
+            <math display="block"><mi>Δ</mi><mi>f</mi><mo>=</mo><mfrac><msub><mi>f</mi><mn>0</mn></msub><mi>Q</mi></mfrac></math>
+            <math display="block"><msub><mi>R</mi><mtext>crit</mtext></msub><mo>=</mo><mn>2</mn><msqrt><mfrac><mi>L</mi><mi>C</mi></mfrac></msqrt></math>
           </div>
 
           <div class="rich-card">
@@ -1404,6 +1413,11 @@
   const mSubT = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mSubN = (b, n) => `<msub><mi>${b}</mi><mn>${n}</mn></msub>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   function mBaseSI(val, unit = "") {
     if (!Number.isFinite(val)) return `<mi>∞</mi>`;
@@ -1437,41 +1451,71 @@
     const cards = [
       {
         title: "Resonant Frequency (f₀) & Quality Factor (Q)",
-        formula: mBlock(`${mSubN("f",0)}<mo>=</mo>${mFrac(`<mn>1</mn>`, `<mn>2</mn><mi>π</mi>${mSqrt(`<mi>L</mi><mi>C</mi>`)}`)}<mo>,</mo><mspace width="0.5em"/><mi>Q</mi><mo>=</mo>${mFrac(`<mn>1</mn>`, `<mi>R</mi>`)}${mSqrt(mFrac(`<mi>L</mi>`, `<mi>C</mi>`))}`),
+        formula: mBlock(`${mSubN("f",0)}<mo>=</mo>${mFrac(`<mn>1</mn>`, `<mn>2</mn><mi>π</mi>${mSqrt(`<mi>L</mi><mi>C</mi>`)}`)}`)
+          + mBlock(`<mi>Q</mi><mo>=</mo>${mFrac(`<mn>1</mn>`, `<mi>R</mi>`)}${mSqrt(mFrac(`<mi>L</mi>`, `<mi>C</mi>`))}`),
         syms: `<dt>L, C, R</dt><dd>Inductance (${fmtSI(state.L,"H")}), capacitance (${fmtSI(state.C,"F")}), resistance (${fmtSI(state.R,"Ω")})</dd>`,
-        sub: mBlock(`${mSubN("f",0)}<mo>=</mo>${mFrac(`<mn>1</mn>`, `<mn>2</mn><mi>π</mi>${mSqrt(`${mBaseSI(state.L,"H")}<mo>⋅</mo>${mBaseSI(state.C,"F")}`)}`)}<mo>=</mo>${mVal(fmtSI(m.f0,"Hz"))}`)
-          + mBlock(`<mi>Q</mi><mo>=</mo>${mFrac(`<mn>1</mn>`, mBaseSI(state.R,"Ω"))}${mSqrt(mFrac(mBaseSI(state.L,"H"), mBaseSI(state.C,"F")))}<mo>=</mo><mn>${fmtSig(m.Q,3)}</mn>`)
+        sub: mAlign([
+          [mSubN("f",0), `<mo>=</mo>${mFrac(`<mn>1</mn>`, `<mn>2</mn><mi>π</mi>${mSqrt(`${mBaseSI(state.L,"H")}<mo>⋅</mo>${mBaseSI(state.C,"F")}`)}`)}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.f0,"Hz"))}`]
+        ])
+          + mAlign([
+            [`<mi>Q</mi>`, `<mo>=</mo>${mFrac(`<mn>1</mn>`, mBaseSI(state.R,"Ω"))}${mSqrt(mFrac(mBaseSI(state.L,"H"), mBaseSI(state.C,"F")))}`],
+            ["", `<mo>=</mo><mn>${fmtSig(m.Q,3)}</mn>`]
+          ])
       },
       {
         title: "Series Impedance (Z)",
         formula: mBlock(`<mi>Z</mi><mo>=</mo>${mSqrt(`<msup><mi>R</mi><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo>${mSub("X","L")}<mo>−</mo>${mSub("X","C")}<mo>)</mo></mrow><mn>2</mn></msup>`)}`),
         syms: `<dt>X_L</dt><dd>Inductive reactance <math><mn>2</mn><mi>π</mi><mi>f</mi><mi>L</mi></math> (${fmtSI(m.XL,"Ω")}) at f = ${fmtSI(state.freq,"Hz")}</dd><dt>X_C</dt><dd>Capacitive reactance <math>${mFrac(`<mn>1</mn>`, `<mn>2</mn><mi>π</mi><mi>f</mi><mi>C</mi>`)}</math> (${fmtSI(m.XC,"Ω")})</dd>`,
-        sub: mBlock(`<mi>Z</mi><mo>=</mo>${mSqrt(`${mPowBase(state.R,"Ω",2)}<mo>+</mo><msup><mrow><mo>(</mo>${mBaseSI(m.XL,"Ω")}<mo>−</mo>${mBaseSI(m.XC,"Ω")}<mo>)</mo></mrow><mn>2</mn></msup>`)}<mo>=</mo>${mVal(fmtSI(m.Z,"Ω"))}`)
+        sub: mAlign([
+          [`${mSub("X","L")}<mo>−</mo>${mSub("X","C")}`, `<mo>=</mo>${mBaseSI(m.XL,"Ω")}<mo>−</mo>${mBaseSI(m.XC,"Ω")}`],
+          ["", `<mo>=</mo>${mBaseSI(m.XL - m.XC,"Ω")}`]
+        ])
+          + mAlign([
+            [`<mi>Z</mi>`, `<mo>=</mo>${mSqrt(`${mPowBase(state.R,"Ω",2)}<mo>+</mo>${mPowBase(m.XL - m.XC,"Ω",2)}`)}`],
+            ["", `<mo>=</mo>${mVal(fmtSI(m.Z,"Ω"))}`]
+          ])
       },
       {
         title: "RMS Current (I_rms)",
         formula: mBlock(`${mSubT("I","rms")}<mo>=</mo>${mFrac(mSubT("V","rms"), `<mi>Z</mi>`)}`),
         syms: `<dt>V_rms</dt><dd>Source RMS voltage (${fmtSI(state.Vrms,"V")})</dd>`,
-        sub: mBlock(`${mSubT("I","rms")}<mo>=</mo>${mFrac(mBaseSI(state.Vrms,"V"), mBaseSI(m.Z,"Ω"))}<mo>=</mo>${mVal(fmtSI(m.Irms,"A"))}`)
+        sub: mAlign([
+          [mSubT("I","rms"), `<mo>=</mo>${mFrac(mBaseSI(state.Vrms,"V"), mBaseSI(m.Z,"Ω"))}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.Irms,"A"))}`]
+        ])
       },
       {
         title: "Phase Shift (φ) & Power Factor (cos φ)",
-        formula: mBlock(`<mi>φ</mi><mo>=</mo><mi>arctan</mi><mo>(</mo>${mFrac(`${mSub("X","L")}<mo>−</mo>${mSub("X","C")}`, `<mi>R</mi>`)}<mo>)</mo><mo>,</mo><mspace width="0.5em"/><mi>cos</mi><mi>φ</mi><mo>=</mo>${mFrac(`<mi>R</mi>`, `<mi>Z</mi>`)}`),
+        formula: mBlock(`<mi>φ</mi><mo>=</mo><mi>arctan</mi><mo>(</mo>${mFrac(`${mSub("X","L")}<mo>−</mo>${mSub("X","C")}`, `<mi>R</mi>`)}<mo>)</mo>`)
+          + mBlock(`<mi>cos</mi><mi>φ</mi><mo>=</mo>${mFrac(`<mi>R</mi>`, `<mi>Z</mi>`)}`),
         syms: `<dt>φ</dt><dd>Voltage-to-current phase angle; positive inductive, negative capacitive</dd>`,
-        sub: mBlock(`<mi>φ</mi><mo>=</mo><mi>arctan</mi><mo>(</mo>${mFrac(`${mBaseSI(m.XL,"Ω")}<mo>−</mo>${mBaseSI(m.XC,"Ω")}`, mBaseSI(state.R,"Ω"))}<mo>)</mo><mo>=</mo><mn>${phiStr}</mn>`)
-          + mBlock(`<mi>cos</mi><mi>φ</mi><mo>=</mo>${mFrac(mBaseSI(state.R,"Ω"), mBaseSI(m.Z,"Ω"))}<mo>=</mo><mn>${m.powerFactor.toFixed(2)}</mn>`)
+        sub: mAlign([
+          [`<mi>φ</mi>`, `<mo>=</mo><mi>arctan</mi><mo>(</mo>${mFrac(`${mBaseSI(m.XL,"Ω")}<mo>−</mo>${mBaseSI(m.XC,"Ω")}`, mBaseSI(state.R,"Ω"))}<mo>)</mo>`],
+          ["", `<mo>=</mo><mn>${phiStr}</mn>`]
+        ])
+          + mAlign([
+            [`<mi>cos</mi><mi>φ</mi>`, `<mo>=</mo>${mFrac(mBaseSI(state.R,"Ω"), mBaseSI(m.Z,"Ω"))}`],
+            ["", `<mo>=</mo><mn>${m.powerFactor.toFixed(2)}</mn>`]
+          ])
       },
       {
         title: "Average Power (P_avg)",
         formula: mBlock(`${mSubT("P","avg")}<mo>=</mo>${mSubT("V","rms")}${mSubT("I","rms")}<mi>cos</mi><mi>φ</mi><mo>=</mo><msubsup><mi>I</mi><mtext>rms</mtext><mn>2</mn></msubsup><mi>R</mi>`),
         syms: `<dt>P_avg</dt><dd>Real power dissipated in the resistor (W)</dd>`,
-        sub: mBlock(`${mSubT("P","avg")}<mo>=</mo>${mBaseSI(state.Vrms,"V")}<mo>⋅</mo>${mBaseSI(m.Irms,"A")}<mo>⋅</mo><mn>${m.powerFactor.toFixed(2)}</mn><mo>=</mo>${mVal(fmtSI(m.Pavg,"W"))}`)
+        sub: mAlign([
+          [mSubT("P","avg"), `<mo>=</mo>${mBaseSI(state.Vrms,"V")}<mo>⋅</mo>${mBaseSI(m.Irms,"A")}<mo>⋅</mo><mn>${m.powerFactor.toFixed(2)}</mn>`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.Pavg,"W"))}`]
+        ])
       },
       {
         title: "Critical Damping Resistance (R_crit)",
         formula: mBlock(`${mSubT("R","crit")}<mo>=</mo><mn>2</mn>${mSqrt(mFrac(`<mi>L</mi>`, `<mi>C</mi>`))}`),
         syms: `<dt>Regime</dt><dd>Current free-decay state: ${regime} (R ${state.R < m.Rcrit ? "<" : ">"} R_crit)</dd>`,
-        sub: mBlock(`${mSubT("R","crit")}<mo>=</mo><mn>2</mn>${mSqrt(mFrac(mBaseSI(state.L,"H"), mBaseSI(state.C,"F")))}<mo>=</mo>${mVal(fmtSI(m.Rcrit,"Ω"))}`)
+        sub: mAlign([
+          [mSubT("R","crit"), `<mo>=</mo><mn>2</mn>${mSqrt(mFrac(mBaseSI(state.L,"H"), mBaseSI(state.C,"F")))}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(m.Rcrit,"Ω"))}`]
+        ])
       }
     ];
     mount.innerHTML = cards.map(c =>

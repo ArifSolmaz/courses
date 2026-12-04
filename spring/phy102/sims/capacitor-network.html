@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -390,7 +397,8 @@
           <div class="rich-card">
             <h3>Physical Model</h3>
             <p>A multi-capacitor network obeys two conservation laws in DC steady state: <strong>charge conservation</strong> on every isolated internal node (forcing series capacitors to hold identical charge <em>Q</em>) and <strong>Kirchhoff's voltage loop rule</strong> (forcing parallel branches to share identical voltage <em>V</em>):</p>
-            <math display="block"><mrow><mfrac><mn>1</mn><msub><mi>C</mi><mtext>series</mtext></msub></mfrac><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><mn>1</mn><msub><mi>C</mi><mi>i</mi></msub></mfrac><mo>,</mo><mspace width="0.9em"/><msub><mi>C</mi><mtext>parallel</mtext></msub><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>C</mi><mi>i</mi></msub></mrow></math>
+            <math display="block"><mrow><mfrac><mn>1</mn><msub><mi>C</mi><mtext>series</mtext></msub></mfrac><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><mn>1</mn><msub><mi>C</mi><mi>i</mi></msub></mfrac></mrow></math>
+            <math display="block"><mrow><msub><mi>C</mi><mtext>parallel</mtext></msub><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>C</mi><mi>i</mi></msub></mrow></math>
           </div>
           <div class="rich-card">
             <h3>Assumptions &amp; Idealizations</h3>
@@ -444,8 +452,9 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><mrow><msub><mi>V</mi><mi>i</mi></msub><mo>=</mo><mfrac><mi>Q</mi><msub><mi>C</mi><mi>i</mi></msub></mfrac><mspace width="0.4em"/><mtext>(series)</mtext><mo>,</mo><mspace width="0.8em"/><msub><mi>Q</mi><mi>i</mi></msub><mo>=</mo><msub><mi>C</mi><mi>i</mi></msub><mi>V</mi><mspace width="0.4em"/><mtext>(parallel)</mtext></mrow></math>
-            <math display="block"><mrow><msub><mi>U</mi><mtext>tot</mtext></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>C</mi><mtext>eq</mtext></msub><msup><mi>V</mi><mn>2</mn></msup><mo>=</mo><msub><mi>U</mi><mn>1</mn></msub><mo>+</mo><msub><mi>U</mi><mn>2</mn></msub><mo>+</mo><msub><mi>U</mi><mn>3</mn></msub></mrow></math>
+            <math display="block"><mrow><msub><mi>V</mi><mi>i</mi></msub><mo>=</mo><mfrac><mi>Q</mi><msub><mi>C</mi><mi>i</mi></msub></mfrac><mspace width="0.45em"/><mtext>(series)</mtext></mrow></math>
+            <math display="block"><mrow><msub><mi>Q</mi><mi>i</mi></msub><mo>=</mo><msub><mi>C</mi><mi>i</mi></msub><mi>V</mi><mspace width="0.45em"/><mtext>(parallel)</mtext></mrow></math>
+            <math display="block"><mtable class="eq-align" displaystyle="true"><mtr><mtd><msub><mi>U</mi><mtext>tot</mtext></msub></mtd><mtd><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>C</mi><mtext>eq</mtext></msub><msup><mi>V</mi><mn>2</mn></msup></mtd></mtr><mtr><mtd></mtd><mtd><mo>=</mo><msub><mi>U</mi><mn>1</mn></msub><mo>+</mo><msub><mi>U</mi><mn>2</mn></msub><mo>+</mo><msub><mi>U</mi><mn>3</mn></msub></mtd></mtr></mtable></math>
           </div>
 
           <div class="rich-card">
@@ -1133,6 +1142,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function mBaseSI(val, baseUnit, sig = 3) {
     if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
     const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
@@ -1177,25 +1191,47 @@
     let eqCeq, subCeq;
     if (state.topology === "series") {
       eqCeq = mBlock(mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mtext>eq</mtext></msub>`) + `<mo>=</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mn>1</mn></msub>`) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mn>2</mn></msub>`) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mn>3</mn></msub>`));
-      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>` + mFrac(`<mn>1</mn>`, mFrac(`<mn>1</mn>`, c1B) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, c2B) + `<mo>+</mo>` + mFrac(`<mn>1</mn>`, c3B)) + `<mo>=</mo>${mVal(ceqS)}`);
+      subCeq = mAlign([
+        [mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mtext>eq</mtext></msub>`), `<mo>=</mo>` + mFrac(`<mn>1</mn>`, c1B)],
+        ["", `<mspace width="0.9em"/><mo>+</mo>` + mFrac(`<mn>1</mn>`, c2B)],
+        ["", `<mspace width="0.9em"/><mo>+</mo>` + mFrac(`<mn>1</mn>`, c3B)],
+        [`<msub><mi>C</mi><mtext>eq</mtext></msub>`, `<mo>=</mo>${mVal(ceqS)}`]
+      ]);
     } else if (state.topology === "parallel") {
       eqCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo><msub><mi>C</mi><mn>1</mn></msub><mo>+</mo><msub><mi>C</mi><mn>2</mn></msub><mo>+</mo><msub><mi>C</mi><mn>3</mn></msub>`);
-      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>${c1B}<mo>+</mo>${c2B}<mo>+</mo>${c3B}<mo>=</mo>${mVal(ceqS)}`);
+      subCeq = mAlign([
+        [`<msub><mi>C</mi><mtext>eq</mtext></msub>`, `<mo>=</mo>${c1B}`],
+        ["", `<mspace width="0.9em"/><mo>+</mo>${c2B}`],
+        ["", `<mspace width="0.9em"/><mo>+</mo>${c3B}`],
+        ["", `<mo>=</mo>${mVal(ceqS)}`]
+      ]);
     } else {
       const c23B = mBaseSI(state.C2 + state.C3, "F");
       eqCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>` + mFrac(`<msub><mi>C</mi><mn>1</mn></msub><mo>(</mo><msub><mi>C</mi><mn>2</mn></msub><mo>+</mo><msub><mi>C</mi><mn>3</mn></msub><mo>)</mo>`, `<msub><mi>C</mi><mn>1</mn></msub><mo>+</mo><msub><mi>C</mi><mn>2</mn></msub><mo>+</mo><msub><mi>C</mi><mn>3</mn></msub>`));
-      subCeq = mBlock(`<msub><mi>C</mi><mtext>eq</mtext></msub><mo>=</mo>` + mFrac(`${c1B}<mo>⋅</mo>${c23B}`, `${c1B}<mo>+</mo>${c23B}`) + `<mo>=</mo>${mVal(ceqS)}`);
+      subCeq = mAlign([
+        [mFrac(`<mn>1</mn>`, `<msub><mi>C</mi><mtext>eq</mtext></msub>`), `<mo>=</mo>` + mFrac(`<mn>1</mn>`, c1B)],
+        ["", `<mspace width="0.9em"/><mo>+</mo>` + mFrac(`<mn>1</mn>`, c23B)],
+        [`<msub><mi>C</mi><mtext>eq</mtext></msub>`, `<mo>=</mo>${mVal(ceqS)}`]
+      ]);
     }
 
     const branchCard = (idx, cVal, vVal, qVal, uVal) => {
       const qStr = fmtSI(qVal, "C", { sig: 3 }), uStr = fmtSI(uVal, "J", { sig: 3 }), cStr = fmtSI(cVal, "F", { sig: 3 });
       const cBr = mBaseSI(cVal, "F"), vBr = mBaseSI(vVal, "V");
       return `<div class="rich-card"><h3>${idx + 3}. Branch C<sub>${idx}</sub> (V<sub>${idx}</sub>, Q<sub>${idx}</sub>, U<sub>${idx}</sub>)</h3>` +
-        mBlock(`<msub><mi>Q</mi><mn>${idx}</mn></msub><mo>=</mo><msub><mi>C</mi><mn>${idx}</mn></msub><msub><mi>V</mi><mn>${idx}</mn></msub><mo>,</mo><mspace width="0.7em"/><msub><mi>U</mi><mn>${idx}</mn></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>C</mi><mn>${idx}</mn></msub><msubsup><mi>V</mi><mn>${idx}</mn><mn>2</mn></msubsup>`) +
+        mBlock(`<msub><mi>Q</mi><mn>${idx}</mn></msub><mo>=</mo><msub><mi>C</mi><mn>${idx}</mn></msub><msub><mi>V</mi><mn>${idx}</mn></msub>`) +
+        mBlock(`<msub><mi>U</mi><mn>${idx}</mn></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>C</mi><mn>${idx}</mn></msub><msubsup><mi>V</mi><mn>${idx}</mn><mn>2</mn></msubsup>`) +
         `<dl class="sym-list"><dt>C<sub>${idx}</sub></dt><dd>${mEsc(cStr)}</dd></dl>` +
         `<div class="work-sub">` +
-          mBlock(`<msub><mi>Q</mi><mn>${idx}</mn></msub><mo>=</mo>${cBr}<mo>⋅</mo>${vBr}<mo>=</mo>${mVal(qStr)}`) +
-          mBlock(`<msub><mi>U</mi><mn>${idx}</mn></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${cBr}<mo>⋅</mo>${mSup(`<mo>(</mo>${vBr}<mo>)</mo>`, `<mn>2</mn>`)}<mo>=</mo>${mVal(uStr)}`) +
+          mAlign([
+            [`<msub><mi>Q</mi><mn>${idx}</mn></msub>`, `<mo>=</mo>${cBr}<mo>⋅</mo>${vBr}`],
+            ["", `<mo>=</mo>${mVal(qStr)}`]
+          ]) +
+          mAlign([
+            [`<msub><mi>U</mi><mn>${idx}</mn></msub>`, `<mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${cBr}`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo>${mSup(`<mo>(</mo>${vBr}<mo>)</mo>`, `<mn>2</mn>`)}`],
+            ["", `<mo>=</mo>${mVal(uStr)}`]
+          ]) +
         `</div></div>`;
     };
 
@@ -1206,11 +1242,21 @@
       `<div class="rich-card"><h3>2. Total Charge Drawn (Q<sub>tot</sub>)</h3>` +
         mBlock(`<msub><mi>Q</mi><mtext>tot</mtext></msub><mo>=</mo><msub><mi>C</mi><mtext>eq</mtext></msub><mi>V</mi>`) +
         `<dl class="sym-list"><dt>V</dt><dd>Supply voltage (V)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<msub><mi>Q</mi><mtext>tot</mtext></msub><mo>=</mo>${ceqB}<mo>⋅</mo>${vB}<mo>=</mo>${mVal(qtS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mAlign([
+          [`<msub><mi>Q</mi><mtext>tot</mtext></msub>`, `<mo>=</mo>${ceqB}<mo>⋅</mo>${vB}`],
+          ["", `<mo>=</mo>${mVal(qtS)}`]
+        ]) + `</div></div>`,
       `<div class="rich-card"><h3>3. Total Stored Energy (U<sub>tot</sub>)</h3>` +
-        mBlock(`<msub><mi>U</mi><mtext>tot</mtext></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>C</mi><mtext>eq</mtext></msub><msup><mi>V</mi><mn>2</mn></msup><mo>=</mo><msub><mi>U</mi><mn>1</mn></msub><mo>+</mo><msub><mi>U</mi><mn>2</mn></msub><mo>+</mo><msub><mi>U</mi><mn>3</mn></msub>`) +
+        mAlign([
+          [`<msub><mi>U</mi><mtext>tot</mtext></msub>`, `<mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>C</mi><mtext>eq</mtext></msub><msup><mi>V</mi><mn>2</mn></msup>`],
+          ["", `<mo>=</mo><msub><mi>U</mi><mn>1</mn></msub><mo>+</mo><msub><mi>U</mi><mn>2</mn></msub><mo>+</mo><msub><mi>U</mi><mn>3</mn></msub>`]
+        ]) +
         `<dl class="sym-list"><dt>U<sub>tot</sub></dt><dd>Total electrostatic energy stored across all 3 capacitors (J)</dd></dl>` +
-        `<div class="work-sub">` + mBlock(`<msub><mi>U</mi><mtext>tot</mtext></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${ceqB}<mo>⋅</mo>${mSup(`<mo>(</mo>${vB}<mo>)</mo>`, `<mn>2</mn>`)}<mo>=</mo>${mVal(utS)}`) + `</div></div>`,
+        `<div class="work-sub">` + mAlign([
+          [`<msub><mi>U</mi><mtext>tot</mtext></msub>`, `<mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo>${ceqB}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo>${mSup(`<mo>(</mo>${vB}<mo>)</mo>`, `<mn>2</mn>`)}`],
+          ["", `<mo>=</mo>${mVal(utS)}`]
+        ]) + `</div></div>`,
       branchCard(1, state.C1, out.V1, out.Q1, out.U1),
       branchCard(2, state.C2, out.V2, out.Q2, out.U2),
       branchCard(3, state.C3, out.V3, out.Q3, out.U3)

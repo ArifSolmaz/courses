@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -451,7 +458,12 @@
 
           <div class="rich-card">
             <h3>Scaling Laws</h3>
-            <math display="block"><mrow><msub><mi>E</mi><mtext>sphere,in</mtext></msub><mo>∝</mo><mi>r</mi><mo>,</mo><mspace width="0.7em"/><msub><mi>E</mi><mtext>out</mtext></msub><mo>∝</mo><mfrac><mn>1</mn><msup><mi>r</mi><mn>2</mn></msup></mfrac><mo>,</mo><mspace width="0.7em"/><msub><mi>E</mi><mtext>coax</mtext></msub><mo>∝</mo><mfrac><mn>1</mn><mi>r</mi></mfrac><mo>,</mo><mspace width="0.7em"/><msub><mi>E</mi><mtext>plate</mtext></msub><mo>=</mo><mfrac><mi>σ</mi><msub><mi>ε</mi><mn>0</mn></msub></mfrac></mrow></math>
+            <math display="block"><mtable class="eq-align" displaystyle="true">
+              <mtr><mtd><msub><mi>E</mi><mtext>sphere,in</mtext></msub></mtd><mtd><mo>∝</mo><mi>r</mi></mtd></mtr>
+              <mtr><mtd><msub><mi>E</mi><mtext>out</mtext></msub></mtd><mtd><mo>∝</mo><mfrac><mn>1</mn><msup><mi>r</mi><mn>2</mn></msup></mfrac></mtd></mtr>
+              <mtr><mtd><msub><mi>E</mi><mtext>coax</mtext></msub></mtd><mtd><mo>∝</mo><mfrac><mn>1</mn><mi>r</mi></mfrac></mtd></mtr>
+              <mtr><mtd><msub><mi>E</mi><mtext>plate</mtext></msub></mtd><mtd><mo>=</mo><mfrac><mi>σ</mi><msub><mi>ε</mi><mn>0</mn></msub></mfrac></mtd></mtr>
+            </mtable></math>
           </div>
 
           <div class="rich-card">
@@ -1372,6 +1384,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function mBaseSI(val, baseUnit, sig = 3) {
     if (!Number.isFinite(val)) return `<mtext>—</mtext>`;
     const u = baseUnit ? `<mspace width="0.2em"/><mtext>${mEsc(baseUnit)}</mtext>` : "";
@@ -1417,10 +1434,20 @@
       eqMain = mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + (r < r1 ? mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>r</mi>`, `<msubsup><mi>R</mi><mn>1</mn><mn>3</mn></msubsup>`) : mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi>`, `<msup><mi>r</mi><mn>2</mn></msup>`)));
       syms = `<dt>Q</dt><dd>Total uniform sphere charge (C)</dd><dt>R<sub>1</sub></dt><dd>Sphere radius (m)</dd><dt>r</dt><dd>Probe radial distance (m)</dd>`;
       subMain = r < r1
-        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}<mo>⋅</mo>${rB}`, mSup(`<mo>(</mo>${r1B}<mo>)</mo>`, `<mn>3</mn>`)) + `<mo>=</mo>${mVal(eS)}`)
-        : mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${rB}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(eS)}`);
+        ? mAlign([
+            [`<mi>E</mi>`, `<mo>=</mo>${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`],
+            ["", `<mspace width="0.6em"/><mo>⋅</mo>` + mFrac(rB, mSup(`<mo>(</mo>${r1B}<mo>)</mo>`, `<mn>3</mn>`))],
+            ["", `<mo>=</mo>${mVal(eS)}`]
+          ])
+        : mAlign([
+            [`<mi>E</mi>`, `<mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${rB}<mo>)</mo>`, `<mn>2</mn>`))],
+            ["", `<mo>=</mo>${mVal(eS)}`]
+          ]);
       eqPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mo>|</mo><mi>Q</mi><mo>|</mo>`, `<msubsup><mi>R</mi><mn>1</mn><mn>2</mn></msubsup>`));
-      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${r1B}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(pkS)}`);
+      subPeak = mAlign([
+        [`<msub><mi>E</mi><mtext>max</mtext></msub>`, `<mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${r1B}<mo>)</mo>`, `<mn>2</mn>`))],
+        ["", `<mo>=</mo>${mVal(pkS)}`]
+      ]);
     } else if (g === "conducting_shell") {
       const qB = mBaseSI(state.Q, "C");
       eqMain = r < r2
@@ -1428,10 +1455,19 @@
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi>`, `<msup><mi>r</mi><mn>2</mn></msup>`));
       syms = `<dt>Q</dt><dd>Net shell charge on outer radius R<sub>2</sub> (C)</dd><dt>R<sub>1</sub>, R<sub>2</sub></dt><dd>Inner &amp; outer shell radii (m)</dd>`;
       subMain = r < r2
-        ? mBlock(`<mi>r</mi><mo>=</mo>${rB}<mo>&lt;</mo>${r2B}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`)
-        : mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${rB}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(eS)}`);
+        ? mAlign([
+            [`<mi>r</mi>`, `<mo>=</mo>${rB}<mo>&lt;</mo>${r2B}`],
+            [`<mo>⇒</mo><mi>E</mi>`, `<mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`]
+          ])
+        : mAlign([
+            [`<mi>E</mi>`, `<mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${rB}<mo>)</mo>`, `<mn>2</mn>`))],
+            ["", `<mo>=</mo>${mVal(eS)}`]
+          ]);
       eqPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mo>|</mo><mi>Q</mi><mo>|</mo>`, `<msubsup><mi>R</mi><mn>2</mn><mn>2</mn></msubsup>`));
-      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${r2B}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(pkS)}`);
+      subPeak = mAlign([
+        [`<msub><mi>E</mi><mtext>max</mtext></msub>`, `<mo>=</mo>` + mFrac(`${mVal("8.99 × 10⁹")}<mo>⋅</mo>${qB}`, mSup(`<mo>(</mo>${r2B}<mo>)</mo>`, `<mn>2</mn>`))],
+        ["", `<mo>=</mo>${mVal(pkS)}`]
+      ]);
     } else if (g === "coax_cylinder") {
       const lamB = mBaseSI(state.Q, "C/m");
       eqMain = (r >= r1 && r < r2)
@@ -1439,10 +1475,21 @@
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mn>0</mn><mspace width="0.6em"/><mo>(</mo><mtext>${r < r1 ? "inside core" : "outside shield"}</mtext><mo>)</mo>`);
       syms = `<dt>&lambda;</dt><dd>Linear charge density on core (C/m)</dd><dt>R<sub>1</sub>, R<sub>2</sub></dt><dd>Core &amp; shield radii (m)</dd>`;
       subMain = (r >= r1 && r < r2)
-        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(lamB, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(EPS0, "F/m")}<mo>⋅</mo>${rB}`) + `<mo>=</mo>${mVal(eS)}`)
-        : mBlock(`<mi>r</mi><mo>=</mo>${rB}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`);
+        ? mAlign([
+            [`<mi>E</mi>`, `<mo>=</mo>` + mFrac(lamB, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(EPS0, "F/m")}`)],
+            ["", `<mspace width="0.6em"/><mo>⋅</mo>` + mFrac(`<mn>1</mn>`, rB)],
+            ["", `<mo>=</mo>${mVal(eS)}`]
+          ])
+        : mAlign([
+            [`<mi>r</mi>`, `<mo>=</mo>${rB}`],
+            [`<mo>⇒</mo><mi>E</mi>`, `<mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`]
+          ]);
       eqPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<mo>|</mo><mi>λ</mi><mo>|</mo>`, `<mn>2</mn><mi>π</mi><msub><mi>ε</mi><mn>0</mn></msub><msub><mi>R</mi><mn>1</mn></msub>`));
-      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(lamB, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(EPS0, "F/m")}<mo>⋅</mo>${r1B}`) + `<mo>=</mo>${mVal(pkS)}`);
+      subPeak = mAlign([
+        [`<msub><mi>E</mi><mtext>max</mtext></msub>`, `<mo>=</mo>` + mFrac(lamB, `<mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(EPS0, "F/m")}`)],
+        ["", `<mspace width="0.6em"/><mo>⋅</mo>` + mFrac(`<mn>1</mn>`, r1B)],
+        ["", `<mo>=</mo>${mVal(pkS)}`]
+      ]);
     } else {
       const sigB = mBaseSI(state.Q, "C/m²");
       eqMain = (r > 0 && r < r1)
@@ -1450,10 +1497,19 @@
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mn>0</mn><mspace width="0.6em"/><mo>(</mo><mi>r</mi><mo>≥</mo><msub><mi>R</mi><mn>1</mn></msub><mo>)</mo>`);
       syms = `<dt>&sigma;</dt><dd>Plate surface charge density (C/m&sup2;)</dd><dt>R<sub>1</sub></dt><dd>Plate gap spacing (m)</dd>`;
       subMain = (r > 0 && r < r1)
-        ? mBlock(`<mi>E</mi><mo>=</mo>` + mFrac(sigB, mBaseSI(EPS0, "F/m")) + `<mo>=</mo>${mVal(eS)}`)
-        : mBlock(`<mi>r</mi><mo>=</mo>${rB}<mo>≥</mo>${r1B}<mo>⇒</mo><mi>E</mi><mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`);
+        ? mAlign([
+            [`<mi>E</mi>`, `<mo>=</mo>` + mFrac(sigB, mBaseSI(EPS0, "F/m"))],
+            ["", `<mo>=</mo>${mVal(eS)}`]
+          ])
+        : mAlign([
+            [`<mi>r</mi>`, `<mo>=</mo>${rB}<mo>≥</mo>${r1B}`],
+            [`<mo>⇒</mo><mi>E</mi>`, `<mo>=</mo><mn>0.00</mn><mspace width="0.22em"/><mtext>V/m</mtext>`]
+          ]);
       eqPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(`<mo>|</mo><mi>σ</mi><mo>|</mo>`, `<msub><mi>ε</mi><mn>0</mn></msub>`));
-      subPeak = mBlock(`<msub><mi>E</mi><mtext>max</mtext></msub><mo>=</mo>` + mFrac(sigB, mBaseSI(EPS0, "F/m")) + `<mo>=</mo>${mVal(pkS)}`);
+      subPeak = mAlign([
+        [`<msub><mi>E</mi><mtext>max</mtext></msub>`, `<mo>=</mo>` + mFrac(sigB, mBaseSI(EPS0, "F/m"))],
+        ["", `<mo>=</mo>${mVal(pkS)}`]
+      ]);
     }
 
     mount.innerHTML = [
@@ -1465,7 +1521,10 @@
       `<div class="rich-card"><h3>3. Gauss Flux Balance &amp; Position Ratio</h3>` +
         mBlock(`<mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi><mo>=</mo>` + mFrac(`<msub><mi>Q</mi><mtext>enc</mtext></msub>`, `<msub><mi>ε</mi><mn>0</mn></msub>`)) +
         `<dl class="sym-list"><dt>r / R<sub>1</sub></dt><dd>Probe position normalized by inner boundary</dd><dt>Shielding</dt><dd>${mEsc(info.shield)}</dd></dl>` +
-        `<div class="work-sub">` + mBlock(mFrac(`<mi>r</mi>`, `<msub><mi>R</mi><mn>1</mn></msub>`) + `<mo>=</mo>` + mFrac(rB, r1B) + `<mo>=</mo>${mVal(out.ratioR1.toFixed(2))}<mspace width="0.5em"/><mo>(</mo><mtext>${mEsc(info.law)}</mtext><mo>)</mo>`) + `</div></div>`
+        `<div class="work-sub">` + mAlign([
+          [mFrac(`<mi>r</mi>`, `<msub><mi>R</mi><mn>1</mn></msub>`), `<mo>=</mo>` + mFrac(rB, r1B) + `<mo>=</mo>${mVal(out.ratioR1.toFixed(2))}`],
+          ["", `<mo>(</mo><mtext>${mEsc(info.law)}</mtext><mo>)</mo>`]
+        ]) + `</div></div>`
     ].join("");
   }
 

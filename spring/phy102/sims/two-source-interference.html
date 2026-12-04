@@ -135,12 +135,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -473,7 +480,8 @@
             </table>
             <math display="block">
               <mi>m</mi><mo>=</mo><mfrac><mrow><mi>Δ</mi><mi>r</mi></mrow><mi>λ</mi></mfrac>
-              <mspace width="0.7em"/><mo>,</mo><mspace width="0.7em"/>
+            </math>
+            <math display="block">
               <mfrac><mi>I</mi><msub><mi>I</mi><mtext>max</mtext></msub></mfrac><mo>=</mo><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><mfrac><mrow><mi>Δ</mi><mi>φ</mi></mrow><mn>2</mn></mfrac><mo>)</mo>
             </math>
           </div>
@@ -1182,6 +1190,11 @@
   const mSqrt = x => `<msqrt><mrow>${x}</mrow></msqrt>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, baseUnit = "", sig = 3) {
     if (!Number.isFinite(val)) return "—";
     if (val === 0) return "0" + (baseUnit ? " " + baseUnit : "");
@@ -1345,37 +1358,57 @@
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>Source-to-Probe Distances (r₁, r₂)</h3>` +
-      mBlock(`<msub><mi>x</mi><mi>s</mi></msub><mo>=</mo>` + mFrac(`<mi>d</mi>`, `<mn>2</mn>`) +
-        `<mspace width="0.6em"/><mo>,</mo><mspace width="0.6em"/><msub><mi>r</mi><mn>1</mn></msub><mo>=</mo>` +
+      mBlock(`<msub><mi>x</mi><mi>s</mi></msub><mo>=</mo>` + mFrac(`<mi>d</mi>`, `<mn>2</mn>`)) +
+      mBlock(`<msub><mi>r</mi><mn>1</mn></msub><mo>=</mo>` +
         mSqrt(mSup(`<mo>(</mo><mi>x</mi><mo>+</mo><msub><mi>x</mi><mi>s</mi></msub><mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mi>y</mi>`, `<mn>2</mn>`))) +
       mBlock(`<msub><mi>r</mi><mn>2</mn></msub><mo>=</mo>` +
         mSqrt(mSup(`<mo>(</mo><mi>x</mi><mo>−</mo><msub><mi>x</mi><mi>s</mi></msub><mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mi>y</mi>`, `<mn>2</mn>`))) +
       `<dl class="sym-list"><dt>x, y</dt><dd>Probe coordinates relative to source midpoint (m)</dd><dt>d</dt><dd>Source separation between S₁ and S₂ (m)</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<msub><mi>r</mi><mn>1</mn></msub><mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${mBaseSI(ph.x + xs, "m")}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${mBaseSI(ph.y, "m")}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(fmtSig(ph.r1 * 100, 3) + " cm")}`) +
-      mBlock(`<msub><mi>r</mi><mn>2</mn></msub><mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${mBaseSI(ph.x - xs, "m")}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${mBaseSI(ph.y, "m")}<mo>)</mo>`, `<mn>2</mn>`)) + `<mo>=</mo>${mVal(fmtSig(ph.r2 * 100, 3) + " cm")}`) +
+      mAlign([
+        [`<msub><mi>r</mi><mn>1</mn></msub>`, `<mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${mBaseSI(ph.x + xs, "m")}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${mBaseSI(ph.y, "m")}<mo>)</mo>`, `<mn>2</mn>`))],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.r1 * 100, 3) + " cm")}`]
+      ]) +
+      mAlign([
+        [`<msub><mi>r</mi><mn>2</mn></msub>`, `<mo>=</mo>` + mSqrt(mSup(`<mo>(</mo>${mBaseSI(ph.x - xs, "m")}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>+</mo>` + mSup(`<mo>(</mo>${mBaseSI(ph.y, "m")}<mo>)</mo>`, `<mn>2</mn>`))],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.r2 * 100, 3) + " cm")}`]
+      ]) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Path Difference (Δr) &amp; Fringe Order (m)</h3>` +
-      mBlock(`<mi>Δ</mi><mi>r</mi><mo>=</mo><mrow><mo>|</mo><msub><mi>r</mi><mn>2</mn></msub><mo>−</mo><msub><mi>r</mi><mn>1</mn></msub><mo>|</mo></mrow><mspace width="0.7em"/><mo>,</mo><mspace width="0.7em"/><mi>m</mi><mo>=</mo>` + mFrac(`<mrow><mi>Δ</mi><mi>r</mi></mrow>`, `<mi>λ</mi>`)) +
+      mBlock(`<mi>Δ</mi><mi>r</mi><mo>=</mo><mrow><mo>|</mo><msub><mi>r</mi><mn>2</mn></msub><mo>−</mo><msub><mi>r</mi><mn>1</mn></msub><mo>|</mo></mrow>`) +
+      mBlock(`<mi>m</mi><mo>=</mo>` + mFrac(`<mrow><mi>Δ</mi><mi>r</mi></mrow>`, `<mi>λ</mi>`)) +
       `<dl class="sym-list"><dt>Δr</dt><dd>Absolute travel-distance difference between waves (m)</dd><dt>m</dt><dd>Path difference measured in wavelengths (λ)</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<mi>Δ</mi><mi>r</mi><mo>=</mo><mo>|</mo>${mBaseSI(ph.r2, "m")}<mo>−</mo>${mBaseSI(ph.r1, "m")}<mo>|</mo><mo>=</mo>${mVal(fmtSig(ph.dr * 100, 3) + " cm")}`) +
-      mBlock(`<mi>m</mi><mo>=</mo>` + mFrac(mBaseSI(ph.dr, "m"), mBaseSI(ph.lambda, "m")) + `<mo>=</mo>${mVal(fmtSig(ph.order, 3) + " λ")}`) +
+      mAlign([
+        [`<mi>Δ</mi><mi>r</mi>`, `<mo>=</mo><mo>|</mo>${mBaseSI(ph.r2, "m")}<mo>−</mo>${mBaseSI(ph.r1, "m")}<mo>|</mo>`],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.dr * 100, 3) + " cm")}`]
+      ]) +
+      mAlign([
+        [`<mi>m</mi>`, `<mo>=</mo>` + mFrac(mBaseSI(ph.dr, "m"), mBaseSI(ph.lambda, "m"))],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.order, 3) + " λ")}`]
+      ]) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Phase Difference (Δφ)</h3>` +
       mBlock(`<mi>Δ</mi><mi>φ</mi><mo>=</mo>` + mFrac(`<mrow><mn>2</mn><mi>π</mi></mrow>`, `<mi>λ</mi>`) + `<mo>(</mo><msub><mi>r</mi><mn>2</mn></msub><mo>−</mo><msub><mi>r</mi><mn>1</mn></msub><mo>)</mo><mo>+</mo><msub><mi>φ</mi><mn>0</mn></msub>`) +
       `<dl class="sym-list"><dt>λ</dt><dd>Wave wavelength (m)</dd><dt>φ₀</dt><dd>Initial phase offset of S₂ relative to S₁ (rad)</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<mi>Δ</mi><mi>φ</mi><mo>=</mo>` + mFrac(`<mrow><mn>2</mn><mi>π</mi></mrow>`, mBaseSI(ph.lambda, "m")) + `<mo>(</mo>${mBaseSI(ph.r2 - ph.r1, "m")}<mo>)</mo><mo>+</mo>${mBaseSI(phi0Rad, "rad")}<mo>=</mo>${mVal(fmtSig(ph.dPhiRad, 3) + " rad")}`) +
+      mAlign([
+        [`<mi>Δ</mi><mi>φ</mi>`, `<mo>=</mo>` + mFrac(`<mrow><mn>2</mn><mi>π</mi></mrow>`, mBaseSI(ph.lambda, "m")) + `<mo>(</mo>${mBaseSI(ph.r2 - ph.r1, "m")}<mo>)</mo>`],
+        ["", `<mspace width="0.8em"/><mo>+</mo>${mBaseSI(phi0Rad, "rad")}`],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.dPhiRad, 3) + " rad")}`]
+      ]) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Relative Intensity &amp; Interference Regime</h3>` +
       mBlock(mFrac(`<mi>I</mi>`, `<msub><mi>I</mi><mtext>max</mtext></msub>`) + `<mo>=</mo><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo>` + mFrac(`<mrow><mi>Δ</mi><mi>φ</mi></mrow>`, `<mn>2</mn>`) + `<mo>)</mo>`) +
       `<dl class="sym-list"><dt>I/I_max</dt><dd>Normalized time-averaged intensity (0 = destructive, 1 = constructive)</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(mFrac(`<mi>I</mi>`, `<msub><mi>I</mi><mtext>max</mtext></msub>`) + `<mo>=</mo><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo>${mBaseSI(ph.dPhiRad * 0.5, "rad")}<mo>)</mo><mo>=</mo>${mVal(fmtSig(ph.relIntensity, 3))}`) +
+      mAlign([
+        [mFrac(`<mi>I</mi>`, `<msub><mi>I</mi><mtext>max</mtext></msub>`), `<mo>=</mo><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo>${mBaseSI(ph.dPhiRad * 0.5, "rad")}<mo>)</mo>`],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.relIntensity, 3))}`]
+      ]) +
       `<div style="font-size:12px;font-weight:700;color:var(--accent);text-align:center;margin-top:2px;">Regime: ${mEsc(kindLbl)}</div>` +
       `</div></div>`
     ].join("");

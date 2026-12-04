@@ -132,12 +132,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 13px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -443,8 +450,18 @@
             </table>
             <math display="block">
               <msub><mi>S</mi><mtext>avg</mtext></msub><mo>∝</mo><msup><msub><mi>E</mi><mn>0</mn></msub><mn>2</mn></msup>
-              <mspace width="0.8em"/><mo>,</mo><mspace width="0.8em"/>
-              <msub><mi>I</mi><mtext>out</mtext></msub><mo>∝</mo><msub><mi>I</mi><mn>0</mn></msub><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>2</mn></msub><mo>−</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo>
+            </math>
+            <math display="block">
+              <mtable class="eq-align" displaystyle="true">
+                <mtr>
+                  <mtd><msub><mi>I</mi><mtext>out</mtext></msub></mtd>
+                  <mtd><mo>∝</mo><msub><mi>I</mi><mn>0</mn></msub><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo></mtd>
+                </mtr>
+                <mtr>
+                  <mtd></mtd>
+                  <mtd><mspace width="0.8em"/><mo>⋅</mo><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>2</mn></msub><mo>−</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo></mtd>
+                </mtr>
+              </mtable>
             </math>
           </div>
 
@@ -1033,6 +1050,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, baseUnit = "", sig = 3) {
     if (!Number.isFinite(val)) return "—";
     if (val === 0) return "0" + (baseUnit ? " " + baseUnit : "");
@@ -1188,34 +1210,53 @@
       `<div class="rich-card"><h3>Magnetic Amplitude (B₀)</h3>` +
       mBlock(`<msub><mi>B</mi><mn>0</mn></msub><mo>=</mo>` + mFrac(`<msub><mi>E</mi><mn>0</mn></msub>`, `<mi>c</mi>`)) +
       `<dl class="sym-list"><dt>E₀</dt><dd>Electric field amplitude (V/m)</dd><dt>c</dt><dd>Speed of light in vacuum (2.998 × 10⁸ m/s)</dd></dl>` +
-      `<div class="work-sub">` + mBlock(`<msub><mi>B</mi><mn>0</mn></msub><mo>=</mo>` + mFrac(mBaseSI(state.E0, "V/m"), mVal("3.00 × 10⁸ m/s")) + `<mo>=</mo>` + mVal(fmtSI(m.B0, "T", { zeroPrefix: "µ" }))) + `</div></div>`,
+      `<div class="work-sub">` + mAlign([
+        [`<msub><mi>B</mi><mn>0</mn></msub>`, `<mo>=</mo>` + mFrac(mBaseSI(state.E0, "V/m"), mVal("3.00 × 10⁸ m/s"))],
+        ["", `<mo>=</mo>` + mVal(fmtSI(m.B0, "T", { zeroPrefix: "µ" }))]
+      ]) + `</div></div>`,
 
       `<div class="rich-card"><h3>Average Poynting Flux (S_avg)</h3>` +
       mBlock(`<msub><mi>S</mi><mtext>avg</mtext></msub><mo>=</mo>` + mFrac(mSup(`<msub><mi>E</mi><mn>0</mn></msub>`, `<mn>2</mn>`), `<mrow><mn>2</mn><msub><mi>μ</mi><mn>0</mn></msub><mi>c</mi></mrow>`)) +
       `<dl class="sym-list"><dt>μ₀</dt><dd>Vacuum permeability (4π × 10⁻⁷ T·m/A)</dd><dt>S_avg</dt><dd>Time-averaged wave intensity (W/m²)</dd></dl>` +
-      `<div class="work-sub">` + mBlock(`<msub><mi>S</mi><mtext>avg</mtext></msub><mo>=</mo>` + mFrac(mSup(`<mo>(</mo>${mBaseSI(state.E0, "V/m")}<mo>)</mo>`, `<mn>2</mn>`), `<mrow><mn>2</mn><mo>⋅</mo>${mVal("377 Ω")}</mrow>`) + `<mo>=</mo>` + mVal(fmtSI(m.Savg, "W/m²"))) + `</div></div>`,
+      `<div class="work-sub">` + mAlign([
+        [`<msub><mi>S</mi><mtext>avg</mtext></msub>`, `<mo>=</mo>` + mFrac(mSup(`<mo>(</mo>${mBaseSI(state.E0, "V/m")}<mo>)</mo>`, `<mn>2</mn>`), `<mrow><mn>2</mn><mo>⋅</mo>${mVal("377 Ω")}</mrow>`)],
+        ["", `<mo>=</mo>` + mVal(fmtSI(m.Savg, "W/m²"))]
+      ]) + `</div></div>`,
 
       `<div class="rich-card"><h3>After Polarizer P1 (I₁)</h3>` +
       mBlock(`<msub><mi>I</mi><mn>1</mn></msub><mo>=</mo>` + mFrac(`<msub><mi>I</mi><mn>0</mn></msub>`, `<mn>2</mn>`)) +
       `<dl class="sym-list"><dt>I₀</dt><dd>Incident unpolarized intensity (W/m²)</dd></dl>` +
-      `<div class="work-sub">` + mBlock(`<msub><mi>I</mi><mn>1</mn></msub><mo>=</mo>` + mFrac(mBaseSI(state.I0, "W/m²"), `<mn>2</mn>`) + `<mo>=</mo>` + mVal(fmtSI(m.I1, "W/m²"))) + `</div></div>`,
+      `<div class="work-sub">` + mAlign([
+        [`<msub><mi>I</mi><mn>1</mn></msub>`, `<mo>=</mo>` + mFrac(mBaseSI(state.I0, "W/m²"), `<mn>2</mn>`)],
+        ["", `<mo>=</mo>` + mVal(fmtSI(m.I1, "W/m²"))]
+      ]) + `</div></div>`,
 
       `<div class="rich-card"><h3>Middle Polarizer &amp; Output (Malus's Law)</h3>` +
       (state.useMid
-        ? mBlock(`<msub><mi>I</mi><mtext>mid</mtext></msub><mo>=</mo><msub><mi>I</mi><mn>1</mn></msub><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo><mspace width="0.5em"/><mo>,</mo><mspace width="0.5em"/><msub><mi>I</mi><mtext>out</mtext></msub><mo>=</mo><msub><mi>I</mi><mtext>mid</mtext></msub><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>2</mn></msub><mo>−</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo>`)
+        ? mBlock(`<msub><mi>I</mi><mtext>mid</mtext></msub><mo>=</mo><msub><mi>I</mi><mn>1</mn></msub><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo>`) +
+          mBlock(`<msub><mi>I</mi><mtext>out</mtext></msub><mo>=</mo><msub><mi>I</mi><mtext>mid</mtext></msub><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>2</mn></msub><mo>−</mo><msub><mi>θ</mi><mn>1</mn></msub><mo>)</mo>`)
         : mBlock(`<msub><mi>I</mi><mtext>out</mtext></msub><mo>=</mo><msub><mi>I</mi><mn>1</mn></msub><msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo><msub><mi>θ</mi><mn>2</mn></msub><mo>)</mo>`)) +
       `<dl class="sym-list"><dt>θ₁, θ₂</dt><dd>Mid and analyzer axis angles relative to P1 (°)</dd></dl>` +
       `<div class="work-sub">` +
       (state.useMid
-        ? mBlock(`<msub><mi>I</mi><mtext>mid</mtext></msub><mo>=</mo>${mBaseSI(m.I1, "W/m²")}<msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo>${mVal(fmtSig(state.theta1Deg, 3) + "°")}<mo>)</mo><mo>=</mo>${mVal(fmtSI(m.Imid, "W/m²"))}`)
+        ? mAlign([
+            [`<msub><mi>I</mi><mtext>mid</mtext></msub>`, `<mo>=</mo>${mBaseSI(m.I1, "W/m²")}<msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo>${mVal(fmtSig(state.theta1Deg, 3) + "°")}<mo>)</mo>`],
+            ["", `<mo>=</mo>${mVal(fmtSI(m.Imid, "W/m²"))}`]
+          ])
         : "") +
-      mBlock(`<msub><mi>I</mi><mtext>out</mtext></msub><mo>=</mo>${mBaseSI(prevI, "W/m²")}<msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo>${mVal(fmtSig(dTh, 3) + "°")}<mo>)</mo><mo>=</mo>${mVal(fmtSI(m.Iout, "W/m²"))}`) +
+      mAlign([
+        [`<msub><mi>I</mi><mtext>out</mtext></msub>`, `<mo>=</mo>${mBaseSI(prevI, "W/m²")}<msup><mi>cos</mi><mn>2</mn></msup><mo>(</mo>${mVal(fmtSig(dTh, 3) + "°")}<mo>)</mo>`],
+        ["", `<mo>=</mo>${mVal(fmtSI(m.Iout, "W/m²"))}`]
+      ]) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Transmitted Percentage</h3>` +
       mBlock(`<mtext>Trans %</mtext><mo>=</mo>` + mFrac(`<msub><mi>I</mi><mtext>out</mtext></msub>`, `<msub><mi>I</mi><mn>0</mn></msub>`) + `<mo>×</mo><mn>100</mn><mo>%</mo>`) +
       `<dl class="sym-list"><dt>I_out / I₀</dt><dd>Fraction of incident power reaching detector</dd></dl>` +
-      `<div class="work-sub">` + mBlock(`<mtext>Trans %</mtext><mo>=</mo>` + mFrac(mBaseSI(m.Iout, "W/m²"), mBaseSI(state.I0, "W/m²")) + `<mo>×</mo><mn>100</mn><mo>%</mo><mo>=</mo>${mVal(fmtSig(m.pct, 3) + "%")}`) + `</div></div>`
+      `<div class="work-sub">` + mAlign([
+        [`<mtext>Trans %</mtext>`, `<mo>=</mo>` + mFrac(mBaseSI(m.Iout, "W/m²"), mBaseSI(state.I0, "W/m²")) + `<mo>×</mo><mn>100</mn><mo>%</mo>`],
+        ["", `<mo>=</mo>${mVal(fmtSig(m.pct, 3) + "%")}`]
+      ]) + `</div></div>`
     ].join("");
   }
 

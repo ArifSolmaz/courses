@@ -132,12 +132,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -476,11 +483,11 @@
               <tbody id="sensBody"></tbody>
             </table>
             <math display="block">
-              <msub><mi>y</mi><mrow><mn>1</mn><mo>,</mo><mtext>max</mtext></mrow></msub><mo>≈</mo><mfrac><mrow><mi>L</mi><mi>λ</mi></mrow><mi>d</mi></mfrac>
-              <mspace width="0.6em"/><mo>,</mo><mspace width="0.6em"/>
-              <msub><mi>y</mi><mn>1</mn></msub><mo>≈</mo><mfrac><mrow><mi>L</mi><mi>λ</mi></mrow><mi>a</mi></mfrac>
-              <mspace width="0.6em"/><mo>,</mo><mspace width="0.6em"/>
-              <mi>Δ</mi><mi>θ</mi><mo>∝</mo><mfrac><mi>λ</mi><mrow><mi>N</mi><mi>d</mi></mrow></mfrac>
+              <mtable class="eq-align" displaystyle="true">
+                <mtr><mtd><msub><mi>y</mi><mrow><mn>1</mn><mo>,</mo><mtext>max</mtext></mrow></msub></mtd><mtd><mo>≈</mo><mfrac><mrow><mi>L</mi><mi>λ</mi></mrow><mi>d</mi></mfrac></mtd></mtr>
+                <mtr><mtd><msub><mi>y</mi><mn>1</mn></msub></mtd><mtd><mo>≈</mo><mfrac><mrow><mi>L</mi><mi>λ</mi></mrow><mi>a</mi></mfrac></mtd></mtr>
+                <mtr><mtd><mi>Δ</mi><mi>θ</mi></mtd><mtd><mo>∝</mo><mfrac><mi>λ</mi><mrow><mi>N</mi><mi>d</mi></mrow></mfrac></mtd></mtr>
+              </mtable>
             </math>
           </div>
 
@@ -928,6 +935,11 @@
   }
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, baseUnit = "", sig = 3) {
     if (!Number.isFinite(val)) return "—";
     if (val === 0) return "0" + (baseUnit ? " " + baseUnit : "");
@@ -1092,34 +1104,61 @@
     const nEff = ph.mode === "single" ? 1 : (ph.mode === "double" ? 2 : Math.max(2, ph.N));
 
     const maxSub = ph.mode === "single"
-      ? mBlock(`<mtext>Single-slit mode: interference maxima do not apply</mtext>`)
+      ? `<p style="margin:2px 0;text-align:center;color:var(--muted);">Single-slit mode: interference maxima do not apply.</p>`
       : (ph.lambda < ph.d
-        ? mBlock(`<msub><mi>θ</mi><mn>1</mn></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(mBaseSI(ph.lambda, "m"), mBaseSI(ph.d, "m")) + `<mo>)</mo><mo>=</mo>${mVal(fmtSig(ph.thFirstMaxDeg, 3) + "°")}`) +
-          mBlock(`<msub><mi>y</mi><mrow><mn>1</mn><mo>,</mo><mtext>max</mtext></mrow></msub><mo>=</mo>${mBaseSI(ph.L, "m")}<mo>⋅</mo><mi>tan</mi><mo>(</mo>${mVal(fmtSig(ph.thFirstMaxDeg, 3) + "°")}<mo>)</mo><mo>=</mo>${mVal(fmtSI(ph.yFirstMax, "m", { zeroPrefix: "m" }))}`)
+        ? mAlign([
+            [`<msub><mi>θ</mi><mn>1</mn></msub>`, `<mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(mBaseSI(ph.lambda, "m"), mBaseSI(ph.d, "m")) + `<mo>)</mo>`],
+            ["", `<mo>=</mo>${mVal(fmtSig(ph.thFirstMaxDeg, 3) + "°")}`]
+          ]) +
+          mAlign([
+            [`<msub><mi>y</mi><mrow><mn>1</mn><mo>,</mo><mtext>max</mtext></mrow></msub>`, `<mo>=</mo>${mBaseSI(ph.L, "m")}<mo>⋅</mo><mi>tan</mi><mo>(</mo>${mVal(fmtSig(ph.thFirstMaxDeg, 3) + "°")}<mo>)</mo>`],
+            ["", `<mo>=</mo>${mVal(fmtSI(ph.yFirstMax, "m", { zeroPrefix: "m" }))}`]
+          ])
         : mBlock(`<mtext>No 1st order (λ ≥ d)</mtext>`));
 
     const minSub = ph.yFirstMin > 0
-      ? mBlock(`<msub><mi>θ</mi><mtext>min</mtext></msub><mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(mBaseSI(ph.lambda, "m"), mBaseSI(ph.a, "m")) + `<mo>)</mo><mo>=</mo>${mVal(fmtSig(ph.thFirstMinDeg, 3) + "°")}`) +
-        mBlock(`<msub><mi>y</mi><mn>1</mn></msub><mo>=</mo>${mBaseSI(ph.L, "m")}<mo>⋅</mo><mi>tan</mi><mo>(</mo>${mVal(fmtSig(ph.thFirstMinDeg, 3) + "°")}<mo>)</mo><mo>=</mo>${mVal(fmtSI(ph.yFirstMin, "m", { zeroPrefix: "m" }))}`) +
-        mBlock(`<mn>2</mn><msub><mi>y</mi><mn>1</mn></msub><mo>=</mo><mn>2</mn><mo>⋅</mo>${mBaseSI(ph.yFirstMin, "m")}<mo>=</mo>${mVal(fmtSI(2 * ph.yFirstMin, "m", { zeroPrefix: "m" }))}`)
+      ? mAlign([
+          [`<msub><mi>θ</mi><mtext>min</mtext></msub>`, `<mo>=</mo><mi>arcsin</mi><mo>(</mo>` + mFrac(mBaseSI(ph.lambda, "m"), mBaseSI(ph.a, "m")) + `<mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.thFirstMinDeg, 3) + "°")}`]
+        ]) +
+        mAlign([
+          [`<msub><mi>y</mi><mn>1</mn></msub>`, `<mo>=</mo>${mBaseSI(ph.L, "m")}<mo>⋅</mo><mi>tan</mi><mo>(</mo>${mVal(fmtSig(ph.thFirstMinDeg, 3) + "°")}<mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(fmtSI(ph.yFirstMin, "m", { zeroPrefix: "m" }))}`]
+        ]) +
+        mAlign([
+          [`<mn>2</mn><msub><mi>y</mi><mn>1</mn></msub>`, `<mo>=</mo><mn>2</mn><mo>⋅</mo>${mBaseSI(ph.yFirstMin, "m")}`],
+          ["", `<mo>=</mo>${mVal(fmtSI(2 * ph.yFirstMin, "m", { zeroPrefix: "m" }))}`]
+        ])
       : mBlock(`<mtext>No diffraction minimum (a ≤ λ)</mtext>`);
 
     const missSub = ph.mode === "single"
-      ? mBlock(`<mtext>Single-slit mode (no multi-slit interference orders)</mtext>`)
-      : mBlock(`<msub><mi>m</mi><mtext>miss</mtext></msub><mo>=</mo>` + mFrac(mBaseSI(ph.d, "m"), mBaseSI(ph.a, "m")) + `<mo>=</mo>${mVal(fmtSig(ph.missingOrder, 3))}`);
+      ? `<p style="margin:2px 0;text-align:center;color:var(--muted);">Single-slit mode (no multi-slit interference orders).</p>`
+      : mAlign([
+          [`<msub><mi>m</mi><mtext>miss</mtext></msub>`, `<mo>=</mo>` + mFrac(mBaseSI(ph.d, "m"), mBaseSI(ph.a, "m"))],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.missingOrder, 3))}`]
+        ]);
 
     const resSub = ph.mode === "single"
-      ? mBlock(`<mi>Δ</mi><mi>θ</mi><mo>=</mo>` + mFrac(mBaseSI(ph.lambda, "m"), mBaseSI(ph.a, "m")) + `<mo>=</mo>${mVal(fmtSig(ph.angResMrad, 3) + " mrad")}`)
-      : mBlock(`<mi>Δ</mi><mi>θ</mi><mo>=</mo>` + mFrac(mBaseSI(ph.lambda, "m"), `<mn>${nEff}</mn><mo>⋅</mo>${mBaseSI(ph.d, "m")}`) + `<mo>=</mo>${mVal(fmtSig(ph.angResMrad, 3) + " mrad")}`);
+      ? mAlign([
+          [`<mi>Δ</mi><mi>θ</mi>`, `<mo>=</mo>` + mFrac(mBaseSI(ph.lambda, "m"), mBaseSI(ph.a, "m"))],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.angResMrad, 3) + " mrad")}`]
+        ])
+      : mAlign([
+          [`<mi>Δ</mi><mi>θ</mi>`, `<mo>=</mo>` + mFrac(mBaseSI(ph.lambda, "m"), `<mn>${nEff}</mn><mo>⋅</mo>${mBaseSI(ph.d, "m")}`)],
+          ["", `<mo>=</mo>${mVal(fmtSig(ph.angResMrad, 3) + " mrad")}`]
+        ]);
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>1st-Order Interference Maximum (y₁,max, θ₁)</h3>` +
-      mBlock(`<mi>d</mi><mi>sin</mi><msub><mi>θ</mi><mn>1</mn></msub><mo>=</mo><mi>λ</mi><mspace width="0.5em"/><mo>,</mo><mspace width="0.5em"/><msub><mi>y</mi><mrow><mn>1</mn><mo>,</mo><mtext>max</mtext></mrow></msub><mo>=</mo><mi>L</mi><mi>tan</mi><msub><mi>θ</mi><mn>1</mn></msub>`) +
+      mBlock(`<mi>d</mi><mi>sin</mi><msub><mi>θ</mi><mn>1</mn></msub><mo>=</mo><mi>λ</mi>`) +
+      mBlock(`<msub><mi>y</mi><mrow><mn>1</mn><mo>,</mo><mtext>max</mtext></mrow></msub><mo>=</mo><mi>L</mi><mi>tan</mi><msub><mi>θ</mi><mn>1</mn></msub>`) +
       `<dl class="sym-list"><dt>λ</dt><dd>Optical wavelength (nm)</dd><dt>d, L</dt><dd>Slit center spacing (µm) and screen distance (m)</dd></dl>` +
       `<div class="work-sub">${maxSub}</div></div>`,
 
       `<div class="rich-card"><h3>1st Diffraction Minimum &amp; Central Width (y₁, 2y₁)</h3>` +
-      mBlock(`<mi>a</mi><mi>sin</mi><msub><mi>θ</mi><mtext>min</mtext></msub><mo>=</mo><mi>λ</mi><mspace width="0.5em"/><mo>,</mo><mspace width="0.5em"/><msub><mi>y</mi><mn>1</mn></msub><mo>=</mo><mi>L</mi><mi>tan</mi><msub><mi>θ</mi><mtext>min</mtext></msub><mspace width="0.5em"/><mo>,</mo><mspace width="0.5em"/><mi>W</mi><mo>=</mo><mn>2</mn><msub><mi>y</mi><mn>1</mn></msub>`) +
+      mBlock(`<mi>a</mi><mi>sin</mi><msub><mi>θ</mi><mtext>min</mtext></msub><mo>=</mo><mi>λ</mi>`) +
+      mBlock(`<msub><mi>y</mi><mn>1</mn></msub><mo>=</mo><mi>L</mi><mi>tan</mi><msub><mi>θ</mi><mtext>min</mtext></msub>`) +
+      mBlock(`<mi>W</mi><mo>=</mo><mn>2</mn><msub><mi>y</mi><mn>1</mn></msub>`) +
       `<dl class="sym-list"><dt>a</dt><dd>Single-slit aperture width (µm)</dd><dt>W = 2y₁</dt><dd>Full width of central diffraction lobe (m)</dd></dl>` +
       `<div class="work-sub">${minSub}</div></div>`,
 

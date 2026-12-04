@@ -132,12 +132,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 13px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -431,7 +438,9 @@
           <div class="rich-card">
             <h3>Computation Method (RK4 ODE Integrator)</h3>
             <p>The coupled nonlinear equations <math><mi>d</mi><mi>z</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mi>v</mi></math> and <math><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mo>−</mo><mi>g</mi><mo>+</mo><msub><mi>F</mi><mtext>brake</mtext></msub><mo>(</mo><mi>z</mi><mo>,</mo><mi>v</mi><mo>)</mo><mo>/</mo><mi>m</mi></math> have no closed-form solution for the single coil and are solved with a <strong>4th-order Runge-Kutta (RK4)</strong> integrator.</p>
-            <p>The step size scales automatically with peak magnetic damping at <math><mi>z</mi><mo>=</mo><mo>±</mo><mi>a</mi><mo>/</mo><mn>2</mn></math>: <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mo>min</mo><mo>(</mo><mn>0.5</mn><mspace width="0.2em"/><mtext>ms</mtext><mo>,</mo><mspace width="0.2em"/><mn>0.04</mn><mo>/</mo><mo>max</mo><mo>(</mo><mn>10</mn><mo>,</mo><msub><mi>γ</mi><mo>max</mo></msub><mo>)</mo><mo>)</mo></math>. RK4 achieves <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global truncation error, verified to converge within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>). The copper-pipe comparison evaluates the exact analytic terminal-speed exponential.</p>
+            <p>The step size scales automatically with peak magnetic damping at <math><mi>z</mi><mo>=</mo><mo>±</mo><mi>a</mi><mo>/</mo><mn>2</mn></math>:</p>
+            <math display="block"><mtable class="eq-align" displaystyle="true"><mtr><mtd><mi>Δ</mi><mi>t</mi></mtd><mtd><mo>=</mo><mo>min</mo><mo>(</mo><mn>0.5</mn><mspace width="0.2em"/><mtext>ms</mtext><mo>,</mo></mtd></mtr><mtr><mtd></mtd><mtd><mspace width="1.6em"/><mn>0.04</mn><mo>/</mo><mo>max</mo><mo>(</mo><mn>10</mn><mo>,</mo><msub><mi>γ</mi><mo>max</mo></msub><mo>)</mo><mo>)</mo></mtd></mtr></mtable></math>
+            <p>RK4 achieves <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global truncation error, verified to converge within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>). The copper-pipe comparison evaluates the exact analytic terminal-speed exponential.</p>
           </div>
         </div>
 
@@ -476,7 +485,8 @@
               <tbody id="sensBody"></tbody>
             </table>
             <math display="block"><mo>|</mo><mi>ε</mi><mo>|</mo><mo>∝</mo><mfrac><mrow><mi>N</mi><mi>μ</mi><mo>|</mo><mi>v</mi><mo>|</mo></mrow><msup><mi>a</mi><mn>2</mn></msup></mfrac></math>
-            <math display="block"><msub><mi>F</mi><mtext>brake</mtext></msub><mo>∝</mo><mfrac><mrow><msup><mi>N</mi><mn>2</mn></msup><msup><mi>μ</mi><mn>2</mn></msup><mo>|</mo><mi>v</mi><mo>|</mo></mrow><mrow><mi>R</mi><msup><mi>a</mi><mn>4</mn></msup></mrow></mfrac><mo>,</mo><mspace width="0.6em"/><msub><mi>v</mi><mi>t</mi></msub><mo>∝</mo><mfrac><mrow><mi>m</mi><msup><mi>a</mi><mn>4</mn></msup></mrow><mrow><msup><mi>μ</mi><mn>2</mn></msup><mi>σ</mi><mi>w</mi></mrow></mfrac></math>
+            <math display="block"><msub><mi>F</mi><mtext>brake</mtext></msub><mo>∝</mo><mfrac><mrow><msup><mi>N</mi><mn>2</mn></msup><msup><mi>μ</mi><mn>2</mn></msup><mo>|</mo><mi>v</mi><mo>|</mo></mrow><mrow><mi>R</mi><msup><mi>a</mi><mn>4</mn></msup></mrow></mfrac></math>
+            <math display="block"><msub><mi>v</mi><mi>t</mi></msub><mo>∝</mo><mfrac><mrow><mi>m</mi><msup><mi>a</mi><mn>4</mn></msup></mrow><mrow><msup><mi>μ</mi><mn>2</mn></msup><mi>σ</mi><mi>w</mi></mrow></mfrac></math>
           </div>
 
           <div class="rich-card">
@@ -1400,6 +1410,11 @@
   }
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   let activeTab = "controls";
   const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
@@ -1452,27 +1467,37 @@
     mount.innerHTML = `
       <div class="rich-card">
         <h3>Magnetic Flux (Φ<sub>B</sub>)</h3>
-        ${mBlock(`<msub><mi>Φ</mi><mi>B</mi></msub><mo>=</mo>${mFrac(`<msub><mi>μ</mi><mn>0</mn></msub><mi>μ</mi><msup><mi>a</mi><mn>2</mn></msup>`, `<mn>2</mn><msup><mi>r</mi><mn>3</mn></msup>`)}<mo>,</mo><mspace width="0.5em"/><mi>r</mi><mo>=</mo><msqrt><mrow><msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><msup><mi>z</mi><mn>2</mn></msup></mrow></msqrt>`)}
+        ${mBlock(`<msub><mi>Φ</mi><mi>B</mi></msub><mo>=</mo>${mFrac(`<msub><mi>μ</mi><mn>0</mn></msub><mi>μ</mi><msup><mi>a</mi><mn>2</mn></msup>`, `<mn>2</mn><msup><mi>r</mi><mn>3</mn></msup>`)}`)}
+        ${mBlock(`<mi>r</mi><mo>=</mo><msqrt><mrow><msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><msup><mi>z</mi><mn>2</mn></msup></mrow></msqrt>`)}
         <dl class="sym-list">
           <dt>μ₀</dt><dd>Permeability of free space (4π × 10⁻⁷ T·m/A)</dd>
           <dt>μ</dt><dd>Magnetic dipole moment (A·m²)</dd>
           <dt>a, z</dt><dd>Coil radius and magnet axial position (m)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<msub><mi>Φ</mi><mi>B</mi></msub><mo>=</mo>${mFrac(`<msub><mi>μ</mi><mn>0</mn></msub><mo>⋅</mo>${mBaseSI(m.dipole, "A·m²")}<mo>⋅</mo>${mPowBase(m.radius, "m", 2)}`, `<mn>2</mn><mo>⋅</mo>${mPowBase(r, "m", 3)}`)}<mo>=</mo>${mVal(sPhi)}`)}
+          ${mAlign([
+            [`<msub><mi>Φ</mi><mi>B</mi></msub>`, `<mo>=</mo><msub><mi>μ</mi><mn>0</mn></msub><mo>⋅</mo>${mBaseSI(m.dipole, "A·m²")}`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo>${mFrac(mPowBase(m.radius, "m", 2), `<mn>2</mn><mo>⋅</mo>${mPowBase(r, "m", 3)}`)}`],
+            ["", `<mo>=</mo>${mVal(sPhi)}`]
+          ])}
         </div>
       </div>
 
       <div class="rich-card">
         <h3>Induced EMF (ε)</h3>
-        ${mBlock(`<mi>ε</mi><mo>=</mo><mo>−</mo><mi>N</mi>${mFrac(`<mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub>`, `<mi>d</mi><mi>z</mi>`)}<mi>v</mi><mo>,</mo><mspace width="0.4em"/>${mFrac(`<mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub>`, `<mi>d</mi><mi>z</mi>`)}<mo>=</mo><mo>−</mo>${mFrac(`<mn>3</mn><msub><mi>μ</mi><mn>0</mn></msub><mi>μ</mi><msup><mi>a</mi><mn>2</mn></msup><mi>z</mi>`, `<mn>2</mn><msup><mi>r</mi><mn>5</mn></msup>`)}`)}
+        ${mBlock(`<mi>ε</mi><mo>=</mo><mo>−</mo><mi>N</mi>${mFrac(`<mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub>`, `<mi>d</mi><mi>z</mi>`)}<mi>v</mi>`)}
+        ${mBlock(`${mFrac(`<mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub>`, `<mi>d</mi><mi>z</mi>`)}<mo>=</mo><mo>−</mo>${mFrac(`<mn>3</mn><msub><mi>μ</mi><mn>0</mn></msub><mi>μ</mi><msup><mi>a</mi><mn>2</mn></msup><mi>z</mi>`, `<mn>2</mn><msup><mi>r</mi><mn>5</mn></msup>`)}`)}
         <dl class="sym-list">
           <dt>N</dt><dd>Number of coil turns (dimensionless)</dd>
           <dt>dΦ_B/dz</dt><dd>Axial magnetic flux gradient (Wb/m)</dd>
           <dt>v</dt><dd>Vertical velocity of magnet, downward negative (m/s)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<mi>ε</mi><mo>=</mo><mo>−</mo><mn>${sN}</mn><mo>⋅</mo><mo>(</mo>${mBaseSI(m.dPhiDz, "Wb/m")}<mo>)</mo><mo>⋅</mo><mo>(</mo>${mBaseSI(m.v, "m/s")}<mo>)</mo><mo>=</mo>${mVal(sEmf)}`)}
+          ${mAlign([
+            [`<mi>ε</mi>`, `<mo>=</mo><mo>−</mo><mn>${sN}</mn><mo>⋅</mo><mo>(</mo>${mBaseSI(m.dPhiDz, "Wb/m")}<mo>)</mo>`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo><mo>(</mo>${mBaseSI(m.v, "m/s")}<mo>)</mo>`],
+            ["", `<mo>=</mo>${mVal(sEmf)}`]
+          ])}
         </div>
       </div>
 
@@ -1484,7 +1509,10 @@
           <dt>R</dt><dd>Total coil circuit resistance (Ω)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(mBaseSI(m.emf, "V"), mBaseSI(m.Rcoil, "Ω"))}<mo>=</mo>${mVal(sI)}`)}
+          ${mAlign([
+            [`<mi>I</mi>`, `<mo>=</mo>${mFrac(mBaseSI(m.emf, "V"), mBaseSI(m.Rcoil, "Ω"))}`],
+            ["", `<mo>=</mo>${mVal(sI)}`]
+          ])}
         </div>
       </div>
 
@@ -1496,32 +1524,46 @@
           <dt>I</dt><dd>Induced coil current (A)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<msub><mi>F</mi><mtext>brake</mtext></msub><mo>=</mo><mn>${sN}</mn><mo>⋅</mo><mo>(</mo>${mBaseSI(m.I, "A")}<mo>)</mo><mo>⋅</mo><mo>(</mo>${mBaseSI(m.dPhiDz, "Wb/m")}<mo>)</mo><mo>=</mo>${mVal(sFb)}`)}
+          ${mAlign([
+            [`<msub><mi>F</mi><mtext>brake</mtext></msub>`, `<mo>=</mo><mn>${sN}</mn><mo>⋅</mo><mo>(</mo>${mBaseSI(m.I, "A")}<mo>)</mo>`],
+            ["", `<mspace width="0.9em"/><mo>⋅</mo><mo>(</mo>${mBaseSI(m.dPhiDz, "Wb/m")}<mo>)</mo>`],
+            ["", `<mo>=</mo>${mVal(sFb)}`]
+          ])}
         </div>
       </div>
 
       <div class="rich-card">
         <h3>Magnet Dynamics (z(t), v(t))</h3>
-        ${mBlock(`${mFrac(`<mi>d</mi><mi>v</mi>`, `<mi>d</mi><mi>t</mi>`)}<mo>=</mo><mo>−</mo><mi>g</mi><mo>+</mo>${mFrac(`<msub><mi>F</mi><mtext>brake</mtext></msub>`, `<mi>m</mi>`)}<mo>,</mo><mspace width="0.5em"/>${mFrac(`<mi>d</mi><mi>z</mi>`, `<mi>d</mi><mi>t</mi>`)}<mo>=</mo><mi>v</mi>`)}
+        ${mAlign([
+          [mFrac(`<mi>d</mi><mi>v</mi>`, `<mi>d</mi><mi>t</mi>`), `<mo>=</mo><mo>−</mo><mi>g</mi><mo>+</mo>${mFrac(`<msub><mi>F</mi><mtext>brake</mtext></msub>`, `<mi>m</mi>`)}`],
+          [mFrac(`<mi>d</mi><mi>z</mi>`, `<mi>d</mi><mi>t</mi>`), `<mo>=</mo><mi>v</mi>`]
+        ])}
         <dl class="sym-list">
           <dt>m</dt><dd>Magnet mass (kg)</dd>
           <dt>g</dt><dd>Gravitational acceleration (9.81 m/s²)</dd>
           <dt>z, v</dt><dd>Position (${sZ}) and velocity (${sV}) at current time t</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<mi>a</mi><mo>=</mo>${mFrac(`<mo>−</mo>${mBaseSI(mg, "N")}<mo>+</mo>${mBaseSI(m.Fbrake, "N")}`, mBaseSI(m.mass, "kg"))}<mo>=</mo>${mVal(sAcc)}`)}
+          ${mAlign([
+            [`<mi>a</mi>`, `<mo>=</mo>${mFrac(`<mo>−</mo>${mBaseSI(mg, "N")}<mo>+</mo>${mBaseSI(m.Fbrake, "N")}`, mBaseSI(m.mass, "kg"))}`],
+            ["", `<mo>=</mo>${mVal(sAcc)}`]
+          ])}
         </div>
       </div>
 
       <div class="rich-card">
         <h3>Copper Pipe Terminal Speed (v<sub>t</sub>)</h3>
-        ${mBlock(`<msub><mi>b</mi><mi>em</mi></msub><mo>=</mo>${mFrac(`<mn>45</mn>`, `<mn>1024</mn>`)}<mo>⋅</mo>${mFrac(`<msubsup><mi>μ</mi><mn>0</mn><mn>2</mn></msubsup><msup><mi>μ</mi><mn>2</mn></msup><mi>σ</mi><mi>w</mi>`, `<msup><mi>a</mi><mn>4</mn></msup>`)}<mo>,</mo><mspace width="0.4em"/><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(`<mi>m</mi><mi>g</mi>`, `<msub><mi>b</mi><mi>em</mi></msub>`)}`)}
+        ${mBlock(`<msub><mi>b</mi><mi>em</mi></msub><mo>=</mo>${mFrac(`<mn>45</mn>`, `<mn>1024</mn>`)}<mo>⋅</mo>${mFrac(`<msubsup><mi>μ</mi><mn>0</mn><mn>2</mn></msubsup><msup><mi>μ</mi><mn>2</mn></msup><mi>σ</mi><mi>w</mi>`, `<msup><mi>a</mi><mn>4</mn></msup>`)}`)}
+        ${mBlock(`<msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(`<mi>m</mi><mi>g</mi>`, `<msub><mi>b</mi><mi>em</mi></msub>`)}`)}
         <dl class="sym-list">
           <dt>σ, w</dt><dd>Copper conductivity (5.96 × 10⁷ S/m) and wall thickness (2.5 mm)</dd>
           <dt>b_em</dt><dd>Linear eddy-current drag coefficient (N·s/m)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(mBaseSI(mg, "N"), mBaseSI(m.bEm, "N·s/m"))}<mo>=</mo>${mVal(sVt)}`)}
+          ${mAlign([
+            [`<msub><mi>v</mi><mi>t</mi></msub>`, `<mo>=</mo>${mFrac(mBaseSI(mg, "N"), mBaseSI(m.bEm, "N·s/m"))}`],
+            ["", `<mo>=</mo>${mVal(sVt)}`]
+          ])}
         </div>
       </div>
     `;

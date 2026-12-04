@@ -132,12 +132,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -440,7 +447,9 @@
           <div class="rich-card">
             <h3>Computation Method (RK4 ODE Integrator)</h3>
             <p>The rod position and velocity satisfy <math><mi>d</mi><mi>x</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mi>v</mi></math> and <math><mi>m</mi><mo>(</mo><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>F</mi><mtext>app</mtext></msub><mo>−</mo><mo>(</mo><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mo>/</mo><mi>R</mi><mo>)</mo><mi>v</mi></math>, integrated numerically with a <strong>4th-order Runge-Kutta (RK4)</strong> scheme.</p>
-            <p>The step size scales automatically with the electromagnetic time constant: <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mo>max</mo><mo>(</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>6</mn></mrow></msup><mspace width="0.2em"/><mtext>s</mtext><mo>,</mo><mspace width="0.2em"/><mo>min</mo><mo>(</mo><mn>5</mn><mspace width="0.2em"/><mtext>ms</mtext><mo>,</mo><mspace width="0.2em"/><mi>τ</mi><mo>/</mo><mn>100</mn><mo>)</mo><mo>)</mo></math>. With <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global error, RK4 converges within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>) and matches the exact exponential solution to better than one part in <math><msup><mn>10</mn><mn>8</mn></msup></math> at default <math><mi>Δ</mi><mi>t</mi></math>.</p>
+            <p>The step size scales automatically with the electromagnetic time constant:</p>
+            <math display="block"><mtable class="eq-align" displaystyle="true"><mtr><mtd><mi>Δ</mi><mi>t</mi></mtd><mtd><mo>=</mo><mo>max</mo><mo>(</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>6</mn></mrow></msup><mspace width="0.2em"/><mtext>s</mtext><mo>,</mo></mtd></mtr><mtr><mtd></mtd><mtd><mspace width="1.8em"/><mo>min</mo><mo>(</mo><mn>5</mn><mspace width="0.2em"/><mtext>ms</mtext><mo>,</mo><mspace width="0.2em"/><mi>τ</mi><mo>/</mo><mn>100</mn><mo>)</mo><mo>)</mo></mtd></mtr></mtable></math>
+            <p>With <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global error, RK4 converges within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>) and matches the exact exponential solution to better than one part in <math><msup><mn>10</mn><mn>8</mn></msup></math> at default <math><mi>Δ</mi><mi>t</mi></math>.</p>
           </div>
         </div>
 
@@ -487,7 +496,8 @@
               <thead><tr><th>Quantity</th><th>Value</th><th>Dir</th><th>Δ</th></tr></thead>
               <tbody id="sensBody"></tbody>
             </table>
-            <math display="block"><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>F</mi><mtext>app</mtext></msub><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac><mo>,</mo><mspace width="0.6em"/><mi>τ</mi><mo>=</mo><mfrac><mrow><mi>m</mi><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math>
+            <math display="block"><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>F</mi><mtext>app</mtext></msub><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math>
+            <math display="block"><mi>τ</mi><mo>=</mo><mfrac><mrow><mi>m</mi><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math>
             <math display="block"><msub><mi>P</mi><mrow><mtext>elec</mtext><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><msub><mi>F</mi><mtext>app</mtext></msub><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mfrac><mrow><msubsup><mi>F</mi><mtext>app</mtext><mn>2</mn></msubsup><mi>R</mi></mrow><mrow><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math>
           </div>
 
@@ -1269,6 +1279,11 @@
   }
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   let activeTab = "controls";
   const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
@@ -1324,7 +1339,10 @@
           <dt>v</dt><dd>Instantaneous rod speed (m/s)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<mi>ε</mi><mo>=</mo>${mBaseSI(mod.B, "T")}<mo>⋅</mo>${mBaseSI(mod.L, "m")}<mo>⋅</mo>${mBaseSI(mod.v, "m/s")}<mo>=</mo>${mVal(sEmf)}`)}
+          ${mAlign([
+            [`<mi>ε</mi>`, `<mo>=</mo>${mBaseSI(mod.B, "T")}<mo>⋅</mo>${mBaseSI(mod.L, "m")}<mo>⋅</mo>${mBaseSI(mod.v, "m/s")}`],
+            ["", `<mo>=</mo>${mVal(sEmf)}`]
+          ])}
         </div>
       </div>
 
@@ -1336,33 +1354,47 @@
           <dt>I</dt><dd>Induced loop current, CCW for rightward motion (A)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(mBaseSI(mod.emf, "V"), mBaseSI(mod.R, "Ω"))}<mo>=</mo>${mVal(sI)}`)}
+          ${mAlign([
+            [`<mi>I</mi>`, `<mo>=</mo>${mFrac(mBaseSI(mod.emf, "V"), mBaseSI(mod.R, "Ω"))}`],
+            ["", `<mo>=</mo>${mVal(sI)}`]
+          ])}
         </div>
       </div>
 
       <div class="rich-card">
         <h3>Terminal Speed (v<sub>t</sub>) &amp; Magnetic Braking (F<sub>B</sub>)</h3>
-        ${mBlock(`<msub><mi>F</mi><mi>B</mi></msub><mo>=</mo><mi>B</mi><mi>L</mi><mi>I</mi><mo>=</mo>${mFrac(`<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mi>v</mi>`, `<mi>R</mi>`)}<mo>,</mo><mspace width="0.5em"/><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(`<msub><mi>F</mi><mtext>app</mtext></msub><mi>R</mi>`, `<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup>`)}`)}
+        ${mAlign([
+          [`<msub><mi>F</mi><mi>B</mi></msub>`, `<mo>=</mo><mi>B</mi><mi>L</mi><mi>I</mi><mo>=</mo>${mFrac(`<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mi>v</mi>`, `<mi>R</mi>`)}`],
+          [`<msub><mi>v</mi><mi>t</mi></msub>`, `<mo>=</mo>${mFrac(`<msub><mi>F</mi><mtext>app</mtext></msub><mi>R</mi>`, `<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup>`)}`]
+        ])}
         <dl class="sym-list">
           <dt>F_app</dt><dd>External pulling force on rod (N)</dd>
           <dt>F_B</dt><dd>Opposing magnetic Lorentz braking force (${sFb})</dd>
           <dt>v_t</dt><dd>Steady terminal speed where F_B balances F_app (m/s)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<msub><mi>v</mi><mi>t</mi></msub><mo>=</mo>${mFrac(`${mBaseSI(mod.Fapp, "N")}<mo>⋅</mo>${mBaseSI(mod.R, "Ω")}`, `${mPowBase(mod.B, "T", 2)}<mo>⋅</mo>${mPowBase(mod.L, "m", 2)}`)}<mo>=</mo>${mVal(sVt)}`)}
+          ${mAlign([
+            [`<msub><mi>v</mi><mi>t</mi></msub>`, `<mo>=</mo>${mFrac(`${mBaseSI(mod.Fapp, "N")}<mo>⋅</mo>${mBaseSI(mod.R, "Ω")}`, `${mPowBase(mod.B, "T", 2)}<mo>⋅</mo>${mPowBase(mod.L, "m", 2)}`)}`],
+            ["", `<mo>=</mo>${mVal(sVt)}`]
+          ])}
         </div>
       </div>
 
       <div class="rich-card">
         <h3>Speed Trajectory (v(t)) &amp; Time Constant (τ)</h3>
-        ${mBlock(`<mi>τ</mi><mo>=</mo>${mFrac(`<mi>m</mi><mi>R</mi>`, `<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup>`)}<mo>,</mo><mspace width="0.5em"/><mi>v</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><mo>(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>−</mo><msub><mi>v</mi><mi>t</mi></msub><mo>)</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup>`)}
+        ${mBlock(`<mi>τ</mi><mo>=</mo>${mFrac(`<mi>m</mi><mi>R</mi>`, `<msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup>`)}`)}
+        ${mBlock(`<mi>v</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>v</mi><mi>t</mi></msub><mo>+</mo><mo>(</mo><msub><mi>v</mi><mn>0</mn></msub><mo>−</mo><msub><mi>v</mi><mi>t</mi></msub><mo>)</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup>`)}
         <dl class="sym-list">
           <dt>m</dt><dd>Sliding rod mass (${sM})</dd>
           <dt>τ</dt><dd>Electromagnetic damping time constant (${sTau})</dd>
           <dt>v₀, t</dt><dd>Initial speed (${sV0}) and elapsed time (${sT})</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<mi>v</mi><mo>(</mo>${mBaseSI(mod.t, "s")}<mo>)</mo><mo>=</mo>${mBaseSI(mod.vTerminal, "m/s")}<mo>+</mo><mo>(</mo>${mBaseSI(mod.v0, "m/s")}<mo>−</mo>${mBaseSI(mod.vTerminal, "m/s")}<mo>)</mo><mo>⋅</mo><mn>${expStr}</mn><mo>=</mo>${mVal(sV)}`)}
+          ${mAlign([
+            ["", `<mi>v</mi><mo>(</mo>${mBaseSI(mod.t, "s")}<mo>)</mo><mo>=</mo>${mBaseSI(mod.vTerminal, "m/s")}`],
+            ["", `<mspace width="1.0em"/><mo>+</mo><mo>(</mo>${mBaseSI(mod.v0, "m/s")}<mo>−</mo>${mBaseSI(mod.vTerminal, "m/s")}<mo>)</mo><mo>⋅</mo><mn>${expStr}</mn>`],
+            ["", `<mspace width="1.0em"/><mo>=</mo>${mVal(sV)}`]
+          ])}
         </div>
       </div>
 
@@ -1373,7 +1405,10 @@
           <dt>P_mech</dt><dd>Rate of work done by external pulling agent (W)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<msub><mi>P</mi><mtext>mech</mtext></msub><mo>=</mo>${mBaseSI(mod.Fapp, "N")}<mo>⋅</mo>${mBaseSI(mod.v, "m/s")}<mo>=</mo>${mVal(sPm)}`)}
+          ${mAlign([
+            [`<msub><mi>P</mi><mtext>mech</mtext></msub>`, `<mo>=</mo>${mBaseSI(mod.Fapp, "N")}<mo>⋅</mo>${mBaseSI(mod.v, "m/s")}`],
+            ["", `<mo>=</mo>${mVal(sPm)}`]
+          ])}
         </div>
       </div>
 
@@ -1384,7 +1419,10 @@
           <dt>P_elec</dt><dd>Joule heating rate in resistor R (W); equals P_mech at terminal speed</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<msub><mi>P</mi><mtext>elec</mtext></msub><mo>=</mo>${mPowBase(mod.I, "A", 2)}<mo>⋅</mo>${mBaseSI(mod.R, "Ω")}<mo>=</mo>${mVal(sPe)}`)}
+          ${mAlign([
+            [`<msub><mi>P</mi><mtext>elec</mtext></msub>`, `<mo>=</mo>${mPowBase(mod.I, "A", 2)}<mo>⋅</mo>${mBaseSI(mod.R, "Ω")}`],
+            ["", `<mo>=</mo>${mVal(sPe)}`]
+          ])}
         </div>
       </div>
     `;

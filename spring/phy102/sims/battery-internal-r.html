@@ -133,12 +133,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -1215,6 +1222,11 @@
   const mSubT = (b, s) => `<msub><mi>${b}</mi><mtext>${s}</mtext></msub>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, unit = "", plus = false) {
     if (!Number.isFinite(val)) return "—";
     const v = snap0(val, 1e-14);
@@ -1444,25 +1456,40 @@
           <dt>ε</dt><dd>Open-circuit battery EMF (V)</dd>
           <dt>r_int, R_L</dt><dd>Internal and load resistances (Ω)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>I</mi><mo>=</mo>${mFrac(bE, `${bRi}<mo>+</mo>${bRL}`)}<mo>=</mo>${mVal(sI)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [`<mi>I</mi>`, `<mo>=</mo>${mFrac(bE, `${bRi}<mo>+</mo>${bRL}`)}`],
+          ["", `<mo>=</mo>${mVal(sI)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
         <h3>Terminal Voltage</h3>
-        ${mBlock(`${mSubT("V", "term")}<mo>=</mo><mi>ε</mi><mo>−</mo><mi>I</mi>${mSubT("r", "int")}<mo>=</mo><mi>ε</mi>${mFrac(mSub("R", "L"), `${mSubT("r", "int")}<mo>+</mo>${mSub("R", "L")}`)}`)}
+        ${mAlign([
+          [mSubT("V", "term"), `<mo>=</mo><mi>ε</mi><mo>−</mo><mi>I</mi>${mSubT("r", "int")}`],
+          ["", `<mo>=</mo><mi>ε</mi>${mFrac(mSub("R", "L"), `${mSubT("r", "int")}<mo>+</mo>${mSub("R", "L")}`)}`]
+        ])}
         <dl class="sym-list">
           <dt>I r_int</dt><dd>Internal voltage sag under load (V)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSubT("V", "term")}<mo>=</mo>${bE}<mo>−</mo>${bI}<mo>⋅</mo>${bRi}<mo>=</mo>${mVal(sVt)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSubT("V", "term"), `<mo>=</mo>${bE}<mo>−</mo>${bI}<mo>⋅</mo>${bRi}`],
+          ["", `<mo>=</mo>${mVal(sVt)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
         <h3>Load Power</h3>
-        ${mBlock(`${mSub("P", "L")}<mo>=</mo>${mSup("<mi>I</mi>", "<mn>2</mn>")}${mSub("R", "L")}<mo>=</mo>${mFrac(`${mSup("<mi>ε</mi>", "<mn>2</mn>")}${mSub("R", "L")}`, mSup(`<mo>(</mo>${mSubT("r", "int")}<mo>+</mo>${mSub("R", "L")}<mo>)</mo>`, "<mn>2</mn>"))}`)}
+        ${mAlign([
+          [mSub("P", "L"), `<mo>=</mo>${mSup("<mi>I</mi>", "<mn>2</mn>")}${mSub("R", "L")}`],
+          ["", `<mo>=</mo>${mFrac(`${mSup("<mi>ε</mi>", "<mn>2</mn>")}${mSub("R", "L")}`, mSup(`<mo>(</mo>${mSubT("r", "int")}<mo>+</mo>${mSub("R", "L")}<mo>)</mo>`, "<mn>2</mn>"))}`]
+        ])}
         <dl class="sym-list">
           <dt>P_L</dt><dd>Useful electrical power delivered to load (W)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSub("P", "L")}<mo>=</mo>${mSup(`<mo>(</mo>${bI}<mo>)</mo>`, "<mn>2</mn>")}<mo>⋅</mo>${bRL}<mo>=</mo>${mVal(sPl)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSub("P", "L"), `<mo>=</mo>${mSup(`<mo>(</mo>${bI}<mo>)</mo>`, "<mn>2</mn>")}<mo>⋅</mo>${bRL}`],
+          ["", `<mo>=</mo>${mVal(sPl)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1471,7 +1498,10 @@
         <dl class="sym-list">
           <dt>Condition</dt><dd>Achieved at matched load R_L = r_int (W)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSubT("P", "max")}<mo>=</mo>${mFrac(mSup(`<mo>(</mo>${bE}<mo>)</mo>`, "<mn>2</mn>"), `<mn>4</mn><mo>⋅</mo>${bRi}`)}<mo>=</mo>${mVal(sPm)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSubT("P", "max"), `<mo>=</mo>${mFrac(mSup(`<mo>(</mo>${bE}<mo>)</mo>`, "<mn>2</mn>"), `<mn>4</mn><mo>⋅</mo>${bRi}`)}`],
+          ["", `<mo>=</mo>${mVal(sPm)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1480,7 +1510,10 @@
         <dl class="sym-list">
           <dt>η</dt><dd>Fraction of battery power reaching load (%)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`<mi>η</mi><mo>=</mo>${mFrac(bRL, `${bRi}<mo>+</mo>${bRL}`)}<mo>=</mo>${mVal(sEff)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [`<mi>η</mi>`, `<mo>=</mo>${mFrac(bRL, `${bRi}<mo>+</mo>${bRL}`)}`],
+          ["", `<mo>=</mo>${mVal(sEff)}`]
+        ])}</div>
       </div>`,
 
       `<div class="rich-card">
@@ -1489,7 +1522,10 @@
         <dl class="sym-list">
           <dt>P_int</dt><dd>Joule heat wasted inside the battery (W)</dd>
         </dl>
-        <div class="work-sub">${mBlock(`${mSubT("P", "int")}<mo>=</mo>${mSup(`<mo>(</mo>${bI}<mo>)</mo>`, "<mn>2</mn>")}<mo>⋅</mo>${bRi}<mo>=</mo>${mVal(sPi)}`)}</div>
+        <div class="work-sub">${mAlign([
+          [mSubT("P", "int"), `<mo>=</mo>${mSup(`<mo>(</mo>${bI}<mo>)</mo>`, "<mn>2</mn>")}<mo>⋅</mo>${bRi}`],
+          ["", `<mo>=</mo>${mVal(sPi)}`]
+        ])}</div>
       </div>`
     ].join("");
   }

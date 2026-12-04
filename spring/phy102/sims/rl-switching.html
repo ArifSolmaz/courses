@@ -130,12 +130,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -458,8 +465,10 @@
               <thead><tr><th>Quantity</th><th>Value</th><th>Dir</th><th>Δ</th></tr></thead>
               <tbody id="sensBody"></tbody>
             </table>
-            <math display="block"><msub><mi>τ</mi><mtext>rise</mtext></msub><mo>=</mo><mfrac><mi>L</mi><mi>R</mi></mfrac><mo>,</mo><mspace width="0.6em"/><msub><mi>τ</mi><mtext>decay</mtext></msub><mo>=</mo><mfrac><mi>L</mi><mrow><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub></mrow></mfrac></math>
-            <math display="block"><msub><mi>V</mi><mtext>peak</mtext></msub><mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>+</mo><mfrac><msub><mi>R</mi><mtext>snub</mtext></msub><mi>R</mi></mfrac><mo>)</mo><mo>,</mo><mspace width="0.5em"/><msub><mi>U</mi><mrow><mi>B</mi><mo>,</mo><mn>0</mn></mrow></msub><mo>=</mo><mfrac><mrow><mi>L</mi><msubsup><mi>V</mi><mn>0</mn><mn>2</mn></msubsup></mrow><mrow><mn>2</mn><msup><mi>R</mi><mn>2</mn></msup></mrow></mfrac></math>
+            <math display="block"><msub><mi>τ</mi><mtext>rise</mtext></msub><mo>=</mo><mfrac><mi>L</mi><mi>R</mi></mfrac></math>
+            <math display="block"><msub><mi>τ</mi><mtext>decay</mtext></msub><mo>=</mo><mfrac><mi>L</mi><mrow><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub></mrow></mfrac></math>
+            <math display="block"><msub><mi>V</mi><mtext>peak</mtext></msub><mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>+</mo><mfrac><msub><mi>R</mi><mtext>snub</mtext></msub><mi>R</mi></mfrac><mo>)</mo></math>
+            <math display="block"><msub><mi>U</mi><mrow><mi>B</mi><mo>,</mo><mn>0</mn></mrow></msub><mo>=</mo><mfrac><mrow><mi>L</mi><msubsup><mi>V</mi><mn>0</mn><mn>2</mn></msubsup></mrow><mrow><mn>2</mn><msup><mi>R</mi><mn>2</mn></msup></mrow></mfrac></math>
           </div>
 
           <div class="rich-card">
@@ -1402,6 +1411,11 @@
   }
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
 
   let activeTab = "controls";
   const tabBtns = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
@@ -1450,29 +1464,59 @@
       ? mBlock(`<mi>τ</mi><mo>=</mo>${mFrac(`<mi>L</mi>`, `<mi>R</mi>`)}`)
       : mBlock(`<mi>τ</mi><mo>=</mo>${mFrac(`<mi>L</mi>`, `<mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub>`)}`);
     const tauSub = isRise
-      ? mBlock(`<mi>τ</mi><mo>=</mo>${mFrac(mBaseSI(mod.L, "H"), mBaseSI(mod.R, "Ω"))}<mo>=</mo>${mVal(sTau)}`)
-      : mBlock(`<mi>τ</mi><mo>=</mo>${mFrac(mBaseSI(mod.L, "H"), `${mBaseSI(mod.R, "Ω")}<mo>+</mo>${mBaseSI(mod.Rsnub, "Ω")}`)}<mo>=</mo>${mVal(sTau)}`);
+      ? mAlign([
+          [`<mi>τ</mi>`, `<mo>=</mo>${mFrac(mBaseSI(mod.L, "H"), mBaseSI(mod.R, "Ω"))}`],
+          ["", `<mo>=</mo>${mVal(sTau)}`]
+        ])
+      : mAlign([
+          [`<mi>τ</mi>`, `<mo>=</mo>${mFrac(mBaseSI(mod.L, "H"), `${mBaseSI(mod.R, "Ω")}<mo>+</mo>${mBaseSI(mod.Rsnub, "Ω")}`)}`],
+          ["", `<mo>=</mo>${mVal(sTau)}`]
+        ]);
 
     const curEq = isRise
-      ? mBlock(`<mi>I</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup><mo>)</mo><mo>,</mo><mspace width="0.5em"/><msub><mi>I</mi><mn>0</mn></msub><mo>=</mo>${mFrac(`<msub><mi>V</mi><mn>0</mn></msub>`, `<mi>R</mi>`)}`)
-      : mBlock(`<mi>I</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup><mo>,</mo><mspace width="0.5em"/><msub><mi>I</mi><mn>0</mn></msub><mo>=</mo>${mFrac(`<msub><mi>V</mi><mn>0</mn></msub>`, `<mi>R</mi>`)}`);
+      ? mBlock(`<mi>I</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup><mo>)</mo>`)
+        + mBlock(`<msub><mi>I</mi><mn>0</mn></msub><mo>=</mo>${mFrac(`<msub><mi>V</mi><mn>0</mn></msub>`, `<mi>R</mi>`)}`)
+      : mBlock(`<mi>I</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup>`)
+        + mBlock(`<msub><mi>I</mi><mn>0</mn></msub><mo>=</mo>${mFrac(`<msub><mi>V</mi><mn>0</mn></msub>`, `<mi>R</mi>`)}`);
     const curSub = isRise
-      ? mBlock(`<mi>I</mi><mo>(</mo>${mBaseSI(mod.t, "s")}<mo>)</mo><mo>=</mo>${mBaseSI(mod.I0, "A")}<mo>⋅</mo><mo>(</mo><mn>1</mn><mo>−</mo><mn>${expStr}</mn><mo>)</mo><mo>=</mo>${mVal(sIa)}`)
-      : mBlock(`<mi>I</mi><mo>(</mo>${mBaseSI(mod.t, "s")}<mo>)</mo><mo>=</mo>${mBaseSI(mod.I0, "A")}<mo>⋅</mo><mn>${expStr}</mn><mo>=</mo>${mVal(sIa)}`);
+      ? mAlign([
+          [`<mi>I</mi><mo>(</mo>${mBaseSI(mod.t, "s")}<mo>)</mo>`, `<mo>=</mo>${mBaseSI(mod.I0, "A")}`],
+          ["", `<mspace width="0.9em"/><mo>⋅</mo><mo>(</mo><mn>1</mn><mo>−</mo><mn>${expStr}</mn><mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(sIa)}`]
+        ])
+      : mAlign([
+          [`<mi>I</mi><mo>(</mo>${mBaseSI(mod.t, "s")}<mo>)</mo>`, `<mo>=</mo>${mBaseSI(mod.I0, "A")}<mo>⋅</mo><mn>${expStr}</mn>`],
+          ["", `<mo>=</mo>${mVal(sIa)}`]
+        ]);
 
     const vlEq = isRise
       ? mBlock(`<msub><mi>V</mi><mi>L</mi></msub><mo>=</mo><mi>L</mi>${mFrac(`<mi>d</mi><mi>I</mi>`, `<mi>d</mi><mi>t</mi>`)}<mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mo>−</mo><mi>I</mi><mi>R</mi>`)
-      : mBlock(`<msub><mi>V</mi><mi>L</mi></msub><mo>=</mo><mi>L</mi>${mFrac(`<mi>d</mi><mi>I</mi>`, `<mi>d</mi><mi>t</mi>`)}<mo>=</mo><mo>−</mo><mi>I</mi><mo>(</mo><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>)</mo>`);
+      : mAlign([
+          [`<msub><mi>V</mi><mi>L</mi></msub>`, `<mo>=</mo><mi>L</mi>${mFrac(`<mi>d</mi><mi>I</mi>`, `<mi>d</mi><mi>t</mi>`)}`],
+          ["", `<mo>=</mo><mo>−</mo><mi>I</mi><mo>(</mo><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>)</mo>`]
+        ]);
     const vlSub = isRise
-      ? mBlock(`<msub><mi>V</mi><mi>L</mi></msub><mo>=</mo>${mBaseSI(mod.V0, "V")}<mo>−</mo>${mBaseSI(mod.I, "A")}<mo>⋅</mo>${mBaseSI(mod.R, "Ω")}<mo>=</mo>${mVal(sVl)}`)
-      : mBlock(`<msub><mi>V</mi><mi>L</mi></msub><mo>=</mo><mo>−</mo>${mBaseSI(mod.I, "A")}<mo>⋅</mo>${mBaseSI(mod.Reff, "Ω")}<mo>=</mo>${mVal(sVl)}`);
+      ? mAlign([
+          [`<msub><mi>V</mi><mi>L</mi></msub>`, `<mo>=</mo>${mBaseSI(mod.V0, "V")}<mo>−</mo>${mBaseSI(mod.I, "A")}<mo>⋅</mo>${mBaseSI(mod.R, "Ω")}`],
+          ["", `<mo>=</mo>${mVal(sVl)}`]
+        ])
+      : mAlign([
+          [`<msub><mi>V</mi><mi>L</mi></msub>`, `<mo>=</mo><mo>−</mo>${mBaseSI(mod.I, "A")}<mo>⋅</mo>${mBaseSI(mod.Reff, "Ω")}`],
+          ["", `<mo>=</mo>${mVal(sVl)}`]
+        ]);
 
     const vpkEq = isRise
       ? mBlock(`<msub><mi>V</mi><mtext>peak</mtext></msub><mo>=</mo><msub><mi>V</mi><mn>0</mn></msub>`)
-      : mBlock(`<msub><mi>V</mi><mtext>peak</mtext></msub><mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><mo>(</mo><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>)</mo><mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>+</mo>${mFrac(`<msub><mi>R</mi><mtext>snub</mtext></msub>`, `<mi>R</mi>`)}<mo>)</mo>`);
+      : mAlign([
+          [`<msub><mi>V</mi><mtext>peak</mtext></msub>`, `<mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><mo>(</mo><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>)</mo>`],
+          ["", `<mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>+</mo>${mFrac(`<msub><mi>R</mi><mtext>snub</mtext></msub>`, `<mi>R</mi>`)}<mo>)</mo>`]
+        ]);
     const vpkSub = isRise
       ? mBlock(`<msub><mi>V</mi><mtext>peak</mtext></msub><mo>=</mo>${mVal(sVpk)}`)
-      : mBlock(`<msub><mi>V</mi><mtext>peak</mtext></msub><mo>=</mo>${mBaseSI(mod.I0, "A")}<mo>⋅</mo><mo>(</mo>${mBaseSI(mod.R, "Ω")}<mo>+</mo>${mBaseSI(mod.Rsnub, "Ω")}<mo>)</mo><mo>=</mo>${mVal(sVpk)}`);
+      : mAlign([
+          [`<msub><mi>V</mi><mtext>peak</mtext></msub>`, `<mo>=</mo>${mBaseSI(mod.I0, "A")}<mo>⋅</mo><mo>(</mo>${mBaseSI(mod.R, "Ω")}<mo>+</mo>${mBaseSI(mod.Rsnub, "Ω")}<mo>)</mo>`],
+          ["", `<mo>=</mo>${mVal(sVpk)}`]
+        ]);
 
     mount.innerHTML = `
       <div class="rich-card">
@@ -1522,7 +1566,10 @@
           <dt>U_B</dt><dd>Energy stored in the inductor's magnetic field (J)</dd>
         </dl>
         <div class="work-sub">
-          ${mBlock(`<msub><mi>U</mi><mi>B</mi></msub><mo>=</mo>${mFrac(`<mn>1</mn>`, `<mn>2</mn>`)}<mo>⋅</mo>${mBaseSI(mod.L, "H")}<mo>⋅</mo>${mPowBase(mod.I, "A", 2)}<mo>=</mo>${mVal(sUb)}`)}
+          ${mAlign([
+            [`<msub><mi>U</mi><mi>B</mi></msub>`, `<mo>=</mo>${mFrac(`<mn>1</mn>`, `<mn>2</mn>`)}<mo>⋅</mo>${mBaseSI(mod.L, "H")}<mo>⋅</mo>${mPowBase(mod.I, "A", 2)}`],
+            ["", `<mo>=</mo>${mVal(sUb)}`]
+          ])}
         </div>
       </div>
     `;

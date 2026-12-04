@@ -135,12 +135,19 @@
   math { font-size: 13.5px; color: var(--ink); }
   math[display="block"] {
     margin: 5px 0; padding: 4px 6px;
-    font-size: 15px; overflow-x: auto; overflow-y: hidden;
+    font-size: 15px; overflow: visible;
     background: var(--bg); border-radius: 4px;
   }
-  .work-sub math[display="block"] {
-    background: #f0f9ff; border-left: 2px solid var(--accent); font-size: 14px;
+  .work-sub {
+    background: #f0f9ff; border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 4px 6px; margin: 5px 0;
   }
+  .work-sub math[display="block"] {
+    background: transparent; border-left: 0; border-radius: 0;
+    margin: 2px 0; padding: 1px 2px; font-size: 14px; overflow: visible;
+  }
+  mtable.eq-align mtd { padding: 2px 1px; text-align: left; }
+  mtable.eq-align mtd:first-child { text-align: right; padding-right: 0; }
   .sym-list {
     display: grid; grid-template-columns: auto 1fr; gap: 2px 8px;
     font-size: 12px; color: var(--muted); margin: 4px 0;
@@ -473,7 +480,8 @@
             </table>
             <math display="block">
               <mtext>OPD</mtext><mo>=</mo><mn>2</mn><msub><mi>n</mi><mi>f</mi></msub><mi>t</mi>
-              <mspace width="0.7em"/><mo>,</mo><mspace width="0.7em"/>
+            </math>
+            <math display="block">
               <msub><mi>n</mi><mtext>opt</mtext></msub><mo>=</mo><msqrt><mrow><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>3</mn></msub></mrow></msqrt>
             </math>
           </div>
@@ -1349,6 +1357,11 @@
   const mFrac = (n, d) => `<mfrac><mrow>${n}</mrow><mrow>${d}</mrow></mfrac>`;
   const mSup = (b, p) => `<msup><mrow>${b}</mrow><mrow>${p}</mrow></msup>`;
   const mBlock = inner => `<math display="block">${inner}</math>`;
+  const mAlign = rows => mBlock(
+    `<mtable class="eq-align" displaystyle="true">` +
+    rows.map(([l, r]) => `<mtr><mtd>${l}</mtd><mtd>${r}</mtd></mtr>`).join("") +
+    `</mtable>`
+  );
   function fmtBaseSI(val, baseUnit = "", sig = 3) {
     if (!Number.isFinite(val)) return "—";
     if (val === 0) return "0" + (baseUnit ? " " + baseUnit : "");
@@ -1511,20 +1524,30 @@
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>Reflection Phase Shifts &amp; Fresnel Coefficients</h3>` +
-      mBlock(`<msub><mi>r</mi><mn>1</mn></msub><mo>=</mo>` + mFrac(`<mrow><msub><mi>n</mi><mn>1</mn></msub><mo>−</mo><msub><mi>n</mi><mi>f</mi></msub></mrow>`, `<mrow><msub><mi>n</mi><mn>1</mn></msub><mo>+</mo><msub><mi>n</mi><mi>f</mi></msub></mrow>`) +
-        `<mspace width="0.6em"/><mo>,</mo><mspace width="0.6em"/><msub><mi>r</mi><mn>2</mn></msub><mo>=</mo>` + mFrac(`<mrow><msub><mi>n</mi><mi>f</mi></msub><mo>−</mo><msub><mi>n</mi><mn>3</mn></msub></mrow>`, `<mrow><msub><mi>n</mi><mi>f</mi></msub><mo>+</mo><msub><mi>n</mi><mn>3</mn></msub></mrow>`)) +
+      mBlock(`<msub><mi>r</mi><mn>1</mn></msub><mo>=</mo>` + mFrac(`<mrow><msub><mi>n</mi><mn>1</mn></msub><mo>−</mo><msub><mi>n</mi><mi>f</mi></msub></mrow>`, `<mrow><msub><mi>n</mi><mn>1</mn></msub><mo>+</mo><msub><mi>n</mi><mi>f</mi></msub></mrow>`)) +
+      mBlock(`<msub><mi>r</mi><mn>2</mn></msub><mo>=</mo>` + mFrac(`<mrow><msub><mi>n</mi><mi>f</mi></msub><mo>−</mo><msub><mi>n</mi><mn>3</mn></msub></mrow>`, `<mrow><msub><mi>n</mi><mi>f</mi></msub><mo>+</mo><msub><mi>n</mi><mn>3</mn></msub></mrow>`)) +
       `<dl class="sym-list"><dt>n₁, n_f, n₃</dt><dd>Incident, film, and substrate refractive indices (—)</dd><dt>r₁, r₂</dt><dd>Normal-incidence Fresnel amplitude reflectivities (r &lt; 0 gives a π shift)</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<msub><mi>r</mi><mn>1</mn></msub><mo>=</mo>` + mFrac(`${mVal(fmtSig(ph.n1, 3))}<mo>−</mo>${mVal(fmtSig(ph.nFilm, 3))}`, `${mVal(fmtSig(ph.n1, 3))}<mo>+</mo>${mVal(fmtSig(ph.nFilm, 3))}`) + `<mo>=</mo>${mVal(fmtSig(r1, 3))}<mspace width="0.5em"/><mo>,</mo><mspace width="0.5em"/><msub><mi>r</mi><mn>2</mn></msub><mo>=</mo>${mVal(fmtSig(r2, 3))}`) +
+      mAlign([
+        [`<msub><mi>r</mi><mn>1</mn></msub>`, `<mo>=</mo>` + mFrac(`${mVal(fmtSig(ph.n1, 3))}<mo>−</mo>${mVal(fmtSig(ph.nFilm, 3))}`, `${mVal(fmtSig(ph.n1, 3))}<mo>+</mo>${mVal(fmtSig(ph.nFilm, 3))}`) + `<mo>=</mo>${mVal(fmtSig(r1, 3))}`],
+        [`<msub><mi>r</mi><mn>2</mn></msub>`, `<mo>=</mo>` + mFrac(`${mVal(fmtSig(ph.nFilm, 3))}<mo>−</mo>${mVal(fmtSig(ph.n3, 3))}`, `${mVal(fmtSig(ph.nFilm, 3))}<mo>+</mo>${mVal(fmtSig(ph.n3, 3))}`) + `<mo>=</mo>${mVal(fmtSig(r2, 3))}`]
+      ]) +
       mBlock(`<mtext>π Shifts</mtext><mo>=</mo><mn>${ph.shift1}</mn><mo>+</mo><mn>${ph.shift2}</mn><mo>=</mo><mn>${ph.phaseShifts}</mn>`) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Optical Path Difference (OPD) &amp; Phase δ</h3>` +
-      mBlock(`<mtext>OPD</mtext><mo>=</mo><mn>2</mn><msub><mi>n</mi><mi>f</mi></msub><mi>t</mi><mspace width="0.7em"/><mo>,</mo><mspace width="0.7em"/><mi>δ</mi><mo>=</mo>` + mFrac(`<mrow><mn>4</mn><mi>π</mi><msub><mi>n</mi><mi>f</mi></msub><mi>t</mi></mrow>`, `<mi>λ</mi>`)) +
+      mBlock(`<mtext>OPD</mtext><mo>=</mo><mn>2</mn><msub><mi>n</mi><mi>f</mi></msub><mi>t</mi>`) +
+      mBlock(`<mi>δ</mi><mo>=</mo>` + mFrac(`<mrow><mn>4</mn><mi>π</mi><msub><mi>n</mi><mi>f</mi></msub><mi>t</mi></mrow>`, `<mi>λ</mi>`)) +
       `<dl class="sym-list"><dt>t</dt><dd>Physical film thickness (m)</dd><dt>λ</dt><dd>Free-space probe wavelength (m)</dd><dt>δ</dt><dd>Round-trip propagation phase difference (rad)</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<mtext>OPD</mtext><mo>=</mo><mn>2</mn><mo>⋅</mo>${mVal(fmtSig(ph.nFilm, 3))}<mo>⋅</mo>${mBaseSI(ph.t, "m")}<mo>=</mo>${mVal(fmtSig(ph.opd * 1e9, 3) + " nm")}`) +
-      mBlock(`<mi>δ</mi><mo>=</mo>` + mFrac(`<mrow><mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(ph.opd, "m")}</mrow>`, mBaseSI(ph.lambda, "m")) + `<mo>=</mo>${mVal(fmtSig(delta, 3) + " rad")}`) +
+      mAlign([
+        [`<mtext>OPD</mtext>`, `<mo>=</mo><mn>2</mn><mo>⋅</mo>${mVal(fmtSig(ph.nFilm, 3))}<mo>⋅</mo>${mBaseSI(ph.t, "m")}`],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.opd * 1e9, 3) + " nm")}`]
+      ]) +
+      mAlign([
+        [`<mi>δ</mi>`, `<mo>=</mo>` + mFrac(`<mrow><mn>2</mn><mi>π</mi><mo>⋅</mo>${mBaseSI(ph.opd, "m")}</mrow>`, mBaseSI(ph.lambda, "m"))],
+        ["", `<mo>=</mo>${mVal(fmtSig(delta, 3) + " rad")}`]
+      ]) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Airy Spectral Reflectance (R(λ)) &amp; Interference</h3>` +
@@ -1534,21 +1557,32 @@
       )) +
       `<dl class="sym-list"><dt>R(λ)</dt><dd>Exact multi-beam power reflectance at wavelength λ (%)</dd><dt>cos δ</dt><dd>Phase interference factor determining AR vs constructive peaks</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<mi>cos</mi><mi>δ</mi><mo>=</mo>${mVal(fmtSig(cosD, 3))}<mspace width="0.5em"/><mo>⇒</mo><mspace width="0.5em"/><mi>R</mi><mo>=</mo>${mVal(fmtSig(ph.reflectance * 100, 3) + " %")}<mspace width="0.4em"/><mtext>(${mEsc(condLbl)})</mtext>`) +
+      mAlign([
+        [`<mi>cos</mi><mi>δ</mi>`, `<mo>=</mo>${mVal(fmtSig(cosD, 3))}`],
+        [`<mi>R</mi>`, `<mo>=</mo>${mVal(fmtSig(ph.reflectance * 100, 3) + " %")}`]
+      ]) +
+      `<div style="font-size:12px;font-weight:700;color:var(--accent);text-align:center;margin-top:2px;">${mEsc(condLbl)}</div>` +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Uncoated Substrate Reflectance (R_bare)</h3>` +
-      mBlock(`<msub><mi>r</mi><mtext>bare</mtext></msub><mo>=</mo>` + mFrac(`<mrow><msub><mi>n</mi><mn>1</mn></msub><mo>−</mo><msub><mi>n</mi><mn>3</mn></msub></mrow>`, `<mrow><msub><mi>n</mi><mn>1</mn></msub><mo>+</mo><msub><mi>n</mi><mn>3</mn></msub></mrow>`) + `<mspace width="0.6em"/><mo>,</mo><mspace width="0.6em"/><msub><mi>R</mi><mtext>bare</mtext></msub><mo>=</mo><msubsup><mi>r</mi><mtext>bare</mtext><mn>2</mn></msubsup>`) +
+      mBlock(`<msub><mi>r</mi><mtext>bare</mtext></msub><mo>=</mo>` + mFrac(`<mrow><msub><mi>n</mi><mn>1</mn></msub><mo>−</mo><msub><mi>n</mi><mn>3</mn></msub></mrow>`, `<mrow><msub><mi>n</mi><mn>1</mn></msub><mo>+</mo><msub><mi>n</mi><mn>3</mn></msub></mrow>`)) +
+      mBlock(`<msub><mi>R</mi><mtext>bare</mtext></msub><mo>=</mo><msubsup><mi>r</mi><mtext>bare</mtext><mn>2</mn></msubsup>`) +
       `<dl class="sym-list"><dt>R_bare</dt><dd>Fresnel power reflectance with no film coating (%)</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<msub><mi>R</mi><mtext>bare</mtext></msub><mo>=</mo>` + mSup(`<mo>(</mo>${mVal(fmtSig(rBare, 3))}<mo>)</mo>`, `<mn>2</mn>`) + `<mo>=</mo>${mVal(fmtSig(ph.bareReflectance * 100, 3) + " %")}`) +
+      mAlign([
+        [`<msub><mi>R</mi><mtext>bare</mtext></msub>`, `<mo>=</mo>` + mSup(`<mo>(</mo>${mVal(fmtSig(rBare, 3))}<mo>)</mo>`, `<mn>2</mn>`)],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.bareReflectance * 100, 3) + " %")}`]
+      ]) +
       `</div></div>`,
 
       `<div class="rich-card"><h3>Minimum Anti-Reflection Thickness (t_AR)</h3>` +
       mBlock(`<msub><mi>t</mi><mtext>AR</mtext></msub><mo>=</mo>` + mFrac(`<mi>λ</mi>`, `<mrow><mn>${arDen}</mn><msub><mi>n</mi><mi>f</mi></msub></mrow>`)) +
       `<dl class="sym-list"><dt>t_AR</dt><dd>Smallest nonzero thickness for destructive interference (${ph.phaseShifts === 1 ? "half-wave for 1 shift" : "quarter-wave for " + ph.phaseShifts + " shifts"})</dd></dl>` +
       `<div class="work-sub">` +
-      mBlock(`<msub><mi>t</mi><mtext>AR</mtext></msub><mo>=</mo>` + mFrac(mBaseSI(ph.lambda, "m"), `<mrow><mn>${arDen}</mn><mo>⋅</mo>${mVal(fmtSig(ph.nFilm, 3))}</mrow>`) + `<mo>=</mo>${mVal(fmtSig(ph.minAR_t * 1e9, 3) + " nm")}`) +
+      mAlign([
+        [`<msub><mi>t</mi><mtext>AR</mtext></msub>`, `<mo>=</mo>` + mFrac(mBaseSI(ph.lambda, "m"), `<mrow><mn>${arDen}</mn><mo>⋅</mo>${mVal(fmtSig(ph.nFilm, 3))}</mrow>`)],
+        ["", `<mo>=</mo>${mVal(fmtSig(ph.minAR_t * 1e9, 3) + " nm")}`]
+      ]) +
       `</div></div>`
     ].join("");
   }
