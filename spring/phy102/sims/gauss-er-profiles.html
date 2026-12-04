@@ -78,7 +78,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.15; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -228,7 +228,7 @@
     gap: 4px; margin-bottom: 2px; min-width: 0;
   }
   .ctl label {
-    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2;
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
@@ -851,19 +851,19 @@
   function regionInfo() {
     const r = state.r, r1 = state.R1, r2 = Math.max(state.R1, state.R2);
     if (state.geometry === "insulating_sphere") {
-      if (r < r1) return { reg: "Inside Sphere", law: "E ∝ r (linear)", shield: "Unshielded" };
-      return { reg: "Outside Sphere", law: "E ∝ 1/r²", shield: "Unshielded" };
+      if (r < r1) return { reg: "Inside Sphere", law: "E ∝ r", shield: "Unshielded" };
+      return { reg: "Exterior", law: "E ∝ 1/r²", shield: "Unshielded" };
     } else if (state.geometry === "conducting_shell") {
-      if (r < r1) return { reg: "Inner Cavity", law: "E = 0 (Faraday)", shield: "Shielded (E=0)" };
-      if (r < r2) return { reg: "Metal Wall", law: "E = 0 (conductor)", shield: "Shielded (E=0)" };
-      return { reg: "Outside Shell", law: "E ∝ 1/r²", shield: "External field" };
+      if (r < r1) return { reg: "Inner Cavity", law: "E = 0 (cage)", shield: "Shielded" };
+      if (r < r2) return { reg: "Metal Wall", law: "E = 0 (metal)", shield: "Shielded" };
+      return { reg: "Outside Shell", law: "E ∝ 1/r²", shield: "External" };
     } else if (state.geometry === "coax_cylinder") {
-      if (r < r1) return { reg: "Inner Core", law: "E = 0 (copper)", shield: "Conductor" };
-      if (r < r2) return { reg: "Dielectric Gap", law: "E ∝ 1/r", shield: "Confined" };
-      return { reg: "Outside Shield", law: "E = 0 (coax)", shield: "EMI Shielded" };
+      if (r < r1) return { reg: "Inner Core", law: "E = 0 (core)", shield: "Conductor" };
+      if (r < r2) return { reg: "Dielectric", law: "E ∝ 1/r", shield: "Confined" };
+      return { reg: "Outside Coax", law: "E = 0 (coax)", shield: "EMI shielded" };
     } else {
-      if (r > 0 && r < r1) return { reg: "Between Plates", law: "E = σ/ε₀ (const)", shield: "Confined" };
-      return { reg: "Outside Plates", law: "E = 0 (cancels)", shield: "Zero external" };
+      if (r > 0 && r < r1) return { reg: "Plate Gap", law: "E = σ/ε₀", shield: "Confined" };
+      return { reg: "Outside Gap", law: "E = 0 (outer)", shield: "Zero ext." };
     }
   }
 
@@ -980,8 +980,8 @@
     const stacked = w < 600;
     const narrow = w < 440;
     const compactStacked = stacked && h < 280;
-    const topH = stacked ? Math.round(h * (compactStacked ? 0.44 : 0.47)) : h;
-    const leftW = stacked ? w : Math.round(w * 0.44);
+    const topH = stacked ? Math.round(h * (compactStacked ? 0.46 : 0.48)) : h;
+    const leftW = stacked ? w : Math.round(w * 0.46);
     const rightX = stacked ? 0 : (leftW + 6);
     const rightW = stacked ? w : (w - rightX - 6);
 
@@ -1006,20 +1006,20 @@
     });
 
     const visualMaxR = state.geometry === "insulating_sphere"
-      ? Math.max(r1 * 1.55, state.r * 1.08, 0.085)
+      ? Math.max(r1 * 1.42, state.r * 1.06, 0.015)
       : (state.geometry === "parallel_plates"
-        ? Math.max(r1 * 1.55, state.r * 1.12, 0.085)
-        : Math.max(r2 * 1.28, state.r * 1.08, 0.11));
+        ? Math.max(r1 * 1.42, state.r * 1.08, 0.015)
+        : Math.max(r2 * 1.24, state.r * 1.06, 0.020));
     const qSign = state.Q >= 0 ? 1 : -1;
     const qChar = qSign > 0 ? "+" : "−";
 
     ctx.save();
     if (state.geometry === "parallel_plates") {
       // Generous clearance below panel title (y=16) so "r = 3.0 cm" NEVER overlaps "Parallel Plates (Gap R1)"!
-      const pTop = compactStacked ? 50 : 58;
-      const pBot = compactStacked ? Math.max(pTop + 26, topH - 22) : Math.max(pTop + 44, topH - 28);
-      const xStart = leftW * (stacked ? 0.20 : 0.18);
-      const xEnd = leftW * (stacked ? 0.82 : 0.86);
+      const pTop = compactStacked ? 48 : 56;
+      const pBot = compactStacked ? Math.max(pTop + 26, topH - 26) : Math.max(pTop + 48, topH - 32);
+      const xStart = leftW * (stacked ? 0.16 : 0.14);
+      const xEnd = leftW * (stacked ? 0.86 : 0.88);
       const xScale = (xEnd - xStart) / visualMaxR;
       const xGap = Math.min(xEnd - 8, xStart + r1 * xScale);
       const pThick = narrow ? 10 : 12;
@@ -1068,13 +1068,13 @@
         color: "#c2410c", bg: "rgba(255,255,255,0.92)",
         offsets: [[0, 0], [-36, 0], [36, 0], [0, pBot - pTop + 32]]
       });
-      topPlacer.place(qSign > 0 ? "+σ" : "−σ", xStart - pThick / 2, pBot + 14, {
+      topPlacer.place(qSign > 0 ? "+σ" : "−σ", xStart - pThick / 2, pBot + 16, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#b91c1c", bg: null,
-        offsets: [[0, 0], [-14, 0]]
+        offsets: [[0, 0], [-14, 0], [14, 0]]
       });
-      topPlacer.place(qSign > 0 ? "−σ" : "+σ", xGap + pThick / 2, pBot + 14, {
+      topPlacer.place(qSign > 0 ? "−σ" : "+σ", xGap + pThick / 2, pBot + 16, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#0369a1", bg: null,
-        offsets: [[0, 0], [14, 0]]
+        offsets: [[0, 0], [14, 0], [-14, 0]]
       });
       if (leftW - (xGap + pThick) > 54) {
         topPlacer.place("E = 0", 0.5 * (xGap + pThick + leftW - 6), 0.5 * (pTop + pBot), {
@@ -1090,10 +1090,10 @@
         color: "#c2410c", bg: "rgba(255,255,255,0.9)", offsets: [[0, 0]]
       });
 
-      const diagTop = 34;
-      const diagBot = botLblY - 16;
+      const diagTop = 32;
+      const diagBot = botLblY - 15;
       const cy = 0.5 * (diagTop + diagBot);
-      const maxRadPx = Math.max(24, Math.min(leftW * (stacked ? 0.36 : 0.40), (diagBot - diagTop) * 0.45));
+      const maxRadPx = Math.max(36, Math.min(leftW * (stacked ? 0.40 : 0.44), (diagBot - diagTop) * 0.46));
       const radScale = maxRadPx / visualMaxR;
       const r1Px = Math.max(5, r1 * radScale);
       const r2Px = Math.max(r1Px + 5, r2 * radScale);
@@ -1177,11 +1177,6 @@
         ctx.strokeStyle = "#9a3412";
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(cx, cy, r1Px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        if (r1Px > 14) {
-          topPlacer.place(qSign > 0 ? "+λ" : "−λ", cx, cy, {
-            font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#ffffff", bg: null, offsets: [[0, 0]]
-          });
-        }
         markDrawn("coax_cylinder");
       }
 
@@ -1192,29 +1187,34 @@
       ctx.beginPath(); ctx.arc(cx, cy, rProbePx, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
 
-      // E = 0 cavity badge for conducting shell (via LabelPlacer)
-      if (state.geometry === "conducting_shell" && r1Px > 22) {
-        topPlacer.place("E = 0", cx, cy, {
-          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-          color: "#58544e", bg: "rgba(255,255,255,0.92)", offsets: [[0, 0]]
+      // Radius leader ticks & R1/R2 labels via LabelPlacer (drawn BEFORE center badges so badges sit cleanly on top; angles avoid 45° + signs!)
+      ctx.strokeStyle = "#1e1c1a";
+      ctx.lineWidth = 1.4;
+      const a1 = -Math.PI * 0.34;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r1Px * Math.cos(a1), cy + r1Px * Math.sin(a1)); ctx.stroke();
+      topPlacer.place("R_{1}", cx + (r1Px + 14) * Math.cos(a1), cy + (r1Px + 14) * Math.sin(a1), {
+        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#1e1c1a", bg: "rgba(255,255,255,0.92)",
+        offsets: [[0, 0], [-14, -8], [16, -10], [-22, -14], [22, 0], [-18, 12], [0, -20], [0, 18], [-28, 0]]
+      });
+      if (state.geometry === "conducting_shell" || state.geometry === "coax_cylinder") {
+        const a2 = Math.PI * 0.14;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r2Px * Math.cos(a2), cy + r2Px * Math.sin(a2)); ctx.stroke();
+        topPlacer.place("R_{2}", cx + (r2Px + 20) * Math.cos(a2), cy + (r2Px + 20) * Math.sin(a2), {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#475569", bg: "rgba(255,255,255,0.92)",
+          offsets: [[0, 0], [12, 4], [14, -10], [18, 12], [-14, 12], [0, -18]]
         });
       }
 
-      // Radius leader ticks & R1/R2 labels via LabelPlacer
-      ctx.strokeStyle = "#1e1c1a";
-      ctx.lineWidth = 1.4;
-      const a1 = -Math.PI * 0.28;
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r1Px * Math.cos(a1), cy + r1Px * Math.sin(a1)); ctx.stroke();
-      topPlacer.place("R_{1}", cx + (r1Px + 18) * Math.cos(a1), cy + (r1Px + 18) * Math.sin(a1), {
-        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#1e1c1a", bg: "rgba(255,255,255,0.90)",
-        offsets: [[0, 0], [16, -12], [22, 0], [-18, -14], [0, -22]]
-      });
-      if (state.geometry === "conducting_shell" || state.geometry === "coax_cylinder") {
-        const a2 = Math.PI * 0.28;
-        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r2Px * Math.cos(a2), cy + r2Px * Math.sin(a2)); ctx.stroke();
-        topPlacer.place("R_{2}", cx + (r2Px + 20) * Math.cos(a2), cy + (r2Px + 20) * Math.sin(a2), {
-          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace", color: "#475569", bg: "rgba(255,255,255,0.90)",
-          offsets: [[0, 0], [16, 12], [22, 0], [-18, 14], [0, 22]]
+      // Center badges placed AFTER radius lines with opaque backdrops so lines never cross text
+      if (state.geometry === "conducting_shell" && r1Px > 22) {
+        topPlacer.place("E = 0", cx, cy, {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+          color: "#58544e", bg: "rgba(255,255,255,0.94)", offsets: [[0, 0]]
+        });
+      } else if (state.geometry === "coax_cylinder" && r1Px > 14) {
+        topPlacer.place(qSign > 0 ? "+λ" : "−λ", cx, cy, {
+          font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+          color: "#ffffff", bg: "#c2410c", padX: 3, padY: 1, offsets: [[0, 0]]
         });
       }
       markDrawn("cross_section");
@@ -1238,7 +1238,7 @@
     if (state.compareGhost) {
       yMax = Math.max(yMax, peakField(state.compareGhost.geometry, state.compareGhost.Q, state.compareGhost.R1, state.compareGhost.R2));
     }
-    yMax *= 1.18;
+    yMax *= stacked ? 1.48 : 1.24;
 
     const yTickTop = fmtSI(yMax, "V/m", { sig: 3 });
     const yTickMid = fmtSI(yMax * 0.5, "V/m", { sig: 3 });
@@ -1250,7 +1250,7 @@
 
     const pL = rightX + Math.max(66, Math.ceil(maxTickW + 14));
     const pR = w - 20;
-    const pT = plotAreaTop + (compactStacked ? 40 : 50);
+    const pT = plotAreaTop + (compactStacked ? 42 : 52);
     const pB = h - 40;
     const pW = Math.max(50, pR - pL);
     const pH = Math.max(24, pB - pT);
@@ -1366,9 +1366,9 @@
       const hTxt = hintMap[state.geometry];
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
       if (measureRich(ctx, hTxt) + 16 <= pW) {
-        plotPlacer.place(hTxt, pR - 6, pT + 14, {
+        plotPlacer.place(hTxt, pR - 6, pT + (stacked ? 10 : 14), {
           font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-          color: "#0369a1", align: "right", bg: "rgba(255,255,255,0.90)", offsets: [[0, 0]]
+          color: "#0369a1", align: "right", bg: "rgba(255,255,255,0.92)", offsets: [[0, 0]]
         });
       }
     }

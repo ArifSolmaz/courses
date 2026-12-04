@@ -78,7 +78,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.15; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -228,7 +228,7 @@
     gap: 4px; margin-bottom: 2px; min-width: 0;
   }
   .ctl label {
-    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2;
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
@@ -1002,7 +1002,9 @@
     const insetX = narrow ? 6 : 12;
     const insetY = short ? 6 : 10;
     const insetW = w - 2 * insetX;
-    const topH = short ? 76 : (narrow ? 86 : 104);
+    const topH = short
+      ? (h < 230 ? 72 : 82)
+      : (narrow ? 104 : Math.round(Math.min(168, Math.max(134, h * 0.25))));
     const padL = Math.max(66, Math.ceil(maxTickW + 14));
     const padR = 20;
     const plotW = Math.max(80, w - padL - padR);
@@ -1019,78 +1021,133 @@
     ctx.strokeRect(insetX, insetY, insetW, topH);
     markDrawn("inset_zoom");
 
-    const schY = insetY + topH * 0.54;
+    const schY = insetY + topH * 0.50;
     ctx.strokeStyle = "#bfb8aa";
     ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(Math.max(insetX + 8, padL - 20), schY); ctx.lineTo(w - padR, schY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(Math.max(insetX + 8, padL - 22), schY); ctx.lineTo(w - padR, schY); ctx.stroke();
     markDrawn("axis");
 
     const qCol = state.Q >= 0 ? "#b91c1c" : "#0369a1";
-    const lblYTop = insetY + 15;
+    const lblYTop = insetY + 14;
+    let ringGeom = null;
     if (isRing) {
-      const rPx = Math.min(topH * 0.28, Math.max(14, (state.size / xMax) * plotW * 0.78));
-      const rxPx = Math.max(6, rPx * 0.30);
+      const rPx = Math.min(topH * (short ? 0.28 : 0.32), Math.max(short ? 20 : 26, (state.size / xMax) * plotW * 1.15));
+      const rxPx = Math.max(8, rPx * 0.34);
+      ringGeom = { rPx, rxPx };
       ctx.strokeStyle = qCol;
-      ctx.lineWidth = narrow ? 3 : 3.6;
+      ctx.lineWidth = narrow ? 3.2 : 4.2;
       ctx.beginPath();
       ctx.ellipse(padL, schY, rxPx, rPx, 0, 0, Math.PI * 2);
       ctx.stroke();
-      placer.place("Ring R = " + (state.size * 100).toFixed(1) + " cm", padL + rxPx + 10, lblYTop, {
+      // Subtle radius indicator line on ring
+      ctx.save();
+      ctx.strokeStyle = "rgba(30, 28, 26, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.moveTo(padL, schY); ctx.lineTo(padL, schY - rPx); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      placer.reserve(padL - rxPx - 4, schY - rPx - 3, (rxPx + 4) * 2, (rPx + 3) * 2);
+      placer.place("Ring R = " + (state.size * 100).toFixed(1) + " cm", padL + rxPx + 12, lblYTop, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: qCol, align: "left", bg: "rgba(250,249,245,0.9)"
+        color: qCol, align: "left", bg: "rgba(250,249,245,0.92)",
+        offsets: [[0, 0], [10, 0]]
       });
       if (inBounds(padL, schY, w, h)) markDrawn("ring");
     } else {
-      const xEndPx = Math.max(padL + 16, xToPx(state.size * 0.5));
+      const xEndPx = Math.max(padL + 18, xToPx(state.size * 0.5));
       const xStartPx = Math.max(insetX + 10, padL - (xEndPx - padL));
       ctx.strokeStyle = qCol;
-      ctx.lineWidth = narrow ? 6 : 8;
+      ctx.lineWidth = narrow ? 8 : 11;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(xStartPx, schY);
       ctx.lineTo(xEndPx, schY);
       ctx.stroke();
+      // Crisp end-cap markers at ±L/2
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(xStartPx, schY - 8); ctx.lineTo(xStartPx, schY + 8);
+      ctx.moveTo(xEndPx, schY - 8); ctx.lineTo(xEndPx, schY + 8);
+      ctx.stroke();
+      placer.reserve(xStartPx - 3, schY - 9, (xEndPx - xStartPx) + 6, 18);
       const rodLbl = narrow
         ? ("Rod L=" + (state.size * 100).toFixed(1) + " cm (±L/2)")
         : ("Finite Rod L = " + (state.size * 100).toFixed(1) + " cm (ends at ±L/2)");
       placer.place(rodLbl, insetX + 10, lblYTop, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: qCol, align: "left", bg: "rgba(250,249,245,0.9)"
+        color: qCol, align: "left", bg: "rgba(250,249,245,0.92)",
+        offsets: [[0, 0]]
       });
       if (inBounds(xEndPx, schY, w, h)) markDrawn("rod");
     }
 
     // Center point-charge reference dot at x=0
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(padL, schY, narrow ? 3.5 : 4.2, 0, Math.PI * 2); ctx.fill();
-    placer.place("x=0", padL, insetY + topH - 12, {
-      font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-      color: "#78736a", bg: "rgba(250,249,245,0.85)", padX: 2, padY: 1,
-      offsets: [[0, 0]]
-    });
+    ctx.beginPath(); ctx.arc(padL, schY, narrow ? 3.8 : 4.5, 0, Math.PI * 2); ctx.fill();
 
-    // Probe P at x
-    const probePx = Math.min(w - padR - 8, Math.max(padL + 6, xToPx(state.x)));
+    // Probe P at x (in ring mode, keep visually clear of the ring ellipse's right rim for small x > 0)
+    const pRad = narrow ? 5.2 : 6.2;
+    const minProbePx = (isRing && ringGeom) ? (padL + ringGeom.rxPx + pRad + 4) : (padL + 6);
+    const probePx = Math.min(w - padR - 8, Math.max(minProbePx, xToPx(state.x)));
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(probePx, schY, narrow ? 5 : 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(probePx, schY, pRad, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
+    placer.reserve(probePx - pRad - 2, schY - pRad - 2, (pRad + 2) * 2, (pRad + 2) * 2);
     if (inBounds(probePx, schY, w, h)) markDrawn("probe");
-
-    const pLbl = "P (x=" + (state.x * 100).toFixed(1) + " cm)";
-    placer.place(pLbl, probePx, insetY + topH - 12, {
-      font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-      color: "#1e1c1a", bg: "rgba(250,249,245,0.9)",
-      offsets: [[0, 0], [44, 0], [-44, 0], [0, -24]]
-    });
 
     if (Qabs > 1e-12) {
       const dir = state.Q >= 0 ? 1 : -1;
-      const aLen = narrow ? 24 : 38;
-      const arrEnd = Math.min(w - padR - 6, Math.max(padL + 8, probePx + dir * aLen));
-      drawArrow(ctx, probePx, schY - 12, arrEnd, schY - 12, "#0369a1", 2.2, 7);
+      const aLen = narrow ? 26 : 42;
+      const arrY = schY - 14;
+      const ringRightBound = (isRing && ringGeom) ? (padL + ringGeom.rxPx + 5) : (insetX + 8);
+      let arrStart, arrEnd;
+      if (dir > 0) {
+        arrStart = Math.max(probePx, ringRightBound);
+        arrEnd = Math.min(w - padR - 6, arrStart + aLen);
+        if (arrEnd - arrStart < 18) arrStart = Math.max(ringRightBound, arrEnd - 18);
+      } else {
+        if (probePx - aLen >= ringRightBound) {
+          arrStart = probePx;
+          arrEnd = probePx - aLen;
+        } else {
+          // Probe is close to the negative ring: draw leftward arrow pointing INTO probe from the right so it never crosses the ring
+          arrEnd = Math.max(probePx + pRad + 3, ringRightBound);
+          arrStart = Math.min(w - padR - 6, arrEnd + aLen);
+        }
+      }
+      drawArrow(ctx, arrStart, arrY, arrEnd, arrY, "#0369a1", 2.4, 7.5);
+      const axMin = Math.min(arrStart, arrEnd) - 2;
+      placer.reserve(axMin, arrY - 6, Math.abs(arrEnd - arrStart) + 4, 12);
     }
+
+    if (ringGeom && ringGeom.rPx >= 26 && !narrow) {
+      placer.place("R", padL - ringGeom.rxPx - 8, schY - ringGeom.rPx * 0.5, {
+        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+        color: "#58544e", align: "right", bg: "rgba(250,249,245,0.90)", padX: 2, padY: 1,
+        offsets: [[0, 0], [0, ringGeom.rPx], [-6, 0], [-6, ringGeom.rPx]]
+      });
+    }
+
+    const botLblY = insetY + topH - 12;
+    placer.place("x=0", padL, botLblY, {
+      font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+      color: "#78736a", bg: "rgba(250,249,245,0.92)", padX: 3, padY: 1,
+      offsets: [[0, 0], [-22, 0]]
+    });
+
+    const pLbl = "P (x=" + (state.x * 100).toFixed(1) + " cm)";
+    const nearOrigin = probePx - padL < 64;
+    placer.place(pLbl, nearOrigin ? padL + 28 : probePx, botLblY, {
+      font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+      color: "#1e1c1a", bg: "rgba(250,249,245,0.94)",
+      align: nearOrigin ? "left" : "center",
+      offsets: nearOrigin
+        ? [[0, 0], [18, 0], [36, 0], [18, -22]]
+        : [[0, 0], [42, 0], [-42, 0], [0, -24]]
+    });
     ctx.restore();
 
     // --- MAIN PLOT: Exact |E(x)| vs Point-Charge |E_pt(x)| ---
@@ -1261,15 +1318,18 @@
       });
     }
 
-    // <5% err badge via LabelPlacer (guaranteed no overlap with legend or banners)
+    // Reserve x-axis ticks & title strip so plot badges never overlap ticks on short mobile canvases
+    placer.reserve(padL - 6, pB + 1, plotW + 14, h - pB);
+
+    // <5% err badge via LabelPlacer (guaranteed no overlap with legend, banners, or axis ticks)
     if (tx >= padL && tx <= w - padR) {
-      const thY = Math.min(pB - 14, legY + legH + 18);
+      const thY = Math.max(pT + 14, Math.min(pB - 14, legY + legH + 18));
       const putLeft = tx + 68 > w - padR;
       placer.place("<5% err", putLeft ? tx - 6 : tx + 6, thY, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
         color: "#15803d", bg: "rgba(240, 253, 244, 0.95)", border: "#86efac",
         align: putLeft ? "right" : "left",
-        offsets: [[0, 0], [0, 22], [0, -22], [putLeft ? -28 : 28, 0]]
+        offsets: [[0, 0], [0, -22], [putLeft ? -28 : 28, 0], [putLeft ? -28 : 28, -22], [0, 20]]
       });
     }
 

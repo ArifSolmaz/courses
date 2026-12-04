@@ -1031,10 +1031,19 @@
     ctx.beginPath(); ctx.roundRect(cx - rBoxW / 2, r2Y, rBoxW, rBoxH, 4); ctx.fill(); ctx.stroke();
     if (!stacked && sensorType === "ldr") {
       ctx.strokeStyle = "#d97706";
-      ctx.lineWidth = 1.4;
+      ctx.fillStyle = "#d97706";
+      ctx.lineWidth = 1.6;
       for (let k = 0; k < 2; k++) {
-        const ax = cx + rBoxW / 2 + 16, ay = r2Y + 20 + k * 14;
-        ctx.beginPath(); ctx.moveTo(ax, ay - 6); ctx.lineTo(cx + rBoxW / 2 + 4, ay + 4); ctx.stroke();
+        const x1 = cx + rBoxW / 2 + 20, y1 = r2Y + 12 + k * 16;
+        const x2 = cx + rBoxW / 2 + 6, y2 = y1 + 14;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - 6 * Math.cos(ang - 0.5), y2 - 6 * Math.sin(ang - 0.5));
+        ctx.lineTo(x2 - 6 * Math.cos(ang + 0.5), y2 - 6 * Math.sin(ang + 0.5));
+        ctx.closePath();
+        ctx.fill();
       }
     } else if (!stacked && sensorType === "ntc") {
       ctx.strokeStyle = "#c2410c";
@@ -1159,7 +1168,7 @@
       gx0 = schW + ml;
       gr = 20;
       gt = 36;
-      gb = 48;
+      gb = 52;
       pw = Math.max(80, w - gx0 - gr);
       ph = Math.max(80, h - gt - gb);
     } else {
@@ -1171,7 +1180,7 @@
       gx0 = ml;
       gr = 16;
       gt = schemH + (short ? 28 : 34);
-      gb = short ? 42 : 46;
+      gb = short ? 46 : 50;
       pw = Math.max(80, w - gx0 - gr);
       ph = Math.max(60, h - gt - gb);
     }
@@ -1312,21 +1321,26 @@
     xTicks.forEach(([rv, lbl]) => {
       if (rv < rMinPlot || rv > rMaxPlot) return;
       const tx = xOfR(rv);
-      placer.place(lbl, tx, gt + ph + 17, {
+      placer.place(lbl, tx, gt + ph + 15, {
         font: tickFont, color: "#58544e", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
       });
     });
-    placer.place(stacked ? "Sensor R_{s} (log Ω)" : "Sensor Resistance R_{s} (log Ω)", gx0 + pw / 2, gt + ph + 35, {
+    placer.place(stacked ? "Sensor R_{s} (log Ω)" : "Sensor Resistance R_{s} (log Ω)", gx0 + pw / 2, gt + ph + 37, {
       font: (stacked ? "700 12px " : "700 13px ") + "ui-monospace, SFMono-Regular, Menlo, monospace",
       color: "#58544e", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
     });
 
     yTickIdx.forEach(i => {
-      const ty = i === 4 ? (gt + ph - 2) : (gt + (i / 4) * ph);
+      const ty = i === 4 ? (gt + ph - 5) : (gt + (i / 4) * ph);
       placer.place(yTickLbls[i], gx0 - 6, ty, {
         font: tickFont, color: "#58544e", align: "right", bg: null, padX: 2, padY: 0, offsets: [[0, 0]]
       });
     });
+
+    // Reserve y-axis and operating dots before placing limit banner
+    placer.reserve(0, gt - 4, gx0 + 4, ph + 8);
+    placer.reserve(xCur - 7, yId - 7, 14, 14);
+    placer.reserve(xCur - 7, yLd - 7, 14, 14);
 
     // Edge-case limit banner inside plot top
     if (r.Vin <= 1e-6) {

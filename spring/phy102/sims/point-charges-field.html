@@ -347,7 +347,7 @@
       <div class="ro"><span class="ro-k">E<sub>x</sub></span><span class="ro-v" id="roEx">—</span></div>
       <div class="ro"><span class="ro-k">E<sub>y</sub></span><span class="ro-v" id="roEy">—</span></div>
       <div class="ro"><span class="ro-k">Angle &phi;</span><span class="ro-v" id="roAng">—</span></div>
-      <div class="ro"><span class="ro-k">Probe (x, y)</span><span class="ro-v" id="roPos">—</span></div>
+      <div class="ro"><span class="ro-k">Probe x, y (m)</span><span class="ro-v" id="roPos">—</span></div>
       <div class="ro"><span class="ro-k">Air Breakdown</span><span class="ro-v" id="roEsd">—</span></div>
     </section>
 
@@ -1027,7 +1027,11 @@
     document.getElementById("roEy").textContent = fmtSI(state.Ey, "V/m", { sig: 3 });
     const ang = state.Emag > 1e-12 ? Math.atan2(state.Ey, state.Ex) * 180 / Math.PI : 0;
     document.getElementById("roAng").textContent = ang.toFixed(1) + "°";
-    document.getElementById("roPos").textContent = "(" + state.x.toFixed(2) + ", " + state.y.toFixed(2) + ") m";
+    const fmtCoord = v => {
+      const clean = Math.abs(v) < 5e-4 ? 0 : v;
+      return (clean < 0 ? "−" : "") + Math.abs(clean).toFixed(2);
+    };
+    document.getElementById("roPos").textContent = fmtCoord(state.x) + ", " + fmtCoord(state.y);
     const pct = (state.Emag / E_AIR_BREAK) * 100;
     const roEsd = document.getElementById("roEsd");
     if (state.singular) {
@@ -1218,15 +1222,23 @@
     }
     if (chargesDrawn > 0) markDrawn("charges");
 
-    // Draw Probe E vector & circle, reserve probe circle
+    // Draw Probe E vector & circle, reserve probe circle + E-arrow shaft/tip (G4)
     const pp = toPx(state.x, state.y);
     let eTip = null;
     if (state.Emag > 1e-6) {
       const ux = state.Ex / state.Emag;
       const uy = state.Ey / state.Emag;
-      const vecLen = narrow ? 48 : 70;
-      const vxPx = ux * vecLen;
-      const vyPx = -uy * vecLen;
+      const dirX = ux, dirY = -uy;
+      let vecLen = narrow ? 48 : 70;
+      // Keep E-vector tip and its label strictly inside canvas bounds even at corners (ALL max / ALL min)
+      const edgePad = 24;
+      if (dirX > 1e-4) vecLen = Math.min(vecLen, Math.max(18, (w - edgePad - pp[0]) / dirX));
+      else if (dirX < -1e-4) vecLen = Math.min(vecLen, Math.max(18, (pp[0] - edgePad) / (-dirX)));
+      if (dirY > 1e-4) vecLen = Math.min(vecLen, Math.max(18, (h - edgePad - pp[1]) / dirY));
+      else if (dirY < -1e-4) vecLen = Math.min(vecLen, Math.max(18, (pp[1] - edgePad) / (-dirY)));
+      vecLen = Math.max(18, vecLen);
+      const vxPx = dirX * vecLen;
+      const vyPx = dirY * vecLen;
 
       ctx.save();
       ctx.setLineDash([3, 3]);
@@ -1238,8 +1250,14 @@
       ctx.stroke();
       ctx.restore();
 
-      drawArrow(ctx, pp[0], pp[1], pp[0] + vxPx, pp[1] + vyPx, "#c2410c", narrow ? 2.6 : 3.0, narrow ? 8 : 10);
-      eTip = { x: pp[0] + vxPx, y: pp[1] + vyPx, vxPx, vyPx };
+      const tipX = pp[0] + vxPx;
+      const tipY = pp[1] + vyPx;
+      drawArrow(ctx, pp[0], pp[1], tipX, tipY, "#c2410c", narrow ? 2.6 : 3.0, narrow ? 8 : 10);
+      // Reserve shaft & arrowhead so charge labels (e.g. q3 in 4-Charge ESD) never overlap the E arrow
+      placer.reserve(pp[0] + vxPx * 0.45 - 6, pp[1] + vyPx * 0.45 - 6, 12, 12);
+      placer.reserve(pp[0] + vxPx * 0.75 - 6, pp[1] + vyPx * 0.75 - 6, 12, 12);
+      placer.reserve(tipX - 8, tipY - 8, 16, 16);
+      eTip = { x: tipX, y: tipY, ux: dirX, uy: dirY, vxPx, vyPx };
       if (inBounds(pp[0], pp[1], w, h)) markDrawn("field_arrow");
     }
 
@@ -1251,81 +1269,102 @@
     ctx.fillStyle = "#c2410c";
     ctx.beginPath(); ctx.arc(pp[0], pp[1], 3, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-    placer.reserve(pp[0] - 10, pp[1] - 10, 20, 20);
+    placer.reserve(pp[0] - 12, pp[1] - 12, 24, 24);
     if (inBounds(pp[0], pp[1], w, h)) markDrawn("probe");
 
-    // Limit banners (Priority 1)
+    // Limit banners (Tier 1)
     if (state.singular) {
       drawLimitBanner(ctx, placer, w, 18, "Probe coincides with a charge (E singular)", "warn");
     } else if (active.length === 0) {
       drawLimitBanner(ctx, placer, w, 18, "All charges are zero → E = 0 everywhere", "info");
     }
 
-    // Place charge labels via LabelPlacer (smart side separation when d is small!)
+    // Place Probe P and E vector labels FIRST among physical labels (Tier 2a) so they stay crisp at corners & near q3
+    const pFont = "700 13px ui-monospace, SFMono-Regular, Menlo, monospace";
+    const pNearCharge = activeCharges.some(({ cp }) => Math.hypot(cp[0] - pp[0], cp[1] - pp[1]) < chargeR + 24);
+    const pPrefY = pNearCharge ? 22 : (eTip && eTip.uy < 0 ? 20 : -18);
+    const pPrefX = eTip && eTip.ux > 0 ? -18 : 18;
+    placer.place("P", pp[0], pp[1], {
+      font: pFont, color: "#c2410c",
+      offsets: [[pPrefX, pPrefY], [-pPrefX, pPrefY], [pPrefX, -pPrefY], [-pPrefX, -pPrefY], [0, 24], [0, -24], [28, 0], [-28, 0]]
+    });
+    if (eTip) {
+      // Anchor beyond/beside arrowhead tip, preferring inward direction when near canvas borders
+      const prefX = eTip.x > w - 42 ? -18 : (eTip.x < 42 ? 18 : Math.round(eTip.ux * 16));
+      const prefY = eTip.y < 36 ? 18 : (eTip.y > h - 36 ? -18 : Math.round(eTip.uy * 16));
+      const perpX = Math.round(-eTip.uy * 16), perpY = Math.round(eTip.ux * 16);
+      placer.place("E", eTip.x, eTip.y, {
+        font: pFont, color: "#c2410c",
+        offsets: [
+          [prefX, prefY], [perpX, perpY], [-perpX, -perpY],
+          [prefX, -prefY], [-prefX, prefY],
+          [0, -22], [0, 22], [22, 0], [-22, 0]
+        ]
+      });
+    }
+
+    // Place charge labels via LabelPlacer (Tier 2b: strict collision avoidance at d = 0.1 m and 4-Charge ESD!)
     const c0 = activeCharges[0], c1 = activeCharges[1];
-    const tightPair = c0 && c1 && Math.hypot(c0.cp[0] - c1.cp[0], c0.cp[1] - c1.cp[1]) < 130;
+    const tightPair = c0 && c1 && Math.hypot(c0.cp[0] - c1.cp[0], c0.cp[1] - c1.cp[1]) < 150;
     const qFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
 
     for (let i = 0; i < activeCharges.length; i++) {
       const { c, cp } = activeCharges[i];
       const qStr = fmtSI(c.q, "C", { sig: 3, zeroPrefix: "µ" });
       const qTxt = "q_{" + c.id.slice(1) + "} (" + qStr + ")";
-      const dy = chargeR + 14;
+      const dy = chargeR + 15;
       let offsets;
       let align = "center";
       let ax = cp[0], ay = cp[1];
 
+      const nearProbeOrTip = Math.hypot(cp[0] - pp[0], cp[1] - pp[1]) < chargeR + 36 ||
+        (eTip && Math.hypot(cp[0] - eTip.x, cp[1] - eTip.y) < chargeR + 36);
+
       if (tightPair && c.id === "q1") {
-        // Left charge: push left / above-left / below-left with leader line
+        // Left charge at tight separation: keep firmly on LEFT side (above/level/below), zero collision with q2
         align = "right";
-        ax = cp[0] - chargeR - 6;
-        ay = cp[1] - 14;
+        ax = cp[0] - chargeR - 8;
+        ay = cp[1] - 12;
         offsets = [
-          [0, 0], [0, 28], [0, -18], [-8, 14], [0, -36], [0, 46]
+          [0, 0], [0, 24], [0, -18], [-8, 12], [0, -34], [0, 40]
         ];
       } else if (tightPair && c.id === "q2") {
-        // Right charge: push right / below-right / above-right with leader line
+        // Right charge at tight separation: keep firmly on RIGHT side (below/level/above), zero collision with q1
         align = "left";
-        ax = cp[0] + chargeR + 6;
-        ay = cp[1] + 14;
+        ax = cp[0] + chargeR + 8;
+        ay = cp[1] + 12;
         offsets = [
-          [0, 0], [0, -28], [0, 18], [8, -14], [0, 36], [0, -46]
+          [0, 0], [0, -24], [0, 18], [8, -12], [0, 34], [0, -40]
+        ];
+      } else if (c.id === "q3" && nearProbeOrTip) {
+        // 4-Charge ESD when probe & upward E arrow sit near q3: place cleanly to the LEFT/RIGHT of q3!
+        align = "right";
+        ax = cp[0] - chargeR - 8;
+        ay = cp[1] - 6;
+        offsets = [
+          [0, 0], [0, -18], [0, 18], [chargeR * 2 + 16, 0], [chargeR * 2 + 16, -18], [0, -34]
         ];
       } else if (c.id === "q3") {
-        offsets = [[0, -dy], [0, dy], [chargeR + 48, 0], [-(chargeR + 48), 0], [0, -dy - 22]];
+        offsets = [[0, -dy], [-(chargeR + 58), 0], [chargeR + 58, 0], [0, dy], [0, -dy - 22]];
       } else {
-        offsets = [[0, dy], [0, -dy], [-(chargeR + 54), 0], [chargeR + 54, 0], [0, dy + 22], [0, -dy - 22]];
+        offsets = [[0, dy], [0, -dy], [-(chargeR + 58), 0], [chargeR + 58, 0], [0, dy + 22], [0, -dy - 22]];
       }
 
       placer.place(qTxt, ax, ay, {
-        font: qFont, color: "#1e1c1a", align, leader: true, offsets
-      });
-    }
-
-    // Place Probe P and E vector labels
-    const pFont = "700 13px ui-monospace, SFMono-Regular, Menlo, monospace";
-    placer.place("P", pp[0], pp[1], {
-      font: pFont, color: "#c2410c", leader: true,
-      offsets: [[18, -16], [-18, -16], [18, 18], [-18, 18], [0, -24], [0, 24], [28, 0], [-28, 0]]
-    });
-    if (eTip) {
-      const sx = eTip.vxPx >= 0 ? 14 : -14;
-      const sy = eTip.vyPx >= 0 ? 12 : -12;
-      placer.place("E", eTip.x, eTip.y, {
-        font: pFont, color: "#c2410c", leader: true,
-        offsets: [[sx, sy], [sx, -sy], [-sx, sy], [0, -20], [0, 20], [20, 0], [-20, 0]]
+        font: qFont, color: "#1e1c1a", align, offsets
       });
     }
 
     // Axis ticks LAST via LabelPlacer so they never collide with anything
     const tickY = Math.min(h - 12, view.oy + 14);
-    for (let gx = -Math.floor(view.halfX / gridStep) * gridStep; gx <= view.halfX; gx += gridStep) {
+    const tickStep = (gridStep * view.scale < 58) ? gridStep * 2 : gridStep;
+    for (let gx = -Math.floor(view.halfX / tickStep) * tickStep; gx <= view.halfX + 1e-6; gx += tickStep) {
       if (Math.abs(gx) < 1e-6) continue;
       const p = toPx(gx, 0);
       if (p[0] <= 24 || p[0] >= w - 24) continue;
       placer.place(gx.toFixed(1) + "m", p[0], tickY, {
         font: "500 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#78736a", bg: null, padX: 2, padY: 1,
+        color: "#78736a", bg: null, padX: 5, padY: 1,
         offsets: [[0, 0]]
       });
     }

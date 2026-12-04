@@ -80,7 +80,7 @@
   }
   .ro-k {
     display: block; font-family: var(--sans); font-size: 12px; font-weight: 600;
-    color: var(--muted); line-height: 1.15;
+    color: var(--muted); line-height: 1.15; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ro-v {
@@ -230,7 +230,7 @@
     gap: 4px; margin-bottom: 2px; min-width: 0;
   }
   .ctl label {
-    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2;
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.2; padding-bottom: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ctl-num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; }
@@ -1072,7 +1072,7 @@
       if (Math.abs(x) > view.halfX * 1.18 || Math.abs(y) > view.halfY * 1.18) break;
       let hit = false;
       for (let i = 0; i < state.charges.length; i++) {
-        if (Math.abs(state.charges[i].q) > 1e-18 && Math.hypot(x - state.charges[i].x, y - state.charges[i].y) < 0.022) {
+        if (Math.abs(state.charges[i].q) > 1e-18 && Math.hypot(x - state.charges[i].x, y - state.charges[i].y) < 0.028) {
           pts.push([state.charges[i].x, state.charges[i].y]);
           hitCharge = state.charges[i];
           hit = true; break;
@@ -1094,7 +1094,7 @@
     const hudY = narrow ? 6 : 8;
     const hudW = w - 2 * hudX;
     const twoRowHud = w < 360;
-    const hudH = twoRowHud ? 44 : 32;
+    const hudH = twoRowHud ? 46 : 34;
 
     computeView(w, h, hudY + hudH);
     const placer = createLabelPlacer(ctx, w, h, 4);
@@ -1122,19 +1122,23 @@
     const arrivedAngles = {};
     for (let i = 0; i < active.length; i++) arrivedAngles[active[i].id] = [];
 
+    const cr = narrow ? 12 : 14;
     if (active.length > 0) {
       const qMax = Math.max.apply(null, active.map(c => Math.abs(c.q)));
-      const baseMax = narrow ? 12 : 16;
+      const baseMax = active.length >= 3
+        ? (narrow ? 6 : 8)
+        : (active.length === 2 ? (narrow ? 8 : 12) : (narrow ? 10 : 14));
+      const startR = Math.max(0.028, Math.min(0.042, (cr + 3) / Math.max(120, view.scale)));
       const stepM = 0.011;
       const maxSteps = 220;
 
       for (let i = 0; i < active.length; i++) {
         const c = active[i];
         if (c.q <= 0) continue;
-        const nL = Math.max(6, Math.min(20, Math.round(baseMax * (Math.abs(c.q) / qMax))));
+        const nL = Math.max(4, Math.min(baseMax, Math.round(baseMax * (Math.abs(c.q) / qMax))));
         for (let k = 0; k < nL; k++) {
           const ang = (k + 0.5) * (2 * Math.PI / nL);
-          const tr = traceLine(c.x + 0.024 * Math.cos(ang), c.y + 0.024 * Math.sin(ang), 1, stepM, maxSteps);
+          const tr = traceLine(c.x + startR * Math.cos(ang), c.y + startR * Math.sin(ang), 1, stepM, maxSteps);
           if (tr.pts.length < 2) continue;
           lines.push(tr.pts);
           if (tr.hitCharge && tr.hitCharge.q < 0 && tr.pts.length >= 2) {
@@ -1148,12 +1152,12 @@
       for (let i = 0; i < active.length; i++) {
         const c = active[i];
         if (c.q >= 0) continue;
-        const nL = Math.max(6, Math.min(20, Math.round(baseMax * (Math.abs(c.q) / qMax))));
+        const nL = Math.max(4, Math.min(baseMax, Math.round(baseMax * (Math.abs(c.q) / qMax))));
         const arr = arrivedAngles[c.id] || [];
         if (arr.length === 0) {
           for (let k = 0; k < nL; k++) {
             const ang = (k + 0.5) * (2 * Math.PI / nL);
-            const tr = traceLine(c.x + 0.024 * Math.cos(ang), c.y + 0.024 * Math.sin(ang), -1, stepM, maxSteps);
+            const tr = traceLine(c.x + startR * Math.cos(ang), c.y + startR * Math.sin(ang), -1, stepM, maxSteps);
             if (tr.pts.length < 2) continue;
             if (tr.hitCharge && tr.hitCharge.q > 0) continue;
             tr.pts.reverse();
@@ -1170,7 +1174,7 @@
               if (da < minSep) { close = true; break; }
             }
             if (close) continue;
-            const tr = traceLine(c.x + 0.024 * Math.cos(ang), c.y + 0.024 * Math.sin(ang), -1, stepM, maxSteps);
+            const tr = traceLine(c.x + startR * Math.cos(ang), c.y + startR * Math.sin(ang), -1, stepM, maxSteps);
             if (tr.pts.length < 2) continue;
             if (tr.hitCharge && tr.hitCharge.q > 0) continue;
             tr.pts.reverse();
@@ -1300,7 +1304,6 @@
     if (inDrawn > 0) markDrawn("crossings_in");
 
     // Draw Charge Circles & reserve them FIRST in LabelPlacer
-    const cr = narrow ? 12 : 14;
     let chargesDrawn = 0;
     const chargePts = [];
     for (let i = 0; i < state.charges.length; i++) {
@@ -1350,7 +1353,7 @@
       }
       placer.place(qValTxt, cp[0], cp[1], {
         font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#1e1c1a", leader: true, offsets
+        color: "#1e1c1a", leader: false, offsets
       });
     }
 
@@ -1363,8 +1366,8 @@
     // Top HUD: Live Crossing Counter + Flux (all text >= 12px, guaranteed no overlap!)
     const netCross = nOut - nIn;
     const netStr = (netCross > 0 ? "+" : "") + netCross;
-    const fluxFull = "Φ_{E} = Q_{enc}/ε_{0} = " + fmtSI(state.flux, "V·m", { sig: 3 });
-    const fluxShort = "Φ_{E}=" + fmtSI(state.flux, "V·m", { sig: 3 });
+    const fluxFull = "Φ_{E} = Q_{enc} / ε_{0} = " + fmtSI(state.flux, "V·m", { sig: 3 });
+    const fluxShort = "Φ_{E} = " + fmtSI(state.flux, "V·m", { sig: 3 });
 
     ctx.save();
     ctx.fillStyle = "rgba(255,255,255,0.96)";
@@ -1373,7 +1376,7 @@
     ctx.fillRect(hudX, hudY, hudW, hudH);
     ctx.strokeRect(hudX, hudY, hudW, hudH);
 
-    ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.font = "700 " + (narrow ? "12px" : "12.5px") + " ui-monospace, SFMono-Regular, Menlo, monospace";
     const segsFull = [
       { txt: "● Out: " + nOut, col: "#15803d" },
       { txt: " | ", col: "#b8b2a6" },

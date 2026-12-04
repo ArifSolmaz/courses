@@ -1495,35 +1495,63 @@
     ctx.stroke();
     ctx.restore();
 
-    // RK4 |I(t)| trace (green) & RK4 V_C(t) trace (blue)
+    // RK4 V_C(t) trace (blue) & RK4 |I(t)| trace (green)
+    // In Discharge mode both decay identically as e^(-t/tau), so draw |I(t)| ON TOP
+    // with a crisp green dashed stroke & subtle upward offset so both curves stay unmistakable.
+    const isDischarge = state.mode === "discharge";
+    const iOffY = isDischarge ? -2.5 : 0;
     if (trace.length > 1) {
-      ctx.strokeStyle = "#15803d";
-      ctx.lineWidth = 2.1;
-      ctx.beginPath();
-      trace.forEach((pt, idx) => {
-        const x = xOf(pt.t), y = yOfI(pt.I);
-        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
+      if (!isDischarge) {
+        ctx.strokeStyle = "#15803d";
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        trace.forEach((pt, idx) => {
+          const x = xOf(pt.t), y = yOfI(pt.I);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
 
       ctx.strokeStyle = "#0369a1";
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.7;
       ctx.beginPath();
       trace.forEach((pt, idx) => {
         const x = xOf(pt.t), y = yOfV(pt.Vc);
         if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
       ctx.stroke();
+
+      if (isDischarge) {
+        ctx.save();
+        ctx.setLineDash([8, 5]);
+        ctx.strokeStyle = "#15803d";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        trace.forEach((pt, idx) => {
+          const x = xOf(pt.t);
+          const y = Math.max(plotY + 2, yOfI(pt.I) + iOffY);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     markDrawn("plot_vc");
     markDrawn("plot_i");
 
     // Current time marker dots
     const xNow = xOf(state.t);
+    const yNowV = yOfV(state.Vc);
+    const yNowI = Math.max(plotY + 2, yOfI(currentOf(state.Vc)) + iOffY);
     ctx.fillStyle = "#0369a1";
-    ctx.beginPath(); ctx.arc(xNow, yOfV(state.Vc), narrow ? 4.2 : 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(xNow, yNowV, narrow ? 4.4 : 5.2, 0, Math.PI * 2); ctx.fill();
+    if (isDischarge) {
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(xNow, yNowI, narrow ? 3.8 : 4.4, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.fillStyle = "#15803d";
-    ctx.beginPath(); ctx.arc(xNow, yOfI(currentOf(state.Vc)), narrow ? 3.8 : 4.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(xNow, yNowI, narrow ? 3.6 : 4.2, 0, Math.PI * 2); ctx.fill();
 
     // Legend cleanly above plot top edge
     const legFont = (narrow ? "700 12px " : "700 12.5px ") + "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -1536,7 +1564,7 @@
     const l2 = narrow ? "-- Exact" : "--- Analytic";
     placer.place(l2, lx, legY, { font: legFont, color: "#c2410c", align: "left", bg: null, padX: 2, padY: 0, offsets: [[0, 0]] });
     lx += measureRich(ctx, l2, legFont) + (narrow ? 10 : 16);
-    const l3 = narrow ? "— |I|" : "— |I(t)|";
+    const l3 = isDischarge ? (narrow ? "-- |I|" : "--- |I(t)|") : (narrow ? "— |I|" : "— |I(t)|");
     placer.place(l3, lx, legY, { font: legFont, color: "#15803d", align: "left", bg: null, padX: 2, padY: 0, offsets: [[0, 0]] });
     if (showCompare2Tau) {
       lx += measureRich(ctx, l3, legFont) + (narrow ? 10 : 16);
@@ -1569,6 +1597,10 @@
       });
     }
 
+    // Reserve left/right plot axes so plot callouts stay strictly inside plot bounds
+    placer.reserve(0, plotY - 4, plotX + 4, plotH + 8);
+    placer.reserve(plotX + plotW - 2, plotY - 4, w - (plotX + plotW) + 4, plotH + 8);
+
     // Edge-case limit banner inside plot (before t=tau badge so zero collision)
     if (tau < 1e-3) {
       drawLimitBanner(ctx, placer, plotX + plotW / 2, plotY + 15, "Fast RC (τ = " + fmtTime(tau) + ")", "info");
@@ -1585,6 +1617,30 @@
         color: "#0369a1", align: "left", bg: "rgba(255,255,255,0.92)", border: "rgba(3,105,161,0.3)",
         padX: 4, padY: 2, leader: true, leaderColor: "#0369a1",
         offsets: [[0, 0], [0, 24], [0, -24], [24, 16], [0, 44]]
+      });
+    }
+
+    // Discharge coincidence note via drawRich + LabelPlacer
+    if (isDischarge) {
+      const tNote = Math.min((narrow ? 3.0 : 2.4) * tau, Math.max(0.45 * tau, state.t * 0.65));
+      const xNote = xOf(tNote);
+      const yNote = Math.max(plotY + 4, yOfV(analyticVc(tNote)) + iOffY);
+      const dxR = Math.round(plotW * (narrow ? 0.04 : 0.14));
+      const dyU = -Math.round(plotH * (narrow ? 0.36 : 0.34));
+      placer.place("same shape: I = V_{C}/R", xNote, yNote, {
+        font: "700 12px system-ui, -apple-system, sans-serif",
+        color: "#15803d", align: "center",
+        bg: "rgba(240,253,244,0.94)", border: "rgba(21,128,61,0.38)",
+        padX: 6, padY: 2, leader: true, leaderColor: "#15803d",
+        offsets: [
+          [dxR, dyU],
+          [dxR, -Math.round(plotH * 0.64)],
+          [Math.round(plotW * 0.08), -Math.round(plotH * 0.64)],
+          [dxR + 18, dyU - 14],
+          [dxR, dyU + 22],
+          [Math.round(plotW * 0.24), -Math.round(plotH * 0.44)],
+          [dxR + 28, -26]
+        ]
       });
     }
 
