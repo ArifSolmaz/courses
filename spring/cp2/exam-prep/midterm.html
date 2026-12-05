@@ -78,17 +78,17 @@
             <tr>
               <td class="week-num"><a href="../w2/">W02</a></td>
               <td>Functions in depth</td>
-              <td>Default/keyword args, Google docstrings, zero-range guard. Trap: mutable default <code>=[]</code> shared across calls.</td>
+              <td>Default/keyword args, clear docstrings (inputs/returns/units), zero-range guard. Trap: mutable default <code>=[]</code> shared across calls.</td>
             </tr>
             <tr>
               <td class="week-num"><a href="../w3/">W03</a></td>
               <td>Decomposition recipe</td>
-              <td>Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code; leaf-first order; zero-logic <code>main()</code>. Trap: hidden globals.</td>
+              <td>Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code; leaf-first order; thin orchestration <code>main()</code>. Trap: hidden globals.</td>
             </tr>
             <tr>
               <td class="week-num"><a href="../w4/">W04</a></td>
               <td><code>dict</code> pipeline tool</td>
-              <td>Counter (<code>.get(k, 0) + 1</code>), half-open Histogram bins, Lookup Table. Trap: <code>KeyError</code> or double-counted boundaries.</td>
+              <td>Counter (<code>.get(k, 0) + 1</code>), half-open Histogram bins, fast key-based Lookup Table. Trap: <code>KeyError</code> or double-counted boundaries.</td>
             </tr>
             <tr>
               <td class="week-num"><a href="../w5/">W05</a></td>
@@ -98,12 +98,12 @@
             <tr>
               <td class="week-num"><a href="../w6/">W06</a></td>
               <td>Cleaning &amp; normalising</td>
-              <td><code>math.isnan</code>, pure non-mutating <code>forward_fill</code>, IQR fences, guarded min-max/z-score. Trap: mutating input dicts.</td>
+              <td><code>math.isnan</code>, hardware sentinels, physical bounds, pure non-mutating <code>forward_fill</code>, guarded min-max scaling. Trap: mutating input dicts. <em>(IQR &amp; z-score are optional, not tested in CORE.)</em></td>
             </tr>
             <tr>
               <td class="week-num"><a href="../w7/">W07</a></td>
               <td><code>numpy</code> computation</td>
-              <td>Vectorisation, <code>(a &gt;= lo) &amp; (a &lt;= hi)</code> masks, <code>axis=0</code> vs <code>axis=1</code>, <code>np.allclose</code>. Trap: using <code>and</code> on arrays.</td>
+              <td>1D/2D arrays &amp; <code>.shape</code>, vectorisation, <code>(a &gt;= lo) &amp; (a &lt;= hi)</code> masks, <code>axis=0</code> vs <code>axis=1</code>, <code>np.allclose</code>. Trap: using <code>and</code> on arrays.</td>
             </tr>
           </tbody>
         </table>
@@ -233,12 +233,12 @@ assert scale_01([5.0, 5.0]) == [0.0, 0.0]</code></pre>
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Problem M6: Decompose a 6-Function Battery-Log Pipeline (W3)</h3>
+            <h3 class="exercise-title">Problem M6: Decompose a Focused Battery-Log Pipeline (W3)</h3>
           </div>
-          <p>Apply all 6 decomposition steps to: <em>&ldquo;Given raw CSV lines <code>cell,v</code>, validate numeric voltages in <code>[2.5, 4.3]</code>, compute min/max/mean with NumPy, classify cell voltage bands (<code>LOW &lt; 3.2</code>, <code>OK &lt; 4.1</code>, <code>HIGH &gt;= 4.1</code>), and format a diagnostic string.&rdquo;</em> List the 6 functions, mark leaves, and write the thin <code>main()</code>.</p>
+          <p>Apply all 6 decomposition steps to: <em>&ldquo;Given raw CSV lines <code>cell,v</code>, validate numeric voltages in <code>[2.5, 4.3]</code>, compute min/max/mean with NumPy, classify cell voltage bands (<code>LOW &lt; 3.2</code>, <code>OK &lt; 4.1</code>, <code>HIGH &gt;= 4.1</code>), and format a diagnostic string.&rdquo;</em> List a clean set of focused helper functions, mark leaves, and write the thin orchestrator.</p>
           <details class="solution-toggle">
             <summary>Show worked solution</summary>
-            <p><strong>6 functions:</strong> <code>parse_csv(text)</code> (leaf), <code>clean_voltages(rows, lo, hi)</code> (leaf), <code>compute_stats_np(vals)</code> (leaf), <code>band_histogram(vals)</code> (leaf), <code>format_battery_report(stats, hist, rej)</code> (leaf), and thin orchestrator <code>run_battery_pipeline(text, cfg)</code> calling the five leaves in sequence.</p>
+            <p><strong>One clean 6-function split (5 leaves + 1 thin runner):</strong> <code>parse_csv(text)</code> (leaf), <code>clean_voltages(rows, lo, hi)</code> (leaf), <code>compute_stats_np(vals)</code> (leaf), <code>band_histogram(vals)</code> (leaf), <code>format_battery_report(stats, hist, rej)</code> (leaf), and thin orchestrator <code>run_battery_pipeline(text, cfg)</code> calling the five leaves in sequence.</p>
           </details>
         </article>
       </section>
@@ -328,9 +328,9 @@ print(f"Valid: {arr.tolist()} | Rejected: {rejected} | Mean: {arr.mean():.2f} C"
           <div class="sc-solution"><p>Catching <code>ValueError</code> lets your validator reject malformed strings cleanly and keep processing the rest of the log.</p></div>
         </div>
 
-        <div class="sc-item" data-type="numeric" data-answer="35" data-tol="0.05" data-unit="bar">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> A pressure batch has <code>Q1 = 15.0 bar</code> and <code>Q3 = 23.0 bar</code>. Using <code>Q3 + 1.5 * IQR</code>, what is the upper IQR outlier fence in bar?</p>
-          <div class="sc-solution"><p><code>IQR = 23.0 - 15.0 = 8.0 bar</code>. Upper fence = <code>23.0 + 1.5 * 8.0 = 23.0 + 12.0 = 35.0 bar</code>.</p></div>
+        <div class="sc-item" data-type="numeric" data-answer="0.5" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> A cleaned temperature batch is <code>[20.0, 30.0, 40.0]</code> &deg;C. Using min-max scaling to <code>[0.0, 1.0]</code>, what value does <code>30.0</code> map to?</p>
+          <div class="sc-solution"><p><code>(30.0 - 20.0) / (40.0 - 20.0) = 10.0 / 20.0 = 0.5</code>. (Always guard the zero-range case <code>mx == mn</code> before dividing!)</p></div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="3" data-tol="0.01">

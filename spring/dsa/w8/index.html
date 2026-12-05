@@ -48,12 +48,12 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 08 &middot; Phase 3: Searching, Sorting &amp; Hashing &middot; Milestone 2 Due</p>
       <h1 id="page-title">Hash Tables: Chaining &amp; Linear Probing</h1>
-      <p class="lede">You already use <code>device_data[device_id]</code> in Python. Today we open the black box behind <code>dict</code> and <code>set</code>: learn <code>ord(ch)</code> and <code>__contains__</code>, build <code>ChainingHashTable</code> and <code>LinearProbingHashTable</code> with <code>_DELETED</code> tombstones, and measure what keeps lookup <strong>$O(1)$ expected</strong> versus degrading to $O(n)$.</p>
+      <p class="lede">You already use <code>device_data[device_id]</code> in Python. Today we open the black box behind <code>dict</code> and <code>set</code> in three clear stages: <strong>CORE</strong> hashing, buckets, collisions, <code>ChainingHashTable</code>, and $O(1)$ expected lookup; <strong>PRACTICE</strong> linear probing; and <strong>CHALLENGE</strong> <code>_DELETED</code> tombstones, rehashing, and effective load factor.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (40m CORE + start 15m chk) &middot; 1h studio</span>
         <span class="chip">stable_hash &amp; ord(ch)</span>
-        <span class="chip">ChainingHashTable</span>
-        <span class="chip">LinearProbing &amp; tombstones</span>
+        <span class="chip">ChainingHashTable (Core)</span>
+        <span class="chip">Probing (Practice) &amp; Tombstones (Challenge)</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_08.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
@@ -85,12 +85,39 @@
     <div class="objectives">
       <span class="box-label">Learning Outcomes (Week 08)</span>
       <ul>
-        <li>Explain how a hash function uses <code>ord(ch)</code> and modulo compression (<code>h % capacity</code>) to map arbitrary string keys to array slots in <code>stable_hash(key, capacity)</code>.</li>
-        <li>Implement <code>__contains__(self, key)</code> so Python's <code>key in table</code> operator works on custom hash tables.</li>
-        <li>Implement <code>ChainingHashTable(capacity=8)</code> (<code>put</code>, <code>get</code>, <code>delete</code>, <code>load_factor</code>, <code>__len__</code>, <code>__contains__</code>) with automatic $2\times$ rehashing when $\alpha &gt; 0.75$.</li>
-        <li>Implement <code>LinearProbingHashTable(capacity=11)</code> using a unique <code>_DELETED = object()</code> tombstone sentinel and tracking both active <code>load_factor()</code> and <code>effective_load()</code>.</li>
-        <li>Explain why setting a deleted open-addressed slot to <code>None</code> breaks probe chains, and why primary clustering spikes as $\alpha \to 1$.</li>
-        <li>State honest hash bounds: $O(1)$ expected ($O(n)$ worst-case) for lookup/delete, $O(1)$ amortized expected for <code>put</code> with rehashing, and $O(n)$ for range queries.</li>
+        <li><strong>Core:</strong> Explain how a hash function uses <code>ord(ch)</code> and modulo compression (<code>h % capacity</code>) to map string keys to array buckets in <code>stable_hash(key, capacity)</code>, and support <code>key in table</code> via <code>__contains__</code>.</li>
+        <li><strong>Core:</strong> Build <code>ChainingHashTable(capacity=8)</code> (<code>put</code>, <code>get</code>, <code>delete</code>, <code>__len__</code>, <code>__contains__</code>) to handle collisions in buckets.</li>
+        <li><strong>Core:</strong> State honest hash bounds: $O(1)$ expected ($O(n)$ worst-case under heavy collisions) for lookup/delete and $O(n)$ for range queries.</li>
+        <li><strong>Practice:</strong> Trace and implement open-addressed <code>LinearProbingHashTable(capacity=11)</code> probing <code>(idx + 1) % m</code>.</li>
+        <li><strong>Challenge:</strong> Explain why deleting a slot requires a <code>_DELETED = object()</code> tombstone sentinel, distinguish active <code>load_factor()</code> vs <code>effective_load()</code>, and trigger automatic $2\times$ rehashing.</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box">
+      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
+      <p>Learn hashing in three layers so it stays manageable: start with <strong>hash buckets, collisions, <code>ChainingHashTable</code>, and $O(1)$ expected lookup</strong> (Section 1.1 &amp; Lab 8.1). Finish the <strong>3 CORE PyQuest missions (~40 min)</strong> in lab, start <code>dsa-w08-chk</code> (~15 min) in the remaining 15&ndash;20 min (or finish before next class), and submit <strong>Milestone 2 (<code>w07_improve1</code>)</strong> in studio. Save linear probing for <strong>Practice</strong> and tombstones/rehashing/effective load factor for <strong>Challenge</strong>.</p>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">Core &middot; In-Class</span>
+          <strong>3 missions (~40 min)</strong> &mdash; <code>stable_hash</code>, <code>ChainingHashTable</code>, and list scan vs hash lookup.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
+          <strong>2 missions (~25 min)</strong> &mdash; linear probing trace and <code>LinearProbingHashTable</code>.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
+          <strong>4 missions (~55 min)</strong> &mdash; broken tombstone delete fix, load-factor/rehash concept, collision storm, and automatic doubling rehash.
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box">
+      <span class="stuck-label">If You Are Stuck</span>
+      <ul>
+        <li><strong><code>ord(ch)</code> or <code>% capacity</code> feels rusty?</strong> Review <a href="../../../fall/cp1/web/Week_02.html">CP1 Modulo <code>%</code></a>, <a href="../../../fall/cp1/web/Week_08.html">CP1 Strings</a>, and <a href="../../../fall/cp1/web/Week_07.html">CP1 Dictionaries</a>.</li>
+        <li><strong>Collisions or probe chains feel blurry?</strong> Insert and delete keys visually in <a href="/courses/pyquest/dsa/#algo-arena">Algorithm Arena &rarr; Hash Depot</a>.</li>
+        <li><strong>Need a refresher on why $2\times$ resizing stays $O(1)$ amortized?</strong> Check <a href="../w2/#cost">DSA Week 02 Section 04</a>.</li>
       </ul>
     </div>
 
@@ -125,7 +152,7 @@
     <section id="concepts" aria-labelledby="h-concepts">
       <h2 id="h-concepts"><span class="sec-num">01</span>From <code>dict</code> to Hash Tables: Hashing, Chaining &amp; Probing</h2>
 
-      <h3>1.1 The 10-Line Direct-Bucket Idea (Before Full Classes!)</h3>
+      <h3>1.1 The 10-Line Direct-Bucket Idea (Before Full Classes!) <span class="tier-tag tier-core">Core</span></h3>
       <p>Before writing a full class, look at the entire idea of a hash table in 10 lines of plain Python. Python's built-in <strong><code>ord(ch)</code></strong> converts any single character into its integer code (for example, <code>ord("A") == 65</code>, <code>ord("0") == 48</code>). Combining those character codes into an integer and taking <code>% capacity</code> turns any string key into a valid bucket index <code>0 .. capacity - 1</code>:</p>
       <pre><code>def stable_hash(key, capacity):
     h = 0
@@ -154,7 +181,8 @@ print("ENC_J1 landed in bucket", idx, "-&gt;", buckets[idx])</code></pre>
                                           24%7=3  tomb    (3 probes)</code></pre>
       </div>
 
-      <h3>1.2 Load Factor, <code>_DELETED</code> Tombstones &amp; <code>__contains__</code></h3>
+      <h3>1.2 Load Factor, <code>_DELETED</code> Tombstones &amp; <code>__contains__</code> <span class="tier-tag tier-practice">Practice</span> <span class="tier-tag tier-challenge">Challenge</span></h3>
+      <p><em>Staging note:</em> Focus on <strong><code>__contains__</code></strong> and basic <strong>chaining load factor $\alpha = n / m$</strong> first (<strong>Core</strong>); explore <strong>linear probing</strong> in <strong>Practice</strong>, and dig into <strong><code>_DELETED</code> tombstones, $\alpha_{\text{eff}}$, and automatic rehashing</strong> in <strong>Challenge</strong>.</p>
       <div class="key-eq">
         <div class="key-eq-head">Load Factor $\alpha$ &amp; Effective Occupancy $\alpha_{\text{eff}}$</div>
         <div class="key-eq-body">
@@ -175,7 +203,7 @@ print("ENC_J1 landed in bucket", idx, "-&gt;", buckets[idx])</code></pre>
       <section class="worked-example">
         <div class="wex-head">
           <span class="wex-badge">Worked Example 8.1 &middot; Trace by Hand</span>
-          <h3>Tracing linear probing, <code>_DELETED</code> tombstones &amp; lookup</h3>
+          <h3>Tracing linear probing, <code>_DELETED</code> tombstones &amp; lookup <span class="tier-tag tier-practice">Practice</span> <span class="tier-tag tier-challenge">Challenge</span></h3>
         </div>
         <div class="wex-body">
           <p>A linear-probing table has capacity $m = 7$ and $h(k) = k \bmod 7$. Trace: (1) insert <code>10, 17, 24, 11</code>; (2) delete <code>17</code>; (3) look up <code>24</code>; (4) insert <code>31</code>.</p>
@@ -213,7 +241,7 @@ print("ENC_J1 landed in bucket", idx, "-&gt;", buckets[idx])</code></pre>
       <section class="worked-example">
         <div class="wex-head">
           <span class="wex-badge">Worked Example 8.2 &middot; Trace by Hand</span>
-          <h3>Load factor &amp; rehash sizing for 200 sensors</h3>
+          <h3>Load factor &amp; rehash sizing for 200 sensors <span class="tier-tag tier-challenge">Challenge</span></h3>
         </div>
         <div class="wex-body">
           <p>A <code>ChainingHashTable</code> starts at capacity $m = 8$ and doubles capacity whenever $(n + 1) / m &gt; 0.75$. How many rehashes happen while inserting $n = 200$ unique sensor keys, and what are the final capacity and load factor?</p>
@@ -235,7 +263,7 @@ print("ENC_J1 landed in bucket", idx, "-&gt;", buckets[idx])</code></pre>
     <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
     <section id="implementation" aria-labelledby="h-implementation">
       <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
-      <p>Run both canonical hash-table classes below (<code>ChainingHashTable</code> and <code>LinearProbingHashTable</code>), both sharing <code>stable_hash(key, capacity)</code> and implementing <code>__contains__</code>.</p>
+      <p>Start with <strong>Lab 8.1 (<code>ChainingHashTable</code> &mdash; Core)</strong> to see <code>stable_hash</code>, buckets, and <code>__contains__</code> in action (automatic <code>_rehash</code> is a Challenge extension). Then inspect <strong>Lab 8.2 (<code>LinearProbingHashTable</code> &mdash; Practice / Challenge)</strong> once chaining is comfortable.</p>
 
       <div class="py-cell" data-py-cell data-title="Lab 8.1: Canonical stable_hash &amp; ChainingHashTable + Tests with assert">
         <pre><code>def stable_hash(key, capacity):
@@ -666,36 +694,36 @@ print("  calibrated J1_ENC(10.5) =", calibrate_reading(cal, "J1_ENC", 10.5))
     <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
     <section id="pyquest" aria-labelledby="h-pyquest">
       <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
-      <p>Complete Week 8 <strong>CORE</strong> during the 1-hour in-class PyQuest lab (50 minutes total), experiment interactively with <code>m = 11</code> tombstones and $\alpha_{\text{eff}}$ in <strong>Algorithm Arena &rarr; Hash Depot</strong>, and complete <strong>PRACTICE</strong> / <strong>CHALLENGE</strong> outside class.</p>
+      <p>Complete the 3 Week 8 <strong>CORE</strong> missions during the 1-hour in-class PyQuest lab (40 minutes total) and start the ~15-minute Weekly Checkpoint in the remaining 15&ndash;20 minutes (finish before next class if needed). Explore linear probing in <strong>PRACTICE</strong>, and tombstones, rehashing, and load factor in <strong>CHALLENGE</strong> (plus <strong>Algorithm Arena &rarr; Hash Depot</strong>).</p>
 
       <div class="info-grid">
         <div class="info-card">
-          <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
+          <span class="label">CORE &middot; In-Class (3 items &middot; 40 min)</span>
           <div class="value">Finish in lab</div>
           <ul>
             <li><code>dsa-w08-code-stable-hash</code>: Inside <code>dict</code> &amp; <code>set</code>: Deterministic <code>stable_hash(key, capacity)</code> (10 min)</li>
             <li><code>dsa-w08-build-chaining</code>: Build It: <code>ChainingHashTable</code> (<code>put</code>, <code>get</code>, <code>delete</code>, <code>__contains__</code>) (15 min)</li>
-            <li><code>dsa-w08-trace-tombstone</code>: Watch It: Linear Probing Collisions &amp; Tombstones (10 min)</li>
             <li><code>dsa-w08-measure-list-vs-hash</code>: Measure It: Linear List Scan vs Hash-Table Lookup (15 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#world-w8">Open Week 8 CORE &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
-          <div class="value">Reinforce edge cases</div>
+          <span class="label">PRACTICE &middot; Outside Class (2 items &middot; 25 min)</span>
+          <div class="value">Linear probing</div>
           <ul>
+            <li><code>dsa-w08-trace-tombstone</code>: Watch It: Linear Probing Collisions &amp; Tombstones (10 min)</li>
             <li><code>dsa-w08-prac-linear-probing</code>: Build It: <code>LinearProbingHashTable</code> with Tombstones (15 min)</li>
-            <li><code>dsa-w08-prac-trace-fix-tombstone</code>: Watch &amp; Fix: Broken Linear Probing Delete (10 min)</li>
-            <li><code>dsa-w08-prac-concept-loadfactor</code>: Load Factor, Effective Occupancy &amp; Worst-Case Collisions (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#algo-arena">Open Hash Depot &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 35 min)</span>
-          <div class="value">Beat the baseline</div>
+          <span class="label">CHALLENGE &middot; Optional Stretch (4 items &middot; 55 min)</span>
+          <div class="value">Tombstones, rehashing &amp; load factor</div>
           <ul>
+            <li><code>dsa-w08-prac-trace-fix-tombstone</code>: Watch &amp; Fix: Broken Linear Probing Delete (10 min)</li>
+            <li><code>dsa-w08-prac-concept-loadfactor</code>: Load Factor, Effective Occupancy &amp; Worst-Case Collisions (10 min)</li>
             <li><code>dsa-w08-chal-beat-collision</code>: Beat the Reference: Fixing a Collision Storm in <code>PartCatalog</code> (15 min)</li>
             <li><code>dsa-w08-chal-chaining-rehash</code>: Automatic Doubling Rehash on <code>ChainingHashTable</code> (20 min)</li>
           </ul>
@@ -703,7 +731,7 @@ print("  calibrated J1_ENC(10.5) =", calibrate_reading(cal, "J1_ENC", 10.5))
         </div>
       </div>
 
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w08-chk</code> &mdash; Week 8 Checkpoint &middot; Hash Tables, Collisions &amp; Tombstones (15 min).</p>
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w08-chk</code> &mdash; Week 8 Checkpoint &middot; Hash Tables &amp; Collisions (~15 min; start in the final 15&ndash;20 min of lab or finish before next class).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>
@@ -917,7 +945,7 @@ print("  calibrated J1_ENC(10.5) =", calibrate_reading(cal, "J1_ENC", 10.5))
           <a class="btn btn-sm" href="../projects/">Open project specifications</a>
           <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Submit Milestone 2 in PyQuest</a>
         </div>
-        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 checkpoints (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
+        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 milestones (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
       </section>
 
       <nav class="week-nav" aria-label="Lesson navigation">

@@ -94,8 +94,8 @@
               <td>Upfront build (<code>n</code> logs)</td>
               <td><code>O(n)</code> append</td>
               <td><code>O(n log n)</code> sort + hash</td>
-              <td><code>O(n log n)</code> sort + <code>O(n)</code> midpoint BST build (naive sorted-timestamp insert degrades to <code>O(n&sup2;)</code>)</td>
-              <td><code>O(n log n + V + E)</code> (midpoint BST build)</td>
+              <td>CORE: <code>O(n log n)</code> sort + BST insert (Bonus: <code>O(n)</code> midpoint balanced BST build)</td>
+              <td><code>O(n log n + V + E)</code></td>
             </tr>
             <tr>
               <td>Logs by <code>device_id</code> / <code>level</code></td>
@@ -133,6 +133,12 @@
     <section id="steps" aria-labelledby="h-steps">
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
+
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Plain Python list scans (W4), hash inverted indexes <code>by_device_map</code> &amp; <code>by_level_map</code> + sorted timestamp binary search (W6&ndash;8), a single size-<code>k</code> <code>MinHeap</code> (<code>MinHeap</code> or <code>heapq</code>) + simple unique-timestamp <code>BST</code> (<code>insert</code>, in-order filter for <code>range_count</code>, node-count <code>bst_height</code>) (W9&ndash;11), and undirected <code>bus_graph</code> bounded-hop <code>deque</code> BFS (W12&ndash;13). A single unified <code>self.ops</code> counter suffices for CORE, and this path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> Separate <code>build_ops</code> vs <code>query_ops</code> break-even curve plotting, <code>O(n)</code> midpoint balanced BST build from sorted logs, pruned BST subtree skipping (<code>O(h + k)</code>), streaming <code>append_log</code>, smaller-bucket combined filter intersection, and <code>deque</code> error-burst sliding counter.</p>
+      </div>
 
       <ol class="step-timeline">
         <li class="step-item">
@@ -186,11 +192,12 @@
         </li>
         <li><strong>Bus links CSV:</strong> undirected pairs <code>dev_a,dev_b</code> describing physical/bus connections.</li>
         <li><strong>Edge cases:</strong> unsorted timestamps, ties in timestamp or <code>value</code> (break top-<code>k</code> ties deterministically by earliest <code>timestamp_ms</code> then <code>device_id</code>), unknown <code>device_id</code> or <code>level</code> (return <code>[]</code>), inverted range <code>t1 &gt; t2</code> (return <code>[]</code>), and <code>k &lt;= 0</code> (return <code>[]</code>).</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> on unique timestamps using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
         <span class="callout-label">Operation-Counting Contract (<code>self.ops</code>)</span>
-        <p>Track <code>build_ops</code> and <code>query_ops</code> separately (with <code>self.ops = build_ops + query_ops</code>) so your Week 14 benchmark clearly displays the build-vs-query break-even point.</p>
+        <p>In <strong>REQUIRED CORE</strong>, tracking total operations in a single <code>self.ops</code> counter is sufficient. <em>(Optional Bonus: track <code>build_ops</code> and <code>query_ops</code> separately with <code>self.ops = build_ops + query_ops</code> to plot the exact build-vs-query break-even point <code>q*</code>.)</em></p>
       </div>
     </section>
 
@@ -317,8 +324,8 @@ class FastLogIndexer:
         raise NotImplementedError
 
     def in_time_range(self, t_start, t_end):
-        """Binary search bounds on sorted_records (or pruned BST walk)."""
-        # TODO (Weeks 6-7 / 11): return records in [t_start, t_end]
+        """Binary search bounds on sorted_records (W6-7) or in-order BST walk (W11)."""
+        # TODO (Weeks 6-7 / 11 CORE): return records in [t_start, t_end] (Bonus: pruned BST walk)
         raise NotImplementedError
 
     def top_k_values(self, k):

@@ -48,11 +48,11 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 12 &middot; Phase 5: Graphs, Robot Grids &amp; Capstone</p>
       <h1 id="page-title">Graphs: Representations, BFS &amp; DFS</h1>
-      <p class="lede">Model factory sensor and robot networks as graphs $G = (V, E)$, compare adjacency lists against adjacency matrices, implement canonical <code>Graph</code> traversals (BFS with visited marked on enqueue, DFS, and connected components), and explore interactively in live <strong>Graph Quest</strong>.</p>
+      <p class="lede">Model factory sensor and robot networks as graphs $G = (V, E)$, compare adjacency lists against adjacency matrices, and build <strong>CORE</strong> BFS (mark visited on enqueue) &amp; DFS intuition in live <strong>Graph Quest</strong>; then practice <strong>connected components</strong> and explore cycle/bipartite reasoning as <strong>Challenge</strong> extensions.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (45m CORE + start 15m chk) &middot; 1h studio</span>
         <span class="chip">Adjacency list vs matrix</span>
-        <span class="chip">BFS &amp; DFS</span>
+        <span class="chip">BFS &amp; DFS (Core)</span>
         <span class="chip">Live Graph Quest</span>
       </div>
       <div class="btn-row">
@@ -85,12 +85,38 @@
     <div class="objectives">
       <span class="box-label">Learning Outcomes (Week 12)</span>
       <ul>
-        <li>Model directed and undirected sensor/robot networks as graphs $G = (V, E)$ with vertex degrees $\deg(u)$.</li>
-        <li>Compare <strong>adjacency lists</strong> ($O(V + E)$ space and traversal) against <strong>adjacency matrices</strong> ($O(V^2)$ space and traversal, $O(1)$ edge check).</li>
-        <li>Implement the canonical <code>Graph</code> class (<code>add_vertex</code>, <code>add_edge</code>, <code>neighbors</code>, <code>bfs</code>, <code>dfs</code>, <code>connected_components</code>) verified with <code>assert</code> tests.</li>
-        <li>Explain why BFS marks newly discovered neighbors in <code>visited = set()</code> ($O(1)$ expected lookup) <strong>on enqueue</strong> rather than on pop, diagnosing the <code>bfs_visited_late</code> duplicate-queue bug.</li>
-        <li>Use BFS to find fewest-hop paths in unweighted graphs and loop over all vertices to discover every connected component in $O(V + E)$ total time.</li>
-        <li>Verify empirically with operation counts why adjacency lists beat adjacency matrices on sparse networks.</li>
+        <li><strong>Core:</strong> Model directed and undirected sensor/robot networks as graphs $G = (V, E)$ and compare <strong>adjacency lists</strong> ($O(V + E)$) against <strong>adjacency matrices</strong> ($O(V^2)$ space/traversal, $O(1)$ edge check).</li>
+        <li><strong>Core:</strong> Build an adjacency-list <code>Graph</code> class with BFS, explain BFS wave order vs DFS deep order, and diagnose the <code>bfs_visited_late</code> bug (always mark <code>visited</code> <strong>on enqueue</strong>).</li>
+        <li><strong>Core:</strong> Verify empirically with operation counts why adjacency lists beat adjacency matrices on sparse networks.</li>
+        <li><strong>Practice:</strong> Implement DFS and loop over all vertices to find every <strong>connected component</strong> and check whole-network connectivity in $O(V + E)$ total time.</li>
+        <li><strong>Challenge:</strong> Extend BFS/DFS to unweighted hop-distance maps, undirected <strong>cycle detection</strong>, and <strong>bipartite (2-coloring)</strong> checks.</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box">
+      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
+      <p>Start with <strong>graph representation (list vs matrix)</strong>, <strong>BFS (mark <code>visited</code> on enqueue)</strong>, and <strong>DFS traversal intuition</strong> (Sections 1.1&ndash;1.2, Examples 12.1&ndash;12.2). Finish the <strong>4 CORE PyQuest missions (~45 min)</strong> in lab, then start <code>dsa-w12-chk</code> (~15 min) in the final 10&ndash;15 min (or finish before next class). Connected components is <strong>Practice</strong>; cycle detection, bipartite checks, and hop-distance maps are <strong>Challenge</strong>.</p>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">Core &middot; In-Class</span>
+          <strong>4 missions (~45 min)</strong> &mdash; adjacency-list <code>Graph</code> &amp; BFS, late-visited bug fix, sparse list vs matrix race, and BFS vs DFS order.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
+          <strong>3 missions (~35 min)</strong> &mdash; DFS &amp; connected components, cycles/isolated check, and representation choice.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
+          <strong>2 missions (~30 min)</strong> &mdash; $O(V+E)$ reachability race and hop-distance map (plus cycle/bipartite exercises 5&ndash;6).
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box">
+      <span class="stuck-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Dict of lists or 2D table syntax feels rusty?</strong> Review <a href="../../../fall/cp1/web/Week_07.html">CP1 Dicts</a> &amp; <a href="../../../fall/cp1/web/Week_13.html">CP1 2D Lists</a>.</li>
+        <li><strong>BFS queue vs DFS order feels blurry?</strong> Step through live waves and edges visually in <a href="/courses/pyquest/dsa/#graph-quest">PyQuest Graph Quest</a>, and revisit <a href="../w4/">DSA Week 04 (<code>deque</code>)</a> &amp; <a href="../w1/">DSA Week 01 (<code>set</code>)</a>.</li>
       </ul>
     </div>
 
@@ -125,7 +151,12 @@
     <section id="concepts" aria-labelledby="h-concepts">
       <h2 id="h-concepts"><span class="sec-num">01</span>Adjacency Lists vs Matrices, BFS, DFS &amp; Components</h2>
 
-      <h3>1.1 Side-by-Side Graph Representations</h3>
+      <div class="callout callout-info">
+        <span class="callout-label">Week 12 Scope Map &mdash; Core &rarr; Practice &rarr; Challenge</span>
+        <p><span class="tier-tag tier-core">Core</span> Graph representation (adjacency list vs matrix), BFS with <code>visited</code> marked on enqueue, and DFS traversal intuition. &nbsp; <span class="tier-tag tier-practice">Practice</span> Connected components and whole-graph connectivity. &nbsp; <span class="tier-tag tier-challenge">Challenge</span> Cycle detection, bipartite (2-coloring) checks, and advanced graph reasoning (Exercises 5&ndash;6 &amp; Challenge missions).</p>
+      </div>
+
+      <h3>1.1 Side-by-Side Graph Representations <span class="tier-tag tier-core">Core</span></h3>
       <p>A <strong>graph</strong> $G = (V, E)$ consists of a set of <strong>vertices</strong> $V$ (stations, sensors, intersections) connected by <strong>edges</strong> $E$ (cables, radio links, aisles). Edges can be <strong>undirected</strong> (two-way links) or <strong>directed</strong> (one-way signal lines). The <strong>degree</strong> $\deg(u)$ of a vertex is its number of incident edges.</p>
 
       <div class="callout callout-info">
@@ -164,7 +195,7 @@ if nb not in visited:
     q.append(nb)</code></pre>
       </div>
 
-      <h3>1.3 Connected Components</h3>
+      <h3>1.3 Connected Components <span class="tier-tag tier-practice">Practice</span></h3>
       <p>Running BFS or DFS from one vertex <code>s</code> visits only the island reachable from <code>s</code>. To inspect an entire undirected network that may have isolated subnets, loop through every vertex <code>v</code> in <code>self.adj</code>: whenever <code>v not in seen</code>, launch <code>bfs(v)</code> to collect that entire connected component and add its vertices to <code>seen</code>. Every vertex and edge is still processed at most once across all launches, so total time stays <strong>$O(V + E)$</strong>!</p>
     </section>
 
@@ -520,28 +551,28 @@ print(f"4x4 sensor mesh (16 nodes): mark-on-enqueue={pushes_ok} pushes | bfs_vis
     <!-- SECTION 06: PYQUEST PRACTICE PATH + LIVE GRAPH QUEST + EXERCISES + COMMON MISTAKES -->
     <section id="pyquest" aria-labelledby="h-pyquest">
       <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path, Live Graph Quest &amp; Exercises</h2>
-      <p>Complete <strong>CORE</strong> during the 1-hour in-class lab (50 minutes total), and open the live interactive <strong>Graph Quest</strong> workbench to step through BFS, DFS, adjacency lists vs matrices, and the <code>bfs_visited_late</code> bug toggle visually!</p>
+      <p>Complete the 4 Week 12 <strong>CORE</strong> missions during the 1-hour in-class lab (45 minutes total) and start the ~15-minute Weekly Checkpoint in the final 10&ndash;15 minutes (finish before next class if needed). Open the live interactive <strong>Graph Quest</strong> workbench to step through BFS, DFS, adjacency lists vs matrices, and the <code>bfs_visited_late</code> bug toggle visually!</p>
 
       <div class="info-grid">
         <div class="info-card">
-          <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
+          <span class="label">CORE &middot; In-Class (4 items &middot; 45 min)</span>
           <div class="value">Finish in lab</div>
           <ul>
             <li><code>dsa-w12-build-graph-bfs</code>: Build It: Adjacency-List <code>Graph</code> &amp; BFS (15 min)</li>
-            <li><code>dsa-w12-build-dfs-components</code>: Build It: DFS &amp; Connected Components on Sensor Networks (15 min)</li>
             <li><code>dsa-w12-trace-bfs-late-visited</code>: Watch &amp; Fix: Late Visited Marking (Duplicate Queue Flooding) (10 min)</li>
             <li><code>dsa-w12-measure-adj-list-vs-matrix</code>: Measure It: Sparse Graph BFS &mdash; Adjacency List $O(V+E)$ vs Matrix $O(V^2)$ (10 min)</li>
+            <li><code>dsa-w12-prac-bfs-vs-dfs-order</code>: Predict BFS Wave Order vs DFS Deep Order (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#world-w12">Open Week 12 CORE &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
-          <div class="value">Cycles &amp; Graph Quest</div>
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
+          <div class="value">Connected components &amp; Graph Quest</div>
           <ul>
+            <li><code>dsa-w12-build-dfs-components</code>: Build It: DFS &amp; Connected Components on Sensor Networks (15 min)</li>
             <li><code>dsa-w12-prac-cycles-isolated</code>: Connectivity Check: Cycles &amp; Isolated Sensor Nodes (10 min)</li>
             <li><code>dsa-w12-prac-list-vs-matrix-concept</code>: Choose Representation: Adjacency List vs Matrix (10 min)</li>
-            <li><code>dsa-w12-prac-bfs-vs-dfs-order</code>: Predict BFS Wave Order vs DFS Deep Order (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#graph-quest">Open Live Graph Quest &rarr;</a>
         </div>
@@ -557,7 +588,7 @@ print(f"4x4 sensor mesh (16 nodes): mark-on-enqueue={pushes_ok} pushes | bfs_vis
         </div>
       </div>
 
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w12-chk</code> &mdash; Week 12 Checkpoint &middot; Graphs, BFS &amp; DFS (15 min).</p>
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w12-chk</code> &mdash; Week 12 Checkpoint &middot; Graphs, BFS &amp; DFS (~15 min; start in the final 10&ndash;15 min of lab or finish before next class).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>

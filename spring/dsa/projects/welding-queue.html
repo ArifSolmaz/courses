@@ -75,7 +75,7 @@
 
     <section id="goal" aria-labelledby="h-goal">
       <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
-      <p>An automated robotic welding cell receives chassis frames, brackets, and urgent rework assemblies. Each job specifies a priority (<code>1</code> = urgent rework .. <code>4</code> = standard batch), arrival time, required weld temperature (<code>&deg;C</code>), fixture ID, and cycle duration. In addition to priority dispatching, the cell controller checks thermal cooldown sequences (using a monotonic stack for "next hotter pass") and routes parts through cell handoff stations.</p>
+      <p>An automated robotic welding cell receives chassis frames, brackets, and urgent rework assemblies. Each job specifies a priority (<code>1</code> = urgent rework .. <code>4</code> = standard batch), arrival time, required weld temperature (<code>&deg;C</code>), fixture ID, and cycle duration. In addition to priority dispatching, the cell controller computes thermal wait distances to the next strictly hotter pass (via a CORE scan, with an optional <code>O(n)</code> monotonic stack bonus) and routes parts through cell handoff stations.</p>
       <p>You will measure how plain Python list shifts and linear scans degrade to <code>O(n&sup2;)</code>, then justify empirically <code>O(1)</code> deque and <code>O(1)</code> expected hash lookups plus <code>O(log n)</code> binary min-heap dispatching across growing shift sizes <code>n</code>.</p>
 
       <div class="table-wrap">
@@ -119,11 +119,11 @@
               <td><code>O(h + k)</code></td>
             </tr>
             <tr>
-              <td>Next hotter weld pass</td>
+              <td>Next hotter weld pass (wait distance)</td>
               <td><code>O(n&sup2;)</code> nested loop</td>
-              <td><code>O(n)</code> monotonic <code>Stack</code></td>
-              <td><code>O(n)</code> monotonic <code>Stack</code></td>
-              <td><code>O(n)</code></td>
+              <td>CORE: <code>O(n&sup2;)</code> scan (Bonus: <code>O(n)</code> monotonic <code>Stack</code>)</td>
+              <td>CORE scan / Bonus <code>O(n)</code></td>
+              <td>CORE scan / Bonus <code>O(n)</code></td>
             </tr>
             <tr>
               <td>Station handoff route</td>
@@ -141,6 +141,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Plain Python list FIFO/priority baseline + straightforward nested-loop wait-distance check for <code>next_hotter_indices</code> (<code>j - i</code> to first strictly hotter job, <code>0</code> if none) (W4), <code>collections.deque</code> <code>O(1)</code> FIFO + <code>by_id</code> hash registry for <code>O(1)</code> expected dedup and cancellation (W4/W8), a single binary <code>MinHeap</code> priority scheduler + simple thermal <code>BST</code> (<code>insert</code> unique temperatures, in-order filter for <code>temp_band_ids</code>, node-count <code>bst_height</code>) (W9&ndash;11), and directed <code>deque</code> BFS from <code>LOAD</code> to <code>QC_OUT</code> skipping offline bays (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> <code>O(n)</code> <strong>Monotonic Stack</strong> optimization for <code>next_hotter_indices</code> (shown in the bonus hint box below), pruned BST range walk, bottom-up Floyd <code>O(n)</code> bulk heapify benchmark, and fixture thermal cooldown penalty.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List FIFO &amp; Priority Baseline</div>
@@ -149,9 +155,9 @@
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Deque, Monotonic Stack &amp; Hash Job Registry</div>
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Deque FIFO &amp; Hash Job Registry (CORE)</div>
           <div class="step-body">
-            <p>Upgrade FIFO to <code>collections.deque</code> (<a href="../w4/">W04</a>) and "next hotter pass" to a single-pass monotonic <code>Stack</code> (<code>O(n)</code>). Add a hash table (<a href="../w8/">Week 08</a>) indexed by <code>job_id</code> and <code>fixture_id</code> for <code>O(1)</code> expected status lookup and cancellation, and compare merge-sort batch schedules (<a href="../w7/">Week 07</a>) against naive lists.</p>
+            <p>Upgrade FIFO to <code>collections.deque</code> (<a href="../w4/">W04</a>) so every dequeue runs in <code>O(1)</code> instead of <code>list.pop(0)</code> shifts, and add a hash table (<a href="../w8/">Week 08</a>) indexed by <code>job_id</code> and <code>fixture_id</code> for <code>O(1)</code> expected duplicate rejection and cancellation. Keep your CORE nested loop for <code>next_hotter_indices</code> (wait distance <code>j - i</code>, or <code>0</code> if none). <em>(Optional Distinction / Bonus: upgrade <code>next_hotter_indices</code> to an <code>O(n)</code> monotonic <code>Stack</code> &mdash; see bonus sketch below &mdash; and compare <a href="../w7/">Week 07</a> merge-sort batch schedules.)</em></p>
           </div>
         </li>
         <li class="step-item">
@@ -169,20 +175,20 @@
         <li class="step-item">
           <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
           <div class="step-body">
-            <p>Plot operation counts across growing job counts <code>n</code> for naive list vs deque FIFO vs binary min-heap and nested-loop vs monotonic-stack thermal checks. Run live on an unseen job schedule and complete one live code change.</p>
+            <p>Plot operation counts across growing job counts <code>n</code> for naive list vs <code>deque</code> FIFO vs binary min-heap. <em>(Optional Bonus: also plot nested-loop vs monotonic-stack thermal wait checks.)</em> Run live on an unseen job schedule and complete one live code change.</p>
           </div>
         </li>
       </ol>
       <div class="callout callout-tip">
-        <span class="callout-label">Pattern Hint &mdash; Monotonic Stack for Next Hotter Weld Pass (10-Line Sketch)</span>
-        <p>Keep a <code>Stack</code> (Python <code>list</code>) of indices still waiting for a strictly hotter future weld pass. Whenever a hotter temperature arrives, pop every cooler waiting index and record the current index as its answer; each index is pushed once and popped at most once, giving <code>O(n)</code> total work:</p>
-        <pre><code>def next_hotter_hint(temps):
-    ans = [-1] * len(temps)
+        <span class="callout-label">Optional Distinction / Bonus Pattern &mdash; Monotonic Stack for Next Hotter Wait Distance (Not Required for CORE)</span>
+        <p><strong>Optional bonus optimization only</strong> (not required to pass any PyQuest milestone or live demo): keep a <code>Stack</code> (Python <code>list</code>) of indices still waiting for a strictly hotter future weld pass. Whenever a hotter temperature arrives at index <code>i</code>, pop every cooler waiting index <code>prev</code> and record the wait distance <code>i - prev</code> (leaving <code>0</code> when no hotter pass follows); each index is pushed once and popped at most once, giving <code>O(n)</code> total work:</p>
+        <pre><code>def next_hotter_wait_hint(temps):
+    ans = [0] * len(temps)
     waiting = []                      # monotonic decreasing stack of indices
     for i, t in enumerate(temps):
         while waiting and temps[waiting[-1]] &lt; t:
-            prev = waiting.pop()      # i is the first hotter pass after prev
-            ans[prev] = i
+            prev = waiting.pop()      # wait distance from prev to first hotter pass i
+            ans[prev] = i - prev
         waiting.append(i)
     return ans</code></pre>
       </div>
@@ -206,7 +212,8 @@
           </ul>
         </li>
         <li><strong>Cell handoff edges CSV:</strong> directed pairs <code>stage_from,stage_to</code>.</li>
-        <li><strong>Edge cases:</strong> idle gaps where no job has arrived by current clock (advance clock to next arrival), duplicate <code>job_id</code> (reject), identical temperatures in the thermal BST, monotonic stack last element (no hotter pass ahead &rarr; return <code>-1</code> or <code>None</code>), and offline handoff bays blocking all routes.</li>
+        <li><strong>Edge cases:</strong> idle gaps where no job has arrived by current clock (advance clock to next arrival), duplicate <code>job_id</code> (reject), identical temperatures in the thermal BST, <code>next_hotter_indices</code> wait-distance rule (for job <code>i</code>, return <code>j - i</code> where <code>j &gt; i</code> is the first strictly hotter active job, or <code>0</code> if no hotter pass follows), and offline handoff bays blocking all routes.</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> on the unique-temperature BST using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -297,8 +304,8 @@ class NaiveWeldingQueue:
         raise NotImplementedError
 
     def next_hotter_naive(self, temps):
-        """Return list of indices to next strictly hotter pass (O(n^2) loops)."""
-        # TODO (Week 4): nested loop counting comparisons
+        """Return wait-distance array (j - i) to next strictly hotter pass, or 0 if none (O(n^2) loops)."""
+        # TODO (Week 4 CORE): nested loop returning j - i (0 if none), counting comparisons
         raise NotImplementedError
 
     def __repr__(self):
@@ -343,13 +350,13 @@ class HeapWeldingScheduler:
         raise NotImplementedError
 
     def next_hotter_monotonic(self, temps):
-        """O(n) monotonic stack returning index of next strictly hotter pass or -1."""
-        # TODO (Week 4/8): single pass with index stack
+        """Optional Bonus: O(n) monotonic stack returning wait distance (j - i) or 0 if none."""
+        # TODO (Optional Bonus): single pass with index stack (CORE may reuse next_hotter_naive)
         raise NotImplementedError
 
     def jobs_in_temp_band(self, t_lo, t_hi):
-        """Pruned BST range query returning jobs with t_lo &lt;= weld_temp_c &lt;= t_hi."""
-        # TODO (Week 11): pruned in-order BST walk
+        """In-order BST walk returning jobs with t_lo &lt;= weld_temp_c &lt;= t_hi."""
+        # TODO (Week 11 CORE): in-order BST walk filtered to [t_lo, t_hi] (Bonus: prune subtrees)
         raise NotImplementedError
 
     def handoff_route_bfs(self, start="LOAD", goal="QC_OUT"):
@@ -365,7 +372,7 @@ class HeapWeldingScheduler:
       <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
-        <li>Explain why <code>next_hotter_monotonic</code> visits each temperature index at most twice (one push, at most one pop), guaranteeing <code>O(n)</code> total operations.</li>
+        <li>Explain why replacing <code>list.pop(0)</code> with <code>collections.deque.popleft()</code> drops FIFO draining from <code>O(n&sup2;)</code> to <code>O(n)</code> total operations, and show it in your <code>self.ops</code> counts. <em>(Optional Bonus Demo: explain the monotonic-stack <code>O(n)</code> proof if implemented.)</em></li>
         <li>Show the exact heap index formulas you used for <code>parent(i)</code>, <code>left(i)</code>, and <code>right(i)</code> in <code>self.heap</code> and trace one <code>sift_down</code> step.</li>
         <li>How much did priority scheduling cut average waiting time for Priority 1 jobs compared to FIFO on your dataset? Did Priority 4 jobs wait longer?</li>
         <li>What happens in <code>handoff_route_bfs</code> if <code>SEAM_1</code> goes offline in the public sample above?</li>

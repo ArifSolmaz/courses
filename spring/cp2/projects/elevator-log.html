@@ -80,9 +80,26 @@
       <ul>
         <li><strong>Cleaned event stream:</strong> Validated elevator events with out-of-range floors, impossible loads, unknown event types, and timestamp errors counted and excluded.</li>
         <li><strong>Call-to-arrival pairing:</strong> Match each <code>CALL</code> on a floor to its subsequent <code>ARRIVE</code> on that floor (while counting unmatched open calls cleanly) and compute wait-time mean, median, 95th percentile, and max (s) using NumPy.</li>
-        <li><strong>Traffic, door &amp; fault summary:</strong> Stops per floor dictionary, busiest floor, door dwell time (<code>DOOR_CLOSE - DOOR_OPEN</code>), overload alarms (<code>load_kg &gt; rated_load_kg</code>), and fault-code frequency table.</li>
+        <li><strong>Traffic &amp; fault summary:</strong> Stops per floor dictionary, busiest floor (tie-break lowest floor), overload alarms (<code>load_kg &gt; rated_load_kg</code>), and fault-code frequency table.</li>
         <li><strong>Service charts &amp; report:</strong> A two-panel Matplotlib PNG showing the passenger wait-time histogram (with mean and 95th-percentile markers) and a bar chart of arrivals per floor, paired with a text service summary.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Event-Pairing &amp; Metrics Formula Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Per-floor FIFO call pairing rule:</strong> Keep a dictionary of lists <code>pending[floor] = []</code>. On <code>CALL</code>: append <code>timestamp_s</code> to <code>pending[floor]</code>. On <code>ARRIVE</code>: if <code>pending[floor]</code> is non-empty, pop the <strong>oldest</strong> pending call (<code>pending[floor].pop(0)</code>) and record <code>wait_s = arrive_ts - call_ts</code>; if empty, ignore (normal destination drop-off). Any calls left in <code>pending</code> at EOF count toward <code>unmatched_calls</code>.</li>
+          <li><strong>Wait-time metrics (with empty-array guard):</strong> <code>mean_wait_s = np.mean(waits)</code> and <code>p95_wait_s = np.percentile(waits, 95)</code>.</li>
+          <li><strong>Busiest floor:</strong> Floor with the most <code>ARRIVE</code> events (tie-break lowest floor number).</li>
+          <li><strong>Overload vs corrupt load:</strong> Loads in <code>(rated_load_kg, 2000.0]</code> are valid overload events (keep row &amp; increment <code>overload_count</code>); loads <code>&lt; 0.0</code> or <code>&gt; 2000.0</code> are corrupt sensor readings (reject row).</li>
+          <li><strong>Week 12 extended metrics:</strong> <code>floors_traveled_total = sum(abs(floor[k] - floor[k - 1]))</code> across consecutive <code>ARRIVE</code> events tracked independently per <code>car_id</code>; <code>long_wait_pct = 100.0 * count(wait_s &gt; long_wait_s) / len(waits)</code> (<code>0.0</code> if empty).</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> CSV validation (floors <code>0..10</code>, loads <code>0..2000</code>, event types, timestamps, empty fault normalized to <code>NONE</code>), per-floor FIFO <code>CALL</code>&rarr;<code>ARRIVE</code> pairing, NumPy wait mean/<code>p95</code>, busiest floor &amp; fault counts, overload count, floors traveled &amp; long-wait %, 2-panel Matplotlib plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> Door dwell time (<code>DOOR_CLOSE - DOOR_OPEN</code> pairing), per-car utilization breakdown, single-car filtering / lobby exclusion, and <code>argparse</code> CLI flags (<code>--car</code>, <code>--overload-kg</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +113,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Decompose the analyzer into 7 pure functions (<code>read_elevator_csv</code>, <code>clean_elevator_events</code>, <code>pair_call_wait_times</code>, <code>compute_service_metrics</code>, <code>summarize_floors_and_faults</code>, <code>plot_elevator_report</code>, <code>format_service_summary</code>) with explicit I/O contracts and a dependency diagram.</p>
+            <p>Decompose the analyzer into 7 focused, testable pipeline stages (<code>read_elevator_csv</code>, <code>clean_elevator_events</code>, <code>pair_call_wait_times</code>, <code>compute_service_metrics</code>, <code>summarize_floors_and_faults</code>, <code>plot_elevator_report</code>, <code>format_service_summary</code>) with explicit I/O contracts and a dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -118,7 +135,7 @@
             <a class="link-pill" href="../w8/">Week 08 lesson</a>
           </div>
           <div class="step-body">
-            <p>Pair hall calls to arrivals cleanly, compute wait-time and door-dwell percentiles with NumPy, build floor-traffic and fault-frequency dictionaries, and save a labeled two-panel Matplotlib PNG (wait histogram + floor demand bar chart).</p>
+            <p><strong>Required core:</strong> Pair hall calls to arrivals using the per-floor FIFO queue rule, compute wait-time mean and 95th percentile with NumPy, build floor-traffic and fault-frequency dictionaries, and save a labeled two-panel Matplotlib PNG (wait histogram + floor demand bar chart). <em>(Optional extension: door dwell time stats.)</em></p>
           </div>
         </li>
 
@@ -151,7 +168,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Extend the analyzer with per-car utilization breakdown, total vertical floors traveled per car, or CLI flags (<code>--car</code>, <code>--overload-kg</code>). Present and run live on an unseen building event log in Week 14 with one live change.</p>
+            <p><strong>Required core:</strong> Extend the analyzer with total vertical floors traveled across all cars (<code>floors_traveled_total</code>), percentage of long waits (<code>wait_s &gt; CONFIG["long_wait_s"]</code>), and configurable <code>CONFIG</code> thresholds. <em>(Optional extension: per-car utilization breakdown or CLI flags <code>--car</code>, <code>--overload-kg</code>.)</em> Present and run live on an unseen building event log in Week 14 with one live change.</p>
           </div>
         </li>
       </ol>
@@ -271,8 +288,6 @@
 
       <pre><code>"""CP2 Project 12: Elevator Event Log Analyzer (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import csv
 import numpy as np
 import matplotlib.pyplot as plt
@@ -283,7 +298,7 @@ REQUIRED_COLUMNS = (
 )
 VALID_EVENTS = {"CALL", "ARRIVE", "DOOR_OPEN", "DOOR_CLOSE", "DEPART", "FAULT"}
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "min_floor": 0,
     "max_floor": 10,
     "max_sensor_load_kg": 2000.0,
@@ -292,81 +307,65 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def read_elevator_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+def read_elevator_csv(csv_path):
     """Read raw elevator CSV rows and validate REQUIRED_COLUMNS."""
     # TODO (Week 05): Read rows via csv.DictReader and check required headers.
     raise NotImplementedError("Implement read_elevator_csv in Week 05")
 
 
-def clean_elevator_events(
-    raw_rows: list[dict[str, str]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
-    """Validate events, normalize types/fault codes, count rejected rows."""
+def clean_elevator_events(raw_rows, config):
+    """Validate events, normalize types/fault codes, count rejected rows.
+
+    Returns:
+        Tuple (clean_events, rejected_counts_by_reason).
+    """
     # TODO (Weeks 05-06): Check floors, load bounds, valid event types, order.
     raise NotImplementedError("Implement clean_elevator_events in Weeks 05-06")
 
 
-def pair_call_wait_times(
-    clean_events: list[dict[str, Any]],
-) -&gt; tuple[np.ndarray, int]:
-    """Pair floor CALL events to next ARRIVE on the same floor.
+def pair_call_wait_times(clean_events):
+    """Pair floor CALL events to next ARRIVE on the same floor (FIFO per floor).
 
     Returns:
-        Tuple of (wait_times_s NumPy array, unmatched_call_count).
+        Tuple (wait_times_s NumPy array, unmatched_call_count).
     """
-    # TODO (Week 07): Track pending call timestamps per floor cleanly.
+    # TODO (Week 07): Append CALL times to pending[floor]; pop(0) on ARRIVE.
     raise NotImplementedError("Implement pair_call_wait_times in Week 07")
 
 
-def compute_service_metrics(
-    clean_events: list[dict[str, Any]],
-    wait_times_s: np.ndarray,
-    unmatched_calls: int,
-    config: dict[str, Any],
-) -&gt; dict[str, Any]:
-    """Compute wait mean/median/p95/max, door dwell mean, overload count."""
-    # TODO (Week 07): Vectorize wait &amp; dwell stats; guard empty wait arrays.
+def compute_service_metrics(clean_events, wait_times_s, unmatched_calls, config):
+    """Compute wait mean/median/p95/max, long_wait_pct, and overload count."""
+    # TODO (Week 07): Vectorize wait stats; guard empty wait arrays cleanly.
     raise NotImplementedError("Implement compute_service_metrics in Week 07")
 
 
-def summarize_floors_and_faults(
-    clean_events: list[dict[str, Any]],
-) -&gt; dict[str, Any]:
+def summarize_floors_and_faults(clean_events):
     """Build arrivals-per-floor dict, busiest floor, and fault-code counts."""
     # TODO (Week 07): Tally floor traffic and non-NONE fault frequencies.
     raise NotImplementedError("Implement summarize_floors_and_faults in Week 07")
 
 
-def plot_elevator_report(
-    wait_times_s: np.ndarray,
-    floor_counts: dict[int, int],
-    metrics: dict[str, Any],
-    output_png: Path,
-) -&gt; None:
+def plot_elevator_report(wait_times_s, floor_counts, metrics, output_png):
     """Save 2-panel chart: wait-time histogram and arrivals-per-floor bars."""
     # TODO (Week 08): Mark mean &amp; p95 wait lines; label axes, units, grid.
     raise NotImplementedError("Implement plot_elevator_report in Week 08")
 
 
-def format_service_summary(
-    metrics: dict[str, Any],
-    floor_fault_summary: dict[str, Any],
-    rejected: dict[str, int],
-) -&gt; str:
+def format_service_summary(metrics, floor_fault_summary, rejected):
     """Format a plain-text elevator service and reliability report."""
     # TODO (Week 08): Report wait stats, busiest floor, faults, rejections.
     raise NotImplementedError("Implement format_service_summary in Week 08")
 
 
-def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all elevator event-log analysis stages cleanly."""
+def run_pipeline(csv_path, output_png, config):
+    """Coordinate all elevator event-log analysis stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Connect leaf stages cleanly and return report string.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 
@@ -376,7 +375,7 @@ if __name__ == "__main__":
 
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
-        <li>How does <code>pair_call_wait_times</code> handle two <code>CALL</code> events on floor 4 before an elevator arrives?</li>
+        <li>Trace the per-floor FIFO list in <code>pair_call_wait_times</code> when two <code>CALL</code> events happen on floor 4 before an elevator arrives.</li>
         <li>Why is an <code>ARRIVE</code> event with no matching pending <code>CALL</code> normal, and how does your code handle it?</li>
         <li>What is the difference between a load of <code>920 kg</code> (overload event) and <code>-45 kg</code> or <code>2500 kg</code> (corrupt sensor row)?</li>
         <li>Show the Week 09 <code>assert</code> test proving your code handles a log with zero completed call-arrival pairs cleanly.</li>
@@ -386,7 +385,7 @@ if __name__ == "__main__":
       <ul>
         <li>Add a new metric counting total floors traveled per car (<code>sum(|floor[i] - floor[i - 1]|)</code> across consecutive <code>ARRIVE</code> events for each <code>car_id</code>).</li>
         <li>Report the fraction of passenger waits exceeding <code>CONFIG["long_wait_s"]</code> (e.g. <code>30.0 s</code>) and mark that threshold on the histogram.</li>
-        <li>Filter the analysis to a single car (<code>--car C1</code>) or exclude lobby floor <code>0</code> from the busiest-floor ranking on the spot.</li>
+        <li>Exclude lobby floor <code>0</code> from the busiest-floor ranking (or filter to a single car via <code>CONFIG</code>) on the spot.</li>
         <li>Run live on the instructor&rsquo;s unseen building event CSV and confirm all Week 09 assertions still pass after your edit.</li>
       </ul>
 

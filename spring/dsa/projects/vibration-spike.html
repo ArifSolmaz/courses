@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Project 05: Vibration Spike Detector with Sliding Window &amp; Top-k — DSA Projects</title>
-  <meta name="description" content="DSA Project 05: Detect CNC spindle vibration spikes with a sliding window and top-k tracker. Upgrade from O(n*W) list scans to a monotonic deque, ring buffer, min-heap, and mount-graph BFS.">
+  <meta name="description" content="DSA Project 05: Detect CNC spindle vibration spikes with a sliding window and top-k tracker. Upgrade from list.pop(0) scans to a deque/ring-buffer window, hash index, size-k min-heap, amplitude BST, and mount-graph BFS (optional monotonic deque bonus).">
   <script>
     (function () {
       try {
@@ -41,9 +41,9 @@
 
   <main class="lesson-wrap" id="main">
     <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">DSA Project 05 of 12 &middot; Ring Buffer, Monotonic Deque &amp; Top-k Heap</p>
+      <p class="eyebrow">DSA Project 05 of 12 &middot; Ring Buffer / Deque Window &amp; Top-k Heap</p>
       <h1 id="page-title">Vibration Spike Detector with Sliding Window and Top-k</h1>
-      <p class="lede">Monitor high-rate spindle accelerometer streams in bounded memory, compute sliding-window peak amplitudes in O(n), track the top-k worst vibration spikes with a min-heap, and correlate coupled mounts with BFS.</p>
+      <p class="lede">Monitor high-rate spindle accelerometer streams in bounded memory with a deque/ring-buffer sliding window, index spikes by mount in a hash table, track the top-k worst spikes with a size-k min-heap, and correlate coupled mounts with BFS (optional O(n) monotonic deque bonus).</p>
       <div class="meta-row">
         <span class="chip chip-accent">List &rarr; Deque + Hash &rarr; Top-k Heap &rarr; Mount BFS</span>
         <span class="chip">Accelerometer CSV stream</span>
@@ -76,7 +76,7 @@
     <section id="goal" aria-labelledby="h-goal">
       <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
       <p>Bearings and milling spindles announce wear through brief high-g vibration bursts long before catastrophic failure. An embedded monitor reads accelerometer samples continuously and must report: (1) the maximum vibration inside every sliding window of the last <code>W</code> samples, (2) all spikes above a safety threshold grouped by mounting location, and (3) the top-<code>k</code> worst spikes seen so far without storing or re-sorting the entire stream.</p>
-      <p>A naive list implementation rescans all <code>W</code> elements on every sample (<code>O(n &middot; W)</code>) and re-sorts all spikes to extract top-<code>k</code> (<code>O(n log n)</code> per report). You will verify that cost empirically first, then replace it with a fixed-capacity <code>RingBuffer</code>, a monotonic <code>deque</code>, a hash index, a size-<code>k</code> <code>MinHeap</code>, and a mechanical mount-coupling BFS graph.</p>
+      <p>A naive list implementation pays <code>O(W)</code> shifts on <code>list.pop(0)</code> plus window scans and re-sorts all spikes to extract top-<code>k</code> (<code>O(n log n)</code> per report). You will verify that cost empirically first, then upgrade in <strong>REQUIRED CORE</strong> to a <code>collections.deque</code> / <code>RingBuffer</code> bounded window (<code>O(1)</code> eviction), a hash spike index, a size-<code>k</code> <code>MinHeap</code>, an amplitude <code>BST</code>, and a mechanical mount-coupling BFS graph &mdash; with an optional Distinction/Bonus <code>O(n)</code> monotonic deque extension.</p>
 
       <div class="table-wrap">
         <table>
@@ -92,10 +92,10 @@
           <tbody>
             <tr>
               <td>Sliding window max (<code>n</code> samples, width <code>W</code>)</td>
-              <td><code>O(n &middot; W)</code> scan + <code>pop(0)</code></td>
-              <td><code>O(n)</code> total monotonic <code>deque</code></td>
-              <td><code>O(n)</code> total</td>
-              <td><code>O(n)</code> total</td>
+              <td><code>O(n &middot; W)</code> scan + <code>pop(0)</code> shifts</td>
+              <td>CORE: <code>O(1)</code> <code>deque</code> eviction + window scan (Bonus: <code>O(n)</code> monotonic <code>deque</code>)</td>
+              <td>CORE deque / Bonus <code>O(n)</code></td>
+              <td>CORE deque / Bonus <code>O(n)</code></td>
             </tr>
             <tr>
               <td>Bounded recent buffer (size <code>C</code>)</td>
@@ -134,6 +134,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Plain Python list sliding window + full sort (W4), a <code>collections.deque</code> / <code>RingBuffer</code> bounded sliding window (<code>O(1)</code> eviction + straightforward scan of the active <code>W</code>-element window &mdash; identical <code>window_max_peak</code> and <code>rolling_max_last</code>!) + <code>spikes_by_mount</code> hash map (W4/W8), a single size-<code>k</code> <code>MinHeap</code> + simple amplitude <code>BST</code> (<code>insert</code>, in-order band filter, node-count <code>bst_height</code>) (W9&ndash;11), and undirected mount-graph <code>deque</code> BFS (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> <code>O(n)</code> <strong>Monotonic Deque</strong> sliding-window maximum (shown in the bonus hint box below), parallel monotonic deque for sliding-window minimum, per-mount monotonic deques, pruned BST range walk, and pre-spike <code>RingBuffer</code> post-mortem dump.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive Sliding List &amp; Fixed RingBuffer</div>
@@ -142,9 +148,9 @@
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Monotonic Deque &amp; Hash Spike Index</div>
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Deque / RingBuffer Window &amp; Hash Spike Index (CORE)</div>
           <div class="step-body">
-            <p>Replace the window scan with a monotonic decreasing <code>collections.deque</code> (<a href="../w4/">W04</a>) storing indices so each sample enters and leaves the deque at most once (<code>O(n)</code> total regardless of <code>W</code>!), paired with a fixed-capacity <code>RingBuffer</code> for raw samples. Index flagged spikes by <code>mount_id</code> in a hash table (<a href="../w8/">Week 08</a>) and compare merge-sort top-<code>k</code> (<a href="../w7/">Week 07</a>) against naive re-sorting.</p>
+            <p>Replace list <code>pop(0)</code> shifts with a bounded <code>collections.deque</code> or fixed-capacity <code>RingBuffer</code> (<a href="../w4/">W04</a>) for <code>O(1)</code> window eviction and scan the active <code>W</code>-element window for each step&rsquo;s maximum. Index flagged spikes by <code>mount_id</code> in a hash table (<a href="../w8/">Week 08</a>) for <code>O(1)</code> expected mount lookups. <em>(Optional Distinction / Bonus: upgrade the window-max scan to an <code>O(n)</code> monotonic decreasing <code>collections.deque</code> storing indices &mdash; see bonus sketch below.)</em></p>
           </div>
         </li>
         <li class="step-item">
@@ -162,13 +168,13 @@
         <li class="step-item">
           <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
           <div class="step-body">
-            <p>Plot operation counts across growing <code>n</code> and growing window size <code>W</code> (showing naive climbing steeply with <code>W</code> while monotonic deque stays flat in <code>W</code>) plus full sort vs size-<code>k</code> heap. Present live on an unseen vibration stream and make one live code change.</p>
+            <p>Plot operation counts across growing <code>n</code> comparing <code>NaiveSpikeDetector</code> (<code>list.pop(0)</code> + full sort) against <code>StreamingSpikeDetector</code> (<code>deque</code> + hash + size-<code>k</code> min-heap). <em>(Optional Bonus: add a second curve across growing window width <code>W</code> comparing window scan vs monotonic deque.)</em> Present live on an unseen vibration stream and make one live code change.</p>
           </div>
         </li>
       </ol>
       <div class="callout callout-tip">
-        <span class="callout-label">Pattern Hint &mdash; Monotonic Deque for Sliding-Window Maximum (10-Line Sketch)</span>
-        <p>Keep a <code>collections.deque</code> of <strong>indices</strong> whose <code>accel_g</code> values stay strictly decreasing from front to back. Drop expired indices from the left and pop smaller/equal values from the right; each index enters and leaves the deque at most once, giving <code>O(n)</code> total work (<code>O(1)</code> amortized per sample) independent of window width <code>W</code>:</p>
+        <span class="callout-label">Optional Distinction / Bonus Pattern &mdash; Monotonic Deque for Sliding-Window Maximum (Not Required for CORE)</span>
+        <p><strong>Optional bonus optimization only</strong> (not required to pass any PyQuest milestone or live demo): keep a <code>collections.deque</code> of <strong>indices</strong> whose <code>accel_g</code> values stay strictly decreasing from front to back. Drop expired indices from the left and pop smaller/equal values from the right; each index enters and leaves the deque at most once, giving <code>O(n)</code> total work independent of window width <code>W</code>:</p>
         <pre><code>from collections import deque
 
 def sliding_window_max_hint(vals, w):
@@ -200,7 +206,8 @@ def sliding_window_max_hint(vals, w):
           </ul>
         </li>
         <li><strong>Mount links CSV:</strong> undirected structural connections <code>mount_a,mount_b</code>.</li>
-        <li><strong>Edge cases:</strong> window width <code>W = 1</code>, <code>W &gt; n</code> (window has fewer than <code>W</code> samples initially), flat constant readings (ties in maximum), negative/corrupt <code>accel_g</code> values (reject or flag via validation rule), <code>k = 0</code> or <code>k &gt;</code> number of spikes, and isolated mounts in BFS.</li>
+        <li><strong>Edge cases:</strong> window width <code>W = 1</code>, <code>W &gt; n</code> (during startup with fewer than <code>W</code> samples, take the maximum of the samples received so far), flat constant readings (ties in maximum), negative/corrupt <code>accel_g</code> values (reject or flag via validation rule), <code>k = 0</code> or <code>k &gt;</code> number of spikes, and isolated mounts in BFS.</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -292,13 +299,14 @@ class NaiveSpikeDetector:
 
 
 class StreamingSpikeDetector:
-    """Monotonic deque (W4/8) + hash index (W8) + size-k MinHeap (W9) + BFS (W12)."""
+    """Deque/RingBuffer (W4) + hash index (W8) + size-k MinHeap (W9) + BST (W11) + BFS (W12)."""
 
     def __init__(self, window_size, threshold_g, top_k=5, mount_edges=None):
         self.window_size = int(window_size)
         self.threshold_g = float(threshold_g)
         self.top_k = int(top_k)
-        self.mono_deque = deque()   # Monotonic decreasing deque of AccelSample
+        self.window_deque = deque() # CORE W4: bounded sliding window (O(1) eviction)
+        self.mono_deque = deque()   # Optional Bonus: monotonic decreasing deque of indices
         self.spikes_by_mount = {}   # Hash map: mount_id -> list[AccelSample]
         self.top_k_heap = []        # Binary min-heap of size &lt;= top_k
         self.amp_bst = None         # BST keyed by accel_g (Week 11)
@@ -317,8 +325,9 @@ class StreamingSpikeDetector:
         raise NotImplementedError
 
     def push_sample(self, sample):
-        """Maintain monotonic deque in amortized O(1); update heap/hash on spike."""
-        # TODO (Weeks 4, 8, 9, 11): expire front, pop smaller backs, push sample
+        """Update bounded deque window (Bonus: monotonic deque); update hash/heap/BST on spike."""
+        # TODO (Weeks 4, 8, 9, 11 CORE): append to window_deque, popleft if len > window_size,
+        # compute window max, and update hash/heap/BST on spikes (Bonus: use mono_deque)
         raise NotImplementedError
 
     def get_top_k_spikes(self):
@@ -344,16 +353,16 @@ class StreamingSpikeDetector:
       <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
-        <li>Why does the monotonic deque run in <code>O(n)</code> total even though its inner <code>while</code> loop can pop multiple elements on one step?</li>
+        <li>Why does evicting expired samples with <code>collections.deque.popleft()</code> eliminate the <code>O(W)</code> shifting cost of <code>list.pop(0)</code> on every incoming sample?</li>
         <li>Explain why tracking the top-<code>k</code> <em>largest</em> spikes uses a <strong>min-heap</strong> of size <code>k</code> instead of a max-heap.</li>
-        <li>Show in your benchmark plot what happens to <code>NaiveSpikeDetector</code> vs <code>StreamingSpikeDetector</code> when you increase window width <code>W</code> from <code>10</code> to <code>200</code> at fixed <code>n = 2000</code>.</li>
-        <li>What invariant holds for the indices and values inside <code>self.mono_deque</code> from front to back at every step?</li>
+        <li>Show how your <code>self.ops</code> benchmark compares <code>O(n log n)</code> full sorting vs <code>O(n log k)</code> size-<code>k</code> min-heap extraction as <code>n</code> grows at fixed <code>k = 5</code>.</li>
+        <li>Trace how <code>correlated_neighbor_spikes</code> uses BFS up to <code>max_hops</code> and your <code>spikes_by_mount</code> hash table without revisiting mounts in a cycle. <em>(Optional Bonus Demo: explain the monotonic deque invariant if implemented.)</em></li>
       </ul>
 
       <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>
       <ul>
-        <li><strong>Sliding-window minimum:</strong> Add a parallel monotonic deque to track the sliding-window <em>minimum</em> and output peak-to-peak amplitude <code>(window_max - window_min)</code> on every step.</li>
-        <li><strong>Per-mount window:</strong> Change the sliding window from global across all sensors to an independent width-<code>W</code> monotonic deque per <code>mount_id</code>.</li>
+        <li><strong>Sliding-window minimum (CORE):</strong> Return both the window maximum and window minimum across the active <code>window_deque</code> to report peak-to-peak amplitude <code>(window_max - window_min)</code>. <em>(Optional Bonus: parallel monotonic deque.)</em></li>
+        <li><strong>Per-mount spike summary:</strong> Add an <code>O(1)</code> expected helper returning the highest recorded spike for any given <code>mount_id</code> from <code>spikes_by_mount</code>.</li>
         <li><strong>Dynamic threshold bump:</strong> Allow changing <code>threshold_g</code> mid-stream and querying <code>spikes_in_band</code> above the new threshold.</li>
         <li><strong>Ring-buffer dump:</strong> Add a fixed-capacity <code>RingBuffer</code> storing the last <code>C = 16</code> samples before the worst spike for post-mortem export.</li>
       </ul>

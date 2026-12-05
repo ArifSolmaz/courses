@@ -48,9 +48,9 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 04 &middot; Phase 2: Linear Structures &amp; Recursion &middot; Milestone 1 Week</p>
       <h1 id="page-title">Stack, Queue, Deque &amp; Ring Buffer</h1>
-      <p class="lede">Start from three real robot behaviors &mdash; undo/redo, incoming command streams, and fixed-memory vibration buffering &mdash; then build <code>Stack</code>, <code>DualStackUndo</code>, <code>JobQueue</code> (<code>collections.deque</code>), and a non-throwing <code>RingBuffer</code>, and verify empirically why <code>list.pop(0)</code> collapses to $O(n^2)$.</p>
+      <p class="lede">Start from three real robot behaviors &mdash; undo/redo, incoming command streams, and fixed-memory vibration buffering &mdash; then build <code>Stack</code>, <code>DualStackUndo</code>, <code>JobQueue</code> (<code>collections.deque</code>), and a non-throwing <code>RingBuffer</code>, and verify empirically why <code>list.pop(0)</code> costs $O(n)$ per dequeue and collapses to $O(n^2)$ total across $n$ items.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (50m CORE + start 15m chk) &middot; 1h studio</span>
         <span class="chip">Stack (LIFO) &amp; G-code</span>
         <span class="chip">RingBuffer &amp; JobQueue (FIFO)</span>
         <span class="chip">DualStackUndo</span>
@@ -91,6 +91,34 @@
         <li>Implement a non-throwing embedded-style <code>RingBuffer(capacity)</code> returning <code>bool</code> from <code>enqueue</code> and <code>item | None</code> from <code>dequeue</code> / <code>peek</code> using modulo wrap-around <code>(idx + 1) % capacity</code>.</li>
         <li>Use Python's <code>collections.deque</code> (<code>append</code>, <code>popleft</code>) inside <code>JobQueue</code> for $O(1)$ worst-case FIFO operations.</li>
         <li>Verify empirically via real instrumented operation counts why <code>RingBuffer</code> / <code>deque</code> run $O(n)$ total across $n$ packets while <code>list.pop(0)</code> degrades to $O(n^2)$.</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box">
+      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
+      <p>Focus on <strong>LIFO <code>Stack</code></strong> (G-code brackets), <strong>fixed-capacity <code>RingBuffer</code></strong> wrap-around, and the <strong><code>list.pop(0)</code> trap</strong> (Sections 1.1&ndash;1.3, 02&ndash;03). Complete the <strong>4 CORE PyQuest missions (~50 min)</strong> in lab, start <code>dsa-w04-chk</code> (~15 min) in the final 10 min (or finish before next class), and submit <strong>Project Milestone 1 (<code>w04_naive</code>)</strong> in studio.</p>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">Core &middot; In-Class</span>
+          <strong>4 missions (~50 min)</strong> &mdash; <code>Stack</code> &amp; G-code validator, <code>RingBuffer</code> build + trace, and <code>list.pop(0)</code> trap.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
+          <strong>3 missions (~35 min)</strong> &mdash; bracket traps, <code>RingBuffer</code> edge fix, and <code>collections.deque</code> <code>JobQueue</code>.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
+          <strong>2 missions (~35 min)</strong> &mdash; $O(1)$ queue stream race and <code>DualStackUndo</code>.
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box">
+      <span class="stuck-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Wrap-around <code>(idx + 1) % capacity</code> feels tricky?</strong> Review <a href="../../../fall/cp1/web/Week_02.html">CP1 Week 02 (Operators &amp; <code>%</code>)</a> and watch the circular buffer step-by-step in <a href="/courses/pyquest/dsa/#algo-arena">Algorithm Arena</a>.</li>
+        <li><strong>Why is <code>list.pop(0)</code> slow?</strong> Revisit array shifting in <a href="../w2/#cost">DSA Week 02 Section 04</a>.</li>
+        <li><strong>Milestone 1 due this week:</strong> Keep Milestone 1 simple &mdash; plain Python lists + operation counter + <code>assert</code> tests (see <a href="../projects/">Projects Hub</a>).</li>
       </ul>
     </div>
 
@@ -178,7 +206,7 @@ RING BUFFER (Capacity C = 4 after wrapping around):
         </div>
       </div>
 
-      <h3>1.4 <code>collections.deque</code> &amp; <code>DualStackUndo</code></h3>
+      <h3>1.4 <code>collections.deque</code> <span class="tier-tag tier-practice">Practice</span> &amp; <code>DualStackUndo</code> <span class="tier-tag tier-challenge">Challenge</span></h3>
       <p>Python's standard library provides <code>from collections import deque</code> (double-ended queue), supporting $O(1)$ worst-case <code>append(x)</code> at the right and <code>popleft()</code> at the left (and optional fixed-window <code>deque(maxlen=k)</code>). Meanwhile, pairing <strong>two stacks</strong> (<code>_undo</code> and <code>_redo</code>) builds complete robot-arm <strong><code>DualStackUndo</code></strong>: <code>do(action)</code> pushes onto <code>_undo</code> and <strong>clears <code>_redo</code></strong> (a new branch invalidates old redo steps!), <code>undo()</code> moves the top action from <code>_undo</code> to <code>_redo</code>, and <code>redo()</code> moves it back.</p>
       <p>Want to see these structures scale inside full semester projects? Check the active <a href="../projects/gcode-editor.html">CNC G-Code Editor</a> and <a href="../projects/vibration-spike.html">Vibration Spike Detector</a> project specs in the <a href="../projects/">Projects hub</a>.</p>
     </section>
@@ -514,7 +542,7 @@ print("  items_in_order:", rb.items_in_order(), "| head:", rb._head, "| tail:", 
 
     <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
     <section id="engineering" aria-labelledby="h-engineering">
-      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: <code>DualStackUndo</code> &amp; <code>JobQueue</code></h2>
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: <code>JobQueue</code> <span class="tier-tag tier-practice">Practice</span> &amp; <code>DualStackUndo</code> <span class="tier-tag tier-challenge">Challenge</span></h2>
 
       <div class="callout callout-mech">
         <span class="callout-label">Applied Scenario &mdash; Robotic Arm Undo/Redo + Workcell Command Queue</span>
@@ -627,7 +655,7 @@ print("Lab 4.3: all DualStackUndo &amp; JobQueue assert tests passed!")
     <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
     <section id="pyquest" aria-labelledby="h-pyquest">
       <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
-      <p>Complete the 4 <strong>CORE</strong> missions during the 1-hour in-class PyQuest lab (50 minutes total), try the interactive <strong>Stack/Queue Command Centre</strong> inside Algorithm Arena, and finish <strong>PRACTICE</strong> / <strong>CHALLENGE</strong> outside class.</p>
+      <p>Complete the 4 <strong>CORE</strong> missions during the 1-hour in-class PyQuest lab (50 minutes total) and start the ~15-minute Weekly Checkpoint in the final 10 minutes (finish before next class if needed); try the interactive <strong>Stack/Queue Command Centre</strong> inside Algorithm Arena, and finish <strong>PRACTICE</strong> / <strong>CHALLENGE</strong> outside class.</p>
 
       <div class="info-grid">
         <div class="info-card">
@@ -664,7 +692,7 @@ print("Lab 4.3: all DualStackUndo &amp; JobQueue assert tests passed!")
         </div>
       </div>
 
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w04-chk</code> &mdash; Week 4 Checkpoint &middot; Stacks, Queues &amp; Ring Buffers (15 min).</p>
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w04-chk</code> &mdash; Week 4 Checkpoint &middot; Stacks, Queues &amp; Ring Buffers (~15 min; start in the final 10 min of lab or finish before next class).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>
@@ -892,7 +920,7 @@ print("Lab 4.3: all DualStackUndo &amp; JobQueue assert tests passed!")
           <a class="btn btn-sm" href="../projects/">Open project specifications</a>
           <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Submit Milestone 1 in PyQuest</a>
         </div>
-        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 checkpoints (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
+        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 milestones (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
       </section>
 
       <nav class="week-nav" aria-label="Lesson navigation">

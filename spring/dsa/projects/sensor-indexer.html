@@ -122,7 +122,7 @@
               <td>Downstream alarm trace</td>
               <td>Not supported</td>
               <td>Not supported</td>
-              <td>Top-<code>k</code> peaks via <code>MinHeap</code></td>
+              <td><em>(Bonus: top-<code>k</code> peaks via <code>MinHeap</code>)</em></td>
               <td><code>O(V + E + h + k)</code> BFS + BST</td>
             </tr>
           </tbody>
@@ -133,6 +133,12 @@
     <section id="steps" aria-labelledby="h-steps">
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
+
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Plain Python list scans (W4), hash maps <code>by_id</code> and <code>by_sensor</code> + static sorted binary search (W6&ndash;8), a timestamp <code>BST</code> (<code>TimeBSTNode</code> with <code>insert</code>, grouped equal timestamps, in-order range filter, and node-count <code>bst_height</code> &mdash; no BST deletion required) (W11), and bounded-hop directed BFS (<code>trace_downstream_alarms</code>) (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> Size-<code>k</code> <code>MinHeap</code> for top-<code>k</code> peak readings, pruned BST subtree skipping (<code>O(h + k)</code>), midpoint <code>bst_from_sorted</code> builder, and <code>delete_before(cutoff_ms)</code> BST deletion.</p>
+      </div>
 
       <ol class="step-timeline">
         <li class="step-item">
@@ -148,9 +154,9 @@
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; BST for Live Time Ranges &amp; Peak Heap</div>
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; BST for Live Time Ranges (CORE) &amp; Optional Peak Heap</div>
           <div class="step-body">
-            <p>Replace the static sorted list with a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>timestamp_ms</code> (storing a list of events at each node to handle identical timestamps cleanly). Implement pruned in-order range queries <code>[t1, t2]</code> and compare tree height &amp; op counts on out-of-order (near-balanced) vs strictly sorted timestamps! Add a size-<code>k</code> <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to report the <code>k</code> highest readings.</p>
+            <p>Replace the static sorted list with a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>timestamp_ms</code> (storing a list of events at each node to handle identical timestamps cleanly). Implement in-order range queries <code>[t1, t2]</code> (pruned subtree skipping is an optional bonus) and compare tree height &amp; op counts on out-of-order (near-balanced) vs strictly sorted timestamps! <em>(Optional Distinction / Bonus: add a size-<code>k</code> <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to report the <code>k</code> highest readings.)</em></p>
           </div>
         </li>
         <li class="step-item">
@@ -187,6 +193,7 @@
         </li>
         <li><strong>Coupling edges CSV:</strong> <code>src_sensor,dst_sensor</code> (directed fault-propagation links).</li>
         <li><strong>Edge cases:</strong> out-of-order timestamps, duplicate <code>event_id</code>, multiple events at identical <code>timestamp_ms</code>, empty range <code>t1 &gt; t2</code> (return <code>[]</code>), unknown <code>sensor_id</code> (return <code>[]</code>), and cycles in the coupling graph (prevent infinite loops using a <code>visited</code> set).</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -360,7 +367,7 @@ class FastSensorIndexer:
       <ul>
         <li><strong>Status filter:</strong> Add an optional <code>status="ALARM"</code> filter to <code>range_query</code> and report how many non-alarm nodes were still visited.</li>
         <li><strong>Median-first batch build:</strong> Given an already-sorted CSV batch, add a helper that builds a balanced BST in <code>O(n)</code> instead of a height-<code>n</code> chain, and verify <code>bst_height()</code> live.</li>
-        <li><strong>Delete old events:</strong> Implement <code>delete_before(cutoff_ms)</code> keeping <code>by_id</code>, <code>by_sensor</code>, and the BST consistent.</li>
+        <li><strong>Window alarm summary:</strong> Implement <code>count_alarms_in_window(t1, t2)</code> returning a dict mapping each <code>sensor_id</code> to its <code>ALARM</code> count inside <code>[t1, t2]</code>. <em>(Optional Bonus: <code>delete_before(cutoff_ms)</code> BST deletion.)</em></li>
         <li><strong>Hop distance tagging:</strong> Return <code>(hop_distance, event)</code> pairs from <code>trace_downstream_alarms</code> sorted by hop distance then timestamp.</li>
       </ul>
     </section>

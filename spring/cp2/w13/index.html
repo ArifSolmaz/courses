@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Week 13: Mini Project — Improve and Extend — CP2</title>
-  <meta name="description" content="CP2 Week 13: Extending Sensor Log Analyzer to v2.1 with CONFIG filter dispatch, moving average and median filters, NumPy rolling alerts, Matplotlib diagnostic dashboard, and expanded assert tests.">
+  <title>Week 13: Guided Synthesis Case Study — Extending &amp; Hardening a Pipeline — CP2</title>
+  <meta name="description" content="CP2 Week 13: Guided synthesis case study showing how to extend a tested pipeline cleanly with moving average and median filters, CONFIG selection, clear diagnostic plots, and expanded regression tests.">
   <script>
     (function () {
       try {
@@ -41,9 +41,9 @@
 
   <main class="lesson-wrap" id="main">
     <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">CP2 &middot; Phase 7: Proving Mastery &middot; Week 13 (Mini Project Extension)</p>
-      <h1 id="page-title">Mini Project: Improve and Extend</h1>
-      <p class="lede">The true test of good decomposition is extending your pipeline <em>without breaking existing functions</em>. Upgrade Sensor Log Analyzer to v2.1 with CONFIG-selected smoothing filters, NumPy anomaly alerts, a Matplotlib dashboard, and an expanded test suite.</p>
+      <p class="eyebrow">CP2 &middot; Phase 7: Synthesis &amp; Mastery &middot; Week 13</p>
+      <h1 id="page-title">Guided Synthesis Case Study: Extending &amp; Hardening a Pipeline</h1>
+      <p class="lede">The true test of good decomposition is extending a pipeline <em>without breaking existing functions</em>. Walk through our worked <strong>Sensor Log Analyzer</strong> case study adding smoothing filters, <code>CONFIG</code> selection, a clear diagnostic figure, and regression tests&mdash;then apply the same pattern to your own Semester Project.</p>
       <div class="meta-row">
         <span class="chip chip-accent">5 hours / week</span>
         <span class="chip">Moving average &amp; median</span>
@@ -67,17 +67,48 @@
     <div class="objectives">
       <span class="box-label">Goals of Week 13</span>
       <ul>
-        <li>Implement pure <code>moving_average(values, window)</code> and <code>median_filter(values, window)</code> stages and explain why median filtering beats moving average on single-sample spikes.</li>
-        <li>Wire a clean <strong>CONFIG dispatch dictionary</strong> (<code>SMOOTHERS = {"mean": moving_average, "median": median_filter}</code>) so changing one config string swaps algorithms with zero code edits.</li>
-        <li>Add a NumPy-backed anomaly/rolling-threshold alert stage checking values against <code>mean + k * std</code>.</li>
-        <li>Build a 2-panel <code>matplotlib</code> diagnostic dashboard showing raw, cleaned, and smoothed traces alongside per-sensor summaries.</li>
-        <li>Expand your <code>assert</code> suite to at least 12 tests covering new filter edge cases, invalid config keys, and regression checks.</li>
+        <li>Implement pure <code>moving_average(values, window)</code> and <code>median_filter(values, window)</code> stages and explain why median filtering handles single-sample spikes cleanly.</li>
+        <li>Select a smoothing filter from <code>CONFIG</code> cleanly (using either plain <code>if / elif</code> or a lookup dictionary <code>SMOOTHERS = {"mean": moving_average, "median": median_filter}</code>).</li>
+        <li>Build a clear 2-panel <code>matplotlib</code> diagnostic figure comparing raw and smoothed traces.</li>
+        <li>Expand your <code>assert</code> suite to verify new filter edge cases, invalid config values, and regression checks without breaking Week 12 stages.</li>
       </ul>
     </div>
 
     <div class="core-skill-box">
-      <span class="skill-label">Core skill link</span>
-      <p>Notice what you did <em>not</em> rewrite this week: your Week 12 <code>read_sensor_csv</code>, <code>clean_records</code>, and <code>normalize_per_sensor</code> functions stay untouched! New smoothing, anomaly detection, and plotting stages plug right into the existing <strong>read &rarr; clean &rarr; process &rarr; output</strong> pipeline.</p>
+      <span class="skill-label">One Graded Semester Project Only</span>
+      <p>Just like Week 12, <strong>Sensor Log Analyzer</strong> is our shared classroom worked example showing how clean extensions plug into <strong>read &rarr; clean &rarr; process &rarr; output</strong> without rewriting earlier stages. In studio, build and test the extension for your own assigned <a href="../projects/">Semester Project</a>.</p>
+    </div>
+
+    <div class="min-route-box" aria-label="Minimum Route for Week 13">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li>Read <strong>&sect;13.1</strong> (moving average vs. median filter + the Week 4 lookup-dict bridge) and run <strong>Cell 13.1</strong>.</li>
+        <li>Run <strong>Cell 13.3</strong> (hardening tests) and review <strong>Worked Example 13.1</strong>.</li>
+        <li>Complete <strong>Basic Exercises 1&ndash;3</strong>, the <strong>Week 13 PyQuest CORE</strong> missions + checkpoint, and add regression tests to your own Semester Project.</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">CORE &middot; Do First</span>
+          <p><code>moving_average</code>, <code>median_filter</code>, <code>CONFIG</code> selector (<code>if/elif</code> or dict lookup), and regression <code>assert</code> tests.</p>
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">PRACTICE &middot; If Comfortable</span>
+          <p>2-panel diagnostic plot (<strong>Cell 13.2</strong>), per-sensor smoothing, and Standard Exercises 4&ndash;6.</p>
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">CHALLENGE &middot; Optional Stretch</span>
+          <p><code>k_sigma</code> residual alert thresholds, EMA filter, multi-CSV batch merge, and snapshot debugging wrapper (Exercises 7&ndash;9).</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Need a refresher on lookup dicts?</strong> Review <a href="../w4/">CP2 Week 04 (Dictionaries)</a>.</li>
+        <li><strong>Need subplot or axis formatting help?</strong> Revisit <a href="../w8/">CP2 Week 08 (Matplotlib Output)</a>.</li>
+        <li><strong>Unsure how to test invalid <code>CONFIG</code> values?</strong> Check <a href="../w9/">Week 09 (Testing)</a> and the <a href="../w12/">Week 12 Case Study</a>.</li>
+      </ul>
     </div>
 
     <nav class="toc" aria-label="On this page">
@@ -100,7 +131,17 @@
         <li><strong>Moving average</strong> reduces random Gaussian jitter cleanly, but a single huge EMI spike smears across all <code>window</code> neighbouring points.</li>
         <li><strong>Median filter</strong> takes the middle value of each local window, erasing isolated single-sample spikes completely while preserving sharp step transitions.</li>
       </ul>
-      <p>Because Python functions are first-class objects, you can store both smoothers in a lookup dictionary <code>SMOOTHERS = {"mean": moving_average, "median": median_filter}</code> and select the active filter straight from <code>CONFIG["smoother"]</code>.</p>
+      <div class="callout callout-info">
+        <span class="callout-label">Python Bridge from Week 4 &mdash; Choosing a Function from <code>CONFIG</code></span>
+        <p>You can always select a smoother with a plain <code>if / elif</code> block:</p>
+        <pre><code>if name == "mean":
+    return moving_average(values, window=w)
+elif name == "median":
+    return median_filter(values, window=w)
+else:
+    raise ValueError(f"Unknown smoother: {name}")</code></pre>
+        <p>A <strong>dispatch dictionary</strong> (<code>SMOOTHERS = {"mean": moving_average, "median": median_filter}</code>) is just a Week 4 lookup dictionary whose values are function names (written <em>without</em> parentheses <code>()</code>). Then <code>SMOOTHERS[name](values, window=w)</code> looks up the right function and calls it in one line!</p>
+      </div>
       <div class="callout callout-mech">
         <span class="callout-label">Mechatronics example &mdash; Relay switching spikes on an ADC line</span>
         <p>When a nearby contactor or solenoid switches off, electromagnetic interference often injects a single-sample spike onto a thermistor ADC channel. A moving average smears that spike across adjacent samples and can trigger a false thermal shutdown, whereas a 3-point median filter drops the isolated spike while preserving genuine motor warm-up trends.</p>
@@ -172,8 +213,8 @@ print("Median filter:", [round(x, 2) for x in med])
 
     <!-- SECTION 13.2 -->
     <section id="dashboard">
-      <h2><span class="sec-num">13.2</span>Diagnostic Dashboard with NumPy &amp; Matplotlib</h2>
-      <p>Combine NumPy anomaly detection (flagging residuals exceeding <code>mean + 2.5 * std</code>) with a clean 2-panel Matplotlib dashboard: Panel 1 overlays raw, moving average, and median filtered curves with flagged spikes; Panel 2 shows residual magnitudes against the alert threshold.</p>
+      <h2><span class="sec-num">13.2</span>Diagnostic Dashboard with NumPy &amp; Matplotlib <span class="tier-tag tier-practice">PRACTICE</span></h2>
+      <p>Combine a clear 2-panel Matplotlib figure (Panel 1 overlaying raw, moving average, and median filtered curves; Panel 2 showing residuals) with an optional <code>mean + k * std</code> spike threshold check.</p>
 
       <div class="py-cell" data-py-cell data-title="Cell 13.2: Sensor Log Analyzer v2.1 — live 2-panel diagnostic dashboard" data-packages="numpy,matplotlib">
         <pre><code>import numpy as np
@@ -479,7 +520,10 @@ assert math.isclose(ema_filter([5.0, 5.0, 5.0], alpha=0.2)[-1], 5.0)</code></pre
             <pre><code>def smooth_per_sensor(records, smoother_fn, window=3):
     idx_by_sid = {}
     for i, r in enumerate(records):
-        idx_by_sid.setdefault(r["sensor_id"], []).append(i)
+        sid = r["sensor_id"]
+        if sid not in idx_by_sid:
+            idx_by_sid[sid] = []
+        idx_by_sid[sid].append(i)
     out = [dict(r) for r in records]
     for sid, idxs in idx_by_sid.items():
         vals = [records[i]["value"] for i in idxs]
@@ -488,12 +532,15 @@ assert math.isclose(ema_filter([5.0, 5.0, 5.0], alpha=0.2)[-1], 5.0)</code></pre
             out[i]["smoothed"] = s_val
     return out
 
+def constant_mean_smoother(xs, window=3):
+    return [sum(xs) / len(xs)] * len(xs)
+
 recs = [
     {"sensor_id": "S1", "value": 10.0},
     {"sensor_id": "S2", "value": 100.0},
     {"sensor_id": "S1", "value": 20.0},
 ]
-res = smooth_per_sensor(recs, lambda xs, window=3: [sum(xs)/len(xs)] * len(xs))
+res = smooth_per_sensor(recs, constant_mean_smoother)
 assert res[0]["smoothed"] == 15.0 and res[1]["smoothed"] == 100.0</code></pre>
           </details>
         </article>
@@ -568,9 +615,15 @@ assert res[0]["value"] == "20"</code></pre>
         snaps[name] = list(cur) if isinstance(cur, list) else cur
     return snaps
 
+def keep_non_negative(xs):
+    return [x for x in xs if x &gt;= 0]
+
+def divide_by_20(xs):
+    return [x / 20.0 for x in xs]
+
 snaps = run_with_snapshots([-5, 10, 20], [
-    ("clean", lambda xs: [x for x in xs if x &gt;= 0]),
-    ("scale", lambda xs: [x / 20.0 for x in xs]),
+    ("clean", keep_non_negative),
+    ("scale", divide_by_20),
 ])
 assert snaps["input"] == [-5, 10, 20]
 assert snaps["clean"] == [10, 20]
@@ -681,7 +734,7 @@ assert rep["runs"] == 5 and rep["mean_ms"] &lt;= rep["max_ms"] + 1e-9</code></pr
     </section>
 
     <nav class="week-nav" aria-label="Week navigation">
-      <a href="../w12/">&larr; Week 12: Sensor Log Analyzer (Start)</a>
+      <a href="../w12/">&larr; Week 12: Guided Case Study (Build)</a>
       <a href="../">Course home</a>
       <a href="../w14/">Week 14: Final Demo &amp; Reflection &rarr;</a>
     </nav>

@@ -81,8 +81,27 @@
         <li><strong>Cleaned climate records:</strong> Validated sensor readings and binary actuator flags with impossible humidity, bad flags, and null values counted and excluded.</li>
         <li><strong>Agronomic KPIs:</strong> Vapor pressure deficit <code>VPD = es(T) * (1 - RH / 100)</code> in kPa (using the Tetens saturation vapor pressure formula), daily mean/min/max per sensor, and percentage of time inside target temperature and humidity bands.</li>
         <li><strong>Actuator audit:</strong> Duty cycle (% on-time) and on/off toggle count (chattering index) for fan, mist, and heater, plus simultaneous <code>heater == 1 and fan == 1</code> conflict count.</li>
-        <li><strong>Climate dashboard &amp; report:</strong> A two-panel Matplotlib PNG showing temperature and humidity over time with shaded comfort band and a bar chart of actuator duty cycles, paired with a structured text summary.</li>
+        <li><strong>Climate dashboard &amp; report:</strong> A two-panel Matplotlib PNG showing temperature and humidity over time and a bar chart of actuator duty cycles, paired with a structured text summary.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; Convention Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Vapor Pressure Deficit (VPD, kPa &mdash; plain English):</strong> Measures how &ldquo;thirsty&rdquo; the greenhouse air is for plant transpiration (<code>0.0 kPa</code> at 100% humidity; higher when air is hot and dry). Using the Tetens formula:<br>
+            <code>es = 0.6108 * np.exp((17.27 * temp_c) / (temp_c + 237.3))</code><br>
+            <code>vpd_kpa = es * (1.0 - rh_pct / 100.0)</code>.</li>
+          <li><strong>Band compliance (%):</strong> <code>100.0 * count(min_val &lt;= x &lt;= max_val) / N</code> (computed separately for temperature and RH).</li>
+          <li><strong>Actuator conflicts &amp; relay toggles:</strong> <code>conflict_count</code> = number of clean records where <code>heater == 1 and fan == 1</code> (keep these valid records!). <code>total_toggles</code> = sum of adjacent changes <code>a[i] != a[i - 1]</code> summed across <code>fan</code>, <code>mist</code>, and <code>heater</code>.</li>
+          <li><strong>Python relay type trap:</strong> Check <code>type(val) is int and val in (0, 1)</code> (not <code>isinstance(val, int)</code>, because in Python <code>isinstance(True, int)</code> is <code>True</code>!).</li>
+          <li><strong>Day vs night VPD (Week 12 extension):</strong> <code>day_mean_vpd_kpa</code> on clean records with <code>par &gt; day_par_threshold</code>; <code>night_mean_vpd_kpa</code> on <code>par &lt;= day_par_threshold</code>.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> JSON schema &amp; record cleaning (bounds + strict <code>0</code>/<code>1</code> int relays), NumPy Tetens VPD using the Formula Card, temperature &amp; RH compliance %, conflict count, relay toggle count, daytime vs nighttime VPD split, 2-panel Matplotlib plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> Shaded comfort bands (<code>axhspan</code>), optional CO2 channel, consecutive low-soil drought flags, VPD stress overlay subplot, and <code>argparse</code> CLI flags (<code>--temp-min</code>, <code>--temp-max</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +115,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Decompose the analyzer into 7 pure functions (<code>read_greenhouse_json</code>, <code>clean_climate_records</code>, <code>compute_vpd_series</code>, <code>compute_band_compliance</code>, <code>analyze_actuator_duty</code>, <code>plot_climate_dashboard</code>, <code>write_greenhouse_report</code>) with contracts and a dependency diagram.</p>
+            <p>Decompose the analyzer into 7 focused, testable pipeline stages (<code>read_greenhouse_json</code>, <code>clean_climate_records</code>, <code>compute_vpd_series</code>, <code>compute_band_compliance</code>, <code>analyze_actuator_duty</code>, <code>plot_climate_dashboard</code>, <code>write_greenhouse_report</code>) with contracts and a dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -118,7 +137,7 @@
             <a class="link-pill" href="../w8/">Week 08 lesson</a>
           </div>
           <div class="step-body">
-            <p>Vectorize Tetens VPD computation, comfort-band boolean masks, actuator duty cycles, state-change toggle counts, and heater+fan conflict counts with NumPy. Save a two-panel Matplotlib PNG with shaded target band, axis units, grid, and legend.</p>
+            <p><strong>Required core:</strong> Vectorize Tetens VPD computation using the Formula Card, comfort-band boolean masks, actuator duty cycles, state-change toggle counts, and heater+fan conflict counts with NumPy. Save a two-panel Matplotlib PNG with axis units, grid, and legend. <em>(Optional extension: shaded target band via <code>axhspan</code>.)</em></p>
           </div>
         </li>
 
@@ -151,7 +170,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Extend the pipeline with daytime vs nighttime (<code>par &gt; 20</code> vs <code>&le; 20</code>) split metrics, an optional CO2 channel, or CLI flags (<code>--temp-min</code>, <code>--temp-max</code>). Run live on an unseen bay log in Week 14 with one live change.</p>
+            <p><strong>Required core:</strong> Extend the pipeline with daytime vs nighttime (<code>par &gt; day_par_threshold</code> vs <code>&lt;= day_par_threshold</code>) VPD split metrics and configurable setpoint overrides in <code>CONFIG</code>. <em>(Optional extension: CO2 channel or CLI flags <code>--temp-min</code>, <code>--temp-max</code>.)</em> Run live on an unseen bay log in Week 14 with one live change.</p>
           </div>
         </li>
       </ol>
@@ -279,8 +298,6 @@
 
       <pre><code>"""CP2 Project 07: Greenhouse Controller Log Analyzer (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import json
 import numpy as np
 import matplotlib.pyplot as plt
@@ -290,7 +307,7 @@ REQUIRED_RECORD_KEYS = (
     "ts", "temp_c", "rh_pct", "soil_pct", "par", "fan", "mist", "heater",
 )
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "min_temp_c": -15.0,
     "max_temp_c": 65.0,
     "max_par": 2500.0,
@@ -299,79 +316,65 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def read_greenhouse_json(json_path: Path) -&gt; dict[str, Any]:
+def read_greenhouse_json(json_path):
     """Load greenhouse JSON file and validate REQUIRED_TOP_KEYS."""
     # TODO (Week 05): Read JSON and raise ValueError if schema is invalid.
     raise NotImplementedError("Implement read_greenhouse_json in Week 05")
 
 
-def clean_climate_records(
-    raw_records: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
-    """Filter corrupt sensor readings and non-binary relays without mutating."""
-    # TODO (Weeks 05-06): Validate keys, bounds, and 0/1 relay integers.
+def clean_climate_records(raw_records, config):
+    """Filter corrupt sensor readings and non-binary relays without mutating.
+
+    Returns:
+        Tuple (clean_records, rejected_counts_by_reason).
+    """
+    # TODO (Weeks 05-06): Validate keys, bounds, and strict 0/1 int relays.
     raise NotImplementedError("Implement clean_climate_records in Weeks 05-06")
 
 
-def compute_vpd_series(clean_records: list[dict[str, Any]]) -&gt; np.ndarray:
+def compute_vpd_series(clean_records):
     """Compute Vapor Pressure Deficit (kPa) with NumPy Tetens formula.
 
-    Formula: es = 0.6108 * exp((17.27 * T) / (T + 237.3))
+    Formula: es = 0.6108 * np.exp((17.27 * T) / (T + 237.3))
              vpd = es * (1.0 - RH / 100.0)
     """
     # TODO (Week 07): Vectorize Tetens formula over clean_records.
     raise NotImplementedError("Implement compute_vpd_series in Week 07")
 
 
-def compute_band_compliance(
-    clean_records: list[dict[str, Any]],
-    setpoints: dict[str, float],
-    vpd_kpa: np.ndarray,
-) -&gt; dict[str, float | None]:
+def compute_band_compliance(clean_records, setpoints, vpd_kpa):
     """Compute % time in temp band, RH band, both bands, and mean/max VPD."""
     # TODO (Week 07): Use NumPy boolean masks; handle empty record list safely.
     raise NotImplementedError("Implement compute_band_compliance in Week 07")
 
 
-def analyze_actuator_duty(
-    clean_records: list[dict[str, Any]],
-) -&gt; dict[str, Any]:
+def analyze_actuator_duty(clean_records):
     """Compute duty cycle %, toggle counts per actuator, and heater+fan conflicts."""
     # TODO (Week 07): Calculate on-fractions, state transitions, conflict count.
     raise NotImplementedError("Implement analyze_actuator_duty in Week 07")
 
 
-def plot_climate_dashboard(
-    clean_records: list[dict[str, Any]],
-    setpoints: dict[str, float],
-    actuator_stats: dict[str, Any],
-    output_png: Path,
-) -&gt; None:
-    """Save 2-panel dashboard: Temp/RH with comfort band and actuator duty bars."""
-    # TODO (Week 08): Plot time series with shaded target band and duty bar chart.
+def plot_climate_dashboard(clean_records, setpoints, actuator_stats, output_png):
+    """Save 2-panel dashboard: Temp/RH time series and actuator duty bars."""
+    # TODO (Week 08): Plot time series and duty bar chart with labels and grid.
     raise NotImplementedError("Implement plot_climate_dashboard in Week 08")
 
 
-def write_greenhouse_report(
-    bay: str,
-    compliance: dict[str, float | None],
-    actuator_stats: dict[str, Any],
-    rejected: dict[str, int],
-) -&gt; str:
+def write_greenhouse_report(bay, compliance, actuator_stats, rejected):
     """Format a plain-text greenhouse climate and actuator report."""
     # TODO (Week 08): Summarize comfort compliance, VPD, conflicts, rejections.
     raise NotImplementedError("Implement write_greenhouse_report in Week 08")
 
 
-def run_pipeline(json_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all greenhouse analysis stages cleanly."""
+def run_pipeline(json_path, output_png, config):
+    """Coordinate all greenhouse analysis stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Connect stages without embedding domain logic here.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 

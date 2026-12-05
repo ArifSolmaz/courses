@@ -43,7 +43,7 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">CP2 &middot; Comprehensive Final Exam &middot; Weeks 1&ndash;14</p>
       <h1 id="page-title">Final Review (Weeks 1&ndash;14)</h1>
-      <p class="lede">Comprehensive synthesis of all 14 weeks: full pipeline decomposition, pure data cleaning, NumPy vectorisation, Matplotlib output standards, <code>assert</code> testing, <code>time.perf_counter()</code> profiling, <code>src/</code> modules, and signal smoothing.</p>
+      <p class="lede">Comprehensive synthesis of all 14 weeks: clean modular pipeline decomposition, pure data cleaning, NumPy vectorisation, clear Matplotlib engineering figures, <code>assert</code> testing, empirical <code>time.perf_counter()</code> profiling, plain <code>.py</code> modules, and signal smoothing.</p>
       <div class="meta-row">
         <span class="chip chip-accent">Covers Weeks 1&ndash;14</span>
         <span class="chip">6 comprehensive problems</span>
@@ -84,17 +84,17 @@
             <tr>
               <td class="week-num"><a href="../w10/">W10</a></td>
               <td>Measuring performance</td>
-              <td><code>time.perf_counter()</code>, multi-trial runs, <code>O(n)</code> vs <code>O(n&sup2;)</code>, per-stage profiling. Trap: optimising before measuring.</td>
+              <td>Empirical <code>time.perf_counter()</code>, repeated trials, per-stage profiling, verify equivalence before reporting speedup. Trap: optimising before measuring. <em>(Formal Big-O theory is covered in DSA.)</em></td>
             </tr>
             <tr>
               <td class="week-num"><a href="../w11/">W11</a></td>
               <td>Modules &amp; structure</td>
-              <td><code>src/</code> layout, clean imports, <code>if __name__ == "__main__":</code>, <code>sys.path</code>. Trap: shadowing stdlib names (<code>csv.py</code>) or circular imports.</td>
+              <td>Plain <code>.py</code> helper modules, clean explicit imports, <code>main.py</code>, <code>if __name__ == "__main__":</code>. Trap: shadowing stdlib names (<code>csv.py</code>) or running print/test code on import.</td>
             </tr>
             <tr>
               <td class="week-num"><a href="../w12/">W12&ndash;14</a></td>
-              <td>Sensor Log Analyzer</td>
-              <td>Per-sensor zero-range normalisation, CONFIG smoother dispatch (moving average vs median), smoke + regression test suites.</td>
+              <td>Guided Synthesis Case Study: Sensor Log Analyzer</td>
+              <td>Per-sensor zero-range normalisation, CONFIG smoother selection (moving average vs median), smoke + regression test suites (model for your assigned semester project).</td>
             </tr>
           </tbody>
         </table>
@@ -187,9 +187,9 @@ assert raised</code></pre>
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Problem F5: Complete 6-Function CNC Spindle Analyzer (All Weeks)</h3>
+            <h3 class="exercise-title">Problem F5: Complete Focused CNC Spindle Analyzer (All Weeks)</h3>
           </div>
-          <p>Design and implement a 6-function pipeline for CSV lines <code>ts,spindle,rpm</code>: (1) parse CSV with header check, (2) reject invalid/negative RPMs and RPMs &gt; <code>CONFIG["max_rpm"]</code>, (3) smooth per spindle via CONFIG dispatch (<code>"mean"</code> or <code>"median"</code>), (4) compute per-spindle mean &amp; peak, (5) format summary report, (6) wire in <code>run_spindle_pipeline(csv_text, cfg)</code> + 4 assertions including row conservation.</p>
+          <p>Design and implement a clean modular pipeline for CSV lines <code>ts,spindle,rpm</code>: (1) parse CSV with header check, (2) reject invalid/negative RPMs and RPMs &gt; <code>CONFIG["max_rpm"]</code>, (3) smooth per spindle via CONFIG option (<code>"mean"</code> or <code>"median"</code>), (4) compute per-spindle mean &amp; peak, (5) format summary report, (6) wire in a thin <code>run_spindle_pipeline(csv_text, cfg)</code> + 4 assertions including row conservation.</p>
           <details class="solution-toggle">
             <summary>Show worked solution</summary>
             <pre><code>import csv, io, statistics
@@ -317,7 +317,7 @@ print(f"Mean: {mean_val:.2f} | Elapsed: {dt_ms:.4f} ms")
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="b">
-          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which practice keeps a 6-function pipeline repeatable across two consecutive runs on different machines?</p>
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which practice keeps a modular sensor pipeline repeatable across two consecutive runs on different machines?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="fin_q1" value="a"> Storing alert counts in a module-level global list.</label>
             <label class="sc-choice"><input type="radio" name="fin_q1" value="b"> Passing <code>CONFIG</code> and data explicitly into pure functions that return new outputs without mutating inputs.</label>
@@ -343,9 +343,9 @@ print(f"Mean: {mean_val:.2f} | Elapsed: {dt_ms:.4f} ms")
           <div class="sc-solution"><p>Use <strong><code>math.isclose(actual, expected)</code></strong> (or <code>np.isclose</code> / <code>np.allclose</code> for NumPy arrays).</p></div>
         </div>
 
-        <div class="sc-item" data-type="numeric" data-answer="64" data-tol="0.5" data-unit="ms">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> An <code>O(n&sup2;)</code> loop takes <code>4 ms</code> at <code>n = 500</code>. Approximately how many milliseconds will it take at <code>n = 2000</code> (4&times; larger input)?</p>
-          <div class="sc-solution"><p>For quadratic <code>O(n&sup2;)</code>, increasing <code>n</code> by a factor of 4 multiplies runtime by <code>4&sup2; = 16</code>: <code>4 ms &times; 16 = 64 ms</code>.</p></div>
+        <div class="sc-item" data-type="numeric" data-answer="12" data-tol="0.2">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> A pure-Python smoothing loop takes <code>60.0 ms</code> on 50,000 samples, while a NumPy version returning identical verified outputs takes <code>5.0 ms</code>. What is the measured speedup factor (<code>t_old / t_new</code>)?</p>
+          <div class="sc-solution"><p>Measured speedup = <code>60.0 ms / 5.0 ms = 12&times;</code> faster (always verify output equivalence with <code>assert</code> / <code>np.allclose</code> before reporting speedup).</p></div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="a">

@@ -48,12 +48,12 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 11 &middot; Phase 4: Heaps &amp; Trees</p>
       <h1 id="page-title">Binary Search Trees</h1>
-      <p class="lede">Build a canonical <code>BST</code> class (<code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>, 3-case <code>delete</code>, <code>height</code>) plus <code>bst_from_sorted</code>, <code>is_valid_bst</code>, and <code>range_query</code>, and verify empirically why every BST bound is $O(h)$ ($O(\log n)$ balanced / $O(n)$ worst-case).</p>
+      <p class="lede">Build the <strong>CORE</strong> <code>BST</code> operations (invariant, <code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>, <code>height</code>) and verify empirically why every BST bound is $O(h)$ ($O(\log n)$ balanced / $O(n)$ worst-case skewed chain); practice validation &amp; simple deletion, and explore full 3-case successor <code>delete</code> and pruned <code>range_query</code> as <strong>Challenge</strong> extensions.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
-        <span class="chip">BST class &amp; 3-case delete</span>
+        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (35m CORE + start 15m chk) &middot; 1h studio</span>
+        <span class="chip">BST invariant, insert &amp; search (Core)</span>
         <span class="chip">O(h): log n vs n worst</span>
-        <span class="chip">BST Sandbox in Arena</span>
+        <span class="chip">3-case delete (Challenge)</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_11.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
@@ -85,12 +85,39 @@
     <div class="objectives">
       <span class="box-label">Learning Outcomes (Week 11)</span>
       <ul>
-        <li>State the global <strong>BST ordering invariant</strong> and verify it with shrinking <code>(lo, hi)</code> bounds in <code>is_valid_bst</code>.</li>
-        <li>Implement <code>BSTNode(value, left=None, right=None)</code> and <code>BST</code> (<code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>, 3-case <code>delete</code>, <code>height</code>, <code>__len__</code>) with <code>assert</code> tests.</li>
-        <li>Trace all three deletion cases (0 children, 1 child, and 2 children replaced by the in-order successor).</li>
-        <li>Implement pruned <code>range_query(root, lo, hi)</code> ($O(h + k)$) and balanced midpoint builder <code>bst_from_sorted(sorted_vals)</code> ($O(n)$).</li>
-        <li>Headline every unbalanced BST cost accurately as <strong>$O(h)$ ($O(\log n)$ balanced / $O(n)$ worst-case degenerate chain)</strong> and verify the shape cliff with operation counts.</li>
-        <li>Compare BSTs, hash tables ($O(1)$ expected exact), and sorted arrays on dynamic ordered workloads.</li>
+        <li><strong>Core:</strong> State the global <strong>BST ordering invariant</strong>, build <code>BSTNode</code> &amp; <code>BST</code> (<code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>, <code>height</code>, <code>__len__</code>), and verify that in-order traversal emits sorted keys.</li>
+        <li><strong>Core:</strong> Headline every unbalanced BST cost accurately as <strong>$O(h)$ ($O(\log n)$ balanced / $O(n)$ worst-case degenerate chain)</strong>, and build a balanced BST from sorted keys via <code>bst_from_sorted</code>.</li>
+        <li><strong>Core:</strong> Compare BSTs, hash tables ($O(1)$ expected exact), and sorted arrays on dynamic ordered workloads.</li>
+        <li><strong>Practice:</strong> Validate the global invariant with shrinking <code>(lo, hi)</code> bounds in <code>is_valid_bst</code> and trace simple 0-child (leaf) and 1-child BST deletion cases.</li>
+        <li><strong>Challenge:</strong> Implement full 3-case BST <code>delete(value)</code> (including 2-child in-order successor replacement) and pruned <code>range_query(root, lo, hi)</code> ($O(h + k)$).</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box">
+      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
+      <p>Master the <strong>BST invariant</strong>, <strong><code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>, <code>height</code></strong>, and <strong>balanced $O(\log n)$ vs skewed $O(n)$ shape</strong> (Sections 1.1, 1.3, Example 11.2). Finish the <strong>3 CORE PyQuest missions (~35 min)</strong> in lab, complete <code>dsa-w11-chk</code> (~15 min) in the remaining lab time (or before next class), and submit <strong>Milestone 3 (<code>w09_improve2</code>)</strong> in studio. Full 2-child / 3-case deletion with successor replacement is a <strong>Challenge</strong> extension.</p>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">Core &middot; In-Class</span>
+          <strong>3 missions (~35 min)</strong> &mdash; <code>BST</code> core (<code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>), balanced vs skewed trace, and balanced build race.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
+          <strong>2 missions (~25 min)</strong> &mdash; global <code>(lo, hi)</code> BST validation and why every BST bound is $O(h)$ (plus simple 0/1-child delete).
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
+          <strong>4 missions (~55 min)</strong> &mdash; full 3-case <code>delete(value)</code>, broken 2-child root delete fix, lookup complexity lab, and pruned <code>range_query</code>.
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box">
+      <span class="stuck-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Tree pointers or in-order traversal feel rusty?</strong> Review <a href="../w10/">DSA Week 10 (Trees &amp; Traversals)</a> and <a href="../w6/">DSA Week 06 (Binary Search)</a>.</li>
+        <li><strong>Can't picture why sorted insertion builds a slow chain?</strong> Insert <code>1, 2, 3, 4, 5</code> step-by-step in <a href="/courses/pyquest/dsa/#algo-arena">Algorithm Arena &rarr; BST Sandbox</a>.</li>
+        <li><strong>2-child deletion feels overwhelming?</strong> Skip it until CORE &amp; Milestone 3 are finished &mdash; 3-case deletion is optional Challenge depth.</li>
       </ul>
     </div>
 
@@ -124,7 +151,7 @@
 
     <!-- SECTION 01: NEW CONCEPTS + VISUAL MENTAL MODEL + SMALL PYTHON EXAMPLE -->
     <section id="concepts" aria-labelledby="h-concepts">
-      <h2 id="h-concepts"><span class="sec-num">01</span>The BST Invariant, 3-Case Delete &amp; Tree Shape</h2>
+      <h2 id="h-concepts"><span class="sec-num">01</span>The BST Invariant, Core Operations &amp; Tree Shape</h2>
 
       <h3>1.1 The Global BST Ordering Invariant</h3>
       <p>A <strong>Binary Search Tree (BST)</strong> stores comparable values in <code>BSTNode(value, left=None, right=None)</code> nodes so that at <strong>every</strong> node $x$, <em>every</em> value in the entire left subtree is strictly smaller than $x.\text{value}$, and <em>every</em> value in the entire right subtree is strictly greater than $x.\text{value}$:</p>
@@ -164,16 +191,16 @@ def bst_contains(node, target):
         node = node.left if target &lt; node.value else node.right
     return False</code></pre>
 
-      <h3>1.2 Insert, Min Value &amp; 3-Case Delete</h3>
+      <h3>1.2 Core Operations (<code>contains</code>, <code>insert</code>, <code>min_value</code>) &amp; Staged Deletion</h3>
       <ul>
-        <li><strong><code>contains(value)</code> &mdash; $O(h)$:</strong> Follow <code>left</code> when <code>value &lt; curr.value</code>, <code>right</code> when <code>value &gt; curr.value</code>, or return <code>True</code> on match.</li>
-        <li><strong><code>insert(value)</code> &mdash; $O(h)$:</strong> Follow the exact same path until hitting an empty <code>None</code> slot and attach <code>BSTNode(value)</code> there (duplicates are ignored to keep keys unique).</li>
-        <li><strong><code>min_value()</code> &mdash; $O(h)$:</strong> Starting at <code>root</code>, walk <code>curr = curr.left</code> as far left as possible (returns <code>None</code> on an empty tree).</li>
-        <li><strong><code>delete(value)</code> &mdash; $O(h)$:</strong> Locate the target node, then handle three structural cases:
+        <li><span class="tier-tag tier-core">Core</span> <strong><code>contains(value)</code> &mdash; $O(h)$:</strong> Follow <code>left</code> when <code>value &lt; curr.value</code>, <code>right</code> when <code>value &gt; curr.value</code>, or return <code>True</code> on match.</li>
+        <li><span class="tier-tag tier-core">Core</span> <strong><code>insert(value)</code> &mdash; $O(h)$:</strong> Follow the exact same path until hitting an empty <code>None</code> slot and attach <code>BSTNode(value)</code> there (duplicates are ignored to keep keys unique).</li>
+        <li><span class="tier-tag tier-core">Core</span> <strong><code>min_value()</code> &mdash; $O(h)$:</strong> Starting at <code>root</code>, walk <code>curr = curr.left</code> as far left as possible (returns <code>None</code> on an empty tree).</li>
+        <li><strong><code>delete(value)</code> &mdash; $O(h)$ (Staged: Practice &rarr; Challenge):</strong> Locate the target node, then handle three structural cases:
           <ol>
-            <li><strong>Case 1 (0 children &mdash; leaf):</strong> Return <code>None</code> so its parent unlinks it.</li>
-            <li><strong>Case 2 (1 child):</strong> Return its single non-<code>None</code> child so its parent bypasses the deleted node.</li>
-            <li><strong>Case 3 (2 children):</strong> Find the <strong>in-order successor</strong> &mdash; the smallest value in the <em>right</em> subtree (start at <code>node.right</code> and walk left as far as possible). Copy that successor's value into <code>node.value</code>, then recursively delete the successor from <code>node.right</code> (guaranteed to have 0 or 1 child!).</li>
+            <li><span class="tier-tag tier-practice">Practice</span> <strong>Case 1 (0 children &mdash; leaf):</strong> Return <code>None</code> so its parent unlinks it.</li>
+            <li><span class="tier-tag tier-practice">Practice</span> <strong>Case 2 (1 child):</strong> Return its single non-<code>None</code> child so its parent bypasses the deleted node.</li>
+            <li><span class="tier-tag tier-challenge">Challenge</span> <strong>Case 3 (2 children):</strong> Find the <strong>in-order successor</strong> &mdash; the smallest value in the <em>right</em> subtree (start at <code>node.right</code> and walk left as far as possible). Copy that successor's value into <code>node.value</code>, then recursively delete the successor from <code>node.right</code> (guaranteed to have 0 or 1 child!).</li>
           </ol>
         </li>
       </ul>
@@ -185,12 +212,12 @@ def bst_contains(node, target):
     <!-- SECTION 02: TRACE BY HAND -->
     <section id="trace" aria-labelledby="h-trace">
       <h2 id="h-trace"><span class="sec-num">02</span>Trace by Hand</h2>
-      <p>Two-child deletion and shape-dependent comparison counts are the two most commonly missed BST concepts. Predict each step on paper before opening the trace.</p>
+      <p>Start with <strong>Worked Example 11.2 (Core)</strong> to see why shape controls comparison counts; then explore <strong>Worked Example 11.1 (Challenge)</strong> when you are ready for 2-child successor deletion.</p>
 
       <section class="worked-example">
         <div class="wex-head">
           <span class="wex-badge">Worked Example 11.1 &middot; Trace by Hand</span>
-          <h3>Tracing 2-child <code>delete(20)</code> via the in-order successor</h3>
+          <h3>Tracing 2-child <code>delete(20)</code> via the in-order successor <span class="tier-tag tier-challenge">Challenge</span></h3>
         </div>
         <div class="wex-body">
           <p>Insert <code>[20, 10, 30, 5, 15, 25, 35, 22]</code> into an empty <code>BST</code>, then trace <code>delete(20)</code> (the root, which has two children).</p>
@@ -705,15 +732,14 @@ print("Active setpoints in [140, 250] mV:", band)
     <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
     <section id="pyquest" aria-labelledby="h-pyquest">
       <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
-      <p>Complete <strong>CORE</strong> during the 1-hour in-class lab (50 minutes total), explore balanced vs sorted insertions interactively in the <strong>Algorithm Arena BST Sandbox</strong>, then reinforce edge cases outside class.</p>
+      <p>Complete the 3 Week 11 <strong>CORE</strong> missions during the 1-hour in-class lab (35 minutes total) and finish the ~15-minute Weekly Checkpoint in the remaining lab time (or before next class). Explore balanced vs sorted insertions in the <strong>Algorithm Arena BST Sandbox</strong>, practice invariants in <strong>PRACTICE</strong>, and tackle full 3-case deletion in <strong>CHALLENGE</strong>.</p>
 
       <div class="info-grid">
         <div class="info-card">
-          <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
+          <span class="label">CORE &middot; In-Class (3 items &middot; 35 min)</span>
           <div class="value">Finish in lab</div>
           <ul>
             <li><code>dsa-w11-build-bst-core</code>: Build It: <code>BSTNode</code> &amp; <code>BST</code> (<code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>) (15 min)</li>
-            <li><code>dsa-w11-build-bst-delete</code>: Build It: <code>BST</code> 3-Case <code>delete(value)</code> (15 min)</li>
             <li><code>dsa-w11-trace-bst-skew</code>: Watch It: Balanced vs Degenerate BST Shape (10 min)</li>
             <li><code>dsa-w11-measure-bst-order</code>: Measure It: Balanced vs Sorted-Input BST Build &amp; Lookup (10 min)</li>
           </ul>
@@ -721,20 +747,21 @@ print("Active setpoints in [140, 250] mV:", band)
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
-          <div class="value">Invariants &amp; Sandbox</div>
+          <span class="label">PRACTICE &middot; Outside Class (2 items &middot; 25 min)</span>
+          <div class="value">Invariants &amp; O(h) reasoning</div>
           <ul>
             <li><code>dsa-w11-prac-valid-bst</code>: Validate BST Invariant: Global Bounds Trap (15 min)</li>
-            <li><code>dsa-w11-prac-delete-root</code>: Watch &amp; Fix: Broken 2-Child BST Root Deletion (10 min)</li>
             <li><code>dsa-w11-prac-bst-height-cost</code>: Why BST Bounds Always Say $O(h)$ (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#algo-arena">Open BST Sandbox (Algo Arena) &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
-          <div class="value">Beat the skewed chain</div>
+          <span class="label">CHALLENGE &middot; Optional Stretch (4 items &middot; 55 min)</span>
+          <div class="value">3-case delete &amp; range queries</div>
           <ul>
+            <li><code>dsa-w11-build-bst-delete</code>: Build It: <code>BST</code> 3-Case <code>delete(value)</code> (15 min)</li>
+            <li><code>dsa-w11-prac-delete-root</code>: Watch &amp; Fix: Broken 2-Child BST Root Deletion (10 min)</li>
             <li><code>dsa-w11-chal-measure-lookup</code>: Complexity Lab: Single BST Lookup (Balanced $O(\log n)$ vs Skewed $O(n)$) (15 min)</li>
             <li><code>dsa-w11-chal-range-query</code>: Pruned BST Calibration Range Query (15 min)</li>
           </ul>
@@ -742,7 +769,7 @@ print("Active setpoints in [140, 250] mV:", band)
         </div>
       </div>
 
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w11-chk</code> &mdash; Week 11 Checkpoint &middot; Binary Search Trees (15 min).</p>
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w11-chk</code> &mdash; Week 11 Checkpoint &middot; Binary Search Trees (~15 min; finish in lab after CORE or before next class).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>

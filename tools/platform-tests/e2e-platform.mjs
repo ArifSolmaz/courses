@@ -52,7 +52,7 @@
  *      - CP1 Review Mode: banner, all 14 built weeks unlocked, hidden `CHECKPOINT` tab/grades,
  *        `"Review practice is not shown in this course's league"` on `#league`, and `:cp1` vs
  *        `:dsa` localStorage isolation.
- *      - CP2 (unbuilt stub) Review Mode: hides unbuilt weeks cleanly with `"Showing built weeks only"`.
+ *      - CP2 Review Mode: displays all 14 built CP2 weeks unlocked with no partial-pack built-weeks note.
  *      - Prerequisite jump & return flow: DSA diagnostic weak skill (`cp1:lists`) & repeated failure
  *        trigger CP1 review suggestion -> jump shows `"Reviewing ... for DSA"` return bar ->
  *        `record_review_activity` fires on open & solve -> post-solve `"Ready to go back?"` returns to DSA.
@@ -4817,30 +4817,38 @@ async function main() {
         `builtWeeks=${cp1WeekAudit.count}, w6Tabs=[${cp1W6Tabs.join(",")}], hudClean=${!/\bnull\b/i.test(cp1HudText)}, leagueNote=ok`
       );
 
-      // 8C. Entering CP2 in review mode displays the 4 built weeks (W1-W4), hiding unbuilt Weeks 5-14 with "Showing built weeks only" note
+      // 8C. Entering CP2 in review mode displays all 14 built weeks (W1-W14) unlocked with no partial-pack built-weeks note
       await page.evaluate(() => PQPlatform.showCourseHome());
       await page.waitForSelector("#pq-review-courses-heading", { timeout: 8000 });
       await page.locator('section[aria-labelledby="pq-review-courses-heading"] article[data-course-id="cp2"] button').click();
       await page.waitForSelector("#pq-app-root:not(.hide)", { timeout: 12000 });
-      await page.waitForSelector('[data-pq-built-weeks-note="true"]', { timeout: 8000 });
+      await page.waitForFunction(() => PQPlatform.getActiveCourseId() === "cp2", { timeout: 10000 });
+      await page.waitForSelector('[data-pq-review-banner="true"]', { timeout: 8000 });
+      await page.waitForSelector('[data-pq-week="14"]', { timeout: 8000 });
 
-      const cp2ReviewAudit = await page.evaluate(() => ({
-        courseId: PQPlatform.getActiveCourseId(),
-        banner: document.querySelector('[data-pq-review-banner="true"]')?.innerText || "",
-        note: document.querySelector('[data-pq-built-weeks-note="true"]')?.innerText || "",
-        weekNodes: document.querySelectorAll("[data-pq-week]").length,
-        weekNums: [...document.querySelectorAll("[data-pq-week]")].map((el) => Number(el.getAttribute("data-pq-week"))),
-        mainText: document.querySelector("#main")?.innerText || "",
-      }));
+      const cp2ReviewAudit = await page.evaluate(() => {
+        const nodes = [...document.querySelectorAll("[data-pq-week]")];
+        return {
+          courseId: PQPlatform.getActiveCourseId(),
+          banner: document.querySelector('[data-pq-review-banner="true"]')?.innerText || "",
+          hasBuiltWeeksNote: Boolean(document.querySelector('[data-pq-built-weeks-note="true"]')),
+          weekNodes: nodes.length,
+          allUnlocked: nodes.length > 0 && nodes.every((el) => el.getAttribute("data-pq-unlocked") === "true"),
+          weekNums: nodes.map((el) => Number(el.getAttribute("data-pq-week"))),
+          mainText: document.querySelector("#main")?.innerText || "",
+        };
+      });
 
       check(
-        'step4-cp2-unbuilt-review: displays 4 built CP2 weeks (hiding unbuilt Weeks 5-14) with "Showing built weeks only. More weeks appear as they are added." note',
+        "step4-cp2-review: displays all 14 built CP2 weeks unlocked in Review Mode with no partial-pack built-weeks note",
         cp2ReviewAudit.courseId === "cp2" &&
           cp2ReviewAudit.banner.includes("Review mode · Computer Programming II") &&
-          cp2ReviewAudit.weekNodes === 4 &&
-          JSON.stringify(cp2ReviewAudit.weekNums) === JSON.stringify([1, 2, 3, 4]) &&
-          cp2ReviewAudit.note.includes("Showing built weeks only. More weeks appear as they are added."),
-        `weekNodes=${cp2ReviewAudit.weekNodes}, weeks=[${cp2ReviewAudit.weekNums.join(",")}], note="${cp2ReviewAudit.note}"`
+          cp2ReviewAudit.weekNodes === 14 &&
+          cp2ReviewAudit.allUnlocked &&
+          JSON.stringify(cp2ReviewAudit.weekNums) ===
+            JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]) &&
+          !cp2ReviewAudit.hasBuiltWeeksNote,
+        `weekNodes=${cp2ReviewAudit.weekNodes}, allUnlocked=${cp2ReviewAudit.allUnlocked}, weeks=[${cp2ReviewAudit.weekNums.join(",")}], hasBuiltWeeksNote=${cp2ReviewAudit.hasBuiltWeeksNote}`
       );
 
       // 8D. Switch to DSA: verify :cp1 vs :dsa localStorage isolation + repeated-failure & diagnostic triggers
@@ -5192,9 +5200,9 @@ async function main() {
     }
 
     // -----------------------------------------------------------------------
-    // SUITE 10: Step 5 — CP2 Weeks 1–4, Placement Diagnostic, write_tests, refactor, Pipeline Builder & Spring CP2 Fixes
+    // SUITE 10: Step 5 — CP2 Weeks 1–14, Placement Diagnostic, write_tests, refactor, Pipeline Builder & Spring CP2 Fixes
     // -----------------------------------------------------------------------
-    console.log("\n=== SUITE 10: STEP 5 (CP2 WEEKS 1–4, DIAGNOSTIC, WRITE_TESTS, REFACTOR, PIPELINE BUILDER & SPRING CP2) ===");
+    console.log("\n=== SUITE 10: STEP 5 (CP2 WEEKS 1–14, DIAGNOSTIC, WRITE_TESTS, REFACTOR, PIPELINE BUILDER & SPRING CP2) ===");
     {
       const ctx = await browser.newContext({ viewport: { width: 1400, height: 960 } });
       await mock.installOnContext(ctx, { sessionKey: "cp2Step5Google" });
@@ -5213,7 +5221,7 @@ async function main() {
         const readyWeeks = weekEls
           .filter((el) => {
             const wk = Number(el.getAttribute("data-pq-week"));
-            return wk >= 1 && wk <= 4 && !/coming soon/i.test(el.innerText || "");
+            return wk >= 1 && wk <= 14 && !/coming soon/i.test(el.innerText || "");
           })
           .map((el) => Number(el.getAttribute("data-pq-week")));
         return {
@@ -5245,10 +5253,11 @@ async function main() {
       }
 
       check(
-        'step5-cp2-home-and-w1: displays "Build larger programs", Weeks 1-4 ready cards, "CP1 Placement Check (Not graded)" banner & 4-part tabs',
+        'step5-cp2-home-and-w1: displays "Build larger programs", Weeks 1-14 ready cards, "CP1 Placement Check (Not graded)" banner & 4-part tabs',
         cp2HomeAudit.courseId === "cp2" &&
           cp2HomeAudit.bodyText.includes("Build larger programs") &&
-          JSON.stringify(cp2HomeAudit.readyWeeks) === JSON.stringify([1, 2, 3, 4]) &&
+          JSON.stringify(cp2HomeAudit.readyWeeks) ===
+            JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]) &&
           cp2HomeAudit.bannerText.includes("CP1 Placement Check (Not graded)") &&
           cp2W1Audit.bannerText.includes("CP1 Placement Check (Not graded)") &&
           ["core", "practice", "challenge", "checkpoint"].every((t) => cp2W1Audit.tabs.includes(t)) &&

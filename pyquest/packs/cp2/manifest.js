@@ -1,5 +1,5 @@
 // PyQuest Platform — Computer Programming II (CP2) Course Pack Manifest
-// Weeks 1-4 + CP1 Placement Diagnostic ready; Weeks 5-14 roadmap coming soon.
+// Weeks 1–14 + CP1 Placement Diagnostic ready.
 // PUBLIC REPOSITORY FILE: ZERO answers, solutions, hidden tests, or class codes.
 (() => {
   "use strict";
@@ -22,13 +22,13 @@
 
   const COURSE_OUTCOMES = [
     "Refactor messy scripts into readable, well-structured functions using Rename, Extract, Simplify, and Document.",
-    "Design reusable functions with default arguments, keyword arguments, safe None sentinels, and clear docstrings.",
-    "Decompose a larger problem into 6 to 8 pure, testable functions wired into a read, clean, process, and output pipeline.",
-    "Use dictionaries as pipeline tools for counters, histograms, O(1) lookup tables, and structured records.",
+    "Design reusable functions with default arguments, keyword arguments, safe None sentinels, and clear docstrings describing inputs, behavior, and return values.",
+    "Decompose a larger problem into a small set of focused, testable functions wired through a thin orchestration main() into a read, clean, process, and output pipeline.",
+    "Use dictionaries as pipeline tools for counters, histograms, efficient key-based lookup tables, and structured records.",
     "Read, validate, and write CSV and JSON files against an explicit data schema.",
-    "Clean and normalize messy sensor data by handling missing values, outliers, and unit conversions.",
-    "Process numeric arrays efficiently with NumPy and present results clearly with matplotlib charts.",
-    "Verify every pipeline stage independently with assert-based tests, basic timing benchmarks, and modular imports."
+    "Clean and normalize messy sensor data using pure functions for missing values, hardware sentinels, physical bounds, simple imputation, and unit or range scaling.",
+    "Process numeric arrays efficiently with NumPy and present results in clear engineering figures with matplotlib.",
+    "Verify every pipeline stage independently with assert-based tests, empirical timing and profiling, and plain .py module imports."
   ];
 
   const DEFAULT_MASTERY_CRITERIA = {
@@ -96,7 +96,7 @@
     },
     float_equality: {
       name: "Exact float comparison",
-      fix: "Compare computed floats with a small tolerance such as `abs(a - b) < 1e-6` instead of `==`."
+      fix: "Compare computed floats with a small tolerance such as `math.isclose(a, b)` or `abs(a - b) < 1e-6` instead of `==`."
     }
   };
 
@@ -138,13 +138,13 @@
       worldName: "Function Forge",
       sprite: "factory",
       boss: null,
-      intro: "Design dependable functions with default arguments, keyword arguments, None sentinels, and Google-style docstrings.",
+      intro: "Design dependable functions with default arguments, keyword arguments, None sentinels, and clear docstrings describing inputs, behavior, and return values.",
       prereqs: ["cp2_w01_refactor"],
       skills: ["adv_funcs", "docstrings"],
       outcomes: [
         "Use default and keyword arguments cleanly",
         "Avoid the mutable default argument trap with None sentinels",
-        "Write clear Google-style docstrings and basic assert checks"
+        "Write clear docstrings describing inputs, behavior, and return values (with units) alongside basic assert checks"
       ],
       courseOutcomeNums: [2, 8],
       engineeringFocus: "Build a reusable circuit and sensor helper library",
@@ -166,17 +166,17 @@
       worldName: "Pipeline Foundry",
       sprite: "box",
       boss: null,
-      intro: "Apply the six-step decomposition recipe (Read, Decompose, Name, Contract, Draw, Code) with zero-logic main().",
+      intro: "Apply the six-step decomposition recipe (Read, Decompose, Name, Contract, Draw, Code) with a thin orchestration main().",
       prereqs: ["cp2_w02_funcs"],
       skills: ["decomposition", "contracts"],
       outcomes: [
-        "Break a problem into 6 to 8 single-responsibility functions",
+        "Break a problem into a small set of focused, testable single-responsibility functions",
         "Define clear I/O contracts and dependency graphs with no cycles",
-        "Implement leaf functions first and eliminate global state"
+        "Implement leaf functions first, eliminate global state, and wire stages through a thin orchestration main()"
       ],
       courseOutcomeNums: [3],
       engineeringFocus: "Decompose a sensor validation and alert pipeline",
-      patterns: ["leaf-first", "zero-logic-main", "io-contract"],
+      patterns: ["leaf-first", "thin-orchestration-main", "io-contract"],
       examWeight: 10,
       coreSyllabus: true,
       midterm: true,
@@ -194,11 +194,11 @@
       worldName: "Lookup Vault",
       sprite: "cave",
       boss: null,
-      intro: "Use dictionaries as reusable pipeline stages for frequency counting, bin histograms, and O(1) lookup tables.",
+      intro: "Use dictionaries as reusable pipeline stages for frequency counting, bin histograms, and efficient key-based lookup tables.",
       prereqs: ["cp2_w03_modular"],
       skills: ["dict_pipeline", "decomposition"],
       outcomes: [
-        "Implement counter, histogram bucketing, and lookup-table stages",
+        "Implement counter, histogram bucketing, and efficient key-based lookup-table stages",
         "Work safely with nested dicts and dict comprehensions",
         "Chain counter, histogram, and lookup functions into one pipeline"
       ],
@@ -222,12 +222,12 @@
       worldName: "Data Dock",
       sprite: "tower",
       boss: null,
-      intro: "Read and write CSV and JSON files and validate incoming records against an explicit schema.",
+      intro: "Read and write CSV and JSON files and validate incoming records against a simple, explicit row schema.",
       prereqs: ["cp2_w04_dicts"],
       skills: ["csv_json", "contracts"],
       outcomes: [
-        "Load structured records from CSV and JSON files",
-        "Validate column names, types, and required fields",
+        "Load structured records from CSV (DictReader) and JSON files",
+        "Validate required columns, numeric types, and physical ranges with row conservation",
         "Export clean pipeline outputs to CSV or JSON"
       ],
       courseOutcomeNums: [5],
@@ -237,7 +237,7 @@
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -250,13 +250,13 @@
       worldName: "Filter Station",
       sprite: "dial",
       boss: null,
-      intro: "Handle missing values, filter physical outliers, and normalize measurements in an isolated clean stage.",
+      intro: "Build pure cleaning functions for missing values, hardware sentinels, physical bounds, simple imputation, and unit or min-max scaling (statistical IQR/z-score and interpolation are optional challenge extensions).",
       prereqs: ["cp2_w05_csv_json"],
       skills: ["data_clean", "decomposition"],
       outcomes: [
-        "Separate valid records from missing or out-of-range readings",
-        "Apply min-max normalization and basic standardization",
-        "Test cleaning helpers on empty and boundary inputs"
+        "Detect missing values, NaN, and hardware sentinels while keeping valid zero readings intact",
+        "Write pure, non-mutating cleaning functions for simple imputation (drop, mean/median, forward fill) and physical-bounds clipping or flagging",
+        "Apply unit normalization and zero-range-guarded min-max scaling (optional challenge: IQR, z-score, and gap interpolation)"
       ],
       courseOutcomeNums: [6],
       engineeringFocus: "Clean noisy temperature and voltage streams",
@@ -265,7 +265,7 @@
       coreSyllabus: true,
       midterm: true,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -278,13 +278,13 @@
       worldName: "Vector Lab",
       sprite: "computer",
       boss: null,
-      intro: "Replace slow element-by-element loops with vectorized NumPy operations inside your compute stage.",
+      intro: "Use NumPy 1D and 2D arrays, shapes, boolean masks, and axis reductions inside your compute stage, verified against pure-Python loops with np.allclose().",
       prereqs: ["cp2_w06_clean"],
       skills: ["numpy_vec"],
       outcomes: [
-        "Convert numeric tables into NumPy arrays",
-        "Use vectorized arithmetic, masking, and axis aggregations",
-        "Compare loop-based and vectorized compute stages"
+        "Create 1D and 2D NumPy arrays and reason clearly about shape, ndim, and dtype",
+        "Apply vectorized arithmetic, np.clip, boolean masks (&, |, ~), and axis=0 vs axis=1 summaries",
+        "Verify vectorized outputs against reference loops with np.allclose() (optional challenge: broadcasting and convolution)"
       ],
       courseOutcomeNums: [7],
       engineeringFocus: "Vectorize batch sensor signal calculations",
@@ -293,7 +293,7 @@
       coreSyllabus: true,
       midterm: false,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -306,13 +306,13 @@
       worldName: "Chart Studio",
       sprite: "note",
       boss: null,
-      intro: "Present pipeline results with clear, labeled matplotlib figures and comparison plots.",
+      intro: "Present pipeline results in clear engineering figures using fig, ax = plt.subplots() with titles, labeled units, grids, legends, and threshold lines.",
       prereqs: ["cp2_w07_numpy"],
       skills: ["matplotlib"],
       outcomes: [
-        "Build clear plots with titles, axis labels, grids, and legends",
-        "Compare raw and cleaned signals side by side",
-        "Save plot artifacts alongside summary reports"
+        "Build clear engineering figures (line, scatter, bar, histogram) with titles, axis labels with units, grids, legends, and threshold lines",
+        "Keep Output plotting stages separate from Clean and Compute logic using fig, ax = plt.subplots()",
+        "Save figures cleanly before displaying them (optional challenge: multi-panel diagnostic dashboards)"
       ],
       courseOutcomeNums: [7],
       engineeringFocus: "Visualize raw vs filtered measurement series",
@@ -321,7 +321,7 @@
       coreSyllabus: true,
       midterm: false,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -334,13 +334,13 @@
       worldName: "Test Bench",
       sprite: "door",
       boss: null,
-      intro: "Write small assert-based test suites to verify every pipeline function independently.",
+      intro: "Write focused assert-based test suites covering normal cases, boundaries, bad inputs, float tolerances, expected exceptions, and purity invariants.",
       prereqs: ["cp2_w03_modular", "cp2_w06_clean"],
       skills: ["assert_test", "contracts"],
       outcomes: [
-        "Write focused unit assertions for pure pipeline functions",
-        "Test normal, boundary, empty, and malformed inputs",
-        "Catch regressions before wiring stages together"
+        "Test normal, boundary, empty, and malformed inputs with assert and math.isclose()",
+        "Verify expected ValueError exceptions explicitly without bare except: blocks",
+        "Check stage invariants (row conservation, bounds, input immutability) before wiring stages together"
       ],
       courseOutcomeNums: [8],
       engineeringFocus: "Build a stage-by-stage verification suite",
@@ -349,7 +349,7 @@
       coreSyllabus: true,
       midterm: false,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -362,13 +362,13 @@
       worldName: "Timing Track",
       sprite: "canyon",
       boss: null,
-      intro: "Time each stage separately to locate real bottlenecks and measure optimization gains.",
+      intro: "Ask 'Where is my program slow?' using empirical timing with time.perf_counter(), repeated trials, stage profiling, and verified speedups (formal Big-O theory starts in DSA).",
       prereqs: ["cp2_w07_numpy", "cp2_w09_testing"],
       skills: ["profiling", "numpy_vec"],
       outcomes: [
-        "Measure per-function execution time cleanly",
-        "Compare two implementations on equal inputs",
-        "Report timing results concisely in a benchmark summary"
+        "Measure stage execution time empirically with time.perf_counter() across multiple trials",
+        "Profile pipeline stages to locate real bottlenecks before optimizing",
+        "Verify output equivalence with assert/np.allclose() before reporting practical set, join, or NumPy speedups"
       ],
       courseOutcomeNums: [8],
       engineeringFocus: "Profile each stage of a sensor analyzer",
@@ -377,7 +377,7 @@
       coreSyllabus: true,
       midterm: false,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
@@ -390,106 +390,106 @@
       worldName: "Module Harbor",
       sprite: "castle",
       boss: null,
-      intro: "Move helper functions out of notebook cells into clean Python modules under src/.",
+      intro: "Organize pipeline helpers into plain .py modules with clean imports, stdlib-safe filenames, and if __name__ == '__main__': guards (advanced packaging and circular-import audits are optional challenges).",
       prereqs: ["cp2_w03_modular", "cp2_w09_testing"],
       skills: ["modules", "decomposition"],
       outcomes: [
-        "Organize pipeline helpers into reusable .py module files",
-        "Import project functions cleanly in Colab and scripts",
-        "Keep configuration separate from library logic"
+        "Split pipeline stages into plain .py module files with clear responsibilities",
+        "Use explicit imports cleanly while avoiding wildcard import * and stdlib filename shadowing",
+        "Protect script entry points and self-tests with if __name__ == '__main__':"
       ],
       courseOutcomeNums: [3, 8],
-      engineeringFocus: "Split sensor helpers into src/ modules",
-      patterns: ["src-module-layout", "clean-imports"],
+      engineeringFocus: "Split sensor helpers into clean .py stage modules",
+      patterns: ["stage-module-layout", "clean-imports", "main-guard"],
       examWeight: 6,
       coreSyllabus: true,
       midterm: false,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
     {
       week: 12,
       topicId: "cp2_w12_proj_start",
-      title: "Mini Project v2: Sensor Log Analyzer (Start)",
-      shortTitle: "Project: Build",
+      title: "Guided Synthesis Case Study: Sensor Log Analyzer (Build)",
+      shortTitle: "Case Study: Build",
       worldId: "w12",
       worldName: "Sensor Lab",
       sprite: "palm",
       boss: null,
-      intro: "Design and build a decomposed Sensor Log Analyzer from dependency graph to working output.",
+      intro: "Follow the Guided Synthesis Case Study (Sensor Log Analyzer) to see Weeks 1–11 wired end to end, then mirror the same structure in your own assigned Semester Project.",
       prereqs: ["cp2_w11_modules"],
       skills: ["sensor_pipeline", "data_clean", "matplotlib"],
       outcomes: [
-        "Draw a dependency graph and contracts before coding",
-        "Implement clean, normalize, summarize, plot, and export stages",
-        "Wire every stage through a zero-logic main() runner"
+        "Draw a dependency graph and stage contracts before coding",
+        "Implement CSV ingest, pure per-sensor normalization, summary, and export stages",
+        "Wire every stage through a thin orchestration main() and mirror the pattern in your assigned Semester Project"
       ],
       courseOutcomeNums: [3, 5, 6, 7],
-      engineeringFocus: "Assemble Sensor Log Analyzer v2",
+      engineeringFocus: "Assemble the Guided Synthesis Case Study (Sensor Log Analyzer)",
       patterns: ["end-to-end-pipeline"],
       examWeight: 7,
       coreSyllabus: true,
       midterm: false,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
     {
       week: 13,
       topicId: "cp2_w13_proj_extend",
-      title: "Mini Project v2.1: Improve & Extend",
-      shortTitle: "Project: Extend",
+      title: "Guided Synthesis Case Study: Extend & Harden",
+      shortTitle: "Case Study: Extend",
       worldId: "w13",
       worldName: "Signal Bay",
       sprite: "tree",
       boss: null,
-      intro: "Add moving-average and median filters plus CONFIG options without breaking existing stages.",
+      intro: "Extend the Guided Synthesis Case Study with moving-average and median filters, CONFIG-driven selection, and regression tests without breaking existing stages.",
       prereqs: ["cp2_w12_proj_start"],
       skills: ["sensor_pipeline", "config", "assert_test"],
       outcomes: [
-        "Extend a modular pipeline with smoothing filters cleanly",
-        "Control pipeline behavior from one CONFIG cell",
-        "Expand the assert test suite to cover new features"
+        "Extend a modular pipeline with moving-average and median smoothing filters cleanly",
+        "Control filter choices and window sizes from one CONFIG dictionary",
+        "Expand assert regression suites to harden both the Guided Synthesis Case Study and your assigned Semester Project"
       ],
       courseOutcomeNums: [3, 6, 8],
-      engineeringFocus: "Extend pipeline with moving-average and median filters",
+      engineeringFocus: "Extend the Guided Synthesis Case Study with smoothing filters and regression tests",
       patterns: ["signal-smoothing", "regression-tests"],
       examWeight: 7,
       coreSyllabus: true,
       midterm: false,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     },
     {
       week: 14,
       topicId: "cp2_w14_demo",
-      title: "Final: Demo & Reflection",
+      title: "Final: Case Study Audit, Project Demo & Reflection",
       shortTitle: "Demo & Reflection",
       worldId: "w14",
       worldName: "Showcase Arena",
       sprite: "arena",
       boss: null,
-      intro: "Demonstrate your modular pipeline, present test coverage, and reflect on your design choices.",
+      intro: "Audit pipeline quality on the Guided Synthesis Case Study, verify regression and acceptance checks, and prepare your assigned Semester Project live presentation.",
       prereqs: ["cp2_w13_proj_extend"],
       skills: ["sensor_pipeline", "assert_test", "decomposition"],
       outcomes: [
-        "Walk through your dependency graph and function contracts",
-        "Verify every stage passes its test report",
-        "Reflect on refactoring and design improvements"
+        "Audit code structure, docstrings, exception safety, and function contracts across stages",
+        "Verify regression diffs and final acceptance tests on unseen data",
+        "Walk through your assigned Semester Project architecture, tests, and live demo changes confidently"
       ],
       courseOutcomeNums: [3, 8],
-      engineeringFocus: "Present final sensor pipeline and test report",
+      engineeringFocus: "Verify final pipeline quality and present your assigned Semester Project",
       patterns: ["design-review", "test-report"],
       examWeight: 6,
       coreSyllabus: true,
       midterm: false,
       finalExam: true,
-      status: "coming_soon",
+      status: "ready",
       masteryCriteria: { ...DEFAULT_MASTERY_CRITERIA },
       activityTypes: [...DEFAULT_ACTIVITY_TYPES]
     }
@@ -539,7 +539,7 @@
   };
 
   const MATRIX = deepFreeze({
-    VERSION: "2026-cp2-w01-w04",
+    VERSION: "2026-cp2-w01-w14",
     COURSE: "CP2",
     COURSE_TITLE: "Computer Programming II",
     COURSE_OUTCOMES,
@@ -576,6 +576,14 @@
     [
       "Dict Counter + Lookup",
       "STATUS_TEXT = {\"OK\": \"Normal\", \"WARN\": \"Check\", \"ERR\": \"Stop\"}\nevents = [\"OK\", \"OK\", \"WARN\", \"OK\", \"ERR\"]\ncounts = {}\nfor code in events:\n    counts[code] = counts.get(code, 0) + 1\nfor code, n in counts.items():\n    print(STATUS_TEXT.get(code, \"Unknown\"), n)\n"
+    ],
+    [
+      "CSV DictReader + Schema Check",
+      "import csv, io\n\ncsv_text = \"sensor_id,temp_c\\nS1,24.5\\nS2,ERR\\nS3,31.2\\n\"\nvalid = []\nfor row in csv.DictReader(io.StringIO(csv_text)):\n    try:\n        valid.append((row[\"sensor_id\"], float(row[\"temp_c\"])))\n    except ValueError:\n        continue\nprint(\"Valid rows:\", valid)\n"
+    ],
+    [
+      "NumPy Mask & Axis Summary",
+      "import numpy as np\n\n# 3 timestamps x 2 sensor channels\nM = np.array([[22.0, 45.0], [24.0, 47.0], [26.0, 49.0]])\nprint(\"Shape:\", M.shape)\nprint(\"Per-sensor mean (axis=0):\", M.mean(axis=0).tolist())\nprint(\"Per-time max (axis=1):\", M.max(axis=1).tolist())\n"
     ]
   ];
 
@@ -598,17 +606,29 @@
   const weekOrder = Object.freeze(WEEKS.map((w) => w.topicId));
   const weekNumToTopicId = Object.freeze([""].concat(WEEKS.map((w) => w.topicId)));
 
-  const bankData =
-    (globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.cp2 && globalThis.__PQ_PACK_DATA__.cp2.bankW01W04) ||
-    { diagnostic: null, items: [], coach: { topics: {}, weekToTopics: {} } };
+  const cp2PackRoot = (globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.cp2) || {};
+  const emptyBank = { diagnostic: null, items: [], coach: { topics: {}, weekToTopics: {} } };
+  const bankW01W04 = cp2PackRoot.bankW01W04 || emptyBank;
+  const bankW05W09 = cp2PackRoot.bankW05W09 || emptyBank;
+  const bankW10W14 = cp2PackRoot.bankW10W14 || emptyBank;
 
-  const rawCoachTopics = (bankData.coach && bankData.coach.topics) || {};
+  const rawCoachTopics = Object.assign(
+    {},
+    (bankW01W04.coach && bankW01W04.coach.topics) || {},
+    (bankW05W09.coach && bankW05W09.coach.topics) || {},
+    (bankW10W14.coach && bankW10W14.coach.topics) || {}
+  );
   const coachTopics = Object.freeze(
     Object.fromEntries(
       Object.entries(rawCoachTopics).map(([k, v]) => [k, Object.freeze({ id: k, ...v })])
     )
   );
-  const rawWeekToTopics = (bankData.coach && bankData.coach.weekToTopics) || {};
+  const rawWeekToTopics = Object.assign(
+    {},
+    (bankW01W04.coach && bankW01W04.coach.weekToTopics) || {},
+    (bankW05W09.coach && bankW05W09.coach.weekToTopics) || {},
+    (bankW10W14.coach && bankW10W14.coach.weekToTopics) || {}
+  );
   const coachWeekMap = Object.freeze(
     Object.fromEntries(
       Object.entries(rawWeekToTopics).map(([k, arr]) => [k, Object.freeze(Array.isArray(arr) ? arr.slice() : [])])
@@ -630,8 +650,12 @@
   const QUIZ_TYPES = new Set(["quiz", "predict", "concept", "exception", "detective", "trace"]);
   const CODE_TYPES = new Set(["code", "refactor", "write_tests"]);
 
-  const allItems = Array.isArray(bankData.items) ? deepClone(bankData.items) : [];
-  const diagnostic = bankData.diagnostic ? deepClone(bankData.diagnostic) : null;
+  const mergedRawItems = []
+    .concat(Array.isArray(bankW01W04.items) ? bankW01W04.items : [])
+    .concat(Array.isArray(bankW05W09.items) ? bankW05W09.items : [])
+    .concat(Array.isArray(bankW10W14.items) ? bankW10W14.items : []);
+  const allItems = deepClone(mergedRawItems);
+  const diagnostic = bankW01W04.diagnostic ? deepClone(bankW01W04.diagnostic) : null;
 
   const bankItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && QUIZ_TYPES.has(it.activity_type));
   const bugItems = allItems.filter((it) => it && it.part !== "CHECKPOINT" && it.activity_type === "bug");
@@ -724,8 +748,19 @@
     { id: "functions", name: "Functions" },
     { id: "pipelines", name: "Pipelines" },
     { id: "dicts", name: "Dictionaries" },
+    { id: "data-numpy", name: "Data & NumPy" },
+    { id: "testing", name: "Testing & Modules" },
     { id: "debugging", name: "Debug Lab" }
   ];
+
+  const duelSkillMap = {
+    refactor: ["refactor", "config"],
+    functions: ["adv_funcs", "docstrings"],
+    pipelines: ["decomposition", "contracts", "sensor_pipeline"],
+    dicts: ["dict_pipeline"],
+    "data-numpy": ["csv_json", "data_clean", "numpy_vec", "matplotlib"],
+    testing: ["assert_test", "profiling", "modules"]
+  };
 
   const duelTiers = [
     { id: 1, name: "Casual", par: 180, xp: 30 },
@@ -747,14 +782,17 @@
   const badges = [
     { id: "first-mission", name: "First Stage", desc: "Complete your first CP2 mission." },
     { id: "clean-refactor", name: "Clean Refactor", desc: "Complete Week 1 refactoring drills.", title: "Refactorer" },
-    { id: "pipeline-builder", name: "Pipeline Architect", desc: "Decompose a multi-stage sensor pipeline in Week 3.", title: "Pipeline Architect" }
+    { id: "pipeline-builder", name: "Pipeline Architect", desc: "Decompose a multi-stage sensor pipeline in Week 3.", title: "Pipeline Architect" },
+    { id: "data-cleaner", name: "Data Cleaner", desc: "Complete Week 5 schema validation and Week 6 pure data cleaning.", title: "Data Cleaner" },
+    { id: "vector-visualizer", name: "Vector & Plot Engineer", desc: "Complete Week 7 NumPy axes and Week 8 engineering figure drills.", title: "Vector Engineer" },
+    { id: "test-guardian", name: "Test Guardian", desc: "Complete Week 9 invariant tests and Week 10 stage profiling.", title: "Test Guardian" },
+    { id: "pipeline-finisher", name: "Pipeline Finisher", desc: "Complete the Week 14 final pipeline refactor and acceptance test suite.", title: "Pipeline Finisher" }
   ];
 
   const bossRules = { solve: 500, noHints: 150, firstTry: 1.5, raidHit: 300, raidQuick: 100, raidRepeat: 80 };
 
   const inClassSchedule =
-    (globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.cp2 && globalThis.__PQ_PACK_DATA__.cp2.inClassSchedule) ||
-    "5 h / week: ~2 h lecture · 1.5 h PyQuest · 1.5 h project with random demos. Midterm week and Week 14: presentations for everyone.";
+    "5 h / week: ~2 h lecture · 1.5 h PyQuest (CORE + 15 m Weekly Checkpoint fit in ~80–90 m; PRACTICE & CHALLENGE optional) · 1.5 h project with random demos. Midterm week and Week 14: presentations for everyone.";
 
   const projectCatalog = Array.isArray(globalThis.PQ_CP2_PROJECTS)
     ? globalThis.PQ_CP2_PROJECTS
@@ -770,7 +808,7 @@
     tagline: "Build larger programs",
     summary: "Refactoring, modular functions, data pipelines, testing, and projects.",
     inClassSchedule,
-    version: "2026-cp2-w01-w04",
+    version: "2026-cp2-w01-w14",
     status: "ready",
     review_eligible: true,
 
@@ -779,9 +817,9 @@
       brandAccent: "CP2",
       accentHex: "#0f766e",
       badgeIcon: "factory",
-      campaignEyebrow: "CP2 · 14 weeks (Weeks 1–4 live)",
+      campaignEyebrow: "CP2 · 14 weeks (Weeks 1–14 live)",
       campaignTitle: "Build larger programs",
-      footerLabel: "14 weeks · CP2 Curriculum (Weeks 1–4 live)",
+      footerLabel: "14 weeks · CP2 Curriculum",
       inClassSchedule,
       outcomes: COURSE_OUTCOMES.slice(),
       sandboxExamples: deepClone(SANDBOX_EXAMPLES)
@@ -800,6 +838,7 @@
       botApi: {},
       botLevels: [],
       duelCats,
+      duelSkillMap,
       duelTiers,
       templates: [],
       arenaBots,
@@ -910,7 +949,11 @@
         return {
           "first-mission": (s) => Boolean(s && s.done && Object.keys(s.done).length >= 1),
           "clean-refactor": (s) => Boolean(s && s.done && s.done["cp2-w01-refactor-alarm"]),
-          "pipeline-builder": (s) => Boolean(s && s.done && s.done["cp2-w03-dec-sensor-validator"])
+          "pipeline-builder": (s) => Boolean(s && s.done && s.done["cp2-w03-dec-sensor-validator"]),
+          "data-cleaner": (s) => Boolean(s && s.done && s.done["cp2-w05-code-schema-row"] && s.done["cp2-w06-code-forward-fill"]),
+          "vector-visualizer": (s) => Boolean(s && s.done && s.done["cp2-w07-code-2d-axes"] && s.done["cp2-w08-code-line-standard"]),
+          "test-guardian": (s) => Boolean(s && s.done && s.done["cp2-w09-tests-clean-invariants"] && s.done["cp2-w10-code-hotspot-pct"]),
+          "pipeline-finisher": (s) => Boolean(s && s.done && s.done["cp2-w14-refactor-final-stage"] && s.done["cp2-w14-tests-final-pack"])
         };
       },
 

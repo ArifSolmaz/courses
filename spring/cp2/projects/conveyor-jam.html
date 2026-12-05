@@ -81,8 +81,25 @@
         <li><strong>Cleaned event stream:</strong> Valid rows per conveyor zone with invalid beam states, impossible belt speeds, and bad timestamps rejected and tallied.</li>
         <li><strong>Edge-counted parcel totals:</strong> Entry and exit parcel counts detected on <code>0 &rarr; 1</code> rising transitions, plus entry-minus-exit work-in-progress discrepancy.</li>
         <li><strong>Jam &amp; downtime intervals:</strong> Every jam window (beam blocked continuously for at least <code>CONFIG["jam_block_s"]</code> seconds OR high motor load with stalled belt), total downtime (s), availability percentage, and per-zone jam dictionary.</li>
-        <li><strong>Shift figure &amp; report:</strong> A two-panel Matplotlib PNG showing rolling throughput (parcels/min) with shaded jam windows and belt speed vs motor load, plus a plain-text shift summary.</li>
+        <li><strong>Shift figure &amp; report:</strong> A two-panel Matplotlib PNG showing belt speed &amp; motor load over time and per-zone parcel/downtime bars, plus a plain-text shift summary.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; Convention Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Rising-edge parcel counting (per zone independently):</strong> Assume <code>prev = 0</code> before row <code>0</code> of each zone. Count every row where <code>prev == 0 and beam == 1</code> (so one wide box holding <code>1</code> across 3 consecutive samples counts as <code>1</code> parcel, and a beam starting at <code>1</code> on row 0 counts as <code>1</code> rising edge).</li>
+          <li><strong>Jammed-sample condition:</strong> A clean row is jammed if <code>entry_beam == 1</code> OR (<code>belt_mps &lt;= stall_speed_mps</code> AND <code>motor_load_pct &gt;= stall_load_pct</code>).</li>
+          <li><strong>Continuous jam interval duration:</strong> For each consecutive run of jammed rows within a zone (closing any run still active at the final row!), <code>duration_s = last_jammed_timestamp_s - first_jammed_timestamp_s</code>. Count as a jam event if <code>duration_s &gt;= jam_block_s</code>.</li>
+          <li><strong>Shift availability (%):</strong> Sum zone time spans <code>total_span_s = sum(last_ts - first_ts)</code> across zones with <code>&gt;= 2</code> rows; <code>availability_pct = max(0.0, 100.0 * (1.0 - total_downtime_s / total_span_s))</code> (default <code>100.0</code> if <code>total_span_s == 0</code>).</li>
+          <li><strong>Week 12 extended metrics:</strong> <code>longest_jam_s = max(jam_durations, default=0.0)</code> and <code>wip_discrepancy = entry_parcels - exit_parcels</code>.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> CSV validation (binary <code>0</code>/<code>1</code> beams, valid zones, speed/load bounds, per-zone strictly increasing timestamps), per-zone rising-edge parcel counts, jam interval tracking with EOF closure, downtime, availability %, <code>longest_jam_s</code> &amp; <code>wip_discrepancy</code>, 2-panel Matplotlib plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> Rolling 60-second throughput curve with <code>axvspan</code> jam shading, optional parcel-weight column, per-zone WIP trap alert, and <code>argparse</code> CLI flags (<code>--jam-seconds</code>, <code>--zone</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +113,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Break the detector into 7 pure functions (<code>read_conveyor_csv</code>, <code>clean_conveyor_rows</code>, <code>count_beam_edges</code>, <code>detect_jam_intervals</code>, <code>compute_throughput_metrics</code>, <code>plot_conveyor_status</code>, <code>format_shift_report</code>) with contracts and a dependency diagram.</p>
+            <p>Break the detector into 7 focused, testable pipeline stages (<code>read_conveyor_csv</code>, <code>clean_conveyor_rows</code>, <code>count_beam_edges</code>, <code>detect_jam_intervals</code>, <code>compute_throughput_metrics</code>, <code>plot_conveyor_status</code>, <code>format_shift_report</code>) with contracts and a dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -118,7 +135,7 @@
             <a class="link-pill" href="../w8/">Week 08 lesson</a>
           </div>
           <div class="step-body">
-            <p>Detect <code>0 &rarr; 1</code> beam rising edges with NumPy array slicing, isolate continuous jam runs and stall intervals, calculate parcels/min and availability %, and save a two-panel Matplotlib PNG with shaded jam regions.</p>
+            <p><strong>Required core:</strong> Detect <code>0 &rarr; 1</code> beam rising edges per zone with NumPy array slicing, isolate continuous jam runs and stall intervals (closing at EOF), calculate downtime and availability %, and save a two-panel Matplotlib PNG (belt speed/motor load + per-zone counts). <em>(Optional extension: rolling 60 s throughput curve with shaded jam regions.)</em></p>
           </div>
         </li>
 
@@ -151,7 +168,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Extend the detector with a per-zone comparison table, an optional parcel-weight sensor column, or CLI flags (<code>--jam-seconds</code>, <code>--zone</code>). Present and run live on an unseen shift log in Week 14 with one live change.</p>
+            <p><strong>Required core:</strong> Extend the detector with <code>longest_jam_s</code>, <code>wip_discrepancy</code> (<code>entry_parcels - exit_parcels</code>), and configurable <code>CONFIG</code> thresholds. <em>(Optional extension: per-zone comparison table, optional parcel-weight column, or CLI flags <code>--jam-seconds</code>, <code>--zone</code>.)</em> Present and run live on an unseen shift log in Week 14 with one live change.</p>
           </div>
         </li>
       </ol>
@@ -264,8 +281,6 @@
 
       <pre><code>"""CP2 Project 06: Conveyor Throughput &amp; Jam Detector (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import csv
 import numpy as np
 import matplotlib.pyplot as plt
@@ -276,7 +291,7 @@ REQUIRED_COLUMNS = (
 )
 VALID_ZONES = {"Z1", "Z2", "Z3"}
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "max_belt_mps": 5.0,
     "max_load_pct": 150.0,
     "jam_block_s": 4.0,
@@ -286,79 +301,63 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def read_conveyor_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+def read_conveyor_csv(csv_path):
     """Read raw conveyor CSV rows and verify REQUIRED_COLUMNS exist."""
     # TODO (Week 05): Read rows using csv.DictReader and check headers.
     raise NotImplementedError("Implement read_conveyor_csv in Week 05")
 
 
-def clean_conveyor_rows(
-    raw_rows: list[dict[str, str]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
-    """Validate and clean rows without mutating raw_rows."""
+def clean_conveyor_rows(raw_rows, config):
+    """Validate and clean rows without mutating raw_rows.
+
+    Returns:
+        Tuple (clean_rows, rejected_counts_by_reason).
+    """
     # TODO (Weeks 05-06): Check binary beams, valid zones, speed/load limits,
     # and strictly increasing timestamps per zone.
     raise NotImplementedError("Implement clean_conveyor_rows in Weeks 05-06")
 
 
-def count_beam_edges(
-    clean_rows: list[dict[str, Any]],
-) -&gt; dict[str, dict[str, int]]:
-    """Count 0 -&gt; 1 rising edges for entry_beam and exit_beam per zone."""
+def count_beam_edges(clean_rows):
+    """Count 0 -&gt; 1 rising edges (with prev=0 at row 0) per zone."""
     # TODO (Week 07): Use NumPy array comparisons to count rising edges.
     raise NotImplementedError("Implement count_beam_edges in Week 07")
 
 
-def detect_jam_intervals(
-    clean_rows: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; list[dict[str, Any]]:
+def detect_jam_intervals(clean_rows, config):
     """Return list of jam events (zone, start_s, end_s, duration_s, cause)."""
-    # TODO (Week 07): Detect continuous blocked beams &gt;= jam_block_s and
-    # high-load / low-speed belt stalls; close open intervals at EOF.
+    # TODO (Week 07): Detect continuous jammed runs with duration &gt;= jam_block_s;
+    # close open intervals at EOF using last_jammed_ts - first_jammed_ts.
     raise NotImplementedError("Implement detect_jam_intervals in Week 07")
 
 
-def compute_throughput_metrics(
-    clean_rows: list[dict[str, Any]],
-    edge_counts: dict[str, dict[str, int]],
-    jams: list[dict[str, Any]],
-) -&gt; dict[str, dict[str, float]]:
+def compute_throughput_metrics(clean_rows, edge_counts, jams):
     """Compute parcels/min, total downtime (s), and availability % per zone."""
     # TODO (Week 07): Aggregate shift KPIs safely with zero-duration guard.
     raise NotImplementedError("Implement compute_throughput_metrics in Week 07")
 
 
-def plot_conveyor_status(
-    clean_rows: list[dict[str, Any]],
-    jams: list[dict[str, Any]],
-    config: dict[str, Any],
-    output_png: Path,
-) -&gt; None:
-    """Save 2-panel chart: rolling throughput and belt speed/motor load."""
-    # TODO (Week 08): Shade jam intervals and label axes, units, and legends.
+def plot_conveyor_status(clean_rows, jams, config, output_png):
+    """Save 2-panel chart: belt speed/motor load and per-zone parcel/jam summary."""
+    # TODO (Week 08): Plot time series and zone bars with axis labels, units, legends.
     raise NotImplementedError("Implement plot_conveyor_status in Week 08")
 
 
-def format_shift_report(
-    metrics: dict[str, dict[str, float]],
-    jams: list[dict[str, Any]],
-    rejected: dict[str, int],
-) -&gt; str:
+def format_shift_report(metrics, jams, rejected):
     """Format a plain-text conveyor shift throughput and jam summary."""
     # TODO (Week 08): Report counts, jams, downtime, and rejected row reasons.
     raise NotImplementedError("Implement format_shift_report in Week 08")
 
 
-def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all conveyor analysis stages cleanly."""
+def run_pipeline(csv_path, output_png, config):
+    """Coordinate all conveyor analysis stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Connect stages in order and return summary string.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and call run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 
@@ -369,7 +368,7 @@ if __name__ == "__main__":
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
         <li>How does <code>count_beam_edges</code> distinguish one slow box blocking the beam for 3 samples from 3 separate boxes?</li>
-        <li>What happens if row 0 already starts with <code>entry_beam == 1</code>? Explain your design choice.</li>
+        <li>Trace the Formula Card rule when row 0 already starts with <code>entry_beam == 1</code> (assuming <code>prev = 0</code> before row 0).</li>
         <li>Point to the code that handles a jam still active at the final row of the file.</li>
         <li>How did you avoid mixing timestamps from <code>Z1</code> and <code>Z2</code> when computing rising edges?</li>
       </ul>

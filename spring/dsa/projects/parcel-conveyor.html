@@ -134,6 +134,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Plain Python list belt (<code>list.pop(0)</code>) and linear barcode scan (W4), <code>collections.deque</code> <code>O(1)</code> belts/chutes + <code>by_id</code> &amp; <code>chutes</code> hash maps (W4/W8), a single Express binary <code>MinHeap</code> + simple weight <code>BST</code> (<code>insert</code>, in-order filter for <code>weight_band_ids</code>, node-count <code>bst_height</code>) (W9&ndash;11), and directed <code>deque</code> BFS from <code>INTAKE</code> skipping jammed junctions (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> Custom fixed-capacity <code>RingBuffer</code> drop-in replacing <code>deque</code>, custom <code>ChainingHashTable</code> drop-in replacing <code>dict</code>, pruned BST range walk (<code>O(h + k)</code>), W6&ndash;W7 sorted weight-manifest binary-search comparison, and express-starvation fairness ratio.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Conveyor &amp; Duplicate Scan</div>
@@ -187,6 +193,7 @@
         </li>
         <li><strong>Belt topology CSV:</strong> directed edges <code>node_from,node_to</code> from <code>INTAKE</code> through diverter junctions to chutes.</li>
         <li><strong>Edge cases:</strong> duplicate barcode on <code>INDUCT</code> (reject and log), full chute exceeding <code>chute_capacity</code> (send to overflow/recirculate queue without dropping parcel), <code>STEP_SORT</code> on empty belt (no-op returning <code>None</code>), unknown <code>dest_chute</code>, and jammed junction disconnecting a chute (route returns <code>None</code> &rarr; redirect to <code>RECIRC</code>).</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> on the weight BST using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -332,8 +339,8 @@ class FastConveyorSim:
         raise NotImplementedError
 
     def parcels_in_weight_range(self, w_lo, w_hi):
-        """Pruned BST range query returning sorted parcels in [w_lo, w_hi]."""
-        # TODO (Week 11): pruned in-order walk on self.weight_bst
+        """In-order BST walk returning sorted parcels in [w_lo, w_hi]."""
+        # TODO (Week 11 CORE): in-order walk on self.weight_bst filtered to [w_lo, w_hi] (Bonus: prune subtrees)
         raise NotImplementedError
 
     def __repr__(self):

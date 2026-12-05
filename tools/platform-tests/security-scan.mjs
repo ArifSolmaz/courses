@@ -216,6 +216,8 @@ function listPublicFiles(dir) {
     "packs/cp1/coach-lessons.js",
     "packs/cp2/manifest.js",
     "packs/cp2/bank-w01-w04.js",
+    "packs/cp2/bank-w05-w09.js",
+    "packs/cp2/bank-w10-w14.js",
     "packs/cp2/projects-catalog.js",
     "packs/dsa/manifest.js",
     "packs/dsa/bank-w01-w04.js",
@@ -285,6 +287,8 @@ function listPublicFiles(dir) {
       "bank-w01-w07.js",
       "bank-w08-w14.js",
       "bank-w01-w04.js",
+      "bank-w05-w09.js",
+      "bank-w10-w14.js",
       "curriculum-matrix.js",
       "curriculum-expansion.js",
       "core-catalog.js",
@@ -767,6 +771,17 @@ function listPublicFiles(dir) {
       /configurable:\s*false/.test(dsaProjSrc) &&
       !/["']?\b(?:expected_output|fault_summary)["']?\s*:/.test(dsaProjSrc),
     "frozen non-writable PQ_CP2_PROJECTS & PQ_DSA_PROJECTS clean"
+  );
+
+  const cp2BankW05Src = read("packs/cp2/bank-w05-w09.js");
+  const cp2BankW10Src = read("packs/cp2/bank-w10-w14.js");
+  check(
+    "cp2-banks (w05-w09 & w10-w14): deep-freeze exports with zero ref_code/mutants/expected_output leaks",
+    /packData\.cp2\.bankW05W09\s*=\s*deepFreeze\(/.test(cp2BankW05Src) &&
+      /packData\.cp2\.bankW10W14\s*=\s*deepFreeze\(/.test(cp2BankW10Src) &&
+      !/["']?\b(?:expected_output|fault_summary|ref_code|mutants|hiddenTests|hidden_tests)["']?\s*:/.test(cp2BankW05Src) &&
+      !/["']?\b(?:expected_output|fault_summary|ref_code|mutants|hiddenTests|hidden_tests)["']?\s*:/.test(cp2BankW10Src),
+    "frozen CP2 bankW05W09 & bankW10W14 clean"
   );
 }
 

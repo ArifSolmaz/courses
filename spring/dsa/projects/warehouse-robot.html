@@ -85,7 +85,7 @@
               <th>Operation</th>
               <th>Week 4 Naive List</th>
               <th>W7&ndash;8 Hash + Binary Search</th>
-              <th>W9&ndash;11 Min-Heap + BST</th>
+              <th>W9&ndash;11 Min-Heap (Bonus: BST)</th>
               <th>W12&ndash;13 Grid BFS</th>
             </tr>
           </thead>
@@ -107,9 +107,9 @@
             <tr>
               <td>Low-stock threshold query</td>
               <td><code>O(n)</code> scan</td>
-              <td><code>O(log n + k)</code> sorted qty</td>
-              <td><code>O(h + k)</code> BST walk</td>
-              <td><code>O(h + k)</code></td>
+              <td><code>O(log n + k)</code> sorted qty (bonus)</td>
+              <td><em>(Bonus: <code>O(h + k)</code> stock BST)</em></td>
+              <td><em>(Bonus)</em></td>
             </tr>
             <tr>
               <td>Shortest grid path (<code>R &times; C</code>)</td>
@@ -127,6 +127,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Plain Python list SKU lookup and FIFO order processing (W4), a hash table <code>items_by_sku</code> for <code>O(1)</code> expected SKU lookups (W8), a single binary <code>MinHeap</code> (<code>order_heap</code>) dispatching pick orders by <code>(priority, seq, order_id)</code> (W9), and <code>WarehouseRobotGrid</code> unweighted 4-neighbor <code>deque</code> BFS from <code>S &rarr; bin &rarr; P</code> (W13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> Live stock-quantity <code>BST</code> (requiring delete + re-insert on stock decrements), W6&ndash;W7 sorted low-stock binary-search comparison, multi-packing-station multi-source BFS, and large-grid <code>list.pop(0)</code> vs <code>deque.popleft()</code> wavefront benchmarks.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Catalog &amp; Queue Shift Baseline</div>
@@ -141,9 +147,9 @@
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Priority Pick Heap &amp; Stock BST</div>
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Priority Pick Heap (CORE) &amp; Optional Stock BST</div>
           <div class="step-body">
-            <p>Add a binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to dispatch pick orders by <code>(priority, order_id)</code> in <code>O(log m)</code>. Maintain a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>qty</code> (with SKU lists at each node) so live stock decrements after each pick still support fast low-stock alerts.</p>
+            <p>Add a single binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to dispatch pick orders by <code>(priority, seq, order_id)</code> in <code>O(log m)</code>. <em>(Optional Distinction / Bonus: maintain a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>qty</code> with SKU lists at each node to support live low-stock range alerts across stock decrements.)</em></p>
           </div>
         </li>
         <li class="step-item">
@@ -176,7 +182,7 @@
             <li><code>P</code> &mdash; packing station target <code>(row, col)</code>.</li>
           </ul>
         </li>
-        <li><strong>Inventory CSV:</strong> <code>sku,name,row,col,qty</code> &mdash; <code>(row, col)</code> is the drivable pickup cell directly in front of the SKU's bin (or a shelf cell if your rule specifies reaching an adjacent <code>.</code> cell; see PyQuest header for exact coordinate convention).</li>
+        <li><strong>Inventory CSV:</strong> <code>sku,name,row,col,qty</code> &mdash; <code>(row, col)</code> is the drivable <code>.</code> pickup cell directly in front of the SKU&rsquo;s bin (0-indexed).</li>
         <li><strong>Orders CSV:</strong> <code>order_id,priority,sku,req_qty</code> &mdash; lower <code>priority</code> is more urgent.</li>
         <li><strong>Edge cases:</strong> unknown SKU, insufficient stock (<code>req_qty &gt; qty</code>), blocked/unreachable bin (BFS returns <code>None</code>), start equal to goal (path of length 0: <code>[start]</code>), and out-of-bounds grid coordinates.</li>
       </ul>

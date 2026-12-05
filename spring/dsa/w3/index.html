@@ -50,7 +50,7 @@
       <h1 id="page-title">Linked Lists &amp; Pointer Rewiring</h1>
       <p class="lede">Turn Week 2's object references (<code>a.next -&gt; b</code>) into <code>Node</code> and <code>LinkedList</code> classes. Master safe pointer rewiring for <code>prepend</code>, <code>pop_head</code>, <code>delete_all</code>, and in-place <code>reverse</code>, then measure exactly where linked lists beat or lose to dynamic arrays.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (50m CORE + start 15m chk) &middot; 1h studio</span>
         <span class="chip">Node &amp; LinkedList</span>
         <span class="chip">delete_all &amp; reverse</span>
         <span class="chip">RobotTrail undo history</span>
@@ -91,6 +91,33 @@
         <li>Explain how adding an optional <code>self.tail</code> reference lowers <code>append</code> from $O(n)$ to $O(1)$ worst-case (and which edge cases must update <code>self.tail</code>).</li>
         <li>Compare dynamic arrays against singly linked lists using real instrumented operation counts (front insert vs middle index access vs prepend).</li>
         <li>Build a <code>RobotTrail</code> waypoint undo history verified with <code>assert</code> tests across empty, single-node, head, middle, and tail cases.</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box">
+      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
+      <p>Start with <code>Node(value, next_node=None)</code>, <code>prepend</code>, <code>pop_head</code>, and drawing pointer arrows before coding (Sections 1.1&ndash;1.2 and 03). Complete the <strong>4 CORE PyQuest missions (~50 min)</strong> in lab, then start <code>dsa-w03-chk</code> (~15 min) in the final 10 min (or finish before next class). Treat <code>delete_all</code> as <strong>Practice</strong> and 3-pointer in-place <code>reverse()</code> as <strong>Challenge</strong>.</p>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">Core &middot; In-Class</span>
+          <strong>4 missions (~50 min)</strong> &mdash; <code>Node</code> &amp; <code>LinkedList</code> core, broken head-rewire fix, <code>RobotTrail</code>, and cycle trap.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
+          <strong>3 missions (~35 min)</strong> &mdash; <code>delete()</code> / <code>delete_all()</code>, <code>insert_after()</code>, and head vs middle delete trace.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
+          <strong>2 missions (~35 min)</strong> &mdash; $O(1)$ <code>prepend</code> vs <code>insert(0)</code> race and 3-pointer in-place <code>reverse()</code>.
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box">
+      <span class="stuck-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Pointers (<code>self.head</code>, <code>curr.next</code>) feel abstract?</strong> Re-read <a href="../w2/#concepts">DSA Week 02 Section 1.2 (Object References)</a> and step line-by-line in <a href="/courses/pyquest/dsa/#trace-it">PyQuest Trace It</a>.</li>
+        <li><strong>Infinite loop or <code>AttributeError: 'NoneType'</code>?</strong> Draw 2 boxes on paper and check your loop guard (<code>while curr is not None:</code>); review <a href="../../../fall/cp1/web/Week_05.html">CP1 Week 05 (<code>while</code> Loops)</a>.</li>
       </ul>
     </div>
 
@@ -173,7 +200,7 @@ print(a.value, a.next.value)  # 10 20</code></pre>
         <p>If your application appends at the back frequently, you can store a second pointer <code>self.tail</code> pointing to the last node. Then <code>append(value)</code> attaches <code>self.tail.next = new_node; self.tail = new_node</code> in <strong>$O(1)$ worst-case</strong>! The extra maintenance cost is careful edge-case bookkeeping: when inserting into an empty list, set both <code>head</code> and <code>tail</code>; when deleting the last remaining node, reset <code>self.tail = None</code>; and when deleting the tail node, update <code>self.tail = prev</code>. Note that even with <code>self.tail</code>, deleting the <em>last</em> node still takes $O(n)$ in a singly linked list because there is no backward link to the second-to-last node.</p>
       </div>
 
-      <h3>1.3 Handling Consecutive Head Matches in <code>delete_all(value)</code></h3>
+      <h3>1.3 Handling Consecutive Head Matches in <code>delete_all(value)</code> <span class="tier-tag tier-practice">Practice</span></h3>
       <p>Deleting the <em>first</em> matching node checks <code>self.head</code> once, then walks with <code>prev</code> and <code>curr</code>. What if you must delete <strong>every</strong> node equal to <code>value</code> &mdash; and the list starts with consecutive matches like <code>[7, 7, 10, 7, 20]</code>?</p>
       <p>Using <code>if self.head.value == value:</code> only removes the <em>first</em> <code>7</code> and leaves the second <code>7</code> behind! Instead, use a <strong>head-stripping <code>while</code> loop</strong> first, and then walk the interior advancing <code>prev</code> <em>only when you do not delete</em>:</p>
       <pre><code>def delete_all(self, value):
@@ -203,7 +230,7 @@ print(a.value, a.next.value)  # 10 20</code></pre>
       <section class="worked-example">
         <div class="wex-head">
           <span class="wex-badge">Worked Example 3.1 &middot; Trace by Hand</span>
-          <h3>Tracing <code>delete_all(7)</code> on consecutive heads and interior duplicates</h3>
+          <h3>Tracing <code>delete_all(7)</code> on consecutive heads and interior duplicates <span class="tier-tag tier-practice">Practice</span></h3>
         </div>
         <div class="wex-body">
           <p>Suppose a linked list holds <code>head -&gt; [7] -&gt; [7] -&gt; [10] -&gt; [7] -&gt; [7] -&gt; [20] -&gt; None</code> (<code>_size = 6</code>). Trace <code>delete_all(7)</code> step by step.</p>
@@ -277,7 +304,7 @@ print(a.value, a.next.value)  # 10 20</code></pre>
       <section class="worked-example">
         <div class="wex-head">
           <span class="wex-badge">Worked Example 3.2 &middot; Trace by Hand</span>
-          <h3>Tracing 3-pointer in-place <code>reverse()</code></h3>
+          <h3>Tracing 3-pointer in-place <code>reverse()</code> <span class="tier-tag tier-challenge">Challenge</span></h3>
         </div>
         <div class="wex-body">
           <p>Trace <code>reverse()</code> on <code>head -&gt; [A] -&gt; [B] -&gt; [C] -&gt; None</code> using <code>prev = None</code>, <code>curr = head</code>, and saving <code>nxt = curr.next</code> before reversing <code>curr.next = prev</code>.</p>
@@ -716,7 +743,7 @@ print("  active trail (newest -&gt; oldest):", trail.to_list())
     <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
     <section id="pyquest" aria-labelledby="h-pyquest">
       <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
-      <p>Complete the 4 <strong>CORE</strong> missions during the 1-hour in-class PyQuest lab (50 minutes total), then work through <strong>PRACTICE</strong> and <strong>CHALLENGE</strong> outside class.</p>
+      <p>Complete the 4 <strong>CORE</strong> missions during the 1-hour in-class PyQuest lab (50 minutes total) and start the ~15-minute Weekly Checkpoint in the final 10 minutes (finish before next class if needed); work through <strong>PRACTICE</strong> and <strong>CHALLENGE</strong> outside class.</p>
 
       <div class="info-grid">
         <div class="info-card">
@@ -753,7 +780,7 @@ print("  active trail (newest -&gt; oldest):", trail.to_list())
         </div>
       </div>
 
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w03-chk</code> &mdash; Week 3 Checkpoint &middot; Linked Lists &amp; Pointer Tracing (15 min).</p>
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w03-chk</code> &mdash; Week 3 Checkpoint &middot; Linked Lists &amp; Pointer Tracing (~15 min; start in the final 10 min of lab or finish before next class).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>
@@ -996,7 +1023,7 @@ def redo(self):
           <a class="btn btn-sm" href="../projects/">Open project specifications</a>
           <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Open Project Lab in PyQuest</a>
         </div>
-        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 checkpoints (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
+        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 milestones (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
       </section>
 
       <nav class="week-nav" aria-label="Lesson navigation">

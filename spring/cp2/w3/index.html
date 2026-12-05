@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Week 03: The Decomposition Recipe — CP2</title>
-  <meta name="description" content="CP2 Week 03 (Core Week): The six-step decomposition recipe (read, decompose, name, contract, draw, code), I/O contracts, dependency graphs, bottom-up builds, and zero-logic main().">
+  <meta name="description" content="CP2 Week 03 (Core Week): The six-step decomposition recipe (read, decompose, name, contract, draw, code), I/O contracts, dependency graphs, bottom-up builds, and thin orchestration main().">
   <script>
     (function () {
       try {
@@ -42,13 +42,13 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">CP2 &middot; Phase 2: The Decomposition Recipe &middot; Week 03 (Core Week)</p>
       <h1 id="page-title">The Decomposition Recipe</h1>
-      <p class="lede">Never attack a 60-line engineering problem by typing from line 1. Design 6 to 8 small functions on paper first, draw how they connect, build and test the leaf functions first, and wire them cleanly in a thin <code>main()</code>.</p>
+      <p class="lede">Never attack a 60-line engineering problem by typing from line 1. Plan a small set of focused helper functions on paper first, draw how they connect, build and test the leaf functions first, and wire them cleanly in a thin <code>main()</code>.</p>
       <div class="meta-row">
         <span class="chip chip-accent">5 hours / week</span>
         <span class="chip">Core CP2 week</span>
         <span class="chip">I/O contracts</span>
         <span class="chip">Dependency graphs</span>
-        <span class="chip">Zero-logic main()</span>
+        <span class="chip">Thin orchestration main()</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_03.ipynb" target="_blank" rel="noopener">Open Week 03 in Colab</a>
@@ -67,16 +67,40 @@
       <span class="box-label">Goals of Week 03</span>
       <ul>
         <li>Apply the six-step decomposition recipe&mdash;<strong>Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code</strong>&mdash;before writing implementation logic.</li>
-        <li>Write explicit input/output contracts (types, units, return values, and edge-case rules) for 6 to 8 small functions.</li>
+        <li>Write explicit input/output contracts (types, units, return values, and edge-case rules) for a small set of focused helper functions (often 4&ndash;7 depending on the problem &mdash; never split artificially just to hit a count).</li>
         <li>Draw a dependency graph that identifies leaf functions and shows how stages wire into <strong>read &rarr; clean &rarr; process &rarr; output</strong>.</li>
-        <li>Build and <code>assert</code>-test leaf functions first (bottom-up), then connect them inside a zero-logic <code>main()</code> function.</li>
+        <li>Build and <code>assert</code>-test leaf functions first (bottom-up), then connect them inside a thin, orchestration-focused <code>main()</code> function.</li>
         <li>Audit a program to eliminate hidden global variables and separate computation from printing.</li>
       </ul>
     </div>
 
     <div class="core-skill-box">
       <span class="skill-label">Core skill link &mdash; This is the heart of CP2</span>
-      <p>Weeks 01 and 02 prepared your tools (clean code and pure functions). Weeks 04 through 14 introduce new libraries and formats, but every single week uses the exact design workflow you learn today: break the problem into 6 to 8 pure, testable functions and wire them into <strong>read &rarr; clean &rarr; process &rarr; output</strong>.</p>
+      <p>Weeks 01 and 02 prepared your tools (clean code and pure functions). Weeks 04 through 14 introduce new libraries and formats, but every single week uses the exact design workflow you learn today: break the problem into a small set of focused, pure, testable helper functions and wire them into <strong>read &rarr; clean &rarr; process &rarr; output</strong>.</p>
+    </div>
+
+    <div class="min-route-box" aria-label="Minimum Route for Week 03">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li><strong>Read &amp; Run (~45 min):</strong> Sections 3.1&ndash;3.5 and live Cells 3.1&ndash;3.2 (6-step recipe, I/O contracts, leaf-first order, no hidden globals, thin <code>main()</code>).</li>
+        <li><strong>Warm-Up Exercises (~20 min):</strong> Complete <strong>Basic EX1&ndash;EX3</strong> (start with 3&ndash;4 clean helper functions before bigger pipelines) and <strong>Standard EX4&ndash;EX5</strong>, then take the Self-Check.</li>
+        <li><strong>PyQuest CP2 (~1.5 h):</strong> Finish <strong>Week 3 CORE</strong> + <strong>Week 3 Checkpoint</strong> inside the 1.5 h PyQuest block.</li>
+        <li><strong>Project (~1.5 h):</strong> Draft your decomposition plan, I/O contracts, and leaf-first build order for your assigned project (Project Step 3).</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier"><span class="tier-tag tier-core">CORE</span><p>6-step recipe, I/O contracts, leaf-first build order, zero hidden globals, thin orchestration <code>main()</code>.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-practice">PRACTICE</span><p>Worked Example 3.1 (joint torque), Standard EX4&ndash;EX6, and PyQuest W3 PRACTICE drills.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-challenge">CHALLENGE</span><p>Challenge EX7&ndash;EX9 and PyQuest W3 CHALLENGE pipelines (optional stretch).</p></div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Unsure how many functions to create?</strong> Do <strong>not</strong> chase an exact count like 6 or 8! Start with 4 natural stages (<code>read</code>, <code>clean</code>, <code>process</code>, <code>output</code>) and split a stage only when it clearly has two separate jobs.</li>
+        <li><strong>Unsure how to make a helper pure?</strong> Revisit <a href="../w2/#pure-guards">Week 02 &sect;2.3 (Pure Functions)</a> &mdash; pass inputs in, return a new result, never touch globals.</li>
+        <li><strong>Confused by dependency graphs?</strong> Run Cell 3.1 first: any helper that calls <em>zero</em> other custom functions is a <strong>leaf</strong> &mdash; always code and <code>assert</code>-test leaves first!</li>
+      </ul>
     </div>
 
     <nav class="toc" aria-label="On this page">
@@ -86,7 +110,7 @@
         <li><a href="#six-step-recipe">3.2 The Six-Step Decomposition Recipe</a></li>
         <li><a href="#contracts-graph">3.3 I/O Contracts &amp; Dependency Graphs</a></li>
         <li><a href="#bottom-up">3.4 Bottom-Up Implementation &amp; Leaf Tests</a></li>
-        <li><a href="#no-globals">3.5 Eliminating Globals &amp; Zero-Logic main()</a></li>
+        <li><a href="#no-globals">3.5 Eliminating Globals &amp; Thin Orchestration <code>main()</code></a></li>
         <li><a href="#worked-examples">3.6 Worked Examples</a></li>
         <li><a href="#exercises">3.7 Exercises (Basic / Standard / Challenge)</a></li>
         <li><a href="#self-check">3.8 Self-Check</a></li>
@@ -154,7 +178,7 @@
             <tr>
               <td class="week-num">6. CODE</td>
               <td>Implement and <code>assert</code>-test the <strong>leaf functions first</strong>, then mid-level stages, and write <code>main()</code> last.</td>
-              <td>Tested, working pipeline with zero-logic <code>main()</code>.</td>
+              <td>Tested, working pipeline with a thin orchestration <code>main()</code>.</td>
             </tr>
           </tbody>
         </table>
@@ -346,11 +370,11 @@ print("All leaf function assertions passed!")
 
     <!-- SECTION 3.5 -->
     <section id="no-globals">
-      <h2><span class="sec-num">3.5</span>Eliminating Globals &amp; Zero-Logic <code>main()</code></h2>
+      <h2><span class="sec-num">3.5</span>Eliminating Globals &amp; Thin Orchestration <code>main()</code></h2>
       <p>Two habits separate clean decomposed pipelines from fragile scripts:</p>
       <ul>
         <li><strong>Zero hidden globals:</strong> Never modify a global variable inside a function (no <code>global total</code>), and pass configuration parameters explicitly into functions instead of silently reading top-level variables. That guarantees you can run the pipeline twice on two different machines with different configs and never get cross-contamination.</li>
-        <li><strong>Zero-logic <code>main()</code>:</strong> Your top-level orchestrator (<code>main()</code> or <code>run_pipeline()</code>) should read like a short table of contents&mdash;one line per stage, zero raw loops, zero arithmetic formulas, zero ad-hoc <code>if</code> chains.</li>
+        <li><strong>Thin orchestration <code>main()</code>:</strong> Keep your top-level runner (<code>main()</code> or <code>run_pipeline()</code>) short so it reads like a clear table of contents wiring stages in order. Avoid burying loops, parsing, and heavy math inline &mdash; a simple top-level config lookup or guard check is completely fine!</li>
       </ul>
 
       <p>Run Cell 3.2 to execute the complete 7-function Motor Thermal Monitor pipeline wired through a 4-line <code>run_pipeline()</code>.</p>
@@ -415,9 +439,9 @@ def filter_valid_temps(temps_c, low_c, high_c):
     """Return only temperatures within physical sensor bounds."""
     return [t for t in temps_c if is_valid_temp(t, low_c, high_c)]
 
-# --- 4. ZERO-LOGIC ORCHESTRATOR ---
+# --- 4. THIN ORCHESTRATOR ---
 def run_pipeline(lines, cfg):
-    """Wire Read -&gt; Clean -&gt; Process -&gt; Output with zero inline logic."""
+    """Thin orchestrator wiring Read -&gt; Clean -&gt; Process -&gt; Output."""
     raw_temps = parse_log(lines)
     clean_temps = filter_valid_temps(raw_temps, cfg["min_valid_c"], cfg["max_valid_c"])
     summary = compute_summary(clean_temps, cfg["warn_limit_c"])
@@ -533,9 +557,19 @@ def format_torque_report(joint_id, count, rms_nm, peak_ratio):
     )
 
 
+def parse_all_joints(lines):
+    """Parse all valid 'J2:18.4' lines, skipping malformed entries."""
+    records = []
+    for ln in lines:
+        rec = parse_joint_line(ln)
+        if rec is not None:
+            records.append(rec)
+    return records
+
+
 def analyze_joint(lines, cfg):
-    """Zero-logic orchestrator wiring the 6 pure stages."""
-    parsed = [rec for rec in (parse_joint_line(ln) for ln in lines) if rec is not None]
+    """Thin orchestrator wiring the pure pipeline stages."""
+    parsed = parse_all_joints(lines)
     joint_vals = select_joint(parsed, cfg["target_joint"])
     clean_vals = filter_valid_torques(joint_vals, cfg["max_abs_nm"])
     rms_nm = compute_rms(clean_vals)
@@ -926,14 +960,14 @@ assert analyze_switch([0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1], min_run=3) == {"vali
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="d">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which line inside <code>run_pipeline(lines, cfg)</code> violates the zero-logic <code>main()</code> principle?</p>
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which line inside <code>run_pipeline(lines, cfg)</code> violates the thin orchestration <code>main()</code> principle?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w3_q5" value="a"> <code>raw = parse_log(lines)</code></label>
             <label class="sc-choice"><input type="radio" name="w3_q5" value="b"> <code>clean = filter_valid(raw, cfg["lo"], cfg["hi"])</code></label>
             <label class="sc-choice"><input type="radio" name="w3_q5" value="c"> <code>return format_report(summary, cfg["id"])</code></label>
             <label class="sc-choice"><input type="radio" name="w3_q5" value="d"> A 12-line nested <code>for</code>/<code>if</code> loop computing outlier bounds directly inside <code>run_pipeline</code>.</label>
           </div>
-          <div class="sc-solution"><p>A zero-logic orchestrator only wires stage outputs to the next stage's inputs. Move any filtering or computation loop into its own named, testable helper function.</p></div>
+          <div class="sc-solution"><p>A thin orchestrator keeps <code>main()</code> focused on wiring stage outputs to the next stage's inputs. Move any multi-line filtering or computation loop into its own named, testable helper function.</p></div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="global state|global variables|hidden globals|global variable|globals" data-placeholder="e.g. hidden ...">
@@ -948,11 +982,11 @@ assert analyze_switch([0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1], min_run=3) == {"vali
         <span class="project-step-tag">Project step &middot; Week 03</span>
         <span class="project-step-due">Due before next class in PyQuest</span>
       </div>
-      <h3 id="project-step-heading">Decomposition Plan (6&ndash;8 Functions &amp; Dependency Graph)</h3>
+      <h3 id="project-step-heading">Decomposition Plan (Focused Helper Functions &amp; Dependency Graph)</h3>
       <p>This week's milestone is your full blueprint before implementing project logic:</p>
       <ul>
-        <li>Decompose your assigned project into 6&ndash;8 small, pure functions aligned with <code>read &rarr; clean &rarr; process &rarr; output</code>.</li>
-        <li>Write exact I/O contracts (input types, return types, units, edge cases) and draw the dependency diagram showing leaf functions and a thin <code>main()</code>.</li>
+        <li>Decompose your assigned project into a small set of focused, pure functions aligned with <code>read &rarr; clean &rarr; process &rarr; output</code> (often 4&ndash;7 helpers depending on your project).</li>
+        <li>Write exact I/O contracts (input types, return types, units, edge cases) and draw the dependency diagram showing leaf functions and a thin orchestration <code>main()</code>.</li>
       </ul>
       <div class="project-step-actions">
         <a class="btn btn-sm" href="../projects/">Open project specifications</a>

@@ -43,7 +43,7 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">DSA Project 02 of 12 &middot; Stacks, Hashing, BST &amp; Call Graph</p>
       <h1 id="page-title">G-Code Editor with Undo/Redo and Validation</h1>
-      <p class="lede">Build a CNC G-code editor that validates nested brackets and comments, supports fast undo/redo, looks up line labels in O(1) expected, queries line ranges in a BST, and checks subroutine reachability with BFS/DFS.</p>
+      <p class="lede">Build a CNC G-code editor that validates nested brackets, supports fast undo/redo with two stacks, looks up line labels in O(1) expected, queries line ranges in a BST, and checks subroutine reachability and call loops with unweighted BFS.</p>
       <div class="meta-row">
         <span class="chip chip-accent">List Copies &rarr; Two Stacks &rarr; Hash &rarr; BST &rarr; Graph</span>
         <span class="chip">CNC command stream</span>
@@ -94,15 +94,15 @@
               <td>Edit + record undo</td>
               <td><code>O(n)</code> full-list snapshot</td>
               <td><code>O(1)</code> amortized push edit delta</td>
-              <td><code>O(h)</code> BST update (<code>O(log n)</code> balanced / <code>O(n)</code> worst on ascending lines)</td>
+              <td><code>O(1)</code> amortized delta + <code>O(h)</code> BST insert (bonus: live BST delete sync)</td>
               <td><code>O(h)</code></td>
             </tr>
             <tr>
               <td>Undo / Redo</td>
               <td><code>O(n)</code> copy back</td>
               <td><code>O(1)</code> amortized two-stack pop/push</td>
-              <td><code>O(h)</code> inverse delta (<code>O(log n)</code> balanced / <code>O(n)</code> worst)</td>
-              <td><code>O(h)</code></td>
+              <td><code>O(1)</code> amortized delta on <code>line_map</code> (bonus: live BST sync)</td>
+              <td><code>O(1)</code> amortized</td>
             </tr>
             <tr>
               <td>Find label <code>Nxxx</code> / sub <code>Pxxx</code></td>
@@ -115,22 +115,22 @@
               <td>Validate delimiters on line</td>
               <td><code>O(L&sup2;)</code> naive string shrink</td>
               <td><code>O(L)</code> single-pass <code>Stack</code></td>
-              <td><code>O(L)</code> + macro expr tree</td>
+              <td><code>O(L)</code> single-pass <code>Stack</code> (bonus: macro expr tree)</td>
               <td><code>O(L)</code></td>
             </tr>
             <tr>
               <td>Export line range <code>[N1, N2]</code></td>
               <td><code>O(n + k log k)</code> scan + sort (<code>O(n log n)</code> worst)</td>
               <td><code>O(n log n)</code> sort + bisect</td>
-              <td><code>O(h + k)</code> BST range walk</td>
-              <td><code>O(h + k)</code></td>
+              <td><code>O(n)</code> CORE BST in-order filter (bonus: <code>O(h + k)</code> pruned walk)</td>
+              <td><code>O(n)</code> / <code>O(h + k)</code></td>
             </tr>
             <tr>
               <td>Check dead/cyclic subroutines</td>
               <td>Not supported</td>
               <td>Not supported</td>
-              <td>Tree nesting depth</td>
-              <td><code>O(V + E)</code> BFS/DFS</td>
+              <td>Not required in W9&ndash;11</td>
+              <td>CORE: BFS reachability + BFS-from-neighbors cycle check (bonus: <code>O(V + E)</code> 3-color DFS)</td>
             </tr>
           </tbody>
         </table>
@@ -140,6 +140,12 @@
     <section id="steps" aria-labelledby="h-steps">
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
+
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Use plain-list snapshots + single-pass <code>Stack</code> delimiter validation (W4), Two-Stack <code>EditDelta</code> undo/redo + hash maps <code>line_map</code> &amp; <code>sub_headers</code> (W8), a <code>BST</code> using <strong><code>insert</code> only</strong> (built from <code>SET</code> insertion order for <code>bst_height</code>, with in-order walk filtered by active <code>line_map</code> keys for <code>range_lines_found</code> &mdash; <strong>zero BST deletion required</strong>!) (W11), and unweighted <code>deque</code> BFS on the subroutine call graph for reachability, dead subroutines, call depth, and a guided 5-line BFS-from-neighbors cycle check (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> <code>O(V + E)</code> 3-color DFS cycle detection, in-place 3-case BST deletion synchronized with <code>DELETE</code>/<code>UNDO</code>/<code>REDO</code>, binary <code>TreeNode</code> arithmetic expression tree for CNC macros, <code>MinHeap</code> top-<code>k</code> syntax-warning tracker, sorted macro-variable binary search, and bounded <code>RingBuffer</code> undo cap.</p>
+      </div>
 
       <ol class="step-timeline">
         <li class="step-item">
@@ -151,19 +157,19 @@
         <li class="step-item">
           <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Two-Stack Deltas &amp; Hash Lookup</div>
           <div class="step-body">
-            <p>Replace full-list snapshots with two <code>Stack</code>s storing lightweight edit deltas (<code>line_num, old_text, new_text</code>) so undo and redo run in <code>O(1)</code> amortized. Add a hash table (<a href="../w8/">Week 08</a>) mapping line numbers <code>Nxxx</code> and subroutine headers <code>Oxxxx</code> to block entries in <code>O(1)</code> expected, plus sorted macro-variable lookup via <a href="../w6/">binary search</a> / <a href="../w7/">merge sort</a>.</p>
+            <p>Replace full-list snapshots with two <code>Stack</code>s storing lightweight edit deltas (<code>line_num, old_text, new_text</code>) so undo and redo run in <code>O(1)</code> amortized. Add a hash table (<a href="../w8/">Week 08</a>) mapping line numbers <code>Nxxx</code> and subroutine headers <code>Oxxxx</code> to block entries in <code>O(1)</code> expected. <em>(Optional Bonus: add sorted macro-variable lookup via <a href="../w6/">binary search</a> / <a href="../w7/">merge sort</a>.)</em></p>
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Expression Tree, BST Line Index &amp; Priority Warnings</div>
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; BST Line Index (CORE) &amp; Optional Tree/Heap Extensions</div>
           <div class="step-body">
-            <p>Store block numbers <code>N</code> in a <code>BST</code> (<a href="../w11/">Week 11</a>) so sorted program exports and range extracts <code>[N_lo, N_hi]</code> run in <code>O(h + k)</code> without re-sorting after every insert. Build a binary <code>TreeNode</code> (<a href="../w10/">Week 10</a>) for bracketed feed-rate macro expressions and a <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to report the top-<code>k</code> highest-severity syntax errors by line number.</p>
+            <p>Store block numbers <code>N</code> in a <code>BST</code> (<a href="../w11/">Week 11</a>) using CORE <code>insert</code> (inserting <code>SET</code> line numbers in insertion order to measure <code>bst_height</code> &mdash; <strong>no BST deletion required in CORE</strong>). Answer sorted exports and range extracts <code>[N_lo, N_hi]</code> by running a CORE in-order BST walk and keeping only line numbers still active in <code>self.line_map</code>. <em>(Optional Distinction / Bonus: in-place 3-case BST deletion synced with undo/redo, a binary <code>TreeNode</code> expression tree for CNC feed-rate macros, and a <code>MinHeap</code> reporting top-<code>k</code> highest-severity syntax warnings.)</em></p>
           </div>
         </li>
         <li class="step-item">
           <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Subroutine Call Graph (BFS/DFS)</div>
           <div class="step-body">
-            <p>Construct a directed adjacency-list <code>Graph</code> (<a href="../w12/">Week 12</a>) where an edge <code>P100 &rarr; P200</code> means block <code>P100</code> invokes <code>M98 P200</code>. Run BFS from <code>MAIN</code> to list all reachable subroutines, flag unreachable dead subroutines, report missing targets, and run DFS recursion-stack tracking to flag cyclic calls (<code>P200 &rarr; P300 &rarr; P200</code>).</p>
+            <p>Construct a directed adjacency-list <code>Graph</code> (<a href="../w12/">Week 12</a>) where an edge <code>O100 &rarr; O200</code> means subroutine <code>O100</code> invokes <code>M98 P200</code>. Run CORE unweighted BFS from <code>O100</code> to list reachable subroutines, flag unreachable dead subroutines, and compute max call depth. To compute <code>has_cycle</code> using only CORE BFS, check for each defined subroutine <code>s</code> whether standard BFS starting from <code>s</code>&rsquo;s outgoing neighbors (<code>adj[s]</code>) can reach <code>s</code> again (a cycle exists iff some <code>s</code> reaches itself in &ge; 1 step). <em>(Optional Distinction / Bonus: implement <code>O(V + E)</code> 3-color DFS recursion-stack cycle detection.)</em></p>
           </div>
         </li>
         <li class="step-item">
@@ -193,7 +199,8 @@
             <li><code>CHECK_CALLS</code> &mdash; build subroutine graph from <code>Oxxxx</code> headers and <code>M98 Pxxxx</code> calls and check reachability/cycles.</li>
           </ul>
         </li>
-        <li><strong>Edge cases:</strong> <code>UNDO</code> or <code>REDO</code> on empty stack (no-op returning <code>False</code>), nested mismatched delimiters like <code>([)]</code>, unclosed comment at end of line, <code>DELETE</code> of a missing line (must NOT push a bogus undo entry), and calling an undefined subroutine <code>M98 P999</code>.</li>
+        <li><strong>Edge cases:</strong> <code>UNDO</code> or <code>REDO</code> on empty stack (no-op returning <code>False</code>), nested mismatched delimiters like <code>([)]</code>, unclosed delimiter at end of line, <code>DELETE</code> of a missing line (must NOT push a bogus undo entry), and calling an undefined subroutine <code>M98 P999</code>.</li>
+        <li><strong>Normative delimiter rule &amp; PyQuest <code>bst_height</code> convention:</strong> Validate <code>()</code>, <code>[]</code>, and <code>{}</code> uniformly across the entire G-code line with one <code>Stack</code> (do not add special comment-ignoring rules). For <code>w09_improve2</code>, <code>bst_height</code> is computed on the <code>SET</code> insertion-order BST using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -302,33 +309,34 @@ class IndexedGCodeEditor:
         self.ops = 0
 
     def set_line(self, line_num, text):
-        """Update hash map and BST; push O(1) amortized EditDelta to undo_stack."""
-        # TODO (Weeks 8 &amp; 11): update line_map, sub_headers, line_bst, undo_stack
+        """Update hash map and BST (insert only in CORE); push O(1) amortized EditDelta."""
+        # TODO (Weeks 8 &amp; 11 CORE): update line_map, sub_headers, BST insert, undo_stack
         raise NotImplementedError
 
     def delete_line(self, line_num):
-        """Delete existing line; push O(1) amortized EditDelta if line existed."""
-        # TODO (Weeks 8 &amp; 11): remove from line_map &amp; line_bst
+        """Delete existing line from line_map; push O(1) amortized EditDelta if existed."""
+        # TODO (Week 8 CORE): remove from line_map (Bonus W11: in-place 3-case BST delete)
         raise NotImplementedError
 
     def undo(self):
-        """Pop one EditDelta from undo_stack and apply its inverse."""
-        # TODO (Week 8): O(1) amortized delta undo (+ BST sync in W11)
+        """Pop one EditDelta from undo_stack and apply its inverse to line_map."""
+        # TODO (Week 8 CORE): O(1) amortized delta undo (Bonus: live BST sync)
         raise NotImplementedError
 
     def redo(self):
-        """Pop one EditDelta from redo_stack and reapply."""
-        # TODO (Week 8): O(1) amortized delta redo (+ BST sync in W11)
+        """Pop one EditDelta from redo_stack and reapply to line_map."""
+        # TODO (Week 8 CORE): O(1) amortized delta redo (Bonus: live BST sync)
         raise NotImplementedError
 
     def range_lines(self, n_lo, n_hi):
-        """Return sorted [(line_num, text)] in [n_lo, n_hi] via BST walk."""
-        # TODO (Week 11): pruned in-order traversal
+        """Return sorted [(line_num, text)] in [n_lo, n_hi] via BST walk filtered by line_map."""
+        # TODO (Week 11 CORE): in-order BST walk skipping keys removed from line_map (Bonus: prune subtrees)
         raise NotImplementedError
 
-    def analyze_subroutines(self, entry="P100"):
+    def analyze_subroutines(self, entry="O100"):
         """Return dict with 'reachable', 'dead', 'missing', 'has_cycle'."""
-        # TODO (Weeks 12-13): build adjacency list from M98 calls, run BFS & DFS
+        # TODO (Weeks 12-13 CORE): build adjacency list from M98 calls, run BFS for reachability
+        # and BFS-from-neighbors cycle check (Bonus: O(V + E) 3-color DFS cycle detection)
         raise NotImplementedError
 
     def __repr__(self):
@@ -340,9 +348,9 @@ class IndexedGCodeEditor:
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
         <li>Show why copying <code>self.lines</code> on every edit causes <code>O(m &middot; n)</code> total operations and how your two-stack delta approach reduces that cost.</li>
-        <li>What happens in your validator when an opening bracket <code>[</code> appears inside a parenthesized G-code comment <code>(note [1)</code>? Explain your chosen rule in code.</li>
+        <li>Trace how your single-pass <code>Stack</code> validator rejects interleaved brackets like <code>([)]</code> while an integer counter fails.</li>
         <li>Why must a new <code>SET</code> or <code>DELETE</code> command clear <code>self.redo_stack</code>?</li>
-        <li>Walk through how your DFS cycle detector distinguishes a shared subroutine (<code>MAIN &rarr; P200</code>, <code>MAIN &rarr; P300 &rarr; P200</code>, valid DAG) from an actual cycle (<code>P200 &rarr; P300 &rarr; P200</code>).</li>
+        <li>Explain how running CORE BFS from each subroutine&rsquo;s outgoing neighbors detects a cycle (<code>O200 &rarr; O300 &rarr; O200</code>) without confusing a shared DAG subroutine (<code>O100 &rarr; O200</code>, <code>O100 &rarr; O300 &rarr; O200</code>) for a cycle. <em>(Optional Bonus: compare against 3-color DFS.)</em></li>
       </ul>
 
       <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>

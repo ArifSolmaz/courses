@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Week 04: dict as a Pipeline Tool — CP2</title>
-  <meta name="description" content="CP2 Week 04: Dictionaries as reusable pipeline stages — frequency counters, binned histograms, O(1) lookup tables, nested dicts, and combined diagnostic pipelines.">
+  <meta name="description" content="CP2 Week 04: Dictionaries as reusable pipeline stages — frequency counters, binned histograms, fast key-based lookup tables, nested dicts, and combined diagnostic pipelines.">
   <script>
     (function () {
       try {
@@ -79,13 +79,37 @@
       <p>Every tool in CP2 becomes a stage in your pipeline (<strong>read &rarr; clean &rarr; process &rarr; output</strong>). A Lookup Table translates raw IDs or applies calibration during <strong>clean / process</strong>; a Counter or Histogram aggregates thousands of log rows into a compact summary ready for <strong>output</strong>.</p>
     </div>
 
+    <div class="min-route-box" aria-label="Minimum Route for Week 04">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li><strong>Read &amp; Run (~45 min):</strong> Sections 4.1&ndash;4.4 and live Cells 4.1&ndash;4.3 (<code>.get()</code> / <code>.items()</code>, Counter, half-open Histogram bins, and Lookup Table).</li>
+        <li><strong>Warm-Up Exercises (~20 min):</strong> Complete <strong>Basic EX1&ndash;EX3</strong> and <strong>Standard EX4&ndash;EX5</strong>, then take the Self-Check.</li>
+        <li><strong>PyQuest CP2 (~1.5 h):</strong> Finish <strong>Week 4 CORE</strong> + <strong>Week 4 Checkpoint</strong> inside the 1.5 h PyQuest block.</li>
+        <li><strong>Project (~1.5 h):</strong> Design the dictionary stages needed for your assigned project (Project Step 4).</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier"><span class="tier-tag tier-core">CORE</span><p>Safe <code>.get()</code> / <code>.items()</code>, Counter + count conservation, half-open Histogram bins, Lookup Table.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-practice">PRACTICE</span><p>Nested sensor grouping (Cell 4.4), Standard EX4&ndash;EX6, and PyQuest W4 PRACTICE drills.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-challenge">CHALLENGE</span><p>Challenge EX7&ndash;EX9 and PyQuest W4 CHALLENGE pipelines (optional stretch).</p></div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Rusty on basic dictionaries?</strong> Revisit <a href="../../../fall/cp1/web/Week_07.html">CP1 Week 07 (Dictionaries)</a> or drill <code>cp1:dicts</code> in <a href="/courses/pyquest/cp2/">PyQuest CP1 Review Mode</a>.</li>
+        <li><strong>Keep getting <code>KeyError</code>?</strong> Replace <code>d[k]</code> with <code>d.get(k, 0)</code> for counters or <code>d.get(k, default)</code> for lookups.</li>
+        <li><strong>Need a refresher on splitting stages?</strong> Revisit <a href="../w3/">CP2 Week 03</a> and write one small leaf function per dict pattern before combining them.</li>
+      </ul>
+    </div>
+
     <nav class="toc" aria-label="On this page">
       <span class="box-label">Contents</span>
       <ol>
         <li><a href="#dict-essentials">4.1 Dictionary Essentials for Pipelines</a></li>
         <li><a href="#counter-pattern">4.2 Pattern 1: Counter (Frequency Map)</a></li>
         <li><a href="#histogram-pattern">4.3 Pattern 2: Histogram (Numeric Bins)</a></li>
-        <li><a href="#lookup-pattern">4.4 Pattern 3: Lookup Table (O(1) Mapping)</a></li>
+        <li><a href="#lookup-pattern">4.4 Pattern 3: Lookup Table (Key-Based Mapping)</a></li>
         <li><a href="#nested-combined">4.5 Nested Dicts &amp; Combined Pipeline</a></li>
         <li><a href="#worked-examples">4.6 Worked Examples</a></li>
         <li><a href="#exercises">4.7 Exercises (Basic / Standard / Challenge)</a></li>
@@ -96,7 +120,7 @@
     <!-- SECTION 4.1 -->
     <section id="dict-essentials">
       <h2><span class="sec-num">4.1</span>Dictionary Essentials for Pipelines</h2>
-      <p>A Python <code>dict</code> maps unique immutable keys (such as strings, integers, or tuples) to any value. Under the hood, Python uses a hash table, so checking <code>key in d</code> or reading <code>d[key]</code> takes constant average time <code>O(1)</code> even when the dictionary holds thousands of entries.</p>
+      <p>A Python <code>dict</code> maps unique immutable keys (such as strings, integers, or tuples) to any value. Dictionaries are designed for <strong>efficient key-based lookup</strong> (finding a key directly without scanning every item one by one), even when storing thousands of entries. <em>(We study how hash tables work internally and analyze their formal Big-O scaling later in DSA Week 8.)</em></p>
 
       <div class="table-wrap">
         <table>
@@ -161,9 +185,14 @@
     return counts
 
 
+def _fault_sort_key(pair):
+    """Sort key: highest count first, then fault code alphabetically."""
+    return (-pair[1], pair[0])
+
+
 def top_faults(counts, k=3):
     """Return top-k (code, count) pairs sorted by descending count then code."""
-    ordered = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+    ordered = sorted(counts.items(), key=_fault_sort_key)
     return ordered[:k]
 
 
@@ -244,13 +273,13 @@ print("Histogram invariant passed.")
 
     <!-- SECTION 4.4 -->
     <section id="lookup-pattern">
-      <h2><span class="sec-num">4.4</span>Pattern 3: Lookup Table (O(1) Mapping)</h2>
+      <h2><span class="sec-num">4.4</span>Pattern 3: Lookup Table (Key-Based Mapping)</h2>
       <p>Whenever you see a long <code>if / elif / elif</code> chain that checks the same variable against constant values (error codes, sensor IDs, CNC G-codes), replace it with a <strong>Lookup Table</strong> dictionary.</p>
       <p>Why? A lookup table separates <em>data</em> from <em>logic</em>: adding a new sensor channel or fault code means adding one dictionary entry in <code>CONFIG</code> instead of modifying control flow. Always use <code>.get(key, default)</code> so unexpected inputs fail safely.</p>
 
       <div class="callout callout-mech">
         <span class="callout-label">Mechatronics example &mdash; Multi-channel load-cell calibration</span>
-        <p>A robotic gripper with four force sensors rarely has four identical calibration curves. Storing <code>CALIBRATION = {"LC1": (1.02, -0.05), "LC2": (0.98, 0.03), ...}</code> lets one pure function calibrate any channel by looking up <code>(gain, offset)</code> in <code>O(1)</code> time.</p>
+        <p>A robotic gripper with four force sensors rarely has four identical calibration curves. Storing <code>CALIBRATION = {"LC1": (1.02, -0.05), "LC2": (0.98, 0.03), ...}</code> lets one pure function calibrate any channel by looking up <code>(gain, offset)</code> directly by sensor key.</p>
       </div>
 
       <p>Run Cell 4.3 to apply a per-channel calibration lookup table and decode CNC fault codes safely.</p>
@@ -615,7 +644,13 @@ assert group_by_axis([]) == {}</code></pre>
     """Return (code, count) with highest count (ties broken by code), or None."""
     if not counts:
         return None
-    return min(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+    best_code = None
+    best_count = -1
+    for code, count in counts.items():
+        if count &gt; best_count or (count == best_count and code &lt; best_code):
+            best_code = code
+            best_count = count
+    return (best_code, best_count)
 
 
 assert most_common_fault({"E2": 3, "E1": 3, "E3": 1}) == ("E1", 3)
@@ -644,7 +679,9 @@ assert most_common_fault({}) is None</code></pre>
 def group_by_sensor(records):
     grouped = {}
     for sid, val in records:
-        grouped.setdefault(sid, []).append(val)
+        if sid not in grouped:
+            grouped[sid] = []
+        grouped[sid].append(val)
     return grouped
 
 
@@ -783,10 +820,10 @@ assert out == {
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w4_q4" value="a"> Python limits <code>if / elif</code> chains to at most 8 branches.</label>
             <label class="sc-choice"><input type="radio" name="w4_q4" value="b"> Dictionaries automatically sort keys alphabetically on lookup.</label>
-            <label class="sc-choice"><input type="radio" name="w4_q4" value="c"> It separates data from logic, runs in O(1) average lookup time, and lets you add new codes in CONFIG without touching code.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q4" value="c"> It separates data from logic, provides fast direct key lookup without scanning every branch, and lets you add new codes in CONFIG without touching code.</label>
             <label class="sc-choice"><input type="radio" name="w4_q4" value="d"> It eliminates the need for string keys.</label>
           </div>
-          <div class="sc-solution"><p>A lookup dictionary keeps mapping data cleanly in configuration, executes in constant average time <code>O(1)</code>, and scales easily when new codes or channels are added.</p></div>
+          <div class="sc-solution"><p>A lookup dictionary keeps mapping data cleanly in configuration, looks up keys directly without walking every branch, and scales easily when new codes or channels are added. <em>(We analyze dictionary hash-table internals and Big-O formally in DSA Week 8.)</em></p></div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="12" data-tol="0.01">
@@ -815,7 +852,7 @@ assert out == {
       <h3 id="project-step-heading">Design Dictionary Pipeline Stages</h3>
       <p>Connect Week 04 Counter, Histogram, and Lookup patterns to your project's data:</p>
       <ul>
-        <li>Identify which parts of your project need a Counter, a binned Histogram, or an O(1) Lookup Table (for example, fault codes, operating bands, or channel calibration).</li>
+        <li>Identify which parts of your project need a Counter, a binned Histogram, or a key-based Lookup Table (for example, fault codes, operating bands, or channel calibration).</li>
         <li>Write down the count-conservation and safe-.get() rules your dict stages must satisfy.</li>
       </ul>
       <div class="project-step-actions">

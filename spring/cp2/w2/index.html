@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Week 02: Functions in Depth — CP2</title>
-  <meta name="description" content="CP2 Week 02: Default and named arguments, the mutable default trap, pure functions, zero-range guards, Google-style docstrings, and reusable helper libraries.">
+  <meta name="description" content="CP2 Week 02: Default and named arguments, the mutable default trap, pure functions, zero-range guards, clear docstrings with units, and reusable helper functions.">
   <script>
     (function () {
       try {
@@ -42,12 +42,12 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">CP2 &middot; Phase 2: The Decomposition Recipe &middot; Week 02</p>
       <h1 id="page-title">Functions in Depth</h1>
-      <p class="lede">Functions are the building blocks of every pipeline. This week covers default and keyword arguments, the mutable default trap, pure edge-case-safe code, and Google-style docstrings.</p>
+      <p class="lede">Functions are the building blocks of every pipeline. This week covers default and keyword arguments, the mutable default trap, pure edge-case-safe code, and clear function docstrings.</p>
       <div class="meta-row">
         <span class="chip chip-accent">5 hours / week</span>
         <span class="chip">Default &amp; keyword args</span>
         <span class="chip">Mutable default trap</span>
-        <span class="chip">Google docstrings</span>
+        <span class="chip">Clear docstrings</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_02.ipynb" target="_blank" rel="noopener">Open Week 02 in Colab</a>
@@ -68,14 +68,38 @@
         <li>Write function signatures with required and default arguments, and call them clearly using keyword arguments.</li>
         <li>Explain why mutable default arguments (<code>=[]</code>, <code>={}</code>) cause hidden state bugs and fix them with <code>None</code>.</li>
         <li>Write pure functions that never mutate caller data and handle edge cases such as empty inputs and zero range (<code>max == min</code>).</li>
-        <li>Document functions with clear one-line and full Google-style docstrings (<code>Args</code>, <code>Returns</code>, <code>Raises</code>, <code>Example</code>) and inspect them via <code>__doc__</code>.</li>
-        <li>Assemble and test a small library of 6 reusable engineering helper functions with <code>assert</code>.</li>
+        <li>Write clear function docstrings answering three questions &mdash; <strong>what it receives, what it does, and what it returns (with units)</strong> &mdash; and inspect them via <code>__doc__</code> (full Google-style sections are provided as an optional style template).</li>
+        <li>Assemble and test a small set of reusable engineering helper functions with <code>assert</code>.</li>
       </ul>
     </div>
 
     <div class="core-skill-box">
       <span class="skill-label">Core skill link</span>
-      <p>A pipeline of 6 to 8 functions only works when each function is a reliable unit. Clear parameter defaults, no hidden mutation, safe boundary guards, and accurate docstrings let you wire functions together with confidence in Week 03 and beyond.</p>
+      <p>A clean modular pipeline only works when each helper function is a reliable unit. Clear parameter defaults, no hidden mutation, safe boundary guards, and clear docstrings let you wire functions together with confidence in Week 03 and beyond.</p>
+    </div>
+
+    <div class="min-route-box" aria-label="Minimum Route for Week 02">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li><strong>Read &amp; Run (~45 min):</strong> Sections 2.1&ndash;2.4 and live Cells 2.1&ndash;2.3 (default/keyword args, <code>None</code> sentinel fix for mutable defaults, pure zero-range guards, and concise docstrings with units).</li>
+        <li><strong>Warm-Up Exercises (~20 min):</strong> Complete <strong>Basic EX1&ndash;EX3</strong> and <strong>Standard EX4&ndash;EX6</strong>, then check the Self-Check.</li>
+        <li><strong>PyQuest CP2 (~1.5 h):</strong> Finish <strong>Week 2 CORE</strong> + <strong>Week 2 Checkpoint</strong> inside the 1.5 h PyQuest block.</li>
+        <li><strong>Project (~1.5 h):</strong> Draft pure helper signatures and clear docstrings for your assigned project (Project Step 2).</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier"><span class="tier-tag tier-core">CORE</span><p>Default/keyword args, <code>None</code> sentinel, pure functions, empty/zero-range guards, clear docstrings with units.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-practice">PRACTICE</span><p>Standard EX4&ndash;EX6, helper library (Cell 2.4), and PyQuest W2 PRACTICE drills.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-challenge">CHALLENGE</span><p>Challenge EX7&ndash;EX9, optional 4-section Google-style docstrings, and PyQuest W2 CHALLENGE.</p></div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Missed Week 01 or rusty on functions?</strong> Review <a href="../w1/">CP2 Week 01</a> (returning vs. printing) and <a href="../../../fall/cp1/web/Week_09.html">CP1 Week 09 (Functions)</a> + <a href="../../../fall/cp1/web/Week_10.html">CP1 Week 10 (Scope)</a>.</li>
+        <li><strong>Confused by the mutable default bug?</strong> Run Cell 2.2 twice and remember one rule: <em>never write <code>=[]</code> or <code>={}</code> in a <code>def</code> header &mdash; always write <code>=None</code> and create a fresh list inside.</em></li>
+        <li><strong>Worried about docstring formatting?</strong> Start with one crisp sentence stating what the function takes and returns (with physical units). Multi-section Google style is strictly optional!</li>
+      </ul>
     </div>
 
     <nav class="toc" aria-label="On this page">
@@ -84,7 +108,7 @@
         <li><a href="#args-defaults">2.1 Default and Keyword Arguments</a></li>
         <li><a href="#mutable-trap">2.2 The Mutable Default Trap</a></li>
         <li><a href="#pure-guards">2.3 Pure Functions and Zero-Range Guards</a></li>
-        <li><a href="#docstrings">2.4 Google-Style Docstrings</a></li>
+        <li><a href="#docstrings">2.4 Clear Function Docstrings</a></li>
         <li><a href="#helper-library">2.5 Building a Function Library</a></li>
         <li><a href="#worked-examples">2.6 Worked Examples</a></li>
         <li><a href="#exercises">2.7 Exercises (Basic / Standard / Challenge)</a></li>
@@ -293,14 +317,28 @@ print("All purity and guard checks passed.")
 
     <!-- SECTION 2.4 -->
     <section id="docstrings">
-      <h2><span class="sec-num">2.4</span>Google-Style Docstrings</h2>
+      <h2><span class="sec-num">2.4</span>Clear Function Docstrings <span class="tier-tag tier-core">CORE</span></h2>
       <p>A <strong>docstring</strong> is a triple-quoted string placed as the first statement inside a function. Unlike a <code>#</code> comment, Python stores the docstring on the function object as <code>func.__doc__</code> and displays it when anyone calls <code>help(func)</code>.</p>
-      <p>Use two lengths in CP2:</p>
+      <p><strong>CP2 CORE rule:</strong> A good docstring answers three practical questions in plain English: <strong>What does this function receive? What does it do? What does it return (including physical units)?</strong></p>
       <ul>
-        <li><strong>One-line docstring</strong> for tiny obvious helpers (e.g., <code>"""Convert RPM to radians per second."""</code>).</li>
-        <li><strong>Full Google-style docstring</strong> for pipeline stages and library helpers, with sections for <code>Args</code>, <code>Returns</code>, <code>Raises</code> (if applicable), and <code>Example</code>.</li>
+        <li><strong>Short helpers (1 line):</strong> <code>"""Convert shaft speed from RPM to radians per second."""</code></li>
+        <li><strong>Multi-parameter helpers (2&ndash;4 short lines):</strong> state the purpose, note important input units/defaults, and note any <code>ValueError</code> guard.</li>
       </ul>
       <pre><code>def clamp(value, low=0.0, high=100.0):
+    """Clip a numeric measurement into [low, high].
+
+    Receives value, low, and high (same engineering unit) and returns the clipped float.
+    Raises ValueError if low &gt; high.
+    """
+    if low &gt; high:
+        raise ValueError("low cannot exceed high")
+    return max(low, min(high, value))</code></pre>
+      <p>Always mention physical <strong>units</strong> (such as <code>rpm</code>, <code>V</code>, <code>&deg;C</code>, or <code>N*m</code>). Unit mismatches are one of the most expensive bugs in engineering software.</p>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Optional Style Guide <span class="tier-tag tier-challenge">OPTIONAL</span> &mdash; Google-Style Docstring Template</span>
+        <p>Many professional Python teams format longer docstrings with explicit <code>Args:</code>, <code>Returns:</code>, <code>Raises:</code>, and <code>Example:</code> blocks. You do <strong>not</strong> need this full 4-section template for CP2 CORE, but it is a handy reference for larger projects:</p>
+        <pre><code>def clamp(value, low=0.0, high=100.0):
     """Clip a numeric measurement to the closed interval [low, high].
 
     Args:
@@ -313,15 +351,8 @@ print("All purity and guard checks passed.")
 
     Raises:
         ValueError: If low &gt; high.
-
-    Example:
-        &gt;&gt;&gt; clamp(120.0, low=0.0, high=100.0)
-        100.0
-    """
-    if low &gt; high:
-        raise ValueError("low cannot exceed high")
-    return max(low, min(high, value))</code></pre>
-      <p>Always include physical <strong>units</strong> in <code>Args</code> and <code>Returns</code> (for example, <code>speed_rpm (float): Shaft speed in revolutions per minute</code>). Unit mismatches are one of the most expensive bugs in engineering software.</p>
+    """</code></pre>
+      </div>
     </section>
 
     <!-- SECTION 2.5 -->
@@ -420,14 +451,10 @@ print("All 6 library functions passed assertions.")
             <p><strong>Step 1 &mdash; Trace the root cause.</strong> Python creates the default list <code>[]</code> once when <code>def append_waypoint</code> executes. Job A calls <code>append_waypoint((10, 20))</code> and mutates that default list to <code>[(10, 20)]</code>. Job B calls <code>append_waypoint((0, 0))</code>, omits <code>path</code>, receives the <em>same</em> list, and appends <code>(0, 0)</code>, ending up with <code>[(10, 20), (0, 0)]</code>.</p>
             <p><strong>Step 2 &mdash; Fix with <code>None</code> sentinel and copy.</strong> Use <code>path=None</code> and build a new list so neither a shared default nor a caller's existing list is mutated unexpectedly.</p>
             <pre><code>def append_waypoint(point, path=None):
-    """Return a new waypoint list with point appended at the end.
+    """Return a new list of (x_mm, y_mm) waypoints with point appended.
 
-    Args:
-        point (tuple[float, float]): (x_mm, y_mm) waypoint coordinate.
-        path (list[tuple[float, float]] | None): Existing path, or None to start fresh.
-
-    Returns:
-        list[tuple[float, float]]: New list containing prior waypoints plus point.
+    Receives point as an (x_mm, y_mm) pair and an optional existing path list
+    (or None to start fresh). Returns a new list without mutating path.
     """
     new_path = [] if path is None else list(path)
     new_path.append(point)
@@ -446,15 +473,15 @@ assert job_a2 == [(10.0, 20.0), (30.0, 40.0)]</code></pre>
       <section class="worked-example">
         <div class="wex-head">
           <span class="wex-badge">Worked Example 2.2</span>
-          <h3>Designing a Validated Sensor Scaling Function with Full Docstring</h3>
+          <h3>Designing a Validated Sensor Scaling Function with a Clear Docstring</h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> Write a pure function <code>scale_adc_reading(raw_count, adc_max=1023, v_ref=5.0, offset_v=0.0)</code> that converts an ADC integer into a calibrated voltage. Reject non-positive <code>adc_max</code> or out-of-bounds <code>raw_count</code> with explicit <code>ValueError</code> messages, write a Google-style docstring, and verify with assertions.</p>
+          <p><strong>Problem.</strong> Write a pure function <code>scale_adc_reading(raw_count, adc_max=1023, v_ref=5.0, offset_v=0.0)</code> that converts an ADC integer into a calibrated voltage. Reject non-positive <code>adc_max</code> or out-of-bounds <code>raw_count</code> with explicit <code>ValueError</code> messages, write a clear docstring stating inputs, return value, and units, and verify with assertions.</p>
           <details class="wex-steps" open>
             <summary>Worked steps</summary>
             <p><strong>Step 1 &mdash; Check parameter order.</strong> <code>raw_count</code> is required, so it comes first; <code>adc_max</code>, <code>v_ref</code>, and <code>offset_v</code> carry sensible defaults for a 10-bit 5 V ADC.</p>
             <p><strong>Step 2 &mdash; Validate boundary inputs explicitly.</strong> Guard against <code>adc_max &lt;= 0</code> (prevents division by zero) and <code>raw_count &lt; 0</code> or <code>raw_count &gt; adc_max</code> (catches corrupted sensor packets early).</p>
-            <p><strong>Step 3 &mdash; Implement with full Google-style docstring.</strong></p>
+            <p><strong>Step 3 &mdash; Implement with a clear docstring (here shown using the optional Google-style layout).</strong></p>
             <pre><code>def scale_adc_reading(raw_count, adc_max=1023, v_ref=5.0, offset_v=0.0):
     """Convert a raw ADC count to calibrated sensor voltage.
 
@@ -537,24 +564,16 @@ assert format_sensor(decimals=3, unit="V", value=3.3) == "3.300 V"</code></pre>
         <article class="exercise" data-level="basic">
           <div class="exercise-head">
             <span class="level-badge level-basic">Basic</span>
-            <h3 class="exercise-title">Exercise 3: Write a Google-Style Docstring</h3>
+            <h3 class="exercise-title">Exercise 3: Write a Clear Docstring with Units</h3>
           </div>
-          <p>Write a full Google-style docstring (summary, <code>Args</code>, <code>Returns</code>, <code>Example</code>) for <code>compute_torque(force_n, lever_arm_m)</code> returning <code>force_n * lever_arm_m</code>.</p>
+          <p>Write a clear docstring (stating what it receives, what it computes, and what it returns with physical units) for <code>compute_torque(force_n, lever_arm_m)</code> returning <code>force_n * lever_arm_m</code>.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def compute_torque(force_n, lever_arm_m):
-    """Compute perpendicular torque from force and lever arm length.
+    """Return perpendicular torque in N*m from force (N) and lever arm (m).
 
-    Args:
-        force_n (float): Applied perpendicular force in newtons (N).
-        lever_arm_m (float): Lever arm distance from pivot in metres (m).
-
-    Returns:
-        float: Torque in newton-metres (N*m).
-
-    Example:
-        &gt;&gt;&gt; compute_torque(20.0, 0.25)
-        5.0
+    Receives force_n (newtons) and lever_arm_m (metres), and returns
+    force_n * lever_arm_m in newton-metres (N*m).
     """
     return force_n * lever_arm_m</code></pre>
           </details>
@@ -793,7 +812,7 @@ assert merge_sensor_config(base) is not base</code></pre>
       <p>Apply Week 02 argument safety and docstring rules to the helpers your project will need:</p>
       <ul>
         <li>List the core data fields and edge cases in your project's schema (missing entries, out-of-range values, zero-range spans).</li>
-        <li>Draft clean function signatures with sensible defaults, None sentinels (never mutable defaults), and Google-style docstrings stating units.</li>
+        <li>Draft clean function signatures with sensible defaults, None sentinels (never mutable defaults), and clear docstrings stating inputs, behavior, return values, and units.</li>
       </ul>
       <div class="project-step-actions">
         <a class="btn btn-sm" href="../projects/">Open project specifications</a>

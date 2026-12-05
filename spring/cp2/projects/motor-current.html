@@ -80,9 +80,25 @@
       <ul>
         <li><strong>Cleaned dataset &amp; rejection tally:</strong> Valid motor readings plus a structured count of rejected rows grouped by reason (missing value, out-of-range reading, invalid mode, or timestamp error).</li>
         <li><strong>Per-motor electrical summary:</strong> Mean, standard deviation, 95th-percentile current (A), peak electrical power <code>P = V * I</code> (W), and thermal warning counts per <code>motor_id</code>.</li>
-        <li><strong>Anomaly event list:</strong> Every sample or consecutive burst exceeding the configured overload limit or statistical z-score threshold, plus low-RPM stall flags.</li>
+        <li><strong>Anomaly event list:</strong> Every sample exceeding the configured overload limit (<code>current_a &gt; overload_a</code>), low-RPM stall events during <code>RUN</code> mode, thermal warnings, and voltage-sag checks.</li>
         <li><strong>Diagnostic figure &amp; text report:</strong> A two-panel Matplotlib PNG showing current over time with flagged spikes and electrical power versus shaft speed by operating mode, paired with a clean text summary.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; Convention Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Electrical power (W):</strong> <code>P_w = voltage_v * current_a</code> (measures how hard the DC motor drive is working electrically).</li>
+          <li><strong>95th-percentile current (A):</strong> <code>np.percentile(currents, 95)</code> &mdash; the level below which 95% of clean readings fall (a high-load benchmark less skewed by a single extreme spike).</li>
+          <li><strong>Min-max normalization:</strong> <code>(x - x_min) / (x_max - x_min)</code>, returning <code>0.0</code> for every element when <code>x_max == x_min</code> (zero-range guard).</li>
+          <li><strong>Exact event rules:</strong> overload = <code>current_a &gt; overload_a</code>; stall = <code>mode == "RUN"</code> and <code>current_a &gt; overload_a</code> and <code>rpm &lt;= stall_rpm_max</code>; thermal warning = <code>temp_c &gt;= warn_temp_c</code>; voltage sag = <code>voltage_v &lt; voltage_sag_v</code>.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> CSV header &amp; row validation (per-motor monotonic timestamps, valid modes, range limits), min-max scaling with zero-range guard, NumPy power/mean/p95/overload/stall/thermal/voltage-sag metrics, 2-panel Matplotlib plot, <code>assert</code> unit tests, <code>time.perf_counter()</code> benchmark, <code>src/</code> module split, and <code>CONFIG</code> overrides.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> Statistical z-score anomaly detection (<code>zscore_limit</code>), multi-sample consecutive-burst filtering, JSON report export, and <code>argparse</code> CLI flags (<code>--overload-a</code>, <code>--motor</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +112,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Decompose the reporter into 7 small, pure functions (<code>read_motor_csv</code>, <code>clean_motor_rows</code>, <code>normalize_current</code>, <code>compute_power_and_stats</code>, <code>detect_current_anomalies</code>, <code>plot_motor_diagnostics</code>, <code>format_anomaly_report</code>). Write explicit input/output contracts and draw the dependency diagram wired by a thin <code>run_pipeline()</code>.</p>
+            <p>Decompose the reporter into 7 focused, testable pipeline stages (<code>read_motor_csv</code>, <code>clean_motor_rows</code>, <code>normalize_current</code>, <code>compute_power_and_stats</code>, <code>detect_current_anomalies</code>, <code>plot_motor_diagnostics</code>, <code>format_anomaly_report</code>). Write explicit input/output contracts and draw the dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -118,7 +134,7 @@
             <a class="link-pill" href="../w8/">Week 08 lesson</a>
           </div>
           <div class="step-body">
-            <p>Vectorize power (<code>V * I</code>), per-motor percentiles, z-scores, and anomaly masks using NumPy arrays. Generate a labeled two-panel Matplotlib figure: (1) current <code>I(t)</code> with threshold line and anomaly markers, and (2) power vs RPM scatter grouped by <code>mode</code>. Save to PNG with axis units, grid, and legend.</p>
+            <p><strong>Required core:</strong> Vectorize power (<code>V * I</code>), mean, 95th-percentile current, and overload/stall/thermal masks using NumPy arrays. Generate a labeled two-panel Matplotlib figure: (1) current <code>I(t)</code> with threshold line and anomaly markers, and (2) power vs RPM scatter grouped by <code>mode</code>. Save to PNG with axis units, grid, and legend. <em>(Optional extension: statistical z-score flags.)</em></p>
           </div>
         </li>
 
@@ -139,7 +155,7 @@
             <a class="link-pill" href="../w11/">Week 11 lesson</a>
           </div>
           <div class="step-body">
-            <p>Profile each stage with <code>time.perf_counter()</code> on a larger log (compare a Python loop vs NumPy power/z-score step). Split your notebook code into clean modules under <code>src/</code> (<code>io_utils.py</code>, <code>clean.py</code>, <code>metrics.py</code>, <code>plots.py</code>, <code>main.py</code>) with an <code>if __name__ == "__main__":</code> guard.</p>
+            <p>Profile each stage with <code>time.perf_counter()</code> on a larger log (compare a Python loop vs NumPy power calculation). Split your notebook code into clean modules under <code>src/</code> (<code>io_utils.py</code>, <code>clean.py</code>, <code>metrics.py</code>, <code>plots.py</code>, <code>main.py</code>) with an <code>if __name__ == "__main__":</code> guard.</p>
           </div>
         </li>
 
@@ -151,7 +167,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Extend the pipeline without breaking Week 09 tests: add voltage-sag detection (<code>voltage_v &lt; 21.5 V</code>), JSON report export, or command-line options (<code>--overload-a</code>, <code>--motor</code>). Prepare to run your modular code live on an unseen dataset and apply one live code change in Week 14.</p>
+            <p><strong>Required core:</strong> Extend the pipeline without breaking Week 09 tests by adding voltage-sag detection (<code>voltage_v &lt; CONFIG["voltage_sag_v"]</code>) and configurable thresholds in <code>CONFIG</code>. <em>(Optional extension: JSON report export or CLI flags <code>--overload-a</code>, <code>--motor</code>.)</em> Prepare to run your modular code live on an unseen dataset and apply one live code change in Week 14.</p>
           </div>
         </li>
       </ol>
@@ -271,8 +287,6 @@
 
       <pre><code>"""CP2 Project 01: Motor Current Anomaly Reporter (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import csv
 import numpy as np
 import matplotlib.pyplot as plt
@@ -283,7 +297,7 @@ REQUIRED_COLUMNS = (
 )
 VALID_MODES = {"IDLE", "RUN", "BRAKE"}
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "min_current_a": 0.0,
     "max_current_a": 40.0,
     "min_voltage_v": 0.0,
@@ -295,14 +309,15 @@ CONFIG: dict[str, Any] = {
     "stall_rpm_max": 400.0,
     "zscore_limit": 3.0,
     "warn_temp_c": 75.0,
+    "voltage_sag_v": 21.5,
 }
 
 
-def read_motor_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+def read_motor_csv(csv_path):
     """Read raw CSV rows and verify all REQUIRED_COLUMNS exist.
 
     Args:
-        csv_path: Path to the motor telemetry CSV file.
+        csv_path: Filename or path to the motor telemetry CSV file.
 
     Returns:
         List of raw string-valued row dictionaries.
@@ -314,73 +329,57 @@ def read_motor_csv(csv_path: Path) -&gt; list[dict[str, str]]:
     raise NotImplementedError("Implement read_motor_csv in Week 05")
 
 
-def clean_motor_rows(
-    raw_rows: list[dict[str, str]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
+def clean_motor_rows(raw_rows, config):
     """Validate, type-convert, and filter raw rows without mutating input.
 
     Returns:
-        Tuple of (clean_records, rejected_counts_by_reason).
+        Tuple (clean_records, rejected_counts_by_reason).
     """
     # TODO (Weeks 05-06): Parse floats, enforce physical limits, check modes
     # and monotonic timestamps per motor_id, and count rejections by reason.
     raise NotImplementedError("Implement clean_motor_rows in Weeks 05-06")
 
 
-def normalize_current(values: list[float]) -&gt; list[float]:
+def normalize_current(values):
     """Min-max scale current values into [0.0, 1.0] with zero-range guard."""
     # TODO (Week 06): Return empty list for empty input; 0.0s if min == max.
     raise NotImplementedError("Implement normalize_current in Week 06")
 
 
-def compute_power_and_stats(
-    clean_records: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; dict[str, dict[str, float]]:
+def compute_power_and_stats(clean_records, config):
     """Compute per-motor NumPy electrical stats (mean/std/p95 current, peak W)."""
     # TODO (Week 07): Group by motor_id and compute vectorized NumPy metrics.
     raise NotImplementedError("Implement compute_power_and_stats in Week 07")
 
 
-def detect_current_anomalies(
-    clean_records: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; list[dict[str, Any]]:
-    """Flag overload, statistical z-score, and low-RPM stall events."""
-    # TODO (Week 07): Build NumPy masks for overload_a, zscore_limit, and stall.
+def detect_current_anomalies(clean_records, config):
+    """Flag overload, low-RPM stall, thermal, and voltage-sag events."""
+    # TODO (Week 07): Build NumPy masks for overload_a, stall_rpm_max, and warn_temp_c.
+    # Optional extension: add statistical z-score anomaly checks using zscore_limit.
     raise NotImplementedError("Implement detect_current_anomalies in Week 07")
 
 
-def plot_motor_diagnostics(
-    clean_records: list[dict[str, Any]],
-    anomalies: list[dict[str, Any]],
-    config: dict[str, Any],
-    output_png: Path,
-) -&gt; None:
+def plot_motor_diagnostics(clean_records, anomalies, config, output_png):
     """Save a 2-panel diagnostic figure: I(t) with spikes and Power vs RPM."""
     # TODO (Week 08): Create figure with titles, axis units, grid, and legend.
     raise NotImplementedError("Implement plot_motor_diagnostics in Week 08")
 
 
-def format_anomaly_report(
-    stats: dict[str, dict[str, float]],
-    anomalies: list[dict[str, Any]],
-    rejected: dict[str, int],
-) -&gt; str:
+def format_anomaly_report(stats, anomalies, rejected):
     """Format a plain-text engineering summary of motor health and faults."""
     # TODO (Week 08): Return deterministic multi-line summary string.
     raise NotImplementedError("Implement format_anomaly_report in Week 08")
 
 
-def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all pipeline stages cleanly with zero processing logic here."""
+def run_pipeline(csv_path, output_png, config):
+    """Coordinate all pipeline stages in order without duplicating stage math."""
     # TODO (Weeks 03-11): Call stages in order and return formatted report.
     raise NotImplementedError("Wire stages after implementing leaf functions")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse optional CLI flags and call run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 

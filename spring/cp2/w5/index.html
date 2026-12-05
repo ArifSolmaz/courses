@@ -78,6 +78,30 @@
       <p>Every pipeline starts at <strong>Read</strong> (<strong>read &rarr; clean &rarr; process &rarr; output</strong>). Schema validation is the gatekeeper right behind Read: once every accepted row is guaranteed to have the right keys and numeric types, every later stage stays short and crash-free.</p>
     </div>
 
+    <div class="min-route-box" aria-label="Minimum Route for Week 05">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li><strong>Read &amp; Run (~45 min):</strong> Sections 5.1&ndash;5.4 and live Cells 5.1&ndash;5.3 (<code>csv.DictReader</code>, <code>json.loads</code> / <code>dumps</code>, required-column check, simple <code>validate_row</code> with row conservation).</li>
+        <li><strong>Warm-Up Exercises (~20 min):</strong> Complete <strong>Basic EX1&ndash;EX3</strong> and <strong>Standard EX4&ndash;EX5</strong>, then take the Self-Check.</li>
+        <li><strong>PyQuest CP2 (~1.5 h):</strong> Finish <strong>Week 5 CORE</strong> + <strong>Week 5 Checkpoint</strong> inside the 1.5 h PyQuest block.</li>
+        <li><strong>Project (~1.5 h):</strong> Implement the CSV/JSON loader and schema gate for your assigned project (Project Step 5).</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier"><span class="tier-tag tier-core">CORE</span><p><code>csv.DictReader</code> / <code>DictWriter</code>, <code>json.loads</code> / <code>dumps</code>, required columns, simple row validation &amp; row conservation.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-practice">PRACTICE</span><p>End-to-end export (Cell 5.4), Standard EX4&ndash;EX6, and PyQuest W5 PRACTICE drills.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-challenge">CHALLENGE</span><p>Nested JSON batch schemas (EX9), multi-format CSV+JSON merges (EX8), and PyQuest W5 CHALLENGE.</p></div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Rusty on <code>try / except</code> or files?</strong> Review <a href="../../../fall/cp1/web/Week_11.html">CP1 Week 11 (Error Handling)</a> and <a href="../../../fall/cp1/web/Week_12.html">CP1 Week 12 (Files)</a>.</li>
+        <li><strong>Keep forgetting that CSV numbers are strings?</strong> Remember: <code>csv.DictReader</code> ALWAYS gives <code>"24.5"</code> as a <code>str</code>. Convert explicitly with <code>float(row["temp_c"])</code> inside <code>try / except ValueError</code>.</li>
+        <li><strong>Confused by <code>io.StringIO(csv_text)</code>?</strong> It simply wraps a multi-line Python string so <code>csv.DictReader</code> can read it in memory just like an open file from <code>open(...)</code> &mdash; ideal for quick unit tests!</li>
+      </ul>
+    </div>
+
     <nav class="toc" aria-label="On this page">
       <span class="box-label">Contents</span>
       <ol>
@@ -429,7 +453,7 @@ print(json_report)
           <details class="wex-steps" open>
             <summary>Worked steps</summary>
             <p><strong>Step 1 &mdash; Inspect <code>reader.fieldnames</code>.</strong> After creating <code>reader = csv.DictReader(f)</code>, <code>reader.fieldnames</code> holds the exact list of header strings.</p>
-            <p><strong>Step 2 &mdash; Compute missing columns via set/list difference.</strong></p>
+            <p><strong>Step 2 &mdash; Compute missing columns.</strong> <em>Python note:</em> <code>set(items)</code> creates an unordered collection of unique values (like <code>{"OK", "WARN"}</code>) for fast <code>x in present</code> checks &mdash; a plain list also works for small headers.</p>
             <pre><code>def verify_columns(fieldnames, required_columns):
     """Raise ValueError if any required column is absent from fieldnames."""
     present = set(fieldnames or [])

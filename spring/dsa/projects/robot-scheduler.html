@@ -127,6 +127,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Use plain lists (W4), a hash table (<code>dict</code> or <code>ChainingHashTable</code>) for <code>O(1)</code> expected lookup and lazy-cancel status flags (W8), a single binary <code>MinHeap</code> (<code>MinHeap</code> or <code>heapq</code>) + simple completion-tick <code>BST</code> (<code>insert</code>, in-order walk filtered to <code>[t1, t2]</code>, node-count <code>bst_height</code>) (W9&ndash;11), and unweighted <code>deque</code> Zone BFS skipping closed zones (W12&ndash;13). This CORE path produces every PyQuest <code>run_step(dataset)</code> output key.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> Pruned BST subtree skipping (<code>O(h + k)</code>), static W6&ndash;W7 merge-sort + binary-search backlog comparison, custom <code>ChainingHashTable</code> drop-in, heap compaction under heavy cancellation, and <code>O(1)</code> expected <code>pending_count_in_zone</code>.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Baseline</div>
@@ -137,13 +143,13 @@
         <li class="step-item">
           <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; First Improvement (Hash Index &amp; Sorting)</div>
           <div class="step-body">
-            <p>Add a hash table (<code>ChainingHashTable</code> or <code>dict</code>) keyed by <code>task_id</code> so duplicate rejection, status lookup, and task cancellation drop from <code>O(n)</code> to <code>O(1)</code> expected. Compare batch sorting (<a href="../w7/">Week 07</a> merge sort) + binary search (<a href="../w6/">Week 06</a>) for static backlog queries against the naive list baseline, recording operation-count ratios for your midterm live demo.</p>
+            <p>Add a hash table (<code>ChainingHashTable</code> or <code>dict</code>) keyed by <code>task_id</code> so duplicate rejection, status lookup, and task cancellation drop from <code>O(n)</code> to <code>O(1)</code> expected, recording operation-count ratios for your midterm live demo. <em>(Optional Bonus: also compare static <a href="../w7/">Week 07</a> merge sort + <a href="../w6/">Week 06</a> binary search backlog queries against the naive list baseline.)</em></p>
           </div>
         </li>
         <li class="step-item">
           <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Second Improvement (Min-Heap &amp; BST)</div>
           <div class="step-body">
-            <p>Replace linear priority scans with a custom binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) ordering keys by <code>(priority, arrival_tick, task_id)</code> with lazy cancellation via the hash table so each push and pop costs <code>O(log n)</code>. Store completed tasks in a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by completion tick so range queries <code>[t1, t2]</code> avoid full scans. Measure balanced vs monotonic-tick BST behavior.</p>
+            <p>Replace linear priority scans with a single binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>, custom or <code>heapq</code>) ordering keys by <code>(priority, arrival_tick, task_id)</code> with lazy cancellation via the hash table so each push and pop costs <code>O(log n)</code>. Store completed tasks in a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by completion tick using CORE <code>insert</code> and an in-order walk filtered to <code>[t1, t2]</code> (pruned subtree skipping is an optional bonus). Measure balanced vs monotonic-tick BST height.</p>
           </div>
         </li>
         <li class="step-item">
@@ -181,6 +187,7 @@
         </li>
         <li><strong>Zone links:</strong> undirected pairs <code>zone_u,zone_v</code> representing open robot aisles.</li>
         <li><strong>Edge cases you must handle:</strong> duplicate <code>task_id</code> on <code>ADD</code> (reject without crashing), <code>CANCEL</code> for an unknown or already-dispatched ID (ignore cleanly), <code>DISPATCH</code> when queue is empty (return <code>None</code>), ties broken strictly by <code>(priority, arrival_tick, task_id)</code>, and unreachable zones when an aisle or station is closed.</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -328,8 +335,8 @@ class IndexedHeapScheduler:
         raise NotImplementedError
 
     def completed_in_range(self, t_start, t_end):
-        """Pruned in-order BST range traversal for [t_start, t_end]."""
-        # TODO (Week 11): prune subtrees outside [t_start, t_end]
+        """In-order BST walk returning completed tasks in [t_start, t_end]."""
+        # TODO (Week 11 CORE): in-order walk filtered to [t_start, t_end] (Bonus: prune subtrees)
         raise NotImplementedError
 
     def __repr__(self):

@@ -83,6 +83,23 @@
         <li><strong>Machining statistics:</strong> Rapid distance (mm), cutting distance (mm), estimated rapid and cutting time (s), XYZ bounding box, and command frequency dictionary.</li>
         <li><strong>Toolpath figure &amp; summary:</strong> A two-panel Matplotlib PNG showing the 2D XY toolpath (dashed rapid moves, solid cutting moves, equal aspect ratio) and Z height vs cumulative distance.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; G-Code Parsing Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>No CNC background needed &mdash; 4-step line parsing recipe:</strong> (1) Check if <code>";"</code> or <code>"("</code> appears (count as a comment line), remove <code>(...)</code> text first, then strip everything from <code>";"</code> to end-of-line. (2) Split on whitespace; each token is <code>letter = tok[0].upper()</code> and <code>val = float(tok[1:])</code>. Reject malformed numbers or <code>F &lt;= 0</code> as <code>parse_error</code>; treat <code>G20/G21/G90/G91</code> as setup and <code>M*</code> as auxiliary; treat other <code>G</code> codes (e.g. <code>G2</code>/<code>G3</code>) or <code>T</code> as <code>unsupported</code>. (3) <strong>Modal state rule:</strong> remember current position <code>(x, y, z)</code>, active motion mode (<code>G0</code> fast non-cutting travel or <code>G1</code> cutting move), and active feed rate <code>F</code> across valid lines only &mdash; never update modal state on rejected lines! (4) If a <code>G1</code> move runs before any <code>F</code> was set, log a warning and use <code>CONFIG["default_feed_mm_per_min"]</code>.</li>
+          <li><strong>3D segment length (mm):</strong> <code>dist_mm = np.sqrt((x2 - x1)**2 + (y2 - y1)**2 + (z2 - z1)**2)</code>.</li>
+          <li><strong>Segment travel time (s):</strong> <code>time_s = dist_mm / (feed_mm_per_min / 60.0)</code> (using <code>rapid_mm_per_min</code> for <code>G0</code> and active <code>F</code> for <code>G1</code>).</li>
+          <li><strong>Safety &amp; Z-pass rules:</strong> envelope violation = endpoint <code>(x2, y2, z2)</code> outside <code>x_limits_mm</code> / <code>y_limits_mm</code> / <code>z_limits_mm</code>; <code>z_pass_count</code> = count of distinct negative cutting <code>end_z</code> depths (rounded to 2 dp); <code>low_rapid_count</code> = <code>G0</code> moves where <code>start_z &lt; safe_z_mm</code> or <code>end_z &lt; safe_z_mm</code>.</li>
+          <li><strong>Equal-aspect plot tip:</strong> Call <code>ax.set_aspect("equal")</code> on the XY subplot so circles and squares keep true proportions.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> 4-step text line cleaning &amp; token parsing using standard string operations, modal <code>(X, Y, Z, F, G0/G1)</code> segment builder, envelope &amp; low-rapid checks, NumPy 3D distance (<code>np.sqrt(dx**2 + dy**2 + dz**2)</code>) and machining time, 2-panel XY + Z plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> <code>np.linalg.norm</code> shorthand, per-Z-depth summary table formatting, color-coding cuts by feed rate, <code>G2</code>/<code>G3</code> arc interpolation, JSON export, and <code>argparse</code> CLI flags (<code>--rapid-rate</code>, <code>--x-max</code>, <code>--y-max</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +113,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Break the analyzer into 7 pure functions (<code>read_gcode_lines</code>, <code>parse_gcode_line</code>, <code>build_toolpath_segments</code>, <code>check_envelope_limits</code>, <code>compute_toolpath_stats</code>, <code>plot_toolpath_2d</code>, <code>write_machining_report</code>), specify I/O contracts, and draw the dependency graph.</p>
+            <p>Break the analyzer into 7 focused, testable pipeline stages (<code>read_gcode_lines</code>, <code>parse_gcode_line</code>, <code>build_toolpath_segments</code>, <code>check_envelope_limits</code>, <code>compute_toolpath_stats</code>, <code>plot_toolpath_2d</code>, <code>write_machining_report</code>), specify I/O contracts, and draw the dependency graph wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -139,7 +156,7 @@
             <a class="link-pill" href="../w11/">Week 11 lesson</a>
           </div>
           <div class="step-body">
-            <p>Time parsing and geometry stages with <code>time.perf_counter()</code> on a multi-thousand-line toolpath (compare loop distance vs NumPy vectorized <code>np.linalg.norm</code>). Split into clean <code>src/</code> modules with <code>if __name__ == "__main__":</code>.</p>
+            <p>Time parsing and geometry stages with <code>time.perf_counter()</code> on a multi-thousand-line toolpath (compare Python loop distance vs NumPy vectorized <code>np.sqrt(dx**2 + dy**2 + dz**2)</code>; optional: <code>np.linalg.norm</code>). Split into clean <code>src/</code> modules with <code>if __name__ == "__main__":</code>.</p>
           </div>
         </li>
 
@@ -151,7 +168,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Add an extension: Z-level pass breakdown table, JSON summary export, or CLI options (<code>--rapid-rate</code>, <code>--x-max</code>, <code>--y-max</code>). Present and run live on a fresh G-code file in Week 14 with one live modification.</p>
+            <p><strong>Required core:</strong> Extend the analyzer to count distinct negative Z cutting depths (<code>z_pass_count</code>) and flag rapid moves below <code>CONFIG["safe_z_mm"]</code> (<code>low_rapid_count</code>). <em>(Optional extension: per-Z breakdown table, JSON export, or CLI flags <code>--rapid-rate</code>, <code>--x-max</code>, <code>--y-max</code>.)</em> Present and run live on a fresh G-code file in Week 14 with one live modification.</p>
           </div>
         </li>
       </ol>
@@ -271,21 +288,21 @@ M30</code></pre>
 
       <pre><code>"""CP2 Project 03: CNC G-Code Statistics &amp; Toolpath Plotter (starter)."""
 
-from pathlib import Path
-from typing import Any
 import numpy as np
 import matplotlib.pyplot as plt
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "x_limits_mm": (0.0, 300.0),
     "y_limits_mm": (0.0, 200.0),
     "z_limits_mm": (-50.0, 80.0),
     "rapid_mm_per_min": 3000.0,
+    "default_feed_mm_per_min": 300.0,
     "start_pos_mm": (0.0, 0.0, 0.0),
+    "safe_z_mm": 2.0,
 }
 
 
-def read_gcode_lines(gcode_path: Path) -&gt; list[str]:
+def read_gcode_lines(gcode_path):
     """Read raw text lines from a .gcode file.
 
     Raises:
@@ -296,76 +313,60 @@ def read_gcode_lines(gcode_path: Path) -&gt; list[str]:
     raise NotImplementedError("Implement read_gcode_lines in Week 05")
 
 
-def parse_gcode_line(line: str, line_num: int) -&gt; dict[str, Any]:
+def parse_gcode_line(line, line_num):
     """Strip comments and parse one G-code block into structured tokens.
 
     Returns:
         Dict with line_num, command (e.g. 'G0', 'G1', 'M3', or None),
         numeric params dict (X, Y, Z, F, S), and list of parse errors.
     """
-    # TODO (Weeks 05-06): Strip ';...' and '(...)', parse letter+float pairs.
+    # TODO (Weeks 05-06): Strip '(...)' then ';...', parse letter+float pairs.
     raise NotImplementedError("Implement parse_gcode_line in Weeks 05-06")
 
 
-def build_toolpath_segments(
-    parsed_lines: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], list[str]]:
+def build_toolpath_segments(parsed_lines, config):
     """Track modal XYZ/F/G-mode state and build start-&gt;end motion segments.
 
     Returns:
-        Tuple of (segments, warnings_list).
+        Tuple (segments_list, warnings_list).
     """
-    # TODO (Week 06): Carry modal state forward and record motion segments.
+    # TODO (Week 06): Carry modal state forward on valid lines only.
     raise NotImplementedError("Implement build_toolpath_segments in Week 06")
 
 
-def check_envelope_limits(
-    segments: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; list[dict[str, Any]]:
+def check_envelope_limits(segments, config):
     """Return every segment whose target point violates XYZ work limits."""
     # TODO (Week 06): Check x, y, z against config limit tuples.
     raise NotImplementedError("Implement check_envelope_limits in Week 06")
 
 
-def compute_toolpath_stats(
-    segments: list[dict[str, Any]],
-    parsed_lines: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; dict[str, Any]:
+def compute_toolpath_stats(segments, parsed_lines, config):
     """Compute rapid/cut distances (mm), times (s), bounding box, cmd counts."""
     # TODO (Week 07): Use NumPy arrays for 3D lengths, times, and min/max bounds.
     raise NotImplementedError("Implement compute_toolpath_stats in Week 07")
 
 
-def plot_toolpath_2d(
-    segments: list[dict[str, Any]],
-    output_png: Path,
-) -&gt; None:
+def plot_toolpath_2d(segments, output_png):
     """Save 2-panel plot: XY toolpath (equal aspect) and Z vs path distance."""
     # TODO (Week 08): Draw rapid moves dashed, cutting moves solid, label axes.
     raise NotImplementedError("Implement plot_toolpath_2d in Week 08")
 
 
-def write_machining_report(
-    stats: dict[str, Any],
-    envelope_violations: list[dict[str, Any]],
-    warnings: list[str],
-) -&gt; str:
+def write_machining_report(stats, envelope_violations, warnings):
     """Format a pre-flight CNC verification summary string."""
     # TODO (Week 08): Return readable summary of travel, time, and safety flags.
     raise NotImplementedError("Implement write_machining_report in Week 08")
 
 
-def run_pipeline(gcode_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all G-code analysis stages cleanly."""
+def run_pipeline(gcode_path, output_png, config):
+    """Coordinate all G-code analysis stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Connect leaf functions and return report text.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI flags and call run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 

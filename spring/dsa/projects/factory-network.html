@@ -75,7 +75,7 @@
 
     <section id="goal" aria-labelledby="h-goal">
       <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
-      <p>A factory floor connects <code>V</code> stations (CNC cells, paint booths, chargers, tool cribs, PLC cabinets) through <code>E</code> service corridors. When equipment fails or a corridor is closed for safety lockout, maintenance technicians need to: (1) dispatch the highest-severity repair ticket next, (2) find the fewest-corridor unweighted route avoiding closed stations, (3) detect isolated islands cut off from the maintenance bay, and (4) check whether a safety ring still has backup redundancy (cycles).</p>
+      <p>A factory floor connects <code>V</code> stations (CNC cells, paint booths, chargers, tool cribs, PLC cabinets) through <code>E</code> service corridors. When equipment fails or a corridor is closed for safety lockout, maintenance technicians need to: (1) dispatch the highest-severity repair ticket next, (2) find the fewest-corridor unweighted route avoiding closed stations, (3) detect isolated islands cut off from the maintenance bay, and (4) check whether the hub&rsquo;s open subnetwork still has backup redundancy (using a simple CORE BFS edge-vs-vertex count; optional DFS cycle detection bonus).</p>
       <p><em>Scope note:</em> All routes in DSA use unweighted hop counts via BFS and DFS. Weighted corridor distances (Dijkstra) and minimum-cost cabling trees (MST) are taught in third-year <a href="../../../aa/">Algorithm Analysis (AA)</a>.</p>
 
       <div class="table-wrap">
@@ -134,6 +134,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Flat edge-list scans (W4), hash adjacency list <code>adj</code> + <code>locked</code> set (W8), single ticket <code>MinHeap</code> + simple service-day <code>BST</code> (<code>insert</code>, in-order filter for <code>overdue_stations</code>, node-count <code>bst_height</code>) (W9&ndash;11), and unweighted <code>deque</code> BFS (<code>shortest_route_bfs</code>) reused directly for <code>component_count</code>, <code>isolated_stations</code>, and the 3-line CORE edge-vs-vertex check <code>E_comp &gt;= V_comp</code> for <code>has_backup_cycle</code> (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys without requiring parent-tracking DFS cycle theory or an adjacency matrix.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> Undirected parent-tracking DFS cycle detection, parallel <code>O(V&sup2;)</code> Adjacency Matrix implementation &amp; benchmark, single-point-of-failure lockout analysis, and multi-hub multi-source BFS.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive Flat Edge-List Baseline</div>
@@ -154,15 +160,15 @@
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Shortest-Hop BFS, Connected Components &amp; Cycle Check</div>
+          <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Shortest-Hop BFS, Connected Components &amp; Backup-Loop Check (CORE)</div>
           <div class="step-body">
-            <p>Implement full <code>FactoryGraph</code> (<a href="../w12/">Week 12</a>): (1) <strong>BFS</strong> with <code>collections.deque</code> to find the fewest-hop maintenance route between any two open stations, (2) <strong>DFS</strong> to partition open stations into connected components and list every isolated station unreachable from <code>MAINT_BAY</code>, and (3) undirected cycle check to verify whether a subnetwork still has redundant backup loops. Also compare adjacency list vs adjacency matrix memory and step counts on sparse graphs.</p>
+            <p>Implement <code>FactoryGraph</code> (<a href="../w12/">Week 12</a>) using CORE unweighted <code>collections.deque</code> BFS: (1) <strong>shortest route</strong> between two open stations skipping <code>locked</code> stations, (2) <strong>connected components &amp; isolated stations</strong> by looping over <code>OPEN</code> stations and running your same CORE BFS from each unvisited open station (stations unreachable from <code>MAINT_BAY</code> are isolated), and (3) <strong>backup-loop check (<code>has_backup_cycle</code>)</strong> using the guided CORE tree-vs-cycle rule on <code>MAINT_BAY</code>&rsquo;s BFS-reachable open component <code>comp</code>: in any connected simple undirected graph (no self-loops or duplicate edges), a cycle exists iff <code>E_comp &gt;= V_comp</code> (sum open neighbor degrees inside <code>comp</code>, divide by <code>2</code>, and check <code>&gt;= len(comp)</code>). <em>(Optional Distinction / Bonus: implement parent-tracking DFS cycle detection and an explicit <code>O(V&sup2;)</code> adjacency-matrix benchmark.)</em></p>
           </div>
         </li>
         <li class="step-item">
           <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
           <div class="step-body">
-            <p>Plot operation counts across growing sparse factory networks comparing flat edge list (<code>O(V &middot; E)</code>), adjacency matrix (<code>O(V&sup2;)</code>), and adjacency list (<code>O(V + E)</code>). Run live on an unseen factory layout and apply one live code modification.</p>
+            <p>Plot operation counts across growing sparse factory networks comparing flat edge list (<code>O(V &middot; E)</code>) and hash adjacency list (<code>O(V + E)</code>). <em>(Optional Bonus: include an <code>O(V&sup2;)</code> adjacency-matrix curve.)</em> Run live on an unseen factory layout and apply one live code modification.</p>
           </div>
         </li>
       </ol>
@@ -179,6 +185,7 @@
         <li><strong>Corridors CSV:</strong> undirected pairs <code>station_u,station_v</code>.</li>
         <li><strong>Tickets CSV:</strong> <code>ticket_id,severity,station_id,issue</code> (<code>severity</code> <code>1</code> = critical .. <code>5</code> = routine).</li>
         <li><strong>Edge cases:</strong> self-loops or duplicate corridor edges in input (ignore duplicates), disconnected components (BFS returns <code>None</code>), source or target station is <code>LOCKED</code> (route must be <code>None</code>), single-station component (no edges), and deterministic neighbor ordering (sort neighbor iteration alphabetically when tie-breaking equal-length BFS paths).</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> on the service-day BST using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -303,7 +310,8 @@ class FactoryGraph:
 
     def has_backup_cycle(self, start):
         """Return True if the open component containing start has a cycle."""
-        # TODO (Week 12): undirected DFS tracking parent node
+        # TODO (Week 12 CORE): BFS open component comp from start, count undirected edges
+        # E_comp inside comp, return E_comp >= len(comp) (Bonus: parent-tracking DFS)
         raise NotImplementedError
 
     def add_ticket(self, ticket):
@@ -324,9 +332,9 @@ class FactoryGraph:
       <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
-        <li>Why does BFS on an adjacency matrix cost <code>O(V&sup2;)</code> while BFS on your adjacency list costs <code>O(V + E)</code>? Show the difference on a sparse factory with <code>V = 400</code> stations and <code>E = 600</code> corridors.</li>
-        <li>In the public sample above, why is <code>PAINT_01</code> unreachable from <code>MAINT_BAY</code>, and how does your DFS component list expose that immediately?</li>
-        <li>In <code>has_backup_cycle</code>, why must you ignore the edge leading directly back to <code>parent</code> in an undirected graph?</li>
+        <li>Why does neighbor lookup on a flat edge list cost <code>O(E)</code> per station (<code>O(V &middot; E)</code> overall) while your hash adjacency list runs BFS in <code>O(V + E)</code>? <em>(Optional Bonus Demo: compare against an <code>O(V&sup2;)</code> adjacency matrix.)</em></li>
+        <li>In the public sample above, why is <code>PAINT_01</code> unreachable from <code>MAINT_BAY</code>, and how does your BFS component loop expose that immediately?</li>
+        <li>Explain why a connected simple undirected component of <code>V_c</code> open stations has a backup cycle if and only if it has at least <code>V_c</code> undirected edges (<code>E_c &gt;= V_c</code>). <em>(Optional Bonus Demo: explain parent-tracking DFS if implemented.)</em></li>
         <li>What changes if you sort neighbors alphabetically before pushing them in BFS vs iterating a Python <code>set</code> in arbitrary hash order?</li>
       </ul>
 
