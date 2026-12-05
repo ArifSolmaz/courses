@@ -1134,23 +1134,122 @@
     const showSidePanel = state.showFbd && w >= 540;
     const showBottomPanel = state.showFbd && !showSidePanel && w >= 410 && h >= 420;
     const pendH = showBottomPanel ? Math.round(h * 0.56) : h;
-    const panelW = showSidePanel ? Math.min(266, Math.max(226, Math.round(w * 0.295))) : 0;
+    const panelW = showSidePanel ? Math.min(256, Math.max(218, Math.round(w * 0.278))) : 0;
     const panelX = showSidePanel ? w - panelW - 12 : w;
     const mainRight = showSidePanel ? panelX - 10 : w - 8;
     const mainLeft = 8;
     const mainW = Math.max(120, mainRight - mainLeft);
 
     const placer = createLabelPlacer(ctx, mainRight, pendH, 4);
-    const pivX = mainLeft + mainW * (state.showFbd && !narrow ? 0.46 : 0.50);
-    const pivY = short ? 20 : (showBottomPanel ? 26 : 32);
+    const pivX = mainLeft + mainW * (state.showFbd && !narrow ? 0.48 : 0.50);
+    const barW = Math.min(mainW * 0.52, narrow ? 162 : 252);
+    const barH = short ? 10 : 14;
 
-    // Ceiling bar
+    // Reserve Compare B / 2x Charges ghost overlay box top-left FIRST with generous padding
+    let ghostBox = null;
+    if (state.ghost) {
+      const g = state.ghost;
+      const dTh = state.thetaDeg - g.thetaDeg;
+      const line1 = "CASE B GHOST";
+      const line2 = "θ_{B}=" + g.thetaDeg.toFixed(1) + "° Δθ=" + (dTh >= 0 ? "+" : "") + dTh.toFixed(1) + "°";
+      const line3 = (narrow || showBottomPanel) ? "" : ("r_{B}=" + fmtSI(g.r, "m", { sig: 3 }) + " F_{e,B}=" + fmtSI(g.Fe, "N", { sig: 2 }));
+      ctx.save();
+      ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const padX = narrow ? 10 : 12;
+      const padY = narrow ? 7 : 9;
+      const gw = Math.min(mainW - 24, Math.max(
+        measureRich(ctx, line1),
+        measureRich(ctx, line2),
+        line3 ? measureRich(ctx, line3) : 0
+      ) + padX * 2);
+      const gh = line3 ? (padY * 2 + 48) : (padY * 2 + 30);
+      ghostBox = { x: narrow ? 10 : 14, y: narrow ? 8 : 14, w: gw, h: gh, padX, padY, line1, line2, line3 };
+      placer.reserve(ghostBox.x - 4, ghostBox.y - 4, ghostBox.w + 8, ghostBox.h + 8);
+      ctx.restore();
+    }
+
+    // Active regime / validity flags
+    const isAttract = state.q1 * state.q2 < 0;
+    const isZeroQ = state.q1 * state.q2 === 0;
+    const isContact = state.inContact;
+    const isNear90 = !isContact && state.q1 * state.q2 > 0 && state.thetaDeg > 78;
+    const bannerY = pendH - 18;
+    const hasBottomBanner = isContact || isNear90;
+
+    // Adaptive, vertically centred pendulum geometry (~70-85% of scene height in default state)
+    const mg = state.m * state.g;
+    const maxF = Math.max(mg, state.Fe, state.T, state.N, 1e-12);
+    const ballR = narrow ? 13 : Math.min(22, Math.max(16, 12.5 + 2.5 * Math.cbrt(state.m * 1000)));
+    // Smooth responsive L factor: 0.74 at L=15cm, ~0.92 at default L=50cm, 1.00 at L>=100cm
+    const lNorm = Math.min(1, Math.max(0, (state.L - 0.15) / 0.85));
+    const lFactor = 0.74 + 0.26 * Math.pow(lNorm, 0.36);
+    const bottomBannerPad = hasBottomBanner ? 44 : 16;
+
+    // Smooth display-only angle cap (physics state.thetaRad is NEVER altered!)
+    const VIS_CAP_START = 68 * Math.PI / 180;
+    const VIS_CAP_MAX   = 74 * Math.PI / 180;
+    let visThetaRad = state.thetaRad;
+    let displayCapped = false;
+    if (!isContact && visThetaRad > VIS_CAP_START) {
+      const frac = Math.min(1, (visThetaRad - VIS_CAP_START) / (Math.PI / 2 - VIS_CAP_START));
+      visThetaRad = VIS_CAP_START + (VIS_CAP_MAX - VIS_CAP_START) * frac;
+      displayCapped = state.thetaDeg > 78;
+    }
+
+    const visSin = isContact ? 0 : Math.sin(visThetaRad);
+    const visCos = isContact ? 1 : Math.cos(visThetaRad);
+
+    // Clear horizontal margins so balls, charge tags, and Fe arrow stay cleanly inside main stage
+    const availL = Math.max(46, pivX - mainLeft - ballR - (narrow ? 26 : 34));
+    const availR = Math.max(54, mainRight - pivX - ballR - (narrow ? 34 : (state.showFbd ? 74 : 42)));
+    const availX = Math.min(availL, availR);
+
+    // Clear top bound: keep ceiling bar strictly clear of the top-left ghost box if horizontally overlapping
+    const barLeftX = pivX - barW / 2;
+    const ghostOverlapsBarX = ghostBox && (ghostBox.x + ghostBox.w + 10 > barLeftX);
+    const minPivY = Math.max(
+      short ? 18 : (showBottomPanel ? 24 : 32),
+      ghostOverlapsBarX ? (ghostBox.y + ghostBox.h + barH + 10) : 0
+    );
+
+    // Estimated vertical space needed below ball center (ballR + mg arrow + r-dimension line)
+    const showRDim = !isContact && state.thetaRad > 0.02;
+    const estMgPx = state.showFbd ? (narrow ? 42 : (showBottomPanel ? 64 : 108)) : 0;
+    const estBelowBall = ballR + (state.showFbd
+      ? (showRDim ? (estMgPx + (narrow ? 24 : 36)) : (estMgPx + 20))
+      : (showRDim ? (narrow ? 34 : 46) : 20));
+    const usableH = Math.max(80, pendH - minPivY - bottomBannerPad - estBelowBall);
+
+    // Scale string length generously to fill ~74-82% of scene height at default while adapting to L & theta
+    const targetDropY = usableH * (narrow ? 0.90 : 0.92);
+    const maxStrByY = targetDropY / Math.max(0.28, visCos);
+    const maxStrByX = visSin > 0.04 ? (availX / visSin) : targetDropY;
+    let strLenPx = Math.min(maxStrByY, maxStrByX, pendH * (narrow ? 0.72 : 0.84)) * lFactor;
+    strLenPx = Math.max(narrow ? 68 : (showBottomPanel ? 90 : 156), strLenPx);
+    if (visSin > 0.02 && strLenPx * visSin > availX) {
+      strLenPx = availX / visSin;
+    }
+
+    const minDropY = Math.max(ballR + (narrow ? 24 : 42), pendH * (narrow ? 0.16 : 0.14));
+    const finalDrop = isContact
+      ? Math.min(usableH, Math.max(minDropY, strLenPx * 0.96))
+      : Math.min(usableH, Math.max(minDropY, strLenPx * visCos));
+    const offset = isContact
+      ? ballR
+      : Math.max(ballR + 4, Math.min(availX, strLenPx * visSin));
+
+    // Vertically centre the full assembly [pivY - barH .. pivY + finalDrop + estBelowBall] in [topArea .. pendH - bottomBannerPad]
+    const totalAssemblyH = barH + finalDrop + estBelowBall;
+    const availCenterBandH = pendH - bottomBannerPad;
+    const idealPivY = Math.round((availCenterBandH - totalAssemblyH) * 0.50) + barH;
+    const maxPivY = Math.max(minPivY, pendH - bottomBannerPad - estBelowBall - finalDrop);
+    const pivY = Math.max(minPivY, Math.min(maxPivY, idealPivY));
+
+    // Draw Ceiling bar at centered pivY (strictly clear of ghostBox)
     ctx.save();
     ctx.fillStyle = "#e7e4dc";
     ctx.strokeStyle = "#b8b2a6";
     ctx.lineWidth = 1.6;
-    const barW = Math.min(mainW * 0.56, narrow ? 170 : 270);
-    const barH = short ? 10 : 14;
     ctx.fillRect(pivX - barW / 2, pivY - barH, barW, barH);
     ctx.beginPath();
     ctx.moveTo(pivX - barW / 2, pivY);
@@ -1168,92 +1267,20 @@
     placer.reserve(pivX - barW / 2 - 2, pivY - barH - 2, barW + 4, barH + 4);
     if (inCanvas(pivX, pivY, w, h)) markDrawn("ceiling");
 
-    // Reserve Compare B badge area top-left FIRST if active
-    let ghostBox = null;
-    if (state.ghost) {
-      const g = state.ghost;
-      const dTh = state.thetaDeg - g.thetaDeg;
-      const line1 = "CASE B GHOST";
-      const line2 = "θ_{B}=" + g.thetaDeg.toFixed(1) + "° Δθ=" + (dTh >= 0 ? "+" : "") + dTh.toFixed(1) + "°";
-      const line3 = (narrow || showBottomPanel) ? "" : ("r_{B}=" + fmtSI(g.r, "m", { sig: 3 }) + " F_{e,B}=" + fmtSI(g.Fe, "N", { sig: 2 }));
-      ctx.save();
-      ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      const gw = Math.min(mainW - 16, Math.max(
-        measureRich(ctx, line1),
-        measureRich(ctx, line2),
-        line3 ? measureRich(ctx, line3) : 0
-      ) + 18);
-      const gh = line3 ? 56 : 38;
-      ghostBox = { x: 10, y: 6, w: gw, h: gh, line1, line2, line3 };
-      placer.reserve(ghostBox.x - 2, ghostBox.y - 2, ghostBox.w + 4, ghostBox.h + 4);
-      ctx.restore();
-    }
-
-    // Active regime / validity flags
-    const isAttract = state.q1 * state.q2 < 0;
-    const isZeroQ = state.q1 * state.q2 === 0;
-    const isContact = state.inContact;
-    const isNear90 = !isContact && state.q1 * state.q2 > 0 && state.thetaDeg > 78;
-    const bannerY = pendH - 18;
-    const hasBottomBanner = isContact || isNear90;
-
-    // Geometry computation — fill >= 65% of main stage cleanly (G5) and cap DISPLAY angle only for theta -> 90°
-    const mg = state.m * state.g;
-    const maxF = Math.max(mg, state.Fe, state.T, state.N, 1e-12);
-    const ballR = narrow ? 13 : Math.min(22, Math.max(15, 12 + 2.5 * Math.cbrt(state.m * 1000)));
-    const lFactor = 0.78 + 0.22 * Math.min(1, Math.max(0.15, state.L / 1.0));
-    const bottomBannerPad = hasBottomBanner ? 44 : 18;
-    const belowBallPad = (state.showFbd ? (narrow ? 46 : (showBottomPanel ? 58 : 112)) : (narrow ? 28 : 42)) + bottomBannerPad;
-
-    // Smooth display-only angle cap (physics state.thetaRad is NEVER altered!)
-    const VIS_CAP_START = 68 * Math.PI / 180;
-    const VIS_CAP_MAX   = 74 * Math.PI / 180;
-    let visThetaRad = state.thetaRad;
-    let displayCapped = false;
-    if (!isContact && visThetaRad > VIS_CAP_START) {
-      const frac = Math.min(1, (visThetaRad - VIS_CAP_START) / (Math.PI / 2 - VIS_CAP_START));
-      visThetaRad = VIS_CAP_START + (VIS_CAP_MAX - VIS_CAP_START) * frac;
-      displayCapped = state.thetaDeg > 78;
-    }
-
-    const visSin = isContact ? 0 : Math.sin(visThetaRad);
-    const visCos = isContact ? 1 : Math.cos(visThetaRad);
-
-    const availL = Math.max(46, pivX - mainLeft - ballR - (narrow ? 34 : 68));
-    const availR = Math.max(54, mainRight - pivX - ballR - (narrow ? 44 : (state.showFbd ? 104 : 64)));
-    const availX = Math.min(availL, availR);
-    const availDropY = Math.max(66, pendH - pivY - ballR - belowBallPad);
-
-    const maxStrByY = availDropY / Math.max(0.32, visCos);
-    const maxStrByX = visSin > 0.04 ? (availX / visSin) : availDropY;
-    let strLenPx = Math.min(maxStrByY, maxStrByX, pendH * (narrow ? 0.68 : 0.78)) * lFactor;
-    strLenPx = Math.max(narrow ? 72 : (showBottomPanel ? 96 : 156), strLenPx);
-    if (visSin > 0.02 && strLenPx * visSin > availX) {
-      strLenPx = availX / visSin;
-    }
-
-    const ghostClearDrop = ghostBox ? (ghostBox.y + ghostBox.h + ballR + 14 - pivY) : 0;
-    const minDropY = Math.max(ballR + (narrow ? 26 : 42), ghostClearDrop, pendH * (narrow ? 0.16 : 0.14));
-    const finalDrop = isContact
-      ? Math.min(availDropY, Math.max(minDropY, strLenPx * 0.96))
-      : Math.min(availDropY, Math.max(minDropY, strLenPx * visCos));
-    const offset = isContact
-      ? ballR
-      : Math.max(ballR + 4, Math.min(availX, strLenPx * visSin));
-
+    const availDropY = Math.max(60, pendH - pivY - bottomBannerPad - estBelowBall);
     const xL = pivX - offset;
     const xR = pivX + offset;
     const yB = pivY + finalDrop;
 
     // Common vector length scale on main stage (visible length measured from ball rim, min 18 px per G3!)
-    const rightSpace = Math.max(40, mainRight - (xR + ballR) - 16);
-    const downSpace  = Math.max(40, (pendH - bottomBannerPad) - (yB + ballR) - 16);
+    const rightSpace = Math.max(40, mainRight - (xR + ballR) - 14);
+    const downSpace  = Math.max(40, (pendH - bottomBannerPad) - (yB + ballR) - (showRDim ? 32 : 16));
     const upSpace    = Math.max(40, Math.hypot(pivX - xR, pivY - yB) - ballR - 8);
     let maxVecPx = narrow
       ? Math.min(54, rightSpace * 0.85, downSpace * 0.85)
       : (showBottomPanel
         ? Math.min(82, rightSpace * 0.85, downSpace * 0.85)
-        : Math.min(138, Math.max(76, Math.min(rightSpace * 0.88, Math.max(downSpace * 0.86, upSpace * 0.72)))));
+        : Math.min(138, Math.max(76, Math.min(rightSpace * 0.90, Math.max(downSpace * 0.92, upSpace * 0.72)))));
     const forceScale = maxVecPx / maxF;
 
     let mainClamped = false;
@@ -1279,7 +1306,8 @@
     // Draw Compare Case B ghost if active
     if (state.ghost) {
       const g = state.ghost;
-      const gFactor = 0.78 + 0.22 * Math.min(1, Math.max(0.15, g.L / 1.0));
+      const gNorm = Math.min(1, Math.max(0, (g.L - 0.15) / 0.85));
+      const gFactor = 0.74 + 0.26 * Math.pow(gNorm, 0.36);
       const gStrPx = Math.min(strLenPx * (gFactor / Math.max(0.1, lFactor)), Math.max(strLenPx, availDropY));
       let gTh = g.thetaRad;
       if (gTh > VIS_CAP_START) {
@@ -1526,21 +1554,23 @@
         displayCapped ? "Gravity negligible (θ → 90°, display angle capped)" : "Gravity negligible (θ → 90°)", "warn");
     }
 
-    // 2. Draw Compare B ghost box (already reserved above)
+    // 2. Draw Compare B ghost box (already reserved above with generous padding)
     if (ghostBox) {
       ctx.save();
-      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.fillStyle = "rgba(255,255,255,0.96)";
       ctx.strokeStyle = "#6d28d9";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(ghostBox.x, ghostBox.y, ghostBox.w, ghostBox.h, 5); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.roundRect(ghostBox.x, ghostBox.y, ghostBox.w, ghostBox.h, 6); ctx.fill(); ctx.stroke();
+      const gx = ghostBox.x + ghostBox.padX;
+      const gy = ghostBox.y + ghostBox.padY;
       ctx.fillStyle = "#6d28d9";
       ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      drawRich(ctx, ghostBox.line1, ghostBox.x + 8, ghostBox.y + 6, { align: "left", baseline: "top" });
+      drawRich(ctx, ghostBox.line1, gx, gy, { align: "left", baseline: "top" });
       ctx.fillStyle = "#1e1c1a";
       ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      drawRich(ctx, ghostBox.line2, ghostBox.x + 8, ghostBox.y + 22, { align: "left", baseline: "top" });
+      drawRich(ctx, ghostBox.line2, gx, gy + 17, { align: "left", baseline: "top" });
       if (ghostBox.line3) {
-        drawRich(ctx, ghostBox.line3, ghostBox.x + 8, ghostBox.y + 39, { align: "left", baseline: "top" });
+        drawRich(ctx, ghostBox.line3, gx, gy + 34, { align: "left", baseline: "top" });
       }
       ctx.restore();
     }
@@ -1549,12 +1579,13 @@
     const q1Txt = "q_{1}=" + fmtSI(state.q1, "C", { sig: 3, zeroPrefix: "µ" });
     const q2Txt = "q_{2}=" + fmtSI(state.q2, "C", { sig: 3, zeroPrefix: "µ" });
     const qFont = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-    placer.place(q1Txt, xL - ballR - 8, yB, {
-      font: qFont, align: "right",
-      offsets: [
-        [0, 0], [0, -24], [0, 24], [ballR + 8, ballR + 20], [ballR + 8, -(ballR + 20)],
-        [0, 42], [0, -42]
-      ]
+    const q1W = (() => { ctx.save(); ctx.font = qFont; const r = measureRich(ctx, q1Txt); ctx.restore(); return r; })();
+    const q1FitsLeft = (xL - ballR - 10 - q1W) >= (mainLeft + 2);
+    placer.place(q1Txt, q1FitsLeft ? (xL - ballR - 8) : xL, q1FitsLeft ? yB : (yB + ballR + 18), {
+      font: qFont, align: q1FitsLeft ? "right" : "center",
+      offsets: q1FitsLeft
+        ? [[0, 0], [0, -24], [0, 24], [ballR + 8, ballR + 20], [ballR + 8, -(ballR + 20)], [0, 42], [0, -42]]
+        : [[0, 0], [10, 0], [0, -(ballR * 2 + 34)], [16, 16], [16, -(ballR * 2 + 34)]]
     });
     const q2PreferRight = !state.showFbd || (!isContact && feVisPx < 8);
     placer.place(q2Txt, q2PreferRight ? xR + ballR + 8 : xR - 4, q2PreferRight ? yB : yB + ballR + 22, {
@@ -1680,56 +1711,87 @@
       let triClamped = false;
 
       if (isContact) {
-        // 4-force free-body balance diagram centered in box
+        // Enlarged 4-force free-body balance diagram centered in box with collision-checked labels
         const ox = cx + cw * 0.50;
-        const oy = innerT + innerH * 0.48;
-        const maxArmX = Math.max(28, (cw - 64) * 0.46);
-        const maxArmY = Math.max(26, innerH * 0.40);
-        const maxArm = Math.min(maxArmX, maxArmY);
-        const fMaxC = Math.max(state.Fe, state.N, state.T, mg, 1e-12);
-        const cScale = maxArm / fMaxC;
-        function cLen(val) {
-          if (!(val > 1e-15)) return 0;
-          const r = val * cScale;
-          if (r < MIN_ARROW_PX) { triClamped = true; return MIN_ARROW_PX; }
-          if (r > maxArm) { triClamped = true; return maxArm; }
-          return r;
-        }
-        const lT  = cLen(state.T);
-        const lMg = cLen(mg);
-        const lFe = cLen(state.Fe);
-        const lN  = cLen(state.N);
+        const oy = innerT + innerH * 0.50;
+        const maxArmX = Math.max(38, (cw - 32) * 0.44);
+        const maxArmY = Math.max(36, innerH * 0.43);
+        const contactMinX = Math.min(maxArmX * 0.62, isCompactCard ? 36 : 56);
+        const contactMinY = Math.min(maxArmY * 0.62, isCompactCard ? 34 : 56);
+        const fMaxH = Math.max(state.Fe, state.N, 1e-15);
+        const fMaxV = Math.max(state.T, mg, 1e-15);
+        const fMaxAll = Math.max(fMaxH, fMaxV, 1e-15);
+        const cScale = Math.min(maxArmX, maxArmY) / fMaxAll;
 
+        function cLenAxis(val, axisMax, axisMin) {
+          if (!(val > 1e-15)) return 0;
+          const raw = val * cScale;
+          if (raw < axisMin) { triClamped = true; return axisMin; }
+          if (raw > axisMax) { triClamped = true; return axisMax; }
+          return raw;
+        }
+        // If horizontal forces dominate vertical (or vice versa), expand the larger pair to fill box nicely
+        const hScaleBoost = (fMaxH >= fMaxV) ? (maxArmX / fMaxH) : cScale;
+        const vScaleBoost = (fMaxV > fMaxH) ? (maxArmY / fMaxV) : cScale;
+        const lFe = state.Fe > 1e-15 ? Math.min(maxArmX, Math.max(contactMinX, state.Fe * hScaleBoost)) : 0;
+        const lN  = state.N  > 1e-15 ? Math.min(maxArmX, Math.max(contactMinX, state.N  * hScaleBoost)) : 0;
+        const lT  = state.T  > 1e-15 ? Math.min(maxArmY, Math.max(contactMinY, state.T  * vScaleBoost)) : 0;
+        const lMg = mg       > 1e-15 ? Math.min(maxArmY, Math.max(contactMinY, mg       * vScaleBoost)) : 0;
+        if (Math.abs(lFe / Math.max(1e-15, state.Fe) - lT / Math.max(1e-15, state.T)) / Math.max(1e-12, lT / Math.max(1e-15, state.T)) > 0.08) {
+          triClamped = true;
+        }
+
+        // Draw all 4 arrows and reserve shafts + arrowheads + origin in tPlacer
         if (lT > 0) {
-          drawArrow(ctx, ox, oy, ox, oy - lT, "#0369a1", 2.6, 9);
-          tPlacer.reserve(ox - 6, oy - lT - 6, 12, 12);
+          drawArrow(ctx, ox, oy, ox, oy - lT, "#0369a1", 2.8, 10);
+          tPlacer.reserve(ox - 5, oy - lT - 6, 10, lT + 6);
         }
         if (lMg > 0) {
-          drawArrow(ctx, ox, oy, ox, oy + lMg, "#44403c", 2.6, 9);
-          tPlacer.reserve(ox - 6, oy + lMg - 6, 12, 12);
+          drawArrow(ctx, ox, oy, ox, oy + lMg, "#44403c", 2.8, 10);
+          tPlacer.reserve(ox - 5, oy, 10, lMg + 6);
         }
+        const feDir = isAttract ? -1 : 1;
         if (lFe > 0) {
-          const dir = isAttract ? -1 : 1;
-          drawArrow(ctx, ox, oy, ox + dir * lFe, oy, "#c2410c", 2.6, 9);
-          tPlacer.reserve(ox + dir * lFe - 6, oy - 6, 12, 12);
+          const xEnd = ox + feDir * lFe;
+          drawArrow(ctx, ox, oy, xEnd, oy, "#c2410c", 2.8, 10);
+          tPlacer.reserve(Math.min(ox, xEnd) - 6, oy - 5, lFe + 12, 10);
         }
+        const nOffY = (!isAttract && lFe > 0) ? 9 : 0;
         if (lN > 0) {
-          const nOffY = (!isAttract && lFe > 0) ? 7 : 0;
-          drawArrow(ctx, ox, oy + nOffY, ox + lN, oy + nOffY, "#15803d", 2.6, 9);
-          tPlacer.reserve(ox + lN - 6, oy + nOffY - 6, 12, 12);
+          const xEnd = ox + lN;
+          drawArrow(ctx, ox, oy + nOffY, xEnd, oy + nOffY, "#15803d", 2.8, 10);
+          tPlacer.reserve(ox, oy + nOffY - 5, lN + 6, 10);
         }
         ctx.fillStyle = "#1e1c1a";
-        ctx.beginPath(); ctx.arc(ox, oy, 3.6, 0, Math.PI * 2); ctx.fill();
-        tPlacer.reserve(ox - 6, oy - 6, 12, 12);
+        ctx.beginPath(); ctx.arc(ox, oy, 4.2, 0, Math.PI * 2); ctx.fill();
+        tPlacer.reserve(ox - 8, oy - 8, 16, 16);
 
-        const lblF = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-        if (lT > 0) tPlacer.place("T", ox + 12, oy - lT * 0.55 - 4, { font: lblF, color: "#0369a1", align: "left", bg: "rgba(255,255,255,0.88)" });
-        if (lMg > 0) tPlacer.place("mg", ox - 12, oy + lMg * 0.55 + 4, { font: lblF, color: "#44403c", align: "right", bg: "rgba(255,255,255,0.88)" });
-        if (lFe > 0) {
-          const dir = isAttract ? -1 : 1;
-          tPlacer.place("F_{e}", ox + dir * (lFe * 0.55 + 4), oy - 14, { font: lblF, color: "#c2410c", bg: "rgba(255,255,255,0.88)" });
+        // Place all 4 labels through tPlacer collision pass with generous clearance from center & arrowheads
+        const lblF = "700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        if (lT > 0) {
+          tPlacer.place("T", ox + 14, oy - lT * 0.62, {
+            font: lblF, color: "#0369a1", align: "left", bg: "rgba(255,255,255,0.92)",
+            offsets: [[0, 0], [0, -14], [-28, 0], [6, -24], [-32, -14]]
+          });
         }
-        if (lN > 0) tPlacer.place("N", ox + lN * 0.55 + 4, oy + 16, { font: lblF, color: "#15803d", bg: "rgba(255,255,255,0.88)" });
+        if (lMg > 0) {
+          tPlacer.place("mg", ox - 14, oy + lMg * 0.62, {
+            font: lblF, color: "#44403c", align: "right", bg: "rgba(255,255,255,0.92)",
+            offsets: [[0, 0], [0, 14], [28, 0], [-6, 22], [32, 14]]
+          });
+        }
+        if (lFe > 0) {
+          tPlacer.place("F_{e}", ox + feDir * (lFe * 0.58), oy - 16, {
+            font: lblF, color: "#c2410c", align: "center", bg: "rgba(255,255,255,0.92)",
+            offsets: [[0, 0], [0, -10], [feDir * 12, -14], [0, 32], [feDir * 14, 32]]
+          });
+        }
+        if (lN > 0) {
+          tPlacer.place("N", ox + lN * 0.58, oy + nOffY + 18, {
+            font: lblF, color: "#15803d", align: "center", bg: "rgba(255,255,255,0.92)",
+            offsets: [[0, 0], [0, 10], [12, 14], [0, -34], [14, -34]]
+          });
+        }
         markDrawn("force_triangle");
       } else if (state.Fe > 0 && mg > 0) {
         // Auto-enlarge triangle to fill ~78% of box area (G5), with >= 18px min leg (G3)
