@@ -285,37 +285,45 @@
       "estimated_minutes": 10,
       "activity_type": "code",
       "activity_family": "code",
-      "title": "Welcome to PyQuest DSA: Count Scan Steps",
-      "prompt": "Welcome to PyQuest DSA! In this course you will BUILD data structures, WATCH them step by step, and MEASURE their operation counts.\n\nWrite `count_scan_steps(readings, target)` that checks items from index `0` onward and returns how many elements were inspected until `target` is found (inclusive). If `target` is not in `readings`, return `len(readings)`.",
-      "task": "Welcome to PyQuest DSA! In this course you will BUILD data structures, WATCH them step by step, and MEASURE their operation counts.\n\nWrite `count_scan_steps(readings, target)` that checks items from index `0` onward and returns how many elements were inspected until `target` is found (inclusive). If `target` is not in `readings`, return `len(readings)`.",
+      "title": "Welcome to PyQuest DSA: Linear Scan Step Counter",
+      "prompt": "Welcome to PyQuest DSA! Before building custom Python classes in Week 2, start with measuring work on plain Python lists.\n\nWrite a pure function `linear_scan_count(ids, target)` that inspects elements from index `0` onward and returns a tuple `(found, steps_checked)`:\n- If `target` is found, stop immediately and return `(True, steps_checked)` (finding the item at index `0` counts as `1` step).\n- If `target` is not in `ids`, return `(False, len(ids))` (an empty list returns `(False, 0)`).",
+      "task": "Welcome to PyQuest DSA! Before building custom Python classes in Week 2, start with measuring work on plain Python lists.\n\nWrite a pure function `linear_scan_count(ids, target)` that inspects elements from index `0` onward and returns a tuple `(found, steps_checked)`:\n- If `target` is found, stop immediately and return `(True, steps_checked)` (finding the item at index `0` counts as `1` step).\n- If `target` is not in `ids`, return `(False, len(ids))` (an empty list returns `(False, 0)`).",
       "skills": [
-        "benchmark",
-        "big_o"
+        "big_o",
+        "benchmark"
       ],
       "prerequisites": [],
       "review_prerequisites": [
-        "cp1:lists",
-        "cp1:loops"
+        "cp1:loops",
+        "cp1:lists"
       ],
-      "starter": "def count_scan_steps(readings, target):\n    # Count how many elements are inspected until target is found.\n    steps = 0\n    # TODO: loop over readings, increment steps, and stop on match\n    return steps\n",
-      "starter_code": "def count_scan_steps(readings, target):\n    # Count how many elements are inspected until target is found.\n    steps = 0\n    # TODO: loop over readings, increment steps, and stop on match\n    return steps\n",
+      "starter": "def linear_scan_count(ids, target):\n    # Return (found, steps_checked) scanning ids from index 0.\n    steps = 0\n    # TODO: loop over ids, increment steps, and return (True, steps) on match\n    return False, steps\n",
+      "starter_code": "def linear_scan_count(ids, target):\n    # Return (found, steps_checked) scanning ids from index 0.\n    steps = 0\n    # TODO: loop over ids, increment steps, and return (True, steps) on match\n    return False, steps\n",
       "tests": [
         {
-          "name": "Found at index 2 (3 steps)",
-          "expr": "count_scan_steps([10, 20, 30, 40], 30)"
+          "name": "Early match at index 0 (1 step)",
+          "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S10')"
         },
         {
-          "name": "Found at index 0 (1 step)",
-          "expr": "count_scan_steps([10, 20, 30], 10)"
+          "name": "Middle match at index 2 (3 steps)",
+          "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S37')"
         },
         {
-          "name": "Missing target inspects all items",
-          "expr": "count_scan_steps([10, 20, 30, 40], 99)"
+          "name": "Last item inspects all n items",
+          "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S42')"
+        },
+        {
+          "name": "Missing target inspects all n items",
+          "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S99')"
+        },
+        {
+          "name": "Empty list checks 0 items",
+          "expr": "linear_scan_count([], 'S10')"
         }
       ],
       "hints": [
-        "Increment `steps` before checking `if item == target:` so finding the first element counts as 1 step.",
-        "If the loop finishes without finding `target`, `steps` already equals `len(readings)`."
+        "Increment `steps += 1` inside the loop BEFORE checking `if item == target:` so index 0 counts as 1 step.",
+        "If the loop ends without finding `target`, `steps` already equals `len(ids)` — return `(False, steps)`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -323,117 +331,35 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Found at index 2 (3 steps)",
-            "expr": "count_scan_steps([10, 20, 30, 40], 30)"
+            "name": "Early match at index 0 (1 step)",
+            "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S10')"
           },
           {
-            "name": "Found at index 0 (1 step)",
-            "expr": "count_scan_steps([10, 20, 30], 10)"
+            "name": "Middle match at index 2 (3 steps)",
+            "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S37')"
           },
           {
-            "name": "Missing target inspects all items",
-            "expr": "count_scan_steps([10, 20, 30, 40], 99)"
+            "name": "Last item inspects all n items",
+            "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S42')"
+          },
+          {
+            "name": "Missing target inspects all n items",
+            "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S99')"
+          },
+          {
+            "name": "Empty list checks 0 items",
+            "expr": "linear_scan_count([], 'S10')"
           }
         ]
       },
-      "story": "New to PyQuest? Write a short Python function, click Run & Check, and watch your code run against visible and hidden tests.",
-      "fn": "count_scan_steps",
+      "story": "New to PyQuest? Write a short pure function, click Run & Check, and see how early, middle, last, and missing lookups scale.",
+      "fn": "linear_scan_count",
       "tags": [
         "onboarding"
       ]
     },
     {
-      "id": "dsa-w01-classes-1",
-      "course_id": "dsa",
-      "week": 1,
-      "w": 1,
-      "topic": "dsa_w01_measure",
-      "topicId": "dsa_w01_measure",
-      "part": "CORE",
-      "difficulty": 1,
-      "diff": 1,
-      "difficultyLabel": "basic",
-      "estimated_minutes": 15,
-      "activity_type": "build_structure",
-      "activity_family": "build_structure",
-      "title": "Python Classes Primer 1: SensorReading",
-      "prompt": "Every data structure you build in DSA is a Python `class`. Implement `SensorReading(sensor_id, value, limit=100.0)` with:\n- `__init__(self, sensor_id, value, limit=100.0)`: store `self.sensor_id`, `self.value`, and `self.limit`\n- `is_alarm(self)`: return `True` when `self.value > self.limit`, else `False`\n- `apply_offset(self, delta)`: add `delta` to `self.value` and return the updated `self.value`\n- `__repr__(self)`: return `f\"SensorReading({self.sensor_id!r}, {self.value})\"`",
-      "task": "Every data structure you build in DSA is a Python `class`. Implement `SensorReading(sensor_id, value, limit=100.0)` with:\n- `__init__(self, sensor_id, value, limit=100.0)`: store `self.sensor_id`, `self.value`, and `self.limit`\n- `is_alarm(self)`: return `True` when `self.value > self.limit`, else `False`\n- `apply_offset(self, delta)`: add `delta` to `self.value` and return the updated `self.value`\n- `__repr__(self)`: return `f\"SensorReading({self.sensor_id!r}, {self.value})\"`",
-      "skills": [
-        "classes_primer"
-      ],
-      "prerequisites": [
-        "dsa-w01-onboard"
-      ],
-      "review_prerequisites": [
-        "cp1:functions",
-        "cp2:adv_funcs"
-      ],
-      "starter": "class SensorReading:\n    def __init__(self, sensor_id, value, limit=100.0):\n        # Store attributes on self\n        pass\n\n    def is_alarm(self):\n        pass\n\n    def apply_offset(self, delta):\n        pass\n\n    def __repr__(self):\n        pass\n",
-      "starter_code": "class SensorReading:\n    def __init__(self, sensor_id, value, limit=100.0):\n        # Store attributes on self\n        pass\n\n    def is_alarm(self):\n        pass\n\n    def apply_offset(self, delta):\n        pass\n\n    def __repr__(self):\n        pass\n",
-      "tests": [
-        {
-          "name": "Stores attributes & repr",
-          "expr": "(lambda r: [r.sensor_id, r.value, r.limit, repr(r)])(SensorReading('T1', 72.5, 80.0))"
-        },
-        {
-          "name": "Alarm boundary & offset",
-          "expr": "(lambda r: [r.is_alarm(), r.apply_offset(10.0), r.is_alarm()])(SensorReading('T1', 75.0, 80.0))"
-        }
-      ],
-      "hints": [
-        "Every method inside a class takes `self` as its first parameter and reads/writes instance fields via `self.name`.",
-        "In `__repr__`, `{self.sensor_id!r}` puts quotes around the string ID automatically."
-      ],
-      "grader": {
-        "rpc": "grade_code_submission",
-        "mode": "function",
-        "harness": true,
-        "visible_tests": [
-          {
-            "name": "Stores attributes & repr",
-            "expr": "(lambda r: [r.sensor_id, r.value, r.limit, repr(r)])(SensorReading('T1', 72.5, 80.0))"
-          },
-          {
-            "name": "Alarm boundary & offset",
-            "expr": "(lambda r: [r.is_alarm(), r.apply_offset(10.0), r.is_alarm()])(SensorReading('T1', 75.0, 80.0))"
-          }
-        ]
-      },
-      "tags": [
-        "classes_primer"
-      ],
-      "structureType": "array",
-      "classContract": {
-        "className": "SensorReading",
-        "methods": [
-          {
-            "sig": "__init__(self, sensor_id, value, limit=100.0)",
-            "summary": "Store sensor_id, value, and limit on self."
-          },
-          {
-            "sig": "is_alarm(self)",
-            "summary": "Return True strictly when self.value > self.limit."
-          },
-          {
-            "sig": "apply_offset(self, delta)",
-            "summary": "Add delta to self.value in place and return the new value."
-          },
-          {
-            "sig": "__repr__(self)",
-            "summary": "Return \"SensorReading('<id>', <value>)\"."
-          }
-        ],
-        "invariants": [
-          "Each SensorReading instance holds its own attributes on self.",
-          "apply_offset mutates self.value and affects subsequent is_alarm() calls."
-        ]
-      },
-      "watchDriver": "r1 = SensorReading('T1', 74.0, 80.0)\nr2 = SensorReading('T2', 91.5, 80.0)\nreadings = [r1, r2]\nr1.apply_offset(10.0)\nreadings.append(SensorReading('T3', 60.0))\n",
-      "watchVar": "readings"
-    },
-    {
-      "id": "dsa-w01-trace-lookup",
+      "id": "dsa-w01-trace-scan",
       "course_id": "dsa",
       "week": 1,
       "w": 1,
@@ -447,43 +373,40 @@
       "activity_type": "trace_structure",
       "activity_family": "trace_structure",
       "kind": "trace_structure",
-      "title": "Watch It: SensorReading Log & Linear Scan",
-      "q": "Step through Trace It to watch `SensorLog` store `SensorReading` objects and scan for missing ID `'Z9'`. If the number of stored readings doubles from `n` to `2n`, how does the worst-case number of scan comparisons change?",
-      "prompt": "Step through Trace It to watch `SensorLog` store `SensorReading` objects and scan for missing ID `'Z9'`. If the number of stored readings doubles from `n` to `2n`, how does the worst-case number of scan comparisons change?",
-      "code": "class SensorReading:\n    def __init__(self, sid, temp):\n        self.sid = sid\n        self.temp = temp\n    def __repr__(self):\n        return f\"{self.sid}:{self.temp}C\"\n\nclass SensorLog:\n    def __init__(self):\n        self.items = []\n    def add(self, reading):\n        self.items.append(reading)\n    def find(self, target_sid):\n        for r in self.items:\n            if r.sid == target_sid:\n                return r\n        return None\n",
+      "title": "Watch It: Tracing a Linear Scan on a List",
+      "q": "Step through Trace It to watch `linear_scan(sensor_ids, 'Z9')` inspect each element of the plain Python list `sensor_ids` one slot at a time when `'Z9'` is absent. If the list grows from `n` items to `2n` items, how does the worst-case number of inspected items change?",
+      "prompt": "Step through Trace It to watch `linear_scan(sensor_ids, 'Z9')` inspect each element of the plain Python list `sensor_ids` one slot at a time when `'Z9'` is absent. If the list grows from `n` items to `2n` items, how does the worst-case number of inspected items change?",
+      "code": "def linear_scan(sensor_ids, target):\n    checked = []\n    for sid in sensor_ids:\n        checked.append(sid)\n        if sid == target:\n            return True, len(checked)\n    return False, len(checked)\n",
       "starter_code": "",
       "options": [
-        "Doubles (~2x comparisons) — O(n) linear growth",
-        "Stays constant (1 comparison) — O(1) growth",
-        "Quadruples (~4x comparisons) — O(n^2) growth",
-        "Increases by only 1 comparison — O(log n) growth"
+        "Doubles (~2x checks) — O(n) linear growth",
+        "Stays constant (1 check) — O(1) growth",
+        "Quadruples (~4x checks) — O(n^2) growth",
+        "Increases by only 1 check — O(log n) growth"
       ],
       "skills": [
-        "big_o",
-        "classes_primer"
+        "big_o"
       ],
       "prerequisites": [
-        "dsa-w01-classes-1"
+        "dsa-w01-onboard"
       ],
       "review_prerequisites": [
-        "cp1:lists"
+        "cp1:lists",
+        "cp1:loops"
       ],
       "hints": [
-        "When `'Z9'` is missing, `find()` must inspect every single item in `self.items` from start to end.",
-        "Doubling the list length doubles the number of loop iterations."
+        "Watch `checked` grow slot by slot: when `'Z9'` is missing, the loop must visit all `n` items from index 0 to `n - 1`.",
+        "Doubling the list length from `n` to `2n` doubles the number of loop iterations."
       ],
       "grader": {
         "rpc": "grade_quiz_answer",
         "mode": "trace_structure",
         "harness": false
       },
-      "tags": [
-        "classes_primer"
-      ],
       "structureType": "array",
-      "driver": "log = SensorLog()\nlog.add(SensorReading('T1', 64))\nlog.add(SensorReading('T2', 71))\nlog.add(SensorReading('T3', 68))\nlog.add(SensorReading('T4', 79))\nhit = log.find('Z9')\n",
-      "watchDriver": "log = SensorLog()\nlog.add(SensorReading('T1', 64))\nlog.add(SensorReading('T2', 71))\nlog.add(SensorReading('T3', 68))\nlog.add(SensorReading('T4', 79))\nhit = log.find('Z9')\n",
-      "watchVar": "log",
+      "driver": "sensor_ids = ['T1', 'T2', 'T3', 'T4']\nchecked = []\nfor sid in sensor_ids:\n    checked.append(sid)\n    if sid == 'Z9':\n        break\nfound, steps = linear_scan(sensor_ids, 'Z9')\n",
+      "watchDriver": "sensor_ids = ['T1', 'T2', 'T3', 'T4']\nchecked = []\nfor sid in sensor_ids:\n    checked.append(sid)\n    if sid == 'Z9':\n        break\nfound, steps = linear_scan(sensor_ids, 'Z9')\n",
+      "watchVar": "checked",
       "maxSteps": 30
     },
     {
@@ -500,22 +423,21 @@
       "estimated_minutes": 20,
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
-      "title": "Measure It: list vs set Lookup",
-      "prompt": "The starter function `count_active_faults(incoming_ids, known_faults)` checks `if sid in known_faults:` where `known_faults` is a `list`. Because `in` on a `list` scans linearly inside a loop over `incoming_ids`, total operations grow as O(n^2)!\n\n1. Click **Measure** first to see the quadratic curve.\n2. Convert `known_faults` to a `set` once before the loop so the whole check runs in **O(n)** under the op budget.\n3. Select the Big-O growth class of your fast implementation.",
-      "task": "The starter function `count_active_faults(incoming_ids, known_faults)` checks `if sid in known_faults:` where `known_faults` is a `list`. Because `in` on a `list` scans linearly inside a loop over `incoming_ids`, total operations grow as O(n^2)!\n\n1. Click **Measure** first to see the quadratic curve.\n2. Convert `known_faults` to a `set` once before the loop so the whole check runs in **O(n)** under the op budget.\n3. Select the Big-O growth class of your fast implementation.",
+      "title": "Measure It: list vs set Repeated Lookup",
+      "prompt": "The starter function `count_active_faults(incoming_ids, known_faults)` checks `if sid in known_faults:` where `known_faults` is a `list` of size `n` and `incoming_ids` has size `m`. Scanning a list inside a loop takes **O(m * n)** worst-case — which becomes **O(n^2)** when `m = n` (the driver case below)!\n\n1. Click **Run & Measure** first to see the quadratic curve on `m = n` inputs.\n2. Convert `known_faults` to a Python `set` **once before the loop** (`O(n)` expected upfront build + `m` checks at `O(1)` expected each -> **O(n + m) expected**, or **O(n) expected** when `m = n`) so your code stays under the op budget.\n3. Select the Big-O growth class of your fast implementation for `m = n`.",
+      "task": "The starter function `count_active_faults(incoming_ids, known_faults)` checks `if sid in known_faults:` where `known_faults` is a `list` of size `n` and `incoming_ids` has size `m`. Scanning a list inside a loop takes **O(m * n)** worst-case — which becomes **O(n^2)** when `m = n` (the driver case below)!\n\n1. Click **Run & Measure** first to see the quadratic curve on `m = n` inputs.\n2. Convert `known_faults` to a Python `set` **once before the loop** (`O(n)` expected upfront build + `m` checks at `O(1)` expected each -> **O(n + m) expected**, or **O(n) expected** when `m = n`) so your code stays under the op budget.\n3. Select the Big-O growth class of your fast implementation for `m = n`.",
       "skills": [
         "big_o",
         "benchmark"
       ],
       "prerequisites": [
-        "dsa-w01-trace-lookup"
+        "dsa-w01-onboard"
       ],
       "review_prerequisites": [
-        "cp1:lists",
-        "cp1:dicts"
+        "cp1:lists"
       ],
-      "starter": "def count_active_faults(incoming_ids, known_faults):\n    # Currently O(n^2): checking membership in a list inside a loop!\n    total = 0\n    for sid in incoming_ids:\n        if sid in known_faults:\n            total += 1\n    return total\n",
-      "starter_code": "def count_active_faults(incoming_ids, known_faults):\n    # Currently O(n^2): checking membership in a list inside a loop!\n    total = 0\n    for sid in incoming_ids:\n        if sid in known_faults:\n            total += 1\n    return total\n",
+      "starter": "def count_active_faults(incoming_ids, known_faults):\n    # Currently O(m * n) worst-case (O(n^2) when m = n): scans list inside loop!\n    total = 0\n    for sid in incoming_ids:\n        if sid in known_faults:\n            total += 1\n    return total\n",
+      "starter_code": "def count_active_faults(incoming_ids, known_faults):\n    # Currently O(m * n) worst-case (O(n^2) when m = n): scans list inside loop!\n    total = 0\n    for sid in incoming_ids:\n        if sid in known_faults:\n            total += 1\n    return total\n",
       "readOnlyCode": false,
       "sizes": [
         20,
@@ -537,8 +459,8 @@
         }
       ],
       "hints": [
-        "Build `fault_set = set(known_faults)` once before the `for` loop (not inside the loop!).",
-        "Each `sid in fault_set` check is O(1) average time, so n checks take O(n) total."
+        "Build `fault_set = set(known_faults)` once BEFORE the `for` loop (rebuilding `set(known_faults)` inside the loop stays O(m * n)!).",
+        "Upfront build is O(n) expected and each `sid in fault_set` check is O(1) expected, giving O(n + m) expected total — which is O(n) when m = n."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -558,7 +480,7 @@
       "opBudget": {
         "n": 320,
         "maxOps": 12000,
-        "label": "O(n) set lookup budget at n=320"
+        "label": "O(n) expected set lookup budget at n=320"
       },
       "compareSeries": {
         "label": "Naive list scan O(n^2)",
@@ -567,49 +489,47 @@
       }
     },
     {
-      "id": "dsa-w01-build-fault-registry",
+      "id": "dsa-w01-prac-set-basics",
       "course_id": "dsa",
       "week": 1,
       "w": 1,
       "topic": "dsa_w01_measure",
       "topicId": "dsa_w01_measure",
-      "part": "CORE",
-      "difficulty": 2,
-      "diff": 2,
-      "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
-      "activity_type": "build_structure",
-      "activity_family": "build_structure",
-      "title": "Build It: FaultRegistry (O(1) Set Lookup)",
-      "prompt": "Implement `FaultRegistry(initial_codes=None)` backed by a Python `set` (`self._codes`) for O(1) fault lookup:\n- `__init__(self, initial_codes=None)`: initialize `self._codes` from `initial_codes` if given, else empty `set()`\n- `add(self, code)`: register `code`\n- `remove(self, code)`: discard `code` safely (do NOT raise an error if missing)\n- `has(self, code)`: return `True` if active, else `False`\n- `__len__(self)`: return number of unique active codes\n- `all_sorted(self)`: return `sorted(self._codes)`",
-      "task": "Implement `FaultRegistry(initial_codes=None)` backed by a Python `set` (`self._codes`) for O(1) fault lookup:\n- `__init__(self, initial_codes=None)`: initialize `self._codes` from `initial_codes` if given, else empty `set()`\n- `add(self, code)`: register `code`\n- `remove(self, code)`: discard `code` safely (do NOT raise an error if missing)\n- `has(self, code)`: return `True` if active, else `False`\n- `__len__(self)`: return number of unique active codes\n- `all_sorted(self)`: return `sorted(self._codes)`",
+      "part": "PRACTICE",
+      "difficulty": 1,
+      "diff": 1,
+      "difficultyLabel": "basic",
+      "estimated_minutes": 10,
+      "activity_type": "code",
+      "activity_family": "code",
+      "title": "Python Set Basics: Apply Fault Events",
+      "prompt": "Practice Python `set` operations using a plain function (no classes needed!).\n\nWrite `apply_fault_events(initial_codes, events)`:\n- Initialize `active = set(initial_codes)` (an empty `set()` if `initial_codes` is empty).\n- Each entry in `events` is a tuple `(action, code)` where `action` is `'ADD'` or `'CLEAR'`.\n- On `'ADD'`, add `code` to `active` with `.add(code)`.\n- On `'CLEAR'`, remove `code` safely with `.discard(code)` so clearing a missing code never raises `KeyError`.\n- Return `sorted(active)` (make sure falsy ID `0` is handled properly!).",
+      "task": "Practice Python `set` operations using a plain function (no classes needed!).\n\nWrite `apply_fault_events(initial_codes, events)`:\n- Initialize `active = set(initial_codes)` (an empty `set()` if `initial_codes` is empty).\n- Each entry in `events` is a tuple `(action, code)` where `action` is `'ADD'` or `'CLEAR'`.\n- On `'ADD'`, add `code` to `active` with `.add(code)`.\n- On `'CLEAR'`, remove `code` safely with `.discard(code)` so clearing a missing code never raises `KeyError`.\n- Return `sorted(active)` (make sure falsy ID `0` is handled properly!).",
       "skills": [
-        "classes_primer",
-        "big_o",
         "benchmark"
       ],
       "prerequisites": [
-        "dsa-w01-classes-1"
+        "dsa-w01-measure-list-vs-set"
       ],
       "review_prerequisites": [
-        "cp1:dicts",
-        "cp2:adv_funcs"
+        "cp1:lists",
+        "cp1:loops"
       ],
-      "starter": "class FaultRegistry:\n    def __init__(self, initial_codes=None):\n        self._codes = set()\n        # TODO: load initial_codes if provided\n\n    def add(self, code):\n        pass\n\n    def remove(self, code):\n        pass\n\n    def has(self, code):\n        pass\n\n    def __len__(self):\n        pass\n\n    def all_sorted(self):\n        pass\n",
-      "starter_code": "class FaultRegistry:\n    def __init__(self, initial_codes=None):\n        self._codes = set()\n        # TODO: load initial_codes if provided\n\n    def add(self, code):\n        pass\n\n    def remove(self, code):\n        pass\n\n    def has(self, code):\n        pass\n\n    def __len__(self):\n        pass\n\n    def all_sorted(self):\n        pass\n",
+      "starter": "def apply_fault_events(initial_codes, events):\n    # Use set(), .add(), and .discard() — return sorted list of active codes.\n    active = set(initial_codes)\n    # TODO: process ('ADD', code) and ('CLEAR', code) tuples in events\n    return sorted(active)\n",
+      "starter_code": "def apply_fault_events(initial_codes, events):\n    # Use set(), .add(), and .discard() — return sorted list of active codes.\n    active = set(initial_codes)\n    # TODO: process ('ADD', code) and ('CLEAR', code) tuples in events\n    return sorted(active)\n",
       "tests": [
         {
-          "name": "Add, deduplicate, and check membership",
-          "expr": "(lambda r: (r.add('E2'), r.add('E1'), [len(r), r.has('E2'), r.has('E9'), r.all_sorted()])[-1])(FaultRegistry(['E1', 'E3']))"
+          "name": "Add, deduplicate, and safely discard missing code",
+          "expr": "apply_fault_events(['E1', 'E3'], [('ADD', 'E2'), ('ADD', 'E1'), ('CLEAR', 'E9'), ('CLEAR', 'E3')])"
         },
         {
-          "name": "Safe remove on existing and missing code",
-          "expr": "(lambda r: (r.remove('E2'), r.remove('NOPE'), [len(r), r.all_sorted()])[-1])(FaultRegistry(['E2', 'E5']))"
+          "name": "Handles empty initial list and falsy ID 0",
+          "expr": "apply_fault_events([], [('ADD', 0), ('ADD', 2), ('CLEAR', 99)])"
         }
       ],
       "hints": [
-        "Use `self._codes.discard(code)` instead of `.remove(code)` so missing codes never raise `KeyError`.",
-        "Return `code in self._codes` in `has()` for O(1) set lookup."
+        "Use `active.discard(code)` rather than `active.remove(code)` so clearing an absent code never raises `KeyError`.",
+        "Remember `0` is a valid code — check `if action == 'ADD':` / `elif action == 'CLEAR':`, never `if code:`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -617,54 +537,16 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Add, deduplicate, and check membership",
-            "expr": "(lambda r: (r.add('E2'), r.add('E1'), [len(r), r.has('E2'), r.has('E9'), r.all_sorted()])[-1])(FaultRegistry(['E1', 'E3']))"
+            "name": "Add, deduplicate, and safely discard missing code",
+            "expr": "apply_fault_events(['E1', 'E3'], [('ADD', 'E2'), ('ADD', 'E1'), ('CLEAR', 'E9'), ('CLEAR', 'E3')])"
           },
           {
-            "name": "Safe remove on existing and missing code",
-            "expr": "(lambda r: (r.remove('E2'), r.remove('NOPE'), [len(r), r.all_sorted()])[-1])(FaultRegistry(['E2', 'E5']))"
+            "name": "Handles empty initial list and falsy ID 0",
+            "expr": "apply_fault_events([], [('ADD', 0), ('ADD', 2), ('CLEAR', 99)])"
           }
         ]
       },
-      "tags": [
-        "classes_primer"
-      ],
-      "structureType": "array",
-      "classContract": {
-        "className": "FaultRegistry",
-        "methods": [
-          {
-            "sig": "__init__(self, initial_codes=None)",
-            "summary": "Create self._codes set safely using None sentinel."
-          },
-          {
-            "sig": "add(self, code)",
-            "summary": "Add a fault code in O(1)."
-          },
-          {
-            "sig": "remove(self, code)",
-            "summary": "Remove a fault code if present without raising KeyError."
-          },
-          {
-            "sig": "has(self, code)",
-            "summary": "Return True if code is active in O(1)."
-          },
-          {
-            "sig": "__len__(self)",
-            "summary": "Return count of unique active codes."
-          },
-          {
-            "sig": "all_sorted(self)",
-            "summary": "Return sorted list of active codes."
-          }
-        ],
-        "invariants": [
-          "No duplicate fault codes are stored.",
-          "Removing an absent code is a safe no-op."
-        ]
-      },
-      "watchDriver": "reg = FaultRegistry(['E4', 'E1'])\nreg.add('E2')\nreg.add('E1')\nreg.remove('E9')\nactive = reg.all_sorted()\n",
-      "watchVar": "active"
+      "fn": "apply_fault_events"
     },
     {
       "id": "dsa-w01-prac-growth-classes",
@@ -682,20 +564,19 @@
       "activity_family": "quiz",
       "kind": "concept",
       "title": "Match Doubling Ratio to Big-O Class",
-      "q": "You measure an algorithm with `count_ops`:\n- At `n = 100`: ~10,200 ops\n- At `n = 200`: ~40,400 ops\n- At `n = 400`: ~160,800 ops\n\nWhich Big-O growth class best describes this curve?",
-      "prompt": "You measure an algorithm with `count_ops`:\n- At `n = 100`: ~10,200 ops\n- At `n = 200`: ~40,400 ops\n- At `n = 400`: ~160,800 ops\n\nWhich Big-O growth class best describes this curve?",
+      "q": "You measure an algorithm in PyQuest Complexity Lab and get these estimated operation counts:\n- At `n = 100`: ~10,200 ops\n- At `n = 200`: ~40,400 ops\n- At `n = 400`: ~160,800 ops\n\nWhich Big-O growth class best describes this curve?",
+      "prompt": "You measure an algorithm in PyQuest Complexity Lab and get these estimated operation counts:\n- At `n = 100`: ~10,200 ops\n- At `n = 200`: ~40,400 ops\n- At `n = 400`: ~160,800 ops\n\nWhich Big-O growth class best describes this curve?",
       "code": "",
       "starter_code": "",
       "options": [
         "O(n^2)",
         "O(n)",
+        "O(1)",
         "O(n log n)",
-        "O(log n)",
-        "O(1)"
+        "O(log n)"
       ],
       "skills": [
-        "big_o",
-        "benchmark"
+        "big_o"
       ],
       "prerequisites": [
         "dsa-w01-measure-list-vs-set"
@@ -703,7 +584,7 @@
       "review_prerequisites": [],
       "hints": [
         "Divide the ops at `n = 200` by the ops at `n = 100`: `40400 / 10200 ≈ 4`.",
-        "When doubling `n` multiplies work by `2^2 = 4`, the growth is quadratic: O(n^2)."
+        "When doubling `n` multiplies work by roughly `4x`, the growth is quadratic: O(n^2)."
       ],
       "grader": {
         "rpc": "grade_quiz_answer",
@@ -712,53 +593,7 @@
       }
     },
     {
-      "id": "dsa-w01-prac-classes-self",
-      "course_id": "dsa",
-      "week": 1,
-      "w": 1,
-      "topic": "dsa_w01_measure",
-      "topicId": "dsa_w01_measure",
-      "part": "PRACTICE",
-      "difficulty": 1,
-      "diff": 1,
-      "difficultyLabel": "basic",
-      "estimated_minutes": 10,
-      "activity_type": "predict",
-      "activity_family": "quiz",
-      "kind": "predict",
-      "title": "Classes Primer: Tracing self & __repr__",
-      "q": "What does this `MotorNode` class snippet print?",
-      "prompt": "What does this `MotorNode` class snippet print?",
-      "code": "class MotorNode:\n    def __init__(self, name, rpm=0):\n        self.name = name\n        self.rpm = rpm\n\n    def boost(self, delta):\n        self.rpm += delta\n\n    def __repr__(self):\n        return f\"{self.name}@{self.rpm}\"\n\nm1 = MotorNode('M1', 100)\nm2 = MotorNode('M2')\nm1.boost(50)\nprint(m1, m2)\n",
-      "starter_code": "",
-      "options": [
-        "M1@150 M2@0",
-        "M1@150 M2@50",
-        "M1@100 M2@0",
-        "M1@50 M2@0"
-      ],
-      "skills": [
-        "classes_primer"
-      ],
-      "prerequisites": [
-        "dsa-w01-classes-1"
-      ],
-      "review_prerequisites": [],
-      "hints": [
-        "`m1.boost(50)` passes `m1` as `self`, so only `m1.rpm` increases from 100 to 150.",
-        "`m2` used the default `rpm=0` and was never boosted."
-      ],
-      "grader": {
-        "rpc": "grade_quiz_answer",
-        "mode": "quiz",
-        "harness": false
-      },
-      "tags": [
-        "classes_primer"
-      ]
-    },
-    {
-      "id": "dsa-w01-prac-edge-registry",
+      "id": "dsa-w01-prac-measurement-tools",
       "course_id": "dsa",
       "week": 1,
       "w": 1,
@@ -768,78 +603,36 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
-      "activity_type": "build_structure",
-      "activity_family": "build_structure",
-      "title": "Edge Cases: UniqueBatchCounter",
-      "prompt": "Build `UniqueBatchCounter` to track streamed sensor IDs with O(1) duplicate detection:\n- `__init__(self)`: initialize empty `self._seen = set()` and `self._total = 0`\n- `record(self, item_id)`: increment total count, add `item_id` to `self._seen`, and return `True` if this was a **new** ID or `False` if already seen\n- `seen(self, item_id)`: return `bool` in O(1)\n- `unique_count(self)`: return number of distinct IDs\n- `total_count(self)`: return total `record()` calls (including duplicates)",
-      "task": "Build `UniqueBatchCounter` to track streamed sensor IDs with O(1) duplicate detection:\n- `__init__(self)`: initialize empty `self._seen = set()` and `self._total = 0`\n- `record(self, item_id)`: increment total count, add `item_id` to `self._seen`, and return `True` if this was a **new** ID or `False` if already seen\n- `seen(self, item_id)`: return `bool` in O(1)\n- `unique_count(self)`: return number of distinct IDs\n- `total_count(self)`: return total `record()` calls (including duplicates)",
+      "estimated_minutes": 10,
+      "activity_type": "concept",
+      "activity_family": "quiz",
+      "kind": "concept",
+      "title": "Four Performance Tools: What Each One Proves",
+      "q": "A teammate runs PyQuest Complexity Lab on sizes `n = 20..320` and says: \"These numbers mathematically prove our function is O(n) and guarantee it will meet a 1 ms STM32 motor-control deadline.\" Which engineering response is accurate?",
+      "prompt": "A teammate runs PyQuest Complexity Lab on sizes `n = 20..320` and says: \"These numbers mathematically prove our function is O(n) and guarantee it will meet a 1 ms STM32 motor-control deadline.\" Which engineering response is accurate?",
+      "code": "",
+      "starter_code": "",
+      "options": [
+        "PyQuest's cost model gives repeatable empirical evidence on tested sizes, not a formal Big-O proof or real MCU worst-case timing",
+        "PyQuest counts exact STM32 clock cycles, so 320 items certifies a 1 ms real-time loop",
+        "Timing a single lookup once with time.time() proves worst-case Big-O complexity",
+        "Big-O analysis gives exact milliseconds on every CPU without measuring"
+      ],
       "skills": [
-        "big_o",
-        "classes_primer"
+        "benchmark"
       ],
       "prerequisites": [
-        "dsa-w01-build-fault-registry"
+        "dsa-w01-measure-list-vs-set"
       ],
       "review_prerequisites": [],
-      "starter": "class UniqueBatchCounter:\n    def __init__(self):\n        self._seen = set()\n        self._total = 0\n\n    def record(self, item_id):\n        pass\n\n    def seen(self, item_id):\n        pass\n\n    def unique_count(self):\n        pass\n\n    def total_count(self):\n        pass\n",
-      "starter_code": "class UniqueBatchCounter:\n    def __init__(self):\n        self._seen = set()\n        self._total = 0\n\n    def record(self, item_id):\n        pass\n\n    def seen(self, item_id):\n        pass\n\n    def unique_count(self):\n        pass\n\n    def total_count(self):\n        pass\n",
-      "tests": [
-        {
-          "name": "Empty counter starts at zero",
-          "expr": "(lambda c: [c.unique_count(), c.total_count(), c.seen('S1')])(UniqueBatchCounter())"
-        },
-        {
-          "name": "Duplicates return False and bump total only",
-          "expr": "(lambda c: [c.record('A'), c.record('B'), c.record('A'), c.unique_count(), c.total_count()])(UniqueBatchCounter())"
-        }
-      ],
       "hints": [
-        "Check `is_new = item_id not in self._seen` BEFORE calling `self._seen.add(item_id)`.",
-        "Remember `0` and `None` are valid IDs — never test truthiness with `if item_id:`!"
+        "Keep the 4 tools separate: Big-O math, PyQuest's estimated operation-cost model, batched time.perf_counter(), and MCU hardware timing.",
+        "Testing finite sizes like n = 20..320 provides clean empirical evidence, never a formal proof or hardware WCET certification."
       ],
       "grader": {
-        "rpc": "grade_code_submission",
-        "mode": "function",
-        "harness": true,
-        "visible_tests": [
-          {
-            "name": "Empty counter starts at zero",
-            "expr": "(lambda c: [c.unique_count(), c.total_count(), c.seen('S1')])(UniqueBatchCounter())"
-          },
-          {
-            "name": "Duplicates return False and bump total only",
-            "expr": "(lambda c: [c.record('A'), c.record('B'), c.record('A'), c.unique_count(), c.total_count()])(UniqueBatchCounter())"
-          }
-        ]
-      },
-      "tags": [
-        "classes_primer"
-      ],
-      "structureType": "array",
-      "classContract": {
-        "className": "UniqueBatchCounter",
-        "methods": [
-          {
-            "sig": "record(self, item_id)",
-            "summary": "Record item_id; return True if first time seen, False if duplicate."
-          },
-          {
-            "sig": "seen(self, item_id)",
-            "summary": "Return True if item_id was recorded."
-          },
-          {
-            "sig": "unique_count(self)",
-            "summary": "Return count of distinct item IDs."
-          },
-          {
-            "sig": "total_count(self)",
-            "summary": "Return total number of record() calls."
-          }
-        ],
-        "invariants": [
-          "0 <= unique_count() <= total_count()"
-        ]
+        "rpc": "grade_quiz_answer",
+        "mode": "quiz",
+        "harness": false
       }
     },
     {
@@ -853,12 +646,12 @@
       "difficulty": 3,
       "diff": 3,
       "difficultyLabel": "challenging",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
       "title": "Beat the Reference: O(n) Duplicate Sensor ID Detector",
-      "prompt": "The starter `find_duplicate_ids(ids)` compares every pair `(i, j)` in a nested loop — **O(n^2)**!\n\nRewrite `find_duplicate_ids(ids)` to return a **sorted list of unique IDs that appear at least twice** using a single O(n) pass with `set`s so it stays under the strict server operation budget at `n = 320`, then classify its growth class.",
-      "task": "The starter `find_duplicate_ids(ids)` compares every pair `(i, j)` in a nested loop — **O(n^2)**!\n\nRewrite `find_duplicate_ids(ids)` to return a **sorted list of unique IDs that appear at least twice** using a single O(n) pass with `set`s so it stays under the strict server operation budget at `n = 320`, then classify its growth class.",
+      "prompt": "The starter `find_duplicate_ids(ids)` scans earlier items in a nested loop — **O(n^2)**!\n\n1. Click **Run & Measure** first to see the quadratic baseline.\n2. Rewrite `find_duplicate_ids(ids)` to return a list of **unique IDs that appear at least twice, in the order they first repeat**, using a single pass with two sets (`seen` and `recorded`) and **NO `sorted()` call**, so it achieves genuine **O(n) expected** complexity under the op budget at `n = 320`.\n3. Select the Big-O growth class of your fast implementation.\n\n*Why no `sorted()`?* Sorting `k` unique duplicates would add `O(k log k)` work — making worst-case complexity `O(n log n)` when half the items repeat!",
+      "task": "The starter `find_duplicate_ids(ids)` scans earlier items in a nested loop — **O(n^2)**!\n\n1. Click **Run & Measure** first to see the quadratic baseline.\n2. Rewrite `find_duplicate_ids(ids)` to return a list of **unique IDs that appear at least twice, in the order they first repeat**, using a single pass with two sets (`seen` and `recorded`) and **NO `sorted()` call**, so it achieves genuine **O(n) expected** complexity under the op budget at `n = 320`.\n3. Select the Big-O growth class of your fast implementation.\n\n*Why no `sorted()`?* Sorting `k` unique duplicates would add `O(k log k)` work — making worst-case complexity `O(n log n)` when half the items repeat!",
       "skills": [
         "big_o",
         "benchmark"
@@ -867,8 +660,8 @@
         "dsa-w01-measure-list-vs-set"
       ],
       "review_prerequisites": [],
-      "starter": "def find_duplicate_ids(ids):\n    # Slow O(n^2) baseline: compares every pair\n    dups = set()\n    for i in range(len(ids)):\n        for j in range(i + 1, len(ids)):\n            if ids[i] == ids[j]:\n                dups.add(ids[i])\n    return sorted(dups)\n",
-      "starter_code": "def find_duplicate_ids(ids):\n    # Slow O(n^2) baseline: compares every pair\n    dups = set()\n    for i in range(len(ids)):\n        for j in range(i + 1, len(ids)):\n            if ids[i] == ids[j]:\n                dups.add(ids[i])\n    return sorted(dups)\n",
+      "starter": "def find_duplicate_ids(ids):\n    # Slow O(n^2) baseline: scans earlier positions for every item\n    result = []\n    for i in range(len(ids)):\n        item = ids[i]\n        seen_before = False\n        for j in range(i):\n            if ids[j] == item:\n                seen_before = True\n                break\n        if seen_before and item not in result:\n            result.append(item)\n    return result\n",
+      "starter_code": "def find_duplicate_ids(ids):\n    # Slow O(n^2) baseline: scans earlier positions for every item\n    result = []\n    for i in range(len(ids)):\n        item = ids[i]\n        seen_before = False\n        for j in range(i):\n            if ids[j] == item:\n                seen_before = True\n                break\n        if seen_before and item not in result:\n            result.append(item)\n    return result\n",
       "readOnlyCode": false,
       "sizes": [
         20,
@@ -881,17 +674,21 @@
       "askGrowthClass": true,
       "tests": [
         {
-          "name": "Finds and sorts unique duplicates",
+          "name": "Returns unique duplicates in order of first repeat",
           "expr": "find_duplicate_ids(['S3', 'S1', 'S3', 'S2', 'S1', 'S1'])"
         },
         {
           "name": "No duplicates returns empty list",
           "expr": "find_duplicate_ids([10, 20, 30])"
+        },
+        {
+          "name": "Handles falsy ID 0 safely",
+          "expr": "find_duplicate_ids([0, 5, 0, 5, 0])"
         }
       ],
       "hints": [
-        "Keep two sets: `seen` for IDs encountered at least once, and `dups` for IDs seen a second time.",
-        "Sorting only the small `dups` set at the end keeps the scan O(n) on typical inputs with few duplicates."
+        "Keep two sets (`seen = set()`, `recorded = set()`) and an output list `result = []`.",
+        "When `item in seen` and `item not in recorded`, add `item` to `recorded` and append it to `result` — no `sorted()` call needed!"
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -899,23 +696,27 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Finds and sorts unique duplicates",
+            "name": "Returns unique duplicates in order of first repeat",
             "expr": "find_duplicate_ids(['S3', 'S1', 'S3', 'S2', 'S1', 'S1'])"
           },
           {
             "name": "No duplicates returns empty list",
             "expr": "find_duplicate_ids([10, 20, 30])"
+          },
+          {
+            "name": "Handles falsy ID 0 safely",
+            "expr": "find_duplicate_ids([0, 5, 0, 5, 0])"
           }
         ]
       },
       "opBudget": {
         "n": 320,
         "maxOps": 15000,
-        "label": "O(n) duplicate detector budget at n=320"
+        "label": "O(n) expected duplicate detector budget at n=320"
       },
       "compareSeries": {
         "label": "Nested loop O(n^2)",
-        "code": "def find_duplicate_ids(ids):\n    dups = set()\n    for i in range(len(ids)):\n        for j in range(i + 1, len(ids)):\n            if ids[i] == ids[j]:\n                dups.add(ids[i])\n    return sorted(dups)\n",
+        "code": "def find_duplicate_ids(ids):\n    result = []\n    for i in range(len(ids)):\n        item = ids[i]\n        seen_before = False\n        for j in range(i):\n            if ids[j] == item:\n                seen_before = True\n                break\n        if seen_before and item not in result:\n            result.append(item)\n    return result\n",
         "driverTemplate": "ids = list(range(n)) + [n - 1, 0]\ndups = find_duplicate_ids(ids)\n"
       }
     },
@@ -934,8 +735,8 @@
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
       "title": "Complexity Lab: Triangular Pair Loop Analysis",
-      "prompt": "Notice that `count_close_pairs(readings, tol)` runs its inner loop from `j = i + 1` to `n - 1` (roughly `n * (n - 1) / 2` pairs — half of a full `n x n` square).\n\nRun **Measure** across `n = [20, 40, 80, 160]` and determine its Big-O growth class. Does the constant factor `1/2` change the Big-O class?",
-      "task": "Notice that `count_close_pairs(readings, tol)` runs its inner loop from `j = i + 1` to `n - 1` (roughly `n * (n - 1) / 2` pairs — half of a full `n x n` square).\n\nRun **Measure** across `n = [20, 40, 80, 160]` and determine its Big-O growth class. Does the constant factor `1/2` change the Big-O class?",
+      "prompt": "Notice that `count_close_pairs(readings, tol)` runs its inner loop from `j = i + 1` to `n - 1` (roughly `n * (n - 1) / 2` pairs — half of a full `n x n` square).\n\nClick **Run & Measure** across `n = [20, 40, 80, 160]` and determine its Big-O growth class. Does the constant factor `1/2` change the Big-O class?",
+      "task": "Notice that `count_close_pairs(readings, tol)` runs its inner loop from `j = i + 1` to `n - 1` (roughly `n * (n - 1) / 2` pairs — half of a full `n x n` square).\n\nClick **Run & Measure** across `n = [20, 40, 80, 160]` and determine its Big-O growth class. Does the constant factor `1/2` change the Big-O class?",
       "skills": [
         "big_o",
         "benchmark"
@@ -962,7 +763,7 @@
         }
       ],
       "hints": [
-        "Compare the measured ops at `n = 80` vs `n = 160`: doubling `n` still multiplies ops by ~4x.",
+        "Compare the estimated ops at `n = 80` vs `n = 160`: doubling `n` still multiplies ops by ~4x.",
         "Big-O drops constant factors like `1/2`: `(n^2 - n) / 2` is still O(n^2)."
       ],
       "grader": {
@@ -991,15 +792,14 @@
       "estimated_minutes": 15,
       "activity_type": "checkpoint",
       "activity_family": "checkpoint",
-      "title": "Week 1 Checkpoint · Measuring Cost & Classes Primer",
-      "prompt": "Complete Week 1 Checkpoint. Each variant pairs a hidden-test class implementation with growth-class checks graded on the server.",
+      "title": "Week 1 Checkpoint · Measuring Cost, Growth & Python Sets",
+      "prompt": "Complete Week 1 Checkpoint. Each variant pairs conceptual growth and measurement checks with a pure-function coding task graded on the server (no Python classes yet).",
       "starter_code": "",
       "randomized": true,
       "variant_count": 3,
       "skills": [
         "big_o",
-        "benchmark",
-        "classes_primer"
+        "benchmark"
       ],
       "prerequisites": [],
       "review_prerequisites": [],
@@ -1022,16 +822,15 @@
               "activity_family": "quiz",
               "kind": "concept",
               "title": "Growth Class from Operation Table",
-              "q": "An algorithm runs ~120 ops at n = 10, ~480 ops at n = 20, and ~1,920 ops at n = 40. What is its growth class?",
-              "prompt": "An algorithm runs ~120 ops at n = 10, ~480 ops at n = 20, and ~1,920 ops at n = 40. What is its growth class?",
+              "q": "An algorithm runs ~120 estimated ops at n = 10, ~480 ops at n = 20, and ~1,920 ops at n = 40. What is its growth class?",
+              "prompt": "An algorithm runs ~120 estimated ops at n = 10, ~480 ops at n = 20, and ~1,920 ops at n = 40. What is its growth class?",
               "code": "",
               "starter_code": "",
               "options": [
                 "O(n^2)",
                 "O(n)",
-                "O(n log n)",
-                "O(log n)",
-                "O(1)"
+                "O(1)",
+                "O(n log n)"
               ],
               "skills": [
                 "big_o"
@@ -1053,22 +852,23 @@
               "difficulty": 1,
               "diff": 1,
               "difficultyLabel": "basic",
-              "activity_type": "predict",
+              "activity_type": "concept",
               "activity_family": "quiz",
-              "kind": "predict",
-              "title": "Classes Primer Trace",
-              "q": "What does this class snippet print?",
-              "prompt": "What does this class snippet print?",
-              "code": "class Gauge:\n    def __init__(self, v):\n        self.v = v\n    def add(self, d):\n        self.v += d\n    def __repr__(self):\n        return f'G({self.v})'\ng = Gauge(10)\ng.add(5)\nprint(g)\n",
+              "kind": "concept",
+              "title": "Safe Empty Set & Discard",
+              "q": "Which snippet creates an empty Python `set` for O(1) expected membership checks and safely removes code `'E9'` even if it is absent?",
+              "prompt": "Which snippet creates an empty Python `set` for O(1) expected membership checks and safely removes code `'E9'` even if it is absent?",
+              "code": "",
               "starter_code": "",
               "options": [
-                "G(15)",
-                "G(10)",
-                "G(5)",
-                "Gauge(15)"
+                "codes = set(); codes.discard('E9')",
+                "codes = {}; codes.discard('E9')",
+                "codes = set(); codes.remove('E9')",
+                "codes = []; codes.discard('E9')"
               ],
               "skills": [
-                "classes_primer"
+                "benchmark",
+                "big_o"
               ],
               "hints": [],
               "grader": {
@@ -1087,21 +887,21 @@
               "difficulty": 2,
               "diff": 2,
               "difficultyLabel": "intermediate",
-              "activity_type": "build_structure",
-              "activity_family": "build_structure",
-              "title": "Build AllowedIdSet Class",
-              "prompt": "Implement `AllowedIdSet` backed by a `set` with `allow(self, code)`, `revoke(self, code)` (safe if absent), `is_allowed(self, code)`, and `__len__(self)`.",
-              "task": "Implement `AllowedIdSet` backed by a `set` with `allow(self, code)`, `revoke(self, code)` (safe if absent), `is_allowed(self, code)`, and `__len__(self)`.",
+              "activity_type": "code",
+              "activity_family": "code",
+              "title": "Filter Allowed Sensor IDs with a Set",
+              "prompt": "Write a pure function `filter_allowed_ids(incoming, allowed)` that converts `allowed` to a `set` once before the loop and returns a new list containing every ID from `incoming` that appears in `allowed` (preserving incoming order and duplicates).",
+              "task": "Write a pure function `filter_allowed_ids(incoming, allowed)` that converts `allowed` to a `set` once before the loop and returns a new list containing every ID from `incoming` that appears in `allowed` (preserving incoming order and duplicates).",
               "skills": [
-                "classes_primer",
-                "big_o"
+                "big_o",
+                "benchmark"
               ],
-              "starter": "class AllowedIdSet:\n    def __init__(self):\n        self._ids = set()\n    def allow(self, code):\n        pass\n    def revoke(self, code):\n        pass\n    def is_allowed(self, code):\n        pass\n    def __len__(self):\n        pass\n",
-              "starter_code": "class AllowedIdSet:\n    def __init__(self):\n        self._ids = set()\n    def allow(self, code):\n        pass\n    def revoke(self, code):\n        pass\n    def is_allowed(self, code):\n        pass\n    def __len__(self):\n        pass\n",
+              "starter": "def filter_allowed_ids(incoming, allowed):\n    # Convert allowed to a set once, then filter incoming in O(n + m) expected.\n    pass\n",
+              "starter_code": "def filter_allowed_ids(incoming, allowed):\n    # Convert allowed to a set once, then filter incoming in O(n + m) expected.\n    pass\n",
               "tests": [
                 {
-                  "name": "Allow & check",
-                  "expr": "(lambda s: (s.allow('A1'), s.allow('A2'), [len(s), s.is_allowed('A1'), s.is_allowed('B9')])[-1])(AllowedIdSet())"
+                  "name": "Preserves order and duplicates",
+                  "expr": "filter_allowed_ids(['S1', 'S9', 'S2', 'S1'], ['S1', 'S2', 'S3'])"
                 }
               ],
               "hints": [],
@@ -1111,12 +911,12 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Allow & check",
-                    "expr": "(lambda s: (s.allow('A1'), s.allow('A2'), [len(s), s.is_allowed('A1'), s.is_allowed('B9')])[-1])(AllowedIdSet())"
+                    "name": "Preserves order and duplicates",
+                    "expr": "filter_allowed_ids(['S1', 'S9', 'S2', 'S1'], ['S1', 'S2', 'S3'])"
                   }
                 ]
               },
-              "structureType": "array"
+              "fn": "filter_allowed_ids"
             }
           ]
         },
@@ -1137,17 +937,16 @@
               "activity_type": "concept",
               "activity_family": "quiz",
               "kind": "concept",
-              "title": "Halving Search Growth Class",
-              "q": "A loop cuts the remaining search range in half on every iteration (n -> n/2 -> n/4 -> ... -> 1). What is its growth class?",
-              "prompt": "A loop cuts the remaining search range in half on every iteration (n -> n/2 -> n/4 -> ... -> 1). What is its growth class?",
+              "title": "Two-Input Lookup Cost: List vs Set",
+              "q": "A controller checks `m` incoming sensor IDs against a list of `n` fault codes. What is the complexity of (a) scanning the list on every query vs (b) building a `set` once and querying it `m` times?",
+              "prompt": "A controller checks `m` incoming sensor IDs against a list of `n` fault codes. What is the complexity of (a) scanning the list on every query vs (b) building a `set` once and querying it `m` times?",
               "code": "",
               "starter_code": "",
               "options": [
-                "O(log n)",
-                "O(1)",
-                "O(n)",
-                "O(n log n)",
-                "O(n^2)"
+                "List: O(m * n) worst-case; Set: O(n + m) expected",
+                "List: O(n) worst-case; Set: O(1) total including build",
+                "List: O(n + m) worst-case; Set: O(m * n) expected",
+                "Both are O(m * n) because both use the `in` operator"
               ],
               "skills": [
                 "big_o"
@@ -1166,26 +965,26 @@
               "w": 1,
               "topic": "dsa_w01_measure",
               "topicId": "dsa_w01_measure",
-              "difficulty": 2,
-              "diff": 2,
-              "difficultyLabel": "intermediate",
+              "difficulty": 1,
+              "diff": 1,
+              "difficultyLabel": "basic",
               "activity_type": "concept",
               "activity_family": "quiz",
               "kind": "concept",
-              "title": "Avoid Quadratic Membership",
-              "q": "You need to check whether each of `n` incoming sensor IDs exists in a collection of `n` valid IDs. Which collection gives O(n) total time?",
-              "prompt": "You need to check whether each of `n` incoming sensor IDs exists in a collection of `n` valid IDs. Which collection gives O(n) total time?",
+              "title": "Linear Scan Best vs Worst Case",
+              "q": "When scanning an unsorted Python `list` of `n` sensor IDs from index `0` to `n - 1`, how many elements are inspected in the best case vs the worst case?",
+              "prompt": "When scanning an unsorted Python `list` of `n` sensor IDs from index `0` to `n - 1`, how many elements are inspected in the best case vs the worst case?",
               "code": "",
               "starter_code": "",
               "options": [
-                "Convert valid IDs to a set once so each `in` check is O(1)",
-                "Keep valid IDs in an unsorted list and run `x in valid_list` inside the loop",
-                "Sort the incoming IDs on every iteration of the loop",
-                "Copy the list before every `in` check"
+                "Best case: 1 element (index 0); worst case: n elements (last item or missing)",
+                "Best case: 0 elements; worst case: n / 2 elements",
+                "Best case: n / 2 elements; worst case: n^2 elements",
+                "Always 1 element because lists have integer indices"
               ],
               "skills": [
-                "benchmark",
-                "big_o"
+                "big_o",
+                "benchmark"
               ],
               "hints": [],
               "grader": {
@@ -1204,21 +1003,21 @@
               "difficulty": 2,
               "diff": 2,
               "difficultyLabel": "intermediate",
-              "activity_type": "build_structure",
-              "activity_family": "build_structure",
-              "title": "Build AlertTracker Class",
-              "prompt": "Implement `AlertTracker` backed by a `set` with `trigger(self, tag)`, `clear(self, tag)` (safe if absent), `is_active(self, tag)`, and `active_count(self)`.",
-              "task": "Implement `AlertTracker` backed by a `set` with `trigger(self, tag)`, `clear(self, tag)` (safe if absent), `is_active(self, tag)`, and `active_count(self)`.",
+              "activity_type": "code",
+              "activity_family": "code",
+              "title": "Count Active Unique Alerts with a Set",
+              "prompt": "Write a pure function `count_unique_alerts(events)` where each event is a tuple `('ADD', tag)` or `('CLEAR', tag)`. Maintain a Python `set` using `.add()` and `.discard()` (safe if absent) and return the integer count of currently active unique alert tags.",
+              "task": "Write a pure function `count_unique_alerts(events)` where each event is a tuple `('ADD', tag)` or `('CLEAR', tag)`. Maintain a Python `set` using `.add()` and `.discard()` (safe if absent) and return the integer count of currently active unique alert tags.",
               "skills": [
-                "classes_primer",
+                "benchmark",
                 "big_o"
               ],
-              "starter": "class AlertTracker:\n    def __init__(self):\n        self._active = set()\n    def trigger(self, tag):\n        pass\n    def clear(self, tag):\n        pass\n    def is_active(self, tag):\n        pass\n    def active_count(self):\n        pass\n",
-              "starter_code": "class AlertTracker:\n    def __init__(self):\n        self._active = set()\n    def trigger(self, tag):\n        pass\n    def clear(self, tag):\n        pass\n    def is_active(self, tag):\n        pass\n    def active_count(self):\n        pass\n",
+              "starter": "def count_unique_alerts(events):\n    # Track active alerts in a set using .add() and .discard(), return len(active).\n    pass\n",
+              "starter_code": "def count_unique_alerts(events):\n    # Track active alerts in a set using .add() and .discard(), return len(active).\n    pass\n",
               "tests": [
                 {
-                  "name": "Trigger & check",
-                  "expr": "(lambda t: (t.trigger('TEMP'), t.trigger('TEMP'), [t.active_count(), t.is_active('TEMP'), t.is_active('VOLT')])[-1])(AlertTracker())"
+                  "name": "Add duplicates and discard absent/present tags",
+                  "expr": "count_unique_alerts([('ADD', 'TEMP'), ('ADD', 'TEMP'), ('ADD', 'VOLT'), ('CLEAR', 'NONE'), ('CLEAR', 'TEMP')])"
                 }
               ],
               "hints": [],
@@ -1228,12 +1027,12 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Trigger & check",
-                    "expr": "(lambda t: (t.trigger('TEMP'), t.trigger('TEMP'), [t.active_count(), t.is_active('TEMP'), t.is_active('VOLT')])[-1])(AlertTracker())"
+                    "name": "Add duplicates and discard absent/present tags",
+                    "expr": "count_unique_alerts([('ADD', 'TEMP'), ('ADD', 'TEMP'), ('ADD', 'VOLT'), ('CLEAR', 'NONE'), ('CLEAR', 'TEMP')])"
                   }
                 ]
               },
-              "structureType": "array"
+              "fn": "count_unique_alerts"
             }
           ]
         },
@@ -1255,16 +1054,15 @@
               "activity_family": "quiz",
               "kind": "concept",
               "title": "Single-Pass Set Lookup Growth",
-              "q": "A function visits each of `n` elements once and performs one O(1) `set` lookup per element. What is its overall growth class?",
-              "prompt": "A function visits each of `n` elements once and performs one O(1) `set` lookup per element. What is its overall growth class?",
+              "q": "A function visits each of `n` elements once and performs one O(1) expected `set` lookup per element. What is its overall growth class?",
+              "prompt": "A function visits each of `n` elements once and performs one O(1) expected `set` lookup per element. What is its overall growth class?",
               "code": "",
               "starter_code": "",
               "options": [
-                "O(n)",
+                "O(n) expected",
                 "O(1)",
-                "O(log n)",
-                "O(n log n)",
-                "O(n^2)"
+                "O(n^2)",
+                "O(n log n)"
               ],
               "skills": [
                 "big_o"
@@ -1290,15 +1088,15 @@
               "activity_family": "quiz",
               "kind": "concept",
               "title": "Accurate Measurement Tools",
-              "q": "Why do we use `count_ops` and `time.perf_counter()` instead of `time.time()` when benchmarking algorithms?",
-              "prompt": "Why do we use `count_ops` and `time.perf_counter()` instead of `time.time()` when benchmarking algorithms?",
+              "q": "Why should you pair PyQuest's estimated operation counts with batched `time.perf_counter()` timings instead of timing one tiny lookup with `time.time()`?",
+              "prompt": "Why should you pair PyQuest's estimated operation counts with batched `time.perf_counter()` timings instead of timing one tiny lookup with `time.time()`?",
               "code": "",
               "starter_code": "",
               "options": [
-                "count_ops is deterministic across hardware and perf_counter() is high-resolution and monotonic",
+                "PyQuest's cost model is repeatable within one runtime without CPU-load noise, and batched perf_counter() is monotonic and avoids timer-rounding error",
                 "time.time() cannot measure durations shorter than one minute",
-                "perf_counter() automatically reduces algorithm complexity to O(1)",
-                "count_ops only works on sets and dictionaries"
+                "PyQuest counts exact microcontroller cycles and proves Big-O mathematically",
+                "perf_counter() automatically speeds up list lookups to O(1)"
               ],
               "skills": [
                 "benchmark"
@@ -1320,21 +1118,21 @@
               "difficulty": 2,
               "diff": 2,
               "difficultyLabel": "intermediate",
-              "activity_type": "build_structure",
-              "activity_family": "build_structure",
-              "title": "Build ThresholdMonitor Class",
-              "prompt": "Implement `ThresholdMonitor(limit)` storing `self.limit`, with `record(self, value)` (counts values strictly `> self.limit` and returns whether it exceeded limit), `alarm_count(self)`, and `__repr__(self)` returning `f\"ThresholdMonitor({self.limit}, alarms={self._alarms})\"`.",
-              "task": "Implement `ThresholdMonitor(limit)` storing `self.limit`, with `record(self, value)` (counts values strictly `> self.limit` and returns whether it exceeded limit), `alarm_count(self)`, and `__repr__(self)` returning `f\"ThresholdMonitor({self.limit}, alarms={self._alarms})\"`.",
+              "activity_type": "code",
+              "activity_family": "code",
+              "title": "First Reading Over Threshold",
+              "prompt": "Write a pure function `first_over_threshold(readings, limit)` that scans `readings` from index `0` and returns `(index, steps_checked)` for the first reading strictly `> limit`. If no reading exceeds `limit`, return `(-1, len(readings))`.",
+              "task": "Write a pure function `first_over_threshold(readings, limit)` that scans `readings` from index `0` and returns `(index, steps_checked)` for the first reading strictly `> limit`. If no reading exceeds `limit`, return `(-1, len(readings))`.",
               "skills": [
-                "classes_primer",
-                "big_o"
+                "big_o",
+                "benchmark"
               ],
-              "starter": "class ThresholdMonitor:\n    def __init__(self, limit):\n        self.limit = limit\n        self._alarms = 0\n    def record(self, value):\n        pass\n    def alarm_count(self):\n        pass\n    def __repr__(self):\n        pass\n",
-              "starter_code": "class ThresholdMonitor:\n    def __init__(self, limit):\n        self.limit = limit\n        self._alarms = 0\n    def record(self, value):\n        pass\n    def alarm_count(self):\n        pass\n    def __repr__(self):\n        pass\n",
+              "starter": "def first_over_threshold(readings, limit):\n    # Scan from index 0; return (idx, steps) for first val > limit, or (-1, len(readings)).\n    pass\n",
+              "starter_code": "def first_over_threshold(readings, limit):\n    # Scan from index 0; return (idx, steps) for first val > limit, or (-1, len(readings)).\n    pass\n",
               "tests": [
                 {
-                  "name": "Record values and count alarms",
-                  "expr": "(lambda m: [m.record(50), m.record(80), m.record(81), m.alarm_count(), repr(m)])(ThresholdMonitor(80))"
+                  "name": "Finds first reading strictly above limit",
+                  "expr": "first_over_threshold([40.0, 80.0, 82.5, 90.0], 80.0)"
                 }
               ],
               "hints": [],
@@ -1344,12 +1142,12 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Record values and count alarms",
-                    "expr": "(lambda m: [m.record(50), m.record(80), m.record(81), m.alarm_count(), repr(m)])(ThresholdMonitor(80))"
+                    "name": "Finds first reading strictly above limit",
+                    "expr": "first_over_threshold([40.0, 80.0, 82.5, 90.0], 80.0)"
                   }
                 ]
               },
-              "structureType": "array"
+              "fn": "first_over_threshold"
             }
           ]
         }
@@ -4398,22 +4196,22 @@
       "big_o": {
         "title": "Big-O Growth & Scaling",
         "week": "Week 1",
-        "concept": "Big-O describes how operation counts grow as input size n doubles: O(1) stays flat, O(log n) adds ~1 step, O(n) doubles (2x), O(n log n) slightly more than doubles, and O(n^2) quadruples (4x).",
-        "example": "# O(n) single-pass lookup using a set:\nfault_set = set(known_faults)\nhits = sum(1 for x in incoming if x in fault_set)",
-        "mistake": "Writing `x in a_list` inside a loop over n items, silently turning O(n) code into O(n^2).",
-        "strategy": "Measure exact `count_ops` at n, 2n, and 4n: check whether doubling n keeps ops flat (O(1)), doubles (O(n)), or quadruples (O(n^2))."
+        "concept": "Big-O describes how work scales as input size n doubles: O(1) stays flat (~1x), O(n) doubles (~2x), and O(n^2) quadruples (~4x). Always state whether a bound is worst-case, expected/average-case (like Python set/dict lookup), or amortized (Week 2).",
+        "example": "# O(n + m) expected lookup using a set (O(n) when m = n):\nfault_set = set(known_faults)\nhits = 0\nfor sid in incoming:\n    if sid in fault_set:\n        hits += 1",
+        "mistake": "Writing `x in a_list` (or rebuilding `set(known_faults)`) inside a loop over m items, creating O(m * n) worst-case work (O(n^2) when m = n).",
+        "strategy": "Measure estimated operation counts in PyQuest Complexity Lab at n, 2n, and 4n: check whether doubling n keeps ops flat (O(1)), doubles (O(n)), or quadruples (O(n^2))."
       },
       "benchmark": {
-        "title": "Measuring Cost: count_ops & time.perf_counter()",
+        "title": "Measuring Cost: Cost Model & Batched time.perf_counter()",
         "week": "Week 1",
-        "concept": "Use exact operation counting (`count_ops`) to compare algorithms independently of laptop speed, and `time.perf_counter()` (never `time.time()`) for monotonic high-resolution wall-clock timing.",
-        "example": "import time\nt0 = time.perf_counter()\nfound = target in fault_set\nelapsed_ms = (time.perf_counter() - t0) * 1000",
-        "mistake": "Timing tiny inputs once with `time.time()` or including data-generation setup inside the timed block.",
-        "strategy": "Build test data outside the measured region, test multiple sizes n (e.g., 20, 40, 80, 160, 320), and verify the curve matches your Big-O prediction."
+        "concept": "PyQuest's Complexity Lab computes repeatable estimated operation counts within one fixed Python runtime (filtering out CPU-load noise), while `time.perf_counter()` (never `time.time()`) measures monotonic wall-clock time across batches of queries.",
+        "example": "import time\nfault_set = set(known_faults)\nt0 = time.perf_counter()\nhits = 0\nfor q in queries[:1000]:\n    if q in fault_set:\n        hits += 1\nelapsed_ms = (time.perf_counter() - t0) * 1000",
+        "mistake": "Timing a single tiny lookup once with `time.time()`, hiding upfront `set(...)` build cost unfairly, or claiming finite benchmarks mathematically prove Big-O.",
+        "strategy": "Time a batch of 100–1,000 queries with `time.perf_counter()`, test doubling sizes n (e.g., 20, 40, 80, 160, 320), and combine Big-O analysis with measured evidence."
       },
       "classes_primer": {
         "title": "Python Classes Primer: self, __init__, __len__ & __repr__",
-        "week": "Weeks 1–2",
+        "week": "Week 2",
         "concept": "A class bundles data (attributes stored on `self`) with behavior (methods whose first parameter is always `self`). `__init__` initializes each object, `__repr__` formats readable output, and `__len__`/`__getitem__` enable `len(obj)` and `obj[i]`.",
         "example": "class SensorReading:\n    def __init__(self, sid, value):\n        self.sid = sid\n        self.value = value\n\n    def __repr__(self):\n        return f\"SensorReading({self.sid!r}, {self.value})\"",
         "mistake": "Forgetting `self` in a method header (`def add(code):`), omitting `self.` when saving attributes, or using mutable defaults like `items=[]`.",
@@ -4455,8 +4253,7 @@
     "weekToTopics": {
       "dsa_w01_measure": [
         "big_o",
-        "benchmark",
-        "classes_primer"
+        "benchmark"
       ],
       "dsa_w02_arrays": [
         "dynamic_array",

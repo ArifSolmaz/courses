@@ -21,7 +21,7 @@
   };
 
   const COURSE_OUTCOMES = [
-    "Predict time and space complexity with Big-O notation and verify growth using exact operation counts (count_ops) and time.perf_counter().",
+    "Predict time and space complexity with Big-O notation and verify growth using estimated operation counts (PyQuest Complexity Lab) and batched time.perf_counter() timings.",
     "Build core data structures from scratch in Python using classes: growable arrays, linked lists, stacks, queues, ring buffers, hash tables, heaps, and binary trees.",
     "Trace pointer updates, call stacks, probe sequences, tree traversals, and graph frontiers step by step on real Python objects.",
     "Choose between constant, logarithmic, linear, and quadratic data structures based on access patterns and measured evidence.",
@@ -40,7 +40,7 @@
   const SKILLS = [
     { id: "big_o", name: "Big-O Growth", group: "Measurement", week: 1 },
     { id: "benchmark", name: "Benchmarking", group: "Measurement", week: 1 },
-    { id: "classes_primer", name: "Python Classes", group: "Foundations", week: 1 },
+    { id: "classes_primer", name: "Python Classes", group: "Foundations", week: 2 },
     { id: "dynamic_array", name: "Growable Arrays", group: "Linear", week: 2 },
     { id: "linked_list", name: "Linked Lists", group: "Linear", week: 3 },
     { id: "stack_queue", name: "Stacks & Queues", group: "Linear", week: 4 },
@@ -95,7 +95,7 @@
     },
     quadratic_in: {
       name: "Repeated O(n) list membership inside a loop",
-      fix: "Checking `x in a_list` inside a loop is O(n^2). Convert the lookup collection to a set or dict for O(1) checks."
+      fix: "Checking `x in a_list` inside a loop over m items costs O(m * n) (O(n^2) when m = n). Convert the lookup collection to a set or dict once before the loop for O(1) expected checks."
     }
   };
 
@@ -104,23 +104,24 @@
     {
       week: 1,
       topicId: "dsa_w01_measure",
-      title: "Measuring Cost: Operation Counting, Growth & list vs set",
+      title: "Measuring Cost: Linear Scan, Growth & Python Sets",
       shortTitle: "Measuring Cost",
       worldId: "w1",
       worldName: "Benchmark Lab",
       sprite: "computer",
       boss: null,
-      intro: "Count real operations with count_ops, plot growth, benchmark with time.perf_counter(), compare list vs set lookup, and begin Python Classes Primer Part 1.",
+      intro: "Count linear-scan steps, learn Python sets from scratch, compare repeated list vs set lookups using estimated operation counts and batched time.perf_counter() timings, and separate our four measurement tools (Python classes start in Week 2).",
       prereqs: [],
-      skills: ["big_o", "benchmark", "classes_primer"],
+      skills: ["big_o", "benchmark"],
       outcomes: [
-        "Distinguish O(1), O(log n), O(n), O(n log n), and O(n^2) growth using exact operation counts",
-        "Measure list vs set lookup cleanly with count_ops and time.perf_counter()",
-        "Write clean Python classes with __init__, self, methods, and __repr__"
+        "Count inspected elements in a linear scan across early, middle, last, empty, and missing cases",
+        "Match flat (x1), doubling (x2), and quadrupling (x4) curves to O(1), O(n), and O(n^2)",
+        "Use Python sets (set(), .add(), .discard(), in) to turn O(m * n) list scans into O(n + m) expected",
+        "Distinguish Big-O analysis, PyQuest's estimated operation-cost model, batched time.perf_counter(), and MCU deadlines"
       ],
-      courseOutcomeNums: [1, 2],
-      engineeringFocus: "Verify fault-lookup latency against a real-time loop budget",
-      patterns: ["op-counting", "perf-counter", "set-lookup", "class-basics"],
+      courseOutcomeNums: [1, 4],
+      engineeringFocus: "Verify fault-lookup scaling against a 50 ms factory scan cycle",
+      patterns: ["linear-scan", "doubling-growth", "set-basics", "perf-counter-batch"],
       examWeight: 8,
       coreSyllabus: true,
       midterm: true,
@@ -562,8 +563,8 @@
 
   const SANDBOX_EXAMPLES = [
     [
-      "Benchmark list vs set (perf_counter)",
-      "import time\n\nfor n in [1000, 5000, 20000]:\n    data_list = list(range(n))\n    data_set = set(data_list)\n    t0 = time.perf_counter()\n    _ = (n - 1) in data_list\n    list_ms = (time.perf_counter() - t0) * 1000\n    t1 = time.perf_counter()\n    _ = (n - 1) in data_set\n    set_ms = (time.perf_counter() - t1) * 1000\n    print(f\"n={n:5d}: list={list_ms:.3f} ms, set={set_ms:.4f} ms\")\n"
+      "Benchmark list vs set (batched perf_counter)",
+      "import time\n\nqueries = 200\nfor n in [1000, 3000, 6000]:\n    data_list = list(range(n))\n    probes = [n + k for k in range(queries)]\n    t0 = time.perf_counter()\n    for p in probes:\n        _ = p in data_list\n    list_ms = (time.perf_counter() - t0) * 1000\n    t1 = time.perf_counter()\n    data_set = set(data_list)\n    for p in probes:\n        _ = p in data_set\n    set_ms = (time.perf_counter() - t1) * 1000\n    print(f\"n={n:5d}: list={list_ms:.3f} ms, set+build={set_ms:.4f} ms\")\n"
     ],
     [
       "Classes Primer: Node Chain",
@@ -725,7 +726,7 @@
 
   const badges = [
     { id: "first-mission", name: "First Benchmark", desc: "Complete your first DSA mission." },
-    { id: "classes-ready", name: "Class Builder", desc: "Complete both Python Classes Primer missions.", title: "Class Builder" },
+    { id: "classes-ready", name: "Class Builder", desc: "Complete the Week 2 Python Classes Primer missions.", title: "Class Builder" },
     { id: "pointer-tracer", name: "Pointer Tracer", desc: "Complete Week 3 linked list pointer drills.", title: "Pointer Tracer" },
     { id: "ring-engineer", name: "Ring Engineer", desc: "Build the fixed-capacity RingBuffer in Week 4.", title: "Ring Engineer" },
     { id: "grid-navigator", name: "Grid Navigator", desc: "Find shortest paths in Week 13 Grid BFS.", title: "Grid Navigator" }
@@ -896,7 +897,8 @@
       badgePredicates() {
         return {
           "first-mission": (s) => Boolean(s && s.done && Object.keys(s.done).length >= 1),
-          "classes-ready": (s) => Boolean(s && s.done && s.done["dsa-w01-classes-1"] && s.done["dsa-w02-classes-2"]),
+          // Wave 2 updates this predicate to dsa-w02-classes-1 && dsa-w02-classes-2
+          "classes-ready": (s) => Boolean(s && s.done && s.done["dsa-w02-classes-2"] && s.done["dsa-w02-build-dynarray"]),
           "pointer-tracer": (s) => Boolean(s && s.done && s.done["dsa-w03-trace-pointers"]),
           "ring-engineer": (s) => Boolean(s && s.done && s.done["dsa-w04-build-ringbuffer"])
         };
