@@ -1,247 +1,393 @@
-# PyQuest DSA — Weeks 5–14 Content & Engine Blueprint
+# PyQuest DSA — Weeks 1–14 Shipped Campaign & Grader Contract Manifest
 
-> **Scope:** Concrete authoring and engineering specification for Data Structures and Algorithms (DSA) Weeks 5–14 (`status: "coming_soon"` in Step 6).  
-> **Pedagogy:** Every built week follows the DSA **BUILD → WATCH → MEASURE** loop and enforces the strict **4-part weekly rule** (`CORE`, `PRACTICE`, `CHALLENGE`, `CHECKPOINT` with 3 randomized variants where every variant includes both a hidden-test implementation task and a growth-class classification check).  
-> **Course boundary (zero AA overlap):** Algorithm Analysis (`aa/`) is taught in a later term and owns Dijkstra, A*, topological sort, minimum spanning trees (MST), and full dynamic programming (DP). DSA stops cleanly at:
-> - **Week 5:** recursion call stack + memoization *only as a first look* (simple cache dict, not full DP state design).
-> - **Week 13:** unweighted 2D robot grid BFS shortest path, with weighted paths mentioned *only as a pointer to third-year Algorithm Analysis (AA)*.
->
-> **Zero-leakage rule:** All answer keys, reference implementations, hidden tests, growth-class answers, and server op budgets for Weeks 5–14 live exclusively in gitignored `pyquest/.private/dsa-private-seed.sql` and `pyquest/.private/dsa-reference-solutions.json`. Zero CP1-only modes (`Bug Hunt`, `CodeBots`, `Sensor Project`) are ever included in DSA.
+> **Status:** All 14 weeks (`W01`–`W14`), the 8-item ungraded CP1+CP2 Diagnostic (`dsa-diag-warmup`), all 4 Algorithm Arena sandboxes (`#algo-arena`), live Graph Quest (`#graph-quest`), and 12 term projects (`#projects`) are **live (`status: "ready"`)**.
+> **Pack Split (`pyquest/packs/registry.js`):** `bank-w01-w04.js` -> `bank-w05-w09.js` -> `bank-w10-w14.js` -> `algo-arena.js` -> `projects-catalog.js` -> `manifest.js` (loaded lazily only after access verification; zero eager script tags in `pyquest/dsa/index.html`).
+> **Pedagogy & Budget:** Every week follows the **BUILD -> WATCH -> MEASURE** loop and enforces the strict **4-part rule** (`CORE`, `PRACTICE`, `CHALLENGE`, `CHECKPOINT` with 3 randomized variants `v0`/`v1`/`v2` testing only CORE skills). CORE targets **45–50 min** in W1–W13 and **35 min** in W14 (respecting 2 h live presentations) to fit cleanly inside the 1-hour in-class PyQuest block.
+> **Course Boundary (Zero AA Overlap):** DSA stops cleanly at intuitive empirical Big-O (no formal `(c, n0)` proofs or Master theorem), first-look `dict` memoization in W5 (no DP tables/Bellman equations), and unweighted 4-neighbor occupancy-grid BFS in W13 (Dijkstra, A*, topological sort, MST, Grid DP, and NP-completeness belong to Year 3 Algorithm Analysis `aa/`).
+> **Zero-Leakage Public Contract:** This file lists ONLY public item IDs, structural types, and server RPC grader modes so instructors can maintain out-of-repo private seed files (`pyquest/.private/dsa-private-seed.sql`, `pyquest/.private/dsa-reference-solutions.json`, `pyquest/.private/platform-migration.sql`). Zero answers, reference code, or hidden test criteria appear anywhere in this repository.
 
 ---
 
-## Shared Authoring Rules for Weeks 5–14
+## Summary by Week (W01–W14)
 
-1. **IDs & Prerequisites:**
-   - Every item ID is globally unique and prefixed `dsa-wXX-*` (e.g., `dsa-w05-build-bom`, `dsa-w12-trace-bfs`, `dsa-w13-chk-v0-c1`).
-   - `prerequisites` contains **only same-course** DSA `topicId`s or `itemId`s (strict DAG, never forward-week).
-   - Cross-course prerequisites from CP1 or CP2 go exclusively in `review_prerequisites` (e.g., `["cp1:dicts", "cp2:adv_funcs"]`).
-2. **4-Part Minimums per Week:**
-   - **CORE:** ≥ 4 items (≥ 60–75 min), combining at least one `build_structure`, one `trace_structure`, one `measure_ops` (or complexity reasoning), and one concept/prediction check.
-   - **PRACTICE:** ≥ 3 items targeting edge cases (empty inputs, 1-node structures, duplicates, skewed inputs, disconnected graphs, blocked targets).
-   - **CHALLENGE:** ≥ 2 items including at least one `measure_ops` **beat-the-reference** task enforced by server-side `count_ops` budgets (never wall-clock `time.time()`).
-   - **CHECKPOINT (`dsa-wXX-chk`):** 3 randomized variants (`variant_index: 0, 1, 2`). Every variant contains at least:
-     - (a) 1 hidden-test class/algorithm implementation (`build_structure` or `code`), and
-     - (b) 1 growth-class question (`1`, `log n`, `n`, `n log n`, `n^2`, `2^n` where applicable) or structural complexity check.
-3. **Engine & Visualizer Hooks:**
-   - **Structure Lab (`#structure-lab`):** runs hidden tests via `get_activity_test_harness` + `grade_code_submission` and supports live **Watch My Object** inspection via `Py.traceStructure`.
-   - **Trace It (`#trace-it`):** executes real student/snippet Python in Pyodide and renders real snapshots (never scripted fake animations), surfacing corrupted pointers, infinite recursion depth guards, missing tombstones, or late BFS visited marking directly in the diagram.
-   - **Complexity Lab (`#complexity-lab`):** measures exact operation counts (`count_ops`) across input sizes `n`, plots the curve, enforces server op budgets, and grades the student's Big-O growth-class choice.
-   - **Algorithm Arena (`#algo-arena`):** already ships interactive visual sandboxes for Weeks 4, 7, 8, and 11 (Stack/Queue Command Centre, Sorting Arena, Hash Depot, BST Sandbox).
-   - **Graph Quest (`#graph-quest`):** opens in **Week 12** and expands in **Week 13** for interactive adjacency-list BFS/DFS and 2D robot occupancy-grid shortest-path exploration.
+| Week | Topic ID | Midterm | Status | CORE (items / min) | PRACTICE | CHALLENGE | CHECKPOINT (variants / sub-items) | Coach Topics |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **W01** | `dsa_w01_measure` | Yes | `ready` | 3 / 45m | 3 | 2 | 3v (9 sub) | big_o, benchmark |
+| **W02** | `dsa_w02_arrays` | Yes | `ready` | 4 / 50m | 4 | 2 | 3v (9 sub) | dynamic_array, classes_primer, benchmark |
+| **W03** | `dsa_w03_linked` | Yes | `ready` | 4 / 50m | 3 | 2 | 3v (9 sub) | linked_list, classes_primer |
+| **W04** | `dsa_w04_stacks_queues` | Yes | `ready` | 4 / 50m | 3 | 2 | 3v (9 sub) | stack_queue, ring_buffer, big_o |
+| **W05** | `dsa_w05_recursion` | Yes | `ready` | 3 / 45m | 3 | 2 | 3v (9 sub) | recursion, big_o, stack_queue |
+| **W06** | `dsa_w06_search` | Yes | `ready` | 3 / 45m | 3 | 2 | 3v (9 sub) | binary_search, benchmark, big_o |
+| **W07** | `dsa_w07_sort` | Yes | `ready` | 3 / 50m | 3 | 2 | 3v (9 sub) | sorting, benchmark, recursion |
+| **W08** | `dsa_w08_hashing` | No | `ready` | 4 / 50m | 3 | 2 | 3v (9 sub) | hashing, benchmark, classes_primer |
+| **W09** | `dsa_w09_heaps` | No | `ready` | 4 / 50m | 3 | 2 | 3v (9 sub) | heap_pq, benchmark, dynamic_array |
+| **W10** | `dsa_w10_trees` | No | `ready` | 4 / 50m | 3 | 2 | 3v (9 sub) | trees, stack_queue, big_o |
+| **W11** | `dsa_w11_bst` | No | `ready` | 4 / 50m | 3 | 2 | 3v (9 sub) | bst, trees, benchmark |
+| **W12** | `dsa_w12_graphs` | No | `ready` | 4 / 50m | 3 | 2 | 3v (9 sub) | graphs, stack_queue, big_o |
+| **W13** | `dsa_w13_grid_bfs` | No | `ready` | 3 / 45m | 3 | 2 | 3v (9 sub) | grid_bfs, graphs, stack_queue |
+| **W14** | `dsa_w14_capstone` | No | `ready` | 3 / 35m | 3 | 2 | 3v (9 sub) | capstone, benchmark, big_o |
 
----
-
-## Week-by-Week Specification (Weeks 5–14)
-
-### Week 5 — Recursion: Call Stack in Trace It & Memoization (First Look)
-- **Topic ID:** `dsa_w05_recursion` · **Skills:** `recursion`, `big_o`
-- **Same-course prereqs:** `["dsa_w04_stacks_queues"]` · **Review prereqs:** `["cp1:functions", "cp1:dicts", "cp2:adv_funcs"]`
-- **BUILD (`build_structure` / `code`):**
-  - `BOMPart` / `total_mass(part)`: recursive bill-of-materials mass calculator over nested sub-assemblies.
-  - `count_paths_memo(steps, cache=None)` / `fib_memo(n, memo=None)`: first look at memoization with a dictionary cache (explicitly avoiding `memo={}` mutable-default trap).
-- **WATCH (`trace_structure`):**
-  - `structureType: "recursion"` / `"call_stack"` via `sys.settrace`: live call-stack frames showing function name, arguments, locals, depth, `'call'` vs `'return'` events, and return values.
-  - Fault visual: missing base case hits depth guard and highlights repeating frames in Trace It (`missing_base_case` misconception).
-- **MEASURE (`measure_ops`):**
-  - Compare naive recursive `fib_naive(n)` vs memoized `fib_memo(n)` across `n = [5, 10, 15, 20, 25]` using `count_ops`.
-  - **Beat-the-reference budget:** replace O(2^n) recursive step-counter with O(n) memoized version under strict `max_ops` at `n = 25` + classify growth `n`.
-- **4-Part Plan:**
-  - `CORE` (4 items, ~70 min): Trace It call stack walkthrough; BUILD recursive BOM tree sum; MEASURE naive vs memoized `count_ops`; concept check on base case & stack overflow.
-  - `PRACTICE` (3 items): base-case off-by-one, recursive list max on 1-element list, memo dictionary mutation/default-arg edge case.
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference memoized step count; recursive nested G-code macro expander with cycle/depth guard.
-  - `CHECKPOINT` (`dsa-w05-chk`, 3 variants): each variant pairs a recursive implementation (hidden tests) + a call-stack/growth-class question.
+- **Ungraded Diagnostic (`dsa-diag-warmup`):** 8 items (`dsa-diag-01` .. `dsa-diag-08`, `counts_toward_grade: false`).
+- **Campaign Items (W01–W14):** **135** top-level items + **126** checkpoint sub-items = **261** unique `dsa-*` campaign IDs (**269** total incl. diagnostic).
+- **Server Grader RPC Totals (Campaign W01–W14):** `grade_quiz_answer`: **116** · `grade_code_submission`: **131** · `submit_checkpoint_attempt`: **14** (plus 8 diagnostic quiz items).
+- **Coach Topics:** 17 topics (`big_o`, `benchmark`, `classes_primer`, `dynamic_array`, `linked_list`, `stack_queue`, `ring_buffer`, `recursion`, `binary_search`, `sorting`, `hashing`, `heap_pq`, `trees`, `bst`, `graphs`, `grid_bfs`, `capstone`).
+- **Term Projects (`PQ_DSA_PROJECTS`):** 12 projects × 5 milestones (`w04_naive`, `w07_improve1`, `w09_improve2`, `w12_graph`, `w14_bench`) = 60 project steps.
 
 ---
 
-### Week 6 — Searching: Linear vs Binary Search ("Sort Once, Search Many Times")
-- **Topic ID:** `dsa_w06_search` · **Skills:** `binary_search`, `benchmark`
-- **Same-course prereqs:** `["dsa_w01_measure", "dsa_w02_arrays"]` · **Review prereqs:** `["cp1:lists", "cp1:loops"]`
-- **BUILD (`build_structure` / `code`):**
-  - `SortedLogIndex`: class storing sorted `(timestamp_ms, reading)` pairs with iterative `find_exact(ts)`, `lower_bound(ts)`, and `range_query(lo_ts, hi_ts)` (plus Python `bisect` comparison).
-- **WATCH (`trace_structure`):**
-  - `structureType: "array"` with pointer annotations `lo`, `mid`, `hi`: watch the active search window halve every step; catch infinite-loop bugs (`lo = mid` instead of `lo = mid + 1`) live!
-- **MEASURE (`measure_ops`):**
-  - Compare linear search vs binary search over `n = [32, 64, 128, 256, 512, 1024]`.
-  - **Break-even experiment:** measure `q` queries on unsorted data (`q * O(n)`) vs sort once + `q` binary searches (`O(n log n) + q * O(log n)`).
-  - **Beat-the-reference budget:** implement O(log n) `SortedLogIndex.find_exact` beating linear scan budget at `n = 1024` + classify `log n`.
-- **4-Part Plan:**
-  - `CORE` (4 items, ~70 min): BUILD iterative binary search; WATCH `lo`/`mid`/`hi` trace; MEASURE linear vs binary `count_ops`; concept on `unsorted_bsearch` prerequisite & break-even query count.
-  - `PRACTICE` (3 items): empty array, target below min / above max, duplicate timestamps (`bisect_left` vs `bisect_right`).
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference multi-query sorted timestamp index; peak/threshold boundary finder on monotonic calibration curve.
-  - `CHECKPOINT` (`dsa-w06-chk`, 3 variants): each variant pairs an iterative binary search / `lower_bound` hidden-test task + a growth-class question (`log n` vs `n` vs `n log n`).
+## Complete Item ID & Grader Contract Manifest (W01–W14)
+
+### Week 1 — Measuring Cost: Linear Scan, Growth & Python Sets (`dsa_w01_measure`)
+- **Skills:** `big_o`, `benchmark` · **Prereqs:** None · **CORE Budget:** 45 min · **Midterm:** Yes
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w01-onboard` | `code` | `function` | 10 | `grade_code_submission` |
+| CORE | `dsa-w01-trace-scan` | `trace_structure` | `array` | 15 | `grade_quiz_answer` |
+| CORE | `dsa-w01-measure-list-vs-set` | `measure_ops` | `measure_ops` | 20 | `grade_code_submission` |
+| PRACTICE | `dsa-w01-prac-set-basics` | `code` | `function` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w01-prac-growth-classes` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w01-prac-measurement-tools` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w01-chal-beat-duplicates` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w01-chal-measure-nested` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w01-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w01-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w01-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w01-chk-v0-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w01-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w01-chk-v1-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w01-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w01-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w01-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w01-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 2 — Arrays & Built-In Costs: DynamicArray, append vs insert(0) (`dsa_w02_arrays`)
+- **Skills:** `classes_primer`, `dynamic_array`, `benchmark` · **Prereqs:** `dsa_w01_measure` · **CORE Budget:** 50 min · **Midterm:** Yes
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w02-classes-1` | `build_structure` | `array` | 10 | `grade_code_submission` |
+| CORE | `dsa-w02-build-dynarray` | `build_structure` | `dynamic_array` | 15 | `grade_code_submission` |
+| CORE | `dsa-w02-trace-dynarray` | `trace_structure` | `dynamic_array` | 10 | `grade_quiz_answer` |
+| CORE | `dsa-w02-measure-append-vs-insert0` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w02-classes-2` | `build_structure` | `array` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w02-prac-dynarray-pop` | `build_structure` | `dynamic_array` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w02-concept-amortized` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w02-prac-trace-bounds` | `trace_structure` | `dynamic_array` | 10 | `grade_code_submission` |
+| CHALLENGE | `dsa-w02-chal-beat-plus1` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w02-chal-insert-at` | `build_structure` | `dynamic_array` | 20 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w02-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w02-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w02-chk-v0-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w02-chk-v0-c1` | `build_structure` | `dynamic_array` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w02-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w02-chk-v1-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w02-chk-v1-c1` | `build_structure` | `array` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w02-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w02-chk-v2-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w02-chk-v2-c1` | `build_structure` | `dynamic_array` | — | `grade_code_submission` |
+
+### Week 3 — Linked Lists: Node Class, Insert/Delete & Robot Undo Trail (`dsa_w03_linked`)
+- **Skills:** `linked_list`, `classes_primer` · **Prereqs:** `dsa_w02_arrays` · **CORE Budget:** 50 min · **Midterm:** Yes
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w03-build-linked-list` | `build_structure` | `linked_list` | 15 | `grade_code_submission` |
+| CORE | `dsa-w03-trace-pointers` | `trace_structure` | `linked_list` | 10 | `grade_code_submission` |
+| CORE | `dsa-w03-build-robot-trail` | `build_structure` | `linked_list` | 15 | `grade_code_submission` |
+| CORE | `dsa-w03-predict-lost-pointer` | `predict` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w03-prac-edge-delete` | `build_structure` | `linked_list` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w03-prac-insert-after` | `build_structure` | `linked_list` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w03-prac-trace-delete-head` | `trace_structure` | `linked_list` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w03-chal-beat-prepend` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w03-chal-reverse-inplace` | `build_structure` | `linked_list` | 20 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w03-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w03-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w03-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w03-chk-v0-c1` | `build_structure` | `linked_list` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w03-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w03-chk-v1-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w03-chk-v1-c1` | `build_structure` | `linked_list` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w03-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w03-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w03-chk-v2-c1` | `build_structure` | `linked_list` | — | `grade_code_submission` |
+
+### Week 4 — Stacks, Queues & Deques: RingBuffer & G-Code Checker (`dsa_w04_stacks_queues`)
+- **Skills:** `stack_queue`, `ring_buffer` · **Prereqs:** `dsa_w03_linked` · **CORE Budget:** 50 min · **Midterm:** Yes
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w04-build-stack-gcode` | `build_structure` | `stack` | 15 | `grade_code_submission` |
+| CORE | `dsa-w04-build-ringbuffer` | `build_structure` | `ring_buffer` | 15 | `grade_code_submission` |
+| CORE | `dsa-w04-trace-ringbuffer` | `trace_structure` | `ring_buffer` | 10 | `grade_quiz_answer` |
+| CORE | `dsa-w04-concept-pop0-trap` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w04-prac-gcode-edges` | `predict` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w04-prac-ring-edges` | `trace_structure` | `ring_buffer` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w04-prac-deque-queue` | `build_structure` | `queue` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w04-chal-beat-pop0` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w04-chal-arm-undo-redo` | `build_structure` | `stack` | 20 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w04-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w04-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w04-chk-v0-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w04-chk-v0-c1` | `build_structure` | `stack` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w04-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w04-chk-v1-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w04-chk-v1-c1` | `build_structure` | `ring_buffer` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w04-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w04-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w04-chk-v2-c1` | `build_structure` | `queue` | — | `grade_code_submission` |
+
+### Week 5 — Recursion: Call Stack in Trace It & Memoization (First Look) (`dsa_w05_recursion`)
+- **Skills:** `recursion`, `big_o` · **Prereqs:** `dsa_w04_stacks_queues` · **CORE Budget:** 45 min · **Midterm:** Yes
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w05-trace-callstack` | `trace_structure` | `call_stack` | 15 | `grade_quiz_answer` |
+| CORE | `dsa-w05-code-bom-mass` | `code` | `function` | 15 | `grade_code_submission` |
+| CORE | `dsa-w05-measure-fib-memo` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w05-prac-factorial` | `code` | `function` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w05-prac-trace-basecase` | `trace_structure` | `call_stack` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w05-prac-concept-memo-trap` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w05-chal-beat-steps` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w05-chal-bom-deepest` | `code` | `function` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w05-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w05-chk-v0-q1` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w05-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w05-chk-v0-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w05-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w05-chk-v1-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w05-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w05-chk-v2-q1` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w05-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w05-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 6 — Searching: Linear vs Binary (Sort Once, Search Many) (`dsa_w06_search`)
+- **Skills:** `binary_search`, `benchmark` · **Prereqs:** `dsa_w01_measure`, `dsa_w02_arrays` · **CORE Budget:** 45 min · **Midterm:** Yes
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w06-code-binary-search` | `code` | `function` | 15 | `grade_code_submission` |
+| CORE | `dsa-w06-trace-bsearch` | `trace_structure` | `array` | 15 | `grade_quiz_answer` |
+| CORE | `dsa-w06-measure-linear-vs-binary` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w06-prac-telemetry-index` | `build_structure` | `array` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w06-prac-trace-inf-loop` | `trace_structure` | `array` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w06-prac-sort-once-tradeoff` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w06-chal-beat-window` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w06-chal-threshold-bound` | `code` | `function` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w06-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w06-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w06-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w06-chk-v0-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w06-chk-v1-q1` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w06-chk-v1-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w06-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w06-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w06-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w06-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 7 — Sorting: Insertion & Merge Sort Operation Counts (`dsa_w07_sort`)
+- **Skills:** `sorting`, `benchmark` · **Prereqs:** `dsa_w05_recursion`, `dsa_w06_search` · **CORE Budget:** 50 min · **Midterm:** Yes
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w07-code-insertion-sort` | `code` | `function` | 15 | `grade_code_submission` |
+| CORE | `dsa-w07-code-merge-sort` | `code` | `function` | 20 | `grade_code_submission` |
+| CORE | `dsa-w07-measure-ins-vs-merge` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w07-prac-trace-insertion` | `trace_structure` | `array` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w07-prac-stability` | `code` | `function` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w07-prac-concept-sort-choice` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w07-chal-beat-reversed` | `measure_ops` | `measure_ops` | 20 | `grade_code_submission` |
+| CHALLENGE | `dsa-w07-chal-hybrid-sort` | `code` | `function` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w07-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w07-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w07-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w07-chk-v0-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w07-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w07-chk-v1-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w07-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w07-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w07-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w07-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 8 — Hash Tables: Chaining & Linear Probing (`dsa_w08_hashing`)
+- **Skills:** `hashing`, `benchmark` · **Prereqs:** `dsa_w02_arrays`, `dsa_w03_linked` · **CORE Budget:** 50 min · **Midterm:** No
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w08-code-stable-hash` | `code` | `function` | 10 | `grade_code_submission` |
+| CORE | `dsa-w08-build-chaining` | `build_structure` | `hash_table` | 15 | `grade_code_submission` |
+| CORE | `dsa-w08-trace-tombstone` | `trace_structure` | `hash_table` | 10 | `grade_quiz_answer` |
+| CORE | `dsa-w08-measure-list-vs-hash` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w08-prac-linear-probing` | `build_structure` | `hash_table` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w08-prac-trace-fix-tombstone` | `trace_structure` | `hash_table` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w08-prac-concept-loadfactor` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w08-chal-beat-collision` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w08-chal-chaining-rehash` | `build_structure` | `hash_table` | 20 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w08-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w08-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w08-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w08-chk-v0-c1` | `build_structure` | `hash_table` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w08-chk-v1-q1` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w08-chk-v1-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w08-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w08-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w08-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w08-chk-v2-c1` | `build_structure` | `hash_table` | — | `grade_code_submission` |
+
+### Week 9 — Heaps & Priority Queues: Binary Heap & Welding Scheduler (`dsa_w09_heaps`)
+- **Skills:** `heap_pq`, `benchmark` · **Prereqs:** `dsa_w02_arrays`, `dsa_w07_sort` · **CORE Budget:** 50 min · **Midterm:** No
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w09-predict-heap-indices` | `predict` | `quiz` | 10 | `grade_quiz_answer` |
+| CORE | `dsa-w09-build-minheap` | `build_structure` | `heap` | 15 | `grade_code_submission` |
+| CORE | `dsa-w09-trace-heap` | `trace_structure` | `heap` | 10 | `grade_quiz_answer` |
+| CORE | `dsa-w09-measure-list-vs-heap` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w09-prac-welding-scheduler` | `build_structure` | `heap` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w09-prac-trace-siftdown` | `trace_structure` | `heap` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w09-prac-concept-heap-ops` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w09-chal-beat-topk` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w09-chal-build-heap` | `code` | `function` | 20 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w09-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w09-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w09-chk-v0-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w09-chk-v0-c1` | `build_structure` | `heap` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w09-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w09-chk-v1-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w09-chk-v1-c1` | `build_structure` | `heap` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w09-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w09-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w09-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 10 — Trees & Traversals (`dsa_w10_trees`)
+- **Skills:** `trees`, `recursion` · **Prereqs:** `dsa_w04_stacks_queues`, `dsa_w05_recursion` · **CORE Budget:** 50 min · **Midterm:** No
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w10-build-treenode` | `build_structure` | `tree` | 15 | `grade_code_submission` |
+| CORE | `dsa-w10-code-dfs-traversals` | `code` | `function` | 15 | `grade_code_submission` |
+| CORE | `dsa-w10-code-level-order` | `code` | `function` | 10 | `grade_code_submission` |
+| CORE | `dsa-w10-trace-traversals` | `trace_structure` | `tree` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w10-prac-edge-height` | `code` | `function` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w10-prac-traversal-uses` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w10-prac-eval-expr` | `code` | `function` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w10-chal-measure-diameter` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w10-chal-level-groups` | `code` | `function` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w10-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w10-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w10-chk-v0-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w10-chk-v0-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w10-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w10-chk-v1-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w10-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w10-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w10-chk-v2-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w10-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 11 — Binary Search Trees: Balanced vs Degenerate (`dsa_w11_bst`)
+- **Skills:** `bst`, `benchmark` · **Prereqs:** `dsa_w10_trees` · **CORE Budget:** 50 min · **Midterm:** No
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w11-build-bst-core` | `build_structure` | `bst` | 15 | `grade_code_submission` |
+| CORE | `dsa-w11-build-bst-delete` | `build_structure` | `bst` | 15 | `grade_code_submission` |
+| CORE | `dsa-w11-trace-bst-skew` | `trace_structure` | `bst` | 10 | `grade_quiz_answer` |
+| CORE | `dsa-w11-measure-bst-order` | `measure_ops` | `measure_ops` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w11-prac-valid-bst` | `code` | `function` | 15 | `grade_code_submission` |
+| PRACTICE | `dsa-w11-prac-delete-root` | `trace_structure` | `bst` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w11-prac-bst-height-cost` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w11-chal-measure-lookup` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w11-chal-range-query` | `code` | `function` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w11-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w11-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w11-chk-v0-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w11-chk-v0-c1` | `build_structure` | `bst` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w11-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w11-chk-v1-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w11-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w11-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w11-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w11-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 12 — Graphs: Adjacency List vs Matrix, BFS & DFS (`dsa_w12_graphs`)
+- **Skills:** `graphs`, `stack_queue` · **Prereqs:** `dsa_w04_stacks_queues`, `dsa_w08_hashing`, `dsa_w10_trees` · **CORE Budget:** 50 min · **Midterm:** No
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w12-build-graph-bfs` | `build_structure` | `graph` | 15 | `grade_code_submission` |
+| CORE | `dsa-w12-build-dfs-components` | `build_structure` | `graph` | 15 | `grade_code_submission` |
+| CORE | `dsa-w12-trace-bfs-late-visited` | `trace_structure` | `graph` | 10 | `grade_code_submission` |
+| CORE | `dsa-w12-measure-adj-list-vs-matrix` | `measure_ops` | `measure_ops` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w12-prac-cycles-isolated` | `code` | `function` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w12-prac-list-vs-matrix-concept` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w12-prac-bfs-vs-dfs-order` | `predict` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w12-chal-beat-visited-list` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w12-chal-shortest-hops` | `code` | `function` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w12-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w12-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w12-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w12-chk-v0-c1` | `build_structure` | `graph` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w12-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w12-chk-v1-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w12-chk-v1-c1` | `build_structure` | `graph` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w12-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w12-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w12-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 13 — Grid Paths for a Robot: BFS Shortest Path (`dsa_w13_grid_bfs`)
+- **Skills:** `grid_bfs`, `graphs` · **Prereqs:** `dsa_w12_graphs` · **CORE Budget:** 45 min · **Midterm:** No
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w13-build-robot-grid` | `build_structure` | `graph` | 15 | `grade_code_submission` |
+| CORE | `dsa-w13-build-shortest-path` | `build_structure` | `graph` | 20 | `grade_code_submission` |
+| CORE | `dsa-w13-trace-grid-wave` | `trace_structure` | `graph` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w13-prac-edge-cases` | `code` | `function` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w13-prac-unweighted-boundary` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w13-prac-parent-reconstruct` | `code` | `function` | 10 | `grade_code_submission` |
+| CHALLENGE | `dsa-w13-chal-beat-grid-bfs` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w13-chal-multi-dock` | `build_structure` | `graph` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w13-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w13-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w13-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w13-chk-v0-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w13-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w13-chk-v1-q2` | `predict` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w13-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w13-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w13-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w13-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
+
+### Week 14 — Capstone: Fast Log Indexer & 12-Project Integration (`dsa_w14_capstone`)
+- **Skills:** `stack_queue`, `ring_buffer`, `heap_pq`, `benchmark` · **Prereqs:** `dsa_w04_stacks_queues`, `dsa_w09_heaps`, `dsa_w13_grid_bfs` · **CORE Budget:** 35 min · **Midterm:** No
+
+| Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
+| :--- | :--- | :--- | :--- | :-: | :--- |
+| CORE | `dsa-w14-concept-ds-selection` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CORE | `dsa-w14-build-log-indexer` | `build_structure` | `hash_table` | 15 | `grade_code_submission` |
+| CORE | `dsa-w14-measure-indexer-vs-scan` | `measure_ops` | `measure_ops` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w14-prac-indexer-edges` | `code` | `function` | 10 | `grade_code_submission` |
+| PRACTICE | `dsa-w14-prac-honest-benchmark` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| PRACTICE | `dsa-w14-prac-structure-match` | `concept` | `quiz` | 10 | `grade_quiz_answer` |
+| CHALLENGE | `dsa-w14-chal-beat-log-workload` | `measure_ops` | `measure_ops` | 15 | `grade_code_submission` |
+| CHALLENGE | `dsa-w14-chal-sliding-window-max` | `code` | `function` | 15 | `grade_code_submission` |
+| CHECKPOINT | `dsa-w14-chk` | `checkpoint` | `checkpoint` | 15 | `submit_checkpoint_attempt` |
+| ↳ V0 | `dsa-w14-chk-v0-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w14-chk-v0-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V0 | `dsa-w14-chk-v0-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V1 | `dsa-w14-chk-v1-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w14-chk-v1-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V1 | `dsa-w14-chk-v1-c1` | `code` | `function` | — | `grade_code_submission` |
+| ↳ V2 | `dsa-w14-chk-v2-q1` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w14-chk-v2-q2` | `concept` | `quiz` | — | `grade_quiz_answer` |
+| ↳ V2 | `dsa-w14-chk-v2-c1` | `code` | `function` | — | `grade_code_submission` |
 
 ---
 
-### Week 7 — Sorting: Insertion Sort & Merge Sort, Operation Counts Compared
-- **Topic ID:** `dsa_w07_sort` · **Skills:** `sorting`, `benchmark`
-- **Same-course prereqs:** `["dsa_w05_recursion", "dsa_w06_search"]` · **Review prereqs:** `["cp1:lists", "cp2:decomposition"]`
-- **BUILD (`build_structure` / `code`):**
-  - `insertion_sort(items)` (in-place shifts) and `merge(left, right)` + `merge_sort(items)` (stable divide-and-conquer).
-  - Tie-in to **Algorithm Arena → Sorting Arena** (already live in `#algo-arena`) for interactive head-to-head races on Random, Nearly Sorted, Reversed, and Few Unique datasets.
-- **WATCH (`trace_structure`):**
-  - `structureType: "array"` + `"recursion"`: step through insertion shifts on a nearly-sorted calibration table vs merge-sort split/merge call frames.
-- **MEASURE (`measure_ops`):**
-  - Compare `insertion_sort` vs `merge_sort` on reversed arrays (`n = [20, 40, 80, 160]`) AND on nearly-sorted arrays to observe O(n²) vs O(n log n) vs O(n) best-case behavior.
-  - **Beat-the-reference budget:** replace O(n²) insertion sort with O(n log n) merge sort on reversed telemetry batches under strict `max_ops` + classify `n log n`.
-- **4-Part Plan:**
-  - `CORE` (4 items, ~75 min): BUILD `insertion_sort`; BUILD `merge` & `merge_sort`; WATCH sorting trace / Sorting Arena drill; MEASURE reversed vs nearly-sorted `count_ops`.
-  - `PRACTICE` (3 items): empty & 1-item lists, duplicate keys & stability verification (`(priority, seq_id)`), tracing one merge pass.
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference `merge_sort` on reversed input; hybrid threshold sort (insertion sort for small subarrays inside merge sort, connecting to Python Timsort).
-  - `CHECKPOINT` (`dsa-w07-chk`, 3 variants): each variant pairs a hidden-test sort/merge function + a growth-class question (worst/best case of insertion vs merge sort).
+## Automated Verification Gate for Future Pack Changes
 
----
-
-### Week 8 — Hash Tables: Chaining & Linear Probing
-- **Topic ID:** `dsa_w08_hashing` · **Skills:** `hashing`, `benchmark`
-- **Same-course prereqs:** `["dsa_w02_arrays", "dsa_w03_linked"]` · **Review prereqs:** `["cp1:dicts", "cp2:dict_pipeline"]`
-- **BUILD (`build_structure`):**
-  - `ChainedHashMap(capacity=8)`: bucket list of `(key, value)` pairs with `put`, `get`, `delete`, `__len__`, and rehash at load factor `alpha > 0.75`.
-  - `LinearProbeMap(capacity=11)`: open-addressed table with explicit `_TOMBSTONE` sentinel so deletions never break probe chains.
-  - Tie-in to **Algorithm Arena → Hash Depot** (already live in `#algo-arena`).
-- **WATCH (`trace_structure`):**
-  - `structureType: "hash_table"`: renders bucket arrays + chains OR open-addressed slots with `key % m` home-slot badges, probe jumps, load factor `alpha`, and `DEL` tombstone markers. Deleting by setting `None` immediately shows a subsequent `get()` stopping early and missing a live key (`tombstone_delete` misconception)!
-- **MEASURE (`measure_ops`):**
-  - Compare lookup ops at load factor `0.3` vs `0.9` (without resizing) and compare `ChainedHashMap` vs linear list scan across `n = [25, 50, 100, 200, 400]`.
-  - **Beat-the-reference budget:** index part serial numbers with O(1) average lookup beating linear scan under strict `max_ops` + classify `1` (average lookup) / `n` (batch of `n` lookups).
-- **4-Part Plan:**
-  - `CORE` (4 items, ~75 min): BUILD `ChainedHashMap`; BUILD `LinearProbeMap` with tombstones; WATCH collision & tombstone probe trace; MEASURE load-factor impact with `count_ops`.
-  - `PRACTICE` (3 items): updating an existing key without duplicating, deleting missing key, probing wrap-around at end of table + tombstone slot reuse on insert.
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference sensor serial lookup with dynamic rehash; clustering analysis on bad vs good hash function.
-  - `CHECKPOINT` (`dsa-w08-chk`, 3 variants): each variant pairs a hidden-test hash map method + a growth-class / load-factor complexity question.
-
----
-
-### Week 9 — Heap & Priority Queue: Binary Heap & Welding Task Scheduler
-- **Topic ID:** `dsa_w09_heaps` · **Skills:** `heap_pq`, `benchmark`
-- **Same-course prereqs:** `["dsa_w02_arrays", "dsa_w07_sort"]` · **Review prereqs:** `["cp1:lists", "cp2:contracts"]`
-- **BUILD (`build_structure`):**
-  - `MinHeap`: array-backed binary min-heap (`push`, `pop`, `peek`, `__len__`, `_sift_up`, `_sift_down`) using `parent = (i - 1) // 2`, `left = 2*i + 1`, `right = 2*i + 2`.
-  - `WeldingScheduler`: priority queue scheduling welding cell jobs by `(priority, arrival_seq, job_id)` (aligning with `Week_05_P4_WeldingTaskScheduler.ipynb`!).
-- **WATCH (`trace_structure`):**
-  - `structureType: "heap"`: dual synchronized SVG view showing BOTH the backing array indices `[0..k-1]` AND the binary tree levels, animating real swaps during `_sift_up` and `_sift_down`!
-- **MEASURE (`measure_ops`):**
-  - Compare repeated `sorted()` re-sorting on every incoming job vs `MinHeap` / `heapq` push+pop across `n = [20, 40, 80, 160, 320]`.
-  - **Beat-the-reference budget:** top-`k` vibration alerts / priority dispatch beating repeated O(n log n) full sort under strict `max_ops` + classify `n log n` / `log n` per push.
-- **4-Part Plan:**
-  - `CORE` (4 items, ~75 min): BUILD `MinHeap` (`push`/`peek`/`_sift_up`); BUILD `MinHeap.pop` (`_sift_down`); WATCH dual array+tree heap trace; MEASURE heap vs repeated sort `count_ops`.
-  - `PRACTICE` (3 items): pop/peek on empty heap, tie-breaking by FIFO arrival order, 1-child vs 2-child `_sift_down` edge case.
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference `WeldingScheduler` stream; O(n) bottom-up `heapify` builder vs O(n log n) repeated pushes.
-  - `CHECKPOINT` (`dsa-w09-chk`, 3 variants): each variant pairs a hidden-test heap/scheduler implementation + a growth-class question (`push`/`pop` O(log n), `peek` O(1)).
-
----
-
-### Week 10 — Trees & Traversals
-- **Topic ID:** `dsa_w10_trees` · **Skills:** `trees`, `recursion`
-- **Same-course prereqs:** `["dsa_w04_stacks_queues", "dsa_w05_recursion"]` · **Review prereqs:** `["cp1:lists", "cp2:decomposition"]`
-- **BUILD (`build_structure`):**
-  - `TreeNode(value, left=None, right=None)` + traversal helpers (`preorder`, `inorder`, `postorder`, `level_order` using `collections.deque`), plus `tree_height(root)` and `count_nodes(root)`.
-- **WATCH (`trace_structure`):**
-  - `structureType: "tree"`: SVG binary tree layout traversing real `.left` / `.right` pointers (with visited `id(node)` cycle guard) and highlighting the live visit order + queue/stack frontier during pre/in/post/level-order traversals!
-- **MEASURE (`measure_ops`):**
-  - Verify every full traversal visits each node once (`O(n)` ops regardless of shape) across `n = [15, 31, 63, 127, 255]`.
-- **4-Part Plan:**
-  - `CORE` (4 items, ~70 min): BUILD `TreeNode` + `height`/`count_nodes`; BUILD DFS traversals (`preorder`, `inorder`, `postorder`); BUILD BFS `level_order` with `deque`; WATCH traversal order trace.
-  - `PRACTICE` (3 items): empty tree (`None` root), single-node tree height convention (`0` vs `-1` clearly specified), matching traversal orders to real tasks (post-order for bottom-up mass/cleanup, level-order for layer inspection).
-  - `CHALLENGE` (2 items): `measure_ops` O(n) single-pass diameter/balanced check (beating naive O(n²) repeated `height()` calls!); robot subsystem expression-tree evaluator.
-  - `CHECKPOINT` (`dsa-w10-chk`, 3 variants): each variant pairs a hidden-test tree traversal/aggregation task + a growth-class question (`n` nodes visited).
-
----
-
-### Week 11 — Binary Search Trees: Insert, Search, Delete & Shape Sensitivity
-- **Topic ID:** `dsa_w11_bst` · **Skills:** `bst`, `benchmark`
-- **Same-course prereqs:** `["dsa_w10_trees"]` · **Review prereqs:** `["cp2:contracts"]`
-- **BUILD (`build_structure`):**
-  - `BST`: `insert(key)`, `contains(key)`, `min_key()`, `inorder()`, and `delete(key)` (0-child leaf, 1-child splice, 2-child inorder-successor replacement).
-  - Tie-in to **Algorithm Arena → BST Sandbox** (already live in `#algo-arena`) comparing Balanced insertion order vs Sorted (degenerate chain!) order.
-- **WATCH (`trace_structure`):**
-  - `structureType: "bst"`: real SVG BST rendering `.root` → `.left`/`.right`, showing tree height, search path comparisons, and immediately revealing a degenerate skewed chain when keys are inserted sorted (`skewed_bst` misconception)!
-- **MEASURE (`measure_ops`):**
-  - Measure `contains()` ops on a balanced BST vs a sorted-input degenerate BST across `n = [15, 31, 63, 127, 255]` (`O(log n)` vs `O(n)`).
-  - **Beat-the-reference budget:** build a balanced BST from a sorted array (`from_sorted_list` midpoint split) so lookups stay under O(log n) op budget + classify `log n` vs `n` worst case.
-- **4-Part Plan:**
-  - `CORE` (4 items, ~75 min): BUILD `BST` (`insert`, `contains`, `inorder`); BUILD `BST.delete` (leaf, 1-child, 2-child); WATCH balanced vs degenerate insertion trace; MEASURE height & search ops in Complexity Lab.
-  - `PRACTICE` (3 items): duplicate key policy, deleting root node with 2 children, validating BST invariant (global `(lo, hi)` bounds trap, not just immediate child check!).
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference balanced midpoint BST construction for O(log n) lookups; `range_search(lo, hi)` pruning subtrees cleanly.
-  - `CHECKPOINT` (`dsa-w11-chk`, 3 variants): each variant pairs a hidden-test BST operation (`insert`/`contains`/`delete`/`is_valid_bst`) + a balanced vs skewed growth-class question.
-
----
-
-### Week 12 — Graphs: Adjacency List vs Matrix, BFS & DFS (**Graph Quest Opens!**)
-- **Topic ID:** `dsa_w12_graphs` · **Skills:** `graphs`, `stack_queue`
-- **Same-course prereqs:** `["dsa_w04_stacks_queues", "dsa_w08_hashing", "dsa_w10_trees"]` · **Review prereqs:** `["cp1:dicts", "cp2:dict_pipeline"]`
-- **Graph Quest (`#graph-quest`) Unlock:**
-  - Replaces the `#graph-quest` coming-soon placeholder with an interactive Graph Quest workbench: toggle adjacency list vs adjacency matrix, step through BFS (FIFO `deque` frontier) vs DFS (LIFO stack / recursion), inspect `visited` set updates, and explore connected factory sensor/relay networks.
-- **BUILD (`build_structure`):**
-  - `Graph`: adjacency-list graph (`add_edge(u, v, directed=False)`, `neighbors(u)`, `bfs_order(start)`, `dfs_order(start)`, `connected_components()`).
-- **WATCH (`trace_structure`):**
-  - `structureType: "graph"`: SVG node-edge layout reading student's real adjacency dict, highlighting `visited` set and active `queue`/`stack` frontier. Marking a node visited on pop instead of enqueue immediately visualizes duplicate queue flooding (`bfs_visited_late` misconception)!
-- **MEASURE (`measure_ops`):**
-  - Compare adjacency list `O(V + E)` vs adjacency matrix `O(V²)` neighbor scans on sparse factory relay graphs (`E ≈ 2V`).
-  - **Beat-the-reference budget:** sparse-graph BFS reachability using adjacency list + `set` visited + `deque` beating O(V²) matrix scan / O(V) `visited` list scan + classify `n` (linear in `V + E`).
-- **4-Part Plan:**
-  - `CORE` (4 items, ~75 min): BUILD `Graph` adjacency list + `bfs_order`; BUILD `dfs_order` & `connected_components`; WATCH BFS vs DFS frontier in Trace It / Graph Quest; MEASURE sparse list vs matrix `count_ops`.
-  - `PRACTICE` (3 items): cyclic graph termination, isolated vertices / disconnected components, `bfs_visited_late` duplicate-queue bug diagnosis.
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference sparse sensor network reachability; unweighted hop-distance map (`shortest_hops(start)`).
-  - `CHECKPOINT` (`dsa-w12-chk`, 3 variants): each variant pairs a hidden-test graph BFS/DFS/component function + a complexity question (`O(V + E)` vs `O(V^2)`).
-
----
-
-### Week 13 — Grid Paths for a Robot: BFS Shortest Path (+ Pointer to AA)
-- **Topic ID:** `dsa_w13_grid_bfs` · **Skills:** `grid_bfs`, `graphs`
-- **Same-course prereqs:** `["dsa_w12_graphs"]` · **Review prereqs:** `["cp1:lists", "cp1:loops"]`
-- **Course Boundary Note:** Strictly **unweighted 4-neighbor BFS shortest path** on 2D occupancy grids (`0` = free, `1` = obstacle). Weighted terrain costs (Dijkstra, A*) are **not** taught or assessed here — students receive a single clean forward pointer: *"Need weighted terrain costs or heuristics? You will build Dijkstra and A\* in third-year Algorithm Analysis (AA)."*
-- **Graph Quest (`#graph-quest`) Expansion:**
-  - Adds a 2D Occupancy Grid mode where students draw walls, place Start/Goal, and watch their own Python BFS expand wave-by-wave and reconstruct the minimum-step path via parent pointers.
-- **BUILD (`build_structure`):**
-  - `shortest_grid_path(grid, start, goal)`: 4-neighbor BFS with bounds check, obstacle check, immediate `visited.add(nxt)` on enqueue, and `parent` dict path reconstruction returning `[(r, c), ...]` or `None`.
-- **WATCH (`trace_structure`):**
-  - `structureType: "grid_bfs"` (or `"graph"` grid mode): 2D grid SVG showing wave distance rings, queue frontier, parent arrows, and final reconstructed robot path.
-- **MEASURE (`measure_ops`):**
-  - Measure grid BFS ops across grid sizes `R x C` (`[6x6, 10x10, 14x14, 18x18]`), showing ops scale linearly with cell count `N = R * C` when marking visited on enqueue, vs blowing up when marking visited on pop!
-  - **Beat-the-reference budget:** `shortest_grid_path` using `deque` + `set` visited marked on enqueue beating `list.pop(0)` + list visited under strict `max_ops` + classify `n` (linear in grid cells).
-- **4-Part Plan:**
-  - `CORE` (4 items, ~75 min): BUILD 4-neighbor generator & bounds/obstacle check; BUILD `shortest_grid_path` with parent pointers; WATCH BFS wave expansion in Trace It / Graph Quest; concept check on why BFS guarantees fewest steps on unweighted grids (and why weighted paths belong to AA).
-  - `PRACTICE` (3 items): `start == goal`, unreachable/walled-off goal returning `None`, obstacle at start/goal boundary.
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference large occupancy-grid BFS; multi-source charging-station distance map (enqueue all stations at distance 0).
-  - `CHECKPOINT` (`dsa-w13-chk`, 3 variants): each variant pairs a hidden-test grid BFS task + a growth-class question (`O(R * C)` cells, `O(1)` `deque` queue ops).
-
----
-
-### Week 14 — Capstone Project: Fast Log Indexer or Expanded Week 5 Mechatronics Projects
-- **Topic ID:** `dsa_w14_capstone` · **Skills:** `stack_queue`, `ring_buffer`, `heap_pq`, `benchmark`
-- **Same-course prereqs:** `["dsa_w04_stacks_queues", "dsa_w09_heaps", "dsa_w13_grid_bfs"]` · **Review prereqs:** `["cp2:decomposition", "cp2:assert_test"]`
-- **Project Tracks (aligned directly with `spring/dsa/web/` notebooks + Fast Log Indexer):**
-  1. **Track A — Fast Log Indexer:** Combine a hash index (`dict`/`set` by sensor ID), sorted timestamp array (`bisect` range queries), and top-`k` anomaly heap (`heapq`), proving speedup against naive linear scans with `count_ops` and `time.perf_counter()`.
-  2. **Track B — Expanded Week 5 Mechatronics Projects (from `spring/dsa/web/`):**
-     - `Week_05_P1_GCodeValidator.ipynb` → CNC G-Code Validator (stack + error line diagnostics + benchmark)
-     - `Week_05_P2_VibrationSpikeDetector.ipynb` → Vibration Spike Detector (ring buffer + monotonic deque sliding-window max vs O(n·W) brute force)
-     - `Week_05_P3_RoboticArmUndoRedo.ipynb` → Robotic Arm Undo/Redo (dual stacks / linked trail + checkpoint snapshots)
-     - `Week_05_P4_WeldingTaskScheduler.ipynb` → Welding Task Scheduler (min-heap priority queue + FIFO tie-breaking + cooldown queue)
-- **BUILD (`build_structure`):**
-  - `FastLogIndexer`: `ingest(record)`, `by_sensor(sensor_id)` (O(1) dict lookup), `in_window(t_lo, t_hi)` (O(log n + k) binary search), `top_k_spikes(k)` (O(n log k) heap).
-- **WATCH (`trace_structure`):**
-  - Composite structure inspector showing index buckets / sorted window / heap top-k side by side on a sample mechatronics log stream.
-- **MEASURE (`measure_ops`):**
-  - **Capstone Beat-the-Reference:** prove `FastLogIndexer` beats a naive linear-list log scanner across `n = [50, 100, 200, 400]` under a strict server `max_ops` budget + justify complexity choices.
-- **4-Part Plan:**
-  - `CORE` (4 items, ~80 min): DS selection matrix (matching access patterns to structures); BUILD `FastLogIndexer` core index; MEASURE indexed vs brute-force `count_ops`; capstone benchmark verification checklist.
-  - `PRACTICE` (3 items): empty log queries, unknown sensor ID, `k > len(logs)` in `top_k_spikes`.
-  - `CHALLENGE` (2 items): `measure_ops` beat-the-reference combined query workload; sliding-window monotonic deque vibration spike detector (O(n) beating O(n·W)).
-  - `CHECKPOINT` (`dsa-w14-chk`, 3 variants): each variant pairs a hidden-test multi-DS integration method + a trade-off / growth-class selection question.
-
----
-
-## Engine & Private Vault Checklist for Future Weeks 5–14 PRs
-
-| Milestone | Engine Additions Needed | Private Vault Additions (`pyquest/.private/`) |
-| :--- | :--- | :--- |
-| **Weeks 5–7** | Extend `PQDsaLabs` Trace It SVG for `call_stack` frame cards & `binary_search` (`lo`/`mid`/`hi`) markers | `dsa-w05-*` .. `dsa-w07-*` answer keys, hidden tests, op budgets, reference solutions |
-| **Weeks 8–11** | Extend Trace It SVG for `hash_table` (buckets + tombstones), dual `heap` (array + tree), and `tree`/`bst` SVG layout | `dsa-w08-*` .. `dsa-w11-*` answer keys, hidden tests, op budgets, reference solutions |
-| **Weeks 12–14** | Replace `#graph-quest` coming-soon placeholder with interactive Graph & 2D Occupancy Grid BFS/DFS workbench | `dsa-w12-*` .. `dsa-w14-*` answer keys, hidden tests, op budgets, reference solutions |
-
-Every future PR populating Weeks 5–14 must pass:
-1. `node tools/platform-tests/curriculum-validator.mjs` (0 errors, strict 4-part rule on every built week)
-2. `node tools/platform-tests/security-scan.mjs` (0 public leaks, zero edits to `fall/cp1/` or `aa/`)
-3. `node tools/platform-tests/verify-pack-solutions.mjs --course dsa` (100% positive reference pass + 100% negative naive-solution/budget failure)
-4. Throwaway PG16 double-apply check of `pyquest/.private/platform-migration.sql` with exact `get_vault_status('dsa')` parity.
+Every PR touching `pyquest/packs/dsa/` or `pyquest/packs/registry.js` must pass:
+1. `node --check pyquest/packs/registry.js pyquest/packs/dsa/*.js` (0 syntax errors)
+2. `node tools/platform-tests/curriculum-validator.mjs` (14/14 built weeks pass strict 4-part rule, 0 leaks, 0 ID collisions, valid DAG, frozen `PQ_DSA_PROJECTS`)
+3. `node tools/platform-tests/security-scan.mjs` (0 public leaks, frozen non-writable globals, zero edits to `fall/cp1/` or `aa/`)
+4. `node tools/platform-tests/platform-smoke.mjs` & `node tools/platform-tests/e2e-platform.mjs` (minimal Entrance Gate, CP1/CP2 isolation, diagnostic, Structure Lab, Trace It, Complexity Lab, Algorithm Arena, live Graph Quest, Project Lab)
