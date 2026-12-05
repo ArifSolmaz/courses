@@ -38,7 +38,7 @@
     "Exam Ready"
   ]);
 
-  const SUBSTANTIVE_FORMATS = new Set(["code", "bug", "decompose", "measure", "algo_arena"]);
+  const SUBSTANTIVE_FORMATS = new Set(["code", "build_structure", "bug", "decompose", "measure", "algo_arena"]);
   const MAX_RECENT = 40;
 
   // Session-only fallback buffers keyed by course storage key (used in demo mode or when storage is unavailable)
@@ -289,8 +289,9 @@
     if (raw === "golf" || fam === "golf" || id.startsWith("golf-")) return "golf";
     if (raw === "professor" || fam === "professor" || id.startsWith("prof-")) return "professor";
     if (raw === "bug" || fam === "bug" || id.startsWith("b-") || item.buggy !== undefined) return "bug";
-    if (raw === "trace") return "trace";
-    if (raw === "measure") return "measure";
+    if (raw === "build_structure" || fam === "build_structure") return "build_structure";
+    if (raw === "trace" || raw === "trace_structure" || fam === "trace_structure") return "trace";
+    if (raw === "measure" || raw === "measure_ops" || fam === "measure_ops") return "measure";
     if (raw === "algo_arena" || fam === "algo_arena") return "algo_arena";
     if (raw === "predict" || raw === "exception") return "predict";
     if (raw === "concept" || raw === "detective" || raw === "pattern" || raw === "explain") return "concept";
@@ -1391,6 +1392,14 @@
   // ---------------------------------------------------------------------------
   const REWARD_XP_SCHEDULE = Object.freeze({
     code: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
+    build_structure: Object.freeze({ first_solve: Object.freeze([50, 75, 105, 140]) }),
+    trace_structure: Object.freeze({ first_solve: Object.freeze([35, 50, 65, 85]) }),
+    measure_ops: Object.freeze({ first_solve: Object.freeze([45, 70, 95, 130]) }),
+    write_tests: Object.freeze({ first_solve: Object.freeze([45, 70, 95, 130]) }),
+    refactor: Object.freeze({ first_solve: Object.freeze([50, 75, 105, 140]) }),
+    project: Object.freeze({ first_solve: Object.freeze([60, 85, 115, 140]) }),
+    checkpoint: Object.freeze({ checkpoint_complete: 50, first_solve: 50 }),
+    diagnostic: Object.freeze({ diagnostic_complete: 30, first_solve: 30 }),
     sensor_project: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
     capstone: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
     quiz: Object.freeze({ first_solve: Object.freeze([30, 30, 30, 30]) }),
@@ -1706,7 +1715,9 @@
     "race_daily",
     "detective_daily",
     "drill_daily",
-    "class_battle_round"
+    "class_battle_round",
+    "checkpoint_complete",
+    "diagnostic_complete"
   ]);
 
   const NON_CURRICULUM_FAMILIES = new Set(["boss_defeat", "boss_raid", "mock_final", "class_battle"]);
@@ -1748,25 +1759,28 @@
     if (f === "boss_defeat" || f === "boss_raid" || f === "class_battle") return null;
     if (
       f === "sensor_project" ||
+      f === "project" ||
       f === "capstone" ||
       f === "escape" ||
       f === "mock_final" ||
+      f === "checkpoint" ||
       matchCapstoneStage(id) !== null ||
       id.startsWith("escape:") ||
       id.startsWith("mock_final:")
     ) {
       return "integration";
     }
-    if (f === "code" || f === "measure") return "code";
-    if (f === "bug") return "bug";
-    if (f === "decompose") return "decompose";
-    if (f === "codebots" || f === "bot") return "codebots";
-    if (f === "parsons") return "parsons";
-    if (f === "bugbot" || f === "professor" || f === "golf" || f === "arena_duel" || f === "algo_arena") return "arena";
+    if (f === "code" || f === "refactor" || f === "build_structure") return "code";
+    if (f === "bug" || f === "write_tests") return "bug";
+    if (f === "decompose" || f === "trace_structure") return "decompose";
+    if (f === "codebots" || f === "bot" || f === "algo_arena") return "codebots";
+    if (f === "parsons" || f === "measure" || f === "measure_ops") return "parsons";
+    if (f === "bugbot" || f === "professor" || f === "golf" || f === "arena_duel") return "arena";
     if (
       f === "quiz" ||
       f === "predict" ||
       f === "trace" ||
+      f === "diagnostic" ||
       f === "concept" ||
       f === "exception" ||
       f === "pattern" ||
@@ -2001,9 +2015,14 @@
         fam === "bug" ||
         fam === "decompose" ||
         fam === "sensor_project" ||
+        fam === "project" ||
         fam === "capstone" ||
         fam === "measure" ||
+        fam === "measure_ops" ||
         fam === "algo_arena" ||
+        fam === "build_structure" ||
+        fam === "write_tests" ||
+        fam === "refactor" ||
         SUBSTANTIVE_FORMATS.has(format);
       const cognitive = (ev && ev.cognitive) || (c.metadata && c.metadata.cognitive) || null;
       const isChallenging = diff >= 3 || cognitive === "transfer" || cognitive === "integration";
@@ -2052,11 +2071,16 @@
         rec.family === "code" ||
         rec.family === "bug" ||
         rec.family === "sensor_project" ||
+        rec.family === "project" ||
         rec.family === "capstone" ||
         rec.family === "measure" ||
         rec.family === "algo_arena" ||
+        rec.family === "build_structure" ||
+        rec.family === "write_tests" ||
+        rec.family === "refactor" ||
         rec.format === "code" ||
-        rec.format === "bug"
+        rec.format === "bug" ||
+        rec.format === "build_structure"
       ) {
         codeOrBugTotal++;
       }
@@ -2517,7 +2541,7 @@
     const catalog = Array.isArray(allItems) && allItems.length ? allItems : collectAllItems();
     const st = state || (globalThis.PQ && PQ.State ? PQ.State.s : {});
     const targetLen = Math.max(1, Math.min(40, Math.round(Number(length) || 10)));
-    const playableFormats = new Set(["predict", "concept", "trace", "bug", "decompose", "code", "measure"]);
+    const playableFormats = new Set(["predict", "concept", "trace", "bug", "decompose", "code", "build_structure", "measure"]);
     const playable = catalog.filter((item) => item && item.id && playableFormats.has(resolveItemFormat(item)));
     if (!playable.length) return [];
 
@@ -2678,7 +2702,7 @@
       }
     }
 
-    const fmtOrder = { concept: 0, predict: 1, trace: 1, decompose: 2, bug: 3, code: 4, measure: 4 };
+    const fmtOrder = { concept: 0, predict: 1, trace: 1, decompose: 2, bug: 3, code: 4, build_structure: 4, measure: 4 };
     selected.sort((a, b) => (fmtOrder[resolveItemFormat(a)] || 0) - (fmtOrder[resolveItemFormat(b)] || 0) || resolveItemDiff(a) - resolveItemDiff(b));
     return selected.slice(0, targetLen);
   }
@@ -2723,7 +2747,7 @@
         decSolvedIds.add(id);
         decWeeks.add(wk);
       }
-      if (fmt === "code" || fmt === "measure" || fmt === "algo_arena") {
+      if (fmt === "code" || fmt === "build_structure" || fmt === "measure" || fmt === "algo_arena") {
         codeSolvedIds.add(id);
         codeWeeks.add(wk);
       }

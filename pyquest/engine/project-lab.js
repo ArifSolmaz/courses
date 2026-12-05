@@ -146,6 +146,217 @@
       (reqFinal ? " · Must pass final live presentation" : "");
   }
 
+  function coerceScalar(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s) return "";
+    if (/^[+-]?\d+$/.test(s)) {
+      const n = Number(s);
+      if (Number.isSafeInteger(n)) return n;
+    }
+    if (/^[+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) {
+      const n = Number(s);
+      if (Number.isFinite(n)) return n;
+    }
+    return s;
+  }
+
+  function splitDelimitedRow(line, delim) {
+    if (delim === "|") {
+      return line.split("|").map((c) => c.trim());
+    }
+    const out = [];
+    let cur = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === "\"") {
+        if (inQuotes && line[i + 1] === "\"") {
+          cur += "\"";
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === delim && !inQuotes) {
+        out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function parseTabularLines(dataLines, headers, delim) {
+    const cols = headers.map((h) => String(h || "").trim()).filter(Boolean);
+    const rows = [];
+    for (const line of dataLines) {
+      if (!line || !line.trim()) continue;
+      const cells = splitDelimitedRow(line, delim);
+      if (!cols.length) {
+        rows.push(cells.map(coerceScalar));
+        continue;
+      }
+      const obj = {};
+      for (let i = 0; i < cols.length; i++) {
+        obj[cols[i]] = i < cells.length ? coerceScalar(cells[i]) : "";
+      }
+      rows.push(obj);
+    }
+    return rows;
+  }
+
+  function parsePracticeParams(commentLines) {
+    const params = {};
+    for (const ln of commentLines) {
+      const cleaned = ln.replace(/^#\s*(?:Practice\s+(?:params|setup)\s*:\s*)?/i, "");
+      const re = /\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([+-]?\d+(?:\.\d+)?|[A-Za-z0-9_-]+)/g;
+      let m;
+      while ((m = re.exec(cleaned)) !== null) {
+        params[m[1]] = coerceScalar(m[2]);
+      }
+    }
+    return params;
+  }
+
+  function parsePublicSampleToDataset(project) {
+    if (!project || typeof project !== "object") return null;
+    const sample = project.publicSample;
+    if (sample === null || sample === undefined) return null;
+    if (typeof sample === "object") return sample;
+
+    const rawText = String(sample).replace(/\r\n/g, "\n");
+    const lines = rawText.split("\n");
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      return {
+        project_slug: project.slug || "",
+        course_id: project.course_id || "",
+        preview: true,
+        raw_text: rawText,
+        lines,
+        rows: []
+      };
+    }
+
+    // 1. JSON object public samples (e.g., CP2 battery-discharge, greenhouse-log, pid-tuning)
+    if (trimmed.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const out = { ...parsed };
+          if (!Object.prototype.hasOwnProperty.call(out, "raw_text")) out.raw_text = rawText;
+          if (!Object.prototype.hasOwnProperty.call(out, "lines")) out.lines = lines;
+          if (!Object.prototype.hasOwnProperty.call(out, "rows")) {
+            if (Array.isArray(parsed.samples)) out.rows = parsed.samples;
+            else if (Array.isArray(parsed.records)) out.rows = parsed.records;
+            else if (Array.isArray(parsed.runs)) out.rows = parsed.runs;
+          }
+          return out;
+        }
+      } catch {}
+    }
+
+    // 2. Multi-section `# filename (col1,col2,...)` blocks (all 12 DSA projects)
+    const sectionHeaderRe = /^#\s*([A-Za-z0-9_.-]+\.(?:csv|txt|tsv))\s*(?:\(([^)]*)\))?/i;
+    const hasSections = lines.some((l) => sectionHeaderRe.test(l.trim()));
+    if (hasSections) {
+      const blocks = [];
+      let cur = null;
+      const topComments = [];
+      for (const rawLine of lines) {
+        const t = rawLine.trim();
+        const hm = sectionHeaderRe.exec(t);
+        if (hm) {
+          cur = {
+            filename: hm[1],
+            key: hm[1].replace(/\.[A-Za-z0-9]+$/, "").replace(/[^A-Za-z0-9_]+/g, "_").toLowerCase(),
+            spec: (hm[2] || "").trim(),
+            comments: [],
+            dataLines: []
+          };
+          blocks.push(cur);
+          continue;
+        }
+        if (!t) continue;
+        if (t.startsWith("#")) {
+          if (cur) cur.comments.push(t);
+          else topComments.push(t);
+          continue;
+        }
+        if (cur) cur.dataLines.push(rawLine.trim());
+      }
+
+      const dataset = {
+        project_slug: project.slug || "",
+        course_id: project.course_id || "",
+        preview: true,
+        raw_text: rawText,
+        lines,
+        sections: {},
+        rows: []
+      };
+      const allNotes = topComments.slice();
+      let primaryRows = [];
+      for (const blk of blocks) {
+        allNotes.push(...blk.comments);
+        const hasPipe = blk.spec.includes("|");
+        const hasComma = blk.spec.includes(",");
+        const isGrid = !hasPipe && !hasComma && (/grid/i.test(blk.key) || /\brows?\s*x\s*\d+\s*cols?/i.test(blk.spec));
+        if (isGrid) {
+          dataset.sections[blk.key] = blk.dataLines.slice();
+          dataset[blk.key] = blk.dataLines.slice();
+          if (!dataset.grid) dataset.grid = blk.dataLines.slice();
+        } else if (hasPipe || hasComma) {
+          const delim = hasPipe ? "|" : ",";
+          const headers = blk.spec.split(delim).map((c) => c.trim()).filter(Boolean);
+          const parsedRows = parseTabularLines(blk.dataLines, headers, delim);
+          dataset.sections[blk.key] = parsedRows;
+          dataset[blk.key] = parsedRows;
+          primaryRows = parsedRows;
+        } else {
+          dataset.sections[blk.key] = blk.dataLines.slice();
+          dataset[blk.key] = blk.dataLines.slice();
+        }
+      }
+      dataset.rows = primaryRows;
+      const params = parsePracticeParams(allNotes);
+      if (Object.keys(params).length) dataset.params = params;
+      if (allNotes.length) dataset.notes = allNotes;
+      return dataset;
+    }
+
+    // 3. Single-table CSV with header row (CP2 CSV projects)
+    const nonEmpty = lines.map((l) => l.trim()).filter((l) => l && !l.startsWith("#") && !l.startsWith(";"));
+    if (nonEmpty.length >= 2 && nonEmpty[0].includes(",")) {
+      const candidateHeaders = splitDelimitedRow(nonEmpty[0], ",");
+      const looksLikeHeader = candidateHeaders.length >= 2 &&
+        candidateHeaders.every((h) => /^[A-Za-z_][A-Za-z0-9_ .-]*$/.test(h));
+      if (looksLikeHeader) {
+        const rows = parseTabularLines(nonEmpty.slice(1), candidateHeaders, ",");
+        return {
+          project_slug: project.slug || "",
+          course_id: project.course_id || "",
+          preview: true,
+          raw_text: rawText,
+          lines,
+          headers: candidateHeaders,
+          rows
+        };
+      }
+    }
+
+    // 4. Plain text / G-code script fallback
+    return {
+      project_slug: project.slug || "",
+      course_id: project.course_id || "",
+      preview: true,
+      raw_text: rawText,
+      lines,
+      rows: nonEmpty
+    };
+  }
+
   function formatDatasetPreview(payload, expanded) {
     if (payload === null || payload === undefined) return "(empty dataset)";
     let txt = "";
@@ -506,7 +717,7 @@
 
       let inspectCard = null;
       if (selectedProj) {
-        const sampleData = selectedProj.publicSample || null;
+        const sampleData = parsePublicSampleToDataset(selectedProj);
         const starter = (activeStep && activeStep.starterCode) || selectedProj.starterCode || "# Practice on DATASET below\ndef run_step(dataset):\n    return {}\n";
         const ed = PQ.Editor({
           value: starter,
@@ -1417,6 +1628,7 @@
     render,
     getCatalog,
     resolveProjectSpecUrl,
+    parsePublicSampleToDataset,
     formatElapsed,
     formatStatusBadge,
     formatGradeBreakdown

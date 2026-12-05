@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Week 06: Searching — Linear vs Binary — DSA</title>
-  <meta name="description" content="DSA Week 06: Linear search vs binary search, loop invariants, lower/upper timestamp bounds, bisect, and the sort-once search-many-times trade-off.">
+  <title>Week 06: Searching — Linear vs Binary &amp; O(log n) — DSA</title>
+  <meta name="description" content="DSA Week 06: linear search vs binary search, formally introducing O(log n) halving growth, lower_bound, bisect_left/bisect_right, SortedTelemetryIndex, and sort-once search-many break-even analysis.">
   <script>
     (function () {
       try {
@@ -34,7 +34,9 @@
       <nav class="topbar-nav" aria-label="Week navigation">
         <a class="nav-link" href="../">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#world-w6">PyQuest</a>
         <a class="nav-link" href="?print=1">Print view</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
@@ -45,17 +47,18 @@
   <main class="lesson-wrap" id="main">
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 06 &middot; Phase 3: Searching, Sorting &amp; Hashing</p>
-      <h1 id="page-title">Searching: Linear vs Binary</h1>
-      <p class="lede">Implement linear search, exact binary search, and lower/upper boundary search on sorted sensor logs, then prove when &ldquo;sort once, search many times&rdquo; pays off.</p>
+      <h1 id="page-title">Searching: Linear vs Binary &amp; $O(\log n)$</h1>
+      <p class="lede">Formally introduce <strong>$O(\log n)$ halving growth</strong> by contrasting unsorted linear search against iterative binary search, master boundary search (<code>lower_bound</code> &amp; <code>bisect</code>), and calculate when &ldquo;sort once, search many times&rdquo; pays off.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">~3 hours study time</span>
-        <span class="chip">O(n) vs O(log n)</span>
-        <span class="chip">Loop invariants &amp; bisect</span>
+        <span class="chip chip-accent">1h lecture &middot; 45m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip">Formal O(log n) growth</span>
+        <span class="chip">binary_search &amp; bisect</span>
         <span class="chip">Sort once, search many</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_06.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
-        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/#world-w6">Practice in PyQuest (Week 6)</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab</a>
       </div>
     </section>
 
@@ -65,105 +68,264 @@
       <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
     </div>
 
+    <!-- 1. ENGINEERING OPENING PROBLEM -->
+    <div class="callout callout-mech">
+      <span class="callout-label">Engineering Opening Problem</span>
+      <p>A motor drive records <strong>500,000</strong> timestamped current samples during an endurance test. After an overcurrent trip at $t = 142.35\text{ s}$, a diagnostic dashboard runs hundreds of timestamp-window queries like <em>&ldquo;return every reading between $142.0\text{ s}$ and $143.0\text{ s}$.&rdquo;</em> Scanning all 500,000 samples per query wastes millions of comparisons.</p>
+      <p>Because the log is stored in a <strong>sorted array</strong>, how can we jump directly to the window boundaries in roughly <strong>19 comparisons</strong> instead of 500,000?</p>
+    </div>
+
+    <!-- 2. WHY THIS MATTERS -->
+    <div class="core-skill-box">
+      <span class="skill-label">Why this matters &mdash; Meet $O(\log n)$, the halving superpower</span>
+      <p>In Week 1 you saw $O(1)$, $O(n)$, and $O(n^2)$ &mdash; and we promised two faster curves once you built real algorithms for them. Today you formally meet <strong>$O(\log n)$ (logarithmic growth)</strong>: throwing away <em>half</em> the remaining search space on every comparison means doubling input size $n$ adds only <strong>$+1$ step</strong>. Remember also why sorted order beats hash tables for ranges: a <code>dict</code> or <code>set</code> cannot answer &ldquo;all timestamps between $t_{\text{lo}}$ and $t_{\text{hi}}$&rdquo; without scanning every key.</p>
+    </div>
+
+    <!-- 3. LEARNING OUTCOMES -->
     <div class="objectives">
-      <span class="box-label">Goals of Week 06</span>
+      <span class="box-label">Learning Outcomes (Week 06)</span>
       <ul>
-        <li>Implement linear search ($O(n)$) and iterative binary search ($O(\log n)$) with zero off-by-one bugs using an explicit loop invariant.</li>
-        <li>Write lower-bound and upper-bound binary searches (and compare with Python's <code>bisect</code> module) to extract timestamp windows from sorted telemetry logs.</li>
-        <li>Calculate the break-even query count $m$ where sorting once ($O(n \log n)$) plus $m$ binary searches ($O(m \log n)$) beats $m$ linear scans ($O(m \cdot n)$).</li>
-        <li>Verify that doubling $n$ adds only <strong>$+1$ comparison</strong> to binary search.</li>
+        <li>Explain <strong>$O(\log n)$</strong> growth quantitatively: halving $n$ each step finishes in at most $\lfloor \log_2 n \rfloor + 1$ checks, so doubling $n$ adds only $+1$ comparison.</li>
+        <li>Implement <code>linear_search(items, target)</code>, iterative <code>binary_search(sorted_items, target)</code>, and <code>lower_bound(sorted_items, target)</code> with bug-free loop invariants.</li>
+        <li>Use Python's standard <code>bisect</code> module (<code>bisect_left</code> and <code>bisect_right</code>) to locate exact matches, duplicate spans, and timestamp windows.</li>
+        <li>Build <code>SortedTelemetryIndex</code> supporting <code>find_exact</code> ($O(\log n)$), <code>count_in_window</code> ($O(\log n)$), and <code>query_window</code> ($O(\log n + k)$) with named key helpers.</li>
+        <li>Evaluate the &ldquo;sort once, search many times&rdquo; break-even query count comparing linear scan ($O(m \cdot n)$), sort + binary search ($O((n + m)\log n)$), and hash lookup ($O(n + m)$ expected).</li>
+        <li>Explain why binary search requires $O(1)$ random array indexing and fails to achieve $O(\log n)$ on a linked list.</li>
       </ul>
     </div>
 
-    <div class="core-skill-box">
-      <span class="skill-label">Core skill &mdash; Build and measure</span>
-      <p>Sorted order is an investment. You pay $O(n \log n)$ once to sort an array (or maintain it in timestamp order as readings arrive), and every future query drops from $O(n)$ to $O(\log n)$ &mdash; at most $20$ comparisons for a million sensor samples!</p>
+    <!-- 4. PRIOR KNOWLEDGE + COLLAPSIBLE REFRESHER -->
+    <div class="callout callout-prereq">
+      <span class="callout-label">Prior Knowledge &amp; Need a Refresher?</span>
+      <p><strong>Assumed from CP1, CP2 &amp; Weeks 1&ndash;3:</strong> <code>while</code> loop stopping conditions, tuple unpacking <code>(ts_ms, value)</code>, $O(1)$ contiguous array indexing vs $O(n)$ linked-list hops, and <code>assert</code> testing. Python's <code>bisect</code> module and formal $O(\log n)$ analysis are taught from scratch below.</p>
+      <details class="solution-toggle">
+        <summary>Need a refresher? Quick CP1 / earlier DSA links</summary>
+        <ul>
+          <li><strong><code>while</code> guards &amp; tuple records:</strong> <a href="../../../fall/cp1/web/Week_05.html">CP1 Week 05 (<code>while</code> Loops)</a> &middot; <a href="../../../fall/cp1/web/Week_07.html">CP1 Week 07 (Tuples)</a></li>
+          <li><strong>Array vs linked indexing:</strong> <a href="../w2/">DSA Week 02 (Contiguous Arrays)</a> &middot; <a href="../w3/">DSA Week 03 (Linked Lists)</a></li>
+        </ul>
+      </details>
     </div>
 
     <nav class="toc" aria-label="Lesson contents">
       <span class="box-label">On this page</span>
       <ol>
-        <li><a href="#linear">1. Linear search (unsorted data)</a></li>
-        <li><a href="#binary">2. Binary search &amp; loop invariants</a></li>
-        <li><a href="#bounds">3. Range queries &amp; bisect</a></li>
-        <li><a href="#tradeoff">4. Sort once, search many times</a></li>
-        <li><a href="#examples">5. Worked examples</a></li>
-        <li><a href="#interactive">6. Interactive labs &amp; op-count plot</a></li>
-        <li><a href="#exercises">7. Exercises</a></li>
-        <li><a href="#self-check">8. Self-check</a></li>
+        <li><a href="#concepts">01. Linear vs binary search, $O(\log n)$ &amp; <code>bisect</code></a></li>
+        <li><a href="#trace">02. Trace by hand</a></li>
+        <li><a href="#implementation">03. Implementation &amp; tests with <code>assert</code></a></li>
+        <li><a href="#cost">04. Sort once, search many &amp; op-count lab</a></li>
+        <li><a href="#engineering">05. Mechatronics example: <code>SortedTelemetryIndex</code></a></li>
+        <li><a href="#pyquest">06. PyQuest practice path &amp; exercises</a></li>
+        <li><a href="#summary">07. Week summary</a></li>
+        <li><a href="#exit-check">08. Exit question, self-check &amp; studio</a></li>
       </ol>
     </nav>
 
-    <!-- SECTION 1 -->
-    <section id="linear" aria-labelledby="h-linear">
-      <h2 id="h-linear"><span class="sec-num">01</span>Linear Search: Works on Any Sequence</h2>
-      <p><strong>Linear search</strong> inspects elements one by one from index $0$ to $n - 1$. It makes zero assumptions about order: the list can be unsorted, contain duplicates, or even be a linked list.</p>
-      <ul>
-        <li><strong>Best case:</strong> $1$ comparison (target is at index $0$).</li>
-        <li><strong>Average case (present):</strong> $\approx n / 2$ comparisons.</li>
-        <li><strong>Worst case (absent or at last slot):</strong> $n$ comparisons &rarr; $O(n)$.</li>
-      </ul>
-    </section>
+    <!-- SECTION 01: NEW CONCEPTS + VISUAL MENTAL MODEL + SMALL PYTHON EXAMPLE -->
+    <section id="concepts" aria-labelledby="h-concepts">
+      <h2 id="h-concepts"><span class="sec-num">01</span>Linear vs Binary Search, Formal $O(\log n)$ &amp; <code>bisect</code></h2>
 
-    <!-- SECTION 2 -->
-    <section id="binary" aria-labelledby="h-binary">
-      <h2 id="h-binary"><span class="sec-num">02</span>Binary Search &amp; Loop Invariants</h2>
-      <p>When data is stored in an indexable <strong>sorted</strong> array, comparing against the middle element <code>arr[mid]</code> eliminates <strong>half</strong> of the remaining search range in a single step!</p>
+      <h3>1.1 Unsorted Linear Search vs Sorted Binary Search</h3>
+      <p>When a list is <strong>unsorted</strong>, you have no way to skip elements: <strong>linear search</strong> checks index <code>0, 1, 2, ...</code> until finding <code>target</code> or returning <code>-1</code> ($O(n)$ worst-case). When data is stored in a <strong>sorted array</strong> (with $O(1)$ random indexing), checking the middle element <code>sorted_items[mid]</code> lets you discard <strong>half</strong> of all remaining candidates in one comparison!</p>
 
-      <pre><code>def binary_search(arr, target):
-    lo, hi = 0, len(arr) - 1
+      <div class="callout callout-info">
+        <span class="callout-label">Visual Mental Model &mdash; Binary Search Halving [lo, hi] for target = 44</span>
+        <pre><code>index:   0    1    2    3    4    5    6    7    8
+array: [ 10,  14,  19,  25,  31,  38,  44,  52,  60 ]
+
+Step 1: lo=0, hi=8 -&gt; mid=4 (31 &lt; 44) =&gt; discard [0..4], set lo=5
+                            [ 38,  44,  52,  60 ]
+                               ^    ^         ^
+                             lo=5 mid=6     hi=8
+
+Step 2: lo=5, hi=8 -&gt; mid=6 (44 == 44) =&gt; FOUND at index 6 in 2 checks!</code></pre>
+      </div>
+
+      <p>Notice the clean <strong>loop invariant</strong> (the promise that stays true before every check): <em>if <code>target</code> exists anywhere in the array, its index lies inside the closed interval <code>[lo, hi]</code></em>. Moving <code>lo = mid + 1</code> or <code>hi = mid - 1</code> shrinks the interval strictly every iteration, making infinite loops impossible:</p>
+      <pre><code>def binary_search(sorted_items, target):
+    lo = 0
+    hi = len(sorted_items) - 1
     while lo &lt;= hi:
         mid = lo + (hi - lo) // 2
-        if arr[mid] == target:
+        if sorted_items[mid] == target:
             return mid
-        elif arr[mid] &lt; target:
-            lo = mid + 1    # discard left half including mid
+        elif sorted_items[mid] &lt; target:
+            lo = mid + 1
         else:
-            hi = mid - 1    # discard right half including mid
+            hi = mid - 1
     return -1</code></pre>
 
-      <p><strong>Why is this bug-free?</strong> Check the <em>loop invariant</em>: if <code>target</code> is in <code>arr</code>, its index lies inside the closed interval <code>[lo, hi]</code>. On every non-matching iteration, either <code>lo</code> moves strictly up to <code>mid + 1</code> or <code>hi</code> moves strictly down to <code>mid - 1</code>. Therefore the interval strictly shrinks on every step &mdash; no infinite loop is possible.</p>
-
+      <h3>1.2 Formally Introducing $O(\log n)$ (Logarithmic Growth)</h3>
+      <p>How many times can you divide $n$ elements in half before at most 1 element remains? That count is the <strong>base-2 logarithm</strong> $\log_2 n$ (the power of $2$ that equals $n$: since $2^{10} = 1{,}024$, $\log_2(1{,}024) = 10$).</p>
       <div class="key-eq">
-        <div class="key-eq-head">Worst-case comparisons in binary search</div>
+        <div class="key-eq-head">Formal $O(\log n)$ Halving Bound</div>
         <div class="key-eq-body">
-          $$T_{\text{binary}}(n) = \lfloor \log_2 n \rfloor + 1 = O(\log n)$$
-          <p>For $n = 1{,}000$: at most $10$ checks. For $n = 1{,}000{,}000$: at most $20$ checks!</p>
+          $$T_{\text{binary}}(n) \le \lfloor \log_2 n \rfloor + 1 = O(\log n)$$
+          <p><strong>Doubling rule for $O(\log n)$:</strong> whenever input size $n$ <em>doubles</em> ($n \to 2n$), $\log_2(2n) = \log_2(n) + 1$, so binary search adds only <strong>$+1$ extra comparison</strong>! Even on $n = 1{,}048{,}576$ ($2^{20}$) readings, binary search needs at most $21$ comparisons.</p>
         </div>
       </div>
 
-      <div class="callout callout-warn">
-        <span class="callout-label">Common bug: calling binary search on unsorted data</span>
-        <p>Binary search does <strong>not</strong> check whether the list is sorted &mdash; if the input is unsorted, it silently discards the wrong half and returns <code>-1</code> even when the target exists. Also watch for <code>lo = mid</code> instead of <code>lo = mid + 1</code>, which causes an infinite loop when <code>lo == hi</code>.</p>
+      <h3>1.3 Boundary Search (<code>lower_bound</code>) &amp; Python's <code>bisect</code> Module</h3>
+      <p>Often you need the <strong>first</strong> index where a value could appear (especially with duplicate timestamps or time windows <code>[t_lo, t_hi]</code>). Using the half-open interval <code>[lo, hi)</code> starting at <code>lo = 0, hi = len(arr)</code>, <code>lower_bound(arr, target)</code> returns the smallest index <code>i</code> with <code>arr[i] &gt;= target</code> (or <code>len(arr)</code> if every item is smaller).</p>
+      <p>Python's built-in <strong><code>bisect</code></strong> module gives two C-speed boundary functions on any sorted list:</p>
+      <ul>
+        <li><code>bisect.bisect_left(arr, x)</code>: first index <code>i</code> where <code>arr[i] &gt;= x</code> (identical to <code>lower_bound</code>!).</li>
+        <li><code>bisect.bisect_right(arr, x)</code>: first index <code>j</code> where <code>arr[j] &gt; x</code> (just <em>after</em> any matches equal to <code>x</code>).</li>
+      </ul>
+      <p>Together, <code>i = bisect_left(times, t_lo)</code> and <code>j = bisect_right(times, t_hi)</code> give the exact count <code>j - i</code> in <strong>$O(\log n)$</strong> and extract the $k = j - i$ matching records via slicing in <strong>$O(\log n + k)$</strong>!</p>
+    </section>
+
+    <!-- SECTION 02: TRACE BY HAND -->
+    <section id="trace" aria-labelledby="h-trace">
+      <h2 id="h-trace"><span class="sec-num">02</span>Trace by Hand</h2>
+      <p>Tracing <code>lo</code>, <code>hi</code>, and <code>mid</code> by hand prevents the classic off-by-one bugs (<code>lo &lt; hi</code> vs <code>lo &lt;= hi</code> and <code>lo = mid</code> infinite loops).</p>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 6.1 &middot; Trace by Hand</span>
+          <h3>Tracing a missing target: <code>binary_search(ts, 29)</code></h3>
+        </div>
+        <div class="wex-body">
+          <p>Given <code>ts = [10, 14, 19, 25, 31, 38, 44, 52, 60]</code> ($n = 9$), trace <code>binary_search(ts, 29)</code> step by step until the loop terminates.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Write down <code>lo</code>, <code>hi</code>, <code>mid</code>, <code>ts[mid]</code>, and the next boundary update for each iteration before opening the table.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step trace table</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="num">Step</th>
+                    <th class="num"><code>lo</code></th>
+                    <th class="num"><code>hi</code></th>
+                    <th class="num"><code>mid</code></th>
+                    <th class="num"><code>ts[mid]</code></th>
+                    <th>Comparison &amp; Update</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td class="num">1</td><td class="num">0</td><td class="num">8</td><td class="num">4</td><td class="num">31</td><td><code>31 &gt; 29</code> &rarr; set <code>hi = 3</code></td></tr>
+                  <tr><td class="num">2</td><td class="num">0</td><td class="num">3</td><td class="num">1</td><td class="num">14</td><td><code>14 &lt; 29</code> &rarr; set <code>lo = 2</code></td></tr>
+                  <tr><td class="num">3</td><td class="num">2</td><td class="num">3</td><td class="num">2</td><td class="num">19</td><td><code>19 &lt; 29</code> &rarr; set <code>lo = 3</code></td></tr>
+                  <tr><td class="num">4</td><td class="num">3</td><td class="num">3</td><td class="num">3</td><td class="num">25</td><td><code>25 &lt; 29</code> &rarr; set <code>lo = 4</code></td></tr>
+                  <tr><td class="num">Stop</td><td class="num">4</td><td class="num">3</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td><code>lo &gt; hi</code> &rarr; return <code>-1</code> ($4 = \lfloor \log_2 9 \rfloor + 1$ checks)</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Notice that when the loop exits, <code>lo = 4</code> is also the exact <code>lower_bound</code> insertion index where <code>29</code> would belong (right before <code>31</code>)!</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 6.2 &middot; Trace by Hand</span>
+          <h3>Calculating the &ldquo;sort once, search many&rdquo; break-even query count</h3>
+        </div>
+        <div class="wex-body">
+          <p>You have $n = 4{,}096$ ($\log_2 n = 12$) unsorted part IDs. Sorting once costs $\approx n \log_2 n$ comparisons, each binary search costs $\approx \log_2 n$ comparisons, and each average linear scan costs $n / 2$ comparisons. Find the smallest number of queries $m$ where sorting once + $m$ binary searches beats $m$ linear scans.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Set up the inequality $n \log_2 n + m \log_2 n &lt; m \cdot (n / 2)$ and solve for $m$ before opening the steps.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step calculation</summary>
+            <ol>
+              <li>Substitute $n = 4{,}096$ and $\log_2 n = 12$:
+                $$4{,}096 \times 12 + 12m &lt; 2{,}048m \implies 49{,}152 &lt; 2{,}036m.$$
+              </li>
+              <li>Divide both sides by $2{,}036$: $m &gt; 24.14 \implies m \ge 25$ queries!</li>
+              <li><strong>Engineering takeaway:</strong> For $m = 1$ to $24$ lookups on unsorted data, plain linear search wins. Once $m \ge 25$ (say $m = 1{,}000$), sorting once + binary searching does $\approx 61{,}152$ checks vs $2{,}048{,}000$ linear checks ($33\times$ fewer) &mdash; and unlocks $O(\log n + k)$ range queries too!</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
+    <section id="implementation" aria-labelledby="h-implementation">
+      <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
+      <p>Run the canonical search functions below (<code>linear_search</code>, <code>binary_search</code>, and <code>lower_bound</code>) and verify every boundary case &mdash; empty lists, single-item lists, duplicates, below-minimum, and above-maximum targets.</p>
+
+      <div class="py-cell" data-py-cell data-title="Lab 6.1: Canonical linear_search, binary_search &amp; lower_bound + Tests with assert">
+        <pre><code>import bisect
+
+
+def linear_search(items, target):
+    """Return first index of target in items, or -1 if absent. O(n)."""
+    for idx, val in enumerate(items):
+        if val == target:
+            return idx
+    return -1
+
+
+def binary_search(sorted_items, target):
+    """Return an index of target in sorted_items, or -1 if absent. O(log n)."""
+    lo = 0
+    hi = len(sorted_items) - 1
+    while lo &lt;= hi:
+        mid = lo + (hi - lo) // 2
+        if sorted_items[mid] == target:
+            return mid
+        elif sorted_items[mid] &lt; target:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1
+
+
+def lower_bound(sorted_items, target):
+    """Return smallest index i in 0..len(sorted_items) with sorted_items[i] &gt;= target."""
+    lo = 0
+    hi = len(sorted_items)  # half-open interval [lo, hi)
+    while lo &lt; hi:
+        mid = lo + (hi - lo) // 2
+        if sorted_items[mid] &lt; target:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+# --- Tests with assert ---
+assert linear_search([], 10) == -1
+assert binary_search([], 10) == -1
+assert lower_bound([], 10) == 0
+
+single = [42]
+assert binary_search(single, 42) == 0
+assert binary_search(single, 10) == -1
+assert binary_search(single, 99) == -1
+
+ts = [10, 14, 19, 25, 31, 38, 44, 52, 60]
+assert linear_search(ts, 44) == 6 and binary_search(ts, 44) == 6
+assert binary_search(ts, 10) == 0 and binary_search(ts, 60) == 8
+assert binary_search(ts, 29) == -1 and binary_search(ts, 5) == -1 and binary_search(ts, 99) == -1
+
+# Duplicates: lower_bound matches bisect.bisect_left everywhere
+dups = [5, 8, 8, 8, 12, 19]
+for q in [1, 5, 8, 10, 19, 25]:
+    assert lower_bound(dups, q) == bisect.bisect_left(dups, q)
+
+print("Lab 6.1: all linear_search, binary_search &amp; lower_bound assert tests passed!")
+</code></pre>
       </div>
     </section>
 
-    <!-- SECTION 3 -->
-    <section id="bounds" aria-labelledby="h-bounds">
-      <h2 id="h-bounds"><span class="sec-num">03</span>Boundary Search &amp; <code>bisect</code> for Time Windows</h2>
-      <p>Real sensor logs rarely ask only &ldquo;is timestamp <code>1042.5</code> present?&rdquo; Instead, engineers ask: <em>&ldquo;Return all encoder samples recorded between $t = 12.0\text{ s}$ and $t = 15.0\text{ s}$.&rdquo;</em></p>
-      <p><strong>Lower-bound search</strong> (<code>bisect.bisect_left</code>) returns the first index <code>i</code> where <code>arr[i] &gt;= target</code>. <strong>Upper-bound search</strong> (<code>bisect.bisect_right</code>) returns the first index <code>j</code> where <code>arr[j] &gt; target</code>. Then <code>arr[i:j]</code> extracts the entire time window in $O(\log n + k)$ time, where $k$ is the number of matching readings!</p>
+    <!-- SECTION 04: COST / COMPLEXITY + HONEST OPCOUNT -->
+    <section id="cost" aria-labelledby="h-cost">
+      <h2 id="h-cost"><span class="sec-num">04</span>Sort Once, Search Many &amp; Honest Measurement</h2>
 
-      <div class="callout callout-mech">
-        <span class="callout-label">Mechatronics example &mdash; Calibration lookup &amp; black-box replay</span>
-        <p>A motor controller stores $500{,}000$ timestamped current samples from a test run (already sorted by time). Finding the $200$-sample slice around an overcurrent fault takes $2 \times \log_2(500{,}000) \approx 38$ comparisons with <code>bisect_left</code> and <code>bisect_right</code>, instead of scanning half a million records.</p>
-      </div>
-    </section>
-
-    <!-- SECTION 4 -->
-    <section id="tradeoff" aria-labelledby="h-tradeoff">
-      <h2 id="h-tradeoff"><span class="sec-num">04</span>&ldquo;Sort Once, Search Many Times&rdquo;</h2>
-      <p>Suppose your array of $n$ calibration records arrives <em>unsorted</em>, and you must answer $m$ lookup queries. Should you run $m$ linear scans, or sort the array once (cost $\approx n \log_2 n$) and run $m$ binary searches (cost $\approx m \log_2 n$)?</p>
-
+      <h3>4.1 Choosing a Lookup Strategy (Honest Trade-Off Table)</h3>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Strategy</th>
-              <th>Upfront work</th>
-              <th>$m$ queries work</th>
-              <th>Total work</th>
-              <th>Best when</th>
+              <th>Upfront Build</th>
+              <th>$m$ Queries</th>
+              <th>Total Work</th>
+              <th>Range Queries?</th>
             </tr>
           </thead>
           <tbody>
@@ -172,157 +334,40 @@
               <td>$0$</td>
               <td>$O(m \cdot n)$</td>
               <td>$O(m \cdot n)$</td>
-              <td>$m$ is tiny (a few queries only)</td>
+              <td>$O(n)$ per range</td>
             </tr>
             <tr>
               <td>Sort once + binary search</td>
               <td>$O(n \log n)$</td>
               <td>$O(m \log n)$</td>
               <td>$O((n + m)\log n)$</td>
-              <td>$m \gtrsim \log_2 n$ (or range queries needed)</td>
+              <td><strong>Yes:</strong> $O(\log n + k)$</td>
             </tr>
             <tr>
-              <td>Hash table / <code>set</code> (Week 8)</td>
-              <td>$O(n)$</td>
-              <td>$O(m)$</td>
-              <td>$O(n + m)$</td>
-              <td>Exact-key queries only (no range queries)</td>
+              <td>Hash table / <code>set</code> / <code>dict</code></td>
+              <td>$O(n)$ expected</td>
+              <td>$O(m)$ expected</td>
+              <td>$O(n + m)$ expected ($O(n^2 + m \cdot n)$ worst)</td>
+              <td>No ($O(n)$ scan)</td>
             </tr>
           </tbody>
         </table>
       </div>
-    </section>
 
-    <!-- SECTION 5 -->
-    <section id="examples" aria-labelledby="h-examples">
-      <h2 id="h-examples"><span class="sec-num">05</span>Worked Examples</h2>
-
-      <section class="worked-example">
-        <div class="wex-head">
-          <span class="wex-badge">Worked Example 6.1</span>
-          <h3>Tracing binary search on sorted encoder timestamps</h3>
-        </div>
-        <div class="wex-body">
-          <p><strong>Problem.</strong> Given <code>ts = [10, 14, 19, 25, 31, 38, 44, 52, 60]</code> ($n = 9$), trace <code>binary_search(ts, 44)</code> and <code>binary_search(ts, 29)</code> showing <code>lo</code>, <code>hi</code>, <code>mid</code>, and <code>ts[mid]</code> at each step.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <p><strong>Search for <code>44</code>:</strong></p>
-            <ol>
-              <li><code>lo=0, hi=8</code> &rarr; <code>mid=4</code>, <code>ts[4]=31 &lt; 44</code> &rarr; set <code>lo=5</code>.</li>
-              <li><code>lo=5, hi=8</code> &rarr; <code>mid=6</code>, <code>ts[6]=44 == 44</code> &rarr; found at index <code>6</code> in $2$ comparisons!</li>
-            </ol>
-            <p><strong>Search for <code>29</code> (absent):</strong></p>
-            <ol>
-              <li><code>lo=0, hi=8</code> &rarr; <code>mid=4</code>, <code>ts[4]=31 &gt; 29</code> &rarr; set <code>hi=3</code>.</li>
-              <li><code>lo=0, hi=3</code> &rarr; <code>mid=1</code>, <code>ts[1]=14 &lt; 29</code> &rarr; set <code>lo=2</code>.</li>
-              <li><code>lo=2, hi=3</code> &rarr; <code>mid=2</code>, <code>ts[2]=19 &lt; 29</code> &rarr; set <code>lo=3</code>.</li>
-              <li><code>lo=3, hi=3</code> &rarr; <code>mid=3</code>, <code>ts[3]=25 &lt; 29</code> &rarr; set <code>lo=4</code>.</li>
-              <li>Now <code>lo=4 &gt; hi=3</code> &rarr; loop ends, return <code>-1</code> after $4 = \lfloor \log_2 9 \rfloor + 1$ comparisons.</li>
-            </ol>
-          </details>
-        </div>
-      </section>
-
-      <section class="worked-example">
-        <div class="wex-head">
-          <span class="wex-badge">Worked Example 6.2</span>
-          <h3>Calculating the sort-once break-even query count</h3>
-        </div>
-        <div class="wex-body">
-          <p><strong>Problem.</strong> You have $n = 4{,}096$ ($\log_2 n = 12$) unsorted part numbers. Sorting once costs $n \log_2 n$ comparisons, each binary search costs $\log_2 n$ comparisons, and each average linear search costs $n / 2$ comparisons. How many queries $m$ make sorting once cheaper than linear scans?</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <ol>
-              <li>Sort + $m$ binary searches beats $m$ linear scans when:
-                $$n \log_2 n + m \log_2 n &lt; m \cdot \frac{n}{2}.$$
-              </li>
-              <li>Substitute $n = 4{,}096$ and $\log_2 n = 12$:
-                $$49{,}152 + 12m &lt; 2{,}048m \implies 49{,}152 &lt; 2{,}036m \implies m &gt; 24.14.$$
-              </li>
-              <li>For $m \ge 25$ queries, sorting once + binary searching already beats linear scanning! For $m = 1{,}000$ queries, sort+binary does $\approx 61{,}152$ checks vs $2{,}048{,}000$ linear checks ($33\times$ fewer).</li>
-            </ol>
-          </details>
-        </div>
-      </section>
-    </section>
-
-    <!-- SECTION 6 -->
-    <section id="interactive" aria-labelledby="h-interactive">
-      <h2 id="h-interactive"><span class="sec-num">06</span>Interactive Labs &amp; Operation-Counting Plot</h2>
-
-      <div class="py-cell" data-py-cell data-title="Lab 6.1: Binary search &amp; timestamp range query class">
-        <pre><code>import bisect
-
-
-class SortedTelemetryIndex:
-    """Stores (timestamp_ms, value) tuples sorted by timestamp_ms."""
-
-    def __init__(self, records):
-        ordered = sorted(records, key=lambda r: r[0])
-        self._times = [t for t, _ in ordered]
-        self._values = [v for _, v in ordered]
-
-    def find_exact(self, target_ms):
-        lo, hi = 0, len(self._times) - 1
-        ops = 0
-        while lo <= hi:
-            ops += 1
-            mid = lo + (hi - lo) // 2
-            if self._times[mid] == target_ms:
-                return self._values[mid], ops
-            elif self._times[mid] < target_ms:
-                lo = mid + 1
-            else:
-                hi = mid - 1
-        return None, ops
-
-    def query_window(self, t_start, t_end):
-        left = bisect.bisect_left(self._times, t_start)
-        right = bisect.bisect_right(self._times, t_end)
-        return list(zip(self._times[left:right], self._values[left:right]))
-
-
-raw_log = [(50, 2.1), (10, 1.4), (30, 1.9), (20, 1.6), (40, 2.4), (60, 2.0)]
-index = SortedTelemetryIndex(raw_log)
-val, checks = index.find_exact(40)
-print(f"Exact t=40ms -> current={val} A in {checks} comparisons")
-window = index.query_window(18, 42)
-print("Window [18, 42] ms:", window)
-assert val == 2.4 and window == [(20, 1.6), (30, 1.9), (40, 2.4)]
-print("SortedTelemetryIndex assertions passed.")
-</code></pre>
-      </div>
-
-      <div class="py-cell" data-py-cell data-title="Lab 6.2: Sort-once break-even simulation">
-        <pre><code>import math
-
-n = 4096
-log_n = math.log2(n)
-print(f"n = {n} (log2 n = {log_n:.0f})")
-print(f"{'queries m':>10} | {'m linear (avg)':>15} | {'sort + m binary':>16} | {'winner':>12}")
-print("-" * 62)
-for m in [1, 10, 25, 100, 500, 2000]:
-    lin_cost = int(m * (n / 2))
-    bin_cost = int(n * log_n + m * log_n)
-    winner = "sort+binary" if bin_cost < lin_cost else "linear"
-    print(f"{m:10d} | {lin_cost:15,d} | {bin_cost:16,d} | {winner:>12}")
-</code></pre>
-      </div>
-
-      <h3>Operation-Counting Experiment: Linear $O(n)$ vs Binary $O(\log n)$</h3>
-      <p>Run the widget below and inspect the <strong>Ratio</strong> column in the table: every time $n$ doubles ($16 \to 32 \to 64 \to 128 \to 256 \to 512$), <code>linear_search</code> doubles ($\times 2.00$), while <code>binary_search</code> increases by only <strong>$+1$</strong> ($5 \to 6 \to 7 \to 8 \to 9 \to 10$).</p>
+      <h3>4.2 Instrumented Operation-Counting Experiment: $O(n)$ vs $O(\log n)$</h3>
+      <p>Run the widget below and watch the <strong>Ratio</strong> column: each time $n$ doubles ($16 \to 32 \to 64 \to 128 \to 256 \to 512$), <code>linear_search</code> doubles ($\times 2$), while <code>binary_search</code> grows by only <strong>$+1$</strong> ($5 \to 6 \to 7 \to 8 \to 9 \to 10$)!</p>
 
       <div class="opcount-widget" data-opcount
            data-title="Week 06 Op-Count: Linear Search O(n) vs Binary Search O(log n)"
            data-fn="count_ops"
            data-sizes="16, 32, 64, 128, 256, 512"
-           data-default-refs="1,logn,n,nlogn,n2"
+           data-default-refs="1,logn,n,n2"
            data-preview='{"sizes":[16,32,64,128,256,512],"series":{"linear_search":[16,32,64,128,256,512],"binary_search":[5,6,7,8,9,10]}}'>
         <pre><code>def count_ops(n):
     data = list(range(n))
-    target = n  # worst case: larger than every element
+    target = n  # worst case: missing, larger than every element
 
-    # 1. Linear search: scans all n elements
+    # 1. Linear search: scans every element
     lin_ops = 0
     for x in data:
         lin_ops += 1
@@ -332,12 +377,12 @@ for m in [1, 10, 25, 100, 500, 2000]:
     # 2. Binary search: halves interval each step
     bin_ops = 0
     lo, hi = 0, n - 1
-    while lo <= hi:
+    while lo &lt;= hi:
         bin_ops += 1
-        mid = (lo + hi) // 2
+        mid = lo + (hi - lo) // 2
         if data[mid] == target:
             break
-        elif data[mid] < target:
+        elif data[mid] &lt; target:
             lo = mid + 1
         else:
             hi = mid - 1
@@ -350,9 +395,115 @@ for m in [1, 10, 25, 100, 500, 2000]:
       </div>
     </section>
 
-    <!-- SECTION 7 -->
-    <section id="exercises" aria-labelledby="h-exercises">
-      <h2 id="h-exercises"><span class="sec-num">07</span>Exercises</h2>
+    <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
+    <section id="engineering" aria-labelledby="h-engineering">
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: <code>SortedTelemetryIndex</code></h2>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Applied Scenario &mdash; Motor Drive Black-Box Replay Index</span>
+        <p>Incoming <code>(ts_ms, current_a)</code> tuples may arrive slightly out of order across telemetry packets. <code>SortedTelemetryIndex</code> sorts them once using a clean named key function <code>def _get_ts(rec): return rec[0]</code>, then answers exact timestamp lookups in $O(\log n)$, window counts in $O(\log n)$, and slice queries in $O(\log n + k)$.</p>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 6.2: Canonical SortedTelemetryIndex + Tests with assert">
+        <pre><code>import bisect
+
+
+def _get_ts(rec):
+    """Named sort-key helper: extract timestamp_ms from (ts_ms, value)."""
+    return rec[0]
+
+
+class SortedTelemetryIndex:
+    """Stores (ts_ms, value) tuples sorted by ts_ms for O(log n) queries."""
+
+    def __init__(self, records):
+        ordered = sorted(records, key=_get_ts)
+        self._times = [t for t, _ in ordered]
+        self._values = [v for _, v in ordered]
+
+    def find_exact(self, ts_ms):
+        """Return value at ts_ms, or None if absent. O(log n)."""
+        idx = bisect.bisect_left(self._times, ts_ms)
+        if idx &lt; len(self._times) and self._times[idx] == ts_ms:
+            return self._values[idx]
+        return None
+
+    def query_window(self, t_lo, t_hi):
+        """Return list of (ts_ms, value) with t_lo &lt;= ts_ms &lt;= t_hi. O(log n + k)."""
+        left = bisect.bisect_left(self._times, t_lo)
+        right = bisect.bisect_right(self._times, t_hi)
+        return list(zip(self._times[left:right], self._values[left:right]))
+
+    def count_in_window(self, t_lo, t_hi):
+        """Return number of samples with t_lo &lt;= ts_ms &lt;= t_hi in O(log n)."""
+        left = bisect.bisect_left(self._times, t_lo)
+        right = bisect.bisect_right(self._times, t_hi)
+        return right - left
+
+
+# --- Tests with assert ---
+empty_idx = SortedTelemetryIndex([])
+assert empty_idx.find_exact(10) is None
+assert empty_idx.query_window(0, 100) == []
+assert empty_idx.count_in_window(0, 100) == 0
+
+raw_log = [(50, 2.1), (10, 1.4), (30, 1.9), (20, 1.6), (40, 2.4), (60, 2.0)]
+index = SortedTelemetryIndex(raw_log)
+assert index.find_exact(40) == 2.4
+assert index.find_exact(25) is None
+assert index.query_window(18, 42) == [(20, 1.6), (30, 1.9), (40, 2.4)]
+assert index.count_in_window(18, 42) == 3
+assert index.query_window(100, 200) == []
+
+print("Lab 6.2: all SortedTelemetryIndex assert tests passed!")
+print("  window [18, 42] ms:", index.query_window(18, 42))
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
+    <section id="pyquest" aria-labelledby="h-pyquest">
+      <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
+      <p>Complete the 3 Week 6 <strong>CORE</strong> missions during the 1-hour in-class PyQuest lab (45 minutes total), then work through <strong>PRACTICE</strong> and <strong>CHALLENGE</strong> outside class.</p>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <span class="label">CORE &middot; In-Class (3 items &middot; 45 min)</span>
+          <div class="value">Finish in lab</div>
+          <ul>
+            <li><code>dsa-w06-code-binary-search</code>: Build It: Iterative <code>binary_search</code> &amp; <code>lower_bound</code> (15 min)</li>
+            <li><code>dsa-w06-trace-bsearch</code>: Watch It: Halving the Search Window ($O(\log n)$) (15 min)</li>
+            <li><code>dsa-w06-measure-linear-vs-binary</code>: Measure It: Linear Scan vs Binary Search (15 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#world-w6">Open Week 6 CORE &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
+          <div class="value">Reinforce edge cases</div>
+          <ul>
+            <li><code>dsa-w06-prac-telemetry-index</code>: Build It: <code>SortedTelemetryIndex</code> (Range Queries in $O(\log n + k)$) (15 min)</li>
+            <li><code>dsa-w06-prac-trace-inf-loop</code>: Watch &amp; Fix: Binary Search Infinite Loop Bug (10 min)</li>
+            <li><code>dsa-w06-prac-sort-once-tradeoff</code>: Sort Once, Search Many &mdash; Break-Even Trade-Off (10 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#trace-it">Open Trace It &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
+          <div class="value">Beat the baseline</div>
+          <ul>
+            <li><code>dsa-w06-chal-beat-window</code>: Beat the Reference: Multi-Query Binary Lookup (15 min)</li>
+            <li><code>dsa-w06-chal-threshold-bound</code>: First Overheat Threshold on Monotonic Calibration Curve (15 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
+        </div>
+      </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w06-chk</code> &mdash; Week 6 Checkpoint &middot; Linear vs Binary Search (15 min).</p>
+
+      <h3>Written &amp; Coding Exercises</h3>
+      <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>
 
       <section class="exercise-bank" aria-label="Week 06 exercises">
         <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
@@ -368,55 +519,35 @@ for m in [1, 10, 25, 100, 500, 2000]:
             <span class="level-badge level-basic">Basic</span>
             <h3 class="exercise-title">Exercise 1: Worst-case comparisons at million scale</h3>
           </div>
-          <p>How many worst-case comparisons does binary search need on a sorted array of $n = 2^{20} = 1{,}048{,}576$ readings? What if $n$ grows to $2^{21}$?</p>
+          <p>How many worst-case comparisons does binary search perform on a sorted array of $n = 2^{20} = 1{,}048{,}576$ readings? What if $n$ doubles to $2^{21}$?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>For $n = 2^{20}$, worst-case comparisons $= \lfloor \log_2(2^{20}) \rfloor + 1 = 21$. Doubling to $2^{21}$ adds just one check: $22$ comparisons.</p>
+            <p>At $n = 2^{20}$, worst-case comparisons $= \lfloor \log_2(2^{20}) \rfloor + 1 = 21$. Doubling to $2^{21}$ adds just $+1$: $22$ comparisons.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="basic">
           <div class="exercise-head">
             <span class="level-badge level-basic">Basic</span>
-            <h3 class="exercise-title">Exercise 2: Implement <code>lower_bound(arr, target)</code></h3>
+            <h3 class="exercise-title">Exercise 2: Count exact duplicates in $O(\log n)$</h3>
           </div>
-          <p>Write <code>lower_bound(arr, target)</code> from scratch (without <code>bisect</code>) returning the smallest index <code>i</code> in <code>0..len(arr)</code> where <code>arr[i] &gt;= target</code>.</p>
-          <details class="solution-toggle">
-            <summary>Show solution</summary>
-            <pre><code>def lower_bound(arr, target):
-    lo, hi = 0, len(arr)   # half-open interval [lo, hi)
-    while lo < hi:
-        mid = lo + (hi - lo) // 2
-        if arr[mid] < target:
-            lo = mid + 1
-        else:
-            hi = mid
-    return lo</code></pre>
-          </details>
-        </article>
-
-        <article class="exercise" data-level="standard">
-          <div class="exercise-head">
-            <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 3: Count occurrences of a fault code in a sorted log</h3>
-          </div>
-          <p>Using <code>bisect_left</code> and <code>bisect_right</code>, write a function <code>count_occurrences(sorted_codes, code)</code> that runs in $O(\log n)$ time even if <code>code</code> appears $50{,}000$ times.</p>
+          <p>Using <code>bisect_left</code> and <code>bisect_right</code>, write <code>count_occurrences(sorted_codes, code)</code> that runs in $O(\log n)$ even if <code>code</code> repeats $50{,}000$ times.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>import bisect
 
 def count_occurrences(sorted_codes, code):
     return bisect.bisect_right(sorted_codes, code) - bisect.bisect_left(sorted_codes, code)</code></pre>
-            <p>Both calls take $O(\log n)$, so subtracting the two indices returns the exact frequency in $O(\log n)$ regardless of how many duplicates exist.</p>
+            <p>Each call is $O(\log n)$ and subtraction is $O(1)$, so total time is $O(\log n)$ independent of the duplicate count.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 4: Nearest calibration point</h3>
+            <h3 class="exercise-title">Exercise 3: Nearest calibration voltage in $O(\log n)$</h3>
           </div>
-          <p>Given a sorted list of calibration voltages <code>volts</code> and a measured voltage <code>v</code>, use <code>bisect_left</code> to return the closest calibration point in $O(\log n)$ time (checking both neighbors <code>i - 1</code> and <code>i</code> safely at the boundaries).</p>
+          <p>Given a non-empty sorted list <code>volts</code> and measured voltage <code>v</code>, use <code>bisect_left</code> to return the closest value in <code>volts</code> safely handling <code>idx == 0</code> and <code>idx == len(volts)</code>.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>import bisect
@@ -428,129 +559,177 @@ def nearest_voltage(volts, v):
     if idx == len(volts):
         return volts[-1]
     before, after = volts[idx - 1], volts[idx]
-    return before if (v - before) <= (after - v) else after</code></pre>
+    return before if (v - before) &lt;= (after - v) else after</code></pre>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 4: Spot the infinite-loop bug</h3>
+          </div>
+          <p>A student writes <code>lo = mid</code> instead of <code>lo = mid + 1</code> inside <code>while lo &lt;= hi:</code>. Give a tiny 2-element example where this hangs forever.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>On <code>arr = [10, 20]</code> searching for <code>20</code>: <code>lo=0, hi=1</code> gives <code>mid=0</code>, <code>arr[0] = 10 &lt; 20</code> sets <code>lo = mid = 0</code> &mdash; the interval <code>[0, 1]</code> never shrinks and loops forever! Always advance <code>lo = mid + 1</code> and <code>hi = mid - 1</code> in closed-interval binary search.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 5: Binary search on a monotonic answer (motor speed limit)</h3>
+            <h3 class="exercise-title">Exercise 5: Binary search on a monotonic feasibility answer</h3>
           </div>
-          <p>A conveyor must process a list of parcel weights within $T$ seconds. If capacity $C$ succeeds, every larger capacity $C' &gt; C$ also succeeds. Explain how binary search over the integer interval $[\max(\text{weights}), \sum \text{weights}]$ finds the minimum feasible capacity in $O(n \log(\sum w))$ time.</p>
+          <p>A conveyor must ship a sequence of parcel weights within $T$ trips. If capacity $C$ works, every $C' &gt; C$ also works. Explain how binary search over $[\max(w), \sum w]$ finds the minimum feasible capacity in $O(n \log(\sum w))$.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Write a linear feasibility check <code>can_ship(cap)</code> in $O(n)$. Because <code>can_ship</code> flips monotonically from <code>False</code> to <code>True</code> at the optimal capacity $C^*$, apply lower-bound binary search over <code>lo = max(weights)</code> to <code>hi = sum(weights)</code>: if <code>can_ship(mid)</code> is <code>True</code>, set <code>hi = mid</code>; else set <code>lo = mid + 1</code>. Total cost is $O(n \log(\sum w))$.</p>
+            <p>Write an $O(n)$ greedy checker <code>can_ship(cap)</code>. Since its result flips monotonically from <code>False</code> to <code>True</code> at optimal $C^*$, run lower-bound binary search over <code>[max(w), sum(w)]</code>: if <code>can_ship(mid)</code> is <code>True</code>, set <code>hi = mid</code>; else set <code>lo = mid + 1</code>. At most $\log_2(\sum w)$ calls to an $O(n)$ check gives $O(n \log(\sum w))$.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 6: Why does binary search fail on a linked list?</h3>
+            <h3 class="exercise-title">Exercise 6: Why binary search fails on a sorted singly linked list</h3>
           </div>
-          <p>Suppose you sort a singly <code>LinkedList</code> of length $n$ and try to run binary search on it. What is the actual time complexity, and why?</p>
+          <p>If you keep a singly <code>LinkedList</code> sorted and try to run binary search on it, what is the actual Big-O time complexity and why?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Still $O(n)$! Reaching the middle node of a linked list takes $n/2$ pointer hops, then $n/4$, then $n/8$, &hellip;, summing to $n/2 + n/4 + n/8 + \dots \approx n = O(n)$. Binary search achieves $O(\log n)$ <strong>only</strong> on structures with $O(1)$ random index access (arrays).</p>
+            <p>Still $O(n)$! Without $O(1)$ random indexing, walking from <code>head</code> to the middle node costs $n/2$ hops, then $n/4$, then $n/8$, &hellip;, summing to $n/2 + n/4 + n/8 + \dots \approx n = O(n)$.</p>
           </details>
         </article>
       </section>
+
+      <!-- 16. COMMON MISTAKES -->
+      <div class="callout callout-warn">
+        <span class="callout-label">Common Mistakes to Avoid</span>
+        <ul>
+          <li><strong>Calling binary search on unsorted data:</strong> Binary search never checks whether input is sorted &mdash; it silently discards the wrong half and returns <code>-1</code> for keys that exist!</li>
+          <li><strong>Off-by-one boundary bugs (<code>lo &lt; hi</code> vs <code>lo &lt;= hi</code>, or <code>lo = mid</code>):</strong> For closed-interval exact search use <code>hi = len(arr) - 1</code>, <code>while lo &lt;= hi:</code>, <code>lo = mid + 1</code>, <code>hi = mid - 1</code>. For half-open <code>lower_bound</code> use <code>hi = len(arr)</code>, <code>while lo &lt; hi:</code>, <code>lo = mid + 1</code>, <code>hi = mid</code>.</li>
+          <li><strong>Forgetting the <code>+ k</code> output term on range queries:</strong> Finding window indices <code>(left, right)</code> takes $O(\log n)$, while slicing and returning $k$ records takes <strong>$O(\log n + k)$</strong>!</li>
+          <li><strong>Sorting for just 1 lookup:</strong> Sorting an unsorted list of $n$ items ($O(n \log n)$) to run a single lookup does <em>more</em> work than one $O(n)$ linear scan.</li>
+        </ul>
+      </div>
     </section>
 
-    <!-- SECTION 8 -->
-    <section id="self-check" aria-labelledby="h-self-check">
-      <h2 id="h-self-check"><span class="sec-num">08</span>Self-Check</h2>
+    <!-- SECTION 07: WEEK SUMMARY -->
+    <section id="summary" aria-labelledby="h-summary">
+      <h2 id="h-summary"><span class="sec-num">07</span>Week Summary</h2>
+      <div class="objectives">
+        <span class="box-label">5 Key Takeaways</span>
+        <ul>
+          <li>Linear search works on any sequence in $O(n)$ worst-case; binary search requires a <strong>sorted random-access array</strong> and halves the interval every step.</li>
+          <li><strong>$O(\log n)$</strong> (logarithmic growth) means at most $\lfloor \log_2 n \rfloor + 1$ checks &mdash; doubling $n$ adds only <strong>$+1$ step</strong>.</li>
+          <li><code>lower_bound</code> / <code>bisect.bisect_left</code> and <code>bisect.bisect_right</code> support $O(\log n)$ counts and $O(\log n + k)$ timestamp window queries.</li>
+          <li>Sorting once ($O(n \log n)$) plus $m$ binary searches ($O(m \log n)$) beats $m$ linear scans ($O(m \cdot n)$) once $m \gtrsim 2 \log_2 n$.</li>
+          <li>Unlike hash tables ($O(n + m)$ expected for exact keys only), sorted arrays preserve order and answer range queries efficiently.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 08: EXIT QUESTION + SELF-CHECK + HONEST PROJECT STUDIO BOX -->
+    <section id="exit-check" aria-labelledby="h-exit-check">
+      <h2 id="h-exit-check"><span class="sec-num">08</span>Exit Question &amp; Self-Check</h2>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Exit Question (No Python Syntax Required)</span>
+        <p>Your telemetry archive holds $1{,}000{,}000$ sorted sensor readings. Compare two workloads: (a) a user asks for all readings between $t = 12.0\text{ s}$ and $t = 12.5\text{ s}$; (b) a controller checks whether exact serial ID <code>"ENC_9412"</code> is active on an unsorted registry.</p>
+        <p>In 2&ndash;3 plain sentences, state which structure (sorted array + binary search vs hash table / <code>set</code>) wins for each workload and why.</p>
+        <details class="solution-toggle">
+          <summary>Show rubric &amp; sample answer</summary>
+          <p><strong>Sample answer:</strong> For workload (a), a sorted array + binary search wins because <code>bisect_left</code>/<code>bisect_right</code> locate the time window in $\approx 20$ comparisons and return the $k$ matching readings in $O(\log n + k)$, whereas a hash table scatters nearby timestamps across buckets and would have to scan all $1{,}000{,}000$ entries ($O(n)$). For workload (b), exact-key membership needs no ordering, so a hash table / <code>set</code> answers in $O(1)$ expected time without sorting.</p>
+        </details>
+      </div>
 
       <section class="self-check" data-self-check aria-labelledby="sc-w6-heading">
         <div class="sc-head">
           <h3 id="sc-w6-heading">Week 06 Self-Check</h3>
-          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+          <p>Answer each question and click Check (or Check all at the bottom) to reveal the worked explanation.</p>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="11" data-tol="0" data-unit="comparisons">
-          <p class="sc-prompt"><span class="sc-num">Q1.</span> What is the maximum number of loop iterations (comparisons) binary search performs on a sorted array of $n = 1{,}024$ elements?</p>
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> What is the maximum number of comparisons binary search performs on a sorted array of $n = 1{,}024$ elements?</p>
           <div class="sc-solution">
-            <p>Since $1{,}024 = 2^{10}$, the worst-case count is $\lfloor \log_2(1{,}024) \rfloor + 1 = 10 + 1 = 11$ comparisons.</p>
+            <p>Because $1{,}024 = 2^{10}$, the worst-case bound is $\lfloor \log_2(1{,}024) \rfloor + 1 = 10 + 1 = 11$ comparisons.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="b">
-          <p class="sc-prompt"><span class="sc-num">Q2.</span> What prerequisite must hold before calling binary search on a list?</p>
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> When $n$ doubles from $10{,}000$ to $20{,}000$, how does the worst-case comparison count of binary search change?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w6_q2" value="a"> All elements must be positive integers.</label>
-            <label class="sc-choice"><input type="radio" name="w6_q2" value="b"> The list must be sorted in non-decreasing (or consistent monotonic) order.</label>
-            <label class="sc-choice"><input type="radio" name="w6_q2" value="c"> The list length must be a power of 2.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q2" value="a"> It doubles ($\times 2$).</label>
+            <label class="sc-choice"><input type="radio" name="w6_q2" value="b"> It increases by $+1$ comparison.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q2" value="c"> It quadruples ($\times 4$).</label>
           </div>
           <div class="sc-solution">
-            <p>Binary search relies on sorted order so comparing against <code>arr[mid]</code> safely eliminates half the array. Length does not need to be a power of 2.</p>
+            <p>One comparison cuts $20{,}000$ back down to $10{,}000$, so doubling $n$ adds only $+1$ comparison ($O(\log n)$).</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="a">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> You have an unsorted array of $n = 100{,}000$ readings and need to perform only <strong>one</strong> lookup. Which approach does less work?</p>
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> You have an unsorted array of $n = 100{,}000$ readings and need only <strong>one</strong> exact lookup. Which approach does less work?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w6_q3" value="a"> Linear search directly ($O(n)$).</label>
-            <label class="sc-choice"><input type="radio" name="w6_q3" value="b"> Sort first ($O(n \log n)$), then run binary search ($O(\log n)$).</label>
-            <label class="sc-choice"><input type="radio" name="w6_q3" value="c"> Both do the same work.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q3" value="b"> Sort first ($O(n \log n)$), then binary search ($O(\log n)$).</label>
+            <label class="sc-choice"><input type="radio" name="w6_q3" value="c"> Both perform the same work.</label>
           </div>
           <div class="sc-solution">
-            <p>For a single lookup, sorting costs $O(n \log n)$ (~1.7 million operations), whereas one linear scan costs at most $n = 100{,}000$ operations. Sorting pays off only when answering many queries.</p>
+            <p>One linear scan checks at most $100{,}000$ items, whereas sorting first costs $O(n \log n)$ (~1.7 million operations). Sorting pays off only across many queries.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="bisect_left|bisect.bisect_left">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which function in Python's <code>bisect</code> module returns the leftmost insertion index where <code>arr[i] &gt;= target</code>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which function in Python's <code>bisect</code> module returns the leftmost index where <code>arr[i] &gt;= target</code>?</p>
           <div class="sc-solution">
-            <p><code>bisect.bisect_left(arr, target)</code> finds the lower bound (leftmost valid insertion index) in $O(\log n)$ time.</p>
+            <p><code>bisect.bisect_left(arr, target)</code> computes the lower bound in $O(\log n)$ time.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="4" data-tol="0">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> In the sorted list <code>arr = [5, 8, 8, 8, 12, 19]</code>, what index does <code>bisect.bisect_left(arr, 10)</code> return?</p>
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> In <code>arr = [5, 8, 8, 8, 12, 19]</code>, what index does <code>lower_bound(arr, 10)</code> (or <code>bisect_left(arr, 10)</code>) return?</p>
           <div class="sc-solution">
-            <p>Indices <code>0..3</code> hold <code>5, 8, 8, 8</code> (all <code>&lt; 10</code>), and index <code>4</code> is the first position with <code>arr[4] = 12 &gt;= 10</code>, so <code>bisect_left</code> returns <code>4</code>.</p>
+            <p>Slots <code>0..3</code> are all <code>&lt; 10</code>, and index <code>4</code> is the first slot with <code>arr[4] = 12 &gt;= 10</code>, so it returns <code>4</code>.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="c">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> Why does binary search NOT achieve $O(\log n)$ on a sorted singly linked list?</p>
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the time complexity of <code>SortedTelemetryIndex.query_window(t_lo, t_hi)</code> when $k$ samples fall inside the window?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w6_q6" value="a"> Linked lists cannot store sorted values.</label>
-            <label class="sc-choice"><input type="radio" name="w6_q6" value="b"> Comparing two node values takes $O(n)$.</label>
-            <label class="sc-choice"><input type="radio" name="w6_q6" value="c"> Reaching the middle node requires $O(n)$ pointer hops instead of $O(1)$ indexing.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q6" value="a"> $O(1)$</label>
+            <label class="sc-choice"><input type="radio" name="w6_q6" value="b"> $O(\log n)$ regardless of $k$</label>
+            <label class="sc-choice"><input type="radio" name="w6_q6" value="c"> $O(\log n + k)$</label>
           </div>
           <div class="sc-solution">
-            <p>Without $O(1)$ indexing, walking to each midpoint costs $n/2 + n/4 + n/8 + \dots = O(n)$ total steps.</p>
+            <p>Finding the left and right bounds takes $O(\log n)$, and copying/returning the $k$ matching tuples takes $O(k)$, totaling $O(\log n + k)$.</p>
           </div>
         </div>
       </section>
+
+      <section class="project-step-box" aria-labelledby="project-step-heading">
+        <div class="project-step-head">
+          <span class="project-step-tag">Project Studio &middot; Week 06</span>
+          <span class="project-step-due">Project Studio (No PyQuest Submission This Week)</span>
+        </div>
+        <h3 id="project-step-heading">Plan sorted layouts &amp; break-even analysis for Milestone 2</h3>
+        <p>Use this week's 1-hour studio to design <strong>Milestone 2 (<code>w07_improve1</code>, starts next week in Week 7, due Week 8)</strong>:</p>
+        <ul>
+          <li>Classify your project's slow queries: which ones need ordered ranges/prefixes (<code>bisect</code> + sorted arrays) vs exact-key lookup (Week 8 hash table)?</li>
+          <li>Calculate the sort-once break-even query count for your project's dataset size before editing code.</li>
+          <li>Keep your Week 4 naive baseline intact as a reference oracle so you can verify identical answers with <code>assert</code>.</li>
+        </ul>
+        <div class="project-step-actions">
+          <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+          <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Open Project Lab in PyQuest</a>
+        </div>
+        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 checkpoints (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
+      </section>
+
+      <nav class="week-nav" aria-label="Lesson navigation">
+        <a href="../w5/">&larr; Week 05: Recursion &amp; the Call Stack</a>
+        <a href="../">Course home</a>
+        <a href="../w7/">Week 07: Sorting &mdash; Insertion &amp; Merge Sort &rarr;</a>
+      </nav>
     </section>
-
-
-    <section class="project-step-box" aria-labelledby="project-step-heading">
-      <div class="project-step-head">
-        <span class="project-step-tag">Project step &middot; Week 06</span>
-        <span class="project-step-due">Due before next class in PyQuest</span>
-      </div>
-      <h3 id="project-step-heading">Plan sorted layout &amp; search break-even for Improvement 1</h3>
-      <p>Prepare the data ordering needed for your upcoming Weeks 7&ndash;8 speedup:</p>
-      <ul>
-        <li>Identify which project queries look up exact keys vs ordered ranges or prefixes.</li>
-        <li>Calculate the &ldquo;sort once, search many times&rdquo; break-even query count for your project's workload before coding Improvement 1.</li>
-      </ul>
-      <div class="project-step-actions">
-        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
-        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
-      </div>
-      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
-    </section>
-
-    <nav class="week-nav" aria-label="Lesson navigation">
-      <a href="../w5/">&larr; Week 05: Recursion</a>
-      <a href="../">Course home</a>
-      <a href="../w7/">Week 07: Sorting &rarr;</a>
-    </nav>
   </main>
 
   <footer class="site-footer">

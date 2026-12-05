@@ -7,6 +7,438 @@
 
   const SVG_NS = "http://www.w3.org/2000/svg";
   const GROWTH_CLASSES = Object.freeze(["O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n^2)"]);
+  const EXTRA_STYLE_ID = "pq-dsa-labs-extra-style";
+
+  const EXTRA_LABS_CSS = `
+.pq-dsa-cost-note {
+  border: 1.5px solid var(--line, #cbd3e9);
+  border-left: 4px solid var(--pq-course-accent, var(--blue, #6d28d9));
+  border-radius: 6px;
+  background: var(--sunk, #eef1f9);
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--ink, #17203b);
+}
+.pq-dsa-cost-note summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink, #17203b);
+  list-style: revert;
+}
+.pq-dsa-cost-note p {
+  margin: 8px 0 0;
+  line-height: 1.45;
+  color: var(--ink-2, #475569);
+}
+
+/* Live #graph-quest Interactive Workbench */
+.pq-gq-root {
+  --gq-accent: var(--pq-course-accent, var(--blue, #6d28d9));
+  --gq-accent-soft: color-mix(in srgb, var(--gq-accent) 14%, var(--card, #ffffff));
+  --gq-card: var(--card, #ffffff);
+  --gq-sunk: var(--sunk, #eef1f9);
+  --gq-ink: var(--ink, #17203b);
+  --gq-ink2: var(--ink-2, #55608a);
+  --gq-line: var(--line, #cbd3e9);
+  --gq-edge: var(--edge, #17203b);
+  --gq-ok: var(--ok, #157a54);
+  --gq-ok-soft: var(--ok-soft, #d9f2e6);
+  --gq-bad: var(--bad, #c7362f);
+  --gq-bad-soft: var(--bad-soft, #fbe2e0);
+  --gq-warn: var(--warn, #a85f0d);
+  --gq-warn-soft: var(--warn-soft, #fbebd3);
+  --gq-yolk: var(--yolk, #f6c63c);
+  --gq-yolk-ink: var(--yolk-ink, #2e2300);
+  --gq-mono: var(--f-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--gq-ink);
+}
+.pq-gq-root *, .pq-gq-root *::before, .pq-gq-root *::after {
+  box-sizing: border-box;
+}
+.pq-gq-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pq-gq-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.pq-gq-tab {
+  appearance: none;
+  border: 2px solid var(--gq-line);
+  background: var(--gq-card);
+  color: var(--gq-ink);
+  border-radius: 6px;
+  padding: 10px 14px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.pq-gq-tab:hover {
+  border-color: var(--gq-accent);
+  background: var(--gq-sunk);
+}
+.pq-gq-tab[aria-selected="true"] {
+  border-color: var(--gq-accent);
+  background: var(--gq-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--gq-accent);
+}
+.pq-gq-tab-wk {
+  font-family: var(--gq-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gq-accent);
+}
+.pq-gq-tab-title {
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.pq-gq-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--gq-sunk);
+  border: 1px solid var(--gq-line);
+  border-radius: 6px;
+}
+.pq-gq-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pq-gq-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--gq-ink2);
+}
+.pq-gq-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 5px;
+  border: 1.5px solid var(--gq-line);
+  background: var(--gq-card);
+  cursor: pointer;
+}
+.pq-gq-check.bug-on {
+  border-color: var(--gq-bad);
+  background: var(--gq-bad-soft);
+  color: var(--gq-bad);
+}
+.pq-gq-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+}
+.pq-gq-metric {
+  background: var(--gq-sunk);
+  border: 1px solid var(--gq-line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pq-gq-metric-k {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--gq-ink2);
+}
+.pq-gq-metric-v {
+  font-family: var(--gq-mono);
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.pq-gq-metric-s {
+  font-size: 11px;
+  color: var(--gq-ink2);
+}
+.pq-gq-stage {
+  background: var(--gq-sunk);
+  border: 1.5px solid var(--gq-line);
+  border-radius: 6px;
+  padding: 10px;
+  overflow-x: auto;
+}
+.pq-gq-svg {
+  display: block;
+  width: 100%;
+  min-width: 440px;
+  max-height: 290px;
+  height: auto;
+}
+.pq-gq-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--gq-ink2);
+}
+.pq-gq-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pq-gq-swatch i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+  border: 1.5px solid var(--gq-line);
+}
+.pq-gq-state-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.pq-gq-state-box {
+  background: var(--gq-sunk);
+  border: 1px solid var(--gq-line);
+  border-radius: 6px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pq-gq-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  min-height: 26px;
+}
+.pq-gq-chip {
+  font-family: var(--gq-mono);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1.5px solid var(--gq-line);
+  background: var(--gq-card);
+  color: var(--gq-ink);
+}
+.pq-gq-chip-front {
+  border-color: var(--gq-accent);
+  background: var(--gq-accent-soft);
+}
+.pq-gq-chip-ok {
+  border-color: var(--gq-ok);
+  background: var(--gq-ok-soft);
+  color: var(--gq-ok);
+}
+.pq-gq-chip-dup {
+  border-color: var(--gq-bad);
+  background: var(--gq-bad-soft);
+  color: var(--gq-bad);
+}
+.pq-gq-inspector {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pq-gq-adj-box {
+  background: var(--gq-card);
+  border: 1.5px solid var(--gq-line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-x: auto;
+}
+.pq-gq-adj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--gq-mono);
+  font-size: 12px;
+}
+.pq-gq-adj-row {
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+.pq-gq-adj-row.active {
+  background: var(--gq-accent-soft);
+  border-color: var(--gq-accent);
+  font-weight: 700;
+}
+.pq-gq-matrix {
+  border-collapse: collapse;
+  font-family: var(--gq-mono);
+  font-size: 11px;
+  width: 100%;
+}
+.pq-gq-matrix th, .pq-gq-matrix td {
+  border: 1px solid var(--gq-line);
+  padding: 3px 5px;
+  text-align: center;
+}
+.pq-gq-matrix th {
+  background: var(--gq-sunk);
+  color: var(--gq-ink2);
+  font-weight: 700;
+}
+.pq-gq-matrix td.one {
+  font-weight: 700;
+  color: var(--gq-accent);
+  background: var(--gq-accent-soft);
+}
+.pq-gq-matrix tr.active th,
+.pq-gq-matrix tr.active td {
+  outline: 1px solid var(--gq-accent);
+}
+.pq-gq-grid-wrap {
+  overflow-x: auto;
+  padding: 10px;
+  background: var(--gq-sunk);
+  border: 1.5px solid var(--gq-line);
+  border-radius: 6px;
+}
+.pq-gq-grid-board {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(36px, 1fr));
+  gap: 4px;
+  max-width: 620px;
+  margin: 0 auto;
+}
+.pq-gq-cell {
+  aspect-ratio: 1 / 1;
+  min-height: 40px;
+  border: 1.5px solid var(--gq-line);
+  border-radius: 5px;
+  background: var(--gq-card);
+  color: var(--gq-ink);
+  font-family: var(--gq-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  padding: 2px;
+  transition: transform 0.08s ease, border-color 0.1s ease;
+}
+.pq-gq-cell:hover {
+  border-color: var(--gq-accent);
+  transform: scale(1.03);
+}
+.pq-gq-cell-wall {
+  background: #334155;
+  border-color: #1e293b;
+  color: #cbd5e1;
+}
+.pq-gq-cell-visited {
+  background: var(--gq-accent-soft);
+  border-color: var(--gq-accent);
+}
+.pq-gq-cell-frontier {
+  background: var(--gq-yolk);
+  border-color: var(--gq-warn);
+  color: var(--gq-yolk-ink);
+}
+.pq-gq-cell-path {
+  background: var(--gq-ok-soft);
+  border-color: var(--gq-ok);
+  color: var(--gq-ok);
+  box-shadow: inset 0 0 0 1px var(--gq-ok);
+}
+.pq-gq-cell-start {
+  background: var(--gq-accent);
+  border-color: var(--gq-edge);
+  color: #ffffff;
+}
+.pq-gq-cell-goal {
+  background: var(--gq-ok);
+  border-color: var(--gq-edge);
+  color: #ffffff;
+}
+.pq-gq-cell-sub {
+  font-size: 10px;
+  opacity: 0.88;
+}
+.pq-gq-scope-note {
+  border: 1.5px solid var(--gq-line);
+  border-left: 4px solid var(--gq-accent);
+  border-radius: 6px;
+  background: var(--gq-sunk);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gq-ink);
+}
+.pq-gq-btn-on {
+  background: var(--gq-accent) !important;
+  color: #ffffff !important;
+  border-color: var(--gq-accent) !important;
+}
+:root[data-theme="dark"] .pq-gq-cell-wall {
+  background: #0f172a;
+  border-color: #475569;
+  color: #94a3b8;
+}
+@media (max-width: 820px) {
+  .pq-gq-tabs,
+  .pq-gq-state-row,
+  .pq-gq-inspector {
+    grid-template-columns: 1fr;
+  }
+  .pq-gq-grid-board {
+    grid-template-columns: repeat(10, minmax(28px, 1fr));
+    gap: 3px;
+  }
+  .pq-gq-cell {
+    min-height: 32px;
+    font-size: 10px;
+  }
+}
+`;
+
+  function ensureExtraStyles() {
+    if (typeof document === "undefined" || !document.head) return;
+    if (document.getElementById(EXTRA_STYLE_ID)) return;
+    const style = document.createElement("style");
+    style.id = EXTRA_STYLE_ID;
+    style.textContent = EXTRA_LABS_CSS;
+    document.head.appendChild(style);
+  }
+
+  function renderCostModelNote(h) {
+    ensureExtraStyles();
+    return h("details.pq-dsa-cost-note",
+      h("summary", "About this cost model (PyQuest educational estimator)"),
+      h("p",
+        h("strong", "About this cost model: "),
+        "PyQuest estimates how the amount of work grows using Python bytecode steps plus synthetic penalties for built-in scans. Use it to compare scaling trends — it is NOT a measurement of CPU cycles, hardware latency, or microcontroller real-time deadline guarantees."
+      )
+    );
+  }
 
   function svgEl(tag, attrs, ...kids) {
     const node = document.createElementNS(SVG_NS, tag);
@@ -588,7 +1020,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 2. Exact `count_ops` SVG Chart (`renderOpsChartSVG`)
+  // 2. Estimated Operation Cost SVG Chart (`renderOpsChartSVG`)
   // ---------------------------------------------------------------------------
 
   function renderOpsChartSVG(seriesList, opts = {}) {
@@ -603,7 +1035,7 @@
       class: "pq-dsa-svg pq-dsa-chart",
       viewBox: `0 0 ${W} ${H}`,
       role: "img",
-      "aria-label": "Operation count vs input size n chart"
+      "aria-label": "Estimated operation cost vs input size n chart"
     });
 
     const allPts = [];
@@ -617,7 +1049,7 @@
     const budgetVal = opts.opBudget && Number(opts.opBudget.maxOps) > 0 ? Number(opts.opBudget.maxOps) : null;
     if (!allPts.length) {
       svg.appendChild(svgEl("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "pq-dsa-svg-muted" },
-        "Click Run & Measure to plot exact operation counts."
+        "Click Run & Measure to plot estimated operation counts."
       ));
       return svg;
     }
@@ -654,7 +1086,7 @@
       x: 14, y: padT + plotH / 2, "text-anchor": "middle",
       transform: `rotate(-90 14 ${padT + plotH / 2})`,
       class: "pq-dsa-svg-idx"
-    }, "Operations (count_ops)"));
+    }, "Estimated ops (PyQuest model)"));
 
     // Reference op budget line
     if (budgetVal !== null) {
@@ -1152,10 +1584,14 @@
   function TraceStructureTask(opt) {
     const h = PQ.h, St = PQ.State, Py = PQ.Py;
     const kind = "trace_structure";
+    const S = St.s;
     const itemId = opt.answerKeyId || opt.draftKey || opt.id || null;
     const canonicalItemId = itemId ? St.canonicalActivityId(itemId, kind) : null;
     const isQuizMode = Array.isArray(opt.options) && opt.options.length >= 2;
     const baseCode = opt.code !== undefined ? opt.code : (opt.starter !== undefined ? opt.starter : (opt.starter_code || ""));
+    const initialCode = (!isQuizMode && !PQ.isTeacherDemo() && opt.draftKey && S && S.drafts && S.drafts[opt.draftKey] && S.drafts[opt.draftKey].trim())
+      ? S.drafts[opt.draftKey]
+      : baseCode;
     const driverCode = opt.driver || opt.watchDriver || "";
     const watchVar = opt.watchVar || "";
     const structureType = opt.structureType || "linked_list";
@@ -1173,21 +1609,55 @@
     const status = h("span.small.dim", { role: "status", "aria-live": "polite" });
     const panel = h("div.stack");
     const resultsHost = h("div.stack");
+    const primerTipHost = h("div.stack");
+    const prereqReviewHost = h("div.stack");
+    const coachHost = h("div.stack");
     const quizHost = h("div.stack");
     const teacherHost = h("div.stack");
+
+    const prereqReview = !isQuizMode && typeof PQ.mountPrereqReviewCard === "function"
+      ? PQ.mountPrereqReviewCard(prereqReviewHost, {
+          id: canonicalItemId || itemId,
+          title: opt.title,
+          skills: opt.skills || [],
+          prerequisites: opt.prerequisites || opt.prereqs || [],
+          review_prerequisites: opt.review_prerequisites || [],
+          week: opt.week || opt.w
+        })
+      : { refresh: () => {}, destroy: () => {} };
+
+    const coach = !isQuizMode && globalThis.PQCoach && PQCoach.mount
+      ? PQCoach.mount(coachHost, {
+          itemId: canonicalItemId || itemId,
+          kind,
+          skills: opt.skills || [],
+          topicId: opt.topicId || opt.topic,
+          week: opt.week || opt.w
+        })
+      : { onError: () => {}, onResult: () => {}, reset: () => {}, destroy: () => {} };
 
     async function runTrace(codeToTrace) {
       if (busy) return;
       busy = true;
       status.textContent = "Tracing real Python execution…";
+      primerTipHost.textContent = "";
       try {
         const res = await Py.traceStructure(codeToTrace, driverCode, watchVar, structureType, opt.maxSteps || 40);
         if (destroyed) return;
         if (traceHandle && traceHandle.destroy) traceHandle.destroy();
         traceHandle = mountTracePlayer(stageCard, res);
-        status.textContent = res && res.error
-          ? ("Trace error: " + (res.error.type || "Error"))
-          : (`Captured ${(res && res.steps ? res.steps.length : 0)} step(s) from real Python execution.`);
+        if (res && res.error) {
+          status.textContent = "Trace error: " + (res.error.type || "Error");
+          if (!isQuizMode) {
+            if (isSelfError(res.error)) {
+              if (!PQ.isTeacherDemo()) St.mis("self_missing");
+              renderClassesPrimerHelp(primerTipHost, PQ);
+            }
+            coach.onError(res.error);
+          }
+        } else {
+          status.textContent = `Captured ${(res && res.steps ? res.steps.length : 0)} step(s) from real Python execution.`;
+        }
       } catch (e) {
         if (!destroyed) status.textContent = (e && e.message) || "Trace failed.";
       }
@@ -1199,6 +1669,7 @@
       opt.title ? h("h1", opt.title) : null,
       h("p.story", PQ.rich(opt.prompt || opt.q || opt.task || "Step through the real object trace and inspect every update.")),
       driverCode ? h("div.stack", h("div.eyebrow", "Driver operations"), PQ.CodeView(driverCode).el) : null,
+      !isQuizMode ? coachHost : null,
       teacherHost
     );
 
@@ -1258,33 +1729,98 @@
       };
       drawQuiz();
     } else {
-      ed = PQ.Editor({ value: baseCode, minLines: 10, label: "Python code to trace and fix" });
+      ed = PQ.Editor({
+        value: initialCode,
+        minLines: 10,
+        label: "Python code to trace and fix",
+        onChange: (v) => {
+          if (PQ.isTeacherDemo() || !opt.draftKey) return;
+          if (!S.drafts || typeof S.drafts !== "object") S.drafts = {};
+          if (v.length < 6000) S.drafts[opt.draftKey] = v;
+          clearTimeout(ed._t);
+          ed._t = setTimeout(() => St.save(), 800);
+        }
+      });
       const traceBtn = h("button.btn.blue", { type: "button", onclick: () => runTrace(ed.get()) }, "Trace My Code");
+      const resetBtn = h("button.btn.plain.sm", {
+        type: "button",
+        onclick: () => {
+          if (busy) return;
+          ed.set(baseCode);
+          if (typeof ed.clearMarks === "function") ed.clearMarks();
+          if (!PQ.isTeacherDemo() && opt.draftKey && S.drafts) {
+            delete S.drafts[opt.draftKey];
+            St.save();
+          }
+          primerTipHost.textContent = "";
+          resultsHost.textContent = "";
+          panel.textContent = "";
+          status.textContent = "Reset to starter code.";
+          runTrace(baseCode);
+        }
+      }, "Reset code");
       const checkBtn = h("button.btn", {
         type: "button",
         onclick: async () => {
           if (busy || !itemId || !globalThis.PQCloud) return;
           tries++;
+          if (typeof ed.clearMarks === "function") ed.clearMarks();
+          primerTipHost.textContent = "";
           await runTrace(ed.get());
           if (destroyed) return;
           busy = true;
           status.textContent = "Checking server tests…";
           try {
             const harness = await PQCloud.getActivityTestHarness(itemId);
-            const runRes = await Py.runHarness({ code: ed.get(), tests: (harness && harness.tests) || [], ops: true });
-            const graded = await PQCloud.gradeCodeSubmission(itemId, (runRes && runRes.results) || [], runRes ? runRes.ops : 0);
             if (destroyed) return;
+            if (!harness || !harness.ok) {
+              status.textContent = (harness && harness.error) || "Could not load test harness.";
+              busy = false;
+              return;
+            }
+            const runRes = await Py.runHarness({ code: ed.get(), tests: harness.tests || [], files: harness.files || opt.files, ops: true });
+            if (destroyed) return;
+            const results = (runRes && Array.isArray(runRes.results)) ? runRes.results : [];
+            const firstErr = results.find((r) => r && (r.error || r.err));
+            if (firstErr) {
+              const errObj = firstErr.error || { type: "Error", msg: firstErr.err };
+              if (errObj.line && typeof ed.mark === "function") ed.mark(errObj.line, "bad");
+              if (isSelfError(errObj)) {
+                if (!PQ.isTeacherDemo()) St.mis("self_missing");
+                renderClassesPrimerHelp(primerTipHost, PQ);
+              }
+              coach.onError(errObj);
+            }
+            const graded = await PQCloud.gradeCodeSubmission(itemId, results, runRes ? runRes.ops : 0);
+            if (destroyed) return;
+            if (!graded || !graded.ok) {
+              status.textContent = (graded && graded.error) || "Grading failed.";
+              busy = false;
+              return;
+            }
             resultsHost.replaceChildren(
               h("div.card.flat.stack",
                 h("div.eyebrow", "Server Checks"),
-                ...(graded && Array.isArray(graded.results) ? graded.results : []).map((r) =>
-                  h("div.row", h("span", { class: "pill " + (r.ok ? "ok" : "bad") }, r.ok ? "PASS" : "FAIL"), h("span.small", r.name + ": " + (r.message || "")))
+                ...(Array.isArray(graded.results) ? graded.results : []).map((r) =>
+                  h("div.row.pq-dsa-test-row", h("span", { class: "pill " + (r.ok ? "ok" : "bad") }, r.ok ? "PASS" : "FAIL"), h("span.small", (r.name || "Check") + ": " + (r.message || "")))
                 )
               )
             );
-            status.textContent = graded && graded.all_passed ? "All checks passed." : `Passed ${graded ? graded.passed : 0} of ${graded ? graded.total : 0}.`;
-            if (graded && graded.all_passed && opt.onSubmit) {
-              await opt.onSubmit({ passed: true, tries, hints: 0, mystery: 0, demo: Boolean(graded.demo), elapsedSec: (performance.now() - startedAt) / 1000 }, api);
+            const passed = Boolean(graded.all_passed);
+            status.textContent = passed ? "All checks passed." : `Passed ${graded.passed} of ${graded.total}.`;
+            if (!passed) {
+              const failedMis = (graded.results || []).find((r) => !r.ok && r.mis);
+              if (failedMis && !PQ.isTeacherDemo()) St.mis(failedMis.mis);
+              if (failedMis && failedMis.mis === "self_missing") renderClassesPrimerHelp(primerTipHost, PQ);
+              if (!PQ.isTeacherDemo() && canonicalItemId) {
+                S.itemFailures = S.itemFailures || {};
+                S.itemFailures[canonicalItemId] = (Number(S.itemFailures[canonicalItemId]) || 0) + 1;
+                St.save();
+                prereqReview.refresh();
+              }
+              coach.onResult({ passed: false, results: graded.results });
+            } else if (opt.onSubmit) {
+              await opt.onSubmit({ passed: true, tries, hints: 0, mystery: (graded.results || []).filter((r) => r.hidden && r.ok).length, demo: Boolean(graded.demo), elapsedSec: (performance.now() - startedAt) / 1000 }, api);
             }
           } catch (e) {
             if (!destroyed) status.textContent = (e && e.message) || "Check failed.";
@@ -1292,7 +1828,7 @@
           busy = false;
         }
       }, "Run & Check");
-      work.append(ed.el, h("div.row", traceBtn, checkBtn, status), resultsHost, panel);
+      work.append(ed.el, h("div.row", traceBtn, checkBtn, resetBtn, status), primerTipHost, resultsHost, prereqReviewHost, panel);
     }
 
     const el = h("div.bench", brief, work);
@@ -1307,16 +1843,19 @@
       : { destroy: () => {} };
 
     // Auto-run real Pyodide trace on open!
-    setTimeout(() => { if (!destroyed) runTrace(baseCode); }, 20);
+    setTimeout(() => { if (!destroyed) runTrace(isQuizMode ? baseCode : initialCode); }, 20);
 
     const api = {
       el, panel, brief, work,
       isDestroyed: () => destroyed,
       destroy: () => {
         destroyed = true;
+        if (busy) Py.cancel();
         if (traceHandle && traceHandle.destroy) traceHandle.destroy();
         if (quizHandle && quizHandle.destroy) quizHandle.destroy();
-        if (ed && ed.destroy) ed.destroy();
+        if (ed) { clearTimeout(ed._t); if (ed.destroy) ed.destroy(); }
+        prereqReview.destroy();
+        coach.destroy();
         teacherBar.destroy();
       }
     };
@@ -1442,7 +1981,7 @@
       }
       chartHost.replaceChildren(
         h("div.row",
-          h("div.eyebrow.grow", "Exact Operations vs Input Size (count_ops)"),
+          h("div.eyebrow.grow", "Estimated Operation Cost (PyQuest Cost Model)"),
           opt.opBudget && opt.opBudget.maxOps
             ? h("span.pill.warn", opt.opBudget.label || ("Budget ≤ " + opt.opBudget.maxOps + " ops"))
             : null
@@ -1484,7 +2023,7 @@
     async function runMeasure(overrideSizes, overrideDriver) {
       const targetSizes = Array.isArray(overrideSizes) && overrideSizes.length ? overrideSizes : sizes;
       const targetDriver = overrideDriver || driverTemplate;
-      setBusy(true, "Counting exact operations across n = " + targetSizes.join(", ") + "…");
+      setBusy(true, "Measuring estimated operation counts across n = " + targetSizes.join(", ") + "…");
       try {
         const res = await Py.measureOps(getCode(), targetDriver, targetSizes);
         if (destroyed) return null;
@@ -1523,7 +2062,7 @@
         return;
       }
       tries++;
-      setBusy(true, "Running behavioral tests & exact op counts…");
+      setBusy(true, "Running behavioral tests & estimated operation counts…");
       try {
         const harness = await PQCloud.getActivityTestHarness(itemId);
         if (destroyed) return;
@@ -1610,6 +2149,7 @@
     const work = h("div.stack",
       readOnly ? PQ.CodeView(starterText).el : ed.el,
       h("div.row", measureBtn, submitBtn, stopBtn, resetBtn, status),
+      renderCostModelNote(h),
       chartHost,
       tableHost,
       growthPicker,
@@ -1730,7 +2270,7 @@
     },
     {
       id: "recursion",
-      label: "Recursion (call stack)",
+      label: "Recursion Call Stack",
       structureType: "recursion",
       watchVar: "",
       code: [
@@ -1740,6 +2280,170 @@
         "    return n * factorial(n - 1)"
       ].join("\n"),
       driver: "result = factorial(4)"
+    },
+    {
+      id: "hash_table",
+      label: "Hash Table (Linear Probing + DEL)",
+      structureType: "hash_table",
+      watchVar: "ht",
+      code: [
+        "class LinearProbingHashTable:",
+        "    _DELETED = object()",
+        "",
+        "    def __init__(self, capacity=7):",
+        "        self._table = [None] * capacity",
+        "        self._size = 0",
+        "",
+        "    def put(self, key, value):",
+        "        m = len(self._table)",
+        "        home = key % m",
+        "        first_del = -1",
+        "        for step in range(m):",
+        "            idx = (home + step) % m",
+        "            slot = self._table[idx]",
+        "            if slot is None:",
+        "                target = first_del if first_del != -1 else idx",
+        "                self._table[target] = (key, value)",
+        "                self._size += 1",
+        "                return",
+        "            if slot is self._DELETED:",
+        "                if first_del == -1:",
+        "                    first_del = idx",
+        "            elif slot[0] == key:",
+        "                self._table[idx] = (key, value)",
+        "                return",
+        "",
+        "    def delete(self, key):",
+        "        m = len(self._table)",
+        "        home = key % m",
+        "        for step in range(m):",
+        "            idx = (home + step) % m",
+        "            slot = self._table[idx]",
+        "            if slot is None:",
+        "                return False",
+        "            if slot is not self._DELETED and slot[0] == key:",
+        "                self._table[idx] = self._DELETED",
+        "                self._size -= 1",
+        "                return True",
+        "        return False"
+      ].join("\n"),
+      driver: "ht = LinearProbingHashTable(7)\nht.put(10, 'M1')\nht.put(17, 'M2')\nht.put(24, 'M3')\nht.delete(17)\nht.put(31, 'M4')"
+    },
+    {
+      id: "min_heap",
+      label: "MinHeap (push/pop)",
+      structureType: "heap",
+      watchVar: "pq",
+      code: [
+        "class MinHeap:",
+        "    def __init__(self):",
+        "        self._data = []",
+        "",
+        "    def push(self, item):",
+        "        self._data.append(item)",
+        "        i = len(self._data) - 1",
+        "        while i > 0:",
+        "            p = (i - 1) // 2",
+        "            if self._data[i] < self._data[p]:",
+        "                self._data[i], self._data[p] = self._data[p], self._data[i]",
+        "                i = p",
+        "            else:",
+        "                break",
+        "",
+        "    def pop(self):",
+        "        top = self._data[0]",
+        "        last = self._data.pop()",
+        "        if self._data:",
+        "            self._data[0] = last",
+        "            i = 0",
+        "            n = len(self._data)",
+        "            while True:",
+        "                l, r = 2 * i + 1, 2 * i + 2",
+        "                small = i",
+        "                if l < n and self._data[l] < self._data[small]:",
+        "                    small = l",
+        "                if r < n and self._data[r] < self._data[small]:",
+        "                    small = r",
+        "                if small == i:",
+        "                    break",
+        "                self._data[i], self._data[small] = self._data[small], self._data[i]",
+        "                i = small",
+        "        return top"
+      ].join("\n"),
+      driver: "pq = MinHeap()\npq.push(40)\npq.push(15)\npq.push(30)\npq.push(10)\npq.push(25)\npq.pop()"
+    },
+    {
+      id: "bst_skewed",
+      label: "BST Insert & Skewed Chain",
+      structureType: "bst",
+      watchVar: "bst",
+      code: [
+        "class BSTNode:",
+        "    def __init__(self, value, left=None, right=None):",
+        "        self.value = value",
+        "        self.left = left",
+        "        self.right = right",
+        "",
+        "class BST:",
+        "    def __init__(self):",
+        "        self.root = None",
+        "",
+        "    def insert(self, value):",
+        "        if self.root is None:",
+        "            self.root = BSTNode(value)",
+        "            return",
+        "        cur = self.root",
+        "        while True:",
+        "            if value < cur.value:",
+        "                if cur.left is None:",
+        "                    cur.left = BSTNode(value)",
+        "                    return",
+        "                cur = cur.left",
+        "            elif value > cur.value:",
+        "                if cur.right is None:",
+        "                    cur.right = BSTNode(value)",
+        "                    return",
+        "                cur = cur.right",
+        "            else:",
+        "                return"
+      ].join("\n"),
+      driver: "bst = BST()\nbst.insert(10)\nbst.insert(20)\nbst.insert(30)\nbst.insert(40)\nbst.insert(50)"
+    },
+    {
+      id: "graph_bfs",
+      label: "Graph BFS Frontier",
+      structureType: "graph",
+      watchVar: "net",
+      code: [
+        "from collections import deque",
+        "",
+        "def bfs_step(adj, queue, visited):",
+        "    if not queue:",
+        "        return None",
+        "    u = queue.popleft()",
+        "    for nbr in adj.get(u, []):",
+        "        if nbr not in visited:",
+        "            visited.add(nbr)",
+        "            queue.append(nbr)",
+        "    return u"
+      ].join("\n"),
+      driver: [
+        "net = {",
+        "    'HUB': ['CNC', 'SCAN'],",
+        "    'CNC': ['HUB', 'WELD'],",
+        "    'SCAN': ['HUB', 'DOCK'],",
+        "    'WELD': ['CNC', 'PACK'],",
+        "    'DOCK': ['SCAN', 'PACK'],",
+        "    'PACK': ['WELD', 'DOCK']",
+        "}",
+        "visited = {'HUB'}",
+        "queue = deque(['HUB'])",
+        "bfs_step(net, queue, visited)",
+        "bfs_step(net, queue, visited)",
+        "bfs_step(net, queue, visited)",
+        "bfs_step(net, queue, visited)",
+        "bfs_step(net, queue, visited)"
+      ].join("\n")
     }
   ]);
 
@@ -1747,25 +2451,25 @@
     {
       id: "list-vs-set",
       title: "list vs set lookup",
-      desc: "Compare searching for the last element in a Python list (O(n)) vs a set (O(1)).",
+      desc: "Compare m = n repeated membership checks: list linear scans O(m·n) worst-case (O(n^2) when m = n) vs upfront set build + O(1) expected lookups O(n + m) expected (O(n) when m = n).",
       sizes: [20, 40, 80, 160, 320],
       seriesA: {
-        label: "list lookup",
+        label: "list scan O(m·n)",
         color: "#dc2626",
-        code: "def find_item(items, target):\n    return target in items\n",
-        driverTemplate: "data = list(range(n))\nresult = find_item(data, n - 1)"
+        code: "def count_hits(items, queries):\n    hits = 0\n    for q in queries:\n        if q in items:\n            hits += 1\n    return hits\n",
+        driverTemplate: "data = list(range(n))\nqueries = list(range(n))\nresult = count_hits(data, queries)"
       },
       seriesB: {
-        label: "set lookup",
+        label: "set build + lookup O(n+m) exp.",
         color: "#0f766e",
-        code: "def find_item(items, target):\n    return target in items\n",
-        driverTemplate: "data = set(range(n))\nresult = find_item(data, n - 1)"
+        code: "def count_hits(items, queries):\n    lookup = set(items)\n    hits = 0\n    for q in queries:\n        if q in lookup:\n            hits += 1\n    return hits\n",
+        driverTemplate: "data = list(range(n))\nqueries = list(range(n))\nresult = count_hits(data, queries)"
       }
     },
     {
       id: "append-vs-insert0",
       title: "append() vs insert(0)",
-      desc: "Compare building a list of n readings at the end (O(n)) vs inserting at index 0 (O(n^2)).",
+      desc: "Compare building a list of n readings at the end (O(1) amortized per append -> O(n) total) vs inserting at index 0 (O(n) shifts per call -> O(n^2) total).",
       sizes: [20, 40, 80, 160],
       seriesA: {
         label: "list.insert(0)",
@@ -1796,6 +2500,186 @@
         color: "#0f766e",
         code: "def drain_deque(q):\n    total = 0\n    while q:\n        total += q.popleft()\n    return total\n",
         driverTemplate: "from collections import deque\nq = deque(range(n))\nresult = drain_deque(q)"
+      }
+    },
+    {
+      id: "linear-vs-binary-search",
+      title: "Linear vs Binary Search",
+      desc: "Compare searching a sorted sensor array across 20 queries: linear scan O(n) per query vs binary search O(log n) per query.",
+      sizes: [32, 64, 128, 256, 512],
+      seriesA: {
+        label: "linear_search O(n)",
+        color: "#dc2626",
+        code: [
+          "def linear_search(items, target):",
+          "    for i, val in enumerate(items):",
+          "        if val == target:",
+          "            return i",
+          "    return -1",
+          "",
+          "def run_queries(items, targets):",
+          "    found = 0",
+          "    for t in targets:",
+          "        if linear_search(items, t) >= 0:",
+          "            found += 1",
+          "    return found"
+        ].join("\n"),
+        driverTemplate: "arr = list(range(n))\ntargets = [n - 1 - (i % 5) for i in range(20)]\nresult = run_queries(arr, targets)"
+      },
+      seriesB: {
+        label: "binary_search O(log n)",
+        color: "#0f766e",
+        code: [
+          "def binary_search(items, target):",
+          "    lo, hi = 0, len(items) - 1",
+          "    while lo <= hi:",
+          "        mid = (lo + hi) // 2",
+          "        if items[mid] == target:",
+          "            return mid",
+          "        if items[mid] < target:",
+          "            lo = mid + 1",
+          "        else:",
+          "            hi = mid - 1",
+          "    return -1",
+          "",
+          "def run_queries(items, targets):",
+          "    found = 0",
+          "    for t in targets:",
+          "        if binary_search(items, t) >= 0:",
+          "            found += 1",
+          "    return found"
+        ].join("\n"),
+        driverTemplate: "arr = list(range(n))\ntargets = [n - 1 - (i % 5) for i in range(20)]\nresult = run_queries(arr, targets)"
+      }
+    },
+    {
+      id: "insertion-vs-merge-sort",
+      title: "Insertion vs Merge Sort",
+      desc: "Compare sorting reversed sensor readings: Insertion Sort O(n^2) worst-case vs Merge Sort O(n log n) worst-case.",
+      sizes: [16, 32, 64, 128],
+      seriesA: {
+        label: "insertion_sort O(n^2)",
+        color: "#dc2626",
+        code: [
+          "def insertion_sort(items):",
+          "    arr = items[:]",
+          "    for i in range(1, len(arr)):",
+          "        key = arr[i]",
+          "        j = i - 1",
+          "        while j >= 0 and arr[j] > key:",
+          "            arr[j + 1] = arr[j]",
+          "            j -= 1",
+          "        arr[j + 1] = key",
+          "    return arr"
+        ].join("\n"),
+        driverTemplate: "data = list(range(n, 0, -1))\nresult = len(insertion_sort(data))"
+      },
+      seriesB: {
+        label: "merge_sort O(n log n)",
+        color: "#0f766e",
+        code: [
+          "def merge(left, right):",
+          "    out = []",
+          "    i = j = 0",
+          "    while i < len(left) and j < len(right):",
+          "        if left[i] <= right[j]:",
+          "            out.append(left[i])",
+          "            i += 1",
+          "        else:",
+          "            out.append(right[j])",
+          "            j += 1",
+          "    out.extend(left[i:])",
+          "    out.extend(right[j:])",
+          "    return out",
+          "",
+          "def merge_sort(items):",
+          "    if len(items) <= 1:",
+          "        return items[:]",
+          "    mid = len(items) // 2",
+          "    return merge(merge_sort(items[:mid]), merge_sort(items[mid:]))"
+        ].join("\n"),
+        driverTemplate: "data = list(range(n, 0, -1))\nresult = len(merge_sort(data))"
+      }
+    },
+    {
+      id: "balanced-vs-skewed-bst",
+      title: "Balanced vs Skewed BST",
+      desc: "Compare searching for the largest key in a skewed ascending-inserted BST O(n) vs a balanced midpoint-built BST O(log n) (repeated 10×).",
+      sizes: [15, 31, 63, 127],
+      seriesA: {
+        label: "Skewed BST search O(n)",
+        color: "#dc2626",
+        code: [
+          "class BSTNode:",
+          "    def __init__(self, value, left=None, right=None):",
+          "        self.value = value",
+          "        self.left = left",
+          "        self.right = right",
+          "",
+          "def bst_contains(root, target):",
+          "    cur = root",
+          "    while cur is not None:",
+          "        if target == cur.value:",
+          "            return True",
+          "        cur = cur.left if target < cur.value else cur.right",
+          "    return False",
+          "",
+          "def run_searches(root, target):",
+          "    hits = 0",
+          "    for _ in range(10):",
+          "        if bst_contains(root, target):",
+          "            hits += 1",
+          "    return hits"
+        ].join("\n"),
+        driverTemplate: [
+          "root = None",
+          "for v in range(n):",
+          "    if root is None:",
+          "        root = BSTNode(v)",
+          "    else:",
+          "        cur = root",
+          "        while cur.right is not None:",
+          "            cur = cur.right",
+          "        cur.right = BSTNode(v)",
+          "# --- measure",
+          "result = run_searches(root, n - 1)"
+        ].join("\n")
+      },
+      seriesB: {
+        label: "Balanced BST search O(log n)",
+        color: "#0f766e",
+        code: [
+          "class BSTNode:",
+          "    def __init__(self, value, left=None, right=None):",
+          "        self.value = value",
+          "        self.left = left",
+          "        self.right = right",
+          "",
+          "def bst_contains(root, target):",
+          "    cur = root",
+          "    while cur is not None:",
+          "        if target == cur.value:",
+          "            return True",
+          "        cur = cur.left if target < cur.value else cur.right",
+          "    return False",
+          "",
+          "def run_searches(root, target):",
+          "    hits = 0",
+          "    for _ in range(10):",
+          "        if bst_contains(root, target):",
+          "            hits += 1",
+          "    return hits"
+        ].join("\n"),
+        driverTemplate: [
+          "def _build_bal(vals, lo, hi):",
+          "    if lo > hi:",
+          "        return None",
+          "    mid = (lo + hi) // 2",
+          "    return BSTNode(vals[mid], _build_bal(vals, lo, mid - 1), _build_bal(vals, mid + 1, hi))",
+          "root = _build_bal(list(range(n)), 0, n - 1)",
+          "# --- measure",
+          "result = run_searches(root, n - 1)"
+        ].join("\n")
       }
     }
   ]);
@@ -1956,14 +2840,14 @@
       if (busy) return;
       activeExp = exp;
       busy = true;
-      status.textContent = "Running exact count_ops comparison…";
+      status.textContent = "Running estimated operation-cost comparison…";
       try {
         const resA = await Py.measureOps(exp.seriesA.code, exp.seriesA.driverTemplate, exp.sizes);
         if (destroyed) return;
         const resB = await Py.measureOps(exp.seriesB.code, exp.seriesB.driverTemplate, exp.sizes);
         if (destroyed) return;
         chartHost.replaceChildren(
-          h("div.eyebrow", exp.title + " · Exact count_ops"),
+          h("div.eyebrow", exp.title + " · Estimated Operation Cost (PyQuest Cost Model)"),
           h("p.small.dim", exp.desc),
           renderOpsChartSVG([
             { label: exp.seriesA.label, color: exp.seriesA.color, points: resA.points || [] },
@@ -1972,7 +2856,7 @@
         );
         tableHost.replaceChildren(
           h("table.tbl",
-            h("thead", h("tr", h("th", "n"), h("th", exp.seriesA.label + " (ops)"), h("th", exp.seriesB.label + " (ops)"), h("th", "ratio A/B"))),
+            h("thead", h("tr", h("th", "n"), h("th", exp.seriesA.label + " (est. ops)"), h("th", exp.seriesB.label + " (est. ops)"), h("th", "ratio A/B"))),
             h("tbody", exp.sizes.map((nv, i) => {
               const pa = (resA.points || [])[i];
               const pb = (resB.points || [])[i];
@@ -1986,7 +2870,7 @@
             }))
           )
         );
-        status.textContent = "Exact operation counts ready.";
+        status.textContent = "Estimated operation counts ready.";
       } catch (e) {
         if (!destroyed) status.textContent = (e && e.message) || "Comparison failed.";
       }
@@ -2023,11 +2907,12 @@
       h("div",
         h("div.eyebrow", "DSA · MEASURE"),
         h("h1", "Complexity Lab"),
-        h("p.small.dim", "Count exact Python operations across input sizes n, plot growth curves, and test Big-O predictions without wall-clock noise.")
+        h("p.small.dim", "Measure estimated operation counts across input sizes n, plot growth curves, and test Big-O predictions without wall-clock noise.")
       ),
       h("div.card.stack",
-        h("div.eyebrow", "Live count_ops Explorer"),
+        h("div.eyebrow", "Live Operation-Cost Explorer (PyQuest Cost Model)"),
         h("div.row", expRow, status),
+        renderCostModelNote(h),
         chartHost,
         tableHost
       ),
@@ -2080,37 +2965,1090 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // 8. Live Interactive #graph-quest Workbench (Week 12 BFS/DFS + Week 13 Grid BFS)
+  // ---------------------------------------------------------------------------
+
+  const GRAPH_NETWORK_PRESETS = Object.freeze({
+    relay_ring: Object.freeze({
+      id: "relay_ring",
+      label: "Relay Ring (Connected)",
+      desc: "6 connected factory relay stations forming a loop with a center link (1 connected component).",
+      start: "HUB",
+      nodes: Object.freeze([
+        Object.freeze({ id: "HUB", x: 92, y: 138 }),
+        Object.freeze({ id: "CNC_1", x: 215, y: 58 }),
+        Object.freeze({ id: "SCAN", x: 215, y: 218 }),
+        Object.freeze({ id: "WELD", x: 355, y: 58 }),
+        Object.freeze({ id: "DOCK", x: 355, y: 218 }),
+        Object.freeze({ id: "PACK", x: 472, y: 138 })
+      ]),
+      edges: Object.freeze([
+        Object.freeze(["HUB", "CNC_1"]),
+        Object.freeze(["HUB", "SCAN"]),
+        Object.freeze(["CNC_1", "WELD"]),
+        Object.freeze(["SCAN", "WELD"]),
+        Object.freeze(["SCAN", "DOCK"]),
+        Object.freeze(["WELD", "PACK"]),
+        Object.freeze(["DOCK", "PACK"])
+      ])
+    }),
+    two_zones: Object.freeze({
+      id: "two_zones",
+      label: "Two Factory Zones (Disconnected)",
+      desc: "Two isolated plant subnets (Zone A and Zone B). Starting in Zone A cannot reach Zone B without restarting on unvisited nodes.",
+      start: "PLC_A",
+      nodes: Object.freeze([
+        Object.freeze({ id: "PLC_A", x: 86, y: 138 }),
+        Object.freeze({ id: "CNC_A", x: 192, y: 66 }),
+        Object.freeze({ id: "WELD_A", x: 192, y: 210 }),
+        Object.freeze({ id: "PACK_A", x: 282, y: 138 }),
+        Object.freeze({ id: "PLC_B", x: 388, y: 80 }),
+        Object.freeze({ id: "ARM_B", x: 486, y: 80 }),
+        Object.freeze({ id: "CAM_B", x: 438, y: 204 })
+      ]),
+      edges: Object.freeze([
+        Object.freeze(["PLC_A", "CNC_A"]),
+        Object.freeze(["PLC_A", "WELD_A"]),
+        Object.freeze(["CNC_A", "PACK_A"]),
+        Object.freeze(["WELD_A", "PACK_A"]),
+        Object.freeze(["PLC_B", "ARM_B"]),
+        Object.freeze(["PLC_B", "CAM_B"]),
+        Object.freeze(["ARM_B", "CAM_B"])
+      ])
+    }),
+    mesh_cycle: Object.freeze({
+      id: "mesh_cycle",
+      label: "Mesh with Cycle",
+      desc: "Dense mesh with overlapping cycles — turn on the Late-visited bug checkbox to watch duplicate vertices flood the queue!",
+      start: "S0",
+      nodes: Object.freeze([
+        Object.freeze({ id: "S0", x: 84, y: 138 }),
+        Object.freeze({ id: "S1", x: 204, y: 62 }),
+        Object.freeze({ id: "S2", x: 204, y: 214 }),
+        Object.freeze({ id: "S3", x: 344, y: 62 }),
+        Object.freeze({ id: "S4", x: 344, y: 214 }),
+        Object.freeze({ id: "S5", x: 472, y: 138 })
+      ]),
+      edges: Object.freeze([
+        Object.freeze(["S0", "S1"]),
+        Object.freeze(["S0", "S2"]),
+        Object.freeze(["S1", "S2"]),
+        Object.freeze(["S1", "S3"]),
+        Object.freeze(["S2", "S3"]),
+        Object.freeze(["S2", "S4"]),
+        Object.freeze(["S1", "S4"]),
+        Object.freeze(["S3", "S4"]),
+        Object.freeze(["S3", "S5"]),
+        Object.freeze(["S4", "S5"])
+      ])
+    })
+  });
+
+  const GRID_ROWS = 8;
+  const GRID_COLS = 10;
+
+  const GRID_PRESETS = Object.freeze({
+    open_corridor: Object.freeze({
+      id: "open_corridor",
+      label: "Open Corridor",
+      start: Object.freeze([1, 1]),
+      goal: Object.freeze([6, 8]),
+      walls: Object.freeze([
+        [0, 3], [1, 3], [2, 3], [3, 3], [4, 3],
+        [3, 6], [4, 6], [5, 6], [6, 6], [7, 6],
+        [1, 6]
+      ])
+    }),
+    u_trap: Object.freeze({
+      id: "u_trap",
+      label: "U-Trap Obstacle",
+      start: Object.freeze([3, 2]),
+      goal: Object.freeze([3, 8]),
+      walls: Object.freeze([
+        [1, 3], [1, 4], [1, 5],
+        [2, 5], [3, 5], [4, 5],
+        [5, 5], [5, 4], [5, 3]
+      ])
+    }),
+    unreachable_dock: Object.freeze({
+      id: "unreachable_dock",
+      label: "Unreachable Dock",
+      start: Object.freeze([1, 1]),
+      goal: Object.freeze([5, 7]),
+      walls: Object.freeze([
+        [0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [7, 4],
+        [4, 6], [4, 7], [4, 8], [5, 6], [5, 8], [6, 6], [6, 7], [6, 8]
+      ])
+    })
+  });
+
+  function buildAdjacency(preset) {
+    const adj = new Map();
+    for (const nd of preset.nodes) adj.set(nd.id, []);
+    for (const [u, v] of preset.edges) {
+      if (adj.has(u) && !adj.get(u).includes(v)) adj.get(u).push(v);
+      if (adj.has(v) && !adj.get(v).includes(u)) adj.get(v).push(u);
+    }
+    return adj;
+  }
+
+  function computeConnectedComponents(preset) {
+    const adj = buildAdjacency(preset);
+    const seen = new Set();
+    const comps = [];
+    for (const nd of preset.nodes) {
+      if (seen.has(nd.id)) continue;
+      const comp = [];
+      const q = [nd.id];
+      seen.add(nd.id);
+      while (q.length) {
+        const cur = q.shift();
+        comp.push(cur);
+        for (const nb of adj.get(cur) || []) {
+          if (!seen.has(nb)) {
+            seen.add(nb);
+            q.push(nb);
+          }
+        }
+      }
+      comps.push(comp);
+    }
+    return comps;
+  }
+
+  function edgeKey(a, b) {
+    return a < b ? `${a}--${b}` : `${b}--${a}`;
+  }
+
+  function buildNetworkFrames(preset, startId, algo, lateVisitedBug) {
+    const adj = buildAdjacency(preset);
+    const isBfs = algo === "bfs";
+    const frontier = [startId];
+    const visitedSet = new Set();
+    const visitOrder = {};
+    const visitedList = [];
+    const treeEdges = new Set();
+    let orderNum = 0;
+    let totalPushes = 1;
+    let duplicatePushes = 0;
+    let wastedPops = 0;
+
+    if (!lateVisitedBug) {
+      visitedSet.add(startId);
+    }
+
+    const frames = [{
+      active: null,
+      frontier: frontier.slice(),
+      visited: visitedList.slice(),
+      discovered: Array.from(visitedSet),
+      visitOrder: { ...visitOrder },
+      treeEdges: Array.from(treeEdges),
+      activeEdge: null,
+      totalPushes,
+      duplicatePushes,
+      wastedPops,
+      tone: "",
+      done: false,
+      narration: lateVisitedBug
+        ? `Start ${startId} pushed onto ${isBfs ? "FIFO deque" : "LIFO stack"} WITHOUT marking visited yet (late-visited bug ON).`
+        : `Start ${startId} placed in ${isBfs ? "FIFO deque" : "LIFO stack"} and marked visited immediately.`
+    }];
+
+    const MAX_FRAMES = 72;
+    while (frontier.length && frames.length < MAX_FRAMES) {
+      const u = isBfs ? frontier.shift() : frontier.pop();
+
+      if (lateVisitedBug) {
+        if (visitedSet.has(u)) {
+          wastedPops++;
+          frames.push({
+            active: u,
+            frontier: frontier.slice(),
+            visited: visitedList.slice(),
+            discovered: Array.from(visitedSet),
+            visitOrder: { ...visitOrder },
+            treeEdges: Array.from(treeEdges),
+            activeEdge: null,
+            totalPushes,
+            duplicatePushes,
+            wastedPops,
+            tone: "bad",
+            done: false,
+            narration: `Wasted pop! ${u} was already visited earlier, but late marking allowed a duplicate entry in the ${isBfs ? "queue" : "stack"}.`
+          });
+          continue;
+        }
+        visitedSet.add(u);
+      }
+
+      orderNum++;
+      visitOrder[u] = orderNum;
+      visitedList.push(u);
+
+      const nbrs = (adj.get(u) || []).slice();
+      const iterNbrs = isBfs ? nbrs : nbrs.slice().reverse();
+      const pushedNow = [];
+      const dupesNow = [];
+      let lastEdge = null;
+
+      for (const v of iterNbrs) {
+        if (lateVisitedBug) {
+          if (!visitedSet.has(v)) {
+            const alreadyQueued = frontier.includes(v);
+            frontier.push(v);
+            totalPushes++;
+            pushedNow.push(v);
+            if (alreadyQueued) {
+              duplicatePushes++;
+              dupesNow.push(v);
+            } else {
+              treeEdges.add(edgeKey(u, v));
+              lastEdge = edgeKey(u, v);
+            }
+          }
+        } else {
+          if (!visitedSet.has(v)) {
+            visitedSet.add(v);
+            frontier.push(v);
+            totalPushes++;
+            pushedNow.push(v);
+            treeEdges.add(edgeKey(u, v));
+            lastEdge = edgeKey(u, v);
+          }
+        }
+      }
+
+      const verb = isBfs ? "Dequeued" : "Popped";
+      const pushVerb = isBfs ? "enqueued" : "pushed";
+      let narration = `${verb} ${u} (#${orderNum}). `;
+      let tone = "";
+      if (dupesNow.length) {
+        narration += `Late-visited bug! Pushed [${pushedNow.join(", ")}] — DUPLICATE(S) already waiting in ${isBfs ? "queue" : "stack"}: ${dupesNow.join(", ")}!`;
+        tone = "bad";
+      } else if (pushedNow.length) {
+        narration += `Discovered & ${pushVerb}: ${pushedNow.join(", ")}.`;
+        tone = "ok";
+      } else {
+        narration += "No unvisited neighbors left from this vertex.";
+      }
+
+      frames.push({
+        active: u,
+        frontier: frontier.slice(),
+        visited: visitedList.slice(),
+        discovered: Array.from(visitedSet),
+        visitOrder: { ...visitOrder },
+        treeEdges: Array.from(treeEdges),
+        activeEdge: lastEdge,
+        totalPushes,
+        duplicatePushes,
+        wastedPops,
+        tone,
+        done: false,
+        narration
+      });
+    }
+
+    const totalNodes = preset.nodes.length;
+    const unreached = totalNodes - visitedList.length;
+    frames.push({
+      active: null,
+      frontier: [],
+      visited: visitedList.slice(),
+      discovered: Array.from(visitedSet),
+      visitOrder: { ...visitOrder },
+      treeEdges: Array.from(treeEdges),
+      activeEdge: null,
+      totalPushes,
+      duplicatePushes,
+      wastedPops,
+      tone: duplicatePushes > 0 ? "warn" : (unreached > 0 ? "warn" : "ok"),
+      done: true,
+      narration: `${isBfs ? "BFS" : "DFS"} finished from ${startId}: visited ${visitedList.length}/${totalNodes} vertices in order [${visitedList.join(" → ")}].` +
+        (unreached > 0 ? ` ${unreached} vertex(es) sit in another disconnected component.` : "") +
+        (duplicatePushes > 0 ? ` Late-visited bug caused ${duplicatePushes} duplicate push(es) and ${wastedPops} wasted pop(s)!` : "")
+    });
+
+    return frames;
+  }
+
   function renderGraphQuest(PQ) {
     const h = PQ.h;
-    const el = h("div.stack",
-      h("div",
-        h("div.eyebrow", "DSA · Graphs & Grids"),
-        h("h1", "Graph Quest"),
-        h("p.small.dim", "Opens in Week 12 — Graphs (BFS/DFS) & Week 13 Grid Paths")
-      ),
-      h("div.card.stack",
-        h("div.row", h("span.pill.blue", "Opens in Week 12")),
-        h("h2", "Opens in Week 12 — Graphs (BFS/DFS) & Week 13 Grid Paths"),
-        h("p.small", "Graph Quest unlocks interactive network and occupancy-grid pathfinding once linear structures, trees, and queues are complete."),
-        h("div.grid2",
-          h("div.card.flat.stack",
-            h("div.eyebrow", "Week 12 · Graphs"),
-            h("h3", "Adjacency Lists, BFS & DFS"),
-            h("p.small.dim", "Compare adjacency lists vs matrices, watch queue/stack frontiers expand, and detect connected components in sensor networks.")
+    ensureExtraStyles();
+
+    let activeTab = "network";
+    let destroyed = false;
+
+    // --- Tab 1: Week 12 Network State ---
+    let netPresetId = "relay_ring";
+    let netStart = GRAPH_NETWORK_PRESETS.relay_ring.start;
+    let netAlgo = "bfs";
+    let netLateBug = false;
+    let netFrames = [];
+    let netStep = 0;
+    let netTimer = null;
+    let netPlaying = false;
+
+    function stopNetPlay() {
+      netPlaying = false;
+      if (netTimer) {
+        clearInterval(netTimer);
+        netTimer = null;
+      }
+    }
+
+    function rebuildNet() {
+      stopNetPlay();
+      const preset = GRAPH_NETWORK_PRESETS[netPresetId] || GRAPH_NETWORK_PRESETS.relay_ring;
+      if (!preset.nodes.some((n) => n.id === netStart)) netStart = preset.start;
+      netFrames = buildNetworkFrames(preset, netStart, netAlgo, netLateBug);
+      netStep = 0;
+    }
+
+    // --- Tab 2: Week 13 Occupancy Grid State (8x10) ---
+    let gridPresetId = "open_corridor";
+    let gridWalls = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(0));
+    let gridStart = [1, 1];
+    let gridGoal = [6, 8];
+    let gridEditMode = "wall"; // "wall" | "start" | "goal"
+    let gridDist = null;
+    let gridParent = null;
+    let gridFrontier = [];
+    let gridWave = 0;
+    let gridVisitedCount = 0;
+    let gridDone = false;
+    let gridFound = false;
+    let gridPath = [];
+    let gridStatusText = "";
+    let gridTimer = null;
+    let gridRunning = false;
+
+    function stopGridRun() {
+      gridRunning = false;
+      if (gridTimer) {
+        clearInterval(gridTimer);
+        gridTimer = null;
+      }
+    }
+
+    function resetGridBfs() {
+      stopGridRun();
+      gridDist = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(-1));
+      gridParent = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(null));
+      const [sr, sc] = gridStart;
+      const [gr, gc] = gridGoal;
+      gridDist[sr][sc] = 0;
+      gridFrontier = [[sr, sc]];
+      gridWave = 0;
+      gridVisitedCount = 1;
+      gridDone = sr === gr && sc === gc;
+      gridFound = gridDone;
+      gridPath = gridDone ? [[sr, sc]] : [];
+      gridStatusText = gridDone
+        ? "Start and Goal are at the same cell (0 steps)."
+        : `Ready at Start (${sr}, ${sc}) -> Goal (${gr}, ${gc}). Click Step Wave or Run BFS, or click cells to edit walls.`;
+    }
+
+    function loadGridPreset(pid) {
+      const p = GRID_PRESETS[pid] || GRID_PRESETS.open_corridor;
+      gridPresetId = p.id;
+      gridWalls = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(0));
+      for (const [r, c] of p.walls) {
+        if (r >= 0 && r < GRID_ROWS && c >= 0 && c < GRID_COLS) gridWalls[r][c] = 1;
+      }
+      gridStart = [p.start[0], p.start[1]];
+      gridGoal = [p.goal[0], p.goal[1]];
+      gridWalls[gridStart[0]][gridStart[1]] = 0;
+      gridWalls[gridGoal[0]][gridGoal[1]] = 0;
+      resetGridBfs();
+    }
+
+    function reconstructGridPath() {
+      const [gr, gc] = gridGoal;
+      const out = [];
+      let cur = [gr, gc];
+      let guard = GRID_ROWS * GRID_COLS + 5;
+      while (cur && guard-- > 0) {
+        out.push(cur);
+        if (cur[0] === gridStart[0] && cur[1] === gridStart[1]) break;
+        cur = gridParent[cur[0]][cur[1]];
+      }
+      out.reverse();
+      return out;
+    }
+
+    function stepGridWave() {
+      if (gridDone) return false;
+      if (!gridFrontier.length) {
+        gridDone = true;
+        gridFound = false;
+        gridStatusText = "No path — goal is unreachable. All reachable free cells were explored.";
+        return false;
+      }
+      const nextFrontier = [];
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      const nextD = gridWave + 1;
+      let hitGoal = false;
+
+      for (const [r, c] of gridFrontier) {
+        for (const [dr, dc] of dirs) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr < 0 || nr >= GRID_ROWS || nc < 0 || nc >= GRID_COLS) continue;
+          if (gridWalls[nr][nc] === 1) continue;
+          if (gridDist[nr][nc] !== -1) continue;
+          gridDist[nr][nc] = nextD;
+          gridParent[nr][nc] = [r, c];
+          gridVisitedCount++;
+          nextFrontier.push([nr, nc]);
+          if (nr === gridGoal[0] && nc === gridGoal[1]) {
+            hitGoal = true;
+          }
+        }
+      }
+
+      gridFrontier = nextFrontier;
+      gridWave = nextD;
+
+      if (hitGoal) {
+        gridDone = true;
+        gridFound = true;
+        gridPath = reconstructGridPath();
+        stopGridRun();
+        gridStatusText = `Shortest unweighted path found in ${gridPath.length - 1} steps (wave d = ${nextD})! Highlighted in green via parent pointers.`;
+        return false;
+      }
+      if (!nextFrontier.length) {
+        gridDone = true;
+        gridFound = false;
+        stopGridRun();
+        gridStatusText = "No path — goal is unreachable. The deque frontier emptied before reaching Goal G.";
+        return false;
+      }
+      gridStatusText = `Wave d = ${gridWave}: expanded ${nextFrontier.length} cell(s) into the FIFO deque (${gridVisitedCount} visited so far).`;
+      return true;
+    }
+
+    function parentStepArrow(r, c) {
+      const par = gridParent && gridParent[r] && gridParent[r][c];
+      if (!par) return "";
+      const dr = r - par[0];
+      const dc = c - par[1];
+      if (dr === -1) return "↑";
+      if (dr === 1) return "↓";
+      if (dc === -1) return "←";
+      if (dc === 1) return "→";
+      return "";
+    }
+
+    rebuildNet();
+    loadGridPreset("open_corridor");
+
+    const rootEl = h("section.pq-gq-root", { "aria-label": "Graph Quest interactive workbench", data: { pqGraphQuest: "true" } });
+    const tabsHost = h("div.pq-gq-tabs", { role: "tablist", "aria-label": "Graph Quest labs" });
+    const panelHost = h("div.stack", { role: "tabpanel" });
+
+    function renderNetworkSvg(preset, frame) {
+      const W = 560;
+      const H = 276;
+      const svg = svgEl("svg", {
+        class: "pq-gq-svg",
+        viewBox: `0 0 ${W} ${H}`,
+        role: "img",
+        "aria-label": `${preset.label} graph visualization (${netAlgo.toUpperCase()})`
+      });
+
+      const nodeMap = new Map(preset.nodes.map((n) => [n.id, n]));
+      const visitedSet = new Set(frame.visited);
+      const frontierSet = new Set(frame.frontier);
+      const treeSet = new Set(frame.treeEdges);
+
+      for (const [u, v] of preset.edges) {
+        const a = nodeMap.get(u);
+        const b = nodeMap.get(v);
+        if (!a || !b) continue;
+        const ek = edgeKey(u, v);
+        const isHot = frame.activeEdge === ek;
+        const isTree = treeSet.has(ek);
+        svg.appendChild(svgEl("line", {
+          x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+          stroke: isHot ? "var(--gq-warn)" : (isTree ? "var(--gq-ok)" : "var(--gq-line)"),
+          "stroke-width": isHot ? "4" : (isTree ? "3" : "2"),
+          "stroke-dasharray": isTree ? "" : "4 3"
+        }));
+      }
+
+      for (const nd of preset.nodes) {
+        const isActive = frame.active === nd.id;
+        const isVisited = visitedSet.has(nd.id);
+        const isFrontier = frontierSet.has(nd.id);
+        const order = frame.visitOrder[nd.id];
+
+        let fill = "var(--gq-card)";
+        let stroke = "var(--gq-line)";
+        let textFill = "var(--gq-ink)";
+        if (isActive) {
+          fill = "var(--gq-accent)";
+          stroke = "var(--gq-edge)";
+          textFill = "#ffffff";
+        } else if (isVisited) {
+          fill = "var(--gq-ok-soft)";
+          stroke = "var(--gq-ok)";
+          textFill = "var(--gq-ok)";
+        } else if (isFrontier) {
+          fill = "var(--gq-yolk)";
+          stroke = "var(--gq-warn)";
+          textFill = "var(--gq-yolk-ink)";
+        }
+
+        if (isActive) {
+          svg.appendChild(svgEl("circle", {
+            cx: nd.x, cy: nd.y, r: "29",
+            fill: "none",
+            stroke: "var(--gq-accent)",
+            "stroke-width": "2.5",
+            "stroke-dasharray": "4 3"
+          }));
+        }
+
+        svg.appendChild(svgEl("circle", {
+          cx: nd.x, cy: nd.y, r: "23",
+          fill, stroke, "stroke-width": isActive || isVisited || isFrontier ? "2.6" : "2"
+        }));
+
+        svg.appendChild(svgEl("text", {
+          x: nd.x, y: nd.y + 4,
+          "text-anchor": "middle",
+          "font-size": nd.id.length > 5 ? "10" : "11.5",
+          "font-weight": "700",
+          "font-family": "var(--gq-mono)",
+          fill: textFill
+        }, nd.id));
+
+        if (order != null) {
+          svg.appendChild(svgEl("circle", {
+            cx: nd.x + 19, cy: nd.y - 18, r: "10",
+            fill: "var(--gq-ok)",
+            stroke: "var(--gq-card)",
+            "stroke-width": "1.6"
+          }));
+          svg.appendChild(svgEl("text", {
+            x: nd.x + 19, y: nd.y - 14.5,
+            "text-anchor": "middle",
+            "font-size": "10",
+            "font-weight": "700",
+            "font-family": "var(--gq-mono)",
+            fill: "#ffffff"
+          }, String(order)));
+        }
+      }
+
+      return svg;
+    }
+
+    function renderNetworkPanel() {
+      const preset = GRAPH_NETWORK_PRESETS[netPresetId] || GRAPH_NETWORK_PRESETS.relay_ring;
+      const frame = netFrames[Math.min(netStep, netFrames.length - 1)] || netFrames[0];
+      const adj = buildAdjacency(preset);
+      const comps = computeConnectedComponents(preset);
+      const isBfs = netAlgo === "bfs";
+
+      // Count duplicates inside current frontier so students visibly see duplicate flooding
+      const seenInFrontier = new Set();
+      const frontierChips = frame.frontier.length
+        ? frame.frontier.map((v, i) => {
+            const isDup = seenInFrontier.has(v);
+            seenInFrontier.add(v);
+            const isNext = isBfs ? (i === 0) : (i === frame.frontier.length - 1);
+            const cls = isDup ? "pq-gq-chip pq-gq-chip-dup" : (isNext ? "pq-gq-chip pq-gq-chip-front" : "pq-gq-chip");
+            return h("span", { class: cls }, v + (isDup ? " (DUP)" : ""));
+          })
+        : [h("span.small.dim", isBfs ? "(empty deque)" : "(empty stack)")];
+
+      const visitedChips = frame.visited.length
+        ? frame.visited.map((v, i) => h("span.pq-gq-chip.pq-gq-chip-ok", `#${i + 1} ${v}`))
+        : [h("span.small.dim", "(none visited yet)")];
+
+      const adjListEl = h("div.pq-gq-adj-box",
+        h("div.row", { style: { justifyContent: "space-between" } },
+          h("div.eyebrow", "Adjacency List (dict[str, list])"),
+          h("span.pill", "Space O(V + E)")
+        ),
+        h("div.pq-gq-adj-list", preset.nodes.map((nd) => {
+          const nbs = adj.get(nd.id) || [];
+          const isCur = frame.active === nd.id;
+          return h("div", { class: "pq-gq-adj-row" + (isCur ? " active" : "") },
+            `${nd.id}: [${nbs.join(", ")}]`
+          );
+        }))
+      );
+
+      const matrixEl = h("div.pq-gq-adj-box",
+        h("div.row", { style: { justifyContent: "space-between" } },
+          h("div.eyebrow", "Adjacency Matrix (V × V)"),
+          h("span.pill", "Space O(V²)")
+        ),
+        h("table.pq-gq-matrix",
+          h("thead", h("tr", h("th", ""), ...preset.nodes.map((n) => h("th", n.id)))),
+          h("tbody", preset.nodes.map((rowNd) => {
+            const nbs = new Set(adj.get(rowNd.id) || []);
+            return h("tr", { class: frame.active === rowNd.id ? "active" : "" },
+              h("th", rowNd.id),
+              ...preset.nodes.map((colNd) => {
+                const hasEdge = nbs.has(colNd.id);
+                return h("td", { class: hasEdge ? "one" : "" }, hasEdge ? "1" : "0");
+              })
+            );
+          }))
+        )
+      );
+
+      const compText = comps.map((c) => `{${c.join(", ")}}`).join(" · ");
+
+      return h("div.card.stack", { data: { pqGqPanel: "network" } },
+        h("div.row", { style: { justifyContent: "space-between", flexWrap: "wrap", gap: "8px" } },
+          h("div",
+            h("div.eyebrow", "Week 12 · Graphs (BFS/DFS)"),
+            h("h2", "Sensor Network — BFS vs DFS"),
+            h("p.small.dim", preset.desc)
           ),
-          h("div.card.flat.stack",
-            h("div.eyebrow", "Week 13 · Grid Paths"),
-            h("h3", "Robot Occupancy-Grid BFS"),
-            h("p.small.dim", "Find shortest unweighted obstacle-free paths with BFS and parent pointers. Weighted shortest paths are covered later in Algorithm Analysis (AA).")
+          h("span.pill.blue", `${preset.nodes.length} vertices · ${preset.edges.length} edges`)
+        ),
+        h("div.pq-gq-toolbar",
+          h("div.pq-gq-group",
+            h("span.pq-gq-lbl", "Preset"),
+            ...Object.values(GRAPH_NETWORK_PRESETS).map((p) => h("button", {
+              type: "button",
+              class: "btn plain sm" + (p.id === netPresetId ? " pq-gq-btn-on" : ""),
+              "aria-pressed": String(p.id === netPresetId),
+              onclick: () => {
+                netPresetId = p.id;
+                netStart = p.start;
+                rebuildNet();
+                render();
+              }
+            }, p.label))
+          ),
+          h("div.pq-gq-group",
+            h("label.pq-gq-lbl", { for: "pq-gq-start-sel" }, "Start"),
+            h("select.input", {
+              id: "pq-gq-start-sel",
+              "aria-label": "Start vertex",
+              onchange: (e) => {
+                netStart = e.target.value;
+                rebuildNet();
+                render();
+              }
+            }, preset.nodes.map((n) => h("option", { value: n.id, selected: n.id === netStart }, n.id)))
           )
         ),
-        h("div.row",
-          h("button.btn.blue", { type: "button", onclick: () => PQ.go("algo-arena") }, "Open Algorithm Arena"),
-          h("button.btn.plain", { type: "button", onclick: () => PQ.go("home") }, "Back to DSA Campaign")
+        h("div.pq-gq-toolbar",
+          h("div.pq-gq-group",
+            h("span.pq-gq-lbl", "Algorithm"),
+            h("button", {
+              type: "button",
+              class: "btn plain sm" + (isBfs ? " pq-gq-btn-on" : ""),
+              "aria-pressed": String(isBfs),
+              data: { pqGqAlgo: "bfs" },
+              onclick: () => { netAlgo = "bfs"; rebuildNet(); render(); }
+            }, "BFS (FIFO deque)"),
+            h("button", {
+              type: "button",
+              class: "btn plain sm" + (!isBfs ? " pq-gq-btn-on" : ""),
+              "aria-pressed": String(!isBfs),
+              data: { pqGqAlgo: "dfs" },
+              onclick: () => { netAlgo = "dfs"; rebuildNet(); render(); }
+            }, "DFS (LIFO Stack)")
+          ),
+          h("label", { class: "pq-gq-check" + (netLateBug ? " bug-on" : "") },
+            h("input", {
+              type: "checkbox",
+              checked: netLateBug,
+              data: { pqGqLateBug: "true" },
+              onchange: (e) => {
+                netLateBug = Boolean(e.target.checked);
+                rebuildNet();
+                render();
+              }
+            }),
+            "Late-visited bug (mark on pop instead of enqueue)"
+          ),
+          h("div.pq-gq-group",
+            h("button.btn.sm", {
+              type: "button",
+              data: { pqGqNetStep: "true" },
+              disabled: netPlaying || netStep >= netFrames.length - 1,
+              onclick: () => {
+                stopNetPlay();
+                if (netStep < netFrames.length - 1) netStep++;
+                render();
+              }
+            }, "Step"),
+            h("button.btn.blue.sm", {
+              type: "button",
+              data: { pqGqNetPlay: "true" },
+              onclick: () => {
+                if (netPlaying) {
+                  stopNetPlay();
+                  render();
+                  return;
+                }
+                if (netStep >= netFrames.length - 1) netStep = 0;
+                netPlaying = true;
+                netTimer = setInterval(() => {
+                  if (destroyed) { stopNetPlay(); return; }
+                  if (netStep < netFrames.length - 1) {
+                    netStep++;
+                    render();
+                  } else {
+                    stopNetPlay();
+                    render();
+                  }
+                }, 650);
+                render();
+              }
+            }, netPlaying ? "Pause" : (netStep >= netFrames.length - 1 ? "Replay" : "Play")),
+            h("button.btn.plain.sm", {
+              type: "button",
+              data: { pqGqNetReset: "true" },
+              onclick: () => {
+                stopNetPlay();
+                netStep = 0;
+                render();
+              }
+            }, "Reset")
+          )
+        ),
+        h("div.pq-gq-stage", renderNetworkSvg(preset, frame)),
+        h("div.pq-gq-legend",
+          h("span.pq-gq-swatch", h("i", { style: { background: "var(--gq-card)" } }), "Unvisited"),
+          h("span.pq-gq-swatch", h("i", { style: { background: "var(--gq-yolk)", borderColor: "var(--gq-warn)" } }), "In Frontier"),
+          h("span.pq-gq-swatch", h("i", { style: { background: "var(--gq-accent)", borderColor: "var(--gq-edge)" } }), "Active (Popped)"),
+          h("span.pq-gq-swatch", h("i", { style: { background: "var(--gq-ok-soft)", borderColor: "var(--gq-ok)" } }), "Visited (#order)")
+        ),
+        h("div", {
+          class: "note" + (frame.tone ? " " + frame.tone : ""),
+          role: "status",
+          "aria-live": "polite"
+        }, frame.narration),
+        h("div.pq-gq-metrics",
+          h("div.pq-gq-metric",
+            h("span.pq-gq-metric-k", "Visited"),
+            h("span.pq-gq-metric-v", `${frame.visited.length} / ${preset.nodes.length}`),
+            h("span.pq-gq-metric-s", `Step ${netStep} / ${netFrames.length - 1}`)
+          ),
+          h("div.pq-gq-metric",
+            h("span.pq-gq-metric-k", isBfs ? "Queue pushes" : "Stack pushes"),
+            h("span.pq-gq-metric-v", { style: { color: frame.duplicatePushes > 0 ? "var(--gq-bad)" : "" } }, String(frame.totalPushes)),
+            h("span.pq-gq-metric-s", frame.duplicatePushes > 0 ? `${frame.duplicatePushes} duplicate push(es)!` : "0 duplicates")
+          ),
+          h("div.pq-gq-metric",
+            h("span.pq-gq-metric-k", "Connected Components"),
+            h("span.pq-gq-metric-v", String(comps.length)),
+            h("span.pq-gq-metric-s", compText)
+          )
+        ),
+        h("div.pq-gq-state-row",
+          h("div.pq-gq-state-box",
+            h("div.eyebrow", isBfs ? "Queue (FIFO deque — front on left)" : "Stack (LIFO — top on right)"),
+            h("div.pq-gq-chips", frontierChips)
+          ),
+          h("div.pq-gq-state-box",
+            h("div.eyebrow", "Visited Order"),
+            h("div.pq-gq-chips", visitedChips)
+          )
+        ),
+        h("div.pq-gq-inspector", adjListEl, matrixEl)
+      );
+    }
+
+    function renderGridPanel() {
+      const frontierKeySet = new Set(gridFrontier.map(([r, c]) => `${r},${c}`));
+      const pathKeySet = new Set(gridPath.map(([r, c]) => `${r},${c}`));
+
+      const cells = [];
+      for (let r = 0; r < GRID_ROWS; r++) {
+        for (let c = 0; c < GRID_COLS; c++) {
+          const key = `${r},${c}`;
+          const isStart = r === gridStart[0] && c === gridStart[1];
+          const isGoal = r === gridGoal[0] && c === gridGoal[1];
+          const isWall = gridWalls[r][c] === 1;
+          const d = gridDist[r][c];
+          const isFrontier = frontierKeySet.has(key);
+          const isPath = pathKeySet.has(key);
+          const arrow = parentStepArrow(r, c);
+
+          let cls = "pq-gq-cell";
+          if (isStart) cls += " pq-gq-cell-start";
+          else if (isGoal) cls += " pq-gq-cell-goal";
+          else if (isWall) cls += " pq-gq-cell-wall";
+          else if (isPath) cls += " pq-gq-cell-path";
+          else if (isFrontier && !gridDone) cls += " pq-gq-cell-frontier";
+          else if (d >= 0) cls += " pq-gq-cell-visited";
+
+          let mainLbl = "";
+          let subLbl = "";
+          if (isStart) {
+            mainLbl = "S";
+            subLbl = "d=0";
+          } else if (isGoal) {
+            mainLbl = "G";
+            subLbl = d >= 0 ? `d=${d}` : "";
+          } else if (isWall) {
+            mainLbl = "1";
+          } else if (d >= 0) {
+            mainLbl = String(d);
+            subLbl = arrow;
+          } else {
+            mainLbl = "·";
+          }
+
+          const par = gridParent[r][c];
+          const ariaState = isStart ? "Start" : isGoal ? "Goal" : isWall ? "Wall (1)" : d >= 0 ? `Free, distance ${d}${par ? `, parent (${par[0]},${par[1]})` : ""}` : "Free (0)";
+
+          cells.push(h("button", {
+            type: "button",
+            class: cls,
+            role: "gridcell",
+            "aria-label": `Row ${r} Col ${c}: ${ariaState}`,
+            title: `(${r}, ${c}) — ${ariaState}`,
+            data: { pqGridCell: `${r}-${c}` },
+            onclick: () => {
+              if (gridEditMode === "start") {
+                if (r === gridGoal[0] && c === gridGoal[1]) return;
+                gridWalls[r][c] = 0;
+                gridStart = [r, c];
+              } else if (gridEditMode === "goal") {
+                if (r === gridStart[0] && c === gridStart[1]) return;
+                gridWalls[r][c] = 0;
+                gridGoal = [r, c];
+              } else {
+                if (isStart || isGoal) return;
+                gridWalls[r][c] = gridWalls[r][c] === 1 ? 0 : 1;
+              }
+              resetGridBfs();
+              render();
+            }
+          },
+            h("span", mainLbl),
+            subLbl ? h("span.pq-gq-cell-sub", subLbl) : null
+          ));
+        }
+      }
+
+      const pathMetric = gridFound
+        ? `${gridPath.length - 1} steps`
+        : (gridDone ? "Unreachable" : "—");
+
+      return h("div.card.stack", { data: { pqGqPanel: "grid" } },
+        h("div.row", { style: { justifyContent: "space-between", flexWrap: "wrap", gap: "8px" } },
+          h("div",
+            h("div.eyebrow", "Week 13 · Grid Paths"),
+            h("h2", "Robot Occupancy Grid (8×10 Unweighted BFS)"),
+            h("p.small.dim", "Click cells to toggle obstacle walls (0 = free, 1 = wall), or place Start S and Goal G. Step wave-by-wave to watch BFS distance rings.")
+          ),
+          h("span.pill.blue", "8×10 Grid · 4-Neighbor BFS")
+        ),
+        h("div.pq-gq-toolbar",
+          h("div.pq-gq-group",
+            h("span.pq-gq-lbl", "Preset"),
+            ...Object.values(GRID_PRESETS).map((p) => h("button", {
+              type: "button",
+              class: "btn plain sm" + (p.id === gridPresetId ? " pq-gq-btn-on" : ""),
+              "aria-pressed": String(p.id === gridPresetId),
+              onclick: () => {
+                loadGridPreset(p.id);
+                render();
+              }
+            }, p.label))
+          ),
+          h("div.pq-gq-group",
+            h("span.pq-gq-lbl", "Click tool"),
+            h("button", {
+              type: "button",
+              class: "btn plain sm" + (gridEditMode === "wall" ? " pq-gq-btn-on" : ""),
+              "aria-pressed": String(gridEditMode === "wall"),
+              onclick: () => { gridEditMode = "wall"; render(); }
+            }, "Toggle Wall"),
+            h("button", {
+              type: "button",
+              class: "btn plain sm" + (gridEditMode === "start" ? " pq-gq-btn-on" : ""),
+              "aria-pressed": String(gridEditMode === "start"),
+              onclick: () => { gridEditMode = "start"; render(); }
+            }, "Place Start (S)"),
+            h("button", {
+              type: "button",
+              class: "btn plain sm" + (gridEditMode === "goal" ? " pq-gq-btn-on" : ""),
+              "aria-pressed": String(gridEditMode === "goal"),
+              onclick: () => { gridEditMode = "goal"; render(); }
+            }, "Place Goal (G)"),
+            h("button.btn.plain.sm", {
+              type: "button",
+              onclick: () => {
+                gridWalls = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(0));
+                resetGridBfs();
+                render();
+              }
+            }, "Clear Walls")
+          )
+        ),
+        h("div.pq-gq-toolbar",
+          h("button.btn.sm", {
+            type: "button",
+            data: { pqGqGridStep: "true" },
+            disabled: gridDone,
+            onclick: () => {
+              stopGridRun();
+              stepGridWave();
+              render();
+            }
+          }, "Step Wave"),
+          h("button.btn.blue.sm", {
+            type: "button",
+            data: { pqGqGridRun: "true" },
+            onclick: () => {
+              if (gridRunning) {
+                stopGridRun();
+                render();
+                return;
+              }
+              if (gridDone) resetGridBfs();
+              gridRunning = true;
+              gridTimer = setInterval(() => {
+                if (destroyed) { stopGridRun(); return; }
+                const cont = stepGridWave();
+                render();
+                if (!cont) stopGridRun();
+              }, 240);
+              render();
+            }
+          }, gridRunning ? "Pause" : "Run BFS"),
+          h("button.btn.plain.sm", {
+            type: "button",
+            data: { pqGqGridReset: "true" },
+            onclick: () => {
+              resetGridBfs();
+              render();
+            }
+          }, "Reset")
+        ),
+        h("div.pq-gq-metrics",
+          h("div.pq-gq-metric",
+            h("span.pq-gq-metric-k", "Wave Distance (d)"),
+            h("span.pq-gq-metric-v", String(gridWave)),
+            h("span.pq-gq-metric-s", "BFS layer count")
+          ),
+          h("div.pq-gq-metric",
+            h("span.pq-gq-metric-k", "Deque Frontier Size"),
+            h("span.pq-gq-metric-v", String(gridFrontier.length)),
+            h("span.pq-gq-metric-s", "active boundary cells")
+          ),
+          h("div.pq-gq-metric",
+            h("span.pq-gq-metric-k", "Visited Cells"),
+            h("span.pq-gq-metric-v", String(gridVisitedCount)),
+            h("span.pq-gq-metric-s", "of 80 grid cells")
+          ),
+          h("div.pq-gq-metric",
+            h("span.pq-gq-metric-k", "Shortest Path"),
+            h("span.pq-gq-metric-v", { style: { color: gridFound ? "var(--gq-ok)" : (gridDone ? "var(--gq-bad)" : "") } }, pathMetric),
+            h("span.pq-gq-metric-s", gridFound ? "Guaranteed fewest steps" : (gridDone ? "Blocked by walls" : "Run BFS to compute"))
+          )
+        ),
+        h("div.pq-gq-grid-wrap",
+          h("div.pq-gq-grid-board", { role: "grid", "aria-label": "8 by 10 robot occupancy grid" }, cells)
+        ),
+        h("div.pq-gq-legend",
+          h("span.pq-gq-swatch", h("i", { style: { background: "var(--gq-accent)" } }), "Start (S)"),
+          h("span.pq-gq-swatch", h("i", { style: { background: "var(--gq-ok)" } }), "Goal (G)"),
+          h("span.pq-gq-swatch", h("i", { style: { background: "#334155" } }), "Obstacle Wall (1)"),
+          h("span.pq-gq-swatch", h("i", { style: { background: "var(--gq-yolk)", borderColor: "var(--gq-warn)" } }), "Current Wave Frontier"),
+          h("span.pq-gq-swatch", h("i", { style: { background: "var(--gq-ok-soft)", borderColor: "var(--gq-ok)" } }), "Shortest Path + Parent Arrows")
+        ),
+        h("div", {
+          class: "note" + (gridFound ? " ok" : (gridDone ? " bad" : "")),
+          role: "status",
+          "aria-live": "polite"
+        }, gridStatusText),
+        h("div.pq-gq-scope-note",
+          h("strong", "Scope note: "),
+          "Unweighted 4-neighbor BFS guarantees the fewest steps. For weighted terrain costs or heuristics, continue with Dijkstra and A* in Year 3 Algorithm Analysis (AA)."
         )
+      );
+    }
+
+    function render() {
+      tabsHost.replaceChildren(
+        h("button", {
+          type: "button",
+          role: "tab",
+          class: "pq-gq-tab",
+          "aria-selected": String(activeTab === "network"),
+          data: { pqGqTab: "network" },
+          onclick: () => {
+            stopGridRun();
+            activeTab = "network";
+            render();
+          }
+        },
+          h("span.pq-gq-tab-wk", "Week 12 · Graphs"),
+          h("span.pq-gq-tab-title", "Sensor Network (BFS vs DFS)")
+        ),
+        h("button", {
+          type: "button",
+          role: "tab",
+          class: "pq-gq-tab",
+          "aria-selected": String(activeTab === "grid"),
+          data: { pqGqTab: "grid" },
+          onclick: () => {
+            stopNetPlay();
+            activeTab = "grid";
+            render();
+          }
+        },
+          h("span.pq-gq-tab-wk", "Week 13 · Grid Paths"),
+          h("span.pq-gq-tab-title", "Robot Occupancy Grid (Unweighted BFS)")
+        )
+      );
+
+      panelHost.replaceChildren(activeTab === "network" ? renderNetworkPanel() : renderGridPanel());
+    }
+
+    const headEl = h("div.pq-gq-head",
+      h("div",
+        h("div.eyebrow", "DSA · Graphs & Grids (Weeks 12–13)"),
+        h("h1", "Graph Quest"),
+        h("p.small.dim", "Interactive visual workbench for Week 12 Graphs (BFS/DFS) and Week 13 Robot Occupancy-Grid BFS.")
+      ),
+      h("div.row", { style: { gap: "8px", flexWrap: "wrap" } },
+        h("button.btn.sm", { type: "button", data: { pqLaunchW12: "true" }, onclick: () => PQ.go("world-w12") }, "Week 12 Missions"),
+        h("button.btn.sm", { type: "button", data: { pqLaunchW13: "true" }, onclick: () => PQ.go("world-w13") }, "Week 13 Missions"),
+        h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("algo-arena") }, "Algorithm Arena")
       )
     );
-    return { el, crumbs: [["Graph Quest"]] };
+
+    const footerBar = h("div.card.flat.row", { style: { justifyContent: "space-between", flexWrap: "wrap", gap: "8px" } },
+      h("span.small.dim", "Ready to code Graph and RobotGrid in Python? Launch the live missions directly:"),
+      h("div.row", { style: { gap: "8px", flexWrap: "wrap" } },
+        h("button.btn.blue.sm", { type: "button", onclick: () => PQ.go("world-w12") }, "Open Week 12 (#world-w12)"),
+        h("button.btn.blue.sm", { type: "button", onclick: () => PQ.go("world-w13") }, "Open Week 13 (#world-w13)"),
+        h("button.btn.plain.sm", { type: "button", onclick: () => PQ.go("home") }, "Back to DSA Campaign")
+      )
+    );
+
+    rootEl.append(headEl, tabsHost, panelHost, footerBar);
+    render();
+
+    return {
+      el: rootEl,
+      crumbs: [["Graph Quest"]],
+      destroy: () => {
+        destroyed = true;
+        stopNetPlay();
+        stopGridRun();
+      }
+    };
   }
 
   function registerRoutes(addRoute, PQ) {

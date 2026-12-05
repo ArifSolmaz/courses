@@ -67,6 +67,8 @@
       weeksCount: 14,
       scripts: [
         "packs/dsa/bank-w01-w04.js",
+        "packs/dsa/bank-w05-w09.js",
+        "packs/dsa/bank-w10-w14.js",
         "packs/dsa/algo-arena.js",
         "packs/dsa/projects-catalog.js",
         "packs/dsa/manifest.js"

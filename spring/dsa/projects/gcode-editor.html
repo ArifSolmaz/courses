@@ -27,11 +27,12 @@
     <div class="topbar-inner">
       <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 02</span></span></a>
       <nav class="topbar-nav" aria-label="Project navigation">
-        <a class="nav-link" href="index.html">All Projects</a>
-        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../index.html">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
-        <a class="nav-link" href="?print=1">Print view</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="../print.html">Print packet</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#projects">PyQuest</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
       </nav>
@@ -42,14 +43,14 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">DSA Project 02 of 12 &middot; Stacks, Hashing, BST &amp; Call Graph</p>
       <h1 id="page-title">G-Code Editor with Undo/Redo and Validation</h1>
-      <p class="lede">Build a CNC G-code editor that validates nested brackets and comments, supports fast undo/redo, looks up line labels in O(1), queries line ranges in a BST, and checks subroutine reachability with BFS/DFS.</p>
+      <p class="lede">Build a CNC G-code editor that validates nested brackets and comments, supports fast undo/redo, looks up line labels in O(1) expected, queries line ranges in a BST, and checks subroutine reachability with BFS/DFS.</p>
       <div class="meta-row">
         <span class="chip chip-accent">List Copies &rarr; Two Stacks &rarr; Hash &rarr; BST &rarr; Graph</span>
         <span class="chip">CNC command stream</span>
         <span class="chip">Graded in PyQuest</span>
       </div>
       <div class="btn-row">
-        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn" href="/courses/pyquest/dsa/#projects">Submit step in PyQuest</a>
         <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
         <a class="btn btn-ghost" href="../index.html">DSA Home</a>
       </div>
@@ -92,23 +93,23 @@
             <tr>
               <td>Edit + record undo</td>
               <td><code>O(n)</code> full-list snapshot</td>
-              <td><code>O(1)</code> push edit delta</td>
-              <td><code>O(log n)</code> BST update</td>
-              <td><code>O(log n)</code></td>
+              <td><code>O(1)</code> amortized push edit delta</td>
+              <td><code>O(h)</code> BST update (<code>O(log n)</code> balanced / <code>O(n)</code> worst on ascending lines)</td>
+              <td><code>O(h)</code></td>
             </tr>
             <tr>
               <td>Undo / Redo</td>
               <td><code>O(n)</code> copy back</td>
-              <td><code>O(1)</code> two-stack pop/push</td>
-              <td><code>O(log n)</code> inverse delta</td>
-              <td><code>O(log n)</code></td>
+              <td><code>O(1)</code> amortized two-stack pop/push</td>
+              <td><code>O(h)</code> inverse delta (<code>O(log n)</code> balanced / <code>O(n)</code> worst)</td>
+              <td><code>O(h)</code></td>
             </tr>
             <tr>
               <td>Find label <code>Nxxx</code> / sub <code>Pxxx</code></td>
               <td><code>O(n)</code> scan lines</td>
-              <td><code>O(1)</code> average hash map</td>
-              <td><code>O(1)</code> hash map</td>
-              <td><code>O(1)</code></td>
+              <td><code>O(1)</code> expected hash map</td>
+              <td><code>O(1)</code> expected hash map</td>
+              <td><code>O(1)</code> expected</td>
             </tr>
             <tr>
               <td>Validate delimiters on line</td>
@@ -119,7 +120,7 @@
             </tr>
             <tr>
               <td>Export line range <code>[N1, N2]</code></td>
-              <td><code>O(n)</code> scan + sort</td>
+              <td><code>O(n + k log k)</code> scan + sort (<code>O(n log n)</code> worst)</td>
               <td><code>O(n log n)</code> sort + bisect</td>
               <td><code>O(h + k)</code> BST range walk</td>
               <td><code>O(h + k)</code></td>
@@ -138,7 +139,7 @@
 
     <section id="steps" aria-labelledby="h-steps">
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
-      <p>Complete each weekly step and test it in <a href="/courses/pyquest/dsa/">PyQuest</a> on your own dataset before the next class.</p>
+      <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
       <ol class="step-timeline">
         <li class="step-item">
@@ -150,7 +151,7 @@
         <li class="step-item">
           <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Two-Stack Deltas &amp; Hash Lookup</div>
           <div class="step-body">
-            <p>Replace full-list snapshots with two <code>Stack</code>s storing lightweight edit deltas (<code>line_num, old_text, new_text</code>) so undo and redo run in <code>O(1)</code>. Add a hash table (<a href="../w8/">Week 08</a>) mapping line numbers <code>Nxxx</code> and subroutine headers <code>Oxxxx</code> to block entries in <code>O(1)</code>, plus sorted macro-variable lookup via <a href="../w6/">binary search</a> / <a href="../w7/">merge sort</a>.</p>
+            <p>Replace full-list snapshots with two <code>Stack</code>s storing lightweight edit deltas (<code>line_num, old_text, new_text</code>) so undo and redo run in <code>O(1)</code> amortized. Add a hash table (<a href="../w8/">Week 08</a>) mapping line numbers <code>Nxxx</code> and subroutine headers <code>Oxxxx</code> to block entries in <code>O(1)</code> expected, plus sorted macro-variable lookup via <a href="../w6/">binary search</a> / <a href="../w7/">merge sort</a>.</p>
           </div>
         </li>
         <li class="step-item">
@@ -172,6 +173,10 @@
           </div>
         </li>
       </ol>
+      <div class="callout callout-prereq">
+        <span class="callout-label">Scope Boundary &mdash; Unweighted Graphs Only (Year 3 AA Handoff)</span>
+        <p>All graph tasks in DSA use <strong>unweighted BFS and DFS</strong> (every edge or grid move has unit cost <code>1</code>, measuring fewest hops, reachability, cycles, or connected components). Weighted travel times, edge weights, Dijkstra's algorithm, A* search, minimum spanning trees, and dynamic programming belong to third-year <a href="../../../aa/">Algorithm Analysis (AA)</a>.</p>
+      </div>
     </section>
 
     <section id="data-format" aria-labelledby="h-data">
@@ -297,23 +302,23 @@ class IndexedGCodeEditor:
         self.ops = 0
 
     def set_line(self, line_num, text):
-        """Update hash map and BST; push O(1) EditDelta to undo_stack."""
-        # TODO (Weeks 8 & 11): update line_map, sub_headers, line_bst, undo_stack
+        """Update hash map and BST; push O(1) amortized EditDelta to undo_stack."""
+        # TODO (Weeks 8 &amp; 11): update line_map, sub_headers, line_bst, undo_stack
         raise NotImplementedError
 
     def delete_line(self, line_num):
-        """Delete existing line; push O(1) EditDelta if line existed."""
-        # TODO (Weeks 8 & 11): remove from line_map & line_bst
+        """Delete existing line; push O(1) amortized EditDelta if line existed."""
+        # TODO (Weeks 8 &amp; 11): remove from line_map &amp; line_bst
         raise NotImplementedError
 
     def undo(self):
         """Pop one EditDelta from undo_stack and apply its inverse."""
-        # TODO (Week 8): O(1) delta undo (+ BST sync in W11)
+        # TODO (Week 8): O(1) amortized delta undo (+ BST sync in W11)
         raise NotImplementedError
 
     def redo(self):
         """Pop one EditDelta from redo_stack and reapply."""
-        # TODO (Week 8): O(1) delta redo (+ BST sync in W11)
+        # TODO (Week 8): O(1) amortized delta redo (+ BST sync in W11)
         raise NotImplementedError
 
     def range_lines(self, n_lo, n_hi):

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Week 04: Stack, Queue &amp; Deque — DSA</title>
-  <meta name="description" content="DSA Week 04: Stack, Queue, and Deque ADTs in Python — fixed-capacity RingBuffer for a sensor stream, CNC G-code bracket checker, and list.pop(0) vs circular buffer costs.">
+  <title>Week 04: Stack, Queue, Deque &amp; Ring Buffer — DSA</title>
+  <meta name="description" content="DSA Week 04: behavior-first Stack (LIFO), Queue (FIFO), collections.deque, non-throwing fixed-capacity RingBuffer, CNC G-code bracket checker (interleaved trap), and DualStackUndo.">
   <script>
     (function () {
       try {
@@ -34,7 +34,9 @@
       <nav class="topbar-nav" aria-label="Week navigation">
         <a class="nav-link" href="../">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#world-w4">PyQuest</a>
         <a class="nav-link" href="?print=1">Print view</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
@@ -44,18 +46,19 @@
 
   <main class="lesson-wrap" id="main">
     <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">Week 04 &middot; Phase 2: Linear Structures &amp; Recursion</p>
-      <h1 id="page-title">Stack, Queue &amp; Deque</h1>
-      <p class="lede">Build <code>Stack</code> and fixed-capacity <code>RingBuffer</code> classes, validate CNC G-code brackets, buffer streaming sensor readings in bounded RAM, and prove why <code>list.pop(0)</code> fails as a queue.</p>
+      <p class="eyebrow">Week 04 &middot; Phase 2: Linear Structures &amp; Recursion &middot; Milestone 1 Week</p>
+      <h1 id="page-title">Stack, Queue, Deque &amp; Ring Buffer</h1>
+      <p class="lede">Start from three real robot behaviors &mdash; undo/redo, incoming command streams, and fixed-memory vibration buffering &mdash; then build <code>Stack</code>, <code>DualStackUndo</code>, <code>JobQueue</code> (<code>collections.deque</code>), and a non-throwing <code>RingBuffer</code>, and verify empirically why <code>list.pop(0)</code> collapses to $O(n^2)$.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
         <span class="chip">Stack (LIFO) &amp; G-code</span>
-        <span class="chip">RingBuffer sensor stream</span>
-        <span class="chip">collections.deque</span>
+        <span class="chip">RingBuffer &amp; JobQueue (FIFO)</span>
+        <span class="chip">DualStackUndo</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_04.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
-        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/#world-w4">Practice in PyQuest (Week 4)</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/dsa/#algo-arena">Open Algorithm Arena</a>
       </div>
     </section>
 
@@ -65,192 +68,180 @@
       <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
     </div>
 
+    <!-- 1. ENGINEERING OPENING PROBLEM -->
+    <div class="callout callout-mech">
+      <span class="callout-label">Engineering Opening Problem</span>
+      <p>Three controllers on one factory cell fail for completely different access-order reasons: (1) a CNC mill accepts malformed bracket nesting like <code>G01 X([10)]</code> because a naive bracket counter only counts open vs close; (2) an incoming robot job queue drains with <code>list.pop(0)</code> and stalls at $O(n^2)$ shifts under peak load; and (3) a vibration sensor ISR on a microcontroller with <strong>fixed RAM</strong> crashes when its buffer grows unbounded.</p>
+      <p>How do three constrained access rules &mdash; <strong>LIFO</strong>, <strong>FIFO</strong>, and <strong>circular wrap-around</strong> &mdash; solve all three problems cleanly in $O(1)$ per step?</p>
+    </div>
+
+    <!-- 2. WHY THIS MATTERS -->
+    <div class="core-skill-box">
+      <span class="skill-label">Why this matters &mdash; Behavior first, representation second</span>
+      <p>An <strong>Abstract Data Type (ADT)</strong> specifies <em>what order</em> elements enter and leave, independent of how memory is arranged inside. Restricting access makes bugs harder to write, while choosing the right backing implementation decides performance: a queue backed by <code>list.pop(0)</code> looks identical from the outside to a <code>RingBuffer</code> or <code>collections.deque</code>, yet takes $O(n^2)$ instead of $O(n)$ over $n$ items.</p>
+    </div>
+
+    <!-- 3. LEARNING OUTCOMES -->
     <div class="objectives">
-      <span class="box-label">Goals of Week 04</span>
+      <span class="box-label">Learning Outcomes (Week 04)</span>
       <ul>
-        <li>Separate Abstract Data Types (Stack LIFO, Queue FIFO, Deque) from their underlying Python implementations.</li>
-        <li>Implement a <code>Stack</code> class and apply it to check nested brackets and comments in CNC G-code lines.</li>
-        <li>Build a fixed-capacity <code>RingBuffer</code> (circular queue) class using modulo wrap-around for real-time sensor streams.</li>
-        <li>Measure why a naive <code>list.pop(0)</code> queue takes $O(n^2)$ total operations for $n$ packets while <code>RingBuffer</code> and <code>collections.deque</code> stay $O(n)$ total ($O(1)$ per step).</li>
+        <li>Map engineering workflows to the right ADT: undo/bracket matching &rarr; <strong>Stack (LIFO)</strong>, command queues &rarr; <strong>Queue (FIFO)</strong>, fixed-RAM streams &rarr; <strong>Ring Buffer</strong>.</li>
+        <li>Implement <code>Stack</code> (<code>push</code>, <code>pop</code>, <code>peek</code>, <code>is_empty</code>, <code>__len__</code>) and explain why a single integer counter fails on interleaved brackets like <code>([)]</code>.</li>
+        <li>Implement <code>validate_gcode_brackets(line)</code> and <code>DualStackUndo</code> (<code>do</code>, <code>undo</code>, <code>redo</code>, clearing redo on new <code>do</code>).</li>
+        <li>Implement a non-throwing embedded-style <code>RingBuffer(capacity)</code> returning <code>bool</code> from <code>enqueue</code> and <code>item | None</code> from <code>dequeue</code> / <code>peek</code> using modulo wrap-around <code>(idx + 1) % capacity</code>.</li>
+        <li>Use Python's <code>collections.deque</code> (<code>append</code>, <code>popleft</code>) inside <code>JobQueue</code> for $O(1)$ worst-case FIFO operations.</li>
+        <li>Verify empirically via real instrumented operation counts why <code>RingBuffer</code> / <code>deque</code> run $O(n)$ total across $n$ packets while <code>list.pop(0)</code> degrades to $O(n^2)$.</li>
       </ul>
     </div>
 
-    <div class="core-skill-box">
-      <span class="skill-label">Core skill &mdash; Build and measure</span>
-      <p>Choosing the right access rule (LIFO vs FIFO) is only half the engineering decision &mdash; choosing the right backing implementation matters just as much. A queue built on <code>list.pop(0)</code> looks identical from the outside to a <code>RingBuffer</code>, yet runs $O(n^2)$ instead of $O(n)$ over $n$ items.</p>
+    <!-- 4. PRIOR KNOWLEDGE + COLLAPSIBLE REFRESHER -->
+    <div class="callout callout-prereq">
+      <span class="callout-label">Prior Knowledge &amp; Need a Refresher?</span>
+      <p><strong>Assumed from CP1, CP2 &amp; Weeks 2&ndash;3:</strong> modulo arithmetic <code>%</code>, string character iteration, Python classes (<code>__init__</code>, <code>__len__</code>), raising <code>IndexError</code>, and <code>assert</code> testing. Both <code>collections.deque</code> and modulo wrap-around indexing are taught from scratch below.</p>
+      <details class="solution-toggle">
+        <summary>Need a refresher? Quick CP1 / CP2 &amp; earlier DSA links</summary>
+        <ul>
+          <li><strong>Modulo <code>%</code> &amp; string iteration:</strong> <a href="../../../fall/cp1/web/Week_02.html">CP1 Week 02 (Operators &amp; <code>%</code>)</a> &middot; <a href="../../../fall/cp1/web/Week_08.html">CP1 Week 08 (Strings)</a></li>
+          <li><strong><code>assert</code> &amp; dynamic arrays:</strong> <a href="../../cp2/w9/">CP2 Week 09 (<code>assert</code> Testing)</a> &middot; <a href="../w2/">DSA Week 02 (<code>DynamicArray</code> &amp; Shifting)</a></li>
+        </ul>
+      </details>
     </div>
 
     <nav class="toc" aria-label="Lesson contents">
       <span class="box-label">On this page</span>
       <ol>
-        <li><a href="#adts">1. ADTs: Stack, Queue &amp; Deque</a></li>
-        <li><a href="#stack-gcode">2. Stack &amp; CNC G-code checker</a></li>
-        <li><a href="#ring-buffer">3. Fixed-capacity RingBuffer</a></li>
-        <li><a href="#deque">4. collections.deque &amp; cost comparison</a></li>
-        <li><a href="#examples">5. Worked examples</a></li>
-        <li><a href="#interactive">6. Interactive labs &amp; op-count plot</a></li>
-        <li><a href="#exercises">7. Exercises</a></li>
-        <li><a href="#self-check">8. Self-check</a></li>
+        <li><a href="#concepts">01. Stack, G-code trap, DualStackUndo, Queue &amp; RingBuffer</a></li>
+        <li><a href="#trace">02. Trace by hand</a></li>
+        <li><a href="#implementation">03. Implementation &amp; tests with <code>assert</code></a></li>
+        <li><a href="#cost">04. Cost, comparison table &amp; op-count lab</a></li>
+        <li><a href="#engineering">05. Mechatronics example: <code>DualStackUndo</code> &amp; <code>JobQueue</code></a></li>
+        <li><a href="#pyquest">06. PyQuest practice path &amp; exercises</a></li>
+        <li><a href="#summary">07. Week summary</a></li>
+        <li><a href="#exit-check">08. Exit question, self-check &amp; Milestone 1</a></li>
       </ol>
     </nav>
 
-    <!-- SECTION 1 -->
-    <section id="adts" aria-labelledby="h-adts">
-      <h2 id="h-adts"><span class="sec-num">01</span>Abstract Data Types: Stack, Queue &amp; Deque</h2>
-      <p>An <strong>Abstract Data Type (ADT)</strong> defines <em>what operations</em> a structure supports and <em>what order</em> items come out, without dictating how memory is arranged inside:</p>
+    <!-- SECTION 01: NEW CONCEPTS + VISUAL MENTAL MODEL + SMALL PYTHON EXAMPLE -->
+    <section id="concepts" aria-labelledby="h-concepts">
+      <h2 id="h-concepts"><span class="sec-num">01</span>Behavior-First ADTs: Stack, Queue, Deque &amp; Ring Buffer</h2>
+
+      <h3>1.1 Three Real Robot Behaviors</h3>
       <ul>
-        <li><strong>Stack (LIFO &mdash; Last In, First Out):</strong> Items are added (<code>push</code>) and removed (<code>pop</code>) at the same end (the <em>top</em>). Used for undo stacks, bracket matching, expression evaluation, and function call stacks.</li>
-        <li><strong>Queue (FIFO &mdash; First In, First Out):</strong> Items enter at the back (<code>enqueue</code>) and leave from the front (<code>dequeue</code>). Used for serial-port buffers, telemetry streams, and breadth-first search.</li>
-        <li><strong>Deque (Double-Ended Queue):</strong> Items can be added or removed in $O(1)$ at <em>both</em> ends. Used for sliding-window algorithms (such as a vibration spike detector).</li>
+        <li><strong>Robot Undo &amp; CNC Delimiter Nesting &rarr; Stack (LIFO &mdash; Last In, First Out):</strong> Items enter (<code>push</code>) and leave (<code>pop</code>) from the same <em>top</em> end. The most recently opened bracket or most recently executed move must be handled first.</li>
+        <li><strong>Incoming Workcell Commands &rarr; Queue (FIFO &mdash; First In, First Out):</strong> Jobs enter at the back (<code>enqueue</code>) and leave from the front (<code>dequeue</code>) in strict arrival order. In Python, use <code>collections.deque</code> (<code>append</code> + <code>popleft</code>) &mdash; never <code>list.pop(0)</code>!</li>
+        <li><strong>Fixed-Memory Vibration Sensor Stream &rarr; Ring Buffer (Circular Array):</strong> Pre-allocates one fixed list <code>[None] * capacity</code> and wraps <code>_head</code> and <code>_tail</code> around with <code>% capacity</code> so RAM stays strictly bounded at $O(C)$ with zero shifting.</li>
       </ul>
-    </section>
 
-    <!-- SECTION 2 -->
-    <section id="stack-gcode" aria-labelledby="h-stack-gcode">
-      <h2 id="h-stack-gcode"><span class="sec-num">02</span>Stack Class &amp; CNC G-Code Bracket Checker</h2>
-      <p>Because Python's <code>list</code> supports amortized $O(1)$ <code>append()</code> and $O(1)$ <code>pop()</code> at the tail, wrapping a <code>list</code> inside a <code>Stack</code> class gives clean $O(1)$ operations with clear error messages on underflow.</p>
+      <div class="callout callout-info">
+        <span class="callout-label">Visual Mental Model &mdash; Stack (LIFO), Queue (FIFO) &amp; RingBuffer Wrap</span>
+        <pre><code>STACK (LIFO: top only):            QUEUE (FIFO: back in, front out):
+    top --&gt; [ '(' ]                  front                  back
+            [ '[' ]                  [ J1 ] -&gt; [ J2 ] -&gt; [ J3 ]
+            +-----+                  dequeue()            enqueue()
 
-      <div class="callout callout-mech">
-        <span class="callout-label">Mechatronics example &mdash; CNC G-code pre-flight check</span>
-        <p>CNC machining files combine motion commands with parenthesized comments <code>(...)</code>, macro arithmetic brackets <code>[...]</code>, and controller blocks <code>{...}</code>. Sending a line with an unclosed comment or mismatched bracket to a mill can halt a cut mid-part. A stack validates nesting in a single $O(n)$ pass over the characters:</p>
-        <ul>
-          <li>Push every opening delimiter (<code>(</code>, <code>[</code>, <code>{</code>) with its column index.</li>
-          <li>On a closing delimiter (<code>)</code>, <code>]</code>, <code>}</code>), the stack must be non-empty and its top must be the matching opener.</li>
-          <li>At the end of the line, the stack must be empty (no unclosed openers left behind).</li>
-        </ul>
+RING BUFFER (Capacity C = 4 after wrapping around):
+  slot index:    0      1      2      3
+  _buf:       [ 21.3,  21.5,  None,  20.9 ]
+                                ^      ^
+                             _tail=2  _head=3   (_size = 3)
+  FIFO order: slot 3 (20.9) -&gt; slot 0 (21.3) -&gt; slot 1 (21.5)</code></pre>
       </div>
 
-      <p>Want to expand this idea into a full multi-step project? Check out the starter Colab notebook <a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P1_GCodeValidator.ipynb" target="_blank" rel="noopener">Project 5.1: CNC G-Code Validator</a>.</p>
-    </section>
+      <h3>1.2 Why a Counter Fails on Interleaved Brackets (<code>([)]</code> Trap)</h3>
+      <p>Students often try to check brackets by counting <code>open_round += 1</code> on <code>(</code>, <code>open_round -= 1</code> on <code>)</code>, and similarly for <code>[</code> and <code>]</code>. Test that counter on <strong><code>"([)]"</code></strong>: both counters return to <code>0</code> and never go negative, so counters falsely report <em>valid</em>! The bug is that counters forget <strong>which opener was opened most recently</strong>. A <code>Stack</code> remembers exact nesting order: seeing <code>)</code> while <code>[</code> sits on top immediately detects the mismatch.</p>
 
-    <!-- SECTION 3 -->
-    <section id="ring-buffer" aria-labelledby="h-ring-buffer">
-      <h2 id="h-ring-buffer"><span class="sec-num">03</span>Fixed-Capacity <code>RingBuffer</code> for a Sensor Stream</h2>
-      <p>Suppose a temperature or vibration sensor pushes samples into a FIFO queue. If you implement that queue with a Python <code>list</code> using <code>append(x)</code> and <code>pop(0)</code>, every single <code>pop(0)</code> shifts all remaining elements left by one slot ($O(n)$). Processing $n$ buffered packets costs $\frac{n(n - 1)}{2} = O(n^2)$ shifts!</p>
-      <p>A <strong>ring buffer</strong> (circular queue) solves both speed and embedded memory limits at once. Allocate one fixed-size list <code>[None] * capacity</code> and track two wrap-around indices:</p>
+      <pre><code>def validate_gcode_brackets(line):
+    pairs = {")": "(", "]": "[", "}": "{"}
+    openers = {"(", "[", "{"}
+    stack = Stack()
+    for ch in line:
+        if ch in openers:
+            stack.push(ch)
+        elif ch in pairs:
+            if stack.is_empty() or stack.pop() != pairs[ch]:
+                return False
+    return stack.is_empty()</code></pre>
+
+      <h3>1.3 Embedded Non-Throwing Convention for <code>RingBuffer</code></h3>
+      <p>In Week 4, our <code>Stack</code> raises <code>IndexError</code> on empty <code>pop()</code>/<code>peek()</code> (standard Python style), whereas our fixed-capacity <code>RingBuffer(capacity)</code> uses the <strong>non-throwing embedded return style</strong> (matching PyQuest Week 4 and real microcontroller firmware where throwing an exception inside a sensor interrupt can halt the robot):</p>
       <ul>
-        <li><code>_head</code>: index of the oldest unread item (next to <code>dequeue</code>).</li>
-        <li><code>_tail</code>: index where the next incoming item will be written (<code>enqueue</code>).</li>
-        <li><code>_size</code>: number of unread items currently stored (distinguishes empty <code>_size == 0</code> from full <code>_size == _capacity</code>!).</li>
+        <li><code>enqueue(item) -&gt; bool</code>: writes <code>item</code> at <code>_tail</code>, advances <code>_tail = (_tail + 1) % _capacity</code>, increments <code>_size</code>, and returns <code>True</code>; if already full, returns <code>False</code> safely without overwriting or raising.</li>
+        <li><code>dequeue() -&gt; item | None</code>: returns <code>None</code> if empty; otherwise reads <code>_buf[_head]</code>, clears the slot to <code>None</code>, advances <code>_head = (_head + 1) % _capacity</code>, decrements <code>_size</code>, and returns the item.</li>
+        <li><code>peek() -&gt; item | None</code>: returns <code>None</code> if empty; otherwise returns <code>_buf[_head]</code> without removing it.</li>
       </ul>
 
       <div class="key-eq">
-        <div class="key-eq-head">Circular wrap-around index arithmetic</div>
+        <div class="key-eq-head">Circular Wrap-Around Arithmetic</div>
         <div class="key-eq-body">
-          $$\text{tail} \leftarrow (\text{tail} + 1) \bmod C, \qquad \text{head} \leftarrow (\text{head} + 1) \bmod C$$
-          <p>where $C = \text{capacity}$. When an index reaches $C - 1$, adding $1 \bmod C$ wraps cleanly back to slot $0$ in $O(1)$ without shifting a single element.</p>
+          $$\text{\_tail} \leftarrow (\text{\_tail} + 1) \bmod C, \qquad \text{\_head} \leftarrow (\text{\_head} + 1) \bmod C$$
+          <p>Tracking <code>self._size</code> cleanly distinguishes empty (<code>_size == 0</code>) from full (<code>_size == _capacity</code>), since <code>_head == _tail</code> occurs in both states!</p>
         </div>
       </div>
 
-      <pre><code>Capacity C = 4 after wrapping around:
-  index:   0      1      2      3
-  _data: [ 21.3,  21.5,  None,  20.9 ]
-                   ^             ^
-                 _tail=2       _head=3   (_size = 3)
-  Logical FIFO order: slot 3 (20.9) -&gt; slot 0 (21.3) -&gt; slot 1 (21.5)</code></pre>
-
-      <p>On microcontrollers (STM32, Arduino, ESP32) with tight RAM, ring buffers are used everywhere: UART serial receivers, ADC sampling interrupts, and sliding-window telemetry filters. In streaming mode (<code>push_overwrite</code>), when the buffer is full, a new reading overwrites the oldest slot and advances both <code>_tail</code> and <code>_head</code> in $O(1)$ so the controller never runs out of memory! See also the starter notebook <a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/web/Week_05_P2_VibrationSpikeDetector.ipynb" target="_blank" rel="noopener">Project 5.2: Vibration Spike Detector</a>.</p>
+      <h3>1.4 <code>collections.deque</code> &amp; <code>DualStackUndo</code></h3>
+      <p>Python's standard library provides <code>from collections import deque</code> (double-ended queue), supporting $O(1)$ worst-case <code>append(x)</code> at the right and <code>popleft()</code> at the left (and optional fixed-window <code>deque(maxlen=k)</code>). Meanwhile, pairing <strong>two stacks</strong> (<code>_undo</code> and <code>_redo</code>) builds complete robot-arm <strong><code>DualStackUndo</code></strong>: <code>do(action)</code> pushes onto <code>_undo</code> and <strong>clears <code>_redo</code></strong> (a new branch invalidates old redo steps!), <code>undo()</code> moves the top action from <code>_undo</code> to <code>_redo</code>, and <code>redo()</code> moves it back.</p>
+      <p>Want to see these structures scale inside full semester projects? Check the active <a href="../projects/gcode-editor.html">CNC G-Code Editor</a> and <a href="../projects/vibration-spike.html">Vibration Spike Detector</a> project specs in the <a href="../projects/">Projects hub</a>.</p>
     </section>
 
-    <!-- SECTION 4 -->
-    <section id="deque" aria-labelledby="h-deque">
-      <h2 id="h-deque"><span class="sec-num">04</span><code>collections.deque</code> &amp; Cost Comparison</h2>
-      <p>In production Python code, when you need an unbounded FIFO queue or double-ended queue, reach for <code>collections.deque</code> (implemented in C as a doubly linked list of fixed-size memory blocks). Passing <code>deque(maxlen=k)</code> even acts as a built-in overwriting ring buffer!</p>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Structure</th>
-              <th>Push / Enqueue</th>
-              <th>Pop / Dequeue</th>
-              <th>RAM profile</th>
-              <th>Best use</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><code>Stack</code> (list-backed)</td>
-              <td><code>O(1)</code> amortized</td>
-              <td><code>O(1)</code></td>
-              <td>Grows dynamically</td>
-              <td>Bracket check, undo history, DFS</td>
-            </tr>
-            <tr>
-              <td>Naive <code>list.pop(0)</code> queue</td>
-              <td><code>O(1)</code> amortized</td>
-              <td><code>O(n)</code> (slow!)</td>
-              <td>Grows dynamically</td>
-              <td>Avoid for queues</td>
-            </tr>
-            <tr>
-              <td><code>RingBuffer</code> (circular array)</td>
-              <td><code>O(1)</code> worst-case</td>
-              <td><code>O(1)</code> worst-case</td>
-              <td>Fixed $O(C)$</td>
-              <td>Real-time sensor streams, embedded buffers</td>
-            </tr>
-            <tr>
-              <td><code>collections.deque</code></td>
-              <td><code>O(1)</code> both ends</td>
-              <td><code>O(1)</code> both ends</td>
-              <td>Dynamic or fixed <code>maxlen</code></td>
-              <td>Python FIFO queues, BFS, sliding windows</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- SECTION 5 -->
-    <section id="examples" aria-labelledby="h-examples">
-      <h2 id="h-examples"><span class="sec-num">05</span>Worked Examples</h2>
+    <!-- SECTION 02: TRACE BY HAND -->
+    <section id="trace" aria-labelledby="h-trace">
+      <h2 id="h-trace"><span class="sec-num">02</span>Trace by Hand</h2>
+      <p>Trace both the bracket mismatch trap and modulo wrap-around on paper before writing a line of code.</p>
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 4.1</span>
-          <h3>Tracing the G-code bracket validator on valid vs invalid lines</h3>
+          <span class="wex-badge">Worked Example 4.1 &middot; Trace by Hand</span>
+          <h3>Tracing <code>validate_gcode_brackets</code> on valid vs interleaved lines</h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> Trace the stack contents character by character on two G-code lines:<br>
-          (a) <code>G01 X[10 + (2*3)] (feed)</code><br>
-          (b) <code>G01 X[10 + (2*3])</code></p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <p><strong>Line (a):</strong> Ignore non-bracket characters; act only on <code>()[]{}</code>:</p>
-            <ol>
-              <li>See <code>[</code> &rarr; push <code>[</code>. Stack: <code>['[']</code>.</li>
-              <li>See <code>(</code> &rarr; push <code>(</code>. Stack: <code>['[', '(']</code>.</li>
-              <li>See <code>)</code> &rarr; matches top <code>(</code>, pop! Stack: <code>['[']</code>.</li>
-              <li>See <code>]</code> &rarr; matches top <code>[</code>, pop! Stack: <code>[]</code>.</li>
-              <li>See <code>(</code> &rarr; push <code>(</code>. Stack: <code>['(']</code>.</li>
-              <li>See <code>)</code> &rarr; matches top <code>(</code>, pop! Stack: <code>[]</code>.</li>
-              <li>End of line &amp; stack is empty &rarr; <strong>VALID</strong>.</li>
-            </ol>
-            <p><strong>Line (b):</strong></p>
-            <ol>
-              <li>Push <code>[</code>, then push <code>(</code>. Stack: <code>['[', '(']</code>.</li>
-              <li>Next bracket is <code>]</code>, but stack top is <code>(</code> (expects <code>)</code>) &rarr; immediately report <strong>INVALID (mismatch at <code>]</code>)</strong>.</li>
-            </ol>
+          <p>Trace <code>stack</code> contents character by character on: (a) <code>"G01 X[10 + (2*3)] (ok)"</code> and (b) the interleaved trap <code>"G01 X([10)]"</code>.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> On line (b), write down what the stack contains just before reading <code>)</code>, and verify what a naive bracket counter would mistakenly say.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step trace table</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Line</th>
+                    <th>Delimiter Seen</th>
+                    <th>Stack Before</th>
+                    <th>Action &amp; Stack After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td>(a)</td><td><code>[</code>, then <code>(</code></td><td><code>[]</code></td><td>Push <code>[</code>, push <code>(</code> &rarr; <code>['[', '(']</code></td></tr>
+                  <tr><td>(a)</td><td><code>)</code>, then <code>]</code></td><td><code>['[', '(']</code></td><td>Pop <code>(</code> (matches!), pop <code>[</code> (matches!) &rarr; <code>[]</code></td></tr>
+                  <tr><td>(a)</td><td><code>(</code>, then <code>)</code></td><td><code>[]</code></td><td>Push <code>(</code>, pop <code>(</code> &rarr; <code>[]</code> (empty &rarr; <strong><code>True</code></strong>)</td></tr>
+                  <tr><td>(b)</td><td><code>(</code>, then <code>[</code></td><td><code>[]</code></td><td>Push <code>(</code>, push <code>[</code> &rarr; <code>['(', '[']</code></td></tr>
+                  <tr><td>(b)</td><td><code>)</code></td><td><code>['(', '[']</code></td><td>Pop returns <code>'[' != '('</code> &rarr; immediately <strong><code>False</code></strong>!</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>A separate counter for <code>()</code> and <code>[]</code> would see 1 open and 1 close of each type on <code>([)]</code> and falsely accept it; the LIFO stack catches the interleaved mismatch immediately.</p>
           </details>
         </div>
       </section>
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 4.2</span>
-          <h3>Tracing wrap-around in a capacity-4 <code>RingBuffer</code></h3>
+          <span class="wex-badge">Worked Example 4.2 &middot; Trace by Hand</span>
+          <h3>Tracing wrap-around in <code>RingBuffer(capacity=4)</code></h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> Start with an empty <code>RingBuffer(capacity=4)</code> (<code>head=0, tail=0, size=0</code>). Execute: <code>enqueue(20.1)</code>, <code>enqueue(20.4)</code>, <code>enqueue(20.8)</code>, <code>dequeue()</code>, <code>dequeue()</code>, <code>enqueue(21.0)</code>, <code>enqueue(21.3)</code>. Show <code>_data</code>, <code>_head</code>, <code>_tail</code>, and <code>_size</code> after each step.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
+          <p>Start with an empty <code>RingBuffer(4)</code>. Trace: <code>enqueue(20.1)</code>, <code>enqueue(20.4)</code>, <code>enqueue(20.8)</code>, <code>dequeue()</code>, <code>dequeue()</code>, <code>enqueue(21.0)</code>, <code>enqueue(21.3)</code>, <code>enqueue(21.7)</code>, <code>enqueue(99.0)</code>.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Predict the slot array, <code>_head</code>, <code>_tail</code>, <code>_size</code>, and exact return value (<code>True</code>/<code>False</code>/value) for every step before opening the table.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step trace table</summary>
             <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Operation</th>
-                    <th><code>_data</code> slots <code>[0, 1, 2, 3]</code></th>
+                    <th>Call &rarr; Return</th>
+                    <th><code>_buf</code> slots <code>[0, 1, 2, 3]</code></th>
                     <th class="num"><code>_head</code></th>
                     <th class="num"><code>_tail</code></th>
                     <th class="num"><code>_size</code></th>
@@ -258,33 +249,36 @@
                 </thead>
                 <tbody>
                   <tr><td>Start</td><td><code>[None, None, None, None]</code></td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
-                  <tr><td><code>enqueue(20.1)</code></td><td><code>[20.1, None, None, None]</code></td><td class="num">0</td><td class="num">1</td><td class="num">1</td></tr>
-                  <tr><td><code>enqueue(20.4)</code></td><td><code>[20.1, 20.4, None, None]</code></td><td class="num">0</td><td class="num">2</td><td class="num">2</td></tr>
-                  <tr><td><code>enqueue(20.8)</code></td><td><code>[20.1, 20.4, 20.8, None]</code></td><td class="num">0</td><td class="num">3</td><td class="num">3</td></tr>
+                  <tr><td><code>enqueue(20.1)</code> &rarr; <code>True</code></td><td><code>[20.1, None, None, None]</code></td><td class="num">0</td><td class="num">1</td><td class="num">1</td></tr>
+                  <tr><td><code>enqueue(20.4)</code> &rarr; <code>True</code></td><td><code>[20.1, 20.4, None, None]</code></td><td class="num">0</td><td class="num">2</td><td class="num">2</td></tr>
+                  <tr><td><code>enqueue(20.8)</code> &rarr; <code>True</code></td><td><code>[20.1, 20.4, 20.8, None]</code></td><td class="num">0</td><td class="num">3</td><td class="num">3</td></tr>
                   <tr><td><code>dequeue()</code> &rarr; <code>20.1</code></td><td><code>[None, 20.4, 20.8, None]</code></td><td class="num">1</td><td class="num">3</td><td class="num">2</td></tr>
                   <tr><td><code>dequeue()</code> &rarr; <code>20.4</code></td><td><code>[None, None, 20.8, None]</code></td><td class="num">2</td><td class="num">3</td><td class="num">1</td></tr>
-                  <tr><td><code>enqueue(21.0)</code></td><td><code>[None, None, 20.8, 21.0]</code></td><td class="num">2</td><td class="num">0</td><td class="num">2</td></tr>
-                  <tr><td><code>enqueue(21.3)</code></td><td><code>[21.3, None, 20.8, 21.0]</code></td><td class="num">2</td><td class="num">1</td><td class="num">3</td></tr>
+                  <tr><td><code>enqueue(21.0)</code> &rarr; <code>True</code></td><td><code>[None, None, 20.8, 21.0]</code></td><td class="num">2</td><td class="num">0</td><td class="num">2</td></tr>
+                  <tr><td><code>enqueue(21.3)</code> &rarr; <code>True</code></td><td><code>[21.3, None, 20.8, 21.0]</code></td><td class="num">2</td><td class="num">1</td><td class="num">3</td></tr>
+                  <tr><td><code>enqueue(21.7)</code> &rarr; <code>True</code></td><td><code>[21.3, 21.7, 20.8, 21.0]</code></td><td class="num">2</td><td class="num">2</td><td class="num">4</td></tr>
+                  <tr><td><code>enqueue(99.0)</code> &rarr; <code>False</code></td><td><code>[21.3, 21.7, 20.8, 21.0]</code> (full!)</td><td class="num">2</td><td class="num">2</td><td class="num">4</td></tr>
                 </tbody>
               </table>
             </div>
-            <p>Notice step 6: writing at slot $3$ advanced <code>_tail</code> to $(3 + 1) \bmod 4 = 0$, wrapping smoothly to reuse slot $0$ with zero shifting.</p>
+            <p>Notice the last two rows: when full, <code>_head == _tail == 2</code>, and <code>_size == 4</code> tells <code>enqueue(99.0)</code> to return <code>False</code> cleanly without crashing or overwriting <code>20.8</code>.</p>
           </details>
         </div>
       </section>
     </section>
 
-    <!-- SECTION 6 -->
-    <section id="interactive" aria-labelledby="h-interactive">
-      <h2 id="h-interactive"><span class="sec-num">06</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+    <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
+    <section id="implementation" aria-labelledby="h-implementation">
+      <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
+      <p>Run both canonical labs below. Lab 4.1 implements <code>Stack</code> and <code>validate_gcode_brackets</code>; Lab 4.2 implements the unified non-throwing <code>RingBuffer</code>.</p>
 
-      <div class="py-cell" data-py-cell data-title="Lab 4.1: Stack class &amp; CNC G-code bracket checker">
+      <div class="py-cell" data-py-cell data-title="Lab 4.1: Canonical Stack &amp; validate_gcode_brackets + Tests with assert">
         <pre><code>class Stack:
     def __init__(self):
         self._items = []
 
-    def push(self, item):
-        self._items.append(item)
+    def push(self, x):
+        self._items.append(x)
 
     def pop(self):
         if self.is_empty():
@@ -302,57 +296,55 @@
     def __len__(self):
         return len(self._items)
 
-    def __repr__(self):
-        return f"Stack({self._items!r})"
-
 
 def validate_gcode_brackets(line):
+    """Return True iff (), [], {} are properly nested in line."""
     pairs = {")": "(", "]": "[", "}": "{"}
-    openers = set(pairs.values())
-    stack = Stack()
-
-    for col, ch in enumerate(line, start=1):
+    openers = {"(", "[", "{"}
+    st = Stack()
+    for ch in line:
         if ch in openers:
-            stack.push((ch, col))
+            st.push(ch)
         elif ch in pairs:
-            if stack.is_empty():
-                return False, f"unexpected '{ch}' at col {col}"
-            top_ch, top_col = stack.pop()
-            if top_ch != pairs[ch]:
-                return False, f"'{ch}' at col {col} does not match '{top_ch}' from col {top_col}"
-
-    if not stack.is_empty():
-        top_ch, top_col = stack.peek()
-        return False, f"unclosed '{top_ch}' opened at col {top_col}"
-    return True, "OK"
+            if st.is_empty() or st.pop() != pairs[ch]:
+                return False
+    return st.is_empty()
 
 
-samples = [
-    "G01 X[10 + (2*3)] Y20 (linear feed move)",
-    "G02 X[10 + (2*3]) I5 J0",
-    "G00 Z50 (retract tool",
-    "M05 )extra close",
-]
+# --- Tests with assert ---
+s = Stack()
+assert s.is_empty() is True and len(s) == 0
+s.push("A")
+s.push("B")
+assert s.peek() == "B" and len(s) == 2
+assert s.pop() == "B" and s.pop() == "A" and s.is_empty() is True
 
-for line in samples:
-    ok, msg = validate_gcode_brackets(line)
-    print(f"{'PASS' if ok else 'FAIL'} | {line:<42} -> {msg}")
+empty_err = False
+try:
+    s.pop()
+except IndexError:
+    empty_err = True
+assert empty_err is True
 
-assert validate_gcode_brackets(samples[0])[0] is True
-assert validate_gcode_brackets(samples[1])[0] is False
-assert validate_gcode_brackets(samples[2])[0] is False
-assert validate_gcode_brackets(samples[3])[0] is False
-print("G-code validator assertions passed.")
+assert validate_gcode_brackets("") is True
+assert validate_gcode_brackets("G01 X[10 + (2*3)] (feed)") is True
+assert validate_gcode_brackets("G01 X([10)]") is False       # interleaved trap!
+assert validate_gcode_brackets("G00 Z50 (unclosed") is False # unclosed opener
+assert validate_gcode_brackets("M05 )extra") is False        # unexpected closer
+
+print("Lab 4.1: all Stack &amp; G-code validator assert tests passed!")
 </code></pre>
       </div>
 
-      <div class="py-cell" data-py-cell data-title="Lab 4.2: Fixed-capacity RingBuffer for a sensor stream">
+      <div class="py-cell" data-py-cell data-title="Lab 4.2: Canonical Non-Throwing RingBuffer + Tests with assert">
         <pre><code>class RingBuffer:
+    """Fixed-capacity FIFO circular buffer (non-throwing embedded style)."""
+
     def __init__(self, capacity):
-        if capacity < 1:
-            raise ValueError("capacity must be >= 1")
+        if capacity &lt; 1:
+            raise ValueError("capacity must be &gt;= 1")
         self._capacity = capacity
-        self._data = [None] * capacity
+        self._buf = [None] * capacity
         self._head = 0
         self._tail = 0
         self._size = 0
@@ -366,89 +358,151 @@ print("G-code validator assertions passed.")
     def is_full(self):
         return self._size == self._capacity
 
-    def enqueue(self, item):
+    def enqueue(self, x):
         if self.is_full():
-            raise OverflowError("RingBuffer is full")
-        self._data[self._tail] = item
+            return False
+        self._buf[self._tail] = x
         self._tail = (self._tail + 1) % self._capacity
         self._size += 1
-
-    def push_overwrite(self, item):
-        """Streaming mode: overwrite oldest sample when buffer is full."""
-        if self.is_full():
-            self._head = (self._head + 1) % self._capacity
-            self._size -= 1
-        self.enqueue(item)
+        return True
 
     def dequeue(self):
         if self.is_empty():
-            raise IndexError("dequeue from empty RingBuffer")
-        item = self._data[self._head]
-        self._data[self._head] = None
+            return None
+        item = self._buf[self._head]
+        self._buf[self._head] = None
         self._head = (self._head + 1) % self._capacity
         self._size -= 1
         return item
 
+    def peek(self):
+        if self.is_empty():
+            return None
+        return self._buf[self._head]
+
     def items_in_order(self):
         return [
-            self._data[(self._head + k) % self._capacity]
+            self._buf[(self._head + k) % self._capacity]
             for k in range(self._size)
         ]
 
-    def __repr__(self):
-        return f"RingBuffer({self.items_in_order()}, cap={self._capacity})"
 
+# --- Tests with assert ---
+rb = RingBuffer(capacity=4)
+assert rb.is_empty() is True and rb.dequeue() is None and rb.peek() is None
 
-# 4-sample sliding sensor window (bounded RAM!)
-window = RingBuffer(capacity=4)
-stream = [20.1, 20.4, 20.8, 21.0, 21.5, 22.2]
-for reading in stream:
-    window.push_overwrite(reading)
-    vals = window.items_in_order()
-    avg = sum(vals) / len(vals)
-    print(f"in={reading:4.1f} -> {window} | moving avg = {avg:.2f}")
+assert rb.enqueue(20.1) is True
+assert rb.enqueue(20.4) is True
+assert rb.enqueue(20.8) is True
+assert rb.peek() == 20.1
+assert rb.dequeue() == 20.1
+assert rb.dequeue() == 20.4
 
-assert window.items_in_order() == [20.8, 21.0, 21.5, 22.2]
-assert window.dequeue() == 20.8 and len(window) == 3
-print("RingBuffer assertions passed.")
+# Wrap around past slot 3 -&gt; slot 0
+assert rb.enqueue(21.0) is True
+assert rb.enqueue(21.3) is True
+assert rb.enqueue(21.7) is True
+assert rb.is_full() is True and len(rb) == 4
+assert rb.enqueue(99.0) is False  # full: returns False cleanly!
+assert rb.items_in_order() == [20.8, 21.0, 21.3, 21.7]
+
+assert rb.dequeue() == 20.8
+assert rb.items_in_order() == [21.0, 21.3, 21.7]
+
+print("Lab 4.2: all non-throwing RingBuffer assert tests passed!")
+print("  items_in_order:", rb.items_in_order(), "| head:", rb._head, "| tail:", rb._tail)
 </code></pre>
       </div>
+    </section>
 
-      <h3>Operation-Counting Experiment: <code>RingBuffer</code> vs <code>list.pop(0)</code></h3>
-      <p>Run the widget below to compare total element writes/shifts when enqueueing and then dequeueing $n$ sensor packets. Switch to <strong>Log-Log</strong> to see <code>ring_buffer</code> stay straight along $n$ ($2n$ operations) while <code>list_pop0_queue</code> climbs along $n^2$.</p>
+    <!-- SECTION 04: COST / COMPLEXITY + REAL INSTRUMENTED OPCOUNT -->
+    <section id="cost" aria-labelledby="h-cost">
+      <h2 id="h-cost"><span class="sec-num">04</span>Cost, Complexity &amp; Honest Measurement</h2>
+
+      <h3>4.1 Backing-Structure Comparison</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Structure</th>
+              <th>Push / Enqueue</th>
+              <th>Pop / Dequeue</th>
+              <th>Memory Profile</th>
+              <th>Best Engineering Use</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Stack</code> (<code>list</code>-backed)</td>
+              <td>$O(1)$ amortized ($O(n)$ resize)</td>
+              <td>$O(1)$ amortized</td>
+              <td>Grows dynamically</td>
+              <td>G-code bracket check, undo/redo, DFS</td>
+            </tr>
+            <tr>
+              <td>Naive <code>list.pop(0)</code> queue</td>
+              <td>$O(1)$ amortized</td>
+              <td>$O(n)$ worst-case!</td>
+              <td>Grows dynamically</td>
+              <td>Avoid for queues ($O(n^2)$ for $n$ pops)</td>
+            </tr>
+            <tr>
+              <td><code>RingBuffer</code> (circular array)</td>
+              <td>$O(1)$ worst-case</td>
+              <td>$O(1)$ worst-case</td>
+              <td>Fixed $O(C)$ RAM</td>
+              <td>Embedded UART/ADC sensor streams</td>
+            </tr>
+            <tr>
+              <td><code>collections.deque</code></td>
+              <td>$O(1)$ worst-case (both ends)</td>
+              <td>$O(1)$ worst-case (both ends)</td>
+              <td>Dynamic or fixed <code>maxlen</code></td>
+              <td>Python FIFO queues, BFS, sliding windows</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>4.2 Instrumented Operation-Counting Experiment: <code>RingBuffer</code> vs <code>list.pop(0)</code></h3>
+      <p>The experiment below runs real circular-buffer slot writes/reads against real front-removal array shifting across $n = 16, 32, 64, 128, 256, 512$ packets. Click <strong>Run &amp; Plot</strong> and switch to <strong>Log-Log</strong> to verify empirically that <code>ring_buffer</code> stays linear ($2n = O(n)$) while <code>list_pop0_queue</code> climbs along $n^2$.</p>
 
       <div class="opcount-widget" data-opcount
            data-title="Week 04 Op-Count: RingBuffer vs naive list.pop(0) queue (n packets)"
            data-fn="count_ops"
            data-sizes="16, 32, 64, 128, 256, 512"
-           data-default-refs="1,logn,n,nlogn,n2"
+           data-default-refs="1,n,n2"
            data-preview='{"sizes":[16,32,64,128,256,512],"series":{"ring_buffer":[32,64,128,256,512,1024],"list_pop0_queue":[152,560,2144,8384,33152,131840]}}'>
         <pre><code>def count_ops(n):
-    # 1. RingBuffer: n enqueues + n dequeues = 2n operations -> O(n) total
+    # 1. RingBuffer: n enqueues + n dequeues = 2n slot operations -&gt; O(n)
     ring_ops = 0
     buf = [None] * n
-    head = tail = size = 0
+    head = tail = 0
     for i in range(n):
         buf[tail] = i
         tail = (tail + 1) % n
-        size += 1
         ring_ops += 1
     for _ in range(n):
         _ = buf[head]
         buf[head] = None
         head = (head + 1) % n
-        size -= 1
         ring_ops += 1
 
-    # 2. Naive list queue: n appends + n pop(0) shifts -> O(n^2) total
+    # 2. Naive list.pop(0) queue: real left-shift loop on every dequeue -&gt; O(n^2)
     list_ops = 0
+    q = [None] * n
     q_len = 0
-    for _ in range(n):
+    for i in range(n):
+        q[q_len] = i
         q_len += 1
-        list_ops += 1           # append at tail
+        list_ops += 1
     for _ in range(n):
+        _ = q[0]
+        list_ops += 1
+        for j in range(1, q_len):
+            q[j - 1] = q[j]
+            list_ops += 1
         q_len -= 1
-        list_ops += 1 + q_len   # read slot 0 + shift remaining items left
 
     return {
         "ring_buffer": ring_ops,
@@ -458,9 +512,162 @@ print("RingBuffer assertions passed.")
       </div>
     </section>
 
-    <!-- SECTION 7 -->
-    <section id="exercises" aria-labelledby="h-exercises">
-      <h2 id="h-exercises"><span class="sec-num">07</span>Exercises</h2>
+    <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
+    <section id="engineering" aria-labelledby="h-engineering">
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: <code>DualStackUndo</code> &amp; <code>JobQueue</code></h2>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Applied Scenario &mdash; Robotic Arm Undo/Redo + Workcell Command Queue</span>
+        <p>A teach-pendant controller needs two separate linear structures working side by side: (1) a <strong><code>DualStackUndo</code></strong> controller so an engineer can undo and redo arm motions in $O(1)$ amortized time (clearing redo history whenever a new motion branches off), and (2) a <strong><code>JobQueue</code></strong> backed by <code>collections.deque</code> so incoming assembly jobs execute in strict FIFO order at $O(1)$ worst-case per job.</p>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 4.3: Canonical DualStackUndo &amp; JobQueue (deque) + Tests with assert">
+        <pre><code>from collections import deque
+
+
+class Stack:
+    def __init__(self):
+        self._items = []
+
+    def push(self, x):
+        self._items.append(x)
+
+    def pop(self):
+        if not self._items:
+            raise IndexError("pop from empty Stack")
+        return self._items.pop()
+
+    def is_empty(self):
+        return len(self._items) == 0
+
+    def __len__(self):
+        return len(self._items)
+
+
+class DualStackUndo:
+    """Two-stack undo/redo controller: do() clears redo history."""
+
+    def __init__(self):
+        self._undo = Stack()
+        self._redo = Stack()
+
+    def do(self, action):
+        self._undo.push(action)
+        self._redo = Stack()   # new action invalidates old redo branch
+
+    def undo(self):
+        if self._undo.is_empty():
+            return None
+        action = self._undo.pop()
+        self._redo.push(action)
+        return action
+
+    def redo(self):
+        if self._redo.is_empty():
+            return None
+        action = self._redo.pop()
+        self._undo.push(action)
+        return action
+
+
+class JobQueue:
+    """FIFO command queue backed by collections.deque (O(1) worst-case)."""
+
+    def __init__(self):
+        self._q = deque()
+
+    def enqueue(self, job):
+        self._q.append(job)
+
+    def dequeue(self):
+        if not self._q:
+            return None
+        return self._q.popleft()
+
+    def peek(self):
+        if not self._q:
+            return None
+        return self._q[0]
+
+    def is_empty(self):
+        return len(self._q) == 0
+
+    def __len__(self):
+        return len(self._q)
+
+
+# --- Tests with assert ---
+ctrl = DualStackUndo()
+assert ctrl.undo() is None and ctrl.redo() is None
+ctrl.do("MOVE_HOME")
+ctrl.do("GRIP_CLOSE")
+assert ctrl.undo() == "GRIP_CLOSE"
+assert ctrl.redo() == "GRIP_CLOSE"
+assert ctrl.undo() == "GRIP_CLOSE"
+ctrl.do("GRIP_SOFT")
+assert ctrl.redo() is None   # cleared by new do()!
+assert ctrl.undo() == "GRIP_SOFT"
+
+jq = JobQueue()
+assert jq.is_empty() is True and jq.peek() is None and jq.dequeue() is None and len(jq) == 0
+for cmd in ["WELD_A", "WELD_B", "INSPECT_C"]:
+    jq.enqueue(cmd)
+assert jq.is_empty() is False and len(jq) == 3 and jq.peek() == "WELD_A"
+assert jq.dequeue() == "WELD_A"
+assert jq.peek() == "WELD_B"
+assert jq.dequeue() == "WELD_B"
+assert jq.dequeue() == "INSPECT_C"
+assert jq.is_empty() is True and jq.peek() is None and jq.dequeue() is None
+
+print("Lab 4.3: all DualStackUndo &amp; JobQueue assert tests passed!")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
+    <section id="pyquest" aria-labelledby="h-pyquest">
+      <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
+      <p>Complete the 4 <strong>CORE</strong> missions during the 1-hour in-class PyQuest lab (50 minutes total), try the interactive <strong>Stack/Queue Command Centre</strong> inside Algorithm Arena, and finish <strong>PRACTICE</strong> / <strong>CHALLENGE</strong> outside class.</p>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
+          <div class="value">Finish in lab</div>
+          <ul>
+            <li><code>dsa-w04-build-stack-gcode</code>: <code>Stack</code> &amp; G-code validator (15 min)</li>
+            <li><code>dsa-w04-build-ringbuffer</code>: Non-throwing <code>RingBuffer</code> (15 min)</li>
+            <li><code>dsa-w04-trace-ringbuffer</code>: Watch circular wrap-around (10 min)</li>
+            <li><code>dsa-w04-concept-pop0-trap</code>: <code>list.pop(0)</code> queue trap (10 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#world-w4">Open Week 4 CORE &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
+          <div class="value">Reinforce edge cases</div>
+          <ul>
+            <li><code>dsa-w04-prac-gcode-edges</code>: G-Code Interleaved Bracket Counter Trap (10 min)</li>
+            <li><code>dsa-w04-prac-ring-edges</code>: Watch &amp; Fix: <code>RingBuffer</code> Wrap-Around &amp; Empty Guard (10 min)</li>
+            <li><code>dsa-w04-prac-deque-queue</code>: Build It: $O(1)$ <code>JobQueue</code> with <code>collections.deque</code> (15 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#algo-arena">Open Algorithm Arena &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 35 min)</span>
+          <div class="value">Beat the baseline</div>
+          <ul>
+            <li><code>dsa-w04-chal-beat-pop0</code>: $O(1)$ queue stream vs <code>list.pop(0)</code> (15 min)</li>
+            <li><code>dsa-w04-chal-arm-undo-redo</code>: Build <code>DualStackUndo</code> (20 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
+        </div>
+      </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w04-chk</code> &mdash; Week 4 Checkpoint &middot; Stacks, Queues &amp; Ring Buffers (15 min).</p>
+
+      <h3>Written &amp; Coding Exercises</h3>
+      <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>
 
       <section class="exercise-bank" aria-label="Week 04 exercises">
         <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
@@ -476,12 +683,12 @@ print("RingBuffer assertions passed.")
             <span class="level-badge level-basic">Basic</span>
             <h3 class="exercise-title">Exercise 1: Trace Stack vs Queue output order</h3>
           </div>
-          <p>Packets <code>P1</code>, <code>P2</code>, <code>P3</code>, <code>P4</code> arrive in order. You insert <code>P1</code>, <code>P2</code>, remove one item, insert <code>P3</code>, <code>P4</code>, then remove all remaining items. Write the output order for (a) a Stack and (b) a Queue.</p>
+          <p>Packets <code>P1, P2, P3, P4</code> arrive in order. You insert <code>P1</code>, <code>P2</code>, remove one item, insert <code>P3</code>, <code>P4</code>, then remove all remaining items. Write the complete output order for (a) a Stack and (b) a Queue.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <ul>
-              <li>(a) <strong>Stack (LIFO):</strong> pop gives <code>P2</code>; push <code>P3, P4</code>; remaining pops give <code>P4, P3, P1</code>. Total output: <code>P2, P4, P3, P1</code>.</li>
-              <li>(b) <strong>Queue (FIFO):</strong> dequeue gives <code>P1</code>; enqueue <code>P3, P4</code>; remaining dequeues give <code>P2, P3, P4</code>. Total output: <code>P1, P2, P3, P4</code>.</li>
+              <li>(a) <strong>Stack (LIFO):</strong> pop returns <code>P2</code>; push <code>P3, P4</code>; remaining pops return <code>P4, P3, P1</code> &rarr; <code>P2, P4, P3, P1</code>.</li>
+              <li>(b) <strong>Queue (FIFO):</strong> dequeue returns <code>P1</code>; enqueue <code>P3, P4</code>; remaining dequeues return <code>P2, P3, P4</code> &rarr; <code>P1, P2, P3, P4</code>.</li>
             </ul>
           </details>
         </article>
@@ -489,12 +696,12 @@ print("RingBuffer assertions passed.")
         <article class="exercise" data-level="basic">
           <div class="exercise-head">
             <span class="level-badge level-basic">Basic</span>
-            <h3 class="exercise-title">Exercise 2: RingBuffer modulo wrap check</h3>
+            <h3 class="exercise-title">Exercise 2: <code>RingBuffer</code> wrap-around indices</h3>
           </div>
-          <p>A <code>RingBuffer</code> has <code>capacity = 8</code>, <code>_head = 6</code>, and <code>_size = 5</code>. At which array index is <code>_tail</code> located, and which array indices hold valid unread items?</p>
+          <p>A <code>RingBuffer</code> has <code>capacity = 8</code>, <code>_head = 6</code>, and <code>_size = 5</code>. At which array index is <code>_tail</code> located, and which slots hold unread items in FIFO order?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p><code>_tail = (_head + _size) % capacity = (6 + 5) % 8 = 3</code>. The 5 valid items occupy indices <code>6, 7, 0, 1, 2</code> in FIFO order.</p>
+            <p><code>_tail = (_head + _size) % capacity = (6 + 5) % 8 = 3</code>. The 5 unread items sit at indices <code>6, 7, 0, 1, 2</code> in FIFO order.</p>
           </details>
         </article>
 
@@ -503,7 +710,7 @@ print("RingBuffer assertions passed.")
             <span class="level-badge level-standard">Standard</span>
             <h3 class="exercise-title">Exercise 3: Evaluate a postfix (RPN) CNC coordinate expression</h3>
           </div>
-          <p>Using our <code>Stack</code> class, write <code>eval_rpn(tokens)</code> to evaluate Reverse Polish Notation expressions like <code>["10", "2", "3", "*", "+"]</code> (which equals $10 + 2 \times 3 = 16$). Be careful with operand order for subtraction and division!</p>
+          <p>Using <code>Stack</code>, write <code>eval_rpn(tokens)</code> for Reverse Polish Notation lists like <code>["10", "2", "3", "*", "+"]</code> ($10 + 2 \times 3 = 16$). Remember operand order for <code>-</code> and <code>/</code>!</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def eval_rpn(tokens):
@@ -527,22 +734,22 @@ print("RingBuffer assertions passed.")
             <span class="level-badge level-standard">Standard</span>
             <h3 class="exercise-title">Exercise 4: Add $O(1)$ running mean to <code>RingBuffer</code></h3>
           </div>
-          <p>Extend <code>RingBuffer</code> so it maintains <code>self._running_sum</code>: add each incoming value on <code>enqueue</code>, subtract the removed/overwritten value on <code>dequeue</code> or overwrite, and return <code>mean()</code> in $O(1)$ instead of scanning all $C$ slots.</p>
+          <p>Extend <code>RingBuffer</code> with <code>self._running_sum = 0.0</code> so <code>mean()</code> returns the average of buffered readings in $O(1)$ without scanning all slots.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Initialize <code>self._running_sum = 0.0</code>. Inside <code>enqueue(item)</code> add <code>self._running_sum += item</code>; inside <code>dequeue()</code> subtract <code>self._running_sum -= item</code>; inside <code>push_overwrite(item)</code> call <code>self.dequeue()</code> when full before calling <code>self.enqueue(item)</code>. Then <code>mean()</code> simply returns <code>self._running_sum / self._size</code> in $O(1)$.</p>
+            <p>Add <code>self._running_sum += x</code> when <code>enqueue(x)</code> succeeds, subtract <code>self._running_sum -= item</code> when <code>dequeue()</code> removes a non-<code>None</code> value, and return <code>None</code> if empty or <code>self._running_sum / self._size</code> in $O(1)$.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 5: Build a Queue from two Stacks</h3>
+            <h3 class="exercise-title">Exercise 5: Build a FIFO Queue from two Stacks</h3>
           </div>
-          <p>Implement a FIFO queue using two <code>Stack</code> objects (<code>inbox</code> and <code>outbox</code>). Enqueue pushes onto <code>inbox</code>; dequeue pops from <code>outbox</code>, pouring <code>inbox</code> into <code>outbox</code> only when <code>outbox</code> is empty. Explain why each element moves at most twice, giving amortized $O(1)$ per operation.</p>
+          <p>Implement a FIFO queue with two stacks (<code>inbox</code> and <code>outbox</code>). Enqueue pushes onto <code>inbox</code>; dequeue pops from <code>outbox</code>, pouring <code>inbox</code> into <code>outbox</code> only when <code>outbox</code> is empty. Explain why each element moves at most twice ($O(1)$ amortized per operation).</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Each item is pushed onto <code>inbox</code> once, popped from <code>inbox</code> and pushed onto <code>outbox</code> at most once, and popped from <code>outbox</code> once &mdash; at most $4$ stack operations over its entire lifetime. Therefore $n$ enqueue + dequeue calls cost at most $4n$ operations, which is amortized $O(1)$ per call.</p>
+            <p>Each item is pushed onto <code>inbox</code> once, moved to <code>outbox</code> at most once, and popped from <code>outbox</code> once &mdash; at most 4 stack operations over its entire lifetime. Across $n$ enqueue + dequeue calls, total work is at most $4n$, giving <strong>$O(1)$ amortized</strong> per call.</p>
           </details>
         </article>
 
@@ -551,109 +758,149 @@ print("RingBuffer assertions passed.")
             <span class="level-badge level-challenge">Challenge</span>
             <h3 class="exercise-title">Exercise 6: Sliding-window vibration peak with a monotonic deque</h3>
           </div>
-          <p>Given $n$ vibration samples and a window size $k$, explain how a <code>collections.deque</code> storing candidate indices in decreasing value order finds the maximum of every $k$-sample window in $O(n)$ total time instead of $O(n \cdot k)$.</p>
+          <p>Given $n$ vibration samples and window width $W$, explain how a <code>collections.deque</code> storing candidate indices in decreasing value order finds every window maximum in $O(n)$ total time instead of $O(n \cdot W)$.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Before appending index $i$, pop indices from the back whose values are $\le \text{samples}[i]$ (they can never become the window maximum again), and pop the front index if it fell outside $[i - k + 1, i]$. The front of the deque is always the window maximum. Each index enters and leaves the deque at most once, so total work across all $n$ samples is $O(n)$.</p>
+            <p>Before appending index <code>i</code>, pop from the back any index whose reading is $\le \text{samples}[i]$ (it can never be the maximum again), and pop from the front if the oldest index fell outside $[i - W + 1, i]$. Every index enters and leaves the deque at most once ($\le 2n$ deque ops), yielding $O(n)$ worst-case total time and $O(W)$ space.</p>
           </details>
         </article>
       </section>
+
+      <!-- 16. COMMON MISTAKES -->
+      <div class="callout callout-warn">
+        <span class="callout-label">Common Mistakes to Avoid</span>
+        <ul>
+          <li><strong>Using integer counters instead of a Stack for brackets:</strong> Counters falsely accept interleaved strings like <code>"([)]"</code> because counts cancel to zero even when nesting order is violated.</li>
+          <li><strong>Using <code>list.pop(0)</code> for a FIFO queue:</strong> Every <code>pop(0)</code> shifts all remaining elements left ($O(n)$), turning $n$ queue removals into $O(n^2)$. Use <code>collections.deque.popleft()</code> or <code>RingBuffer</code>.</li>
+          <li><strong>Forgetting <code>_size</code> or modulo <code>% _capacity</code> in <code>RingBuffer</code>:</strong> Without <code>_size</code>, <code>_head == _tail</code> cannot tell empty from full; without <code>% _capacity</code>, indices run off the end of <code>_buf</code> and raise <code>IndexError</code>.</li>
+          <li><strong>Forgetting to clear <code>_redo</code> in <code>DualStackUndo.do()</code>:</strong> Executing a new command after undoing starts a new timeline &mdash; leaving stale actions on <code>_redo</code> corrupts history.</li>
+        </ul>
+      </div>
     </section>
 
-    <!-- SECTION 8 -->
-    <section id="self-check" aria-labelledby="h-self-check">
-      <h2 id="h-self-check"><span class="sec-num">08</span>Self-Check</h2>
+    <!-- SECTION 07: WEEK SUMMARY -->
+    <section id="summary" aria-labelledby="h-summary">
+      <h2 id="h-summary"><span class="sec-num">07</span>Week Summary</h2>
+      <div class="objectives">
+        <span class="box-label">5 Key Takeaways</span>
+        <ul>
+          <li><strong>Stack (LIFO)</strong> powers bracket validation (catching interleaved traps like <code>([)]</code>), postfix evaluation, and <code>DualStackUndo</code> (where <code>do()</code> clears the redo stack).</li>
+          <li><strong>Queue (FIFO)</strong> preserves arrival order; always back unbounded Python queues with <code>collections.deque</code> (<code>append</code> / <code>popleft</code>, $O(1)$ worst-case) rather than <code>list.pop(0)</code> ($O(n)$).</li>
+          <li><strong><code>RingBuffer(capacity)</code></strong> uses modulo wrap-around <code>(idx + 1) % capacity</code> and <code>_size</code> for deterministic $O(1)$ worst-case operations in fixed $O(C)$ RAM.</li>
+          <li>Our canonical embedded <code>RingBuffer</code> uses non-throwing returns: <code>enqueue -&gt; bool</code> (<code>False</code> when full) and <code>dequeue / peek -&gt; item | None</code> (<code>None</code> when empty).</li>
+          <li>A <code>list</code>-backed <code>Stack.push</code> is $O(1)$ <em>amortized</em> ($O(n)$ on resize), whereas <code>RingBuffer</code> and <code>deque</code> give $O(1)$ <em>worst-case</em> end operations.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 08: EXIT QUESTION + SELF-CHECK + MILESTONE 1 BOX -->
+    <section id="exit-check" aria-labelledby="h-exit-check">
+      <h2 id="h-exit-check"><span class="sec-num">08</span>Exit Question &amp; Self-Check</h2>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Exit Question (No Python Syntax Required)</span>
+        <p>A microcontroller samples an accelerometer at 2 kHz inside a tiny 4 KB RAM buffer and sends samples over UART whenever the transmitter is ready. Compare choosing (a) a Python-style dynamic list with <code>pop(0)</code>, (b) an unbounded linked queue, and (c) a fixed-capacity <code>RingBuffer</code>.</p>
+        <p>In 2&ndash;3 plain sentences, explain which one fits the hardware constraints best and why the other two can fail.</p>
+        <details class="solution-toggle">
+          <summary>Show rubric &amp; sample answer</summary>
+          <p><strong>Sample answer:</strong> A fixed-capacity <code>RingBuffer</code> is best because both <code>enqueue</code> and <code>dequeue</code> run in deterministic $O(1)$ worst-case time with strictly bounded $O(C)$ RAM and zero dynamic allocations. A <code>list.pop(0)</code> queue shifts elements in $O(n)$ time and can miss the 2 kHz deadline, while an unbounded linked queue can grow indefinitely if UART stalls and exhaust the 4 KB RAM.</p>
+        </details>
+      </div>
 
       <section class="self-check" data-self-check aria-labelledby="sc-w4-heading">
         <div class="sc-head">
           <h3 id="sc-w4-heading">Week 04 Self-Check</h3>
-          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+          <p>Answer each question and click Check (or Check all at the bottom) to reveal the worked explanation.</p>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="b">
-          <p class="sc-prompt"><span class="sc-num">Q1.</span> Why is <code>RingBuffer</code> storing a separate <code>_size</code> variable (or leaving one slot empty) necessary when using <code>_head</code> and <code>_tail</code>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Why does <code>RingBuffer</code> store <code>_size</code> in addition to <code>_head</code> and <code>_tail</code>?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w4_q1" value="a"> Python lists cannot be indexed by modulo arithmetic.</label>
-            <label class="sc-choice"><input type="radio" name="w4_q1" value="b"> Without <code>_size</code>, <code>_head == _tail</code> occurs for both a completely empty buffer and a completely full buffer.</label>
-            <label class="sc-choice"><input type="radio" name="w4_q1" value="c"> Because modulo wrap-around only works when capacity is a power of 10.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q1" value="a"> Python lists cannot be indexed using modulo arithmetic.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q1" value="b"> Without <code>_size</code>, <code>_head == _tail</code> occurs for both an empty buffer and a completely full buffer.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q1" value="c"> Modulo wrap-around only works when capacity is a power of 10.</label>
           </div>
           <div class="sc-solution">
-            <p>When a buffer wraps all the way around, <code>_tail</code> catches up to <code>_head</code> so <code>_head == _tail</code> in both the empty state and the full state. Tracking <code>_size</code> cleanly separates <code>_size == 0</code> from <code>_size == _capacity</code>.</p>
+            <p>When a ring buffer fills completely, <code>_tail</code> wraps around to equal <code>_head</code> &mdash; the exact same condition as an empty buffer. Tracking <code>_size</code> cleanly separates <code>_size == 0</code> from <code>_size == _capacity</code>.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="1" data-tol="0">
           <p class="sc-prompt"><span class="sc-num">Q2.</span> A <code>RingBuffer</code> has <code>capacity = 6</code>, <code>_head = 4</code>, and <code>_size = 3</code>. What is the array index of <code>_tail</code>?</p>
           <div class="sc-solution">
-            <p><code>_tail = (_head + _size) % capacity = (4 + 3) % 6 = 7 % 6 = 1</code>.</p>
+            <p><code>_tail = (_head + _size) % capacity = (4 + 3) % 6 = 1</code>.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="c">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> In the G-code bracket checker, what happens if the input string is <code>"G01 (open comment [10]"</code> and the loop reaches the end of the line?</p>
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> What does <code>validate_gcode_brackets("G01 ([10)]")</code> return, and why?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w4_q3" value="a"> It returns valid because every closing bracket matched an opener.</label>
-            <label class="sc-choice"><input type="radio" name="w4_q3" value="b"> It throws an empty-stack error on <code>]</code>.</label>
-            <label class="sc-choice"><input type="radio" name="w4_q3" value="c"> It returns invalid because <code>(</code> remains on the non-empty stack at the end.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q3" value="a"> <code>True</code>, because there is one <code>(</code>, one <code>)</code>, one <code>[</code>, and one <code>]</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q3" value="b"> Raises <code>IndexError</code> on <code>)</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w4_q3" value="c"> <code>False</code>, because when <code>)</code> arrives the top of the stack is <code>[</code> rather than <code>(</code>.</label>
           </div>
           <div class="sc-solution">
-            <p><code>[</code> and <code>]</code> cancel out, leaving <code>(</code> on the stack. Checking <code>stack.is_empty()</code> after the loop catches unclosed opening delimiters.</p>
+            <p>After pushing <code>(</code> then <code>[</code>, the closing <code>)</code> mismatches the most recent opener <code>[</code> on top of the stack, so the validator returns <code>False</code> immediately.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="popleft|popleft()|deque.popleft|deque.popleft()">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which method on Python's <code>collections.deque</code> removes and returns the front (leftmost) element in $O(1)$ time?</p>
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which method on Python's <code>collections.deque</code> removes and returns the front (leftmost) item in $O(1)$ worst-case time?</p>
           <div class="sc-solution">
-            <p><code>deque.popleft()</code> removes the leftmost element in $O(1)$ time, unlike <code>list.pop(0)</code> which is $O(n)$.</p>
-          </div>
-        </div>
-
-        <div class="sc-item" data-type="numeric" data-answer="256" data-tol="0" data-unit="operations">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> In the Week 04 op-count widget, enqueueing $n$ items and then dequeueing all $n$ items in a <code>RingBuffer</code> takes $2n$ slot operations. How many operations does it take for $n = 128$?</p>
-          <div class="sc-solution">
-            <p>Each of the $128$ enqueues performs $1$ write and each of the $128$ dequeues performs $1$ read/clear: $2 \times 128 = 256$ operations ($O(n)$ total).</p>
+            <p><code>deque.popleft()</code> removes the leftmost element in $O(1)$ worst-case time.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="a">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which expression evaluates the postfix (RPN) token list <code>["20", "4", "2", "-", "/"]</code>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> In our canonical non-throwing <code>RingBuffer</code>, what do <code>enqueue(x)</code> on a full buffer and <code>dequeue()</code> on an empty buffer return?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w4_q6" value="a"> $20 / (4 - 2) = 10$</label>
-            <label class="sc-choice"><input type="radio" name="w4_q6" value="b"> $(20 / 4) - 2 = 3$</label>
-            <label class="sc-choice"><input type="radio" name="w4_q6" value="c"> $(2 - 4) / 20 = -0.1$</label>
+            <label class="sc-choice"><input type="radio" name="w4_q5" value="a"> <code>False</code> and <code>None</code></label>
+            <label class="sc-choice"><input type="radio" name="w4_q5" value="b"> Raise <code>OverflowError</code> and <code>IndexError</code></label>
+            <label class="sc-choice"><input type="radio" name="w4_q5" value="c"> <code>None</code> and <code>False</code></label>
           </div>
           <div class="sc-solution">
-            <p>Push $20, 4, 2$. Seeing <code>-</code> pops $b = 2, a = 4$ and pushes $4 - 2 = 2$. Seeing <code>/</code> pops $b = 2, a = 20$ and pushes $20 / 2 = 10$.</p>
+            <p>Embedded non-throwing convention: <code>enqueue(x)</code> returns <code>True</code> on success and <code>False</code> when full; <code>dequeue()</code> and <code>peek()</code> return <code>None</code> when empty.</p>
+          </div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> In <code>DualStackUndo</code>, you execute <code>do("A")</code>, <code>do("B")</code>, <code>undo()</code>, then <code>do("C")</code>. What does <code>redo()</code> return next?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w4_q6" value="a"> <code>"B"</code></label>
+            <label class="sc-choice"><input type="radio" name="w4_q6" value="b"> <code>None</code> (because <code>do("C")</code> cleared the redo stack)</label>
+            <label class="sc-choice"><input type="radio" name="w4_q6" value="c"> <code>"C"</code></label>
+          </div>
+          <div class="sc-solution">
+            <p>Calling <code>do("C")</code> starts a new branch of history and clears <code>_redo</code>, so <code>redo()</code> returns <code>None</code>.</p>
           </div>
         </div>
       </section>
+
+      <section class="project-step-box" aria-labelledby="project-step-heading">
+        <div class="project-step-head">
+          <span class="project-step-tag">Project Milestone 1 &middot; Week 04</span>
+          <span class="project-step-due">Milestone 1 Due in PyQuest (w04_naive)</span>
+        </div>
+        <h3 id="project-step-heading">Submit Milestone 1: Naive list baseline &amp; bottleneck measurement</h3>
+        <p>Complete and submit your first graded PyQuest project milestone (<code>w04_naive</code>) using plain Python lists so you have a verified baseline to beat in later milestones:</p>
+        <ul>
+          <li>Implement every required operation of your assigned project using plain Python <code>list</code> scans (plus simple <code>Stack</code>/<code>deque</code> helpers where specified).</li>
+          <li>Count dominant operations and measure batched runtime across at least 4 input sizes <code>n</code>; identify the exact $O(n^2)$ or $O(n \cdot W)$ bottleneck.</li>
+          <li>Verify your <code>run_step(dataset)</code> output matches all required schema keys on your PyQuest dataset.</li>
+        </ul>
+        <div class="project-step-actions">
+          <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+          <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Submit Milestone 1 in PyQuest</a>
+        </div>
+        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 checkpoints (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
+      </section>
+
+      <nav class="week-nav" aria-label="Lesson navigation">
+        <a href="../w3/">&larr; Week 03: Linked Lists</a>
+        <a href="../">Course home</a>
+        <a href="../w5/">Week 05: Recursion &amp; the Call Stack &rarr;</a>
+      </nav>
     </section>
-
-
-    <section class="project-step-box" aria-labelledby="project-step-heading">
-      <div class="project-step-head">
-        <span class="project-step-tag">Project step &middot; Week 04</span>
-        <span class="project-step-due">Due before next class in PyQuest</span>
-      </div>
-      <h3 id="project-step-heading">Milestone 1: Naive list baseline &amp; bottleneck measurement</h3>
-      <p>Complete the first graded project milestone using plain Python lists first so you have a real baseline to beat:</p>
-      <ul>
-        <li>Implement every required operation of your assigned project using plain Python <code>list</code> scans (and simple list/stack/queue helpers).</li>
-        <li>Count dominant operations and measure runtime across at least 4 input sizes <code>n</code>; identify and report the exact $O(n^2)$ or $O(n)$ bottleneck.</li>
-        <li>Verify your baseline passes all checks on your own PyQuest dataset.</li>
-      </ul>
-      <div class="project-step-actions">
-        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
-        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
-      </div>
-      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
-    </section>
-
-    <nav class="week-nav" aria-label="Lesson navigation">
-      <a href="../w3/">&larr; Week 03: Linked Lists</a>
-      <a href="../">Course home</a>
-      <a href="../w5/">Week 05: Recursion &rarr;</a>
-    </nav>
   </main>
 
   <footer class="site-footer">

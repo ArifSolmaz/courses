@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Week 12: Graphs — Representations, BFS &amp; DFS — DSA</title>
-  <meta name="description" content="DSA Week 12: Adjacency list vs adjacency matrix trade-offs, Graph class in Python, Breadth-First Search (BFS), Depth-First Search (DFS), and connected components.">
+  <meta name="description" content="DSA Week 12: Graph class with adjacency lists vs adjacency matrices, BFS (visited marked on enqueue), DFS, connected components, catching the bfs_visited_late bug, and live Graph Quest.">
   <script>
     (function () {
       try {
@@ -34,7 +34,9 @@
       <nav class="topbar-nav" aria-label="Week navigation">
         <a class="nav-link" href="../">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#world-w12">PyQuest</a>
         <a class="nav-link" href="?print=1">Print view</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
@@ -46,16 +48,17 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 12 &middot; Phase 5: Graphs, Robot Grids &amp; Capstone</p>
       <h1 id="page-title">Graphs: Representations, BFS &amp; DFS</h1>
-      <p class="lede">Build a <code>Graph</code> class, compare adjacency lists against adjacency matrices, run Breadth-First Search (BFS) and Depth-First Search (DFS), and find connected components.</p>
+      <p class="lede">Model factory sensor and robot networks as graphs $G = (V, E)$, compare adjacency lists against adjacency matrices, implement canonical <code>Graph</code> traversals (BFS with visited marked on enqueue, DFS, and connected components), and explore interactively in live <strong>Graph Quest</strong>.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">~3 hours study time</span>
+        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
         <span class="chip">Adjacency list vs matrix</span>
-        <span class="chip">BFS (queue) &amp; DFS (stack)</span>
-        <span class="chip">Connected components</span>
+        <span class="chip">BFS &amp; DFS</span>
+        <span class="chip">Live Graph Quest</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_12.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
-        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/#world-w12">Practice in PyQuest (Week 12)</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/dsa/#graph-quest">Open Graph Quest</a>
       </div>
     </section>
 
@@ -65,131 +68,135 @@
       <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
     </div>
 
+    <!-- 1. ENGINEERING OPENING PROBLEM -->
+    <div class="callout callout-mech">
+      <span class="callout-label">Engineering Opening Problem</span>
+      <p>A factory floor links <strong>1,000 sensor relays and AGV docking stations</strong> over radio and Ethernet corridors. Each station connects to only 3&ndash;4 nearby neighbors ($E \approx 2{,}000$ links), and redundant wiring loops create <strong>cycles</strong>. When a cable snaps, the controller must immediately detect which stations became isolated islands and find the fewest-hop relay route from the master PLC.</p>
+      <p>Storing a $1{,}000 \times 1{,}000$ table wastes 99.6% of RAM on empty zeros and forces $O(V^2)$ traversal scans. Worse, running a tree traversal on a network with cycles loops forever unless we track visited nodes carefully. How should we represent and traverse general networks cleanly?</p>
+    </div>
+
+    <!-- 2. WHY THIS MATTERS -->
+    <div class="core-skill-box">
+      <span class="skill-label">Why this matters &mdash; Representation Decides Traversal Complexity</span>
+      <p>Trees (Weeks 10&ndash;11) forbid cycles and give every node one parent. Real robot corridors, sensor meshes, and power networks contain cycles and disconnected subnets. Choosing an <strong>adjacency list</strong> keeps sparse traversal at $O(V + E)$, whereas an <strong>adjacency matrix</strong> forces $O(V^2)$ row scans &mdash; a difference of $250\times$ on a 1,000-node floor!</p>
+    </div>
+
+    <!-- 3. LEARNING OUTCOMES -->
     <div class="objectives">
-      <span class="box-label">Goals of Week 12</span>
+      <span class="box-label">Learning Outcomes (Week 12)</span>
       <ul>
-        <li>Model networks as graphs $G = (V, E)$ with vertices $V$ and directed or undirected edges $E$.</li>
-        <li>Compare <strong>adjacency lists</strong> ($O(V + E)$ space, fast neighbor iteration) against <strong>adjacency matrices</strong> ($O(V^2)$ space, $O(1)$ edge check).</li>
-        <li>Implement <strong>BFS</strong> (with <code>deque</code> and a <code>visited</code> set) to explore layer by layer and find fewest-hop paths, and <strong>DFS</strong> (recursive or stack) to explore deeply.</li>
-        <li>Count connected components in a network and measure why adjacency lists dominate BFS on sparse graphs.</li>
+        <li>Model directed and undirected sensor/robot networks as graphs $G = (V, E)$ with vertex degrees $\deg(u)$.</li>
+        <li>Compare <strong>adjacency lists</strong> ($O(V + E)$ space and traversal) against <strong>adjacency matrices</strong> ($O(V^2)$ space and traversal, $O(1)$ edge check).</li>
+        <li>Implement the canonical <code>Graph</code> class (<code>add_vertex</code>, <code>add_edge</code>, <code>neighbors</code>, <code>bfs</code>, <code>dfs</code>, <code>connected_components</code>) verified with <code>assert</code> tests.</li>
+        <li>Explain why BFS marks newly discovered neighbors in <code>visited = set()</code> ($O(1)$ expected lookup) <strong>on enqueue</strong> rather than on pop, diagnosing the <code>bfs_visited_late</code> duplicate-queue bug.</li>
+        <li>Use BFS to find fewest-hop paths in unweighted graphs and loop over all vertices to discover every connected component in $O(V + E)$ total time.</li>
+        <li>Verify empirically with operation counts why adjacency lists beat adjacency matrices on sparse networks.</li>
       </ul>
     </div>
 
-    <div class="core-skill-box">
-      <span class="skill-label">Core skill &mdash; Build and measure</span>
-      <p>Your graph representation changes traversal complexity directly! On a sparse factory network ($E \approx 2V$), BFS runs in $O(V + E) = O(V)$ on an adjacency list, whereas an adjacency matrix forces scanning $V$ columns per vertex &mdash; $O(V^2)$!</p>
+    <!-- 4. PRIOR KNOWLEDGE + COLLAPSIBLE REFRESHER -->
+    <div class="callout callout-prereq">
+      <span class="callout-label">Prior Knowledge &amp; Need a Refresher?</span>
+      <p><strong>Assumed from CP1, CP2 &amp; earlier DSA:</strong> Dictionaries of lists (CP1 W7, CP2 W4), 2D list-of-lists tables (CP1 W13), Python <code>set</code> ($O(1)$ expected membership, DSA W1), and <code>collections.deque</code> FIFO queues (DSA W4).</p>
+      <details class="solution-toggle">
+        <summary>Need a refresher? Quick CP1, CP2 &amp; DSA links</summary>
+        <ul>
+          <li><strong>Dicts of lists &amp; 2D lists:</strong> <a href="../../../fall/cp1/web/Week_07.html">CP1 Week 07 (Dicts)</a> &middot; <a href="../../../fall/cp1/web/Week_13.html">CP1 Week 13 (2D Lists)</a> &middot; <a href="../../cp2/w4/">CP2 Week 04 (Dict Pipelines)</a></li>
+          <li><strong><code>set</code> &amp; <code>deque</code> foundations:</strong> <a href="../w1/">DSA Week 01 (Python <code>set</code>)</a> &middot; <a href="../w4/">DSA Week 04 (<code>deque</code>)</a></li>
+        </ul>
+      </details>
     </div>
 
     <nav class="toc" aria-label="Lesson contents">
       <span class="box-label">On this page</span>
       <ol>
-        <li><a href="#reps">1. Adjacency list vs adjacency matrix</a></li>
-        <li><a href="#bfs-dfs">2. BFS &amp; DFS (avoiding infinite loops!)</a></li>
-        <li><a href="#components">3. Connected components</a></li>
-        <li><a href="#examples">4. Worked examples</a></li>
-        <li><a href="#interactive">5. Interactive labs &amp; op-count plot</a></li>
-        <li><a href="#exercises">6. Exercises</a></li>
-        <li><a href="#self-check">7. Self-check</a></li>
+        <li><a href="#concepts">01. Graph representations, BFS/DFS &amp; components</a></li>
+        <li><a href="#trace">02. Trace by hand (including <code>bfs_visited_late</code>)</a></li>
+        <li><a href="#implementation">03. Implementation &amp; tests with <code>assert</code></a></li>
+        <li><a href="#cost">04. Cost, complexity &amp; sparse vs dense scaling</a></li>
+        <li><a href="#engineering">05. Mechatronics example: sensor network fault audit</a></li>
+        <li><a href="#pyquest">06. PyQuest practice path, Graph Quest &amp; exercises</a></li>
+        <li><a href="#summary">07. Week summary</a></li>
+        <li><a href="#exit-check">08. Exit question, self-check &amp; Milestone 4</a></li>
       </ol>
     </nav>
 
-    <!-- SECTION 1 -->
-    <section id="reps" aria-labelledby="h-reps">
-      <h2 id="h-reps"><span class="sec-num">01</span>Adjacency List vs Adjacency Matrix</h2>
-      <p>A <strong>graph</strong> $G = (V, E)$ generalizes trees by allowing arbitrary connections and cycles between vertices $V$ via edges $E$. Edges can be <strong>undirected</strong> (two-way conveyor aisles) or <strong>directed</strong> (one-way signal lines).</p>
+    <!-- SECTION 01: NEW CONCEPTS + VISUAL MENTAL MODEL + SMALL PYTHON EXAMPLE -->
+    <section id="concepts" aria-labelledby="h-concepts">
+      <h2 id="h-concepts"><span class="sec-num">01</span>Adjacency Lists vs Matrices, BFS, DFS &amp; Components</h2>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Operation / Property</th>
-              <th>Adjacency List (<code>dict[v, list]</code>)</th>
-              <th>Adjacency Matrix (<code>V &times; V</code> 2D array)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Memory used</td>
-              <td><code>O(V + E)</code></td>
-              <td><code>O(V&sup2;)</code></td>
-            </tr>
-            <tr>
-              <td>Check if edge $(u, v)$ exists</td>
-              <td><code>O(deg(u))</code> (or <code>O(1)</code> with <code>set</code>)</td>
-              <td><code>O(1)</code></td>
-            </tr>
-            <tr>
-              <td>Iterate all neighbors of $u$</td>
-              <td><code>O(deg(u))</code></td>
-              <td><code>O(V)</code> (must scan entire row!)</td>
-            </tr>
-            <tr>
-              <td>Full BFS or DFS traversal</td>
-              <td><code>O(V + E)</code></td>
-              <td><code>O(V&sup2;)</code></td>
-            </tr>
-            <tr>
-              <td>Best for</td>
-              <td>Sparse graphs (road maps, grids, factory aisles)</td>
-              <td>Small dense graphs ($E \approx V^2$)</td>
-            </tr>
-          </tbody>
-        </table>
+      <h3>1.1 Side-by-Side Graph Representations</h3>
+      <p>A <strong>graph</strong> $G = (V, E)$ consists of a set of <strong>vertices</strong> $V$ (stations, sensors, intersections) connected by <strong>edges</strong> $E$ (cables, radio links, aisles). Edges can be <strong>undirected</strong> (two-way links) or <strong>directed</strong> (one-way signal lines). The <strong>degree</strong> $\deg(u)$ of a vertex is its number of incident edges.</p>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Visual Mental Model &mdash; 5-Node Sensor Network: Graph vs List vs Matrix</span>
+        <pre><code>5-Node Graph:         Adjacency List:         Adjacency Matrix (5x5):
+  (0)---(1)           0: [1, 2]                  0 1 2 3 4
+   |     |            1: [0, 3]               0 [0 1 1 0 0]
+  (2)---(3)---(4)     2: [0, 3]               1 [1 0 0 1 0]
+                      3: [1, 2, 4]            2 [1 0 0 1 0]
+  V = 5, E = 5        4: [3]                  3 [0 1 1 0 1]
+  (sparse network)    Stores 2E = 10 entries  4 [0 0 0 1 0] (25 cells)</code></pre>
       </div>
 
-      <div class="callout callout-mech">
-        <span class="callout-label">Mechatronics example &mdash; Factory AGV corridor graph</span>
-        <p>A warehouse has $V = 1{,}000$ docking stations, each connected to only $3$&ndash;$4$ nearby intersections ($E \approx 2{,}000$). An adjacency matrix allocates $1{,}000^2 = 1{,}000{,}000$ entries (99.6% zeros!). An adjacency list stores only $\approx 4{,}000$ neighbor references &mdash; $250\times$ smaller and faster to traverse.</p>
-      </div>
-    </section>
+      <p>In Python, an adjacency list is just a dictionary mapping each vertex to its list of neighbors (11 lines):</p>
+      <pre><code>adj = {0: [], 1: [], 2: [], 3: [], 4: []}
+for u, v in [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4)]:
+    adj[u].append(v)
+    adj[v].append(u)
 
-    <!-- SECTION 2 -->
-    <section id="bfs-dfs" aria-labelledby="h-bfs-dfs">
-      <h2 id="h-bfs-dfs"><span class="sec-num">02</span>BFS and DFS: Same Skeleton, Different Container</h2>
-      <p>Because graphs can contain <strong>cycles</strong>, both BFS and DFS keep a <code>visited = set()</code> (Week 1/8's $O(1)$ lookup!) so no vertex is expanded twice:</p>
+print("Neighbors of station 3:", adj[3])   # [1, 2, 4]
+print("Degree of station 3:   ", len(adj[3]))</code></pre>
+
+      <h3>1.2 BFS vs DFS &amp; the Critical <code>bfs_visited_late</code> Trap</h3>
+      <p>Because graphs can contain cycles, both traversals track visited vertices in a <code>visited = set()</code> (Week 1/8's <strong>$O(1)$ expected</strong> membership check) so no vertex is expanded more than once:</p>
       <ul>
         <li><strong>Breadth-First Search (BFS):</strong> Uses a <strong>FIFO queue</strong> (<code>collections.deque</code>). Visits vertices in non-decreasing hop distance $0, 1, 2, \dots$ from <code>start</code>. The first time BFS reaches any vertex, it has found a <strong>fewest-edges shortest path</strong>!</li>
-        <li><strong>Depth-First Search (DFS):</strong> Uses a <strong>LIFO stack</strong> (or recursion). Explores one branch all the way down before backtracking. Useful for reachability, connectivity, and cycle detection. (Deep DFS topics like topological sorting and strongly connected components follow in third-year <a href="../../../aa/">Algorithm Analysis</a>.)</li>
+        <li><strong>Depth-First Search (DFS):</strong> Uses a <strong>LIFO stack</strong> (or recursion). Follows one branch deeply before backtracking. Useful for reachability, connectivity, and cycle checks. <em>(Weighted shortest paths, topological sorting, and minimum spanning trees follow in Year 3 <a href="../../../aa/">Algorithm Analysis</a>.)</em></li>
       </ul>
 
       <div class="callout callout-warn">
-        <span class="callout-label">Critical BFS rule: mark visited when ENQUEUING, not when popping!</span>
-        <p>If you only add a vertex to <code>visited</code> after calling <code>queue.popleft()</code>, multiple neighbors can push the same vertex into the queue repeatedly before it is popped &mdash; blowing up queue size and duplicate work. Always check <code>if nb not in visited: visited.add(nb); queue.append(nb)</code> right when discovering <code>nb</code>.</p>
+        <span class="callout-label">Critical Bug Pattern &mdash; <code>bfs_visited_late</code> (Mark Visited ON ENQUEUE, Not on Pop!)</span>
+        <p>If you wait to call <code>visited.add(u)</code> until <em>after</em> <code>q.popleft()</code>, multiple vertices in the same layer push the same neighbor into <code>q</code> repeatedly &mdash; flooding the queue with duplicate entries in dense meshes or grids! Always mark <code>visited.add(nb)</code> <strong>at the exact moment</strong> you enqueue <code>nb</code>:</p>
+        <pre><code># CORRECT: mark visited on ENQUEUE
+if nb not in visited:
+    visited.add(nb)
+    q.append(nb)</code></pre>
       </div>
+
+      <h3>1.3 Connected Components</h3>
+      <p>Running BFS or DFS from one vertex <code>s</code> visits only the island reachable from <code>s</code>. To inspect an entire undirected network that may have isolated subnets, loop through every vertex <code>v</code> in <code>self.adj</code>: whenever <code>v not in seen</code>, launch <code>bfs(v)</code> to collect that entire connected component and add its vertices to <code>seen</code>. Every vertex and edge is still processed at most once across all launches, so total time stays <strong>$O(V + E)$</strong>!</p>
     </section>
 
-    <!-- SECTION 3 -->
-    <section id="components" aria-labelledby="h-components">
-      <h2 id="h-components"><span class="sec-num">03</span>Finding Connected Components</h2>
-      <p>A single BFS or DFS starting from vertex <code>s</code> only visits vertices <em>reachable</em> from <code>s</code>. To inspect an entire undirected graph that may have disconnected islands (e.g., an isolated sensor subnet after a broken cable), loop over every vertex <code>v</code> in the graph: whenever <code>v not in global_visited</code>, launch a BFS/DFS from <code>v</code> to collect that entire connected component. Because every vertex and edge is still visited at most once across all launches, total time stays $O(V + E)$!</p>
-    </section>
-
-    <!-- SECTION 4 -->
-    <section id="examples" aria-labelledby="h-examples">
-      <h2 id="h-examples"><span class="sec-num">04</span>Worked Examples</h2>
+    <!-- SECTION 02: TRACE BY HAND -->
+    <section id="trace" aria-labelledby="h-trace">
+      <h2 id="h-trace"><span class="sec-num">02</span>Trace by Hand</h2>
+      <p>Trace both the queue/stack difference between BFS and DFS and the exact moment duplicate entries sneak into <code>bfs_visited_late</code>.</p>
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 12.1</span>
-          <h3>Tracing BFS vs DFS from station <code>A</code></h3>
+          <span class="wex-badge">Worked Example 12.1 &middot; Trace by Hand</span>
+          <h3>Tracing BFS vs recursive DFS from station <code>A</code></h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> Consider the undirected graph with adjacency list (neighbors in alphabetical order): <code>A:[B, C]</code>, <code>B:[A, D, E]</code>, <code>C:[A, E]</code>, <code>D:[B, F]</code>, <code>E:[B, C, F]</code>, <code>F:[D, E]</code>. Trace (a) BFS visit order + hop distances from <code>A</code> and (b) recursive DFS visit order from <code>A</code>.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <p><strong>(a) BFS from <code>A</code>:</strong></p>
+          <p>Consider the undirected graph with adjacency lists: <code>A:[B, C]</code>, <code>B:[A, D, E]</code>, <code>C:[A, E]</code>, <code>D:[B, F]</code>, <code>E:[B, C, F]</code>, <code>F:[D, E]</code>. Trace (a) BFS visit order and hop distances from <code>A</code>, and (b) DFS visit order from <code>A</code>.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Write down both visit lists and the fewest-hop distance to <code>F</code> before opening the steps.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step trace</summary>
+            <p><strong>(a) BFS from <code>A</code> (FIFO queue):</strong></p>
             <ol>
-              <li>Start: <code>queue=[A]</code>, <code>dist={A:0}</code>.</li>
-              <li>Pop <code>A</code>: enqueue <code>B</code> (dist 1) and <code>C</code> (dist 1).</li>
-              <li>Pop <code>B</code>: enqueue <code>D</code> (dist 2) and <code>E</code> (dist 2).</li>
-              <li>Pop <code>C</code>: <code>A, E</code> already visited.</li>
-              <li>Pop <code>D</code>: enqueue <code>F</code> (dist 3). Pop <code>E</code>, pop <code>F</code>.</li>
-              <li>BFS order: <code>[A, B, C, D, E, F]</code>; shortest hops to <code>F</code> = $3$ (<code>A &rarr; B &rarr; D &rarr; F</code> or <code>A &rarr; C &rarr; E &rarr; F</code>).</li>
+              <li>Start: <code>q = [A]</code>, <code>visited = {A}</code>, <code>dist[A] = 0</code>.</li>
+              <li>Pop <code>A</code>: enqueue <code>B</code> (dist 1) and <code>C</code> (dist 1); <code>visited = {A, B, C}</code>.</li>
+              <li>Pop <code>B</code>: enqueue <code>D</code> (dist 2) and <code>E</code> (dist 2); <code>visited = {A, B, C, D, E}</code>.</li>
+              <li>Pop <code>C</code>: neighbors <code>A, E</code> are already in <code>visited</code> (zero duplicate pushes!).</li>
+              <li>Pop <code>D</code>: enqueue <code>F</code> (dist 3); pop <code>E</code>; pop <code>F</code>.</li>
+              <li>BFS order: <code>[A, B, C, D, E, F]</code>; fewest hops to <code>F</code> = $3$.</li>
             </ol>
             <p><strong>(b) Recursive DFS from <code>A</code>:</strong></p>
             <ol>
-              <li>Visit <code>A</code> &rarr; go to first neighbor <code>B</code> &rarr; go to <code>D</code> &rarr; go to <code>F</code> &rarr; go to <code>E</code> &rarr; go to <code>C</code> (all neighbors now visited, backtrack all the way to <code>A</code>).</li>
-              <li>DFS order: <code>[A, B, D, F, E, C]</code>. Notice DFS reached <code>C</code> last even though <code>C</code> is only 1 hop from <code>A</code>!</li>
+              <li><code>A &rarr; B &rarr; D &rarr; F &rarr; E &rarr; C</code> (backtracks to <code>A</code>). Notice DFS visits <code>C</code> last even though <code>C</code> is only 1 hop from <code>A</code>!</li>
             </ol>
           </details>
         </div>
@@ -197,70 +204,105 @@
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 12.2</span>
-          <h3>Memory comparison on a 500-node sensor mesh</h3>
+          <span class="wex-badge">Worked Example 12.2 &middot; Trace by Hand</span>
+          <h3>Spotting the <code>bfs_visited_late</code> duplicate-queue bug on a 4-node diamond</h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> A factory sensor mesh has $V = 500$ nodes and $E = 900$ undirected radio links. Compare the number of stored entries in (a) an adjacency matrix vs (b) an adjacency list.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <ul>
-              <li><strong>Adjacency matrix:</strong> $V^2 = 500 \times 500 = 250{,}000$ entries (of which $2E = 1{,}800$ are 1s and $248{,}200$ are 0s &mdash; over 99% empty!).</li>
-              <li><strong>Adjacency list:</strong> $V = 500$ vertex keys plus $2E = 1{,}800$ neighbor entries = $2{,}300$ entries &mdash; over $100\times$ more compact.</li>
-            </ul>
+          <p>Trace BFS from <code>A</code> on the diamond graph <code>A:[B, C]</code>, <code>B:[A, D]</code>, <code>C:[A, D]</code>, <code>D:[B, C]</code> under two rules: (a) mark visited on <strong>enqueue</strong> vs (b) buggy <code>bfs_visited_late</code> marking visited on <strong>pop</strong>.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> How many times does vertex <code>D</code> get pushed into the queue under each rule? Predict before expanding the table.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show side-by-side queue trace</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Step</th>
+                    <th>Correct (Mark on Enqueue)</th>
+                    <th>Buggy <code>bfs_visited_late</code> (Mark on Pop)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Pop <code>A</code></td>
+                    <td>Mark &amp; push <code>B, C</code> &rarr; <code>q=[B, C]</code></td>
+                    <td>Mark <code>A</code>; push <code>B, C</code> &rarr; <code>q=[B, C]</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pop <code>B</code></td>
+                    <td>Mark &amp; push <code>D</code> &rarr; <code>q=[C, D]</code></td>
+                    <td>Mark <code>B</code>; push <code>D</code> &rarr; <code>q=[C, D]</code> (<code>D</code> still unmarked!)</td>
+                  </tr>
+                  <tr>
+                    <td>Pop <code>C</code></td>
+                    <td><code>D</code> already visited &rarr; skip! <code>q=[D]</code></td>
+                    <td>Mark <code>C</code>; <code>D</code> not marked yet &rarr; <strong>push <code>D</code> AGAIN!</strong> <code>q=[D, D]</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>On a single diamond, <code>D</code> is enqueued twice; on a chain of $k$ diamonds or a 2D grid, late marking causes queue pushes to explode exponentially!</p>
           </details>
         </div>
       </section>
     </section>
 
-    <!-- SECTION 5 -->
-    <section id="interactive" aria-labelledby="h-interactive">
-      <h2 id="h-interactive"><span class="sec-num">05</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+    <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
+    <section id="implementation" aria-labelledby="h-implementation">
+      <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
+      <p>Below is our canonical <code>Graph</code> class using <code>self.adj = {}</code>, <code>add_vertex</code>, <code>add_edge(u, v, directed=False)</code>, <code>neighbors</code>, <code>bfs(start)</code>, <code>dfs(start)</code>, and <code>connected_components()</code>. Run the cell and inspect the edge-case <code>assert</code> checks.</p>
 
-      <div class="py-cell" data-py-cell data-title="Lab 12.1: Graph class with BFS, DFS &amp; connected components">
+      <div class="py-cell" data-py-cell data-title="Lab 12.1: Canonical Graph class (BFS, DFS, connected_components) + Tests with assert">
         <pre><code>from collections import deque
 
 
 class Graph:
-    def __init__(self, directed=False):
-        self._adj = {}
-        self.directed = directed
+    """Adjacency-list graph storing self.adj[u] = list of neighbors."""
 
-    def add_vertex(self, v):
-        if v not in self._adj:
-            self._adj[v] = []
+    def __init__(self):
+        self.adj = {}
 
-    def add_edge(self, u, v):
+    def add_vertex(self, u):
+        if u not in self.adj:
+            self.adj[u] = []
+
+    def add_edge(self, u, v, directed=False):
         self.add_vertex(u)
         self.add_vertex(v)
-        if v not in self._adj[u]:
-            self._adj[u].append(v)
-        if not self.directed and u not in self._adj[v]:
-            self._adj[v].append(u)
+        if v not in self.adj[u]:
+            self.adj[u].append(v)
+        if not directed and u not in self.adj[v]:
+            self.adj[v].append(u)
+
+    def neighbors(self, u):
+        return list(self.adj.get(u, []))
 
     def bfs(self, start):
-        visited = {start}
-        dist = {start: 0}
+        if start not in self.adj:
+            return []
+        visited = set([start])  # mark visited ON ENQUEUE!
         order = []
         q = deque([start])
         while q:
             u = q.popleft()
             order.append(u)
-            for nb in self._adj[u]:
+            for nb in self.adj[u]:
                 if nb not in visited:
                     visited.add(nb)
-                    dist[nb] = dist[u] + 1
                     q.append(nb)
-        return order, dist
+        return order
 
     def dfs(self, start):
+        if start not in self.adj:
+            return []
         visited = set()
         order = []
 
         def _visit(u):
             visited.add(u)
             order.append(u)
-            for nb in self._adj[u]:
+            for nb in self.adj[u]:
                 if nb not in visited:
                     _visit(nb)
 
@@ -270,56 +312,86 @@ class Graph:
     def connected_components(self):
         seen = set()
         comps = []
-        for v in self._adj:
+        for v in self.adj:
             if v not in seen:
-                comp, _ = self.bfs(v)
-                seen.update(comp)
+                comp = self.bfs(v)
+                for node in comp:
+                    seen.add(node)
                 comps.append(comp)
         return comps
 
 
-g = Graph(directed=False)
+# --- Tests with assert ---
+g = Graph()
+assert g.bfs("MISSING") == []
+g.add_vertex("ISOLATED")
+assert g.neighbors("ISOLATED") == []
+
 for u, v in [("A", "B"), ("A", "C"), ("B", "D"), ("B", "E"), ("C", "E"), ("D", "F"), ("E", "F")]:
     g.add_edge(u, v)
-# Disconnected secondary workcell
 g.add_edge("X", "Y")
 
-bfs_order, dists = g.bfs("A")
-dfs_order = g.dfs("A")
-comps = g.connected_components()
-print("BFS from A:", bfs_order, "| dists =", dists)
-print("DFS from A:", dfs_order)
-print("Connected components:", comps)
+assert g.bfs("A") == ["A", "B", "C", "D", "E", "F"]
+assert g.dfs("A") == ["A", "B", "D", "F", "E", "C"]
+assert len(g.connected_components()) == 3
 
-assert bfs_order == ["A", "B", "C", "D", "E", "F"] and dists["F"] == 3
-assert dfs_order == ["A", "B", "D", "F", "E", "C"]
-assert len(comps) == 2
-print("All Graph assertions passed.")
+dg = Graph()
+dg.add_edge("PLC", "DRIVE", directed=True)
+assert dg.neighbors("PLC") == ["DRIVE"] and dg.neighbors("DRIVE") == []
+
+print("Lab 12.1 passed! Components:", g.connected_components())
 </code></pre>
       </div>
+    </section>
 
-      <div class="py-cell" data-py-cell data-title="Lab 12.2: Comparing Adjacency List vs Adjacency Matrix representations">
-        <pre><code>nodes = ["S0", "S1", "S2", "S3", "S4"]
-edges = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4)]
+    <!-- SECTION 04: COST / COMPLEXITY + OP-COUNT WIDGET -->
+    <section id="cost" aria-labelledby="h-cost">
+      <h2 id="h-cost"><span class="sec-num">04</span>Cost, Complexity &amp; Sparse vs Dense Scaling</h2>
 
-adj_list = {i: [] for i in range(len(nodes))}
-adj_mat = [[0] * len(nodes) for _ in range(len(nodes))]
+      <h3>4.1 Representation &amp; Traversal Complexity (Honest Qualifiers)</h3>
+      <p>Notice that both BFS and DFS rely on <code>visited = set()</code> (<strong>$O(1)$ expected</strong> membership check) and <code>deque</code> ($O(1)$ enqueue/pop). Total traversal time depends directly on how neighbors are stored:</p>
 
-for u, v in edges:
-    adj_list[u].append(v)
-    adj_list[v].append(u)
-    adj_mat[u][v] = adj_mat[v][u] = 1
-
-print("Adjacency list:", adj_list)
-print("Adjacency matrix:")
-for row in adj_mat:
-    print(" ", row)
-assert adj_mat[1][3] == 1 and 3 in adj_list[1]
-</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation / Property</th>
+              <th>Adjacency List (<code>dict[u, list]</code>)</th>
+              <th>Adjacency Matrix ($V \times V$ table)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Memory used</td>
+              <td><strong>$O(V + E)$</strong></td>
+              <td>$O(V^2)$</td>
+            </tr>
+            <tr>
+              <td>Check if edge $(u, v)$ exists</td>
+              <td>$O(\deg(u))$ (or <strong>$O(1)$ expected</strong> with a neighbor <code>set</code>)</td>
+              <td><strong>$O(1)$</strong></td>
+            </tr>
+            <tr>
+              <td>Iterate all neighbors of $u$</td>
+              <td><strong>$O(\deg(u))$</strong></td>
+              <td>$O(V)$ (scans full row)</td>
+            </tr>
+            <tr>
+              <td>Full BFS, DFS, or Connected Components</td>
+              <td><strong>$O(V + E)$</strong> (with $O(1)$ expected <code>visited</code> set)</td>
+              <td>$O(V^2)$</td>
+            </tr>
+            <tr>
+              <td>Best suited for</td>
+              <td>Sparse networks (factory floors, road maps, sensor meshes)</td>
+              <td>Small dense graphs ($E \approx V^2$)</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
-      <h3>Operation-Counting Experiment: Sparse BFS &mdash; Adjacency List $O(V + E)$ vs Matrix $O(V^2)$</h3>
-      <p>Run the widget below on sparse graphs with $V = 16, 32, 64, 128, 256$ vertices ($E \approx 1.25 V$). Toggle <strong>Log-Log</strong>: <code>adj_list_bfs</code> tracks linear $n$ ($O(V + E)$), while <code>adj_matrix_bfs</code> climbs directly along $n^2$ ($O(V^2)$)!</p>
+      <h3>4.2 Instrumented Operation-Counting Experiment</h3>
+      <p>Run the widget below on sparse relay graphs ($E \approx 1.25 V$) for $V = 16, 32, 64, 128, 256$. In <strong>Log-Log</strong> mode, <code>adj_list_bfs</code> tracks linear $n$ ($O(V + E)$), whereas <code>adj_matrix_bfs</code> climbs straight along $n^2$ ($O(V^2)$)!</p>
 
       <div class="opcount-widget" data-opcount
            data-title="Week 12 Op-Count: Sparse Graph BFS — Adjacency List O(V+E) vs Matrix O(V²)"
@@ -332,7 +404,9 @@ assert adj_mat[1][3] == 1 and 3 in adj_list[1]
 
 def count_ops(n):
     # Sparse undirected graph: ring + chord every 4th vertex (E ~ 1.25 V)
-    adj = {i: [] for i in range(n)}
+    adj = {}
+    for i in range(n):
+        adj[i] = []
     mat = [[0] * n for _ in range(n)]
     edges = []
     for i in range(n):
@@ -343,10 +417,11 @@ def count_ops(n):
         if v not in adj[u]:
             adj[u].append(v)
             adj[v].append(u)
-            mat[u][v] = mat[v][u] = 1
+            mat[u][v] = 1
+            mat[v][u] = 1
 
     # 1. BFS on adjacency list: O(V + E)
-    vis = {0}
+    vis = set([0])
     q = deque([0])
     list_ops = 0
     while q:
@@ -359,7 +434,7 @@ def count_ops(n):
                 q.append(nb)
 
     # 2. BFS on adjacency matrix: O(V^2)
-    vis2 = {0}
+    vis2 = set([0])
     q2 = deque([0])
     mat_ops = 0
     while q2:
@@ -378,9 +453,114 @@ def count_ops(n):
       </div>
     </section>
 
-    <!-- SECTION 6 -->
-    <section id="exercises" aria-labelledby="h-exercises">
-      <h2 id="h-exercises"><span class="sec-num">06</span>Exercises</h2>
+    <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
+    <section id="engineering" aria-labelledby="h-engineering">
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: Sensor Network Fault Audit</h2>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Applied Scenario &mdash; Detecting Cut Cables &amp; Measuring <code>bfs_visited_late</code> Queue Flooding</span>
+        <p>A factory monitoring supervisor runs two health checks on its sensor mesh: (1) count connected components to alert operators immediately if a broken Ethernet link splits the floor into disconnected zones, and (2) verify that BFS enqueues each relay at most once. Run Lab 12.2 to see both checks in action.</p>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 12.2: Cable-cut connectivity audit &amp; bfs_visited_late push count">
+        <pre><code>from collections import deque
+
+
+def bfs_enqueue_counts(adj, start, late_bug=False):
+    """Return (visit_order, total_enqueues) comparing enqueue vs late-pop marking."""
+    q = deque([start])
+    enqueues = 1
+    order = []
+    if not late_bug:
+        visited = set([start])
+        while q:
+            u = q.popleft()
+            order.append(u)
+            for nb in adj[u]:
+                if nb not in visited:
+                    visited.add(nb)
+                    q.append(nb)
+                    enqueues += 1
+    else:
+        visited = set()
+        while q:
+            u = q.popleft()
+            if u in visited:
+                continue
+            visited.add(u)
+            order.append(u)
+            for nb in adj[u]:
+                if nb not in visited:
+                    q.append(nb)      # BUG: nb can enter q multiple times!
+                    enqueues += 1
+    return order, enqueues
+
+
+# Build a 4x4 factory sensor mesh (16 stations)
+mesh = {}
+for r in range(4):
+    for c in range(4):
+        u = (r, c)
+        mesh[u] = []
+        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            nr, nc = r + dr, c + dc
+            if 0 &lt;= nr &lt; 4 and 0 &lt;= nc &lt; 4:
+                mesh[u].append((nr, nc))
+
+# --- Tests with assert ---
+ord_ok, pushes_ok = bfs_enqueue_counts(mesh, (0, 0), late_bug=False)
+ord_bug, pushes_bug = bfs_enqueue_counts(mesh, (0, 0), late_bug=True)
+assert len(ord_ok) == 16 and pushes_ok == 16
+assert len(ord_bug) == 16 and pushes_bug &gt; pushes_ok
+print(f"4x4 sensor mesh (16 nodes): mark-on-enqueue={pushes_ok} pushes | bfs_visited_late={pushes_bug} pushes!")
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 06: PYQUEST PRACTICE PATH + LIVE GRAPH QUEST + EXERCISES + COMMON MISTAKES -->
+    <section id="pyquest" aria-labelledby="h-pyquest">
+      <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path, Live Graph Quest &amp; Exercises</h2>
+      <p>Complete <strong>CORE</strong> during the 1-hour in-class lab (50 minutes total), and open the live interactive <strong>Graph Quest</strong> workbench to step through BFS, DFS, adjacency lists vs matrices, and the <code>bfs_visited_late</code> bug toggle visually!</p>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
+          <div class="value">Finish in lab</div>
+          <ul>
+            <li><code>dsa-w12-build-graph-bfs</code>: Build It: Adjacency-List <code>Graph</code> &amp; BFS (15 min)</li>
+            <li><code>dsa-w12-build-dfs-components</code>: Build It: DFS &amp; Connected Components on Sensor Networks (15 min)</li>
+            <li><code>dsa-w12-trace-bfs-late-visited</code>: Watch &amp; Fix: Late Visited Marking (Duplicate Queue Flooding) (10 min)</li>
+            <li><code>dsa-w12-measure-adj-list-vs-matrix</code>: Measure It: Sparse Graph BFS &mdash; Adjacency List $O(V+E)$ vs Matrix $O(V^2)$ (10 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#world-w12">Open Week 12 CORE &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
+          <div class="value">Cycles &amp; Graph Quest</div>
+          <ul>
+            <li><code>dsa-w12-prac-cycles-isolated</code>: Connectivity Check: Cycles &amp; Isolated Sensor Nodes (10 min)</li>
+            <li><code>dsa-w12-prac-list-vs-matrix-concept</code>: Choose Representation: Adjacency List vs Matrix (10 min)</li>
+            <li><code>dsa-w12-prac-bfs-vs-dfs-order</code>: Predict BFS Wave Order vs DFS Deep Order (10 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#graph-quest">Open Live Graph Quest &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
+          <div class="value">Beat the baseline</div>
+          <ul>
+            <li><code>dsa-w12-chal-beat-visited-list</code>: Beat the Reference: $O(V + E)$ Reachability (<code>set</code> + <code>deque</code> vs <code>list</code> + <code>pop(0)</code>) (15 min)</li>
+            <li><code>dsa-w12-chal-shortest-hops</code>: Unweighted Relay Hop-Distance Map (15 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
+        </div>
+      </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w12-chk</code> &mdash; Week 12 Checkpoint &middot; Graphs, BFS &amp; DFS (15 min).</p>
+
+      <h3>Written &amp; Coding Exercises</h3>
+      <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>
 
       <section class="exercise-bank" aria-label="Week 12 exercises">
         <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
@@ -396,34 +576,36 @@ def count_ops(n):
             <span class="level-badge level-basic">Basic</span>
             <h3 class="exercise-title">Exercise 1: Undirected degree sum</h3>
           </div>
-          <p>An undirected graph has $V = 8$ vertices and $E = 11$ edges. What is the sum of degrees $\sum_{v \in V} \deg(v)$ across all vertices?</p>
+          <p>An undirected network has $V = 8$ stations and $E = 11$ cables. What is the sum of all station degrees $\sum_{v \in V} \deg(v)$?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Each undirected edge adds $1$ to each of its two endpoints, so $\sum \deg(v) = 2E = 2(11) = 22$ (the handshaking lemma).</p>
+            <p>Each undirected edge touches two endpoints, adding $1$ to each endpoint's degree (often called the <em>handshaking rule</em>: every cable has two ends), so $\sum \deg(v) = 2E = 2(11) = 22$.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="basic">
           <div class="exercise-head">
             <span class="level-badge level-basic">Basic</span>
-            <h3 class="exercise-title">Exercise 2: Choose representation for two networks</h3>
+            <h3 class="exercise-title">Exercise 2: Pick representation for two networks</h3>
           </div>
-          <p>Choose adjacency list or adjacency matrix for: (a) a city road network with $50{,}000$ intersections ($3$&ndash;$4$ roads each), and (b) a $15$-station complete telemetry mesh where almost every station talks to every other station and edge checks happen millions of times.</p>
+          <p>Choose adjacency list or adjacency matrix for: (a) a city map with $50{,}000$ intersections (3&ndash;4 roads each), and (b) a $15$-station complete telemetry mesh where almost every station connects to every other station and edge checks run millions of times.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>(a) Adjacency list (sparse; matrix would need $2.5 \times 10^9$ entries!). (b) Adjacency matrix (tiny $15 \times 15 = 225$ entries, dense, $O(1)$ edge checks).</p>
+            <p>(a) Adjacency list (sparse; a matrix would need $2.5 \times 10^9$ cells!). (b) Adjacency matrix (tiny $15 \times 15 = 225$ cells, dense, $O(1)$ edge check).</p>
           </details>
         </article>
 
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 3: Shortest hop path reconstruction with BFS</h3>
+            <h3 class="exercise-title">Exercise 3: Fewest-hop path reconstruction with BFS</h3>
           </div>
-          <p>Extend <code>Graph.bfs</code> with a <code>parent = {start: None}</code> dictionary so <code>shortest_path(start, goal)</code> returns the actual list of vertices from <code>start</code> to <code>goal</code> (or <code>None</code> if unreachable).</p>
+          <p>Extend <code>Graph</code> with <code>shortest_path(self, start, goal)</code> using a <code>parent = {start: None}</code> dictionary so it returns the list of vertices from <code>start</code> to <code>goal</code> (or <code>None</code> if unreachable).</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def shortest_path(self, start, goal):
+    if start not in self.adj or goal not in self.adj:
+        return None
     parent = {start: None}
     q = deque([start])
     while q:
@@ -433,8 +615,9 @@ def count_ops(n):
             while u is not None:
                 path.append(u)
                 u = parent[u]
-            return list(reversed(path))
-        for nb in self._adj[u]:
+            path.reverse()
+            return path
+        for nb in self.adj[u]:
             if nb not in parent:
                 parent[nb] = u
                 q.append(nb)
@@ -447,10 +630,12 @@ def count_ops(n):
             <span class="level-badge level-standard">Standard</span>
             <h3 class="exercise-title">Exercise 4: Iterative DFS using an explicit stack</h3>
           </div>
-          <p>Write <code>dfs_iterative(self, start)</code> without recursion using a Python list stack so very large graphs ($V = 50{,}000$) never hit Python's recursion limit.</p>
+          <p>Write <code>dfs_iterative(self, start)</code> without recursion using a Python list stack so very large graphs ($V = 50{,}000$) never exceed Python's recursion limit.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def dfs_iterative(self, start):
+    if start not in self.adj:
+        return []
     visited = set()
     order = []
     stack = [start]
@@ -460,7 +645,7 @@ def count_ops(n):
             continue
         visited.add(u)
         order.append(u)
-        for nb in reversed(self._adj[u]):
+        for nb in reversed(self.adj[u]):
             if nb not in visited:
                 stack.append(nb)
     return order</code></pre>
@@ -470,48 +655,84 @@ def count_ops(n):
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 5: Detect a cycle in an undirected graph</h3>
+            <h3 class="exercise-title">Exercise 5: Detect a cycle in an undirected wiring graph</h3>
           </div>
-          <p>Modify DFS/BFS to detect whether an undirected wiring graph contains any redundant loop (cycle) in $O(V + E)$ time. Remember not to confuse the immediate <code>parent</code> edge with a cycle!</p>
+          <p>Modify BFS/DFS to detect whether an undirected wiring graph contains any redundant loop (cycle) in $O(V + E)$ time. Remember not to confuse the immediate <code>parent</code> edge with a cycle!</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>During DFS or BFS, track <code>parent[nb] = u</code>. If you inspect a neighbor <code>nb</code> that is already in <code>visited</code> AND <code>nb != parent[u]</code>, you found a cycle! (Alternatively, a connected component on $k$ vertices has a cycle iff it has $\ge k$ edges.)</p>
+            <p>During BFS or DFS, record <code>parent[nb] = u</code>. If you see a neighbor <code>nb</code> that is already in <code>visited</code> AND <code>nb != parent[u]</code>, a cycle exists! (Equivalently, any connected component on $k$ vertices has a cycle if and only if it has $\ge k$ edges.)</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 6: Check if a wiring graph is bipartite (2-colorable)</h3>
+            <h3 class="exercise-title">Exercise 6: Check if a radio network is bipartite (2-colorable)</h3>
           </div>
-          <p>Using BFS, test whether all vertices of an undirected graph can be split into two groups (<code>color 0</code> and <code>color 1</code>) such that every edge connects opposite colors (useful for assigning alternating radio channels without interference).</p>
+          <p>A graph is <em>bipartite (2-colorable)</em> when every vertex can be assigned one of two frequencies (<code>0</code> or <code>1</code>) so no two connected stations share the same frequency. Sketch a BFS test for this property in $O(V + E)$ time.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Start BFS with <code>color[start] = 0</code>. For each neighbor <code>nb</code> of <code>u</code>: if <code>nb</code> is uncolored, assign <code>1 - color[u]</code> and enqueue it; if <code>color[nb] == color[u]</code>, an odd cycle exists so return <code>False</code>. Check every connected component in $O(V + E)$ total time.</p>
+            <p>Start BFS with <code>color[start] = 0</code>. For each neighbor <code>nb</code> of <code>u</code>: if <code>nb</code> has no color yet, assign <code>1 - color[u]</code> and enqueue it; if <code>color[nb] == color[u]</code>, an odd cycle prevents 2-coloring so return <code>False</code>. Check every connected component in $O(V + E)$ total time.</p>
           </details>
         </article>
       </section>
+
+      <!-- 16. COMMON MISTAKES -->
+      <div class="callout callout-warn">
+        <span class="callout-label">Common Mistakes to Avoid</span>
+        <ul>
+          <li><strong>Marking <code>visited</code> on pop instead of on enqueue (<code>bfs_visited_late</code>):</strong> Lets multiple parents push the same neighbor into the queue, causing huge duplicate-work blowups on meshes and grids.</li>
+          <li><strong>Using a Python <code>list</code> instead of a <code>set</code> for <code>visited</code>:</strong> Checking <code>nb not in visited_list</code> costs $O(V)$ per edge check, silently turning $O(V + E)$ BFS into $O(V \cdot E)$! Always use a <code>set</code> ($O(1)$ expected lookup).</li>
+          <li><strong>Assuming one BFS visits the entire graph:</strong> If the graph is disconnected, a single <code>bfs(start)</code> only sees one island. Loop over all keys in <code>self.adj</code> to find all connected components.</li>
+          <li><strong>Picking an adjacency matrix for large sparse networks:</strong> A $10{,}000$-node floor map would allocate $10^8$ matrix entries mostly full of zeros.</li>
+        </ul>
+      </div>
     </section>
 
-    <!-- SECTION 7 -->
-    <section id="self-check" aria-labelledby="h-self-check">
-      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+    <!-- SECTION 07: WEEK SUMMARY -->
+    <section id="summary" aria-labelledby="h-summary">
+      <h2 id="h-summary"><span class="sec-num">07</span>Week Summary</h2>
+      <div class="objectives">
+        <span class="box-label">5 Key Takeaways</span>
+        <ul>
+          <li>Graphs $G = (V, E)$ generalize trees to arbitrary connections, cycles, and disconnected islands.</li>
+          <li>Adjacency lists (<code>self.adj = {}</code>) use $O(V + E)$ memory and run BFS/DFS in $O(V + E)$, dominating sparse factory networks over $O(V^2)$ adjacency matrices.</li>
+          <li>BFS uses a FIFO <code>deque</code> and guarantees fewest-hop paths in unweighted graphs; DFS uses a stack or recursion to explore deep branches first.</li>
+          <li>Always mark vertices in <code>visited = set()</code> ($O(1)$ expected lookup) <strong>when enqueuing</strong> to prevent the <code>bfs_visited_late</code> duplicate-queue bug.</li>
+          <li>Next week in Week 13, we turn 2D robot floor maps into implicit graphs and build a full occupancy-grid BFS shortest-path planner.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 08: EXIT QUESTION + SELF-CHECK + HONEST PROJECT BOX -->
+    <section id="exit-check" aria-labelledby="h-exit-check">
+      <h2 id="h-exit-check"><span class="sec-num">08</span>Exit Question &amp; Self-Check</h2>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Exit Question (No Python Syntax Required)</span>
+        <p>A factory warehouse tracks <strong>2,000</strong> AGV corridor junctions, each connected to at most 4 neighboring junctions. Two engineers propose different designs for checking whether all junctions remain reachable after a cable fault: Engineer A stores a $2{,}000 \times 2{,}000$ adjacency matrix; Engineer B stores an adjacency list dictionary.</p>
+        <p>In 2&ndash;3 plain sentences, explain which design runs BFS far faster and uses far less memory &mdash; and explain why both designs still need a <code>visited</code> set marked on enqueue.</p>
+        <details class="solution-toggle">
+          <summary>Show rubric &amp; sample answer</summary>
+          <p><strong>Sample answer:</strong> Engineer B's adjacency list wins decisively because the corridor graph is sparse ($E \le 4{,}000$): it stores only $\approx 10{,}000$ entries and runs BFS in $O(V + E)$ steps, whereas Engineer A's matrix allocates $4{,}000{,}000$ cells (almost all zeros) and scans all $2{,}000$ columns per junction ($O(V^2)$). Both still need a <code>visited</code> set marked immediately on enqueue because warehouse corridors form cycles &mdash; without it BFS loops forever, and marking late on pop floods the queue with duplicate junctions.</p>
+        </details>
+      </div>
 
       <section class="self-check" data-self-check aria-labelledby="sc-w12-heading">
         <div class="sc-head">
           <h3 id="sc-w12-heading">Week 12 Self-Check</h3>
-          <p>Answer each question and click Check (or Check all) to see the worked solution.</p>
+          <p>Answer each question and click Check (or Check all) to reveal the worked explanation.</p>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="a">
-          <p class="sc-prompt"><span class="sc-num">Q1.</span> What is the time complexity of BFS on a graph with $V$ vertices and $E$ edges stored as an <strong>adjacency list</strong>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> What is the time complexity of BFS on a graph with $V$ vertices and $E$ edges stored as an <strong>adjacency list</strong> (using a <code>set</code> for <code>visited</code>)?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w12_q1" value="a"> $O(V + E)$</label>
             <label class="sc-choice"><input type="radio" name="w12_q1" value="b"> $O(V^2)$</label>
             <label class="sc-choice"><input type="radio" name="w12_q1" value="c"> $O(V \log E)$</label>
           </div>
           <div class="sc-solution">
-            <p>Each vertex is enqueued and popped at most once ($O(V)$) and each edge in the adjacency lists is scanned at most twice ($O(E)$): $O(V + E)$.</p>
+            <p>Each vertex is enqueued and popped at most once ($O(V)$) and each adjacency list entry is inspected at most once ($O(E)$), with $O(1)$ expected <code>visited</code> checks: $O(V + E)$.</p>
           </div>
         </div>
 
@@ -523,14 +744,14 @@ def count_ops(n):
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="b">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> In BFS, when should a newly discovered neighbor <code>nb</code> be added to the <code>visited</code> set?</p>
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> In BFS, when must a newly discovered neighbor <code>nb</code> be added to the <code>visited</code> set to avoid the <code>bfs_visited_late</code> bug?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w12_q3" value="a"> After popping <code>nb</code> from the queue.</label>
-            <label class="sc-choice"><input type="radio" name="w12_q3" value="b"> Immediately when pushing <code>nb</code> into the queue.</label>
-            <label class="sc-choice"><input type="radio" name="w12_q3" value="c"> Only if <code>nb</code> has no unvisited neighbors.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q3" value="b"> Immediately when enqueuing <code>nb</code> into the queue.</label>
+            <label class="sc-choice"><input type="radio" name="w12_q3" value="c"> Only after visiting all of <code>nb</code>'s neighbors.</label>
           </div>
           <div class="sc-solution">
-            <p>Marking <code>nb</code> visited on enqueue prevents other vertices in the same layer from pushing duplicate copies of <code>nb</code> into the queue.</p>
+            <p>Marking <code>nb</code> visited on enqueue prevents other vertices in the same frontier from pushing duplicate copies of <code>nb</code> into the queue.</p>
           </div>
         </div>
 
@@ -542,50 +763,49 @@ def count_ops(n):
             <label class="sc-choice"><input type="radio" name="w12_q4" value="c"> Breadth-First Search (BFS)</label>
           </div>
           <div class="sc-solution">
-            <p>BFS explores all vertices at distance $d$ before any vertex at distance $d + 1$, so the first arrival at any target uses the minimum number of edges.</p>
+            <p>BFS explores all vertices at hop distance $d$ before any vertex at distance $d + 1$, so the first arrival at any target uses the fewest edges.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="16" data-tol="0">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> An undirected graph has $E = 8$ edges. What is the total number of neighbor entries stored across all lists in its adjacency list representation?</p>
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> An undirected graph has $E = 8$ edges. What is the total number of neighbor entries stored across all lists in its adjacency list?</p>
           <div class="sc-solution">
-            <p>Every undirected edge $(u, v)$ appears in both <code>adj[u]</code> and <code>adj[v]</code>, giving $2E = 16$ neighbor entries.</p>
+            <p>Every undirected edge $(u, v)$ is stored in both <code>adj[u]</code> and <code>adj[v]</code>, giving $2E = 16$ neighbor entries.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="O(V^2)|O(V²)|V^2|V²|O(n^2)|n^2">
           <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the time complexity of running BFS on a graph of $V$ vertices stored as an <strong>adjacency matrix</strong>?</p>
           <div class="sc-solution">
-            <p>For each of the $V$ vertices, BFS must scan an entire row of $V$ columns to locate its neighbors, taking $O(V^2)$ time even when the graph is sparse.</p>
+            <p>For each of the $V$ vertices, BFS must scan an entire row of $V$ columns to find neighbors, taking $O(V^2)$ time even when the graph is sparse.</p>
           </div>
         </div>
       </section>
+
+      <section class="project-step-box" aria-labelledby="project-step-heading">
+        <div class="project-step-head">
+          <span class="project-step-tag">Project Milestone 4 &middot; Week 12</span>
+          <span class="project-step-due">Milestone 4 Starts (w12_graph &mdash; Due Week 13)</span>
+        </div>
+        <h3 id="project-step-heading">Start Milestone 4: Graph Representation &amp; Connectivity</h3>
+        <p>Milestone 4 (<code>w12_graph</code>) spans Weeks 12&ndash;13 and is submitted in PyQuest in <strong>Week 13</strong>. Use this week's studio to build your graph foundation:</p>
+        <ul>
+          <li>Build your adjacency-list <code>Graph</code> class (or dependency/bus/zone network specified on your project page) and implement BFS/DFS reachability and connected-component checks.</li>
+          <li>Add <code>assert</code> tests covering cycles, isolated vertices, and disconnected zones before moving to Week 13's robot grid or final integration.</li>
+        </ul>
+        <div class="project-step-actions">
+          <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+          <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Open Project Lab in PyQuest</a>
+        </div>
+        <p class="project-step-note">Milestone 4 is due in Week 13 in PyQuest; be ready for a 3&ndash;4 minute studio progress check.</p>
+      </section>
+
+      <nav class="week-nav" aria-label="Lesson navigation">
+        <a href="../w11/">&larr; Week 11: Binary Search Trees</a>
+        <a href="../">Course home</a>
+        <a href="../w13/">Week 13: Grid Paths for a Robot &rarr;</a>
+      </nav>
     </section>
-
-
-    <section class="project-step-box" aria-labelledby="project-step-heading">
-      <div class="project-step-head">
-        <span class="project-step-tag">Project step &middot; Week 12</span>
-        <span class="project-step-due">Due before next class in PyQuest</span>
-      </div>
-      <h3 id="project-step-heading">Milestone 4 (Part A): Graph representation &amp; connectivity</h3>
-      <p>Connect Week 12's graph modeling to your project's network, routing, or multi-stage structure:</p>
-      <ul>
-        <li>For graph projects, build your adjacency-list <code>Graph</code> class and implement BFS/DFS reachability and component checks.</li>
-        <li>For non-graph projects, build the Week 12&ndash;13 multi-structure integration or dependency/workspace extension specified on your project page.</li>
-      </ul>
-      <div class="project-step-actions">
-        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
-        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
-      </div>
-      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
-    </section>
-
-    <nav class="week-nav" aria-label="Lesson navigation">
-      <a href="../w11/">&larr; Week 11: Binary Search Trees</a>
-      <a href="../">Course home</a>
-      <a href="../w13/">Week 13: Grid Paths for a Robot &rarr;</a>
-    </nav>
   </main>
 
   <footer class="site-footer">
