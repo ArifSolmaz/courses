@@ -584,6 +584,14 @@ class JobQueue:
             return None
         return self._q.popleft()
 
+    def peek(self):
+        if not self._q:
+            return None
+        return self._q[0]
+
+    def is_empty(self):
+        return len(self._q) == 0
+
     def __len__(self):
         return len(self._q)
 
@@ -601,14 +609,15 @@ assert ctrl.redo() is None   # cleared by new do()!
 assert ctrl.undo() == "GRIP_SOFT"
 
 jq = JobQueue()
-assert jq.dequeue() is None and len(jq) == 0
+assert jq.is_empty() is True and jq.peek() is None and jq.dequeue() is None and len(jq) == 0
 for cmd in ["WELD_A", "WELD_B", "INSPECT_C"]:
     jq.enqueue(cmd)
-assert len(jq) == 3
+assert jq.is_empty() is False and len(jq) == 3 and jq.peek() == "WELD_A"
 assert jq.dequeue() == "WELD_A"
+assert jq.peek() == "WELD_B"
 assert jq.dequeue() == "WELD_B"
 assert jq.dequeue() == "INSPECT_C"
-assert jq.dequeue() is None
+assert jq.is_empty() is True and jq.peek() is None and jq.dequeue() is None
 
 print("Lab 4.3: all DualStackUndo &amp; JobQueue assert tests passed!")
 </code></pre>
@@ -634,12 +643,12 @@ print("Lab 4.3: all DualStackUndo &amp; JobQueue assert tests passed!")
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
           <div class="value">Reinforce edge cases</div>
           <ul>
-            <li><code>dsa-w04-prac-gcode-edges</code>: Interleaved <code>([)]</code> bracket edge case (10 min)</li>
-            <li><code>dsa-w04-prac-ring-edges</code>: Watch &amp; fix wrap-around guard (10 min)</li>
-            <li><code>dsa-w04-prac-deque-queue</code>: Build <code>JobQueue</code> with <code>deque</code> (10 min)</li>
+            <li><code>dsa-w04-prac-gcode-edges</code>: G-Code Interleaved Bracket Counter Trap (10 min)</li>
+            <li><code>dsa-w04-prac-ring-edges</code>: Watch &amp; Fix: <code>RingBuffer</code> Wrap-Around &amp; Empty Guard (10 min)</li>
+            <li><code>dsa-w04-prac-deque-queue</code>: Build It: $O(1)$ <code>JobQueue</code> with <code>collections.deque</code> (15 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#algo-arena">Open Algorithm Arena &rarr;</a>
         </div>
@@ -654,6 +663,8 @@ print("Lab 4.3: all DualStackUndo &amp; JobQueue assert tests passed!")
           <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
         </div>
       </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w04-chk</code> &mdash; Week 4 Checkpoint &middot; Stacks, Queues &amp; Ring Buffers (15 min).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>

@@ -1143,11 +1143,19 @@ for (const entry of registeredEntries) {
         ? fourPartReport.checkpointVariantViolations.slice(0, 6).join(" | ")
         : stubInfo
     );
-    if (cid === "cp2" || cid === "dsa") {
+    if (cid === "cp2") {
       check(
         `4-part-rule (${cid}): Weeks 1–4 are all built & strictly pass the 4-part weekly rule`,
         fourPartReport.ok === true &&
           JSON.stringify(fourPartReport.builtWeeks) === JSON.stringify([1, 2, 3, 4]),
+        `builtWeeks=[${fourPartReport.builtWeeks.join(",")}], stubWeeks=${fourPartReport.stubWeeks.length}`
+      );
+    } else if (cid === "dsa") {
+      check(
+        `4-part-rule (${cid}): Weeks 1–14 are all built & strictly pass the 4-part weekly rule`,
+        fourPartReport.ok === true &&
+          JSON.stringify(fourPartReport.builtWeeks) ===
+            JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]),
         `builtWeeks=[${fourPartReport.builtWeeks.join(",")}], stubWeeks=${fourPartReport.stubWeeks.length}`
       );
     }

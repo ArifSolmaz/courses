@@ -93,9 +93,9 @@
             <tr>
               <td>Record / Undo / Redo pose</td>
               <td><code>O(n)</code> copy full trail</td>
-              <td><code>O(1)</code> two stacks / <code>PoseNode</code></td>
-              <td><code>O(1)</code> + <code>O(h)</code> BST sync</td>
-              <td><code>O(1)</code> history</td>
+              <td><code>O(1)</code> amortized two stacks (<code>O(1)</code> worst-case via <code>PoseNode</code>)</td>
+              <td><code>O(1)</code> amortized + <code>O(h)</code> BST sync</td>
+              <td><code>O(1)</code> amortized history</td>
             </tr>
             <tr>
               <td>Lookup named waypoint</td>
@@ -107,8 +107,8 @@
             <tr>
               <td>Minimum energy on active trail</td>
               <td><code>O(n)</code> scan</td>
-              <td><code>O(1)</code> auxiliary min-stack</td>
-              <td><code>O(1)</code> min-stack / <code>O(log n)</code> heap</td>
+              <td><code>O(1)</code> peek (<code>O(1)</code> amortized min-stack push/pop)</td>
+              <td><code>O(1)</code> peek (<code>O(1)</code> amortized min-stack push/pop) / <code>O(log n)</code> heap</td>
               <td><code>O(1)</code></td>
             </tr>
             <tr>
@@ -144,7 +144,7 @@
         <li class="step-item">
           <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Two-Stack / Linked-Node Trail &amp; Hash Waypoints</div>
           <div class="step-body">
-            <p>Replace full-list snapshots with two <code>Stack</code>s (or linked <code>PoseNode</code>s from <a href="../w3/">Week 03</a> + <a href="../w4/">Week 04</a>) plus an auxiliary min-stack so <code>record</code>, <code>undo</code>, <code>redo</code>, and <code>min_energy</code> all run in <code>O(1)</code>! Add a hash table (<a href="../w8/">Week 08</a>) mapping <code>pose_name &rarr; ArmPose</code> for <code>O(1)</code> expected waypoint lookup and check sorted energy lists via <a href="../w6/">binary search</a> / <a href="../w7/">merge sort</a>.</p>
+            <p>Replace full-list snapshots with two <code>Stack</code>s (or linked <code>PoseNode</code>s from <a href="../w3/">Week 03</a> + <a href="../w4/">Week 04</a>) plus an auxiliary min-stack so <code>record</code>, <code>undo</code>, and <code>redo</code> run in <code>O(1)</code> amortized (<code>O(1)</code> worst-case with <code>PoseNode</code>) and <code>min_energy</code> peeks in <code>O(1)</code>! Add a hash table (<a href="../w8/">Week 08</a>) mapping <code>pose_name &rarr; ArmPose</code> for <code>O(1)</code> expected waypoint lookup and check sorted energy lists via <a href="../w6/">binary search</a> / <a href="../w7/">merge sort</a>.</p>
           </div>
         </li>
         <li class="step-item">
@@ -301,17 +301,17 @@ class FastTeachPendant:
         raise NotImplementedError
 
     def record(self, pose):
-        """O(1) stack + min-stack push, clear redo_stack, update hash & BST."""
-        # TODO (Weeks 4, 8, 11): validate joints, push stacks, update waypoints & BST
+        """O(1) amortized stack + min-stack push, clear redo_stack, update hash &amp; BST."""
+        # TODO (Weeks 4, 8, 11): validate joints, push stacks, update waypoints &amp; BST
         raise NotImplementedError
 
     def undo(self):
-        """O(1) pop from undo_stack & min_stack, push onto redo_stack."""
+        """O(1) amortized pop from undo_stack &amp; min_stack, push onto redo_stack."""
         # TODO (Week 4/8): pop and maintain min_stack invariant
         raise NotImplementedError
 
     def redo(self):
-        """O(1) pop from redo_stack, push back onto undo_stack & min_stack."""
+        """O(1) amortized pop from redo_stack, push back onto undo_stack &amp; min_stack."""
         # TODO (Week 4/8): restore pose and update min_stack
         raise NotImplementedError
 

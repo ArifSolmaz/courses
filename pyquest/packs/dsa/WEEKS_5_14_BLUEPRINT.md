@@ -261,6 +261,7 @@
 
 ### Week 10 — Trees & Traversals (`dsa_w10_trees`)
 - **Skills:** `trees`, `recursion` · **Prereqs:** `dsa_w04_stacks_queues`, `dsa_w05_recursion` · **CORE Budget:** 50 min · **Midterm:** No
+- **Checkpoint CORE-Scope Note (Wave 4):** All 3 `dsa-w10-chk` variants test strictly CORE Week 10 skills (`dsa-w10-chk-v2-q1` assesses DFS `O(h)` call-stack space vs BFS `O(w)` queue space; zero CHALLENGE-only `tree_diameter` leakage).
 
 | Part | Item ID | Activity Type | Structure / Mode | Min | Grader RPC |
 | :--- | :--- | :--- | :--- | :-: | :--- |

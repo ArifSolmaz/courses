@@ -929,7 +929,7 @@ Every passing student must map between a complete binary tree picture and 0-inde
 - **5-min Complete Binary Tree & Array-Index Mini-Primer:** `root` (index `0`), `parent`, `left/right child`, `leaf`, `level`, `complete binary tree` (filled top-to-bottom, left-to-right with zero gaps), height $\lfloor \log_2 n \rfloor$ — stored compactly in a plain Python `list` with zero pointer objects!
 - Min-heap invariant: `heap[parent] <= heap[child]` (only `heap[0]` is guaranteed global minimum — *not* fully sorted!).
 - `_sift_up` (bubble inserted leaf up) vs `_sift_down` (move last item to index `0`, swap with the **smaller** child).
-- Bottom-up Floyd `heapify` ($O(n)$ vs $n$ pushes $O(n \log n)$) and Python's `heapq` (`heappush`, `heappop`, `heapify`).
+- Bottom-up Floyd `heapify_list(items) -> list` (returns a plain min-heap `list` in $O(n)$ vs $n$ pushes $O(n \log n)$), optional plain helper `build_min_heap(items) -> MinHeap` (zero `@classmethod`), and Python's `heapq` (`heappush`, `heappop`, `heapify`).
 
 #### 4. What to Draw on the Board
 ```text
@@ -1029,7 +1029,7 @@ assert [h.pop() for _ in range(5)] == [5, 7, 9, 12, 14]
 
 #### 10. Extension Ideas for Stronger Students
 - **PRACTICE (35m):** `dsa-w09-prac-welding-scheduler`, `dsa-w09-prac-trace-siftdown`, `dsa-w09-prac-concept-heap-ops`.
-- **CHALLENGE (35m):** `dsa-w09-chal-beat-topk` (priority stream vs repeated sort), `dsa-w09-chal-build-heap` ($O(n)$ bottom-up `heapify_list`).
+- **CHALLENGE (35m):** `dsa-w09-chal-beat-topk` (priority stream vs repeated sort), `dsa-w09-chal-build-heap` ($O(n)$ bottom-up `heapify_list(items) -> list`).
 - **AA Preview:** Priority queues power Dijkstra's shortest paths (AA W9) and A\* search (AA W10).
 
 ---
@@ -1080,9 +1080,14 @@ def tree_height(root):
     return 1 + max(tree_height(root.left), tree_height(root.right))
 
 def postorder(root):
-    if root is None:
-        return []
-    return postorder(root.left) + postorder(root.right) + [root.value]
+    out = []
+    def _walk(node):
+        if node is not None:
+            _walk(node.left)
+            _walk(node.right)
+            out.append(node.value)
+    _walk(root)
+    return out
 
 def level_order(root):
     if root is None:
@@ -1126,7 +1131,7 @@ assert level_order(t) == ["*", "+", 4, 2, 3]
 #### 9. Expected Checkpoint (`dsa-w10-chk`, 15 min, 3 randomized variants)
 - **v0:** `q1` Full traversal complexity · `q2` Canonical height (`-1`/`0`) · `c1` (`code`) `count_nodes & tree_height`.
 - **v1:** `q1` Level-order queue complexity · `q2` Predict in-order output · `c1` (`code`) `postorder(root)`.
-- **v2:** `q1` Single-pass vs repeated height calls · `q2` Predict expression tree result · `c1` (`code`) `level_order(root)`.
+- **v2:** `q1` DFS `O(h)` call-stack space vs BFS `O(w)` queue space · `q2` Predict expression tree result · `c1` (`code`) `level_order(root)`.
 
 #### 10. Extension Ideas for Stronger Students
 - **PRACTICE (35m):** `dsa-w10-prac-edge-height`, `dsa-w10-prac-traversal-uses`, `dsa-w10-prac-eval-expr`.
@@ -1490,7 +1495,7 @@ assert rg.shortest_path((0, 0), (0, 2)) is None  # wall
 > **Schedule Collision Guard:** Reserve **~2 full hours** of Week 14 for every student's live project presentation (unseen dataset + 1 live code modification + 8 Justification Questions). Keep lecture synthesis to **20–25 min** and PyQuest CORE to **35 min** (or open for self-paced completion before the Final Exam).
 
 #### 1. Minimum Learning Outcome
-Every passing student must combine multiple structures cleanly inside `FastLogIndexer` (`dict` for $O(1)$ expected sensor buckets, sorted timestamps + `bisect` for $O(\log n + k)$ time windows, size-$k$ min-heap via `heapq` for $O(n \log k)$ top-$k$ anomalies), separate upfront sort/build cost from query cost honestly on genuinely unsorted logs, and defend their own semester project using the **8 Engineering Justification Questions** + live modification on an unseen dataset.
+Every passing student must combine multiple structures cleanly inside `FastLogIndexer` (`dict` for $O(1)$ expected sensor bucket lookup + $O(k)$ copy, sorted timestamps + `bisect` for $O(\log n + k)$ time windows, size-$k$ min-heap via `heapq` for $O(n \log k)$ top-$k$ anomalies), separate upfront sort/build cost from query cost honestly on genuinely unsorted logs, and defend their own semester project using the **8 Engineering Justification Questions** + live modification on an unseen dataset.
 
 #### 2. Prerequisite Assumptions
 - **ASSUME:** All DSA W1–W13 structures + CP2 CSV/JSON (`w5`), Matplotlib (`w8`), `perf_counter()` (`w10`), modules (`w11`).
@@ -1504,16 +1509,16 @@ Every passing student must combine multiple structures cleanly inside `FastLogIn
 #### 4. What to Draw on the Board
 ```text
 Multi-Index Architecture (FastLogIndexer):
-  Unsorted logs: (ts_ms, sensor_id, level, temp_c)
+  Unsorted logs via ingest(): (ts_ms, sensor_id, level, temp_c)
       |
       +--> dict: _by_sensor[sid] -> list   | by_sensor(): O(1) exp
-      |    (upfront build: O(n) exp)       |
+      |    (upfront build: O(n) exp)       | bucket + O(k) copy
       |                                    |
-      +--> sorted copy + bisect_left/right | in_time_range(): O(log n+k)
-      |    (upfront sort: O(n log n)!)     |
+      +--> _ensure_sorted() + bisect       | in_time_range():
+      |    (upfront sort: O(n log n)!)     | O(log n + k)
       |                                    |
-      +--> heapq size-k min-heap           | top_k_hottest(): O(n log k)
-                                           | (O(k) extra RAM!)
+      +--> heapq size-k min-heap           | top_k_hottest():
+                                           | O(n log k), O(k) RAM
 
 Upfront Cost Rule: NEVER benchmark pre-sorted logs and call build O(n)!
 ```
@@ -1527,35 +1532,47 @@ def _get_ts(rec): return rec[0]
 
 class FastLogIndexer:
     def __init__(self, records=None):
+        self._records = []
         self._by_sensor = {}
-        self._sorted = []
-        self._timestamps = []
-        if records:
-            self.build(records)
+        self._by_ts = []
+        self._ts_keys = []
+        self._dirty = False
+        if records is not None:
+            for rec in records:
+                self.ingest(rec)
+            self._ensure_sorted()
 
-    def build(self, records):
-        self._by_sensor = {}
-        for rec in records:
-            sid = rec[1]
-            if sid not in self._by_sensor:
-                self._by_sensor[sid] = []
-            self._by_sensor[sid].append(rec)
-        self._sorted = sorted(records, key=_get_ts)      # Upfront O(n log n)
-        self._timestamps = [r[0] for r in self._sorted]
+    def ingest(self, record):
+        self._records.append(record)
+        sid = record[1]
+        if sid not in self._by_sensor:
+            self._by_sensor[sid] = []
+        self._by_sensor[sid].append(record)
+        self._dirty = True
+
+    def _ensure_sorted(self):
+        if self._dirty:
+            self._by_ts = sorted(self._records, key=_get_ts)  # Upfront O(n log n)
+            self._ts_keys = [r[0] for r in self._by_ts]
+            self._dirty = False
 
     def by_sensor(self, sensor_id):
-        return list(self._by_sensor.get(sensor_id, []))  # O(1) exp bucket
+        # O(1) expected bucket lookup + O(k) list copy
+        return list(self._by_sensor.get(sensor_id, []))
 
-    def in_time_range(self, t_lo, t_hi):                 # O(log n + k)
-        lo = bisect_left(self._timestamps, t_lo)
-        hi = bisect_right(self._timestamps, t_hi)
-        return self._sorted[lo:hi]
+    def in_time_range(self, t_lo, t_hi):                      # O(log n + k)
+        self._ensure_sorted()
+        if t_lo > t_hi:
+            return []
+        lo = bisect_left(self._ts_keys, t_lo)
+        hi = bisect_right(self._ts_keys, t_hi)
+        return self._by_ts[lo:hi]
 
-    def top_k_hottest(self, k):                          # O(n log k)
+    def top_k_hottest(self, k):                               # O(n log k)
         if k <= 0:
             return []
         heap = []
-        for idx, rec in enumerate(self._sorted):
+        for idx, rec in enumerate(self._records):
             entry = (rec[3], idx, rec)  # temp_c, tie-breaker idx, record
             if len(heap) < k:
                 heapq.heappush(heap, entry)
@@ -1566,9 +1583,10 @@ class FastLogIndexer:
 # --- Tests with assert ---
 logs = [(30, "S2", "WARN", 78.0), (10, "S1", "OK", 42.0), (20, "S1", "ERR", 95.0)]
 ix = FastLogIndexer(logs)
+ix.ingest((15, "S2", "WARN", 88.0))  # out-of-order ingest triggers _ensure_sorted()
 assert len(ix.by_sensor("S1")) == 2 and ix.by_sensor("NOPE") == []
-assert [r[0] for r in ix.in_time_range(10, 25)] == [10, 20]
-assert ix.top_k_hottest(2)[0][3] == 95.0
+assert [r[0] for r in ix.in_time_range(10, 25)] == [10, 15, 20]
+assert [r[3] for r in ix.top_k_hottest(2)] == [95.0, 88.0]
 ```
 
 #### 6. Common Misconceptions

@@ -115,13 +115,31 @@ Standardized all 12 remaining weekly lessons (`spring/dsa/w3/index.html` – `w1
 
 ---
 
-### Phases 10–11 — Planned Automated Test Evolutions & Final QA Gate (CG-11 & CG-12)
-Three strictly scoped intentional test evolutions queued for Wave 4 (zero relaxation of any security, zero-leak, Entrance Gate, CP1/CP2 isolation, or schema check):
-1. `tools/platform-tests/curriculum-validator.mjs` (`L1146–1153`): Evolve `dsa` expected `builtWeeks` from `[1, 2, 3, 4]` to `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]` (keeping `cp2` at `[1, 2, 3, 4]`).
-2. `tools/platform-tests/e2e-platform.mjs` (`L5550–5595`): Evolve Suite 11A to verify `#world-w1` has zero OOP (`dsa-w01-onboard` + `dsa-w01-measure-list-vs-set`) and `#world-w2` / `#play-build-dsa-w02-classes-1` hosts Python Classes Primer + Watch My Object.
-3. `tools/platform-tests/e2e-platform.mjs` (`L5735–5762`): Evolve `#graph-quest` test from static `"Opens in Week 12"` assertion to live interactive Network BFS/DFS + 8×10 Robot Occupancy Grid BFS verification.
-- **Final Verification Gate (Phase 11):** Run `curriculum-validator.mjs`, `security-scan.mjs`, `platform-smoke.mjs`, `e2e-platform.mjs`, `audit_links.py`, full Python AST/execution check over all 14 lessons + 14 notebooks + 12 projects, and Playwright responsive (`1280×800`, `390×700`) + `?print=1` checks.
-- **Out-of-Repo Private Vault Note (CG-12):** Because `pyquest/.private/` is gitignored, `pyquest/packs/dsa/WEEKS_5_14_BLUEPRINT.md` supplies the exact public-safe ID and grader contract manifest for seeding server-side `teacher_answer_keys` and `grader_cases` in Supabase outside git.
+### Wave 4 — Technical QA & 4-Persona Pedagogical Hardening (CG-11 & CG-12)
+Executed full technical QA (`curriculum-validator.mjs`, `security-scan.mjs`, `platform-smoke.mjs`, `e2e-platform.mjs`, `audit_links.py`, Playwright responsive/print sweeps) alongside an independent 4-Persona Pedagogical Audit (Weak Student, Average Student, Strong Student, Instructor), then resolved all 7 blocking defects (`B1`–`B7`), all 5 minor polish items (`M1`–`M5`), and the 3 strictly scoped platform-test updates:
+
+#### Scoped Automated Test Updates (Zero Relaxation of Security/Boundary Checks)
+1. `tools/platform-tests/curriculum-validator.mjs` (`L1146–1153`): Evolved `dsa` expected `builtWeeks` from `[1, 2, 3, 4]` to `[1..14]` (keeping `cp2` unchanged at `[1..4]`).
+2. `tools/platform-tests/e2e-platform.mjs` (`L5550–5595` & `L1484`): Evolved Suite 11A to verify `#world-w1` has zero OOP (`dsa-w01-onboard` + `dsa-w01-measure-list-vs-set`) and `#world-w2` / `#play-build-dsa-w02-classes-1` hosts Python Classes Primer + Watch My Object; evolved Suite 8E `s-dsa-review` submitted-checkpoint fixture `[1..4]` → `[1..14]` so Tier 4 CP1 review reaches live W1–W14 state.
+3. `tools/platform-tests/e2e-platform.mjs` (`L5735–5762`): Evolved Suite 11C `#graph-quest` test from static `"Opens in Week 12"` placeholder to live interactive Network BFS/DFS SVG + 8×10 Robot Occupancy Grid BFS verification.
+
+#### Blocking Fixes (`B1`–`B7`)
+- **B1 — W8 `stable_hash` Canonical Alignment (`spring/dsa/w8/index.html`):** Replaced untaught `& 0x7FFFFFFF` bitwise hashing across all 5 code blocks with canonical `h = (h * 31 + ord(ch)) % capacity`, eliminating bucket-index divergence against `Week_08.ipynb`, `DSA_INSTRUCTOR_GUIDE.md`, and PyQuest (`dsa-w08-code-stable-hash`, `dsa-w08-build-chaining`, `dsa-w08-chk-v1-c1`).
+- **B2 — W9 Untaught `@classmethod` Removal & `heapify_list` Contract (`spring/dsa/w9/index.html`, `spring/dsa/notebooks/Week_09.ipynb`, `spring/dsa/DSA_INSTRUCTOR_GUIDE.md`):** Removed untaught `@classmethod def from_list(cls, items)`; implemented standalone bottom-up `heapify_list(items) -> list` returning a valid plain min-heap `list` (matching PyQuest `dsa-w09-chal-build-heap` 1-to-1) plus plain helper `build_min_heap(items) -> MinHeap`.
+- **B3 — W10 `O(n)` DFS Traversal Pattern (`spring/dsa/w10/index.html` Lab 10.2, `spring/dsa/DSA_INSTRUCTOR_GUIDE.md`):** Replaced `O(n^2)` list concatenation (`+`) in `postorder`/`preorder` with canonical `O(n)` `out = []` + inner `_walk(node)` `out.append(node.value)`.
+- **B4 — W10 Checkpoint CORE-Only Alignment (`pyquest/packs/dsa/bank-w10-w14.js` `dsa-w10-chk-v2-q1`, `spring/dsa/DSA_INSTRUCTOR_GUIDE.md`, `pyquest/packs/dsa/WEEKS_5_14_BLUEPRINT.md`):** Replaced CHALLENGE-only `tree_diameter(root)` question with strictly CORE-aligned DFS `O(h)` call-stack space vs BFS `O(w)` queue space (zero forbidden answer-leakage keys).
+- **B5 — W11 `bst_from_sorted` Return-Type Unification (`spring/dsa/w11/index.html` Lab 11.3):** Aligned Lab 11.3 `bst_from_sorted(sorted_vals)` to return a `BST` instance (matching Lab 11.2, `Week_11.ipynb`, and PyQuest) and pass `tree.root` to `range_query`.
+- **B6 — W3–W14 Section 06 PyQuest Practice Path & Hero Chips (`spring/dsa/w3..w14/index.html`):** Synced all Section 06 cards (exact `dsa-wXX-...` IDs, CORE/PRACTICE/CHALLENGE placements, durations including W3/W4 PRACTICE `35m`) and W5/W6 hero chips (`45m PyQuest CORE`) verbatim with shipped `bank-w01-w04.js`, `bank-w05-w09.js`, and `bank-w10-w14.js`.
+- **B7 — Broken Relative Markdown Links (`spring/dsa/DSA_PREREQUISITE_MATRIX.md` Section 5.2):** Fixed all 39 relative links (`../../../fall/cp1/web/Week_XX.html` → `../../fall/cp1/web/Week_XX.html`, `../../cp2/wN/` → `../cp2/wN/`) and added a 1-line note on the extra `../` inside `spring/dsa/wN/index.html`, achieving **0 missing local files across all of `spring/dsa/`** in `tools/audit_links.py`.
+
+#### Minor Polish Fixes (`M1`–`M5`)
+- **M1 (`spring/dsa/projects/fast-log-indexer.html`, `pyquest/packs/dsa/projects-catalog.js`):** Replaced untaught `@property def ops(self)` on Project 07 `FastLogIndexer` with a plain `self.ops = 0` attribute (updated alongside `self.build_ops` / `self.query_ops`, zero `@property` across all 12 projects).
+- **M2 (`spring/dsa/DSA_INSTRUCTOR_GUIDE.md` W14):** Updated `FastLogIndexer` live-code example from `build(records)` to canonical `ingest(record)` + `_ensure_sorted()` (matching `w14/index.html`, `Week_14.ipynb`, and `dsa-w14-build-log-indexer`) and qualified `by_sensor` as `O(1)` expected bucket lookup + `O(k)` list copy.
+- **M3 (`spring/dsa/w14/index.html`):** Harmonized the 8 Engineering Justification Questions verbatim with `spring/dsa/projects/index.html` (explicitly asking for *alternative considered* and *why rejected*).
+- **M4 (`spring/dsa/w4/index.html` Lab 4.3):** Added `peek()` and `is_empty()` with `assert`s to `JobQueue` (matching `dsa-w04-prac-deque-queue` & `dsa-w04-chk-v2-c1`).
+- **M5 (`pyquest/engine/dsa-labs.js`, `spring/dsa/projects/gcode-editor.html`, `spring/dsa/projects/teach-pendant.html`):** Updated Complexity Lab series label to `"set build + lookup O(n+m) exp."` and qualified `list`-backed stack push/pop as `O(1) amortized`.
+
+- **Out-of-Repo Private Vault Note (CG-12):** Because `pyquest/.private/` is gitignored, `pyquest/packs/dsa/WEEKS_5_14_BLUEPRINT.md` supplies the exact public-safe ID and grader contract manifest for seeding server-side `teacher_answer_keys` and `grader_cases` in Supabase outside git (including the Wave 4 CORE-aligned `dsa-w10-chk-v2-q1` update).
 
 ---
 
@@ -170,5 +188,5 @@ Three strictly scoped intentional test evolutions queued for Wave 4 (zero relaxa
 | **Companion Colab Notebooks** | MOD (Phase 9) | `spring/dsa/notebooks/Week_01.ipynb` – `spring/dsa/notebooks/Week_14.ipynb` | 14 |
 | **PyQuest Shared Engine** | MOD | `pyquest/engine/{deck-mastery.js, dsa-labs.js, project-lab.js, review-bridge.js, teacher-mode.js}` | 5 |
 | **PyQuest DSA Pack & Registry** | NEW / MOD | `pyquest/packs/registry.js`, `pyquest/packs/dsa/{manifest.js, bank-w01-w04.js, algo-arena.js, projects-catalog.js, WEEKS_5_14_BLUEPRINT.md}` (MOD) + `pyquest/packs/dsa/{bank-w05-w09.js, bank-w10-w14.js}` (NEW) | 8 |
-| **Platform Tests (Queued Phase 10)** | PLANNED | `tools/platform-tests/{curriculum-validator.mjs, e2e-platform.mjs}` (3 strictly scoped evolutions) | 2 |
+| **Platform Tests (Wave 4 Scoped Updates)** | MOD (Wave 4) | `tools/platform-tests/{curriculum-validator.mjs, e2e-platform.mjs}` (3 strictly scoped evolutions) | 2 |
 | **Untouched Safety Zones** | PRESERVED | `fall/`, `spring/cp2/`, `spring/phy102/`, `aa/`, `spring/dsa/web/`, `pyquest/dsa/index.html` (`0` bytes changed) | — |

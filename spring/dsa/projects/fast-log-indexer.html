@@ -288,18 +288,16 @@ class FastLogIndexer:
         self.bus_graph = {}       # Adjacency list: dev -> list[neighbor_dev]
         self.build_ops = 0
         self.query_ops = 0
+        self.ops = 0              # Total operations: keep equal to build_ops + query_ops
         if bus_edges:
             for a, b in bus_edges:
                 self.add_bus_link(a, b)
         if records:
             self.build(records)
 
-    @property
-    def ops(self):
-        return self.build_ops + self.query_ops
-
     def reset_query_ops(self):
         self.query_ops = 0
+        self.ops = self.build_ops
 
     def add_bus_link(self, dev_a, dev_b):
         # TODO (Week 12): add undirected edge to self.bus_graph
@@ -307,15 +305,15 @@ class FastLogIndexer:
 
     def build(self, records):
         """Populate hash maps, sorted timestamp list, and dynamic BST."""
-        # TODO (Weeks 7, 8, 11): build indexes and count self.build_ops
+        # TODO (Weeks 7, 8, 11): build indexes, count self.build_ops, update self.ops
         raise NotImplementedError
 
     def by_device(self, device_id):
-        # TODO (Week 8): O(1) expected hash lookup, increment self.query_ops
+        # TODO (Week 8): O(1) expected hash lookup, increment self.query_ops &amp; self.ops
         raise NotImplementedError
 
     def by_level(self, level):
-        # TODO (Week 8): O(1) expected hash lookup, increment self.query_ops
+        # TODO (Week 8): O(1) expected hash lookup, increment self.query_ops &amp; self.ops
         raise NotImplementedError
 
     def in_time_range(self, t_start, t_end):

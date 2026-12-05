@@ -130,8 +130,8 @@
       <pre><code>def stable_hash(key, capacity):
     h = 0
     for ch in str(key):
-        h = (h * 31 + ord(ch)) &amp; 0x7FFFFFFF  # deterministic integer hash
-    return h % capacity
+        h = (h * 31 + ord(ch)) % capacity  # deterministic bucket index
+    return h
 
 buckets = [[] for _ in range(8)]
 idx = stable_hash("ENC_J1", 8)
@@ -242,8 +242,8 @@ print("ENC_J1 landed in bucket", idx, "-&gt;", buckets[idx])</code></pre>
     """Deterministic polynomial string hash compressed to 0..capacity-1."""
     h = 0
     for ch in str(key):
-        h = (h * 31 + ord(ch)) &amp; 0x7FFFFFFF
-    return h % capacity
+        h = (h * 31 + ord(ch)) % capacity
+    return h
 
 
 class ChainingHashTable:
@@ -328,8 +328,8 @@ print(f"  size={len(ht)} | cap={ht._capacity} | load_factor={ht.load_factor():.2
 def stable_hash(key, capacity):
     h = 0
     for ch in str(key):
-        h = (h * 31 + ord(ch)) &amp; 0x7FFFFFFF
-    return h % capacity
+        h = (h * 31 + ord(ch)) % capacity
+    return h
 
 
 class LinearProbingHashTable:
@@ -503,8 +503,8 @@ print(f"  alpha={lp.load_factor():.2f} | effective_load={lp.effective_load():.2f
     def stable_hash(s, m):
         h = 0
         for ch in s:
-            h = (h * 31 + ord(ch)) &amp; 0x7FFFFFFF
-        return h % m
+            h = (h * 31 + ord(ch)) % m
+        return h
 
     # 1. Separate chaining (good hash): O(n) expected total
     buckets = [[] for _ in range(cap)]
@@ -573,8 +573,8 @@ print(f"  alpha={lp.load_factor():.2f} | effective_load={lp.effective_load():.2f
         <pre><code>def stable_hash(key, capacity):
     h = 0
     for ch in str(key):
-        h = (h * 31 + ord(ch)) &amp; 0x7FFFFFFF
-    return h % capacity
+        h = (h * 31 + ord(ch)) % capacity
+    return h
 
 
 class ChainingHashTable:
@@ -673,35 +673,37 @@ print("  calibrated J1_ENC(10.5) =", calibrate_reading(cal, "J1_ENC", 10.5))
           <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
           <div class="value">Finish in lab</div>
           <ul>
-            <li>Build It: <code>ChainingHashTable</code> with $2\times$ rehash (15 min)</li>
-            <li>Build It: <code>LinearProbingHashTable</code> with <code>_DELETED</code> tombstones (15 min)</li>
-            <li>Trace / Hash Depot: watch probe chains &amp; tombstone bug live (10 min)</li>
-            <li>Complexity Lab: measure load-factor impact on probe counts (10 min)</li>
+            <li><code>dsa-w08-code-stable-hash</code>: Inside <code>dict</code> &amp; <code>set</code>: Deterministic <code>stable_hash(key, capacity)</code> (10 min)</li>
+            <li><code>dsa-w08-build-chaining</code>: Build It: <code>ChainingHashTable</code> (<code>put</code>, <code>get</code>, <code>delete</code>, <code>__contains__</code>) (15 min)</li>
+            <li><code>dsa-w08-trace-tombstone</code>: Watch It: Linear Probing Collisions &amp; Tombstones (10 min)</li>
+            <li><code>dsa-w08-measure-list-vs-hash</code>: Measure It: Linear List Scan vs Hash-Table Lookup (15 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#world-w8">Open Week 8 CORE &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
           <div class="value">Reinforce edge cases</div>
           <ul>
-            <li>Overwrite existing key without duplicating entries (10 min)</li>
-            <li>Delete missing key &amp; support <code>key in table</code> (<code>__contains__</code>) (10 min)</li>
-            <li>Wrap-around probing &amp; reusing tombstone slots safely (10 min)</li>
+            <li><code>dsa-w08-prac-linear-probing</code>: Build It: <code>LinearProbingHashTable</code> with Tombstones (15 min)</li>
+            <li><code>dsa-w08-prac-trace-fix-tombstone</code>: Watch &amp; Fix: Broken Linear Probing Delete (10 min)</li>
+            <li><code>dsa-w08-prac-concept-loadfactor</code>: Load Factor, Effective Occupancy &amp; Worst-Case Collisions (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#algo-arena">Open Hash Depot &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
+          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 35 min)</span>
           <div class="value">Beat the baseline</div>
           <ul>
-            <li>Beat linear serial lookup under op budget with dynamic rehash (15 min)</li>
-            <li>Compare clustering of a weak vs polynomial hash function (15 min)</li>
+            <li><code>dsa-w08-chal-beat-collision</code>: Beat the Reference: Fixing a Collision Storm in <code>PartCatalog</code> (15 min)</li>
+            <li><code>dsa-w08-chal-chaining-rehash</code>: Automatic Doubling Rehash on <code>ChainingHashTable</code> (20 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
         </div>
       </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w08-chk</code> &mdash; Week 8 Checkpoint &middot; Hash Tables, Collisions &amp; Tombstones (15 min).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>

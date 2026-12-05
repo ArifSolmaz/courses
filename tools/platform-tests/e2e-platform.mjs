@@ -1481,7 +1481,7 @@ function createStep2MockSupabase() {
     [
       `${DSA_REVIEW_CLASS_ID}:s-dsa-review`,
       Object.fromEntries(
-        [1, 2, 3, 4].map((wk) => [
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map((wk) => [
           String(wk),
           {
             week: wk,
@@ -5547,7 +5547,7 @@ async function main() {
           };
         });
 
-        // Navigate to Week 1 (#world-w1): verify 4-part tabs, dsa-w01-onboard & dsa-w01-classes-1 Python Classes Primer
+        // Navigate to Week 1 (#world-w1): verify 4-part tabs, dsa-w01-onboard & dsa-w01-measure-list-vs-set with zero OOP
         await page.evaluate(() => { location.hash = "#world-w1"; });
         await page.waitForSelector(".pq-part-tabs", { timeout: 10000 });
         const dsaW1Audit = await page.evaluate(() => {
@@ -5555,20 +5555,42 @@ async function main() {
           const mainText = document.querySelector("#main")?.innerText || "";
           const hrefs = [...document.querySelectorAll("#main a[href]")].map((a) => a.getAttribute("href") || "");
           const pack = PQ.getActivePack();
-          const hasOnboard = ((pack && pack.items) || []).some((it) => it.id === "dsa-w01-onboard");
-          const hasClassesPrimer = ((pack && pack.items) || []).some((it) => it.id === "dsa-w01-classes-1");
+          const allItems = (pack && pack.items) || [];
+          const w1Items = allItems.filter((it) => Number(it.week || it.w) === 1);
+          const hasOnboard = allItems.some((it) => it.id === "dsa-w01-onboard");
+          const hasMeasureListVsSet = allItems.some((it) => it.id === "dsa-w01-measure-list-vs-set");
+          const w1ZeroOop = !w1Items.some(
+            (it) =>
+              /\bclass\s+\w+/.test(String(it.starter || it.starter_code || it.code || "")) ||
+              (Array.isArray(it.skills) && it.skills.includes("classes_primer")) ||
+              it.activity_type === "build_structure"
+          );
           return {
             tabs,
             mainText,
-            hasOnboardLink: hrefs.some((h) => h.includes("dsa-w01-onboard")) || /Benchmark|Onboard|count_ops/i.test(mainText),
-            hasClassesLink: hrefs.some((h) => h.includes("dsa-w01-classes-1")) || /Classes Primer/i.test(mainText),
+            hasOnboardLink: hrefs.some((h) => h.includes("dsa-w01-onboard")) || /Linear Scan|Benchmark|Onboard|count_ops/i.test(mainText),
+            hasMeasureLink: hrefs.some((h) => h.includes("dsa-w01-measure-list-vs-set")) || /list vs set/i.test(mainText),
             hasOnboard,
-            hasClassesPrimer,
+            hasMeasureListVsSet,
+            w1ZeroOop,
           };
         });
 
-        // Open Python Classes Primer (#play-build-dsa-w01-classes-1) & verify BUILD Class Contract + Watch My Object
-        await page.evaluate(() => { location.hash = "#play-build-dsa-w01-classes-1"; });
+        // Navigate to Week 2 (#world-w2) & open Python Classes Primer (#play-build-dsa-w02-classes-1) to verify BUILD Class Contract + Watch My Object
+        await page.evaluate(() => { location.hash = "#world-w2"; });
+        await page.waitForSelector(".pq-part-tabs", { timeout: 10000 });
+        const dsaW2Audit = await page.evaluate(() => {
+          const mainText = document.querySelector("#main")?.innerText || "";
+          const hrefs = [...document.querySelectorAll("#main a[href]")].map((a) => a.getAttribute("href") || "");
+          const pack = PQ.getActivePack();
+          const hasClassesPrimer = ((pack && pack.items) || []).some((it) => it.id === "dsa-w02-classes-1");
+          return {
+            hasClassesPrimer,
+            hasClassesLink: hrefs.some((h) => h.includes("dsa-w02-classes-1")) || /Classes Primer/i.test(mainText),
+          };
+        });
+
+        await page.evaluate(() => { location.hash = "#play-build-dsa-w02-classes-1"; });
         await page.waitForSelector('[data-pq-run-build="true"]', { timeout: 10000 });
         const classesPrimerAudit = await page.evaluate(() => ({
           mainText: document.querySelector("#main")?.innerText || "",
@@ -5577,7 +5599,7 @@ async function main() {
         }));
 
         check(
-          'step6-dsa-home-w1-classes: displays "Think algorithmically", zero CP1-only modes, W1-W4 ready, W1 4-part tabs, onboard & Python Classes Primer + frozen globals',
+          'step6-dsa-home-w1-classes: displays "Think algorithmically", zero CP1-only modes, W1-W4 ready, W1 4-part tabs (onboard + list-vs-set, zero OOP), W2 Python Classes Primer + frozen globals',
           dsaHomeAudit.courseId === "dsa" &&
             dsaHomeAudit.mainText.includes("Think algorithmically") &&
             !dsaHomeAudit.hasForbiddenNav &&
@@ -5586,12 +5608,15 @@ async function main() {
             dsaHomeAudit.arenaFrozen &&
             ["core", "practice", "challenge", "checkpoint"].every((t) => dsaW1Audit.tabs.includes(t)) &&
             dsaW1Audit.hasOnboard &&
-            dsaW1Audit.hasClassesPrimer &&
+            dsaW1Audit.hasMeasureListVsSet &&
             dsaW1Audit.hasOnboardLink &&
-            dsaW1Audit.hasClassesLink &&
+            dsaW1Audit.hasMeasureLink &&
+            dsaW1Audit.w1ZeroOop &&
+            dsaW2Audit.hasClassesPrimer &&
+            dsaW2Audit.hasClassesLink &&
             classesPrimerAudit.hasWatchBtn &&
             /class\s+\w+/i.test(classesPrimerAudit.editorVal),
-          `readyWeeks=[${dsaHomeAudit.readyWeeks.join(",")}], tabs=[${dsaW1Audit.tabs.join(",")}], labsFrozen=${dsaHomeAudit.labsFrozen}, arenaFrozen=${dsaHomeAudit.arenaFrozen}`
+          `readyWeeks=[${dsaHomeAudit.readyWeeks.join(",")}], tabs=[${dsaW1Audit.tabs.join(",")}], w1ZeroOop=${dsaW1Audit.w1ZeroOop}, labsFrozen=${dsaHomeAudit.labsFrozen}, arenaFrozen=${dsaHomeAudit.arenaFrozen}`
         );
 
         // 11B. Complete #diagnostic (dsa-diag-warmup): counts_toward_grade = false, weak skills route to BOTH CP1 & CP2 review
@@ -5732,16 +5757,28 @@ async function main() {
           };
         });
 
-        // Visit #graph-quest (Week 12 unlock notice)
+        // Visit #graph-quest (live interactive Network BFS/DFS SVG & Robot Occupancy Grid BFS workbench)
         await page.evaluate(() => { location.hash = "#graph-quest"; });
-        await page.waitForFunction(
-          () => /Opens in Week 12/i.test(document.querySelector("#main")?.innerText || ""),
-          { timeout: 10000 }
-        );
-        const graphQuestText = await page.locator("#main").innerText();
+        await page.waitForSelector('[data-pq-gq-panel="network"] .pq-gq-stage svg', { timeout: 10000 });
+        await page.click('[data-pq-gq-net-step="true"]');
+        const graphNetAudit = await page.evaluate(() => ({
+          hasNetworkSvg: Boolean(document.querySelector('[data-pq-gq-panel="network"] .pq-gq-stage svg')),
+          hasBfsBtn: Boolean(document.querySelector('[data-pq-gq-algo="bfs"]')),
+          hasDfsBtn: Boolean(document.querySelector('[data-pq-gq-algo="dfs"]')),
+          hasLateBugToggle: Boolean(document.querySelector('[data-pq-gq-late-bug="true"]')),
+          text: document.querySelector("#main")?.innerText || "",
+        }));
+        await page.click('[data-pq-gq-tab="grid"]');
+        await page.waitForSelector('[data-pq-gq-panel="grid"] [data-pq-gq-grid-step="true"]', { timeout: 10000 });
+        await page.click('[data-pq-gq-grid-step="true"]');
+        const graphGridAudit = await page.evaluate(() => ({
+          cellCount: document.querySelectorAll('[data-pq-gq-panel="grid"] [data-pq-grid-cell]').length,
+          hasRunBtn: Boolean(document.querySelector('[data-pq-gq-grid-run="true"]')),
+          text: document.querySelector("#main")?.innerText || "",
+        }));
 
         check(
-          'step6-dsa-build-watch-measure-graph: #structure-lab, #trace-it (real SVG + scrubber), #complexity-lab (count_ops SVG + Big-O buttons) & #graph-quest (W12 notice) all work cleanly',
+          'step6-dsa-build-watch-measure-graph: #structure-lab, #trace-it (real SVG + scrubber), #complexity-lab (count_ops SVG + Big-O buttons) & live #graph-quest (Network BFS/DFS SVG + Grid BFS) all work cleanly',
           /DynamicArray/.test(structLabText) &&
             /LinkedList|RobotTrail/.test(structLabText) &&
             /RingBuffer/.test(structLabText) &&
@@ -5757,9 +5794,15 @@ async function main() {
             measureTaskAudit.tableRows >= 4 &&
             measureTaskAudit.choices.length >= 5 &&
             measureTaskAudit.selected === "true" &&
-            /Opens in Week 12/i.test(graphQuestText) &&
-            /Graphs \(BFS\/DFS\)/i.test(graphQuestText),
-          `traceSteps=${traceAudit.maxStep}, compRows=${compLabAudit.rowCount}, bigO=[${measureTaskAudit.choices.join(",")}], graphW12=ok`
+            graphNetAudit.hasNetworkSvg &&
+            graphNetAudit.hasBfsBtn &&
+            graphNetAudit.hasDfsBtn &&
+            graphNetAudit.hasLateBugToggle &&
+            !/Opens in Week 12/i.test(graphNetAudit.text) &&
+            graphGridAudit.cellCount === 80 &&
+            graphGridAudit.hasRunBtn &&
+            /Robot Occupancy Grid/i.test(graphGridAudit.text),
+          `traceSteps=${traceAudit.maxStep}, compRows=${compLabAudit.rowCount}, bigO=[${measureTaskAudit.choices.join(",")}], graphNetSvg=${graphNetAudit.hasNetworkSvg}, gridCells=${graphGridAudit.cellCount}`
         );
 
         // 11D. Verify #algo-arena (Sorting Arena, Stack/Queue Command Centre, Hash Depot, BST Sandbox) + capture step6-dsa-algo-arena.png

@@ -652,13 +652,26 @@ def count_ops(n):
         self.right = right
 
 
+class BST:
+    def __init__(self):
+        self.root = None
+        self._size = 0
+
+    def __len__(self):
+        return self._size
+
+
 def bst_from_sorted(sorted_vals):
+    """Build a minimum-height BST instance from sorted values in O(n) time."""
+    tree = BST()
     def _build(lo, hi):
         if lo &gt; hi:
             return None
         mid = (lo + hi) // 2
+        tree._size += 1
         return BSTNode(sorted_vals[mid], _build(lo, mid - 1), _build(mid + 1, hi))
-    return _build(0, len(sorted_vals) - 1)
+    tree.root = _build(0, len(sorted_vals) - 1)
+    return tree
 
 
 def range_query(root, lo, hi):
@@ -678,11 +691,12 @@ def range_query(root, lo, hi):
 
 # --- Tests with assert ---
 setpoints_mv = [100, 120, 150, 180, 210, 240, 270, 300, 330]
-root = bst_from_sorted(setpoints_mv)
-band = range_query(root, 140, 250)
-assert root.value == 210
+tree = bst_from_sorted(setpoints_mv)
+band = range_query(tree.root, 140, 250)
+assert isinstance(tree, BST) and len(tree) == 9
+assert tree.root.value == 210
 assert band == [150, 180, 210, 240]
-assert range_query(root, 400, 500) == []
+assert range_query(tree.root, 400, 500) == []
 print("Active setpoints in [140, 250] mV:", band)
 </code></pre>
       </div>
@@ -698,21 +712,21 @@ print("Active setpoints in [140, 250] mV:", band)
           <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
           <div class="value">Finish in lab</div>
           <ul>
-            <li>Build <code>BST</code> (<code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>) (15 min)</li>
-            <li>Build 3-case <code>BST.delete</code> (0/1/2 children) (15 min)</li>
-            <li>Trace balanced vs sorted degenerate chain (10 min)</li>
-            <li>Measure search ops: balanced vs sorted BST (10 min)</li>
+            <li><code>dsa-w11-build-bst-core</code>: Build It: <code>BSTNode</code> &amp; <code>BST</code> (<code>insert</code>, <code>contains</code>, <code>min_value</code>, <code>inorder</code>) (15 min)</li>
+            <li><code>dsa-w11-build-bst-delete</code>: Build It: <code>BST</code> 3-Case <code>delete(value)</code> (15 min)</li>
+            <li><code>dsa-w11-trace-bst-skew</code>: Watch It: Balanced vs Degenerate BST Shape (10 min)</li>
+            <li><code>dsa-w11-measure-bst-order</code>: Measure It: Balanced vs Sorted-Input BST Build &amp; Lookup (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#world-w11">Open Week 11 CORE &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
           <div class="value">Invariants &amp; Sandbox</div>
           <ul>
-            <li>Validate global BST bounds (<code>is_valid_bst</code>) (10 min)</li>
-            <li>Delete root with 2 children &amp; duplicate keys (10 min)</li>
-            <li>Compare insertion orders in BST Sandbox (10 min)</li>
+            <li><code>dsa-w11-prac-valid-bst</code>: Validate BST Invariant: Global Bounds Trap (15 min)</li>
+            <li><code>dsa-w11-prac-delete-root</code>: Watch &amp; Fix: Broken 2-Child BST Root Deletion (10 min)</li>
+            <li><code>dsa-w11-prac-bst-height-cost</code>: Why BST Bounds Always Say $O(h)$ (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#algo-arena">Open BST Sandbox (Algo Arena) &rarr;</a>
         </div>
@@ -721,12 +735,14 @@ print("Active setpoints in [140, 250] mV:", band)
           <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
           <div class="value">Beat the skewed chain</div>
           <ul>
-            <li><code>bst_from_sorted</code> beating skewed lookup budget (15 min)</li>
-            <li>Pruned <code>range_query(lo, hi)</code> in $O(h + k)$ (15 min)</li>
+            <li><code>dsa-w11-chal-measure-lookup</code>: Complexity Lab: Single BST Lookup (Balanced $O(\log n)$ vs Skewed $O(n)$) (15 min)</li>
+            <li><code>dsa-w11-chal-range-query</code>: Pruned BST Calibration Range Query (15 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
         </div>
       </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w11-chk</code> &mdash; Week 11 Checkpoint &middot; Binary Search Trees (15 min).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>

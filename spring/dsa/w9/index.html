@@ -88,7 +88,7 @@
         <li>Use core complete binary tree vocabulary (<code>root</code>, <code>parent</code>, <code>left</code>/<code>right</code> child, <code>leaf</code>, <code>level</code>, <code>height</code>) and map every node to a 0-indexed Python list slot.</li>
         <li>Explain the Priority Queue ADT and compare unsorted lists, sorted lists, and binary min-heaps on <code>push</code>, <code>peek</code>, and <code>pop</code>.</li>
         <li>Trace <code>push</code> (sift-up), <code>pop</code> (sift-down), and bottom-up <code>heapify</code> ($O(n)$) step by step on paper.</li>
-        <li>Implement an array-backed <code>MinHeap</code> class (<code>push</code>, <code>pop</code>, <code>peek</code>, <code>__len__</code>, <code>from_list</code> / <code>heapify_list</code>) verified with <code>assert</code> tests.</li>
+        <li>Implement an array-backed <code>MinHeap</code> class (<code>push</code>, <code>pop</code>, <code>peek</code>, <code>__len__</code>), standalone <code>heapify_list(items)</code> returning a min-heap <code>list</code>, and <code>build_min_heap(items)</code> verified with <code>assert</code> tests.</li>
         <li>Build a <code>WeldingTaskScheduler</code> using Python's <code>heapq</code> and explain lexicographic tuple tie-breaking with <code>(priority, seq, job_id)</code>.</li>
         <li>Compare heap operations empirically against unsorted list scans using instrumented operation counts.</li>
       </ul>
@@ -299,9 +299,9 @@ print(is_min_heap([10, 18, 14, 12, 25, 22]))  # False (18 &gt; 12)</code></pre>
     <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
     <section id="implementation" aria-labelledby="h-implementation">
       <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
-      <p>Below is our canonical <code>MinHeap</code> class supporting <code>push</code>, <code>pop</code>, <code>peek</code>, <code>__len__</code>, classmethod <code>MinHeap.from_list(items)</code>, and helper <code>heapify_list(items)</code>. Run the lab and inspect every <code>assert</code> check, including empty-heap <code>IndexError</code> guards and duplicates.</p>
+      <p>Below is our canonical <code>MinHeap</code> class supporting <code>push</code>, <code>pop</code>, <code>peek</code>, and <code>__len__</code>, alongside standalone bottom-up <code>heapify_list(items)</code> (returning a valid min-heap plain <code>list</code>) and helper <code>build_min_heap(items)</code>. Run the lab and inspect every <code>assert</code> check, including empty-heap <code>IndexError</code> guards and duplicates.</p>
 
-      <div class="py-cell" data-py-cell data-title="Lab 9.1: Canonical MinHeap class + heapify_list + Tests with assert">
+      <div class="py-cell" data-py-cell data-title="Lab 9.1: Canonical MinHeap class + heapify_list &amp; build_min_heap + Tests">
         <pre><code>class MinHeap:
     """Array-backed binary min-heap using 0-based index arithmetic."""
 
@@ -360,21 +360,39 @@ print(is_min_heap([10, 18, 14, 12, 25, 22]))  # False (18 &gt; 12)</code></pre>
             self._data[i], self._data[smallest] = self._data[smallest], self._data[i]
             i = smallest
 
-    @classmethod
-    def from_list(cls, items):
-        heap = cls()
-        heap._data = list(items)
-        for i in range(len(heap._data) // 2 - 1, -1, -1):
-            heap._sift_down(i)
-        return heap
-
     def __repr__(self):
         return f"MinHeap({self._data})"
 
 
 def heapify_list(items):
-    """Build a MinHeap from an existing list in O(n) comparisons."""
-    return MinHeap.from_list(items)
+    """Build and return a valid min-heap plain list bottom-up in O(n) time."""
+    arr = items[:]
+    n = len(arr)
+
+    def _sift_down(i):
+        while True:
+            left = 2 * i + 1
+            right = 2 * i + 2
+            smallest = i
+            if left &lt; n and arr[left] &lt; arr[smallest]:
+                smallest = left
+            if right &lt; n and arr[right] &lt; arr[smallest]:
+                smallest = right
+            if smallest == i:
+                break
+            arr[i], arr[smallest] = arr[smallest], arr[i]
+            i = smallest
+
+    for i in range(n // 2 - 1, -1, -1):
+        _sift_down(i)
+    return arr
+
+
+def build_min_heap(items):
+    """Build a MinHeap instance from an existing list in O(n) time."""
+    heap = MinHeap()
+    heap._data = heapify_list(items)
+    return heap
 
 
 # --- Tests with assert ---
@@ -386,14 +404,22 @@ try:
 except IndexError:
     pass
 
-h = heapify_list([40, 20, 35, 10, 15, 5])
+raw = [40, 20, 35, 10, 15, 5]
+heap_arr = heapify_list(raw)
+assert isinstance(heap_arr, list)
+assert raw == [40, 20, 35, 10, 15, 5]  # caller input not mutated
+assert heap_arr == [5, 10, 35, 20, 15, 40]
+for idx in range(1, len(heap_arr)):
+    assert heap_arr[(idx - 1) // 2] &lt;= heap_arr[idx]
+
+h = build_min_heap(raw)
 assert len(h) == 6 and h.peek() == 5
 h.push(8)
 h.push(10)  # duplicate value
 popped = [h.pop() for _ in range(len(h))]
 assert popped == [5, 8, 10, 10, 15, 20, 35, 40]
 assert len(h) == 0
-print("Lab 9.1 passed! Popped order:", popped)
+print("Lab 9.1 passed! heapify_list:", heap_arr, "| Popped order:", popped)
 </code></pre>
       </div>
     </section>
@@ -621,35 +647,37 @@ print("Lab 9.2 passed! Dispatch order:", order)
           <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
           <div class="value">Finish in lab</div>
           <ul>
-            <li>Array-index formulas &amp; heap invariant check (10 min)</li>
-            <li>Build <code>MinHeap</code> (<code>push</code>, <code>peek</code>, <code>pop</code>) (15 min)</li>
-            <li>Trace <code>MinHeap</code> sift-up &amp; sift-down swaps (10 min)</li>
-            <li>Measure heap dispatch vs unsorted list scan (15 min)</li>
+            <li><code>dsa-w09-predict-heap-indices</code>: Warm-Up: Binary Heap Array-Index Formulas (10 min)</li>
+            <li><code>dsa-w09-build-minheap</code>: Build It: Array-Backed <code>MinHeap</code> (<code>push</code>, <code>pop</code>, <code>peek</code>) (15 min)</li>
+            <li><code>dsa-w09-trace-heap</code>: Watch It: Tracing Sift-Up &amp; Sift-Down in <code>MinHeap</code> (10 min)</li>
+            <li><code>dsa-w09-measure-list-vs-heap</code>: Measure It: Unsorted List Scan vs Min-Heap Priority Extraction (15 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#world-w9">Open Week 9 CORE &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
           <div class="value">Edge cases &amp; scheduler</div>
           <ul>
-            <li>Empty-heap guards &amp; single-item <code>pop</code> (10 min)</li>
-            <li>1-child vs 2-child sift-down edge cases (10 min)</li>
-            <li><code>WeldingTaskScheduler</code> FIFO tie-breaking (10 min)</li>
+            <li><code>dsa-w09-prac-welding-scheduler</code>: Build It: <code>WeldingTaskScheduler</code> with FIFO Tie-Breaking (15 min)</li>
+            <li><code>dsa-w09-prac-trace-siftdown</code>: Watch &amp; Fix: Broken <code>MinHeap._sift_down()</code> (10 min)</li>
+            <li><code>dsa-w09-prac-concept-heap-ops</code>: What a Binary Heap Guarantees (and Does Not Guarantee) (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#trace-it">Open Trace It &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
+          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 35 min)</span>
           <div class="value">Beat the baseline</div>
           <ul>
-            <li>Top-$k$ sensor alerts beating full sort (15 min)</li>
-            <li>Bottom-up $O(n)$ <code>heapify_list</code> benchmark (15 min)</li>
+            <li><code>dsa-w09-chal-beat-topk</code>: Beat the Reference: Priority Dispatch Stream vs Repeated Sort (15 min)</li>
+            <li><code>dsa-w09-chal-build-heap</code>: Bottom-Up $O(n)$ <code>heapify_list(items)</code> (20 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
         </div>
       </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w09-chk</code> &mdash; Week 9 Checkpoint &middot; Binary Heaps &amp; Priority Queues (15 min).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>
@@ -708,10 +736,10 @@ print("Lab 9.2 passed! Dispatch order:", order)
             <span class="level-badge level-standard">Standard</span>
             <h3 class="exercise-title">Exercise 4: Implement <code>heapsort(items)</code> using <code>MinHeap</code></h3>
           </div>
-          <p>Using <code>heapify_list(items)</code>, build a heap and pop all $n$ items into a sorted list. State the time complexity of the build phase and the pop phase.</p>
+          <p>Using <code>build_min_heap(items)</code>, build a <code>MinHeap</code> and pop all $n$ items into a sorted list. State the time complexity of the build phase and the pop phase.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p><code>h = heapify_list(items); return [h.pop() for _ in range(len(h))]</code>. Building takes $O(n)$ via bottom-up heapify; popping $n$ items takes $O(n \log n)$; total time is $O(n \log n)$.</p>
+            <p><code>h = build_min_heap(items); return [h.pop() for _ in range(len(h))]</code>. Building takes $O(n)$ via bottom-up <code>heapify_list</code>; popping $n$ items takes $O(n \log n)$; total time is $O(n \log n)$.</p>
           </details>
         </article>
 

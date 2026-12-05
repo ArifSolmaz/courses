@@ -2460,7 +2460,7 @@
         driverTemplate: "data = list(range(n))\nqueries = list(range(n))\nresult = count_hits(data, queries)"
       },
       seriesB: {
-        label: "set build + lookup O(n+m)",
+        label: "set build + lookup O(n+m) exp.",
         color: "#0f766e",
         code: "def count_hits(items, queries):\n    lookup = set(items)\n    hits = 0\n    for q in queries:\n        if q in lookup:\n            hits += 1\n    return hits\n",
         driverTemplate: "data = list(range(n))\nqueries = list(range(n))\nresult = count_hits(data, queries)"

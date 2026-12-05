@@ -236,16 +236,16 @@ for rec in records:
       <p>Your semester project comes from the active <a href="../projects/">12-Project DSA Projects Hub</a> (graded internally as <strong>30% PyQuest 5 milestones</strong> + <strong>30% random studio demos</strong> + <strong>40% final live presentation</strong>; passing the final live presentation on an unseen dataset + live code modification is required to pass the project). <em>(Note: four archived legacy notebooks in <code>web/Week_05_P1..P4</code> remain solely as optional background reading &mdash; always follow your active specification on the <a href="../projects/">Projects Hub</a>.)</em></p>
 
       <div class="callout callout-info">
-        <span class="callout-label">8-Question Engineering Justification Rubric (Live Presentations &amp; Reports)</span>
+        <span class="callout-label">The 8 Engineering Justification Questions (All 12 Projects)</span>
         <ol>
-          <li><strong>Workload &amp; Bottleneck:</strong> Which queries or updates dominate your system, and what was your Week 4 naive baseline's Big-O bottleneck?</li>
-          <li><strong>Data Structures &amp; Invariants:</strong> Which structures did you choose, and what exact invariant does each class maintain?</li>
-          <li><strong>Honest Analytical Bounds:</strong> What are the time and space bounds &mdash; explicitly stating <em>worst-case</em>, <em>expected</em>, <em>amortized</em>, or <em>$O(h)$</em> qualifiers?</li>
-          <li><strong>Upfront Build &amp; Break-Even:</strong> What is the upfront sort or index-build cost, and roughly how many queries are needed before indexing pays off?</li>
-          <li><strong>Memory Trade-Off:</strong> How much extra RAM do secondary indexes or fixed-capacity buffers require?</li>
-          <li><strong>Empirical Verification:</strong> Do your instrumented <code>count_ops</code> curves and batched <code>time.perf_counter()</code> runs across growing $n$ agree with your analytical prediction?</li>
-          <li><strong>Edge Cases &amp; Tests:</strong> Which boundary inputs (empty data, missing IDs, duplicates, sorted-input BST skew, unreachable grid targets) did you verify with <code>assert</code>?</li>
-          <li><strong>Failure Modes &amp; Next-Year Boundary:</strong> Under what workload would your design degrade (e.g., hash collisions, dynamic out-of-order inserts, weighted terrain), and what comes next in Year 3 <a href="../../../aa/">Algorithm Analysis</a>?</li>
+          <li><strong>What data are you storing?</strong> Name your record fields, key types, and input sizes (<code>n</code>, <code>m</code>, <code>V</code>, <code>E</code>, <code>R &times; C</code>).</li>
+          <li><strong>Which operations run most frequently?</strong> Identify the hot path (lookups, priority dispatch, range queries, sliding windows, or reachability checks).</li>
+          <li><strong>Which data structure or algorithm did you choose?</strong> State the exact structure for each operation (e.g., hash table, binary min-heap, BST, monotonic deque/stack, or unweighted BFS).</li>
+          <li><strong>Why does it fit those operations?</strong> Give honest Big-O bounds with required qualifiers (<code>O(1)</code> expected vs <code>O(n)</code> worst for hashing, <code>O(1)</code> amortized for array append, <code>O(h)</code> for unbalanced BSTs).</li>
+          <li><strong>What alternative structure did you consider?</strong> Compare against a concrete alternative (e.g., plain list, sorted list + binary search, adjacency matrix, or full sort).</li>
+          <li><strong>Why did you reject that alternative?</strong> Pinpoint the exact scaling cliff, shift penalty, memory cost, or dynamic-update limitation that ruled it out.</li>
+          <li><strong>How did you verify correctness with <code>assert</code> tests?</strong> Show unit tests covering empty inputs, single items, duplicates, ties, missing keys, and unreachable/blocked paths.</li>
+          <li><strong>What measured evidence supports your choice?</strong> Present before-vs-after <code>self.ops</code> operation-count curves and batched <code>time.perf_counter()</code> timings across growing input sizes <code>n</code>, including any upfront index-build break-even point.</li>
         </ol>
       </div>
     </section>
@@ -626,20 +626,20 @@ print(f"{queries} mixed queries -&gt; Indexed query: {fast_ms:.3f} ms | Build+Qu
           <span class="label">CORE &middot; In-Class (3 items &middot; 35 min)</span>
           <div class="value">Light synthesis track</div>
           <ul>
-            <li>14-week data-structure selection matrix (10 min)</li>
-            <li>Build <code>FastLogIndexer</code> core methods (15 min)</li>
-            <li>Measure indexed vs brute-force scaling (10 min)</li>
+            <li><code>dsa-w14-concept-ds-selection</code>: Engineering Design: Choosing Data Structures for Mixed Workloads (10 min)</li>
+            <li><code>dsa-w14-build-log-indexer</code>: Build It: <code>FastLogIndexer</code> (<code>dict</code> + <code>bisect</code> + <code>heapq</code>) (15 min)</li>
+            <li><code>dsa-w14-measure-indexer-vs-scan</code>: Measure It: Indexed Sensor Lookups vs Linear Log Scans (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#world-w14">Open Week 14 CORE &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 25 min)</span>
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
           <div class="value">Capstone edge cases</div>
           <ul>
-            <li>Empty logs &amp; unknown sensor ID guards (10 min)</li>
-            <li><code>top_k_hottest</code> when <code>k == 0</code> or <code>k &gt; n</code> (10 min)</li>
-            <li>Honest build-cost &amp; trade-off review (5 min)</li>
+            <li><code>dsa-w14-prac-indexer-edges</code>: <code>FastLogIndexer</code> Edge Cases: Empty Log, Unknown Sensor &amp; Large <code>k</code> (10 min)</li>
+            <li><code>dsa-w14-prac-honest-benchmark</code>: Capstone Defense: Honest Complexity &amp; Measurement Claims (10 min)</li>
+            <li><code>dsa-w14-prac-structure-match</code>: Capstone Trade-Offs: Matching Mechatronics Scenarios to ADTs (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
         </div>
@@ -648,12 +648,14 @@ print(f"{queries} mixed queries -&gt; Indexed query: {fast_ms:.3f} ms | Build+Qu
           <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
           <div class="value">Beat the baseline</div>
           <ul>
-            <li>Combined workload beating naive scan budget (15 min)</li>
-            <li>Sliding-window peak monitor ($O(n)$ vs $O(n \cdot W)$) (15 min)</li>
+            <li><code>dsa-w14-chal-beat-log-workload</code>: Beat the Reference: Indexed Multi-Query Log Workload (15 min)</li>
+            <li><code>dsa-w14-chal-sliding-window-max</code>: Vibration Spike Detector: $O(n)$ Monotonic Deque Window Max (15 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#projects">Open Project Lab &rarr;</a>
         </div>
       </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w14-chk</code> &mdash; Week 14 Checkpoint &middot; Capstone Systems &amp; Trade-Offs (15 min).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying for the Final Exam. All exercises appear automatically in print view.</p>

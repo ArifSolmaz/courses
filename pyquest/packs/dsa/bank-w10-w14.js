@@ -851,16 +851,16 @@
               "activity_type": "concept",
               "activity_family": "quiz",
               "kind": "concept",
-              "title": "Single-Pass vs Repeated Height Calls",
-              "q": "Why does computing `tree_height(node.left)` and `tree_height(node.right)` from scratch at every node make `tree_diameter(root)` O(n^2) worst-case?",
-              "prompt": "Why does computing `tree_height(node.left)` and `tree_height(node.right)` from scratch at every node make `tree_diameter(root)` O(n^2) worst-case?",
+              "title": "DFS Call-Stack Space vs BFS Queue Space",
+              "q": "How does extra working memory compare between recursive DFS (`preorder`, `inorder`, `postorder`) and `deque`-backed BFS (`level_order`) on a binary tree with `n` nodes, height `h`, and maximum level width `w`?",
+              "prompt": "How does extra working memory compare between recursive DFS (`preorder`, `inorder`, `postorder`) and `deque`-backed BFS (`level_order`) on a binary tree with `n` nodes, height `h`, and maximum level width `w`?",
               "code": "",
               "starter_code": "",
               "options": [
-                "Because recursion in Python always takes O(n^2) time",
-                "Because on a skewed chain of length n, height scans n - 1, n - 2, ..., 1 nodes repeatedly (summing to O(n^2)), whereas a single bottom-up pass computes height once per node in O(n)",
-                "Because tree_height(None) returns -1 instead of 0",
-                "Because diameter checks require sorting all node values first"
+                "Both recursive DFS and BFS always use O(1) extra space regardless of tree shape",
+                "Recursive DFS uses O(h) call-stack space (O(log n) balanced, O(n) skewed), whereas BFS uses O(w) queue space (up to ~n/2 = O(n) on a wide complete tree)",
+                "Recursive DFS always uses O(n^2) call-stack space, whereas BFS always uses O(log n) queue space",
+                "BFS uses O(h) space because deque stores only one node per level, whereas DFS stores every level at once"
               ],
               "skills": [
                 "trees",
