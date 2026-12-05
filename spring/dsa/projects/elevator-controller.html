@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Project 09: Elevator Request Controller — DSA Projects</title>
-  <meta name="description" content="DSA Project 09: Build a factory freight Elevator Request Controller using priority queues. Upgrade from naive list scans to hash deduplication, dual directional heaps, BST comparison, and multi-shaft transfer BFS.">
+  <meta name="description" content="DSA Project 09: Build a factory freight Elevator Request Controller using hash deduplication, an emergency priority min-heap + directional sweep, and multi-shaft transfer BFS (optional dual-heaps and BST bonus).">
   <script>
     (function () {
       try {
@@ -41,11 +41,11 @@
 
   <main class="lesson-wrap" id="main">
     <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">DSA Project 09 of 12 &middot; Dual Priority Queues &amp; Shaft Transfer BFS</p>
+      <p class="eyebrow">DSA Project 09 of 12 &middot; Emergency Priority Queue, Hash Sweep &amp; Shaft BFS</p>
       <h1 id="page-title">Elevator Request Controller</h1>
-      <p class="lede">Dispatch freight elevator floor stops in sweep order with emergency overrides and duplicate-button filtering. Upgrade from O(n) list scans to hash deduplication, dual directional binary heaps, BST floor lookup, and multi-shaft transfer BFS.</p>
+      <p class="lede">Dispatch freight elevator floor stops in sweep order with emergency overrides and duplicate-button filtering. Upgrade from O(n) list scans to hash deduplication, a single emergency min-heap + directional floor sweep, and multi-shaft transfer BFS (optional dual-heaps bonus).</p>
       <div class="meta-row">
-        <span class="chip chip-accent">List &rarr; Hash Dedup &rarr; Dual Heaps &rarr; Shaft BFS</span>
+        <span class="chip chip-accent">List &rarr; Hash Dedup &rarr; Priority Heap &rarr; Shaft BFS</span>
         <span class="chip">Floor call event stream</span>
         <span class="chip">Graded in PyQuest</span>
       </div>
@@ -76,7 +76,7 @@
     <section id="goal" aria-labelledby="h-goal">
       <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
       <p>A multi-story automated plant operates a freight elevator serving floors <code>0</code> through <code>F</code>. Hall buttons and cabin panels send floor requests with an urgency flag (<code>EMERGENCY</code> vs <code>NORMAL</code>). While traveling <code>UP</code>, the controller services the lowest pending floor at or above <code>current_floor</code> before reversing to <code>DOWN</code>; while traveling <code>DOWN</code>, it services the highest pending floor at or below <code>current_floor</code>. Emergency overrides preempt normal stops immediately.</p>
-      <p>You will first measure a plain Python list controller that rescans all pending requests on every stop (<code>O(n&sup2;)</code> over <code>n</code> requests), then upgrade it using hash deduplication, three priority queues (emergency min-heap, upward min-heap, downward max-priority heap), and a multi-shaft building transfer BFS.</p>
+      <p>You will first measure a plain Python list controller that rescans all pending requests on every stop (<code>O(n&sup2;)</code> over <code>n</code> requests), then upgrade in <strong>REQUIRED CORE</strong> using hash deduplication &amp; direct cancellation (<code>by_id</code>, <code>active_floors</code>), a single emergency binary <code>MinHeap</code> paired with a hash/sorted directional floor sweep, and a multi-shaft building transfer BFS &mdash; with dual directional heaps and a floor BST available as optional Distinction/Bonus extensions.</p>
 
       <div class="table-wrap">
         <table>
@@ -85,7 +85,7 @@
               <th>Operation</th>
               <th>Week 4 Naive List</th>
               <th>W7&ndash;8 Hash + Sorted List</th>
-              <th>W9&ndash;11 Dual Heaps + BST</th>
+              <th>W9&ndash;11 Emergency Heap + Sweep (Bonus: Dual Heaps)</th>
               <th>W12&ndash;13 + Shaft BFS</th>
             </tr>
           </thead>
@@ -94,29 +94,29 @@
               <td>Submit floor call (dedup)</td>
               <td><code>O(n)</code> scan for duplicate</td>
               <td><code>O(1)</code> expected set + <code>O(n)</code> insert</td>
-              <td><code>O(1)</code> expected set + <code>O(log n)</code> push</td>
+              <td><code>O(1)</code> expected hash + <code>O(log n)</code> emerg push</td>
               <td><code>O(log n)</code></td>
             </tr>
             <tr>
               <td>Pick next stop in direction</td>
               <td><code>O(n)</code> scan + <code>pop(i)</code></td>
               <td><code>O(log n)</code> bisect + <code>O(n)</code> pop</td>
-              <td><code>O(log n)</code> heap pop</td>
-              <td><code>O(log n)</code></td>
+              <td>CORE: <code>O(log n)</code> emerg pop / <code>O(F)</code> active-floor sweep (Bonus: dual heaps)</td>
+              <td><code>O(log n)</code> / <code>O(F)</code></td>
             </tr>
             <tr>
               <td>Cancel pending floor call</td>
               <td><code>O(n)</code> scan + shift</td>
               <td><code>O(1)</code> expected active set</td>
-              <td><code>O(1)</code> expected lazy cancel</td>
+              <td><code>O(1)</code> expected hash remove / lazy emerg cancel</td>
               <td><code>O(1)</code> expected</td>
             </tr>
             <tr>
               <td>Floors served in window <code>[f1, f2]</code></td>
               <td><code>O(n)</code> scan</td>
               <td><code>O(log n + k)</code> bisect</td>
-              <td><code>O(h + k)</code> BST walk</td>
-              <td><code>O(h + k)</code></td>
+              <td><em>(Bonus: <code>O(h + k)</code> floor BST walk)</em></td>
+              <td><em>(Bonus)</em></td>
             </tr>
             <tr>
               <td>Reroute across shafts on lockout</td>
@@ -134,6 +134,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Plain Python list controller (W4), hash deduplication and direct cancellation via <code>by_id</code> &amp; <code>active_floors</code> (W8), a <strong>single binary <code>MinHeap</code> (<code>emerg_heap</code>)</strong> for immediate <code>EMERGENCY</code> preemption paired with a CORE hash-backed directional floor sweep (scanning active normal floors in <code>O(F)</code> where <code>F &le; 20</code>, or sorted-list binary search, cleanly avoiding emergency-jump heap partition bugs!) (W9&ndash;11), and unweighted <code>deque</code> multi-shaft transfer BFS (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> Dual directional heaps (<code>up_heap</code> keyed by <code>+floor</code> and <code>down_heap</code> keyed by <code>-floor</code>, requiring post-emergency re-partitioning &amp; generation-stamped lazy cancellation), Floor <code>BST</code> range queries <code>[f1, f2]</code>, starvation-cap promotion, and nearest-emergency tie-break.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Controller Baseline</div>
@@ -148,21 +154,21 @@
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Dual Directional Priority Heaps &amp; BST Comparison</div>
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Emergency Priority Heap &amp; Directional Sweep (CORE)</div>
           <div class="step-body">
-            <p>Implement <code>PriorityElevatorController</code> using custom binary <code>MinHeap</code> instances (<a href="../w9/">Week 09</a>): an <code>up_heap</code> (keyed by <code>+floor</code> for stops &ge; current floor), a <code>down_heap</code> (keyed by <code>-floor</code> so min-heap pops the <em>highest</em> floor &le; current floor), and an <code>emerg_heap</code> (keyed by arrival tick). Also benchmark a floor <code>BST</code> (<a href="../w11/">Week 11</a>) for in-order sweep and range queries <code>[f1, f2]</code>.</p>
+            <p>Implement <code>PriorityElevatorController</code> using a single CORE binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>, <code>emerg_heap</code> keyed by <code>(tick, req_id)</code>) for immediate emergency overrides, paired with a CORE active-floor hash map/sorted list (picking the closest active normal floor <code>&ge; current_floor</code> when heading <code>UP</code> or <code>&le; current_floor</code> when heading <code>DOWN</code>, flipping direction cleanly when none remain ahead). Because floors are bounded (<code>0..20</code>), this cleanly handles emergency floor jumps without breaking directional heap invariants! <em>(Optional Distinction / Bonus: add dual directional heaps <code>up_heap</code> / <code>down_heap</code> with post-emergency re-partitioning and a floor <code>BST</code> (<a href="../w11/">Week 11</a>) for range queries <code>[f1, f2]</code>.)</em></p>
           </div>
         </li>
         <li class="step-item">
           <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Multi-Shaft Transfer Graph (BFS)</div>
           <div class="step-body">
-            <p>Model a plant with two freight shafts (<code>SHAFT_A</code> serving floors <code>0..10</code>, <code>SHAFT_B</code> serving <code>0..12</code>, connected by skybridge transfer corridors on floors <code>0, 5, 10</code>) as an unweighted <code>Graph</code> (<a href="../w12/">Week 12</a>) whose nodes are <code>(shaft, floor)</code>. When a floor door or shaft segment is locked out, run BFS to find the fewest-hop transfer sequence from <code>(start_shaft, start_floor)</code> to <code>target_floor</code>.</p>
+            <p>Model a plant with two freight shafts (<code>SHAFT_A</code> serving floors <code>0..10</code>, <code>SHAFT_B</code> serving <code>0..12</code>, connected by skybridge transfer corridors on floors <code>0, 5, 10</code>) as an unweighted <code>Graph</code> (<a href="../w12/">Week 12</a>) whose nodes are shaft-floor labels (sorted alphabetically for deterministic lexicographic tie-breaking). When a floor door or shaft segment is locked out, run CORE BFS to find the fewest-hop transfer sequence from the start node to any unlocked node on <code>target_floor</code>.</p>
           </div>
         </li>
         <li class="step-item">
           <div class="step-week"><a href="../w14/">Week 14</a> &middot; Final Benchmark Report &amp; Live Presentation</div>
           <div class="step-body">
-            <p>Plot operation counts across growing request counts <code>n</code> comparing naive list, sorted list, and dual-heap priority queues (plus total floors traveled vs FIFO baseline). Run live on a new request script and make one live code change.</p>
+            <p>Plot operation counts across growing request counts <code>n</code> comparing naive list vs hash-indexed priority-heap controller (plus total floors traveled vs FIFO baseline). <em>(Optional Bonus: include a dual-heap comparison curve.)</em> Run live on a new request script and make one live code change.</p>
           </div>
         </li>
       </ol>
@@ -275,18 +281,18 @@ class NaiveElevatorController:
 
 
 class PriorityElevatorController:
-    """Hash dedup (W8) + Dual Heaps (W9) + Multi-Shaft Transfer BFS (W12)."""
+    """Hash dedup (W8) + Emergency MinHeap &amp; directional sweep (W9) + Shaft BFS (W12)."""
 
     def __init__(self, start_floor=0, max_floor=20):
         self.current_floor = int(start_floor)
         self.max_floor = int(max_floor)
         self.direction = "UP"
         self.by_id = {}           # req_id -> FloorRequest
-        self.active_floors = set()# (floor, kind) for O(1) expected dedup
-        self.emerg_heap = []      # Min-heap keyed by (tick, req_id)
-        self.up_heap = []         # Min-heap keyed by (floor, tick, req_id)
-        self.down_heap = []       # Min-heap keyed by (-floor, tick, req_id)
-        self.transfer_graph = {}  # (shaft, floor) -> list[(shaft, floor)]
+        self.active_floors = set()# active normal floors for O(1) expected dedup
+        self.normal_by_floor = {} # CORE: floor -> active normal FloorRequest
+        self.emerg_heap = []      # CORE W9: Min-heap keyed by (tick, req_id)
+        # Optional Bonus: self.up_heap = [] and self.down_heap = []
+        self.transfer_graph = {}  # node_id -> list[neighbor_node_id]
         self.total_travel = 0
         self.ops = 0
 
@@ -294,18 +300,18 @@ class PriorityElevatorController:
         self.ops = 0
 
     def add_request(self, req):
-        """O(1) expected dedup + O(log n) push into emerg_heap, up_heap, or down_heap."""
-        # TODO (Weeks 8-9): validate, dedup, route to correct min-heap
+        """O(1) expected dedup + O(log n) push to emerg_heap or O(1) expected normal_by_floor insert."""
+        # TODO (Weeks 8-9 CORE): validate, dedup, route EMERGENCY to emerg_heap and NORMAL to normal_by_floor
         raise NotImplementedError
 
     def cancel_request(self, req_id):
-        """O(1) expected lazy cancellation via self.by_id and self.active_floors."""
-        # TODO (Week 8): mark req.active = False without scanning heaps
+        """O(1) expected cancellation via self.by_id, self.active_floors, and normal_by_floor."""
+        # TODO (Week 8 CORE): mark req.active = False and remove normal floor from active sets
         raise NotImplementedError
 
     def step_next(self):
-        """Pop highest-priority active request (emergency -> current dir -> flip)."""
-        # TODO (Week 9): heap pop skipping cancelled items, update travel & direction
+        """Pop highest-priority active request (emerg_heap -> sweep current dir -> flip)."""
+        # TODO (Week 9 CORE): pop active emergency if any, else pick closest normal floor in sweep direction
         raise NotImplementedError
 
     def transfer_route_bfs(self, start_node, target_floor, locked_nodes=None):
@@ -324,10 +330,10 @@ class PriorityElevatorController:
       <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
-        <li>Explain how storing <code>(-floor, tick, req_id)</code> inside a standard binary min-heap turns <code>down_heap</code> into a downward max-priority queue.</li>
-        <li>What happens if a request arrives for floor <code>3</code> while the elevator is at floor <code>5</code> heading <code>UP</code>? Which heap does it enter, and why?</li>
-        <li>Walk through how lazy cancellation interacts with <code>self.active_floors</code> if floor <code>9</code> is requested, cancelled, and then requested a second time before the stale heap entry is popped.</li>
-        <li>Compare total floors traveled under sweep priority queues vs simple FIFO (<code>deque</code>) on your benchmark trace.</li>
+        <li>Explain why using a single <code>emerg_heap</code> plus <code>normal_by_floor</code> avoids breaking directional invariants when an <code>EMERGENCY</code> call jumps <code>current_floor</code> past queued normal stops. <em>(Optional Bonus Demo: explain dual-heap re-partitioning if implemented.)</em></li>
+        <li>Trace what happens when the elevator is at floor <code>4</code> heading <code>UP</code>, no normal calls remain at floors <code>&ge; 4</code>, and a pending call waits at floor <code>1</code>.</li>
+        <li>Show how <code>self.active_floors</code> prevents duplicate hall calls in <code>O(1)</code> expected time and re-enables a floor cleanly after service or cancellation.</li>
+        <li>Compare total floors traveled under sweep dispatching vs simple FIFO (<code>deque</code>) on your benchmark trace.</li>
       </ul>
 
       <h3>Typical Midterm / Week 14 Live-Change Prompts</h3>

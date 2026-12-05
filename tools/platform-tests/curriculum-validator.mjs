@@ -1145,9 +1145,10 @@ for (const entry of registeredEntries) {
     );
     if (cid === "cp2") {
       check(
-        `4-part-rule (${cid}): Weeks 1–4 are all built & strictly pass the 4-part weekly rule`,
+        `4-part-rule (${cid}): Weeks 1–14 are all built & strictly pass the 4-part weekly rule`,
         fourPartReport.ok === true &&
-          JSON.stringify(fourPartReport.builtWeeks) === JSON.stringify([1, 2, 3, 4]),
+          JSON.stringify(fourPartReport.builtWeeks) ===
+            JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]),
         `builtWeeks=[${fourPartReport.builtWeeks.join(",")}], stubWeeks=${fourPartReport.stubWeeks.length}`
       );
     } else if (cid === "dsa") {
@@ -1381,6 +1382,28 @@ for (const entry of registeredEntries) {
         missingGc.length === 0,
         missingGc.length ? `missing=${missingGc.slice(0, 6).join(",")}` : `${cp1Gc.size}/${cp1Gc.size} matched`
       );
+    } else if (cid === "cp2" && COACH) {
+      const cp2Topics = pack.modes?.coach?.topics || pack.modes?.coach?.TOPICS || {};
+      const cp2WeekMap = pack.modes?.coach?.weekToTopics || pack.modes?.coach?.WEEK_TO_TOPICS || {};
+      const missingCoachWeeks = [];
+      const brokenCoachRefs = [];
+      for (const w of pack.weeks || []) {
+        const mapped = cp2WeekMap[w.topicId];
+        if (!Array.isArray(mapped) || mapped.length === 0 || !COACH.getTopicForWeek(w.week)) {
+          missingCoachWeeks.push(`W${w.week}`);
+        } else {
+          for (const tk of mapped) {
+            if (!cp2Topics[tk]) brokenCoachRefs.push(`W${w.week}:${tk}`);
+          }
+        }
+      }
+      check(
+        "coach (cp2): all 14 weeks mapped to defined Learning Coach topics",
+        missingCoachWeeks.length === 0 && brokenCoachRefs.length === 0,
+        missingCoachWeeks.length || brokenCoachRefs.length
+          ? `missing=[${missingCoachWeeks.join(",")}], broken=[${brokenCoachRefs.join(",")}]`
+          : `14/14 weeks mapped (${Object.keys(cp2Topics).length} coach topics)`
+      );
     }
 
     packSummaries.push({
@@ -1458,7 +1481,7 @@ for (const entry of registeredEntries) {
     const orphanAk = [...courseAk.keys()].filter((id) => !gradableMap.has(id));
     const orphanGc = [...courseGc.keys()].filter((id) => !needsGcIds.has(id));
     const expectedCounts =
-      cid === "cp2" ? { ak: 85, gc: 42 } : cid === "dsa" ? { ak: 82, gc: 39 } : null;
+      cid === "cp2" ? { ak: 275, gc: 153 } : cid === "dsa" ? { ak: 82, gc: 39 } : null;
     const countParityOk =
       !expectedCounts || (courseAk.size === expectedCounts.ak && courseGc.size === expectedCounts.gc);
     check(

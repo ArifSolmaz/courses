@@ -47,8 +47,8 @@
         <span class="chip chip-accent">5 hours / week</span>
         <span class="chip">Missing &amp; sentinels</span>
         <span class="chip">Pure forward fill</span>
-        <span class="chip">IQR &amp; z-score</span>
-        <span class="chip">Normalisation</span>
+        <span class="chip">Physical bounds</span>
+        <span class="chip">Min-max scaling</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_06.ipynb" target="_blank" rel="noopener">Open Week 06 in Colab</a>
@@ -64,13 +64,13 @@
     </div>
 
     <div class="objectives">
-      <span class="box-label">Goals of Week 06</span>
+      <span class="box-label">Goals of Week 06 (CORE vs. Optional Extensions)</span>
       <ul>
-        <li>Detect missing values across multiple representations (<code>None</code>, <code>""</code>, <code>"N/A"</code>, <code>NaN</code>, and hardware sentinel codes such as <code>-999.0</code>).</li>
-        <li>Apply drop, mean/median imputation, and <strong>pure non-mutating <code>forward_fill</code></strong> without altering the caller's original rows.</li>
-        <li>Identify outliers using the <strong>IQR rule</strong> and <strong>z-score</strong>, and choose intentionally between clipping, dropping, or flagging.</li>
-        <li>Normalise signals with zero-range-guarded min-max scaling, zero-std-guarded z-score standardisation, and consistent engineering units.</li>
-        <li>Compose cleaning helpers into one clean <strong>Clean</strong> pipeline stage with boundary-case assertions.</li>
+        <li><strong>CORE:</strong> Detect missing values across multiple representations (<code>None</code>, <code>""</code>, <code>"N/A"</code>, <code>math.isnan(x)</code>, and hardware sentinel codes such as <code>-999.0</code>) without confusing valid <code>0.0</code> for missing data.</li>
+        <li><strong>CORE:</strong> Apply drop, simple mean/median fill, and <strong>pure non-mutating <code>forward_fill</code></strong> without altering the caller's original rows.</li>
+        <li><strong>CORE:</strong> Enforce <strong>physical datasheet bounds</strong> (<code>[lo, hi]</code>) by explicitly choosing to drop, clip, or flag out-of-range spikes.</li>
+        <li><strong>CORE:</strong> Convert mixed units (<code>F</code>/<code>K</code> &rarr; <code>C</code>) and apply zero-range-guarded <strong>min-max scaling</strong> inside a pure <strong>Clean</strong> pipeline stage.</li>
+        <li><strong>Optional Challenge Extensions:</strong> Explore statistical outlier rules (<strong>IQR</strong> and <strong>z-score</strong>) and linear gap interpolation after mastering CORE.</li>
       </ul>
     </div>
 
@@ -79,13 +79,37 @@
       <p>The <strong>Clean</strong> stage sits directly between <strong>Read</strong> and <strong>Process</strong> (<strong>read &rarr; clean &rarr; process &rarr; output</strong>). Every cleaning helper must be pure (return new data, never mutate inputs) and explicit about its strategy so results stay reproducible.</p>
     </div>
 
+    <div class="min-route-box" aria-label="Minimum Route for Week 06">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li><strong>Read &amp; Run (~45 min):</strong> Sections 6.1, 6.2, 6.3A (Physical Bounds), and 6.4 (Units &amp; Min-Max), plus live Cells 6.1, 6.2, and 6.4, and Worked Examples 6.1&ndash;6.2. <em>(Skip Section 6.3B IQR / z-score on your first pass!)</em></li>
+        <li><strong>Warm-Up Exercises (~20 min):</strong> Complete <strong>Basic EX1&ndash;EX3</strong> and <strong>Standard EX4&ndash;EX5</strong>, then check the Self-Check.</li>
+        <li><strong>PyQuest CP2 (~1.5 h):</strong> Finish <strong>Week 6 CORE</strong> + <strong>Week 6 Checkpoint</strong> inside the 1.5 h PyQuest block.</li>
+        <li><strong>Project (~1.5 h):</strong> Implement pure missing-value, sentinel, and physical-bounds cleaning for your assigned project (Project Step 6).</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier"><span class="tier-tag tier-core">CORE</span><p>Missing/<code>NaN</code>/sentinels, pure <code>forward_fill</code>, physical bounds (drop/clip/flag), units &amp; guarded min-max.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-practice">PRACTICE</span><p>Backward fill (EX4), unit pipelines, and PyQuest W6 PRACTICE drills.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-challenge">CHALLENGE</span><p>IQR fences, z-score outliers/standardisation (EX6), and linear gap interpolation (EX7) &mdash; strictly optional.</p></div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Confused why <code>forward_fill</code> copies every dict?</strong> Revisit <a href="../w2/#pure-guards">Week 02 &sect;2.3 (Pure Functions)</a> &mdash; calling <code>copy_row = dict(row)</code> keeps the raw data untouched.</li>
+        <li><strong>CSV numbers still arriving as strings?</strong> Revisit <a href="../w5/#schema-validation">Week 05 &sect;5.4 (Schema Validation)</a> before cleaning numeric ranges.</li>
+        <li><strong>Stuck on IQR or z-score math?</strong> Stop and skip them for now! They are <strong>Optional Challenge</strong> material and are <strong>not</strong> required for Week 06 CORE or the Midterm Exam.</li>
+      </ul>
+    </div>
+
     <nav class="toc" aria-label="On this page">
       <span class="box-label">Contents</span>
       <ol>
         <li><a href="#missing-values">6.1 Missing Values and Sensor Sentinels</a></li>
         <li><a href="#pure-imputation">6.2 Pure Imputation &amp; Forward Fill</a></li>
-        <li><a href="#outliers">6.3 Outliers: IQR and Z-Score</a></li>
-        <li><a href="#normalization">6.4 Min-Max, Z-Score &amp; Unit Normalisation</a></li>
+        <li><a href="#outliers">6.3 Physical-Bounds Outliers (CORE) &amp; Statistical Extensions (Optional)</a></li>
+        <li><a href="#normalization">6.4 Unit &amp; Min-Max Normalisation (CORE)</a></li>
         <li><a href="#cleaning-pipeline">6.5 Composing a Complete Cleaning Pipeline</a></li>
         <li><a href="#worked-examples">6.6 Worked Examples</a></li>
         <li><a href="#exercises">6.7 Exercises (Basic / Standard / Challenge)</a></li>
@@ -215,39 +239,44 @@ print(f"Filled {n_filled} gaps without mutating original input.")
 
     <!-- SECTION 6.3 -->
     <section id="outliers">
-      <h2><span class="sec-num">6.3</span>Outliers: IQR and Z-Score</h2>
-      <p>An <strong>outlier</strong> is an extreme measurement far from the rest of the sample&mdash;often caused by electromagnetic interference (EMI) spikes or loose connectors. Two standard statistical rules detect outliers:</p>
+      <h2><span class="sec-num">6.3</span>Physical-Bounds Outliers <span class="tier-tag tier-core">CORE</span> &amp; Statistical Rules <span class="tier-tag tier-challenge">OPTIONAL CHALLENGE</span></h2>
+      <p>An <strong>outlier</strong> is an extreme measurement far from normal operation&mdash;often caused by electromagnetic interference (EMI) spikes or loose connectors. In CP2 <strong>CORE</strong>, start with the clearest engineering rule: <strong>physical datasheet bounds</strong> (for example, a motor thermistor rated for <code>[-40.0, 150.0] &deg;C</code> cannot genuinely read <code>250.0 &deg;C</code>).</p>
+      <p>Once a reading falls outside <code>[lo, hi]</code>, choose one documented policy in <code>CONFIG</code>:</p>
+      <ul>
+        <li><strong>Drop:</strong> Remove the faulty sample when computing summary statistics over independent readings.</li>
+        <li><strong>Clip (clamp):</strong> Cap the reading at <code>lo</code> or <code>hi</code> when you must keep a fixed-rate time-series length intact.</li>
+        <li><strong>Flag:</strong> Keep the raw value and attach <code>"is_outlier": True</code> on a copied row dict for safety audits.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Optional Challenge Extension <span class="tier-tag tier-challenge">CHALLENGE &mdash; NOT CORE</span> &mdash; IQR &amp; Z-Score</span>
+        <p>When physical limits are unknown, engineers sometimes use data-driven statistical rules (<strong>IQR fences</strong> and <strong>z-score</strong>). These are <strong>optional challenge topics</strong> in CP2 (not required for CORE or the Midterm Exam). Inspect the reference table and Cell 6.3 below if you want extra depth:</p>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Method</th>
+              <th>Optional Method</th>
               <th>Rule</th>
               <th>Strengths &amp; caveats</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td><strong>IQR (Interquartile Range)</strong></td>
+              <td><strong>IQR (Interquartile Range)</strong> <span class="tier-tag tier-challenge">CHALLENGE</span></td>
               <td><code>IQR = Q3 - Q1</code>. Outlier if <code>x &lt; Q1 - 1.5 * IQR</code> or <code>x &gt; Q3 + 1.5 * IQR</code>.</td>
               <td>Robust! One giant spike like <code>999.0</code> does not distort Q1 or Q3.</td>
             </tr>
             <tr>
-              <td><strong>Z-Score</strong></td>
+              <td><strong>Z-Score</strong> <span class="tier-tag tier-challenge">CHALLENGE</span></td>
               <td><code>z = (x - mean) / std</code>. Outlier if <code>|z| &gt; k</code> (typically <code>k = 2.5</code> or <code>3.0</code>).</td>
               <td>Works well for roughly bell-shaped noise, but an extreme spike inflates <code>std</code> on tiny samples. Always guard against <code>std == 0</code>.</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p>Once detected, choose one documented policy in <code>CONFIG</code>:</p>
-      <ul>
-        <li><strong>Drop:</strong> Remove the faulty sample when you are computing summary statistics over independent readings.</li>
-        <li><strong>Clip (clamp):</strong> Cap the reading at the upper/lower fence when you must preserve fixed-rate time-series length.</li>
-        <li><strong>Flag:</strong> Keep the raw value and attach <code>"is_outlier": True</code> for safety audits.</li>
-      </ul>
 
-      <p>Run Cell 6.3 to compare IQR fences and z-score outlier flags on a thermocouple spike trace.</p>
+      <p>Optional Cell 6.3 demonstrates IQR fences and z-score outlier flags alongside CORE <code>clip_to_bounds</code>:</p>
 
       <div class="py-cell" data-py-cell data-title="Cell 6.3: IQR vs. z-score outlier detection and clipping">
         <pre><code>import math
@@ -313,24 +342,24 @@ print("Z-score hits  :", z_hits)
 
     <!-- SECTION 6.4 -->
     <section id="normalization">
-      <h2><span class="sec-num">6.4</span>Min-Max, Z-Score &amp; Unit Normalisation</h2>
+      <h2><span class="sec-num">6.4</span>Unit &amp; Min-Max Normalisation <span class="tier-tag tier-core">CORE</span></h2>
       <p>Before combining sensors with completely different scales (for example, shaft RPM in <code>0..3000</code> and bearing temperature in <code>20..90 C</code>), pipelines often normalise values:</p>
       <ul>
-        <li><strong>Unit normalisation:</strong> Convert mixed units (<code>F</code>, <code>K</code>, <code>mV</code>) into one standard engineering unit (<code>C</code>, <code>V</code>) first.</li>
-        <li><strong>Min-max scaling to <code>[0, 1]</code>:</strong> <code>(x - mn) / (mx - mn)</code>. Always include a zero-range guard when <code>mx == mn</code>.</li>
-        <li><strong>Z-score standardisation (mean 0, std 1):</strong> <code>(x - mean) / std</code>. Always include a zero-std guard when <code>std == 0</code> (returning all <code>0.0</code>).</li>
+        <li><strong>Unit normalisation (CORE):</strong> Convert mixed units (<code>F</code>, <code>K</code>, <code>mV</code>) into one standard engineering unit (<code>C</code>, <code>V</code>) first.</li>
+        <li><strong>Min-max scaling to <code>[0, 1]</code> (CORE):</strong> <code>(x - mn) / (mx - mn)</code>. Always include a zero-range guard when <code>mx == mn</code>.</li>
+        <li><strong>Z-score standardisation <span class="tier-tag tier-challenge">OPTIONAL CHALLENGE</span>:</strong> <code>(x - mean) / std</code> with a zero-std guard when <code>std == 0</code>.</li>
       </ul>
 
       <div class="callout callout-mech">
         <span class="callout-label">Mechatronics example &mdash; Multi-sensor dashboard scaling</span>
-        <p>When overlaying motor current (<code>0..12 A</code>) and gearbox oil temperature (<code>25..95 C</code>) on one anomaly score, raw units would let temperature dominate by nearly 10&times;. Min-max or z-score scaling puts both signals on a comparable dimensionless scale.</p>
+        <p>When overlaying motor current (<code>0..12 A</code>) and gearbox oil temperature (<code>25..95 C</code>) on one anomaly score, raw units would let temperature dominate by nearly 10&times;. Min-max scaling puts both signals on a comparable dimensionless <code>[0, 1]</code> scale.</p>
       </div>
     </section>
 
     <!-- SECTION 6.5 -->
     <section id="cleaning-pipeline">
       <h2><span class="sec-num">6.5</span>Composing a Complete Cleaning Pipeline</h2>
-      <p>Cell 6.4 wires unit normalisation, sentinel removal, pure forward fill, IQR clipping, and zero-range-guarded min-max &amp; z-score scaling into one cohesive 6-function pipeline.</p>
+      <p>Cell 6.4 wires CORE unit normalisation, sentinel removal, pure forward fill, physical-bounds clipping, and zero-range-guarded min-max scaling (plus optional z-score output) into one cohesive pipeline.</p>
 
       <div class="py-cell" data-py-cell data-title="Cell 6.4: Complete Cleaning &amp; Normalisation pipeline">
         <pre><code>import math
@@ -442,33 +471,28 @@ print("All cleaning pipeline assertions passed.")
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 6.1</span>
-          <h3>Computing IQR Fences by Hand on a Hydraulic Pressure Log</h3>
+          <span class="wex-badge">Worked Example 6.1 &middot; CORE</span>
+          <h3>Cleaning a Hydraulic Pressure Log with Physical Bounds &amp; Audit Counters</h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> A hydraulic bench logs 9 sorted pressure values (in bar): <code>[100, 102, 103, 104, 105, 106, 107, 108, 190]</code>. Compute <code>Q1</code>, <code>Q3</code>, <code>IQR</code>, and the upper/lower IQR fences. Which value is flagged as an outlier?</p>
+          <p><strong>Problem.</strong> A hydraulic pressure sensor rated for <code>[80.0, 150.0] bar</code> logs <code>[102.0, -999.0, 105.0, 240.0, 0.0, 108.0]</code> (where <code>-999.0</code> is a disconnected-wire sentinel). Trace how a CORE cleaning stage handles each sample when clipping out-of-range readings and tracking audit counters.</p>
           <details class="wex-steps" open>
             <summary>Worked steps</summary>
-            <p><strong>Step 1 &mdash; Locate Q1 and Q3 (using linear percentile index <code>(p/100) * (n - 1)</code>).</strong></p>
+            <p><strong>Step 1 &mdash; Separate hardware sentinels from physical readings.</strong> Replace <code>-999.0</code> with <code>None</code> (1 missing/sentinel reading). Keep <code>0.0</code> as a numeric reading &mdash; it is <em>not</em> missing, it simply falls below the <code>80.0 bar</code> lower bound.</p>
+            <p><strong>Step 2 &mdash; Apply physical bounds <code>[80.0, 150.0]</code> with clip policy.</strong></p>
             <ul>
-              <li><code>n = 9</code>, so <code>n - 1 = 8</code>.</li>
-              <li><code>Q1</code> at index <code>0.25 * 8 = 2</code> &rarr; <code>vals[2] = 103.0</code> bar.</li>
-              <li><code>Q3</code> at index <code>0.75 * 8 = 6</code> &rarr; <code>vals[6] = 107.0</code> bar.</li>
+              <li><code>102.0, 105.0, 108.0</code> &rarr; inside <code>[80.0, 150.0]</code>, unchanged.</li>
+              <li><code>240.0</code> &rarr; exceeds <code>150.0</code>, clipped to <code>150.0</code> (clipped count +1).</li>
+              <li><code>0.0</code> &rarr; below <code>80.0</code>, clipped to <code>80.0</code> (clipped count +1).</li>
             </ul>
-            <p><strong>Step 2 &mdash; Compute IQR and fences.</strong></p>
-            <ul>
-              <li><code>IQR = Q3 - Q1 = 107.0 - 103.0 = 4.0</code> bar.</li>
-              <li>Lower fence = <code>103.0 - 1.5 * 4.0 = 97.0</code> bar.</li>
-              <li>Upper fence = <code>107.0 + 1.5 * 4.0 = 113.0</code> bar.</li>
-            </ul>
-            <p><strong>Step 3 &mdash; Decide.</strong> Every reading from <code>100</code> to <code>108</code> lies inside <code>[97.0, 113.0]</code>; only <strong><code>190</code> bar</strong> exceeds the upper fence and is flagged as an outlier.</p>
+            <p><strong>Step 3 &mdash; Verify conservation.</strong> Raw count = <code>6</code> = <code>1</code> sentinel dropped + <code>5</code> numeric outputs (<code>2</code> clipped, <code>3</code> untouched). Original input list stays untouched.</p>
           </details>
         </div>
       </section>
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 6.2</span>
+          <span class="wex-badge">Worked Example 6.2 &middot; CORE</span>
           <h3>Spotting and Fixing an In-Place Mutation Bug in <code>forward_fill</code></h3>
         </div>
         <div class="wex-body">
@@ -480,6 +504,16 @@ print("All cleaning pipeline assertions passed.")
           </details>
         </div>
       </section>
+
+      <details class="solution-toggle">
+        <summary>Optional Challenge Worked Example: Computing IQR Fences by Hand (Not Required for CORE)</summary>
+        <p><strong>Problem.</strong> A hydraulic bench logs 9 sorted pressure values (in bar): <code>[100, 102, 103, 104, 105, 106, 107, 108, 190]</code>. Using linear percentile index <code>(p/100) * (n - 1)</code> with <code>n = 9</code>:</p>
+        <ul>
+          <li><code>Q1</code> at index <code>0.25 * 8 = 2</code> &rarr; <code>103.0</code> bar; <code>Q3</code> at index <code>0.75 * 8 = 6</code> &rarr; <code>107.0</code> bar.</li>
+          <li><code>IQR = 107.0 - 103.0 = 4.0</code> bar &rarr; fences <code>[103.0 - 6.0, 107.0 + 6.0] = [97.0, 113.0]</code> bar.</li>
+          <li>Only <strong><code>190</code> bar</strong> exceeds the upper fence and is flagged as an outlier.</li>
+        </ul>
+      </details>
     </section>
 
     <!-- SECTION 6.7 -->
@@ -610,10 +644,10 @@ assert "is_outlier" not in src[0]</code></pre>
           </details>
         </article>
 
-        <article class="exercise" data-level="standard">
+        <article class="exercise" data-level="challenge">
           <div class="exercise-head">
-            <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 6: Zero-Std Safe Z-Score Standardiser</h3>
+            <span class="level-badge level-challenge">Challenge &middot; Optional</span>
+            <h3 class="exercise-title">Exercise 6: Zero-Std Safe Z-Score Standardiser (Optional Statistical Extension)</h3>
           </div>
           <p>Write <code>standardize_z(values)</code> returning z-scores rounded to 3 decimals. Verify three edge cases with <code>assert</code>: empty list <code>[]</code>, single value <code>[5.0]</code>, and constant list <code>[8.0, 8.0, 8.0]</code>.</p>
           <details class="solution-toggle">
@@ -638,8 +672,8 @@ assert standardize_z([10.0, 20.0, 30.0]) == [-1.225, 0.0, 1.225]</code></pre>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
-            <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 7: Linear Interpolation of Short Gaps</h3>
+            <span class="level-badge level-challenge">Challenge &middot; Optional</span>
+            <h3 class="exercise-title">Exercise 7: Linear Interpolation of Short Gaps (Optional Extension)</h3>
           </div>
           <p>Write a pure function <code>interpolate_gaps(values)</code> that fills interior <code>None</code> gaps linearly between the nearest valid neighbours on the left and right (e.g., <code>[10.0, None, None, 16.0]</code> &rarr; <code>[10.0, 12.0, 14.0, 16.0]</code>), leaving leading or trailing <code>None</code>s unchanged.</p>
           <details class="solution-toggle">
@@ -766,9 +800,9 @@ assert res == {"clean": [101.3, 150.0, 80.0, 112.0], "dropped": 1, "clipped": 2}
           <div class="sc-solution"><p>Mutating row dicts in place destroys the caller's raw input, breaking purity and preventing side-by-side comparisons of different cleaning strategies.</p></div>
         </div>
 
-        <div class="sc-item" data-type="numeric" data-answer="40" data-tol="0.05" data-unit="°C">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> A sensor log has <code>Q1 = 20.0 °C</code> and <code>Q3 = 28.0 °C</code>. Using the standard <code>Q3 + 1.5 * IQR</code> rule, what is the upper outlier fence in °C?</p>
-          <div class="sc-solution"><p><code>IQR = Q3 - Q1 = 28.0 - 20.0 = 8.0 °C</code>. Upper fence = <code>28.0 + 1.5 * 8.0 = 28.0 + 12.0 = 40.0 °C</code>.</p></div>
+        <div class="sc-item" data-type="numeric" data-answer="150" data-tol="0.05" data-unit="°C">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> A motor thermistor has physical operating bounds <code>[-40.0, 150.0] °C</code>. Under a <strong>clip</strong> policy, what value replaces an EMI spike reading of <code>240.0 °C</code>?</p>
+          <div class="sc-solution"><p>Clipping caps values above the upper bound at <code>hi = 150.0 °C</code> while preserving the fixed-rate time-series length.</p></div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="25" data-tol="0.05" data-unit="°C">
@@ -777,19 +811,19 @@ assert res == {"clean": [101.3, 150.0, 80.0, 112.0], "dropped": 1, "clipped": 2}
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="a">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> Why is the IQR method often safer than z-score for detecting a single extreme spike in a small sensor batch (say 10 readings)?</p>
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Why should <code>0.0</code> NOT be treated as missing by <code>is_missing_value(x)</code>?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w6_q5" value="a"> Quartiles Q1 and Q3 resist a single extreme value, whereas the mean and standard deviation get pulled sharply toward the spike.</label>
-            <label class="sc-choice"><input type="radio" name="w6_q5" value="b"> Z-score only works on integers.</label>
-            <label class="sc-choice"><input type="radio" name="w6_q5" value="c"> IQR does not require sorting the values.</label>
-            <label class="sc-choice"><input type="radio" name="w6_q5" value="d"> Z-score cannot detect negative outliers.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q5" value="a"> Because <code>0.0</code> is a real physical measurement (e.g., 0.0 &deg;C freezing point or 0.0 A idle motor), whereas <code>None</code>, <code>NaN</code>, or <code>-999.0</code> denote missing/faulty data.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q5" value="b"> Because Python treats <code>0.0</code> as equal to <code>None</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q5" value="c"> Because <code>math.isnan(0.0)</code> returns <code>True</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w6_q5" value="d"> Because <code>float("0.0")</code> raises <code>ValueError</code>.</label>
           </div>
-          <div class="sc-solution"><p>A single huge spike inflates both the sample mean and standard deviation, shrinking its own z-score. Quartiles Q1 and Q3 depend on rank positions and stay stable.</p></div>
+          <div class="sc-solution"><p>A common beginner bug is writing <code>if not val:</code>, which silently discards valid <code>0.0</code> readings! Always check <code>val is None</code>, <code>math.isnan(val)</code>, and explicit sentinel values.</p></div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="0|0.0|[0.0, 0.0, 0.0]" data-placeholder="numeric value">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> In our guarded <code>z_score_scale([50.0, 50.0, 50.0])</code> function, what number does each element map to when the standard deviation is zero?</p>
-          <div class="sc-solution"><p>When <code>std == 0</code>, every element equals the mean, so a guarded z-score function returns <strong><code>0.0</code></strong> for every entry instead of dividing by zero.</p></div>
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> In our guarded <code>min_max_scale([50.0, 50.0, 50.0])</code> function, what number does each element map to when <code>max == min</code> (zero range)?</p>
+          <div class="sc-solution"><p>When <code>hi == lo</code>, the denominator <code>hi - lo</code> is zero, so the zero-range guard returns <strong><code>0.0</code></strong> for every entry instead of crashing with <code>ZeroDivisionError</code>.</p></div>
         </div>
       </section>
     </section>

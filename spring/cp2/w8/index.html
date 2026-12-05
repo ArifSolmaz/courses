@@ -42,7 +42,7 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">CP2 &middot; Phase 5: Output &amp; Verification &middot; Week 08</p>
       <h1 id="page-title"><code>matplotlib</code> for Pipeline Output</h1>
-      <p class="lede">An unlabeled curve is unreadable in an engineering report. This week establishes a clean plotting standard using <code>fig, ax = plt.subplots()</code> so your pipeline's <strong>Output</strong> stage produces clear, publication-ready figures every time.</p>
+      <p class="lede">An unlabeled curve is unreadable in an engineering report. This week builds a clean plotting standard using <code>fig, ax = plt.subplots()</code> so your pipeline's <strong>Output</strong> stage produces clear engineering figures every time.</p>
       <div class="meta-row">
         <span class="chip chip-accent">5 hours / week</span>
         <span class="chip">fig, ax API</span>
@@ -67,10 +67,42 @@
       <span class="box-label">Goals of Week 08</span>
       <ul>
         <li>Choose the right plot type for engineering data: line (time series), scatter (calibration/correlation), bar (per-sensor summaries), and histogram (distributions).</li>
-        <li>Build every figure with the explicit object-oriented API <code>fig, ax = plt.subplots()</code> and end with explicit <code>plt.show()</code> (and <code>fig.savefig(...)</code> when exporting files).</li>
+        <li>Build clear engineering figures with <code>fig, ax = plt.subplots()</code> and end with explicit <code>plt.show()</code> (calling <code>fig.savefig(...)</code> before <code>plt.show()</code> when saving files).</li>
         <li>Include all <strong>five mandatory elements</strong> on every figure: clear title, x-axis label with units, y-axis label with units, subtle grid, and legend (when showing multiple series or limits).</li>
-        <li>Add reference thresholds (<code>ax.axhline</code>), peak annotations (<code>ax.annotate</code>), and multi-panel layouts (<code>plt.subplots(2, 1, sharex=True)</code>).</li>
-        <li>Package plotting inside a dedicated, reusable <strong>Output</strong> pipeline function that takes already-processed data and does zero data cleaning inside the plot function.</li>
+        <li>Add a reference threshold line (<code>ax.axhline</code>) in CORE, and use multi-panel subplots (<code>plt.subplots(2, 1)</code>) and histograms in Practice.</li>
+        <li>Package plotting inside a dedicated, reusable <strong>Output</strong> pipeline function that takes already-cleaned data and does zero data cleaning inside the plot function.</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box" aria-label="Minimum Route for Week 08">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li>Read <strong>&sect;8.1&ndash;&sect;8.2</strong> (chart types, the <code>plt.*</code> &rarr; <code>ax.*</code> translation table, and the 5 mandatory elements) and run <strong>Cell 8.1</strong>.</li>
+        <li>Run <strong>Cell 8.2</strong> (scatter calibration plot) and review <strong>Worked Examples 8.1&ndash;8.2</strong>.</li>
+        <li>Complete <strong>Basic Exercises 1&ndash;3</strong> and the <strong>Week 08 PyQuest CORE</strong> missions + checkpoint.</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">CORE &middot; Do First</span>
+          <p>Line plot, scatter plot, title, x/y labels with units, grid, legend, and threshold line (<code>ax.axhline</code>) with <code>fig, ax = plt.subplots()</code>.</p>
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">PRACTICE &middot; If Comfortable</span>
+          <p>Multi-panel subplots (<code>&sect;8.4</code>), histograms, bar charts, and Standard Exercises 4&ndash;6.</p>
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">CHALLENGE &middot; Optional Stretch</span>
+          <p>Reusable multi-sensor dashboards (<code>ax.axhspan</code>), linear-fit residual panels (<code>np.polyfit</code>), arrow annotations, and <code>io.BytesIO</code> PNG verification (Exercises 7&ndash;9).</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>New to Matplotlib syntax?</strong> Review <a href="../../../fall/cp1/web/Week_13.html">CP1 Week 13 (Basic Plotting)</a> and use the 5-row <code>plt.* &rarr; ax.*</code> table in <strong>&sect;8.2</strong> below.</li>
+        <li><strong>Trouble building arrays for <code>x</code> and <code>y</code>?</strong> Revisit <a href="../w7/">CP2 Week 07 (NumPy Arrays &amp; Masks)</a>.</li>
+        <li><strong>Unclear why cleaning stays outside plot functions?</strong> Check <a href="../w6/">CP2 Week 06 (Pure Cleaning Functions)</a>.</li>
       </ul>
     </div>
 
@@ -143,11 +175,28 @@
         <li><strong>Readable grid</strong> (<code>ax.grid(True, alpha=0.35)</code>) so values can be read off on paper.</li>
         <li><strong>Legend</strong> (<code>ax.legend()</code>) whenever more than one curve, marker set, or threshold line appears.</li>
       </ol>
-      <p>Always use the explicit <code>fig, ax = plt.subplots(figsize=(7, 3.8))</code> style rather than global <code>plt.plot(...)</code> calls. It scales cleanly to multi-panel figures and prevents plots from accidentally drawing onto the wrong axes.</p>
+      <p>Always use the explicit <code>fig, ax = plt.subplots(figsize=(7, 3.8))</code> style rather than global <code>plt.plot(...)</code> calls. It scales cleanly to multi-panel figures and prevents plots from accidentally drawing onto the wrong axes. If you learned <code>plt.*</code> in CP1, use this quick translation table:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>CP1 Global Style (<code>plt.*</code>)</th>
+              <th>CP2 Explicit Axes Style (<code>ax.*</code>)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>plt.plot(t, y, label=...)</code></td><td><code>ax.plot(t, y, label=...)</code></td></tr>
+            <tr><td><code>plt.title("...")</code></td><td><code>ax.set_title("...")</code></td></tr>
+            <tr><td><code>plt.xlabel("Time (s)")</code></td><td><code>ax.set_xlabel("Time (s)")</code></td></tr>
+            <tr><td><code>plt.ylabel("Temp (C)")</code></td><td><code>ax.set_ylabel("Temp (C)")</code></td></tr>
+            <tr><td><code>plt.grid(True)</code> / <code>plt.legend()</code></td><td><code>ax.grid(True, alpha=0.35)</code> / <code>ax.legend()</code></td></tr>
+          </tbody>
+        </table>
+      </div>
 
-      <p>Run Cell 8.1 (first run loads NumPy and Matplotlib in the browser) to render a labeled motor-temperature time series with a thermal limit line and peak callout directly below the editor.</p>
+      <p>Run Cell 8.1 (first run loads NumPy and Matplotlib in the browser) to render a clear motor-temperature time series with all 5 mandatory elements and a thermal warning limit line.</p>
 
-      <div class="py-cell" data-py-cell data-title="Cell 8.1: Sensor time series with 5 mandatory elements, threshold &amp; annotation" data-packages="numpy,matplotlib">
+      <div class="py-cell" data-py-cell data-title="Cell 8.1: Sensor time series with 5 mandatory elements &amp; threshold line" data-packages="numpy,matplotlib">
         <pre><code>import numpy as np
 import matplotlib.pyplot as plt
 
@@ -156,18 +205,22 @@ t_s = np.linspace(0.0, 60.0, 61)
 rng = np.random.default_rng(7)
 raw_temp_c = 25.0 + 55.0 * (1.0 - np.exp(-t_s / 22.0)) + rng.normal(0.0, 1.8, size=t_s.size)
 
-# Simple 5-point centered moving average (edge-padded for matching length)
-kernel = np.ones(5) / 5.0
-smooth_temp_c = np.convolve(np.pad(raw_temp_c, 2, mode="edge"), kernel, mode="valid")
+# Simple 3-point average using a plain loop (no advanced NumPy needed)
+smooth_temp_c = []
+for i in range(len(raw_temp_c)):
+    lo = max(0, i - 1)
+    hi = min(len(raw_temp_c), i + 2)
+    smooth_temp_c.append(float(raw_temp_c[lo:hi].mean()))
 
 limit_c = 70.0
 peak_idx = int(np.argmax(raw_temp_c))
 
 fig, ax = plt.subplots(figsize=(7.2, 3.8))
 ax.plot(t_s, raw_temp_c, color="#64748b", alpha=0.65, linewidth=1.2, label="Raw reading")
-ax.plot(t_s, smooth_temp_c, color="#2f6f1b", linewidth=2.2, label="5-pt moving avg")
+ax.plot(t_s, smooth_temp_c, color="#2f6f1b", linewidth=2.2, label="3-pt moving avg")
 ax.axhline(limit_c, color="#b91c1c", linestyle="--", linewidth=1.4, label=f"Warn limit ({limit_c:.0f} C)")
 
+# Optional callout arrow highlighting the peak sample
 ax.annotate(
     f"Peak: {raw_temp_c[peak_idx]:.1f} C",
     xy=(t_s[peak_idx], raw_temp_c[peak_idx]),
@@ -192,8 +245,8 @@ print(f"Peak raw temperature: {raw_temp_c[peak_idx]:.2f} C at t = {t_s[peak_idx]
 
     <!-- SECTION 8.3 -->
     <section id="scatter-calibration">
-      <h2><span class="sec-num">8.3</span>Scatter Calibration &amp; Linear Fit</h2>
-      <p>Use <code>ax.scatter</code> for individual calibration points and overlay a smooth fitted line with <code>ax.plot</code>. Never connect unordered calibration measurements with jagged line segments.</p>
+      <h2><span class="sec-num">8.3</span>Scatter Calibration <span class="tier-tag tier-core">CORE</span> &amp; Optional Linear Fit</h2>
+      <p>Use <code>ax.scatter</code> for individual calibration points so unordered measurements are never connected with jagged lines. <em>(Optional stretch: overlay a straight trend line with <code>np.polyfit(x, y, 1)</code>.)</em></p>
 
       <p>Run Cell 8.2 to plot a load-cell calibration curve (known mass &rarr; ADC voltage) together with its linear least-squares fit from <code>np.polyfit</code>.</p>
 
@@ -230,7 +283,7 @@ print(f"Slope: {slope:.3f} V/kg | Offset: {intercept:.3f} V | Max residual: {max
 
     <!-- SECTION 8.4 -->
     <section id="subplots">
-      <h2><span class="sec-num">8.4</span>Multi-Panel Subplots &amp; Histograms</h2>
+      <h2><span class="sec-num">8.4</span>Multi-Panel Subplots &amp; Histograms <span class="tier-tag tier-practice">PRACTICE</span></h2>
       <p>When a pipeline needs to show both a before/after cleaning trace and the distribution of clean values, combine them in one multi-panel figure with <code>fig, axes = plt.subplots(rows, cols)</code>. Give each panel its own clear subtitle and axis units, and call <code>fig.tight_layout()</code> so labels never collide.</p>
 
       <div class="callout callout-mech">
@@ -238,7 +291,7 @@ print(f"Slope: {slope:.3f} V/kg | Offset: {intercept:.3f} V | Max residual: {max
         <p>Putting raw vs. clipped accelerometer readings in Panel 1 and a histogram of cleaned amplitudes in Panel 2 lets a technician check both <em>when</em> spikes occurred and <em>what</em> the normal vibration distribution looks like on one printed page.</p>
       </div>
 
-      <p>Run Cell 8.3 to render a two-panel diagnostic figure comparing raw spikes, IQR-clipped output, and the cleaned distribution.</p>
+      <p>Run Cell 8.3 to render a two-panel diagnostic figure comparing raw spikes, physical-bound clipped output (<code>[0.0, 3.0] mm/s</code>), and the cleaned distribution.</p>
 
       <div class="py-cell" data-py-cell data-title="Cell 8.3: Two-panel diagnostic figure (time series + histogram)" data-packages="numpy,matplotlib">
         <pre><code>import numpy as np
@@ -247,18 +300,16 @@ import matplotlib.pyplot as plt
 rng = np.random.default_rng(12)
 t_s = np.arange(0, 80) * 0.1
 raw = 1.5 + rng.normal(0.0, 0.25, size=t_s.size)
-# Inject two EMI spikes
+# Inject two EMI spikes outside the sensor's physical range [0.0, 3.0] mm/s
 raw[22] = 6.2
 raw[57] = -3.8
 
-q1, q3 = np.percentile(raw, [25, 75])
-iqr = q3 - q1
-cleaned = np.clip(raw, q1 - 1.5 * iqr, q3 + 1.5 * iqr)
+cleaned = np.clip(raw, 0.0, 3.0)
 
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.2, 3.6))
 
 ax1.plot(t_s, raw, color="#94a3b8", linewidth=1.1, label="Raw")
-ax1.plot(t_s, cleaned, color="#2f6f1b", linewidth=1.8, label="IQR clipped")
+ax1.plot(t_s, cleaned, color="#2f6f1b", linewidth=1.8, label="Clipped [0, 3] mm/s")
 ax1.set_title("Vibration Trace (Raw vs. Cleaned)")
 ax1.set_xlabel("Time (s)")
 ax1.set_ylabel("RMS Velocity (mm/s)")
@@ -283,8 +334,8 @@ print(f"Raw max: {raw.max():.2f} mm/s -&gt; Cleaned max: {cleaned.max():.2f} mm/
 
     <!-- SECTION 8.5 -->
     <section id="output-stage">
-      <h2><span class="sec-num">8.5</span>Reusable Output-Stage Plot Functions</h2>
-      <p>Wrap plotting inside a dedicated function such as <code>plot_sensor_means(summary, title, outfile=None)</code>. When saving figures to PNG in Colab or local scripts, call <code>fig.savefig(outfile, dpi=150, bbox_inches="tight")</code> <em>before</em> <code>plt.show()</code> (and close figures cleanly in batch loops with <code>plt.close(fig)</code>).</p>
+      <h2><span class="sec-num">8.5</span>Reusable Output-Stage Plot Functions <span class="tier-tag tier-challenge">CHALLENGE</span></h2>
+      <p>Wrap plotting inside a dedicated function such as <code>plot_sensor_means(summary, title, outfile=None)</code>. When saving figures to PNG in Colab or local scripts, call <code>fig.savefig(outfile, dpi=150, bbox_inches="tight")</code> <em>before</em> <code>plt.show()</code> (and close figures cleanly in batch loops with <code>plt.close(fig)</code>). <em>(Note: the <code>io.BytesIO</code> in-memory PNG check in Cell 8.4 is an optional advanced verification trick; in normal scripts you pass a filename like <code>"summary.png"</code>.)</em></p>
 
       <p>Run Cell 8.4 to test a reusable bar-chart output function with error bars and verify PNG export into an in-memory buffer.</p>
 

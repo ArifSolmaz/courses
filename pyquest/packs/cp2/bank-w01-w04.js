@@ -1517,7 +1517,7 @@
         "Guard `max_rpm <= 0` first so you never divide by zero.",
         "Clamp with `max(min_duty, min(max_duty, raw))` and finish with `round(..., 1)`."
       ],
-      "story": "Build a reusable motor PWM helper with clear defaults, keyword arguments, and a Google-style docstring.",
+      "story": "Build a reusable motor PWM helper with clear defaults, keyword arguments, and a clear docstring describing inputs, behavior, and return value.",
       "mode": "function",
       "fn": "compute_pwm",
       "prompt": "Write `compute_pwm(target_rpm, max_rpm=3000, min_duty=0.0, max_duty=100.0)` with a docstring.\n\n- Compute raw duty = `(target_rpm / max_rpm) * 100.0` (if `max_rpm <= 0`, return `float(min_duty)`).\n- Clamp the result into `[min_duty, max_duty]` and return it rounded to 1 decimal place.",
@@ -1643,7 +1643,7 @@
       "difficultyLabel": "basic",
       "activity_type": "concept",
       "activity_family": "quiz",
-      "title": "Google-Style Docstring Contract",
+      "title": "Clear Function Docstring Contract",
       "skills": [
         "docstrings",
         "adv_funcs"
@@ -2259,13 +2259,13 @@
               "difficultyLabel": "intermediate",
               "activity_type": "concept",
               "activity_family": "quiz",
-              "title": "Google-Style Docstring Sections",
+              "title": "Clear Docstring Details",
               "skills": [
                 "docstrings"
               ],
               "kind": "concept",
-              "q": "Which sections belong in a complete Google-style docstring for a sensor helper function?",
-              "prompt": "Which sections belong in a complete Google-style docstring for a sensor helper function?",
+              "q": "Which details belong in a thorough function docstring (such as the optional Google-style template) for a sensor helper?",
+              "prompt": "Which details belong in a thorough function docstring (such as the optional Google-style template) for a sensor helper?",
               "options": [
                 "One-line summary, Args (parameters & types), and Returns (output & type)",
                 "Only the author's email and line count",
@@ -2594,7 +2594,7 @@
         "In `filter_valid`, check `val is not None and lo <= val <= hi` before keeping a value.",
         "Keep `run_temp_pipeline` clean: call `parse_reading`, pass the result to `filter_valid`, and return `summarize_readings(clean)`."
       ],
-      "story": "Build three pure leaf/stage helpers and wire them through a zero-logic orchestrator `run_temp_pipeline`.",
+      "story": "Build three pure leaf/stage helpers and wire them through a thin orchestration function `run_temp_pipeline`.",
       "mode": "function",
       "fn": "run_temp_pipeline",
       "prompt": "Implement four pure functions:\n1. `parse_reading(line)` — strips `line` and converts to `float`, returning `None` if conversion fails (`ValueError`).\n2. `filter_valid(values, lo=0.0, hi=100.0)` — returns a new list keeping non-`None` floats with `lo <= v <= hi`.\n3. `summarize_readings(values)` — returns `{\"count\": len, \"avg\": round(mean, 2), \"max\": max_val}` (or `{\"count\": 0, \"avg\": 0.0, \"max\": None}` when empty).\n4. `run_temp_pipeline(raw_lines, lo=0.0, hi=100.0)` — wires the 3 stages together and returns the summary dict.",
@@ -3122,7 +3122,7 @@
       "difficultyLabel": "challenging",
       "activity_type": "code",
       "activity_family": "code",
-      "title": "Zero-Logic Encoder Speed Pipeline",
+      "title": "Thin Orchestrator Encoder Speed Pipeline",
       "skills": [
         "decomposition",
         "contracts"
@@ -3139,9 +3139,9 @@
       ],
       "hints": [
         "Test each of the 4 leaf functions in order: `parse_pulses`, `filter_valid_pulses`, `pulses_to_rpm`, `find_peak_rpm`.",
-        "Keep `run_encoder_pipeline` purely wiring: 4 stage calls and one dict return."
+        "Keep `run_encoder_pipeline` focused on wiring: 4 stage calls and one dict return."
       ],
-      "story": "An optical wheel encoder reports pulses per second. Build 4 pure leaf/transform functions and wire them through a zero-logic orchestrator.",
+      "story": "An optical wheel encoder reports pulses per second. Build 4 pure leaf/transform functions and wire them through a thin orchestration function.",
       "mode": "function",
       "fn": "run_encoder_pipeline",
       "prompt": "Implement 5 pure functions:\n1. `parse_pulses(raw_items)` — returns list of ints parsed from valid integer strings (skipping non-integer strings).\n2. `filter_valid_pulses(pulses, max_pps=10000)` — returns new list keeping `0 <= p <= max_pps`.\n3. `pulses_to_rpm(pulses, ppr=20)` — converts each pulse/sec count to RPM: `round((p / ppr) * 60.0, 1)`.\n4. `find_peak_rpm(rpms)` — returns `max(rpms)` or `0.0` if empty.\n5. `run_encoder_pipeline(raw_items, ppr=20, max_pps=10000)` — wires stages 1–4 and returns `{\"samples\": len(rpms), \"peak_rpm\": peak, \"rpms\": rpms}`.",
@@ -3345,14 +3345,14 @@
               "difficultyLabel": "intermediate",
               "activity_type": "concept",
               "activity_family": "quiz",
-              "title": "Zero-Logic main() Rule",
+              "title": "Thin Orchestration main()",
               "skills": [
                 "decomposition",
                 "contracts"
               ],
               "kind": "concept",
-              "q": "What belongs inside a well-designed zero-logic `main()` function in CP2?",
-              "prompt": "What belongs inside a well-designed zero-logic `main()` function in CP2?",
+              "q": "What primarily belongs inside a well-designed thin orchestration `main()` function in CP2?",
+              "prompt": "What primarily belongs inside a well-designed thin orchestration `main()` function in CP2?",
               "options": [
                 "Only wiring calls to pipeline stage functions in order (passing outputs to the next stage)",
                 "All nested loops, float conversions, and outlier filters inline",
@@ -3736,7 +3736,7 @@
       "difficultyLabel": "intermediate",
       "activity_type": "code",
       "activity_family": "code",
-      "title": "O(1) Sensor Calibration Lookup Stage",
+      "title": "Sensor Calibration Lookup Stage",
       "skills": [
         "dict_pipeline"
       ],
@@ -3758,8 +3758,8 @@
       "fn": "apply_calibration",
       "prompt": "Write `apply_calibration(records, cal_table)` where:\n- `records` is a list of `(sensor_id, raw_val)` tuples.\n- `cal_table` maps `sensor_id -> offset`.\n\nReturn a new list of `(sensor_id, round(raw_val + offset, 2))` tuples. If a `sensor_id` is missing from `cal_table`, default its offset to `0.0` (never raise `KeyError`).",
       "task": "Write `apply_calibration(records, cal_table)` where:\n- `records` is a list of `(sensor_id, raw_val)` tuples.\n- `cal_table` maps `sensor_id -> offset`.\n\nReturn a new list of `(sensor_id, round(raw_val + offset, 2))` tuples. If a `sensor_id` is missing from `cal_table`, default its offset to `0.0` (never raise `KeyError`).",
-      "starter": "def apply_calibration(records, cal_table):\n    \"\"\"Apply per-sensor calibration offsets via O(1) dict lookup.\"\"\"\n    pass\n",
-      "starter_code": "def apply_calibration(records, cal_table):\n    \"\"\"Apply per-sensor calibration offsets via O(1) dict lookup.\"\"\"\n    pass\n",
+      "starter": "def apply_calibration(records, cal_table):\n    \"\"\"Apply per-sensor calibration offsets via efficient key-based dict lookup.\"\"\"\n    pass\n",
+      "starter_code": "def apply_calibration(records, cal_table):\n    \"\"\"Apply per-sensor calibration offsets via efficient key-based dict lookup.\"\"\"\n    pass\n",
       "examples": [
         {
           "call": "apply_calibration([('T1', 20.0), ('T9', 15.0)], {'T1': -0.5})",
@@ -3885,7 +3885,7 @@
         "Clean and normalize codes before counting them.",
         "Once you have `{fault_code: count}`, use the severity lookup helper to aggregate totals by severity before formatting."
       ],
-      "story": "Combine frequency counting and O(1) severity lookup into one clean 6-stage fault log analyzer.",
+      "story": "Combine frequency counting and efficient key-based severity lookup into one clean 6-stage fault log analyzer.",
       "kind": "decompose",
       "prompt": "Order the 6 stages of the fault-log dictionary pipeline from read to final report (exclude decoy steps).",
       "pool": [
@@ -4031,7 +4031,7 @@
       ],
       "hints": [
         "Build a `counts` dictionary first, then guard `if not counts: return None`.",
-        "Use `min(counts.items(), key=lambda pair: (-pair[1], pair[0]))[0]` or track `(best_code, best_count)` cleanly."
+        "Loop through `counts.items()` tracking `best_code` and `best_count` (update when `count > best_count`, or `count == best_count and code < best_code`)."
       ],
       "story": "Maintenance needs to know the single most frequent fault code from a shift log, with deterministic tie-breaking.",
       "mode": "function",
@@ -4118,7 +4118,7 @@
         "Define `UNIT_FACTORS = {\"mm\": 0.001, \"cm\": 0.01, \"km\": 1000.0, \"ms\": 0.001, \"mV\": 0.001, \"mA\": 0.001}` at module level.",
         "Look up `factor = UNIT_FACTORS.get(unit)` and use one guard `if factor is None: return None`."
       ],
-      "story": "A sensor unit converter relies on deeply nested `if/else` branches and single-letter names. Replace it with an O(1) dictionary lookup table.",
+      "story": "A sensor unit converter relies on deeply nested `if/else` branches and single-letter names. Replace it with an efficient key-based dictionary lookup table.",
       "mode": "function",
       "fn": "convert_to_si",
       "prompt": "Refactor `convert_to_si(value, unit)` using a top-level `UNIT_FACTORS` dictionary:\n- `\"mm\"`: `0.001`, `\"cm\"`: `0.01`, `\"km\"`: `1000.0`, `\"ms\"`: `0.001`, `\"mV\"`: `0.001`, `\"mA\"`: `0.001`.\n- Return `round(value * factor, 6)` for known units, or `None` for unknown units.\n\nMeet ALL Code Quality Goals: `max_nesting <= 1`, `short_names == 0`, `func_count >= 1`, `docstrings >= 1`.",
@@ -4236,7 +4236,7 @@
         "Check `limit = limits.get(sensor_id)` and skip if `limit is None` or `value <= limit`.",
         "When a sensor triggers its first anomaly, create `summary[sensor_id] = {\"count\": 1, \"peak\": value}`; otherwise increment `count` and update `peak = max(peak, value)`."
       ],
-      "story": "Combine O(1) threshold lookup and nested-dict aggregation to summarize over-limit events per sensor.",
+      "story": "Combine efficient key-based threshold lookup and nested-dict aggregation to summarize over-limit events per sensor.",
       "mode": "function",
       "fn": "aggregate_anomalies",
       "prompt": "Write `aggregate_anomalies(readings, limits)`:\n- `readings`: list of `(sensor_id, value)` tuples.\n- `limits`: dict `{sensor_id: max_allowed}`.\n\nReturn a nested dict `{sensor_id: {\"count\": n, \"peak\": max_val}}` containing ONLY sensors that appear in `limits` AND have at least one reading strictly greater than `limits[sensor_id]`.\n- Skip sensor IDs absent from `limits` safely (no `KeyError`).\n- Never mutate `limits`.",
@@ -4681,25 +4681,25 @@
         "strategy": "Check every def header for [], {}, or set(). Replace any mutable default with None and initialize a fresh object inside an `if param is None:` guard."
       },
       "docstrings": {
-        "title": "Google-Style Docstrings & Contracts",
+        "title": "Clear Function Docstrings & Contracts",
         "week": "Week 2",
-        "concept": "A docstring is the first string literal inside a function. Google-style docstrings open with a short one-line summary, then list Args and Returns so any engineer can call the function without reading its body.",
-        "example": "def clamp_pwm(duty, lo=0.0, hi=100.0):\n    \"\"\"Clamp a PWM duty cycle into [lo, hi].\n\n    Args:\n        duty (float): Requested duty cycle percent.\n        lo (float): Minimum allowed percent.\n        hi (float): Maximum allowed percent.\n\n    Returns:\n        float: Clamped duty cycle.\n    \"\"\"\n    return max(lo, min(hi, duty))",
+        "concept": "A docstring is the first string literal inside a function. Write a clear summary describing inputs, behavior, and return value (including physical units when relevant); multi-section Google-style templates (Args/Returns) are an optional style reference.",
+        "example": "def clamp_pwm(duty, lo=0.0, hi=100.0):\n    \"\"\"Clamp a PWM duty cycle (%) into [lo, hi] and return the bounded float.\n\n    Inputs: duty (float %), lo/hi bounds (%).\n    Returns: clamped duty cycle (%) as float.\n    \"\"\"\n    return max(lo, min(hi, duty))",
         "mistake": "Putting comments above def instead of a triple-quoted string as the first statement inside the function body, which leaves fn.__doc__ as None.",
-        "strategy": "Write the summary line, Args, and Returns before implementing the body so the docstring serves as your function contract."
+        "strategy": "Write a brief docstring describing inputs, behavior, and return value before implementing the body so it serves as your function contract."
       },
       "decomposition": {
         "title": "The 6-Step Decomposition Recipe",
         "week": "Week 3",
-        "concept": "Large tasks become reliable when broken into 6 to 8 small, pure functions wired as read -> clean -> process -> output. Follow the recipe: READ, DECOMPOSE, NAME, CONTRACT, DRAW the dependency graph, then CODE leaf functions first.",
-        "example": "# Leaf helpers have no internal calls:\n# parse_row -> filter_valid -> compute_stats\n# main() only wires stages together:\ndef run_pipeline(raw_lines):\n    rows = [parse_row(line) for line in raw_lines]\n    clean = filter_valid(rows)\n    return compute_stats(clean)",
+        "concept": "Large tasks become reliable when broken into a small set of focused, testable functions wired as read -> clean -> process -> output. Follow the recipe: READ, DECOMPOSE, NAME, CONTRACT, DRAW the dependency graph, then CODE leaf functions first.",
+        "example": "# Leaf helpers have no internal calls:\n# parse_row -> filter_valid -> compute_stats\n# Thin main() wires stages together:\ndef run_pipeline(raw_lines):\n    rows = [parse_row(line) for line in raw_lines]\n    clean = filter_valid(rows)\n    return compute_stats(clean)",
         "mistake": "Writing one giant function that reads, filters, computes, and prints all at once, or coding top-down before leaf helpers are verified.",
         "strategy": "List each stage as a verb-noun name, draw arrows showing who calls whom (with zero cycles), and test leaf functions independently first."
       },
       "contracts": {
-        "title": "Pure Functions, I/O Contracts & Zero-Logic main()",
+        "title": "Pure Functions, I/O Contracts & Thin main()",
         "week": "Week 3",
-        "concept": "A pure pipeline stage takes all inputs as parameters, returns a new value, never mutates caller data, and never relies on global variables. Keep main() as a thin orchestrator with zero math or filtering loops.",
+        "concept": "A pure pipeline stage takes all inputs as parameters, returns a new value, never mutates caller data, and never relies on global variables. Keep main() as a thin orchestration function that wires stages in order without burying heavy loops or math inline.",
         "example": "def scale_volts(readings, gain=1.0):\n    # Return a new list; never mutate readings in place\n    return [val * gain for val in readings]",
         "mistake": "Using the global keyword to share counters across runs, or modifying a caller's input list in place inside a helper function.",
         "strategy": "Check every function against three rules: no global writes, no unexpected mutation of arguments, and clear input/output types including empty inputs."
@@ -4707,7 +4707,7 @@
       "dict_pipeline": {
         "title": "Dictionaries as Counters, Histograms & Lookups",
         "week": "Week 4",
-        "concept": "Dictionaries power three core pipeline stages: frequency counters (counts[k] = counts.get(k, 0) + 1), binned histograms (mapping numbers into named buckets), and O(1) lookup tables replacing long if/elif chains.",
+        "concept": "Dictionaries power three core pipeline stages: frequency counters (counts[k] = counts.get(k, 0) + 1), binned histograms (mapping numbers into named buckets), and efficient key-based lookup tables replacing long if/elif chains.",
         "example": "UNIT_SCALE = {\"mm\": 0.001, \"cm\": 0.01, \"m\": 1.0}\n\ndef to_meters(value, unit):\n    factor = UNIT_SCALE.get(unit)\n    if factor is None:\n        return None\n    return value * factor",
         "mistake": "Using d[key] += 1 without initializing missing keys (causing KeyError), or mutating a shared defaults dictionary passed by the caller.",
         "strategy": "Pre-initialize fixed histogram buckets to 0, use .get() for dynamic counters and lookups, and copy caller dicts before merging."

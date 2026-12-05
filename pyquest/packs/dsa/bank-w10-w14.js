@@ -222,7 +222,7 @@
       "w": 10,
       "topic": "dsa_w10_trees",
       "topicId": "dsa_w10_trees",
-      "part": "CORE",
+      "part": "PRACTICE",
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
@@ -338,7 +338,7 @@
       "w": 10,
       "topic": "dsa_w10_trees",
       "topicId": "dsa_w10_trees",
-      "part": "PRACTICE",
+      "part": "CORE",
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
@@ -361,7 +361,8 @@
         "trees"
       ],
       "prerequisites": [
-        "dsa-w10-trace-traversals"
+        "dsa-w10-code-dfs-traversals",
+        "dsa-w10-code-level-order"
       ],
       "review_prerequisites": [],
       "hints": [
@@ -381,7 +382,7 @@
       "w": 10,
       "topic": "dsa_w10_trees",
       "topicId": "dsa_w10_trees",
-      "part": "PRACTICE",
+      "part": "CHALLENGE",
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
@@ -1051,7 +1052,7 @@
       "w": 11,
       "topic": "dsa_w11_bst",
       "topicId": "dsa_w11_bst",
-      "part": "CORE",
+      "part": "CHALLENGE",
       "difficulty": 3,
       "diff": 3,
       "difficultyLabel": "challenging",
@@ -1320,7 +1321,7 @@
       "w": 11,
       "topic": "dsa_w11_bst",
       "topicId": "dsa_w11_bst",
-      "part": "PRACTICE",
+      "part": "CHALLENGE",
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
@@ -2008,7 +2009,7 @@
       "w": 12,
       "topic": "dsa_w12_graphs",
       "topicId": "dsa_w12_graphs",
-      "part": "CORE",
+      "part": "PRACTICE",
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
@@ -2162,7 +2163,7 @@
         "big_o"
       ],
       "prerequisites": [
-        "dsa-w12-build-dfs-components"
+        "dsa-w12-build-graph-bfs"
       ],
       "review_prerequisites": [],
       "starter": "from collections import deque\n\n\ndef count_reachable(adj_matrix, adj_list, start):\n    # Slow O(V^2) baseline: scans every column in adj_matrix for each node!\n    n_verts = len(adj_matrix)\n    visited = {start}\n    queue = deque([start])\n    while queue:\n        u = queue.popleft()\n        for v in range(n_verts):\n            if adj_matrix[u][v] == 1 and v not in visited:\n                visited.add(v)\n                queue.append(v)\n    return len(visited)\n",
@@ -2324,7 +2325,7 @@
       "w": 12,
       "topic": "dsa_w12_graphs",
       "topicId": "dsa_w12_graphs",
-      "part": "PRACTICE",
+      "part": "CORE",
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
@@ -2348,7 +2349,7 @@
         "stack_queue"
       ],
       "prerequisites": [
-        "dsa-w12-build-dfs-components"
+        "dsa-w12-build-graph-bfs"
       ],
       "review_prerequisites": [],
       "hints": [

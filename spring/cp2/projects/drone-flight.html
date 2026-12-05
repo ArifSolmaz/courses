@@ -83,6 +83,26 @@
         <li><strong>Mode breakdown &amp; safety audit:</strong> Time spent in each flight mode (<code>dict</code>), total battery voltage sag, and timestamped alerts for low battery, excessive tilt, or weak GPS lock (<code>gps_sats &lt; 6</code>).</li>
         <li><strong>Trajectory figure &amp; debrief:</strong> A two-panel Matplotlib PNG showing the top-down XY track (equal aspect, home and farthest point marked) and altitude &amp; battery voltage vs time, paired with a plain-text debrief report.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; Convention Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Stateful GPS glitch filter:</strong> Compare each candidate row against the <strong>last accepted valid row</strong> (NOT the previous raw row!): <code>step_speed = np.sqrt((x - prev_x)**2 + (y - prev_y)**2) / (t - prev_t)</code>. Reject as <code>"gps_glitch"</code> if <code>step_speed &gt; max_glitch_speed_mps</code>.</li>
+          <li><strong>2D &amp; 3D path distance (m):</strong> Using step differences <code>dx = np.diff(x)</code>, <code>dy = np.diff(y)</code>, <code>dz = np.diff(alt)</code>:<br>
+            <code>distance_2d_m = np.sum(np.sqrt(dx**2 + dy**2))</code><br>
+            <code>distance_3d_m = np.sum(np.sqrt(dx**2 + dy**2 + dz**2))</code>.</li>
+          <li><strong>Horizontal range from home <code>(0, 0)</code>:</strong> <code>home_range_m = np.sqrt(x**2 + y**2)</code> &rarr; <code>max_home_range_m = np.max(home_range_m)</code>.</li>
+          <li><strong>Safety alert counting rule:</strong> On every clean row, increment <code>safety_alert_count</code> <strong>independently</strong> for each triggered check: <code>batt_v &lt; low_batt_warn_v</code>, <code>tilt_deg &gt; max_safe_tilt_deg</code>, and <code>gps_sats &lt; min_gps_sats</code> (a single row can trigger up to 3 alerts).</li>
+          <li><strong>Week 12 extended metrics:</strong> <code>geofence_violations = count(home_range_m &gt; geofence_radius_m)</code> and <code>battery_sag_v = clean[0]["batt_v"] - min(batt_v)</code>.</li>
+          <li><strong>Equal-aspect plot tip:</strong> Call <code>ax.set_aspect("equal")</code> on the XY flight track so north/east distances are not stretched.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> CSV validation + last-valid GPS glitch filter, NumPy <code>np.sqrt</code> 2D/3D path distances &amp; home range, flight-mode durations, per-condition safety alert count, geofence violations &amp; battery sag, 2-panel Matplotlib plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> <code>np.hypot</code> shorthand, hard descent-rate (<code>dz/dt</code>) warning, altitude-colored scatter colorbar, dashed geofence circle patch, clean waypoint CSV export, and <code>argparse</code> CLI flags (<code>--geofence-m</code>, <code>--min-batt-v</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +116,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Decompose the summarizer into 7 pure functions (<code>read_flight_csv</code>, <code>clean_flight_rows</code>, <code>compute_kinematics</code>, <code>summarize_flight_modes</code>, <code>detect_safety_events</code>, <code>plot_flight_summary</code>, <code>format_flight_debrief</code>) with explicit I/O contracts and a dependency diagram.</p>
+            <p>Decompose the summarizer into 7 focused, testable pipeline stages (<code>read_flight_csv</code>, <code>clean_flight_rows</code>, <code>compute_kinematics</code>, <code>summarize_flight_modes</code>, <code>detect_safety_events</code>, <code>plot_flight_summary</code>, <code>format_flight_debrief</code>) with explicit I/O contracts and a dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -118,7 +138,7 @@
             <a class="link-pill" href="../w8/">Week 08 lesson</a>
           </div>
           <div class="step-body">
-            <p>Use NumPy <code>np.diff</code> and <code>np.hypot</code> to compute step distances, velocities, climb rates, and range from home. Build mode-duration dictionaries and safety event lists, then save a labeled two-panel Matplotlib PNG.</p>
+            <p><strong>Required core:</strong> Use NumPy <code>np.diff</code> and <code>np.sqrt</code> (optional: <code>np.hypot</code>) to compute 2D/3D step distances, speeds, climb rates, and range from home. Build mode-duration dictionaries and per-condition safety alert counts, then save a labeled two-panel Matplotlib PNG.</p>
           </div>
         </li>
 
@@ -151,7 +171,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Add an extension: circular geofence violation detector (<code>radius &gt; CONFIG["geofence_m"]</code>), clean waypoint CSV export, or CLI options (<code>--geofence-m</code>, <code>--min-batt-v</code>). Run live on an unseen mission log in Week 14 with one live change.</p>
+            <p><strong>Required core:</strong> Add circular geofence violation counts (<code>home_range_m &gt; CONFIG["geofence_radius_m"]</code>) and total battery sag (<code>battery_sag_v</code>) controlled via <code>CONFIG</code>. <em>(Optional extension: clean waypoint CSV export or CLI flags <code>--geofence-m</code>, <code>--min-batt-v</code>.)</em> Run live on an unseen mission log in Week 14 with one live change.</p>
           </div>
         </li>
       </ol>
@@ -269,8 +289,6 @@
 
       <pre><code>"""CP2 Project 10: Drone Flight Log Summarizer (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import csv
 import numpy as np
 import matplotlib.pyplot as plt
@@ -280,7 +298,7 @@ REQUIRED_COLUMNS = (
 )
 VALID_MODES = {"ARM", "TAKEOFF", "AUTO", "LOITER", "RTL", "LAND"}
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "min_alt_m": -2.0,
     "max_alt_m": 500.0,
     "min_batt_v": 8.0,
@@ -293,73 +311,62 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def read_flight_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+def read_flight_csv(csv_path):
     """Read raw drone flight CSV rows and validate REQUIRED_COLUMNS."""
     # TODO (Week 05): Read CSV via csv.DictReader and check required headers.
     raise NotImplementedError("Implement read_flight_csv in Week 05")
 
 
-def clean_flight_rows(
-    raw_rows: list[dict[str, str]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
-    """Validate rows, filter GPS teleport glitches, count rejections."""
+def clean_flight_rows(raw_rows, config):
+    """Validate rows, filter GPS teleport glitches, count rejections.
+
+    Returns:
+        Tuple (clean_rows, rejected_counts_by_reason).
+    """
     # TODO (Weeks 05-06): Parse fields, check ranges/modes/monotonic t_s,
-    # reject horizontal step speed &gt; max_glitch_speed_mps.
+    # reject horizontal step speed &gt; max_glitch_speed_mps vs last VALID row.
     raise NotImplementedError("Implement clean_flight_rows in Weeks 05-06")
 
 
-def compute_kinematics(clean_rows: list[dict[str, Any]]) -&gt; dict[str, float]:
+def compute_kinematics(clean_rows):
     """Compute 2D/3D distance (m), max alt, max home range, peak speeds."""
     # TODO (Week 07): Vectorize step displacements and speeds with NumPy.
     raise NotImplementedError("Implement compute_kinematics in Week 07")
 
 
-def summarize_flight_modes(
-    clean_rows: list[dict[str, Any]],
-) -&gt; dict[str, float]:
+def summarize_flight_modes(clean_rows):
     """Compute seconds spent in each flight mode using interval dt values."""
     # TODO (Week 07): Accumulate dt per mode so sum equals total flight time.
     raise NotImplementedError("Implement summarize_flight_modes in Week 07")
 
 
-def detect_safety_events(
-    clean_rows: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; list[dict[str, Any]]:
+def detect_safety_events(clean_rows, config):
     """Flag low battery, high tilt, low GPS lock, or geofence alerts."""
-    # TODO (Week 07): Scan clean rows and return structured alert dicts.
+    # TODO (Week 07): Count each triggered rule independently on clean rows.
     raise NotImplementedError("Implement detect_safety_events in Week 07")
 
 
-def plot_flight_summary(
-    clean_rows: list[dict[str, Any]],
-    output_png: Path,
-) -&gt; None:
+def plot_flight_summary(clean_rows, output_png):
     """Save 2-panel chart: top-down XY track (equal aspect) and Alt/Batt vs t."""
     # TODO (Week 08): Mark home (0,0), farthest point, labels, units, grid.
     raise NotImplementedError("Implement plot_flight_summary in Week 08")
 
 
-def format_flight_debrief(
-    kinematics: dict[str, float],
-    mode_times: dict[str, float],
-    alerts: list[dict[str, Any]],
-    rejected: dict[str, int],
-) -&gt; str:
+def format_flight_debrief(kinematics, mode_times, alerts, rejected):
     """Format a plain-text post-flight debrief report."""
     # TODO (Week 08): Summarize flight stats, modes, safety flags, rejections.
     raise NotImplementedError("Implement format_flight_debrief in Week 08")
 
 
-def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all drone flight log analysis stages cleanly."""
+def run_pipeline(csv_path, output_png, config):
+    """Coordinate all drone flight log analysis stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Call leaf stages in order and return debrief text.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 

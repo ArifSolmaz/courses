@@ -83,6 +83,26 @@
         <li><strong>Pack health diagnostics:</strong> Effective DC internal resistance <code>R_int = (V_oc - V_load) / I_load</code> at load engagement, state-of-health percentage vs rated capacity, peak cell temperature, and pass/fail grading.</li>
         <li><strong>Discharge figure &amp; report:</strong> A two-panel Matplotlib PNG showing pack voltage vs discharged capacity (with cutoff line) and current &amp; temperature vs elapsed time, paired with a text test certificate.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; Convention Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Cutoff window rule:</strong> Keep clean samples from index <code>0</code> up to <strong>and including</strong> the first sample where <code>voltage_v &lt;= cutoff_v</code> (or all clean samples if voltage never drops to <code>cutoff_v</code>).</li>
+          <li><strong>Trapezoidal capacity (Ah) &amp; energy (Wh):</strong> Between consecutive active samples <code>i - 1</code> and <code>i</code> with <code>dt_s = t_s[i] - t_s[i - 1]</code>, sum the trapezoid areas and divide by <code>3600.0</code> to convert seconds into hours:<br>
+            <code>delivered_ah = sum(0.5 * (I[i-1] + I[i]) * dt_s / 3600.0)</code><br>
+            <code>delivered_wh = sum(0.5 * (V[i-1]*I[i-1] + V[i]*I[i]) * dt_s / 3600.0)</code>.</li>
+          <li><strong>State of Health (SoH %):</strong> <code>soh_pct = 100.0 * delivered_ah / rated_ah</code> (percentage of original rated capacity still usable).</li>
+          <li><strong>DC Internal Resistance (&Omega;):</strong> From the rest sample (<code>I == 0</code>) to the first loaded sample (<code>I &gt; 0</code>), <code>r_int_ohm = (V_rest - V_load) / I_load</code> (return <code>None</code> if no rest point or <code>I_load == 0</code>).</li>
+          <li><strong>Qualification verdict:</strong> <code>"PASS"</code> iff <code>soh_pct &gt;= min_soh_pass_pct</code> AND <code>peak_temp_c &lt;= max_temp_warn_c</code> AND <code>r_int_ohm &lt;= max_rint_ohm</code>; otherwise <code>"REPLACE"</code>.</li>
+          <li><strong>Week 12 extended metrics:</strong> With <code>duration_s = active[-1]["t_s"] - active[0]["t_s"]</code>, <code>avg_power_w = delivered_wh / (duration_s / 3600.0)</code> and <code>temp_rise_c_per_min = (peak_temp_c - active[0]["temp_c"]) / (duration_s / 60.0)</code> (both <code>0.0</code> if <code>duration_s == 0</code>).</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> JSON schema &amp; sample validation, cutoff slicing, NumPy trapezoidal <code>Ah</code>/<code>Wh</code> integration using the Formula Card, <code>SoH %</code>, <code>R_int</code>, <code>PASS</code>/<code>REPLACE</code> verdict, <code>avg_power_w</code> &amp; <code>temp_rise_c_per_min</code>, 2-panel discharge plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> Multi-cycle degradation CSV export, custom cutoff point text callouts on the plot, and <code>argparse</code> CLI flags (<code>--cutoff-v</code>, <code>--min-soh-pct</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +116,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Decompose the pipeline into 7 pure functions (<code>read_discharge_json</code>, <code>validate_and_clean_samples</code>, <code>integrate_capacity_energy</code>, <code>estimate_internal_resistance</code>, <code>compute_pack_health</code>, <code>plot_discharge_curves</code>, <code>write_battery_report</code>) with clear contracts and a dependency diagram.</p>
+            <p>Decompose the pipeline into 7 focused, testable stages (<code>read_discharge_json</code>, <code>validate_and_clean_samples</code>, <code>integrate_capacity_energy</code>, <code>estimate_internal_resistance</code>, <code>compute_pack_health</code>, <code>plot_discharge_curves</code>, <code>write_battery_report</code>) with clear contracts and a dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -151,7 +171,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Add an extension: multi-cycle capacity degradation summary CSV, thermal heating rate <code>dT/dt</code>, or CLI options (<code>--cutoff-v</code>, <code>--min-soh-pct</code>). Present and run live on an unseen pack test in Week 14 with one live edit.</p>
+            <p><strong>Required core:</strong> Extend the report with average discharge power (<code>avg_power_w</code>) and temperature rise rate (<code>temp_rise_c_per_min</code>) plus configurable qualification limits in <code>CONFIG</code>. <em>(Optional extension: multi-cycle degradation CSV or CLI flags <code>--cutoff-v</code>, <code>--min-soh-pct</code>.)</em> Present and run live on an unseen pack test in Week 14 with one live edit.</p>
           </div>
         </li>
       </ol>
@@ -274,8 +294,6 @@
 
       <pre><code>"""CP2 Project 05: Battery Discharge Test Report (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import json
 import numpy as np
 import matplotlib.pyplot as plt
@@ -283,7 +301,7 @@ import matplotlib.pyplot as plt
 REQUIRED_TOP_KEYS = ("pack_id", "rated_ah", "cutoff_v", "samples")
 REQUIRED_SAMPLE_KEYS = ("t_s", "voltage_v", "current_a", "temp_c")
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "min_voltage_v": 0.0,
     "max_voltage_v": 20.0,
     "min_current_a": 0.0,
@@ -296,79 +314,61 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def read_discharge_json(json_path: Path) -&gt; dict[str, Any]:
+def read_discharge_json(json_path):
     """Load JSON discharge file and validate REQUIRED_TOP_KEYS."""
     # TODO (Week 05): Read JSON and raise ValueError on missing/invalid keys.
     raise NotImplementedError("Implement read_discharge_json in Week 05")
 
 
-def validate_and_clean_samples(
-    raw_samples: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, float]], dict[str, int]]:
-    """Filter corrupt/null/duplicate-timestamp samples without mutating input."""
+def validate_and_clean_samples(raw_samples, config):
+    """Filter corrupt/null/duplicate-timestamp samples without mutating input.
+
+    Returns:
+        Tuple (clean_samples, rejected_counts_by_reason).
+    """
     # TODO (Weeks 05-06): Validate sample keys, numeric types, bounds, t_s order.
     raise NotImplementedError("Implement validate_and_clean_samples in Weeks 05-06")
 
 
-def integrate_capacity_energy(
-    clean_samples: list[dict[str, float]],
-    cutoff_v: float,
-) -&gt; dict[str, Any]:
+def integrate_capacity_energy(clean_samples, cutoff_v):
     """Integrate cumulative Ah and Wh up to cutoff_v using NumPy arrays."""
     # TODO (Week 07): Compute trapezoidal Ah/Wh arrays, total Ah/Wh, cutoff time.
     raise NotImplementedError("Implement integrate_capacity_energy in Week 07")
 
 
-def estimate_internal_resistance(
-    clean_samples: list[dict[str, float]],
-) -&gt; float | None:
+def estimate_internal_resistance(clean_samples):
     """Estimate DC internal resistance (ohms) from rest-to-load transition."""
-    # TODO (Week 07): Find rest (I == 0) to first loaded sample; guard I == 0.
+    # TODO (Week 07): Find rest (I == 0) to first loaded sample; return None if absent.
     raise NotImplementedError("Implement estimate_internal_resistance in Week 07")
 
 
-def compute_pack_health(
-    meta: dict[str, Any],
-    energy_stats: dict[str, Any],
-    r_int_ohm: float | None,
-    clean_samples: list[dict[str, float]],
-    config: dict[str, Any],
-) -&gt; dict[str, Any]:
+def compute_pack_health(meta, energy_stats, r_int_ohm, clean_samples, config):
     """Compute SoH %, peak temperature, and PASS/REPLACE verdict."""
     # TODO (Week 07): Evaluate capacity health, thermal limit, and R_int limit.
     raise NotImplementedError("Implement compute_pack_health in Week 07")
 
 
-def plot_discharge_curves(
-    clean_samples: list[dict[str, float]],
-    energy_stats: dict[str, Any],
-    cutoff_v: float,
-    output_png: Path,
-) -&gt; None:
+def plot_discharge_curves(clean_samples, energy_stats, cutoff_v, output_png):
     """Save 2-panel chart: Voltage vs Ah and Current/Temperature vs time."""
     # TODO (Week 08): Plot discharge profile with cutoff line, units, and grid.
     raise NotImplementedError("Implement plot_discharge_curves in Week 08")
 
 
-def write_battery_report(
-    meta: dict[str, Any],
-    health: dict[str, Any],
-    rejected: dict[str, int],
-) -&gt; str:
+def write_battery_report(meta, health, rejected):
     """Format a plain-text battery qualification certificate."""
     # TODO (Week 08): Return structured report string with PASS/REPLACE reasons.
     raise NotImplementedError("Implement write_battery_report in Week 08")
 
 
-def run_pipeline(json_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all battery test analysis stages cleanly."""
+def run_pipeline(json_path, output_png, config):
+    """Coordinate all battery test analysis stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Connect stages without putting domain math here.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 
@@ -389,7 +389,7 @@ if __name__ == "__main__":
         <li>Change the pass/fail policy so a pack fails if peak temperature exceeds <code>50.0 &deg;C</code> OR <code>R_int &gt; 0.18 ohm</code>, then re-run on the fresh unseen JSON.</li>
         <li>Add a new summary metric: average discharge power (W) and temperature rise rate <code>(T_max - T_start) / duration_min</code> (&deg;C/min).</li>
         <li>Annotate the voltage-vs-capacity chart with the exact cutoff point and display the calculated <code>Ah</code> and <code>Wh</code> in the subplot title.</li>
-        <li>Support overriding <code>cutoff_v</code> from the command line without editing the input JSON file.</li>
+        <li>Support overriding <code>cutoff_v</code> via <code>CONFIG</code> (optional extension: CLI flag) without editing the input JSON file.</li>
       </ul>
 
       <div class="callout callout-mech">

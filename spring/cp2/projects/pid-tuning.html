@@ -79,10 +79,33 @@
       <p>Your pipeline turns multi-run JSON step-response captures into a ranked controller comparison:</p>
       <ul>
         <li><strong>Validated run suite:</strong> Clean time, output <code>y(t)</code>, and control effort <code>u_pct(t)</code> arrays per PID run with length mismatches, null samples, negative gains, and non-monotonic timestamps flagged and rejected.</li>
-        <li><strong>Step-response metrics:</strong> Rise time (<code>10% &rarr; 90%</code> of setpoint), percent overshoot, settling time (last time outside <code>&plusmn;2%</code> setpoint band), and steady-state error (mean absolute error over final 10% of samples).</li>
-        <li><strong>Integral error &amp; ranking:</strong> Integral of Absolute Error (<code>IAE</code>), actuator saturation fraction (<code>|u_pct| &ge; 100%</code>), and a configurable weighted ranking score identifying the best PID tuning.</li>
-        <li><strong>Comparison charts &amp; table:</strong> A two-panel Matplotlib PNG overlaying all valid step responses with the setpoint and settling band plus a grouped bar chart of overshoot vs settling time, paired with a formatted comparison report.</li>
+        <li><strong>Step-response metrics:</strong> Percent overshoot, settling time (when <code>y</code> enters and stays inside the <code>&plusmn;settle_band_frac</code> band), steady-state error (offset over the final 10% tail), and optional rise time.</li>
+        <li><strong>Integral error &amp; ranking:</strong> Integral of Absolute Error (<code>IAE</code>), actuator saturation percentage (<code>|u_pct| &gt;= saturation_pct</code>), and a composite weighted ranking score identifying the best PID tuning.</li>
+        <li><strong>Comparison charts &amp; table:</strong> A two-panel Matplotlib PNG overlaying all valid step responses with the setpoint line plus a bar chart of run scores or overshoots, paired with a formatted comparison report.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Control Metrics Formula Card (Plain-English Reference &mdash; No Control Theory Required)</span>
+        <ul>
+          <li><strong>Plain-English goal:</strong> Each run tests how well a motor output <code>y(t)</code> reaches a target <code>setpoint</code> (e.g., <code>100.0 RPM</code>) without overshooting wildly or oscillating forever, while <code>u_pct(t)</code> records motor drive effort (<code>-100%..100%</code>).</li>
+          <li><strong>Percent overshoot (%):</strong> How far the peak jumps above target (never negative):<br>
+            <code>overshoot_pct = max(0.0, ((np.max(y) - setpoint) / setpoint) * 100.0)</code>.</li>
+          <li><strong>Settling time (s):</strong> With tolerance <code>band = settle_band_frac * setpoint</code>, scan <code>i = 0..len(y)-1</code> and pick the first <code>t_s[i]</code> such that <strong>every</strong> remaining sample <code>j &gt;= i</code> stays inside <code>abs(y[j] - setpoint) &lt;= band</code>. If a run never settles by the final sample, use <code>t_s[-1]</code> for numeric ranking/PyQuest (and label <code>"UNSETTLED"</code> in text reports).</li>
+          <li><strong>IAE (Integral of Absolute Error &mdash; total error area, smaller is better):</strong><br>
+            <code>e = np.abs(setpoint - y)</code> &rarr; <code>iae = np.sum(0.5 * (e[:-1] + e[1:]) * np.diff(t_s))</code>.</li>
+          <li><strong>Steady-state error:</strong> With tail length <code>tail_n = max(1, math.ceil(len(y) * steady_tail_frac))</code>, compute final average offset:<br>
+            <code>steady_error = abs(np.mean(y[-tail_n:]) - setpoint)</code>.</li>
+          <li><strong>Composite ranking score (lower is better; tie-break alphabetically by <code>run_id</code>):</strong><br>
+            <code>score = w["settling_time_s"] * settling_time_s + w["overshoot_pct"] * overshoot_pct + w["iae"] * iae + w["steady_error"] * steady_error</code>.</li>
+          <li><strong>Week 12 extended metrics:</strong> <code>compliant_run_count = count(overshoot_pct &lt;= max_allowed_overshoot_pct)</code> and <code>saturation_rate_pct = 100.0 * count(abs(u_pct) &gt;= saturation_pct) / len(u_pct)</code> for the best-ranked run.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> Multi-run JSON validation (required keys, equal <code>t_s</code>/<code>y</code>/<code>u_pct</code> lengths, finite values, non-negative <code>kp</code>/<code>ki</code>/<code>kd</code>, strictly increasing <code>t_s</code>), the 5 Formula Card metrics above, composite score ranking, compliant count &amp; saturation %, 2-panel Matplotlib plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> Rise time (<code>10% &rarr; 90%</code>), ITAE (<code>sum(t * |e| * dt)</code>), hard-constraint disqualification, shaded <code>&plusmn;2%</code> <code>axhspan</code> band + grouped comparison bars, CSV table export, and <code>argparse</code> CLI flags (<code>--settle-band</code>, <code>--max-overshoot</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +119,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Decompose the benchmark into 7 pure functions (<code>read_pid_json</code>, <code>validate_and_clean_runs</code>, <code>compute_step_metrics</code>, <code>compute_iae_and_effort</code>, <code>rank_tunings</code>, <code>plot_pid_comparison</code>, <code>write_tuning_report</code>) with contracts and a dependency diagram.</p>
+            <p>Decompose the benchmark into 7 focused, testable pipeline stages (<code>read_pid_json</code>, <code>validate_and_clean_runs</code>, <code>compute_step_metrics</code>, <code>compute_iae_and_effort</code>, <code>rank_tunings</code>, <code>plot_pid_comparison</code>, <code>write_tuning_report</code>) with contracts and a dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -118,7 +141,7 @@
             <a class="link-pill" href="../w8/">Week 08 lesson</a>
           </div>
           <div class="step-body">
-            <p>Compute rise time, overshoot %, settling time (returning <code>None</code> if a run never settles), steady-state error, trapezoidal IAE, and saturation % with NumPy. Rank tunings and save a two-panel Matplotlib PNG with setpoint line, settling band, and legend.</p>
+            <p><strong>Required core:</strong> Compute overshoot %, settling time (using <code>t_s[-1]</code> fallback if unsettled), steady-state error, trapezoidal IAE, and composite score with NumPy using the Formula Card. Rank tunings best-first and save a two-panel Matplotlib PNG with setpoint line and legend. <em>(Optional extension: rise time, shaded <code>&plusmn;2%</code> band, and grouped comparison bars.)</em></p>
           </div>
         </li>
 
@@ -128,7 +151,7 @@
             <a class="link-pill" href="../w9/">Week 09 lesson</a>
           </div>
           <div class="step-body">
-            <p>Write <code>assert</code> tests verifying an overdamped curve that never crosses setpoint has <code>0.0%</code> overshoot, a sluggish run that never reaches 90% returns <code>rise_time = None</code> without crashing, an oscillating run returns <code>settling_time = None</code>, and mismatched array lengths are rejected.</p>
+            <p>Write <code>assert</code> tests verifying an ideal step has <code>0.0</code> IAE, an exact 10% peak gives <code>10.0%</code> overshoot, an overdamped curve has <code>0.0%</code> overshoot, non-monotonic timestamps and negative gains are rejected, and mismatched array lengths are caught cleanly.</p>
           </div>
         </li>
 
@@ -151,7 +174,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Extend the benchmark with ITAE (time-weighted integral error), CSV comparison table export, or CLI filters (<code>--settle-band</code>, <code>--max-overshoot</code>). Run live on a fresh set of PID tunings in Week 14 with one live change.</p>
+            <p><strong>Required core:</strong> Extend the benchmark with overshoot-compliance counts (<code>overshoot_pct &lt;= CONFIG["max_allowed_overshoot_pct"]</code>), winning-run actuator saturation %, and configurable score weights in <code>CONFIG</code>. <em>(Optional extension: ITAE, CSV comparison export, or CLI flags <code>--settle-band</code>, <code>--max-overshoot</code>.)</em> Run live on a fresh set of PID tunings in Week 14 with one live change.</p>
           </div>
         </li>
       </ol>
@@ -231,8 +254,7 @@
         <li><strong>Mismatched vector lengths:</strong> Reject any run where <code>len(t_s)</code>, <code>len(y)</code>, and <code>len(u_pct)</code> do not match, counting it under <code>"length_mismatch"</code>.</li>
         <li><strong>Negative gains or missing keys:</strong> Reject runs with negative <code>kp</code>, <code>ki</code>, or <code>kd</code> or missing required fields.</li>
         <li><strong>Null/NaN elements inside arrays:</strong> Either drop the single corrupt sample consistently across all three parallel arrays or reject the run per documented rule—never leave <code>NaN</code> silently breaking <code>max()</code>.</li>
-        <li><strong>Unsettled or sluggish responses:</strong> If a run never crosses 90% of setpoint, return <code>rise_time_s = None</code>; if it is still outside <code>&plusmn;settle_band</code> at the final sample, return <code>settling_time_s = None</code>. Never crash on empty NumPy index arrays.</li>
-        <li><strong>Ranking unsettled runs:</strong> Unsettled runs must rank below settled runs (or be clearly marked <code>UNSETTLED</code>) so <code>None</code> never causes a <code>TypeError</code> during sorting.</li>
+        <li><strong>Unsettled or sluggish responses:</strong> If a run never stays inside <code>&plusmn;settle_band</code> before the final sample, default its numeric <code>settling_time_s</code> to <code>t_s[-1]</code> for scoring/PyQuest (and mark <code>UNSETTLED</code> in text reports) so sorting never raises a <code>TypeError</code>.</li>
       </ul>
     </section>
 
@@ -284,16 +306,15 @@
 
       <pre><code>"""CP2 Project 11: PID Tuning Comparison (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import json
+import math
 import numpy as np
 import matplotlib.pyplot as plt
 
 REQUIRED_TOP_KEYS = ("plant", "setpoint", "runs")
 REQUIRED_RUN_KEYS = ("run_id", "kp", "ki", "kd", "t_s", "y", "u_pct")
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "settle_band_frac": 0.02,
     "steady_tail_frac": 0.10,
     "saturation_pct": 100.0,
@@ -307,79 +328,62 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def read_pid_json(json_path: Path) -&gt; dict[str, Any]:
+def read_pid_json(json_path):
     """Load PID benchmark JSON and validate REQUIRED_TOP_KEYS."""
     # TODO (Week 05): Read JSON and raise ValueError on missing/invalid schema.
     raise NotImplementedError("Implement read_pid_json in Week 05")
 
 
-def validate_and_clean_runs(
-    raw_runs: list[dict[str, Any]],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
-    """Validate each run's keys, non-negative gains, lengths, and t_s order."""
+def validate_and_clean_runs(raw_runs):
+    """Validate each run's keys, non-negative gains, lengths, and t_s order.
+
+    Returns:
+        Tuple (clean_runs, rejected_counts_by_reason).
+    """
     # TODO (Weeks 05-06): Convert vectors to NumPy arrays; count bad runs.
     raise NotImplementedError("Implement validate_and_clean_runs in Weeks 05-06")
 
 
-def compute_step_metrics(
-    run: dict[str, Any],
-    setpoint: float,
-    config: dict[str, Any],
-) -&gt; dict[str, float | None]:
-    """Compute rise_time_s, overshoot_pct, settling_time_s, steady_error."""
-    # TODO (Week 07): Use NumPy masks; return None safely if unsettled/slow.
+def compute_step_metrics(run, setpoint, config):
+    """Compute overshoot_pct, settling_time_s (fallback t_s[-1]), steady_error."""
+    # TODO (Week 07): Follow the Control Metrics Formula Card in Section 01.
+    # Optional extension: compute 10%-&gt;90% rise_time_s.
     raise NotImplementedError("Implement compute_step_metrics in Week 07")
 
 
-def compute_iae_and_effort(
-    run: dict[str, Any],
-    setpoint: float,
-    config: dict[str, Any],
-) -&gt; dict[str, float]:
+def compute_iae_and_effort(run, setpoint, config):
     """Compute trapezoidal IAE and actuator saturation percentage."""
-    # TODO (Week 07): Integrate |setpoint - y| dt and measure |u_pct| &gt;= 100.
+    # TODO (Week 07): Integrate |setpoint - y| dt and measure |u_pct| &gt;= saturation_pct.
     raise NotImplementedError("Implement compute_iae_and_effort in Week 07")
 
 
-def rank_tunings(
-    run_metrics: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; list[dict[str, Any]]:
-    """Score and sort PID runs best-first, placing unsettled runs last."""
-    # TODO (Week 07): Compute composite penalty score safely handling None.
+def rank_tunings(run_metrics, config):
+    """Score and sort PID runs best-first (lowest score; tie-break by run_id)."""
+    # TODO (Week 07): Compute weighted score using config["score_weights"].
     raise NotImplementedError("Implement rank_tunings in Week 07")
 
 
-def plot_pid_comparison(
-    clean_runs: list[dict[str, Any]],
-    ranked_metrics: list[dict[str, Any]],
-    setpoint: float,
-    config: dict[str, Any],
-    output_png: Path,
-) -&gt; None:
-    """Save 2-panel chart: overlaid step responses and overshoot/settling bars."""
-    # TODO (Week 08): Draw setpoint line, +/-2% band, and metric comparisons.
+def plot_pid_comparison(clean_runs, ranked_metrics, setpoint, config, output_png):
+    """Save 2-panel chart: overlaid step responses and score/overshoot bars."""
+    # TODO (Week 08): Draw setpoint line, overlaid curves, and comparison bars.
     raise NotImplementedError("Implement plot_pid_comparison in Week 08")
 
 
-def write_tuning_report(
-    plant: str,
-    ranked_metrics: list[dict[str, Any]],
-    rejected: dict[str, int],
-) -&gt; str:
+def write_tuning_report(plant, ranked_metrics, rejected):
     """Format a plain-text ranked PID tuning comparison table."""
     # TODO (Week 08): Display gains, metrics, recommended winner, bad runs.
     raise NotImplementedError("Implement write_tuning_report in Week 08")
 
 
-def run_pipeline(json_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all PID benchmark stages cleanly."""
+def run_pipeline(json_path, output_png, config):
+    """Coordinate all PID benchmark stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Connect stages cleanly and return report string.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 
@@ -397,10 +401,10 @@ if __name__ == "__main__":
 
       <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
       <ul>
-        <li>Add a hard constraint that disqualifies any run with <code>overshoot_pct &gt; 10.0%</code> or <code>saturation_pct &gt; 25.0%</code>, then re-rank on the unseen benchmark JSON.</li>
-        <li>Add <code>ITAE</code> (Integral of Time-weighted Absolute Error, <code>sum(t * |e| * dt)</code>) to the metrics dictionary and report table.</li>
-        <li>Tighten the settling band from <code>&plusmn;2%</code> to <code>&plusmn;1%</code> via <code>CONFIG</code> or CLI and highlight the winning curve with a thicker line on the plot.</li>
+        <li>Tighten <code>CONFIG["max_allowed_overshoot_pct"]</code> from <code>15.0%</code> to <code>8.0%</code> and adjust <code>CONFIG["score_weights"]</code>, then re-run on the unseen benchmark JSON.</li>
+        <li>Highlight the winning PID curve with a thicker line on the step-response plot and annotate its composite score.</li>
         <li>Verify every Week 09 assertion still passes after your live edit.</li>
+        <li><em>Optional stretch extension:</em> Add <code>ITAE</code> (<code>sum(t * |e| * dt)</code>) or a hard disqualification filter for runs exceeding <code>10%</code> overshoot.</li>
       </ul>
 
       <div class="callout callout-mech">

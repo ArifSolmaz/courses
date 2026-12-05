@@ -50,7 +50,7 @@
       <h1 id="page-title">Heap &amp; Priority Queue</h1>
       <p class="lede">Start with a 5-minute complete binary tree primer, build an array-backed <code>MinHeap</code> with $O(\log n)$ push/pop and $O(n)$ bottom-up <code>heapify</code>, wire up a robotic <code>WeldingTaskScheduler</code> using Python's <code>heapq</code>, and verify scaling empirically against list scans.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (50m CORE + start 15m chk) &middot; 1h studio</span>
         <span class="chip">Tree-in-array primer</span>
         <span class="chip">MinHeap &amp; heapify</span>
         <span class="chip">heapq &amp; tie-breaking</span>
@@ -91,6 +91,33 @@
         <li>Implement an array-backed <code>MinHeap</code> class (<code>push</code>, <code>pop</code>, <code>peek</code>, <code>__len__</code>), standalone <code>heapify_list(items)</code> returning a min-heap <code>list</code>, and <code>build_min_heap(items)</code> verified with <code>assert</code> tests.</li>
         <li>Build a <code>WeldingTaskScheduler</code> using Python's <code>heapq</code> and explain lexicographic tuple tie-breaking with <code>(priority, seq, job_id)</code>.</li>
         <li>Compare heap operations empirically against unsorted list scans using instrumented operation counts.</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box">
+      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
+      <p>Start with the <strong>5-minute tree-in-array primer</strong> (Section 1.1) and core <strong><code>MinHeap</code> <code>push</code>/<code>pop</code>/<code>peek</code></strong> (Sections 1.2&ndash;1.3, Example 9.1). Finish the <strong>4 CORE PyQuest missions (~50 min)</strong> in lab, then start <code>dsa-w09-chk</code> (~15 min) in the final 10 min (or finish before next class). <code>WeldingTaskScheduler</code> (<code>heapq</code> tie-breaking) is <strong>Practice</strong>, and bottom-up $O(n)$ <code>heapify_list</code> is <strong>Challenge</strong>.</p>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">Core &middot; In-Class</span>
+          <strong>4 missions (~50 min)</strong> &mdash; array-index formulas, <code>MinHeap</code> build + trace, and list scan vs heap extraction.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
+          <strong>3 missions (~35 min)</strong> &mdash; <code>WeldingTaskScheduler</code>, broken <code>_sift_down</code> fix, and heap guarantees.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
+          <strong>2 missions (~35 min)</strong> &mdash; priority dispatch race and bottom-up $O(n)$ <code>heapify_list</code>.
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box">
+      <span class="stuck-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Parent/child index math (<code>(i - 1) // 2</code>, <code>2*i + 1</code>) feels tricky?</strong> Draw indices <code>0..6</code> on paper, review <a href="../../../fall/cp1/web/Week_02.html">CP1 Floor Division <code>//</code></a>, and step swaps in <a href="/courses/pyquest/dsa/#trace-it">PyQuest Trace It</a>.</li>
+        <li><strong>Tuple tie-breaking <code>(priority, seq, job_id)</code> unclear?</strong> Review <a href="../../../fall/cp1/web/Week_07.html">CP1 Tuples</a> &amp; <a href="../w4/">DSA Week 04 Queues</a>.</li>
       </ul>
     </div>
 
@@ -199,7 +226,7 @@ print(is_min_heap([10, 18, 14, 12, 25, 22]))  # False (18 &gt; 12)</code></pre>
         <p>If both children are smaller than the current node, swapping with the <em>larger</em> child leaves the new parent larger than the untouched smaller child, breaking the heap-order invariant! Always compare left and right children first and swap with whichever child is smaller.</p>
       </div>
 
-      <h3>1.4 Lexicographic Tuple Tie-Breaking &amp; Python's <code>heapq</code></h3>
+      <h3>1.4 Lexicographic Tuple Tie-Breaking &amp; Python's <code>heapq</code> <span class="tier-tag tier-practice">Practice</span></h3>
       <p>Real priority queues store records like <code>(priority, seq, job_id)</code> rather than bare numbers. Python compares tuples <strong>lexicographically</strong> (element by element from left to right):</p>
       <ul>
         <li>First Python compares <code>priority</code>: <code>(1, 3, "W4") &lt; (2, 0, "W1")</code> because <code>1 &lt; 2</code>.</li>
@@ -276,7 +303,7 @@ print(is_min_heap([10, 18, 14, 12, 25, 22]))  # False (18 &gt; 12)</code></pre>
       <section class="worked-example">
         <div class="wex-head">
           <span class="wex-badge">Worked Example 9.2 &middot; Trace by Hand</span>
-          <h3>Bottom-up <code>heapify_list</code> on <code>[40, 20, 35, 10, 15, 5]</code></h3>
+          <h3>Bottom-up <code>heapify_list</code> on <code>[40, 20, 35, 10, 15, 5]</code> <span class="tier-tag tier-challenge">Challenge</span></h3>
         </div>
         <div class="wex-body">
           <p>Convert <code>[40, 20, 35, 10, 15, 5]</code> ($n = 6$) into a min-heap by running <code>_sift_down(i)</code> from the last internal node <code>i = n // 2 - 1 = 2</code> down to <code>0</code>.</p>
@@ -574,7 +601,7 @@ def count_ops(n):
 
     <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
     <section id="engineering" aria-labelledby="h-engineering">
-      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: Robotic Welding Scheduler</h2>
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: Robotic Welding Scheduler <span class="tier-tag tier-practice">Practice</span></h2>
 
       <div class="callout callout-mech">
         <span class="callout-label">Applied Scenario &mdash; Robotic Welding Cell Priority Dispatch</span>
@@ -640,7 +667,7 @@ print("Lab 9.2 passed! Dispatch order:", order)
     <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
     <section id="pyquest" aria-labelledby="h-pyquest">
       <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
-      <p>Complete <strong>CORE</strong> during the 1-hour in-class lab (50 minutes total), then reinforce edge cases and stretch benchmarks outside class with <strong>PRACTICE</strong> and <strong>CHALLENGE</strong>.</p>
+      <p>Complete <strong>CORE</strong> during the 1-hour in-class lab (50 minutes total) and start the ~15-minute Weekly Checkpoint in the final 10 minutes (finish before next class if needed), then reinforce edge cases and stretch benchmarks outside class with <strong>PRACTICE</strong> and <strong>CHALLENGE</strong>.</p>
 
       <div class="info-grid">
         <div class="info-card">
@@ -677,7 +704,7 @@ print("Lab 9.2 passed! Dispatch order:", order)
         </div>
       </div>
 
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w09-chk</code> &mdash; Week 9 Checkpoint &middot; Binary Heaps &amp; Priority Queues (15 min).</p>
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w09-chk</code> &mdash; Week 9 Checkpoint &middot; Binary Heaps &amp; Priority Queues (~15 min; start in the final 10 min of lab or finish before next class).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>

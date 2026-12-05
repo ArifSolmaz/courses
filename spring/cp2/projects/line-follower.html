@@ -81,8 +81,29 @@
         <li><strong>Cleaned telemetry &amp; rejection tally:</strong> Valid frames with saturated ADC glitches, out-of-range PWM values, and backward timestamps filtered out and counted by reason.</li>
         <li><strong>Weighted line-center error:</strong> Normalized sensor centroid <code>e = sum(w_i * s_i) / sum(s_i)</code> using weights <code>[-2, -1, 0, +1, +2]</code>, plus safe detection of line-loss frames when total reflectance is near zero.</li>
         <li><strong>Wheel kinematics &amp; per-lap summary:</strong> Left and right linear wheel speeds (m/s) derived from encoder deltas, lap completion times (s), RMS tracking error per lap, line-loss count, and average speed.</li>
-        <li><strong>Diagnostic charts &amp; run report:</strong> A two-panel Matplotlib PNG (line error vs time with line-loss markers and lap dividers; left vs right wheel speeds over time) and a concise text summary.</li>
+        <li><strong>Diagnostic charts &amp; run report:</strong> A two-panel Matplotlib PNG (line error vs time with line-loss markers and lap dividers; wheel speed over time) and a concise text summary.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; Convention Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Weighted line-center error (centroid):</strong> Using weights <code>w = [-2, -1, 0, +1, +2]</code> across sensors <code>s0..s4</code>, if <code>sum(s) &lt; min_line_sum</code> mark <code>line_lost = True</code> and <code>pos = np.nan</code> (valid row &mdash; robot left the black tape!). Otherwise <code>pos = sum(w_i * s_i) / sum(s_i)</code> (<code>0.0</code> = centered, negative = left, positive = right).</li>
+          <li><strong>Mean absolute tracking error:</strong> <code>mean_abs_pos = np.mean(np.abs(valid_on_line_positions))</code> (computed on non-lost frames only).</li>
+          <li><strong>Wheel-encoder forward speed (m/s):</strong>
+            <code>meters_per_tick = (2 * math.pi * wheel_radius_m) / ticks_per_rev</code>;
+            <code>avg_ticks = ((enc_left[i] - enc_left[i-1]) + (enc_right[i] - enc_right[i-1])) / 2.0</code>;
+            <code>dt_s = (time_ms[i] - time_ms[i-1]) / 1000.0</code>;
+            <code>speed_mps = (avg_ticks * meters_per_tick) / dt_s</code>.</li>
+          <li><strong>Lap duration &amp; fastest lap:</strong> For each lap ID, <code>lap_duration_ms = max(time_ms) - min(time_ms)</code>; <code>fastest_lap</code> is the lap with smallest duration (tie-break smallest lap ID).</li>
+          <li><strong>Sharp turn count (Week 12 extension):</strong> Count of on-line frames where <code>abs(pos) &gt; sharp_pos_limit</code>.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> 11-column CSV validation (ADC <code>0..1023</code>, PWM <code>-255..255</code>, strictly increasing <code>time_ms</code>, non-decreasing encoders), line-loss &amp; weighted centroid with <code>NaN</code>-safe <code>mean_abs_pos</code>, encoder wheel speed formula, lap durations &amp; fastest lap, sharp-turn count, 2-panel Matplotlib plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> Per-lap RMS error comparison, left-right yaw-rate asymmetry metric, side-by-side two-run comparison, and <code>argparse</code> CLI flags (<code>--wheel-radius-mm</code>, <code>--lap</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +117,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Decompose the analyzer into 7 pure functions (<code>read_run_csv</code>, <code>clean_run_rows</code>, <code>compute_line_position</code>, <code>compute_wheel_speeds</code>, <code>summarize_laps</code>, <code>plot_run_diagnostics</code>, <code>format_run_report</code>) with explicit contracts and a dependency diagram.</p>
+            <p>Decompose the analyzer into 7 focused, testable pipeline stages (<code>read_run_csv</code>, <code>clean_run_rows</code>, <code>compute_line_position</code>, <code>compute_wheel_speeds</code>, <code>summarize_laps</code>, <code>plot_run_diagnostics</code>, <code>format_run_report</code>) with explicit contracts and a dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -118,7 +139,7 @@
             <a class="link-pill" href="../w8/">Week 08 lesson</a>
           </div>
           <div class="step-body">
-            <p>Use NumPy matrix/vector operations to compute weighted line position for all frames (handling zero-sum line-loss frames safely), compute wheel speeds via <code>np.diff</code>, aggregate per-lap RMS error, and save a labeled two-panel Matplotlib figure.</p>
+            <p><strong>Required core:</strong> Use NumPy arrays to compute weighted line position for all frames (handling zero-sum line-loss frames safely with <code>np.nan</code>), compute wheel forward speed from encoder deltas using the Formula Card, summarize laps (duration, fastest lap, <code>mean_abs_pos</code>), and save a labeled two-panel Matplotlib figure.</p>
           </div>
         </li>
 
@@ -151,7 +172,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Extend the analyzer to compare two robot runs side by side, add a sharp-turn yaw-rate indicator, or support CLI flags (<code>--wheel-radius-mm</code>, <code>--lap</code>). Run live on an unseen track log in Week 14 and perform one live edit.</p>
+            <p><strong>Required core:</strong> Extend the analyzer to count sharp-turn frames (<code>abs(pos) &gt; CONFIG["sharp_pos_limit"]</code>) and allow parameter tuning via <code>CONFIG</code>. <em>(Optional extension: compare two robot runs side by side, left-right yaw-rate asymmetry, or CLI flags <code>--wheel-radius-mm</code>, <code>--lap</code>.)</em> Run live on an unseen track log in Week 14 and perform one live edit.</p>
           </div>
         </li>
       </ol>
@@ -255,8 +276,6 @@
 
       <pre><code>"""CP2 Project 04: Line-Follower Robot Run Analyzer (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import csv
 import math
 import numpy as np
@@ -267,94 +286,77 @@ REQUIRED_COLUMNS = (
     "left_pwm", "right_pwm", "enc_left", "enc_right",
 )
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "sensor_weights": (-2.0, -1.0, 0.0, 1.0, 2.0),
     "adc_max": 1023,
     "pwm_limit": 255,
     "min_line_sum": 200,
     "wheel_radius_m": 0.032,
     "ticks_per_rev": 360,
+    "sharp_pos_limit": 1.0,
 }
 
 
-def read_run_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+def read_run_csv(csv_path):
     """Read raw robot telemetry CSV and verify all REQUIRED_COLUMNS exist."""
     # TODO (Week 05): Open CSV with csv.DictReader and validate header.
     raise NotImplementedError("Implement read_run_csv in Week 05")
 
 
-def clean_run_rows(
-    raw_rows: list[dict[str, str]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
-    """Validate and convert rows without mutating raw_rows."""
+def clean_run_rows(raw_rows, config):
+    """Validate and convert rows without mutating raw_rows.
+
+    Returns:
+        Tuple (clean_rows, rejected_counts_by_reason).
+    """
     # TODO (Weeks 05-06): Check ADC bounds, PWM bounds, strictly increasing
     # time_ms, and non-decreasing encoder counts; count rejected rows.
     raise NotImplementedError("Implement clean_run_rows in Weeks 05-06")
 
 
-def compute_line_position(
-    clean_rows: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; tuple[np.ndarray, np.ndarray]:
+def compute_line_position(clean_rows, config):
     """Compute weighted line error array and boolean line-loss mask.
 
     Returns:
-        Tuple of (line_errors with np.nan where lost, line_lost_mask bool array).
+        Tuple (line_errors with np.nan where lost, line_lost_mask bool array).
     """
     # TODO (Week 07): Vectorize weighted centroid with safe zero-sum guard.
     raise NotImplementedError("Implement compute_line_position in Week 07")
 
 
-def compute_wheel_speeds(
-    clean_rows: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; dict[str, np.ndarray]:
-    """Derive left and right wheel linear speeds (m/s) from encoder deltas."""
-    # TODO (Week 07): Convert tick deltas using wheel circumference and dt.
+def compute_wheel_speeds(clean_rows, config):
+    """Derive left, right, and average wheel linear speeds (m/s) from encoders."""
+    # TODO (Week 07): Convert tick deltas using 2 * pi * wheel_radius_m / ticks_per_rev.
     raise NotImplementedError("Implement compute_wheel_speeds in Week 07")
 
 
-def summarize_laps(
-    clean_rows: list[dict[str, Any]],
-    line_errors: np.ndarray,
-    line_lost: np.ndarray,
-    speeds: dict[str, np.ndarray],
-) -&gt; dict[int, dict[str, float]]:
-    """Compute per-lap duration (s), RMS error, line-loss count, mean speed."""
+def summarize_laps(clean_rows, line_errors, line_lost, speeds):
+    """Compute per-lap duration (s), mean abs error, line-loss count, mean speed."""
     # TODO (Week 07): Aggregate lap statistics cleanly ignoring NaN errors.
     raise NotImplementedError("Implement summarize_laps in Week 07")
 
 
-def plot_run_diagnostics(
-    clean_rows: list[dict[str, Any]],
-    line_errors: np.ndarray,
-    line_lost: np.ndarray,
-    speeds: dict[str, np.ndarray],
-    output_png: Path,
-) -&gt; None:
-    """Save 2-panel chart: line error vs time and left/right wheel speeds."""
+def plot_run_diagnostics(clean_rows, line_errors, line_lost, speeds, output_png):
+    """Save 2-panel chart: line error vs time and wheel speeds."""
     # TODO (Week 08): Plot error, mark line-loss events, draw lap boundaries.
     raise NotImplementedError("Implement plot_run_diagnostics in Week 08")
 
 
-def format_run_report(
-    lap_stats: dict[int, dict[str, float]],
-    rejected: dict[str, int],
-) -&gt; str:
+def format_run_report(lap_stats, rejected):
     """Format a plain-text per-lap tuning summary string."""
-    # TODO (Week 08): Present lap times, RMS errors, and rejected row counts.
+    # TODO (Week 08): Present lap times, tracking errors, and rejected row counts.
     raise NotImplementedError("Implement format_run_report in Week 08")
 
 
-def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all line-follower analysis stages cleanly."""
+def run_pipeline(csv_path, output_png, config):
+    """Coordinate all line-follower analysis stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Call leaf stages in order and return summary text.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 
@@ -372,7 +374,7 @@ if __name__ == "__main__":
 
       <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
       <ul>
-        <li>Change the wheel radius in <code>CONFIG</code> from <code>32 mm</code> to <code>40 mm</code> (or via CLI flag) and re-run on the fresh unseen track log.</li>
+        <li>Change the wheel radius in <code>CONFIG</code> from <code>32 mm</code> to <code>40 mm</code> and re-run on the fresh unseen track log.</li>
         <li>Add a new per-lap metric: left-right speed asymmetry <code>mean(|v_left - v_right|)</code> to quantify turning intensity.</li>
         <li>Highlight every frame where <code>|line_error| &gt; 1.2</code> on the tracking-error subplot with horizontal warning bands.</li>
         <li>Add a summary line naming the fastest lap and the lowest-RMS-error lap cleanly.</li>

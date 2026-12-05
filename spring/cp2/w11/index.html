@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Week 11: Organising a Project — Modules and Structure — CP2</title>
-  <meta name="description" content="CP2 Week 11: Splitting pipeline stages into Python modules, import styles, sys.path, src/ project layout, and the if __name__ == '__main__' guard.">
+  <meta name="description" content="CP2 Week 11: Splitting pipeline code into clean .py modules, explicit imports, simple project folders, and the if __name__ == '__main__' guard.">
   <script>
     (function () {
       try {
@@ -42,13 +42,13 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">CP2 &middot; Phase 6: Scaling Your Pipeline &middot; Week 11</p>
       <h1 id="page-title">Organising a Project: Modules and Structure</h1>
-      <p class="lede">When a pipeline grows past 100 lines, keeping everything in one notebook cell gets cluttered. Split each stage into its own <code>.py</code> module inside a clean <code>src/</code> folder and import them cleanly.</p>
+      <p class="lede">When a program grows past 100 lines, keeping everything in one script or notebook cell gets messy. Move reusable helper functions into clean <code>.py</code> modules, wire them from <code>main.py</code>, and guard runnable code with <code>if __name__ == "__main__":</code>.</p>
       <div class="meta-row">
         <span class="chip chip-accent">5 hours / week</span>
         <span class="chip">.py modules</span>
-        <span class="chip">import &amp; sys.path</span>
+        <span class="chip">Clean imports</span>
         <span class="chip">__name__ == "__main__"</span>
-        <span class="chip">src/ layout</span>
+        <span class="chip">Simple project folder</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_11.ipynb" target="_blank" rel="noopener">Open Week 11 in Colab</a>
@@ -66,26 +66,56 @@
     <div class="objectives">
       <span class="box-label">Goals of Week 11</span>
       <ul>
-        <li>Explain what a Python module is and map each pipeline stage (<code>loader.py</code>, <code>cleaner.py</code>, <code>analyzer.py</code>, <code>reporter.py</code>) to its own <code>.py</code> file.</li>
-        <li>Choose clean <code>import</code> styles (<code>import mod</code>, <code>from mod import fn</code>, <code>import mod as m</code>) and explain why wildcard <code>from mod import *</code> is avoided.</li>
-        <li>Use <code>sys.path</code> and <code>importlib.reload()</code> safely when importing local modules inside Google Colab or project folders.</li>
-        <li>Protect top-level demo/test code with <code>if __name__ == "__main__":</code> so importing a module never triggers unwanted prints or slow runs.</li>
-        <li>Build and verify a multi-module sensor-pipeline project layout ready for Weeks 12&ndash;14.</li>
+        <li>Create a reusable <code>.py</code> module and map pipeline stages (such as <code>loader.py</code>, <code>cleaner.py</code>, <code>analyzer.py</code>, <code>reporter.py</code>) into clean files.</li>
+        <li>Use explicit <code>import</code> styles (<code>import mod</code>, <code>from mod import fn</code>, <code>import mod as m</code>), avoid wildcard <code>from mod import *</code>, and avoid stdlib filename collisions (like <code>csv.py</code>).</li>
+        <li>Protect top-level demo or test code with <code>if __name__ == "__main__":</code> so importing a module stays silent.</li>
+        <li>Organise a simple project folder with a thin <code>main.py</code> entry point ready for Weeks 12&ndash;14.</li>
       </ul>
     </div>
 
     <div class="core-skill-box">
       <span class="skill-label">Core skill link</span>
-      <p>Your decomposed stages (<strong>read &rarr; clean &rarr; process &rarr; output</strong>) map directly onto files: <code>src/loader.py</code> (read), <code>src/cleaner.py</code> (clean), <code>src/analyzer.py</code> (process), <code>src/reporter.py</code> (output), plus a thin <code>main.py</code> entry point and <code>tests/</code> folder.</p>
+      <p>Your decomposed stages (<strong>read &rarr; clean &rarr; process &rarr; output</strong>) map naturally onto separate <code>.py</code> files&mdash;start with one helper module plus <code>main.py</code>, then expand to <code>loader.py</code>, <code>cleaner.py</code>, <code>analyzer.py</code>, and <code>reporter.py</code> as your project grows.</p>
+    </div>
+
+    <div class="min-route-box" aria-label="Minimum Route for Week 11">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li>Read <strong>&sect;11.1&ndash;&sect;11.3</strong> (what a <code>.py</code> module is, clean imports, simple folder layout, and <code>if __name__ == "__main__":</code>) and run <strong>Cell 11.1</strong>.</li>
+        <li>Review <strong>Worked Examples 11.1&ndash;11.2</strong> (splitting functions into files + avoiding shadowed names like <code>csv.py</code>).</li>
+        <li>Complete <strong>Basic Exercises 1&ndash;3</strong> and the <strong>Week 11 PyQuest CORE</strong> missions + checkpoint.</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">CORE &middot; Do First</span>
+          <p>One <code>.py</code> helper module, clean <code>import</code> / <code>from ... import</code>, avoiding <code>csv.py</code>/<code>math.py</code> names, <code>main.py</code>, and <code>if __name__ == "__main__":</code>.</p>
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">PRACTICE &middot; If Comfortable</span>
+          <p>Splitting a pipeline across 3&ndash;4 stage modules with clean function contracts (<strong>Cell 11.2</strong> &amp; Standard Exercises 4&ndash;5).</p>
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">CHALLENGE &middot; Reference Only</span>
+          <p><code>sys.path</code>, <code>importlib.reload()</code>, <code>__init__.py</code> package re-exports, and circular-import troubleshooting (<strong>&sect;11.4 Reference Box</strong> &amp; Challenge Exercises 6&ndash;9).</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Not sure which functions belong together?</strong> Review <a href="../w3/">CP2 Week 03 (Decomposition Recipe)</a> first&mdash;each stage becomes one file.</li>
+        <li><strong>Unsure how to test a module safely?</strong> Revisit <a href="../w9/">CP2 Week 09 (<code>assert</code> Testing)</a> and put your self-tests inside <code>if __name__ == "__main__":</code>.</li>
+      </ul>
     </div>
 
     <nav class="toc" aria-label="On this page">
       <span class="box-label">Contents</span>
       <ol>
         <li><a href="#what-is-module">11.1 What Is a Module &amp; Clean Import Styles</a></li>
-        <li><a href="#project-layout">11.2 Standard CP2 Project Layout</a></li>
+        <li><a href="#project-layout">11.2 Simple CP2 Project Layout</a></li>
         <li><a href="#main-guard">11.3 The <code>if __name__ == "__main__":</code> Guard</a></li>
-        <li><a href="#live-modules">11.4 Live Multi-Module Pipeline in Python</a></li>
+        <li><a href="#live-modules">11.4 Multi-Module Pipeline &amp; Optional Packaging Reference</a></li>
         <li><a href="#worked-examples">11.5 Worked Examples</a></li>
         <li><a href="#exercises">11.6 Exercises (Basic / Standard / Challenge)</a></li>
         <li><a href="#self-check">11.7 Self-Check</a></li>
@@ -95,7 +125,7 @@
     <!-- SECTION 11.1 -->
     <section id="what-is-module">
       <h2><span class="sec-num">11.1</span>What Is a Module &amp; Clean Import Styles</h2>
-      <p>Any file ending in <code>.py</code> (for example, <code>cleaner.py</code>) is a Python <strong>module</strong>. When another script executes <code>import cleaner</code>, Python searches the directories listed in <code>sys.path</code>, loads <code>cleaner.py</code> once, caches it in <code>sys.modules</code>, and makes its functions available under the namespace <code>cleaner.func(...)</code>.</p>
+      <p>Any file ending in <code>.py</code> (for example, <code>cleaner.py</code>) is a Python <strong>module</strong>. When another script in the same folder runs <code>import cleaner</code>, Python loads <code>cleaner.py</code> once and makes its functions available as <code>cleaner.func(...)</code>.</p>
 
       <div class="table-wrap">
         <table>
@@ -134,19 +164,16 @@
 
     <!-- SECTION 11.2 -->
     <section id="project-layout">
-      <h2><span class="sec-num">11.2</span>Standard CP2 Project Layout</h2>
-      <p>Starting in Week 12, organise your Sensor Log Analyzer using this clean folder structure:</p>
-      <pre><code>sensor_analyzer/
+      <h2><span class="sec-num">11.2</span>Simple CP2 Project Layout</h2>
+      <p>Keep your project files in one clean folder so imports work directly with zero path setup:</p>
+      <pre><code>my_project/
 ├── main.py              # Thin entry point (CONFIG + stage wiring)
-├── src/
-│   ├── __init__.py      # Marks src/ as a Python package
-│   ├── loader.py        # Read CSV/JSON + schema validation
-│   ├── cleaner.py       # Missing values, outlier handling, normalisation
-│   ├── analyzer.py      # Summary stats, counters, histograms, filters
-│   └── reporter.py      # Formatted text reports and matplotlib plots
-└── tests/
-    └── test_pipeline.py # Stage-by-stage assert test suite</code></pre>
-      <p>In Google Colab, you can create modules with <code>%%writefile src/cleaner.py</code> (or clone a repo), ensure the project root is on <code>sys.path</code>, and import via <code>from src import cleaner</code>. If you edit a module file in the same Colab session, run <code>importlib.reload(cleaner)</code> so Python reloads the updated file instead of using the cached copy in <code>sys.modules</code>.</p>
+├── loader.py            # Read CSV/JSON + basic checks
+├── cleaner.py           # Missing values, bounds, normalisation
+├── analyzer.py          # Summary stats, counters, filters
+├── reporter.py          # Formatted text reports and clear plots
+└── test_pipeline.py     # Stage-by-stage assert tests</code></pre>
+      <p>In Google Colab or your local folder, save each file in the same directory (for example, <code>%%writefile cleaner.py</code> in Colab) and import it directly with <code>import cleaner</code> or <code>from cleaner import clip_values</code>. No <code>sys.path</code> tricks are needed when files live in your project folder!</p>
 
       <div class="callout callout-mech">
         <span class="callout-label">Mechatronics example &mdash; Shared calibration module across benches</span>
@@ -164,7 +191,7 @@
       </ul>
       <p>Putting self-tests or demo print statements inside <code>if __name__ == "__main__":</code> lets a module act cleanly as both an importable library (silent on import!) and a standalone testable script.</p>
 
-      <p>Run Cell 11.1 to create two real temporary <code>.py</code> modules in memory, import them via <code>sys.path</code>, and watch how the <code>__main__</code> guard prevents side effects on import.</p>
+      <p>Run Cell 11.1 to see how a module with <code>if __name__ == "__main__":</code> behaves when imported. <em>(Note: the <code>tempfile</code> lines below are only a browser-sandbox wrapper so this webpage can run without local disk files. On your computer or in Colab, you simply save <code>cal_helpers.py</code> and write <code>import cal_helpers</code>.)</em></p>
 
       <div class="py-cell" data-py-cell data-title="Cell 11.1: Creating and importing a real module with __main__ guard">
         <pre><code>import importlib
@@ -208,8 +235,8 @@ with tempfile.TemporaryDirectory() as tmpdir:
 
     <!-- SECTION 11.4 -->
     <section id="live-modules">
-      <h2><span class="sec-num">11.4</span>Live Multi-Module Pipeline in Python</h2>
-      <p>Run Cell 11.2 to write a complete 4-module package (<code>loader.py</code>, <code>cleaner.py</code>, <code>analyzer.py</code>, <code>reporter.py</code>) plus a thin <code>main.py</code> inside a temporary project folder, import the package cleanly, and run end-to-end assertions across module boundaries.</p>
+      <h2><span class="sec-num">11.4</span>Multi-Module Pipeline <span class="tier-tag tier-practice">PRACTICE</span> &amp; Optional Packaging Reference</h2>
+      <p>Run Cell 11.2 to see four clean stage modules (<code>loader.py</code>, <code>cleaner.py</code>, <code>analyzer.py</code>, <code>reporter.py</code>) wired together cleanly from one thin orchestrator.</p>
 
       <div class="py-cell" data-py-cell data-title="Cell 11.2: Live 4-module sensor_pkg project wired by main()">
         <pre><code>import importlib
@@ -280,10 +307,20 @@ with tempfile.TemporaryDirectory() as root:
 </code></pre>
       </div>
 
-      <p>Run Cell 11.3 to see how <code>importlib.reload()</code> picks up a hot-edited module file in an interactive notebook session, and Cell 11.4 to inspect Python's module search path and prevent circular imports.</p>
+      <div class="callout callout-info">
+        <span class="callout-label">Optional Challenge / Reference Only &mdash; Colab Reloading, Subfolders &amp; Circular Imports (Not Required for CORE)</span>
+        <p>You do <strong>not</strong> need <code>sys.path</code>, <code>sys.modules</code>, <code>importlib.reload()</code>, or <code>__init__.py</code> package exports to pass Week 11 CORE. Keep these three quick troubleshooting notes handy only if you hit them in Colab or larger multi-folder projects:</p>
+        <ul>
+          <li><strong>Edited a <code>.py</code> file in Colab and Python still runs the old version?</strong> Restart the Colab runtime, or call <code>import importlib; importlib.reload(my_module)</code>.</li>
+          <li><strong>Two files trying to import each other (circular import)?</strong> Keep imports <strong>one-way</strong>: <code>main.py</code> imports your helper modules, and helper modules receive config values as plain function parameters instead of importing <code>main.py</code>.</li>
+          <li><strong>Putting helper files inside a <code>src/</code> subfolder?</strong> Add an empty <code>src/__init__.py</code> file so Python treats <code>src</code> as a package (<code>from src import cleaner</code>).</li>
+        </ul>
+      </div>
 
-      <div class="py-cell" data-py-cell data-title="Cell 11.3: Reloading an edited module with importlib.reload()">
-        <pre><code>import importlib
+      <details class="solution-toggle">
+        <summary>Optional Reference Demo: Reloading an edited module with <code>importlib.reload()</code> (Cell 11.3)</summary>
+        <div class="py-cell" data-py-cell data-title="Cell 11.3 (Optional Reference): Reloading an edited module with importlib.reload()">
+          <pre><code>import importlib
 import sys
 import tempfile
 from pathlib import Path
@@ -311,50 +348,8 @@ with tempfile.TemporaryDirectory() as td:
         sys.path.remove(td)
         sys.modules.pop("gain_mod", None)
 </code></pre>
-      </div>
-
-      <div class="py-cell" data-py-cell data-title="Cell 11.4: Dependency direction check (preventing circular imports)">
-        <pre><code># Clean pipeline modules form an acyclic graph (DAG):
-# main -&gt; {loader, cleaner, analyzer, reporter}
-# No module imports main, and no two modules import each other!
-
-MODULE_DEPS = {
-    "main": ["loader", "cleaner", "analyzer", "reporter"],
-    "loader": [],
-    "cleaner": [],
-    "analyzer": [],
-    "reporter": [],
-}
-
-
-def has_cycle(dep_graph):
-    """Return True if a module dependency graph contains a circular import."""
-    visiting, visited = set(), set()
-
-    def dfs(node):
-        if node in visiting:
-            return True
-        if node in visited:
-            return False
-        visiting.add(node)
-        for nxt in dep_graph.get(node, []):
-            if dfs(nxt):
-                return True
-        visiting.remove(node)
-        visited.add(node)
-        return False
-
-    return any(dfs(mod) for mod in dep_graph)
-
-
-bad_deps = {"cleaner": ["analyzer"], "analyzer": ["cleaner"]}
-assert has_cycle(MODULE_DEPS) is False
-assert has_cycle(bad_deps) is True
-
-print("Clean CP2 layout has circular import?", has_cycle(MODULE_DEPS))
-print("Cyclic A &lt;-&gt; B   has circular import?", has_cycle(bad_deps))
-</code></pre>
-      </div>
+        </div>
+      </details>
     </section>
 
     <!-- SECTION 11.5 -->
@@ -461,22 +456,25 @@ if __name__ == "__main__":
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 4: Safe <code>sys.path</code> Registration Helper</h3>
+            <h3 class="exercise-title">Exercise 4: Write a Thin <code>main.py</code> Wiring Three Modules</h3>
           </div>
-          <p>Write <code>ensure_on_path(folder_path)</code> that adds a resolved directory path to <code>sys.path</code> only if it is not already present (preventing duplicate entries on repeated Colab cell runs).</p>
+          <p>Suppose your folder holds <code>loader.py</code> (with <code>read_rows</code>), <code>cleaner.py</code> (with <code>clean_rows</code>), and <code>analyzer.py</code> (with <code>mean_temp</code>). Write a clean <code>main.py</code> that imports them explicitly, passes <code>CONFIG</code> values as parameters, and runs inside <code>if __name__ == "__main__":</code>.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <pre><code>import sys
-from pathlib import Path
+            <pre><code>import loader
+import cleaner
+import analyzer
 
-def ensure_on_path(folder_path):
-    resolved = str(Path(folder_path).resolve())
-    if resolved not in sys.path:
-        sys.path.insert(0, resolved)
-    return resolved
+CONFIG = {"csv_path": "bench.csv", "lo": 0.0, "hi": 100.0}
 
-p = ensure_on_path(".")
-assert sys.path.count(p) == 1</code></pre>
+def main():
+    raw = loader.read_rows(CONFIG["csv_path"])
+    valid = cleaner.clean_rows(raw, CONFIG["lo"], CONFIG["hi"])
+    avg = analyzer.mean_temp(valid)
+    print(f"Mean temp: {avg:.2f} C")
+
+if __name__ == "__main__":
+    main()</code></pre>
           </details>
         </article>
 
@@ -485,27 +483,27 @@ assert sys.path.count(p) == 1</code></pre>
             <span class="level-badge level-standard">Standard</span>
             <h3 class="exercise-title">Exercise 5: Design Module Contracts for a CNC Log Project</h3>
           </div>
-          <p>List 4 files under <code>cnc_project/src/</code> and name 2 pure functions inside each file for analyzing G-code files (reading lines, stripping comments, counting command categories, formatting a shift report).</p>
+          <p>List 4 files in your <code>cnc_project/</code> folder and name 2 pure functions inside each file for analyzing G-code files (reading lines, stripping comments, counting command categories, formatting a shift report).</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <ul>
-              <li><code>src/loader.py</code>: <code>read_gcode_lines</code>, <code>strip_comment</code></li>
-              <li><code>src/parser.py</code>: <code>extract_command</code>, <code>parse_coordinates</code></li>
-              <li><code>src/analyzer.py</code>: <code>count_commands</code>, <code>total_travel_mm</code></li>
-              <li><code>src/reporter.py</code>: <code>format_gcode_summary</code>, <code>export_json_report</code></li>
+              <li><code>loader.py</code>: <code>read_gcode_lines</code>, <code>strip_comment</code></li>
+              <li><code>parser.py</code>: <code>extract_command</code>, <code>parse_coordinates</code></li>
+              <li><code>analyzer.py</code>: <code>count_commands</code>, <code>total_travel_mm</code></li>
+              <li><code>reporter.py</code>: <code>format_gcode_summary</code>, <code>export_json_report</code></li>
             </ul>
           </details>
         </article>
 
-        <article class="exercise" data-level="standard">
+        <article class="exercise" data-level="challenge">
           <div class="exercise-head">
-            <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 6: Break a Circular Import</h3>
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 6 (Optional Challenge): Break a Circular Import</h3>
           </div>
           <p><code>cleaner.py</code> imports <code>CONFIG</code> from <code>main.py</code>, while <code>main.py</code> imports <code>clean_rows</code> from <code>cleaner.py</code>, causing an <code>ImportError</code>. Describe two clean fixes.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>(1) Pass config values as explicit parameters into <code>clean_rows(rows, lo, hi)</code> so <code>cleaner.py</code> does not import <code>main.py</code> at all (best practice!). (2) If shared constants are truly needed across modules, place them in a dedicated leaf module <code>src/config.py</code> that imports nothing.</p>
+            <p>(1) Pass config values as explicit parameters into <code>clean_rows(rows, lo, hi)</code> so <code>cleaner.py</code> does not import <code>main.py</code> at all (best practice!). (2) If shared constants are truly needed across modules, place them in a dedicated leaf module <code>config.py</code> that imports nothing.</p>
           </details>
         </article>
 
@@ -605,14 +603,14 @@ with tempfile.TemporaryDirectory() as td:
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="a">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> You edit <code>src/cleaner.py</code> inside a running Colab session and re-run <code>import cleaner</code>, but Python keeps running the old function. What fixes this?</p>
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> What happens when <code>main.py</code> imports <code>cleaner.py</code> if <code>cleaner.py</code> puts its self-tests inside <code>if __name__ == "__main__":</code>?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w11_q3" value="a"> Call <code>importlib.reload(cleaner)</code> (or restart the runtime) because Python caches imported modules in <code>sys.modules</code>.</label>
-            <label class="sc-choice"><input type="radio" name="w11_q3" value="b"> Add more blank lines to <code>cleaner.py</code>.</label>
-            <label class="sc-choice"><input type="radio" name="w11_q3" value="c"> Rename the file to <code>json.py</code>.</label>
-            <label class="sc-choice"><input type="radio" name="w11_q3" value="d"> Call <code>print(cleaner)</code> twice.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q3" value="a"> The helper functions load silently and the self-test block does NOT run during import.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q3" value="b"> Python refuses to import any function from <code>cleaner.py</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q3" value="c"> The self-test block runs twice automatically.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q3" value="d"> Python renames <code>cleaner.py</code> to <code>main.py</code>.</label>
           </div>
-          <div class="sc-solution"><p>Python imports a module once and caches it in <code>sys.modules</code>. Use <code>importlib.reload(cleaner)</code> to force a fresh load after editing the file.</p></div>
+          <div class="sc-solution"><p>During import, <code>__name__</code> equals <code>"cleaner"</code> (not <code>"__main__"</code>), so the guarded test block stays silent while every function becomes available to <code>main.py</code>.</p></div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="d">
@@ -623,23 +621,29 @@ with tempfile.TemporaryDirectory() as td:
             <label class="sc-choice"><input type="radio" name="w11_q4" value="c"> <code>report_writer.py</code></label>
             <label class="sc-choice"><input type="radio" name="w11_q4" value="d"> <code>csv.py</code></label>
           </div>
-          <div class="sc-solution"><p>Naming a local file <code>csv.py</code> shadows Python's built-in <code>csv</code> module because the current directory appears first in <code>sys.path</code>.</p></div>
-        </div>
-
-        <div class="sc-item" data-type="text" data-answer="sys.path|path" data-placeholder="sys attribute">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which list in the <code>sys</code> module tells Python which directories to search when executing an <code>import</code> statement?</p>
-          <div class="sc-solution"><p><strong><code>sys.path</code></strong> holds the ordered list of directory paths Python searches when resolving imports.</p></div>
+          <div class="sc-solution"><p>Naming a local file <code>csv.py</code> shadows Python's built-in <code>csv</code> module because Python checks your current folder first.</p></div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="b">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> How do you prevent circular imports between <code>main.py</code> and <code>src/cleaner.py</code>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which module in a 4-stage pipeline layout is the cleanest home for <code>clip_outliers()</code> and <code>forward_fill()</code>?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w11_q6" value="a"> Put all code back into one 400-line file.</label>
-            <label class="sc-choice"><input type="radio" name="w11_q6" value="b"> Pass configuration values as function parameters from <code>main.py</code> into <code>cleaner.py</code> so <code>cleaner.py</code> never imports <code>main.py</code>.</label>
-            <label class="sc-choice"><input type="radio" name="w11_q6" value="c"> Use <code>from main import *</code> inside <code>cleaner.py</code>.</label>
-            <label class="sc-choice"><input type="radio" name="w11_q6" value="d"> Remove <code>def</code> statements from <code>cleaner.py</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q5" value="a"> <code>reporter.py</code></label>
+            <label class="sc-choice"><input type="radio" name="w11_q5" value="b"> <code>cleaner.py</code></label>
+            <label class="sc-choice"><input type="radio" name="w11_q5" value="c"> <code>csv.py</code></label>
+            <label class="sc-choice"><input type="radio" name="w11_q5" value="d"> <code>main.py</code></label>
           </div>
-          <div class="sc-solution"><p>Keeping dependencies one-way (<code>main.py</code> &rarr; <code>src/*</code>) and passing config as explicit parameters eliminates circular imports cleanly.</p></div>
+          <div class="sc-solution"><p><code>clip_outliers()</code> and <code>forward_fill()</code> belong to the Clean stage, so placing them in <code>cleaner.py</code> keeps every file focused on one clear job.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> How should <code>main.py</code> pass threshold settings like <code>min_val</code> and <code>max_val</code> into <code>cleaner.py</code>?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w11_q6" value="a"> Have <code>cleaner.py</code> run <code>from main import CONFIG</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q6" value="b"> Pass configuration values as explicit function parameters (e.g., <code>cleaner.clean_rows(raw, lo, hi)</code>) so imports stay one-way.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q6" value="c"> Copy and paste every function back into one file.</label>
+            <label class="sc-choice"><input type="radio" name="w11_q6" value="d"> Use <code>from main import *</code> inside <code>cleaner.py</code>.</label>
+          </div>
+          <div class="sc-solution"><p>Passing configuration values as function parameters keeps dependencies cleanly one-way (<code>main.py &rarr; cleaner.py</code>) and makes <code>cleaner.py</code> easy to test on its own.</p></div>
         </div>
       </section>
     </section>
@@ -650,10 +654,10 @@ with tempfile.TemporaryDirectory() as td:
         <span class="project-step-due">Due before next class in PyQuest</span>
       </div>
       <h3 id="project-step-heading">Split Your Project into Clean Modules</h3>
-      <p>Move your project from one flat file into a clean multi-module package:</p>
+      <p>Move your project from one flat file into a clean multi-file folder:</p>
       <ul>
-        <li>Organise stages into dedicated src/ modules (such as loader.py, cleaner.py, analyzer.py, reporter.py) with explicit imports and zero circular dependencies.</li>
-        <li>Wire all modules from a thin main.py protected with if __name__ == '__main__': and keep tests in a dedicated test script.</li>
+        <li>Organise stages into dedicated <code>.py</code> modules (such as <code>loader.py</code>, <code>cleaner.py</code>, <code>analyzer.py</code>, <code>reporter.py</code>) with explicit imports and no stdlib filename collisions.</li>
+        <li>Wire your modules from a thin <code>main.py</code> protected with <code>if __name__ == '__main__':</code> and keep tests in a dedicated test script.</li>
       </ul>
       <div class="project-step-actions">
         <a class="btn btn-sm" href="../projects/">Open project specifications</a>
@@ -665,7 +669,7 @@ with tempfile.TemporaryDirectory() as td:
     <nav class="week-nav" aria-label="Week navigation">
       <a href="../w10/">&larr; Week 10: Measuring Performance</a>
       <a href="../">Course home</a>
-      <a href="../w12/">Week 12: Sensor Log Analyzer (Start) &rarr;</a>
+      <a href="../w12/">Week 12: Guided Case Study (Build) &rarr;</a>
     </nav>
   </main>
 

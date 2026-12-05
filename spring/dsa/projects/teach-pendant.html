@@ -85,7 +85,7 @@
               <th>Operation</th>
               <th>Week 4 Naive List</th>
               <th>W7&ndash;8 Two Stacks + Hash</th>
-              <th>W9&ndash;11 Min-Stack/Heap + BST</th>
+              <th>W9&ndash;11 Energy BST + Sort/Heap</th>
               <th>W12&ndash;13 + Pose BFS</th>
             </tr>
           </thead>
@@ -107,9 +107,9 @@
             <tr>
               <td>Minimum energy on active trail</td>
               <td><code>O(n)</code> scan</td>
-              <td><code>O(1)</code> peek (<code>O(1)</code> amortized min-stack push/pop)</td>
-              <td><code>O(1)</code> peek (<code>O(1)</code> amortized min-stack push/pop) / <code>O(log n)</code> heap</td>
-              <td><code>O(1)</code></td>
+              <td>CORE: <code>O(n)</code> trail scan (Bonus: <code>O(1)</code> auxiliary <code>min_stack</code>)</td>
+              <td>CORE scan / Bonus <code>O(1)</code></td>
+              <td>CORE scan / Bonus <code>O(1)</code></td>
             </tr>
             <tr>
               <td>Poses in energy band <code>[e1, e2]</code></td>
@@ -134,6 +134,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Plain list-snapshot undo/redo (W4), CORE Two-Stack <code>undo_stack</code>/<code>redo_stack</code> (<code>O(1)</code> amortized) + <code>waypoints</code> hash map + clean scan of <code>undo_stack</code> for <code>min_energy_pose</code> (W4/W8), an Energy <code>BST</code> (<code>insert</code> recorded poses, in-order filter for <code>energy_range_poses</code>, node-count <code>bst_height</code>) + W7 <code>sorted</code> (or single W9 <code>MinHeap</code>) for <code>top_k_energy_poses</code> (W9&ndash;11), and unweighted <code>deque</code> safe-transition BFS (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> Auxiliary synchronized <code>O(1)</code> <code>min_stack</code> (and <code>max_speed_stack</code>), linked <code>PoseNode</code> trail alternative, streaming size-<code>k</code> <code>MinHeap</code> optimization, and pruned BST range walk.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List History Baseline</div>
@@ -142,15 +148,15 @@
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Two-Stack / Linked-Node Trail &amp; Hash Waypoints</div>
+          <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Two-Stack Trail &amp; Hash Waypoints (CORE)</div>
           <div class="step-body">
-            <p>Replace full-list snapshots with two <code>Stack</code>s (or linked <code>PoseNode</code>s from <a href="../w3/">Week 03</a> + <a href="../w4/">Week 04</a>) plus an auxiliary min-stack so <code>record</code>, <code>undo</code>, and <code>redo</code> run in <code>O(1)</code> amortized (<code>O(1)</code> worst-case with <code>PoseNode</code>) and <code>min_energy</code> peeks in <code>O(1)</code>! Add a hash table (<a href="../w8/">Week 08</a>) mapping <code>pose_name &rarr; ArmPose</code> for <code>O(1)</code> expected waypoint lookup and check sorted energy lists via <a href="../w6/">binary search</a> / <a href="../w7/">merge sort</a>.</p>
+            <p>Replace full-list snapshots with CORE Two-Stack undo/redo (<code>undo_stack</code> &amp; <code>redo_stack</code> from <a href="../w4/">Week 04</a>) so <code>record</code>, <code>undo</code>, and <code>redo</code> run in <code>O(1)</code> amortized. Add a hash table (<a href="../w8/">Week 08</a>) mapping <code>pose_name &rarr; ArmPose</code> for <code>O(1)</code> expected waypoint lookup, and compute <code>min_energy_pose</code> by scanning <code>undo_stack</code> in CORE. <em>(Optional Distinction / Bonus: add a synchronized auxiliary <code>min_stack</code> for <code>O(1)</code> minimum lookup or implement the linked <code>PoseNode</code> alternative from <a href="../w3/">Week 03</a>.)</em></p>
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Energy BST &amp; Top-k High-Load Heap</div>
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; Energy BST &amp; Top-k High-Load Poses (CORE)</div>
           <div class="step-body">
-            <p>Store saved named waypoints in a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>energy_j</code> so operators can retrieve all poses within any energy envelope <code>[e_lo, e_hi]</code>. Use a size-<code>k</code> <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to report the <code>k</code> most energy-expensive moves in a taught program for cycle-time optimization.</p>
+            <p>Store saved named waypoints in a <code>BST</code> (<a href="../w11/">Week 11</a>) keyed by <code>energy_j</code> using CORE <code>insert</code> and an in-order range filter for <code>[e_lo, e_hi]</code>. Return the <code>k</code> most energy-expensive moves via standard W7 sorting (or a single W9 <code>MinHeap</code>). <em>(Optional Distinction / Bonus: use a streaming size-<code>k</code> <code>MinHeap</code> and pruned BST subtree skipping.)</em></p>
           </div>
         </li>
         <li class="step-item">
@@ -186,6 +192,7 @@
         </li>
         <li><strong>Safe transitions CSV:</strong> undirected pairs <code>pose_a,pose_b</code> verified collision-free.</li>
         <li><strong>Edge cases:</strong> <code>UNDO</code> or <code>REDO</code> on empty stack (no-op returning <code>None</code>), <code>MIN_ENERGY</code> on empty trail (return <code>None</code>), joint angle outside <code>[-180, 180]</code> (reject before pushing), recording a new pose immediately after <code>UNDO</code> (must clear redo stack!), and unreachable target waypoint in BFS.</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> on the energy BST using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -279,12 +286,12 @@ class NaiveTeachPendant:
 
 
 class FastTeachPendant:
-    """Two stacks + min-stack (W4/W8) + hash waypoints + energy BST (W11) + BFS (W12)."""
+    """Two stacks (W4) + hash waypoints (W8) + energy BST (W11) + BFS (W12); optional min_stack."""
 
     def __init__(self, transition_edges=None):
         self.undo_stack = []     # Active trail stack of ArmPose
         self.redo_stack = []     # Undone poses waiting for redo
-        self.min_stack = []      # Auxiliary O(1) min-energy stack
+        self.min_stack = []      # Optional Bonus: auxiliary O(1) min-energy stack
         self.waypoints = {}      # Hash map: pose_name -> ArmPose
         self.energy_bst = None   # BST keyed by energy_j
         self.pose_graph = {}     # Adjacency list of collision-free transitions
@@ -301,23 +308,23 @@ class FastTeachPendant:
         raise NotImplementedError
 
     def record(self, pose):
-        """O(1) amortized stack + min-stack push, clear redo_stack, update hash &amp; BST."""
-        # TODO (Weeks 4, 8, 11): validate joints, push stacks, update waypoints &amp; BST
+        """O(1) amortized stack push, clear redo_stack, update hash &amp; BST."""
+        # TODO (Weeks 4, 8, 11 CORE): validate joints, push undo_stack, update waypoints &amp; BST
         raise NotImplementedError
 
     def undo(self):
-        """O(1) amortized pop from undo_stack &amp; min_stack, push onto redo_stack."""
-        # TODO (Week 4/8): pop and maintain min_stack invariant
+        """O(1) amortized pop from undo_stack, push onto redo_stack."""
+        # TODO (Week 4/8 CORE): pop undo_stack &amp; push redo_stack (Bonus: sync min_stack)
         raise NotImplementedError
 
     def redo(self):
-        """O(1) amortized pop from redo_stack, push back onto undo_stack &amp; min_stack."""
-        # TODO (Week 4/8): restore pose and update min_stack
+        """O(1) amortized pop from redo_stack, push back onto undo_stack."""
+        # TODO (Week 4/8 CORE): restore pose to undo_stack (Bonus: sync min_stack)
         raise NotImplementedError
 
     def min_energy_pose(self):
-        """Return lowest-energy pose on active trail in O(1) via min_stack."""
-        # TODO (Week 4/8): peek top of self.min_stack
+        """Return lowest-energy pose on active trail (CORE scan or Bonus O(1) min_stack)."""
+        # TODO (Week 4/8 CORE): scan self.undo_stack for min energy_j (Bonus: peek self.min_stack)
         raise NotImplementedError
 
     def find_waypoint(self, pose_name):
@@ -343,7 +350,7 @@ class FastTeachPendant:
       <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
-        <li>Explain how <code>self.min_stack</code> stays synchronized with <code>self.undo_stack</code> during repeated <code>record</code>, <code>undo</code>, and <code>redo</code> calls in <code>O(1)</code>.</li>
+        <li>Trace how <code>self.undo_stack</code> and <code>self.redo_stack</code> drop per-edit undo cost from <code>O(n)</code> snapshot copies to <code>O(1)</code> amortized. <em>(Optional Bonus Demo: explain <code>min_stack</code> synchronization if implemented.)</em></li>
         <li>In the public sample above, why does the first <code>REDO</code> after <code>RECORD,APPROACH_B</code> do nothing? Point to the line in your code that enforces this.</li>
         <li>What is the memory difference between storing <code>m</code> list snapshots vs pushing <code>m</code> pose objects onto a stack?</li>
         <li>When would a linked list (<code>PoseNode</code>) be better than a Python <code>list</code> for a teach pendant, and when does a Python <code>list</code> win?</li>
@@ -353,7 +360,7 @@ class FastTeachPendant:
       <ul>
         <li><strong>Joint jump guard:</strong> Reject any <code>RECORD</code> whose change in any joint angle from the previous pose exceeds <code>90&deg;</code> without passing through <code>SAFE_HIGH</code>.</li>
         <li><strong>Multi-step undo:</strong> Implement <code>undo_steps(k)</code> that reverts up to <code>k</code> poses cleanly and stops without crashing if fewer than <code>k</code> poses remain.</li>
-        <li><strong>Max-speed tracker:</strong> Add an <code>O(1)</code> auxiliary <code>max_speed_stack</code> reporting the fastest move on the current active trail.</li>
+        <li><strong>Speed-threshold filter:</strong> Add a helper returning all poses on the active <code>undo_stack</code> whose <code>speed_pct &gt;= min_speed</code>. <em>(Optional Bonus: <code>O(1)</code> auxiliary <code>max_speed_stack</code>.)</em></li>
         <li><strong>Symmetric return check:</strong> Add a helper verifying whether a recorded pose sequence is a valid mirrored return path (<code>HOME &rarr; A &rarr; B &rarr; A &rarr; HOME</code>) using a stack or deque.</li>
       </ul>
     </section>

@@ -80,9 +80,26 @@
       <ul>
         <li><strong>Cleaned telemetry &amp; fault counts:</strong> Valid rows with thermistor open-circuit spikes, invalid states, and broken timestamps removed and logged by reason.</li>
         <li><strong>Thermal tracking metrics:</strong> Nozzle and bed tracking error <code>e = actual - target</code> during <code>PRINT</code> state only, reporting RMSE, mean bias, and maximum absolute deviation (&deg;C).</li>
-        <li><strong>Layer-time statistics:</strong> Duration (s) of each printed layer, median and IQR layer time, plus outlier layers that took longer than expected.</li>
-        <li><strong>Diagnostic charts &amp; print report:</strong> A two-panel Matplotlib figure (temperatures vs setpoints over time with tolerance band; bar chart of per-layer duration) and a structured text report.</li>
+        <li><strong>Layer-time statistics:</strong> Duration (s) of each printed layer (<code>layer &gt;= 1</code>) and identification of the slowest printed layer.</li>
+        <li><strong>Diagnostic charts &amp; print report:</strong> A two-panel Matplotlib figure (temperatures vs setpoints over time; bar chart of per-layer duration) and a structured text report.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; Convention Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Tracking error (<code>PRINT</code> rows only):</strong> <code>e = actual_c - target_c</code> (positive = hotter than target, negative = cooler than target). Exclude <code>HEATUP</code>, <code>PAUSE</code>, and <code>COOLDOWN</code> rows.</li>
+          <li><strong>Root Mean Square Error (RMSE, &deg;C):</strong> <code>rmse = np.sqrt(np.mean((actual - target) ** 2))</code> &mdash; measures average temperature tracking error size while penalizing large drops.</li>
+          <li><strong>Layer duration (s):</strong> For each distinct <code>layer &gt;= 1</code> in <code>PRINT</code> rows, <code>duration_s = max(elapsed_s) - min(elapsed_s)</code>. Pick <code>slowest_layer</code> by largest duration (tie-break smallest layer ID).</li>
+          <li><strong>Thermal fault rule:</strong> A <code>PRINT</code> row is a thermal fault if <code>abs(nozzle_c - nozzle_target_c) &gt; max_nozzle_err_c</code> OR <code>abs(bed_c - bed_target_c) &gt; max_bed_err_c</code>.</li>
+          <li><strong>Pause duration (s, Week 12 extension):</strong> Sum <code>clean[i + 1]["elapsed_s"] - clean[i]["elapsed_s"]</code> over every index <code>i</code> where <code>clean[i]["state"] == "PAUSE"</code>.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> CSV validation &amp; cleaning (thermistor spikes, integer layers, fan bounds, states, monotonic timestamps), <code>PRINT</code>-only NumPy nozzle/bed RMSE, per-layer durations &amp; slowest layer, thermal fault count, pause duration, 2-panel Matplotlib plot, <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> IQR slow-layer outlier rule (<code>slow_layer_iqr_mult</code>), shaded tolerance bands (<code>axhspan</code>), chamber-temperature column, fan-jump correlation check, and <code>argparse</code> CLI flags (<code>--tolerance-c</code>, <code>--out-dir</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +113,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Plan 7 pure functions (<code>read_printer_csv</code>, <code>clean_telemetry_rows</code>, <code>compute_layer_durations</code>, <code>compute_thermal_errors</code>, <code>detect_thermal_faults</code>, <code>plot_printer_report</code>, <code>export_print_summary</code>), document their input/output contracts, and draw the dependency diagram.</p>
+            <p>Plan 7 focused, testable pipeline stages (<code>read_printer_csv</code>, <code>clean_telemetry_rows</code>, <code>compute_layer_durations</code>, <code>compute_thermal_errors</code>, <code>detect_thermal_faults</code>, <code>plot_printer_report</code>, <code>export_print_summary</code>), document their input/output contracts, and draw the dependency diagram wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -118,7 +135,7 @@
             <a class="link-pill" href="../w8/">Week 08 lesson</a>
           </div>
           <div class="step-body">
-            <p>Use NumPy boolean masks to isolate <code>PRINT</code> samples, calculate nozzle/bed RMSE and thermal alarm counts (<code>|error| &gt; CONFIG["max_nozzle_err_c"]</code>), and compute per-layer durations with IQR slow-layer detection. Save a two-panel PNG showing temperature tracking and layer durations.</p>
+            <p><strong>Required core:</strong> Use NumPy boolean masks to isolate <code>PRINT</code> samples, calculate nozzle/bed RMSE and thermal alarm counts (<code>|error| &gt; CONFIG["max_nozzle_err_c"]</code> or bed limit), and compute per-layer durations and the slowest layer. Save a two-panel PNG showing temperature tracking and layer durations. <em>(Optional extension: IQR slow-layer outlier rule and shaded tolerance band.)</em></p>
           </div>
         </li>
 
@@ -151,7 +168,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Extend the analyzer with a pause-time breakdown, an optional chamber-temperature column, or CLI flags (<code>--tolerance-c</code>, <code>--out-dir</code>). Present and run live on a fresh print log in Week 14 with one live code change.</p>
+            <p><strong>Required core:</strong> Extend the analyzer with a total <code>PAUSE</code> duration summary and configurable tolerance overrides in <code>CONFIG</code>. <em>(Optional extension: chamber-temperature column or CLI flags <code>--tolerance-c</code>, <code>--out-dir</code>.)</em> Present and run live on a fresh print log in Week 14 with one live code change.</p>
           </div>
         </li>
       </ol>
@@ -277,8 +294,6 @@
 
       <pre><code>"""CP2 Project 02: 3D Printer Temperature &amp; Layer-Time Analyzer (starter)."""
 
-from pathlib import Path
-from typing import Any
 import csv
 import numpy as np
 import matplotlib.pyplot as plt
@@ -289,7 +304,7 @@ REQUIRED_COLUMNS = (
 )
 VALID_STATES = {"HEATUP", "PRINT", "PAUSE", "COOLDOWN"}
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "min_nozzle_c": 10.0,
     "max_nozzle_c": 320.0,
     "min_bed_c": 10.0,
@@ -300,77 +315,62 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def read_printer_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+def read_printer_csv(csv_path):
     """Read raw printer CSV rows and verify all REQUIRED_COLUMNS exist."""
     # TODO (Week 05): Read rows with csv.DictReader and validate header.
     raise NotImplementedError("Implement read_printer_csv in Week 05")
 
 
-def clean_telemetry_rows(
-    raw_rows: list[dict[str, str]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
-    """Parse, range-check, and clean rows without mutating raw_rows."""
+def clean_telemetry_rows(raw_rows, config):
+    """Parse, range-check, and clean rows without mutating raw_rows.
+
+    Returns:
+        Tuple (clean_rows, rejected_counts_by_reason).
+    """
     # TODO (Weeks 05-06): Reject thermistor spikes, bad fan_pct, bad states,
     # non-integer layers, and non-monotonic elapsed_s values.
     raise NotImplementedError("Implement clean_telemetry_rows in Weeks 05-06")
 
 
-def compute_layer_durations(
-    clean_rows: list[dict[str, Any]],
-) -&gt; dict[int, float]:
-    """Return elapsed print duration in seconds for each active layer (&gt;= 1)."""
-    # TODO (Week 07): Group PRINT rows by layer and compute duration per layer.
+def compute_layer_durations(clean_rows):
+    """Return dict mapping each active layer (&gt;= 1) to elapsed duration (s)."""
+    # TODO (Week 07): Group PRINT rows by layer and compute max - min elapsed_s.
     raise NotImplementedError("Implement compute_layer_durations in Week 07")
 
 
-def compute_thermal_errors(
-    clean_rows: list[dict[str, Any]],
-) -&gt; dict[str, float | None]:
+def compute_thermal_errors(clean_rows):
     """Compute nozzle and bed RMSE, bias, and max abs error during PRINT."""
     # TODO (Week 07): Vectorize error arrays in NumPy; handle empty PRINT rows.
     raise NotImplementedError("Implement compute_thermal_errors in Week 07")
 
 
-def detect_thermal_faults(
-    clean_rows: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; list[dict[str, Any]]:
+def detect_thermal_faults(clean_rows, config):
     """Identify PRINT rows where nozzle or bed error exceeds configured limits."""
     # TODO (Week 07): Flag nozzle/bed deviations above config thresholds.
     raise NotImplementedError("Implement detect_thermal_faults in Week 07")
 
 
-def plot_printer_report(
-    clean_rows: list[dict[str, Any]],
-    layer_durations: dict[int, float],
-    config: dict[str, Any],
-    output_png: Path,
-) -&gt; None:
+def plot_printer_report(clean_rows, layer_durations, config, output_png):
     """Save 2-panel chart: thermal tracking over time and layer duration bars."""
     # TODO (Week 08): Plot nozzle/bed vs targets and per-layer durations.
     raise NotImplementedError("Implement plot_printer_report in Week 08")
 
 
-def export_print_summary(
-    thermal_stats: dict[str, float | None],
-    layer_durations: dict[int, float],
-    faults: list[dict[str, Any]],
-    rejected: dict[str, int],
-) -&gt; str:
+def export_print_summary(thermal_stats, layer_durations, faults, rejected):
     """Format a plain-text print quality report for the operator."""
-    # TODO (Week 08): Summarize print stability, slow layers, and rejected rows.
+    # TODO (Week 08): Summarize print stability, slowest layer, and rejected rows.
     raise NotImplementedError("Implement export_print_summary in Week 08")
 
 
-def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all stages cleanly from CSV path to PNG chart and summary string."""
-    # TODO (Weeks 03-11): Connect stages without embedding domain logic here.
+def run_pipeline(csv_path, output_png, config):
+    """Coordinate all stages cleanly from CSV path to PNG chart and summary."""
+    # TODO (Weeks 03-11): Connect stages without duplicating stage math here.
     raise NotImplementedError("Wire pipeline stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and run on selected telemetry CSV.
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 
@@ -388,9 +388,9 @@ if __name__ == "__main__":
 
       <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
       <ul>
-        <li>Tighten the nozzle tolerance band from <code>&plusmn;6.0 &deg;C</code> to <code>&plusmn;3.5 &deg;C</code> via <code>CONFIG</code> or CLI and re-run on the fresh dataset.</li>
+        <li>Tighten the nozzle tolerance band from <code>&plusmn;6.0 &deg;C</code> to <code>&plusmn;3.5 &deg;C</code> in <code>CONFIG</code> and re-run on the fresh dataset.</li>
         <li>Add a check that flags any layer where <code>fan_pct</code> jumps by more than <code>50%</code> and nozzle temperature drops below target by <code>&gt; 4 &deg;C</code>.</li>
-        <li>Update the layer-duration bar chart so outlier slow layers are drawn in a distinct highlight color with a horizontal median reference line.</li>
+        <li>Update the layer-duration bar chart to draw a horizontal line at the mean layer duration and highlight the slowest layer in a distinct color.</li>
         <li>Add a new summary line reporting total <code>HEATUP</code> time and total <code>PAUSE</code> time in seconds.</li>
       </ul>
 

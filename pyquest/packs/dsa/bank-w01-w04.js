@@ -1410,8 +1410,8 @@
         "dsa-w02-trace-dynarray"
       ],
       "review_prerequisites": [],
-      "starter": "def reverse_log(readings):\n    # Expensive O(n^2): every insert(0) shifts the whole list right!\n    out = []\n    for val in readings:\n        out.insert(0, val)\n    return out\n",
-      "starter_code": "def reverse_log(readings):\n    # Expensive O(n^2): every insert(0) shifts the whole list right!\n    out = []\n    for val in readings:\n        out.insert(0, val)\n    return out\n",
+      "starter": "def reverse_log(readings):\n    # Expensive O(n^2) total: each insert(0) is O(n), repeated n times!\n    out = []\n    for val in readings:\n        out.insert(0, val)\n    return out\n",
+      "starter_code": "def reverse_log(readings):\n    # Expensive O(n^2) total: each insert(0) is O(n), repeated n times!\n    out = []\n    for val in readings:\n        out.insert(0, val)\n    return out\n",
       "readOnlyCode": false,
       "sizes": [
         20,
@@ -1457,7 +1457,7 @@
         "label": "O(n) append-based reverse budget at n=320"
       },
       "compareSeries": {
-        "label": "list.insert(0) O(n^2)",
+        "label": "n × list.insert(0) — O(n^2) total",
         "code": "def reverse_log(readings):\n    out = []\n    for val in readings:\n        out.insert(0, val)\n    return out\n",
         "driverTemplate": "readings = list(range(n))\nrev = reverse_log(readings)\n"
       }
@@ -2749,8 +2749,8 @@
         "dsa-w03-build-linked-list"
       ],
       "review_prerequisites": [],
-      "starter": "class CommandTrail:\n    def __init__(self):\n        # Slow O(n^2) baseline: front insert on a Python list\n        self._items = []\n\n    def prepend(self, cmd):\n        self._items.insert(0, cmd)\n\n    def to_list(self):\n        return list(self._items)\n",
-      "starter_code": "class CommandTrail:\n    def __init__(self):\n        # Slow O(n^2) baseline: front insert on a Python list\n        self._items = []\n\n    def prepend(self, cmd):\n        self._items.insert(0, cmd)\n\n    def to_list(self):\n        return list(self._items)\n",
+      "starter": "class CommandTrail:\n    def __init__(self):\n        # Slow O(n^2) total for n calls: each list.insert(0) is O(n)\n        self._items = []\n\n    def prepend(self, cmd):\n        self._items.insert(0, cmd)\n\n    def to_list(self):\n        return list(self._items)\n",
+      "starter_code": "class CommandTrail:\n    def __init__(self):\n        # Slow O(n^2) total for n calls: each list.insert(0) is O(n)\n        self._items = []\n\n    def prepend(self, cmd):\n        self._items.insert(0, cmd)\n\n    def to_list(self):\n        return list(self._items)\n",
       "readOnlyCode": false,
       "sizes": [
         25,
@@ -2787,7 +2787,7 @@
         "label": "O(n) linked-list prepend budget at n=250"
       },
       "compareSeries": {
-        "label": "list.insert(0) O(n^2)",
+        "label": "n × list.insert(0) — O(n^2) total",
         "code": "class CommandTrail:\n    def __init__(self):\n        self._items = []\n    def prepend(self, cmd):\n        self._items.insert(0, cmd)\n    def to_list(self):\n        return list(self._items)\n",
         "driverTemplate": "trail = CommandTrail()\nfor i in range(n):\n    trail.prepend(i)\n"
       }

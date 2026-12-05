@@ -139,13 +139,13 @@
       worldName: "Array Yard",
       sprite: "box",
       boss: null,
-      intro: "Build your Python Classes Primer (SensorReading, FaultRegistry, __len__, __getitem__), implement DynamicArray with capacity doubling and a plain capacity() method, and compare O(1) amortized append against O(n) insert(0).",
+      intro: "Build your Python Classes Primer (class, object, self, __init__, attributes, references — using __repr__, __len__, and __getitem__ as helper tools), implement DynamicArray with capacity doubling and a plain capacity() method, and compare O(1) amortized append against O(n) single insert(0) (O(n^2) total across n calls).",
       prereqs: ["dsa_w01_measure"],
       skills: ["classes_primer", "dynamic_array", "benchmark"],
       outcomes: [
-        "Build Python classes from scratch with __init__, self, __repr__, __len__, and __getitem__",
+        "Build Python classes from scratch with class, object, self, __init__, instance attributes, and references (using __repr__, __len__, and __getitem__ as practical helper tools)",
         "Implement DynamicArray with capacity doubling, plain capacity() method, and strict bounds checks",
-        "Measure why doubling gives O(1) amortized append while +1 resize and insert(0) scale as O(n^2)"
+        "Measure why doubling gives O(1) amortized append while repeating +1 resizes or n calls to insert(0, x) (each O(n)) scales as O(n^2) total"
       ],
       courseOutcomeNums: [1, 2, 3],
       engineeringFocus: "Buffer variable-length encoder telemetry safely",
@@ -217,19 +217,19 @@
     {
       week: 5,
       topicId: "dsa_w05_recursion",
-      title: "Recursion: Call Stack in Trace It & Memoization (First Look)",
+      title: "Recursion & the Call Stack (First-Look Memoization Extension)",
       shortTitle: "Recursion",
       worldId: "w5",
       worldName: "Stack Tower",
       sprite: "tower",
       boss: null,
-      intro: "Trace live recursive call frames in Trace It, write clear base cases for nested BOM assemblies, and take a first look at dict memoization caches (full DP is in Year 3 AA).",
+      intro: "Trace live recursive call frames in Trace It, write clear base cases and smaller subproblems for nested BOM assemblies, and explore dict memoization as a Practice/Extension first look (full DP is in Year 3 AA).",
       prereqs: ["dsa_w04_stacks_queues"],
       skills: ["recursion", "big_o"],
       outcomes: [
         "Trace recursive call frames and stack depth step by step in Trace It",
         "Write clear base cases and recursive transitions without infinite recursion",
-        "See memoization as a first-look dict cache that turns repeated exponential (~2^n) calls into O(n) expected work"
+        "Practice/Extension: see memoization as a first-look dict cache that turns repeated exponential (~2^n) calls into O(n) expected work"
       ],
       courseOutcomeNums: [1, 3],
       engineeringFocus: "Sum hierarchical assembly bills of materials recursively",
@@ -301,18 +301,18 @@
     {
       week: 8,
       topicId: "dsa_w08_hashing",
-      title: "Hash Tables: Chaining & Linear Probing",
+      title: "Hash Tables: Chaining Core & Linear Probing",
       shortTitle: "Hash Tables",
       worldId: "w8",
       worldName: "Hash Depot",
       sprite: "cave",
       boss: null,
-      intro: "Open the black box behind dict and set: build ChainingHashTable and LinearProbingHashTable with tombstones, and measure load factor vs collisions.",
+      intro: "Open the black box behind dict and set: build ChainingHashTable (CORE) and measure O(1) expected lookup, practice LinearProbingHashTable (PRACTICE), and explore _DELETED tombstones, rehashing, and effective load factor (CHALLENGE).",
       prereqs: ["dsa_w02_arrays", "dsa_w03_linked"],
       skills: ["hashing", "benchmark"],
       outcomes: [
         "Implement deterministic stable_hash(key, capacity) and hash-table put, get, delete, and __contains__",
-        "Explain collisions, active vs effective load factor, and why linear probing requires _DELETED tombstones",
+        "Explain hash buckets, collisions, and chaining (CORE); practice linear probing (PRACTICE); and explore _DELETED tombstones, rehashing, and effective load factor (CHALLENGE)",
         "Compare O(1) expected (O(n) worst-case) hash lookup against linear and binary search"
       ],
       courseOutcomeNums: [2, 3, 4],
@@ -363,13 +363,13 @@
       worldName: "Tree Canopy",
       sprite: "tree",
       boss: null,
-      intro: "Represent robot hierarchies with TreeNode and trace pre-order, in-order, post-order, and deque level-order traversals using unified tree_height (None -> -1, leaf -> 0).",
+      intro: "Represent robot hierarchies with TreeNode, compute unified tree_height (None -> -1, leaf -> 0), prioritize pre-order, in-order, and deque level-order traversals (with lighter post-order intuition), and match each order to the question it answers.",
       prereqs: ["dsa_w04_stacks_queues", "dsa_w05_recursion"],
       skills: ["trees", "recursion"],
       outcomes: [
         "Build binary tree nodes and compute tree height (None -> -1, leaf -> 0) and node counts",
-        "Trace pre-order, in-order, post-order, and level-order outputs",
-        "Match each traversal order to its engineering use case"
+        "Trace pre-order, in-order, and level-order outputs (plus light post-order intuition)",
+        "Explain how different traversal orders answer different engineering questions"
       ],
       courseOutcomeNums: [2, 3],
       engineeringFocus: "Traverse robot subsystem trees and expression trees",
@@ -391,11 +391,11 @@
       worldName: "BST Garden",
       sprite: "palm",
       boss: null,
-      intro: "Build BST insert, search, and 0/1/2-child delete; explore balanced vs skewed insertion order in BST Sandbox and measure how tree height h governs speed.",
+      intro: "Build CORE BST operations (ordering invariant, insert, search, inorder, height) and compare balanced O(log n) vs skewed O(n) shapes; practice simple deletion and explore full 3-case successor delete as a Challenge extension.",
       prereqs: ["dsa_w10_trees"],
       skills: ["bst", "benchmark"],
       outcomes: [
-        "Maintain the BST ordering invariant across insert, contains, min_value, and delete",
+        "Maintain the BST ordering invariant across insert, contains, min_value, and height (with full 3-case delete as a Challenge extension)",
         "Verify that in-order traversal of a BST yields sorted keys",
         "Contrast O(h) performance: O(log n) balanced trees vs O(n) worst-case degenerate chains on sorted input"
       ],
@@ -419,13 +419,13 @@
       worldName: "Graph Network",
       sprite: "door",
       boss: null,
-      intro: "Explore the live Graph Quest workbench! Compare adjacency lists vs matrices, trace BFS queues and DFS stacks marking visited on enqueue, and count connected components.",
+      intro: "Explore the live Graph Quest workbench! Compare adjacency lists vs matrices and trace BFS queues and DFS stacks marking visited on enqueue (CORE), practice connected components (PRACTICE), and explore cycle/bipartite reasoning (CHALLENGE).",
       prereqs: ["dsa_w04_stacks_queues", "dsa_w08_hashing", "dsa_w10_trees"],
       skills: ["graphs", "stack_queue"],
       outcomes: [
         "Compare adjacency-list O(V + E) and adjacency-matrix O(V^2) representations",
         "Trace BFS queues and DFS stacks with O(1) expected visited-set checks marked on enqueue",
-        "Test reachability and count connected components in factory sensor networks"
+        "Test reachability (CORE), find connected components (PRACTICE), and explore cycle or bipartite graph checks (CHALLENGE)"
       ],
       courseOutcomeNums: [3, 5],
       engineeringFocus: "Check connectivity in factory sensor and relay networks",
@@ -751,8 +751,7 @@
   const bossRules = { solve: 500, noHints: 150, firstTry: 1.5, raidHit: 300, raidQuick: 100, raidRepeat: 80 };
 
   const inClassSchedule =
-    (globalThis.__PQ_PACK_DATA__ && globalThis.__PQ_PACK_DATA__.dsa && globalThis.__PQ_PACK_DATA__.dsa.inClassSchedule) ||
-    "3 h / week: 1 h lecture · 1 h PyQuest · 1 h project with random demos. Midterm week and Week 14: ~2 h of presentations for everyone.";
+    "3 h / week: 1 h lecture · 1 h PyQuest (~35–50 m CORE + start 15 m Weekly Checkpoint; finish before next class if needed) · 1 h project studio with random demos. Midterm week and Week 14: ~2 h of live presentations for everyone.";
 
   const projectCatalog = Array.isArray(globalThis.PQ_DSA_PROJECTS)
     ? globalThis.PQ_DSA_PROJECTS

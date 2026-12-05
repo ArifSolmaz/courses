@@ -48,11 +48,11 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 10 &middot; Phase 4: Heaps &amp; Trees</p>
       <h1 id="page-title">Trees &amp; Traversals</h1>
-      <p class="lede">Move from flat array heaps to pointer-linked <code>TreeNode</code> hierarchies, master pre-order, in-order, post-order, and level-order traversals, and compute height, node counts, and CNC expression trees cleanly.</p>
+      <p class="lede">Move from flat array heaps to pointer-linked <code>TreeNode</code> hierarchies, prioritize <strong>pre-order</strong>, <strong>in-order</strong>, and <strong>level-order</strong> traversal intuition (with lighter post-order intuition) to see how different orders answer different questions, and compute tree height cleanly.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (50m CORE + start 15m chk) &middot; 1h studio</span>
         <span class="chip">TreeNode class</span>
-        <span class="chip">DFS &amp; BFS traversals</span>
+        <span class="chip">Pre, In &amp; Level-Order Priority</span>
         <span class="chip">Strict height convention</span>
       </div>
       <div class="btn-row">
@@ -85,12 +85,39 @@
     <div class="objectives">
       <span class="box-label">Learning Outcomes (Week 10)</span>
       <ul>
-        <li>Define and identify tree vocabulary accurately: <code>root</code>, <code>parent</code>, <code>child</code>, <code>leaf</code>, <code>internal node</code>, <code>depth</code>, and <code>height</code>.</li>
-        <li>Apply the course-wide height convention consistently: <code>tree_height(None) == -1</code> and a single leaf has height <code>0</code>.</li>
-        <li>Build binary hierarchies with a <code>TreeNode(value, left=None, right=None)</code> class.</li>
-        <li>Trace and implement all four traversals: <code>preorder</code>, <code>inorder</code>, <code>postorder</code> (recursive DFS), and <code>level_order</code> (BFS using <code>collections.deque</code>).</li>
-        <li>Implement <code>tree_height</code>, <code>count_nodes</code>, and post-order expression evaluator <code>eval_expr</code> verified with <code>assert</code> tests.</li>
-        <li>Distinguish traversal time ($O(n)$ for every full traversal) from extra memory ($O(h)$ call stack for DFS vs $O(w)$ queue width for BFS).</li>
+        <li><strong>Core:</strong> Define tree vocabulary (<code>root</code>, <code>parent</code>, <code>child</code>, <code>leaf</code>, <code>depth</code>, <code>height</code>) and apply the course-wide height convention consistently: <code>tree_height(None) == -1</code> and single leaf <code>== 0</code>.</li>
+        <li><strong>Core:</strong> Build binary hierarchies with <code>TreeNode(value, left=None, right=None)</code> and implement <code>tree_height</code> and <code>count_nodes</code> verified with <code>assert</code>.</li>
+        <li><strong>Core:</strong> Prioritize <strong>pre-order</strong>, <strong>in-order</strong>, and <strong><code>deque</code> level-order</strong> traversals (plus lighter <strong>post-order</strong> intuition), and explain how different traversal orders answer different engineering questions.</li>
+        <li><strong>Core:</strong> Distinguish traversal time ($O(n)$ for every full traversal) from extra memory ($O(h)$ call stack for DFS vs $O(w)$ queue width for BFS).</li>
+        <li><strong>Challenge:</strong> Apply post-order recursion to evaluate a CNC formula tree in <code>eval_expr(root)</code>.</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box">
+      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
+      <p>Focus on <code>TreeNode</code>, <code>tree_height</code> (<code>None &rarr; -1</code>, leaf <code>&rarr; 0</code>), and <strong>pre-order, in-order, and level-order</strong> traversals &mdash; especially <em>which engineering question each order answers</em> (Sections 01&ndash;03). Keep post-order lighter (just the child-before-parent intuition); <code>eval_expr</code> is <strong>Challenge</strong>. Finish the <strong>4 CORE PyQuest missions (~50 min)</strong> in lab, then start <code>dsa-w10-chk</code> (~15 min) in the final 10 min (or finish before next class).</p>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">Core &middot; In-Class</span>
+          <strong>4 missions (~50 min)</strong> &mdash; <code>TreeNode</code>/<code>tree_height</code>, DFS traversals, <code>deque</code> level-order, and matching traversal order to task.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
+          <strong>2 missions (~20 min)</strong> &mdash; post-order shutdown trace and empty/single-leaf edge cases.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
+          <strong>3 missions (~45 min)</strong> &mdash; <code>eval_expr(root)</code>, $O(n)$ tree diameter, and depth-layer grouping.
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box">
+      <span class="stuck-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Recursive DFS calls feel tangled?</strong> Review call-stack frames in <a href="../w5/">DSA Week 05 (Recursion)</a> and step through nodes in <a href="/courses/pyquest/dsa/#trace-it">PyQuest Trace It</a>.</li>
+        <li><strong>Level-order queue logic unclear?</strong> Review FIFO <code>collections.deque</code> in <a href="../w4/">DSA Week 04</a>; level-order simply pops one node and enqueues its <code>left</code> and <code>right</code> children.</li>
+        <li><strong>Mixing up the traversal names?</strong> Look only at where <code>N</code> (current node) sits: <strong>Pre</strong> = before (<code>N-L-R</code>), <strong>In</strong> = between (<code>L-N-R</code>), <strong>Post</strong> = after (<code>L-R-N</code>).</li>
       </ul>
     </div>
 
@@ -192,6 +219,11 @@ print(robot.value, "-&gt;", robot.left.value, "and", robot.right.value)</code></
 
       <h3>1.2 The Four Traversals &amp; When Each Engineering Pattern Fits</h3>
       <p>The three recursive <strong>Depth-First Search (DFS)</strong> traversals differ only in <em>when</em> they visit the current node (<code>N</code>) relative to its left (<code>L</code>) and right (<code>R</code>) subtrees, whereas <strong>Breadth-First Search (BFS)</strong> walks layer by layer using a FIFO queue:</p>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Different Traversal Orders Answer Different Questions</span>
+        <p>Do not memorize four traversal outputs as isolated trivia &mdash; ask <em>which question you need answered</em>: (1) <strong>Pre-order (<code>N-L-R</code>)</strong> answers <em>&ldquo;how do I start/copy parents before children?&rdquo;</em>; (2) <strong>In-order (<code>L-N-R</code>)</strong> answers <em>&ldquo;what are the keys in sorted order?&rdquo;</em> (the backbone of Week 11 BSTs); and (3) <strong>Level-order (BFS)</strong> answers <em>&ldquo;which subsystems sit at depth 0, 1, 2?&rdquo;</em>. Master these three first! Keep <strong>Post-order (<code>L-R-N</code>)</strong> lighter &mdash; just remember the intuition (<em>&ldquo;finish children before parent&rdquo;</em> for shutdown/rollup); deeper post-order expression evaluation (<code>eval_expr</code>) is a <strong>Challenge</strong> stretch.</p>
+      </div>
 
       <div class="table-wrap">
         <table>
@@ -521,7 +553,7 @@ def count_ops(n):
 
     <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
     <section id="engineering" aria-labelledby="h-engineering">
-      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: Subsystems &amp; CNC Expression Trees</h2>
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: Subsystems &amp; CNC Expression Trees <span class="tier-tag tier-challenge">eval_expr: Challenge</span></h2>
 
       <div class="callout callout-mech">
         <span class="callout-label">Applied Scenario &mdash; Power Sequencing &amp; CNC Macro Evaluator</span>
@@ -604,7 +636,7 @@ print("Macro (10+2)*(8-5) =", eval_expr(expr))
     <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
     <section id="pyquest" aria-labelledby="h-pyquest">
       <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
-      <p>Finish <strong>CORE</strong> during the 1-hour in-class lab (50 minutes total), then sharpen edge cases and stretch tasks outside class with <strong>PRACTICE</strong> and <strong>CHALLENGE</strong>.</p>
+      <p>Finish the 4 <strong>CORE</strong> missions during the 1-hour in-class lab (50 minutes total) and start the ~15-minute Weekly Checkpoint in the final 10 minutes (finish before next class if needed); then explore post-order edge cases in <strong>PRACTICE</strong> and expression trees / diameter in <strong>CHALLENGE</strong>.</p>
 
       <div class="info-grid">
         <div class="info-card">
@@ -614,26 +646,26 @@ print("Macro (10+2)*(8-5) =", eval_expr(expr))
             <li><code>dsa-w10-build-treenode</code>: Build It: <code>TreeNode</code>, <code>count_nodes</code> &amp; <code>tree_height</code> (15 min)</li>
             <li><code>dsa-w10-code-dfs-traversals</code>: DFS Traversals: <code>preorder</code>, <code>inorder</code> &amp; <code>postorder</code> (15 min)</li>
             <li><code>dsa-w10-code-level-order</code>: BFS Level-Order Traversal with <code>deque</code> (10 min)</li>
-            <li><code>dsa-w10-trace-traversals</code>: Watch It: Tracing Tree Structure &amp; Post-Order Shutdown (10 min)</li>
+            <li><code>dsa-w10-prac-traversal-uses</code>: Match Traversal Order to Engineering Task (10 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#world-w10">Open Week 10 CORE &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
-          <div class="value">Edge cases &amp; order matching</div>
+          <span class="label">PRACTICE &middot; Outside Class (2 items &middot; 20 min)</span>
+          <div class="value">Post-order &amp; edge cases</div>
           <ul>
+            <li><code>dsa-w10-trace-traversals</code>: Watch It: Tracing Tree Structure &amp; Post-Order Shutdown (10 min)</li>
             <li><code>dsa-w10-prac-edge-height</code>: Tree Edge Cases: Empty Root, Single Leaf &amp; Leaf Count (10 min)</li>
-            <li><code>dsa-w10-prac-traversal-uses</code>: Match Traversal Order to Engineering Task (10 min)</li>
-            <li><code>dsa-w10-prac-eval-expr</code>: Expression Tree Evaluator: <code>eval_expr(root)</code> (15 min)</li>
           </ul>
           <a class="link-pill" href="/courses/pyquest/dsa/#trace-it">Open Trace It &rarr;</a>
         </div>
 
         <div class="info-card">
-          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
-          <div class="value">Bottom-up efficiency</div>
+          <span class="label">CHALLENGE &middot; Optional Stretch (3 items &middot; 45 min)</span>
+          <div class="value">Expression trees &amp; bottom-up</div>
           <ul>
+            <li><code>dsa-w10-prac-eval-expr</code>: Expression Tree Evaluator: <code>eval_expr(root)</code> (15 min)</li>
             <li><code>dsa-w10-chal-measure-diameter</code>: Beat the Reference: $O(n)$ Single-Pass Tree Diameter (15 min)</li>
             <li><code>dsa-w10-chal-level-groups</code>: Group Subsystem Tree by Depth Layer (15 min)</li>
           </ul>
@@ -641,7 +673,7 @@ print("Macro (10+2)*(8-5) =", eval_expr(expr))
         </div>
       </div>
 
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w10-chk</code> &mdash; Week 10 Checkpoint &middot; Trees &amp; Traversals (15 min).</p>
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w10-chk</code> &mdash; Week 10 Checkpoint &middot; Trees &amp; Traversals (~15 min; start in the final 10 min of lab or finish before next class).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>

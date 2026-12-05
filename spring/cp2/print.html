@@ -50,9 +50,9 @@
       <h1 id="page-title">Computer Programming II &mdash; Study &amp; Reference Booklet</h1>
       <p class="lede">Self-contained printable companion covering all 14 weeks of CP2 for first-year Mechatronics Engineering students at Istanbul Health and Technology University (ISTUN). Dr. Arif Solmaz &middot; Spring 2026&ndash;27.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">Core skill: 6&ndash;8 pure testable functions</span>
+        <span class="chip chip-accent">Core skill: Clean, testable modular Python</span>
         <span class="chip">Read &rarr; Clean &rarr; Process &rarr; Output</span>
-        <span class="chip">5 h/wk: ~2 h lecture &middot; 1.5 h PyQuest &middot; 1.5 h project</span>
+        <span class="chip">5 h/wk: ~2 h lecture &middot; 1.5 h PyQuest (W1&ndash;14) &middot; 1.5 h project</span>
       </div>
     </section>
 
@@ -70,8 +70,8 @@
         <li><a href="#week-09">Week 09: Testing the Pipeline with assert</a></li>
         <li><a href="#week-10">Week 10: Measuring Performance</a></li>
         <li><a href="#week-11">Week 11: Organising a Project (Modules)</a></li>
-        <li><a href="#week-12">Week 12: Sensor Log Analyzer (Start)</a></li>
-        <li><a href="#week-13">Week 13: Sensor Log Analyzer (Extend)</a></li>
+        <li><a href="#week-12">Week 12: Guided Synthesis Case Study (Build)</a></li>
+        <li><a href="#week-13">Week 13: Guided Synthesis Case Study (Extend)</a></li>
         <li><a href="#week-14">Week 14: Final Demo &amp; Reflection</a></li>
       </ol>
     </nav>
@@ -101,7 +101,7 @@ def count_overloads(samples, limit):
     <section class="print-week" id="week-02">
       <h2><span class="sec-num">Week 02</span>Functions in Depth</h2>
       <p class="no-print"><a class="link-pill" href="w2/">Open interactive Week 02 lesson</a></p>
-      <p><strong>Goals:</strong> Use default and keyword arguments; eliminate the mutable default trap (<code>items=None</code>, never <code>items=[]</code>); write pure functions with empty and zero-range guards; document with Google-style docstrings (<code>Args</code>, <code>Returns</code>, <code>Raises</code>).</p>
+      <p><strong>Goals:</strong> Use default and keyword arguments; eliminate the mutable default trap (<code>items=None</code>, never <code>items=[]</code>); write pure functions with empty and zero-range guards; write clear docstrings explaining what a function receives, does, and returns with units (Google-style sections optional).</p>
       <pre><code>def record_fault(code, log=None):
     """Return a new fault list with code appended (pure, safe default)."""
     base = [] if log is None else list(log)
@@ -129,9 +129,9 @@ def normalize(values, low=0.0, high=1.0):
     <section class="print-week" id="week-03">
       <h2><span class="sec-num">Week 03</span>The Decomposition Recipe (Core Week)</h2>
       <p class="no-print"><a class="link-pill" href="w3/">Open interactive Week 03 lesson</a></p>
-      <p><strong>Goals:</strong> Apply <strong>Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code</strong>; specify I/O contracts for 6&ndash;8 pure functions; build and test <strong>leaf functions first</strong> (bottom-up); eliminate global state; wire stages in a zero-logic <code>main()</code>.</p>
+      <p><strong>Goals:</strong> Apply <strong>Read &rarr; Decompose &rarr; Name &rarr; Contract &rarr; Draw &rarr; Code</strong>; specify I/O contracts for a small set of focused helper functions; build and test <strong>leaf functions first</strong> (bottom-up); eliminate global state; keep <code>main()</code> thin and focused on orchestration.</p>
       <pre><code>def run_pipeline(raw_lines, cfg):
-    """Zero-logic orchestrator: one line per stage, zero inline loops."""
+    """Thin orchestrator: wires pipeline stages in clear order."""
     parsed = parse_log(raw_lines)
     clean = filter_valid(parsed, cfg["min_c"], cfg["max_c"])
     summary = compute_summary(clean, cfg["warn_c"])
@@ -147,7 +147,7 @@ def normalize(values, low=0.0, high=1.0):
     <section class="print-week" id="week-04">
       <h2><span class="sec-num">Week 04</span><code>dict</code> as a Pipeline Tool</h2>
       <p class="no-print"><a class="link-pill" href="w4/">Open interactive Week 04 lesson</a></p>
-      <p><strong>Goals:</strong> Safe access with <code>.get()</code> and <code>.items()</code>; implement the three reusable dict patterns&mdash;<strong>Counter</strong>, <strong>Histogram</strong> (half-open <code>[lo, hi)</code> bins), and <strong>Lookup Table</strong> (<code>O(1)</code> mapping); verify <code>sum(counts.values()) == len(items)</code>.</p>
+      <p><strong>Goals:</strong> Safe access with <code>.get()</code> and <code>.items()</code>; implement the three reusable dict patterns&mdash;<strong>Counter</strong>, <strong>Histogram</strong> (half-open <code>[lo, hi)</code> bins), and <strong>Lookup Table</strong> (fast direct key-based lookup; hash-table internals &amp; Big-O come later in DSA); verify <code>sum(counts.values()) == len(items)</code>.</p>
       <pre><code>def count_codes(codes):
     counts = {}
     for c in codes:
@@ -185,7 +185,7 @@ def decode_fault(code, table):
     <section class="print-week" id="week-06">
       <h2><span class="sec-num">Week 06</span>Cleaning and Normalising Data</h2>
       <p class="no-print"><a class="link-pill" href="w6/">Open interactive Week 06 lesson</a></p>
-      <p><strong>Goals:</strong> Detect <code>None</code>, <code>""</code>, <code>"N/A"</code>, <code>math.isnan(x)</code>, and sentinels (<code>-999.0</code>); write <strong>pure non-mutating <code>forward_fill</code></strong> (copying row dicts); detect outliers via IQR (<code>Q1 - 1.5*IQR</code>, <code>Q3 + 1.5*IQR</code>) and z-score; apply guarded min-max and z-score scaling.</p>
+      <p><strong>Goals (CORE):</strong> Detect <code>None</code>, <code>""</code>, <code>"N/A"</code>, <code>math.isnan(x)</code>, and hardware sentinels (<code>-999.0</code>); enforce physical bounds; write <strong>pure non-mutating <code>forward_fill</code></strong> (copying row dicts); apply unit conversion and guarded min-max scaling. <em>(IQR, z-score, and linear gap interpolation are optional extensions.)</em></p>
       <pre><code>def forward_fill(rows, field):
     last, out = None, []
     for row in rows:
@@ -196,10 +196,10 @@ def decode_fault(code, table):
             last = c[field]
         out.append(c)
     return out</code></pre>
-      <p><strong>Practice check:</strong> Given <code>Q1 = 20.0</code> and <code>Q3 = 28.0</code>, compute the upper IQR fence.</p>
+      <p><strong>Practice check:</strong> Why must <code>forward_fill</code> create <code>c = dict(row)</code> instead of editing <code>row[field]</code> directly?</p>
       <details class="solution-toggle">
         <summary>Show solution</summary>
-        <p><code>IQR = 28.0 - 20.0 = 8.0</code>. Upper fence = <code>28.0 + 1.5 * 8.0 = 40.0</code>.</p>
+        <p>Editing <code>row[field]</code> directly mutates the caller's original raw log in place, breaking purity and making before-vs-after audits impossible.</p>
       </details>
     </section>
 
@@ -207,10 +207,10 @@ def decode_fault(code, table):
     <section class="print-week" id="week-07">
       <h2><span class="sec-num">Week 07</span><code>numpy</code> for Efficient Computation</h2>
       <p class="no-print"><a class="link-pill" href="w7/">Open interactive Week 07 lesson</a></p>
-      <p><strong>Goals:</strong> 1D/2D arrays (<code>shape</code>, <code>dtype</code>), vectorised arithmetic, boolean masks <code>(arr &gt;= lo) &amp; (arr &lt;= hi)</code>, <code>np.clip</code>, <code>np.where</code>, <code>axis=0</code> (per channel) vs <code>axis=1</code> (per timestamp), <code>np.convolve</code> moving average, and <code>np.allclose</code> verification.</p>
+      <p><strong>Goals (CORE):</strong> Scalar vs 1D vs 2D arrays (<code>shape</code>, <code>dtype</code>), vectorised arithmetic, boolean masks <code>(arr &gt;= lo) &amp; (arr &lt;= hi)</code>, <code>np.clip</code>, <code>axis=0</code> (down rows, per channel) vs <code>axis=1</code> (across columns, per timestamp), and <code>np.allclose</code> verification. <em>(Broadcasting, <code>np.convolve</code> moving windows, and percentiles are optional.)</em></p>
       <pre><code>valid = arr[(arr &gt;= -10.0) &amp; (arr &lt;= 10.0)]
-per_channel_mean = matrix_2d.mean(axis=0)
-smooth = np.convolve(sig, np.ones(w) / w, mode="valid")
+per_channel_mean = matrix_2d.mean(axis=0)  # shape (channels,)
+per_time_mean = matrix_2d.mean(axis=1)     # shape (timestamps,)
 assert np.allclose(py_result, np_result)</code></pre>
       <p><strong>Practice check:</strong> For a <code>(100, 4)</code> matrix of 100 timestamps and 4 sensors, what shape does <code>M.max(axis=0)</code> return?</p>
       <details class="solution-toggle">
@@ -261,14 +261,14 @@ plt.show()</code></pre>
     <section class="print-week" id="week-10">
       <h2><span class="sec-num">Week 10</span>Measuring Performance</h2>
       <p class="no-print"><a class="link-pill" href="w10/">Open interactive Week 10 lesson</a></p>
-      <p><strong>Goals:</strong> Measure elapsed time with monotonic <code>time.perf_counter()</code> across multiple trials; recognise <code>O(n)</code> (2&times; on doubling) vs <code>O(n&sup2;)</code> (4&times; on doubling); profile pipeline stages to locate bottlenecks; swap slow list scans for <code>set</code>/<code>dict</code>/<code>numpy</code> and re-verify with <code>assert</code>.</p>
+      <p><strong>Goals (CORE):</strong> Measure elapsed time empirically with monotonic <code>time.perf_counter()</code> across repeated trials; profile pipeline stages to locate slow steps; compare two implementations (e.g., list scan vs <code>set</code>/<code>dict</code>/<code>numpy</code>) and re-verify correctness with <code>assert</code>; observe intuitive doubling ratios. <em>(Formal Big-O growth theory is covered in DSA.)</em></p>
       <pre><code>t0 = time.perf_counter()
 res = func(data)
 elapsed_ms = (time.perf_counter() - t0) * 1000.0</code></pre>
-      <p><strong>Practice check:</strong> An <code>O(n&sup2;)</code> routine takes 15 ms at <code>n = 1000</code>. Estimate its time at <code>n = 2000</code>.</p>
+      <p><strong>Practice check:</strong> A cleaning function takes <code>48.0 ms</code> with a pure-Python loop and <code>3.0 ms</code> after vectorising with NumPy (both passing identical <code>assert</code> checks). What is the measured speedup?</p>
       <details class="solution-toggle">
         <summary>Show solution</summary>
-        <p>Doubling <code>n</code> quadruples quadratic time: <code>15 ms &times; 4 = 60 ms</code>.</p>
+        <p>Speedup = <code>t_old / t_new = 48.0 / 3.0 = 16.0&times;</code> faster.</p>
       </details>
     </section>
 
@@ -276,30 +276,30 @@ elapsed_ms = (time.perf_counter() - t0) * 1000.0</code></pre>
     <section class="print-week" id="week-11">
       <h2><span class="sec-num">Week 11</span>Organising a Project: Modules and Structure</h2>
       <p class="no-print"><a class="link-pill" href="w11/">Open interactive Week 11 lesson</a></p>
-      <p><strong>Goals:</strong> Split pipeline stages into <code>src/{loader,cleaner,analyzer,reporter}.py</code> plus thin <code>main.py</code>; use explicit imports (never <code>import *</code>); avoid shadowing stdlib names (<code>csv.py</code>, <code>json.py</code>); manage <code>sys.path</code> and <code>importlib.reload()</code>; guard standalone code with <code>if __name__ == "__main__":</code>.</p>
+      <p><strong>Goals (CORE):</strong> Move pipeline helpers into plain <code>.py</code> modules alongside a thin <code>main.py</code>; use explicit imports (never <code>import *</code>); avoid shadowing stdlib names (<code>csv.py</code>, <code>json.py</code>); guard standalone script/test code with <code>if __name__ == "__main__":</code>. <em>(<code>sys.path</code>, <code>importlib.reload</code>, <code>__init__.py</code> exports, and circular imports are optional reference material.)</em></p>
       <pre><code>if __name__ == "__main__":
     # Runs only when executed directly; stays silent on import
     run_self_tests()</code></pre>
-      <p><strong>Practice check:</strong> How do you avoid circular imports between <code>main.py</code> and <code>src/cleaner.py</code>?</p>
+      <p><strong>Practice check:</strong> Why should you put self-tests inside <code>if __name__ == "__main__":</code> inside <code>cleaner.py</code>?</p>
       <details class="solution-toggle">
         <summary>Show solution</summary>
-        <p>Pass configuration values explicitly as function arguments from <code>main.py</code> into <code>cleaner.py</code> so imports flow strictly one way (<code>main.py &rarr; src/*</code>).</p>
+        <p>When <code>main.py</code> runs <code>import cleaner</code>, Python sets <code>__name__</code> to <code>"cleaner"</code> (not <code>"__main__"</code>), so the module imports silently without printing or running test side effects.</p>
       </details>
     </section>
 
     <!-- WEEK 12 -->
     <section class="print-week" id="week-12">
-      <h2><span class="sec-num">Week 12</span>Mini Project: Sensor Log Analyzer (Start)</h2>
+      <h2><span class="sec-num">Week 12</span>Guided Synthesis Case Study: Sensor Log Analyzer (Build)</h2>
       <p class="no-print"><a class="link-pill" href="w12/">Open interactive Week 12 lesson</a> <a class="link-pill subtle" href="projects/">Projects hub</a></p>
-      <p><strong>Goals:</strong> Build v2.0 end to end: header-checked CSV reader, valid/rejected splitter, per-sensor zero-range-guarded min-max normaliser, per-sensor stats (<code>count, min, max, mean, std</code>), cleaned CSV + report export, and baseline smoke tests.</p>
+      <p><strong>Goals:</strong> Follow the instructor-guided end-to-end case study (header-checked CSV reader, valid/rejected splitter, per-sensor zero-range-guarded min-max normaliser, per-sensor stats, cleaned CSV + report export, smoke tests) and apply the same integration steps to your own assigned semester project.</p>
       <p><strong>Core invariant:</strong> Normalise each sensor independently so ambient and high-temperature channels both span <code>[0, 1]</code> cleanly.</p>
     </section>
 
     <!-- WEEK 13 -->
     <section class="print-week" id="week-13">
-      <h2><span class="sec-num">Week 13</span>Mini Project: Improve and Extend</h2>
+      <h2><span class="sec-num">Week 13</span>Guided Synthesis Case Study: Extend &amp; Harden</h2>
       <p class="no-print"><a class="link-pill" href="w13/">Open interactive Week 13 lesson</a></p>
-      <p><strong>Goals:</strong> Extend v2.0 to v2.1 without altering existing stages: implement pure <code>moving_average</code> and spike-resistant <code>median_filter</code>, select via CONFIG dispatch dictionary (<code>SMOOTHERS[cfg["smoother"]]</code>), flag residual spikes with NumPy, plot a 2-panel Matplotlib dashboard, and expand to 12+ edge-case tests.</p>
+      <p><strong>Goals:</strong> Extend the worked case study without altering existing stages: implement pure <code>moving_average</code> and spike-resistant <code>median_filter</code>, select via CONFIG, plot a clear 2-panel Matplotlib dashboard, and expand edge-case tests while polishing your own assigned semester project.</p>
       <pre><code>SMOOTHERS = {"mean": moving_average, "median": median_filter}
 smoothed = SMOOTHERS[cfg["smoother"]](vals, window=cfg["window"])</code></pre>
     </section>
@@ -322,10 +322,10 @@ smoothed = SMOOTHERS[cfg["smoother"]](vals, window=cfg["window"])</code></pre>
           </thead>
           <tbody>
             <tr><td><strong>1. Read</strong></td><td><code>csv.DictReader</code>, <code>json.loads</code>, <code>io.StringIO</code></td><td>Required headers present; catch <code>ValueError</code> / <code>JSONDecodeError</code>.</td></tr>
-            <tr><td><strong>2. Clean</strong></td><td><code>math.isnan</code>, pure <code>forward_fill</code>, IQR / <code>np.clip</code></td><td><code>len(valid) + len(rejected) == len(raw)</code>; <code>raw == snapshot</code>.</td></tr>
+            <tr><td><strong>2. Clean</strong></td><td><code>math.isnan</code>, pure <code>forward_fill</code>, physical bounds / <code>np.clip</code></td><td><code>len(valid) + len(rejected) == len(raw)</code>; <code>raw == snapshot</code>.</td></tr>
             <tr><td><strong>3. Process</strong></td><td><code>dict</code> Counter / Histogram / Lookup, <code>numpy</code>, filters</td><td><code>sum(counts.values()) == len(items)</code>; zero-range guard; <code>np.allclose</code>.</td></tr>
             <tr><td><strong>4. Output</strong></td><td><code>fig, ax = plt.subplots()</code>, <code>csv.DictWriter</code>, text/JSON</td><td>5 plot elements; <code>fig.savefig</code> before <code>plt.show()</code>.</td></tr>
-            <tr><td><strong>5. Scale &amp; Organise</strong></td><td><code>time.perf_counter()</code>, <code>src/*.py</code>, <code>__main__</code> guard</td><td>Profile before optimising; zero circular imports; re-run all <code>assert</code>s.</td></tr>
+            <tr><td><strong>5. Scale &amp; Organise</strong></td><td><code>time.perf_counter()</code>, plain <code>.py</code> modules, <code>__main__</code> guard</td><td>Measure empirically before optimising; explicit imports; re-run all <code>assert</code>s.</td></tr>
           </tbody>
         </table>
       </div>

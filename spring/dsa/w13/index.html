@@ -50,7 +50,7 @@
       <h1 id="page-title">Grid Paths for a Robot</h1>
       <p class="lede">Treat a 2D occupancy grid (<code>0</code> = free, <code>1</code> = obstacle) as an implicit graph, implement canonical <code>RobotGrid</code> unweighted 4-neighbor BFS with <code>parent</code> path reconstruction, explore interactively in live <strong>Graph Quest</strong>, and see where weighted terrain hands off to Year 3 Algorithm Analysis.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 45m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (45m CORE + start 15m chk) &middot; 1h studio</span>
         <span class="chip">Implicit 2D grid graph</span>
         <span class="chip">Unweighted BFS shortest path</span>
         <span class="chip">Live Graph Quest</span>
@@ -91,6 +91,33 @@
         <li>Handle boundary cases cleanly: out-of-bounds coordinates, obstacles at start/goal, <code>start == goal</code>, and completely blocked targets returning <code>None</code>.</li>
         <li>Use multi-source BFS to compute distances from every open cell to its nearest charging dock in one $O(R \cdot C)$ pass.</li>
         <li>Explain why BFS guarantees minimum steps on unweighted grids ($O(R \cdot C)$) and clearly recognize the boundary to Year 3 Algorithm Analysis (Dijkstra &amp; A* for weighted terrain).</li>
+      </ul>
+    </div>
+
+    <div class="min-route-box">
+      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
+      <p>Focus on <strong>4-neighbor bounds checks</strong>, <strong>unweighted grid BFS</strong>, and <strong><code>parent</code> path reconstruction</strong> (Sections 1.1&ndash;1.2, 1.4, Examples 13.1&ndash;13.2). Finish the <strong>3 CORE PyQuest missions (~45 min)</strong> in lab, start <code>dsa-w13-chk</code> (~15 min) in the final 10&ndash;15 min (or finish before next class), and submit <strong>Milestone 4 (<code>w12_graph</code>)</strong> in studio. Multi-source BFS (Section 1.3) is a <strong>Challenge</strong> extension.</p>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">Core &middot; In-Class</span>
+          <strong>3 missions (~45 min)</strong> &mdash; <code>RobotGrid</code> 4-neighbors, grid BFS <code>shortest_path</code>, and BFS wave trace.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
+          <strong>3 missions (~30 min)</strong> &mdash; blocked/trapped edge cases, unweighted vs weighted boundary, and parent reconstruction.
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
+          <strong>2 missions (~30 min)</strong> &mdash; $O(R \cdot C)$ grid BFS race and multi-source nearest charging dock.
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box">
+      <span class="stuck-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Row/column indexing <code>grid[r][c]</code> feels swapped?</strong> Remember <code>r</code> = row (down), <code>c</code> = column (right); review <a href="../../../fall/cp1/web/Week_13.html">CP1 2D Lists</a> &amp; <a href="../../../fall/cp1/web/Week_07.html">CP1 Tuples</a>.</li>
+        <li><strong>BFS wavefront or <code>parent</code> dict unclear?</strong> Click obstacles and step waves live in <a href="/courses/pyquest/dsa/#graph-quest">Graph Quest &rarr; Robot Grid</a>, or review <a href="../w12/">DSA Week 12 (Graph BFS)</a>.</li>
       </ul>
     </div>
 
@@ -155,7 +182,7 @@ def free_neighbors(grid, r, c):
       <h3>1.2 Wavefront BFS &amp; <code>parent</code> Path Reconstruction</h3>
       <p>BFS expands outward from <code>start</code> one distance wave at a time ($d = 0, 1, 2, \dots$). The first moment the wavefront reaches <code>goal</code>, no shorter unweighted route can exist. By recording <code>parent[nxt] = curr</code> inside a dictionary (with <code>parent = {start: None}</code>) the exact instant <code>nxt</code> is enqueued, <code>parent</code> serves double duty as <strong>both</strong> the visited table ($O(1)$ expected lookup) and the breadcrumb trail back to <code>start</code>! When <code>curr == goal</code>, walk backward via <code>curr = parent[curr]</code> until <code>None</code> and call <code>path.reverse()</code>.</p>
 
-      <h3>1.3 Multi-Source BFS (Nearest Charging Dock)</h3>
+      <h3>1.3 Multi-Source BFS (Nearest Charging Dock) <span class="tier-tag tier-challenge">Challenge</span></h3>
       <p>What if a warehouse has 3 charging docks and we want the shortest move count from <em>every</em> free cell to whichever dock is closest? Instead of running 3 separate BFS searches, push <strong>all docks into the queue at distance <code>0</code> before starting the loop</strong>. The expanding wavefronts meet halfway and label the entire floor in one $O(R \cdot C)$ pass!</p>
 
       <h3>1.4 Strict Scope Boundary: Unweighted BFS (DSA) vs Weighted Terrain (Year 3 AA)</h3>
@@ -508,7 +535,7 @@ for r in range(rg.rows):
     <!-- SECTION 06: PYQUEST PRACTICE PATH + LIVE GRAPH QUEST + EXERCISES + COMMON MISTAKES -->
     <section id="pyquest" aria-labelledby="h-pyquest">
       <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path, Live Graph Quest &amp; Exercises</h2>
-      <p>Complete <strong>CORE</strong> during the 1-hour in-class lab (45 minutes total), and open the live <strong>Graph Quest &rarr; Robot Occupancy Grid</strong> tab to click obstacle walls on an 8&times;10 warehouse grid and watch BFS distance waves expand step by step!</p>
+      <p>Complete <strong>CORE</strong> during the 1-hour in-class lab (45 minutes total) and start the ~15-minute Weekly Checkpoint in the final 10&ndash;15 minutes (finish before next class if needed); open the live <strong>Graph Quest &rarr; Robot Occupancy Grid</strong> tab to click obstacle walls on an 8&times;10 warehouse grid and watch BFS distance waves expand step by step!</p>
 
       <div class="info-grid">
         <div class="info-card">
@@ -544,7 +571,7 @@ for r in range(rg.rows):
         </div>
       </div>
 
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w13-chk</code> &mdash; Week 13 Checkpoint &middot; Robot Grid BFS (15 min).</p>
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w13-chk</code> &mdash; Week 13 Checkpoint &middot; Robot Grid BFS (~15 min; start in the final 10&ndash;15 min of lab or finish before next class).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>

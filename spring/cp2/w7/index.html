@@ -45,10 +45,10 @@
       <p class="lede">When a sensor logs 10,000 samples per second, Python <code>for</code> loops become slow. <code>numpy</code> replaces element-by-element loops with compact, vectorised operations inside your pipeline's <strong>Process</strong> stage.</p>
       <div class="meta-row">
         <span class="chip chip-accent">5 hours / week</span>
-        <span class="chip">1D &amp; 2D arrays</span>
+        <span class="chip">Scalar / 1D / 2D &amp; .shape</span>
         <span class="chip">Vectorisation</span>
         <span class="chip">Boolean masks</span>
-        <span class="chip">perf_counter</span>
+        <span class="chip">axis=0 vs axis=1</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/cp2/notebooks/Week_07.ipynb" target="_blank" rel="noopener">Open Week 07 in Colab</a>
@@ -64,13 +64,13 @@
     </div>
 
     <div class="objectives">
-      <span class="box-label">Goals of Week 07</span>
+      <span class="box-label">Goals of Week 07 (CORE vs. Optional Extensions)</span>
       <ul>
-        <li>Create 1D and 2D <code>numpy</code> arrays from lists or generators (<code>np.zeros</code>, <code>np.linspace</code>, <code>np.arange</code>) and inspect <code>shape</code>, <code>ndim</code>, and <code>dtype</code>.</li>
-        <li>Replace explicit Python loops with <strong>vectorised arithmetic</strong> and universal functions (<code>np.abs</code>, <code>np.sqrt</code>, <code>np.clip</code>).</li>
-        <li>Filter and replace sensor values cleanly using <strong>boolean masks</strong> (<code>&amp;</code>, <code>|</code>, <code>~</code>) and <code>np.where</code>.</li>
-        <li>Aggregate multi-channel 2D sensor matrices along <code>axis=0</code> (per channel) and <code>axis=1</code> (per timestamp), and compute a vectorised moving average with <code>np.convolve</code>.</li>
-        <li>Verify that a NumPy pipeline stage matches its pure-Python equivalent using <code>np.allclose</code> and measure speedup with <code>time.perf_counter()</code>.</li>
+        <li><strong>CORE:</strong> Distinguish scalar (0D), 1D signal arrays, and 2D sensor matrices (<code>time samples &times; sensors</code>), and inspect <code>shape</code>, <code>ndim</code>, and <code>dtype</code>.</li>
+        <li><strong>CORE:</strong> Replace explicit Python loops with <strong>vectorised arithmetic</strong>, <code>np.asarray</code>, and <code>np.clip</code>.</li>
+        <li><strong>CORE:</strong> Filter and count sensor values with <strong>boolean masks</strong> (<code>&amp;</code>, <code>|</code>, <code>~</code> with parentheses).</li>
+        <li><strong>CORE:</strong> Aggregate 2D sensor matrices along <code>axis=0</code> (down rows &rarr; per sensor) and <code>axis=1</code> (across columns &rarr; per timestamp), and verify loop-vs-NumPy equivalence with <code>np.allclose</code>.</li>
+        <li><strong>Optional Practice / Challenge:</strong> Explore 2D broadcasting, <code>np.where</code>, <code>np.convolve</code> moving windows, and <code>np.percentile</code> after mastering CORE.</li>
       </ul>
     </div>
 
@@ -79,13 +79,37 @@
       <p>Because your pipeline is decomposed into clean functions (<strong>read &rarr; clean &rarr; process &rarr; output</strong>), you can swap a slow Python loop inside one <strong>Process</strong> function for a vectorised NumPy implementation without changing any other stage&mdash;and prove both give the same numbers with <code>assert np.allclose(...)</code>.</p>
     </div>
 
+    <div class="min-route-box" aria-label="Minimum Route for Week 07">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li><strong>Read &amp; Study Diagrams (~45 min):</strong> Sections 7.1&ndash;7.3 (especially <strong>Figure 7.1</strong> on 0D/1D/2D <code>.shape</code> and <strong>Figure 7.2</strong> on <code>axis=0</code> vs. <code>axis=1</code>), Cells 7.1&ndash;7.3, and Worked Example 7.1.</li>
+        <li><strong>Warm-Up Exercises (~20 min):</strong> Complete <strong>Basic EX1&ndash;EX3</strong> and <strong>Standard EX4&ndash;EX5</strong>, then take the Self-Check.</li>
+        <li><strong>PyQuest CP2 (~1.5 h):</strong> Finish <strong>Week 7 CORE</strong> + <strong>Week 7 Checkpoint</strong> inside the 1.5 h PyQuest block.</li>
+        <li><strong>Project (~1.5 h):</strong> Move heavy numeric metrics in your assigned project to NumPy and verify with <code>np.allclose</code> (Project Step 7).</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier"><span class="tier-tag tier-core">CORE</span><p>1D/2D arrays, <code>.shape</code>, vector arithmetic, boolean masks, <code>min</code>/<code>max</code>/<code>mean</code>, <code>axis=0</code> vs <code>axis=1</code>, <code>np.allclose</code>.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-practice">PRACTICE</span><p>3-axis accelerometer magnitude (EX5), <code>np.where</code>, and PyQuest W7 PRACTICE drills.</p></div>
+        <div class="min-route-tier"><span class="tier-tag tier-challenge">CHALLENGE</span><p>2D broadcasting, <code>np.convolve</code> moving windows, <code>np.percentile</code> (EX8), and <code>np.diff</code> (EX9) &mdash; optional stretch.</p></div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>First time seeing NumPy or forgot array indexing?</strong> Revisit <a href="../../../fall/cp1/web/Week_13.html">CP1 Week 13 (NumPy Intro)</a> for a 10-minute warm-up.</li>
+        <li><strong>Keep mixing up <code>axis=0</code> and <code>axis=1</code>?</strong> Look at <strong>Figure 7.2</strong> below and use the 1-line check: <em>the axis you reduce is the dimension that disappears from <code>shape</code></em>. For shape <code>(5, 3)</code>, <code>axis=0</code> drops the <code>5</code> &rarr; shape <code>(3,)</code>!</li>
+        <li><strong>Getting <code>ValueError: The truth value of an array...</code>?</strong> You wrote <code>and</code>/<code>or</code> or chained <code>0 &lt;= a &lt;= 5</code>. Rewrite it with parentheses and <code>&amp;</code>: <code>(a &gt;= 0) &amp; (a &lt;= 5)</code>.</li>
+      </ul>
+    </div>
+
     <nav class="toc" aria-label="On this page">
       <span class="box-label">Contents</span>
       <ol>
-        <li><a href="#arrays-basics">7.1 Arrays, Shapes, and Vectorised Math</a></li>
-        <li><a href="#boolean-masks">7.2 Boolean Masks, <code>np.clip</code>, and <code>np.where</code></a></li>
-        <li><a href="#2d-axes">7.3 2D Sensor Matrices, Axes &amp; Moving Average</a></li>
-        <li><a href="#benchmark">7.4 Verifying &amp; Timing Loop vs. NumPy</a></li>
+        <li><a href="#arrays-basics">7.1 Scalar, 1D &amp; 2D Arrays, <code>.shape</code>, and Vectorised Math</a></li>
+        <li><a href="#boolean-masks">7.2 Boolean Masks, <code>np.clip</code> &amp; <code>np.where</code></a></li>
+        <li><a href="#2d-axes">7.3 2D Sensor Matrices &amp; Visual <code>axis=0</code> vs. <code>axis=1</code></a></li>
+        <li><a href="#benchmark">7.4 Verifying Loop vs. NumPy (<code>np.allclose</code>)</a></li>
         <li><a href="#worked-examples">7.5 Worked Examples</a></li>
         <li><a href="#exercises">7.6 Exercises (Basic / Standard / Challenge)</a></li>
         <li><a href="#self-check">7.7 Self-Check</a></li>
@@ -94,8 +118,85 @@
 
     <!-- SECTION 7.1 -->
     <section id="arrays-basics">
-      <h2><span class="sec-num">7.1</span>Arrays, Shapes, and Vectorised Math</h2>
+      <h2><span class="sec-num">7.1</span>Scalar, 1D &amp; 2D Arrays, <code>.shape</code>, and Vectorised Math <span class="tier-tag tier-core">CORE</span></h2>
       <p>A Python <code>list</code> can hold mixed objects (ints, strings, dicts), so Python must check the type of every element on every iteration of a loop. A NumPy <code>ndarray</code> stores homogeneous numbers (such as 64-bit floats, <code>float64</code>) in one contiguous block of memory, allowing compiled C loops to operate on whole arrays at once.</p>
+
+      <figure class="callout callout-info" aria-labelledby="fig-7-1-cap" style="margin: 1.25rem 0;">
+        <span class="callout-label" id="fig-7-1-cap">Figure 7.1 &mdash; Visual Guide: Scalar (0D) vs. 1D Signal vs. 2D Sensor Matrix &amp; <code>.shape</code></span>
+        <div style="overflow-x:auto;">
+          <svg viewBox="0 0 760 225" width="100%" role="img" aria-label="Diagram comparing scalar shape (), 1D array shape (5,), and 2D matrix shape (4, 3) with time samples as rows and sensors as columns" style="max-width:760px; display:block; margin:0.4rem auto 0;">
+            <!-- Panel 1: Scalar (0D) -->
+            <rect x="8" y="10" width="160" height="202" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="88" y="34" text-anchor="middle" font-family="var(--font-sans)" font-size="13" font-weight="700" fill="var(--heading)">Scalar (0D)</text>
+            <text x="88" y="52" text-anchor="middle" font-family="var(--font-mono)" font-size="11" fill="var(--muted)">1 single number</text>
+            <rect x="52" y="84" width="72" height="44" rx="7" fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.8"/>
+            <text x="88" y="111" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="var(--heading)">24.5</text>
+            <text x="88" y="160" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" fill="var(--green)">ndim = 0</text>
+            <text x="88" y="180" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" fill="var(--heading)">shape = ()</text>
+            <text x="88" y="198" text-anchor="middle" font-family="var(--font-sans)" font-size="10.5" fill="var(--muted)">e.g. one setpoint</text>
+
+            <!-- Panel 2: 1D Array -->
+            <rect x="184" y="10" width="236" height="202" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="302" y="34" text-anchor="middle" font-family="var(--font-sans)" font-size="13" font-weight="700" fill="var(--heading)">1D Array (1 Signal)</text>
+            <text x="302" y="52" text-anchor="middle" font-family="var(--font-mono)" font-size="11" fill="var(--muted)">5 time samples along axis 0</text>
+            <text x="218" y="78" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--muted)">[0]</text>
+            <text x="260" y="78" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--muted)">[1]</text>
+            <text x="302" y="78" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--muted)">[2]</text>
+            <text x="344" y="78" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--muted)">[3]</text>
+            <text x="386" y="78" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--muted)">[4]</text>
+            <g fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.4">
+              <rect x="199" y="84" width="38" height="36" rx="4"/>
+              <rect x="241" y="84" width="38" height="36" rx="4"/>
+              <rect x="283" y="84" width="38" height="36" rx="4"/>
+              <rect x="325" y="84" width="38" height="36" rx="4"/>
+              <rect x="367" y="84" width="38" height="36" rx="4"/>
+            </g>
+            <g font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--heading)" text-anchor="middle">
+              <text x="218" y="106">21</text>
+              <text x="260" y="106">23</text>
+              <text x="302" y="106">25</text>
+              <text x="344" y="106">24</text>
+              <text x="386" y="106">22</text>
+            </g>
+            <text x="302" y="160" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" fill="var(--blue)">ndim = 1</text>
+            <text x="302" y="180" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" fill="var(--heading)">shape = (5,)</text>
+            <text x="302" y="198" text-anchor="middle" font-family="var(--font-sans)" font-size="10.5" fill="var(--muted)">1 sensor &times; 5 timestamps</text>
+
+            <!-- Panel 3: 2D Matrix -->
+            <rect x="436" y="10" width="316" height="202" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="594" y="34" text-anchor="middle" font-family="var(--font-sans)" font-size="13" font-weight="700" fill="var(--heading)">2D Array (Time &times; Sensors)</text>
+            <text x="594" y="52" text-anchor="middle" font-family="var(--font-mono)" font-size="11" fill="var(--muted)">axis 0 = rows (4) &middot; axis 1 = cols (3)</text>
+            <!-- Column headers -->
+            <g font-family="var(--font-mono)" font-size="10.5" font-weight="700" fill="var(--accent)" text-anchor="middle">
+              <text x="545" y="72">J1 [c0]</text>
+              <text x="611" y="72">J2 [c1]</text>
+              <text x="677" y="72">J3 [c2]</text>
+            </g>
+            <!-- Row labels -->
+            <g font-family="var(--font-mono)" font-size="10" fill="var(--muted)" text-anchor="end">
+              <text x="504" y="93">t0 [r0]</text>
+              <text x="504" y="116">t1 [r1]</text>
+              <text x="504" y="139">t2 [r2]</text>
+              <text x="504" y="162">t3 [r3]</text>
+            </g>
+            <!-- 4x3 Grid -->
+            <g fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2">
+              <rect x="514" y="78" width="62" height="21" rx="3"/><rect x="580" y="78" width="62" height="21" rx="3"/><rect x="646" y="78" width="62" height="21" rx="3"/>
+              <rect x="514" y="101" width="62" height="21" rx="3"/><rect x="580" y="101" width="62" height="21" rx="3"/><rect x="646" y="101" width="62" height="21" rx="3"/>
+              <rect x="514" y="124" width="62" height="21" rx="3"/><rect x="580" y="124" width="62" height="21" rx="3"/><rect x="646" y="124" width="62" height="21" rx="3"/>
+              <rect x="514" y="147" width="62" height="21" rx="3"/><rect x="580" y="147" width="62" height="21" rx="3"/><rect x="646" y="147" width="62" height="21" rx="3"/>
+            </g>
+            <g font-family="var(--font-mono)" font-size="11" fill="var(--heading)" text-anchor="middle">
+              <text x="545" y="92">40.0</text><text x="611" y="92">45.0</text><text x="677" y="92">38.0</text>
+              <text x="545" y="115">42.0</text><text x="611" y="115">46.0</text><text x="677" y="115">39.0</text>
+              <text x="545" y="138">44.0</text><text x="611" y="138">48.0</text><text x="677" y="138">41.0</text>
+              <text x="545" y="161">43.0</text><text x="611" y="161">50.0</text><text x="677" y="161">40.0</text>
+            </g>
+            <text x="594" y="186" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700" fill="var(--heading)">ndim = 2 &middot; shape = (4, 3)</text>
+            <text x="594" y="203" text-anchor="middle" font-family="var(--font-sans)" font-size="10.5" fill="var(--muted)">M[row, col] &rarr; M[1, 2] == 39.0</text>
+          </svg>
+        </div>
+      </figure>
 
       <div class="table-wrap">
         <table>
@@ -200,13 +301,109 @@ print("Labels     :", list(labels))
 
     <!-- SECTION 7.3 -->
     <section id="2d-axes">
-      <h2><span class="sec-num">7.3</span>2D Sensor Matrices, Axes &amp; Moving Average</h2>
-      <p>Multi-channel loggers record <code>T</code> timestamps across <code>C</code> sensors as a 2D array of shape <code>(T, C)</code>:</p>
+      <h2><span class="sec-num">7.3</span>2D Sensor Matrices &amp; Visual <code>axis=0</code> vs. <code>axis=1</code> <span class="tier-tag tier-core">CORE</span></h2>
+      <p>Multi-channel loggers record <code>T</code> timestamps across <code>C</code> sensors as a 2D array of shape <code>(T, C)</code>. Memorise one golden visual rule: <strong>the axis you reduce is the dimension that disappears from <code>.shape</code>!</strong></p>
       <ul>
-        <li><strong><code>axis=0</code></strong> collapses rows (down each column) &rarr; gives one value <strong>per sensor channel</strong> (length <code>C</code>).</li>
-        <li><strong><code>axis=1</code></strong> collapses columns (across each row) &rarr; gives one value <strong>per timestamp</strong> (length <code>T</code>).</li>
+        <li><strong><code>axis=0</code> (collapse DOWN rows):</strong> combines rows down each column &rarr; shape <code>(T, C)</code> becomes <code>(C,)</code> &mdash; one summary <strong>per sensor channel</strong>.</li>
+        <li><strong><code>axis=1</code> (collapse ACROSS columns):</strong> combines columns across each row &rarr; shape <code>(T, C)</code> becomes <code>(T,)</code> &mdash; one summary <strong>per timestamp</strong>.</li>
+        <li><strong>No axis (<code>M.mean()</code>):</strong> collapses the entire table &rarr; one overall <strong>scalar</strong>.</li>
       </ul>
-      <p>For 1D smoothing, <code>np.convolve(signal, np.ones(w) / w, mode="valid")</code> computes an exact moving average of window size <code>w</code> in a single vectorised call (producing length <code>len(signal) - w + 1</code>).</p>
+
+      <figure class="callout callout-info" aria-labelledby="fig-7-2-cap" style="margin: 1.25rem 0;">
+        <span class="callout-label" id="fig-7-2-cap">Figure 7.2 &mdash; How <code>axis=0</code> and <code>axis=1</code> Collapse a <code>(4, 3)</code> Sensor Matrix</span>
+        <div style="overflow-x:auto;">
+          <svg viewBox="0 0 760 250" width="100%" role="img" aria-label="Diagram showing axis=0 reducing down rows to shape (3,) per sensor and axis=1 reducing across columns to shape (4,) per timestamp" style="max-width:760px; display:block; margin:0.4rem auto 0;">
+            <defs>
+              <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--green)"/>
+              </marker>
+              <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--blue)"/>
+              </marker>
+            </defs>
+
+            <!-- Title banner -->
+            <text x="260" y="22" text-anchor="middle" font-family="var(--font-sans)" font-size="13" font-weight="700" fill="var(--heading)">Input Matrix M &mdash; shape = (4 rows, 3 cols)</text>
+
+            <!-- Column headers -->
+            <g font-family="var(--font-mono)" font-size="11" font-weight="700" fill="var(--green)" text-anchor="middle">
+              <text x="155" y="45">Sensor J1</text>
+              <text x="255" y="45">Sensor J2</text>
+              <text x="355" y="45">Sensor J3</text>
+            </g>
+
+            <!-- Row labels -->
+            <g font-family="var(--font-mono)" font-size="10.5" fill="var(--blue)" text-anchor="end">
+              <text x="102" y="72">t0 (r0)</text>
+              <text x="102" y="102">t1 (r1)</text>
+              <text x="102" y="132">t2 (r2)</text>
+              <text x="102" y="162">t3 (r3)</text>
+            </g>
+
+            <!-- 4x3 Matrix cells -->
+            <g fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3">
+              <rect x="112" y="54" width="86" height="26" rx="4"/><rect x="212" y="54" width="86" height="26" rx="4"/><rect x="312" y="54" width="86" height="26" rx="4"/>
+              <rect x="112" y="84" width="86" height="26" rx="4"/><rect x="212" y="84" width="86" height="26" rx="4"/><rect x="312" y="84" width="86" height="26" rx="4"/>
+              <rect x="112" y="114" width="86" height="26" rx="4"/><rect x="212" y="114" width="86" height="26" rx="4"/><rect x="312" y="114" width="86" height="26" rx="4"/>
+              <rect x="112" y="144" width="86" height="26" rx="4"/><rect x="212" y="144" width="86" height="26" rx="4"/><rect x="312" y="144" width="86" height="26" rx="4"/>
+            </g>
+            <g font-family="var(--font-mono)" font-size="12" fill="var(--heading)" text-anchor="middle">
+              <text x="155" y="71">40.0</text><text x="255" y="71">45.0</text><text x="355" y="71">38.0</text>
+              <text x="155" y="101">42.0</text><text x="255" y="101">46.0</text><text x="355" y="101">39.0</text>
+              <text x="155" y="131">44.0</text><text x="255" y="131">48.0</text><text x="355" y="131">41.0</text>
+              <text x="155" y="161">43.0</text><text x="255" y="161">50.0</text><text x="355" y="161">40.0</text>
+            </g>
+
+            <!-- axis=0 arrows going DOWN -->
+            <line x1="155" y1="173" x2="155" y2="196" stroke="var(--green)" stroke-width="2.2" marker-end="url(#arr-green)"/>
+            <line x1="255" y1="173" x2="255" y2="196" stroke="var(--green)" stroke-width="2.2" marker-end="url(#arr-green)"/>
+            <line x1="355" y1="173" x2="355" y2="196" stroke="var(--green)" stroke-width="2.2" marker-end="url(#arr-green)"/>
+
+            <!-- axis=0 result boxes -->
+            <g fill="var(--green-soft)" stroke="var(--green)" stroke-width="1.6">
+              <rect x="112" y="201" width="86" height="28" rx="5"/>
+              <rect x="212" y="201" width="86" height="28" rx="5"/>
+              <rect x="312" y="201" width="86" height="28" rx="5"/>
+            </g>
+            <g font-family="var(--font-mono)" font-size="12" font-weight="700" fill="var(--heading)" text-anchor="middle">
+              <text x="155" y="219">42.25</text>
+              <text x="255" y="219">47.25</text>
+              <text x="355" y="219">39.50</text>
+            </g>
+            <text x="255" y="245" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700" fill="var(--green)">M.mean(axis=0) &rarr; shape (3,) [1 mean per sensor; rows disappear!]</text>
+
+            <!-- axis=1 arrows going RIGHT -->
+            <line x1="402" y1="67" x2="438" y2="67" stroke="var(--blue)" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+            <line x1="402" y1="97" x2="438" y2="97" stroke="var(--blue)" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+            <line x1="402" y1="127" x2="438" y2="127" stroke="var(--blue)" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+            <line x1="402" y1="157" x2="438" y2="157" stroke="var(--blue)" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+
+            <!-- axis=1 result boxes -->
+            <g fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.6">
+              <rect x="444" y="54" width="78" height="26" rx="5"/>
+              <rect x="444" y="84" width="78" height="26" rx="5"/>
+              <rect x="444" y="114" width="78" height="26" rx="5"/>
+              <rect x="444" y="144" width="78" height="26" rx="5"/>
+            </g>
+            <g font-family="var(--font-mono)" font-size="12" font-weight="700" fill="var(--heading)" text-anchor="middle">
+              <text x="483" y="71">41.00</text>
+              <text x="483" y="101">42.33</text>
+              <text x="483" y="131">44.33</text>
+              <text x="483" y="161">44.33</text>
+            </g>
+
+            <!-- axis=1 explanation card -->
+            <rect x="538" y="54" width="212" height="116" rx="8" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.3"/>
+            <text x="550" y="76" font-family="var(--font-mono)" font-size="11.5" font-weight="700" fill="var(--blue)">M.mean(axis=1)</text>
+            <text x="550" y="96" font-family="var(--font-mono)" font-size="11" fill="var(--heading)">shape = (4,)</text>
+            <text x="550" y="116" font-family="var(--font-sans)" font-size="11" fill="var(--text)">1 mean per timestamp</text>
+            <text x="550" y="133" font-family="var(--font-sans)" font-size="11" fill="var(--muted)">(columns disappear!)</text>
+            <text x="550" y="156" font-family="var(--font-mono)" font-size="10.5" fill="var(--accent)">M.mean() &rarr; 43.00 (0D)</text>
+          </svg>
+        </div>
+      </figure>
+
+      <p><span class="tier-tag tier-challenge">OPTIONAL CHALLENGE</span> For 1D signal smoothing, <code>np.convolve(signal, np.ones(w) / w, mode="valid")</code> computes a moving average of window size <code>w</code> in a single vectorised call (length <code>len(signal) - w + 1</code>). You will revisit moving averages in Week 13.</p>
 
       <div class="callout callout-mech">
         <span class="callout-label">Mechatronics example &mdash; Multi-joint thermal matrix</span>
@@ -257,11 +454,11 @@ print("J1 3-pt moving avg     :", np.round(j1_smooth, 2))
 
     <!-- SECTION 7.4 -->
     <section id="benchmark">
-      <h2><span class="sec-num">7.4</span>Verifying &amp; Timing Loop vs. NumPy</h2>
-      <p>Whenever you optimise a pipeline stage with NumPy, always check two things in order:</p>
+      <h2><span class="sec-num">7.4</span>Verifying Loop vs. NumPy (<code>np.allclose</code>) <span class="tier-tag tier-core">CORE</span></h2>
+      <p>Whenever you replace a Python loop with NumPy, always check two things in order:</p>
       <ol>
-        <li><strong>Correctness first:</strong> verify that the NumPy stage matches the pure-Python stage within floating-point tolerance using <code>np.allclose(py_out, np_out)</code>.</li>
-        <li><strong>Timing second:</strong> measure both with <code>time.perf_counter()</code> (a high-resolution monotonic timer&mdash;preferred over <code>time.time()</code> for benchmarking).</li>
+        <li><strong>Correctness first (CORE):</strong> verify that the NumPy stage matches the pure-Python stage within floating-point tolerance using <code>np.allclose(py_out, np_out)</code>.</li>
+        <li><strong>Quick timing preview:</strong> Cell 7.4 also previews <code>time.perf_counter()</code> so you can see NumPy's speed gain &mdash; we study empirical timing and profiling in depth in <strong>Week 10</strong>.</li>
       </ol>
 
       <p>Run Cell 7.4 to verify equivalence and compare wall-clock speed on 50,000 synthetic sensor readings.</p>
@@ -323,26 +520,7 @@ print(f"Speedup      : {speedup:.1f}x (results match via np.allclose)")
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 7.1</span>
-          <h3>Broadcasting Per-Channel Gains &amp; Offsets on a 2D Sensor Matrix</h3>
-        </div>
-        <div class="wex-body">
-          <p><strong>Problem.</strong> A 3-channel strain gauge logs <code>raw</code> with shape <code>(4, 3)</code> (4 timestamps, 3 channels). Channel gains are <code>gains = np.array([10.0, 12.0, 9.5])</code> and offsets are <code>offsets = np.array([-0.2, 0.1, 0.0])</code>. Compute calibrated values for every channel without nested loops.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <p><strong>Step 1 &mdash; Check shapes for NumPy broadcasting.</strong> <code>raw</code> has shape <code>(4, 3)</code>; <code>gains</code> and <code>offsets</code> have shape <code>(3,)</code>. NumPy aligns trailing dimensions (<code>3 == 3</code>) and automatically applies each channel's gain and offset across all 4 rows.</p>
-            <p><strong>Step 2 &mdash; Write the pure one-line stage.</strong></p>
-            <pre><code>def calibrate_matrix(raw_2d, gains_1d, offsets_1d):
-    """Apply y = raw * gain + offset channel-by-channel via broadcasting."""
-    return raw_2d * gains_1d + offsets_1d</code></pre>
-            <p><strong>Step 3 &mdash; Verify shape and entry <code>[0, 1]</code> by hand.</strong> If <code>raw[0, 1] == 2.0</code>, calibrated value is <code>2.0 * 12.0 + 0.1 = 24.1</code>. Output keeps shape <code>(4, 3)</code> and never mutates <code>raw_2d</code>.</p>
-          </details>
-        </div>
-      </section>
-
-      <section class="worked-example">
-        <div class="wex-head">
-          <span class="wex-badge">Worked Example 7.2</span>
+          <span class="wex-badge">Worked Example 7.1 &middot; CORE</span>
           <h3>Interpreting <code>axis=0</code> vs. <code>axis=1</code> on a Sensor Matrix</h3>
         </div>
         <div class="wex-body">
@@ -356,6 +534,25 @@ print(f"Speedup      : {speedup:.1f}x (results match via np.allclose)")
               <li><code>M.mean()</code> collapses all axes &rarr; scalar <code>22.0</code>.</li>
             </ul>
             <p><strong>Memory rule:</strong> The axis number you pass is the dimension that <em>disappears</em> from <code>shape</code>.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.2 &middot; CHALLENGE</span>
+          <h3>Optional Challenge: Broadcasting Per-Channel Gains &amp; Offsets on a 2D Matrix</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A 3-channel strain gauge logs <code>raw</code> with shape <code>(4, 3)</code> (4 timestamps, 3 channels). Channel gains are <code>gains = np.array([10.0, 12.0, 9.5])</code> and offsets are <code>offsets = np.array([-0.2, 0.1, 0.0])</code>. Compute calibrated values for every channel without nested loops.</p>
+          <details class="wex-steps">
+            <summary>Worked steps (Optional Challenge)</summary>
+            <p><strong>Step 1 &mdash; Check shapes for NumPy broadcasting.</strong> <code>raw</code> has shape <code>(4, 3)</code>; <code>gains</code> and <code>offsets</code> have shape <code>(3,)</code>. NumPy aligns trailing dimensions (<code>3 == 3</code>) and automatically applies each channel's gain and offset across all 4 rows.</p>
+            <p><strong>Step 2 &mdash; Write the pure one-line stage.</strong></p>
+            <pre><code>def calibrate_matrix(raw_2d, gains_1d, offsets_1d):
+    """Apply y = raw * gain + offset channel-by-channel via broadcasting."""
+    return raw_2d * gains_1d + offsets_1d</code></pre>
+            <p><strong>Step 3 &mdash; Verify shape and entry <code>[0, 1]</code> by hand.</strong> If <code>raw[0, 1] == 2.0</code>, calibrated value is <code>2.0 * 12.0 + 0.1 = 24.1</code>. Output keeps shape <code>(4, 3)</code> and never mutates <code>raw_2d</code>.</p>
           </details>
         </div>
       </section>
@@ -605,9 +802,9 @@ assert idx == 1</code></pre>
           <div class="sc-solution"><p><code>axis=0</code> collapses the 100 rows down each column, leaving one mean per channel &rarr; shape <code>(4,)</code>, length <strong>4</strong>.</p></div>
         </div>
 
-        <div class="sc-item" data-type="numeric" data-answer="8" data-tol="0.01">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> If a 1D signal has <code>10</code> samples and you run <code>np.convolve(signal, np.ones(3)/3, mode="valid")</code>, how many values are in the returned moving-average array?</p>
-          <div class="sc-solution"><p><code>mode="valid"</code> outputs only full-overlap windows: <code>len(signal) - window + 1 = 10 - 3 + 1 = 8</code> values.</p></div>
+        <div class="sc-item" data-type="numeric" data-answer="100" data-tol="0.01">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Using the same <code>(100, 4)</code> sensor matrix <code>M</code> (100 timestamps, 4 channels), what is the length of the 1D array returned by <code>M.max(axis=1)</code>?</p>
+          <div class="sc-solution"><p><code>axis=1</code> collapses the 4 channel columns across each row (dimension 1 disappears), returning shape <code>(100,)</code> &mdash; one peak across sensors per timestamp, length <strong>100</strong>.</p></div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="perf_counter|time.perf_counter|time.perf_counter()|perf_counter()" data-placeholder="time module function">

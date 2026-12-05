@@ -76,7 +76,39 @@
 
     <div class="core-skill-box">
       <span class="skill-label">Core skill link</span>
-      <p>The payoff of decomposing a problem into 6 to 8 pure functions (<strong>read &rarr; clean &rarr; process &rarr; output</strong>) is <strong>Verify</strong>: you can test each stage independently in milliseconds, pinpoint any failing stage immediately, and refactor later with zero fear of silent regressions.</p>
+      <p>The payoff of decomposing a problem into a small set of focused, pure functions (<strong>read &rarr; clean &rarr; process &rarr; output</strong>) is <strong>Verify</strong>: you can test each stage independently in milliseconds, pinpoint any failing stage immediately, and refactor later with zero fear of silent regressions.</p>
+    </div>
+
+    <div class="min-route-box" aria-label="Minimum Route for Week 09">
+      <span class="box-label">Minimum Route &mdash; Do This First</span>
+      <ol>
+        <li>Read <strong>&sect;9.1&ndash;&sect;9.2</strong> (<code>assert</code>, <code>math.isclose()</code>, explicit <code>try / except ValueError</code>, and the 5-point edge-case checklist) and run <strong>Cells 9.1&ndash;9.2</strong>.</li>
+        <li>Review <strong>Worked Examples 9.1&ndash;9.2</strong> (expected-output test table + catching an off-by-one boundary bug).</li>
+        <li>Complete <strong>Basic Exercises 1&ndash;3</strong> and the <strong>Week 09 PyQuest CORE</strong> missions + checkpoint.</li>
+      </ol>
+      <div class="min-route-tiers">
+        <div class="min-route-tier">
+          <span class="tier-tag tier-core">CORE &middot; Do First</span>
+          <p>Normal case, boundary case, bad input, float tolerance (<code>math.isclose</code>), and explicit <code>try/except</code> exception checks.</p>
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-practice">PRACTICE &middot; If Comfortable</span>
+          <p>Immutability snapshots, conservation invariants (<code>&sect;9.3</code>), stage-level tests, and Standard Exercises 4&ndash;6.</p>
+        </div>
+        <div class="min-route-tier">
+          <span class="tier-tag tier-challenge">CHALLENGE &middot; Optional Stretch</span>
+          <p>Reusable test runners (<code>&sect;9.4</code>), <code>assert_raises</code> helper, and full regression suites (Exercises 7&ndash;9).</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-box" aria-label="If You Are Stuck">
+      <span class="box-label">If You Are Stuck</span>
+      <ul>
+        <li><strong>Unsure why pure functions are easy to test?</strong> Review <a href="../w2/">CP2 Week 02 (Functions &amp; Purity)</a>.</li>
+        <li><strong>Need a refresher on bounds and zero-range guards?</strong> Revisit <a href="../w6/">CP2 Week 06 (Cleaning &amp; Normalising Data)</a>.</li>
+        <li><strong>Testing NumPy arrays with float tolerance?</strong> Remember <code>np.allclose()</code> from <a href="../w7/">CP2 Week 07 (NumPy)</a>.</li>
+      </ul>
     </div>
 
     <nav class="toc" aria-label="On this page">
@@ -105,19 +137,23 @@ assert math.isclose(got, 2.50244, rel_tol=1e-4), f"Expected ~2.5024 V, got {got}
         <strong>2. Never write bare <code>except:</code> in error tests:</strong> Always name the exact exception type (e.g., <code>except ValueError:</code>) and fail if no exception was raised.</p>
       </div>
 
-      <p>Run Cell 9.1 to test float tolerance checks and a reusable <code>assert_raises</code> helper.</p>
+      <p>To check that bad input raises a specific error (such as <code>ValueError</code>), start with the plain 5-line CORE pattern:</p>
+      <pre><code>raised = False
+try:
+    voltage_divider(5.0, 0.0, 0.0)
+except ValueError:
+    raised = True
+assert raised, "Expected ValueError when both resistors are zero"</code></pre>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Optional Helper &mdash; Avoiding Repeated <code>try / except</code> Blocks</span>
+        <p>If you write many error tests, you can wrap that 5-line pattern in a small helper <code>assert_raises(exc_type, func, *args)</code>. Here <code>*args</code> simply collects any extra positional inputs (like <code>5.0, 0.0, 0.0</code>) and forwards them into <code>func(*args)</code>. You never need <code>*args</code> in CORE tests&mdash;the plain 5-line <code>try / except</code> block works everywhere.</p>
+      </div>
+
+      <p>Run Cell 9.1 to test float tolerance checks and explicit exception checks (both plain CORE style and the optional helper).</p>
 
       <div class="py-cell" data-py-cell data-title="Cell 9.1: math.isclose() and explicit exception testing">
         <pre><code>import math
-
-
-def assert_raises(exc_type, func, *args, **kwargs):
-    """Verify that calling func(*args, **kwargs) raises exc_type."""
-    try:
-        func(*args, **kwargs)
-    except exc_type:
-        return  # expected exception occurred
-    raise AssertionError(f"Expected {exc_type.__name__} from {func.__name__}, but no error was raised")
 
 
 def voltage_divider(v_in, r1_ohm, r2_ohm):
@@ -131,13 +167,30 @@ def voltage_divider(v_in, r1_ohm, r2_ohm):
 print("0.1 + 0.2 == 0.3 ?", 0.1 + 0.2 == 0.3)
 print("math.isclose(0.1 + 0.2, 0.3) ?", math.isclose(0.1 + 0.2, 0.3))
 
-# Float tolerance check
+# Float tolerance check (CORE)
 v_out = voltage_divider(5.0, 1000.0, 2000.0)
 assert math.isclose(v_out, 3.333333333, rel_tol=1e-6), f"Unexpected {v_out}"
 assert math.isclose(voltage_divider(12.0, 0.0, 1000.0), 12.0, abs_tol=1e-9)
 
-# Explicit exception checks
-assert_raises(ValueError, voltage_divider, 5.0, 0.0, 0.0)
+# Plain CORE exception check (no *args needed)
+raised = False
+try:
+    voltage_divider(5.0, 0.0, 0.0)
+except ValueError:
+    raised = True
+assert raised, "Expected ValueError when both resistors are zero"
+
+
+# Optional helper for repeating many exception tests
+def assert_raises(exc_type, func, *args):
+    """Verify that calling func(*args) raises exc_type."""
+    try:
+        func(*args)
+    except exc_type:
+        return
+    raise AssertionError(f"Expected {exc_type.__name__} from {func.__name__}, but no error was raised")
+
+
 assert_raises(ValueError, voltage_divider, 5.0, -100.0, 1000.0)
 
 print(f"V_out = {v_out:.4f} V | Float and exception assertions passed.")
@@ -241,7 +294,7 @@ print("All 5 edge-case categories passed for normalize_readings!")
 
     <!-- SECTION 9.3 -->
     <section id="invariants">
-      <h2><span class="sec-num">9.3</span>Pipeline Invariants &amp; Immutability Checks</h2>
+      <h2><span class="sec-num">9.3</span>Pipeline Invariants &amp; Immutability Checks <span class="tier-tag tier-practice">PRACTICE</span></h2>
       <p>Sometimes you do not want to hand-compute every output number on a 50-row test dataset. An <strong>invariant</strong> is a mathematical property that <em>must always hold</em> for any valid input:</p>
       <ul>
         <li><strong>Row conservation:</strong> <code>len(valid_rows) + len(rejected_rows) == len(raw_rows)</code>.</li>
@@ -298,8 +351,8 @@ print("Conservation, bounds, and purity invariants all passed.")
 
     <!-- SECTION 9.4 -->
     <section id="test-suite">
-      <h2><span class="sec-num">9.4</span>Stage-by-Stage Test Suite for a Full Pipeline</h2>
-      <p>Instead of scattering loose <code>assert</code> lines at the bottom of a notebook, group related checks into small <code>test_...()</code> functions and run them through one <code>run_all_tests(tests)</code> harness that prints a clean pass/fail summary for every stage.</p>
+      <h2><span class="sec-num">9.4</span>Stage-by-Stage Test Suite for a Full Pipeline <span class="tier-tag tier-challenge">CHALLENGE</span></h2>
+      <p>Instead of scattering loose <code>assert</code> lines at the bottom of a notebook, group related checks into small <code>test_...()</code> functions and run them through one <code>run_all_tests(tests)</code> harness that prints a clean pass/fail summary for every stage. <em>Python note:</em> in Python, function names (without <code>()</code>) can be stored inside a normal list like <code>[test_a, test_b]</code> and called inside a loop with <code>fn()</code>.</p>
 
       <p>Run Cell 9.4 to execute a complete 6-function sensor pipeline together with an 8-test verification suite.</p>
 
@@ -374,7 +427,7 @@ def compute_stats(valid_rows):
 
 
 def run_sensor_pipeline(csv_text, lo=0.0, hi=120.0):
-    """Stage 6 (Orchestrator): wire all stages with zero inline logic."""
+    """Stage 6 (Orchestrator): wire all stages cleanly."""
     raw = parse_csv_rows(csv_text)
     valid, rejected = validate_rows(raw, lo=lo, hi=hi)
     normed = normalize_temps(valid)

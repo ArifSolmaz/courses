@@ -81,8 +81,26 @@
         <li><strong>Cleaned meter log:</strong> Valid interval rows with out-of-range voltages, invalid power factors, duplicate <code>(timestamp, machine_id)</code> records, and unknown tariffs filtered and counted.</li>
         <li><strong>Electrical power &amp; energy:</strong> Vectorized real power <code>P = V * I * pf / 1000</code> (kW), apparent power <code>S = V * I / 1000</code> (kVA), and interval energy <code>E = P * (interval_min / 60)</code> (kWh).</li>
         <li><strong>Grouped cost &amp; penalty summary:</strong> Total kWh and cost grouped by <code>machine_id</code> and by <code>tariff</code> band via dictionaries, workshop peak demand (kW), and count of low power-factor penalty intervals (<code>pf &lt; 0.85</code> under load).</li>
-        <li><strong>Demand charts &amp; billing report:</strong> A two-panel Matplotlib PNG showing total workshop kW demand over time and a bar chart of kWh/cost per machine, paired with a text billing summary.</li>
+        <li><strong>Demand charts &amp; billing report:</strong> A two-panel Matplotlib PNG showing interval kW demand over time and a bar chart of kWh/cost per machine, paired with a text billing summary.</li>
       </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Engineering Formula &amp; Convention Card (Plain-English Reference)</span>
+        <ul>
+          <li><strong>Real (active) power (kW):</strong> <code>P_kw = (voltage_v * current_a * power_factor) / 1000.0</code> &mdash; the useful electrical power doing real work.</li>
+          <li><strong>Apparent power (kVA):</strong> <code>S_kva = (voltage_v * current_a) / 1000.0</code> (<code>power_factor = P / S</code> measures electrical efficiency between <code>0.0</code> and <code>1.0</code>).</li>
+          <li><strong>Interval energy (kWh) &amp; cost:</strong> <code>energy_kwh = P_kw * (interval_min / 60.0)</code> and <code>cost = energy_kwh * tariff_rates_per_kwh[tariff]</code>.</li>
+          <li><strong>Low power-factor penalty rule:</strong> Count clean rows where <code>current_a &gt;= min_pf_load_a</code> AND <code>power_factor &lt; pf_penalty_limit</code> (unloaded idle machines are exempt).</li>
+          <li><strong>Top machine:</strong> <code>machine_id</code> with the highest total kWh (tie-break alphabetically).</li>
+          <li><strong>Week 12 extended metrics:</strong> <code>peak_cost_share_pct = 100.0 * peak_tariff_cost / total_cost</code> (<code>0.0</code> if <code>total_cost == 0</code>) and <strong><code>max_demand_kw = max(P_kw)</code></strong> across single clean intervals <em>(note: single-interval peak power is graded; summing multiple machines at identical timestamps is an optional extension!)</em>.</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">REQUIRED CORE vs OPTIONAL EXTENSION (Grading Fairness Split)</span>
+        <p><strong>REQUIRED CORE (CP2-taught skills &amp; PyQuest graded scope):</strong> CSV cleaning + <code>(timestamp, machine_id)</code> set deduplication, NumPy power/energy/cost arrays, dict grouping by machine and tariff, low-PF penalty count, <code>peak_cost_share_pct</code> &amp; <code>max_demand_kw</code>, 2-panel Matplotlib plot, conservation <code>assert</code> tests, <code>time.perf_counter()</code> benchmark, and <code>src/</code> modules.</p>
+        <p><strong>OPTIONAL EXTENSION (ungraded &mdash; never required to pass):</strong> Summed multi-machine simultaneous workshop demand curve, reactive power <code>Q = S * sqrt(1 - pf^2)</code> (kVAR), CO2 emissions estimator, JSON billing export, and <code>argparse</code> CLI flags (<code>--peak-rate</code>, <code>--pf-limit</code>).</p>
+      </div>
     </section>
 
     <section id="weekly-steps" aria-labelledby="steps-heading">
@@ -96,7 +114,7 @@
             <a class="link-pill" href="../w3/">Week 03 lesson</a>
           </div>
           <div class="step-body">
-            <p>Decompose the pipeline into 7 pure functions (<code>read_meter_csv</code>, <code>clean_meter_rows</code>, <code>compute_interval_energy</code>, <code>aggregate_by_machine_and_tariff</code>, <code>detect_pf_penalties</code>, <code>plot_energy_summary</code>, <code>write_billing_report</code>) with contracts and a dependency graph.</p>
+            <p>Decompose the pipeline into 7 focused, testable stages (<code>read_meter_csv</code>, <code>clean_meter_rows</code>, <code>compute_interval_energy</code>, <code>aggregate_by_machine_and_tariff</code>, <code>detect_pf_penalties</code>, <code>plot_energy_summary</code>, <code>write_billing_report</code>) with contracts and a dependency graph wired by a thin <code>run_pipeline()</code>. <em>(In PyQuest <code>w03_plan</code>, follow the 4-step iterative dependency-order recipe in the starter comments.)</em></p>
           </div>
         </li>
 
@@ -151,7 +169,7 @@
             <a class="link-pill" href="../w14/">Week 14</a>
           </div>
           <div class="step-body">
-            <p>Extend the summary with estimated CO2 emissions (kg CO2 from grid emission factor), JSON billing export, or CLI flags (<code>--peak-rate</code>, <code>--pf-limit</code>). Present and run live on an unseen meter file in Week 14 with one live change.</p>
+            <p><strong>Required core:</strong> Extend the summary with <code>peak_cost_share_pct</code>, single-interval <code>max_demand_kw</code>, and configurable tariff/PF limits in <code>CONFIG</code>. <em>(Optional extension: CO2 emissions estimate, reactive power kVAR, JSON billing export, or CLI flags <code>--peak-rate</code>, <code>--pf-limit</code>.)</em> Present and run live on an unseen meter file in Week 14 with one live change.</p>
           </div>
         </li>
       </ol>
@@ -269,8 +287,6 @@
 
       <pre><code>"""CP2 Project 09: Energy Meter Summary (starter skeleton)."""
 
-from pathlib import Path
-from typing import Any
 import csv
 import numpy as np
 import matplotlib.pyplot as plt
@@ -281,7 +297,7 @@ REQUIRED_COLUMNS = (
 )
 VALID_TARIFFS = {"OFF_PEAK", "STANDARD", "PEAK"}
 
-CONFIG: dict[str, Any] = {
+CONFIG = {
     "min_voltage_v": 150.0,
     "max_voltage_v": 270.0,
     "max_current_a": 200.0,
@@ -295,75 +311,61 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def read_meter_csv(csv_path: Path) -&gt; list[dict[str, str]]:
+def read_meter_csv(csv_path):
     """Read raw energy meter CSV rows and check REQUIRED_COLUMNS."""
     # TODO (Week 05): Read rows via csv.DictReader and validate header.
     raise NotImplementedError("Implement read_meter_csv in Week 05")
 
 
-def clean_meter_rows(
-    raw_rows: list[dict[str, str]],
-    config: dict[str, Any],
-) -&gt; tuple[list[dict[str, Any]], dict[str, int]]:
-    """Validate rows, deduplicate (timestamp, machine_id), count rejections."""
+def clean_meter_rows(raw_rows, config):
+    """Validate rows, deduplicate (timestamp, machine_id), count rejections.
+
+    Returns:
+        Tuple (clean_rows, rejected_counts_by_reason).
+    """
     # TODO (Weeks 05-06): Parse floats, enforce ranges, track seen keys.
     raise NotImplementedError("Implement clean_meter_rows in Weeks 05-06")
 
 
-def compute_interval_energy(
-    clean_rows: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; dict[str, np.ndarray]:
+def compute_interval_energy(clean_rows, config):
     """Vectorize real power (kW), apparent power (kVA), kWh, and interval cost."""
     # TODO (Week 07): Compute NumPy arrays for P_kw, S_kva, energy_kwh, cost.
     raise NotImplementedError("Implement compute_interval_energy in Week 07")
 
 
-def aggregate_by_machine_and_tariff(
-    clean_rows: list[dict[str, Any]],
-    energy_arrays: dict[str, np.ndarray],
-) -&gt; dict[str, Any]:
+def aggregate_by_machine_and_tariff(clean_rows, energy_arrays):
     """Group total kWh and cost by machine_id and by tariff; find peak kW."""
-    # TODO (Week 07): Build per-machine, per-tariff, and per-timestamp totals.
+    # TODO (Week 07): Build per-machine, per-tariff, and peak interval kW totals.
     raise NotImplementedError("Implement aggregate_by_machine_and_tariff in Week 07")
 
 
-def detect_pf_penalties(
-    clean_rows: list[dict[str, Any]],
-    config: dict[str, Any],
-) -&gt; list[dict[str, Any]]:
+def detect_pf_penalties(clean_rows, config):
     """Return intervals where current_a &gt;= min_pf_load_a and pf &lt; pf_penalty_limit."""
     # TODO (Week 07): Filter low power-factor events ignoring idle loads.
     raise NotImplementedError("Implement detect_pf_penalties in Week 07")
 
 
-def plot_energy_summary(
-    aggregates: dict[str, Any],
-    output_png: Path,
-) -&gt; None:
-    """Save 2-panel chart: workshop kW demand over time and kWh per machine."""
+def plot_energy_summary(aggregates, output_png):
+    """Save 2-panel chart: kW demand over time and kWh per machine."""
     # TODO (Week 08): Plot demand curve and machine comparison bar chart.
     raise NotImplementedError("Implement plot_energy_summary in Week 08")
 
 
-def write_billing_report(
-    aggregates: dict[str, Any],
-    pf_penalties: list[dict[str, Any]],
-    rejected: dict[str, int],
-) -&gt; str:
+def write_billing_report(aggregates, pf_penalties, rejected):
     """Format a plain-text workshop energy &amp; cost audit summary."""
     # TODO (Week 08): Present kWh, cost per machine/tariff, peak kW, PF flags.
     raise NotImplementedError("Implement write_billing_report in Week 08")
 
 
-def run_pipeline(csv_path: Path, output_png: Path, config: dict[str, Any]) -&gt; str:
-    """Wire all energy meter analysis stages cleanly."""
+def run_pipeline(csv_path, output_png, config):
+    """Coordinate all energy meter analysis stages cleanly without duplicating math."""
     # TODO (Weeks 03-11): Connect stages cleanly and return report string.
     raise NotImplementedError("Wire stages in run_pipeline")
 
 
 if __name__ == "__main__":
-    # TODO (Week 11): Parse CLI options and invoke run_pipeline().
+    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().
+    # Optional extension: add CLI flags with argparse.
     print("Starter skeleton loaded. Implement stages week by week.")</code></pre>
     </section>
 
@@ -381,10 +383,10 @@ if __name__ == "__main__":
 
       <h3>Typical Midterm &amp; Week 14 Live-Change Prompts</h3>
       <ul>
-        <li>Update the <code>PEAK</code> electricity rate from <code>0.30</code> to <code>0.42</code> per kWh via <code>CONFIG</code> or CLI and re-run on the unseen meter CSV.</li>
-        <li>Add a reactive power column/metric <code>Q = S * sqrt(1 - pf^2)</code> (kVAR) and report peak reactive power per machine.</li>
+        <li>Update the <code>PEAK</code> electricity rate from <code>0.30</code> to <code>0.42</code> per kWh in <code>CONFIG</code> and re-run on the unseen meter CSV.</li>
         <li>Sort the machine kWh bar chart from highest consumer to lowest consumer and display exact cost labels on each bar.</li>
-        <li>Add a JSON summary export file alongside the text billing report without breaking existing assertions.</li>
+        <li>Tighten <code>CONFIG["pf_penalty_limit"]</code> from <code>0.85</code> to <code>0.90</code> and report how many additional penalty intervals appear.</li>
+        <li><em>Optional stretch extension:</em> Add reactive power <code>Q = S * sqrt(1 - pf^2)</code> (kVAR) or export a JSON summary alongside the text report.</li>
       </ul>
 
       <div class="callout callout-mech">

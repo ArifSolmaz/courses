@@ -108,7 +108,7 @@
               <td>Insert / delete part live</td>
               <td><code>O(1)</code> amortized append / <code>O(n)</code> del</td>
               <td><code>O(n)</code> shift to stay sorted</td>
-              <td><code>O(h)</code> BST insert/delete</td>
+              <td>CORE: <code>O(h)</code> BST insert + <code>O(1)</code> expected hash delete (Bonus: in-place 3-case BST delete)</td>
               <td><code>O(h)</code></td>
             </tr>
             <tr>
@@ -134,6 +134,12 @@
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
       <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
+      <div class="callout callout-info">
+        <span class="callout-label">REQUIRED CORE Path vs OPTIONAL DISTINCTION / BONUS EXTENSION</span>
+        <p><strong>REQUIRED CORE (100% graded baseline):</strong> Unsorted list scans (W4), <code>SortedArrayInventory</code> with merge sort / <code>sorted</code> + CORE <code>lower_bound</code> binary search + <code>by_code</code> hash map (W6&ndash;8), <code>BSTPartsInventory</code> using CORE BST <strong><code>insert</code> only</strong> (measuring node-count <code>bst_height</code> <em>before</em> deletes, handling deletes via <code>by_code</code> hash removal and skipping removed codes during a CORE in-order BST walk &mdash; <strong>zero 3-case BST deletion required</strong>!) + single <code>MinHeap</code> (or W7 sort) for <code>lowest_stock_codes</code> (W9&ndash;11), and directed BOM BFS expanding reachable leaf components (W12&ndash;13). This CORE path produces 100% of PyQuest <code>run_step(dataset)</code> keys.</p>
+        <p><strong>OPTIONAL DISTINCTION / BONUS EXTENSION (not required for full credit or demos):</strong> In-place <strong>3-case 2-child BST deletion</strong> (with in-order successor replacement), right-subtree lexicographical upper-bound BST prefix pruning, circular BOM DFS cycle detection, and <code>insert_live</code> shift-count benchmarking.</p>
+      </div>
+
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive List Baseline</div>
@@ -148,15 +154,15 @@
           </div>
         </li>
         <li class="step-item">
-          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; BST Prefix Search &amp; Low-Stock Heap</div>
+          <div class="step-week"><a href="../w9/">Week 09</a> &ndash; <a href="../w11/">Week 11</a> &middot; BST Prefix Search &amp; Low-Stock Heap (CORE)</div>
           <div class="step-body">
-            <p>Build a <code>BST</code> (<a href="../w11/">Week 11</a>) ordered lexicographically by <code>part_code</code> supporting live <code>insert</code>, <code>delete</code>, and pruned prefix-range traversal (only recurse left when <code>node.key &gt; prefix</code>, and stop going right once keys exceed the prefix range!). Measure balanced vs sorted-insert BST height. Add a binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>) to report the <code>k</code> lowest-stock parts for purchasing.</p>
+            <p>Build a <code>BST</code> (<a href="../w11/">Week 11</a>) ordered lexicographically by <code>part_code</code> using CORE <code>insert</code> and measure its node-count <code>bst_height</code> <strong>before</strong> applying deletes. Handle live deletes in CORE by removing codes from <code>self.by_code</code> and filtering active codes during a CORE in-order BST walk matching <code>startswith(prefix)</code> (<strong>no 3-case BST deletion required in CORE</strong>). Use a single binary <code>MinHeap</code> (<a href="../w9/">Week 09</a>, or W7 sort) to report the <code>k</code> lowest-stock parts. <em>(Optional Distinction / Bonus: in-place 3-case BST deletion with in-order successor and right-subtree prefix upper-bound pruning.)</em></p>
           </div>
         </li>
         <li class="step-item">
           <div class="step-week"><a href="../w12/">Week 12</a> &ndash; <a href="../w13/">Week 13</a> &middot; Bill-of-Materials Dependency Graph (BFS)</div>
           <div class="step-body">
-            <p>Model assembly-to-part dependencies as a directed adjacency-list <code>Graph</code> (<a href="../w12/">Week 12</a>, e.g., <code>ASSY-ARM &rarr; ASSY-WRIST &rarr; MTR-STEP-17</code>). Run BFS/DFS from any requested assembly to expand all required leaf spare parts, verify their stock in <code>O(1)</code> expected via the hash table, and flag missing parts or accidental circular BOM definitions.</p>
+            <p>Model assembly-to-part dependencies as a directed adjacency-list <code>Graph</code> (<a href="../w12/">Week 12</a>, e.g., <code>ASSY-ARM &rarr; ASSY-WRIST &rarr; MTR-STEP-17</code>). Run CORE BFS from any requested assembly to expand all required leaf spare parts (reachable nodes with no outgoing BOM edges), verify their stock in <code>O(1)</code> expected via <code>self.by_code</code>, and track max BFS depth. <em>(Optional Distinction / Bonus: add directed DFS cycle detection to flag accidental circular BOM definitions.)</em></p>
           </div>
         </li>
         <li class="step-item">
@@ -185,7 +191,8 @@
           </ul>
         </li>
         <li><strong>BOM CSV:</strong> <code>parent_code,child_code</code> (directed dependency from assembly to sub-assembly or spare part).</li>
-        <li><strong>Edge cases:</strong> empty prefix <code>""</code> (returns all parts in sorted order), prefix with zero matches (returns <code>[]</code>), case normalization (normalize input queries to uppercase), updating stock of an existing <code>part_code</code>, deleting a BST node with 0, 1, or 2 children, and shared sub-parts appearing under two sub-assemblies in BOM BFS.</li>
+        <li><strong>Edge cases:</strong> empty prefix <code>""</code> (returns all parts in sorted order), prefix with zero matches (returns <code>[]</code>), case normalization (normalize input queries to uppercase), updating stock of an existing <code>part_code</code>, shared sub-parts appearing under two sub-assemblies in BOM BFS (use a <code>visited</code> set), and distinguishing leaf spare parts (nodes with no outgoing BOM edges) from intermediate sub-assemblies.</li>
+        <li><strong>PyQuest <code>bst_height</code> convention:</strong> PyQuest <code>w09_improve2</code> grades <code>bst_height</code> on the part-code BST <strong>before</strong> deletes using <strong>node-count height</strong> (<code>empty = 0</code>, single node = <code>1</code>, <code>1 + max(left, right)</code>), which equals <code>edge_height + 1</code> from Week 10&rsquo;s <code>tree_height(None) == -1</code> convention.</li>
       </ul>
 
       <div class="callout callout-info">
@@ -334,13 +341,15 @@ class BSTPartsInventory:
         raise NotImplementedError
 
     def delete(self, part_code):
-        """Delete part_code from BST (0/1/2-child cases) and hash map."""
-        # TODO (Week 11): standard BST delete with in-order successor
+        """Remove part_code from by_code hash map (Bonus: in-place 3-case BST delete)."""
+        # TODO (Week 11 CORE): remove from self.by_code so in-order walk skips it
+        # (Optional Bonus: implement 0/1/2-child BST delete with in-order successor)
         raise NotImplementedError
 
     def prefix_search(self, prefix):
-        """Pruned in-order BST walk returning all PartRecords matching prefix."""
-        # TODO (Week 11): prune left/right subtrees outside prefix bounds
+        """In-order BST walk returning active PartRecords matching prefix."""
+        # TODO (Week 11 CORE): in-order BST walk checking part_code in by_code &amp; startswith(prefix)
+        # (Optional Bonus: prune left/right subtrees outside prefix bounds)
         raise NotImplementedError
 
     def check_assembly_bom(self, assembly_code):
@@ -356,9 +365,9 @@ class BSTPartsInventory:
       <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
-        <li>How do you compute the upper bound for pruning the right subtree in <code>BSTPartsInventory.prefix_search("MTR-")</code> without visiting keys starting with <code>"PWR-"</code>?</li>
+        <li>Trace how your <code>lower_bound</code> binary search in <code>SortedArrayInventory.prefix_search("MTR-")</code> jumps directly to the first matching code in <code>O(log n)</code>.</li>
         <li>Compare your measured operations for 200 live inserts + 200 prefix searches on <code>SortedArrayInventory</code> vs <code>BSTPartsInventory</code>. When does each one win?</li>
-        <li>Walk through the 2-child deletion case in your <code>BSTPartsInventory.delete</code> method on a concrete part code.</li>
+        <li>Explain how removing a part from <code>self.by_code</code> and skipping inactive keys during in-order traversal preserves correctness without 3-case BST deletion &mdash; and what trade-off appears if 90% of parts are deleted. <em>(Optional Bonus Demo: walk through 2-child successor deletion if implemented.)</em></li>
         <li>What happens in <code>check_assembly_bom</code> if the input catalog CSV was already sorted alphabetically before being inserted into the BST?</li>
       </ul>
 
