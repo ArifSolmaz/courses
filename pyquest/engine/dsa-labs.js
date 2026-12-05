@@ -1345,7 +1345,7 @@
           topicId: opt.topicId || opt.topic,
           week: opt.week || opt.w
         })
-      : { onError: () => {}, onResult: () => {}, reset: () => {}, destroy: () => {} };
+      : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
 
     function setBusy(v, msg) {
       busy = v;
@@ -1391,7 +1391,13 @@
             if (!PQ.isTeacherDemo()) St.mis("self_missing");
             renderClassesPrimerHelp(primerTipHost, PQ);
           }
-          coach.onError(res.error);
+          if (typeof coach.notifyAttempt === "function") {
+            coach.notifyAttempt({
+              ok: false,
+              errorType: (res.error && res.error.type) || "Error",
+              detail: (res.error && res.error.msg) || ""
+            });
+          }
         } else {
           status.textContent = `Captured ${(res && res.steps ? res.steps.length : 0)} real object step(s).`;
         }
@@ -1436,12 +1442,18 @@
         if (firstErr) {
           const errObj = firstErr.error || { type: "Error", msg: firstErr.err };
           if (errObj.line) ed.mark(errObj.line, "bad");
-          con.err((errObj.type || "Error") + (errObj.msg ? (": " + errObj.msg) : ""));
+          con.stderr((errObj.type || "Error") + (errObj.msg ? (": " + errObj.msg) : "") + "\n");
           if (isSelfError(errObj)) {
             if (!PQ.isTeacherDemo()) St.mis("self_missing");
             renderClassesPrimerHelp(primerTipHost, PQ);
           }
-          coach.onError(errObj);
+          if (typeof coach.notifyAttempt === "function") {
+            coach.notifyAttempt({
+              ok: false,
+              errorType: (errObj && errObj.type) || "Error",
+              detail: (errObj && errObj.msg) || ""
+            });
+          }
         }
 
         const graded = await PQCloud.gradeCodeSubmission(itemId, results, runRes ? runRes.ops : 0);
@@ -1466,9 +1478,18 @@
             St.save();
             prereqReview.refresh();
           }
-          coach.onResult({ passed: false, results: graded.results });
+          if (typeof coach.notifyAttempt === "function") {
+            coach.notifyAttempt({
+              ok: false,
+              errorType: "wrong_output",
+              detail: graded.passed + " of " + graded.total + " tests passed"
+            });
+          }
         } else {
-          con.ok(`Passed all ${graded.total} server tests.`);
+          con.sys(`Passed all ${graded.total} server tests.`);
+          if (typeof coach.notifyAttempt === "function") {
+            coach.notifyAttempt({ ok: true });
+          }
           if (opt.onSubmit) {
             await opt.onSubmit({
               passed: true,
@@ -1634,7 +1655,7 @@
           topicId: opt.topicId || opt.topic,
           week: opt.week || opt.w
         })
-      : { onError: () => {}, onResult: () => {}, reset: () => {}, destroy: () => {} };
+      : { notifyAttempt: () => {}, openTopic: () => {}, reset: () => {}, destroy: () => {} };
 
     async function runTrace(codeToTrace) {
       if (busy) return;
@@ -1653,7 +1674,13 @@
               if (!PQ.isTeacherDemo()) St.mis("self_missing");
               renderClassesPrimerHelp(primerTipHost, PQ);
             }
-            coach.onError(res.error);
+            if (typeof coach.notifyAttempt === "function") {
+              coach.notifyAttempt({
+                ok: false,
+                errorType: (res.error && res.error.type) || "Error",
+                detail: (res.error && res.error.msg) || ""
+              });
+            }
           }
         } else {
           status.textContent = `Captured ${(res && res.steps ? res.steps.length : 0)} step(s) from real Python execution.`;
@@ -1789,7 +1816,13 @@
                 if (!PQ.isTeacherDemo()) St.mis("self_missing");
                 renderClassesPrimerHelp(primerTipHost, PQ);
               }
-              coach.onError(errObj);
+              if (typeof coach.notifyAttempt === "function") {
+                coach.notifyAttempt({
+                  ok: false,
+                  errorType: (errObj && errObj.type) || "Error",
+                  detail: (errObj && errObj.msg) || ""
+                });
+              }
             }
             const graded = await PQCloud.gradeCodeSubmission(itemId, results, runRes ? runRes.ops : 0);
             if (destroyed) return;
@@ -1818,8 +1851,17 @@
                 St.save();
                 prereqReview.refresh();
               }
-              coach.onResult({ passed: false, results: graded.results });
+              if (typeof coach.notifyAttempt === "function") {
+                coach.notifyAttempt({
+                  ok: false,
+                  errorType: "wrong_output",
+                  detail: graded.passed + " of " + graded.total + " tests passed"
+                });
+              }
             } else if (opt.onSubmit) {
+              if (typeof coach.notifyAttempt === "function") {
+                coach.notifyAttempt({ ok: true });
+              }
               await opt.onSubmit({ passed: true, tries, hints: 0, mystery: (graded.results || []).filter((r) => r.hidden && r.ok).length, demo: Boolean(graded.demo), elapsedSec: (performance.now() - startedAt) / 1000 }, api);
             }
           } catch (e) {
