@@ -1,7 +1,7 @@
 # Data Structures & Algorithms (DSA) — Authoritative Phase 0–1 Course & Platform Audit
 
 **Course:** Data Structures and Algorithms with Python for Mechatronics Engineering (ISTUN, Year 2 Spring, 14 Weeks, 3 h/wk)  
-**Repository:** `/Users/arf/.gemini/antigravity/scratch/courses`  
+**Repository:** `ArifSolmaz/courses`  
 **Working Branch:** `spring/dsa-course-overhaul`  
 **Phase 0 Baseline Commit (`main`):** `99e411b427f558eb7f4ddd8da724db391241fd7c` (`99e411b`)  
 **Audit Precedence Rule:** Active `spring/dsa/` HTML lessons, active `pyquest/packs/dsa/` definitions, and active CP1/CP2/AA routes override archived legacy pages (`spring/dsa/web/`, `spring/dsa/content.md`, `aa/scope/`).  
@@ -17,7 +17,7 @@
 
 | Property | Verified Baseline Value |
 | :--- | :--- |
-| **Repository root** | `/Users/arf/.gemini/antigravity/scratch/courses` |
+| **Repository root** | `ArifSolmaz/courses` |
 | **Active branch** | `spring/dsa-course-overhaul` (branched cleanly from `main` at `99e411b427f558eb7f4ddd8da724db391241fd7c`) |
 | **`main` preservation** | Untouched (`99e411b427f558eb7f4ddd8da724db391241fd7c`); zero history rewrites |
 | **Strictly untouched folders** | `fall/` (incl. `fall/cp1/`), `spring/cp2/`, `spring/phy102/`, `aa/` — `git diff main -- fall/cp1/ aa/` is verified `0` bytes |

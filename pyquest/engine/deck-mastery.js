@@ -1392,7 +1392,14 @@
   // ---------------------------------------------------------------------------
   const REWARD_XP_SCHEDULE = Object.freeze({
     code: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
-    build_structure: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
+    build_structure: Object.freeze({ first_solve: Object.freeze([50, 75, 105, 140]) }),
+    trace_structure: Object.freeze({ first_solve: Object.freeze([35, 50, 65, 85]) }),
+    measure_ops: Object.freeze({ first_solve: Object.freeze([45, 70, 95, 130]) }),
+    write_tests: Object.freeze({ first_solve: Object.freeze([45, 70, 95, 130]) }),
+    refactor: Object.freeze({ first_solve: Object.freeze([50, 75, 105, 140]) }),
+    project: Object.freeze({ first_solve: Object.freeze([60, 85, 115, 140]) }),
+    checkpoint: Object.freeze({ checkpoint_complete: 50, first_solve: 50 }),
+    diagnostic: Object.freeze({ diagnostic_complete: 30, first_solve: 30 }),
     sensor_project: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
     capstone: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
     quiz: Object.freeze({ first_solve: Object.freeze([30, 30, 30, 30]) }),
@@ -1708,7 +1715,9 @@
     "race_daily",
     "detective_daily",
     "drill_daily",
-    "class_battle_round"
+    "class_battle_round",
+    "checkpoint_complete",
+    "diagnostic_complete"
   ]);
 
   const NON_CURRICULUM_FAMILIES = new Set(["boss_defeat", "boss_raid", "mock_final", "class_battle"]);
@@ -1750,25 +1759,28 @@
     if (f === "boss_defeat" || f === "boss_raid" || f === "class_battle") return null;
     if (
       f === "sensor_project" ||
+      f === "project" ||
       f === "capstone" ||
       f === "escape" ||
       f === "mock_final" ||
+      f === "checkpoint" ||
       matchCapstoneStage(id) !== null ||
       id.startsWith("escape:") ||
       id.startsWith("mock_final:")
     ) {
       return "integration";
     }
-    if (f === "code" || f === "measure") return "code";
-    if (f === "bug") return "bug";
-    if (f === "decompose") return "decompose";
-    if (f === "codebots" || f === "bot") return "codebots";
-    if (f === "parsons") return "parsons";
-    if (f === "bugbot" || f === "professor" || f === "golf" || f === "arena_duel" || f === "algo_arena") return "arena";
+    if (f === "code" || f === "refactor" || f === "build_structure") return "code";
+    if (f === "bug" || f === "write_tests") return "bug";
+    if (f === "decompose" || f === "trace_structure") return "decompose";
+    if (f === "codebots" || f === "bot" || f === "algo_arena") return "codebots";
+    if (f === "parsons" || f === "measure" || f === "measure_ops") return "parsons";
+    if (f === "bugbot" || f === "professor" || f === "golf" || f === "arena_duel") return "arena";
     if (
       f === "quiz" ||
       f === "predict" ||
       f === "trace" ||
+      f === "diagnostic" ||
       f === "concept" ||
       f === "exception" ||
       f === "pattern" ||
@@ -2003,9 +2015,14 @@
         fam === "bug" ||
         fam === "decompose" ||
         fam === "sensor_project" ||
+        fam === "project" ||
         fam === "capstone" ||
         fam === "measure" ||
+        fam === "measure_ops" ||
         fam === "algo_arena" ||
+        fam === "build_structure" ||
+        fam === "write_tests" ||
+        fam === "refactor" ||
         SUBSTANTIVE_FORMATS.has(format);
       const cognitive = (ev && ev.cognitive) || (c.metadata && c.metadata.cognitive) || null;
       const isChallenging = diff >= 3 || cognitive === "transfer" || cognitive === "integration";
@@ -2054,11 +2071,16 @@
         rec.family === "code" ||
         rec.family === "bug" ||
         rec.family === "sensor_project" ||
+        rec.family === "project" ||
         rec.family === "capstone" ||
         rec.family === "measure" ||
         rec.family === "algo_arena" ||
+        rec.family === "build_structure" ||
+        rec.family === "write_tests" ||
+        rec.family === "refactor" ||
         rec.format === "code" ||
-        rec.format === "bug"
+        rec.format === "bug" ||
+        rec.format === "build_structure"
       ) {
         codeOrBugTotal++;
       }

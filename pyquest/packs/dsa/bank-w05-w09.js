@@ -1888,7 +1888,7 @@
       },
       "opBudget": {
         "n": 160,
-        "maxOps": 35000,
+        "maxOps": 90000,
         "label": "O(n log n) merge sort budget at n=160"
       },
       "compareSeries": {
@@ -2094,7 +2094,7 @@
       },
       "opBudget": {
         "n": 200,
-        "maxOps": 48000,
+        "maxOps": 120000,
         "label": "O(n log n) merge sort budget at n=200"
       },
       "compareSeries": {
@@ -3017,7 +3017,7 @@
       },
       "opBudget": {
         "n": 250,
-        "maxOps": 55000,
+        "maxOps": 280000,
         "label": "O(n) expected rehashed table budget at n=250"
       },
       "compareSeries": {

@@ -1,7 +1,7 @@
 # DSA Spring ↔ PyQuest Alignment & Course Audit Map
 
 **Course:** Data Structures and Algorithms with Python for Mechatronics Engineering (ISTUN, Spring 2026–27, 2nd Year, 14 Weeks, 3 hrs/week)  
-**Repository:** `/Users/arf/.gemini/antigravity/scratch/courses` (`spring/dsa-course-overhaul`)  
+**Repository:** `ArifSolmaz/courses` (`spring/dsa-course-overhaul`)  
 **Audit Scope:** Phase 1–2 read-only audit of all 54 files in `spring/dsa/`, shared Spring assets (`spring/assets/`, `spring/WEEK_CHECKLIST.md`), and PyQuest DSA (`pyquest/packs/dsa/`, `pyquest/dsa/index.html`, `pyquest/engine/dsa-labs.js`).  
 **Precedence Rule:** Current active Spring HTML pages and PyQuest pack definitions override archived legacy pages (`spring/dsa/web/`, `spring/dsa/content.md`).
 

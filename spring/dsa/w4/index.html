@@ -141,7 +141,7 @@
 
 RING BUFFER (Capacity C = 4 after wrapping around):
   slot index:    0      1      2      3
-  _data:      [ 21.3,  21.5,  None,  20.9 ]
+  _buf:       [ 21.3,  21.5,  None,  20.9 ]
                                 ^      ^
                              _tail=2  _head=3   (_size = 3)
   FIFO order: slot 3 (20.9) -&gt; slot 0 (21.3) -&gt; slot 1 (21.5)</code></pre>
@@ -166,8 +166,8 @@ RING BUFFER (Capacity C = 4 after wrapping around):
       <p>In Week 4, our <code>Stack</code> raises <code>IndexError</code> on empty <code>pop()</code>/<code>peek()</code> (standard Python style), whereas our fixed-capacity <code>RingBuffer(capacity)</code> uses the <strong>non-throwing embedded return style</strong> (matching PyQuest Week 4 and real microcontroller firmware where throwing an exception inside a sensor interrupt can halt the robot):</p>
       <ul>
         <li><code>enqueue(item) -&gt; bool</code>: writes <code>item</code> at <code>_tail</code>, advances <code>_tail = (_tail + 1) % _capacity</code>, increments <code>_size</code>, and returns <code>True</code>; if already full, returns <code>False</code> safely without overwriting or raising.</li>
-        <li><code>dequeue() -&gt; item | None</code>: returns <code>None</code> if empty; otherwise reads <code>_data[_head]</code>, clears the slot to <code>None</code>, advances <code>_head = (_head + 1) % _capacity</code>, decrements <code>_size</code>, and returns the item.</li>
-        <li><code>peek() -&gt; item | None</code>: returns <code>None</code> if empty; otherwise returns <code>_data[_head]</code> without removing it.</li>
+        <li><code>dequeue() -&gt; item | None</code>: returns <code>None</code> if empty; otherwise reads <code>_buf[_head]</code>, clears the slot to <code>None</code>, advances <code>_head = (_head + 1) % _capacity</code>, decrements <code>_size</code>, and returns the item.</li>
+        <li><code>peek() -&gt; item | None</code>: returns <code>None</code> if empty; otherwise returns <code>_buf[_head]</code> without removing it.</li>
       </ul>
 
       <div class="key-eq">
@@ -241,7 +241,7 @@ RING BUFFER (Capacity C = 4 after wrapping around):
                 <thead>
                   <tr>
                     <th>Call &rarr; Return</th>
-                    <th><code>_data</code> slots <code>[0, 1, 2, 3]</code></th>
+                    <th><code>_buf</code> slots <code>[0, 1, 2, 3]</code></th>
                     <th class="num"><code>_head</code></th>
                     <th class="num"><code>_tail</code></th>
                     <th class="num"><code>_size</code></th>
@@ -344,7 +344,7 @@ print("Lab 4.1: all Stack &amp; G-code validator assert tests passed!")
         if capacity &lt; 1:
             raise ValueError("capacity must be &gt;= 1")
         self._capacity = capacity
-        self._data = [None] * capacity
+        self._buf = [None] * capacity
         self._head = 0
         self._tail = 0
         self._size = 0
@@ -361,7 +361,7 @@ print("Lab 4.1: all Stack &amp; G-code validator assert tests passed!")
     def enqueue(self, x):
         if self.is_full():
             return False
-        self._data[self._tail] = x
+        self._buf[self._tail] = x
         self._tail = (self._tail + 1) % self._capacity
         self._size += 1
         return True
@@ -369,8 +369,8 @@ print("Lab 4.1: all Stack &amp; G-code validator assert tests passed!")
     def dequeue(self):
         if self.is_empty():
             return None
-        item = self._data[self._head]
-        self._data[self._head] = None
+        item = self._buf[self._head]
+        self._buf[self._head] = None
         self._head = (self._head + 1) % self._capacity
         self._size -= 1
         return item
@@ -378,11 +378,11 @@ print("Lab 4.1: all Stack &amp; G-code validator assert tests passed!")
     def peek(self):
         if self.is_empty():
             return None
-        return self._data[self._head]
+        return self._buf[self._head]
 
     def items_in_order(self):
         return [
-            self._data[(self._head + k) % self._capacity]
+            self._buf[(self._head + k) % self._capacity]
             for k in range(self._size)
         ]
 
@@ -772,7 +772,7 @@ print("Lab 4.3: all DualStackUndo &amp; JobQueue assert tests passed!")
         <ul>
           <li><strong>Using integer counters instead of a Stack for brackets:</strong> Counters falsely accept interleaved strings like <code>"([)]"</code> because counts cancel to zero even when nesting order is violated.</li>
           <li><strong>Using <code>list.pop(0)</code> for a FIFO queue:</strong> Every <code>pop(0)</code> shifts all remaining elements left ($O(n)$), turning $n$ queue removals into $O(n^2)$. Use <code>collections.deque.popleft()</code> or <code>RingBuffer</code>.</li>
-          <li><strong>Forgetting <code>_size</code> or modulo <code>% _capacity</code> in <code>RingBuffer</code>:</strong> Without <code>_size</code>, <code>_head == _tail</code> cannot tell empty from full; without <code>% _capacity</code>, indices run off the end of <code>_data</code> and raise <code>IndexError</code>.</li>
+          <li><strong>Forgetting <code>_size</code> or modulo <code>% _capacity</code> in <code>RingBuffer</code>:</strong> Without <code>_size</code>, <code>_head == _tail</code> cannot tell empty from full; without <code>% _capacity</code>, indices run off the end of <code>_buf</code> and raise <code>IndexError</code>.</li>
           <li><strong>Forgetting to clear <code>_redo</code> in <code>DualStackUndo.do()</code>:</strong> Executing a new command after undoing starts a new timeline &mdash; leaving stale actions on <code>_redo</code> corrupts history.</li>
         </ul>
       </div>

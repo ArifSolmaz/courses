@@ -86,7 +86,7 @@
       <span class="box-label">Learning Outcomes (Week 02)</span>
       <ul>
         <li>Write Python classes from scratch using <code>class</code>, <code>__init__</code>, <code>self</code>, attributes, methods, and a readable <code>__repr__</code>.</li>
-        <li>Relocate and wrap Week 1's <code>set</code> workflow inside a stateful <code>FaultRegistry</code> class using safe <code>None</code> default arguments and <code>__len__</code>.</li>
+        <li>Wrap Week 1's <code>set</code> workflow inside a stateful <code>FaultRegistry</code> class using safe <code>None</code> default arguments and <code>__len__</code>.</li>
         <li>Draw box-and-arrow object-reference diagrams showing variable aliasing and object-to-object links (preparing directly for Week 3 linked nodes).</li>
         <li>Support <code>len(obj)</code> and <code>obj[i]</code> on custom containers by implementing <code>__len__</code> and <code>__getitem__</code> with <code>IndexError</code> bounds guards.</li>
         <li>Implement <code>DynamicArray</code> with capacity doubling (<code>capacity()</code>, <code>append</code>, <code>pop</code>, <code>insert_at</code>, <code>to_list</code>, <code>resizes</code>, <code>copies</code>) and verify every edge case with <code>assert</code>.</li>
@@ -157,7 +157,7 @@
             <tr>
               <td>Attributes</td>
               <td>Variables stored inside <code>self</code>. A leading underscore (<code>self._size</code>) marks internal state callers should not edit directly.</td>
-              <td><code>self.value = float(value)</code></td>
+              <td><code>self.value = value</code></td>
             </tr>
             <tr>
               <td><code>__repr__(self)</code></td>
@@ -182,14 +182,14 @@
       <pre><code>class SensorReading:
     def __init__(self, sensor_id, value, unit="deg"):
         self.sensor_id = sensor_id
-        self.value = float(value)
+        self.value = value
         self.unit = unit
 
     def is_above(self, limit):
         return self.value &gt; limit
 
     def __repr__(self):
-        return f"SensorReading('{self.sensor_id}', {self.value}, '{self.unit}')"</code></pre>
+        return f"SensorReading({self.sensor_id}, {self.value}, {self.unit})"</code></pre>
 
       <h3>1.2 Object References &amp; Box-and-Arrow Mental Model</h3>
       <p>In CP1 Week 6 you saw <strong>list aliasing</strong>: writing <code>b = a</code> does not copy the list &mdash; both names point to the <em>same</em> list object. Every Python variable works the exact same way! A variable name is a label holding a <strong>reference</strong> (memory arrow) to an object. Even better, an attribute inside one object can hold a reference to <em>another</em> object &mdash; the exact idea that powers Week 3 linked lists.</p>
@@ -353,20 +353,20 @@ When _size == _capacity on append(x):
     <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
     <section id="implementation" aria-labelledby="h-implementation">
       <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
-      <p>Run both interactive labs below. Lab 2.1 builds <code>SensorReading</code>, <code>FaultRegistry</code> (relocated from Week 1's pure-function <code>set</code>), and <code>TelemetryBuffer</code>. Lab 2.2 builds the canonical <code>DynamicArray</code> class used across Week 2 PyQuest missions.</p>
+      <p>Run both interactive labs below. Lab 2.1 builds <code>SensorReading</code>, <code>FaultRegistry</code> (wrapping Week 1's <code>set</code> workflow), and <code>TelemetryBuffer</code>. Lab 2.2 builds the canonical <code>DynamicArray</code> class used across Week 2 PyQuest missions.</p>
 
       <div class="py-cell" data-py-cell data-title="Lab 2.1: SensorReading, FaultRegistry &amp; TelemetryBuffer + Tests with assert">
         <pre><code>class SensorReading:
     def __init__(self, sensor_id, value, unit="deg"):
         self.sensor_id = sensor_id
-        self.value = float(value)
+        self.value = value
         self.unit = unit
 
     def is_above(self, limit):
         return self.value &gt; limit
 
     def __repr__(self):
-        return f"SensorReading('{self.sensor_id}', {self.value}, '{self.unit}')"
+        return f"SensorReading({self.sensor_id}, {self.value}, {self.unit})"
 
 
 class FaultRegistry:
@@ -409,7 +409,7 @@ class TelemetryBuffer:
 # --- Tests with assert ---
 r = SensorReading("J1", 92.5, "deg")
 assert r.is_above(90.0) is True and r.is_above(95.0) is False
-assert "J1" in repr(r) and "92.5" in repr(r)
+assert repr(r) == "SensorReading(J1, 92.5, deg)"
 
 reg = FaultRegistry(["E205", "E101"])
 reg.add("E101")       # duplicate ignored
@@ -686,11 +686,11 @@ print(" ", arr, "| resizes:", arr.resizes, "| copies:", arr.copies)
         <p>An inertial measurement unit (IMU) produces $1{,}000$ readings per second. If firmware keeps readings newest-first by calling <code>insert_at(0, reading)</code> for 10 seconds ($n = 10{,}000$), it performs $\approx 5 \times 10^7$ reference shifts. Storing <code>SensorReading</code> objects via <code>append</code> inside a <code>DynamicArray</code> and iterating in reverse when displaying keeps total work $O(n)$, while noting one real-time hardware caveat: on a hard real-time MCU, pre-allocating a fixed capacity avoids even rare $O(n)$ resize spikes!</p>
       </div>
 
-      <div class="py-cell" data-py-cell data-title="Lab 2.3: IMU Burst Logger combining SensorReading, DynamicArray &amp; FaultRegistry">
+      <div class="py-cell" data-py-cell data-title="Lab 2.3: IMU Burst Logger combining SensorReading, DynamicArray &amp; set">
         <pre><code>class SensorReading:
     def __init__(self, sensor_id, value, unit="g"):
         self.sensor_id = sensor_id
-        self.value = float(value)
+        self.value = value
         self.unit = unit
 
     def is_above(self, limit):
@@ -812,6 +812,8 @@ print(f"  newest 3 values={logger.recent_reversed(3)}, shocks={sorted(logger._sh
           <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
         </div>
       </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w02-chk</code> &mdash; Week 2 Checkpoint &middot; Python Classes &amp; DynamicArray (15 min).</p>
 
       <h3>Written &amp; Coding Exercises</h3>
       <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>

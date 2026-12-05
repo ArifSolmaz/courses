@@ -1,7 +1,7 @@
 # Data Structures & Algorithms (DSA) — Overhaul Changelog
 
 **Course:** Data Structures and Algorithms with Python for Mechatronics Engineering (ISTUN, Year 2 Spring, 14 Weeks)  
-**Repository:** `/Users/arf/.gemini/antigravity/scratch/courses`  
+**Repository:** `ArifSolmaz/courses`  
 **Working Branch:** `spring/dsa-course-overhaul`  
 **Phase 0 Baseline (`main`):** `99e411b427f558eb7f4ddd8da724db391241fd7c` (`99e411b`)  
 **Safety Boundaries Verified Throughout:**

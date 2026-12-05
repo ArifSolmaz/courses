@@ -2157,14 +2157,17 @@ kook..kook..kook
     "arena_duel", "bugbot", "professor", "golf", "escape",
     "output_race", "detective", "daily_bite", "drill",
     "boss_defeat", "boss_raid", "mock_final", "sensor_project", "class_battle",
-    "algo_arena", "trace", "measure"
+    "algo_arena", "trace", "measure",
+    "build_structure", "trace_structure", "measure_ops",
+    "write_tests", "refactor", "checkpoint", "diagnostic", "project"
   ]);
   const ALLOWED_REWARD_TYPES = new Set([
     "first_solve", "first_no_hint", "first_harder_variant", "first_transfer",
     "star_2", "star_3", "golf_shortest", "golf_readable", "golf_fastest", "golf_elegant",
     "escape_clue", "escape_door", "boss_defeat", "boss_raid_daily",
     "daily_bite", "race_daily", "detective_daily", "drill_daily",
-    "duel_win_1", "duel_win_2", "mock_final_run", "class_battle_round", "explain_why", "legacy_backfill"
+    "duel_win_1", "duel_win_2", "mock_final_run", "class_battle_round", "explain_why",
+    "checkpoint_complete", "diagnostic_complete", "legacy_backfill"
   ]);
   const getQuizAlias = (id) => {
     if (C.quizAliases && C.quizAliases[id]) return C.quizAliases[id];
@@ -2380,6 +2383,12 @@ kook..kook..kook
     const meta = metadata || {};
     if (rType === "first_solve") {
       if (fam === "code" || fam === "sensor_project" || fam === "algo_arena" || fam === "measure") return [40, 70, 100, 140][d - 1];
+      if (fam === "build_structure" || fam === "refactor") return [50, 75, 105, 140][d - 1];
+      if (fam === "trace_structure") return [35, 50, 65, 85][d - 1];
+      if (fam === "measure_ops" || fam === "write_tests") return [45, 70, 95, 130][d - 1];
+      if (fam === "project") return [60, 85, 115, 140][d - 1];
+      if (fam === "checkpoint") return 50;
+      if (fam === "diagnostic") return 30;
       if (fam === "bug") return [50, 70, 90, 110][d - 1];
       if (fam === "codebots") return [32, 48, 64, 80][d - 1];
       if (fam === "decompose") return [35, 55, 75, 100][d - 1];
@@ -2391,9 +2400,11 @@ kook..kook..kook
       if (fam === "explain") return 15;
       return 30;
     }
+    if (rType === "checkpoint_complete") return 50;
+    if (rType === "diagnostic_complete") return 30;
     if (rType === "first_no_hint") {
-      if (fam === "code" || fam === "sensor_project" || fam === "bug") return [8, 12, 15, 20][d - 1];
-      if (fam === "decompose" || fam === "parsons") return 10;
+      if (fam === "code" || fam === "sensor_project" || fam === "bug" || fam === "build_structure" || fam === "measure_ops" || fam === "write_tests" || fam === "refactor" || fam === "project") return [8, 12, 15, 20][d - 1];
+      if (fam === "decompose" || fam === "parsons" || fam === "trace_structure") return 10;
       return 5;
     }
     if (rType === "first_harder_variant" || rType === "first_transfer") return 15;

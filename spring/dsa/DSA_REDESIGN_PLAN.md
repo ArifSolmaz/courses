@@ -1,7 +1,7 @@
 # Data Structures & Algorithms (DSA) — Phase 3 Master Redesign & Implementation Plan
 
 **Course:** Data Structures and Algorithms with Python for Mechatronics Engineering (`spring/dsa/`, `pyquest/dsa/`)  
-**Repository / Branch:** `/Users/arf/.gemini/antigravity/scratch/courses` (`spring/dsa-course-overhaul`, base `main`: `99e411b427f558eb7f4ddd8da724db391241fd7c`)  
+**Repository / Branch:** `ArifSolmaz/courses` (`spring/dsa-course-overhaul`, base `main`: `99e411b427f558eb7f4ddd8da724db391241fd7c`)  
 **Authority:** Exact build blueprint for Phase 4 (Week 1 Reference Redesign) through Phase 11 (Final Verification & Commit).  
 **Governing Audits:** `DSA_AUDIT.md`, `DSA_PREREQUISITE_MATRIX.md`, `DSA_SPRING_PYQUEST_MAP.md`, `DSA_MEASUREMENT_MODEL.md`, `DSA_COMPLEXITY_AUDIT.md`.
 

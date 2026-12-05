@@ -1,7 +1,7 @@
 # DSA Prerequisite Matrix & Curriculum Boundary Audit
 
 **Course:** Data Structures and Algorithms with Python for Mechatronics Engineering (`spring/dsa/`, `pyquest/dsa/`)  
-**Repository / Branch:** `/Users/arf/.gemini/antigravity/scratch/courses` (`spring/dsa-course-overhaul`)  
+**Repository / Branch:** `ArifSolmaz/courses` (`spring/dsa-course-overhaul`)  
 **Audit Scope:** Phase 1–2 factual audit of **current active** CP1, CP2, DSA, and Algorithm Analysis (AA) sources. Current pages override archived pages.
 
 ---
