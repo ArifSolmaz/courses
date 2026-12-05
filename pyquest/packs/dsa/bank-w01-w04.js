@@ -285,37 +285,45 @@
       "estimated_minutes": 10,
       "activity_type": "code",
       "activity_family": "code",
-      "title": "Welcome to PyQuest DSA: Count Scan Steps",
-      "prompt": "Welcome to PyQuest DSA! In this course you will BUILD data structures, WATCH them step by step, and MEASURE their operation counts.\n\nWrite `count_scan_steps(readings, target)` that checks items from index `0` onward and returns how many elements were inspected until `target` is found (inclusive). If `target` is not in `readings`, return `len(readings)`.",
-      "task": "Welcome to PyQuest DSA! In this course you will BUILD data structures, WATCH them step by step, and MEASURE their operation counts.\n\nWrite `count_scan_steps(readings, target)` that checks items from index `0` onward and returns how many elements were inspected until `target` is found (inclusive). If `target` is not in `readings`, return `len(readings)`.",
+      "title": "Welcome to PyQuest DSA: Linear Scan Step Counter",
+      "prompt": "Welcome to PyQuest DSA! Before building custom Python classes in Week 2, start with measuring work on plain Python lists.\n\nWrite a pure function `linear_scan_count(ids, target)` that inspects elements from index `0` onward and returns a tuple `(found, steps_checked)`:\n- If `target` is found, stop immediately and return `(True, steps_checked)` (finding the item at index `0` counts as `1` step).\n- If `target` is not in `ids`, return `(False, len(ids))` (an empty list returns `(False, 0)`).",
+      "task": "Welcome to PyQuest DSA! Before building custom Python classes in Week 2, start with measuring work on plain Python lists.\n\nWrite a pure function `linear_scan_count(ids, target)` that inspects elements from index `0` onward and returns a tuple `(found, steps_checked)`:\n- If `target` is found, stop immediately and return `(True, steps_checked)` (finding the item at index `0` counts as `1` step).\n- If `target` is not in `ids`, return `(False, len(ids))` (an empty list returns `(False, 0)`).",
       "skills": [
-        "benchmark",
-        "big_o"
+        "big_o",
+        "benchmark"
       ],
       "prerequisites": [],
       "review_prerequisites": [
-        "cp1:lists",
-        "cp1:loops"
+        "cp1:loops",
+        "cp1:lists"
       ],
-      "starter": "def count_scan_steps(readings, target):\n    # Count how many elements are inspected until target is found.\n    steps = 0\n    # TODO: loop over readings, increment steps, and stop on match\n    return steps\n",
-      "starter_code": "def count_scan_steps(readings, target):\n    # Count how many elements are inspected until target is found.\n    steps = 0\n    # TODO: loop over readings, increment steps, and stop on match\n    return steps\n",
+      "starter": "def linear_scan_count(ids, target):\n    # Return (found, steps_checked) scanning ids from index 0.\n    steps = 0\n    # TODO: loop over ids, increment steps, and return (True, steps) on match\n    return False, steps\n",
+      "starter_code": "def linear_scan_count(ids, target):\n    # Return (found, steps_checked) scanning ids from index 0.\n    steps = 0\n    # TODO: loop over ids, increment steps, and return (True, steps) on match\n    return False, steps\n",
       "tests": [
         {
-          "name": "Found at index 2 (3 steps)",
-          "expr": "count_scan_steps([10, 20, 30, 40], 30)"
+          "name": "Early match at index 0 (1 step)",
+          "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S10')"
         },
         {
-          "name": "Found at index 0 (1 step)",
-          "expr": "count_scan_steps([10, 20, 30], 10)"
+          "name": "Middle match at index 2 (3 steps)",
+          "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S37')"
         },
         {
-          "name": "Missing target inspects all items",
-          "expr": "count_scan_steps([10, 20, 30, 40], 99)"
+          "name": "Last item inspects all n items",
+          "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S42')"
+        },
+        {
+          "name": "Missing target inspects all n items",
+          "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S99')"
+        },
+        {
+          "name": "Empty list checks 0 items",
+          "expr": "linear_scan_count([], 'S10')"
         }
       ],
       "hints": [
-        "Increment `steps` before checking `if item == target:` so finding the first element counts as 1 step.",
-        "If the loop finishes without finding `target`, `steps` already equals `len(readings)`."
+        "Increment `steps += 1` inside the loop BEFORE checking `if item == target:` so index 0 counts as 1 step.",
+        "If the loop ends without finding `target`, `steps` already equals `len(ids)` — return `(False, steps)`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -323,117 +331,35 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Found at index 2 (3 steps)",
-            "expr": "count_scan_steps([10, 20, 30, 40], 30)"
+            "name": "Early match at index 0 (1 step)",
+            "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S10')"
           },
           {
-            "name": "Found at index 0 (1 step)",
-            "expr": "count_scan_steps([10, 20, 30], 10)"
+            "name": "Middle match at index 2 (3 steps)",
+            "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S37')"
           },
           {
-            "name": "Missing target inspects all items",
-            "expr": "count_scan_steps([10, 20, 30, 40], 99)"
+            "name": "Last item inspects all n items",
+            "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S42')"
+          },
+          {
+            "name": "Missing target inspects all n items",
+            "expr": "linear_scan_count(['S10', 'S24', 'S37', 'S42'], 'S99')"
+          },
+          {
+            "name": "Empty list checks 0 items",
+            "expr": "linear_scan_count([], 'S10')"
           }
         ]
       },
-      "story": "New to PyQuest? Write a short Python function, click Run & Check, and watch your code run against visible and hidden tests.",
-      "fn": "count_scan_steps",
+      "story": "New to PyQuest? Write a short pure function, click Run & Check, and see how early, middle, last, and missing lookups scale.",
+      "fn": "linear_scan_count",
       "tags": [
         "onboarding"
       ]
     },
     {
-      "id": "dsa-w01-classes-1",
-      "course_id": "dsa",
-      "week": 1,
-      "w": 1,
-      "topic": "dsa_w01_measure",
-      "topicId": "dsa_w01_measure",
-      "part": "CORE",
-      "difficulty": 1,
-      "diff": 1,
-      "difficultyLabel": "basic",
-      "estimated_minutes": 15,
-      "activity_type": "build_structure",
-      "activity_family": "build_structure",
-      "title": "Python Classes Primer 1: SensorReading",
-      "prompt": "Every data structure you build in DSA is a Python `class`. Implement `SensorReading(sensor_id, value, limit=100.0)` with:\n- `__init__(self, sensor_id, value, limit=100.0)`: store `self.sensor_id`, `self.value`, and `self.limit`\n- `is_alarm(self)`: return `True` when `self.value > self.limit`, else `False`\n- `apply_offset(self, delta)`: add `delta` to `self.value` and return the updated `self.value`\n- `__repr__(self)`: return `f\"SensorReading({self.sensor_id!r}, {self.value})\"`",
-      "task": "Every data structure you build in DSA is a Python `class`. Implement `SensorReading(sensor_id, value, limit=100.0)` with:\n- `__init__(self, sensor_id, value, limit=100.0)`: store `self.sensor_id`, `self.value`, and `self.limit`\n- `is_alarm(self)`: return `True` when `self.value > self.limit`, else `False`\n- `apply_offset(self, delta)`: add `delta` to `self.value` and return the updated `self.value`\n- `__repr__(self)`: return `f\"SensorReading({self.sensor_id!r}, {self.value})\"`",
-      "skills": [
-        "classes_primer"
-      ],
-      "prerequisites": [
-        "dsa-w01-onboard"
-      ],
-      "review_prerequisites": [
-        "cp1:functions",
-        "cp2:adv_funcs"
-      ],
-      "starter": "class SensorReading:\n    def __init__(self, sensor_id, value, limit=100.0):\n        # Store attributes on self\n        pass\n\n    def is_alarm(self):\n        pass\n\n    def apply_offset(self, delta):\n        pass\n\n    def __repr__(self):\n        pass\n",
-      "starter_code": "class SensorReading:\n    def __init__(self, sensor_id, value, limit=100.0):\n        # Store attributes on self\n        pass\n\n    def is_alarm(self):\n        pass\n\n    def apply_offset(self, delta):\n        pass\n\n    def __repr__(self):\n        pass\n",
-      "tests": [
-        {
-          "name": "Stores attributes & repr",
-          "expr": "(lambda r: [r.sensor_id, r.value, r.limit, repr(r)])(SensorReading('T1', 72.5, 80.0))"
-        },
-        {
-          "name": "Alarm boundary & offset",
-          "expr": "(lambda r: [r.is_alarm(), r.apply_offset(10.0), r.is_alarm()])(SensorReading('T1', 75.0, 80.0))"
-        }
-      ],
-      "hints": [
-        "Every method inside a class takes `self` as its first parameter and reads/writes instance fields via `self.name`.",
-        "In `__repr__`, `{self.sensor_id!r}` puts quotes around the string ID automatically."
-      ],
-      "grader": {
-        "rpc": "grade_code_submission",
-        "mode": "function",
-        "harness": true,
-        "visible_tests": [
-          {
-            "name": "Stores attributes & repr",
-            "expr": "(lambda r: [r.sensor_id, r.value, r.limit, repr(r)])(SensorReading('T1', 72.5, 80.0))"
-          },
-          {
-            "name": "Alarm boundary & offset",
-            "expr": "(lambda r: [r.is_alarm(), r.apply_offset(10.0), r.is_alarm()])(SensorReading('T1', 75.0, 80.0))"
-          }
-        ]
-      },
-      "tags": [
-        "classes_primer"
-      ],
-      "structureType": "array",
-      "classContract": {
-        "className": "SensorReading",
-        "methods": [
-          {
-            "sig": "__init__(self, sensor_id, value, limit=100.0)",
-            "summary": "Store sensor_id, value, and limit on self."
-          },
-          {
-            "sig": "is_alarm(self)",
-            "summary": "Return True strictly when self.value > self.limit."
-          },
-          {
-            "sig": "apply_offset(self, delta)",
-            "summary": "Add delta to self.value in place and return the new value."
-          },
-          {
-            "sig": "__repr__(self)",
-            "summary": "Return \"SensorReading('<id>', <value>)\"."
-          }
-        ],
-        "invariants": [
-          "Each SensorReading instance holds its own attributes on self.",
-          "apply_offset mutates self.value and affects subsequent is_alarm() calls."
-        ]
-      },
-      "watchDriver": "r1 = SensorReading('T1', 74.0, 80.0)\nr2 = SensorReading('T2', 91.5, 80.0)\nreadings = [r1, r2]\nr1.apply_offset(10.0)\nreadings.append(SensorReading('T3', 60.0))\n",
-      "watchVar": "readings"
-    },
-    {
-      "id": "dsa-w01-trace-lookup",
+      "id": "dsa-w01-trace-scan",
       "course_id": "dsa",
       "week": 1,
       "w": 1,
@@ -447,43 +373,40 @@
       "activity_type": "trace_structure",
       "activity_family": "trace_structure",
       "kind": "trace_structure",
-      "title": "Watch It: SensorReading Log & Linear Scan",
-      "q": "Step through Trace It to watch `SensorLog` store `SensorReading` objects and scan for missing ID `'Z9'`. If the number of stored readings doubles from `n` to `2n`, how does the worst-case number of scan comparisons change?",
-      "prompt": "Step through Trace It to watch `SensorLog` store `SensorReading` objects and scan for missing ID `'Z9'`. If the number of stored readings doubles from `n` to `2n`, how does the worst-case number of scan comparisons change?",
-      "code": "class SensorReading:\n    def __init__(self, sid, temp):\n        self.sid = sid\n        self.temp = temp\n    def __repr__(self):\n        return f\"{self.sid}:{self.temp}C\"\n\nclass SensorLog:\n    def __init__(self):\n        self.items = []\n    def add(self, reading):\n        self.items.append(reading)\n    def find(self, target_sid):\n        for r in self.items:\n            if r.sid == target_sid:\n                return r\n        return None\n",
+      "title": "Watch It: Tracing a Linear Scan on a List",
+      "q": "Step through Trace It to watch `linear_scan(sensor_ids, 'Z9')` inspect each element of the plain Python list `sensor_ids` one slot at a time when `'Z9'` is absent. If the list grows from `n` items to `2n` items, how does the worst-case number of inspected items change?",
+      "prompt": "Step through Trace It to watch `linear_scan(sensor_ids, 'Z9')` inspect each element of the plain Python list `sensor_ids` one slot at a time when `'Z9'` is absent. If the list grows from `n` items to `2n` items, how does the worst-case number of inspected items change?",
+      "code": "def linear_scan(sensor_ids, target):\n    checked = []\n    for sid in sensor_ids:\n        checked.append(sid)\n        if sid == target:\n            return True, len(checked)\n    return False, len(checked)\n",
       "starter_code": "",
       "options": [
-        "Doubles (~2x comparisons) — O(n) linear growth",
-        "Stays constant (1 comparison) — O(1) growth",
-        "Quadruples (~4x comparisons) — O(n^2) growth",
-        "Increases by only 1 comparison — O(log n) growth"
+        "Doubles (~2x checks) — O(n) linear growth",
+        "Stays constant (1 check) — O(1) growth",
+        "Quadruples (~4x checks) — O(n^2) growth",
+        "Increases by only 1 check — O(log n) growth"
       ],
       "skills": [
-        "big_o",
-        "classes_primer"
+        "big_o"
       ],
       "prerequisites": [
-        "dsa-w01-classes-1"
+        "dsa-w01-onboard"
       ],
       "review_prerequisites": [
-        "cp1:lists"
+        "cp1:lists",
+        "cp1:loops"
       ],
       "hints": [
-        "When `'Z9'` is missing, `find()` must inspect every single item in `self.items` from start to end.",
-        "Doubling the list length doubles the number of loop iterations."
+        "Watch `checked` grow slot by slot: when `'Z9'` is missing, the loop must visit all `n` items from index 0 to `n - 1`.",
+        "Doubling the list length from `n` to `2n` doubles the number of loop iterations."
       ],
       "grader": {
         "rpc": "grade_quiz_answer",
         "mode": "trace_structure",
         "harness": false
       },
-      "tags": [
-        "classes_primer"
-      ],
       "structureType": "array",
-      "driver": "log = SensorLog()\nlog.add(SensorReading('T1', 64))\nlog.add(SensorReading('T2', 71))\nlog.add(SensorReading('T3', 68))\nlog.add(SensorReading('T4', 79))\nhit = log.find('Z9')\n",
-      "watchDriver": "log = SensorLog()\nlog.add(SensorReading('T1', 64))\nlog.add(SensorReading('T2', 71))\nlog.add(SensorReading('T3', 68))\nlog.add(SensorReading('T4', 79))\nhit = log.find('Z9')\n",
-      "watchVar": "log",
+      "driver": "sensor_ids = ['T1', 'T2', 'T3', 'T4']\nchecked = []\nfor sid in sensor_ids:\n    checked.append(sid)\n    if sid == 'Z9':\n        break\nfound, steps = linear_scan(sensor_ids, 'Z9')\n",
+      "watchDriver": "sensor_ids = ['T1', 'T2', 'T3', 'T4']\nchecked = []\nfor sid in sensor_ids:\n    checked.append(sid)\n    if sid == 'Z9':\n        break\nfound, steps = linear_scan(sensor_ids, 'Z9')\n",
+      "watchVar": "checked",
       "maxSteps": 30
     },
     {
@@ -500,22 +423,21 @@
       "estimated_minutes": 20,
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
-      "title": "Measure It: list vs set Lookup",
-      "prompt": "The starter function `count_active_faults(incoming_ids, known_faults)` checks `if sid in known_faults:` where `known_faults` is a `list`. Because `in` on a `list` scans linearly inside a loop over `incoming_ids`, total operations grow as O(n^2)!\n\n1. Click **Measure** first to see the quadratic curve.\n2. Convert `known_faults` to a `set` once before the loop so the whole check runs in **O(n)** under the op budget.\n3. Select the Big-O growth class of your fast implementation.",
-      "task": "The starter function `count_active_faults(incoming_ids, known_faults)` checks `if sid in known_faults:` where `known_faults` is a `list`. Because `in` on a `list` scans linearly inside a loop over `incoming_ids`, total operations grow as O(n^2)!\n\n1. Click **Measure** first to see the quadratic curve.\n2. Convert `known_faults` to a `set` once before the loop so the whole check runs in **O(n)** under the op budget.\n3. Select the Big-O growth class of your fast implementation.",
+      "title": "Measure It: list vs set Repeated Lookup",
+      "prompt": "The starter function `count_active_faults(incoming_ids, known_faults)` checks `if sid in known_faults:` where `known_faults` is a `list` of size `n` and `incoming_ids` has size `m`. Scanning a list inside a loop takes **O(m * n)** worst-case — which becomes **O(n^2)** when `m = n` (the driver case below)!\n\n1. Click **Run & Measure** first to see the quadratic curve on `m = n` inputs.\n2. Convert `known_faults` to a Python `set` **once before the loop** (`O(n)` expected upfront build + `m` checks at `O(1)` expected each -> **O(n + m) expected**, or **O(n) expected** when `m = n`) so your code stays under the op budget.\n3. Select the Big-O growth class of your fast implementation for `m = n`.",
+      "task": "The starter function `count_active_faults(incoming_ids, known_faults)` checks `if sid in known_faults:` where `known_faults` is a `list` of size `n` and `incoming_ids` has size `m`. Scanning a list inside a loop takes **O(m * n)** worst-case — which becomes **O(n^2)** when `m = n` (the driver case below)!\n\n1. Click **Run & Measure** first to see the quadratic curve on `m = n` inputs.\n2. Convert `known_faults` to a Python `set` **once before the loop** (`O(n)` expected upfront build + `m` checks at `O(1)` expected each -> **O(n + m) expected**, or **O(n) expected** when `m = n`) so your code stays under the op budget.\n3. Select the Big-O growth class of your fast implementation for `m = n`.",
       "skills": [
         "big_o",
         "benchmark"
       ],
       "prerequisites": [
-        "dsa-w01-trace-lookup"
+        "dsa-w01-onboard"
       ],
       "review_prerequisites": [
-        "cp1:lists",
-        "cp1:dicts"
+        "cp1:lists"
       ],
-      "starter": "def count_active_faults(incoming_ids, known_faults):\n    # Currently O(n^2): checking membership in a list inside a loop!\n    total = 0\n    for sid in incoming_ids:\n        if sid in known_faults:\n            total += 1\n    return total\n",
-      "starter_code": "def count_active_faults(incoming_ids, known_faults):\n    # Currently O(n^2): checking membership in a list inside a loop!\n    total = 0\n    for sid in incoming_ids:\n        if sid in known_faults:\n            total += 1\n    return total\n",
+      "starter": "def count_active_faults(incoming_ids, known_faults):\n    # Currently O(m * n) worst-case (O(n^2) when m = n): scans list inside loop!\n    total = 0\n    for sid in incoming_ids:\n        if sid in known_faults:\n            total += 1\n    return total\n",
+      "starter_code": "def count_active_faults(incoming_ids, known_faults):\n    # Currently O(m * n) worst-case (O(n^2) when m = n): scans list inside loop!\n    total = 0\n    for sid in incoming_ids:\n        if sid in known_faults:\n            total += 1\n    return total\n",
       "readOnlyCode": false,
       "sizes": [
         20,
@@ -537,8 +459,8 @@
         }
       ],
       "hints": [
-        "Build `fault_set = set(known_faults)` once before the `for` loop (not inside the loop!).",
-        "Each `sid in fault_set` check is O(1) average time, so n checks take O(n) total."
+        "Build `fault_set = set(known_faults)` once BEFORE the `for` loop (rebuilding `set(known_faults)` inside the loop stays O(m * n)!).",
+        "Upfront build is O(n) expected and each `sid in fault_set` check is O(1) expected, giving O(n + m) expected total — which is O(n) when m = n."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -558,7 +480,7 @@
       "opBudget": {
         "n": 320,
         "maxOps": 12000,
-        "label": "O(n) set lookup budget at n=320"
+        "label": "O(n) expected set lookup budget at n=320"
       },
       "compareSeries": {
         "label": "Naive list scan O(n^2)",
@@ -567,49 +489,47 @@
       }
     },
     {
-      "id": "dsa-w01-build-fault-registry",
+      "id": "dsa-w01-prac-set-basics",
       "course_id": "dsa",
       "week": 1,
       "w": 1,
       "topic": "dsa_w01_measure",
       "topicId": "dsa_w01_measure",
-      "part": "CORE",
-      "difficulty": 2,
-      "diff": 2,
-      "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
-      "activity_type": "build_structure",
-      "activity_family": "build_structure",
-      "title": "Build It: FaultRegistry (O(1) Set Lookup)",
-      "prompt": "Implement `FaultRegistry(initial_codes=None)` backed by a Python `set` (`self._codes`) for O(1) fault lookup:\n- `__init__(self, initial_codes=None)`: initialize `self._codes` from `initial_codes` if given, else empty `set()`\n- `add(self, code)`: register `code`\n- `remove(self, code)`: discard `code` safely (do NOT raise an error if missing)\n- `has(self, code)`: return `True` if active, else `False`\n- `__len__(self)`: return number of unique active codes\n- `all_sorted(self)`: return `sorted(self._codes)`",
-      "task": "Implement `FaultRegistry(initial_codes=None)` backed by a Python `set` (`self._codes`) for O(1) fault lookup:\n- `__init__(self, initial_codes=None)`: initialize `self._codes` from `initial_codes` if given, else empty `set()`\n- `add(self, code)`: register `code`\n- `remove(self, code)`: discard `code` safely (do NOT raise an error if missing)\n- `has(self, code)`: return `True` if active, else `False`\n- `__len__(self)`: return number of unique active codes\n- `all_sorted(self)`: return `sorted(self._codes)`",
+      "part": "PRACTICE",
+      "difficulty": 1,
+      "diff": 1,
+      "difficultyLabel": "basic",
+      "estimated_minutes": 10,
+      "activity_type": "code",
+      "activity_family": "code",
+      "title": "Python Set Basics: Apply Fault Events",
+      "prompt": "Practice Python `set` operations using a plain function (no classes needed!).\n\nWrite `apply_fault_events(initial_codes, events)`:\n- Initialize `active = set(initial_codes)` (an empty `set()` if `initial_codes` is empty).\n- Each entry in `events` is a tuple `(action, code)` where `action` is `'ADD'` or `'CLEAR'`.\n- On `'ADD'`, add `code` to `active` with `.add(code)`.\n- On `'CLEAR'`, remove `code` safely with `.discard(code)` so clearing a missing code never raises `KeyError`.\n- Return `sorted(active)` (make sure falsy ID `0` is handled properly!).",
+      "task": "Practice Python `set` operations using a plain function (no classes needed!).\n\nWrite `apply_fault_events(initial_codes, events)`:\n- Initialize `active = set(initial_codes)` (an empty `set()` if `initial_codes` is empty).\n- Each entry in `events` is a tuple `(action, code)` where `action` is `'ADD'` or `'CLEAR'`.\n- On `'ADD'`, add `code` to `active` with `.add(code)`.\n- On `'CLEAR'`, remove `code` safely with `.discard(code)` so clearing a missing code never raises `KeyError`.\n- Return `sorted(active)` (make sure falsy ID `0` is handled properly!).",
       "skills": [
-        "classes_primer",
-        "big_o",
         "benchmark"
       ],
       "prerequisites": [
-        "dsa-w01-classes-1"
+        "dsa-w01-measure-list-vs-set"
       ],
       "review_prerequisites": [
-        "cp1:dicts",
-        "cp2:adv_funcs"
+        "cp1:lists",
+        "cp1:loops"
       ],
-      "starter": "class FaultRegistry:\n    def __init__(self, initial_codes=None):\n        self._codes = set()\n        # TODO: load initial_codes if provided\n\n    def add(self, code):\n        pass\n\n    def remove(self, code):\n        pass\n\n    def has(self, code):\n        pass\n\n    def __len__(self):\n        pass\n\n    def all_sorted(self):\n        pass\n",
-      "starter_code": "class FaultRegistry:\n    def __init__(self, initial_codes=None):\n        self._codes = set()\n        # TODO: load initial_codes if provided\n\n    def add(self, code):\n        pass\n\n    def remove(self, code):\n        pass\n\n    def has(self, code):\n        pass\n\n    def __len__(self):\n        pass\n\n    def all_sorted(self):\n        pass\n",
+      "starter": "def apply_fault_events(initial_codes, events):\n    # Use set(), .add(), and .discard() — return sorted list of active codes.\n    active = set(initial_codes)\n    # TODO: process ('ADD', code) and ('CLEAR', code) tuples in events\n    return sorted(active)\n",
+      "starter_code": "def apply_fault_events(initial_codes, events):\n    # Use set(), .add(), and .discard() — return sorted list of active codes.\n    active = set(initial_codes)\n    # TODO: process ('ADD', code) and ('CLEAR', code) tuples in events\n    return sorted(active)\n",
       "tests": [
         {
-          "name": "Add, deduplicate, and check membership",
-          "expr": "(lambda r: (r.add('E2'), r.add('E1'), [len(r), r.has('E2'), r.has('E9'), r.all_sorted()])[-1])(FaultRegistry(['E1', 'E3']))"
+          "name": "Add, deduplicate, and safely discard missing code",
+          "expr": "apply_fault_events(['E1', 'E3'], [('ADD', 'E2'), ('ADD', 'E1'), ('CLEAR', 'E9'), ('CLEAR', 'E3')])"
         },
         {
-          "name": "Safe remove on existing and missing code",
-          "expr": "(lambda r: (r.remove('E2'), r.remove('NOPE'), [len(r), r.all_sorted()])[-1])(FaultRegistry(['E2', 'E5']))"
+          "name": "Handles empty initial list and falsy ID 0",
+          "expr": "apply_fault_events([], [('ADD', 0), ('ADD', 2), ('CLEAR', 99)])"
         }
       ],
       "hints": [
-        "Use `self._codes.discard(code)` instead of `.remove(code)` so missing codes never raise `KeyError`.",
-        "Return `code in self._codes` in `has()` for O(1) set lookup."
+        "Use `active.discard(code)` rather than `active.remove(code)` so clearing an absent code never raises `KeyError`.",
+        "Remember `0` is a valid code — check `if action == 'ADD':` / `elif action == 'CLEAR':`, never `if code:`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -617,54 +537,16 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Add, deduplicate, and check membership",
-            "expr": "(lambda r: (r.add('E2'), r.add('E1'), [len(r), r.has('E2'), r.has('E9'), r.all_sorted()])[-1])(FaultRegistry(['E1', 'E3']))"
+            "name": "Add, deduplicate, and safely discard missing code",
+            "expr": "apply_fault_events(['E1', 'E3'], [('ADD', 'E2'), ('ADD', 'E1'), ('CLEAR', 'E9'), ('CLEAR', 'E3')])"
           },
           {
-            "name": "Safe remove on existing and missing code",
-            "expr": "(lambda r: (r.remove('E2'), r.remove('NOPE'), [len(r), r.all_sorted()])[-1])(FaultRegistry(['E2', 'E5']))"
+            "name": "Handles empty initial list and falsy ID 0",
+            "expr": "apply_fault_events([], [('ADD', 0), ('ADD', 2), ('CLEAR', 99)])"
           }
         ]
       },
-      "tags": [
-        "classes_primer"
-      ],
-      "structureType": "array",
-      "classContract": {
-        "className": "FaultRegistry",
-        "methods": [
-          {
-            "sig": "__init__(self, initial_codes=None)",
-            "summary": "Create self._codes set safely using None sentinel."
-          },
-          {
-            "sig": "add(self, code)",
-            "summary": "Add a fault code in O(1)."
-          },
-          {
-            "sig": "remove(self, code)",
-            "summary": "Remove a fault code if present without raising KeyError."
-          },
-          {
-            "sig": "has(self, code)",
-            "summary": "Return True if code is active in O(1)."
-          },
-          {
-            "sig": "__len__(self)",
-            "summary": "Return count of unique active codes."
-          },
-          {
-            "sig": "all_sorted(self)",
-            "summary": "Return sorted list of active codes."
-          }
-        ],
-        "invariants": [
-          "No duplicate fault codes are stored.",
-          "Removing an absent code is a safe no-op."
-        ]
-      },
-      "watchDriver": "reg = FaultRegistry(['E4', 'E1'])\nreg.add('E2')\nreg.add('E1')\nreg.remove('E9')\nactive = reg.all_sorted()\n",
-      "watchVar": "active"
+      "fn": "apply_fault_events"
     },
     {
       "id": "dsa-w01-prac-growth-classes",
@@ -682,20 +564,19 @@
       "activity_family": "quiz",
       "kind": "concept",
       "title": "Match Doubling Ratio to Big-O Class",
-      "q": "You measure an algorithm with `count_ops`:\n- At `n = 100`: ~10,200 ops\n- At `n = 200`: ~40,400 ops\n- At `n = 400`: ~160,800 ops\n\nWhich Big-O growth class best describes this curve?",
-      "prompt": "You measure an algorithm with `count_ops`:\n- At `n = 100`: ~10,200 ops\n- At `n = 200`: ~40,400 ops\n- At `n = 400`: ~160,800 ops\n\nWhich Big-O growth class best describes this curve?",
+      "q": "You measure an algorithm in PyQuest Complexity Lab and get these estimated operation counts:\n- At `n = 100`: ~10,200 ops\n- At `n = 200`: ~40,400 ops\n- At `n = 400`: ~160,800 ops\n\nWhich Big-O growth class best describes this curve?",
+      "prompt": "You measure an algorithm in PyQuest Complexity Lab and get these estimated operation counts:\n- At `n = 100`: ~10,200 ops\n- At `n = 200`: ~40,400 ops\n- At `n = 400`: ~160,800 ops\n\nWhich Big-O growth class best describes this curve?",
       "code": "",
       "starter_code": "",
       "options": [
         "O(n^2)",
         "O(n)",
+        "O(1)",
         "O(n log n)",
-        "O(log n)",
-        "O(1)"
+        "O(log n)"
       ],
       "skills": [
-        "big_o",
-        "benchmark"
+        "big_o"
       ],
       "prerequisites": [
         "dsa-w01-measure-list-vs-set"
@@ -703,7 +584,7 @@
       "review_prerequisites": [],
       "hints": [
         "Divide the ops at `n = 200` by the ops at `n = 100`: `40400 / 10200 ≈ 4`.",
-        "When doubling `n` multiplies work by `2^2 = 4`, the growth is quadratic: O(n^2)."
+        "When doubling `n` multiplies work by roughly `4x`, the growth is quadratic: O(n^2)."
       ],
       "grader": {
         "rpc": "grade_quiz_answer",
@@ -712,53 +593,7 @@
       }
     },
     {
-      "id": "dsa-w01-prac-classes-self",
-      "course_id": "dsa",
-      "week": 1,
-      "w": 1,
-      "topic": "dsa_w01_measure",
-      "topicId": "dsa_w01_measure",
-      "part": "PRACTICE",
-      "difficulty": 1,
-      "diff": 1,
-      "difficultyLabel": "basic",
-      "estimated_minutes": 10,
-      "activity_type": "predict",
-      "activity_family": "quiz",
-      "kind": "predict",
-      "title": "Classes Primer: Tracing self & __repr__",
-      "q": "What does this `MotorNode` class snippet print?",
-      "prompt": "What does this `MotorNode` class snippet print?",
-      "code": "class MotorNode:\n    def __init__(self, name, rpm=0):\n        self.name = name\n        self.rpm = rpm\n\n    def boost(self, delta):\n        self.rpm += delta\n\n    def __repr__(self):\n        return f\"{self.name}@{self.rpm}\"\n\nm1 = MotorNode('M1', 100)\nm2 = MotorNode('M2')\nm1.boost(50)\nprint(m1, m2)\n",
-      "starter_code": "",
-      "options": [
-        "M1@150 M2@0",
-        "M1@150 M2@50",
-        "M1@100 M2@0",
-        "M1@50 M2@0"
-      ],
-      "skills": [
-        "classes_primer"
-      ],
-      "prerequisites": [
-        "dsa-w01-classes-1"
-      ],
-      "review_prerequisites": [],
-      "hints": [
-        "`m1.boost(50)` passes `m1` as `self`, so only `m1.rpm` increases from 100 to 150.",
-        "`m2` used the default `rpm=0` and was never boosted."
-      ],
-      "grader": {
-        "rpc": "grade_quiz_answer",
-        "mode": "quiz",
-        "harness": false
-      },
-      "tags": [
-        "classes_primer"
-      ]
-    },
-    {
-      "id": "dsa-w01-prac-edge-registry",
+      "id": "dsa-w01-prac-measurement-tools",
       "course_id": "dsa",
       "week": 1,
       "w": 1,
@@ -768,78 +603,36 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
-      "activity_type": "build_structure",
-      "activity_family": "build_structure",
-      "title": "Edge Cases: UniqueBatchCounter",
-      "prompt": "Build `UniqueBatchCounter` to track streamed sensor IDs with O(1) duplicate detection:\n- `__init__(self)`: initialize empty `self._seen = set()` and `self._total = 0`\n- `record(self, item_id)`: increment total count, add `item_id` to `self._seen`, and return `True` if this was a **new** ID or `False` if already seen\n- `seen(self, item_id)`: return `bool` in O(1)\n- `unique_count(self)`: return number of distinct IDs\n- `total_count(self)`: return total `record()` calls (including duplicates)",
-      "task": "Build `UniqueBatchCounter` to track streamed sensor IDs with O(1) duplicate detection:\n- `__init__(self)`: initialize empty `self._seen = set()` and `self._total = 0`\n- `record(self, item_id)`: increment total count, add `item_id` to `self._seen`, and return `True` if this was a **new** ID or `False` if already seen\n- `seen(self, item_id)`: return `bool` in O(1)\n- `unique_count(self)`: return number of distinct IDs\n- `total_count(self)`: return total `record()` calls (including duplicates)",
+      "estimated_minutes": 10,
+      "activity_type": "concept",
+      "activity_family": "quiz",
+      "kind": "concept",
+      "title": "Four Performance Tools: What Each One Shows",
+      "q": "A teammate runs PyQuest Complexity Lab on sizes `n = 20..320` and says: \"These numbers mathematically prove our function is O(n) and guarantee it will meet a 1 ms STM32 motor-control deadline.\" Which engineering response is accurate?",
+      "prompt": "A teammate runs PyQuest Complexity Lab on sizes `n = 20..320` and says: \"These numbers mathematically prove our function is O(n) and guarantee it will meet a 1 ms STM32 motor-control deadline.\" Which engineering response is accurate?",
+      "code": "",
+      "starter_code": "",
+      "options": [
+        "PyQuest's cost model gives repeatable empirical evidence on tested sizes, not a formal Big-O proof or real MCU worst-case timing",
+        "PyQuest counts exact STM32 clock cycles, so 320 items certifies a 1 ms real-time loop",
+        "Timing a single lookup once with time.time() proves worst-case Big-O complexity",
+        "Big-O analysis gives exact milliseconds on every CPU without measuring"
+      ],
       "skills": [
-        "big_o",
-        "classes_primer"
+        "benchmark"
       ],
       "prerequisites": [
-        "dsa-w01-build-fault-registry"
+        "dsa-w01-measure-list-vs-set"
       ],
       "review_prerequisites": [],
-      "starter": "class UniqueBatchCounter:\n    def __init__(self):\n        self._seen = set()\n        self._total = 0\n\n    def record(self, item_id):\n        pass\n\n    def seen(self, item_id):\n        pass\n\n    def unique_count(self):\n        pass\n\n    def total_count(self):\n        pass\n",
-      "starter_code": "class UniqueBatchCounter:\n    def __init__(self):\n        self._seen = set()\n        self._total = 0\n\n    def record(self, item_id):\n        pass\n\n    def seen(self, item_id):\n        pass\n\n    def unique_count(self):\n        pass\n\n    def total_count(self):\n        pass\n",
-      "tests": [
-        {
-          "name": "Empty counter starts at zero",
-          "expr": "(lambda c: [c.unique_count(), c.total_count(), c.seen('S1')])(UniqueBatchCounter())"
-        },
-        {
-          "name": "Duplicates return False and bump total only",
-          "expr": "(lambda c: [c.record('A'), c.record('B'), c.record('A'), c.unique_count(), c.total_count()])(UniqueBatchCounter())"
-        }
-      ],
       "hints": [
-        "Check `is_new = item_id not in self._seen` BEFORE calling `self._seen.add(item_id)`.",
-        "Remember `0` and `None` are valid IDs — never test truthiness with `if item_id:`!"
+        "Keep the 4 tools separate: Big-O math, PyQuest's estimated operation-cost model, batched time.perf_counter(), and MCU hardware timing.",
+        "Testing finite sizes like n = 20..320 provides clean empirical evidence, never a formal proof or hardware WCET certification."
       ],
       "grader": {
-        "rpc": "grade_code_submission",
-        "mode": "function",
-        "harness": true,
-        "visible_tests": [
-          {
-            "name": "Empty counter starts at zero",
-            "expr": "(lambda c: [c.unique_count(), c.total_count(), c.seen('S1')])(UniqueBatchCounter())"
-          },
-          {
-            "name": "Duplicates return False and bump total only",
-            "expr": "(lambda c: [c.record('A'), c.record('B'), c.record('A'), c.unique_count(), c.total_count()])(UniqueBatchCounter())"
-          }
-        ]
-      },
-      "tags": [
-        "classes_primer"
-      ],
-      "structureType": "array",
-      "classContract": {
-        "className": "UniqueBatchCounter",
-        "methods": [
-          {
-            "sig": "record(self, item_id)",
-            "summary": "Record item_id; return True if first time seen, False if duplicate."
-          },
-          {
-            "sig": "seen(self, item_id)",
-            "summary": "Return True if item_id was recorded."
-          },
-          {
-            "sig": "unique_count(self)",
-            "summary": "Return count of distinct item IDs."
-          },
-          {
-            "sig": "total_count(self)",
-            "summary": "Return total number of record() calls."
-          }
-        ],
-        "invariants": [
-          "0 <= unique_count() <= total_count()"
-        ]
+        "rpc": "grade_quiz_answer",
+        "mode": "quiz",
+        "harness": false
       }
     },
     {
@@ -853,12 +646,12 @@
       "difficulty": 3,
       "diff": 3,
       "difficultyLabel": "challenging",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
       "title": "Beat the Reference: O(n) Duplicate Sensor ID Detector",
-      "prompt": "The starter `find_duplicate_ids(ids)` compares every pair `(i, j)` in a nested loop — **O(n^2)**!\n\nRewrite `find_duplicate_ids(ids)` to return a **sorted list of unique IDs that appear at least twice** using a single O(n) pass with `set`s so it stays under the strict server operation budget at `n = 320`, then classify its growth class.",
-      "task": "The starter `find_duplicate_ids(ids)` compares every pair `(i, j)` in a nested loop — **O(n^2)**!\n\nRewrite `find_duplicate_ids(ids)` to return a **sorted list of unique IDs that appear at least twice** using a single O(n) pass with `set`s so it stays under the strict server operation budget at `n = 320`, then classify its growth class.",
+      "prompt": "The starter `find_duplicate_ids(ids)` scans earlier items in a nested loop — **O(n^2)**!\n\n1. Click **Run & Measure** first to see the quadratic baseline.\n2. Rewrite `find_duplicate_ids(ids)` to return a list of **unique IDs that appear at least twice, in the order they first repeat**, using a single pass with two sets (`seen` and `recorded`) and **NO `sorted()` call**, so it achieves genuine **O(n) expected** complexity under the op budget at `n = 320`.\n3. Select the Big-O growth class of your fast implementation.\n\n*Why no `sorted()`?* Sorting `k` unique duplicates would add `O(k log k)` work — making worst-case complexity `O(n log n)` when half the items repeat!",
+      "task": "The starter `find_duplicate_ids(ids)` scans earlier items in a nested loop — **O(n^2)**!\n\n1. Click **Run & Measure** first to see the quadratic baseline.\n2. Rewrite `find_duplicate_ids(ids)` to return a list of **unique IDs that appear at least twice, in the order they first repeat**, using a single pass with two sets (`seen` and `recorded`) and **NO `sorted()` call**, so it achieves genuine **O(n) expected** complexity under the op budget at `n = 320`.\n3. Select the Big-O growth class of your fast implementation.\n\n*Why no `sorted()`?* Sorting `k` unique duplicates would add `O(k log k)` work — making worst-case complexity `O(n log n)` when half the items repeat!",
       "skills": [
         "big_o",
         "benchmark"
@@ -867,8 +660,8 @@
         "dsa-w01-measure-list-vs-set"
       ],
       "review_prerequisites": [],
-      "starter": "def find_duplicate_ids(ids):\n    # Slow O(n^2) baseline: compares every pair\n    dups = set()\n    for i in range(len(ids)):\n        for j in range(i + 1, len(ids)):\n            if ids[i] == ids[j]:\n                dups.add(ids[i])\n    return sorted(dups)\n",
-      "starter_code": "def find_duplicate_ids(ids):\n    # Slow O(n^2) baseline: compares every pair\n    dups = set()\n    for i in range(len(ids)):\n        for j in range(i + 1, len(ids)):\n            if ids[i] == ids[j]:\n                dups.add(ids[i])\n    return sorted(dups)\n",
+      "starter": "def find_duplicate_ids(ids):\n    # Slow O(n^2) baseline: scans earlier positions for every item\n    result = []\n    for i in range(len(ids)):\n        item = ids[i]\n        seen_before = False\n        for j in range(i):\n            if ids[j] == item:\n                seen_before = True\n                break\n        if seen_before and item not in result:\n            result.append(item)\n    return result\n",
+      "starter_code": "def find_duplicate_ids(ids):\n    # Slow O(n^2) baseline: scans earlier positions for every item\n    result = []\n    for i in range(len(ids)):\n        item = ids[i]\n        seen_before = False\n        for j in range(i):\n            if ids[j] == item:\n                seen_before = True\n                break\n        if seen_before and item not in result:\n            result.append(item)\n    return result\n",
       "readOnlyCode": false,
       "sizes": [
         20,
@@ -881,17 +674,21 @@
       "askGrowthClass": true,
       "tests": [
         {
-          "name": "Finds and sorts unique duplicates",
+          "name": "Returns unique duplicates in order of first repeat",
           "expr": "find_duplicate_ids(['S3', 'S1', 'S3', 'S2', 'S1', 'S1'])"
         },
         {
           "name": "No duplicates returns empty list",
           "expr": "find_duplicate_ids([10, 20, 30])"
+        },
+        {
+          "name": "Handles falsy ID 0 safely",
+          "expr": "find_duplicate_ids([0, 5, 0, 5, 0])"
         }
       ],
       "hints": [
-        "Keep two sets: `seen` for IDs encountered at least once, and `dups` for IDs seen a second time.",
-        "Sorting only the small `dups` set at the end keeps the scan O(n) on typical inputs with few duplicates."
+        "Keep two sets (`seen = set()`, `recorded = set()`) and an output list `result = []`.",
+        "When `item in seen` and `item not in recorded`, add `item` to `recorded` and append it to `result` — no `sorted()` call needed!"
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -899,23 +696,27 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Finds and sorts unique duplicates",
+            "name": "Returns unique duplicates in order of first repeat",
             "expr": "find_duplicate_ids(['S3', 'S1', 'S3', 'S2', 'S1', 'S1'])"
           },
           {
             "name": "No duplicates returns empty list",
             "expr": "find_duplicate_ids([10, 20, 30])"
+          },
+          {
+            "name": "Handles falsy ID 0 safely",
+            "expr": "find_duplicate_ids([0, 5, 0, 5, 0])"
           }
         ]
       },
       "opBudget": {
         "n": 320,
         "maxOps": 15000,
-        "label": "O(n) duplicate detector budget at n=320"
+        "label": "O(n) expected duplicate detector budget at n=320"
       },
       "compareSeries": {
         "label": "Nested loop O(n^2)",
-        "code": "def find_duplicate_ids(ids):\n    dups = set()\n    for i in range(len(ids)):\n        for j in range(i + 1, len(ids)):\n            if ids[i] == ids[j]:\n                dups.add(ids[i])\n    return sorted(dups)\n",
+        "code": "def find_duplicate_ids(ids):\n    result = []\n    for i in range(len(ids)):\n        item = ids[i]\n        seen_before = False\n        for j in range(i):\n            if ids[j] == item:\n                seen_before = True\n                break\n        if seen_before and item not in result:\n            result.append(item)\n    return result\n",
         "driverTemplate": "ids = list(range(n)) + [n - 1, 0]\ndups = find_duplicate_ids(ids)\n"
       }
     },
@@ -934,8 +735,8 @@
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
       "title": "Complexity Lab: Triangular Pair Loop Analysis",
-      "prompt": "Notice that `count_close_pairs(readings, tol)` runs its inner loop from `j = i + 1` to `n - 1` (roughly `n * (n - 1) / 2` pairs — half of a full `n x n` square).\n\nRun **Measure** across `n = [20, 40, 80, 160]` and determine its Big-O growth class. Does the constant factor `1/2` change the Big-O class?",
-      "task": "Notice that `count_close_pairs(readings, tol)` runs its inner loop from `j = i + 1` to `n - 1` (roughly `n * (n - 1) / 2` pairs — half of a full `n x n` square).\n\nRun **Measure** across `n = [20, 40, 80, 160]` and determine its Big-O growth class. Does the constant factor `1/2` change the Big-O class?",
+      "prompt": "Notice that `count_close_pairs(readings, tol)` runs its inner loop from `j = i + 1` to `n - 1` (roughly `n * (n - 1) / 2` pairs — half of a full `n x n` square).\n\nClick **Run & Measure** across `n = [20, 40, 80, 160]` and determine its Big-O growth class. Does the constant factor `1/2` change the Big-O class?",
+      "task": "Notice that `count_close_pairs(readings, tol)` runs its inner loop from `j = i + 1` to `n - 1` (roughly `n * (n - 1) / 2` pairs — half of a full `n x n` square).\n\nClick **Run & Measure** across `n = [20, 40, 80, 160]` and determine its Big-O growth class. Does the constant factor `1/2` change the Big-O class?",
       "skills": [
         "big_o",
         "benchmark"
@@ -962,7 +763,7 @@
         }
       ],
       "hints": [
-        "Compare the measured ops at `n = 80` vs `n = 160`: doubling `n` still multiplies ops by ~4x.",
+        "Compare the estimated ops at `n = 80` vs `n = 160`: doubling `n` still multiplies ops by ~4x.",
         "Big-O drops constant factors like `1/2`: `(n^2 - n) / 2` is still O(n^2)."
       ],
       "grader": {
@@ -991,15 +792,14 @@
       "estimated_minutes": 15,
       "activity_type": "checkpoint",
       "activity_family": "checkpoint",
-      "title": "Week 1 Checkpoint · Measuring Cost & Classes Primer",
-      "prompt": "Complete Week 1 Checkpoint. Each variant pairs a hidden-test class implementation with growth-class checks graded on the server.",
+      "title": "Week 1 Checkpoint · Measuring Cost, Growth & Python Sets",
+      "prompt": "Complete Week 1 Checkpoint. Each variant pairs conceptual growth and measurement checks with a pure-function coding task graded on the server (no Python classes yet).",
       "starter_code": "",
       "randomized": true,
       "variant_count": 3,
       "skills": [
         "big_o",
-        "benchmark",
-        "classes_primer"
+        "benchmark"
       ],
       "prerequisites": [],
       "review_prerequisites": [],
@@ -1022,16 +822,15 @@
               "activity_family": "quiz",
               "kind": "concept",
               "title": "Growth Class from Operation Table",
-              "q": "An algorithm runs ~120 ops at n = 10, ~480 ops at n = 20, and ~1,920 ops at n = 40. What is its growth class?",
-              "prompt": "An algorithm runs ~120 ops at n = 10, ~480 ops at n = 20, and ~1,920 ops at n = 40. What is its growth class?",
+              "q": "An algorithm runs ~120 estimated ops at n = 10, ~480 ops at n = 20, and ~1,920 ops at n = 40. What is its growth class?",
+              "prompt": "An algorithm runs ~120 estimated ops at n = 10, ~480 ops at n = 20, and ~1,920 ops at n = 40. What is its growth class?",
               "code": "",
               "starter_code": "",
               "options": [
                 "O(n^2)",
                 "O(n)",
-                "O(n log n)",
-                "O(log n)",
-                "O(1)"
+                "O(1)",
+                "O(n log n)"
               ],
               "skills": [
                 "big_o"
@@ -1053,22 +852,23 @@
               "difficulty": 1,
               "diff": 1,
               "difficultyLabel": "basic",
-              "activity_type": "predict",
+              "activity_type": "concept",
               "activity_family": "quiz",
-              "kind": "predict",
-              "title": "Classes Primer Trace",
-              "q": "What does this class snippet print?",
-              "prompt": "What does this class snippet print?",
-              "code": "class Gauge:\n    def __init__(self, v):\n        self.v = v\n    def add(self, d):\n        self.v += d\n    def __repr__(self):\n        return f'G({self.v})'\ng = Gauge(10)\ng.add(5)\nprint(g)\n",
+              "kind": "concept",
+              "title": "Safe Empty Set & Discard",
+              "q": "Which snippet creates an empty Python `set` for O(1) expected membership checks and safely removes code `'E9'` even if it is absent?",
+              "prompt": "Which snippet creates an empty Python `set` for O(1) expected membership checks and safely removes code `'E9'` even if it is absent?",
+              "code": "",
               "starter_code": "",
               "options": [
-                "G(15)",
-                "G(10)",
-                "G(5)",
-                "Gauge(15)"
+                "codes = set(); codes.discard('E9')",
+                "codes = {}; codes.discard('E9')",
+                "codes = set(); codes.remove('E9')",
+                "codes = []; codes.discard('E9')"
               ],
               "skills": [
-                "classes_primer"
+                "benchmark",
+                "big_o"
               ],
               "hints": [],
               "grader": {
@@ -1087,21 +887,21 @@
               "difficulty": 2,
               "diff": 2,
               "difficultyLabel": "intermediate",
-              "activity_type": "build_structure",
-              "activity_family": "build_structure",
-              "title": "Build AllowedIdSet Class",
-              "prompt": "Implement `AllowedIdSet` backed by a `set` with `allow(self, code)`, `revoke(self, code)` (safe if absent), `is_allowed(self, code)`, and `__len__(self)`.",
-              "task": "Implement `AllowedIdSet` backed by a `set` with `allow(self, code)`, `revoke(self, code)` (safe if absent), `is_allowed(self, code)`, and `__len__(self)`.",
+              "activity_type": "code",
+              "activity_family": "code",
+              "title": "Filter Allowed Sensor IDs with a Set",
+              "prompt": "Write a pure function `filter_allowed_ids(incoming, allowed)` that converts `allowed` to a `set` once before the loop and returns a new list containing every ID from `incoming` that appears in `allowed` (preserving incoming order and duplicates).",
+              "task": "Write a pure function `filter_allowed_ids(incoming, allowed)` that converts `allowed` to a `set` once before the loop and returns a new list containing every ID from `incoming` that appears in `allowed` (preserving incoming order and duplicates).",
               "skills": [
-                "classes_primer",
-                "big_o"
+                "big_o",
+                "benchmark"
               ],
-              "starter": "class AllowedIdSet:\n    def __init__(self):\n        self._ids = set()\n    def allow(self, code):\n        pass\n    def revoke(self, code):\n        pass\n    def is_allowed(self, code):\n        pass\n    def __len__(self):\n        pass\n",
-              "starter_code": "class AllowedIdSet:\n    def __init__(self):\n        self._ids = set()\n    def allow(self, code):\n        pass\n    def revoke(self, code):\n        pass\n    def is_allowed(self, code):\n        pass\n    def __len__(self):\n        pass\n",
+              "starter": "def filter_allowed_ids(incoming, allowed):\n    # Convert allowed to a set once, then filter incoming in O(n + m) expected.\n    pass\n",
+              "starter_code": "def filter_allowed_ids(incoming, allowed):\n    # Convert allowed to a set once, then filter incoming in O(n + m) expected.\n    pass\n",
               "tests": [
                 {
-                  "name": "Allow & check",
-                  "expr": "(lambda s: (s.allow('A1'), s.allow('A2'), [len(s), s.is_allowed('A1'), s.is_allowed('B9')])[-1])(AllowedIdSet())"
+                  "name": "Preserves order and duplicates",
+                  "expr": "filter_allowed_ids(['S1', 'S9', 'S2', 'S1'], ['S1', 'S2', 'S3'])"
                 }
               ],
               "hints": [],
@@ -1111,12 +911,12 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Allow & check",
-                    "expr": "(lambda s: (s.allow('A1'), s.allow('A2'), [len(s), s.is_allowed('A1'), s.is_allowed('B9')])[-1])(AllowedIdSet())"
+                    "name": "Preserves order and duplicates",
+                    "expr": "filter_allowed_ids(['S1', 'S9', 'S2', 'S1'], ['S1', 'S2', 'S3'])"
                   }
                 ]
               },
-              "structureType": "array"
+              "fn": "filter_allowed_ids"
             }
           ]
         },
@@ -1137,17 +937,16 @@
               "activity_type": "concept",
               "activity_family": "quiz",
               "kind": "concept",
-              "title": "Halving Search Growth Class",
-              "q": "A loop cuts the remaining search range in half on every iteration (n -> n/2 -> n/4 -> ... -> 1). What is its growth class?",
-              "prompt": "A loop cuts the remaining search range in half on every iteration (n -> n/2 -> n/4 -> ... -> 1). What is its growth class?",
+              "title": "Two-Input Lookup Cost: List vs Set",
+              "q": "A controller checks `m` incoming sensor IDs against a list of `n` fault codes. What is the complexity of (a) scanning the list on every query vs (b) building a `set` once and querying it `m` times?",
+              "prompt": "A controller checks `m` incoming sensor IDs against a list of `n` fault codes. What is the complexity of (a) scanning the list on every query vs (b) building a `set` once and querying it `m` times?",
               "code": "",
               "starter_code": "",
               "options": [
-                "O(log n)",
-                "O(1)",
-                "O(n)",
-                "O(n log n)",
-                "O(n^2)"
+                "List: O(m * n) worst-case; Set: O(n + m) expected",
+                "List: O(n) worst-case; Set: O(1) total including build",
+                "List: O(n + m) worst-case; Set: O(m * n) expected",
+                "Both are O(m * n) because both use the `in` operator"
               ],
               "skills": [
                 "big_o"
@@ -1166,26 +965,26 @@
               "w": 1,
               "topic": "dsa_w01_measure",
               "topicId": "dsa_w01_measure",
-              "difficulty": 2,
-              "diff": 2,
-              "difficultyLabel": "intermediate",
+              "difficulty": 1,
+              "diff": 1,
+              "difficultyLabel": "basic",
               "activity_type": "concept",
               "activity_family": "quiz",
               "kind": "concept",
-              "title": "Avoid Quadratic Membership",
-              "q": "You need to check whether each of `n` incoming sensor IDs exists in a collection of `n` valid IDs. Which collection gives O(n) total time?",
-              "prompt": "You need to check whether each of `n` incoming sensor IDs exists in a collection of `n` valid IDs. Which collection gives O(n) total time?",
+              "title": "Linear Scan Best vs Worst Case",
+              "q": "When scanning an unsorted Python `list` of `n` sensor IDs from index `0` to `n - 1`, how many elements are inspected in the best case vs the worst case?",
+              "prompt": "When scanning an unsorted Python `list` of `n` sensor IDs from index `0` to `n - 1`, how many elements are inspected in the best case vs the worst case?",
               "code": "",
               "starter_code": "",
               "options": [
-                "Convert valid IDs to a set once so each `in` check is O(1)",
-                "Keep valid IDs in an unsorted list and run `x in valid_list` inside the loop",
-                "Sort the incoming IDs on every iteration of the loop",
-                "Copy the list before every `in` check"
+                "Best case: 1 element (index 0); worst case: n elements (last item or missing)",
+                "Best case: 0 elements; worst case: n / 2 elements",
+                "Best case: n / 2 elements; worst case: n^2 elements",
+                "Always 1 element because lists have integer indices"
               ],
               "skills": [
-                "benchmark",
-                "big_o"
+                "big_o",
+                "benchmark"
               ],
               "hints": [],
               "grader": {
@@ -1204,21 +1003,21 @@
               "difficulty": 2,
               "diff": 2,
               "difficultyLabel": "intermediate",
-              "activity_type": "build_structure",
-              "activity_family": "build_structure",
-              "title": "Build AlertTracker Class",
-              "prompt": "Implement `AlertTracker` backed by a `set` with `trigger(self, tag)`, `clear(self, tag)` (safe if absent), `is_active(self, tag)`, and `active_count(self)`.",
-              "task": "Implement `AlertTracker` backed by a `set` with `trigger(self, tag)`, `clear(self, tag)` (safe if absent), `is_active(self, tag)`, and `active_count(self)`.",
+              "activity_type": "code",
+              "activity_family": "code",
+              "title": "Count Active Unique Alerts with a Set",
+              "prompt": "Write a pure function `count_unique_alerts(events)` where each event is a tuple `('ADD', tag)` or `('CLEAR', tag)`. Maintain a Python `set` using `.add()` and `.discard()` (safe if absent) and return the integer count of currently active unique alert tags.",
+              "task": "Write a pure function `count_unique_alerts(events)` where each event is a tuple `('ADD', tag)` or `('CLEAR', tag)`. Maintain a Python `set` using `.add()` and `.discard()` (safe if absent) and return the integer count of currently active unique alert tags.",
               "skills": [
-                "classes_primer",
+                "benchmark",
                 "big_o"
               ],
-              "starter": "class AlertTracker:\n    def __init__(self):\n        self._active = set()\n    def trigger(self, tag):\n        pass\n    def clear(self, tag):\n        pass\n    def is_active(self, tag):\n        pass\n    def active_count(self):\n        pass\n",
-              "starter_code": "class AlertTracker:\n    def __init__(self):\n        self._active = set()\n    def trigger(self, tag):\n        pass\n    def clear(self, tag):\n        pass\n    def is_active(self, tag):\n        pass\n    def active_count(self):\n        pass\n",
+              "starter": "def count_unique_alerts(events):\n    # Track active alerts in a set using .add() and .discard(), return len(active).\n    pass\n",
+              "starter_code": "def count_unique_alerts(events):\n    # Track active alerts in a set using .add() and .discard(), return len(active).\n    pass\n",
               "tests": [
                 {
-                  "name": "Trigger & check",
-                  "expr": "(lambda t: (t.trigger('TEMP'), t.trigger('TEMP'), [t.active_count(), t.is_active('TEMP'), t.is_active('VOLT')])[-1])(AlertTracker())"
+                  "name": "Add duplicates and discard absent/present tags",
+                  "expr": "count_unique_alerts([('ADD', 'TEMP'), ('ADD', 'TEMP'), ('ADD', 'VOLT'), ('CLEAR', 'NONE'), ('CLEAR', 'TEMP')])"
                 }
               ],
               "hints": [],
@@ -1228,12 +1027,12 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Trigger & check",
-                    "expr": "(lambda t: (t.trigger('TEMP'), t.trigger('TEMP'), [t.active_count(), t.is_active('TEMP'), t.is_active('VOLT')])[-1])(AlertTracker())"
+                    "name": "Add duplicates and discard absent/present tags",
+                    "expr": "count_unique_alerts([('ADD', 'TEMP'), ('ADD', 'TEMP'), ('ADD', 'VOLT'), ('CLEAR', 'NONE'), ('CLEAR', 'TEMP')])"
                   }
                 ]
               },
-              "structureType": "array"
+              "fn": "count_unique_alerts"
             }
           ]
         },
@@ -1255,16 +1054,15 @@
               "activity_family": "quiz",
               "kind": "concept",
               "title": "Single-Pass Set Lookup Growth",
-              "q": "A function visits each of `n` elements once and performs one O(1) `set` lookup per element. What is its overall growth class?",
-              "prompt": "A function visits each of `n` elements once and performs one O(1) `set` lookup per element. What is its overall growth class?",
+              "q": "A function visits each of `n` elements once and performs one O(1) expected `set` lookup per element. What is its overall growth class?",
+              "prompt": "A function visits each of `n` elements once and performs one O(1) expected `set` lookup per element. What is its overall growth class?",
               "code": "",
               "starter_code": "",
               "options": [
-                "O(n)",
+                "O(n) expected",
                 "O(1)",
-                "O(log n)",
-                "O(n log n)",
-                "O(n^2)"
+                "O(n^2)",
+                "O(n log n)"
               ],
               "skills": [
                 "big_o"
@@ -1290,15 +1088,15 @@
               "activity_family": "quiz",
               "kind": "concept",
               "title": "Accurate Measurement Tools",
-              "q": "Why do we use `count_ops` and `time.perf_counter()` instead of `time.time()` when benchmarking algorithms?",
-              "prompt": "Why do we use `count_ops` and `time.perf_counter()` instead of `time.time()` when benchmarking algorithms?",
+              "q": "Why should you pair PyQuest's estimated operation counts with batched `time.perf_counter()` timings instead of timing one tiny lookup with `time.time()`?",
+              "prompt": "Why should you pair PyQuest's estimated operation counts with batched `time.perf_counter()` timings instead of timing one tiny lookup with `time.time()`?",
               "code": "",
               "starter_code": "",
               "options": [
-                "count_ops is deterministic across hardware and perf_counter() is high-resolution and monotonic",
+                "PyQuest's cost model is repeatable within one runtime without CPU-load noise, and batched perf_counter() is monotonic and avoids timer-rounding error",
                 "time.time() cannot measure durations shorter than one minute",
-                "perf_counter() automatically reduces algorithm complexity to O(1)",
-                "count_ops only works on sets and dictionaries"
+                "PyQuest counts exact microcontroller cycles and proves Big-O mathematically",
+                "perf_counter() automatically speeds up list lookups to O(1)"
               ],
               "skills": [
                 "benchmark"
@@ -1320,21 +1118,21 @@
               "difficulty": 2,
               "diff": 2,
               "difficultyLabel": "intermediate",
-              "activity_type": "build_structure",
-              "activity_family": "build_structure",
-              "title": "Build ThresholdMonitor Class",
-              "prompt": "Implement `ThresholdMonitor(limit)` storing `self.limit`, with `record(self, value)` (counts values strictly `> self.limit` and returns whether it exceeded limit), `alarm_count(self)`, and `__repr__(self)` returning `f\"ThresholdMonitor({self.limit}, alarms={self._alarms})\"`.",
-              "task": "Implement `ThresholdMonitor(limit)` storing `self.limit`, with `record(self, value)` (counts values strictly `> self.limit` and returns whether it exceeded limit), `alarm_count(self)`, and `__repr__(self)` returning `f\"ThresholdMonitor({self.limit}, alarms={self._alarms})\"`.",
+              "activity_type": "code",
+              "activity_family": "code",
+              "title": "First Reading Over Threshold",
+              "prompt": "Write a pure function `first_over_threshold(readings, limit)` that scans `readings` from index `0` and returns `(index, steps_checked)` for the first reading strictly `> limit`. If no reading exceeds `limit`, return `(-1, len(readings))`.",
+              "task": "Write a pure function `first_over_threshold(readings, limit)` that scans `readings` from index `0` and returns `(index, steps_checked)` for the first reading strictly `> limit`. If no reading exceeds `limit`, return `(-1, len(readings))`.",
               "skills": [
-                "classes_primer",
-                "big_o"
+                "big_o",
+                "benchmark"
               ],
-              "starter": "class ThresholdMonitor:\n    def __init__(self, limit):\n        self.limit = limit\n        self._alarms = 0\n    def record(self, value):\n        pass\n    def alarm_count(self):\n        pass\n    def __repr__(self):\n        pass\n",
-              "starter_code": "class ThresholdMonitor:\n    def __init__(self, limit):\n        self.limit = limit\n        self._alarms = 0\n    def record(self, value):\n        pass\n    def alarm_count(self):\n        pass\n    def __repr__(self):\n        pass\n",
+              "starter": "def first_over_threshold(readings, limit):\n    # Scan from index 0; return (idx, steps) for first val > limit, or (-1, len(readings)).\n    pass\n",
+              "starter_code": "def first_over_threshold(readings, limit):\n    # Scan from index 0; return (idx, steps) for first val > limit, or (-1, len(readings)).\n    pass\n",
               "tests": [
                 {
-                  "name": "Record values and count alarms",
-                  "expr": "(lambda m: [m.record(50), m.record(80), m.record(81), m.alarm_count(), repr(m)])(ThresholdMonitor(80))"
+                  "name": "Finds first reading strictly above limit",
+                  "expr": "first_over_threshold([40.0, 80.0, 82.5, 90.0], 80.0)"
                 }
               ],
               "hints": [],
@@ -1344,12 +1142,12 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Record values and count alarms",
-                    "expr": "(lambda m: [m.record(50), m.record(80), m.record(81), m.alarm_count(), repr(m)])(ThresholdMonitor(80))"
+                    "name": "Finds first reading strictly above limit",
+                    "expr": "first_over_threshold([40.0, 80.0, 82.5, 90.0], 80.0)"
                   }
                 ]
               },
-              "structureType": "array"
+              "fn": "first_over_threshold"
             }
           ]
         }
@@ -1362,7 +1160,7 @@
       }
     },
     {
-      "id": "dsa-w02-classes-2",
+      "id": "dsa-w02-classes-1",
       "course_id": "dsa",
       "week": 2,
       "w": 2,
@@ -1372,38 +1170,37 @@
       "difficulty": 1,
       "diff": 1,
       "difficultyLabel": "basic",
-      "estimated_minutes": 15,
+      "estimated_minutes": 10,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
-      "title": "Python Classes Primer 2: TelemetryBuffer (__len__ & __getitem__)",
-      "prompt": "Complete Part 2 of the Python Classes Primer by implementing special dunder methods and state encapsulation.\n\nImplement `TelemetryBuffer` wrapping an internal list `self._items = []`:\n- `record(self, value)`: append `value` to `self._items`\n- `__len__(self)`: return the number of stored readings\n- `__getitem__(self, index)`: if `index < 0 or index >= len(self._items)`, raise `IndexError('out of range')`; otherwise return `self._items[index]`\n- `latest(self)`: return the most recently recorded value, or `None` if empty",
-      "task": "Complete Part 2 of the Python Classes Primer by implementing special dunder methods and state encapsulation.\n\nImplement `TelemetryBuffer` wrapping an internal list `self._items = []`:\n- `record(self, value)`: append `value` to `self._items`\n- `__len__(self)`: return the number of stored readings\n- `__getitem__(self, index)`: if `index < 0 or index >= len(self._items)`, raise `IndexError('out of range')`; otherwise return `self._items[index]`\n- `latest(self)`: return the most recently recorded value, or `None` if empty",
+      "title": "Python Classes Primer 1: SensorReading",
+      "prompt": "Every custom data structure in DSA starts with a Python `class`. Build `SensorReading(sensor_id, value, unit='deg')` so each joint reading carries its own fields and behavior:\n- `__init__(self, sensor_id, value, unit='deg')`: store `self.sensor_id`, `self.value`, and `self.unit`\n- `is_above(self, limit)`: return `True` if `self.value > limit`, else `False`\n- `__repr__(self)`: return `f\"SensorReading({self.sensor_id}, {self.value}, {self.unit})\"`\n\nClick **Watch My Object** to inspect live `SensorReading` instances in a list.",
+      "task": "Every custom data structure in DSA starts with a Python `class`. Build `SensorReading(sensor_id, value, unit='deg')` so each joint reading carries its own fields and behavior:\n- `__init__(self, sensor_id, value, unit='deg')`: store `self.sensor_id`, `self.value`, and `self.unit`\n- `is_above(self, limit)`: return `True` if `self.value > limit`, else `False`\n- `__repr__(self)`: return `f\"SensorReading({self.sensor_id}, {self.value}, {self.unit})\"`\n\nClick **Watch My Object** to inspect live `SensorReading` instances in a list.",
       "skills": [
-        "classes_primer",
-        "dynamic_array"
+        "classes_primer"
       ],
       "prerequisites": [
         "dsa_w01_measure"
       ],
       "review_prerequisites": [
-        "cp1:lists",
-        "cp2:contracts"
+        "cp1:functions",
+        "cp1:strings"
       ],
-      "starter": "class TelemetryBuffer:\n    def __init__(self):\n        self._items = []\n\n    def record(self, value):\n        pass\n\n    def __len__(self):\n        pass\n\n    def __getitem__(self, index):\n        pass\n\n    def latest(self):\n        pass\n",
-      "starter_code": "class TelemetryBuffer:\n    def __init__(self):\n        self._items = []\n\n    def record(self, value):\n        pass\n\n    def __len__(self):\n        pass\n\n    def __getitem__(self, index):\n        pass\n\n    def latest(self):\n        pass\n",
+      "starter": "class SensorReading:\n    def __init__(self, sensor_id, value, unit=\"deg\"):\n        # Store attributes on self\n        pass\n\n    def is_above(self, limit):\n        pass\n\n    def __repr__(self):\n        pass\n",
+      "starter_code": "class SensorReading:\n    def __init__(self, sensor_id, value, unit=\"deg\"):\n        # Store attributes on self\n        pass\n\n    def is_above(self, limit):\n        pass\n\n    def __repr__(self):\n        pass\n",
       "tests": [
         {
-          "name": "Record, len, indexing, and latest",
-          "expr": "(lambda b: (b.record(10), b.record(25), [len(b), b[0], b[1], b.latest()])[-1])(TelemetryBuffer())"
+          "name": "Stores attributes with default and explicit unit",
+          "expr": "(lambda r1, r2: [r1.sensor_id, r1.value, r1.unit, repr(r1), r2.unit, repr(r2)])(SensorReading('J1', 45.0), SensorReading('T2', 82.5, 'C'))"
         },
         {
-          "name": "Empty buffer latest returns None",
-          "expr": "(lambda b: [len(b), b.latest()])(TelemetryBuffer())"
+          "name": "Threshold comparison is strict (>)",
+          "expr": "(lambda r: [r.is_above(40.0), r.is_above(45.0), r.is_above(50.0)])(SensorReading('J1', 45.0, 'deg'))"
         }
       ],
       "hints": [
-        "Python calls `buf.__len__()` for `len(buf)` and `buf.__getitem__(i)` for `buf[i]`.",
-        "Explicitly reject negative indices (`index < 0`) so bounds checking matches low-level array semantics."
+        "Every method inside a class takes `self` as its first parameter and reads or writes instance attributes via `self.name`.",
+        "Use `return f\"SensorReading({self.sensor_id}, {self.value}, {self.unit})\"` inside `__repr__(self)`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -1411,12 +1208,12 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Record, len, indexing, and latest",
-            "expr": "(lambda b: (b.record(10), b.record(25), [len(b), b[0], b[1], b.latest()])[-1])(TelemetryBuffer())"
+            "name": "Stores attributes with default and explicit unit",
+            "expr": "(lambda r1, r2: [r1.sensor_id, r1.value, r1.unit, repr(r1), r2.unit, repr(r2)])(SensorReading('J1', 45.0), SensorReading('T2', 82.5, 'C'))"
           },
           {
-            "name": "Empty buffer latest returns None",
-            "expr": "(lambda b: [len(b), b.latest()])(TelemetryBuffer())"
+            "name": "Threshold comparison is strict (>)",
+            "expr": "(lambda r: [r.is_above(40.0), r.is_above(45.0), r.is_above(50.0)])(SensorReading('J1', 45.0, 'deg'))"
           }
         ]
       },
@@ -1425,32 +1222,28 @@
       ],
       "structureType": "array",
       "classContract": {
-        "className": "TelemetryBuffer",
+        "className": "SensorReading",
         "methods": [
           {
-            "sig": "record(self, value)",
-            "summary": "Append value to internal self._items."
+            "sig": "__init__(self, sensor_id, value, unit='deg')",
+            "summary": "Store sensor_id, value, and unit on self."
           },
           {
-            "sig": "__len__(self)",
-            "summary": "Allow len(buf) to return stored item count."
+            "sig": "is_above(self, limit)",
+            "summary": "Return True strictly when self.value > limit."
           },
           {
-            "sig": "__getitem__(self, index)",
-            "summary": "Allow buf[index] for 0 <= index < len(buf); raise IndexError otherwise."
-          },
-          {
-            "sig": "latest(self)",
-            "summary": "Return last recorded reading, or None when empty."
+            "sig": "__repr__(self)",
+            "summary": "Return 'SensorReading(<sensor_id>, <value>, <unit>)'."
           }
         ],
         "invariants": [
-          "Internal state is stored on self._items rather than global lists.",
-          "Out-of-bounds indices raise IndexError."
+          "Each SensorReading object stores its own attributes independently on self.",
+          "Default unit is 'deg' when omitted."
         ]
       },
-      "watchDriver": "buf = TelemetryBuffer()\nbuf.record(12.4)\nbuf.record(13.1)\nbuf.record(12.9)\n",
-      "watchVar": "buf"
+      "watchDriver": "r1 = SensorReading('J1', 42.5, 'deg')\nr2 = SensorReading('J2', 88.0, 'deg')\nreadings = [r1, r2]\nreadings.append(SensorReading('J3', 15.0))\n",
+      "watchVar": "readings"
     },
     {
       "id": "dsa-w02-build-dynarray",
@@ -1463,38 +1256,38 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
       "title": "Build It: DynamicArray with Capacity Doubling",
-      "prompt": "Build Python's growable array mechanics from scratch!\n\nImplement `DynamicArray(initial_capacity=2)` using a fixed backing array `self._data = [None] * initial_capacity`, `self._size = 0`, `self._capacity = initial_capacity`, and `self.resizes = 0`:\n- `@property def capacity(self)`: return `self._capacity`\n- `__len__(self)`: return `self._size`\n- `_resize(self, new_cap)`: allocate `[None] * new_cap`, copy `self._size` elements, update `self._data`, `self._capacity`, and increment `self.resizes`\n- `append(self, value)`: if `self._size == self._capacity`, call `self._resize(self._capacity * 2)`; store `value` at `self._data[self._size]` and increment `self._size`\n- `get(self, index)` / `set(self, index, value)`: validate `0 <= index < self._size` else raise `IndexError`\n- `to_list(self)`: return `[self._data[i] for i in range(self._size)]`\n\nClick **Watch My Object** to see your real backing slots and doubling resizes live!",
-      "task": "Build Python's growable array mechanics from scratch!\n\nImplement `DynamicArray(initial_capacity=2)` using a fixed backing array `self._data = [None] * initial_capacity`, `self._size = 0`, `self._capacity = initial_capacity`, and `self.resizes = 0`:\n- `@property def capacity(self)`: return `self._capacity`\n- `__len__(self)`: return `self._size`\n- `_resize(self, new_cap)`: allocate `[None] * new_cap`, copy `self._size` elements, update `self._data`, `self._capacity`, and increment `self.resizes`\n- `append(self, value)`: if `self._size == self._capacity`, call `self._resize(self._capacity * 2)`; store `value` at `self._data[self._size]` and increment `self._size`\n- `get(self, index)` / `set(self, index, value)`: validate `0 <= index < self._size` else raise `IndexError`\n- `to_list(self)`: return `[self._data[i] for i in range(self._size)]`\n\nClick **Watch My Object** to see your real backing slots and doubling resizes live!",
+      "prompt": "Build Python's growable array mechanics from scratch using `__len__`, `__getitem__`, and a plain `capacity()` method!\n\nImplement `DynamicArray(initial_capacity=2)` with `self._capacity = max(1, initial_capacity)`, `self._data = [None] * self._capacity`, `self._size = 0`, and `self.resizes = 0`:\n- `__len__(self)`: return `self._size` so `len(arr)` works\n- `capacity(self)`: return `self._capacity` (plain method)\n- `__getitem__(self, index)`: if `index < 0 or index >= self._size`, raise `IndexError('index out of range')`; otherwise return `self._data[index]` so `arr[i]` works\n- `_resize(self, new_cap)`: allocate `[None] * new_cap`, copy `self._size` elements, update `self._data` and `self._capacity`, and increment `self.resizes`\n- `append(self, value)`: if `self._size == self._capacity`, call `self._resize(self._capacity * 2)`; write `value` at `self._data[self._size]` and increment `self._size` (`O(1) amortized`)\n- `to_list(self)`: return `[self._data[i] for i in range(self._size)]`\n\nClick **Watch My Object** to see your backing slots double live!",
+      "task": "Build Python's growable array mechanics from scratch using `__len__`, `__getitem__`, and a plain `capacity()` method!\n\nImplement `DynamicArray(initial_capacity=2)` with `self._capacity = max(1, initial_capacity)`, `self._data = [None] * self._capacity`, `self._size = 0`, and `self.resizes = 0`:\n- `__len__(self)`: return `self._size` so `len(arr)` works\n- `capacity(self)`: return `self._capacity` (plain method)\n- `__getitem__(self, index)`: if `index < 0 or index >= self._size`, raise `IndexError('index out of range')`; otherwise return `self._data[index]` so `arr[i]` works\n- `_resize(self, new_cap)`: allocate `[None] * new_cap`, copy `self._size` elements, update `self._data` and `self._capacity`, and increment `self.resizes`\n- `append(self, value)`: if `self._size == self._capacity`, call `self._resize(self._capacity * 2)`; write `value` at `self._data[self._size]` and increment `self._size` (`O(1) amortized`)\n- `to_list(self)`: return `[self._data[i] for i in range(self._size)]`\n\nClick **Watch My Object** to see your backing slots double live!",
       "skills": [
-        "dynamic_array",
-        "classes_primer"
+        "classes_primer",
+        "dynamic_array"
       ],
       "prerequisites": [
-        "dsa-w02-classes-2"
+        "dsa-w02-classes-1"
       ],
       "review_prerequisites": [
         "cp1:lists",
         "cp1:loops"
       ],
-      "starter": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.resizes = 0\n\n    @property\n    def capacity(self):\n        return self._capacity\n\n    def __len__(self):\n        return self._size\n\n    def _resize(self, new_cap):\n        # Allocate new backing array, copy elements, update _data, _capacity, resizes\n        pass\n\n    def append(self, value):\n        pass\n\n    def get(self, index):\n        pass\n\n    def set(self, index, value):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
-      "starter_code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.resizes = 0\n\n    @property\n    def capacity(self):\n        return self._capacity\n\n    def __len__(self):\n        return self._size\n\n    def _resize(self, new_cap):\n        # Allocate new backing array, copy elements, update _data, _capacity, resizes\n        pass\n\n    def append(self, value):\n        pass\n\n    def get(self, index):\n        pass\n\n    def set(self, index, value):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.resizes = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def __getitem__(self, index):\n        pass\n\n    def _resize(self, new_cap):\n        # Allocate new backing array, copy elements, update _data, _capacity, resizes\n        pass\n\n    def append(self, value):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter_code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.resizes = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def __getitem__(self, index):\n        pass\n\n    def _resize(self, new_cap):\n        # Allocate new backing array, copy elements, update _data, _capacity, resizes\n        pass\n\n    def append(self, value):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
       "tests": [
         {
-          "name": "Capacity doubles from 2 -> 4 -> 8",
-          "expr": "(lambda a: ([a.append(x) for x in [10, 20, 30, 40, 50]], [len(a), a.capacity, a.resizes, a.to_list()])[-1])(DynamicArray(2))"
+          "name": "Capacity doubles from 2 -> 4 -> 8 and indexing works",
+          "expr": "(lambda a: ([a.append(x) for x in [10, 20, 30, 40, 50]], [len(a), a.capacity(), a.resizes, a[0], a[4], a.to_list()])[-1])(DynamicArray(2))"
         },
         {
-          "name": "get and set update logical slot",
-          "expr": "(lambda a: (a.append('A'), a.append('B'), a.set(1, 'Z'), [a.get(0), a.get(1)])[-1])(DynamicArray(2))"
+          "name": "Single append stays within initial capacity",
+          "expr": "(lambda a: (a.append('J1'), [len(a), a.capacity(), a.resizes, a[0]])[-1])(DynamicArray(2))"
         }
       ],
       "hints": [
         "Do NOT call `self._data.append(value)` — write into `self._data[self._size] = value` and double only when `self._size == self._capacity`.",
-        "In `get`/`set`, check `index >= self._size` (logical size), NOT `index >= self._capacity` (spare slots are off-limits!)."
+        "In `__getitem__`, reject `index < 0 or index >= self._size` (logical size), NOT `self._capacity` (unused spare slots are off-limits!)."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -1502,12 +1295,12 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Capacity doubles from 2 -> 4 -> 8",
-            "expr": "(lambda a: ([a.append(x) for x in [10, 20, 30, 40, 50]], [len(a), a.capacity, a.resizes, a.to_list()])[-1])(DynamicArray(2))"
+            "name": "Capacity doubles from 2 -> 4 -> 8 and indexing works",
+            "expr": "(lambda a: ([a.append(x) for x in [10, 20, 30, 40, 50]], [len(a), a.capacity(), a.resizes, a[0], a[4], a.to_list()])[-1])(DynamicArray(2))"
           },
           {
-            "name": "get and set update logical slot",
-            "expr": "(lambda a: (a.append('A'), a.append('B'), a.set(1, 'Z'), [a.get(0), a.get(1)])[-1])(DynamicArray(2))"
+            "name": "Single append stays within initial capacity",
+            "expr": "(lambda a: (a.append('J1'), [len(a), a.capacity(), a.resizes, a[0]])[-1])(DynamicArray(2))"
           }
         ]
       },
@@ -1521,15 +1314,15 @@
           },
           {
             "sig": "append(self, value)",
-            "summary": "Double capacity when full, then write at self._size."
+            "summary": "Double capacity when full, then write at self._size (O(1) amortized)."
           },
           {
-            "sig": "get(self, index) / set(self, index, value)",
-            "summary": "O(1) read/write with 0 <= index < self._size check."
+            "sig": "__getitem__(self, index)",
+            "summary": "O(1) indexed read with 0 <= index < self._size check (raises IndexError)."
           },
           {
-            "sig": "__len__(self) / capacity",
-            "summary": "Expose logical size and allocated capacity."
+            "sig": "__len__(self) / capacity(self)",
+            "summary": "Return logical size and allocated backing capacity."
           },
           {
             "sig": "to_list(self)",
@@ -1537,7 +1330,7 @@
           }
         ],
         "invariants": [
-          "0 <= len(arr) <= arr.capacity == len(arr._data)",
+          "0 <= len(arr) <= arr.capacity() == len(arr._data)",
           "Capacity doubles (2 -> 4 -> 8 -> ...) only when full."
         ]
       },
@@ -1555,14 +1348,14 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
+      "estimated_minutes": 10,
       "activity_type": "trace_structure",
       "activity_family": "trace_structure",
       "kind": "trace_structure",
       "title": "Watch It: DynamicArray Cells & Capacity Doubling",
-      "q": "Step through Trace It to watch real `DynamicArray(2)` cells fill up and double (`2 -> 4 -> 8`) as 5 encoder values are appended. After all 5 `append` calls finish, what are the final `(size, capacity, total_copies)`?",
-      "prompt": "Step through Trace It to watch real `DynamicArray(2)` cells fill up and double (`2 -> 4 -> 8`) as 5 encoder values are appended. After all 5 `append` calls finish, what are the final `(size, capacity, total_copies)`?",
-      "code": "class DynamicArray:\n    def __init__(self, cap=2):\n        self._data = [None] * cap\n        self._size = 0\n        self._capacity = cap\n        self.copies = 0\n    def append(self, val):\n        if self._size == self._capacity:\n            new_cap = self._capacity * 2\n            nxt = [None] * new_cap\n            for i in range(self._size):\n                nxt[i] = self._data[i]\n                self.copies += 1\n            self._data = nxt\n            self._capacity = new_cap\n        self._data[self._size] = val\n        self._size += 1\n",
+      "q": "Step through Trace It (click **Re-run trace** to replay) to watch real `DynamicArray(2)` cells fill up and double (`2 -> 4 -> 8`) as 5 encoder values are appended. After all 5 `append` calls finish, what are the final `(size, capacity, total_copies)`?",
+      "prompt": "Step through Trace It (click **Re-run trace** to replay) to watch real `DynamicArray(2)` cells fill up and double (`2 -> 4 -> 8`) as 5 encoder values are appended. After all 5 `append` calls finish, what are the final `(size, capacity, total_copies)`?",
+      "code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._data = [None] * initial_capacity\n        self._size = 0\n        self._capacity = initial_capacity\n        self.copies = 0\n\n    def capacity(self):\n        return self._capacity\n\n    def append(self, val):\n        if self._size == self._capacity:\n            new_cap = self._capacity * 2\n            nxt = [None] * new_cap\n            for i in range(self._size):\n                nxt[i] = self._data[i]\n                self.copies += 1\n            self._data = nxt\n            self._capacity = new_cap\n        self._data[self._size] = val\n        self._size += 1\n",
       "starter_code": "",
       "options": [
         "size=5, capacity=8, copies=6",
@@ -1606,9 +1399,9 @@
       "estimated_minutes": 15,
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
-      "title": "Measure It: Cheap append() vs Expensive insert(0)",
-      "prompt": "The starter `reverse_log(readings)` builds a reversed telemetry list by calling `out.insert(0, val)` for every reading — shifting all existing elements on every step for **O(n^2)** total work!\n\n1. Click **Measure** to see `insert(0)` curve upward quadratically.\n2. Rewrite `reverse_log(readings)` using cheap O(1) `append()` (and reverse once, or iterate backwards) so it beats the server op budget at `n = 320`.\n3. Classify your fast solution's Big-O growth class.",
-      "task": "The starter `reverse_log(readings)` builds a reversed telemetry list by calling `out.insert(0, val)` for every reading — shifting all existing elements on every step for **O(n^2)** total work!\n\n1. Click **Measure** to see `insert(0)` curve upward quadratically.\n2. Rewrite `reverse_log(readings)` using cheap O(1) `append()` (and reverse once, or iterate backwards) so it beats the server op budget at `n = 320`.\n3. Classify your fast solution's Big-O growth class.",
+      "title": "Measure It: Amortized append() vs Expensive insert(0)",
+      "prompt": "The starter `reverse_log(readings)` builds a reversed telemetry list by calling `out.insert(0, val)` for every reading — shifting all existing elements on every step (`O(n)` per call -> **O(n^2)** total)!\n\n1. Click **Run & Measure** to inspect the quadratic estimated operation cost (PyQuest cost model) curve of `insert(0)`.\n2. Rewrite `reverse_log(readings)` using **O(1) amortized** `append()` (looping backwards, or copying and reversing once) so it stays under the estimated operation budget at `n = 320`.\n3. Classify your fast solution's Big-O growth class.",
+      "task": "The starter `reverse_log(readings)` builds a reversed telemetry list by calling `out.insert(0, val)` for every reading — shifting all existing elements on every step (`O(n)` per call -> **O(n^2)** total)!\n\n1. Click **Run & Measure** to inspect the quadratic estimated operation cost (PyQuest cost model) curve of `insert(0)`.\n2. Rewrite `reverse_log(readings)` using **O(1) amortized** `append()` (looping backwards, or copying and reversing once) so it stays under the estimated operation budget at `n = 320`.\n3. Classify your fast solution's Big-O growth class.",
       "skills": [
         "dynamic_array",
         "benchmark"
@@ -1670,48 +1463,93 @@
       }
     },
     {
-      "id": "dsa-w02-concept-amortized",
+      "id": "dsa-w02-classes-2",
       "course_id": "dsa",
       "week": 2,
       "w": 2,
       "topic": "dsa_w02_arrays",
       "topicId": "dsa_w02_arrays",
-      "part": "CORE",
-      "difficulty": 2,
-      "diff": 2,
-      "difficultyLabel": "intermediate",
+      "part": "PRACTICE",
+      "difficulty": 1,
+      "diff": 1,
+      "difficultyLabel": "basic",
       "estimated_minutes": 10,
-      "activity_type": "concept",
-      "activity_family": "quiz",
-      "kind": "concept",
-      "title": "Why Capacity Doubling Gives Amortized O(1)",
-      "q": "Why does doubling capacity on resize give amortized O(1) per `append`, whereas increasing capacity by `+1` each time gives O(n^2) total for `n` appends?",
-      "prompt": "Why does doubling capacity on resize give amortized O(1) per `append`, whereas increasing capacity by `+1` each time gives O(n^2) total for `n` appends?",
-      "code": "",
-      "starter_code": "",
-      "options": [
-        "Doubling spreads O(k) copies over k future free appends (total copies < 2n), whereas +1 copies on every single append (1+2+...+n-1)",
-        "Doubling never copies existing elements when allocating a bigger array",
-        "Growing by +1 uses more memory than doubling, which makes CPU caches slower",
-        "Python lists cannot resize by +1 because their length must always be a power of 2"
-      ],
+      "activity_type": "build_structure",
+      "activity_family": "build_structure",
+      "title": "Python Classes Primer 2: FaultRegistry (set + __len__)",
+      "prompt": "Wrap your Week 1 Python `set` skills inside a clean class! Implement `FaultRegistry(initial_codes=None)`:\n- `__init__(self, initial_codes=None)`: use a `None` sentinel default (never `initial_codes=[]`!) and store `self._active = set(initial_codes) if initial_codes is not None else set()`\n- `add(self, code)`: add `code` to `self._active`\n- `clear(self, code)`: safely remove `code` with `.discard(code)` so clearing a missing code never raises `KeyError`\n- `has(self, code)`: return `True` if `code in self._active` (`O(1) expected`), else `False`\n- `__len__(self)`: return the number of active fault codes\n- `all_sorted(self)`: return `sorted(self._active)`",
+      "task": "Wrap your Week 1 Python `set` skills inside a clean class! Implement `FaultRegistry(initial_codes=None)`:\n- `__init__(self, initial_codes=None)`: use a `None` sentinel default (never `initial_codes=[]`!) and store `self._active = set(initial_codes) if initial_codes is not None else set()`\n- `add(self, code)`: add `code` to `self._active`\n- `clear(self, code)`: safely remove `code` with `.discard(code)` so clearing a missing code never raises `KeyError`\n- `has(self, code)`: return `True` if `code in self._active` (`O(1) expected`), else `False`\n- `__len__(self)`: return the number of active fault codes\n- `all_sorted(self)`: return `sorted(self._active)`",
       "skills": [
-        "dynamic_array",
-        "big_o"
+        "classes_primer"
       ],
       "prerequisites": [
-        "dsa-w02-trace-dynarray"
+        "dsa-w02-classes-1"
       ],
-      "review_prerequisites": [],
+      "review_prerequisites": [
+        "cp2:adv_funcs"
+      ],
+      "starter": "class FaultRegistry:\n    def __init__(self, initial_codes=None):\n        # Guard None sentinel; never use a mutable default argument\n        pass\n\n    def add(self, code):\n        pass\n\n    def clear(self, code):\n        pass\n\n    def has(self, code):\n        pass\n\n    def __len__(self):\n        pass\n\n    def all_sorted(self):\n        pass\n",
+      "starter_code": "class FaultRegistry:\n    def __init__(self, initial_codes=None):\n        # Guard None sentinel; never use a mutable default argument\n        pass\n\n    def add(self, code):\n        pass\n\n    def clear(self, code):\n        pass\n\n    def has(self, code):\n        pass\n\n    def __len__(self):\n        pass\n\n    def all_sorted(self):\n        pass\n",
+      "tests": [
+        {
+          "name": "Add, check membership, clear safely, and sort",
+          "expr": "(lambda r: (r.add('E1'), r.add('E3'), r.clear('E9'), r.clear('E2'), [len(r), r.has('E1'), r.has('E2'), r.all_sorted()])[-1])(FaultRegistry(['E2']))"
+        },
+        {
+          "name": "Separate instances do not share default state",
+          "expr": "(lambda a, b: (a.add('X1'), [len(a), len(b), b.all_sorted()])[-1])(FaultRegistry(), FaultRegistry())"
+        }
+      ],
       "hints": [
-        "Sum the geometric series of copies when doubling: `1 + 2 + 4 + 8 + ... + n/2 < n`.",
-        "Sum the arithmetic series of copies when growing by +1: `1 + 2 + 3 + ... + (n - 1) = n(n - 1)/2`."
+        "In `__init__`, check `if initial_codes is None: self._active = set()` else `self._active = set(initial_codes)`.",
+        "Use `self._active.discard(code)` inside `clear()` so missing codes are ignored safely."
       ],
       "grader": {
-        "rpc": "grade_quiz_answer",
-        "mode": "quiz",
-        "harness": false
-      }
+        "rpc": "grade_code_submission",
+        "mode": "function",
+        "harness": true,
+        "visible_tests": [
+          {
+            "name": "Add, check membership, clear safely, and sort",
+            "expr": "(lambda r: (r.add('E1'), r.add('E3'), r.clear('E9'), r.clear('E2'), [len(r), r.has('E1'), r.has('E2'), r.all_sorted()])[-1])(FaultRegistry(['E2']))"
+          },
+          {
+            "name": "Separate instances do not share default state",
+            "expr": "(lambda a, b: (a.add('X1'), [len(a), len(b), b.all_sorted()])[-1])(FaultRegistry(), FaultRegistry())"
+          }
+        ]
+      },
+      "tags": [
+        "classes_primer"
+      ],
+      "structureType": "array",
+      "classContract": {
+        "className": "FaultRegistry",
+        "methods": [
+          {
+            "sig": "__init__(self, initial_codes=None)",
+            "summary": "Initialize self._active set safely using None sentinel."
+          },
+          {
+            "sig": "add(self, code) / clear(self, code)",
+            "summary": "Add code or discard code safely without KeyError."
+          },
+          {
+            "sig": "has(self, code)",
+            "summary": "O(1) expected membership check in self._active."
+          },
+          {
+            "sig": "__len__(self) / all_sorted(self)",
+            "summary": "Return active fault count and sorted code list."
+          }
+        ],
+        "invariants": [
+          "Each FaultRegistry owns its own independent set on self._active.",
+          "clear(code) never raises KeyError for absent fault codes."
+        ]
+      },
+      "watchDriver": "reg = FaultRegistry(['E2'])\nreg.add('E1')\nreg.add('E4')\nreg.clear('E2')\ncodes = reg.all_sorted()\n",
+      "watchVar": "codes"
     },
     {
       "id": "dsa-w02-prac-dynarray-pop",
@@ -1724,7 +1562,7 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
+      "estimated_minutes": 10,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
       "title": "DynamicArray Edge Cases: pop() & Empty Bounds",
@@ -1737,8 +1575,8 @@
         "dsa-w02-build-dynarray"
       ],
       "review_prerequisites": [],
-      "starter": "class DynamicArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def append(self, value):\n        if self._size == self._capacity:\n            new_cap = self._capacity * 2\n            nxt = [None] * new_cap\n            for i in range(self._size):\n                nxt[i] = self._data[i]\n            self._data = nxt\n            self._capacity = new_cap\n        self._data[self._size] = value\n        self._size += 1\n\n    def pop(self):\n        # TODO: handle empty IndexError, decrement size, clear slot to None, return value\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
-      "starter_code": "class DynamicArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def append(self, value):\n        if self._size == self._capacity:\n            new_cap = self._capacity * 2\n            nxt = [None] * new_cap\n            for i in range(self._size):\n                nxt[i] = self._data[i]\n            self._data = nxt\n            self._capacity = new_cap\n        self._data[self._size] = value\n        self._size += 1\n\n    def pop(self):\n        # TODO: handle empty IndexError, decrement size, clear slot to None, return value\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def append(self, value):\n        if self._size == self._capacity:\n            new_cap = self._capacity * 2\n            nxt = [None] * new_cap\n            for i in range(self._size):\n                nxt[i] = self._data[i]\n            self._data = nxt\n            self._capacity = new_cap\n        self._data[self._size] = value\n        self._size += 1\n\n    def pop(self):\n        # TODO: handle empty IndexError, decrement size, clear slot to None, return value\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter_code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def append(self, value):\n        if self._size == self._capacity:\n            new_cap = self._capacity * 2\n            nxt = [None] * new_cap\n            for i in range(self._size):\n                nxt[i] = self._data[i]\n            self._data = nxt\n            self._capacity = new_cap\n        self._data[self._size] = value\n        self._size += 1\n\n    def pop(self):\n        # TODO: handle empty IndexError, decrement size, clear slot to None, return value\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
       "tests": [
         {
           "name": "Pop returns last and clears slot",
@@ -1773,15 +1611,15 @@
         "methods": [
           {
             "sig": "append(self, value)",
-            "summary": "Append with capacity doubling."
+            "summary": "Append with capacity doubling (O(1) amortized)."
           },
           {
             "sig": "pop(self)",
             "summary": "Remove & return last item in O(1), clearing vacated slot to None; raise IndexError if empty."
           },
           {
-            "sig": "__len__(self) / to_list(self)",
-            "summary": "Logical size and elements."
+            "sig": "__len__(self) / capacity(self) / to_list(self)",
+            "summary": "Logical size, allocated capacity, and active elements."
           }
         ],
         "invariants": [
@@ -1793,7 +1631,7 @@
       "watchVar": "arr"
     },
     {
-      "id": "dsa-w02-prac-shift-count",
+      "id": "dsa-w02-concept-amortized",
       "course_id": "dsa",
       "week": 2,
       "w": 2,
@@ -1804,31 +1642,31 @@
       "diff": 2,
       "difficultyLabel": "intermediate",
       "estimated_minutes": 10,
-      "activity_type": "predict",
+      "activity_type": "concept",
       "activity_family": "quiz",
-      "kind": "predict",
-      "title": "Counting Element Shifts on insert(0)",
-      "q": "Starting from an empty array `[]`, you call `insert(0, x)` 5 times in a row. How many individual element shifts happen in total?",
-      "prompt": "Starting from an empty array `[]`, you call `insert(0, x)` 5 times in a row. How many individual element shifts happen in total?",
-      "code": "# Step 1: insert(0, 'A') -> 0 shifts\n# Step 2: insert(0, 'B') -> 1 shift\n# ...\n# Step 5: insert(0, 'E') -> ? shifts\n",
+      "kind": "concept",
+      "title": "Why Capacity Doubling Gives O(1) Amortized Append",
+      "q": "Why does doubling capacity on resize give **O(1) amortized** per `append`, whereas increasing capacity by `+1` each time gives **O(n^2)** total for `n` appends?",
+      "prompt": "Why does doubling capacity on resize give **O(1) amortized** per `append`, whereas increasing capacity by `+1` each time gives **O(n^2)** total for `n` appends?",
+      "code": "",
       "starter_code": "",
       "options": [
-        "10",
-        "5",
-        "15",
-        "4"
+        "Doubling spreads O(k) copies over k future free appends (total copies < 2n), whereas +1 copies on every single append (1+2+...+n-1)",
+        "Doubling never copies existing elements when allocating a bigger array",
+        "Growing by +1 uses more memory than doubling, which makes CPU caches slower",
+        "Python lists cannot resize by +1 because their length must always be a power of 2"
       ],
       "skills": [
         "dynamic_array",
         "big_o"
       ],
       "prerequisites": [
-        "dsa-w02-measure-append-vs-insert0"
+        "dsa-w02-trace-dynarray"
       ],
       "review_prerequisites": [],
       "hints": [
-        "When `k` items are already in the array, `insert(0, x)` shifts all `k` of them right by 1 slot.",
-        "Sum `0 + 1 + 2 + 3 + 4`."
+        "Sum the geometric series of copies across `n` appends when doubling: `1 + 2 + 4 + ... <= 2n - 2 < 2n` (fewer than 2 copies per append on average).",
+        "Sum the arithmetic series of copies when growing by `+1`: `1 + 2 + 3 + ... + (n - 1) = n(n - 1)/2` -> O(n^2)."
       ],
       "grader": {
         "rpc": "grade_quiz_answer",
@@ -1847,15 +1685,15 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
+      "estimated_minutes": 10,
       "activity_type": "trace_structure",
       "activity_family": "trace_structure",
       "title": "Watch & Fix: Broken DynamicArray Resize",
-      "prompt": "Click **Trace** to watch this buggy `DynamicArray` resize when the 3rd element arrives — notice that slots 0 and 1 turn into `None` after doubling!\n\nFix `_resize()` so all existing elements are copied into the new backing array cleanly.",
-      "task": "Click **Trace** to watch this buggy `DynamicArray` resize when the 3rd element arrives — notice that slots 0 and 1 turn into `None` after doubling!\n\nFix `_resize()` so all existing elements are copied into the new backing array cleanly.",
+      "prompt": "Click **Trace My Code** to watch this buggy `DynamicArray` resize when the 3rd element arrives — notice that slots 0 and 1 turn into `None` after doubling!\n\nFix `_resize()` so all existing elements are copied into the new backing array cleanly.",
+      "task": "Click **Trace My Code** to watch this buggy `DynamicArray` resize when the 3rd element arrives — notice that slots 0 and 1 turn into `None` after doubling!\n\nFix `_resize()` so all existing elements are copied into the new backing array cleanly.",
       "structureType": "dynamic_array",
-      "starter": "class DynamicArray:\n    def __init__(self, cap=2):\n        self._capacity = cap\n        self._data = [None] * cap\n        self._size = 0\n\n    def _resize(self, new_cap):\n        # BUG: allocates fresh array without copying existing elements!\n        self._data = [None] * new_cap\n        self._capacity = new_cap\n\n    def append(self, value):\n        if self._size == self._capacity:\n            self._resize(self._capacity * 2)\n        self._data[self._size] = value\n        self._size += 1\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
-      "starter_code": "class DynamicArray:\n    def __init__(self, cap=2):\n        self._capacity = cap\n        self._data = [None] * cap\n        self._size = 0\n\n    def _resize(self, new_cap):\n        # BUG: allocates fresh array without copying existing elements!\n        self._data = [None] * new_cap\n        self._capacity = new_cap\n\n    def append(self, value):\n        if self._size == self._capacity:\n            self._resize(self._capacity * 2)\n        self._data[self._size] = value\n        self._size += 1\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def capacity(self):\n        return self._capacity\n\n    def _resize(self, new_cap):\n        # BUG: allocates fresh array without copying existing elements!\n        self._data = [None] * new_cap\n        self._capacity = new_cap\n\n    def append(self, value):\n        if self._size == self._capacity:\n            self._resize(self._capacity * 2)\n        self._data[self._size] = value\n        self._size += 1\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter_code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def capacity(self):\n        return self._capacity\n\n    def _resize(self, new_cap):\n        # BUG: allocates fresh array without copying existing elements!\n        self._data = [None] * new_cap\n        self._capacity = new_cap\n\n    def append(self, value):\n        if self._size == self._capacity:\n            self._resize(self._capacity * 2)\n        self._data[self._size] = value\n        self._size += 1\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
       "driver": "arr = DynamicArray(2)\narr.append(10)\narr.append(20)\narr.append(30)\n",
       "watchDriver": "arr = DynamicArray(2)\narr.append(10)\narr.append(20)\narr.append(30)\n",
       "watchVar": "arr",
@@ -1871,7 +1709,7 @@
       "tests": [
         {
           "name": "Preserves elements across first resize",
-          "expr": "(lambda a: (a.append(10), a.append(20), a.append(30), [a.to_list(), a._capacity])[-1])(DynamicArray(2))"
+          "expr": "(lambda a: (a.append(10), a.append(20), a.append(30), [a.to_list(), a.capacity()])[-1])(DynamicArray(2))"
         }
       ],
       "hints": [
@@ -1884,7 +1722,7 @@
         "visible_tests": [
           {
             "name": "Preserves elements across first resize",
-            "expr": "(lambda a: (a.append(10), a.append(20), a.append(30), [a.to_list(), a._capacity])[-1])(DynamicArray(2))"
+            "expr": "(lambda a: (a.append(10), a.append(20), a.append(30), [a.to_list(), a.capacity()])[-1])(DynamicArray(2))"
           }
         ]
       }
@@ -1900,12 +1738,12 @@
       "difficulty": 3,
       "diff": 3,
       "difficultyLabel": "challenging",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
       "title": "Beat the Reference: Capacity Doubling vs +1 Growth",
-      "prompt": "The starter `GrowableArray` resizes by `self._capacity + 1` whenever it fills up, forcing a full copy on every append — **O(n^2)** total!\n\n1. Click **Measure** to watch the `+1` growth curve explode.\n2. Upgrade `_resize` / `append` to **double** capacity (`self._capacity * 2`) so appending `n = 200` items beats the server operation budget.\n3. Classify the total growth class of `n` appends with doubling.",
-      "task": "The starter `GrowableArray` resizes by `self._capacity + 1` whenever it fills up, forcing a full copy on every append — **O(n^2)** total!\n\n1. Click **Measure** to watch the `+1` growth curve explode.\n2. Upgrade `_resize` / `append` to **double** capacity (`self._capacity * 2`) so appending `n = 200` items beats the server operation budget.\n3. Classify the total growth class of `n` appends with doubling.",
+      "prompt": "The starter `DynamicArray` resizes by `self._capacity + 1` whenever it fills up, forcing a full copy on every append — **O(n^2)** total!\n\n1. Click **Run & Measure** to watch the `+1` estimated operation cost (PyQuest cost model) curve climb quadratically.\n2. Upgrade `append` to **double** capacity (`self._capacity * 2`) so appending `n = 200` items stays under the estimated operation budget.\n3. Classify the total growth class of `n` appends with doubling.",
+      "task": "The starter `DynamicArray` resizes by `self._capacity + 1` whenever it fills up, forcing a full copy on every append — **O(n^2)** total!\n\n1. Click **Run & Measure** to watch the `+1` estimated operation cost (PyQuest cost model) curve climb quadratically.\n2. Upgrade `append` to **double** capacity (`self._capacity * 2`) so appending `n = 200` items stays under the estimated operation budget.\n3. Classify the total growth class of `n` appends with doubling.",
       "skills": [
         "dynamic_array",
         "benchmark"
@@ -1914,8 +1752,8 @@
         "dsa-w02-build-dynarray"
       ],
       "review_prerequisites": [],
-      "starter": "class GrowableArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n\n    def append(self, value):\n        if self._size == self._capacity:\n            # Slow O(n^2) strategy: grows by only +1!\n            self._resize(self._capacity + 1)\n        self._data[self._size] = value\n        self._size += 1\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
-      "starter_code": "class GrowableArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n\n    def append(self, value):\n        if self._size == self._capacity:\n            # Slow O(n^2) strategy: grows by only +1!\n            self._resize(self._capacity + 1)\n        self._data[self._size] = value\n        self._size += 1\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n\n    def append(self, value):\n        if self._size == self._capacity:\n            # Slow O(n^2) strategy: grows by only +1!\n            self._resize(self._capacity + 1)\n        self._data[self._size] = value\n        self._size += 1\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter_code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n\n    def append(self, value):\n        if self._size == self._capacity:\n            # Slow O(n^2) strategy: grows by only +1!\n            self._resize(self._capacity + 1)\n        self._data[self._size] = value\n        self._size += 1\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
       "readOnlyCode": false,
       "sizes": [
         25,
@@ -1923,17 +1761,17 @@
         100,
         200
       ],
-      "driverTemplate": "arr = GrowableArray(2)\nfor i in range(n):\n    arr.append(i)\n",
+      "driverTemplate": "arr = DynamicArray(2)\nfor i in range(n):\n    arr.append(i)\n",
       "askGrowthClass": true,
       "tests": [
         {
           "name": "Preserves appended values",
-          "expr": "(lambda a: ([a.append(x) for x in [5, 10, 15, 20, 25]], a.to_list())[-1])(GrowableArray(2))"
+          "expr": "(lambda a: ([a.append(x) for x in [5, 10, 15, 20, 25]], a.to_list())[-1])(DynamicArray(2))"
         }
       ],
       "hints": [
         "Change `self._resize(self._capacity + 1)` to `self._resize(self._capacity * 2)`.",
-        "With doubling, `n` appends perform O(n) total operations (amortized O(1) each)."
+        "With doubling, `n` appends perform O(n) total operations (`O(1) amortized` per append)."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -1942,7 +1780,7 @@
         "visible_tests": [
           {
             "name": "Preserves appended values",
-            "expr": "(lambda a: ([a.append(x) for x in [5, 10, 15, 20, 25]], a.to_list())[-1])(GrowableArray(2))"
+            "expr": "(lambda a: ([a.append(x) for x in [5, 10, 15, 20, 25]], a.to_list())[-1])(DynamicArray(2))"
           }
         ]
       },
@@ -1953,8 +1791,8 @@
       },
       "compareSeries": {
         "label": "+1 Resize O(n^2)",
-        "code": "class GrowableArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n    def append(self, value):\n        if self._size == self._capacity:\n            self._resize(self._capacity + 1)\n        self._data[self._size] = value\n        self._size += 1\n",
-        "driverTemplate": "arr = GrowableArray(2)\nfor i in range(n):\n    arr.append(i)\n"
+        "code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n    def append(self, value):\n        if self._size == self._capacity:\n            self._resize(self._capacity + 1)\n        self._data[self._size] = value\n        self._size += 1\n",
+        "driverTemplate": "arr = DynamicArray(2)\nfor i in range(n):\n    arr.append(i)\n"
       }
     },
     {
@@ -1971,9 +1809,9 @@
       "estimated_minutes": 20,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
-      "title": "DynamicArray.insert_at & Exact Shift Counter",
-      "prompt": "Implement `insert_at(self, index, value)` and `remove_at(self, index)` on `ShiftDynamicArray`, counting every shifted element in `self.shifts`:\n- `insert_at(index, value)`: valid `0 <= index <= self._size` else raise `IndexError`; double capacity if full; shift elements `self._size - 1` down to `index` right by 1 (incrementing `self.shifts` once per moved element); place `value` at `index`; increment `self._size`.\n- `remove_at(index)`: valid `0 <= index < self._size` else raise `IndexError`; save removed item; shift elements `index + 1` up to `self._size - 1` left by 1 (incrementing `self.shifts` once per moved element); decrement `self._size`; set vacated tail slot to `None`; return removed item.",
-      "task": "Implement `insert_at(self, index, value)` and `remove_at(self, index)` on `ShiftDynamicArray`, counting every shifted element in `self.shifts`:\n- `insert_at(index, value)`: valid `0 <= index <= self._size` else raise `IndexError`; double capacity if full; shift elements `self._size - 1` down to `index` right by 1 (incrementing `self.shifts` once per moved element); place `value` at `index`; increment `self._size`.\n- `remove_at(index)`: valid `0 <= index < self._size` else raise `IndexError`; save removed item; shift elements `index + 1` up to `self._size - 1` left by 1 (incrementing `self.shifts` once per moved element); decrement `self._size`; set vacated tail slot to `None`; return removed item.",
+      "title": "DynamicArray.insert_at & Shift Counter",
+      "prompt": "Implement `insert_at(self, index, value)` and `remove_at(self, index)` on `DynamicArray`, counting every shifted element in `self.shifts`:\n- `insert_at(index, value)`: valid `0 <= index <= self._size` else raise `IndexError`; double capacity if full; shift elements `self._size - 1` down to `index` right by 1 (counting `moved` shifts and adding to `self.shifts`); place `value` at `index`; increment `self._size`; return `moved` (number of elements shifted).\n- `remove_at(index)`: valid `0 <= index < self._size` else raise `IndexError`; save removed item; shift elements `index + 1` up to `self._size - 1` left by 1 (incrementing `self.shifts` once per moved element); decrement `self._size`; set vacated tail slot to `None`; return removed item.",
+      "task": "Implement `insert_at(self, index, value)` and `remove_at(self, index)` on `DynamicArray`, counting every shifted element in `self.shifts`:\n- `insert_at(index, value)`: valid `0 <= index <= self._size` else raise `IndexError`; double capacity if full; shift elements `self._size - 1` down to `index` right by 1 (counting `moved` shifts and adding to `self.shifts`); place `value` at `index`; increment `self._size`; return `moved` (number of elements shifted).\n- `remove_at(index)`: valid `0 <= index < self._size` else raise `IndexError`; save removed item; shift elements `index + 1` up to `self._size - 1` left by 1 (incrementing `self.shifts` once per moved element); decrement `self._size`; set vacated tail slot to `None`; return removed item.",
       "skills": [
         "dynamic_array"
       ],
@@ -1981,16 +1819,16 @@
         "dsa-w02-build-dynarray"
       ],
       "review_prerequisites": [],
-      "starter": "class ShiftDynamicArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.shifts = 0\n\n    def __len__(self):\n        return self._size\n\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n\n    def insert_at(self, index, value):\n        pass\n\n    def remove_at(self, index):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
-      "starter_code": "class ShiftDynamicArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.shifts = 0\n\n    def __len__(self):\n        return self._size\n\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n\n    def insert_at(self, index, value):\n        pass\n\n    def remove_at(self, index):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.shifts = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n\n    def insert_at(self, index, value):\n        pass\n\n    def remove_at(self, index):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+      "starter_code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.shifts = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def _resize(self, new_cap):\n        nxt = [None] * new_cap\n        for i in range(self._size):\n            nxt[i] = self._data[i]\n        self._data = nxt\n        self._capacity = new_cap\n\n    def insert_at(self, index, value):\n        pass\n\n    def remove_at(self, index):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
       "tests": [
         {
-          "name": "Insert at end has 0 shifts, insert at front shifts all",
-          "expr": "(lambda a: (a.insert_at(0, 10), a.insert_at(1, 20), a.insert_at(2, 30), a.insert_at(0, 5), [a.to_list(), a.shifts])[-1])(ShiftDynamicArray(2))"
+          "name": "Insert at end shifts 0, insert at front shifts all",
+          "expr": "(lambda a: (a.insert_at(0, 10), a.insert_at(1, 20), a.insert_at(2, 30), [a.insert_at(0, 5), a.to_list(), a.shifts])[-1])(DynamicArray(2))"
         },
         {
-          "name": "Remove at middle shifts left & clears tail",
-          "expr": "(lambda a: (a.insert_at(0, 'A'), a.insert_at(1, 'B'), a.insert_at(2, 'C'), [a.remove_at(0), a.to_list(), a.shifts, a._data[2]])[-1])(ShiftDynamicArray(4))"
+          "name": "Remove at front shifts left & clears tail",
+          "expr": "(lambda a: (a.insert_at(0, 'A'), a.insert_at(1, 'B'), a.insert_at(2, 'C'), [a.remove_at(0), a.to_list(), a.shifts, a._data[2]])[-1])(DynamicArray(4))"
         }
       ],
       "hints": [
@@ -2003,30 +1841,30 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Insert at end has 0 shifts, insert at front shifts all",
-            "expr": "(lambda a: (a.insert_at(0, 10), a.insert_at(1, 20), a.insert_at(2, 30), a.insert_at(0, 5), [a.to_list(), a.shifts])[-1])(ShiftDynamicArray(2))"
+            "name": "Insert at end shifts 0, insert at front shifts all",
+            "expr": "(lambda a: (a.insert_at(0, 10), a.insert_at(1, 20), a.insert_at(2, 30), [a.insert_at(0, 5), a.to_list(), a.shifts])[-1])(DynamicArray(2))"
           },
           {
-            "name": "Remove at middle shifts left & clears tail",
-            "expr": "(lambda a: (a.insert_at(0, 'A'), a.insert_at(1, 'B'), a.insert_at(2, 'C'), [a.remove_at(0), a.to_list(), a.shifts, a._data[2]])[-1])(ShiftDynamicArray(4))"
+            "name": "Remove at front shifts left & clears tail",
+            "expr": "(lambda a: (a.insert_at(0, 'A'), a.insert_at(1, 'B'), a.insert_at(2, 'C'), [a.remove_at(0), a.to_list(), a.shifts, a._data[2]])[-1])(DynamicArray(4))"
           }
         ]
       },
       "structureType": "dynamic_array",
       "classContract": {
-        "className": "ShiftDynamicArray",
+        "className": "DynamicArray",
         "methods": [
           {
             "sig": "insert_at(self, index, value)",
-            "summary": "Insert at 0..size, shifting right and counting self.shifts."
+            "summary": "Insert at 0..size, shifting right, updating self.shifts, returning shift count."
           },
           {
             "sig": "remove_at(self, index)",
-            "summary": "Remove at 0..size-1, shifting left, clearing tail slot, counting self.shifts."
+            "summary": "Remove at 0..size-1, shifting left, clearing tail slot, updating self.shifts."
           },
           {
-            "sig": "to_list(self) / __len__(self)",
-            "summary": "Logical items and size."
+            "sig": "to_list(self) / __len__(self) / capacity(self)",
+            "summary": "Logical items, size, and capacity."
           }
         ],
         "invariants": [
@@ -2034,7 +1872,7 @@
           "remove_at(size - 1) performs 0 shifts; remove_at(0) performs size - 1 shifts."
         ]
       },
-      "watchDriver": "arr = ShiftDynamicArray(4)\narr.insert_at(0, 'B')\narr.insert_at(1, 'C')\narr.insert_at(0, 'A')\narr.remove_at(1)\n",
+      "watchDriver": "arr = DynamicArray(4)\narr.insert_at(0, 'B')\narr.insert_at(1, 'C')\narr.insert_at(0, 'A')\narr.remove_at(1)\n",
       "watchVar": "arr"
     },
     {
@@ -2051,14 +1889,14 @@
       "estimated_minutes": 15,
       "activity_type": "checkpoint",
       "activity_family": "checkpoint",
-      "title": "Week 2 Checkpoint · Growable Arrays & Built-In Costs",
-      "prompt": "Complete Week 2 Checkpoint. Each variant pairs a hidden-test class implementation with growth-class checks graded on the server.",
+      "title": "Week 2 Checkpoint · Python Classes & DynamicArray",
+      "prompt": "Complete Week 2 Checkpoint. Each variant pairs conceptual checks on classes, doubling copy math, and `insert(0)` with a hidden-test class implementation from Week 2 CORE.",
       "starter_code": "",
       "randomized": true,
       "variant_count": 3,
       "skills": [
-        "dynamic_array",
         "classes_primer",
+        "dynamic_array",
         "benchmark"
       ],
       "prerequisites": [
@@ -2120,9 +1958,9 @@
               "activity_family": "quiz",
               "kind": "predict",
               "title": "Doubling Capacity Prediction",
-              "q": "A `DynamicArray` starts with `capacity = 2` and doubles whenever full. What is its capacity after 9 `append` calls?",
-              "prompt": "A `DynamicArray` starts with `capacity = 2` and doubles whenever full. What is its capacity after 9 `append` calls?",
-              "code": "# Start: cap = 2\n# After 2 items: cap = 2\n# After 3 items: cap = 4\n# After 9 items: cap = ?\n",
+              "q": "A `DynamicArray` starts with `initial_capacity = 2` and doubles whenever full. What does `arr.capacity()` return after 9 `append` calls?",
+              "prompt": "A `DynamicArray` starts with `initial_capacity = 2` and doubles whenever full. What does `arr.capacity()` return after 9 `append` calls?",
+              "code": "# Start: capacity() == 2\n# After 2 items: capacity() == 2\n# After 3 items: capacity() == 4\n# After 9 items: capacity() == ?\n",
               "starter_code": "",
               "options": [
                 "16",
@@ -2153,18 +1991,18 @@
               "activity_type": "build_structure",
               "activity_family": "build_structure",
               "title": "Build DynamicArray Core",
-              "prompt": "Implement `DynamicArray(cap=2)` with doubling `append(self, val)`, bounds-checked `get(self, i)` (raising `IndexError`), `__len__(self)`, and `capacity` property.",
-              "task": "Implement `DynamicArray(cap=2)` with doubling `append(self, val)`, bounds-checked `get(self, i)` (raising `IndexError`), `__len__(self)`, and `capacity` property.",
+              "prompt": "Implement `DynamicArray(initial_capacity=2)` with doubling `append(self, value)`, bounds-checked `__getitem__(self, index)` (raising `IndexError`), `__len__(self)`, and plain `capacity(self)` method.",
+              "task": "Implement `DynamicArray(initial_capacity=2)` with doubling `append(self, value)`, bounds-checked `__getitem__(self, index)` (raising `IndexError`), `__len__(self)`, and plain `capacity(self)` method.",
               "skills": [
                 "dynamic_array",
                 "classes_primer"
               ],
-              "starter": "class DynamicArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n    @property\n    def capacity(self):\n        return self._capacity\n    def __len__(self):\n        return self._size\n    def append(self, val):\n        pass\n    def get(self, i):\n        pass\n",
-              "starter_code": "class DynamicArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n    @property\n    def capacity(self):\n        return self._capacity\n    def __len__(self):\n        return self._size\n    def append(self, val):\n        pass\n    def get(self, i):\n        pass\n",
+              "starter": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def append(self, value):\n        pass\n\n    def __getitem__(self, index):\n        pass\n",
+              "starter_code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def append(self, value):\n        pass\n\n    def __getitem__(self, index):\n        pass\n",
               "tests": [
                 {
-                  "name": "Doubles capacity on growth",
-                  "expr": "(lambda a: ([a.append(x) for x in [1, 2, 3, 4, 5]], [len(a), a.capacity, a.get(0), a.get(4)])[-1])(DynamicArray(2))"
+                  "name": "Doubles capacity on growth and supports indexing",
+                  "expr": "(lambda a: ([a.append(x) for x in [1, 2, 3, 4, 5]], [len(a), a.capacity(), a[0], a[4]])[-1])(DynamicArray(2))"
                 }
               ],
               "hints": [],
@@ -2174,8 +2012,8 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Doubles capacity on growth",
-                    "expr": "(lambda a: ([a.append(x) for x in [1, 2, 3, 4, 5]], [len(a), a.capacity, a.get(0), a.get(4)])[-1])(DynamicArray(2))"
+                    "name": "Doubles capacity on growth and supports indexing",
+                    "expr": "(lambda a: ([a.append(x) for x in [1, 2, 3, 4, 5]], [len(a), a.capacity(), a[0], a[4]])[-1])(DynamicArray(2))"
                   }
                 ]
               },
@@ -2200,17 +2038,16 @@
               "activity_type": "concept",
               "activity_family": "quiz",
               "kind": "concept",
-              "title": "Total Cost of +1 Resizing",
-              "q": "What is the total time complexity of performing `n` appends on an array that grows capacity by `+1` whenever full?",
-              "prompt": "What is the total time complexity of performing `n` appends on an array that grows capacity by `+1` whenever full?",
+              "title": "Doubling Copy Total Across n Appends",
+              "q": "When a `DynamicArray` doubles its capacity whenever full, how many element copies happen in total across `n` appends (and what is the amortized cost per append)?",
+              "prompt": "When a `DynamicArray` doubles its capacity whenever full, how many element copies happen in total across `n` appends (and what is the amortized cost per append)?",
               "code": "",
               "starter_code": "",
               "options": [
-                "O(n^2)",
-                "O(n)",
-                "O(n log n)",
-                "O(log n)",
-                "O(1)"
+                "Fewer than 2n total copies -> O(1) amortized per append",
+                "Roughly n^2 / 2 total copies -> O(n) amortized per append",
+                "Zero copies because Python lists never move memory",
+                "Exactly n log n total copies -> O(log n) amortized per append"
               ],
               "skills": [
                 "dynamic_array",
@@ -2230,26 +2067,25 @@
               "w": 2,
               "topic": "dsa_w02_arrays",
               "topicId": "dsa_w02_arrays",
-              "difficulty": 2,
-              "diff": 2,
-              "difficultyLabel": "intermediate",
+              "difficulty": 1,
+              "diff": 1,
+              "difficultyLabel": "basic",
               "activity_type": "concept",
               "activity_family": "quiz",
               "kind": "concept",
-              "title": "Amortized Append with Doubling",
-              "q": "What is the **amortized** time complexity of a single `append` into a dynamic array that doubles capacity when full?",
-              "prompt": "What is the **amortized** time complexity of a single `append` into a dynamic array that doubles capacity when full?",
+              "title": "Purpose of self in Instance Methods",
+              "q": "Why must every instance method on a Python class accept `self` as its first parameter?",
+              "prompt": "Why must every instance method on a Python class accept `self` as its first parameter?",
               "code": "",
               "starter_code": "",
               "options": [
-                "O(1)",
-                "O(log n)",
-                "O(n)",
-                "O(n^2)"
+                "Python passes the specific object instance as `self` so the method can read and update that object's attributes",
+                "Without `self`, Python converts the class into a dictionary",
+                "`self` is only required inside `__init__` and forbidden in other methods",
+                "`self` automatically locks all instance attributes as read-only"
               ],
               "skills": [
-                "dynamic_array",
-                "big_o"
+                "classes_primer"
               ],
               "hints": [],
               "grader": {
@@ -2270,18 +2106,18 @@
               "difficultyLabel": "intermediate",
               "activity_type": "build_structure",
               "activity_family": "build_structure",
-              "title": "Build ResizableLog with Pop",
-              "prompt": "Implement `ResizableLog(cap=2)` with doubling `append(self, val)`, O(1) `pop(self)` (clearing vacated slot to `None`, raising `IndexError` when empty), `to_list(self)`, and `__len__(self)`.",
-              "task": "Implement `ResizableLog(cap=2)` with doubling `append(self, val)`, O(1) `pop(self)` (clearing vacated slot to `None`, raising `IndexError` when empty), `to_list(self)`, and `__len__(self)`.",
+              "title": "Build SensorReading Class",
+              "prompt": "Implement `SensorReading(sensor_id, value, unit='deg')` with `__init__`, `is_above(self, limit)` (`True` strictly when `self.value > limit`), and `__repr__(self)` returning `f\"SensorReading({self.sensor_id}, {self.value}, {self.unit})\"`.",
+              "task": "Implement `SensorReading(sensor_id, value, unit='deg')` with `__init__`, `is_above(self, limit)` (`True` strictly when `self.value > limit`), and `__repr__(self)` returning `f\"SensorReading({self.sensor_id}, {self.value}, {self.unit})\"`.",
               "skills": [
-                "dynamic_array"
+                "classes_primer"
               ],
-              "starter": "class ResizableLog:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def append(self, val):\n        pass\n    def pop(self):\n        pass\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
-              "starter_code": "class ResizableLog:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def append(self, val):\n        pass\n    def pop(self):\n        pass\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+              "starter": "class SensorReading:\n    def __init__(self, sensor_id, value, unit=\"deg\"):\n        pass\n\n    def is_above(self, limit):\n        pass\n\n    def __repr__(self):\n        pass\n",
+              "starter_code": "class SensorReading:\n    def __init__(self, sensor_id, value, unit=\"deg\"):\n        pass\n\n    def is_above(self, limit):\n        pass\n\n    def __repr__(self):\n        pass\n",
               "tests": [
                 {
-                  "name": "Append & pop round-trip",
-                  "expr": "(lambda a: (a.append(3), a.append(6), a.append(9), [a.pop(), len(a), a._capacity, a._data[2], a.to_list()])[-1])(ResizableLog(2))"
+                  "name": "Attributes, threshold check, and repr",
+                  "expr": "(lambda r: [r.sensor_id, r.value, r.unit, r.is_above(50.0), r.is_above(80.0), repr(r)])(SensorReading('T4', 75.5, 'C'))"
                 }
               ],
               "hints": [],
@@ -2291,12 +2127,12 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Append & pop round-trip",
-                    "expr": "(lambda a: (a.append(3), a.append(6), a.append(9), [a.pop(), len(a), a._capacity, a._data[2], a.to_list()])[-1])(ResizableLog(2))"
+                    "name": "Attributes, threshold check, and repr",
+                    "expr": "(lambda r: [r.sensor_id, r.value, r.unit, r.is_above(50.0), r.is_above(80.0), repr(r)])(SensorReading('T4', 75.5, 'C'))"
                   }
                 ]
               },
-              "structureType": "dynamic_array"
+              "structureType": "array"
             }
           ]
         },
@@ -2355,7 +2191,7 @@
               "title": "Dunder __len__ & __getitem__ Trace",
               "q": "What does this buffer class print?",
               "prompt": "What does this buffer class print?",
-              "code": "class MiniBuf:\n    def __init__(self, xs):\n        self._xs = list(xs)\n    def __len__(self):\n        return len(self._xs)\n    def __getitem__(self, i):\n        return self._xs[i]\nb = MiniBuf([4, 8, 12])\nprint(len(b), b[1])\n",
+              "code": "class MiniBuf:\n    def __init__(self, xs):\n        self._xs = list(xs)\n    def __len__(self):\n        return len(self._xs)\n    def __getitem__(self, i):\n        return self._xs[i]\n\nb = MiniBuf([4, 8, 12])\nprint(len(b), b[1])\n",
               "starter_code": "",
               "options": [
                 "3 8",
@@ -2385,19 +2221,19 @@
               "difficultyLabel": "intermediate",
               "activity_type": "build_structure",
               "activity_family": "build_structure",
-              "title": "Build GrowableArray with Set/Get",
-              "prompt": "Implement `GrowableArray(cap=2)` with doubling `append(self, val)`, bounds-checked `get(self, i)` and `set(self, i, val)` (raising `IndexError` outside `0 <= i < len`), and `__len__(self)`.",
-              "task": "Implement `GrowableArray(cap=2)` with doubling `append(self, val)`, bounds-checked `get(self, i)` and `set(self, i, val)` (raising `IndexError` outside `0 <= i < len`), and `__len__(self)`.",
+              "title": "Build DynamicArray with Resizes & to_list",
+              "prompt": "Implement `DynamicArray(initial_capacity=2)` with doubling `append(self, value)` incrementing `self.resizes`, bounds-checked `__getitem__(self, index)` (raising `IndexError`), `__len__(self)`, `capacity(self)`, and `to_list(self)`.",
+              "task": "Implement `DynamicArray(initial_capacity=2)` with doubling `append(self, value)` incrementing `self.resizes`, bounds-checked `__getitem__(self, index)` (raising `IndexError`), `__len__(self)`, `capacity(self)`, and `to_list(self)`.",
               "skills": [
                 "dynamic_array",
                 "classes_primer"
               ],
-              "starter": "class GrowableArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def append(self, val):\n        pass\n    def get(self, i):\n        pass\n    def set(self, i, val):\n        pass\n",
-              "starter_code": "class GrowableArray:\n    def __init__(self, cap=2):\n        self._capacity = max(1, cap)\n        self._data = [None] * self._capacity\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def append(self, val):\n        pass\n    def get(self, i):\n        pass\n    def set(self, i, val):\n        pass\n",
+              "starter": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.resizes = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def append(self, value):\n        pass\n\n    def __getitem__(self, index):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
+              "starter_code": "class DynamicArray:\n    def __init__(self, initial_capacity=2):\n        self._capacity = max(1, initial_capacity)\n        self._data = [None] * self._capacity\n        self._size = 0\n        self.resizes = 0\n\n    def __len__(self):\n        return self._size\n\n    def capacity(self):\n        return self._capacity\n\n    def append(self, value):\n        pass\n\n    def __getitem__(self, index):\n        pass\n\n    def to_list(self):\n        return [self._data[i] for i in range(self._size)]\n",
               "tests": [
                 {
-                  "name": "Append, set, get across resize",
-                  "expr": "(lambda a: (a.append(1), a.append(2), a.append(3), a.set(1, 99), [len(a), a._capacity, a.get(1), a.get(2)])[-1])(GrowableArray(2))"
+                  "name": "Append, resize count, indexing, and to_list",
+                  "expr": "(lambda a: (a.append(1), a.append(2), a.append(3), [len(a), a.capacity(), a.resizes, a[2], a.to_list()])[-1])(DynamicArray(2))"
                 }
               ],
               "hints": [],
@@ -2407,8 +2243,8 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Append, set, get across resize",
-                    "expr": "(lambda a: (a.append(1), a.append(2), a.append(3), a.set(1, 99), [len(a), a._capacity, a.get(1), a.get(2)])[-1])(GrowableArray(2))"
+                    "name": "Append, resize count, indexing, and to_list",
+                    "expr": "(lambda a: (a.append(1), a.append(2), a.append(3), [len(a), a.capacity(), a.resizes, a[2], a.to_list()])[-1])(DynamicArray(2))"
                   }
                 ]
               },
@@ -2435,12 +2271,12 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
       "title": "Build It: Node & Singly LinkedList Core",
-      "prompt": "Implement a singly linked list from scratch using `Node` objects:\n- `Node(value, next=None)`: stores `self.value = value` and `self.next = next`\n- `LinkedList`: starts with `self.head = None` and `self._size = 0`\n  - `prepend(self, value)`: insert a new `Node` at `self.head` in **O(1)**\n  - `append(self, value)`: walk to the tail (or set `self.head` if empty) and link a new `Node`\n  - `to_list(self)`: walk `cur = self.head` via `.next` and return a Python list of values\n  - `__len__(self)`: return `self._size`\n\nClick **Watch My Object** to see your real `head` and `.next` pointer chain!",
-      "task": "Implement a singly linked list from scratch using `Node` objects:\n- `Node(value, next=None)`: stores `self.value = value` and `self.next = next`\n- `LinkedList`: starts with `self.head = None` and `self._size = 0`\n  - `prepend(self, value)`: insert a new `Node` at `self.head` in **O(1)**\n  - `append(self, value)`: walk to the tail (or set `self.head` if empty) and link a new `Node`\n  - `to_list(self)`: walk `cur = self.head` via `.next` and return a Python list of values\n  - `__len__(self)`: return `self._size`\n\nClick **Watch My Object** to see your real `head` and `.next` pointer chain!",
+      "prompt": "Implement a singly linked list from scratch using `Node` objects:\n- `Node(value, next_node=None)`: stores `self.value = value` and `self.next = next_node`\n- `LinkedList`: starts with `self.head = None` and `self._size = 0`\n  - `prepend(self, value)`: insert a new `Node` at `self.head` in **O(1)**\n  - `append(self, value)`: walk to the tail (or set `self.head` if empty) and link a new `Node` in **O(n)**\n  - `contains(self, value)`: walk pointers and return `True` if `value` is in the chain, else `False`\n  - `pop_head(self)`: remove and return `self.head.value` in **O(1)**, or return `None` when empty\n  - `to_list(self)` and `__len__(self)`\n\nClick **Watch My Object** to see your real `head` and `.next` pointer chain!",
+      "task": "Implement a singly linked list from scratch using `Node` objects:\n- `Node(value, next_node=None)`: stores `self.value = value` and `self.next = next_node`\n- `LinkedList`: starts with `self.head = None` and `self._size = 0`\n  - `prepend(self, value)`: insert a new `Node` at `self.head` in **O(1)**\n  - `append(self, value)`: walk to the tail (or set `self.head` if empty) and link a new `Node` in **O(n)**\n  - `contains(self, value)`: walk pointers and return `True` if `value` is in the chain, else `False`\n  - `pop_head(self)`: remove and return `self.head.value` in **O(1)**, or return `None` when empty\n  - `to_list(self)` and `__len__(self)`\n\nClick **Watch My Object** to see your real `head` and `.next` pointer chain!",
       "skills": [
         "linked_list",
         "classes_primer"
@@ -2452,21 +2288,21 @@
         "cp1:loops",
         "cp2:contracts"
       ],
-      "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        pass\n\n    def append(self, value):\n        pass\n\n    def to_list(self):\n        pass\n",
-      "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        pass\n\n    def append(self, value):\n        pass\n\n    def to_list(self):\n        pass\n",
+      "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        pass\n\n    def append(self, value):\n        pass\n\n    def contains(self, value):\n        pass\n\n    def pop_head(self):\n        pass\n\n    def to_list(self):\n        pass\n",
+      "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        pass\n\n    def append(self, value):\n        pass\n\n    def contains(self, value):\n        pass\n\n    def pop_head(self):\n        pass\n\n    def to_list(self):\n        pass\n",
       "tests": [
         {
-          "name": "Prepend & append order",
-          "expr": "(lambda l: (l.prepend('B'), l.prepend('A'), l.append('C'), [len(l), l.to_list()])[-1])(LinkedList())"
+          "name": "Prepend, append, contains, and pop_head",
+          "expr": "(lambda l: (l.prepend('B'), l.prepend('A'), l.append('C'), [len(l), l.contains('C'), l.pop_head(), l.to_list(), len(l)])[-1])(LinkedList())"
         },
         {
-          "name": "Append on empty list sets head",
-          "expr": "(lambda l: (l.append(10), l.append(20), [len(l), l.to_list()])[-1])(LinkedList())"
+          "name": "Append on empty and pop_head on empty returns None",
+          "expr": "(lambda l: [l.pop_head(), l.append(10), l.to_list(), l.pop_head(), l.pop_head()])(LinkedList())"
         }
       ],
       "hints": [
-        "In `prepend`, point the new node's `.next` to the old `self.head` BEFORE updating `self.head`.",
-        "In `append`, stop your `while` loop at `cur.next is not None` so `cur` lands on the last node."
+        "In `prepend`, point the new node's `.next` to the old `self.head` BEFORE updating `self.head`: `self.head = Node(value, self.head)`.",
+        "In `pop_head`, check `if self.head is None: return None`, save `val = self.head.value`, advance `self.head = self.head.next`, and decrement `self._size`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -2474,12 +2310,12 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Prepend & append order",
-            "expr": "(lambda l: (l.prepend('B'), l.prepend('A'), l.append('C'), [len(l), l.to_list()])[-1])(LinkedList())"
+            "name": "Prepend, append, contains, and pop_head",
+            "expr": "(lambda l: (l.prepend('B'), l.prepend('A'), l.append('C'), [len(l), l.contains('C'), l.pop_head(), l.to_list(), len(l)])[-1])(LinkedList())"
           },
           {
-            "name": "Append on empty list sets head",
-            "expr": "(lambda l: (l.append(10), l.append(20), [len(l), l.to_list()])[-1])(LinkedList())"
+            "name": "Append on empty and pop_head on empty returns None",
+            "expr": "(lambda l: [l.pop_head(), l.append(10), l.to_list(), l.pop_head(), l.pop_head()])(LinkedList())"
           }
         ]
       },
@@ -2488,16 +2324,16 @@
         "className": "LinkedList",
         "methods": [
           {
-            "sig": "Node(value, next=None)",
+            "sig": "Node(value, next_node=None)",
             "summary": "Stores value and next pointer."
           },
           {
-            "sig": "prepend(self, value)",
-            "summary": "Link new Node before self.head in O(1)."
+            "sig": "prepend(self, value) / append(self, value)",
+            "summary": "Insert at head in O(1) or walk to tail in O(n)."
           },
           {
-            "sig": "append(self, value)",
-            "summary": "Attach new Node at tail of chain."
+            "sig": "contains(self, value) / pop_head(self)",
+            "summary": "Search chain in O(n); pop head in O(1) returning None when empty."
           },
           {
             "sig": "to_list(self) / __len__(self)",
@@ -2523,15 +2359,15 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 20,
+      "estimated_minutes": 10,
       "activity_type": "trace_structure",
       "activity_family": "trace_structure",
       "title": "Watch & Fix: Broken Head Pointer Rewire",
-      "prompt": "Click **Trace** to watch this buggy `LinkedList.prepend()` execute live in Trace It! Because it overwrites `self.head` WITHOUT linking `new_node.next = self.head` first, the previous nodes vanish into thin air.\n\nFix `prepend()` so the new node links to the existing chain before updating `self.head`, then watch the complete chain appear in Trace It and pass all checks.",
-      "task": "Click **Trace** to watch this buggy `LinkedList.prepend()` execute live in Trace It! Because it overwrites `self.head` WITHOUT linking `new_node.next = self.head` first, the previous nodes vanish into thin air.\n\nFix `prepend()` so the new node links to the existing chain before updating `self.head`, then watch the complete chain appear in Trace It and pass all checks.",
+      "prompt": "Click **Trace My Code** to watch this buggy `LinkedList.prepend()` execute live in Trace It! Because it overwrites `self.head` WITHOUT linking `new_node.next = self.head` first, the previous nodes vanish into thin air.\n\nFix `prepend()` so the new node links to the existing chain before updating `self.head`, then click **Trace My Code** again to see all three nodes linked.",
+      "task": "Click **Trace My Code** to watch this buggy `LinkedList.prepend()` execute live in Trace It! Because it overwrites `self.head` WITHOUT linking `new_node.next = self.head` first, the previous nodes vanish into thin air.\n\nFix `prepend()` so the new node links to the existing chain before updating `self.head`, then click **Trace My Code** again to see all three nodes linked.",
       "structureType": "linked_list",
-      "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def prepend(self, value):\n        # BUG: drops the existing chain!\n        self.head = Node(value)\n        self._size += 1\n\n    def to_list(self):\n        out = []\n        cur = self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
-      "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def prepend(self, value):\n        # BUG: drops the existing chain!\n        self.head = Node(value)\n        self._size += 1\n\n    def to_list(self):\n        out = []\n        cur = self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def prepend(self, value):\n        # BUG: drops the existing chain!\n        self.head = Node(value)\n        self._size += 1\n\n    def to_list(self):\n        out = []\n        cur = self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def prepend(self, value):\n        # BUG: drops the existing chain!\n        self.head = Node(value)\n        self._size += 1\n\n    def to_list(self):\n        out = []\n        cur = self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
       "driver": "ll = LinkedList()\nll.prepend('WP3')\nll.prepend('WP2')\nll.prepend('WP1')\n",
       "watchDriver": "ll = LinkedList()\nll.prepend('WP3')\nll.prepend('WP2')\nll.prepend('WP1')\n",
       "watchVar": "ll",
@@ -2575,12 +2411,12 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
-      "title": "Build It: RobotTrail (Find & Delete Waypoints)",
-      "prompt": "A mobile robot stores recent waypoints in a linked undo trail (`RobotTrail`). Implement:\n- `Node(value, next=None)`\n- `RobotTrail`: `self.head = None`, `self._size = 0`\n  - `prepend(self, waypoint)`: add newest waypoint at `head` in O(1)\n  - `contains(self, waypoint)`: walk pointers and return `True` if present, else `False`\n  - `delete(self, waypoint)`: remove the **first** node matching `waypoint` (handling empty list, head node, middle node, tail node, and missing value), decrement `self._size`, and return `True` if deleted else `False`\n  - `to_list(self)` and `__len__(self)`",
-      "task": "A mobile robot stores recent waypoints in a linked undo trail (`RobotTrail`). Implement:\n- `Node(value, next=None)`\n- `RobotTrail`: `self.head = None`, `self._size = 0`\n  - `prepend(self, waypoint)`: add newest waypoint at `head` in O(1)\n  - `contains(self, waypoint)`: walk pointers and return `True` if present, else `False`\n  - `delete(self, waypoint)`: remove the **first** node matching `waypoint` (handling empty list, head node, middle node, tail node, and missing value), decrement `self._size`, and return `True` if deleted else `False`\n  - `to_list(self)` and `__len__(self)`",
+      "title": "Build It: RobotTrail (Record, Undo & Delete Waypoints)",
+      "prompt": "A mobile robot stores recent poses in a linked undo trail (`RobotTrail`). Implement:\n- `Node(value, next_node=None)`\n- `RobotTrail`: `self.head = None`, `self._size = 0`\n  - `record(self, pose)`: prepend newest pose at `self.head` in **O(1)**\n  - `undo(self)`: remove and return the newest pose at `self.head` in **O(1)**, or return `None` when empty\n  - `delete_waypoint(self, pose)`: remove the **first** node matching `pose` (handling empty list, head, middle, tail, and missing pose), decrement `self._size`, and return `True` if removed else `False`\n  - `to_list(self)` and `__len__(self)`",
+      "task": "A mobile robot stores recent poses in a linked undo trail (`RobotTrail`). Implement:\n- `Node(value, next_node=None)`\n- `RobotTrail`: `self.head = None`, `self._size = 0`\n  - `record(self, pose)`: prepend newest pose at `self.head` in **O(1)**\n  - `undo(self)`: remove and return the newest pose at `self.head` in **O(1)**, or return `None` when empty\n  - `delete_waypoint(self, pose)`: remove the **first** node matching `pose` (handling empty list, head, middle, tail, and missing pose), decrement `self._size`, and return `True` if removed else `False`\n  - `to_list(self)` and `__len__(self)`",
       "skills": [
         "linked_list"
       ],
@@ -2588,21 +2424,21 @@
         "dsa-w03-trace-pointers"
       ],
       "review_prerequisites": [],
-      "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass RobotTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, waypoint):\n        self.head = Node(waypoint, self.head)\n        self._size += 1\n\n    def contains(self, waypoint):\n        pass\n\n    def delete(self, waypoint):\n        pass\n\n    def to_list(self):\n        out = []\n        cur = self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
-      "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass RobotTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, waypoint):\n        self.head = Node(waypoint, self.head)\n        self._size += 1\n\n    def contains(self, waypoint):\n        pass\n\n    def delete(self, waypoint):\n        pass\n\n    def to_list(self):\n        out = []\n        cur = self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass RobotTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def record(self, pose):\n        self.head = Node(pose, self.head)\n        self._size += 1\n\n    def undo(self):\n        pass\n\n    def delete_waypoint(self, pose):\n        pass\n\n    def to_list(self):\n        out = []\n        cur = self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass RobotTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def record(self, pose):\n        self.head = Node(pose, self.head)\n        self._size += 1\n\n    def undo(self):\n        pass\n\n    def delete_waypoint(self, pose):\n        pass\n\n    def to_list(self):\n        out = []\n        cur = self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
       "tests": [
         {
-          "name": "Find & delete middle waypoint",
-          "expr": "(lambda t: (t.prepend('C'), t.prepend('B'), t.prepend('A'), [t.contains('B'), t.delete('B'), t.contains('B'), t.to_list(), len(t)])[-1])(RobotTrail())"
+          "name": "Record, delete middle waypoint, and undo",
+          "expr": "(lambda t: (t.record('DOCK'), t.record('BAY2'), t.record('TURN'), [t.delete_waypoint('BAY2'), t.undo(), t.to_list(), len(t)])[-1])(RobotTrail())"
         },
         {
-          "name": "Delete head & tail cleanly",
-          "expr": "(lambda t: (t.prepend('C'), t.prepend('B'), t.prepend('A'), [t.delete('A'), t.delete('C'), t.to_list(), len(t)])[-1])(RobotTrail())"
+          "name": "Delete head, tail, and missing cleanly",
+          "expr": "(lambda t: (t.record('C'), t.record('B'), t.record('A'), [t.delete_waypoint('A'), t.delete_waypoint('C'), t.delete_waypoint('Z'), t.to_list(), len(t)])[-1])(RobotTrail())"
         }
       ],
       "hints": [
-        "Track two pointers while walking: `prev = None` and `cur = self.head`.",
-        "When `cur.value == waypoint`, check `if prev is None:` (deleting head) vs `prev.next = cur.next` (middle/tail)."
+        "Track two pointers while walking in `delete_waypoint`: `prev = None` and `cur = self.head`.",
+        "When `cur.value == pose`, check `if prev is None:` (deleting head) vs `prev.next = cur.next` (middle/tail)."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -2610,12 +2446,12 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Find & delete middle waypoint",
-            "expr": "(lambda t: (t.prepend('C'), t.prepend('B'), t.prepend('A'), [t.contains('B'), t.delete('B'), t.contains('B'), t.to_list(), len(t)])[-1])(RobotTrail())"
+            "name": "Record, delete middle waypoint, and undo",
+            "expr": "(lambda t: (t.record('DOCK'), t.record('BAY2'), t.record('TURN'), [t.delete_waypoint('BAY2'), t.undo(), t.to_list(), len(t)])[-1])(RobotTrail())"
           },
           {
-            "name": "Delete head & tail cleanly",
-            "expr": "(lambda t: (t.prepend('C'), t.prepend('B'), t.prepend('A'), [t.delete('A'), t.delete('C'), t.to_list(), len(t)])[-1])(RobotTrail())"
+            "name": "Delete head, tail, and missing cleanly",
+            "expr": "(lambda t: (t.record('C'), t.record('B'), t.record('A'), [t.delete_waypoint('A'), t.delete_waypoint('C'), t.delete_waypoint('Z'), t.to_list(), len(t)])[-1])(RobotTrail())"
           }
         ]
       },
@@ -2624,20 +2460,20 @@
         "className": "RobotTrail",
         "methods": [
           {
-            "sig": "prepend(self, waypoint)",
-            "summary": "Insert newest waypoint at head in O(1)."
+            "sig": "record(self, pose)",
+            "summary": "Insert newest pose at head in O(1)."
           },
           {
-            "sig": "contains(self, waypoint)",
-            "summary": "Return True if waypoint is in the chain."
+            "sig": "undo(self)",
+            "summary": "Remove & return newest pose in O(1), or None when empty."
           },
           {
-            "sig": "delete(self, waypoint)",
-            "summary": "Unlink first matching node; return True if removed, False if not found."
+            "sig": "delete_waypoint(self, pose)",
+            "summary": "Unlink first matching node; return True if removed, False otherwise."
           },
           {
             "sig": "to_list(self) / __len__(self)",
-            "summary": "Return values in chain order and current length."
+            "summary": "Return poses in chain order and current length."
           }
         ],
         "invariants": [
@@ -2645,7 +2481,7 @@
           "Deleting a non-head node updates prev.next = cur.next without breaking the tail."
         ]
       },
-      "watchDriver": "trail = RobotTrail()\ntrail.prepend('DOCK')\ntrail.prepend('BAY2')\ntrail.prepend('TURN')\ntrail.delete('BAY2')\n",
+      "watchDriver": "trail = RobotTrail()\ntrail.record('DOCK')\ntrail.record('BAY2')\ntrail.record('TURN')\ntrail.delete_waypoint('BAY2')\n",
       "watchVar": "trail"
     },
     {
@@ -2659,7 +2495,7 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
+      "estimated_minutes": 10,
       "activity_type": "predict",
       "activity_family": "quiz",
       "kind": "predict",
@@ -2705,9 +2541,9 @@
       "estimated_minutes": 15,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
-      "title": "Edge Cases: pop_head() & delete_all()",
-      "prompt": "Implement two linked-list deletion methods on `UndoList`:\n- `pop_head(self)`: remove and return the head value in O(1), or return `None` if empty\n- `delete_all(self, value)`: remove **every** node whose `.value == value` (including consecutive matches at head or tail) and return how many nodes were removed.",
-      "task": "Implement two linked-list deletion methods on `UndoList`:\n- `pop_head(self)`: remove and return the head value in O(1), or return `None` if empty\n- `delete_all(self, value)`: remove **every** node whose `.value == value` (including consecutive matches at head or tail) and return how many nodes were removed.",
+      "title": "Edge Cases: LinkedList delete() & delete_all()",
+      "prompt": "Implement two linked-list deletion methods on `LinkedList`:\n- `delete(self, value)`: remove the first node where `cur.value == value`, decrement `self._size`, and return `True` (or `False` if absent)\n- `delete_all(self, value)`: remove **every** node whose `.value == value` (including consecutive matches at head or tail), update `self._size`, and return how many nodes were removed.",
+      "task": "Implement two linked-list deletion methods on `LinkedList`:\n- `delete(self, value)`: remove the first node where `cur.value == value`, decrement `self._size`, and return `True` (or `False` if absent)\n- `delete_all(self, value)`: remove **every** node whose `.value == value` (including consecutive matches at head or tail), update `self._size`, and return how many nodes were removed.",
       "skills": [
         "linked_list"
       ],
@@ -2715,19 +2551,20 @@
         "dsa-w03-build-robot-trail"
       ],
       "review_prerequisites": [],
-      "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass UndoList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n        self._size += 1\n\n    def pop_head(self):\n        pass\n\n    def delete_all(self, value):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
-      "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass UndoList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n        self._size += 1\n\n    def pop_head(self):\n        pass\n\n    def delete_all(self, value):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n        self._size += 1\n\n    def delete(self, value):\n        pass\n\n    def delete_all(self, value):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n        self._size += 1\n\n    def delete(self, value):\n        pass\n\n    def delete_all(self, value):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
       "tests": [
         {
           "name": "Consecutive matches at head & tail",
-          "expr": "(lambda l: ([l.prepend(x) for x in [2, 1, 2, 2, 3, 2]], [l.delete_all(2), l.to_list(), len(l)])[-1])(UndoList())"
+          "expr": "(lambda l: ([l.prepend(x) for x in [2, 1, 2, 2, 3, 2]], [l.delete_all(2), l.to_list(), len(l)])[-1])(LinkedList())"
         },
         {
-          "name": "pop_head on non-empty and empty",
-          "expr": "(lambda l: (l.prepend('A'), [l.pop_head(), l.pop_head(), len(l)])[-1])(UndoList())"
+          "name": "Single delete removes first match only",
+          "expr": "(lambda l: ([l.prepend(x) for x in ['A', 'B', 'A']], [l.delete('A'), l.to_list(), len(l)])[-1])(LinkedList())"
         }
       ],
       "hints": [
+        "In `delete_all`, advance `while self.head is not None and self.head.value == value:` first for consecutive head matches.",
         "When deleting `cur.next`, do NOT advance `cur = cur.next` in that iteration — the new `cur.next` might also match!"
       ],
       "grader": {
@@ -2737,25 +2574,25 @@
         "visible_tests": [
           {
             "name": "Consecutive matches at head & tail",
-            "expr": "(lambda l: ([l.prepend(x) for x in [2, 1, 2, 2, 3, 2]], [l.delete_all(2), l.to_list(), len(l)])[-1])(UndoList())"
+            "expr": "(lambda l: ([l.prepend(x) for x in [2, 1, 2, 2, 3, 2]], [l.delete_all(2), l.to_list(), len(l)])[-1])(LinkedList())"
           },
           {
-            "name": "pop_head on non-empty and empty",
-            "expr": "(lambda l: (l.prepend('A'), [l.pop_head(), l.pop_head(), len(l)])[-1])(UndoList())"
+            "name": "Single delete removes first match only",
+            "expr": "(lambda l: ([l.prepend(x) for x in ['A', 'B', 'A']], [l.delete('A'), l.to_list(), len(l)])[-1])(LinkedList())"
           }
         ]
       },
       "structureType": "linked_list",
       "classContract": {
-        "className": "UndoList",
+        "className": "LinkedList",
         "methods": [
           {
             "sig": "prepend(self, value)",
             "summary": "Insert value at head."
           },
           {
-            "sig": "pop_head(self)",
-            "summary": "Remove & return head value in O(1), or None if empty."
+            "sig": "delete(self, value)",
+            "summary": "Delete first occurrence of value; return True/False."
           },
           {
             "sig": "delete_all(self, value)",
@@ -2767,9 +2604,11 @@
           }
         ],
         "invariants": [
-          "len(ul) stays accurate after every pop_head and delete_all."
+          "len(ll) stays accurate after every delete and delete_all."
         ]
-      }
+      },
+      "watchDriver": "ll = LinkedList()\nfor x in [2, 1, 2, 2]:\n    ll.prepend(x)\nll.delete_all(2)\n",
+      "watchVar": "ll"
     },
     {
       "id": "dsa-w03-prac-insert-after",
@@ -2782,12 +2621,12 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
+      "estimated_minutes": 10,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
-      "title": "Edge Cases: insert_after(target, value)",
-      "prompt": "Implement `insert_after(self, target, new_value)` on `Chain`:\n- Find the first node where `cur.value == target`.\n- Splice `Node(new_value, cur.next)` right after `cur`, increment `self._size`, and return `True`.\n- If the list is empty or `target` is absent, leave the list unchanged and return `False`.",
-      "task": "Implement `insert_after(self, target, new_value)` on `Chain`:\n- Find the first node where `cur.value == target`.\n- Splice `Node(new_value, cur.next)` right after `cur`, increment `self._size`, and return `True`.\n- If the list is empty or `target` is absent, leave the list unchanged and return `False`.",
+      "title": "Edge Cases: LinkedList.insert_after(target, value)",
+      "prompt": "Implement `insert_after(self, target, value)` on `LinkedList`:\n- Find the first node where `cur.value == target`.\n- Splice `Node(value, cur.next)` right after `cur`, increment `self._size`, and return `True`.\n- If the list is empty or `target` is absent, leave the list unchanged and return `False`.",
+      "task": "Implement `insert_after(self, target, value)` on `LinkedList`:\n- Find the first node where `cur.value == target`.\n- Splice `Node(value, cur.next)` right after `cur`, increment `self._size`, and return `True`.\n- If the list is empty or `target` is absent, leave the list unchanged and return `False`.",
       "skills": [
         "linked_list"
       ],
@@ -2795,16 +2634,16 @@
         "dsa-w03-build-robot-trail"
       ],
       "review_prerequisites": [],
-      "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass Chain:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n        self._size += 1\n\n    def insert_after(self, target, new_value):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
-      "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass Chain:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n        self._size += 1\n\n    def insert_after(self, target, new_value):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n        self._size += 1\n\n    def insert_after(self, target, value):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n        self._size += 1\n\n    def insert_after(self, target, value):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
       "tests": [
         {
           "name": "Insert after middle and tail",
-          "expr": "(lambda c: (c.prepend('C'), c.prepend('A'), [c.insert_after('A', 'B'), c.insert_after('C', 'D'), c.to_list(), len(c)])[-1])(Chain())"
+          "expr": "(lambda c: (c.prepend('C'), c.prepend('A'), [c.insert_after('A', 'B'), c.insert_after('C', 'D'), c.to_list(), len(c)])[-1])(LinkedList())"
         }
       ],
       "hints": [
-        "`Node(new_value, cur.next)` evaluates `cur.next` BEFORE Python assigns the result back to `cur.next`."
+        "`Node(value, cur.next)` evaluates `cur.next` BEFORE Python assigns the new node back to `cur.next`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -2813,17 +2652,17 @@
         "visible_tests": [
           {
             "name": "Insert after middle and tail",
-            "expr": "(lambda c: (c.prepend('C'), c.prepend('A'), [c.insert_after('A', 'B'), c.insert_after('C', 'D'), c.to_list(), len(c)])[-1])(Chain())"
+            "expr": "(lambda c: (c.prepend('C'), c.prepend('A'), [c.insert_after('A', 'B'), c.insert_after('C', 'D'), c.to_list(), len(c)])[-1])(LinkedList())"
           }
         ]
       },
       "structureType": "linked_list",
       "classContract": {
-        "className": "Chain",
+        "className": "LinkedList",
         "methods": [
           {
-            "sig": "insert_after(self, target, new_value)",
-            "summary": "Splice new_value after first target node; return True/False."
+            "sig": "insert_after(self, target, value)",
+            "summary": "Splice value after first target node; return True/False."
           },
           {
             "sig": "to_list(self) / __len__(self)",
@@ -2834,7 +2673,7 @@
           "Inserting after the tail updates tail.next cleanly."
         ]
       },
-      "watchDriver": "ch = Chain()\nch.prepend('C')\nch.prepend('A')\nch.insert_after('A', 'B')\n",
+      "watchDriver": "ch = LinkedList()\nch.prepend('C')\nch.prepend('A')\nch.insert_after('A', 'B')\n",
       "watchVar": "ch"
     },
     {
@@ -2853,9 +2692,9 @@
       "activity_family": "trace_structure",
       "kind": "trace_structure",
       "title": "Watch It: Head vs Middle Deletion Trace",
-      "q": "Step through Trace It as `Trail` deletes head `'A'`, deletes tail `'D'`, and ignores missing `'Z'`. What is the final linked chain and length?",
-      "prompt": "Step through Trace It as `Trail` deletes head `'A'`, deletes tail `'D'`, and ignores missing `'Z'`. What is the final linked chain and length?",
-      "code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass Trail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n    def prepend(self, v):\n        self.head = Node(v, self.head)\n        self._size += 1\n    def delete(self, v):\n        prev, cur = None, self.head\n        while cur is not None:\n            if cur.value == v:\n                if prev is None: self.head = cur.next\n                else: prev.next = cur.next\n                self._size -= 1\n                return True\n            prev, cur = cur, cur.next\n        return False\n",
+      "q": "Step through Trace It as `LinkedList` deletes head `'A'`, deletes tail `'D'`, and ignores missing `'Z'`. What is the final linked chain and length?",
+      "prompt": "Step through Trace It as `LinkedList` deletes head `'A'`, deletes tail `'D'`, and ignores missing `'Z'`. What is the final linked chain and length?",
+      "code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def prepend(self, v):\n        self.head = Node(v, self.head)\n        self._size += 1\n\n    def delete(self, v):\n        prev, cur = None, self.head\n        while cur is not None:\n            if cur.value == v:\n                if prev is None:\n                    self.head = cur.next\n                else:\n                    prev.next = cur.next\n                self._size -= 1\n                return True\n            prev, cur = cur, cur.next\n        return False\n",
       "starter_code": "",
       "options": [
         "B -> C -> None (len=2)",
@@ -2880,9 +2719,9 @@
         "harness": false
       },
       "structureType": "linked_list",
-      "driver": "tr = Trail()\nfor x in ['D', 'C', 'B', 'A']:\n    tr.prepend(x)\ntr.delete('A')\ntr.delete('D')\ntr.delete('Z')\n",
-      "watchDriver": "tr = Trail()\nfor x in ['D', 'C', 'B', 'A']:\n    tr.prepend(x)\ntr.delete('A')\ntr.delete('D')\ntr.delete('Z')\n",
-      "watchVar": "tr",
+      "driver": "ll = LinkedList()\nfor x in ['D', 'C', 'B', 'A']:\n    ll.prepend(x)\nll.delete('A')\nll.delete('D')\nll.delete('Z')\n",
+      "watchDriver": "ll = LinkedList()\nfor x in ['D', 'C', 'B', 'A']:\n    ll.prepend(x)\nll.delete('A')\nll.delete('D')\nll.delete('Z')\n",
+      "watchVar": "ll",
       "maxSteps": 35
     },
     {
@@ -2896,12 +2735,12 @@
       "difficulty": 3,
       "diff": 3,
       "difficultyLabel": "challenging",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
       "title": "Beat the Reference: O(1) LinkedList.prepend vs list.insert(0)",
-      "prompt": "The starter `CommandTrail` stores newest robot commands at index 0 using `self._items.insert(0, cmd)`, taking **O(n^2)** total ops for `n` front inserts!\n\n1. Click **Measure** to inspect the quadratic curve.\n2. Rewrite `CommandTrail` using a `Node`-based linked list with O(1) `prepend(cmd)` and `to_list()` so `n = 250` prepends beat the strict server op budget.\n3. Classify the total growth class of `n` linked-list prepends.",
-      "task": "The starter `CommandTrail` stores newest robot commands at index 0 using `self._items.insert(0, cmd)`, taking **O(n^2)** total ops for `n` front inserts!\n\n1. Click **Measure** to inspect the quadratic curve.\n2. Rewrite `CommandTrail` using a `Node`-based linked list with O(1) `prepend(cmd)` and `to_list()` so `n = 250` prepends beat the strict server op budget.\n3. Classify the total growth class of `n` linked-list prepends.",
+      "prompt": "The starter `CommandTrail` stores newest robot commands at index 0 using `self._items.insert(0, cmd)`, taking **O(n^2)** total work for `n` front inserts!\n\n1. Click **Run & Measure** to inspect the quadratic estimated operation cost (PyQuest cost model) curve.\n2. Rewrite `CommandTrail` using `Node(value, next_node=None)` with O(1) `prepend(cmd)` and `to_list()` so `n = 250` prepends stay under the estimated operation budget.\n3. Classify the total growth class of `n` linked-list prepends.",
+      "task": "The starter `CommandTrail` stores newest robot commands at index 0 using `self._items.insert(0, cmd)`, taking **O(n^2)** total work for `n` front inserts!\n\n1. Click **Run & Measure** to inspect the quadratic estimated operation cost (PyQuest cost model) curve.\n2. Rewrite `CommandTrail` using `Node(value, next_node=None)` with O(1) `prepend(cmd)` and `to_list()` so `n = 250` prepends stay under the estimated operation budget.\n3. Classify the total growth class of `n` linked-list prepends.",
       "skills": [
         "linked_list",
         "benchmark"
@@ -2929,7 +2768,7 @@
         }
       ],
       "hints": [
-        "Define `class Node` with `self.value` and `self.next`, then in `prepend(cmd)` simply set `self.head = Node(cmd, self.head)`."
+        "Define `class Node` with `def __init__(self, value, next_node=None):`, then in `prepend(cmd)` set `self.head = Node(cmd, self.head)`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -2977,15 +2816,15 @@
         "dsa-w03-build-robot-trail"
       ],
       "review_prerequisites": [],
-      "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n\n    def reverse(self):\n        # TODO: use prev, cur, nxt to flip pointers in place\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
-      "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n\n    def reverse(self):\n        # TODO: use prev, cur, nxt to flip pointers in place\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n\n    def reverse(self):\n        # TODO: use prev, cur, nxt to flip pointers in place\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+      "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n\n    def prepend(self, value):\n        self.head = Node(value, self.head)\n\n    def reverse(self):\n        # TODO: use prev, cur, nxt to flip pointers in place\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
       "tests": [
         {
           "name": "Reverses 4-node list",
           "expr": "(lambda l: ([l.prepend(x) for x in [4, 3, 2, 1]], l.reverse(), l.to_list())[-1])(LinkedList())"
         },
         {
-          "name": "Reuses exact original Node objects (in-place)",
+          "name": "Reuses same original Node objects (in-place)",
           "expr": "(lambda ns: (exec('l=LinkedList()\\nfor x in [3,2,1]: l.prepend(x)\\nold_head=l.head\\nold_tail=l.head.next.next\\nl.reverse()\\nr=[l.to_list(), l.head is old_tail, l.head.next.next is old_head, old_head.next is None]', ns), ns['r'])[-1])({'LinkedList': LinkedList})"
         }
       ],
@@ -3003,7 +2842,7 @@
             "expr": "(lambda l: ([l.prepend(x) for x in [4, 3, 2, 1]], l.reverse(), l.to_list())[-1])(LinkedList())"
           },
           {
-            "name": "Reuses exact original Node objects (in-place)",
+            "name": "Reuses same original Node objects (in-place)",
             "expr": "(lambda ns: (exec('l=LinkedList()\\nfor x in [3,2,1]: l.prepend(x)\\nold_head=l.head\\nold_tail=l.head.next.next\\nl.reverse()\\nr=[l.to_list(), l.head is old_tail, l.head.next.next is old_head, old_head.next is None]', ns), ns['r'])[-1])({'LinkedList': LinkedList})"
           }
         ]
@@ -3044,7 +2883,7 @@
       "activity_type": "checkpoint",
       "activity_family": "checkpoint",
       "title": "Week 3 Checkpoint · Linked Lists & Pointer Tracing",
-      "prompt": "Complete Week 3 Checkpoint. Each variant pairs a hidden-test class implementation with growth-class checks graded on the server.",
+      "prompt": "Complete Week 3 Checkpoint. Each variant pairs a hidden-test class implementation from Week 3 CORE with complexity and pointer checks graded on the server.",
       "starter_code": "",
       "randomized": true,
       "variant_count": 3,
@@ -3143,13 +2982,13 @@
               "activity_type": "build_structure",
               "activity_family": "build_structure",
               "title": "Build LinkedList (Prepend & Contains)",
-              "prompt": "Implement `Node(value, next=None)` and `LinkedList` with `prepend(self, value)`, `contains(self, value)`, `to_list(self)`, and `__len__(self)`.",
-              "task": "Implement `Node(value, next=None)` and `LinkedList` with `prepend(self, value)`, `contains(self, value)`, `to_list(self)`, and `__len__(self)`.",
+              "prompt": "Implement `Node(value, next_node=None)` and `LinkedList` with `prepend(self, value)`, `contains(self, value)`, `to_list(self)`, and `__len__(self)`.",
+              "task": "Implement `Node(value, next_node=None)` and `LinkedList` with `prepend(self, value)`, `contains(self, value)`, `to_list(self)`, and `__len__(self)`.",
               "skills": [
                 "linked_list"
               ],
-              "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def prepend(self, value):\n        pass\n    def contains(self, value):\n        pass\n    def to_list(self):\n        pass\n",
-              "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def prepend(self, value):\n        pass\n    def contains(self, value):\n        pass\n    def to_list(self):\n        pass\n",
+              "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        pass\n\n    def contains(self, value):\n        pass\n\n    def to_list(self):\n        pass\n",
+              "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def prepend(self, value):\n        pass\n\n    def contains(self, value):\n        pass\n\n    def to_list(self):\n        pass\n",
               "tests": [
                 {
                   "name": "Prepend & contains",
@@ -3190,8 +3029,8 @@
               "activity_family": "quiz",
               "kind": "concept",
               "title": "Indexed Access in a Linked List",
-              "q": "What is the worst-case time complexity of reading the `k`-th element (`get_at(k)`) in a singly linked list of length `n`?",
-              "prompt": "What is the worst-case time complexity of reading the `k`-th element (`get_at(k)`) in a singly linked list of length `n`?",
+              "q": "What is the worst-case time complexity of reading the `k`-th element in a singly linked list of length `n`?",
+              "prompt": "What is the worst-case time complexity of reading the `k`-th element in a singly linked list of length `n`?",
               "code": "",
               "starter_code": "",
               "options": [
@@ -3227,7 +3066,7 @@
               "title": "Head Pointer Advance Trace",
               "q": "What does this 3-node snippet print?",
               "prompt": "What does this 3-node snippet print?",
-              "code": "class Node:\n    def __init__(self, v, nxt=None):\n        self.v = v\n        self.next = nxt\nhead = Node('A', Node('B', Node('C')))\nhead = head.next\nprint(head.v, head.next.v)\n",
+              "code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nhead = Node('A', Node('B', Node('C')))\nhead = head.next\nprint(head.value, head.next.value)\n",
               "starter_code": "",
               "options": [
                 "B C",
@@ -3257,18 +3096,18 @@
               "difficultyLabel": "intermediate",
               "activity_type": "build_structure",
               "activity_family": "build_structure",
-              "title": "Build UndoTrail Linked List",
-              "prompt": "Implement `Node(value, next=None)` and `UndoTrail` with O(1) `push_step(self, step)`, O(1) `undo_step(self)` (returns `None` when empty), `to_list(self)`, and `__len__(self)`.",
-              "task": "Implement `Node(value, next=None)` and `UndoTrail` with O(1) `push_step(self, step)`, O(1) `undo_step(self)` (returns `None` when empty), `to_list(self)`, and `__len__(self)`.",
+              "title": "Build RobotTrail Record & Undo",
+              "prompt": "Implement `Node(value, next_node=None)` and `RobotTrail` with O(1) `record(self, pose)`, O(1) `undo(self)` (returns `None` when empty), `to_list(self)`, and `__len__(self)`.",
+              "task": "Implement `Node(value, next_node=None)` and `RobotTrail` with O(1) `record(self, pose)`, O(1) `undo(self)` (returns `None` when empty), `to_list(self)`, and `__len__(self)`.",
               "skills": [
                 "linked_list"
               ],
-              "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\nclass UndoTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def push_step(self, step):\n        pass\n    def undo_step(self):\n        pass\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
-              "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\nclass UndoTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def push_step(self, step):\n        pass\n    def undo_step(self):\n        pass\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+              "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass RobotTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def record(self, pose):\n        pass\n\n    def undo(self):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+              "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass RobotTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def record(self, pose):\n        pass\n\n    def undo(self):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
               "tests": [
                 {
-                  "name": "Push and undo steps",
-                  "expr": "(lambda u: (u.push_step('S1'), u.push_step('S2'), [u.undo_step(), u.to_list(), len(u)])[-1])(UndoTrail())"
+                  "name": "Record and undo poses",
+                  "expr": "(lambda u: (u.record('S1'), u.record('S2'), [u.undo(), u.to_list(), len(u)])[-1])(RobotTrail())"
                 }
               ],
               "hints": [],
@@ -3278,8 +3117,8 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Push and undo steps",
-                    "expr": "(lambda u: (u.push_step('S1'), u.push_step('S2'), [u.undo_step(), u.to_list(), len(u)])[-1])(UndoTrail())"
+                    "name": "Record and undo poses",
+                    "expr": "(lambda u: (u.record('S1'), u.record('S2'), [u.undo(), u.to_list(), len(u)])[-1])(RobotTrail())"
                   }
                 ]
               },
@@ -3373,18 +3212,18 @@
               "difficultyLabel": "intermediate",
               "activity_type": "build_structure",
               "activity_family": "build_structure",
-              "title": "Build WaypointChain with Delete",
-              "prompt": "Implement `Node(value, next=None)` and `WaypointChain` with `prepend(self, wp)`, `delete(self, wp)` (unlinks first match and returns `True`/`False`), `to_list(self)`, and `__len__(self)`.",
-              "task": "Implement `Node(value, next=None)` and `WaypointChain` with `prepend(self, wp)`, `delete(self, wp)` (unlinks first match and returns `True`/`False`), `to_list(self)`, and `__len__(self)`.",
+              "title": "Build RobotTrail with Delete Waypoint",
+              "prompt": "Implement `Node(value, next_node=None)` and `RobotTrail` with `record(self, pose)`, `delete_waypoint(self, pose)` (unlinks first match and returns `True`/`False`), `to_list(self)`, and `__len__(self)`.",
+              "task": "Implement `Node(value, next_node=None)` and `RobotTrail` with `record(self, pose)`, `delete_waypoint(self, pose)` (unlinks first match and returns `True`/`False`), `to_list(self)`, and `__len__(self)`.",
               "skills": [
                 "linked_list"
               ],
-              "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\nclass WaypointChain:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def prepend(self, wp):\n        self.head = Node(wp, self.head)\n        self._size += 1\n    def delete(self, wp):\n        pass\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
-              "starter_code": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\nclass WaypointChain:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def prepend(self, wp):\n        self.head = Node(wp, self.head)\n        self._size += 1\n    def delete(self, wp):\n        pass\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+              "starter": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass RobotTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def record(self, pose):\n        self.head = Node(pose, self.head)\n        self._size += 1\n\n    def delete_waypoint(self, pose):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
+              "starter_code": "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\nclass RobotTrail:\n    def __init__(self):\n        self.head = None\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def record(self, pose):\n        self.head = Node(pose, self.head)\n        self._size += 1\n\n    def delete_waypoint(self, pose):\n        pass\n\n    def to_list(self):\n        out, cur = [], self.head\n        while cur is not None:\n            out.append(cur.value)\n            cur = cur.next\n        return out\n",
               "tests": [
                 {
-                  "name": "Delete head and middle",
-                  "expr": "(lambda c: (c.prepend('C'), c.prepend('B'), c.prepend('A'), [c.delete('A'), c.delete('C'), c.to_list(), len(c)])[-1])(WaypointChain())"
+                  "name": "Delete head and tail waypoint",
+                  "expr": "(lambda c: (c.record('C'), c.record('B'), c.record('A'), [c.delete_waypoint('A'), c.delete_waypoint('C'), c.to_list(), len(c)])[-1])(RobotTrail())"
                 }
               ],
               "hints": [],
@@ -3394,8 +3233,8 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Delete head and middle",
-                    "expr": "(lambda c: (c.prepend('C'), c.prepend('B'), c.prepend('A'), [c.delete('A'), c.delete('C'), c.to_list(), len(c)])[-1])(WaypointChain())"
+                    "name": "Delete head and tail waypoint",
+                    "expr": "(lambda c: (c.record('C'), c.record('B'), c.record('A'), [c.delete_waypoint('A'), c.delete_waypoint('C'), c.to_list(), len(c)])[-1])(RobotTrail())"
                   }
                 ]
               },
@@ -3422,12 +3261,12 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
-      "title": "Build It: Stack & CNC G-Code Bracket Checker",
-      "prompt": "CNC G-code programs mix nested comments `(...)`, sub-program calls `[...]`, and macro blocks `{...}`. Build a LIFO `Stack` and use it to validate G-code brackets:\n- `Stack`: backed by `self._items = []` with `push(self, val)`, `pop(self)` (raises `IndexError` if empty), `peek(self)` (raises `IndexError` if empty), `is_empty(self)`, and `__len__(self)`\n- `check_gcode_brackets(program)`: ignore non-bracket characters; return `True` if every `(`, `[`, `{` matches its closing partner in valid LIFO order, else `False`.",
-      "task": "CNC G-code programs mix nested comments `(...)`, sub-program calls `[...]`, and macro blocks `{...}`. Build a LIFO `Stack` and use it to validate G-code brackets:\n- `Stack`: backed by `self._items = []` with `push(self, val)`, `pop(self)` (raises `IndexError` if empty), `peek(self)` (raises `IndexError` if empty), `is_empty(self)`, and `__len__(self)`\n- `check_gcode_brackets(program)`: ignore non-bracket characters; return `True` if every `(`, `[`, `{` matches its closing partner in valid LIFO order, else `False`.",
+      "title": "Build It: Stack & CNC G-Code Bracket Validator",
+      "prompt": "CNC G-code lines mix nested comments `(...)`, sub-program calls `[...]`, and macro blocks `{...}`. Simple open/close counters fail on interleaved brackets like `([)]`, so use a LIFO `Stack`!\n\nImplement:\n- `Stack`: backed by `self._items = []` with `push(self, x)` (`O(1) amortized`), `pop(self)` (raises `IndexError` if empty), `peek(self)` (raises `IndexError` if empty), `is_empty(self)`, and `__len__(self)`\n- `validate_gcode_brackets(line)`: ignore non-bracket characters; return `True` if every `(`, `[`, `{` matches its closing partner in valid LIFO order, else `False`.",
+      "task": "CNC G-code lines mix nested comments `(...)`, sub-program calls `[...]`, and macro blocks `{...}`. Simple open/close counters fail on interleaved brackets like `([)]`, so use a LIFO `Stack`!\n\nImplement:\n- `Stack`: backed by `self._items = []` with `push(self, x)` (`O(1) amortized`), `pop(self)` (raises `IndexError` if empty), `peek(self)` (raises `IndexError` if empty), `is_empty(self)`, and `__len__(self)`\n- `validate_gcode_brackets(line)`: ignore non-bracket characters; return `True` if every `(`, `[`, `{` matches its closing partner in valid LIFO order, else `False`.",
       "skills": [
         "stack_queue"
       ],
@@ -3438,16 +3277,16 @@
         "cp1:strings",
         "cp1:lists"
       ],
-      "starter": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, val):\n        pass\n\n    def pop(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def is_empty(self):\n        pass\n\n    def __len__(self):\n        return len(self._items)\n\ndef check_gcode_brackets(program):\n    pass\n",
-      "starter_code": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, val):\n        pass\n\n    def pop(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def is_empty(self):\n        pass\n\n    def __len__(self):\n        return len(self._items)\n\ndef check_gcode_brackets(program):\n    pass\n",
+      "starter": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, x):\n        pass\n\n    def pop(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def is_empty(self):\n        pass\n\n    def __len__(self):\n        return len(self._items)\n\ndef validate_gcode_brackets(line):\n    pass\n",
+      "starter_code": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, x):\n        pass\n\n    def pop(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def is_empty(self):\n        pass\n\n    def __len__(self):\n        return len(self._items)\n\ndef validate_gcode_brackets(line):\n    pass\n",
       "tests": [
         {
           "name": "Valid nested G-code returns True",
-          "expr": "check_gcode_brackets('N10 G01 X10 (pass [L100]) {M03}')"
+          "expr": "validate_gcode_brackets('N10 G01 X10 (pass [L100]) {M03}')"
         },
         {
-          "name": "Interleaved brackets return False",
-          "expr": "check_gcode_brackets('G01 (bad [nest)]')"
+          "name": "Interleaved brackets ([)] return False",
+          "expr": "validate_gcode_brackets('G01 (bad [nest)]')"
         },
         {
           "name": "Stack LIFO operations",
@@ -3455,7 +3294,7 @@
         }
       ],
       "hints": [
-        "Map each closing bracket to its expected opener: `pairs = {')': '(', ']': '[', '}': '{'}`.",
+        "Map each closing bracket to its matching opener: `pairs = {')': '(', ']': '[', '}': '{'}`.",
         "Do not forget the final `return st.is_empty()` check to catch unclosed opening brackets!"
       ],
       "grader": {
@@ -3465,11 +3304,11 @@
         "visible_tests": [
           {
             "name": "Valid nested G-code returns True",
-            "expr": "check_gcode_brackets('N10 G01 X10 (pass [L100]) {M03}')"
+            "expr": "validate_gcode_brackets('N10 G01 X10 (pass [L100]) {M03}')"
           },
           {
-            "name": "Interleaved brackets return False",
-            "expr": "check_gcode_brackets('G01 (bad [nest)]')"
+            "name": "Interleaved brackets ([)] return False",
+            "expr": "validate_gcode_brackets('G01 (bad [nest)]')"
           },
           {
             "name": "Stack LIFO operations",
@@ -3482,21 +3321,21 @@
         "className": "Stack",
         "methods": [
           {
-            "sig": "push(self, val) / pop(self) / peek(self)",
-            "summary": "O(1) LIFO operations; pop/peek raise IndexError when empty."
+            "sig": "push(self, x) / pop(self) / peek(self)",
+            "summary": "LIFO operations (push O(1) amortized; pop/peek O(1), raising IndexError when empty)."
           },
           {
             "sig": "is_empty(self) / __len__(self)",
             "summary": "Empty check and current depth."
           },
           {
-            "sig": "check_gcode_brackets(program)",
+            "sig": "validate_gcode_brackets(line)",
             "summary": "Validate balanced (), [], {} in CNC G-code text using Stack."
           }
         ],
         "invariants": [
           "Last pushed bracket must be the first one closed (LIFO).",
-          "Stack must be empty at the end of a valid G-code program."
+          "Stack must be empty at the end of a valid G-code line."
         ]
       },
       "watchDriver": "st = Stack()\nst.push('(')\nst.push('[')\ntop = st.peek()\nst.pop()\n",
@@ -3513,12 +3352,12 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
       "title": "Build It: Fixed-Capacity RingBuffer (Sensor Stream)",
-      "prompt": "Embedded microcontrollers buffer sensor streams in a fixed-memory **RingBuffer** with O(1) wrap-around pointers.\n\nImplement `RingBuffer(capacity)` using `self._buf = [None] * capacity`, `self._head = 0`, `self._tail = 0`, `self._size = 0`, and `self._capacity = capacity`:\n- `is_empty(self)` / `is_full(self)` / `__len__(self)`\n- `enqueue(self, value)`: if full, return `False`; otherwise write at `self._buf[self._tail]`, advance `self._tail = (self._tail + 1) % self._capacity`, increment `self._size`, and return `True`\n- `dequeue(self)`: if empty, return `None`; otherwise read `self._buf[self._head]`, clear `self._buf[self._head] = None`, advance `self._head = (self._head + 1) % self._capacity`, decrement `self._size`, and return value\n- `peek(self)`: return oldest item (`self._buf[self._head]`), or `None` if empty\n\nClick **Watch My Object** to see `head` and `tail` wrap around the circular buffer live!",
-      "task": "Embedded microcontrollers buffer sensor streams in a fixed-memory **RingBuffer** with O(1) wrap-around pointers.\n\nImplement `RingBuffer(capacity)` using `self._buf = [None] * capacity`, `self._head = 0`, `self._tail = 0`, `self._size = 0`, and `self._capacity = capacity`:\n- `is_empty(self)` / `is_full(self)` / `__len__(self)`\n- `enqueue(self, value)`: if full, return `False`; otherwise write at `self._buf[self._tail]`, advance `self._tail = (self._tail + 1) % self._capacity`, increment `self._size`, and return `True`\n- `dequeue(self)`: if empty, return `None`; otherwise read `self._buf[self._head]`, clear `self._buf[self._head] = None`, advance `self._head = (self._head + 1) % self._capacity`, decrement `self._size`, and return value\n- `peek(self)`: return oldest item (`self._buf[self._head]`), or `None` if empty\n\nClick **Watch My Object** to see `head` and `tail` wrap around the circular buffer live!",
+      "prompt": "Embedded controllers buffer sensor streams in a fixed-memory **RingBuffer** using non-throwing `True`/`False`/`None` returns and O(1) wrap-around pointers.\n\nImplement `RingBuffer(capacity)` using `self._buf = [None] * capacity`, `self._head = 0`, `self._tail = 0`, `self._size = 0`, and `self._capacity = capacity`:\n- `is_empty(self)` / `is_full(self)` / `__len__(self)`\n- `enqueue(self, x)`: if full, return `False`; otherwise write at `self._buf[self._tail]`, advance `self._tail = (self._tail + 1) % self._capacity`, increment `self._size`, and return `True`\n- `dequeue(self)`: if empty, return `None`; otherwise read `self._buf[self._head]`, clear `self._buf[self._head] = None`, advance `self._head = (self._head + 1) % self._capacity`, decrement `self._size`, and return value\n- `peek(self)`: return oldest item (`self._buf[self._head]`), or `None` if empty\n- `items_in_order(self)`: return a list of the `self._size` stored items from oldest (`_head`) to newest without modifying the buffer\n\nClick **Watch My Object** to see `head` and `tail` wrap around the circular buffer live!",
+      "task": "Embedded controllers buffer sensor streams in a fixed-memory **RingBuffer** using non-throwing `True`/`False`/`None` returns and O(1) wrap-around pointers.\n\nImplement `RingBuffer(capacity)` using `self._buf = [None] * capacity`, `self._head = 0`, `self._tail = 0`, `self._size = 0`, and `self._capacity = capacity`:\n- `is_empty(self)` / `is_full(self)` / `__len__(self)`\n- `enqueue(self, x)`: if full, return `False`; otherwise write at `self._buf[self._tail]`, advance `self._tail = (self._tail + 1) % self._capacity`, increment `self._size`, and return `True`\n- `dequeue(self)`: if empty, return `None`; otherwise read `self._buf[self._head]`, clear `self._buf[self._head] = None`, advance `self._head = (self._head + 1) % self._capacity`, decrement `self._size`, and return value\n- `peek(self)`: return oldest item (`self._buf[self._head]`), or `None` if empty\n- `items_in_order(self)`: return a list of the `self._size` stored items from oldest (`_head`) to newest without modifying the buffer\n\nClick **Watch My Object** to see `head` and `tail` wrap around the circular buffer live!",
       "skills": [
         "ring_buffer",
         "stack_queue"
@@ -3530,21 +3369,21 @@
         "cp1:lists",
         "cp2:contracts"
       ],
-      "starter": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def is_empty(self):\n        pass\n\n    def is_full(self):\n        pass\n\n    def enqueue(self, value):\n        pass\n\n    def dequeue(self):\n        pass\n\n    def peek(self):\n        pass\n",
-      "starter_code": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def is_empty(self):\n        pass\n\n    def is_full(self):\n        pass\n\n    def enqueue(self, value):\n        pass\n\n    def dequeue(self):\n        pass\n\n    def peek(self):\n        pass\n",
+      "starter": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def is_empty(self):\n        pass\n\n    def is_full(self):\n        pass\n\n    def enqueue(self, x):\n        pass\n\n    def dequeue(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def items_in_order(self):\n        pass\n",
+      "starter_code": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def is_empty(self):\n        pass\n\n    def is_full(self):\n        pass\n\n    def enqueue(self, x):\n        pass\n\n    def dequeue(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def items_in_order(self):\n        pass\n",
       "tests": [
         {
-          "name": "FIFO wrap-around preserves order",
-          "expr": "(lambda r: [r.enqueue(10), r.enqueue(20), r.enqueue(30), r.enqueue(40), r.dequeue(), r.enqueue(50), r.peek(), len(r), r.is_full()])(RingBuffer(3))"
+          "name": "FIFO wrap-around preserves items_in_order",
+          "expr": "(lambda r: [r.enqueue(10), r.enqueue(20), r.enqueue(30), r.enqueue(40), r.dequeue(), r.enqueue(50), r.peek(), r.items_in_order(), len(r), r.is_full()])(RingBuffer(3))"
         },
         {
-          "name": "Drain after wrap-around returns exact FIFO order",
+          "name": "Drain after wrap-around preserves FIFO order",
           "expr": "(lambda r: (r.enqueue('A'), r.enqueue('B'), r.dequeue(), r.enqueue('C'), r.enqueue('D'), [r.dequeue(), r.dequeue(), r.dequeue(), r.dequeue(), r.is_empty()])[-1])(RingBuffer(3))"
         }
       ],
       "hints": [
         "Use `(idx + 1) % self._capacity` for both `_head` and `_tail` so index `capacity - 1` wraps back to `0`.",
-        "Tracking `self._size` cleanly distinguishes empty (`_size == 0`) from full (`_size == _capacity`) even when `_head == _tail`!"
+        "In `items_in_order()`, collect `[self._buf[(self._head + offset) % self._capacity] for offset in range(self._size)]`."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -3552,11 +3391,11 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "FIFO wrap-around preserves order",
-            "expr": "(lambda r: [r.enqueue(10), r.enqueue(20), r.enqueue(30), r.enqueue(40), r.dequeue(), r.enqueue(50), r.peek(), len(r), r.is_full()])(RingBuffer(3))"
+            "name": "FIFO wrap-around preserves items_in_order",
+            "expr": "(lambda r: [r.enqueue(10), r.enqueue(20), r.enqueue(30), r.enqueue(40), r.dequeue(), r.enqueue(50), r.peek(), r.items_in_order(), len(r), r.is_full()])(RingBuffer(3))"
           },
           {
-            "name": "Drain after wrap-around returns exact FIFO order",
+            "name": "Drain after wrap-around preserves FIFO order",
             "expr": "(lambda r: (r.enqueue('A'), r.enqueue('B'), r.dequeue(), r.enqueue('C'), r.enqueue('D'), [r.dequeue(), r.dequeue(), r.dequeue(), r.dequeue(), r.is_empty()])[-1])(RingBuffer(3))"
           }
         ]
@@ -3566,7 +3405,7 @@
         "className": "RingBuffer",
         "methods": [
           {
-            "sig": "enqueue(self, value)",
+            "sig": "enqueue(self, x)",
             "summary": "Write at tail and wrap with % capacity; return True, or False if full."
           },
           {
@@ -3574,8 +3413,8 @@
             "summary": "Read at head, clear slot, wrap with % capacity; return None if empty."
           },
           {
-            "sig": "peek(self)",
-            "summary": "Return oldest item without removing, or None if empty."
+            "sig": "peek(self) / items_in_order(self)",
+            "summary": "Return oldest item (or None) and non-destructive FIFO snapshot list."
           },
           {
             "sig": "is_full(self) / is_empty(self) / __len__(self)",
@@ -3585,7 +3424,7 @@
         "invariants": [
           "0 <= self._size <= self._capacity",
           "0 <= self._head < self._capacity and 0 <= self._tail < self._capacity",
-          "All operations run in strict O(1) time with zero shifting."
+          "enqueue, dequeue, and peek run in strict O(1) time with zero shifting."
         ]
       },
       "watchDriver": "rb = RingBuffer(4)\nrb.enqueue(10)\nrb.enqueue(20)\nrb.enqueue(30)\nrb.dequeue()\nrb.enqueue(40)\nrb.enqueue(50)\n",
@@ -3602,14 +3441,14 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 20,
+      "estimated_minutes": 10,
       "activity_type": "trace_structure",
       "activity_family": "trace_structure",
       "kind": "trace_structure",
       "title": "Watch It: RingBuffer Circular Wrap-Around",
       "q": "Step through Trace It on this capacity-4 `RingBuffer`: enqueue `10, 20, 30`, dequeue twice, then enqueue `40, 50` so `tail` wraps from slot `3` back around to slot `0` and `1`!\n\nAt the end of the trace, what are `(head, tail, size)` and the next item that `dequeue()` will return?",
       "prompt": "Step through Trace It on this capacity-4 `RingBuffer`: enqueue `10, 20, 30`, dequeue twice, then enqueue `40, 50` so `tail` wraps from slot `3` back around to slot `0` and `1`!\n\nAt the end of the trace, what are `(head, tail, size)` and the next item that `dequeue()` will return?",
-      "code": "class RingBuffer:\n    def __init__(self, cap):\n        self._capacity = cap\n        self._buf = [None] * cap\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n    def enqueue(self, v):\n        if self._size == self._capacity: return False\n        self._buf[self._tail] = v\n        self._tail = (self._tail + 1) % self._capacity\n        self._size += 1\n        return True\n    def dequeue(self):\n        if self._size == 0: return None\n        v = self._buf[self._head]\n        self._buf[self._head] = None\n        self._head = (self._head + 1) % self._capacity\n        self._size -= 1\n        return v\n",
+      "code": "class RingBuffer:\n    def __init__(self, cap):\n        self._capacity = cap\n        self._buf = [None] * cap\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def enqueue(self, v):\n        if self._size == self._capacity:\n            return False\n        self._buf[self._tail] = v\n        self._tail = (self._tail + 1) % self._capacity\n        self._size += 1\n        return True\n\n    def dequeue(self):\n        if self._size == 0:\n            return None\n        v = self._buf[self._head]\n        self._buf[self._head] = None\n        self._head = (self._head + 1) % self._capacity\n        self._size -= 1\n        return v\n",
       "starter_code": "",
       "options": [
         "head=2, tail=1, size=3, next=30",
@@ -3650,7 +3489,7 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
+      "estimated_minutes": 10,
       "activity_type": "concept",
       "activity_family": "quiz",
       "kind": "concept",
@@ -3697,7 +3536,7 @@
       "activity_type": "predict",
       "activity_family": "quiz",
       "kind": "predict",
-      "title": "G-Code Interleaved Bracket Edge Case",
+      "title": "G-Code Interleaved Bracket Counter Trap",
       "q": "A student tries to validate G-code brackets WITHOUT a stack by simply counting `(` vs `)` and `[` vs `]`. On which input does their counter approach wrongly return `True` while a LIFO `Stack` properly returns `False`?",
       "prompt": "A student tries to validate G-code brackets WITHOUT a stack by simply counting `(` vs `)` and `[` vs `]`. On which input does their counter approach wrongly return `True` while a LIFO `Stack` properly returns `False`?",
       "code": "# Counter check: s.count('(') == s.count(')') and s.count('[') == s.count(']')\n",
@@ -3735,15 +3574,15 @@
       "difficulty": 2,
       "diff": 2,
       "difficultyLabel": "intermediate",
-      "estimated_minutes": 15,
+      "estimated_minutes": 10,
       "activity_type": "trace_structure",
       "activity_family": "trace_structure",
       "title": "Watch & Fix: RingBuffer Wrap-Around & Empty Guard",
-      "prompt": "Click **Trace** to watch this buggy `RingBuffer` fail when `tail` reaches the end of the array! It increments `self._tail += 1` without modulo wrap-around (`% self._capacity`) and forgets to guard empty `dequeue()`.\n\nFix `enqueue()` and `dequeue()` so wrap-around (including single-slot capacity 1!) and empty/full edge cases work cleanly.",
-      "task": "Click **Trace** to watch this buggy `RingBuffer` fail when `tail` reaches the end of the array! It increments `self._tail += 1` without modulo wrap-around (`% self._capacity`) and forgets to guard empty `dequeue()`.\n\nFix `enqueue()` and `dequeue()` so wrap-around (including single-slot capacity 1!) and empty/full edge cases work cleanly.",
+      "prompt": "Click **Trace My Code** to watch this buggy `RingBuffer` fail when `tail` reaches the end of the array! It increments `self._tail += 1` without modulo wrap-around (`% self._capacity`) and forgets to guard empty `dequeue()`.\n\nFix `enqueue()` and `dequeue()` so wrap-around (including capacity 1!) and empty/full edge cases work cleanly.",
+      "task": "Click **Trace My Code** to watch this buggy `RingBuffer` fail when `tail` reaches the end of the array! It increments `self._tail += 1` without modulo wrap-around (`% self._capacity`) and forgets to guard empty `dequeue()`.\n\nFix `enqueue()` and `dequeue()` so wrap-around (including capacity 1!) and empty/full edge cases work cleanly.",
       "structureType": "ring_buffer",
-      "starter": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def enqueue(self, value):\n        if self._size == self._capacity:\n            return False\n        self._buf[self._tail] = value\n        self._tail += 1  # BUG: misses wrap-around!\n        self._size += 1\n        return True\n\n    def dequeue(self):\n        # BUG: misses empty check and wrap-around!\n        val = self._buf[self._head]\n        self._buf[self._head] = None\n        self._head += 1\n        self._size -= 1\n        return val\n\n    def __len__(self):\n        return self._size\n",
-      "starter_code": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def enqueue(self, value):\n        if self._size == self._capacity:\n            return False\n        self._buf[self._tail] = value\n        self._tail += 1  # BUG: misses wrap-around!\n        self._size += 1\n        return True\n\n    def dequeue(self):\n        # BUG: misses empty check and wrap-around!\n        val = self._buf[self._head]\n        self._buf[self._head] = None\n        self._head += 1\n        self._size -= 1\n        return val\n\n    def __len__(self):\n        return self._size\n",
+      "starter": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def enqueue(self, x):\n        if self._size == self._capacity:\n            return False\n        self._buf[self._tail] = x\n        self._tail += 1  # BUG: misses wrap-around!\n        self._size += 1\n        return True\n\n    def dequeue(self):\n        # BUG: misses empty check and wrap-around!\n        val = self._buf[self._head]\n        self._buf[self._head] = None\n        self._head += 1\n        self._size -= 1\n        return val\n\n    def __len__(self):\n        return self._size\n",
+      "starter_code": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def enqueue(self, x):\n        if self._size == self._capacity:\n            return False\n        self._buf[self._tail] = x\n        self._tail += 1  # BUG: misses wrap-around!\n        self._size += 1\n        return True\n\n    def dequeue(self):\n        # BUG: misses empty check and wrap-around!\n        val = self._buf[self._head]\n        self._buf[self._head] = None\n        self._head += 1\n        self._size -= 1\n        return val\n\n    def __len__(self):\n        return self._size\n",
       "driver": "rb = RingBuffer(3)\nrb.enqueue('A')\nrb.enqueue('B')\nrb.dequeue()\nrb.enqueue('C')\nrb.enqueue('D')\n",
       "watchDriver": "rb = RingBuffer(3)\nrb.enqueue('A')\nrb.enqueue('B')\nrb.dequeue()\nrb.enqueue('C')\nrb.enqueue('D')\n",
       "watchVar": "rb",
@@ -3861,12 +3700,12 @@
       "difficulty": 3,
       "diff": 3,
       "difficultyLabel": "challenging",
-      "estimated_minutes": 20,
+      "estimated_minutes": 15,
       "activity_type": "measure_ops",
       "activity_family": "measure_ops",
       "title": "Beat the Reference: O(1) Queue Stream vs list.pop(0)",
-      "prompt": "The starter `drain_sensor_queue(readings)` enqueues every reading into a `list` and drains them with `q.pop(0)` — taking **O(n^2)** total operations!\n\n1. Click **Measure** to see `list.pop(0)` explode quadratically.\n2. Rewrite `drain_sensor_queue(readings)` using `collections.deque` (`append` + `popleft()`) or a `RingBuffer` so processing `n = 300` readings beats the strict server op budget and returns the exact FIFO sum.\n3. Classify your fast queue stream's growth class.",
-      "task": "The starter `drain_sensor_queue(readings)` enqueues every reading into a `list` and drains them with `q.pop(0)` — taking **O(n^2)** total operations!\n\n1. Click **Measure** to see `list.pop(0)` explode quadratically.\n2. Rewrite `drain_sensor_queue(readings)` using `collections.deque` (`append` + `popleft()`) or a `RingBuffer` so processing `n = 300` readings beats the strict server op budget and returns the exact FIFO sum.\n3. Classify your fast queue stream's growth class.",
+      "prompt": "The starter `drain_sensor_queue(readings)` enqueues every reading into a `list` and drains them with `q.pop(0)` — taking **O(n^2)** total work!\n\n1. Click **Run & Measure** to inspect the quadratic estimated operation cost (PyQuest cost model) curve of `list.pop(0)`.\n2. Rewrite `drain_sensor_queue(readings)` using `collections.deque` (`append` + `popleft()`) or a `RingBuffer` so processing `n = 300` readings stays under the estimated operation budget and returns the drained readings in FIFO order as a `list`.\n3. Classify your fast queue stream's growth class.",
+      "task": "The starter `drain_sensor_queue(readings)` enqueues every reading into a `list` and drains them with `q.pop(0)` — taking **O(n^2)** total work!\n\n1. Click **Run & Measure** to inspect the quadratic estimated operation cost (PyQuest cost model) curve of `list.pop(0)`.\n2. Rewrite `drain_sensor_queue(readings)` using `collections.deque` (`append` + `popleft()`) or a `RingBuffer` so processing `n = 300` readings stays under the estimated operation budget and returns the drained readings in FIFO order as a `list`.\n3. Classify your fast queue stream's growth class.",
       "skills": [
         "stack_queue",
         "ring_buffer",
@@ -3886,11 +3725,11 @@
         240,
         300
       ],
-      "driverTemplate": "readings = list(range(n))\nchecksum = drain_sensor_queue(readings)\n",
+      "driverTemplate": "readings = list(range(n))\ndrained = drain_sensor_queue(readings)\n",
       "askGrowthClass": true,
       "tests": [
         {
-          "name": "Preserves exact FIFO order",
+          "name": "Preserves FIFO order as a list",
           "expr": "drain_sensor_queue(['S1', 'S2', 'S3'])"
         },
         {
@@ -3907,7 +3746,7 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Preserves exact FIFO order",
+            "name": "Preserves FIFO order as a list",
             "expr": "drain_sensor_queue(['S1', 'S2', 'S3'])"
           },
           {
@@ -3924,7 +3763,7 @@
       "compareSeries": {
         "label": "list.pop(0) O(n^2)",
         "code": "def drain_sensor_queue(readings):\n    q = []\n    for r in readings:\n        q.append(r)\n    out = []\n    while q:\n        out.append(q.pop(0))\n    return out\n",
-        "driverTemplate": "readings = list(range(n))\nchecksum = drain_sensor_queue(readings)\n"
+        "driverTemplate": "readings = list(range(n))\ndrained = drain_sensor_queue(readings)\n"
       }
     },
     {
@@ -3941,9 +3780,9 @@
       "estimated_minutes": 20,
       "activity_type": "build_structure",
       "activity_family": "build_structure",
-      "title": "Dual-Stack Robotic Arm Undo / Redo",
-      "prompt": "A 3-joint robotic arm teach pendant needs instant **Undo** and **Redo** using two stacks (`self._undo` and `self._redo`).\n\nImplement `ArmHistory(initial_pose=(0, 0, 0))`:\n- `current(self)`: return the current pose (top of `self._undo`)\n- `move(self, pose)`: push `pose` onto `self._undo` and **clear `self._redo`** (new move branches history!)\n- `undo(self)`: if `len(self._undo) > 1`, pop top pose onto `self._redo`; return `self.current()`\n- `redo(self)`: if `self._redo` is non-empty, pop top pose back onto `self._undo`; return `self.current()`\n- `can_undo(self)` / `can_redo(self)`: return booleans",
-      "task": "A 3-joint robotic arm teach pendant needs instant **Undo** and **Redo** using two stacks (`self._undo` and `self._redo`).\n\nImplement `ArmHistory(initial_pose=(0, 0, 0))`:\n- `current(self)`: return the current pose (top of `self._undo`)\n- `move(self, pose)`: push `pose` onto `self._undo` and **clear `self._redo`** (new move branches history!)\n- `undo(self)`: if `len(self._undo) > 1`, pop top pose onto `self._redo`; return `self.current()`\n- `redo(self)`: if `self._redo` is non-empty, pop top pose back onto `self._undo`; return `self.current()`\n- `can_undo(self)` / `can_redo(self)`: return booleans",
+      "title": "Dual-Stack Robotic Arm Undo / Redo (DualStackUndo)",
+      "prompt": "A robotic arm teach pendant needs instant **Undo** and **Redo** using two LIFO stacks (`self._undo` and `self._redo`).\n\nImplement `DualStackUndo()`:\n- `do(self, action)`: push `action` onto `self._undo` and **clear `self._redo`** (a new action branches history!)\n- `undo(self)`: if `self._undo` is empty return `None`; otherwise pop the top action from `self._undo`, push it onto `self._redo`, and return that undone action\n- `redo(self)`: if `self._redo` is empty return `None`; otherwise pop the top action from `self._redo`, push it back onto `self._undo`, and return that redone action\n- `can_undo(self)` / `can_redo(self)`: return booleans",
+      "task": "A robotic arm teach pendant needs instant **Undo** and **Redo** using two LIFO stacks (`self._undo` and `self._redo`).\n\nImplement `DualStackUndo()`:\n- `do(self, action)`: push `action` onto `self._undo` and **clear `self._redo`** (a new action branches history!)\n- `undo(self)`: if `self._undo` is empty return `None`; otherwise pop the top action from `self._undo`, push it onto `self._redo`, and return that undone action\n- `redo(self)`: if `self._redo` is empty return `None`; otherwise pop the top action from `self._redo`, push it back onto `self._undo`, and return that redone action\n- `can_undo(self)` / `can_redo(self)`: return booleans",
       "skills": [
         "stack_queue"
       ],
@@ -3951,21 +3790,21 @@
         "dsa-w04-build-stack-gcode"
       ],
       "review_prerequisites": [],
-      "starter": "class ArmHistory:\n    def __init__(self, initial_pose=(0, 0, 0)):\n        self._undo = [initial_pose]\n        self._redo = []\n\n    def current(self):\n        pass\n\n    def move(self, pose):\n        pass\n\n    def undo(self):\n        pass\n\n    def redo(self):\n        pass\n\n    def can_undo(self):\n        pass\n\n    def can_redo(self):\n        pass\n",
-      "starter_code": "class ArmHistory:\n    def __init__(self, initial_pose=(0, 0, 0)):\n        self._undo = [initial_pose]\n        self._redo = []\n\n    def current(self):\n        pass\n\n    def move(self, pose):\n        pass\n\n    def undo(self):\n        pass\n\n    def redo(self):\n        pass\n\n    def can_undo(self):\n        pass\n\n    def can_redo(self):\n        pass\n",
+      "starter": "class DualStackUndo:\n    def __init__(self):\n        self._undo = []\n        self._redo = []\n\n    def do(self, action):\n        pass\n\n    def undo(self):\n        pass\n\n    def redo(self):\n        pass\n\n    def can_undo(self):\n        pass\n\n    def can_redo(self):\n        pass\n",
+      "starter_code": "class DualStackUndo:\n    def __init__(self):\n        self._undo = []\n        self._redo = []\n\n    def do(self, action):\n        pass\n\n    def undo(self):\n        pass\n\n    def redo(self):\n        pass\n\n    def can_undo(self):\n        pass\n\n    def can_redo(self):\n        pass\n",
       "tests": [
         {
-          "name": "Move, undo, redo round-trip",
-          "expr": "(lambda a: (a.move([10, 0, 0]), a.move([20, 5, 0]), [a.undo(), a.can_redo(), a.redo(), a.current()])[-1])(ArmHistory([0, 0, 0]))"
+          "name": "Do, undo, redo round-trip",
+          "expr": "(lambda u: (u.do('MOVE_X'), u.do('GRIP'), [u.undo(), u.can_redo(), u.redo(), u.can_undo()])[-1])(DualStackUndo())"
         },
         {
-          "name": "New move after undo clears redo stack",
-          "expr": "(lambda a: (a.move([1, 0, 0]), a.undo(), a.move([9, 9, 9]), [a.can_redo(), a.redo(), a.current()])[-1])(ArmHistory([0, 0, 0]))"
+          "name": "New action after undo clears redo stack",
+          "expr": "(lambda u: (u.do('MOVE_X'), u.undo(), u.do('HOME'), [u.can_redo(), u.redo(), u.undo(), u.undo()])[-1])(DualStackUndo())"
         }
       ],
       "hints": [
-        "Keep the initial pose at `self._undo[0]`, so `can_undo()` is `len(self._undo) > 1`.",
-        "Call `self._redo.clear()` inside `move()` so stale redo states cannot reappear after a new command."
+        "Call `self._redo.clear()` inside `do(action)` so stale redo commands cannot reappear after branching history.",
+        "Return `None` safely when `undo()` or `redo()` is called on an empty stack."
       ],
       "grader": {
         "rpc": "grade_code_submission",
@@ -3973,43 +3812,39 @@
         "harness": true,
         "visible_tests": [
           {
-            "name": "Move, undo, redo round-trip",
-            "expr": "(lambda a: (a.move([10, 0, 0]), a.move([20, 5, 0]), [a.undo(), a.can_redo(), a.redo(), a.current()])[-1])(ArmHistory([0, 0, 0]))"
+            "name": "Do, undo, redo round-trip",
+            "expr": "(lambda u: (u.do('MOVE_X'), u.do('GRIP'), [u.undo(), u.can_redo(), u.redo(), u.can_undo()])[-1])(DualStackUndo())"
           },
           {
-            "name": "New move after undo clears redo stack",
-            "expr": "(lambda a: (a.move([1, 0, 0]), a.undo(), a.move([9, 9, 9]), [a.can_redo(), a.redo(), a.current()])[-1])(ArmHistory([0, 0, 0]))"
+            "name": "New action after undo clears redo stack",
+            "expr": "(lambda u: (u.do('MOVE_X'), u.undo(), u.do('HOME'), [u.can_redo(), u.redo(), u.undo(), u.undo()])[-1])(DualStackUndo())"
           }
         ]
       },
       "structureType": "stack",
       "classContract": {
-        "className": "ArmHistory",
+        "className": "DualStackUndo",
         "methods": [
           {
-            "sig": "__init__(self, initial_pose=(0, 0, 0))",
-            "summary": "Start undo stack with initial_pose and empty redo stack."
-          },
-          {
-            "sig": "move(self, pose)",
-            "summary": "Push new pose to undo stack and clear redo stack."
+            "sig": "do(self, action)",
+            "summary": "Push action onto undo stack (O(1) amortized) and clear redo stack."
           },
           {
             "sig": "undo(self) / redo(self)",
-            "summary": "Step backward/forward between stacks in O(1); safe no-ops at limits."
+            "summary": "Move top action between stacks in O(1); return None when empty."
           },
           {
-            "sig": "current(self) / can_undo(self) / can_redo(self)",
-            "summary": "Inspect active pose and availability."
+            "sig": "can_undo(self) / can_redo(self)",
+            "summary": "Return whether undo or redo has an action available."
           }
         ],
         "invariants": [
-          "self._undo always holds at least 1 pose (initial_pose).",
-          "Calling move() always empties self._redo."
+          "Calling do() always empties self._redo.",
+          "Calling undo() or redo() on empty stacks returns None cleanly."
         ]
       },
-      "watchDriver": "arm = ArmHistory([0, 0, 0])\narm.move([10, 0, 0])\narm.move([10, 45, 0])\narm.undo()\narm.redo()\n",
-      "watchVar": "arm"
+      "watchDriver": "u = DualStackUndo()\nu.do('MOVE_X')\nu.do('GRIP')\nu.undo()\nu.redo()\n",
+      "watchVar": "u"
     },
     {
       "id": "dsa-w04-chk",
@@ -4026,7 +3861,7 @@
       "activity_type": "checkpoint",
       "activity_family": "checkpoint",
       "title": "Week 4 Checkpoint · Stacks, Queues & Ring Buffers",
-      "prompt": "Complete Week 4 Checkpoint. Each variant pairs a hidden-test class implementation with growth-class checks graded on the server.",
+      "prompt": "Complete Week 4 Checkpoint. Each variant pairs a hidden-test class implementation from Week 4 with growth-class and LIFO/FIFO checks graded on the server.",
       "starter_code": "",
       "randomized": true,
       "variant_count": 3,
@@ -4125,17 +3960,17 @@
               "activity_type": "build_structure",
               "activity_family": "build_structure",
               "title": "Build Stack & G-Code Validator",
-              "prompt": "Implement `Stack` (`push`, `pop`, `is_empty`, `__len__`) and `is_balanced_gcode(text)` checking `()`, `[]`, `{}` in CNC G-code.",
-              "task": "Implement `Stack` (`push`, `pop`, `is_empty`, `__len__`) and `is_balanced_gcode(text)` checking `()`, `[]`, `{}` in CNC G-code.",
+              "prompt": "Implement `Stack` (`push`, `pop`, `is_empty`, `__len__`) and `validate_gcode_brackets(line)` checking `()`, `[]`, `{}` in CNC G-code.",
+              "task": "Implement `Stack` (`push`, `pop`, `is_empty`, `__len__`) and `validate_gcode_brackets(line)` checking `()`, `[]`, `{}` in CNC G-code.",
               "skills": [
                 "stack_queue"
               ],
-              "starter": "class Stack:\n    def __init__(self):\n        self._items = []\n    def push(self, x):\n        pass\n    def pop(self):\n        pass\n    def is_empty(self):\n        pass\n    def __len__(self):\n        return len(self._items)\n\ndef is_balanced_gcode(text):\n    pass\n",
-              "starter_code": "class Stack:\n    def __init__(self):\n        self._items = []\n    def push(self, x):\n        pass\n    def pop(self):\n        pass\n    def is_empty(self):\n        pass\n    def __len__(self):\n        return len(self._items)\n\ndef is_balanced_gcode(text):\n    pass\n",
+              "starter": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, x):\n        pass\n\n    def pop(self):\n        pass\n\n    def is_empty(self):\n        pass\n\n    def __len__(self):\n        return len(self._items)\n\ndef validate_gcode_brackets(line):\n    pass\n",
+              "starter_code": "class Stack:\n    def __init__(self):\n        self._items = []\n\n    def push(self, x):\n        pass\n\n    def pop(self):\n        pass\n\n    def is_empty(self):\n        pass\n\n    def __len__(self):\n        return len(self._items)\n\ndef validate_gcode_brackets(line):\n    pass\n",
               "tests": [
                 {
                   "name": "Valid & invalid G-code",
-                  "expr": "[is_balanced_gcode('G01 (ok [L1])'), is_balanced_gcode('([)]'), is_balanced_gcode('((')]"
+                  "expr": "[validate_gcode_brackets('G01 (ok [L1])'), validate_gcode_brackets('([)]'), validate_gcode_brackets('((')]"
                 }
               ],
               "hints": [],
@@ -4146,7 +3981,7 @@
                 "visible_tests": [
                   {
                     "name": "Valid & invalid G-code",
-                    "expr": "[is_balanced_gcode('G01 (ok [L1])'), is_balanced_gcode('([)]'), is_balanced_gcode('((')]"
+                    "expr": "[validate_gcode_brackets('G01 (ok [L1])'), validate_gcode_brackets('([)]'), validate_gcode_brackets('((')]"
                   }
                 ]
               },
@@ -4240,17 +4075,17 @@
               "activity_type": "build_structure",
               "activity_family": "build_structure",
               "title": "Build Fixed-Capacity RingBuffer",
-              "prompt": "Implement `RingBuffer(capacity)` with O(1) `enqueue(self, val)` (`True`/`False` if full), `dequeue(self)` (value or `None` if empty), `peek(self)`, `is_full(self)`, `is_empty(self)`, and `__len__(self)`.",
-              "task": "Implement `RingBuffer(capacity)` with O(1) `enqueue(self, val)` (`True`/`False` if full), `dequeue(self)` (value or `None` if empty), `peek(self)`, `is_full(self)`, `is_empty(self)`, and `__len__(self)`.",
+              "prompt": "Implement `RingBuffer(capacity)` with O(1) `enqueue(self, x)` (`True`/`False` if full), `dequeue(self)` (value or `None` if empty), `peek(self)`, `items_in_order(self)`, `is_full(self)`, `is_empty(self)`, and `__len__(self)`.",
+              "task": "Implement `RingBuffer(capacity)` with O(1) `enqueue(self, x)` (`True`/`False` if full), `dequeue(self)` (value or `None` if empty), `peek(self)`, `items_in_order(self)`, `is_full(self)`, `is_empty(self)`, and `__len__(self)`.",
               "skills": [
                 "ring_buffer"
               ],
-              "starter": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def is_empty(self):\n        return self._size == 0\n    def is_full(self):\n        return self._size == self._capacity\n    def enqueue(self, val):\n        pass\n    def dequeue(self):\n        pass\n    def peek(self):\n        pass\n",
-              "starter_code": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n    def __len__(self):\n        return self._size\n    def is_empty(self):\n        return self._size == 0\n    def is_full(self):\n        return self._size == self._capacity\n    def enqueue(self, val):\n        pass\n    def dequeue(self):\n        pass\n    def peek(self):\n        pass\n",
+              "starter": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def is_empty(self):\n        return self._size == 0\n\n    def is_full(self):\n        return self._size == self._capacity\n\n    def enqueue(self, x):\n        pass\n\n    def dequeue(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def items_in_order(self):\n        pass\n",
+              "starter_code": "class RingBuffer:\n    def __init__(self, capacity):\n        self._capacity = max(1, capacity)\n        self._buf = [None] * self._capacity\n        self._head = 0\n        self._tail = 0\n        self._size = 0\n\n    def __len__(self):\n        return self._size\n\n    def is_empty(self):\n        return self._size == 0\n\n    def is_full(self):\n        return self._size == self._capacity\n\n    def enqueue(self, x):\n        pass\n\n    def dequeue(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def items_in_order(self):\n        pass\n",
               "tests": [
                 {
                   "name": "Wrap-around FIFO behavior",
-                  "expr": "(lambda r: [r.enqueue(1), r.enqueue(2), r.enqueue(3), r.dequeue(), r.enqueue(4), r.peek(), r.dequeue(), r.dequeue()])(RingBuffer(2))"
+                  "expr": "(lambda r: [r.enqueue(1), r.enqueue(2), r.enqueue(3), r.dequeue(), r.enqueue(4), r.peek(), r.items_in_order(), r.dequeue(), r.dequeue()])(RingBuffer(2))"
                 }
               ],
               "hints": [],
@@ -4261,7 +4096,7 @@
                 "visible_tests": [
                   {
                     "name": "Wrap-around FIFO behavior",
-                    "expr": "(lambda r: [r.enqueue(1), r.enqueue(2), r.enqueue(3), r.dequeue(), r.enqueue(4), r.peek(), r.dequeue(), r.dequeue()])(RingBuffer(2))"
+                    "expr": "(lambda r: [r.enqueue(1), r.enqueue(2), r.enqueue(3), r.dequeue(), r.enqueue(4), r.peek(), r.items_in_order(), r.dequeue(), r.dequeue()])(RingBuffer(2))"
                   }
                 ]
               },
@@ -4354,18 +4189,18 @@
               "difficultyLabel": "intermediate",
               "activity_type": "build_structure",
               "activity_family": "build_structure",
-              "title": "Build DualStackUndo",
-              "prompt": "Implement `DualStackUndo(initial)` with `apply(self, state)` (pushes state and clears redo), `undo(self)` (no-op at initial), `redo(self)` (no-op when empty), and `current(self)`.",
-              "task": "Implement `DualStackUndo(initial)` with `apply(self, state)` (pushes state and clears redo), `undo(self)` (no-op at initial), `redo(self)` (no-op when empty), and `current(self)`.",
+              "title": "Build FIFO JobQueue with deque",
+              "prompt": "Implement `JobQueue()` backed by `collections.deque` with O(1) `enqueue(self, job)`, O(1) `dequeue(self)` (returning `None` when empty), `peek(self)` (returning `None` when empty), and `__len__(self)`.",
+              "task": "Implement `JobQueue()` backed by `collections.deque` with O(1) `enqueue(self, job)`, O(1) `dequeue(self)` (returning `None` when empty), `peek(self)` (returning `None` when empty), and `__len__(self)`.",
               "skills": [
                 "stack_queue"
               ],
-              "starter": "class DualStackUndo:\n    def __init__(self, initial):\n        self._undo = [initial]\n        self._redo = []\n    def current(self):\n        pass\n    def apply(self, state):\n        pass\n    def undo(self):\n        pass\n    def redo(self):\n        pass\n",
-              "starter_code": "class DualStackUndo:\n    def __init__(self, initial):\n        self._undo = [initial]\n        self._redo = []\n    def current(self):\n        pass\n    def apply(self, state):\n        pass\n    def undo(self):\n        pass\n    def redo(self):\n        pass\n",
+              "starter": "from collections import deque\n\nclass JobQueue:\n    def __init__(self):\n        self._q = deque()\n\n    def enqueue(self, job):\n        pass\n\n    def dequeue(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def __len__(self):\n        return len(self._q)\n",
+              "starter_code": "from collections import deque\n\nclass JobQueue:\n    def __init__(self):\n        self._q = deque()\n\n    def enqueue(self, job):\n        pass\n\n    def dequeue(self):\n        pass\n\n    def peek(self):\n        pass\n\n    def __len__(self):\n        return len(self._q)\n",
               "tests": [
                 {
-                  "name": "Apply, undo, redo & clear redo on new apply",
-                  "expr": "(lambda u: (u.apply('B'), u.apply('C'), [u.undo(), u.redo(), u.undo(), u.apply('D') or u.current(), u.redo()])[-1])(DualStackUndo('A'))"
+                  "name": "FIFO enqueue, peek, dequeue, and empty None",
+                  "expr": "(lambda q: (q.enqueue('J1'), q.enqueue('J2'), [q.peek(), q.dequeue(), len(q), q.dequeue(), q.dequeue()])[-1])(JobQueue())"
                 }
               ],
               "hints": [],
@@ -4375,12 +4210,12 @@
                 "harness": true,
                 "visible_tests": [
                   {
-                    "name": "Apply, undo, redo & clear redo on new apply",
-                    "expr": "(lambda u: (u.apply('B'), u.apply('C'), [u.undo(), u.redo(), u.undo(), u.apply('D') or u.current(), u.redo()])[-1])(DualStackUndo('A'))"
+                    "name": "FIFO enqueue, peek, dequeue, and empty None",
+                    "expr": "(lambda q: (q.enqueue('J1'), q.enqueue('J2'), [q.peek(), q.dequeue(), len(q), q.dequeue(), q.dequeue()])[-1])(JobQueue())"
                   }
                 ]
               },
-              "structureType": "stack"
+              "structureType": "queue"
             }
           ]
         }
@@ -4398,39 +4233,39 @@
       "big_o": {
         "title": "Big-O Growth & Scaling",
         "week": "Week 1",
-        "concept": "Big-O describes how operation counts grow as input size n doubles: O(1) stays flat, O(log n) adds ~1 step, O(n) doubles (2x), O(n log n) slightly more than doubles, and O(n^2) quadruples (4x).",
-        "example": "# O(n) single-pass lookup using a set:\nfault_set = set(known_faults)\nhits = sum(1 for x in incoming if x in fault_set)",
-        "mistake": "Writing `x in a_list` inside a loop over n items, silently turning O(n) code into O(n^2).",
-        "strategy": "Measure exact `count_ops` at n, 2n, and 4n: check whether doubling n keeps ops flat (O(1)), doubles (O(n)), or quadruples (O(n^2))."
+        "concept": "Big-O describes how work scales as input size n doubles: O(1) stays flat (~1x), O(n) doubles (~2x), and O(n^2) quadruples (~4x). Always state whether a bound is worst-case, expected/average-case (like Python set/dict lookup), or amortized (Week 2).",
+        "example": "# O(n + m) expected lookup using a set (O(n) when m = n):\nfault_set = set(known_faults)\nhits = 0\nfor sid in incoming:\n    if sid in fault_set:\n        hits += 1",
+        "mistake": "Writing `x in a_list` (or rebuilding `set(known_faults)`) inside a loop over m items, creating O(m * n) worst-case work (O(n^2) when m = n).",
+        "strategy": "Measure estimated operation counts in PyQuest Complexity Lab at n, 2n, and 4n: check whether doubling n keeps ops flat (O(1)), doubles (O(n)), or quadruples (O(n^2))."
       },
       "benchmark": {
-        "title": "Measuring Cost: count_ops & time.perf_counter()",
+        "title": "Measuring Cost: Cost Model & Batched time.perf_counter()",
         "week": "Week 1",
-        "concept": "Use exact operation counting (`count_ops`) to compare algorithms independently of laptop speed, and `time.perf_counter()` (never `time.time()`) for monotonic high-resolution wall-clock timing.",
-        "example": "import time\nt0 = time.perf_counter()\nfound = target in fault_set\nelapsed_ms = (time.perf_counter() - t0) * 1000",
-        "mistake": "Timing tiny inputs once with `time.time()` or including data-generation setup inside the timed block.",
-        "strategy": "Build test data outside the measured region, test multiple sizes n (e.g., 20, 40, 80, 160, 320), and verify the curve matches your Big-O prediction."
+        "concept": "PyQuest's Complexity Lab computes repeatable estimated operation counts within one fixed Python runtime (filtering out CPU-load noise), while `time.perf_counter()` (never `time.time()`) measures monotonic wall-clock time across batches of queries.",
+        "example": "import time\nfault_set = set(known_faults)\nt0 = time.perf_counter()\nhits = 0\nfor q in queries[:1000]:\n    if q in fault_set:\n        hits += 1\nelapsed_ms = (time.perf_counter() - t0) * 1000",
+        "mistake": "Timing a single tiny lookup once with `time.time()`, hiding upfront `set(...)` build cost unfairly, or claiming finite benchmarks mathematically prove Big-O.",
+        "strategy": "Time a batch of 100–1,000 queries with `time.perf_counter()`, test doubling sizes n (e.g., 20, 40, 80, 160, 320), and combine Big-O analysis with measured evidence."
       },
       "classes_primer": {
-        "title": "Python Classes Primer: self, __init__, __len__ & __repr__",
-        "week": "Weeks 1–2",
-        "concept": "A class bundles data (attributes stored on `self`) with behavior (methods whose first parameter is always `self`). `__init__` initializes each object, `__repr__` formats readable output, and `__len__`/`__getitem__` enable `len(obj)` and `obj[i]`.",
-        "example": "class SensorReading:\n    def __init__(self, sid, value):\n        self.sid = sid\n        self.value = value\n\n    def __repr__(self):\n        return f\"SensorReading({self.sid!r}, {self.value})\"",
-        "mistake": "Forgetting `self` in a method header (`def add(code):`), omitting `self.` when saving attributes, or using mutable defaults like `items=[]`.",
+        "title": "Python Classes Primer: self, __init__, __len__, __getitem__ & __repr__",
+        "week": "Week 2",
+        "concept": "A class bundles data (attributes stored on `self`) with behavior (methods whose first parameter is always `self`). `__init__` initializes each instance, `__repr__` formats readable output, and `__len__`/`__getitem__` enable `len(obj)` and `obj[i]`.",
+        "example": "class SensorReading:\n    def __init__(self, sensor_id, value, unit=\"deg\"):\n        self.sensor_id = sensor_id\n        self.value = value\n        self.unit = unit\n\n    def is_above(self, limit):\n        return self.value > limit\n\n    def __repr__(self):\n        return f\"SensorReading({self.sensor_id}, {self.value}, {self.unit})\"",
+        "mistake": "Forgetting `self` in a method header (`def add(code):`), omitting `self.` when saving attributes, or using mutable defaults like `initial_codes=[]`.",
         "strategy": "Check three things on every class method: `self` is parameter #1, all state reads/writes use `self.<attr>`, and optional containers default to `None`."
       },
       "dynamic_array": {
-        "title": "Growable Arrays & Amortized Doubling",
+        "title": "Growable Arrays & O(1) Amortized Doubling",
         "week": "Week 2",
-        "concept": "A dynamic array stores items in a contiguous backing array of size `_capacity` with `_size` active elements. Indexed read/write is O(1). Doubling `_capacity` when full keeps `append()` O(1) amortized, whereas `insert(0)` shifts all elements in O(n).",
+        "concept": "A `DynamicArray` stores items in a contiguous backing array of size `_capacity` with `_size` active elements. Indexed read `arr[i]` is O(1). Doubling `_capacity` when full keeps `append()` O(1) amortized (total resize copies <= 2n - 2 < 2n), whereas `insert(0)` shifts all elements in O(n).",
         "example": "if self._size == self._capacity:\n    new_data = [None] * (self._capacity * 2)\n    for i in range(self._size):\n        new_data[i] = self._data[i]\n    self._data = new_data\n    self._capacity *= 2",
         "mistake": "Growing capacity by +1 (O(n^2) total copies), checking `index < self._capacity` instead of `index < self._size`, or forgetting to clear popped slots to `None`.",
-        "strategy": "Always enforce `0 <= index < self._size`, double capacity on resize, and copy into a new array before replacing `self._data`."
+        "strategy": "Enforce `0 <= index < self._size` in `__getitem__`, expose plain `capacity(self)`, double capacity on resize, and copy into a new array before replacing `self._data`."
       },
       "linked_list": {
         "title": "Linked Lists & Safe Pointer Rewiring",
         "week": "Week 3",
-        "concept": "A singly linked list chains `Node(value, next)` objects from `self.head` to `None`. Front insertion (`prepend`) is strict O(1) with zero shifts, while indexing and search traverse pointers in O(n).",
+        "concept": "A singly linked list chains `Node(value, next_node=None)` objects from `self.head` to `None`. Front insertion (`prepend`) and `pop_head()` (returning `None` on empty) are strict O(1) with zero shifts, while indexing and search traverse pointers in O(n).",
         "example": "# Safe prepend (O(1)):\nself.head = Node(value, self.head)\n\n# Safe in-place splice after prev:\nnew_node.next = prev.next\nprev.next = new_node",
         "mistake": "Overwriting `self.head` or `prev.next` before saving or linking the existing `.next` pointer, dropping the rest of the chain or creating a self-cycle.",
         "strategy": "Draw boxes and arrows first, link the new node's `.next` before mutating `head`/`prev.next`, and always test empty, 1-node, head, and tail cases."
@@ -4438,25 +4273,24 @@
       "stack_queue": {
         "title": "Stacks (LIFO), Queues (FIFO) & Deques",
         "week": "Week 4",
-        "concept": "A Stack removes the most recently added item (LIFO — ideal for G-code brackets and Undo/Redo). A Queue removes the oldest item (FIFO — use `collections.deque.popleft()` or a `RingBuffer` for O(1) removal).",
+        "concept": "A `Stack` removes the most recently added item (LIFO — ideal for `validate_gcode_brackets` and `DualStackUndo`, with `push` O(1) amortized). A Queue removes the oldest item (FIFO — use `collections.deque.popleft()` or a `RingBuffer` for O(1) removal).",
         "example": "from collections import deque\nq = deque()\nq.append('JOB-1')\nfirst = q.popleft()  # O(1) FIFO removal",
         "mistake": "Using `list.pop(0)` for a queue (O(n) per removal -> O(n^2) to drain n items), or counting brackets without a stack (misses interleaved `([)]`).",
-        "strategy": "Match access pattern to structure: LIFO -> Stack (`list.append`/`pop`), FIFO -> `deque` (`append`/`popleft`) or `RingBuffer`."
+        "strategy": "Match access pattern to structure: LIFO -> `Stack` (`list.append`/`pop`), FIFO -> `JobQueue` (`deque.append`/`popleft`) or `RingBuffer`."
       },
       "ring_buffer": {
         "title": "Fixed-Capacity Ring Buffers (Circular Wrap-Around)",
         "week": "Week 4",
-        "concept": "A RingBuffer uses a fixed array `[None] * capacity` with `_head` (read index), `_tail` (write index), and `_size`. Pointers wrap cleanly via `(idx + 1) % self._capacity`, giving strict O(1) enqueue and dequeue with zero memory growth.",
-        "example": "self._buf[self._tail] = value\nself._tail = (self._tail + 1) % self._capacity\nself._size += 1",
+        "concept": "A `RingBuffer` uses a fixed array `[None] * capacity` with `_head` (read index), `_tail` (write index), and `_size`. Pointers wrap cleanly via `(idx + 1) % self._capacity`, giving strict O(1) non-throwing `enqueue` (`True`/`False`) and `dequeue` (item or `None`).",
+        "example": "self._buf[self._tail] = x\nself._tail = (self._tail + 1) % self._capacity\nself._size += 1",
         "mistake": "Forgetting `% self._capacity` (IndexError on wrap-around) or testing `_head == _tail` without tracking `_size` (confusing empty with full).",
-        "strategy": "Track `_size` explicitly (`is_empty`: `_size == 0`, `is_full`: `_size == _capacity`) and always wrap both `_head` and `_tail` with `% self._capacity`."
+        "strategy": "Track `_size` explicitly (`is_empty`: `_size == 0`, `is_full`: `_size == _capacity`), return `False`/`None` on full/empty, and wrap both `_head` and `_tail` with `% self._capacity`."
       }
     },
     "weekToTopics": {
       "dsa_w01_measure": [
         "big_o",
-        "benchmark",
-        "classes_primer"
+        "benchmark"
       ],
       "dsa_w02_arrays": [
         "dynamic_array",

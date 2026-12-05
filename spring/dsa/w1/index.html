@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Week 01: Measuring Cost &amp; Growth — DSA</title>
-  <meta name="description" content="DSA Week 01: Python refresher for returning students, counting operations, plotting growth curves, and comparing list vs set lookup.">
+  <title>Week 01: Measuring Cost, Growth &amp; Python Sets — DSA</title>
+  <meta name="description" content="DSA Week 01: linear scan step counts, intuitive Big-O doubling growth, Python sets from scratch, assert tests, and honest performance measurement for Mechatronics Engineering.">
   <script>
     (function () {
       try {
@@ -34,7 +34,9 @@
       <nav class="topbar-nav" aria-label="Week navigation">
         <a class="nav-link" href="../">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#world-w1">PyQuest</a>
         <a class="nav-link" href="?print=1">Print view</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
@@ -46,16 +48,17 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 01 &middot; Phase 1: Measuring Cost &amp; Python Foundations</p>
       <h1 id="page-title">Measuring Cost &amp; Growth</h1>
-      <p class="lede">Refresh your core Python skills, count operations inside loops, plot how work grows with input size $n$, and see why <code>set</code> lookup beats <code>list</code> lookup at scale.</p>
+      <p class="lede">You already know how to write working Python programs (CP1) and verify them with <code>assert</code> (CP2). Now we ask the core DSA question: <strong>how much work does your program do as input grows, and does your choice of data structure decide whether your system meets its deadline?</strong></p>
       <div class="meta-row">
-        <span class="chip chip-accent">~3 hours study time</span>
-        <span class="chip">Python refresher</span>
-        <span class="chip">Operation counting</span>
-        <span class="chip">List vs set lookup</span>
+        <span class="chip chip-accent">1h lecture &middot; 45m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip">Linear scan &amp; step counts</span>
+        <span class="chip">Python set from scratch</span>
+        <span class="chip">Big-O doubling intuition</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_01.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
-        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/#world-w1">Practice in PyQuest (Week 1)</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/dsa/#diagnostic">Warm-Up Diagnostic</a>
       </div>
     </section>
 
@@ -65,359 +68,535 @@
       <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
     </div>
 
+    <!-- 1. ENGINEERING OPENING PROBLEM -->
+    <div class="callout callout-mech">
+      <span class="callout-label">Engineering Opening Problem</span>
+      <p>A factory assembly controller runs a <strong>50 ms scan cycle</strong>. On every cycle, it receives <strong>10,000 incoming sensor IDs</strong> and must check each one against a registry of <strong>5,000 active fault codes</strong> to decide whether to halt the conveyor.</p>
+      <p>Checking one ID inside a Python <code>list</code> can inspect up to 5,000 items. Repeating that 10,000 times requires up to <strong>50,000,000 comparisons per cycle</strong> &mdash; blowing straight past the 50 ms budget. How do we count this work cleanly, and which built-in Python structure brings it back inside the deadline?</p>
+    </div>
+
+    <!-- 2. WHY THIS MATTERS -->
+    <div class="core-skill-box">
+      <span class="skill-label">Why this matters &mdash; From CP1 &amp; CP2 to DSA</span>
+      <p>In CP1 you learned to solve problems with loops, lists, dictionaries, and functions. In CP2 you learned to split code into pure functions and verify edge cases with <code>assert</code>. In DSA, correct output is only half the engineering job: <strong>we also analyze and measure how work scales when data grows</strong>. Every week follows the same habit: understand the problem, trace by hand, implement cleanly with tests, and back your choice with Big-O reasoning and measured evidence. <em>(We will build our own Python classes starting next week in Week 2; this week uses plain functions, lists, dictionaries, and Python's built-in <code>set</code>.)</em></p>
+    </div>
+
+    <!-- 3. LEARNING OUTCOMES -->
     <div class="objectives">
-      <span class="box-label">Goals of Week 01</span>
+      <span class="box-label">Learning Outcomes (Week 01)</span>
       <ul>
-        <li>Refresh Python lists, sets, dictionaries, loops, functions, and timing with <code>time.perf_counter()</code>.</li>
-        <li>Count dominant operations in code instead of guessing runtime.</li>
-        <li>Plot empirical counts across input sizes $n$ and match them to $O(1)$, $O(\log n)$, $O(n)$, $O(n \log n)$, and $O(n^2)$.</li>
-        <li>Compare membership lookup (<code>x in container</code>) on a Python <code>list</code> vs a <code>set</code>, including the upfront cost of building a <code>set</code>.</li>
+        <li>Count how many elements a linear scan inspects for early, middle, last, empty, and missing targets.</li>
+        <li>Predict how work changes when input size $n$ doubles, matching flat ($\times 1$), doubling ($\times 2$), and quadrupling ($\times 4$) behavior to $O(1)$, $O(n)$, and $O(n^2)$.</li>
+        <li>Use Python's <code>set</code> from scratch (<code>set()</code>, <code>.add()</code>, <code>.discard()</code>, <code>in</code>) to store unique hashable IDs and perform fast membership checks.</li>
+        <li>Write pure Python functions verified with <code>assert</code> tests covering empty, first, middle, last, duplicate, and missing inputs.</li>
+        <li>Compare repeated <code>list</code> membership ($O(m \cdot n)$ worst-case) against building a <code>set</code> once ($O(n + m)$ expected), explicitly accounting for the $O(n)$ upfront build cost.</li>
+        <li>Keep four performance tools separate: Big-O analysis, educational operation-cost models, batched <code>time.perf_counter()</code> timings, and embedded real-time deadlines.</li>
       </ul>
     </div>
 
-    <div class="core-skill-box">
-      <span class="skill-label">Core skill &mdash; Build and measure</span>
-      <p>Every week in DSA follows one rule: <strong>do not guess which structure is faster &mdash; count its operations, plot the growth curve, and prove your choice with numbers</strong>. This week builds the measurement toolkit you will use on every data structure you write.</p>
+    <!-- 4. PRIOR KNOWLEDGE + COLLAPSIBLE REFRESHER -->
+    <div class="callout callout-prereq">
+      <span class="callout-label">Prior Knowledge &amp; Need a Refresher?</span>
+      <p><strong>Assumed from CP1 &amp; CP2:</strong> <code>for</code>/<code>while</code> loops, Python <code>list</code> indexing, <code>dict</code> lookups, pure functions with <code>return</code>, <code>assert</code> tests, and basic <code>time.perf_counter()</code> timing. You do <strong>not</strong> need Python classes or <code>set</code> yet &mdash; we teach <code>set</code> from scratch below and Python classes next week in Week 2.</p>
+      <details class="solution-toggle">
+        <summary>Need a refresher? Quick CP1 / CP2 links &amp; ungraded warm-up</summary>
+        <ul>
+          <li><strong>Loops &amp; lists:</strong> <a href="../../../fall/cp1/web/Week_04.html">CP1 Week 04 (Loops)</a> &middot; <a href="../../../fall/cp1/web/Week_06.html">CP1 Week 06 (Lists)</a></li>
+          <li><strong>Dictionaries &amp; functions:</strong> <a href="../../../fall/cp1/web/Week_07.html">CP1 Week 07 (Dicts &amp; Tuples)</a> &middot; <a href="../../../fall/cp1/web/Week_09.html">CP1 Week 09 (Functions)</a></li>
+          <li><strong>Testing &amp; timing:</strong> <a href="../../cp2/w9/">CP2 Week 09 (<code>assert</code> Testing)</a> &middot; <a href="../../cp2/w10/">CP2 Week 10 (<code>perf_counter</code> Timing)</a> &middot; <a href="../../cp2/w8/">CP2 Week 08 (Matplotlib)</a></li>
+          <li><strong>Interactive check (not graded):</strong> <a href="/courses/pyquest/dsa/#diagnostic">PyQuest CP1 + CP2 Warm-Up Check (8 questions)</a></li>
+        </ul>
+      </details>
     </div>
 
     <nav class="toc" aria-label="Lesson contents">
       <span class="box-label">On this page</span>
       <ol>
-        <li><a href="#refresher">1. Python refresher</a></li>
-        <li><a href="#counting">2. Counting operations vs wall-clock time</a></li>
-        <li><a href="#growth">3. Growth classes &amp; doubling rules</a></li>
-        <li><a href="#list-vs-set">4. List lookup vs set lookup</a></li>
-        <li><a href="#examples">5. Worked examples</a></li>
-        <li><a href="#interactive">6. Interactive labs &amp; op-count plot</a></li>
-        <li><a href="#exercises">7. Exercises</a></li>
-        <li><a href="#self-check">8. Self-check</a></li>
+        <li><a href="#concepts">01. Scanning, doubling growth &amp; Python <code>set</code></a></li>
+        <li><a href="#trace">02. Trace by hand</a></li>
+        <li><a href="#implementation">03. Implementation &amp; tests with <code>assert</code></a></li>
+        <li><a href="#cost">04. Cost, complexity &amp; 4 measurement tools</a></li>
+        <li><a href="#engineering">05. Mechatronics example: fault triage</a></li>
+        <li><a href="#pyquest">06. PyQuest practice path &amp; exercises</a></li>
+        <li><a href="#summary">07. Week summary</a></li>
+        <li><a href="#exit-check">08. Exit question, self-check &amp; studio</a></li>
       </ol>
     </nav>
 
-    <!-- SECTION 1 -->
-    <section id="refresher" aria-labelledby="h-refresher">
-      <h2 id="h-refresher"><span class="sec-num">01</span>Python Refresher for Returning Students</h2>
-      <p>Many second-year students last wrote Python in CP1 or CP2. Before we build custom data-structure classes in Week 2, let us review the core Python building blocks we need to write clean experiments.</p>
+    <!-- SECTION 01: NEW CONCEPTS + VISUAL MENTAL MODELS + SMALL PYTHON EXAMPLES -->
+    <section id="concepts" aria-labelledby="h-concepts">
+      <h2 id="h-concepts"><span class="sec-num">01</span>Scanning a List, Doubling Growth &amp; Python <code>set</code></h2>
+
+      <h3>1.1 Scanning a List &amp; Counting Inspected Elements</h3>
+      <p>Suppose a robot stores registered sensor IDs in an unsorted Python <code>list</code>: <code>ids = ["S10", "S24", "S37", "S42"]</code>. To check whether a target ID is present, Python inspects items one by one from index <code>0</code> to the end. This is called a <strong>linear scan</strong> (checking each slot in line until a match appears or the list ends).</p>
+      <ul>
+        <li><strong>Early match (best case):</strong> if <code>target == "S10"</code> (index <code>0</code>), the scan stops after <strong>1</strong> check.</li>
+        <li><strong>Middle match (typical hit):</strong> if <code>target == "S37"</code> (index <code>2</code>), the scan inspects <strong>3</strong> items (roughly $n/2$ on average for random hits).</li>
+        <li><strong>Last item or missing (worst case):</strong> if <code>target == "S42"</code> or <code>"S99"</code>, the scan must inspect all <strong>$n$</strong> items.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Visual Mental Model &mdash; Linear Scan Across a List</span>
+        <pre><code>Searching a list for target = "S99" (linear scan, index 0 -&gt; n - 1):
+
+  index:    0       1       2       3
+         +-----+ +-----+ +-----+ +-----+
+  list:  | S10 | | S24 | | S37 | | S42 |  --&gt; not found!
+         +-----+ +-----+ +-----+ +-----+
+            ^       ^       ^       ^
+          step 1  step 2  step 3  step 4  (worst case: n steps)</code></pre>
+      </div>
+
+      <p>In Python, we can return both whether the target was found and how many items were inspected:</p>
+      <pre><code>def linear_scan_count(ids, target):
+    steps = 0
+    for item in ids:
+        steps += 1
+        if item == target:
+            return True, steps
+    return False, steps</code></pre>
+
+      <h3>1.2 Input Size $n$ &amp; Intuitive Doubling Growth</h3>
+      <p>Engineers care less about the exact step count on 4 items and more about <strong>how work grows when input size $n$ doubles</strong> ($n = 50 \to 100 \to 200 \to 400$). <strong>Big-O notation</strong> (an upper-bound scaling shorthand) groups algorithms by that doubling behavior.</p>
 
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Construct</th>
-              <th>Example</th>
-              <th>What to remember</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><code>list</code></td>
-              <td><code>temps = [21.4, 22.0, 21.8]</code></td>
-              <td>Ordered, mutable sequence. Indexed from <code>0</code>; negative index <code>temps[-1]</code> is the last item.</td>
-            </tr>
-            <tr>
-              <td><code>set</code></td>
-              <td><code>active_ids = {101, 204, 309}</code></td>
-              <td>Unordered collection of unique hashable items. Empty set is <code>set()</code>, not <code>{}</code>.</td>
-            </tr>
-            <tr>
-              <td><code>dict</code></td>
-              <td><code>limits = {"M1": 85.0, "M2": 90.0}</code></td>
-              <td>Key-to-value lookup table. Use <code>limits.get(k, 0.0)</code> to avoid <code>KeyError</code>.</td>
-            </tr>
-            <tr>
-              <td>Loops &amp; <code>enumerate</code></td>
-              <td><code>for idx, val in enumerate(temps):</code></td>
-              <td>Gives both index and value cleanly without manual counter errors.</td>
-            </tr>
-            <tr>
-              <td>List comprehension</td>
-              <td><code>valid = [x for x in temps if x &gt; 0]</code></td>
-              <td>Short, readable way to filter or transform a sequence into a new list.</td>
-            </tr>
-            <tr>
-              <td>High-resolution timer</td>
-              <td><code>t0 = time.perf_counter()</code></td>
-              <td>Monotonic clock for benchmarking. Prefer <code>perf_counter()</code> over <code>time.time()</code>.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <p>Run the cell below to test these basics on a small batch of encoder and fault readings. Edit any threshold or input value and press <strong>Run</strong> (or <code>Ctrl+Enter</code>).</p>
-
-      <div class="py-cell" data-py-cell data-title="Lab 1.1: Python refresher on sensor logs">
-        <pre><code># Raw readings from a robotic workcell: (sensor_id, temp_c, fault_code)
-logs = [
-    ("S1", 41.2, None),
-    ("S2", 68.5, "OVER_TEMP"),
-    ("S3", -999.0, "DISCONNECTED"),
-    ("S1", 42.1, None),
-    ("S2", 71.0, "OVER_TEMP"),
-    ("S4", 39.8, None),
-]
-
-# 1. Keep valid temperatures (exclude -999.0 sentinel values)
-valid_temps = [temp for _, temp, _ in logs if temp > -100]
-
-# 2. Collect unique sensor IDs using a set
-unique_sensors = {sid for sid, _, _ in logs}
-
-# 3. Count each non-None fault code using a dict
-fault_counts = {}
-for _, _, fault in logs:
-    if fault is not None:
-        fault_counts[fault] = fault_counts.get(fault, 0) + 1
-
-print(f"Valid readings: {len(valid_temps)}, mean = {sum(valid_temps) / len(valid_temps):.2f} C")
-print("Unique sensors:", sorted(unique_sensors))
-print("Fault counts:  ", fault_counts)
-</code></pre>
-      </div>
-    </section>
-
-    <!-- SECTION 2 -->
-    <section id="counting" aria-labelledby="h-counting">
-      <h2 id="h-counting"><span class="sec-num">02</span>Counting Operations vs Wall-Clock Time</h2>
-      <p>Suppose two students write different functions to check whether a list of $n$ motor IDs contains duplicates. How should we compare them?</p>
-      <p>We have two complementary tools:</p>
-      <ol>
-        <li><strong>Operation counting (exact, machine-independent):</strong> Put a counter variable <code>ops += 1</code> right next to the dominant step &mdash; usually a comparison (<code>==</code>, <code>&lt;</code>), an array read/write, or a pointer hop. The count depends only on the algorithm and the input, never on CPU speed or battery saver mode.</li>
-        <li><strong>Wall-clock timing (empirical, hardware-dependent):</strong> Wrap the function in <code>time.perf_counter()</code> and repeat several times at increasing sizes $n$. Timing reveals real Python overhead and memory effects, and confirms that our operation count predicts real runtime.</li>
-      </ol>
-
-      <div class="callout callout-warn">
-        <span class="callout-label">Benchmarking pitfall: why not time.time()?</span>
-        <p><code>time.time()</code> reads the system wall clock, which has lower resolution on some systems and can jump backward during NTP clock adjustments. Always use <code>time.perf_counter()</code> for elapsed-time benchmarks, and run fast functions over many queries so timing noise does not hide the curve.</p>
-      </div>
-
-      <p>Notice what we mean by a <strong>dominant operation</strong>. In a loop that scans $n$ elements, we do not need to count every variable assignment or loop increment separately. If the inner comparison executes $n$ times and the setup executes $2$ times, total work is $c_1 n + c_2$. As $n$ grows to $10{,}000$, the constant $+c_2$ disappears and the slope $n$ dominates.</p>
-
-      <div class="key-eq">
-        <div class="key-eq-head">Big-O notation (asymptotic upper bound)</div>
-        <div class="key-eq-body">
-          <p>We write $T(n) = O(g(n))$ when there exist positive constants $c$ and $n_0$ such that</p>
-          $$T(n) \le c \cdot g(n) \quad \text{for all } n \ge n_0.$$
-          <p>In practice: keep the fastest-growing term and drop constant multipliers. For example, $3n^2 + 12n + 5 = O(n^2)$.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 3 -->
-    <section id="growth" aria-labelledby="h-growth">
-      <h2 id="h-growth"><span class="sec-num">03</span>Growth Classes &amp; Doubling Rules</h2>
-      <p>Almost every algorithm in this course falls into one of five growth classes. Learning how each class reacts when $n$ <strong>doubles</strong> ($n \to 2n$) lets you diagnose a curve from a small table of measurements.</p>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Class</th>
-              <th>Name</th>
-              <th class="num">$n = 10$</th>
+              <th>Big-O</th>
+              <th>Plain Name</th>
+              <th class="num">$n = 50$</th>
               <th class="num">$n = 100$</th>
-              <th class="num">$n = 1{,}000$</th>
-              <th class="num">$n = 10{,}000$</th>
+              <th class="num">$n = 200$</th>
+              <th class="num">$n = 400$</th>
               <th>When $n$ doubles ($n \to 2n$)</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td><code>O(1)</code></td>
+              <td>$O(1)$</td>
               <td>Constant</td>
               <td class="num">1</td>
               <td class="num">1</td>
               <td class="num">1</td>
               <td class="num">1</td>
-              <td>Stays $\times 1$</td>
+              <td>Stays roughly the same ($\times 1$) &mdash; e.g., <code>ids[0]</code>, <code>len(ids)</code></td>
             </tr>
             <tr>
-              <td><code>O(log n)</code></td>
-              <td>Logarithmic ($\log_2 n$)</td>
-              <td class="num">3.3</td>
-              <td class="num">6.6</td>
-              <td class="num">10.0</td>
-              <td class="num">13.3</td>
-              <td>Adds $+1$ step</td>
-            </tr>
-            <tr>
-              <td><code>O(n)</code></td>
+              <td>$O(n)$</td>
               <td>Linear</td>
-              <td class="num">10</td>
+              <td class="num">50</td>
               <td class="num">100</td>
-              <td class="num">1,000</td>
-              <td class="num">10,000</td>
-              <td>Multiplies by $\times 2$</td>
+              <td class="num">200</td>
+              <td class="num">400</td>
+              <td>Roughly doubles ($\times 2$) &mdash; e.g., one scan over a list</td>
             </tr>
             <tr>
-              <td><code>O(n log n)</code></td>
-              <td>Linearithmic</td>
-              <td class="num">33</td>
-              <td class="num">664</td>
-              <td class="num">9,966</td>
-              <td class="num">132,877</td>
-              <td>Slightly more than $\times 2$</td>
-            </tr>
-            <tr>
-              <td><code>O(n&sup2;)</code></td>
+              <td>$O(n^2)$</td>
               <td>Quadratic</td>
-              <td class="num">100</td>
+              <td class="num">2,500</td>
               <td class="num">10,000</td>
-              <td class="num">1,000,000</td>
-              <td class="num">100,000,000</td>
-              <td>Multiplies by $\times 4$</td>
+              <td class="num">40,000</td>
+              <td class="num">160,000</td>
+              <td>Roughly quadruples ($\times 4$) &mdash; e.g., nested pair loop or <code>x in a_list</code> inside a loop</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <div class="callout callout-mech">
-        <span class="callout-label">Mechatronics example &mdash; 10 ms lidar safety loop</span>
-        <p>A mobile robot reads a lidar frame every $10\text{ ms}$ ($100\text{ Hz}$). Suppose each frame has $n = 2{,}000$ obstacle points and a single comparison takes $0.1\ \mu\text{s}$ in Python. An $O(n)$ scan takes $2{,}000 \times 0.1\ \mu\text{s} = 0.2\text{ ms}$, easily inside the $10\text{ ms}$ budget. An $O(n^2)$ all-pairs distance check does about $2 \times 10^6$ comparisons &mdash; taking $200\text{ ms}$ and blowing past the safety deadline by $20\times$.</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Doubling Rule of Thumb (Big-O Simplification)</div>
+        <div class="key-eq-body">
+          <p>To write a Big-O class from a step formula, <strong>keep only the fastest-growing term and drop constant multipliers</strong>. For example, $3n^2 + 12n + 5$ simplifies to $O(n^2)$, and $\frac{n(n - 1)}{2} = \frac{1}{2}n^2 - \frac{1}{2}n$ also simplifies to $O(n^2)$ &mdash; because doubling $n$ still multiplies the work by roughly $4\times$ when $n$ is large.</p>
+        </div>
       </div>
-
-      <h3>Reading Linear vs Log-Log Plots</h3>
-      <p>On a <strong>linear plot</strong>, an $O(n^2)$ curve shoots upward so quickly that $O(1)$, $O(\log n)$, and $O(n)$ all look flat along the bottom axis. Switching both axes to a <strong>log-log scale</strong> turns every power law $y = c \cdot n^k$ into a straight line whose slope is $k$:</p>
-      <ul>
-        <li>Constant $O(1)$ has slope $k = 0$ (horizontal line).</li>
-        <li>Linear $O(n)$ has slope $k = 1$.</li>
-        <li>Quadratic $O(n^2)$ has slope $k = 2$ (twice as steep as linear).</li>
-      </ul>
-    </section>
-
-    <!-- SECTION 4 -->
-    <section id="list-vs-set" aria-labelledby="h-list-vs-set">
-      <h2 id="h-list-vs-set"><span class="sec-num">04</span>List Lookup vs Set Lookup</h2>
-      <p>Python lets you write the exact same membership test, <code>target in container</code>, on both a <code>list</code> and a <code>set</code>. Even though the syntax is identical, the work underneath is completely different:</p>
-      <ul>
-        <li><strong><code>target in my_list</code> &mdash; $O(n)$:</strong> Python checks <code>my_list[0]</code>, then <code>my_list[1]</code>, and so on until it finds a match or hits the end. If the target is absent (worst case), it checks all $n$ elements. If the target is at a random position (average case), it checks about $n/2$ elements.</li>
-        <li><strong><code>target in my_set</code> &mdash; $O(1)$ average:</strong> Python computes <code>hash(target)</code>, jumps directly to one slot in an internal hash table, and checks whether <code>target</code> sits there. Checking a set of $10$ items or $1{,}000{,}000$ items takes roughly the same single step. (We will build hash tables from scratch in Week 8.)</li>
-      </ul>
 
       <div class="callout callout-tip">
-        <span class="callout-label">Engineering trade-off: upfront build cost</span>
-        <p>Converting a list of size $n$ into a set via <code>seen = set(data)</code> visits every item once, costing $O(n)$ time and extra memory. If you only need <strong>one</strong> lookup, scanning the list directly is fine ($O(n)$ vs $O(n) + O(1)$). If you perform $m$ lookups, a list costs $O(m \cdot n)$ while building a set once and querying $m$ times costs only $O(n + m)$.</p>
+        <span class="callout-label">Forward Preview &mdash; Two More Curves Coming Later in DSA</span>
+        <p>Later in the semester you will build two intermediate curves between $O(1)$ and $O(n^2)$: <strong>$O(\log n)$ (logarithmic)</strong> adds only about $+1$ step when $n$ doubles (you will build Binary Search in <strong>Week 6</strong>), and <strong>$O(n \log n)$ (linearithmic)</strong> grows slightly more than $2\times$ when $n$ doubles (you will build Merge Sort in <strong>Week 7</strong>). You do not need $\log_2 n$ formulas this week &mdash; focus on spotting flat ($O(1)$), doubling ($O(n)$), and quadrupling ($O(n^2)$).</p>
+      </div>
+
+      <h3>1.3 Python <code>set</code> Taught from Scratch (Solving Repeated Membership)</h3>
+      <p>Return to our opening factory problem: checking 10,000 incoming sensor IDs against 5,000 fault codes. Every time you run <code>sid in fault_list</code>, Python runs a linear scan from index <code>0</code>. Doing $m$ linear scans over $n$ codes costs up to $m \cdot n$ comparisons &mdash; $O(m \cdot n)$ worst-case, which becomes $O(n^2)$ when $m \approx n$.</p>
+      <p>Python gives us a built-in container designed specifically for unique membership checks: a <strong><code>set</code></strong>. A <code>set</code> stores <strong>unique</strong> items (no duplicates) inside an internal <strong>hash table</strong> (an array of buckets where Python computes a numeric fingerprint called a <code>hash</code> to jump directly to the right bucket instead of scanning from index 0). We will build our own hash table from scratch in Week 8; today we learn how to use Python's <code>set</code> cleanly.</p>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Visual Mental Model &mdash; List Scan vs Hash-Set Jump</span>
+        <pre><code>List scan vs Hash-Set jump for target = "E404":
+
+LIST (checks slots one by one -&gt; O(n) worst-case):
+  [E101] -&gt; [E205] -&gt; [E312] -&gt; [E404]   (4 comparisons)
+
+SET (hash("E404") jumps to 1 bucket -&gt; O(1) expected):
+  "E404" --hash()--&gt; bucket #3 --&gt; [ "E404" ]  (1 check, expected)</code></pre>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Python Syntax</th>
+              <th>What to Remember</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Create empty set</td>
+              <td><code>seen_ids = set()</code></td>
+              <td><strong>Never write <code>{}</code></strong> &mdash; empty braces create an empty <code>dict</code>, not a <code>set</code>!</td>
+            </tr>
+            <tr>
+              <td>Build from list</td>
+              <td><code>fault_set = set(known)</code></td>
+              <td>Visits every item in <code>known</code> once &mdash; costs <strong>$O(n)$ expected</strong> upfront, removes duplicates.</td>
+            </tr>
+            <tr>
+              <td>Add an item</td>
+              <td><code>seen_ids.add("E101")</code></td>
+              <td>Inserts <code>"E101"</code> in <strong>$O(1)$ expected</strong> time; adding a duplicate is a safe no-op.</td>
+            </tr>
+            <tr>
+              <td>Remove safely</td>
+              <td><code>seen_ids.discard("E999")</code></td>
+              <td>Deletes item if present and does nothing if missing. Avoid <code>.remove()</code> unless you want a <code>KeyError</code> on missing items.</td>
+            </tr>
+            <tr>
+              <td>Check membership</td>
+              <td><code>"E101" in seen_ids</code></td>
+              <td>Returns <code>True</code> or <code>False</code> in <strong>$O(1)$ expected</strong> time (<em>$O(n)$ worst-case</em> under rare hash collisions).</td>
+            </tr>
+            <tr>
+              <td>Hashable keys only</td>
+              <td><code>int</code>, <code>str</code>, <code>tuple</code></td>
+              <td>Set items must be immutable (hashable). You can store <code>(2, 5)</code> or <code>"E101"</code>, but putting a mutable <code>list</code> inside a <code>set</code> raises <code>TypeError</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Notice how short and readable plain <code>set</code> code is without needing any advanced shortcuts:</p>
+      <pre><code>active_faults = set()           # empty set (NOT {}!)
+active_faults.add("E101")
+active_faults.add("E205")
+active_faults.add("E101")       # duplicate ignored automatically
+active_faults.discard("E999")   # missing code: safe, no KeyError
+print(len(active_faults))       # 2
+print("E205" in active_faults)  # True (O(1) expected)
+
+# Collect unique sensor IDs with a clear for-loop:
+unique_ids = set()
+for sid in ["S1", "S2", "S1", "S4", "S2"]:
+    unique_ids.add(sid)</code></pre>
+    </section>
+
+    <!-- SECTION 02: TRACE BY HAND -->
+    <section id="trace" aria-labelledby="h-trace">
+      <h2 id="h-trace"><span class="sec-num">02</span>Trace by Hand</h2>
+      <p>Before running code in Python, trace it on paper. Hand-tracing exposes off-by-one errors and makes the difference between linear and quadratic growth unmistakable.</p>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.1 &middot; Trace by Hand</span>
+          <h3>Tracing <code>linear_scan_count(ids, target)</code> on four targets</h3>
+        </div>
+        <div class="wex-body">
+          <p>Suppose <code>ids = ["S10", "S24", "S37", "S42"]</code> ($n = 4$). Trace <code>linear_scan_count(ids, target)</code> for four targets: <code>"S10"</code> (early), <code>"S37"</code> (middle), <code>"S42"</code> (last), and <code>"S99"</code> (missing).</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Before opening the steps, write down the exact returned pair <code>(found, steps)</code> for all four targets on paper.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step trace table</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Target</th>
+                    <th>Case</th>
+                    <th>Elements Checked in Order</th>
+                    <th>Returned <code>(found, steps)</code></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>"S10"</code></td>
+                    <td>First item (best case)</td>
+                    <td><code>"S10"</code> (match!)</td>
+                    <td><code>(True, 1)</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>"S37"</code></td>
+                    <td>Middle item</td>
+                    <td><code>"S10"</code>, <code>"S24"</code>, <code>"S37"</code> (match!)</td>
+                    <td><code>(True, 3)</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>"S42"</code></td>
+                    <td>Last item (worst case hit)</td>
+                    <td><code>"S10"</code>, <code>"S24"</code>, <code>"S37"</code>, <code>"S42"</code> (match!)</td>
+                    <td><code>(True, 4)</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>"S99"</code></td>
+                    <td>Missing (worst case miss)</td>
+                    <td><code>"S10"</code>, <code>"S24"</code>, <code>"S37"</code>, <code>"S42"</code> (loop ends)</td>
+                    <td><code>(False, 4)</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Notice that doubling the list from $4$ to $8$ items leaves the best case at $1$ check, but doubles the worst case from $4$ to $8$ checks &mdash; classic $O(n)$ linear scaling.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 1.2 &middot; Trace by Hand</span>
+          <h3>Checking $m = 400$ incoming codes against $n = 5{,}000$ fault codes</h3>
+        </div>
+        <div class="wex-body">
+          <p>A controller keeps $n = 5{,}000$ registered fault codes and receives $m = 400$ incoming codes (none of which match, worst case for list scan). Compare total work for: (a) running <code>sid in known_list</code> inside the loop vs (b) building <code>fault_set = set(known_list)</code> once before the loop and running <code>sid in fault_set</code>.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Estimate the step count of both approaches and compute their ratio before opening the table.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step comparison</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Approach</th>
+                    <th>Upfront Build Work</th>
+                    <th>Query Work ($m = 400$)</th>
+                    <th class="num">Total Steps</th>
+                    <th>Big-O Bound</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Repeated <code>list</code> scan</td>
+                    <td>$0$</td>
+                    <td>$400 \times 5{,}000$</td>
+                    <td class="num">2,000,000</td>
+                    <td>$O(m \cdot n)$ worst-case ($O(n^2)$ if $m = n$)</td>
+                  </tr>
+                  <tr>
+                    <td>Build <code>set</code> once + query</td>
+                    <td>$5{,}000$ insertions</td>
+                    <td>$\approx 400 \times 1$ check</td>
+                    <td class="num">~5,400</td>
+                    <td>$O(n + m)$ expected ($O(n)$ if $m = n$)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>Result:</strong> $2{,}000{,}000 / 5{,}400 \approx 370\times$ fewer steps! Notice the trade-off: if you only needed <strong>one</strong> lookup ($m = 1$), scanning the list ($5{,}000$ checks) beats building a set ($5{,}000$ insertions + $1$ check + extra memory). Once you perform multiple lookups, building the <code>set</code> once pays for itself rapidly.</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
+    <section id="implementation" aria-labelledby="h-implementation">
+      <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
+      <p>Just like in CP2 Week 9, every function you write in DSA should be tested immediately with <code>assert</code> statements covering normal, boundary, empty, duplicate, and missing cases. Run both labs below and try modifying an input or edge case.</p>
+
+      <div class="py-cell" data-py-cell data-title="Lab 1.1: linear_scan_count() + Tests with assert">
+        <pre><code>def linear_scan_count(ids, target):
+    """Return (found, steps_checked) scanning ids from index 0."""
+    steps = 0
+    for item in ids:
+        steps += 1
+        if item == target:
+            return True, steps
+    return False, steps
+
+
+# --- Tests with assert ---
+sample = ["S10", "S24", "S37", "S42"]
+assert linear_scan_count([], "S10") == (False, 0)         # empty list
+assert linear_scan_count(sample, "S10") == (True, 1)      # first item
+assert linear_scan_count(sample, "S37") == (True, 3)      # middle item
+assert linear_scan_count(sample, "S42") == (True, 4)      # last item
+assert linear_scan_count(sample, "S99") == (False, 4)     # missing item
+assert linear_scan_count([5, 0, 9], 0) == (True, 2)       # falsy ID 0
+assert linear_scan_count(["A", "B", "B"], "B") == (True, 2)  # stops at first match
+
+print("Lab 1.1: all linear_scan_count assert tests passed!")
+for probe in ["S10", "S37", "S42", "S99"]:
+    found, steps = linear_scan_count(sample, probe)
+    print(f"  target={probe:&lt;5} -&gt; found={str(found):&lt;5} steps={steps}")
+</code></pre>
+      </div>
+
+      <p>Now implement both the slow <code>list</code> version and the fast <code>set</code> version of <code>count_active_faults(incoming_ids, known_faults)</code>. Notice how our <code>assert</code> block checks that both functions agree on every edge case &mdash; including empty inputs, duplicate incoming alerts, and integer code <code>0</code>.</p>
+
+      <div class="py-cell" data-py-cell data-title="Lab 1.2: count_active_faults (list vs set) + Tests with assert">
+        <pre><code>def count_active_faults_list(incoming_ids, known_faults):
+    """O(m * n) worst-case: scans known_faults list on every check."""
+    total = 0
+    for sid in incoming_ids:
+        if sid in known_faults:
+            total += 1
+    return total
+
+
+def count_active_faults_set(incoming_ids, known_faults):
+    """O(n + m) expected: builds a set once, then O(1) expected checks."""
+    fault_set = set(known_faults)
+    total = 0
+    for sid in incoming_ids:
+        if sid in fault_set:
+            total += 1
+    return total
+
+
+# --- Tests with assert ---
+cases = [
+    ([], ["E1", "E2"], 0),                       # empty incoming
+    (["E1", "E2"], [], 0),                       # empty known faults
+    (["E3", "E4"], ["E1", "E2"], 0),             # no matches
+    (["E1", "E2"], ["E1", "E2"], 2),             # all matches
+    (["E1", "E1", "E2"], ["E1"], 2),             # duplicate incoming hits
+    (["E1", "E3"], ["E1", "E1", "E2"], 1),       # duplicate known codes
+    ([0, 1, 0, 2], [0], 2),                      # falsy ID 0
+]
+
+for incoming, known, expected_hits in cases:
+    r_list = count_active_faults_list(incoming, known)
+    r_set = count_active_faults_set(incoming, known)
+    assert r_list == expected_hits, f"list mismatch on {incoming}"
+    assert r_set == expected_hits, f"set mismatch on {incoming}"
+
+print(f"Lab 1.2: all {len(cases)} list vs set assert cases passed!")
+</code></pre>
       </div>
     </section>
 
-    <!-- SECTION 5 -->
-    <section id="examples" aria-labelledby="h-examples">
-      <h2 id="h-examples"><span class="sec-num">05</span>Worked Examples</h2>
+    <!-- SECTION 04: COST / COMPLEXITY + HONEST OPCOUNT + 4-TOOL MEASUREMENT NOTE -->
+    <section id="cost" aria-labelledby="h-cost">
+      <h2 id="h-cost"><span class="sec-num">04</span>Cost, Complexity &amp; Honest Measurement</h2>
 
-      <section class="worked-example">
-        <div class="wex-head">
-          <span class="wex-badge">Worked Example 1.1</span>
-          <h3>Counting comparisons in a duplicate sensor-ID check</h3>
-        </div>
-        <div class="wex-body">
-          <p><strong>Problem.</strong> Suppose a list <code>ids</code> contains $n$ distinct sensor IDs. We check for duplicates with two nested loops:</p>
-          <pre><code>def has_duplicate_pairs(ids):
-    ops = 0
-    n = len(ids)
-    for i in range(n):
-        for j in range(i + 1, n):
-            ops += 1
-            if ids[i] == ids[j]:
-                return True, ops
-    return False, ops</code></pre>
-          <p>How many comparisons <code>ops</code> occur when no duplicates exist? Predict the count for $n = 200$ and the ratio when $n$ increases from $200$ to $2{,}000$.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <ol>
-              <li>When $i = 0$, the inner loop runs for $j = 1, 2, \dots, n - 1$, giving $n - 1$ comparisons.</li>
-              <li>When $i = 1$, it runs $n - 2$ times; continuing down to $i = n - 2$ (1 comparison) and $i = n - 1$ (0 comparisons).</li>
-              <li>Sum the arithmetic series:
-                $$\text{ops}(n) = (n - 1) + (n - 2) + \dots + 1 + 0 = \frac{n(n - 1)}{2}.$$
-              </li>
-              <li>At $n = 200$: $\text{ops}(200) = \frac{200 \times 199}{2} = 19{,}900$.</li>
-              <li>At $n = 2{,}000$: $\text{ops}(2{,}000) = \frac{2{,}000 \times 1{,}999}{2} = 1{,}999{,}000$.</li>
-              <li>Ratio: $1{,}999{,}000 / 19{,}900 \approx 100.45 \approx 10^2$. Multiplying $n$ by $10$ multiplies work by roughly $100$, confirming $O(n^2)$.</li>
-            </ol>
-          </details>
-        </div>
-      </section>
+      <h3>4.1 Honest Complexity Summary (Week 01 Operations)</h3>
+      <p>Always state <strong>which case</strong> a Big-O claim describes. A Python <code>set</code> is fast in practice, but its lookup is <strong>$O(1)$ expected (average-case)</strong>, not guaranteed $O(1)$ in every pathological collision scenario.</p>
 
-      <section class="worked-example">
-        <div class="wex-head">
-          <span class="wex-badge">Worked Example 1.2</span>
-          <h3>Checking $m$ fault codes against an allowlist: list vs set</h3>
-        </div>
-        <div class="wex-body">
-          <p><strong>Problem.</strong> A controller maintains $n = 5{,}000$ registered fault codes. During a diagnostic sweep, it checks $m = 400$ incoming codes (none of which match, worst case). Compare total operations for (a) scanning a <code>list</code> for each query vs (b) converting the list to a <code>set</code> once and querying the set.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <ol>
-              <li><strong>List approach:</strong> Each of the $m = 400$ misses scans all $n = 5{,}000$ entries:
-                $$\text{ops}_{\text{list}} = m \cdot n = 400 \times 5{,}000 = 2{,}000{,}000.$$
-              </li>
-              <li><strong>Set approach:</strong> Building the set hashes each of the $n = 5{,}000$ items once ($5{,}000$ insertions), then each of the $m = 400$ lookups takes $\approx 1$ hash check:
-                $$\text{ops}_{\text{set}} \approx n + m = 5{,}000 + 400 = 5{,}400.$$
-              </li>
-              <li><strong>Comparison:</strong> $2{,}000{,}000 / 5{,}400 \approx 370\times$ fewer operations. The set's $O(n)$ build cost pays for itself after just $2$ lookups.</li>
-            </ol>
-          </details>
-        </div>
-      </section>
-    </section>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation / Pattern</th>
+              <th>Typical / Expected</th>
+              <th>Worst-Case</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>ids[i]</code> (direct list index)</td>
+              <td>$O(1)$</td>
+              <td>$O(1)$</td>
+              <td>Direct jump by slot index.</td>
+            </tr>
+            <tr>
+              <td><code>target in my_list</code> (1 lookup)</td>
+              <td>$O(n)$</td>
+              <td>$O(n)$</td>
+              <td>Best case $O(1)$ at index <code>0</code>; missing checks all $n$.</td>
+            </tr>
+            <tr>
+              <td><code>set(known)</code> (build set of $n$ items)</td>
+              <td>$O(n)$ expected</td>
+              <td>$O(n^2)$ rare collisions</td>
+              <td><strong>Not free!</strong> Must hash and insert all $n$ items once.</td>
+            </tr>
+            <tr>
+              <td><code>target in my_set</code> (1 lookup)</td>
+              <td>$O(1)$ expected</td>
+              <td>$O(n)$ rare collisions</td>
+              <td>Jumps directly via hash bucket (built from scratch in Week 8).</td>
+            </tr>
+            <tr>
+              <td>$m$ lookups in <code>list</code> of size $n$</td>
+              <td>$O(m \cdot n)$</td>
+              <td>$O(m \cdot n)$</td>
+              <td>Becomes <strong>$O(n^2)$</strong> in the special case $m = n$.</td>
+            </tr>
+            <tr>
+              <td>Build <code>set</code> ($n$) + $m$ lookups</td>
+              <td>$O(n + m)$ expected</td>
+              <td>$O(n^2 + m \cdot n)$ rare</td>
+              <td>Becomes <strong>$O(n)$ expected</strong> in the special case $m = n$.</td>
+            </tr>
+            <tr>
+              <td>All unordered pairs ($0 \le i &lt; j &lt; n$)</td>
+              <td>$O(n^2)$</td>
+              <td>$O(n^2)$</td>
+              <td>Exactly $\frac{n(n - 1)}{2}$ comparisons.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-    <!-- SECTION 6 -->
-    <section id="interactive" aria-labelledby="h-interactive">
-      <h2 id="h-interactive"><span class="sec-num">06</span>Interactive Labs &amp; Operation-Counting Plot</h2>
-
-      <h3>Operation-Counting Experiment: List Lookup vs Set Lookup vs Pair Scan</h3>
-      <p>Click <strong>Run &amp; Plot</strong> to execute <code>count_ops(n)</code> across six input sizes and overlay the reference curves $1$, $\log n$, $n$, $n \log n$, and $n^2$. After running, click <strong>Log-Log</strong> to compare the slopes directly, or edit the Python code to test your own loop.</p>
+      <h3>4.2 Honest Operation-Counting Experiment (Separating Build Cost &amp; Queries)</h3>
+      <p>The experiment below runs $m = n$ missing-ID queries against $n$ stored codes at doubling sizes $n = 20, 40, 80, 160, 320$. Notice that we <strong>never</strong> hide the upfront <code>set</code> build cost: we track <code>set_build_only</code> ($n$ insertions) separately and add it to the $m$ lookups so you see the honest $O(n + m)$ expected total alongside the $O(m \cdot n)$ list curve. Click <strong>Run &amp; Plot</strong> to verify the doubling ratios ($\times 2$ vs $\times 4$).</p>
 
       <div class="opcount-widget" data-opcount
-           data-title="Week 01 Op-Count: list lookup vs set lookup vs pair scan"
+           data-title="Week 01 Op-Count: m = n queries on list vs set (build + lookups)"
            data-fn="count_ops"
-           data-sizes="10, 25, 50, 100, 200, 400"
-           data-default-refs="1,logn,n,nlogn,n2"
-           data-preview='{"sizes":[10,25,50,100,200,400],"series":{"list_lookup":[10,25,50,100,200,400],"set_lookup":[1,1,1,1,1,1],"pair_scan":[45,300,1225,4950,19900,79800]}}'>
+           data-sizes="20, 40, 80, 160, 320"
+           data-default-refs="1,n,n2"
+           data-preview='{"sizes":[20,40,80,160,320],"series":{"list_m_queries":[400,1600,6400,25600,102400],"set_build_plus_queries":[40,80,160,320,640],"set_build_only":[20,40,80,160,320]}}'>
         <pre><code>def count_ops(n):
-    data = list(range(n))
-    target = -1  # worst case: missing ID
+    known = list(range(n))
+    # m = n missing queries (worst case for linear scan)
+    incoming = list(range(n, 2 * n))
 
-    # 1. Explicit linear scan of a list: O(n)
+    # 1. Repeated list scans: m queries x n items = O(m * n) -&gt; O(n^2)
     list_ops = 0
-    for item in data:
-        list_ops += 1
-        if item == target:
-            break
+    for target in incoming:
+        for code in known:
+            list_ops += 1
+            if code == target:
+                break
 
-    # 2. Hash lookup in a set: O(1) average (1 bucket check)
-    seen = set(data)
-    _ = target in seen
-    set_ops = 1
+    # 2. Upfront set build: inserts all n items once = O(n) expected
+    fault_set = set()
+    build_ops = 0
+    for code in known:
+        fault_set.add(code)
+        build_ops += 1
 
-    # 3. Nested duplicate-pair scan: O(n^2)
-    pair_ops = 0
-    for i in range(n):
-        for j in range(i + 1, n):
-            pair_ops += 1
+    # 3. m lookups in fault_set: educational cost model counts 1 expected
+    #    O(1) hash check per query (worst-case collisions can be O(n))
+    lookup_ops = 0
+    for target in incoming:
+        _ = target in fault_set
+        lookup_ops += 1
 
     return {
-        "list_lookup": list_ops,
-        "set_lookup": set_ops,
-        "pair_scan": pair_ops,
+        "list_m_queries": list_ops,
+        "set_build_plus_queries": build_ops + lookup_ops,
+        "set_build_only": build_ops,
     }
 </code></pre>
       </div>
 
-      <h3>Wall-Clock Benchmark with Matplotlib</h3>
-      <p>Now verify our operation counts against real wall-clock timings using <code>time.perf_counter()</code> and <code>matplotlib</code>. Keep sizes modest so the browser finishes in under a second.</p>
+      <h3>4.3 Wall-Clock Batch Timing with <code>time.perf_counter()</code></h3>
+      <p>Operation counts filter out laptop speed noise. Now verify empirically that real elapsed Python time follows the same trend using <code>time.perf_counter()</code>. Notice two essential benchmarking rules: (1) we include <code>set(ids_list)</code> inside the set's timed block so the comparison is fair, and (2) we time a <strong>batch</strong> of 200 queries instead of one single lookup so browser clock rounding does not hide the result.</p>
 
-      <div class="py-cell" data-py-cell data-title="Lab 1.2: Timed list vs set membership benchmark" data-packages="matplotlib">
+      <div class="py-cell" data-py-cell data-title="Lab 1.3: Fair batch timing (list vs set build + queries)" data-packages="matplotlib">
         <pre><code>import time
 import matplotlib.pyplot as plt
 
 sizes = [500, 1000, 2000, 4000, 6000]
 queries_per_trial = 200
 list_ms = []
-set_ms = []
+set_total_ms = []
 
 for n in sizes:
     ids_list = list(range(n))
-    ids_set = set(ids_list)
-    # Query missing IDs (worst case for linear scan)
+    # Missing IDs: worst case for list scan
     probes = [n + k for k in range(queries_per_trial)]
 
     t0 = time.perf_counter()
@@ -425,34 +604,184 @@ for n in sizes:
         _ = p in ids_list
     list_ms.append((time.perf_counter() - t0) * 1000.0)
 
+    # Fair comparison: include upfront set(ids_list) build + all queries
     t0 = time.perf_counter()
+    ids_set = set(ids_list)
     for p in probes:
         _ = p in ids_set
-    set_ms.append((time.perf_counter() - t0) * 1000.0)
+    set_total_ms.append((time.perf_counter() - t0) * 1000.0)
 
-print(f"{'n':>6} | {'list (ms)':>10} | {'set (ms)':>10} | {'speedup':>8}")
-print("-" * 44)
-for n, tl, ts in zip(sizes, list_ms, set_ms):
-    ratio = tl / ts if ts > 0 else float("inf")
-    print(f"{n:6d} | {tl:10.3f} | {ts:10.4f} | {ratio:7.1f}x")
+print(f"{'n':&gt;6} | {'list (ms)':&gt;10} | {'set+build (ms)':&gt;14} | {'speedup':&gt;8}")
+print("-" * 48)
+for n, tl, ts in zip(sizes, list_ms, set_total_ms):
+    ratio = tl / ts if ts &gt; 0 else float("inf")
+    print(f"{n:6d} | {tl:10.3f} | {ts:14.4f} | {ratio:7.1f}x")
 
 fig, ax = plt.subplots(figsize=(6.4, 3.6))
-ax.plot(sizes, list_ms, "o-", label="list lookup O(n)")
-ax.plot(sizes, set_ms, "s-", label="set lookup O(1)")
-ax.set_xlabel("Container size n")
-ax.set_ylabel(f"Time for {queries_per_trial} lookups (ms)")
-ax.set_title("Membership Test: list vs set")
+ax.plot(sizes, list_ms, "o-", label="list: m scans O(m*n)")
+ax.plot(sizes, set_total_ms, "s-", label="set: build + m lookups O(n+m) exp.")
+ax.set_xlabel("Registry size n")
+ax.set_ylabel(f"Elapsed time for {queries_per_trial} queries (ms)")
+ax.set_title("Fair Batch Benchmark: list vs set (including build)")
 ax.grid(True, alpha=0.35)
 ax.legend()
 plt.show()
 </code></pre>
       </div>
+
+      <h3>4.4 How to Read Measurements in This Course (4 Separate Tools)</h3>
+      <div class="callout callout-info">
+        <span class="callout-label">Student Measurement Note &mdash; Do Not Mix These Four Tools!</span>
+        <p>When engineers talk about "speed," they use <strong>four different tools</strong>. Each answers a different question and has clear limits:</p>
+        <ol>
+          <li><strong>Analytical Complexity (Big-O) &mdash; the scaling math:</strong> Describes how steps grow as $n$ gets large. Always state whether a bound is <em>worst-case</em>, <em>expected/average-case</em> (like <code>set</code> lookup), or <em>amortized</em> (which we meet in Week 2). Big-O drops constant factors, so it does not tell you exact milliseconds.</li>
+          <li><strong>Educational Cost Model (manual <code>ops += 1</code> &amp; PyQuest Complexity Lab) &mdash; the classroom ruler:</strong> Manual counters count chosen dominant steps; PyQuest's Complexity Lab computes an <strong>estimated operation count</strong> combining Python bytecode steps with built-in cost rules inside one fixed runtime. It removes laptop-speed noise so scaling curves look clear, but it is <strong>not</strong> exact CPU instructions and testing finite sizes gives <strong>empirical evidence</strong>, not a formal mathematical proof.</li>
+          <li><strong>Measured Wall-Clock Time (<code>time.perf_counter()</code>) &mdash; real elapsed time in Python:</strong> A monotonic stopwatch (unlike <code>time.time()</code>, it never jumps backward). It reflects real Python overhead and C speedups on your current machine. Always time batches of calls, and remember that running Python in a web browser (WebAssembly) adds overhead and coarser ~0.1&ndash;1 ms timer resolution.</li>
+          <li><strong>Embedded Real-Time Deadlines (MCU / PLC hardware timing):</strong> On an STM32, ESP32, or PLC running a 1 kHz motor-control loop (1 ms deadline), <strong>worst-case</strong> latency matters more than average-case &mdash; one rare resize pause or hash-collision spike can miss a safety deadline. Hardware budgets are verified in compiled C/C++ with hardware timers, cycle counters, or oscilloscope GPIO toggles, never browser Python timers.</li>
+        </ol>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tool</th>
+              <th>What It Measures</th>
+              <th>Depends on Hardware?</th>
+              <th>Can It Prove Big-O?</th>
+              <th>Use It For</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Big-O analysis</strong></td>
+              <td>Mathematical growth rate as $n \to \infty$</td>
+              <td>No</td>
+              <td><strong>Yes</strong> (by mathematical reasoning)</td>
+              <td>Predicting scaling &amp; spotting worst-case traps</td>
+            </tr>
+            <tr>
+              <td><strong>Cost model (<code>ops</code> / PyQuest Lab)</strong></td>
+              <td>Dominant-step count or estimated op cost</td>
+              <td>Fixed per Python runtime</td>
+              <td>No (clean empirical evidence)</td>
+              <td>Comparing algorithms without laptop-speed noise</td>
+            </tr>
+            <tr>
+              <td><strong><code>time.perf_counter()</code></strong></td>
+              <td>Real elapsed seconds in Python</td>
+              <td>Yes (CPU, OS, browser WASM)</td>
+              <td>No (empirical check on tested sizes)</td>
+              <td>Checking real Python speedups &amp; constant factors</td>
+            </tr>
+            <tr>
+              <td><strong>Embedded hardware timing</strong></td>
+              <td>Actual clock cycles / $\mu$s on MCU or PLC</td>
+              <td>Yes (exact chip, compiler, interrupts)</td>
+              <td>No (verifies hard deadlines)</td>
+              <td>Certifying real-time control loops (WCET)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
-    <!-- SECTION 7 -->
-    <section id="exercises" aria-labelledby="h-exercises">
-      <h2 id="h-exercises"><span class="sec-num">07</span>Exercises</h2>
-      <p>Filter by difficulty while practicing. All levels appear automatically when you print this page.</p>
+    <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
+    <section id="engineering" aria-labelledby="h-engineering">
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: Factory Fault Triage</h2>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Applied Scenario &mdash; Conveyor Sensor-Burst Triage</span>
+        <p>During each 50 ms scan cycle, our factory controller receives a burst of incoming sensor IDs. It needs two fast checks in one cycle: (1) count and collect incoming IDs that match the active fault registry, and (2) spot <strong>repeated sensor IDs</strong> inside the same burst (a sign of a bouncing switch or double-firing trigger), returning unique repeated IDs <strong>in the order they first repeated</strong>.</p>
+      </div>
+
+      <p>Notice how <code>find_duplicate_ids(ids)</code> uses two sets &mdash; <code>seen</code> and <code>recorded</code> &mdash; with <strong>no <code>sorted()</code> call</strong>, keeping total work genuinely <strong>$O(n)$ expected</strong>. (If you called <code>sorted()</code> on $k$ unique duplicates, sorting would add $O(k \log k)$ work &mdash; up to $O(n \log n)$ when half the burst repeats!)</p>
+
+      <div class="py-cell" data-py-cell data-title="Lab 1.4: Factory fault triage &amp; O(n) duplicate-trigger detector">
+        <pre><code>def triage_cycle(incoming_ids, active_faults):
+    """Return list of incoming IDs that match active_faults in O(n + m) expected."""
+    fault_set = set(active_faults)
+    flagged = []
+    for sid in incoming_ids:
+        if sid in fault_set:
+            flagged.append(sid)
+    return flagged
+
+
+def find_duplicate_ids(ids):
+    """Return unique repeated IDs in order of first repeat in O(n) expected."""
+    seen = set()
+    recorded = set()
+    repeats = []
+    for sid in ids:
+        if sid in seen:
+            if sid not in recorded:
+                recorded.add(sid)
+                repeats.append(sid)
+        else:
+            seen.add(sid)
+    return repeats
+
+
+# --- Tests with assert ---
+assert triage_cycle([], ["E101"]) == []
+assert triage_cycle(["S1", "E101", "S2", "E101"], ["E101", "E404"]) == ["E101", "E101"]
+assert find_duplicate_ids([]) == []
+assert find_duplicate_ids(["S1", "S2", "S3"]) == []
+assert find_duplicate_ids(["S3", "S1", "S3", "S2", "S1", "S1"]) == ["S3", "S1"]
+assert find_duplicate_ids([0, 2, 0, 2, 0]) == [0, 2]   # falsy ID 0
+
+burst = ["S10", "E404", "S22", "S10", "E205", "E404", "S22", "S10"]
+registry = ["E101", "E205", "E404"]
+print("Flagged fault hits:", triage_cycle(burst, registry))
+print("Double-fired IDs:  ", find_duplicate_ids(burst))
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
+    <section id="pyquest" aria-labelledby="h-pyquest">
+      <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
+      <p>Every week in PyQuest is split into three clear lanes plus a randomized checkpoint. Finish <strong>CORE</strong> during the 1-hour in-class lab (45 minutes total), then use <strong>PRACTICE</strong> and <strong>CHALLENGE</strong> outside class.</p>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <span class="label">CORE &middot; In-Class (3 items &middot; 45 min)</span>
+          <div class="value">Finish in lab</div>
+          <ul>
+            <li><code>dsa-w01-onboard</code>: <code>linear_scan_count</code> (10 min)</li>
+            <li><code>dsa-w01-trace-scan</code>: Trace linear scan on a list (15 min)</li>
+            <li><code>dsa-w01-measure-list-vs-set</code>: <code>list</code> vs <code>set</code> lookup (20 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#world-w1">Open Week 1 CORE &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
+          <div class="value">Reinforce fundamentals</div>
+          <ul>
+            <li><code>dsa-w01-prac-set-basics</code>: <code>apply_fault_events</code> (10 min)</li>
+            <li><code>dsa-w01-prac-growth-classes</code>: Doubling ratios (10 min)</li>
+            <li><code>dsa-w01-prac-measurement-tools</code>: 4 speed tools (10 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#world-w1">Open Week 1 Practice &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 30 min)</span>
+          <div class="value">Beat the baseline</div>
+          <ul>
+            <li><code>dsa-w01-chal-beat-duplicates</code>: $O(n)$ repeats (15 min)</li>
+            <li><code>dsa-w01-chal-measure-nested</code>: Triangular pairs (15 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
+        </div>
+      </div>
+
+      <p>Also remember: the 8-question <a href="/courses/pyquest/dsa/#diagnostic">CP1 + CP2 Warm-Up Diagnostic</a> is completely ungraded and links directly to CP1/CP2 review if any prerequisite feels rusty, and the <strong>Weekly Checkpoint</strong> (<code>dsa-w01-chk</code>, 15 min, 3 randomized variants) checks pure functions, <code>set</code> operations, and doubling growth &mdash; with zero Python classes.</p>
+
+      <h3>Written &amp; Coding Exercises</h3>
+      <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>
 
       <section class="exercise-bank" aria-label="Week 01 exercises">
         <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
@@ -468,13 +797,13 @@ plt.show()
             <span class="level-badge level-basic">Basic</span>
             <h3 class="exercise-title">Exercise 1: Classify three sensor routines</h3>
           </div>
-          <p>Determine the Big-O time complexity of each function in terms of $n = \text{len}(\text{data})$: (a) returning <code>data[-1] - data[0]</code>, (b) summing all readings above $50.0$, and (c) checking whether any two readings differ by less than $0.01$ using nested loops.</p>
+          <p>Determine the worst-case Big-O time complexity of each function in terms of $n = \text{len}(\text{data})$: (a) returning <code>data[-1] - data[0]</code>, (b) counting all readings above $50.0$, and (c) checking whether any two readings differ by less than $0.01$ using nested loops.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <ul>
               <li>(a) $O(1)$ &mdash; two direct index lookups and one subtraction, independent of $n$.</li>
               <li>(b) $O(n)$ &mdash; one pass over all $n$ readings.</li>
-              <li>(c) $O(n^2)$ &mdash; compares up to $n(n-1)/2$ pairs.</li>
+              <li>(c) $O(n^2)$ &mdash; compares up to $\frac{n(n - 1)}{2}$ pairs in the worst case.</li>
             </ul>
           </details>
         </article>
@@ -482,96 +811,133 @@ plt.show()
         <article class="exercise" data-level="basic">
           <div class="exercise-head">
             <span class="level-badge level-basic">Basic</span>
-            <h3 class="exercise-title">Exercise 2: Count a halving loop</h3>
+            <h3 class="exercise-title">Exercise 2: Predict doubling on a linear scan</h3>
           </div>
-          <p>How many times does the loop body execute when <code>n = 64</code> and when <code>n = 1024</code>?</p>
-          <pre><code>ops = 0
-k = n
-while k &gt; 1:
-    k = k // 2
-    ops += 1</code></pre>
+          <p>A robot searches an unsorted list of $n = 250$ part IDs for a missing ID and inspects 250 elements. How many elements will it inspect when the list grows to $n = 500$ and $n = 1{,}000$? What if the target happens to be at index <code>0</code> every time?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Each iteration divides $k$ by $2$. For $n = 64 = 2^6$, the loop runs $6$ times ($64 \to 32 \to 16 \to 8 \to 4 \to 2 \to 1$). For $n = 1024 = 2^{10}$, it runs $10$ times. In general, $\lfloor \log_2 n \rfloor$ iterations, which is $O(\log n)$.</p>
+            <p>For a missing ID (worst case), it inspects $500$ elements at $n = 500$ and $1{,}000$ elements at $n = 1{,}000$ &mdash; doubling $n$ doubles the work ($O(n)$). If the target is always at index <code>0</code> (best case), it stops after $1$ inspection regardless of $n$ ($O(1)$ best case).</p>
           </details>
         </article>
 
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 3: Fast duplicate detector using a set</h3>
+            <h3 class="exercise-title">Exercise 3: Fast duplicate detector using a <code>set</code></h3>
           </div>
-          <p>Rewrite <code>has_duplicate_pairs(ids)</code> from Worked Example 1.1 so it uses a Python <code>set</code> to detect duplicate sensor IDs in $O(n)$ time. Count how many membership checks occur when all $n$ IDs are distinct.</p>
+          <p>Write a pure function <code>has_duplicate_fast(ids)</code> that returns <code>(True, checks)</code> as soon as a repeated sensor ID appears, or <code>(False, checks)</code> if all IDs are unique, using a Python <code>set</code>. How many membership checks happen when all $n$ IDs are distinct?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def has_duplicate_fast(ids):
     seen = set()
-    ops = 0
+    checks = 0
     for sid in ids:
-        ops += 1
+        checks += 1
         if sid in seen:
-            return True, ops
+            return True, checks
         seen.add(sid)
-    return False, ops</code></pre>
-            <p>When all $n$ IDs are distinct, the loop runs $n$ times with $1$ average-$O(1)$ lookup and $1$ average-$O(1)$ insertion per step, giving $O(n)$ total work instead of $O(n^2)$.</p>
+    return False, checks</code></pre>
+            <p>When all $n$ IDs are distinct, the loop performs $n$ membership checks and $n$ insertions, each $O(1)$ expected, giving <strong>$O(n)$ expected</strong> total work instead of $O(n^2)$.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 4: Diagnose an unknown curve from ratios</h3>
+            <h3 class="exercise-title">Exercise 4: Spot the hidden build-inside-the-loop bug</h3>
           </div>
-          <p>An instrument records these operation counts: $T(100) = 600$, $T(200) = 1{,}400$, $T(400) = 3{,}200$, $T(800) = 7{,}200$. Compute the consecutive doubling ratios and identify the likely Big-O class.</p>
+          <p>A student tries to speed up <code>count_active_faults</code> by writing:</p>
+          <pre><code>def buggy_count(incoming_ids, known_faults):
+    total = 0
+    for sid in incoming_ids:
+        if sid in set(known_faults):
+            total += 1
+    return total</code></pre>
+          <p>Why is this still $O(m \cdot n)$ (and actually slower than scanning the list)?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Ratios: $1400/600 \approx 2.33$, $3200/1400 \approx 2.29$, $7200/3200 = 2.25$. Each doubling multiplies work by slightly more than $2$ (and well below $4$), which matches $O(n \log n)$. (In fact $T(n) = n \log_2(n/1.56) \approx n(\log_2 n - \text{const})$.)</p>
+            <p><code>set(known_faults)</code> runs <strong>inside</strong> the loop on every single incoming ID, rebuilding the entire $n$-element set $m$ times ($O(n)$ work repeated $m$ times = $O(m \cdot n)$ expected, plus hashing overhead on every iteration). Fix it by computing <code>fault_set = set(known_faults)</code> <strong>once before</strong> the <code>for</code> loop.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 5: Break-even point for building a set</h3>
+            <h3 class="exercise-title">Exercise 5: Break-even point for building a <code>set</code></h3>
           </div>
-          <p>Suppose converting a list of $n$ motor part IDs into a set costs $3n$ operations, each set lookup costs $1$ operation, and each average list lookup costs $n/2$ operations. Derive the minimum number of lookups $m$ (independent of $n$ for large $n$) after which building the set beats scanning the list.</p>
+          <p>Suppose building a <code>set</code> of $n$ motor part IDs costs $3n$ operations, each set lookup costs $1$ operation, and each average list lookup costs $n/2$ operations. Find the smallest integer number of lookups $m$ (for large $n$) after which building the <code>set</code> beats scanning the <code>list</code>.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Set wins when $3n + m &lt; m \cdot (n/2)$. Rearranging gives $3n &lt; m(n/2 - 1)$, so $m &gt; \frac{3n}{n/2 - 1} = \frac{6}{1 - 2/n}$. For large $n$, the break-even threshold is $m \ge 7$ lookups regardless of how large $n$ is.</p>
+            <p>The set wins when $3n + m &lt; m \cdot (n/2)$. Rearranging gives $3n &lt; m(n/2 - 1)$, so $m &gt; \frac{3n}{n/2 - 1} = \frac{6}{1 - 2/n}$. For large $n$, the break-even threshold is $m \ge 7$ lookups regardless of how large $n$ becomes.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 6: Two-sum sensor pair in linear time</h3>
+            <h3 class="exercise-title">Exercise 6: Two-sum torque pair in $O(n)$ expected time</h3>
           </div>
-          <p>Given a list of $n$ torque readings and a target sum $S$, return <code>True</code> if any two distinct readings add up to $S$. Compare the operation count of the naive nested-loop solution with a single-pass <code>set</code> solution in the widget above.</p>
+          <p>Given a list of $n$ torque readings and a target sum $S$, write a pure function <code>has_torque_pair(readings, target_sum)</code> returning <code>True</code> if any two distinct positions add up to $S$, using a single pass with a <code>set</code>.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def has_torque_pair(readings, target_sum):
     seen = set()
-    ops = 0
     for val in readings:
-        ops += 1
-        if (target_sum - val) in seen:
-            return True, ops
+        needed = target_sum - val
+        if needed in seen:
+            return True
         seen.add(val)
-    return False, ops</code></pre>
-            <p>Storing prior values in <code>seen</code> checks for the complement <code>target_sum - val</code> in $O(1)$ average time per element, reducing worst-case work from $n(n-1)/2 = O(n^2)$ down to $n = O(n)$.</p>
+    return False</code></pre>
+            <p>Checking <code>needed in seen</code> before calling <code>seen.add(val)</code> ensures a value is never paired with itself and brings total work down from $O(n^2)$ pairs to <strong>$O(n)$ expected</strong>.</p>
           </details>
         </article>
       </section>
+
+      <!-- 16. COMMON MISTAKES -->
+      <div class="callout callout-warn">
+        <span class="callout-label">Common Mistakes to Avoid</span>
+        <ul>
+          <li><strong>Checking <code>x in a_list</code> (or rebuilding <code>set(known)</code>) inside a loop:</strong> Both turn repeated checks into $O(m \cdot n)$ ($O(n^2)$ when $m = n$). Convert the lookup list to a <code>set</code> <em>once before</em> the loop.</li>
+          <li><strong>Writing <code>{}</code> instead of <code>set()</code> or calling <code>.remove()</code> on missing IDs:</strong> <code>{}</code> creates an empty dictionary, and <code>.remove(code)</code> crashes with <code>KeyError</code> if <code>code</code> is absent. Use <code>set()</code> and <code>.discard(code)</code>.</li>
+          <li><strong>Forgetting upfront build cost or worst-case collisions:</strong> Building <code>set(data)</code> costs $O(n)$ expected (not $O(1)$), and hash-set lookup is <em>$O(1)$ expected</em> (not guaranteed $O(1)$ worst-case under collisions).</li>
+          <li><strong>Treating PyQuest estimated ops or a single <code>time.time()</code> call as mathematical proof:</strong> PyQuest's cost model gives repeatable <em>empirical evidence</em>, not exact CPU instructions or a formal proof; for wall-clock timing, always batch queries with <code>time.perf_counter()</code>.</li>
+        </ul>
+      </div>
     </section>
 
-    <!-- SECTION 8 -->
-    <section id="self-check" aria-labelledby="h-self-check">
-      <h2 id="h-self-check"><span class="sec-num">08</span>Self-Check</h2>
+    <!-- SECTION 07: WEEK SUMMARY -->
+    <section id="summary" aria-labelledby="h-summary">
+      <h2 id="h-summary"><span class="sec-num">07</span>Week Summary</h2>
+      <div class="objectives">
+        <span class="box-label">5 Key Takeaways</span>
+        <ul>
+          <li>A linear scan over a Python <code>list</code> checks <strong>1</strong> element in the best case and <strong>$n$</strong> elements in the worst case ($O(n)$).</li>
+          <li>When input size $n$ doubles, $O(1)$ stays flat ($\times 1$), $O(n)$ doubles ($\times 2$), and $O(n^2)$ quadruples ($\times 4$).</li>
+          <li>A Python <code>set</code> (<code>set()</code>, <code>.add()</code>, <code>.discard()</code>, <code>in</code>) stores unique hashable items and provides $O(1)$ expected lookup after an $O(n)$ upfront build &mdash; turning $m$ repeated checks from $O(m \cdot n)$ into $O(n + m)$ expected.</li>
+          <li>Verify every function immediately with <code>assert</code> tests covering empty, first, middle, last, duplicate, and missing inputs.</li>
+          <li>Keep Big-O analysis, educational operation-cost models, batched <code>time.perf_counter()</code> runs, and embedded MCU deadlines clearly separate. <em>(Next week in Week 2, we learn Python classes from scratch and build <code>DynamicArray</code>.)</em></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 08: EXIT QUESTION + SELF-CHECK + HONEST PROJECT STUDIO BOX -->
+    <section id="exit-check" aria-labelledby="h-exit-check">
+      <h2 id="h-exit-check"><span class="sec-num">08</span>Exit Question &amp; Self-Check</h2>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Exit Question (No Python Syntax Required)</span>
+        <p>A conveyor-belt controller checks <strong>200</strong> incoming barcode scans against a fixed registry of <strong>50,000</strong> recalled part numbers. A teammate says: <em>&ldquo;Converting the list to a set takes $O(n)$ time anyway, so it is no faster than scanning the list.&rdquo;</em></p>
+        <p>In 2&ndash;3 plain sentences, explain why your teammate is mistaken in this scenario &mdash; and describe <strong>one</strong> scenario where your teammate <em>would</em> be right.</p>
+        <details class="solution-toggle">
+          <summary>Show rubric &amp; sample answer</summary>
+          <p><strong>Sample answer:</strong> Building the set once visits the 50,000 parts one time ($\sim 50{,}000$ steps), and then all 200 lookups take $\sim 200$ expected steps ($\sim 50{,}200$ total, $O(n + m)$ expected). Scanning the list 200 times can inspect up to $200 \times 50{,}000 = 10{,}000{,}000$ entries ($O(m \cdot n)$) &mdash; roughly $200\times$ more work. Your teammate <em>would</em> be right if you only needed <strong>one</strong> lookup ($m = 1$) on a fresh list, because converting the list to a set already visits all $n$ elements once.</p>
+        </details>
+      </div>
 
       <section class="self-check" data-self-check aria-labelledby="sc-w1-heading">
         <div class="sc-head">
           <h3 id="sc-w1-heading">Week 01 Self-Check</h3>
-          <p>Answer each question and click Check (or Check all at the bottom) to reveal the worked solution.</p>
+          <p>Answer each question and click Check (or Check all at the bottom) to reveal the worked explanation.</p>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="190" data-tol="0" data-unit="comparisons">
@@ -582,12 +948,12 @@ while k &gt; 1:
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="c">
-          <p class="sc-prompt"><span class="sc-num">Q2.</span> When input size $n$ doubles from $500$ to $1{,}000$, an algorithm's operation count increases from $12{,}500$ to $50{,}000$. Which growth class matches this behavior?</p>
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> When input size $n$ doubles from $500$ to $1{,}000$, an algorithm's estimated operation count rises from $12{,}500$ to $50{,}000$. Which growth class matches this behavior?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w1_q2" value="a"> $O(\log n)$</label>
+            <label class="sc-choice"><input type="radio" name="w1_q2" value="a"> $O(1)$</label>
             <label class="sc-choice"><input type="radio" name="w1_q2" value="b"> $O(n)$</label>
             <label class="sc-choice"><input type="radio" name="w1_q2" value="c"> $O(n^2)$</label>
-            <label class="sc-choice"><input type="radio" name="w1_q2" value="d"> $O(1)$</label>
+            <label class="sc-choice"><input type="radio" name="w1_q2" value="d"> $O(\log n)$</label>
           </div>
           <div class="sc-solution">
             <p>Doubling $n$ multiplied the count by $50{,}000 / 12{,}500 = 4 = 2^2$, which is the signature of $O(n^2)$.</p>
@@ -598,61 +964,66 @@ while k &gt; 1:
           <p class="sc-prompt"><span class="sc-num">Q3.</span> You have a list of $10{,}000$ registered motor part IDs and must check $500$ incoming IDs for membership. Which approach performs far fewer total operations?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w1_q3" value="a"> Run <code>part_id in id_list</code> $500$ times.</label>
-            <label class="sc-choice"><input type="radio" name="w1_q3" value="b"> Convert to <code>id_set = set(id_list)</code> once, then run <code>part_id in id_set</code> $500$ times.</label>
-            <label class="sc-choice"><input type="radio" name="w1_q3" value="c"> Both perform the same number of operations because <code>in</code> uses the same Python syntax.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q3" value="b"> Convert to <code>id_set = set(id_list)</code> once before the loop, then run <code>part_id in id_set</code> $500$ times.</label>
+            <label class="sc-choice"><input type="radio" name="w1_q3" value="c"> Both do the same work because <code>in</code> looks identical in Python.</label>
           </div>
           <div class="sc-solution">
-            <p>Converting once costs $O(n) \approx 10{,}000$ steps and $500$ set lookups cost $\approx 500$ steps ($\approx 10{,}500$ total). Scanning the list $500$ times costs up to $500 \times 10{,}000 = 5{,}000{,}000$ comparisons.</p>
+            <p>Converting once costs $O(n) \approx 10{,}000$ steps and $500$ set lookups cost $\approx 500$ expected steps ($\approx 10{,}500$ total, $O(n + m)$ expected). Scanning the list $500$ times can inspect up to $500 \times 10{,}000 = 5{,}000{,}000$ entries ($O(m \cdot n)$).</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="time.perf_counter()|perf_counter()|perf_counter|time.perf_counter">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which function from Python's standard <code>time</code> module should you use for high-resolution elapsed-time benchmarks instead of <code>time.time()</code>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Which monotonic timer function from Python's <code>time</code> module should you use for batch elapsed-time benchmarks instead of <code>time.time()</code>?</p>
           <div class="sc-solution">
-            <p>Use <code>time.perf_counter()</code> because it is monotonic and provides the highest available timer resolution for short benchmarks.</p>
+            <p>Use <code>time.perf_counter()</code> because it is monotonic (never jumps backward) and offers the highest timer resolution available in Python.</p>
           </div>
         </div>
 
-        <div class="sc-item" data-type="numeric" data-answer="9" data-tol="0" data-unit="iterations">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> How many times does the loop <code>while k &gt; 1: k //= 2</code> run when starting with $k = 512$?</p>
+        <div class="sc-item" data-type="mcq" data-answer="a">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which snippet correctly creates an empty Python <code>set</code> and safely removes code <code>"E99"</code> even if it is not present?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w1_q5" value="a"> <code>codes = set(); codes.discard("E99")</code></label>
+            <label class="sc-choice"><input type="radio" name="w1_q5" value="b"> <code>codes = {}; codes.discard("E99")</code></label>
+            <label class="sc-choice"><input type="radio" name="w1_q5" value="c"> <code>codes = set(); codes.remove("E99")</code></label>
+            <label class="sc-choice"><input type="radio" name="w1_q5" value="d"> <code>codes = []; codes.discard("E99")</code></label>
+          </div>
           <div class="sc-solution">
-            <p>Since $512 = 2^9$, halving $k$ reaches $1$ after exactly $\log_2(512) = 9$ iterations.</p>
+            <p><code>set()</code> creates an empty set (whereas <code>{}</code> creates an empty dict), and <code>.discard("E99")</code> is a safe no-op if <code>"E99"</code> is absent (whereas <code>.remove("E99")</code> raises <code>KeyError</code>).</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="O(n^2)|O(n²)|n^2|n²">
           <p class="sc-prompt"><span class="sc-num">Q6.</span> Simplify the operation count $T(n) = 4n^2 + 30n + 120$ into Big-O notation.</p>
           <div class="sc-solution">
-            <p>Drop lower-order terms ($30n + 120$) and the constant multiplier ($4$) on the dominant term $n^2$ to get $O(n^2)$.</p>
+            <p>Drop the lower-order terms ($30n + 120$) and the constant multiplier ($4$) on the dominant term $n^2$ to obtain $O(n^2)$.</p>
           </div>
         </div>
       </section>
+
+      <section class="project-step-box" aria-labelledby="project-step-heading">
+        <div class="project-step-head">
+          <span class="project-step-tag">Project Studio &middot; Week 01</span>
+          <span class="project-step-due">Project Studio (No PyQuest Submission This Week)</span>
+        </div>
+        <h3 id="project-step-heading">Draw your semester project &amp; sketch your measurement plan</h3>
+        <p>Use this week's 1-hour supervised project studio to prepare for your first PyQuest project milestone (<code>w04_naive</code>, due in <strong>Week 4</strong>):</p>
+        <ul>
+          <li>Draw your assigned project from the 12-project catalog and read its input data format and public sample.</li>
+          <li>List the main queries your project must answer and predict which naive list operations will scale as $O(n)$ vs $O(n^2)$.</li>
+          <li>Prepare a clean helper with <code>assert</code> checks and a batched <code>time.perf_counter()</code> timer that you will reuse as your structures improve across the semester.</li>
+        </ul>
+        <div class="project-step-actions">
+          <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+          <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Open Project Lab in PyQuest</a>
+        </div>
+        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 checkpoints (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
+      </section>
+
+      <nav class="week-nav" aria-label="Lesson navigation">
+        <a href="../">Course home</a>
+        <a href="../w2/">Week 02: Python Classes &amp; Dynamic Arrays &rarr;</a>
+      </nav>
     </section>
-
-
-    <section class="project-step-box" aria-labelledby="project-step-heading">
-      <div class="project-step-head">
-        <span class="project-step-tag">Project step &middot; Week 01</span>
-        <span class="project-step-due">Due before next class in PyQuest</span>
-      </div>
-      <h3 id="project-step-heading">Draw your project &amp; build the operation-counting harness</h3>
-      <p>Connect Week 01's measurement mindset directly to your random-draw semester project:</p>
-      <ul>
-        <li>Check your assigned project from the 12-project list and read its input data format and public practice sample.</li>
-        <li>Set up a clean starter script with an operation counter and <code>time.perf_counter()</code> helper that you will reuse every week.</li>
-        <li>Record your initial Big-O prediction for a naive list-based implementation on growing input sizes <code>n</code>.</li>
-      </ul>
-      <div class="project-step-actions">
-        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
-        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
-      </div>
-      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
-    </section>
-
-    <nav class="week-nav" aria-label="Lesson navigation">
-      <a href="../">Course home</a>
-      <a href="../w2/">Week 02: Arrays &amp; Built-in Costs &rarr;</a>
-    </nav>
   </main>
 
   <footer class="site-footer">

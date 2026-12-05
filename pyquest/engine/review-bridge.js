@@ -757,7 +757,7 @@
         item: it,
         itemId: String(it.id),
         title: itemDisplayTitle(it),
-        week: wk || 1,
+        week: wk || 2,
         route: routeForPackItem(it, pack),
         solved,
         skillId: "classes_primer",
@@ -791,7 +791,7 @@
       triggerSource: hasSelfIssue ? "self_missing" : "weak_skill",
       reason: hasSelfIssue
         ? "Review Python Classes (`self` and `__init__`) before retrying class methods"
-        : "Strengthen Python Classes foundations in Weeks 1–2"
+        : "Strengthen Python Classes foundations in Week 2"
     }));
   }
 

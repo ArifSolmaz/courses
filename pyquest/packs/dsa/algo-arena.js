@@ -927,12 +927,12 @@
     }),
     selection: Object.freeze({
       id: "selection",
-      name: "Selection Sort",
+      name: "Selection Sort (Optional)",
       badge: "O(n^2) compares · O(n) writes"
     }),
     bubble: Object.freeze({
       id: "bubble",
-      name: "Bubble Sort",
+      name: "Bubble Sort (Optional)",
       badge: "O(n) best · O(n^2) worst"
     })
   });
@@ -1424,6 +1424,7 @@
       stored,
       tombstones,
       alpha: stored / state.m,
+      effectiveAlpha: (stored + tombstones) / state.m,
       collisions: state.collisions
     };
   }
@@ -1624,7 +1625,7 @@
         }
         return {
           tone: "",
-          text: "Both lanes start on the exact same " + size + " sensor values. Press Play or Step to compare work live."
+          text: "Both lanes start on identical " + size + " sensor values. Press Play or Step to compare work live."
         };
       }
 
@@ -1740,7 +1741,7 @@
         el("div", { className: "pq-aa-lab-head" },
           el("div", null,
             el("h2", { className: "pq-aa-lab-title" }, "Sorting Arena"),
-            el("p", { className: "pq-aa-lab-desc" }, "Race two sorting algorithms on identical sensor readings. Compare exact comparisons and array writes.")
+            el("p", { className: "pq-aa-lab-desc" }, "Compare key comparisons and primary-array writes (note: Merge Sort also allocates an O(n) auxiliary buffer).")
           ),
           el("span", { className: "pq-aa-pill pq-aa-pill-accent" }, "Week 7 · Sorting")
         ),
@@ -1845,7 +1846,7 @@
           role: "status",
           "aria-live": "polite"
         }, summary.text),
-        el("p", { className: "pq-aa-footnote" }, "Counting rule: 1 comparison checks two array values; 1 write places a value into an array slot (a swap counts as 2 writes).")
+        el("p", { className: "pq-aa-footnote" }, "Counting rule: 1 comparison checks two array values; 1 write places a value into the primary array (a swap counts as 2 writes; Merge Sort also copies subarrays into an O(n) auxiliary buffer).")
       );
 
       host.replaceChildren(card);
@@ -2449,12 +2450,13 @@
       }));
 
       const alphaColor = m.alpha > 0.7 ? "var(--aa-bad)" : m.alpha > 0.5 ? "var(--aa-warn)" : "var(--aa-ok)";
+      const effAlphaColor = m.effectiveAlpha > 0.7 ? "var(--aa-bad)" : m.effectiveAlpha > 0.5 ? "var(--aa-warn)" : "var(--aa-ok)";
 
       const card = el("div", { className: "pq-aa-card" },
         el("div", { className: "pq-aa-lab-head" },
           el("div", null,
             el("h2", { className: "pq-aa-lab-title" }, "Hash Depot (Linear Probing)"),
-            el("p", { className: "pq-aa-lab-desc" }, "Open-addressing hash table with m = 11 slots. Test linear probing, collisions, load factor α, and DEL tombstones.")
+            el("p", { className: "pq-aa-lab-desc" }, "Open-addressing hash table with m = 11 slots. Test linear probing, collisions, active vs effective load factor, and DEL tombstones.")
           ),
           el("span", { className: "pq-aa-pill pq-aa-pill-accent" }, "Week 8 · Hash Tables")
         ),
@@ -2468,9 +2470,14 @@
             el("span", { className: "pq-aa-metric-v" }, String(m.stored))
           ),
           el("div", { className: "pq-aa-metric" },
-            el("span", { className: "pq-aa-metric-k" }, "Load factor (", el("span", { style: { textTransform: "none" } }, "\u03b1"), ")"),
+            el("span", { className: "pq-aa-metric-k" }, "Active load (", el("span", { style: { textTransform: "none" } }, "\u03b1"), ")"),
             el("span", { className: "pq-aa-metric-v", style: { color: alphaColor } }, m.alpha.toFixed(2)),
-            el("span", { className: "pq-aa-metric-s" }, m.alpha > 0.7 ? "High load — clusters grow" : "n / m")
+            el("span", { className: "pq-aa-metric-s" }, "stored / m = " + m.stored + "/" + m.m)
+          ),
+          el("div", { className: "pq-aa-metric" },
+            el("span", { className: "pq-aa-metric-k" }, "Effective occupancy (", el("span", { style: { textTransform: "none" } }, "\u03b1_eff"), ")"),
+            el("span", { className: "pq-aa-metric-v", style: { color: effAlphaColor } }, m.effectiveAlpha.toFixed(2)),
+            el("span", { className: "pq-aa-metric-s" }, m.effectiveAlpha > 0.7 ? "High probe occupancy — rehash!" : "(stored + DEL) / m")
           ),
           el("div", { className: "pq-aa-metric" },
             el("span", { className: "pq-aa-metric-k" }, "DEL tombstones"),
@@ -2564,7 +2571,7 @@
           role: "status",
           "aria-live": "polite"
         }, op ? op.text : "Ready. Enter a sensor ID or load a preset."),
-        el("p", { className: "pq-aa-footnote" }, "Linear probing rule: start at key % 11, advance by +1 mod 11 on collision, skip DEL markers on search, and stop at None.")
+        el("p", { className: "pq-aa-footnote" }, "Linear probing rule: start at key % 11, advance by +1 mod 11 on collision, skip DEL markers on search, and stop at None. Why α_eff matters: DEL tombstones still lengthen search probe chains until the table is rehashed.")
       );
 
       host.replaceChildren(card);
@@ -2882,8 +2889,8 @@
           ),
           el("div", { className: "pq-aa-metric" },
             el("span", { className: "pq-aa-metric-k" }, "Tree height"),
-            el("span", { className: "pq-aa-metric-v" }, count === 0 ? "—" : String(height)),
-            el("span", { className: "pq-aa-metric-s" }, count === 0 ? "empty = -1" : (height + 1) + " level" + (height === 0 ? "" : "s"))
+            el("span", { className: "pq-aa-metric-v" }, String(height)),
+            el("span", { className: "pq-aa-metric-s" }, count === 0 ? "empty = -1" : height === 0 ? "1 level (single node = 0)" : (height + 1) + " levels")
           ),
           el("div", { className: "pq-aa-metric" },
             el("span", { className: "pq-aa-metric-k" }, "Node depth"),
@@ -3011,7 +3018,7 @@
         }, lastNote),
         el("p", { className: "pq-aa-footnote" },
           "Insert sequence: " + (insertedKeys.length ? insertedKeys.join(", ") : "none") +
-          ". BST rule: smaller keys go left, larger keys go right. Height = longest root-to-leaf path in edges."
+          ". BST rule: smaller keys go left, larger keys go right. Height = longest root-to-leaf path in edges (empty = -1, single node = 0)."
         )
       );
 

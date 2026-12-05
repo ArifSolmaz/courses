@@ -27,11 +27,12 @@
     <div class="topbar-inner">
       <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 05</span></span></a>
       <nav class="topbar-nav" aria-label="Project navigation">
-        <a class="nav-link" href="index.html">All Projects</a>
-        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../index.html">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
-        <a class="nav-link" href="?print=1">Print view</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="../print.html">Print packet</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#projects">PyQuest</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
       </nav>
@@ -49,7 +50,7 @@
         <span class="chip">Graded in PyQuest</span>
       </div>
       <div class="btn-row">
-        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn" href="/courses/pyquest/dsa/#projects">Submit step in PyQuest</a>
         <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
         <a class="btn btn-ghost" href="../index.html">DSA Home</a>
       </div>
@@ -75,7 +76,7 @@
     <section id="goal" aria-labelledby="h-goal">
       <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
       <p>Bearings and milling spindles announce wear through brief high-g vibration bursts long before catastrophic failure. An embedded monitor reads accelerometer samples continuously and must report: (1) the maximum vibration inside every sliding window of the last <code>W</code> samples, (2) all spikes above a safety threshold grouped by mounting location, and (3) the top-<code>k</code> worst spikes seen so far without storing or re-sorting the entire stream.</p>
-      <p>A naive list implementation rescans all <code>W</code> elements on every sample (<code>O(n &middot; W)</code>) and re-sorts all spikes to extract top-<code>k</code> (<code>O(n log n)</code> per report). You will prove that cost first, then replace it with a fixed-capacity <code>RingBuffer</code>, a monotonic <code>deque</code>, a hash index, a size-<code>k</code> <code>MinHeap</code>, and a mechanical mount-coupling BFS graph.</p>
+      <p>A naive list implementation rescans all <code>W</code> elements on every sample (<code>O(n &middot; W)</code>) and re-sorts all spikes to extract top-<code>k</code> (<code>O(n log n)</code> per report). You will verify that cost empirically first, then replace it with a fixed-capacity <code>RingBuffer</code>, a monotonic <code>deque</code>, a hash index, a size-<code>k</code> <code>MinHeap</code>, and a mechanical mount-coupling BFS graph.</p>
 
       <div class="table-wrap">
         <table>
@@ -106,9 +107,9 @@
             <tr>
               <td>Spikes for mount ID</td>
               <td><code>O(n)</code> list scan</td>
-              <td><code>O(1)</code> average hash map</td>
-              <td><code>O(1)</code> average hash map</td>
-              <td><code>O(1)</code></td>
+              <td><code>O(1)</code> expected hash map</td>
+              <td><code>O(1)</code> expected hash map</td>
+              <td><code>O(1)</code> expected</td>
             </tr>
             <tr>
               <td>Streaming top-<code>k</code> spikes</td>
@@ -131,13 +132,13 @@
 
     <section id="steps" aria-labelledby="h-steps">
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
-      <p>Weekly steps are checked in <a href="/courses/pyquest/dsa/">PyQuest</a> on your private dataset before the next class.</p>
+      <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
       <ol class="step-timeline">
         <li class="step-item">
           <div class="step-week"><a href="../w4/">Week 04</a> &middot; Naive Sliding List &amp; Fixed RingBuffer</div>
           <div class="step-body">
-            <p>Implement <code>NaiveSpikeDetector</code> using plain Python lists: maintain the active window with <code>append</code> + <code>pop(0)</code>, scan all <code>W</code> items on every step to find the window maximum, and sort all flagged spikes to find the top-<code>k</code>. Measure <code>self.ops</code> as <code>n</code> and window width <code>W</code> grow (e.g., <code>W = 10, 50, 200</code>) to prove the <code>O(n &middot; W)</code> cost.</p>
+            <p>Implement <code>NaiveSpikeDetector</code> using plain Python lists: maintain the active window with <code>append</code> + <code>pop(0)</code>, scan all <code>W</code> items on every step to find the window maximum, and sort all flagged spikes to find the top-<code>k</code>. Measure <code>self.ops</code> as <code>n</code> and window width <code>W</code> grow (e.g., <code>W = 10, 50, 200</code>) to verify empirically the <code>O(n &middot; W)</code> cost.</p>
           </div>
         </li>
         <li class="step-item">
@@ -165,6 +166,26 @@
           </div>
         </li>
       </ol>
+      <div class="callout callout-tip">
+        <span class="callout-label">Pattern Hint &mdash; Monotonic Deque for Sliding-Window Maximum (10-Line Sketch)</span>
+        <p>Keep a <code>collections.deque</code> of <strong>indices</strong> whose <code>accel_g</code> values stay strictly decreasing from front to back. Drop expired indices from the left and pop smaller/equal values from the right; each index enters and leaves the deque at most once, giving <code>O(n)</code> total work (<code>O(1)</code> amortized per sample) independent of window width <code>W</code>:</p>
+        <pre><code>from collections import deque
+
+def sliding_window_max_hint(vals, w):
+    dq, out = deque(), []
+    for i, v in enumerate(vals):
+        while dq and dq[0] &lt;= i - w:
+            dq.popleft()              # drop index outside [i - w + 1, i]
+        while dq and vals[dq[-1]] &lt;= v:
+            dq.pop()                  # smaller/older values can never win
+        dq.append(i)
+        out.append(vals[dq[0]])       # front always holds the window max
+    return out</code></pre>
+      </div>
+      <div class="callout callout-prereq">
+        <span class="callout-label">Scope Boundary &mdash; Unweighted Graphs Only (Year 3 AA Handoff)</span>
+        <p>All graph tasks in DSA use <strong>unweighted BFS and DFS</strong> (every edge or grid move has unit cost <code>1</code>, measuring fewest hops, reachability, cycles, or connected components). Weighted travel times, edge weights, Dijkstra's algorithm, A* search, minimum spanning trees, and dynamic programming belong to third-year <a href="../../../aa/">Algorithm Analysis (AA)</a>.</p>
+      </div>
     </section>
 
     <section id="data-format" aria-labelledby="h-data">
@@ -279,7 +300,7 @@ class StreamingSpikeDetector:
         self.top_k = int(top_k)
         self.mono_deque = deque()   # Monotonic decreasing deque of AccelSample
         self.spikes_by_mount = {}   # Hash map: mount_id -> list[AccelSample]
-        self.top_k_heap = []        # Binary min-heap of size <= top_k
+        self.top_k_heap = []        # Binary min-heap of size &lt;= top_k
         self.amp_bst = None         # BST keyed by accel_g (Week 11)
         self.mount_graph = {}       # Adjacency list of frame mounts (Week 12)
         self.ops = 0
@@ -306,7 +327,7 @@ class StreamingSpikeDetector:
         raise NotImplementedError
 
     def spikes_in_band(self, g_lo, g_hi):
-        """Pruned BST range query returning spikes with g_lo <= accel_g <= g_hi."""
+        """Pruned BST range query returning spikes with g_lo &lt;= accel_g &lt;= g_hi."""
         # TODO (Week 11): pruned in-order walk on self.amp_bst
         raise NotImplementedError
 

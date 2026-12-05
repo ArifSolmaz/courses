@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Week 08: Hash Tables — Chaining &amp; Linear Probing — DSA</title>
-  <meta name="description" content="DSA Week 08: Hash functions, load factor, ChainingHashTable and LinearProbingHashTable classes with tombstones, clustering, and probe-count measurements.">
+  <meta name="description" content="DSA Week 08: opening the black box behind Python dict and set, ord(ch) and stable_hash, ChainingHashTable, LinearProbingHashTable with _DELETED tombstones and effective_load, __contains__, and O(1) expected vs O(n) worst-case probe analysis.">
   <script>
     (function () {
       try {
@@ -34,7 +34,9 @@
       <nav class="topbar-nav" aria-label="Week navigation">
         <a class="nav-link" href="../">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#world-w8">PyQuest</a>
         <a class="nav-link" href="?print=1">Print view</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
@@ -44,18 +46,19 @@
 
   <main class="lesson-wrap" id="main">
     <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">Week 08 &middot; Phase 3: Searching, Sorting &amp; Hashing</p>
+      <p class="eyebrow">Week 08 &middot; Phase 3: Searching, Sorting &amp; Hashing &middot; Milestone 2 Due</p>
       <h1 id="page-title">Hash Tables: Chaining &amp; Linear Probing</h1>
-      <p class="lede">Open the black box behind Python's <code>dict</code> and <code>set</code>: build both <code>ChainingHashTable</code> and <code>LinearProbingHashTable</code> classes, handle tombstones, and measure collision growth.</p>
+      <p class="lede">You already use <code>device_data[device_id]</code> in Python. Today we open the black box behind <code>dict</code> and <code>set</code>: learn <code>ord(ch)</code> and <code>__contains__</code>, build <code>ChainingHashTable</code> and <code>LinearProbingHashTable</code> with <code>_DELETED</code> tombstones, and measure what keeps lookup <strong>$O(1)$ expected</strong> versus degrading to $O(n)$.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">~3 hours study time</span>
-        <span class="chip">Hash functions &amp; load factor</span>
-        <span class="chip">Separate chaining</span>
-        <span class="chip">Linear probing &amp; tombstones</span>
+        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip">stable_hash &amp; ord(ch)</span>
+        <span class="chip">ChainingHashTable</span>
+        <span class="chip">LinearProbing &amp; tombstones</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_08.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
-        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/#world-w8">Practice in PyQuest (Week 8)</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/dsa/#algo-arena">Open Hash Depot</a>
       </div>
     </section>
 
@@ -65,194 +68,195 @@
       <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
     </div>
 
+    <!-- 1. ENGINEERING OPENING PROBLEM -->
+    <div class="callout callout-mech">
+      <span class="callout-label">Engineering Opening Problem</span>
+      <p>You already write <code>device_data[device_id]</code> in Python to fetch calibration constants for a string tag like <code>"ENC_J1"</code> or <code>"VAC_PRESS"</code>. <strong>How can Python jump straight to that key without scanning every stored key one by one?</strong></p>
+      <p>A robotic cell polls 64 sensors every millisecond and maps string IDs to calibration offsets. Arrays only index by integers <code>0..m-1</code> &mdash; so how do we convert string keys into array indices, resolve inevitable collisions cleanly, and keep deletion from breaking lookups?</p>
+    </div>
+
+    <!-- 2. WHY THIS MATTERS -->
+    <div class="core-skill-box">
+      <span class="skill-label">Why this matters &mdash; Opening the black box behind <code>dict</code> &amp; <code>set</code></span>
+      <p>Since Week 1 we relied on Python's <code>set</code> and <code>dict</code> delivering <strong>$O(1)$ expected</strong> lookups while warning about $O(n)$ worst-case collisions. Building both collision strategies yourself reveals why load factor $\alpha$, rehashing (just like Week 2's doubling array!), immutable keys, and <code>_DELETED</code> tombstones are essential to keeping hash tables fast.</p>
+    </div>
+
+    <!-- 3. LEARNING OUTCOMES -->
     <div class="objectives">
-      <span class="box-label">Goals of Week 08</span>
+      <span class="box-label">Learning Outcomes (Week 08)</span>
       <ul>
-        <li>Explain how a hash function maps a key to a bucket index (<code>h(key) % capacity</code>) and why collisions are unavoidable.</li>
-        <li>Implement <code>ChainingHashTable</code> (buckets holding lists of key-value pairs) with dynamic rehashing when load factor $\alpha$ grows too large.</li>
-        <li>Implement <code>LinearProbingHashTable</code> (open addressing) using a <code>_DELETED</code> tombstone marker so deletions never break probe chains.</li>
-        <li>Measure probe counts across chaining, linear probing, and a degenerate colliding hash function.</li>
+        <li>Explain how a hash function uses <code>ord(ch)</code> and modulo compression (<code>h % capacity</code>) to map arbitrary string keys to array slots in <code>stable_hash(key, capacity)</code>.</li>
+        <li>Implement <code>__contains__(self, key)</code> so Python's <code>key in table</code> operator works on custom hash tables.</li>
+        <li>Implement <code>ChainingHashTable(capacity=8)</code> (<code>put</code>, <code>get</code>, <code>delete</code>, <code>load_factor</code>, <code>__len__</code>, <code>__contains__</code>) with automatic $2\times$ rehashing when $\alpha &gt; 0.75$.</li>
+        <li>Implement <code>LinearProbingHashTable(capacity=11)</code> using a unique <code>_DELETED = object()</code> tombstone sentinel and tracking both active <code>load_factor()</code> and <code>effective_load()</code>.</li>
+        <li>Explain why setting a deleted open-addressed slot to <code>None</code> breaks probe chains, and why primary clustering spikes as $\alpha \to 1$.</li>
+        <li>State honest hash bounds: $O(1)$ expected ($O(n)$ worst-case) for lookup/delete, $O(1)$ amortized expected for <code>put</code> with rehashing, and $O(n)$ for range queries.</li>
       </ul>
     </div>
 
-    <div class="core-skill-box">
-      <span class="skill-label">Core skill &mdash; Build and measure</span>
-      <p>Since Week 1 we used Python's <code>set</code> and <code>dict</code> assuming $O(1)$ average lookup. This week you build both collision-handling strategies as Python classes and measure what keeps lookup $O(1)$ &mdash; and how a bad hash function or high load factor breaks it to $O(n)$.</p>
+    <!-- 4. PRIOR KNOWLEDGE + COLLAPSIBLE REFRESHER -->
+    <div class="callout callout-prereq">
+      <span class="callout-label">Prior Knowledge &amp; Need a Refresher?</span>
+      <p><strong>Assumed from CP1, CP2 &amp; Weeks 1&ndash;2:</strong> Python dictionaries (<code>d[k]</code>, <code>.get()</code>), modulo <code>%</code>, looping over characters in a string, Week 1 <code>set</code> hashability, and Week 2 doubling resize intuition. Both <code>ord(ch)</code> and <code>__contains__</code> are taught explicitly right below.</p>
+      <details class="solution-toggle">
+        <summary>Need a refresher? Quick CP1 / CP2 &amp; earlier DSA links</summary>
+        <ul>
+          <li><strong>Dictionaries &amp; character loops:</strong> <a href="../../../fall/cp1/web/Week_07.html">CP1 Week 07 (Dicts)</a> &middot; <a href="../../../fall/cp1/web/Week_08.html">CP1 Week 08 (Strings)</a> &middot; <a href="../../cp2/w4/">CP2 Week 04 (Dict Pipelines)</a></li>
+          <li><strong>Modulo &amp; doubling resizes:</strong> <a href="../../../fall/cp1/web/Week_02.html">CP1 Week 02 (<code>%</code> Operator)</a> &middot; <a href="../w2/">DSA Week 02 (Capacity Doubling)</a></li>
+        </ul>
+      </details>
     </div>
 
     <nav class="toc" aria-label="Lesson contents">
       <span class="box-label">On this page</span>
       <ol>
-        <li><a href="#hashing">1. Hash functions &amp; load factor</a></li>
-        <li><a href="#chaining">2. Separate chaining</a></li>
-        <li><a href="#probing">3. Linear probing, clustering &amp; tombstones</a></li>
-        <li><a href="#examples">4. Worked examples</a></li>
-        <li><a href="#interactive">5. Interactive labs &amp; op-count plot</a></li>
-        <li><a href="#exercises">6. Exercises</a></li>
-        <li><a href="#self-check">7. Self-check</a></li>
+        <li><a href="#concepts">01. Direct-bucket bridge, <code>ord(ch)</code>, chaining &amp; linear probing</a></li>
+        <li><a href="#trace">02. Trace by hand</a></li>
+        <li><a href="#implementation">03. Implementation &amp; tests with <code>assert</code></a></li>
+        <li><a href="#cost">04. Cost, load factor &amp; op-count lab</a></li>
+        <li><a href="#engineering">05. Mechatronics example: live sensor calibration table</a></li>
+        <li><a href="#pyquest">06. PyQuest practice path &amp; exercises</a></li>
+        <li><a href="#summary">07. Week summary</a></li>
+        <li><a href="#exit-check">08. Exit question, self-check &amp; Milestone 2 due</a></li>
       </ol>
     </nav>
 
-    <!-- SECTION 1 -->
-    <section id="hashing" aria-labelledby="h-hashing">
-      <h2 id="h-hashing"><span class="sec-num">01</span>Hash Functions &amp; Load Factor</h2>
-      <p>An array gives $O(1)$ lookup by integer index, but engineering systems look up records by string keys like <code>"ENC_J1"</code> or <code>"TEMP_SPINDLE"</code>. A <strong>hash table</strong> converts any immutable key into an array slot in two steps:</p>
-      <ol>
-        <li>Compute an integer hash code <code>h = hash_fn(key)</code> (deterministic: equal keys must always produce equal hash codes).</li>
-        <li>Compress into the table capacity $m$: <code>bucket = h % m</code>.</li>
-      </ol>
+    <!-- SECTION 01: NEW CONCEPTS + VISUAL MENTAL MODEL + SMALL PYTHON EXAMPLE -->
+    <section id="concepts" aria-labelledby="h-concepts">
+      <h2 id="h-concepts"><span class="sec-num">01</span>From <code>dict</code> to Hash Tables: Hashing, Chaining &amp; Probing</h2>
 
+      <h3>1.1 The 10-Line Direct-Bucket Idea (Before Full Classes!)</h3>
+      <p>Before writing a full class, look at the entire idea of a hash table in 10 lines of plain Python. Python's built-in <strong><code>ord(ch)</code></strong> converts any single character into its integer code (for example, <code>ord("A") == 65</code>, <code>ord("0") == 48</code>). Combining those character codes into an integer and taking <code>% capacity</code> turns any string key into a valid bucket index <code>0 .. capacity - 1</code>:</p>
+      <pre><code>def stable_hash(key, capacity):
+    h = 0
+    for ch in str(key):
+        h = (h * 31 + ord(ch)) % capacity  # deterministic bucket index
+    return h
+
+buckets = [[] for _ in range(8)]
+idx = stable_hash("ENC_J1", 8)
+buckets[idx].append(("ENC_J1", 1.02))  # jump straight to slot idx!
+print("ENC_J1 landed in bucket", idx, "-&gt;", buckets[idx])</code></pre>
+
+      <p>Because there are infinitely many possible strings and only $m$ slots, two distinct keys will eventually map to the same slot &mdash; a <strong>collision</strong>. Hash tables handle collisions in one of two classic ways:</p>
+      <ul>
+        <li><strong>Separate Chaining:</strong> each table slot stores a small list (bucket) of <code>(key, value)</code> pairs that landed there.</li>
+        <li><strong>Linear Probing (Open Addressing):</strong> all entries sit directly in one flat table array; if slot <code>idx</code> is full, probe <code>(idx + 1) % m</code>, <code>(idx + 2) % m</code>, &hellip; until finding the key or an empty <code>None</code> slot.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <span class="callout-label">Visual Mental Model &mdash; Chaining Buckets vs Linear Probing Tombstone</span>
+        <pre><code>SEPARATE CHAINING (m = 4):           LINEAR PROBING (m = 7, h=k%7):
+  0: [ ("M1", 1.0), ("S7", 0.9) ]    idx:  3     4          5     6
+  1: [ ]                             key: [ 10 | _DELETED | 24 | 11 ]
+  2: [ ("J3", 1.2) ]                        ^       ^       ^
+  3: [ ("T0", 0.95) ]                     start   skip    FOUND 24!
+                                          24%7=3  tomb    (3 probes)</code></pre>
+      </div>
+
+      <h3>1.2 Load Factor, <code>_DELETED</code> Tombstones &amp; <code>__contains__</code></h3>
       <div class="key-eq">
-        <div class="key-eq-head">Load factor $\alpha$</div>
+        <div class="key-eq-head">Load Factor $\alpha$ &amp; Effective Occupancy $\alpha_{\text{eff}}$</div>
         <div class="key-eq-body">
-          $$\alpha = \frac{n}{m} = \frac{\text{number of stored keys}}{\text{number of table slots}}$$
-          <p>Keeping $\alpha$ bounded by a constant (e.g., rehashing to $2m$ when $\alpha &gt; 0.75$ for chaining or $\alpha &gt; 0.5$ for linear probing) keeps expected lookup cost $O(1)$.</p>
+          $$\alpha = \frac{n}{m} = \frac{\text{active keys}}{\text{capacity}}, \qquad \alpha_{\text{eff}} = \frac{n + t}{m} = \frac{\text{active keys} + \text{tombstones}}{\text{capacity}}$$
+          <p>In chaining, doubling capacity when $\alpha &gt; 0.75$ keeps buckets tiny ($O(1)$ expected). In linear probing, occupied slots clump into long runs (<strong>primary clustering</strong>), so we rehash around $\alpha_{\text{eff}} &gt; 0.5$ to keep probes short <em>and</em> clear out accumulated tombstones!</p>
         </div>
       </div>
 
-      <p>Because there are infinitely many possible keys and only $m$ slots, two distinct keys can land on the same index (a <strong>collision</strong>). We never try to forbid collisions; we design clean collision resolution.</p>
-
-      <div class="callout callout-mech">
-        <span class="callout-label">Mechatronics example &mdash; Live sensor calibration table</span>
-        <p>A robotic cell polls 64 sensors every millisecond and maps each string tag (<code>"J2_TORQUE"</code>, <code>"VAC_PRESS"</code>) to its <code>(offset, scale)</code> calibration parameters. Hashing converts the tag straight to an array slot in $O(1)$ average time instead of scanning 64 strings per sample.</p>
-      </div>
+      <p><strong>Why linear probing needs <code>_DELETED = object()</code>:</strong> Suppose keys <code>10</code>, <code>17</code>, and <code>24</code> all hash to slot <code>3</code>, landing in slots <code>3, 4, 5</code>. If deleting <code>17</code> wrote <code>None</code> into slot <code>4</code>, looking up <code>24</code> would hit <code>None</code> at slot <code>4</code> and falsely stop! Writing a unique sentinel <code>_DELETED = object()</code> (a <strong>tombstone</strong>) tells <code>get()</code> to <em>keep probing</em> past slot <code>4</code>, while <code>put()</code> can reuse the tombstone slot later.</p>
+      <p><strong>Supporting Python's <code>in</code> operator with <code>__contains__</code>:</strong> Just like <code>len(obj)</code> calls <code>__len__</code> (Week 2), writing <code>"ENC_J1" in table</code> calls <strong><code>table.__contains__("ENC_J1")</code></strong> and expects a <code>bool</code> (<code>True</code> or <code>False</code>). Notice why we should NOT check <code>self.get(key) is not None</code> inside <code>__contains__</code>: a stored key could legitimately map to value <code>None</code>! Instead, probe directly for key equality.</p>
     </section>
 
-    <!-- SECTION 2 -->
-    <section id="chaining" aria-labelledby="h-chaining">
-      <h2 id="h-chaining"><span class="sec-num">02</span>Separate Chaining</h2>
-      <p>In <strong>separate chaining</strong>, each slot in the backing array holds a small bucket (a Python list or linked list) of <code>(key, value)</code> pairs that hashed to that slot:</p>
-      <pre><code>slot 0: [ ("M1", 1.02), ("S7", 0.98) ]
-slot 1: [ ]
-slot 2: [ ("J3", 1.15) ]
-slot 3: [ ("T0", 0.95) ]</code></pre>
-      <ul>
-        <li><strong>Average lookup / insert / delete:</strong> $O(1 + \alpha)$ &mdash; with a uniform hash and $\alpha \le 0.75$, most buckets contain $0$ or $1$ item.</li>
-        <li><strong>Worst case:</strong> If a terrible hash function maps every key to bucket $0$, chaining degrades into a single linear list of length $n$ ($O(n)$ per operation!).</li>
-        <li><strong>Rehashing:</strong> When $\alpha &gt; 0.75$, allocate a new array of size $2m$ and re-insert every existing <code>(key, value)</code> under <code>h % (2m)</code> (amortized $O(1)$, just like Week 2's <code>GrowableArray</code>!).</li>
-      </ul>
-    </section>
-
-    <!-- SECTION 3 -->
-    <section id="probing" aria-labelledby="h-probing">
-      <h2 id="h-probing"><span class="sec-num">03</span>Linear Probing, Clustering &amp; Tombstones</h2>
-      <p><strong>Open addressing</strong> stores all <code>(key, value)</code> entries directly inside the flat table array (no bucket lists). With <strong>linear probing</strong>, if slot <code>idx = h % m</code> is already occupied by another key, we check <code>(idx + 1) % m</code>, <code>(idx + 2) % m</code>, &hellip; until we find either our key or an empty <code>None</code> slot.</p>
-
-      <div class="callout callout-warn">
-        <span class="callout-label">Critical bug: why deletion needs a <code>_DELETED</code> tombstone</span>
-        <p>Suppose keys <code>A</code> and <code>B</code> both hash to slot <code>2</code>: <code>A</code> sits in slot <code>2</code> and <code>B</code> probes into slot <code>3</code>. If you later delete <code>A</code> by writing <code>None</code> into slot <code>2</code>, a subsequent lookup for <code>B</code> starts at slot <code>2</code>, sees <code>None</code>, and <em>falsely stops</em> thinking <code>B</code> is absent! Instead, write a sentinel marker <code>_DELETED</code> (a <strong>tombstone</strong>) into slot <code>2</code>: searches skip past tombstones, while insertions can reuse tombstone slots.</p>
-      </div>
-
-      <h3>Primary Clustering</h3>
-      <p>Linear probing has strong CPU cache locality, but occupied slots tend to stick together into contiguous runs (<strong>primary clustering</strong>). As $\alpha$ approaches $1$, probe runs lengthen sharply &mdash; at $\alpha = 0.5$ average successful probes are $\approx 1.5$, whereas at $\alpha = 0.9$ unsuccessful lookups average over $50$ probes! Always rehash open-addressed tables around $\alpha = 0.5\text{&ndash;}0.65$ (and clear accumulated tombstones during the rehash).</p>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Property</th>
-              <th>Separate Chaining</th>
-              <th>Linear Probing</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Storage layout</td>
-              <td>Array of bucket lists</td>
-              <td>Single flat array (better cache locality)</td>
-            </tr>
-            <tr>
-              <td>Load factor limit</td>
-              <td>Works even for $\alpha &gt; 1$ (rehash around $0.75$)</td>
-              <td>Must stay strictly $\alpha &lt; 1$ (rehash around $0.5$&ndash;$0.65$)</td>
-            </tr>
-            <tr>
-              <td>Deletion</td>
-              <td>Simple list removal from bucket</td>
-              <td>Requires <code>_DELETED</code> tombstones</td>
-            </tr>
-            <tr>
-              <td>Clustering</td>
-              <td>No inter-bucket clustering</td>
-              <td>Sensitive to primary clustering near high $\alpha$</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- SECTION 4 -->
-    <section id="examples" aria-labelledby="h-examples">
-      <h2 id="h-examples"><span class="sec-num">04</span>Worked Examples</h2>
+    <!-- SECTION 02: TRACE BY HAND -->
+    <section id="trace" aria-labelledby="h-trace">
+      <h2 id="h-trace"><span class="sec-num">02</span>Trace by Hand</h2>
+      <p>Trace linear probing with tombstones and rehash thresholds on paper so probe chains and effective load factor are crystal clear.</p>
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 8.1</span>
-          <h3>Tracing linear probing insertions, tombstones, and lookup</h3>
+          <span class="wex-badge">Worked Example 8.1 &middot; Trace by Hand</span>
+          <h3>Tracing linear probing, <code>_DELETED</code> tombstones &amp; lookup</h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> A linear-probing table has capacity $m = 7$ and hash function $h(k) = k \bmod 7$. Trace: (1) insert <code>10</code>, <code>17</code>, <code>24</code>, <code>11</code>; (2) delete <code>17</code>; (3) search for <code>24</code>.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <ol>
-              <li><code>10 % 7 = 3</code> &rarr; slot <code>3</code> is empty &rarr; place <code>10</code> at <code>3</code>.</li>
-              <li><code>17 % 7 = 3</code> &rarr; slot <code>3</code> occupied &rarr; probe <code>4</code> (empty) &rarr; place <code>17</code> at <code>4</code>.</li>
-              <li><code>24 % 7 = 3</code> &rarr; slots <code>3, 4</code> occupied &rarr; probe <code>5</code> (empty) &rarr; place <code>24</code> at <code>5</code>.</li>
-              <li><code>11 % 7 = 4</code> &rarr; slots <code>4, 5</code> occupied (primary clustering!) &rarr; place <code>11</code> at <code>6</code>.</li>
-              <li>Delete <code>17</code>: probe <code>3</code> (<code>10</code>), then <code>4</code> (<code>17</code>) &rarr; replace slot <code>4</code> with <code>_DELETED</code>. Table slots <code>3..6</code>: <code>[10, _DELETED, 24, 11]</code>.</li>
-              <li>Search <code>24</code>: start at <code>24 % 7 = 3</code> (<code>10</code>), step to <code>4</code> (<code>_DELETED</code> &mdash; keep probing!), step to <code>5</code> (<code>24</code>) &rarr; <strong>FOUND</strong> in $3$ probes!</li>
-            </ol>
+          <p>A linear-probing table has capacity $m = 7$ and $h(k) = k \bmod 7$. Trace: (1) insert <code>10, 17, 24, 11</code>; (2) delete <code>17</code>; (3) look up <code>24</code>; (4) insert <code>31</code>.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Track slots <code>0..6</code> after each step, count probes for step (3), and predict which slot <code>31</code> ($31 \bmod 7 = 3$) reuses in step (4).</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step trace table</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Operation</th>
+                    <th>Home Slot</th>
+                    <th>Probed Slots</th>
+                    <th>Slots <code>[3, 4, 5, 6]</code> After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>put(10)</code></td><td>3</td><td>3 (empty)</td><td><code>[10, None, None, None]</code></td></tr>
+                  <tr><td><code>put(17)</code></td><td>3</td><td>3 &rarr; 4 (empty)</td><td><code>[10, 17, None, None]</code></td></tr>
+                  <tr><td><code>put(24)</code></td><td>3</td><td>3 &rarr; 4 &rarr; 5 (empty)</td><td><code>[10, 17, 24, None]</code></td></tr>
+                  <tr><td><code>put(11)</code></td><td>4</td><td>4 &rarr; 5 &rarr; 6 (empty)</td><td><code>[10, 17, 24, 11]</code></td></tr>
+                  <tr><td><code>delete(17)</code></td><td>3</td><td>3 &rarr; 4 (match!)</td><td><code>[10, _DELETED, 24, 11]</code></td></tr>
+                  <tr><td><code>get(24)</code></td><td>3</td><td>3 &rarr; 4 (skip!) &rarr; 5 (match!)</td><td>Found in 3 probes!</td></tr>
+                  <tr><td><code>put(31)</code></td><td>3</td><td>3 &rarr; 4 (tombstone saved) &rarr; 5 &rarr; 6 &rarr; 0 (<code>None</code>)</td><td>Placed in saved slot 4: <code>[10, 31, 24, 11]</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Notice step (4): <code>put(31)</code> must keep probing past slot 4 until <code>None</code> to verify <code>31</code> is not already stored later in the cluster, and <em>then</em> places new key <code>31</code> into the first tombstone slot (slot 4)!</p>
           </details>
         </div>
       </section>
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 8.2</span>
+          <span class="wex-badge">Worked Example 8.2 &middot; Trace by Hand</span>
           <h3>Load factor &amp; rehash sizing for 200 sensors</h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> A <code>LinearProbingHashTable</code> starts at capacity $m = 8$ and doubles capacity whenever inserting a new key would push $(n + 1)/m &gt; 0.5$. How many rehashes happen while inserting $n = 200$ unique sensor keys, and what are the final capacity and load factor?</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
+          <p>A <code>ChainingHashTable</code> starts at capacity $m = 8$ and doubles capacity whenever $(n + 1) / m &gt; 0.75$. How many rehashes happen while inserting $n = 200$ unique sensor keys, and what are the final capacity and load factor?</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Find the max keys held at $m = 8, 16, 32, 64, 128, 256$ before exceeding $0.75$ and count total rehashes before opening the steps.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step calculation</summary>
             <ol>
-              <li>Capacity $8$ holds at most $4$ keys; key #5 triggers rehash $8 \to 16$.</li>
-              <li>Subsequent rehashes occur at capacities $16 \to 32$ (at key 9), $32 \to 64$ (at key 17), $64 \to 128$ (at key 33), $128 \to 256$ (at key 65), and $256 \to 512$ (at key 129).</li>
-              <li>Total rehashes $= 6$. Final capacity $= 512$, final load factor $\alpha = 200 / 512 \approx 0.391 \le 0.5$.</li>
+              <li>$m = 8$ holds up to $6$ keys ($6/8 = 0.75$); key #7 triggers rehash $8 \to 16$.</li>
+              <li>Rehashes trigger at: $16 \to 32$ (key #13), $32 \to 64$ (key #25), $64 \to 128$ (key #49), $128 \to 256$ (key #97), and $256 \to 512$ (key #193).</li>
+              <li>Total rehashes $= 6$. Final capacity $= 512$, final load factor $\alpha = 200 / 512 \approx 0.391 \le 0.75$. Just like Week 2's doubling array, total re-insertions across all rehashes stay $O(n)$, making <code>put</code> <strong>$O(1)$ amortized expected</strong>!</li>
             </ol>
           </details>
         </div>
       </section>
     </section>
 
-    <!-- SECTION 5 -->
-    <section id="interactive" aria-labelledby="h-interactive">
-      <h2 id="h-interactive"><span class="sec-num">05</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+    <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
+    <section id="implementation" aria-labelledby="h-implementation">
+      <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
+      <p>Run both canonical hash-table classes below (<code>ChainingHashTable</code> and <code>LinearProbingHashTable</code>), both sharing <code>stable_hash(key, capacity)</code> and implementing <code>__contains__</code>.</p>
 
-      <div class="py-cell" data-py-cell data-title="Lab 8.1: ChainingHashTable class with rehashing">
-        <pre><code>def stable_hash(key):
+      <div class="py-cell" data-py-cell data-title="Lab 8.1: Canonical stable_hash &amp; ChainingHashTable + Tests with assert">
+        <pre><code>def stable_hash(key, capacity):
+    """Deterministic polynomial string hash compressed to 0..capacity-1."""
     h = 0
     for ch in str(key):
-        h = (h * 31 + ord(ch)) & 0x7FFFFFFF
+        h = (h * 31 + ord(ch)) % capacity
     return h
 
 
 class ChainingHashTable:
-    def __init__(self, initial_capacity=8, max_load=0.75):
-        self._capacity = max(4, initial_capacity)
-        self._max_load = max_load
+    def __init__(self, capacity=8):
+        self._capacity = max(4, capacity)
         self._buckets = [[] for _ in range(self._capacity)]
         self._size = 0
-        self.probes = 0
 
     def __len__(self):
         return self._size
 
     def load_factor(self):
         return self._size / self._capacity
-
-    def _index(self, key):
-        return stable_hash(key) % self._capacity
 
     def _rehash(self, new_cap):
         old_buckets = self._buckets
@@ -264,30 +268,33 @@ class ChainingHashTable:
                 self.put(k, v)
 
     def put(self, key, value):
-        if (self._size + 1) / self._capacity > self._max_load:
+        if (self._size + 1) / self._capacity &gt; 0.75:
             self._rehash(self._capacity * 2)
-        bucket = self._buckets[self._index(key)]
+        bucket = self._buckets[stable_hash(key, self._capacity)]
         for i, (k, _) in enumerate(bucket):
-            self.probes += 1
             if k == key:
                 bucket[i] = (key, value)
                 return
-        self.probes += 1
         bucket.append((key, value))
         self._size += 1
 
     def get(self, key, default=None):
-        bucket = self._buckets[self._index(key)]
+        bucket = self._buckets[stable_hash(key, self._capacity)]
         for k, v in bucket:
-            self.probes += 1
             if k == key:
                 return v
         return default
 
+    def __contains__(self, key):
+        bucket = self._buckets[stable_hash(key, self._capacity)]
+        for k, _ in bucket:
+            if k == key:
+                return True
+        return False
+
     def delete(self, key):
-        bucket = self._buckets[self._index(key)]
+        bucket = self._buckets[stable_hash(key, self._capacity)]
         for i, (k, _) in enumerate(bucket):
-            self.probes += 1
             if k == key:
                 bucket.pop(i)
                 self._size -= 1
@@ -295,38 +302,52 @@ class ChainingHashTable:
         return False
 
 
-cal = ChainingHashTable(initial_capacity=4)
+# --- Tests with assert ---
+ht = ChainingHashTable(capacity=4)
+assert len(ht) == 0 and ("ENC_J0" in ht) is False and ht.delete("NONE") is False
+
 for i in range(10):
-    cal.put(f"ENC_J{i}", round(1.0 + i * 0.02, 2))
-print(f"Stored {len(cal)} sensors | cap={cal._capacity} | alpha={cal.load_factor():.2f}")
-print("Lookup ENC_J6 ->", cal.get("ENC_J6"))
-assert cal.get("ENC_J6") == 1.12 and cal.delete("ENC_J6") is True and cal.get("ENC_J6") is None
-print("ChainingHashTable assertions passed.")
+    ht.put(f"ENC_J{i}", round(1.0 + i * 0.02, 2))
+assert len(ht) == 10 and ht.load_factor() &lt;= 0.75
+assert ("ENC_J6" in ht) is True and ht.get("ENC_J6") == 1.12
+
+# Overwrite existing key does not increase size; None value works with `in`
+ht.put("ENC_J6", None)
+assert len(ht) == 10 and ("ENC_J6" in ht) is True and ht.get("ENC_J6") is None
+assert ht.delete("ENC_J6") is True and ("ENC_J6" in ht) is False and len(ht) == 9
+
+print("Lab 8.1: all ChainingHashTable assert tests passed!")
+print(f"  size={len(ht)} | cap={ht._capacity} | load_factor={ht.load_factor():.2f}")
 </code></pre>
       </div>
 
-      <div class="py-cell" data-py-cell data-title="Lab 8.2: LinearProbingHashTable class with tombstones">
+      <div class="py-cell" data-py-cell data-title="Lab 8.2: Canonical LinearProbingHashTable (_DELETED &amp; effective_load) + Tests">
         <pre><code>_DELETED = object()
 
 
-def stable_hash(key):
+def stable_hash(key, capacity):
     h = 0
     for ch in str(key):
-        h = (h * 31 + ord(ch)) & 0x7FFFFFFF
+        h = (h * 31 + ord(ch)) % capacity
     return h
 
 
 class LinearProbingHashTable:
-    def __init__(self, initial_capacity=8, max_load=0.5):
-        self._capacity = max(4, initial_capacity)
-        self._max_load = max_load
+    def __init__(self, capacity=11):
+        self._capacity = max(4, capacity)
         self._keys = [None] * self._capacity
         self._vals = [None] * self._capacity
         self._size = 0
-        self.probes = 0
+        self._tombstones = 0
 
     def __len__(self):
         return self._size
+
+    def load_factor(self):
+        return self._size / self._capacity
+
+    def effective_load(self):
+        return (self._size + self._tombstones) / self._capacity
 
     def _rehash(self, new_cap):
         old_k, old_v = self._keys, self._vals
@@ -334,36 +355,38 @@ class LinearProbingHashTable:
         self._keys = [None] * new_cap
         self._vals = [None] * new_cap
         self._size = 0
+        self._tombstones = 0
         for k, v in zip(old_k, old_v):
             if k is not None and k is not _DELETED:
                 self.put(k, v)
 
     def put(self, key, value):
-        if (self._size + 1) / self._capacity > self._max_load:
-            self._rehash(self._capacity * 2)
-        idx = stable_hash(key) % self._capacity
-        first_tombstone = None
+        if (self._size + self._tombstones + 1) / self._capacity &gt; 0.5:
+            new_cap = self._capacity * 2 if self._size * 2 &gt;= self._capacity // 2 else self._capacity
+            self._rehash(new_cap)
+        idx = stable_hash(key, self._capacity)
+        first_tomb = None
         while True:
-            self.probes += 1
             slot = self._keys[idx]
             if slot is None:
-                target = first_tombstone if first_tombstone is not None else idx
+                target = first_tomb if first_tomb is not None else idx
+                if first_tomb is not None:
+                    self._tombstones -= 1
                 self._keys[target] = key
                 self._vals[target] = value
                 self._size += 1
                 return
             if slot is _DELETED:
-                if first_tombstone is None:
-                    first_tombstone = idx
+                if first_tomb is None:
+                    first_tomb = idx
             elif slot == key:
                 self._vals[idx] = value
                 return
             idx = (idx + 1) % self._capacity
 
     def get(self, key, default=None):
-        idx = stable_hash(key) % self._capacity
+        idx = stable_hash(key, self._capacity)
         for _ in range(self._capacity):
-            self.probes += 1
             slot = self._keys[idx]
             if slot is None:
                 return default
@@ -372,10 +395,20 @@ class LinearProbingHashTable:
             idx = (idx + 1) % self._capacity
         return default
 
-    def delete(self, key):
-        idx = stable_hash(key) % self._capacity
+    def __contains__(self, key):
+        idx = stable_hash(key, self._capacity)
         for _ in range(self._capacity):
-            self.probes += 1
+            slot = self._keys[idx]
+            if slot is None:
+                return False
+            if slot is not _DELETED and slot == key:
+                return True
+            idx = (idx + 1) % self._capacity
+        return False
+
+    def delete(self, key):
+        idx = stable_hash(key, self._capacity)
+        for _ in range(self._capacity):
             slot = self._keys[idx]
             if slot is None:
                 return False
@@ -383,60 +416,115 @@ class LinearProbingHashTable:
                 self._keys[idx] = _DELETED
                 self._vals[idx] = None
                 self._size -= 1
+                self._tombstones += 1
                 return True
             idx = (idx + 1) % self._capacity
         return False
 
 
-lp = LinearProbingHashTable(initial_capacity=8)
+# --- Tests with assert ---
+lp = LinearProbingHashTable(capacity=11)
+assert len(lp) == 0 and lp.effective_load() == 0.0 and lp.delete("S1") is False
+
 for name, offset in [("S1", 0.1), ("S2", -0.2), ("S3", 0.4), ("S4", 0.05), ("S5", 0.3)]:
     lp.put(name, offset)
+assert len(lp) == 5 and ("S5" in lp) is True
 assert lp.delete("S2") is True
-assert lp.get("S2") is None
-assert lp.get("S5") == 0.3  # still reachable past tombstone!
-print(f"LinearProbingHashTable size={len(lp)}, cap={lp._capacity}, total probes={lp.probes}")
-print("Tombstone lookup assertions passed.")
+assert ("S2" in lp) is False and lp.get("S2") is None
+assert lp.get("S5") == 0.3               # still reachable past _DELETED tombstone!
+assert lp.effective_load() &gt; lp.load_factor()  # tombstones count in effective_load!
+
+lp.put("S5", 0.99)                       # update existing key cleanly
+assert len(lp) == 4 and lp.get("S5") == 0.99
+
+print("Lab 8.2: all LinearProbingHashTable assert tests passed!")
+print(f"  alpha={lp.load_factor():.2f} | effective_load={lp.effective_load():.2f}")
 </code></pre>
       </div>
+    </section>
 
-      <h3>Operation-Counting Experiment: Chaining vs Linear Probing vs Bad Hash</h3>
-      <p>Run the widget below to count total probes for $n$ insertions + $n$ lookups at load factor $\alpha = 0.5$. Switch to <strong>Log-Log</strong>: both <code>chaining_table</code> and <code>linear_probing</code> stay linear $O(n)$ total ($O(1)$ per operation!), while a degenerate hash that puts every key in bucket $0$ explodes to $O(n^2)$!</p>
+    <!-- SECTION 04: COST / COMPLEXITY + HONEST OPCOUNT -->
+    <section id="cost" aria-labelledby="h-cost">
+      <h2 id="h-cost"><span class="sec-num">04</span>Cost, Complexity &amp; Honest Measurement</h2>
+
+      <h3>4.1 Honest Hash Table Complexity Summary</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Expected (Good Hash, Bounded $\alpha$)</th>
+              <th>Worst-Case (All Keys Collide)</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>get(key)</code> / <code>key in table</code></td>
+              <td>$O(1)$ expected</td>
+              <td>$O(n)$ worst-case</td>
+              <td>Chaining avg $O(1 + \alpha)$; probing sensitive to high $\alpha_{\text{eff}}$.</td>
+            </tr>
+            <tr>
+              <td><code>put(key, value)</code></td>
+              <td>$O(1)$ amortized expected</td>
+              <td>$O(n)$ worst-case (rehash or collisions)</td>
+              <td>Doubling rehash amortizes across inserts just like Week 2.</td>
+            </tr>
+            <tr>
+              <td><code>delete(key)</code></td>
+              <td>$O(1)$ expected</td>
+              <td>$O(n)$ worst-case</td>
+              <td>Linear probing writes <code>_DELETED</code> and rehashes when tombstones bloat.</td>
+            </tr>
+            <tr>
+              <td>Range query <code>[t_lo, t_hi]</code></td>
+              <td>$O(n + m)$</td>
+              <td>$O(n + m)$</td>
+              <td>Hashing destroys order &mdash; use Week 6 sorted array or Week 11 BST!</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>4.2 Instrumented Operation-Counting Experiment: Good Hash vs Colliding Hash</h3>
+      <p>Run the widget below to count real bucket/slot probes for $n$ insertions + $n$ lookups at $\alpha = 0.5$. Toggle <strong>Log-Log</strong> to verify empirically that both <code>chaining_table</code> and <code>linear_probing</code> stay linear $O(n)$ <strong>expected</strong> total ($O(1)$ <strong>expected</strong> per operation), while a bad hash function collapsing everything into bucket <code>0</code> degrades to $O(n^2)$!</p>
 
       <div class="opcount-widget" data-opcount
-           data-title="Week 08 Op-Count: Chaining vs Linear Probing vs Colliding Hash (n inserts + n lookups)"
+           data-title="Week 08 Op-Count: Chaining vs Linear Probing vs Bad Hash (n inserts + n lookups)"
            data-fn="count_ops"
            data-sizes="16, 32, 64, 128, 256, 512"
-           data-default-refs="1,logn,n,nlogn,n2"
+           data-default-refs="1,n,n2"
            data-preview='{"sizes":[16,32,64,128,256,512],"series":{"chaining_table":[33,65,136,300,598,1103],"linear_probing":[34,68,152,492,882,1330],"bad_hash_all_collide":[152,560,2144,8384,33152,131840]}}'>
         <pre><code>def count_ops(n):
     keys = [f"S{i * 37 + 11}" for i in range(n)]
     cap = 2 * n  # load factor alpha = 0.5
 
-    def stable_hash(s):
+    def stable_hash(s, m):
         h = 0
         for ch in s:
-            h = (h * 31 + ord(ch)) & 0x7FFFFFFF
+            h = (h * 31 + ord(ch)) % m
         return h
 
-    # 1. Separate chaining (good hash)
+    # 1. Separate chaining (good hash): O(n) expected total
     buckets = [[] for _ in range(cap)]
     chain_ops = 0
     for k in keys:
-        idx = stable_hash(k) % cap
+        idx = stable_hash(k, cap)
         chain_ops += 1
         buckets[idx].append(k)
     for k in keys:
-        idx = stable_hash(k) % cap
+        idx = stable_hash(k, cap)
         for item in buckets[idx]:
             chain_ops += 1
             if item == k:
                 break
 
-    # 2. Linear probing (good hash)
+    # 2. Linear probing (good hash): O(n) expected total
     slots = [None] * cap
     probe_ops = 0
     for k in keys:
-        idx = stable_hash(k) % cap
+        idx = stable_hash(k, cap)
         while True:
             probe_ops += 1
             if slots[idx] is None:
@@ -444,14 +532,14 @@ print("Tombstone lookup assertions passed.")
                 break
             idx = (idx + 1) % cap
     for k in keys:
-        idx = stable_hash(k) % cap
+        idx = stable_hash(k, cap)
         while True:
             probe_ops += 1
             if slots[idx] == k:
                 break
             idx = (idx + 1) % cap
 
-    # 3. Bad hash (all keys collide in bucket 0 -> O(n^2))
+    # 3. Bad hash (all keys collide in bucket 0 -&gt; O(n^2) total)
     bad_bucket = []
     bad_ops = 0
     for k in keys:
@@ -472,9 +560,153 @@ print("Tombstone lookup assertions passed.")
       </div>
     </section>
 
-    <!-- SECTION 6 -->
-    <section id="exercises" aria-labelledby="h-exercises">
-      <h2 id="h-exercises"><span class="sec-num">06</span>Exercises</h2>
+    <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
+    <section id="engineering" aria-labelledby="h-engineering">
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: Live Sensor Calibration Directory</h2>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Applied Scenario &mdash; Fast Sensor Calibration Lookup &amp; Hot-Swap</span>
+        <p>A 6-axis cell maps string sensor tags (<code>"J1_ENC"</code>, <code>"J2_TORQUE"</code>, <code>"SPINDLE_TEMP"</code>) to <code>(offset, scale)</code> calibration tuples. Technicians occasionally retire a faulty sensor and register its replacement &mdash; Lab 8.3 uses <code>ChainingHashTable</code>, which deletes an entry directly from its bucket list via <code>bucket.pop(i)</code> with <strong>zero tombstones</strong> (unlike <code>LinearProbingHashTable</code> in Lab 8.2, which marks deleted open-addressing slots with <code>_DELETED</code> tombstones so probe chains stay intact).</p>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 8.3: Calibration Directory with ChainingHashTable + Tests with assert">
+        <pre><code>def stable_hash(key, capacity):
+    h = 0
+    for ch in str(key):
+        h = (h * 31 + ord(ch)) % capacity
+    return h
+
+
+class ChainingHashTable:
+    def __init__(self, capacity=8):
+        self._capacity = max(4, capacity)
+        self._buckets = [[] for _ in range(self._capacity)]
+        self._size = 0
+
+    def __len__(self):
+        return self._size
+
+    def load_factor(self):
+        return self._size / self._capacity
+
+    def _rehash(self, new_cap):
+        old = self._buckets
+        self._capacity = new_cap
+        self._buckets = [[] for _ in range(new_cap)]
+        self._size = 0
+        for bucket in old:
+            for k, v in bucket:
+                self.put(k, v)
+
+    def put(self, key, value):
+        if (self._size + 1) / self._capacity &gt; 0.75:
+            self._rehash(self._capacity * 2)
+        bucket = self._buckets[stable_hash(key, self._capacity)]
+        for i, (k, _) in enumerate(bucket):
+            if k == key:
+                bucket[i] = (key, value)
+                return
+        bucket.append((key, value))
+        self._size += 1
+
+    def get(self, key, default=None):
+        for k, v in self._buckets[stable_hash(key, self._capacity)]:
+            if k == key:
+                return v
+        return default
+
+    def __contains__(self, key):
+        for k, _ in self._buckets[stable_hash(key, self._capacity)]:
+            if k == key:
+                return True
+        return False
+
+    def delete(self, key):
+        bucket = self._buckets[stable_hash(key, self._capacity)]
+        for i, (k, _) in enumerate(bucket):
+            if k == key:
+                bucket.pop(i)
+                self._size -= 1
+                return True
+        return False
+
+
+def calibrate_reading(cal_table, sensor_id, raw_value):
+    params = cal_table.get(sensor_id)
+    if params is None:
+        raise KeyError(f"Unknown sensor tag: {sensor_id}")
+    offset, scale = params
+    return round((raw_value - offset) * scale, 3)
+
+
+# --- Tests with assert ---
+cal = ChainingHashTable(capacity=4)
+cal.put("J1_ENC", (0.5, 1.02))
+cal.put("J2_TORQUE", (-0.1, 0.98))
+cal.put("SPINDLE_TEMP", (2.0, 1.0))
+
+assert calibrate_reading(cal, "J1_ENC", 10.5) == 10.2
+assert calibrate_reading(cal, "SPINDLE_TEMP", 52.0) == 50.0
+
+cal.delete("J2_TORQUE")
+assert ("J2_TORQUE" in cal) is False
+missing_err = False
+try:
+    calibrate_reading(cal, "J2_TORQUE", 5.0)
+except KeyError:
+    missing_err = True
+assert missing_err is True
+
+print("Lab 8.3: Calibration Directory assert tests passed!")
+print("  calibrated J1_ENC(10.5) =", calibrate_reading(cal, "J1_ENC", 10.5))
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
+    <section id="pyquest" aria-labelledby="h-pyquest">
+      <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
+      <p>Complete Week 8 <strong>CORE</strong> during the 1-hour in-class PyQuest lab (50 minutes total), experiment interactively with <code>m = 11</code> tombstones and $\alpha_{\text{eff}}$ in <strong>Algorithm Arena &rarr; Hash Depot</strong>, and complete <strong>PRACTICE</strong> / <strong>CHALLENGE</strong> outside class.</p>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
+          <div class="value">Finish in lab</div>
+          <ul>
+            <li><code>dsa-w08-code-stable-hash</code>: Inside <code>dict</code> &amp; <code>set</code>: Deterministic <code>stable_hash(key, capacity)</code> (10 min)</li>
+            <li><code>dsa-w08-build-chaining</code>: Build It: <code>ChainingHashTable</code> (<code>put</code>, <code>get</code>, <code>delete</code>, <code>__contains__</code>) (15 min)</li>
+            <li><code>dsa-w08-trace-tombstone</code>: Watch It: Linear Probing Collisions &amp; Tombstones (10 min)</li>
+            <li><code>dsa-w08-measure-list-vs-hash</code>: Measure It: Linear List Scan vs Hash-Table Lookup (15 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#world-w8">Open Week 8 CORE &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
+          <div class="value">Reinforce edge cases</div>
+          <ul>
+            <li><code>dsa-w08-prac-linear-probing</code>: Build It: <code>LinearProbingHashTable</code> with Tombstones (15 min)</li>
+            <li><code>dsa-w08-prac-trace-fix-tombstone</code>: Watch &amp; Fix: Broken Linear Probing Delete (10 min)</li>
+            <li><code>dsa-w08-prac-concept-loadfactor</code>: Load Factor, Effective Occupancy &amp; Worst-Case Collisions (10 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#algo-arena">Open Hash Depot &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 35 min)</span>
+          <div class="value">Beat the baseline</div>
+          <ul>
+            <li><code>dsa-w08-chal-beat-collision</code>: Beat the Reference: Fixing a Collision Storm in <code>PartCatalog</code> (15 min)</li>
+            <li><code>dsa-w08-chal-chaining-rehash</code>: Automatic Doubling Rehash on <code>ChainingHashTable</code> (20 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
+        </div>
+      </div>
+
+      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w08-chk</code> &mdash; Week 8 Checkpoint &middot; Hash Tables, Collisions &amp; Tombstones (15 min).</p>
+
+      <h3>Written &amp; Coding Exercises</h3>
+      <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>
 
       <section class="exercise-bank" aria-label="Week 08 exercises">
         <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
@@ -490,10 +722,10 @@ print("Tombstone lookup assertions passed.")
             <span class="level-badge level-basic">Basic</span>
             <h3 class="exercise-title">Exercise 1: Why can't a Python <code>list</code> be a dict key?</h3>
           </div>
-          <p>Python raises <code>TypeError: unhashable type: 'list'</code> if you use a list as a key in a <code>dict</code> or <code>set</code>. Explain what would break in a hash table if mutable lists were allowed as keys.</p>
+          <p>Python raises <code>TypeError: unhashable type: 'list'</code> if you put a list as a key in a <code>dict</code> or <code>set</code>. Explain what breaks inside a hash table if mutable lists were permitted as keys.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>If a list key were placed in bucket <code>hash(k) % m</code> and then mutated (e.g. <code>k.append(9)</code>), its hash code would change. Future lookups would probe a completely different bucket and fail to find the stored entry! Immutable types like <code>tuple</code>, <code>str</code>, and <code>int</code> keep a fixed hash value.</p>
+            <p>If a list key were stored in bucket <code>hash(k) % m</code> and later mutated (e.g., <code>k.append(9)</code>), its hash code would change. Future lookups would jump to a different bucket and never find the stored entry! Immutable types (<code>int</code>, <code>str</code>, <code>tuple</code> of immutables) keep a stable hash code.</p>
           </details>
         </article>
 
@@ -502,7 +734,7 @@ print("Tombstone lookup assertions passed.")
             <span class="level-badge level-basic">Basic</span>
             <h3 class="exercise-title">Exercise 2: Trace chaining buckets for $m = 5$</h3>
           </div>
-          <p>Insert keys <code>12, 7, 15, 22, 9</code> into a separate-chaining table of size $m = 5$ using $h(k) = k \bmod 5$. List the final contents of slots $0$ through $4$ and the load factor $\alpha$.</p>
+          <p>Insert integer keys <code>12, 7, 15, 22, 9</code> into a separate-chaining table of capacity $m = 5$ using $h(k) = k \bmod 5$. List the final contents of slots $0..4$ and the load factor $\alpha$.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <p>Slot 0: <code>[15]</code>; Slot 1: <code>[]</code>; Slot 2: <code>[12, 7, 22]</code>; Slot 3: <code>[]</code>; Slot 4: <code>[9]</code>. Load factor $\alpha = 5 / 5 = 1.0$.</p>
@@ -512,152 +744,188 @@ print("Tombstone lookup assertions passed.")
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 3: Measure load-factor effect on linear probing</h3>
+            <h3 class="exercise-title">Exercise 3: Measure high load factor on linear probing</h3>
           </div>
-          <p>In the op-count widget above, change <code>cap = 2 * n</code> ($\alpha = 0.5$) to <code>cap = int(n * 1.1)</code> ($\alpha \approx 0.91$) and re-run. Compare the growth in <code>linear_probing</code> vs <code>chaining_table</code> probes.</p>
+          <p>In the op-count widget above, change <code>cap = 2 * n</code> ($\alpha = 0.5$) to <code>cap = int(n * 1.1)</code> ($\alpha \approx 0.91$) and click Run &amp; Plot. Compare how sharply <code>linear_probing</code> probes grow versus <code>chaining_table</code>.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>At $\alpha \approx 0.91$, linear probing probe counts jump dramatically because primary clusters merge into long runs, whereas chaining buckets only grow slightly (average length $0.91$).</p>
+            <p>At $\alpha \approx 0.91$, primary clusters merge into long contiguous blocks so linear-probing probe counts spike sharply, whereas chaining bucket lengths grow only modestly (average $0.91$ items per bucket).</p>
           </details>
         </article>
 
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 4: Add <code>__contains__</code> and <code>keys()</code> to <code>ChainingHashTable</code></h3>
+            <h3 class="exercise-title">Exercise 4: Add <code>keys()</code> to <code>ChainingHashTable</code></h3>
           </div>
-          <p>Implement <code>__contains__(self, key)</code> (so <code>"ENC_J1" in table</code> works!) and <code>keys(self)</code> returning a list of all stored keys. What is the Big-O of <code>keys()</code>?</p>
+          <p>Implement <code>keys(self)</code> on <code>ChainingHashTable</code> returning a list of all stored keys. What is its Big-O time complexity in terms of stored keys $n$ and table capacity $m$?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <pre><code>def __contains__(self, key):
-    bucket = self._buckets[self._index(key)]
-    return any(k == key for k, _ in bucket)
-
-def keys(self):
-    return [k for bucket in self._buckets for k, _ in bucket]</code></pre>
-            <p><code>keys()</code> inspects all $m$ buckets and $n$ entries: $O(n + m)$.</p>
+            <pre><code>def keys(self):
+    out = []
+    for bucket in self._buckets:
+        for k, _ in bucket:
+            out.append(k)
+    return out</code></pre>
+            <p><code>keys()</code> inspects all $m$ buckets and appends all $n$ stored keys: <strong>$O(n + m)$</strong>.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 5: Tombstone bloat bug</h3>
+            <h3 class="exercise-title">Exercise 5: Tombstone bloat &amp; <code>effective_load()</code></h3>
           </div>
-          <p>Suppose a long-running robot service repeatedly inserts and deletes temporary task IDs in a <code>LinearProbingHashTable</code> so <code>_size</code> stays small ($\le 10\%$), yet almost every remaining slot turns into <code>_DELETED</code>. Explain why lookups slow down to $O(m)$ and how tracking <code>_used = _size + _tombstones</code> fixes it.</p>
+          <p>A long-running robot service repeatedly inserts and deletes temporary job IDs in a <code>LinearProbingHashTable</code> so active <code>load_factor()</code> stays below $0.1$, yet nearly every other slot becomes <code>_DELETED</code>. Explain why lookups degrade to $O(m)$ and how rehashing on <code>effective_load() &gt; 0.5</code> fixes it.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Because lookups only stop at <code>None</code> (never at <code>_DELETED</code>), a table filled with tombstones forces every unsuccessful lookup to scan nearly all $m$ slots! Triggering a rehash (keeping the same capacity if <code>_size</code> is small) whenever <code>_used / _capacity &gt; max_load</code> clears out all tombstones and restores $O(1)$ probes.</p>
+            <p>Because lookups only stop at <code>None</code> (never at <code>_DELETED</code>), a table saturated with tombstones forces every unsuccessful lookup to probe almost all $m$ slots! Triggering a rehash whenever <code>(size + tombstones) / capacity &gt; 0.5</code> clears every tombstone and restores $O(1)$ expected probes.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 6: Why can't a hash table answer range queries efficiently?</h3>
+            <h3 class="exercise-title">Exercise 6: Why hash tables cannot answer range queries efficiently</h3>
           </div>
-          <p>Compare answering &ldquo;find all sensor logs with timestamp in $[12.0, 15.0]$&rdquo; using a hash table vs Week 6's sorted array + binary search.</p>
+          <p>Compare answering &ldquo;find all sensor logs with timestamp in $[12.0, 15.0]$&rdquo; using a hash table vs Week 6's <code>SortedTelemetryIndex</code>.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>A good hash function deliberately scatters nearby timestamps (like <code>12.01</code> and <code>12.02</code>) into completely unrelated buckets. Finding a range in a hash table requires scanning all $n$ keys ($O(n)$), whereas a sorted array + binary search answers range queries in $O(\log n + k)$.</p>
+            <p>A good hash function deliberately scatters nearby keys (like <code>12.01</code> and <code>12.02</code>) into unrelated buckets. Answering a range query in a hash table requires scanning all $n$ entries ($O(n + m)$), whereas a sorted array + binary search answers in $O(\log n + k)$.</p>
           </details>
         </article>
       </section>
+
+      <!-- 16. COMMON MISTAKES -->
+      <div class="callout callout-warn">
+        <span class="callout-label">Common Mistakes to Avoid</span>
+        <ul>
+          <li><strong>Deleting with <code>None</code> instead of <code>_DELETED</code> in linear probing:</strong> Overwriting a deleted slot with <code>None</code> cuts off probe chains and makes later colliding keys invisible to <code>get()</code>.</li>
+          <li><strong>Stopping at the first <code>_DELETED</code> slot inside <code>put()</code>:</strong> If you insert immediately at a tombstone without continuing until <code>None</code>, you can accidentally store a <em>duplicate</em> copy of a key sitting further down the probe chain!</li>
+          <li><strong>Claiming hash lookup is unconditionally $O(1)$ worst-case:</strong> Hash lookup/delete are <strong>$O(1)$ expected</strong> ($O(n)$ worst-case under pathological collisions); <code>put</code> with resizing is <strong>$O(1)$ amortized expected</strong>.</li>
+          <li><strong>Using mutable keys or testing <code>get(k) is not None</code> for membership:</strong> Mutable keys corrupt bucket indices, and a stored value can be <code>None</code> &mdash; implement <code>__contains__</code> directly.</li>
+        </ul>
+      </div>
     </section>
 
-    <!-- SECTION 7 -->
-    <section id="self-check" aria-labelledby="h-self-check">
-      <h2 id="h-self-check"><span class="sec-num">07</span>Self-Check</h2>
+    <!-- SECTION 07: WEEK SUMMARY -->
+    <section id="summary" aria-labelledby="h-summary">
+      <h2 id="h-summary"><span class="sec-num">07</span>Week Summary</h2>
+      <div class="objectives">
+        <span class="box-label">5 Key Takeaways</span>
+        <ul>
+          <li>A hash table converts immutable keys into integer indices via <code>ord(ch)</code> polynomial hashing (<code>stable_hash(key, capacity)</code>) and modulo compression.</li>
+          <li><strong>Separate chaining</strong> stores bucket lists per slot (rehash around $\alpha &gt; 0.75$); <strong>linear probing</strong> stores flat slots in one array (rehash around $\alpha_{\text{eff}} &gt; 0.5$).</li>
+          <li>Linear probing requires <code>_DELETED = object()</code> tombstones on deletion so probe chains stay intact, and tracks <code>effective_load() = (size + tombstones) / capacity</code> to prevent tombstone bloat.</li>
+          <li>Implementing <code>__contains__(self, key)</code> enables Python's native <code>key in table</code> syntax cleanly even when stored values are <code>None</code>.</li>
+          <li>Hash tables deliver <strong>$O(1)$ expected</strong> lookup/delete and <strong>$O(1)$ amortized expected</strong> <code>put</code> ($O(n)$ worst-case under collisions), but cannot perform fast range queries.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 08: EXIT QUESTION + SELF-CHECK + MILESTONE 2 DUE BOX -->
+    <section id="exit-check" aria-labelledby="h-exit-check">
+      <h2 id="h-exit-check"><span class="sec-num">08</span>Exit Question &amp; Self-Check</h2>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Exit Question (No Python Syntax Required)</span>
+        <p>A student tests a <code>LinearProbingHashTable</code> after inserting 5 keys and deleting 1 key, then complains: <em>&ldquo;My key is definitely still in the array, I printed the backing list and saw it in slot 5, yet <code>get()</code> returns <code>None</code>!&rdquo;</em></p>
+        <p>In 2&ndash;3 plain sentences, diagnose the most likely deletion bug causing this symptom and explain how to fix it &mdash; plus what happens if you never rehash after thousands of deletes.</p>
+        <details class="solution-toggle">
+          <summary>Show rubric &amp; sample answer</summary>
+          <p><strong>Sample answer:</strong> The student almost certainly deleted an earlier colliding key in the same probe cluster by writing <code>None</code> into its slot instead of a <code>_DELETED</code> tombstone, causing <code>get()</code> to stop early before reaching slot 5. Writing a <code>_DELETED</code> marker fixes lookup because <code>get()</code> continues probing past tombstones. However, if thousands of deletions fill the table with tombstones without rehashing on <code>effective_load()</code>, lookups still scan nearly the whole table ($O(m)$) until a rehash clears the tombstones.</p>
+        </details>
+      </div>
 
       <section class="self-check" data-self-check aria-labelledby="sc-w8-heading">
         <div class="sc-head">
           <h3 id="sc-w8-heading">Week 08 Self-Check</h3>
-          <p>Answer each question and click Check (or Check all) to reveal the worked solution.</p>
+          <p>Answer each question and click Check (or Check all at the bottom) to reveal the worked explanation.</p>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="0.75" data-tol="0.01">
-          <p class="sc-prompt"><span class="sc-num">Q1.</span> A hash table has capacity $m = 64$ slots and stores $n = 48$ keys. What is its load factor $\alpha$?</p>
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> A chaining hash table has capacity $m = 64$ slots and stores $n = 48$ keys. What is its load factor $\alpha$?</p>
           <div class="sc-solution">
             <p>$\alpha = n / m = 48 / 64 = 0.75$.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="b">
-          <p class="sc-prompt"><span class="sc-num">Q2.</span> In a <code>LinearProbingHashTable</code>, why must deleting a key mark its slot as <code>_DELETED</code> instead of setting it directly back to <code>None</code>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> In <code>LinearProbingHashTable</code>, why must <code>delete(key)</code> write <code>_DELETED</code> instead of <code>None</code>?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w8_q2" value="a"> Python forbids assigning <code>None</code> to list elements.</label>
-            <label class="sc-choice"><input type="radio" name="w8_q2" value="b"> Setting it to <code>None</code> breaks probe chains so later colliding keys become unreachable.</label>
-            <label class="sc-choice"><input type="radio" name="w8_q2" value="c"> Setting it to <code>None</code> shrinks the capacity of the array.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q2" value="a"> Python forbids assigning <code>None</code> into a list.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q2" value="b"> Writing <code>None</code> breaks probe chains so later colliding keys become unreachable.</label>
+            <label class="sc-choice"><input type="radio" name="w8_q2" value="c"> Writing <code>None</code> shrinks the capacity of the array.</label>
           </div>
           <div class="sc-solution">
-            <p>Lookup stops at the first <code>None</code> slot. A <code>_DELETED</code> tombstone tells lookup to continue probing past the deleted slot.</p>
+            <p>Lookup stops at the first <code>None</code> slot; a <code>_DELETED</code> tombstone tells lookup to continue probing past the deleted slot.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="5" data-tol="0">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> In a linear-probing table of capacity $m = 7$ with $h(k) = k \bmod 7$, slots <code>3</code> and <code>4</code> are already occupied while slots <code>5</code> and <code>6</code> are empty. Into which slot index is key <code>24</code> inserted?</p>
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> In a linear-probing table of capacity $m = 7$ with $h(k) = k \bmod 7$, slots <code>3</code> and <code>4</code> are occupied while slots <code>5</code> and <code>6</code> are empty. Into which slot index is key <code>24</code> inserted?</p>
           <div class="sc-solution">
-            <p>$24 \bmod 7 = 3$. Slots <code>3</code> and <code>4</code> are occupied, so linear probing lands at index <code>5</code>.</p>
+            <p>$24 \bmod 7 = 3$. Slots <code>3</code> and <code>4</code> are occupied, so linear probing lands at slot <code>5</code>.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="c">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the worst-case time complexity of lookup in a separate-chaining hash table if every key hashes to the same bucket?</p>
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the <strong>worst-case</strong> time complexity of lookup in a separate-chaining hash table if every key collides into the same bucket?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w8_q4" value="a"> $O(1)$</label>
             <label class="sc-choice"><input type="radio" name="w8_q4" value="b"> $O(\log n)$</label>
             <label class="sc-choice"><input type="radio" name="w8_q4" value="c"> $O(n)$</label>
           </div>
           <div class="sc-solution">
-            <p>When all $n$ keys land in one bucket, every lookup linearly scans up to $n$ items: $O(n)$.</p>
+            <p>When all $n$ keys land in one bucket, lookup linearly scans up to $n$ items: $O(n)$ worst-case.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="a">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which Python object is hashable and can safely be used as a key in a <code>dict</code>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which Python object is immutable/hashable and safe as a hash-table key?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w8_q5" value="a"> <code>("J1", 42)</code> (a tuple of immutables)</label>
             <label class="sc-choice"><input type="radio" name="w8_q5" value="b"> <code>["J1", 42]</code> (a list)</label>
             <label class="sc-choice"><input type="radio" name="w8_q5" value="c"> <code>{"joint": "J1"}</code> (a dict)</label>
           </div>
           <div class="sc-solution">
-            <p>Tuples containing only immutable elements are immutable and hashable; lists and dicts are mutable and unhashable.</p>
+            <p>Tuples containing only immutable items have a fixed hash value; lists and dicts are mutable and unhashable.</p>
           </div>
         </div>
 
-        <div class="sc-item" data-type="text" data-answer="primary clustering|clustering">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the standard term for occupied slots clumping into long contiguous runs in linear probing as load factor grows?</p>
+        <div class="sc-item" data-type="text" data-answer="__contains__|contains">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which Python dunder method enables the membership expression <code>"ENC_J1" in table</code> on a custom hash table class?</p>
           <div class="sc-solution">
-            <p>Linear probing suffers from <strong>primary clustering</strong>: colliding keys pile into contiguous blocks that grow faster as they get longer.</p>
+            <p>Defining <code>__contains__(self, key)</code> tells Python how to evaluate <code>key in table</code>.</p>
           </div>
         </div>
       </section>
+
+      <section class="project-step-box" aria-labelledby="project-step-heading">
+        <div class="project-step-head">
+          <span class="project-step-tag">Project Milestone 2 &middot; Week 08</span>
+          <span class="project-step-due">Milestone 2 Due in PyQuest (w07_improve1)</span>
+        </div>
+        <h3 id="project-step-heading">Submit Milestone 2 (<code>w07_improve1</code>): First Algorithmic Upgrade &amp; Empirical Evidence</h3>
+        <p>Complete and submit Milestone 2 (<code>w07_improve1</code>) in PyQuest alongside your Midterm live project demonstration:</p>
+        <ul>
+          <li>Replace slow $O(n)$ ID/key scans with a hash table (<code>ChainingHashTable</code>, <code>LinearProbingHashTable</code>, or <code>dict</code>/<code>set</code> index as specified) and/or complete your Week 6&ndash;7 sorting + binary search upgrade.</li>
+          <li>Verify with <code>assert</code> that every output key matches your Week 4 naive baseline identically.</li>
+          <li>Compare operation counts and batched <code>time.perf_counter()</code> timings across growing $n$ to provide measured empirical evidence for your speedup.</li>
+        </ul>
+        <div class="project-step-actions">
+          <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+          <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Submit Milestone 2 in PyQuest</a>
+        </div>
+        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 checkpoints (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
+      </section>
+
+      <nav class="week-nav" aria-label="Lesson navigation">
+        <a href="../w7/">&larr; Week 07: Sorting &mdash; Insertion &amp; Merge Sort</a>
+        <a href="../">Course home</a>
+        <a href="../w9/">Week 09: Heap &amp; Priority Queue &rarr;</a>
+      </nav>
     </section>
-
-
-    <section class="project-step-box" aria-labelledby="project-step-heading">
-      <div class="project-step-head">
-        <span class="project-step-tag">Project step &middot; Week 08</span>
-        <span class="project-step-due">Due before next class in PyQuest</span>
-      </div>
-      <h3 id="project-step-heading">Milestone 2 (Complete): First improvement with op-count proof</h3>
-      <p>Finish Improvement 1 by adding hash-table indexing (or completing your sort + binary search upgrade):</p>
-      <ul>
-        <li>Replace slow $O(n)$ ID/key membership or lookup scans with a hash table (<code>ChainingHashTable</code>, <code>LinearProbingHashTable</code>, or <code>dict</code>/<code>set</code> index as specified).</li>
-        <li>Measure operation counts across growing <code>n</code> comparing your Week 4 naive baseline against Improvement 1, and submit in PyQuest.</li>
-      </ul>
-      <div class="project-step-actions">
-        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
-        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
-      </div>
-      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
-    </section>
-
-    <nav class="week-nav" aria-label="Lesson navigation">
-      <a href="../w7/">&larr; Week 07: Sorting</a>
-      <a href="../">Course home</a>
-      <a href="../w9/">Week 09: Heap &amp; Priority Queue &rarr;</a>
-    </nav>
   </main>
 
   <footer class="site-footer">
