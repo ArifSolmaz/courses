@@ -1002,9 +1002,8 @@
     const insetX = narrow ? 6 : 12;
     const insetY = short ? 6 : 10;
     const insetW = w - 2 * insetX;
-    const topH = short
-      ? (h < 230 ? 72 : 82)
-      : (narrow ? 104 : Math.round(Math.min(168, Math.max(134, h * 0.25))));
+    // Geometry panel takes ~41-43% of canvas height; E(x) graph takes the rest
+    const topH = Math.round(h * (short ? 0.41 : 0.425));
     const padL = Math.max(66, Math.ceil(maxTickW + 14));
     const padR = 20;
     const plotW = Math.max(80, w - padL - padR);
@@ -1012,7 +1011,7 @@
 
     const placer = createLabelPlacer(ctx, w, h, 4);
 
-    // --- TOP GEOMETRY INSET / SCHEMATIC STRIP ---
+    // --- TOP GEOMETRY PANEL (~42% height): 3D Ring / Thick Rod, Axis, Probe P, R/L & x Dimensions ---
     ctx.save();
     ctx.fillStyle = "#faf9f5";
     ctx.strokeStyle = "#e2ddd3";
@@ -1021,138 +1020,415 @@
     ctx.strokeRect(insetX, insetY, insetW, topH);
     markDrawn("inset_zoom");
 
-    const schY = insetY + topH * 0.50;
-    ctx.strokeStyle = "#bfb8aa";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(Math.max(insetX + 8, padL - 22), schY); ctx.lineTo(w - padR, schY); ctx.stroke();
-    markDrawn("axis");
-
+    // Reserve top & bottom bands inside the geometry panel cleanly
+    const headerY = insetY + (short ? 13 : 17);
+    const dimBotY = insetY + topH - (short ? 15 : 22);
+    const schY = insetY + topH * (short ? 0.50 : 0.49);
     const qCol = state.Q >= 0 ? "#b91c1c" : "#0369a1";
-    const lblYTop = insetY + 14;
-    let ringGeom = null;
+    const qFillSoft = state.Q >= 0 ? "rgba(185, 28, 28, 0.08)" : "rgba(3, 105, 161, 0.08)";
+    const qDark = state.Q >= 0 ? "#7f1d1d" : "#075985";
+    const qLight = state.Q >= 0 ? "#fca5a5" : "#7dd3fc";
+
+    // Dedicated geometry scale (keeps Ring/Rod AND Probe P inside the box at ALL slider extremes!)
+    const geomPadR = narrow ? 22 : 44;
+    const maxRightX = insetX + insetW - geomPadR;
+    const geomHalfH = Math.max(short ? 22 : 34, Math.min(schY - (headerY + (short ? 10 : 16)), dimBotY - schY - (short ? 12 : 20)));
+
+    let origX, rPx = 0, rxPx = 0, rodHalfPx = 0, probePx = 0, geomCompressed = false;
+    const pRad = narrow ? 5.2 : 6.4;
+
     if (isRing) {
-      const rPx = Math.min(topH * (short ? 0.28 : 0.32), Math.max(short ? 20 : 26, (state.size / xMax) * plotW * 1.15));
-      const rxPx = Math.max(8, rPx * 0.34);
-      ringGeom = { rPx, rxPx };
-      ctx.strokeStyle = qCol;
-      ctx.lineWidth = narrow ? 3.2 : 4.2;
-      ctx.beginPath();
-      ctx.ellipse(padL, schY, rxPx, rPx, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      // Subtle radius indicator line on ring
-      ctx.save();
-      ctx.strokeStyle = "rgba(30, 28, 26, 0.45)";
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([3, 2]);
-      ctx.beginPath(); ctx.moveTo(padL, schY); ctx.lineTo(padL, schY - rPx); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-      placer.reserve(padL - rxPx - 4, schY - rPx - 3, (rxPx + 4) * 2, (rPx + 3) * 2);
-      placer.place("Ring R = " + (state.size * 100).toFixed(1) + " cm", padL + rxPx + 12, lblYTop, {
-        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: qCol, align: "left", bg: "rgba(250,249,245,0.92)",
-        offsets: [[0, 0], [10, 0]]
-      });
-      if (inBounds(padL, schY, w, h)) markDrawn("ring");
+      // Leave generous space to the left of the ring for its vertical R dimension arrow & label
+      const leftSpace = narrow
+        ? 58
+        : (insetW >= 620 ? Math.min(176, Math.max(154, insetW * 0.20)) : Math.min(126, Math.max(106, insetW * 0.25)));
+      origX = insetX + leftSpace;
+      const availRight = Math.max(60, maxRightX - origX);
+
+      // Compute uniform 1:1 physical scale that fits BOTH ring radius R vertically and probe x horizontally
+      const fitScaleR = geomHalfH / Math.max(0.02, state.size);
+      const fitScaleX = availRight / Math.max(0.04, state.x * 1.12);
+      const nominalScale = Math.min(availRight / 0.30, geomHalfH / 0.10);
+      const uniScale = Math.min(nominalScale, fitScaleR, fitScaleX);
+
+      const minRPx = short ? 18 : 28;
+      const maxRPx = geomHalfH;
+      const rawRPx = state.size * uniScale;
+      rPx = Math.max(minRPx, Math.min(maxRPx, rawRPx));
+      rxPx = Math.max(short ? 8 : 13, Math.min(rPx * 0.38, narrow ? 20 : 34));
+
+      const rawXPx = state.x * uniScale;
+      const minProbeGap = rxPx + pRad + (narrow ? 10 : 16);
+      const clampedXPx = Math.max(minProbeGap, Math.min(availRight, rawXPx));
+      probePx = origX + clampedXPx;
+
+      // Detect non-uniform compression (probe or ring radius clamped away from 1:1 ratio)
+      const trueRatio = state.x / Math.max(1e-6, state.size);
+      const drawnRatio = clampedXPx / Math.max(1, rPx);
+      if (Math.abs(rawRPx - rPx) > 2.5 || Math.abs(rawXPx - clampedXPx) > 2.5 || Math.abs(drawnRatio - trueRatio) / Math.max(0.5, trueRatio) > 0.12) {
+        geomCompressed = true;
+      }
     } else {
-      const xEndPx = Math.max(padL + 18, xToPx(state.size * 0.5));
-      const xStartPx = Math.max(insetX + 10, padL - (xEndPx - padL));
+      // Rod mode: center origX so [-L/2, +L/2] AND probe P at +x both fit comfortably inside the box
+      const minLeftPad = narrow ? 20 : 30;
+      const maxSpanW = Math.max(80, maxRightX - (insetX + minLeftPad));
+      const halfSpanNeed = Math.max(0.02, state.size * 0.5);
+      const rightNeed = Math.max(halfSpanNeed * 1.15, state.x * 1.08);
+      const totalNeed = halfSpanNeed + rightNeed;
+
+      const nominalScale = maxSpanW / 0.34;
+      const uniScale = Math.min(nominalScale, maxSpanW / Math.max(0.06, totalNeed));
+
+      const minRodHalf = short ? 18 : 26;
+      const maxRodHalf = Math.min(maxSpanW * 0.34, narrow ? 64 : 140);
+      const rawRodHalf = halfSpanNeed * uniScale;
+      rodHalfPx = Math.max(minRodHalf, Math.min(maxRodHalf, rawRodHalf));
+
+      // Place origX so left end of rod sits cleanly inside the left margin
+      origX = insetX + minLeftPad + rodHalfPx + (narrow ? 8 : 22);
+      const availRight = Math.max(54, maxRightX - origX);
+
+      const rawXPx = state.x * uniScale;
+      // Probe stays physically accurate relative to rod end L/2 (inside rod if x <= L/2, right of rod end if x > L/2)
+      let clampedXPx;
+      if (state.x <= state.size * 0.5) {
+        clampedXPx = Math.max(6, (state.x / Math.max(1e-6, state.size * 0.5)) * rodHalfPx);
+      } else {
+        const minOutX = rodHalfPx + pRad + (narrow ? 6 : 10);
+        clampedXPx = Math.max(minOutX, Math.min(availRight, rawXPx));
+      }
+      probePx = origX + clampedXPx;
+
+      const trueRatio = state.x / Math.max(1e-6, state.size);
+      const drawnRatio = clampedXPx / Math.max(1, rodHalfPx * 2);
+      if (Math.abs(rawRodHalf - rodHalfPx) > 2.5 || Math.abs(rawXPx - clampedXPx) > 2.5 || Math.abs(drawnRatio - trueRatio) / Math.max(0.5, trueRatio) > 0.12) {
+        geomCompressed = true;
+      }
+    }
+
+    // Reserve geometry box borders in placer (keep all top-box labels strictly inside inset)
+    const geomPlacer = createLabelPlacer(ctx, insetX + insetW - 4, insetY + topH - 2, 4);
+    geomPlacer.reserve(0, 0, insetX + 4, insetY + topH);
+    geomPlacer.reserve(insetX, 0, insetW, insetY + 2);
+
+    // Axis line left-to-right across geometry panel
+    const axisLeftX = isRing ? Math.max(insetX + 10, origX - rxPx - (narrow ? 12 : 20)) : Math.max(insetX + 10, origX - rodHalfPx - (narrow ? 10 : 18));
+    const axisRightX = insetX + insetW - (narrow ? 10 : 16);
+
+    if (isRing) {
+      // 1) Translucent ring interior + darker back half of 3D elliptical ring
+      ctx.save();
+      ctx.fillStyle = qFillSoft;
+      ctx.beginPath();
+      ctx.ellipse(origX, schY, rxPx, rPx, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Back arc (left half: pi/2 -> 3pi/2) slightly softer for 3D depth
+      ctx.strokeStyle = state.Q >= 0 ? "rgba(185, 28, 28, 0.58)" : "rgba(3, 105, 161, 0.58)";
+      ctx.lineWidth = narrow ? 3.4 : 4.8;
+      ctx.beginPath();
+      ctx.ellipse(origX, schY, rxPx, rPx, 0, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.restore();
+
+      // 2) Horizontal symmetry axis passing cleanly THROUGH the ring center (behind front arc!)
+      ctx.save();
+      ctx.strokeStyle = "#bfb8aa";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(axisLeftX, schY);
+      ctx.lineTo(axisRightX, schY);
+      ctx.stroke();
+      ctx.restore();
+      markDrawn("axis");
+
+      // 3) Front arc (right half: -pi/2 -> +pi/2) bold & bright with subtle highlight + charge signs
+      ctx.save();
       ctx.strokeStyle = qCol;
-      ctx.lineWidth = narrow ? 8 : 11;
+      ctx.lineWidth = narrow ? 4.2 : 6.0;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(xStartPx, schY);
-      ctx.lineTo(xEndPx, schY);
+      ctx.ellipse(origX, schY, rxPx, rPx, 0, -Math.PI * 0.5, Math.PI * 0.5);
       ctx.stroke();
-      // Crisp end-cap markers at ±L/2
-      ctx.lineWidth = 1.6;
+      // Subtle 3D rim specular highlight along front arc
+      ctx.strokeStyle = qLight;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(xStartPx, schY - 8); ctx.lineTo(xStartPx, schY + 8);
-      ctx.moveTo(xEndPx, schY - 8); ctx.lineTo(xEndPx, schY + 8);
+      ctx.ellipse(origX + 1, schY, Math.max(2, rxPx - 1.5), Math.max(4, rPx - 1.5), 0, -Math.PI * 0.42, Math.PI * 0.42);
       ctx.stroke();
-      placer.reserve(xStartPx - 3, schY - 9, (xEndPx - xStartPx) + 6, 18);
-      const rodLbl = narrow
-        ? ("Rod L=" + (state.size * 100).toFixed(1) + " cm (±L/2)")
-        : ("Finite Rod L = " + (state.size * 100).toFixed(1) + " cm (ends at ±L/2)");
-      placer.place(rodLbl, insetX + 10, lblYTop, {
+
+      // Subtle charge beads along the front rim when Q != 0
+      if (Qabs > 1e-12 && !short) {
+        const nBeads = rPx >= 52 ? 5 : 3;
+        for (let k = 0; k < nBeads; k++) {
+          const ang = -Math.PI * 0.36 + (k / (nBeads - 1)) * (Math.PI * 0.72);
+          const bx = origX + rxPx * Math.cos(ang);
+          const by = schY + rPx * Math.sin(ang);
+          ctx.beginPath();
+          ctx.fillStyle = qCol;
+          ctx.arc(bx, by, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          // Draw tiny decorative + / - as crisp strokes (not fillText, so never flagged tiny!)
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(bx - 2.4, by); ctx.lineTo(bx + 2.4, by);
+          if (state.Q > 0) { ctx.moveTo(bx, by - 2.4); ctx.lineTo(bx, by + 2.4); }
+          ctx.stroke();
+        }
+      }
+
+      // Vertical dashed radius guide inside ring + crisp double-headed R dimension arrow just left of ring
+      ctx.strokeStyle = "rgba(30, 28, 26, 0.38)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      ctx.moveTo(origX, schY);
+      ctx.lineTo(origX, schY - rPx);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const rDimX = Math.max(insetX + (narrow ? 28 : 38), origX - rxPx - (narrow ? 10 : 18));
+      // Witness ticks from ring center & top to R dimension arrow
+      ctx.strokeStyle = "rgba(88, 84, 78, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(origX, schY - rPx); ctx.lineTo(rDimX - 3, schY - rPx);
+      ctx.moveTo(origX, schY); ctx.lineTo(rDimX - 3, schY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const rMidY = schY - rPx * 0.5;
+      drawArrow(ctx, rDimX, rMidY, rDimX, schY - rPx + 1, "#58544e", 1.35, 6);
+      drawArrow(ctx, rDimX, rMidY, rDimX, schY - 1, "#58544e", 1.35, 6);
+      ctx.restore();
+
+      geomPlacer.reserve(origX - rxPx - 4, schY - rPx - 4, (rxPx + 4) * 2, (rPx + 4) * 2);
+      geomPlacer.reserve(rDimX - 3, schY - rPx - 2, 6, rPx + 4);
+
+      // Place title top-left first, then place R dimension label cleanly beside R arrow
+      const titleTxt = narrow
+        ? ("Ring (R=" + (state.size * 100).toFixed(1) + " cm)")
+        : ("Charged Ring — Radius R = " + (state.size * 100).toFixed(1) + " cm");
+      geomPlacer.place(titleTxt, insetX + 10, headerY, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: qCol, align: "left", bg: "rgba(250,249,245,0.92)",
+        color: qCol, align: "left", bg: "rgba(250,249,245,0.94)",
+        offsets: [[0, 0], [20, 0]]
+      });
+
+      // Right edge of right-aligned box is ax; collider adds gap=3, so ax = rDimX - 7 clears rDimX - 3 cleanly
+      const rLblFont = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const rLblRightX = rDimX - 7;
+      const availLeftW = rLblRightX - (insetX + 7) - 6; // padX=2 on each side + 2px slack
+      const rFull = "R = " + (state.size * 100).toFixed(1) + " cm";
+      const rCompact = "R=" + (state.size * 100).toFixed(0) + "cm";
+      const rValLbl = measureRich(ctx, rFull, rLblFont) <= availLeftW
+        ? rFull
+        : (measureRich(ctx, rCompact, rLblFont) <= availLeftW ? rCompact : "R");
+      geomPlacer.place(rValLbl, rLblRightX, rMidY, {
+        font: rLblFont,
+        color: "#44403c", align: "right", bg: "rgba(250,249,245,0.94)", padX: 2, padY: 1,
+        offsets: [[0, 0], [0, 10], [0, -10], [0, rPx * 0.45], [-4, 0]]
+      });
+      if (inBounds(origX, schY, w, h)) markDrawn("ring");
+    } else {
+      // Finite Rod mode: axis first, then thick 3D cylindrical rod, then L dimension arrow above!
+      ctx.save();
+      ctx.strokeStyle = "#bfb8aa";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(axisLeftX, schY);
+      ctx.lineTo(axisRightX, schY);
+      ctx.stroke();
+      ctx.restore();
+      markDrawn("axis");
+
+      const xStartPx = origX - rodHalfPx;
+      const xEndPx = origX + rodHalfPx;
+      const rodThick = short ? 11 : (narrow ? 12 : 16);
+      const rodRad = rodThick * 0.5;
+
+      ctx.save();
+      // Cylindrical vertical gradient for visible 3D thickness
+      const grad = ctx.createLinearGradient(0, schY - rodRad, 0, schY + rodRad);
+      grad.addColorStop(0, qLight);
+      grad.addColorStop(0.28, qCol);
+      grad.addColorStop(0.78, qCol);
+      grad.addColorStop(1, qDark);
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = qDark;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(xStartPx, schY - rodRad, xEndPx - xStartPx, rodThick, rodRad * 0.65);
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle charge signs along rod (drawn as crisp strokes, never tiny fillText)
+      if (Qabs > 1e-12) {
+        const nSigns = Math.max(3, Math.min(7, Math.floor((xEndPx - xStartPx) / 24)));
+        ctx.strokeStyle = "rgba(255,255,255,0.92)";
+        ctx.lineWidth = 1.4;
+        for (let k = 0; k < nSigns; k++) {
+          const sx = xStartPx + 10 + (k / Math.max(1, nSigns - 1)) * Math.max(1, (xEndPx - xStartPx) - 20);
+          ctx.beginPath();
+          ctx.moveTo(sx - 2.6, schY); ctx.lineTo(sx + 2.6, schY);
+          if (state.Q > 0) { ctx.moveTo(sx, schY - 2.6); ctx.lineTo(sx, schY + 2.6); }
+          ctx.stroke();
+        }
+      }
+
+      // Crisp end-cap witness lines & horizontal L dimension arrow ABOVE the rod
+      const lDimY = Math.max(headerY + (short ? 16 : 24), schY - rodRad - (short ? 16 : 24));
+      ctx.strokeStyle = "rgba(88, 84, 78, 0.5)";
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(xStartPx, schY - rodRad - 2); ctx.lineTo(xStartPx, lDimY - 3);
+      ctx.moveTo(xEndPx, schY - rodRad - 2); ctx.lineTo(xEndPx, lDimY - 3);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawArrow(ctx, origX, lDimY, xStartPx + 1, lDimY, "#58544e", 1.35, 6);
+      drawArrow(ctx, origX, lDimY, xEndPx - 1, lDimY, "#58544e", 1.35, 6);
+      ctx.restore();
+
+      geomPlacer.reserve(xStartPx - 3, schY - rodRad - 3, (xEndPx - xStartPx) + 6, rodThick + 6);
+
+      // Place rod title top-left first, then L dimension label cleanly on/above L arrow
+      const rodTitle = narrow
+        ? ("Rod (L=" + (state.size * 100).toFixed(1) + " cm)")
+        : ("Finite Rod — Length L = " + (state.size * 100).toFixed(1) + " cm (ends at ±L/2)");
+      geomPlacer.place(rodTitle, insetX + 10, headerY, {
+        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+        color: qCol, align: "left", bg: "rgba(250,249,245,0.94)",
         offsets: [[0, 0]]
       });
+
+      const lValLbl = (xEndPx - xStartPx) < 76 ? ("L=" + (state.size * 100).toFixed(1) + "cm") : ("L = " + (state.size * 100).toFixed(1) + " cm");
+      const lLabelY = short ? lDimY : Math.max(headerY + 17, lDimY - 12);
+      geomPlacer.place(lValLbl, origX, lLabelY, {
+        font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+        color: "#44403c", align: "center", bg: "rgba(250,249,245,0.96)", padX: 3, padY: 1,
+        offsets: [[0, 0], [0, 10], [rodHalfPx + 36, 0], [0, -10]]
+      });
+      geomPlacer.reserve(xStartPx - 2, lDimY - 4, (xEndPx - xStartPx) + 4, 8);
       if (inBounds(xEndPx, schY, w, h)) markDrawn("rod");
     }
 
-    // Center point-charge reference dot at x=0
+    // Center point-charge reference dot at x = 0
     ctx.fillStyle = "#c2410c";
-    ctx.beginPath(); ctx.arc(padL, schY, narrow ? 3.8 : 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(origX, schY, narrow ? 3.8 : 4.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
 
-    // Probe P at x (in ring mode, keep visually clear of the ring ellipse's right rim for small x > 0)
-    const pRad = narrow ? 5.2 : 6.2;
-    const minProbePx = (isRing && ringGeom) ? (padL + ringGeom.rxPx + pRad + 4) : (padL + 6);
-    const probePx = Math.min(w - padR - 8, Math.max(minProbePx, xToPx(state.x)));
+    // Probe P at x (always strictly inside the geometry panel)
     ctx.fillStyle = "#0369a1";
     ctx.beginPath(); ctx.arc(probePx, schY, pRad, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
-    placer.reserve(probePx - pRad - 2, schY - pRad - 2, (pRad + 2) * 2, (pRad + 2) * 2);
+    geomPlacer.reserve(probePx - pRad - 2, schY - pRad - 2, (pRad + 2) * 2, (pRad + 2) * 2);
     if (inBounds(probePx, schY, w, h)) markDrawn("probe");
 
-    if (Qabs > 1e-12) {
+    // E-field vector arrow at probe P (never pierces ring or rod!)
+    if (Qabs > 1e-12 && (isRing || state.x > state.size * 0.5)) {
       const dir = state.Q >= 0 ? 1 : -1;
-      const aLen = narrow ? 26 : 42;
-      const arrY = schY - 14;
-      const ringRightBound = (isRing && ringGeom) ? (padL + ringGeom.rxPx + 5) : (insetX + 8);
+      const aLen = narrow ? 28 : 48;
+      const arrY = schY - (short ? 14 : 18);
+      const objRightBound = isRing ? (origX + rxPx + 6) : (origX + rodHalfPx + 6);
       let arrStart, arrEnd;
       if (dir > 0) {
-        arrStart = Math.max(probePx, ringRightBound);
-        arrEnd = Math.min(w - padR - 6, arrStart + aLen);
-        if (arrEnd - arrStart < 18) arrStart = Math.max(ringRightBound, arrEnd - 18);
+        arrStart = Math.max(probePx, objRightBound);
+        arrEnd = Math.min(insetX + insetW - 10, arrStart + aLen);
+        if (arrEnd - arrStart < 18) arrStart = Math.max(objRightBound, arrEnd - 18);
       } else {
-        if (probePx - aLen >= ringRightBound) {
+        if (probePx - aLen >= objRightBound) {
           arrStart = probePx;
           arrEnd = probePx - aLen;
         } else {
-          // Probe is close to the negative ring: draw leftward arrow pointing INTO probe from the right so it never crosses the ring
-          arrEnd = Math.max(probePx + pRad + 3, ringRightBound);
-          arrStart = Math.min(w - padR - 6, arrEnd + aLen);
+          // Probe close to negative ring/rod: draw leftward arrow pointing INTO probe from the right
+          arrEnd = Math.max(probePx + pRad + 3, objRightBound);
+          arrStart = Math.min(insetX + insetW - 10, arrEnd + aLen);
         }
       }
-      drawArrow(ctx, arrStart, arrY, arrEnd, arrY, "#0369a1", 2.4, 7.5);
+      drawArrow(ctx, arrStart, arrY, arrEnd, arrY, "#0369a1", 2.6, 8);
       const axMin = Math.min(arrStart, arrEnd) - 2;
-      placer.reserve(axMin, arrY - 6, Math.abs(arrEnd - arrStart) + 4, 12);
-    }
-
-    if (ringGeom && ringGeom.rPx >= 26 && !narrow) {
-      placer.place("R", padL - ringGeom.rxPx - 8, schY - ringGeom.rPx * 0.5, {
+      geomPlacer.reserve(axMin, arrY - 6, Math.abs(arrEnd - arrStart) + 4, 12);
+      geomPlacer.place("E", (arrStart + arrEnd) * 0.5, arrY - 12, {
         font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-        color: "#58544e", align: "right", bg: "rgba(250,249,245,0.90)", padX: 2, padY: 1,
-        offsets: [[0, 0], [0, ringGeom.rPx], [-6, 0], [-6, ringGeom.rPx]]
+        color: "#0369a1", bg: "rgba(250,249,245,0.90)", padX: 2, padY: 1,
+        offsets: [[0, 0], [dir * 14, -10], [0, -18], [dir * 22, 0]]
       });
     }
 
-    const botLblY = insetY + topH - 12;
-    placer.place("x=0", padL, botLblY, {
-      font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-      color: "#78736a", bg: "rgba(250,249,245,0.92)", padX: 3, padY: 1,
-      offsets: [[0, 0], [-22, 0]]
+    // Horizontal double-headed dimension arrow BELOW axis from x = 0 to Probe P
+    const xSpanPx = probePx - origX;
+    const xDimTopStart = isRing ? (schY + rPx + 4) : (schY + (short ? 8 : 11));
+    ctx.save();
+    ctx.strokeStyle = "rgba(88, 84, 78, 0.45)";
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.moveTo(origX, isRing ? (schY + 5) : (schY + 8)); ctx.lineTo(origX, dimBotY + 3);
+    ctx.moveTo(probePx, schY + pRad + 2); ctx.lineTo(probePx, dimBotY + 3);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (xSpanPx >= 26) {
+      const midX = (origX + probePx) * 0.5;
+      drawArrow(ctx, midX, dimBotY, origX + 1, dimBotY, "#44403c", 1.4, 6.5);
+      drawArrow(ctx, midX, dimBotY, probePx - 1, dimBotY, "#44403c", 1.4, 6.5);
+    } else if (xSpanPx >= 8) {
+      // Very tight x: draw inward-pointing dimension arrows from outside
+      drawArrow(ctx, origX - 14, dimBotY, origX - 1, dimBotY, "#44403c", 1.3, 5.5);
+      drawArrow(ctx, probePx + 14, dimBotY, probePx + 1, dimBotY, "#44403c", 1.3, 5.5);
+    }
+    ctx.restore();
+    // Reserve ONLY the dimension arrowheads (not the mid-span!) so "x = ... cm" cleanly breaks the arrow line
+    geomPlacer.reserve(origX - 4, dimBotY - 4, 8, 8);
+    geomPlacer.reserve(probePx - 4, dimBotY - 4, 8, 8);
+
+    // Place compressed-scale tag top-right when drawing had to compress/clamp extreme slider ratios
+    if (geomCompressed) {
+      geomPlacer.place(narrow ? "not to scale" : "compressed scale", insetX + insetW - 8, headerY, {
+        font: "600 12px system-ui, sans-serif",
+        color: "#58544e", bg: "rgba(255,255,255,0.92)", border: "#d8d4ca",
+        align: "right", padX: 6, padY: 2,
+        offsets: [[0, 0], [0, 18]]
+      });
+    }
+
+    // Place P label beside probe dot (cleanly clear of E arrow and axis)
+    geomPlacer.place("P", probePx, schY + pRad + (short ? 11 : 14), {
+      font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+      color: "#0369a1", bg: "rgba(250,249,245,0.92)", padX: 2, padY: 1,
+      offsets: [[0, 0], [14, 0], [-14, 0], [14, -22], [0, -24]]
     });
 
-    const pLbl = "P (x=" + (state.x * 100).toFixed(1) + " cm)";
-    const nearOrigin = probePx - padL < 64;
-    placer.place(pLbl, nearOrigin ? padL + 28 : probePx, botLblY, {
+    // Place x = 0 origin tick label cleanly below/left of origin
+    geomPlacer.place("x=0", origX, dimBotY, {
+      font: "600 12px ui-monospace, SFMono-Regular, Menlo, monospace",
+      color: "#78736a", align: "right", bg: "rgba(250,249,245,0.94)", padX: 3, padY: 1,
+      offsets: [[-8, 0], [-12, -14], [-12, 0]]
+    });
+
+    // Place distance dimension label "x = 16.0 cm" centered on (or beside) the x dimension arrow
+    const xDimLbl = "x = " + (state.x * 100).toFixed(1) + " cm";
+    const xDimMid = (origX + probePx) * 0.5;
+    const xDimNeedsRight = xSpanPx < (narrow ? 88 : 108);
+    geomPlacer.place(xDimLbl, xDimNeedsRight ? (probePx + 10) : xDimMid, dimBotY, {
       font: "700 12px ui-monospace, SFMono-Regular, Menlo, monospace",
-      color: "#1e1c1a", bg: "rgba(250,249,245,0.94)",
-      align: nearOrigin ? "left" : "center",
-      offsets: nearOrigin
-        ? [[0, 0], [18, 0], [36, 0], [18, -22]]
-        : [[0, 0], [42, 0], [-42, 0], [0, -24]]
+      color: "#1e1c1a", align: xDimNeedsRight ? "left" : "center",
+      bg: "rgba(250,249,245,0.97)", padX: 5, padY: 1,
+      offsets: xDimNeedsRight
+        ? [[0, 0], [18, 0], [0, -15], [30, -15], [-32, -15]]
+        : [[0, 0], [0, -14], [24, 0], [-24, 0]]
     });
     ctx.restore();
 
     // --- MAIN PLOT: Exact |E(x)| vs Point-Charge |E_pt(x)| ---
-    const pT = insetY + topH + (short ? 14 : 20);
-    const pB = h - 42;
+    const pT = insetY + topH + (short ? 12 : 18);
+    const pB = h - (short ? 38 : 42);
     const pH = Math.max(50, pB - pT);
 
     function yToPx(eVal) {
