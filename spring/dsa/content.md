@@ -1,142 +1,137 @@
-# Data Structures & Algorithms (Python, Colab + PyQuest)
-**Kurum / Bölüm:** İstanbul Sağlık ve Teknoloji Üniversitesi (İSTÜN) — Mekatronik Mühendisliği
-**Dönem:** Spring 2026-27 · **Süre:** 14 hafta — **3 saat/hafta**
-**Format:** Google Colab notebook'ları (`notebooks/Week_01.ipynb`–`Week_14.ipynb`) + **PyQuest Arena** (`pyquest/dsa/`)
-**Ön Koşul, Tanı Testi & Tekrar Erişimi:** CP1 ve CP2 (Python temelleri, fonksiyonlar, `list`/`dict`). Hafta 1'de PyQuest Arena tanıtımı (onboarding) ve **notlandırılmayan CP1+CP2 ön bilgi tanı testi (warm-up diagnostic)** uygulanır; eksik görülen CP1/CP2 becerileri için PyQuest içinde doğrudan **CP1 ve CP2 Review Mode** erişimi sunulur.
+# Data Structures and Algorithms (Python, Web Lessons, Colab + PyQuest)
 
-## 🎯 CORE MASTERY: "I can pick the right data structure and prove it"
-> **Empirical Complexity Reasoning — measure, don't guess.** Given a performance
-> problem, the student can identify the bottleneck, choose the right data
-> structure or algorithm, implement it cleanly in Python, and *prove* the choice
-> with operation counts (`count_ops`) and `time.perf_counter()` benchmarks.
->
-> Every week teaches a new *data structure or algorithm* through the
-> **BUILD → WATCH → MEASURE** loop in service of this ONE skill. The weekly
-> question is always:
-> **"When should I reach for this structure, and how do I prove it was the right choice?"**
-
-## Haftalık çalışma seti (standart — notlandırılmayan pratik)
-Her hafta 1 Colab notebook + interaktif tarayıcı pratiği:
-- `notebooks/Week_XX.ipynb` (≈3 saat): teori + çalışan örnekler + uygulama + benchmark/plot
-- **PyQuest Arena (`pyquest/dsa/`):** Haftalık 4 parçalı ilerleme (`CORE`, `PRACTICE`, `CHALLENGE`, `CHECKPOINT`), **Structure Lab (BUILD)**, **Trace It (WATCH)**, **Complexity Lab (`count_ops` MEASURE)**, **Algorithm Arena**, **Graph Quest** (Hafta 12'den itibaren) ve **CP1/CP2 Review Mode**
-- **Değerlendirme:** Yalnızca **Vize (%50 — Hafta 1–7)** ve **Final (%50 — Hafta 1–14)**. Haftalık notebook'lar, PyQuest alıştırmaları, Hafta 1 CP1+CP2 tanı testi ve projeler notlandırılmayan pratik amaçlıdır; haftalık teslim veya son teslim tarihi yoktur (bkz. `web/DSA_Syllabus.html`).
-
-## DSA hedefleri
-- Big-O sezgisi ve kesin işlem sayımı (`count_ops`) + `time.perf_counter()` ile ölçerek kanıtlama — **THE core method**
-- Python sınıfları (`class`, `__init__`, `self`, `__len__`, `__getitem__`) ile temel veri yapılarını sıfırdan kurma — **build it**
-- İşaretçi, çağrı yığını, hash probu, ağaç gezintisi ve graf sınırlarını adım adım izleme (`Trace It`) — **watch it**
-- Veri yapısı seçimini mekatronik mühendisliği bağlamında (robotik, CNC G-code, sensör akışları, görev zamanlama) ölçümle gerekçelendirme — **prove it**
-
-## Ölçüm & Colab benchmark standardı
-- **PyQuest Complexity Lab:** Kesin işlem sayımı (`count_ops`) ile cihaz hızından bağımsız deterministik büyüme karşılaştırması
-- **Colab Notebook Benchmarks:** Aynı veri boyutlarında (`n = 1e3, 1e4, 1e5…`) yüksek çözünürlüklü `time.perf_counter()` (monotonik zamanlayıcı) ile ölçüm
-- Sonuçları `matplotlib` ile çizdir (başlık, eksen etiketleri, lejant)
-- 5–8 satırlık kısa yorum: *"Bu eğri neden bu şekilde büyüdü ve seçtiğim veri yapısı neden doğru?"*
+**Institution / Department:** Istanbul Health and Technology University (ISTUN) — Mechatronics Engineering  
+**Term:** Spring 2026-27 · **Duration:** 14 weeks — **3 hours/week** (`1 h lecture · 50 m PyQuest CORE · 1 h supervised project studio`)  
+**Format:** Interactive web lessons (`spring/dsa/w1/`–`w14/`), aligned Google Colab notebooks (`notebooks/Week_01.ipynb`–`Week_14.ipynb`), 12 random-draw semester projects (`spring/dsa/projects/`), and **PyQuest DSA** (`pyquest/dsa/`, Weeks 1–14 live).  
+**Prerequisites & Review Access:** CP1 and CP2 (loops, `list`, `dict`, pure functions, `assert` testing, basic `time.perf_counter()` timing). Week 1 includes PyQuest onboarding and an **ungraded 8-question CP1+CP2 Warm-Up Diagnostic** (`counts_toward_grade: false`) with direct routing to CP1/CP2 Review Mode. No prior OOP or `set` background is assumed: Week 1 teaches `set` from scratch with zero classes, and Week 2 teaches Python's minimal object model from scratch.
 
 ---
 
-## 14 Haftalık Konu Planı (DSA)
+## Core Mastery: Choose, Build, Test, and Justify
 
-### PHASE 1: Measuring Cost & Growable Arrays (Weeks 1–2)
-*"Before you choose a data structure, learn to measure cost and build Python classes cleanly"*
+> **CP1 -> CP2 -> DSA -> AA Progression:** Choose the right data representation and algorithm, implement cleanly in Python, verify edge cases with `assert`, and justify every trade-off with honest Big-O analysis and measured scaling evidence.
+>
+> Every week follows the same engineering cycle: motivate with a real mechatronics bottleneck, trace by hand, implement cleanly with `assert` tests, measure estimated operation counts and batched `time.perf_counter()` curves across growing input sizes `n`, and answer:
+> **"Which structure fits this access pattern, what alternative did I reject, and what analysis and measurements support my choice?"**
 
-#### Week 01 — Measuring Cost, `list` vs `set` Lookup & Python Classes Primer (Part 1)
-**Core mastery link:** Predict scaling with Big-O, then verify empirically using exact operation counting (`count_ops`) and `time.perf_counter()`. Your first real data structure proof: `list` `O(n)` vs `set` `O(1)` lookup.
-- Measuring cost: exact operation counting (`count_ops`), plotting growth curves (`matplotlib`), timing with `time.perf_counter()`
-- `list` vs `set` membership lookup (`in`) benchmark (`O(n)` vs `O(1)`)
-- PyQuest Arena onboarding (`pyquest/dsa/`) + ungraded CP1+CP2 warm-up diagnostic (with CP1/CP2 review access)
-- Python Classes Primer (Part 1): `class`, `__init__`, `self`, instance attributes, methods, `__repr__`
+---
 
-#### Week 02 — Arrays & Python Built-in Costs: `DynamicArray` & Classes Primer (Part 2)
-**Core mastery link:** Understand how Python lists work under the hood by building your own growable `DynamicArray` and proving why `append` is amortized `O(1)` while `insert(0)` is `O(n)`.
-- Growable array (`DynamicArray`): backing buffer, capacity doubling vs `+1` growth, amortized `O(1)` cost
-- Python built-in `list` costs: cheap `append` vs expensive `insert(0)` measured with `count_ops` and `time.perf_counter()`
-- Python Classes Primer (Part 2): `__len__`, `__getitem__`, state encapsulation, and class invariants
+## Weekly Class Split, Unified Assessment & 5 Project Milestones
 
-### PHASE 2: Linear Data Structures (Weeks 3–4)
-*"Pointer chains, queues, and circular buffers for real-time mechatronics streams"*
+- **Weekly In-Class Structure (`3 h / week`):** `1 h lecture & hand-tracing` · `1 h PyQuest CORE (45–50 min target)` · `1 h supervised project studio with 3–4 min random demos`. In Midterm week and Week 14: `~2 h live project presentations for everyone`.
+- **Written & Practical Exams:** **Midterm Exam (Weeks 1–7)** and **Final Exam (Weeks 1–14)** — weighted **50% Midterm / 50% Final** within the course exam component (the exact registrar exam-vs-project split is announced on the institutional syllabus/LMS each term).
+- **Semester Project (12 Random-Draw Projects):** Each student draws 1 of 12 mechatronics projects (`spring/dsa/projects/`) and builds a naive `list` baseline first before upgrading with sorting, hashing, heaps, trees/BSTs, and unweighted BFS/DFS graphs. Internal project grading:
+  - **30% PyQuest milestone steps (5 milestones)** graded on each student's fixed private dataset
+  - **30% random weekly in-class demos** (3–4 minutes tracing code and measurements)
+  - **40% final live presentation** (unseen dataset + one live code modification)
+  - **Mandatory Pass Rule:** Without passing the final live presentation, the project does not pass.
+- **Exact 5 PyQuest Project Milestones (`pyquest/packs/dsa/projects-catalog.js`):**
+  1. `w04_naive` — **Week 4** (W1–W3 studio prep; submit in Week 4)
+  2. `w07_improve1` — **Weeks 7–8** (W5–W6 studio prep; start W7, due W8 + Midterm live demo)
+  3. `w09_improve2` — **Weeks 9–11** (start W9, W10 studio prep, due W11)
+  4. `w12_graph` — **Weeks 12–13** (start W12, due W13)
+  5. `w14_bench` — **Week 14** (submit before/during the Week 14 live presentation session)
+- **Ungraded Study Tools:** Weekly web lessons, Colab notebooks, worked exercises, and the Week 1 CP1+CP2 Warm-Up Diagnostic are ungraded learning tools.
 
-#### Week 03 — Linked Lists: `Node` Class, Insert/Delete & Robot Undo Trail
-**Core mastery link:** Contrast contiguous arrays with node chains. Pointer updates make front insertion `O(1)` without shifting, while tracing every link prevents lost nodes or broken chains.
-- `Node` class (`value`, `next`) and singly `LinkedList`: `prepend`, `append`, `find`, `delete`, `__len__`
-- Pointer rewiring traced live in **Trace It** (`head` and `.next` updates)
-- Mechatronics application: robot undo trail; `O(1)` prepend vs array `insert(0)`
+---
 
-#### Week 04 — Stack, Queue & Deque: `RingBuffer` & G-Code Bracket Checker
-**Core mastery link:** Match the linear ADT to the access pattern — LIFO stack for nested brackets, `deque` or fixed-capacity `RingBuffer` for `O(1)` FIFO streams instead of `O(n)` `list.pop(0)`.
-- Stack (LIFO), Queue (FIFO), and `collections.deque` (`popleft()` `O(1)` vs `list.pop(0)` `O(n)`)
-- Fixed-capacity circular ring buffer (`RingBuffer`) for a continuous sensor stream (`head`/`tail` wrap-around)
-- Application: CNC G-code bracket checker using a stack
+## Honest Measurement Model (4 Separate Tools)
 
-### PHASE 3: Recursion, Searching & Sorting (Weeks 5–7)
-*"Call stacks, logarithmic search, and comparing sorting operation counts"*
+Students never claim that a finite benchmark mathematically proves Big-O or measures exact CPU cycles. DSA keeps four tools clearly distinct:
 
-#### Week 05 — Recursion: Call Stack in Trace It & Memoization (First Look)
-**Core mastery link:** Every recursive call pushes a frame onto the call stack. Trace frames step by step, then see memoization strictly as a first look at caching repeated recursive calls.
-- Recursion fundamentals: base case, recursive step, and live call-stack tracing in **Trace It**
-- Memoization only as a first look: caching repeated recursive results with a `dict` or `functools.lru_cache`
-- Operation-count comparison (`count_ops`): naive vs memoized recursion
+1. **Analytical Big-O (with required qualifiers):** Worst-case, expected (`set`/`dict`/hash tables: `O(1)` expected, `O(n)` worst-case), amortized (dynamic array `append` and `list`-backed `Stack.push`: `O(1)` amortized, `O(n)` worst resize), height-dependent (unbalanced BST: `O(h)` = `O(log n)` balanced / `O(n)` worst), two-input (`O(m * n)` vs `O(n + m)` expected), and output-sensitive (`O(log n + k)`, `O(n + k log k)`).
+2. **Educational Operation-Cost Model:** Explicit manual `ops += 1` counters in course labs plus PyQuest Complexity Lab's **estimated operation counts** (CPython bytecode opcodes + synthetic built-in bumps) for repeatable scaling curves.
+3. **Batched `time.perf_counter()` Timing:** Wall-clock timings run over multi-query batches (never timing a single lookup once) to reduce OS and browser WASM clock jitter.
+4. **Embedded Real-Time Deadlines (MCU/PLC):** Hardware controllers care about deterministic worst-case bounds (e.g., fixed-RAM `RingBuffer` `O(1)` worst-case vs resizing arrays).
+
+---
+
+## 14-Week Live Campaign Plan (Spring Web + Colab + PyQuest)
+
+All 14 weeks are live (`status: "ready"`) in **PyQuest DSA** (`pyquest/dsa/`) with 4-part decks (`CORE`, `PRACTICE`, `CHALLENGE`, `CHECKPOINT`), **Structure Lab**, **Trace It**, **Complexity Lab**, **Algorithm Arena**, **Graph Quest**, and **Project Lab**.
+
+### Phase 1: Measuring Cost & Python Foundations (Weeks 1–2)
+
+#### Week 01 — Measuring Cost, Growth & Python Sets (Zero OOP)
+- **Focus:** Linear scan step counts (early, middle, last, missing, empty), Python `set` taught from scratch (`set()`, `.add()`, `.discard()`, `in`, hashable keys), gradual Big-O doubling (`O(1)`, `O(n)`, `O(n^2)` with gentle previews of `O(log n)` and `O(n log n)`), `assert` tests, and the 4-tool measurement note.
+- **Honest comparison:** Repeated `list` membership (`O(m * n)` worst-case) vs building a `set` once (`O(n + m)` expected, accounting for `O(n)` build cost and `O(n)` worst-case collision caveat).
+- **PyQuest:** `#world-w1` (45 min CORE, zero classes) + ungraded `#diagnostic` (8 CP1+CP2 questions).
+
+#### Week 02 — Python Object Model & `DynamicArray`
+- **Focus:** Minimal Python object model from scratch (`class`, `__init__`, `self`, attributes, methods, `__repr__`, `__len__`, `__getitem__`, box-and-arrow object references) via `SensorReading` and `FaultRegistry` (relocated from Week 1).
+- **Custom structure:** Unified `DynamicArray` with doubling `_resize` (`< 2n` total copies -> `O(1)` amortized `append`, `O(n)` worst-case resize) vs `+c` additive growth and `insert(0, x)` (`O(n^2)` total across `n` calls).
+- **PyQuest:** `#world-w2` (50 min CORE) + `#trace-it` (`DynamicArray` resize trace).
+
+### Phase 2: Linear Structures & Recursion (Weeks 3–5)
+
+#### Week 03 — Linked Lists
+- **Focus:** `Node` and singly `LinkedList` (`prepend`, `append`, `contains`, `pop_head() -> None`, `delete`, `delete_all`, `insert_after`, `reverse`, `to_list`, `__len__`) plus `RobotTrail` undo log.
+- **Trade-off:** `O(1)` head pointer rewiring vs `O(n)` array shifting, contrasted with `O(n)` random indexing and heap-node overhead.
+
+#### Week 04 — Stack, Queue, Deque & Ring Buffer
+- **Focus:** LIFO `Stack` (CNC G-code bracket validator including the interleaved `([)]` counter-trap), `DualStackUndo`, `collections.deque` `JobQueue`, and non-throwing fixed-capacity `RingBuffer` (`enqueue -> bool`, `dequeue -> item | None`, `O(1)` worst-case, fixed `O(C)` RAM).
+- **Project Milestone 1 (`w04_naive`):** Submit naive Python `list` baseline and initial scaling counts in `#projects`.
+
+#### Week 05 — Recursion & the Call Stack
+- **Focus:** Base cases, shrinking steps, call-stack frames (`O(d)` stack space), dict-based Bill of Materials `total_mass(part)`, and first-look `fib_memo(n, memo=None)` dictionary caching (`O(n)` calls + `O(1)` expected cache hits). Full dynamic programming belongs to Year 3 Algorithm Analysis (AA).
+
+### Phase 3: Searching, Sorting & Hashing (Weeks 6–8)
 
 #### Week 06 — Searching: Linear vs Binary Search
-**Core mastery link:** Binary search cuts the search space in half (`O(log n)` vs `O(n)`), but only on sorted data — measure the break-even trade-off of *"sort once, search many times."*
-- Linear search `O(n)` vs iterative binary search `O(log n)` (`lo`, `mid`, `hi` invariants and `bisect`)
-- Break-even trade-off: *"sort once, search many times"* verified with `count_ops` and `time.perf_counter()`
+- **Focus:** Formal introduction to `O(log n)` halving growth; `linear_search`, iterative `binary_search`, `lower_bound`, `bisect_left`/`bisect_right`, `SortedTelemetryIndex` (`O(log n + k)` range extraction), and the "sort once, search many times" break-even trade-off.
 
-#### Week 07 — Sorting: Insertion Sort & Merge Sort (Operation Counts Compared)
-**Core mastery link:** No single sort wins on every input shape. Count comparisons and writes/shifts for insertion sort and merge sort on random, nearly-sorted, and reversed data.
-- Insertion sort (`O(n^2)` worst, `O(n)` nearly sorted) vs merge sort (guaranteed `O(n log n)`)
-- Exact operation counts compared across input distributions (and **Algorithm Arena** sorting race); Python's built-in `sorted()` (Timsort)
-
-### PHASE 4: Hashing & Priority Queues (Weeks 8–9)
-*"Average O(1) lookup tables and priority-ordered scheduling"*
+#### Week 07 — Sorting: Insertion Sort & Merge Sort *(Midterm Boundary: Weeks 1–7)*
+- **Focus:** Formal introduction to `O(n log n)`; `insertion_sort` (`O(n)` nearly sorted, `O(n^2)` worst, `O(1)` extra space, stable) vs `merge_sort` (`O(n log n)` guaranteed, `O(n)` auxiliary buffer, stable), Timsort overview, and `#algo-arena` Sorting Arena.
+- **Assessment & Project:** **Midterm Exam covers Weeks 1–7.** Start Project Milestone 2 (`w07_improve1`).
 
 #### Week 08 — Hash Tables: Chaining & Linear Probing
-**Core mastery link:** See how `dict` and `set` achieve average `O(1)` lookup by implementing collision resolution both ways and measuring how load factor affects probe length.
-- Hash functions (`hash(key) % m`), collisions, and load factor
-- Separate chaining (bucket lists) vs open addressing with linear probing (including tombstone markers for deletion)
+- **Focus:** Opening the black box behind `dict` and `set`: `stable_hash` (using `ord(ch)`), `ChainingHashTable`, `LinearProbingHashTable` with `_DELETED` tombstones and `__contains__`, active load factor `n / m` vs effective occupancy `(n + tombstones) / m`, and `O(1)` expected (`O(1)` amortized expected for rehash inserts) vs `O(n)` worst-case.
+- **Project Milestone 2 (`w07_improve1`):** Submit due Week 8 + Midterm live demo.
 
-#### Week 09 — Heap & Priority Queue: Binary Heap & Welding Task Scheduler
-**Core mastery link:** When you repeatedly need the highest-priority item, a binary heap gives `O(log n)` insert/extract and `O(1)` peek — beating repeated full sorting.
-- Array-backed binary heap (`sift_up`, `sift_down`) and Python's `heapq` module
-- Application: welding task scheduler + top-k benchmark (`heapq.nsmallest` vs `sorted()`)
+### Phase 4: Heaps & Trees (Weeks 9–11)
 
-### PHASE 5: Trees & Binary Search Trees (Weeks 10–11)
-*"Hierarchical data and why tree shape determines search speed"*
+#### Week 09 — Heap & Priority Queue
+- **Focus:** 5-minute Complete Binary Tree & Array-Index Mini-Primer (`parent = (i - 1) // 2`, `left = 2i + 1`, `right = 2i + 2`), array-backed `MinHeap` (`peek` `O(1)`, `push`/`pop` `O(log n)`, bottom-up `heapify` `O(n)`), and `WeldingTaskScheduler` (`heapq` with `(priority, seq, job_id)` FIFO tie-breaking) + `O(n log k)` top-`k` streams.
+- **Project Milestone 3 (`w09_improve2`):** Start in Week 9.
 
 #### Week 10 — Trees & Traversals
-**Core mastery link:** Trees represent hierarchical systems cleanly; choosing pre-order, in-order, post-order, or level-order traversal depends on the question you need to answer.
-- Tree terminology (`root`, `node`, `leaf`, `depth`, `height`) and `TreeNode` class
-- Pre-order, in-order, post-order (recursive) and level-order (queue-based) traversals
+- **Focus:** `TreeNode`, recursive DFS traversals (`preorder`, `inorder`, `postorder` in `O(n)` time, `O(h)` stack space), `deque` BFS `level_order` (`O(w)` queue space), strict height convention (`tree_height(None) == -1`, leaf `== 0`), and expression tree evaluation (`eval_expr`).
 
-#### Week 11 — Binary Search Trees: Insert, Search, Delete & Shape
-**Core mastery link:** BSTs keep ordered data searchable in `O(log n)` when balanced — but sorted insertion order turns a BST into a degenerate `O(n)` chain. Measure the height and prove it.
-- BST invariant (`left < node < right`): `insert`, `search`, and `delete` (0, 1, and 2 children)
-- Balanced vs degenerate trees driven by insertion order; height and comparison-count benchmarks
+#### Week 11 — Binary Search Trees
+- **Focus:** `BSTNode` and `BST` (`insert`, `contains`, `min_value`, `inorder`, 3-case `delete` via in-order successor, `bst_from_sorted`, `range_query` in `O(h + k)`). Headline bound: `O(h)` (`O(log n)` balanced / `O(n)` worst-case degenerate chain on sorted input).
+- **Project Milestone 3 (`w09_improve2`):** Submit due Week 11.
 
-### PHASE 6: Graphs & Robot Grid Paths (Weeks 12–13)
-*"Networks, traversals, and shortest obstacle-free robot navigation"*
+### Phase 5: Graphs, Robot Grids & Capstone (Weeks 12–14)
 
-#### Week 12 — Graphs: Adjacency List vs Matrix, BFS & DFS (Graph Quest Opens)
-**Core mastery link:** Choose adjacency lists for sparse networks and matrices for dense edge checks; use BFS for level-by-level reachability and DFS for deep exploration.
-- Directed and undirected graphs: adjacency list vs adjacency matrix (memory and edge-query trade-offs)
-- BFS (queue) and DFS (stack/recursion) with a `visited` set; connected components
-- **Graph Quest** opens in PyQuest Arena (`pyquest/dsa/`)
+#### Week 12 — Graphs: Representations, BFS & DFS
+- **Focus:** Side-by-side graph, adjacency list (`O(V + E)` space & traversal, `O(1)` expected edge check with `set`), and adjacency matrix (`O(V^2)` space & traversal); unweighted BFS (`deque`, marking `visited` on enqueue to prevent queue flooding) and DFS; connected components; interactive `#graph-quest` Sensor Network explorer.
+- **Project Milestone 4 (`w12_graph`):** Start in Week 12.
 
-#### Week 13 — Grid Paths for a Robot: BFS Shortest Path
-**Core mastery link:** Model a 2D robot obstacle map as an implicit unweighted graph and guarantee minimum-step collision-free paths with BFS and parent-pointer reconstruction.
-- 2D occupancy grid: 4-neighbor moves, obstacle & boundary checks, `visited` on enqueue
-- BFS shortest path and parent-pointer path reconstruction for a mobile robot
-- **Next-course pointer:** Weighted paths (varying edge/terrain costs) and advanced graph/optimization algorithms are covered in third-year **Algorithm Analysis (AA)** (`aa/`).
+#### Week 13 — Grid Paths for a Robot (Unweighted BFS)
+- **Focus:** `RobotGrid` implicit 4-neighbor occupancy grid (`free_neighbors` returning a plain `list`), shortest collision-free unweighted path via BFS + `parent` dict (`O(R * C)` time & space), multi-source BFS (`distance_to_nearest_dock`), and interactive `#graph-quest` 8x10 Occupancy Grid visualizer.
+- **DSA <-> AA Boundary:** All DSA graphs are unweighted (unit step cost `1`). Weighted terrain, Dijkstra's algorithm, A* heuristics, MSTs, topological sort, and dynamic programming belong to Year 3 **Algorithm Analysis (AA)** (`aa/`).
+- **Project Milestone 4 (`w12_graph`):** Submit due Week 13.
 
-### PHASE 7: Capstone Project (Week 14)
-*"Choose, build, measure, and prove — the complete empirical cycle"*
+#### Week 14 — Capstone Synthesis & Live Project Presentations
+- **Focus:** Multi-index architecture in `FastLogIndexer` (combining `dict` `O(1)` expected lookups, sorted timestamp `bisect` `O(log n + k)` ranges, and `heapq` `O(n log k)` top-`k` queries), honest upfront sort/build vs query break-even analysis, and final live presentations.
+- **Project Milestone 5 (`w14_bench`):** Submit before/during the Week 14 live presentation session, run on an unseen dataset, apply one live code modification, and answer the **8 Engineering Justification Questions** (data stored, frequent operations, chosen structure, Big-O rationale, alternative considered, why rejected, `assert` test coverage, and measured evidence).
 
-#### Week 14 — Project: Fast Log Indexer or Expanded Mechatronics Project
-**Core mastery link:** Demonstrate full DSA mastery on a realistic engineering problem: select appropriate data structures, implement cleanly, benchmark against a naive baseline using `count_ops` / `time.perf_counter()`, plot growth curves, and justify why your choice was right.
-- **Option A — Fast Log Indexer (`notebooks/Week_14.ipynb`):** Index sensor/system logs with `dict`/`set` and sorted lookup structures for ID, threshold, and time-range queries; benchmark indexed vs brute-force scan and plot growth curves.
-- **Option B — Expand one of the four project notebooks already in `spring/dsa/web/`:**
-  - CNC G-Code Validator (`spring/dsa/web/Week_05_P1_GCodeValidator.ipynb`)
-  - Vibration Spike Detector (`spring/dsa/web/Week_05_P2_VibrationSpikeDetector.ipynb`)
-  - Robotic Arm Undo / Redo (`spring/dsa/web/Week_05_P3_RoboticArmUndoRedo.ipynb`)
-  - Welding Task Scheduler (`spring/dsa/web/Week_05_P4_WeldingTaskScheduler.ipynb`)
-- Deliverable (ungraded synthesis practice): working implementation, benchmark plot (`time.perf_counter()` / `count_ops`), and a short engineering justification: *"Why was my data structure choice right?"*
+---
+
+## Semester Projects (12 Random-Draw Projects)
+
+Active specifications live in `spring/dsa/projects/` and `pyquest/packs/dsa/projects-catalog.js`:
+1. Robot Task Scheduler (`robot-scheduler`)
+2. G-Code Editor with Undo/Redo and Validation (`gcode-editor`)
+3. Sensor Event Indexer (`sensor-indexer`)
+4. Warehouse Robot Item Lookup + Shortest Grid Path (`warehouse-robot`)
+5. Vibration Spike Detector with Sliding Window & Top-k (`vibration-spike`)
+6. Parts Inventory with Prefix Search (`parts-inventory`)
+7. Fast Log Indexer (`fast-log-indexer`)
+8. Factory Network Maintenance Routes (`factory-network`)
+9. Elevator Request Controller (`elevator-controller`)
+10. Welding Cell Job Queue (`welding-queue`)
+11. Robot Arm Teach Pendant with Undo/Redo (`teach-pendant`)
+12. Parcel Sorting Conveyor Simulation (`parcel-conveyor`)
+
+*Archived reference materials:* Earlier single-page dashboards (`spring/dsa/web/DSA_Course_Dashboard.html`, `DSA_Syllabus.html`) and four legacy Week 5 studio notebooks (`spring/dsa/web/Week_05_P1..P4_*.ipynb`) remain preserved in `spring/dsa/web/` for archival background only.

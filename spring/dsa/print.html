@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Full-Course Print Packet (Weeks 1–14) — DSA</title>
-  <meta name="description" content="Complete 14-week printable reference packet for DSA (Data Structures and Algorithms) at ISTUN: goals, key Python class patterns, Big-O summaries, and review checkpoints.">
+  <meta name="description" content="Complete 14-week printable reference packet for DSA (Data Structures and Algorithms) at ISTUN: goals, canonical Python patterns, qualified Big-O summaries, and review checkpoints.">
   <script>
     (function () {
       try {
@@ -34,6 +34,7 @@
         <a class="nav-link" href="syllabus.html">Syllabus</a>
         <a class="nav-link" href="projects/">Projects</a>
         <a class="nav-link" href="exam-prep/">Exam prep</a>
+        <a class="nav-link" href="print.html" aria-current="page">Print packet</a>
         <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
@@ -51,7 +52,7 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">DSA &middot; Spring 2026&ndash;27 &middot; Dr. Arif Solmaz &middot; ISTUN Mechatronics Engineering</p>
       <h1 id="page-title">Data Structures and Algorithms &mdash; 14-Week Print Packet</h1>
-      <p class="lede">Self-contained reference notes for all 14 weeks: core class patterns, exact Big-O costs, worked summaries, and practice checkpoints. Check &ldquo;Include solutions when printing&rdquo; above if you want checkpoint answers printed on paper.</p>
+      <p class="lede">Self-contained reference notes for all 14 weeks: canonical Python patterns, honest Big-O bounds (with expected, amortized, and worst-case qualifiers), worked summaries, and practice checkpoints. Check &ldquo;Include solutions when printing&rdquo; above if you want checkpoint answers printed on paper.</p>
     </section>
 
     <section aria-labelledby="cheat-heading">
@@ -62,21 +63,77 @@
             <tr>
               <th>Structure / Algorithm</th>
               <th>Key Operations</th>
-              <th>Typical Cost</th>
+              <th>Qualified Time Complexity</th>
               <th>Watch Out For</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td>Dynamic Array (<code>list</code> / <code>GrowableArray</code>)</td><td><code>a[i]</code>, <code>append</code> / <code>insert(0)</code></td><td><code>O(1)</code> / <code>O(n)</code></td><td>Additive resize or front shifts &rarr; $O(n^2)$</td></tr>
-            <tr><td>Singly <code>LinkedList</code> (with <code>tail</code>)</td><td><code>prepend</code>, <code>append</code>, <code>delete_first</code> / <code>get(i)</code></td><td><code>O(1)</code> / <code>O(n)</code></td><td>Update <code>new.next</code> before <code>head</code>; sync <code>tail</code></td></tr>
-            <tr><td><code>Stack</code>, <code>RingBuffer</code>, <code>deque</code></td><td><code>push</code>/<code>pop</code>, <code>enqueue</code>/<code>dequeue</code></td><td><code>O(1)</code></td><td>Never use <code>list.pop(0)</code> as a FIFO queue</td></tr>
-            <tr><td>Recursion &amp; Memoization</td><td>Call stack depth $d$; cached subproblems</td><td>$O(n)$ with cache</td><td>Always use <code>memo=None</code>, never <code>memo={}</code></td></tr>
-            <tr><td>Binary Search &amp; <code>bisect</code></td><td>Exact lookup, range <code>[lo, hi]</code></td><td><code>O(log n)</code></td><td>Input must be sorted &amp; indexable</td></tr>
-            <tr><td>Insertion Sort vs Merge Sort</td><td>Compare &amp; order $n$ items</td><td>$O(n)$/$O(n^2)$ vs $O(n\log n)$</td><td>Merge sort uses $O(n)$ extra space</td></tr>
-            <tr><td>Hash Tables (Chaining &amp; Probing)</td><td><code>put</code>, <code>get</code>, <code>delete</code></td><td><code>O(1)</code> avg / <code>O(n)</code> worst</td><td>Keep $\alpha$ low; use <code>_DELETED</code> tombstones</td></tr>
-            <tr><td>Binary <code>MinHeap</code> / <code>heapq</code></td><td><code>peek</code>, <code>push</code>/<code>pop</code>, <code>heapify</code></td><td>$O(1)$, $O(\log n)$, $O(n)$</td><td>No ordering between left &amp; right subtrees</td></tr>
-            <tr><td>Binary Trees &amp; BST</td><td>Traversals; BST <code>insert</code>/<code>search</code>/<code>delete</code></td><td>$O(n)$; $O(\log n)$ bal / $O(n)$ worst</td><td>Sorted insert creates degenerate $O(n)$ chain</td></tr>
-            <tr><td>Graphs &amp; Robot Grid BFS</td><td>Adjacency list / implicit grid BFS &amp; DFS</td><td>$O(V+E)$ / $O(R \cdot C)$</td><td>Mark visited on enqueue; weighted paths &rarr; AA</td></tr>
+            <tr>
+              <td>Two-Input Membership &amp; Duplicates</td>
+              <td>$m$ queries on $n$ items; sorted unique duplicates ($k$ found)</td>
+              <td><code>list</code>: $O(m \cdot n)$ vs <code>set</code>: $O(n + m)$ expected; sorted dups: $O(n + k \log k)$ expected ($O(n \log n)$ worst)</td>
+              <td><code>set</code> lookup is $O(n)$ worst-case under hash collisions; calling <code>sorted()</code> adds $O(k \log k)$</td>
+            </tr>
+            <tr>
+              <td>Dynamic Array (<code>list</code> / <code>DynamicArray</code>)</td>
+              <td><code>a[i]</code>, <code>append</code> / <code>insert(0)</code></td>
+              <td>$O(1)$ index; $O(1)$ amortized <code>append</code> ($O(n)$ worst resize); $O(n)$ <code>insert(0)</code></td>
+              <td>Additive $+c$ resize or repeated front shifts &rarr; $O(n^2)$ total for $n$ ops</td>
+            </tr>
+            <tr>
+              <td>Singly <code>LinkedList</code></td>
+              <td><code>prepend</code>, <code>pop_head</code>, <code>append</code> / <code>get(i)</code>, <code>delete_last</code></td>
+              <td>$O(1)$ head ops ($O(1)$ <code>append</code> with <code>tail</code>, $O(n)$ head-only) / $O(n)$ index &amp; tail delete</td>
+              <td>Update <code>new.next</code> before <code>head</code>; Python <code>Node</code> allocates on heap</td>
+            </tr>
+            <tr>
+              <td><code>Stack</code> (<code>list</code>-backed) vs <code>RingBuffer</code> / <code>deque</code></td>
+              <td><code>push</code>/<code>pop</code>; <code>enqueue</code>/<code>dequeue</code> at ends</td>
+              <td><code>list</code> <code>Stack.push</code>: $O(1)$ amortized ($O(n)$ resize); <code>RingBuffer</code> / <code>deque</code>: $O(1)$ worst-case</td>
+              <td>Never use <code>list.pop(0)</code> as a FIFO queue ($O(n^2)$ over $n$ pops)</td>
+            </tr>
+            <tr>
+              <td>Recursion &amp; First-Look Memoization</td>
+              <td>Call stack depth $d$; cached subproblems (<code>fib_memo</code>)</td>
+              <td>Naive: $O(2^n)$ exponential; memoized: $O(n)$ calls + $O(1)$ expected <code>dict</code> hits</td>
+              <td>Always use <code>memo=None</code>, never <code>memo={}</code>; full DP is in Year 3 AA</td>
+            </tr>
+            <tr>
+              <td>Binary Search &amp; <code>bisect</code></td>
+              <td>Exact lookup; range <code>[lo, hi]</code> returning $k$ items</td>
+              <td>Exact: $O(\log n)$ worst; range slice: $O(\log n + k)$</td>
+              <td>Requires sorted order &amp; $O(1)$ random access (linked list binary search is $O(n)$)</td>
+            </tr>
+            <tr>
+              <td>Insertion Sort vs Merge Sort</td>
+              <td>Compare &amp; order $n$ items</td>
+              <td>Insertion: $O(n)$ best / $O(n^2)$ worst; Merge: $O(n \log n)$ always</td>
+              <td>Merge sort allocates an $O(n)$ auxiliary buffer; use <code>&lt;=</code> for stability</td>
+            </tr>
+            <tr>
+              <td>Hash Tables (<code>dict</code> / <code>set</code> / Chaining / Probing)</td>
+              <td><code>get</code>, <code>delete</code>, <code>put</code> (with rehash)</td>
+              <td><code>get</code>/<code>delete</code>: $O(1)$ expected / $O(n)$ worst; <code>put</code>: $O(1)$ amortized expected / $O(n)$ worst</td>
+              <td>Track active $\alpha = n/m$ and effective $(n + \text{tombstones})/m$; keep keys hashable</td>
+            </tr>
+            <tr>
+              <td>Binary <code>MinHeap</code> / <code>heapq</code></td>
+              <td><code>peek</code>, <code>push</code>/<code>pop</code>, bottom-up <code>heapify</code>, top-$k$</td>
+              <td>$O(1)$, $O(\log n)$, $O(n)$, $O(n \log k)$</td>
+              <td>No ordering between left &amp; right subtrees; arbitrary search is $O(n)$</td>
+            </tr>
+            <tr>
+              <td>Binary Trees &amp; Unbalanced BST</td>
+              <td>Traversals; BST <code>insert</code>/<code>contains</code>/<code>delete</code>; range <code>[lo, hi]</code></td>
+              <td>Traversals: $O(n)$; BST ops: $O(h)$ ($O(\log n)$ balanced / $O(n)$ worst); range: $O(h + k)$</td>
+              <td>Sorted insert builds a degenerate $O(n)$ chain; <code>tree_height(None) == -1</code></td>
+            </tr>
+            <tr>
+              <td>Graphs &amp; Robot Grid BFS (Unweighted)</td>
+              <td>Adjacency list / matrix / implicit 4-neighbor grid BFS &amp; DFS</td>
+              <td>Adj list: $O(V + E)$; Matrix: $O(V^2)$; Grid: $O(R \cdot C)$</td>
+              <td>Mark <code>visited</code> on enqueue; weighted terrain (Dijkstra, A*) belongs to Year 3 AA</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -84,9 +141,9 @@
 
     <!-- WEEK 01 -->
     <section class="print-week" id="week-01">
-      <h2>Week 01: Measuring Cost &amp; Growth <a class="no-print link-pill subtle" href="w1/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Refresh Python (<code>list</code>, <code>set</code>, <code>dict</code>, <code>time.perf_counter()</code>), count dominant operations, read linear vs log-log plots, and compare <code>list</code> ($O(n)$) vs <code>set</code> ($O(1)$ avg) lookup.</p>
-      <p><strong>Key concepts:</strong> Doubling $n$ multiplies $O(1)$ by $\times 1$, adds $+1$ to $O(\log n)$, multiplies $O(n)$ by $\times 2$, and multiplies $O(n^2)$ by $\times 4$. Converting a list to a <code>set</code> once costs $O(n)$ upfront and drops $m$ queries from $O(m \cdot n)$ to $O(n + m)$.</p>
+      <h2>Week 01: Measuring Cost, Growth &amp; Python Sets <a class="no-print link-pill subtle" href="w1/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w1">PyQuest W1</a></h2>
+      <p><strong>Goals (Zero OOP):</strong> Count linear-scan steps (early, middle, last, missing), learn Python's <code>set</code> from scratch (<code>set()</code>, <code>.add()</code>, <code>.discard()</code>, <code>in</code>), write <code>assert</code> tests, and connect doubling behavior ($\times 1$, $\times 2$, $\times 4$) to $O(1)$, $O(n)$, and $O(n^2)$ while separating analytical Big-O, estimated operation-cost models, batched <code>time.perf_counter()</code> timings, and MCU deadlines.</p>
+      <p><strong>Key concepts:</strong> Checking $m$ incoming IDs against $n$ known IDs takes $O(m \cdot n)$ worst-case in a <code>list</code> ($O(n^2)$ when $m \approx n$). Converting the known list to a <code>set</code> once costs $O(n)$ expected upfront plus $O(1)$ expected per lookup &rarr; $O(n + m)$ expected total ($O(n)$ worst-case per lookup under collisions). Sorting $k$ unique duplicates adds $O(k \log k)$, making total work $O(n + k \log k)$ expected ($O(n \log n)$ worst).</p>
       <pre><code>def has_duplicate_fast(ids):
     seen = set()
     for sid in ids:
@@ -99,27 +156,26 @@
 
     <!-- WEEK 02 -->
     <section class="print-week" id="week-02">
-      <h2>Week 02: Arrays &amp; Python Built-in Costs <a class="no-print link-pill subtle" href="w2/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Write Python classes (<code>__init__</code>, attributes, methods, <code>__repr__</code>), build <code>GrowableArray</code> with capacity doubling, and contrast amortized $O(1)$ <code>append</code> against $O(n)$ <code>insert(0, x)</code>.</p>
-      <p><strong>Key concepts:</strong> Contiguous memory computes <code>base + i * w</code> in $O(1)$. Doubling capacity on $n = 2^k$ appends does $1 + 2 + \dots + n/2 = n - 1$ copies plus $n$ writes $= 2n - 1$ total writes (amortized $O(1)$). Fixed additive growth ($+c$) and repeated <code>insert(0, x)</code> both degrade to $O(n^2)$.</p>
+      <h2>Week 02: Python Object Model &amp; DynamicArray <a class="no-print link-pill subtle" href="w2/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w2">PyQuest W2</a></h2>
+      <p><strong>Goals:</strong> Learn Python's minimal object model from scratch (<code>class</code>, <code>__init__</code>, <code>self</code>, <code>__repr__</code>, <code>__len__</code>, <code>__getitem__</code>, object references) via <code>SensorReading</code> and <code>FaultRegistry</code>, then build <code>DynamicArray</code> with capacity doubling and a plain <code>capacity()</code> method.</p>
+      <p><strong>Key concepts:</strong> Contiguous memory computes <code>base + i * w</code> in $O(1)$. Doubling capacity across $n$ appends performs at most $2n - 2 &lt; 2n$ element copies ($O(1)$ amortized per append, $O(n)$ worst-case on a single resize). Fixed additive growth ($+c$) and repeated <code>insert(0, x)</code> both degrade to $O(n^2)$ total across $n$ calls.</p>
       <pre><code>def append(self, value):
     if self._size == self._capacity:
         self._resize(self._capacity * 2)
     self._data[self._size] = value
     self._size += 1</code></pre>
-      <p><strong>Checkpoint 2:</strong> Starting from capacity $1$ with doubling, how many total writes occur across $16$ appends?</p>
-      <details class="solution-toggle"><summary>Show solution</summary><p>Copies ($1+2+4+8 = 15$) + $16$ writes $= 31 = 2n - 1$ writes.</p></details>
+      <p><strong>Checkpoint 2:</strong> Starting from capacity $1$ with doubling, how many total writes (copies + new writes) occur across $16$ appends?</p>
+      <details class="solution-toggle"><summary>Show solution</summary><p>Copies ($1+2+4+8 = 15$) + $16$ new writes $= 31 = 2n - 1$ writes.</p></details>
     </section>
 
     <!-- WEEK 03 -->
     <section class="print-week" id="week-03">
-      <h2>Week 03: Linked Lists <a class="no-print link-pill subtle" href="w3/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Build <code>Node</code> and singly <code>LinkedList</code> (with <code>head</code> and <code>tail</code>), rewire references safely on insert/delete, apply to <code>RobotUndoTrail</code>, and compare with dynamic arrays.</p>
-      <p><strong>Key concepts:</strong> Prepending sets <code>node.next = self.head</code> BEFORE <code>self.head = node</code> ($O(1)$). Deleting a node rewires <code>prev.next = curr.next</code> and updates <code>tail</code> if removing the last node. Random access <code>get(i)</code> walks $i$ links ($O(n)$).</p>
+      <h2>Week 03: Linked Lists <a class="no-print link-pill subtle" href="w3/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w3">PyQuest W3</a></h2>
+      <p><strong>Goals:</strong> Build <code>Node</code> and singly <code>LinkedList</code> (<code>prepend</code>, <code>append</code>, <code>contains</code>, <code>pop_head() -&gt; None</code>, <code>delete</code>, <code>delete_all</code>, <code>reverse</code>), rewire references safely, model <code>RobotTrail</code>, and measure pointer updates against array shifts.</p>
+      <p><strong>Key concepts:</strong> Prepending sets <code>node.next = self.head</code> BEFORE <code>self.head = node</code> ($O(1)$). Head-only <code>append</code> walks the chain in $O(n)$ (adding a <code>tail</code> reference makes <code>append</code> $O(1)$). Random access <code>get(i)</code> and deleting the last node always cost $O(n)$ on a singly linked list.</p>
       <pre><code>def prepend(self, value):
     node = Node(value, self.head)
     self.head = node
-    if self.tail is None: self.tail = node
     self._size += 1</code></pre>
       <p><strong>Checkpoint 3:</strong> Why is removing the <em>last</em> node of a singly linked list still $O(n)$ even with a <code>tail</code> pointer?</p>
       <details class="solution-toggle"><summary>Show solution</summary><p>Because links point forward only; finding the predecessor of <code>tail</code> requires walking $n - 1$ hops from <code>head</code>.</p></details>
@@ -127,22 +183,23 @@
 
     <!-- WEEK 04 -->
     <section class="print-week" id="week-04">
-      <h2>Week 04: Stack, Queue &amp; Deque <a class="no-print link-pill subtle" href="w4/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Separate LIFO/FIFO/Deque ADTs from backing structures, validate CNC G-code brackets with <code>Stack</code>, build a bounded-RAM <code>RingBuffer</code>, and prove why <code>list.pop(0)</code> is $O(n^2)$ over $n$ items.</p>
-      <p><strong>Key concepts:</strong> Circular wrap-around uses <code>(idx + 1) % capacity</code> and tracks <code>_size</code> to distinguish empty from full. <code>collections.deque</code> gives $O(1)$ <code>append</code> and <code>popleft</code> in Python.</p>
+      <h2>Week 04: Stack, Queue, Deque &amp; Ring Buffer <a class="no-print link-pill subtle" href="w4/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w4">PyQuest W4</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#algo-arena">Algo Arena</a></h2>
+      <p><strong>Goals:</strong> Separate LIFO/FIFO/Deque ADTs from backing structures, validate CNC G-code brackets with <code>Stack</code> (avoiding the <code>([)]</code> counter-trap), build <code>DualStackUndo</code> and a non-throwing bounded-RAM <code>RingBuffer</code>, and verify empirically why <code>list.pop(0)</code> scales as $O(n^2)$ over $n$ items.</p>
+      <p><strong>Key concepts:</strong> Circular wrap-around uses <code>(idx + 1) % capacity</code> and tracks <code>_size</code> to distinguish empty from full. <code>RingBuffer</code> and <code>collections.deque</code> guarantee $O(1)$ worst-case end operations, whereas a <code>list</code>-backed <code>Stack.push</code> is $O(1)$ amortized.</p>
       <pre><code>def enqueue(self, item):
-    if self._size == self._capacity: raise OverflowError("full")
+    if self._size == self._capacity: return False
     self._data[self._tail] = item
     self._tail = (self._tail + 1) % self._capacity
-    self._size += 1</code></pre>
+    self._size += 1
+    return True</code></pre>
       <p><strong>Checkpoint 4:</strong> A <code>RingBuffer</code> has <code>capacity=8</code>, <code>_head=6</code>, <code>_size=5</code>. What is <code>_tail</code>?</p>
       <details class="solution-toggle"><summary>Show solution</summary><p><code>(6 + 5) % 8 = 3</code>; valid items sit at indices <code>6, 7, 0, 1, 2</code>.</p></details>
     </section>
 
     <!-- WEEK 05 -->
     <section class="print-week" id="week-05">
-      <h2>Week 05: Recursion &amp; the Call Stack <a class="no-print link-pill subtle" href="w5/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Write base cases and shrinking recursive steps, trace stack frames ($O(d)$ space), diagnose exponential tree blowup, and apply safe <code>memo=None</code> dictionary caching (first look; deeper DP in AA).</p>
+      <h2>Week 05: Recursion &amp; the Call Stack <a class="no-print link-pill subtle" href="w5/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w5">PyQuest W5</a></h2>
+      <p><strong>Goals:</strong> Write base cases and shrinking recursive steps (<code>factorial</code>, nested-dict BOM <code>total_mass</code>), trace stack frames ($O(d)$ space), diagnose exponential blowup ($\approx 2^n$), and apply safe <code>memo=None</code> dictionary caching ($O(n)$ calls + $O(1)$ expected cache hits; deeper DP belongs to Year 3 AA).</p>
       <pre><code>def fib_memo(n, memo=None):
     if memo is None: memo = {}
     if n &lt;= 1: return n
@@ -155,9 +212,9 @@
 
     <!-- WEEK 06 -->
     <section class="print-week" id="week-06">
-      <h2>Week 06: Searching &mdash; Linear vs Binary <a class="no-print link-pill subtle" href="w6/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Write bug-free iterative binary search ($O(\log n)$), query sensor time windows with <code>bisect_left</code>/<code>bisect_right</code>, and compute the &ldquo;sort once, search many times&rdquo; break-even point.</p>
-      <p><strong>Key concepts:</strong> Worst-case binary search makes $\lfloor \log_2 n \rfloor + 1$ checks (doubling $n$ adds $+1$). Requires sorted order AND $O(1)$ random indexing (fails to reach $O(\log n)$ on linked lists).</p>
+      <h2>Week 06: Searching &mdash; Linear vs Binary <a class="no-print link-pill subtle" href="w6/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w6">PyQuest W6</a></h2>
+      <p><strong>Goals:</strong> Formally introduce $O(\log n)$ halving growth, write bug-free iterative <code>binary_search</code> and <code>lower_bound</code>, build <code>SortedTelemetryIndex</code> ($O(\log n + k)$ range windows via <code>bisect</code>), and compute the &ldquo;sort once, search many times&rdquo; break-even point.</p>
+      <p><strong>Key concepts:</strong> Worst-case binary search makes $\lfloor \log_2 n \rfloor + 1$ checks (doubling $n$ adds $+1$). Extracting $k$ matching elements from a range costs $O(\log n + k)$. Requires sorted order AND $O(1)$ random indexing (linked-list binary search degrades to $O(n)$).</p>
       <pre><code>lo, hi = 0, len(arr) - 1
 while lo &lt;= hi:
     mid = lo + (hi - lo) // 2
@@ -170,53 +227,53 @@ while lo &lt;= hi:
 
     <!-- WEEK 07 -->
     <section class="print-week" id="week-07">
-      <h2>Week 07: Sorting &mdash; Insertion &amp; Merge Sort <a class="no-print link-pill subtle" href="w7/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Implement <code>insertion_sort</code> and <code>merge_sort</code> with comparison counters, verify stability, and understand Python's Timsort hybrid. <em>(Midterm covers Weeks 1&ndash;7.)</em></p>
-      <p><strong>Key concepts:</strong> Insertion sort runs in $O(n)$ on sorted/nearly-sorted logs, $O(n^2)$ worst-case, $O(1)$ space. Merge sort guarantees $O(n \log n)$ always with $O(n)$ extra space; using <code>&lt;=</code> preserves stability.</p>
+      <h2>Week 07: Sorting &mdash; Insertion &amp; Merge Sort <a class="no-print link-pill subtle" href="w7/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w7">PyQuest W7</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#algo-arena">Algo Arena</a></h2>
+      <p><strong>Goals:</strong> Formally introduce $O(n \log n)$, implement <code>insertion_sort</code> and <code>merge_sort</code> with comparison counters, verify stability, and understand Python's Timsort hybrid. <em>(Midterm covers Weeks 1&ndash;7.)</em></p>
+      <p><strong>Key concepts:</strong> Insertion sort runs in $O(n)$ on sorted/nearly-sorted logs, $O(n^2)$ worst-case, $O(1)$ space. Merge sort guarantees $O(n \log n)$ always with an $O(n)$ auxiliary buffer; using <code>&lt;=</code> preserves stability.</p>
       <p><strong>Checkpoint 7:</strong> Compare insertion sort comparisons on sorted vs reverse-sorted lists of length $n = 20$.</p>
       <details class="solution-toggle"><summary>Show solution</summary><p>Sorted: $n - 1 = 19$. Reversed: $n(n - 1)/2 = 190$.</p></details>
     </section>
 
     <!-- WEEK 08 -->
     <section class="print-week" id="week-08">
-      <h2>Week 08: Hash Tables &mdash; Chaining &amp; Linear Probing <a class="no-print link-pill subtle" href="w8/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Compute bucket indices <code>h(k) % m</code>, manage load factor $\alpha = n/m$, build <code>ChainingHashTable</code> and <code>LinearProbingHashTable</code> with <code>_DELETED</code> tombstones, and diagnose primary clustering.</p>
-      <p><strong>Key concepts:</strong> Rehash at $\alpha &gt; 0.75$ (chaining) or $\alpha &gt; 0.5$ (linear probing). Never clear a deleted linear-probing slot to <code>None</code> or later colliding keys become invisible. Keys must be immutable (hashable).</p>
+      <h2>Week 08: Hash Tables &mdash; Chaining &amp; Linear Probing <a class="no-print link-pill subtle" href="w8/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w8">PyQuest W8</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#algo-arena">Algo Arena</a></h2>
+      <p><strong>Goals:</strong> Compute bucket indices with <code>stable_hash</code> (<code>ord(ch)</code>), track active load factor $\alpha = n/m$ and effective occupancy $(n + \text{tombstones})/m$, build <code>ChainingHashTable</code> and <code>LinearProbingHashTable</code> with <code>_DELETED</code> tombstones and <code>__contains__</code>.</p>
+      <p><strong>Key concepts:</strong> With bounded $\alpha$, <code>get</code>/<code>delete</code> run in $O(1)$ expected time and rehashing <code>put</code> runs in $O(1)$ amortized expected time, with $O(n)$ worst-case under heavy collisions. Never clear a deleted linear-probing slot to <code>None</code> or later colliding keys become invisible. Keys must be hashable.</p>
       <p><strong>Checkpoint 8:</strong> With $m = 7$ and $h(k) = k \bmod 7$, if slots $3$ and $4$ are occupied, where does linear probing place key $24$?</p>
       <details class="solution-toggle"><summary>Show solution</summary><p>$24 \bmod 7 = 3$; probe $3 \to 4 \to 5$, so key $24$ lands in slot $5$.</p></details>
     </section>
 
     <!-- WEEK 09 -->
     <section class="print-week" id="week-09">
-      <h2>Week 09: Heap &amp; Priority Queue <a class="no-print link-pill subtle" href="w9/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Store a complete binary tree in a flat list, build <code>MinHeap</code> (<code>push</code>, <code>pop</code>, <code>peek</code>, bottom-up <code>heapify</code> in $O(n)$), and build <code>WeldingTaskScheduler</code> using <code>heapq</code>.</p>
-      <p><strong>Key formulas:</strong> $\text{parent}(i) = (i - 1) // 2$, $\text{left}(i) = 2i + 1$, $\text{right}(i) = 2i + 2$. Use an arrival counter <code>(priority, seq, payload)</code> for FIFO tie-breaking.</p>
+      <h2>Week 09: Heap &amp; Priority Queue <a class="no-print link-pill subtle" href="w9/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w9">PyQuest W9</a></h2>
+      <p><strong>Goals:</strong> Learn the Complete Binary Tree &amp; Array-Index Mini-Primer, build array-backed <code>MinHeap</code> (<code>push</code>, <code>pop</code>, <code>peek</code>, bottom-up <code>heapify</code> in $O(n)$), and build <code>WeldingTaskScheduler</code> using <code>heapq</code>.</p>
+      <p><strong>Key formulas:</strong> $\text{parent}(i) = (i - 1) // 2$, $\text{left}(i) = 2i + 1$, $\text{right}(i) = 2i + 2$. Use an arrival counter <code>(priority, seq, job_id)</code> for FIFO tie-breaking. Top-$k$ extraction over $n$ items runs in $O(n \log k)$ time and $O(k)$ space.</p>
       <p><strong>Checkpoint 9:</strong> What are the complexities of <code>peek</code>, <code>push</code>, <code>pop</code>, and bottom-up <code>heapify</code>?</p>
       <details class="solution-toggle"><summary>Show solution</summary><p><code>peek</code>: $O(1)$; <code>push</code> &amp; <code>pop</code>: $O(\log n)$; bottom-up <code>heapify</code>: $O(n)$.</p></details>
     </section>
 
     <!-- WEEK 10 -->
     <section class="print-week" id="week-10">
-      <h2>Week 10: Trees &amp; Traversals <a class="no-print link-pill subtle" href="w10/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Build <code>TreeNode</code> hierarchies, trace pre-order (N-L-R), in-order (L-N-R), post-order (L-R-N), and BFS level-order (<code>deque</code>), and analyze $O(n)$ time vs $O(h)$/$O(w)$ space.</p>
-      <p><strong>Key concepts:</strong> Every $n$-node tree has $n - 1$ edges. Post-order evaluates children before parents (expression trees, BOM mass sums). Maximum nodes at height $h$ is $2^{h+1} - 1$.</p>
+      <h2>Week 10: Trees &amp; Traversals <a class="no-print link-pill subtle" href="w10/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w10">PyQuest W10</a></h2>
+      <p><strong>Goals:</strong> Build <code>TreeNode</code> hierarchies, trace pre-order (N-L-R), in-order (L-N-R), post-order (L-R-N), and BFS level-order (<code>deque</code>), evaluate expression trees (<code>eval_expr</code>), and analyze $O(n)$ time vs $O(h)$/$O(w)$ space.</p>
+      <p><strong>Key concepts:</strong> Strict height convention everywhere in DSA: <code>tree_height(None) == -1</code> and a single leaf has height <code>0</code>. Every $n$-node tree has $n - 1$ edges. Post-order evaluates children before parents.</p>
       <p><strong>Checkpoint 10:</strong> For root <code>10</code> with left <code>5</code> and right <code>15</code>, write pre-, in-, and post-order outputs.</p>
       <details class="solution-toggle"><summary>Show solution</summary><p>Pre: <code>10, 5, 15</code>; In: <code>5, 10, 15</code>; Post: <code>5, 15, 10</code>.</p></details>
     </section>
 
     <!-- WEEK 11 -->
     <section class="print-week" id="week-11">
-      <h2>Week 11: Binary Search Trees <a class="no-print link-pill subtle" href="w11/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Enforce the global BST invariant, implement <code>insert</code>, <code>search</code>, and 3-case <code>delete</code> (leaf, 1-child, 2-child via in-order successor), and demonstrate balanced vs degenerate insertion order.</p>
-      <p><strong>Key concepts:</strong> All BST operations run in $O(h)$ time. Balanced height is $\lfloor \log_2 n \rfloor$; inserting sorted timestamps creates a chain of height $n - 1$ ($O(n)$ per search). In-order traversal emits sorted keys.</p>
+      <h2>Week 11: Binary Search Trees <a class="no-print link-pill subtle" href="w11/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w11">PyQuest W11</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#algo-arena">Algo Arena</a></h2>
+      <p><strong>Goals:</strong> Enforce the global BST invariant in <code>BST</code>, implement <code>insert</code>, <code>contains</code>, 3-case <code>delete</code> (leaf, 1-child, 2-child via in-order successor), <code>range_query</code>, and <code>bst_from_sorted</code>, demonstrating balanced vs degenerate shape by insertion order.</p>
+      <p><strong>Key concepts:</strong> All unbalanced BST operations run in $O(h)$ time ($O(\log n)$ balanced / $O(n)$ worst-case degenerate chain on sorted input); range queries run in $O(h + k)$. Midpoint <code>bst_from_sorted</code> builds a balanced BST in $O(n)$ time. In-order traversal emits sorted keys.</p>
       <p><strong>Checkpoint 11:</strong> When deleting a 2-child BST node, where is its in-order successor found?</p>
       <details class="solution-toggle"><summary>Show solution</summary><p>The leftmost (minimum) node in its right subtree.</p></details>
     </section>
 
     <!-- WEEK 12 -->
     <section class="print-week" id="week-12">
-      <h2>Week 12: Graphs &mdash; Representations, BFS &amp; DFS <a class="no-print link-pill subtle" href="w12/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Compare adjacency list ($O(V+E)$ space &amp; BFS/DFS) vs adjacency matrix ($O(V^2)$ space &amp; traversal), mark <code>visited</code> on enqueue in BFS, and find connected components.</p>
+      <h2>Week 12: Graphs &mdash; Representations, BFS &amp; DFS <a class="no-print link-pill subtle" href="w12/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w12">PyQuest W12</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#graph-quest">Graph Quest</a></h2>
+      <p><strong>Goals:</strong> Compare adjacency list ($O(V+E)$ space &amp; BFS/DFS, $O(1)$ expected edge check with a <code>set</code>) vs adjacency matrix ($O(V^2)$ space &amp; traversal), mark <code>visited</code> ($O(1)$ expected lookup) on enqueue in BFS, and find connected components.</p>
       <pre><code>visited = {start}; q = deque([start])
 while q:
     u = q.popleft()
@@ -229,19 +286,19 @@ while q:
 
     <!-- WEEK 13 -->
     <section class="print-week" id="week-13">
-      <h2>Week 13: Grid Paths for a Robot <a class="no-print link-pill subtle" href="w13/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Model a 2D occupancy grid as an implicit 4-neighbor graph, compute unweighted shortest paths with BFS + <code>parent</code> reconstruction in $O(R \cdot C)$, and know when weighted terrain requires Dijkstra/A* in third-year Algorithm Analysis (AA).</p>
+      <h2>Week 13: Grid Paths for a Robot <a class="no-print link-pill subtle" href="w13/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w13">PyQuest W13</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#graph-quest">Graph Quest</a></h2>
+      <p><strong>Goals:</strong> Model a 2D occupancy grid in <code>RobotGrid</code> as an implicit 4-neighbor graph, compute unweighted shortest paths with BFS + <code>parent</code> dict ($O(1)$ expected lookup) in $O(R \cdot C)$ time &amp; space, run multi-source BFS, and recognize the Year 3 AA handoff for weighted terrain (Dijkstra, A*).</p>
       <p><strong>Checkpoint 13:</strong> Shortest 4-directional move count on an empty grid from <code>(2, 1)</code> to <code>(6, 6)</code>?</p>
       <details class="solution-toggle"><summary>Show solution</summary><p>Manhattan distance $|6 - 2| + |6 - 1| = 9$ moves.</p></details>
     </section>
 
     <!-- WEEK 14 -->
     <section class="print-week" id="week-14">
-      <h2>Week 14: Capstone &mdash; Fast Log Indexer &amp; Projects <a class="no-print link-pill subtle" href="w14/">Interactive lesson</a></h2>
-      <p><strong>Goals:</strong> Combine complementary structures (<code>dict</code> ID index + sorted timestamp array with <code>bisect</code> + <code>heapq</code> top-$k$ alerts), benchmark against brute force across input sizes, and justify memory vs query-speed trade-offs.</p>
-      <p><strong>Semester projects:</strong> 12 random-draw mechatronics projects (naive list baseline &rarr; improved structures proven by operation counts &rarr; final benchmark report &amp; live presentation; see <a href="projects/">Projects Hub</a>).</p>
+      <h2>Week 14: Capstone &mdash; Fast Log Indexer &amp; Projects <a class="no-print link-pill subtle" href="w14/">Lesson</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#world-w14">PyQuest W14</a> <a class="no-print link-pill subtle" href="/courses/pyquest/dsa/#projects">Project Lab</a></h2>
+      <p><strong>Goals:</strong> Combine complementary structures in <code>FastLogIndexer</code> (<code>dict</code> $O(1)$ expected ID index + sorted timestamp array with <code>bisect</code> $O(\log n + k)$ ranges + <code>heapq</code> $O(n \log k)$ top-$k$ alerts), account honestly for upfront sort/build costs, and justify memory vs query-speed trade-offs.</p>
+      <p><strong>Semester projects:</strong> 12 random-draw mechatronics projects across 5 PyQuest milestones (<code>w04_naive</code>, <code>w07_improve1</code>, <code>w09_improve2</code>, <code>w12_graph</code>, <code>w14_bench</code>), justified with Big-O analysis, <code>assert</code> tests, and measured curves; see <a href="projects/">Projects Hub</a>.</p>
       <p><strong>Checkpoint 14:</strong> Why does <code>FastLogIndexer</code> combine a <code>dict</code> and a sorted list instead of using only a <code>dict</code>?</p>
-      <details class="solution-toggle"><summary>Show solution</summary><p>A <code>dict</code> gives $O(1)$ exact ID lookup but cannot answer sorted time-range queries <code>[t1, t2]</code> efficiently; adding a sorted timestamp index + <code>bisect</code> answers ranges in $O(\log n + k)$.</p></details>
+      <details class="solution-toggle"><summary>Show solution</summary><p>A <code>dict</code> gives $O(1)$ expected exact ID lookup ($O(n)$ worst-case) but cannot answer sorted time-range queries <code>[t1, t2]</code> efficiently; adding a sorted timestamp index + <code>bisect</code> answers ranges in $O(\log n + k)$.</p></details>
     </section>
   </main>
 

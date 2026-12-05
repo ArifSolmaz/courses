@@ -27,11 +27,12 @@
     <div class="topbar-inner">
       <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 07</span></span></a>
       <nav class="topbar-nav" aria-label="Project navigation">
-        <a class="nav-link" href="index.html">All Projects</a>
-        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../index.html">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
-        <a class="nav-link" href="?print=1">Print view</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="../print.html">Print packet</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#projects">PyQuest</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
       </nav>
@@ -42,14 +43,14 @@
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">DSA Project 07 of 12 &middot; Multi-Index Synthesis (Hash + Bisect/BST + Heap + BFS)</p>
       <h1 id="page-title">Fast Log Indexer</h1>
-      <p class="lede">Build a multi-index diagnostic engine for factory controller logs. Start with naive full-file scans, then layer hash indexes, binary search / BST time windows, a top-k anomaly heap, and bus-correlation BFS &mdash; measuring the exact build-vs-query break-even point.</p>
+      <p class="lede">Build a multi-index diagnostic engine for factory controller logs. Start with naive full-file scans, then layer hash indexes, binary search / BST time windows, a top-k anomaly heap, and bus-correlation BFS &mdash; measuring the build-vs-query break-even point empirically.</p>
       <div class="meta-row">
         <span class="chip chip-accent">List &rarr; Hash + Bisect &rarr; Heap + BST &rarr; Bus BFS</span>
         <span class="chip">Controller log CSV</span>
         <span class="chip">Graded in PyQuest</span>
       </div>
       <div class="btn-row">
-        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn" href="/courses/pyquest/dsa/#projects">Submit step in PyQuest</a>
         <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
         <a class="btn btn-ghost" href="../index.html">DSA Home</a>
       </div>
@@ -75,7 +76,7 @@
     <section id="goal" aria-labelledby="h-goal">
       <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
       <p>Industrial controllers emit thousands of log lines per minute containing timestamps, device IDs, severity levels (<code>INFO</code>, <code>WARN</code>, <code>ERROR</code>, <code>CRIT</code>), numeric measurements, and messages. During fault diagnosis, engineers run hundreds of interactive queries across four patterns: exact device lookup, severity filtering, time-window slicing <code>[t1, t2]</code>, and top-<code>k</code> numeric peaks.</p>
-      <p>No single data structure is optimal for all four queries. Your goal is to combine complementary structures inside one clean Python class, measure upfront index-build cost vs per-query savings, and prove at how many queries <code>q</code> the indexed engine beats linear scanning.</p>
+      <p>No single data structure is optimal for all four queries. Your goal is to combine complementary structures inside one clean Python class, measure upfront index-build cost vs per-query savings, and justify with analysis and measurements at how many queries <code>q</code> the indexed engine beats linear scanning.</p>
 
       <div class="table-wrap">
         <table>
@@ -93,15 +94,15 @@
               <td>Upfront build (<code>n</code> logs)</td>
               <td><code>O(n)</code> append</td>
               <td><code>O(n log n)</code> sort + hash</td>
-              <td><code>O(n log n)</code> + heap/BST</td>
-              <td><code>O(n log n + V + E)</code></td>
+              <td><code>O(n log n)</code> sort + <code>O(n)</code> midpoint BST build (naive sorted-timestamp insert degrades to <code>O(n&sup2;)</code>)</td>
+              <td><code>O(n log n + V + E)</code> (midpoint BST build)</td>
             </tr>
             <tr>
               <td>Logs by <code>device_id</code> / <code>level</code></td>
               <td><code>O(n)</code> scan</td>
-              <td><code>O(1)</code> hash bucket</td>
-              <td><code>O(1)</code> hash bucket</td>
-              <td><code>O(1)</code></td>
+              <td><code>O(1)</code> expected hash bucket</td>
+              <td><code>O(1)</code> expected hash bucket</td>
+              <td><code>O(1)</code> expected</td>
             </tr>
             <tr>
               <td>Logs in time range <code>[t1, t2]</code></td>
@@ -122,7 +123,7 @@
               <td>Not supported</td>
               <td>Not supported</td>
               <td>Not supported</td>
-              <td><code>O(V + E + d log n)</code> BFS</td>
+              <td><code>O(V + E + d log n + k)</code> BFS (<code>d</code> reachable devices, <code>k</code> logs)</td>
             </tr>
           </tbody>
         </table>
@@ -131,7 +132,7 @@
 
     <section id="steps" aria-labelledby="h-steps">
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
-      <p>Each step is due before the next class and checked on your personal dataset in <a href="/courses/pyquest/dsa/">PyQuest</a>.</p>
+      <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
       <ol class="step-timeline">
         <li class="step-item">
@@ -143,7 +144,7 @@
         <li class="step-item">
           <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Inverted Hash Indexes &amp; Binary Search</div>
           <div class="step-body">
-            <p>Build <code>FastLogIndexer</code> with two hash inverted indexes (<code>by_device</code>, <code>by_level</code>, <a href="../w8/">Week 08</a>) plus a timestamp-sorted array (<a href="../w7/">Week 07</a>) queried with binary search (<a href="../w6/">Week 06</a>). Compute the exact break-even query count <code>q*</code> where build + <code>q</code> fast queries becomes cheaper than <code>q</code> naive scans.</p>
+            <p>Build <code>FastLogIndexer</code> with two hash inverted indexes (<code>by_device</code>, <code>by_level</code>, <a href="../w8/">Week 08</a>) plus a timestamp-sorted array (<a href="../w7/">Week 07</a>) queried with binary search (<a href="../w6/">Week 06</a>). Estimate the break-even query count <code>q*</code> where build + <code>q</code> fast queries becomes cheaper than <code>q</code> naive scans.</p>
           </div>
         </li>
         <li class="step-item">
@@ -165,6 +166,10 @@
           </div>
         </li>
       </ol>
+      <div class="callout callout-prereq">
+        <span class="callout-label">Scope Boundary &mdash; Unweighted Graphs Only (Year 3 AA Handoff)</span>
+        <p>All graph tasks in DSA use <strong>unweighted BFS and DFS</strong> (every edge or grid move has unit cost <code>1</code>, measuring fewest hops, reachability, cycles, or connected components). Weighted travel times, edge weights, Dijkstra's algorithm, A* search, minimum spanning trees, and dynamic programming belong to third-year <a href="../../../aa/">Algorithm Analysis (AA)</a>.</p>
+      </div>
     </section>
 
     <section id="data-format" aria-labelledby="h-data">
@@ -306,11 +311,11 @@ class FastLogIndexer:
         raise NotImplementedError
 
     def by_device(self, device_id):
-        # TODO (Week 8): O(1) hash lookup, increment self.query_ops
+        # TODO (Week 8): O(1) expected hash lookup, increment self.query_ops
         raise NotImplementedError
 
     def by_level(self, level):
-        # TODO (Week 8): O(1) hash lookup, increment self.query_ops
+        # TODO (Week 8): O(1) expected hash lookup, increment self.query_ops
         raise NotImplementedError
 
     def in_time_range(self, t_start, t_end):
@@ -339,7 +344,7 @@ class FastLogIndexer:
       <h2 id="h-demo"><span class="sec-num">06</span>Demo &amp; Final Live Presentation Focus</h2>
       <h3>Sample Random-Demo Questions (3&ndash;4 min)</h3>
       <ul>
-        <li>If an engineer only runs <code>q = 2</code> queries on a brand-new log file of <code>n = 10,000</code> lines, which is cheaper in total operations: <code>NaiveLogScanner</code> or <code>FastLogIndexer</code>? Prove it with your numbers.</li>
+        <li>If an engineer only runs <code>q = 2</code> queries on a brand-new log file of <code>n = 10,000</code> lines, which is cheaper in total operations: <code>NaiveLogScanner</code> or <code>FastLogIndexer</code>? Justify it with your analysis and measured numbers.</li>
         <li>How much extra memory (in Big-O terms) do your multiple indexes use compared to storing the raw list once?</li>
         <li>Explain why answering a combined query like "<code>DRV_X1</code> AND <code>ERROR</code>" is faster when you iterate the smaller of the two hash buckets.</li>
         <li>Compare <code>O(n log k)</code> heap top-<code>k</code> against <code>O(n log n)</code> sorting when <code>k = 5</code> vs when <code>k = n // 2</code>.</li>

@@ -38,7 +38,7 @@
     "Exam Ready"
   ]);
 
-  const SUBSTANTIVE_FORMATS = new Set(["code", "bug", "decompose", "measure", "algo_arena"]);
+  const SUBSTANTIVE_FORMATS = new Set(["code", "build_structure", "bug", "decompose", "measure", "algo_arena"]);
   const MAX_RECENT = 40;
 
   // Session-only fallback buffers keyed by course storage key (used in demo mode or when storage is unavailable)
@@ -289,8 +289,9 @@
     if (raw === "golf" || fam === "golf" || id.startsWith("golf-")) return "golf";
     if (raw === "professor" || fam === "professor" || id.startsWith("prof-")) return "professor";
     if (raw === "bug" || fam === "bug" || id.startsWith("b-") || item.buggy !== undefined) return "bug";
-    if (raw === "trace") return "trace";
-    if (raw === "measure") return "measure";
+    if (raw === "build_structure" || fam === "build_structure") return "build_structure";
+    if (raw === "trace" || raw === "trace_structure" || fam === "trace_structure") return "trace";
+    if (raw === "measure" || raw === "measure_ops" || fam === "measure_ops") return "measure";
     if (raw === "algo_arena" || fam === "algo_arena") return "algo_arena";
     if (raw === "predict" || raw === "exception") return "predict";
     if (raw === "concept" || raw === "detective" || raw === "pattern" || raw === "explain") return "concept";
@@ -1391,6 +1392,7 @@
   // ---------------------------------------------------------------------------
   const REWARD_XP_SCHEDULE = Object.freeze({
     code: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
+    build_structure: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
     sensor_project: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
     capstone: Object.freeze({ first_solve: Object.freeze([40, 70, 100, 140]) }),
     quiz: Object.freeze({ first_solve: Object.freeze([30, 30, 30, 30]) }),
@@ -2517,7 +2519,7 @@
     const catalog = Array.isArray(allItems) && allItems.length ? allItems : collectAllItems();
     const st = state || (globalThis.PQ && PQ.State ? PQ.State.s : {});
     const targetLen = Math.max(1, Math.min(40, Math.round(Number(length) || 10)));
-    const playableFormats = new Set(["predict", "concept", "trace", "bug", "decompose", "code", "measure"]);
+    const playableFormats = new Set(["predict", "concept", "trace", "bug", "decompose", "code", "build_structure", "measure"]);
     const playable = catalog.filter((item) => item && item.id && playableFormats.has(resolveItemFormat(item)));
     if (!playable.length) return [];
 
@@ -2678,7 +2680,7 @@
       }
     }
 
-    const fmtOrder = { concept: 0, predict: 1, trace: 1, decompose: 2, bug: 3, code: 4, measure: 4 };
+    const fmtOrder = { concept: 0, predict: 1, trace: 1, decompose: 2, bug: 3, code: 4, build_structure: 4, measure: 4 };
     selected.sort((a, b) => (fmtOrder[resolveItemFormat(a)] || 0) - (fmtOrder[resolveItemFormat(b)] || 0) || resolveItemDiff(a) - resolveItemDiff(b));
     return selected.slice(0, targetLen);
   }
@@ -2723,7 +2725,7 @@
         decSolvedIds.add(id);
         decWeeks.add(wk);
       }
-      if (fmt === "code" || fmt === "measure" || fmt === "algo_arena") {
+      if (fmt === "code" || fmt === "build_structure" || fmt === "measure" || fmt === "algo_arena") {
         codeSolvedIds.add(id);
         codeWeeks.add(wk);
       }

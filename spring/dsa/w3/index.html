@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Week 03: Linked Lists — DSA</title>
-  <meta name="description" content="DSA Week 03: Node and LinkedList classes in Python, insert and delete pointer rewiring, robot undo trail application, and array vs linked-list cost comparison.">
+  <title>Week 03: Linked Lists &amp; Pointer Rewiring — DSA</title>
+  <meta name="description" content="DSA Week 03: bridging object references to Node and LinkedList classes, safe pointer rewiring, pop_head returning None, delete_all consecutive-head loop, RobotTrail, and real array vs linked-list cost comparisons.">
   <script>
     (function () {
       try {
@@ -34,7 +34,9 @@
       <nav class="topbar-nav" aria-label="Week navigation">
         <a class="nav-link" href="../">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
+        <a class="nav-link" href="../projects/">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#world-w3">PyQuest</a>
         <a class="nav-link" href="?print=1">Print view</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
@@ -45,17 +47,18 @@
   <main class="lesson-wrap" id="main">
     <section class="hero" aria-labelledby="page-title">
       <p class="eyebrow">Week 03 &middot; Phase 2: Linear Structures &amp; Recursion</p>
-      <h1 id="page-title">Linked Lists</h1>
-      <p class="lede">Build <code>Node</code> and <code>LinkedList</code> classes from scratch, rewire references safely during insert and delete, apply them to a robotic arm undo trail, and measure where linked lists beat or lose to arrays.</p>
+      <h1 id="page-title">Linked Lists &amp; Pointer Rewiring</h1>
+      <p class="lede">Turn Week 2's object references (<code>a.next -&gt; b</code>) into <code>Node</code> and <code>LinkedList</code> classes. Master safe pointer rewiring for <code>prepend</code>, <code>pop_head</code>, <code>delete_all</code>, and in-place <code>reverse</code>, then measure exactly where linked lists beat or lose to dynamic arrays.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">~3 hours study time</span>
-        <span class="chip">Node &amp; LinkedList classes</span>
-        <span class="chip">Insert / delete rewiring</span>
-        <span class="chip">Robot undo trail</span>
+        <span class="chip chip-accent">1h lecture &middot; 50m PyQuest CORE &middot; 1h studio</span>
+        <span class="chip">Node &amp; LinkedList</span>
+        <span class="chip">delete_all &amp; reverse</span>
+        <span class="chip">RobotTrail undo history</span>
       </div>
       <div class="btn-row">
         <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_03.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
-        <a class="btn btn-secondary" href="/courses/pyquest/dsa/">Practice in PyQuest</a>
+        <a class="btn btn-secondary" href="/courses/pyquest/dsa/#world-w3">Practice in PyQuest (Week 3)</a>
+        <a class="btn btn-ghost" href="/courses/pyquest/dsa/#trace-it">Open Trace It</a>
       </div>
     </section>
 
@@ -65,304 +68,377 @@
       <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
     </div>
 
+    <!-- 1. ENGINEERING OPENING PROBLEM -->
+    <div class="callout callout-mech">
+      <span class="callout-label">Engineering Opening Problem</span>
+      <p>An operator teaches a 6-DOF industrial robot arm a long pick-and-place trajectory, recording each jogged waypoint at the front of an undo history and occasionally splicing or deleting faulty poses. If the history sits in a Python <code>list</code> (contiguous array), inserting or removing at index <code>0</code> forces every single stored pose to shift one slot ($O(n)$ per action, $O(n^2)$ across $n$ recordings).</p>
+      <p>How can we store a sequence so adding or removing at the front takes only <strong>two reference updates</strong> ($O(1)$ worst-case) with zero shifting?</p>
+    </div>
+
+    <!-- 2. WHY THIS MATTERS -->
+    <div class="core-skill-box">
+      <span class="skill-label">Why this matters &mdash; Trading contiguous indexing for $O(1)$ rewiring</span>
+      <p>Linked lists invert the exact trade-offs of Week 2's <code>DynamicArray</code>. Instead of keeping slots side by side in one contiguous block, each <code>Node</code> holds a value plus a reference to the next <code>Node</code>. You gain deterministic $O(1)$ front insertions and removals, while giving up $O(1)$ random indexing. Even more importantly, pointer rewiring is the foundation for binary trees (Weeks 10&ndash;11) and graph structures (Week 12).</p>
+    </div>
+
+    <!-- 3. LEARNING OUTCOMES -->
     <div class="objectives">
-      <span class="box-label">Goals of Week 03</span>
+      <span class="box-label">Learning Outcomes (Week 03)</span>
       <ul>
-        <li>Build a <code>Node</code> class storing a value and a <code>next</code> reference, and draw box-and-arrow diagrams for every pointer update.</li>
-        <li>Implement a singly <code>LinkedList</code> class with <code>prepend</code>, <code>append</code> (using a <code>tail</code> reference), <code>get</code>, <code>insert_after</code>, <code>delete_first</code>, and <code>delete_value</code>.</li>
-        <li>Count pointer steps to compare linked lists against arrays ($O(1)$ front insert/delete vs $O(n)$ index access).</li>
-        <li>Model a robotic arm undo trail using linked nodes so recording and rewinding waypoints takes $O(1)$ per step.</li>
+        <li>Connect Week 2's object-reference model (<code>a.next -&gt; b</code>) directly to <code>Node(value, next_node=None)</code> chains.</li>
+        <li>Implement <code>LinkedList</code> with <code>prepend</code>, <code>append</code>, <code>contains</code>, <code>pop_head</code> (returning <code>None</code> on empty), <code>delete</code>, <code>delete_all</code>, <code>insert_after</code>, <code>reverse</code>, <code>to_list</code>, and <code>__len__</code>.</li>
+        <li>Trace pointer rewiring step by step, avoiding the reversed-assignment self-loop bug and handling consecutive matching head nodes cleanly in <code>delete_all</code>.</li>
+        <li>Explain how adding an optional <code>self.tail</code> reference lowers <code>append</code> from $O(n)$ to $O(1)$ worst-case (and which edge cases must update <code>self.tail</code>).</li>
+        <li>Compare dynamic arrays against singly linked lists using real instrumented operation counts (front insert vs middle index access vs prepend).</li>
+        <li>Build a <code>RobotTrail</code> waypoint undo history verified with <code>assert</code> tests across empty, single-node, head, middle, and tail cases.</li>
       </ul>
     </div>
 
-    <div class="core-skill-box">
-      <span class="skill-label">Core skill &mdash; Build and measure</span>
-      <p>Linked lists invert the trade-offs of Week 2's dynamic array. Instead of paying $O(n)$ to shift elements at the front, you pay only <strong>two reference updates</strong> ($O(1)$) &mdash; at the cost of losing $O(1)$ random indexing. Build the class, count both operations, and know when each structure wins.</p>
+    <!-- 4. PRIOR KNOWLEDGE + COLLAPSIBLE REFRESHER -->
+    <div class="callout callout-prereq">
+      <span class="callout-label">Prior Knowledge &amp; Need a Refresher?</span>
+      <p><strong>Assumed from CP1, CP2 &amp; Week 2:</strong> Python <code>class</code>, <code>__init__</code>, <code>self</code>, <code>__len__</code>, object references / list aliasing, <code>while</code> loops with stopping guards, and <code>assert</code> tests.</p>
+      <details class="solution-toggle">
+        <summary>Need a refresher? Quick CP1 / CP2 &amp; Week 2 links</summary>
+        <ul>
+          <li><strong>Object model &amp; references:</strong> <a href="../w2/">DSA Week 02 (Python Object Model &amp; <code>DynamicArray</code>)</a> &middot; <a href="../../../fall/cp1/web/Week_06.html">CP1 Week 06 (List Aliasing)</a></li>
+          <li><strong><code>while</code> loops &amp; testing:</strong> <a href="../../../fall/cp1/web/Week_05.html">CP1 Week 05 (<code>while</code> Loops)</a> &middot; <a href="../../cp2/w9/">CP2 Week 09 (<code>assert</code> Testing)</a></li>
+        </ul>
+      </details>
     </div>
 
     <nav class="toc" aria-label="Lesson contents">
       <span class="box-label">On this page</span>
       <ol>
-        <li><a href="#nodes">1. Nodes &amp; pointer chains</a></li>
-        <li><a href="#rewiring">2. Insert &amp; delete pointer order</a></li>
-        <li><a href="#tradeoffs">3. Dynamic array vs linked list</a></li>
-        <li><a href="#robot-trail">4. Robot undo trail</a></li>
-        <li><a href="#examples">5. Worked examples</a></li>
-        <li><a href="#interactive">6. Interactive labs &amp; op-count plot</a></li>
-        <li><a href="#exercises">7. Exercises</a></li>
-        <li><a href="#self-check">8. Self-check</a></li>
+        <li><a href="#concepts">01. Nodes, pointer chains &amp; rewiring rules</a></li>
+        <li><a href="#trace">02. Trace by hand</a></li>
+        <li><a href="#implementation">03. Implementation &amp; tests with <code>assert</code></a></li>
+        <li><a href="#cost">04. Cost, array vs linked list &amp; op-count lab</a></li>
+        <li><a href="#engineering">05. Mechatronics example: <code>RobotTrail</code></a></li>
+        <li><a href="#pyquest">06. PyQuest practice path &amp; exercises</a></li>
+        <li><a href="#summary">07. Week summary</a></li>
+        <li><a href="#exit-check">08. Exit question, self-check &amp; studio</a></li>
       </ol>
     </nav>
 
-    <!-- SECTION 1 -->
-    <section id="nodes" aria-labelledby="h-nodes">
-      <h2 id="h-nodes"><span class="sec-num">01</span>Nodes &amp; Pointer Chains</h2>
-      <p>A <strong>singly linked list</strong> does not place elements in contiguous memory. Instead, each element lives inside a small <code>Node</code> object that holds two attributes: <code>value</code> and <code>next</code> (a reference to the following <code>Node</code>, or <code>None</code> at the end of the chain).</p>
+    <!-- SECTION 01: NEW CONCEPTS + VISUAL MENTAL MODEL + SMALL PYTHON EXAMPLE -->
+    <section id="concepts" aria-labelledby="h-concepts">
+      <h2 id="h-concepts"><span class="sec-num">01</span>Nodes, Pointer Chains &amp; Safe Rewiring</h2>
 
-      <pre><code>head                                               tail
- |                                                  |
- v                                                  v
-[ 10 | * ] ---&gt; [ 20 | * ] ---&gt; [ 30 | * ] ---&gt; [ 40 | None ]</code></pre>
+      <h3>1.1 Bridging from Week 2 Object References to <code>Node</code></h3>
+      <p>In Week 2 we saw that every Python variable stores a <strong>reference</strong> (arrow) pointing to an object in memory. A <strong>singly linked list</strong> simply puts a reference inside each element object: every <code>Node</code> holds <code>self.value</code> and <code>self.next</code> (an arrow to the next <code>Node</code>, or <code>None</code> to mark the end of the chain).</p>
 
-      <p>A <code>LinkedList</code> wrapper class holds three attributes:</p>
-      <ul>
-        <li><code>self.head</code>: reference to the first <code>Node</code> (or <code>None</code> when empty).</li>
-        <li><code>self.tail</code>: reference to the last <code>Node</code> (makes <code>append</code> $O(1)$ instead of $O(n)$!).</li>
-        <li><code>self._size</code>: integer node count (makes <code>len(ll)</code> $O(1)$ instead of walking the whole list).</li>
-      </ul>
+      <div class="callout callout-info">
+        <span class="callout-label">Visual Mental Model &mdash; Singly Linked Chain &amp; Unlinking a Node</span>
+        <pre><code>1) Chain of Nodes (self.head points to the first Node, _size = 4):
+   self.head
+      |
+      v
+   [ 10 | * ] --&gt; [ 20 | * ] --&gt; [ 30 | * ] --&gt; [ 40 | None ]
 
+2) Safe prepend(5) -- ALWAYS link new_node.next BEFORE moving head:
+   new_node --&gt; [ 5 | * ]
+                       \
+                        v
+   old head --------&gt; [ 10 | * ] --&gt; [ 20 | * ] --&gt; ...
+
+3) Unlinking curr (value 20) using its predecessor prev (10):
+   Before: [ prev: 10 | * ] --&gt; [ curr: 20 | * ] --&gt; [ 30 | * ]
+   After:  [ prev: 10 | * ] -----------------------&gt; [ 30 | * ]</code></pre>
+      </div>
+
+      <p>Look how compact <code>Node</code> and manual linking are in Python (just 12 lines):</p>
       <pre><code>class Node:
     def __init__(self, value, next_node=None):
         self.value = value
         self.next = next_node
 
     def __repr__(self):
-        return f"Node({self.value!r})"</code></pre>
-    </section>
+        return f"Node({self.value})"
 
-    <!-- SECTION 2 -->
-    <section id="rewiring" aria-labelledby="h-rewiring">
-      <h2 id="h-rewiring"><span class="sec-num">02</span>Insert &amp; Delete: Pointer Order Matters</h2>
-      <p>Nearly every bug in linked-list code comes from one of two causes: <strong>updating references in the wrong order</strong> (accidentally dropping the rest of the chain) or <strong>forgetting edge cases</strong> (empty list, single-node list, deleting the head, or deleting the tail).</p>
+b = Node(20)            # b ---&gt; [ 20 | None ]
+a = Node(10, b)         # a ---&gt; [ 10 | * ] ---&gt; [ 20 | None ]
+print(a.value, a.next.value)  # 10 20</code></pre>
 
-      <h3>Prepending at the head ($O(1)$)</h3>
-      <pre><code>new_node = Node(value)
-new_node.next = self.head   # 1. Link new_node to the old first node FIRST
-self.head = new_node        # 2. Then move head to new_node
-if self.tail is None:       # 3. Edge case: list was empty
-    self.tail = new_node
-self._size += 1</code></pre>
-
-      <div class="callout callout-warn">
-        <span class="callout-label">Common bug: reversed assignment drops the chain</span>
-        <p>If you write <code>self.head = new_node</code> <em>before</em> saving <code>new_node.next = self.head</code>, you lose the only reference to the previous head &mdash; the rest of the list disappears (or <code>new_node.next</code> points to itself, creating an infinite loop!).</p>
-      </div>
-
-      <h3>Deleting a node by value ($O(n)$ search + $O(1)$ unlink)</h3>
-      <p>To unlink a node <code>curr</code>, you need its predecessor <code>prev</code> so you can route around it with <code>prev.next = curr.next</code>:</p>
-      <pre><code>Before:  ... ---&gt; [ prev | * ] ---&gt; [ curr | * ] ---&gt; [ after | * ]
-                                        (skip!)
-After:   ... ---&gt; [ prev | * ] ---------------------&gt; [ after | * ]</code></pre>
+      <h3>1.2 Wrapper Attributes &amp; Optional <code>self.tail</code> Extension</h3>
+      <p>Our canonical <code>LinkedList</code> wrapper tracks two attributes:</p>
       <ul>
-        <li>If <code>curr</code> is <code>self.head</code> (<code>prev is None</code>): update <code>self.head = curr.next</code>.</li>
-        <li>If <code>curr</code> is <code>self.tail</code> (<code>curr.next is None</code>): update <code>self.tail = prev</code>! Forgetting to update <code>tail</code> leaves a dangling stale tail pointer.</li>
+        <li><code>self.head</code>: reference to the first <code>Node</code> (or <code>None</code> when the list is empty).</li>
+        <li><code>self._size</code>: integer node count so <code>len(ll)</code> returns in $O(1)$ without walking the chain.</li>
       </ul>
+      <p>Because our canonical <code>LinkedList</code> stores <code>self.head</code> and <code>self._size</code>, <code>prepend(value)</code> and <code>pop_head()</code> run in <strong>$O(1)$ worst-case</strong>, while <code>append(value)</code> walks from <code>self.head</code> to the last node in <strong>$O(n)$</strong>. Notice also our clean non-throwing convention: <strong><code>pop_head()</code> returns <code>None</code> when the list is empty</strong> (matching PyQuest Week 3).</p>
 
-      <p>What if you want $O(1)$ deletion of the <em>tail</em> node too? In a singly linked list, finding the node right before <code>tail</code> takes $O(n)$ hops from <code>head</code>. Adding a <code>prev</code> pointer to every node creates a <strong>doubly linked list</strong>, making both head and tail deletion $O(1)$ at the cost of one extra reference per node.</p>
-    </section>
-
-    <!-- SECTION 3 -->
-    <section id="tradeoffs" aria-labelledby="h-tradeoffs">
-      <h2 id="h-tradeoffs"><span class="sec-num">03</span>Dynamic Array vs Singly Linked List</h2>
-      <p>Use this comparison table to pick between a contiguous array (Python <code>list</code> / <code>GrowableArray</code>) and a singly <code>LinkedList</code> (with <code>head</code> and <code>tail</code>):</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Operation</th>
-              <th>Dynamic Array</th>
-              <th>Singly Linked List (with tail)</th>
-              <th>Winner</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Access by index <code>get(i)</code></td>
-              <td><code>O(1)</code></td>
-              <td><code>O(n)</code> (walk $i$ links)</td>
-              <td>Array</td>
-            </tr>
-            <tr>
-              <td>Insert at front <code>prepend(x)</code></td>
-              <td><code>O(n)</code> (shift all)</td>
-              <td><code>O(1)</code> (2 pointer updates)</td>
-              <td>Linked list</td>
-            </tr>
-            <tr>
-              <td>Delete at front <code>delete_first()</code></td>
-              <td><code>O(n)</code> (shift all)</td>
-              <td><code>O(1)</code> (1 pointer update)</td>
-              <td>Linked list</td>
-            </tr>
-            <tr>
-              <td>Append at back <code>append(x)</code></td>
-              <td><code>O(1)</code> amortized</td>
-              <td><code>O(1)</code> worst-case</td>
-              <td>Tie (linked avoids resize spikes)</td>
-            </tr>
-            <tr>
-              <td>Insert after known node</td>
-              <td><code>O(n)</code> (shift tail)</td>
-              <td><code>O(1)</code> (2 pointer updates)</td>
-              <td>Linked list</td>
-            </tr>
-            <tr>
-              <td>Delete last node</td>
-              <td><code>O(1)</code></td>
-              <td><code>O(n)</code> (find predecessor)</td>
-              <td>Array (or doubly linked list)</td>
-            </tr>
-            <tr>
-              <td>Search by value</td>
-              <td><code>O(n)</code></td>
-              <td><code>O(n)</code></td>
-              <td>Array in practice (CPU cache locality)</td>
-            </tr>
-            <tr>
-              <td>Memory per item</td>
-              <td>1 reference (+ spare capacity)</td>
-              <td>1 object + value ref + <code>next</code> ref</td>
-              <td>Array (compact)</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- SECTION 4 -->
-    <section id="robot-trail" aria-labelledby="h-robot-trail">
-      <h2 id="h-robot-trail"><span class="sec-num">04</span>Mechatronics Application: Robot Arm Undo Trail</h2>
-
-      <div class="callout callout-mech">
-        <span class="callout-label">Mechatronics example &mdash; Teach-pendant undo trail</span>
-        <p>When an engineer teaches a 6-DOF robotic arm a pick-and-place sequence, each jogged waypoint <code>(label, x_mm, y_mm, z_mm, gripper)</code> is saved at the front of a linked list. Pressing <strong>Undo</strong> simply moves <code>head = head.next</code> in strict $O(1)$ time with zero array resizing or shifting. Stepping back $k$ poses walks $k$ links cleanly, and recording a new branch after undoing automatically discards the abandoned path.</p>
+      <div class="callout callout-tip">
+        <span class="callout-label">Optional Extension &mdash; Adding <code>self.tail</code> for $O(1)$ <code>append</code></span>
+        <p>If your application appends at the back frequently, you can store a second pointer <code>self.tail</code> pointing to the last node. Then <code>append(value)</code> attaches <code>self.tail.next = new_node; self.tail = new_node</code> in <strong>$O(1)$ worst-case</strong>! The extra maintenance cost is careful edge-case bookkeeping: when inserting into an empty list, set both <code>head</code> and <code>tail</code>; when deleting the last remaining node, reset <code>self.tail = None</code>; and when deleting the tail node, update <code>self.tail = prev</code>. Note that even with <code>self.tail</code>, deleting the <em>last</em> node still takes $O(n)$ in a singly linked list because there is no backward link to the second-to-last node.</p>
       </div>
 
-      <p>Notice an important advantage for embedded controllers: unlike a dynamic array that occasionally pauses to allocate and copy a double-sized block, prepending a new <code>Node</code> has <strong>deterministic $O(1)$ worst-case time</strong> on every single step.</p>
+      <h3>1.3 Handling Consecutive Head Matches in <code>delete_all(value)</code></h3>
+      <p>Deleting the <em>first</em> matching node checks <code>self.head</code> once, then walks with <code>prev</code> and <code>curr</code>. What if you must delete <strong>every</strong> node equal to <code>value</code> &mdash; and the list starts with consecutive matches like <code>[7, 7, 10, 7, 20]</code>?</p>
+      <p>Using <code>if self.head.value == value:</code> only removes the <em>first</em> <code>7</code> and leaves the second <code>7</code> behind! Instead, use a <strong>head-stripping <code>while</code> loop</strong> first, and then walk the interior advancing <code>prev</code> <em>only when you do not delete</em>:</p>
+      <pre><code>def delete_all(self, value):
+    removed = 0
+    # Step 1: strip all consecutive matching head nodes
+    while self.head is not None and self.head.value == value:
+        self.head = self.head.next
+        self._size -= 1
+        removed += 1
+    # Step 2: walk remaining nodes (head is now None or non-matching)
+    curr = self.head
+    while curr is not None and curr.next is not None:
+        if curr.next.value == value:
+            curr.next = curr.next.next   # unlink without advancing curr!
+            self._size -= 1
+            removed += 1
+        else:
+            curr = curr.next
+    return removed</code></pre>
     </section>
 
-    <!-- SECTION 5 -->
-    <section id="examples" aria-labelledby="h-examples">
-      <h2 id="h-examples"><span class="sec-num">05</span>Worked Examples</h2>
+    <!-- SECTION 02: TRACE BY HAND -->
+    <section id="trace" aria-labelledby="h-trace">
+      <h2 id="h-trace"><span class="sec-num">02</span>Trace by Hand</h2>
+      <p>Pointer bugs almost never show up by staring at code &mdash; they show up immediately when you trace boxes and arrows on paper.</p>
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 3.1</span>
-          <h3>Tracing <code>prepend</code>, <code>insert_after</code>, and <code>delete_value</code></h3>
+          <span class="wex-badge">Worked Example 3.1 &middot; Trace by Hand</span>
+          <h3>Tracing <code>delete_all(7)</code> on consecutive heads and interior duplicates</h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> Start with an empty <code>LinkedList</code> and execute: (1) <code>append("A")</code>, (2) <code>append("C")</code>, (3) <code>prepend("START")</code>, (4) <code>insert_after("A", "B")</code>, (5) <code>delete_value("C")</code>. Track <code>head</code>, <code>tail</code>, and links after each step.</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <ol>
-              <li><code>append("A")</code>: list was empty, so both <code>head</code> and <code>tail</code> point to <code>"A"</code>.<br><code>head=tail -&gt; [A | None]</code> (size = 1).</li>
-              <li><code>append("C")</code>: attach to <code>tail.next</code>, advance <code>tail</code>.<br><code>head -&gt; [A] -&gt; [C | None] &lt;- tail</code> (size = 2).</li>
-              <li><code>prepend("START")</code>: link <code>START.next = head</code>, update <code>head</code>.<br><code>head -&gt; [START] -&gt; [A] -&gt; [C | None] &lt;- tail</code> (size = 3).</li>
-              <li><code>insert_after("A", "B")</code>: walk from <code>head</code> (2 steps) to find <code>A</code>; set <code>B.next = A.next</code> (<code>C</code>), then <code>A.next = B</code>.<br><code>head -&gt; [START] -&gt; [A] -&gt; [B] -&gt; [C | None] &lt;- tail</code> (size = 4).</li>
-              <li><code>delete_value("C")</code>: walk with <code>prev</code> until <code>curr.value == "C"</code> (<code>prev</code> is <code>B</code>); set <code>B.next = None</code> and update <code>tail = B</code>.<br><code>head -&gt; [START] -&gt; [A] -&gt; [B | None] &lt;- tail</code> (size = 3).</li>
-            </ol>
+          <p>Suppose a linked list holds <code>head -&gt; [7] -&gt; [7] -&gt; [10] -&gt; [7] -&gt; [7] -&gt; [20] -&gt; None</code> (<code>_size = 6</code>). Trace <code>delete_all(7)</code> step by step.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Trace both loops on paper: how many times does Step 1 run? When Step 2 deletes the third <code>7</code>, why must <code>curr</code> stay on <code>10</code> instead of moving forward?</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step trace table</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Step</th>
+                    <th>Action</th>
+                    <th>Chain State</th>
+                    <th class="num"><code>removed</code></th>
+                    <th class="num"><code>_size</code></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Step 1a</td>
+                    <td>Head is <code>7</code> &rarr; <code>head = head.next</code></td>
+                    <td><code>[7] -&gt; [10] -&gt; [7] -&gt; [7] -&gt; [20]</code></td>
+                    <td class="num">1</td>
+                    <td class="num">5</td>
+                  </tr>
+                  <tr>
+                    <td>Step 1b</td>
+                    <td>Head is still <code>7</code> &rarr; <code>head = head.next</code></td>
+                    <td><code>[10] -&gt; [7] -&gt; [7] -&gt; [20]</code></td>
+                    <td class="num">2</td>
+                    <td class="num">4</td>
+                  </tr>
+                  <tr>
+                    <td>Step 1 stop</td>
+                    <td>Head is <code>10 != 7</code> &rarr; enter Step 2 with <code>curr = [10]</code></td>
+                    <td><code>[10] -&gt; [7] -&gt; [7] -&gt; [20]</code></td>
+                    <td class="num">2</td>
+                    <td class="num">4</td>
+                  </tr>
+                  <tr>
+                    <td>Step 2a</td>
+                    <td><code>curr.next</code> is <code>7</code> &rarr; bypass it; keep <code>curr = [10]</code></td>
+                    <td><code>[10] -&gt; [7] -&gt; [20]</code></td>
+                    <td class="num">3</td>
+                    <td class="num">3</td>
+                  </tr>
+                  <tr>
+                    <td>Step 2b</td>
+                    <td><code>curr.next</code> is STILL <code>7</code> &rarr; bypass it; keep <code>curr = [10]</code></td>
+                    <td><code>[10] -&gt; [20]</code></td>
+                    <td class="num">4</td>
+                    <td class="num">2</td>
+                  </tr>
+                  <tr>
+                    <td>Step 2c</td>
+                    <td><code>curr.next</code> is <code>20 != 7</code> &rarr; advance <code>curr = [20]</code>; <code>curr.next is None</code> &rarr; done</td>
+                    <td><code>[10] -&gt; [20] -&gt; None</code></td>
+                    <td class="num">4</td>
+                    <td class="num">2</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>Key takeaway:</strong> Staying on <code>curr</code> after deleting <code>curr.next</code> ensures consecutive interior duplicates are checked immediately and never skipped.</p>
           </details>
         </div>
       </section>
 
       <section class="worked-example">
         <div class="wex-head">
-          <span class="wex-badge">Worked Example 3.2</span>
-          <h3>Robot arm undo trail: rewind and branch</h3>
+          <span class="wex-badge">Worked Example 3.2 &middot; Trace by Hand</span>
+          <h3>Tracing 3-pointer in-place <code>reverse()</code></h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> A robot records four poses in order: <code>HOME</code>, <code>APPROACH</code>, <code>GRASP</code>, <code>LIFT</code>. The operator notices the grip is off-center, presses <strong>Undo</strong> twice, and teaches a corrected <code>GRASP_FIX</code> pose. What is the resulting linked trail from newest to oldest, and how many pointer writes did the two undos and one new record take?</p>
-          <details class="wex-steps" open>
-            <summary>Worked steps</summary>
-            <ol>
-              <li>After four <code>record</code> (prepend) calls: <code>head -&gt; LIFT -&gt; GRASP -&gt; APPROACH -&gt; HOME -&gt; None</code>.</li>
-              <li>Undo #1 moves <code>head</code> to <code>GRASP</code> (1 pointer write).</li>
-              <li>Undo #2 moves <code>head</code> to <code>APPROACH</code> (1 pointer write). <code>LIFT</code> and <code>GRASP</code> are no longer reachable from <code>head</code>.</li>
-              <li>Recording <code>GRASP_FIX</code> sets <code>GRASP_FIX.next = APPROACH</code> and <code>head = GRASP_FIX</code> (2 pointer writes).</li>
-              <li>Final chain: <code>head -&gt; GRASP_FIX -&gt; APPROACH -&gt; HOME -&gt; None</code>. Total pointer writes = $1 + 1 + 2 = 4$, independent of how long the trail is!</li>
-            </ol>
+          <p>Trace <code>reverse()</code> on <code>head -&gt; [A] -&gt; [B] -&gt; [C] -&gt; None</code> using <code>prev = None</code>, <code>curr = head</code>, and saving <code>nxt = curr.next</code> before reversing <code>curr.next = prev</code>.</p>
+          <div class="predict-first">
+            <p><strong>Predict first</strong> Write down <code>prev</code>, <code>curr</code>, <code>nxt</code>, and the reversed arrows after each of the 3 loop iterations before opening the table.</p>
+          </div>
+          <details class="wex-steps">
+            <summary>Show step-by-step trace table</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="num">Iteration</th>
+                    <th>Saved <code>nxt</code></th>
+                    <th>Rewired link</th>
+                    <th>Updated <code>prev</code>, <code>curr</code></th>
+                    <th>Reversed prefix</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="num">Start</td>
+                    <td>&mdash;</td>
+                    <td>&mdash;</td>
+                    <td><code>prev=None, curr=A</code></td>
+                    <td><code>None</code></td>
+                  </tr>
+                  <tr>
+                    <td class="num">1</td>
+                    <td><code>nxt = B</code></td>
+                    <td><code>A.next = None</code></td>
+                    <td><code>prev=A, curr=B</code></td>
+                    <td><code>A -&gt; None</code></td>
+                  </tr>
+                  <tr>
+                    <td class="num">2</td>
+                    <td><code>nxt = C</code></td>
+                    <td><code>B.next = A</code></td>
+                    <td><code>prev=B, curr=C</code></td>
+                    <td><code>B -&gt; A -&gt; None</code></td>
+                  </tr>
+                  <tr>
+                    <td class="num">3</td>
+                    <td><code>nxt = None</code></td>
+                    <td><code>C.next = B</code></td>
+                    <td><code>prev=C, curr=None</code></td>
+                    <td><code>C -&gt; B -&gt; A -&gt; None</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Finally set <code>self.head = prev</code> (which points to <code>C</code>). Each node is visited once with only 3 pointer variables: <strong>$O(n)$ time and $O(1)$ extra space</strong>.</p>
           </details>
         </div>
       </section>
     </section>
 
-    <!-- SECTION 6 -->
-    <section id="interactive" aria-labelledby="h-interactive">
-      <h2 id="h-interactive"><span class="sec-num">06</span>Interactive Labs &amp; Operation-Counting Plot</h2>
+    <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
+    <section id="implementation" aria-labelledby="h-implementation">
+      <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
+      <p>Run the canonical <code>Node</code> and <code>LinkedList</code> implementation below. Every method signature matches PyQuest Week 3 verbatim, and the <code>assert</code> block tests empty lists, single-node lists, consecutive head duplicates, interior duplicates, missing targets, and in-place reversal.</p>
 
-      <div class="py-cell" data-py-cell data-title="Lab 3.1: Node and LinkedList classes">
+      <div class="py-cell" data-py-cell data-title="Lab 3.1: Canonical Node &amp; LinkedList + Tests with assert">
         <pre><code>class Node:
     def __init__(self, value, next_node=None):
         self.value = value
         self.next = next_node
 
     def __repr__(self):
-        return f"Node({self.value!r})"
+        return f"Node({self.value})"
 
 
 class LinkedList:
     def __init__(self):
         self.head = None
-        self.tail = None
         self._size = 0
 
     def __len__(self):
         return self._size
 
     def prepend(self, value):
-        node = Node(value, self.head)
-        self.head = node
-        if self.tail is None:
-            self.tail = node
+        self.head = Node(value, self.head)
         self._size += 1
 
     def append(self, value):
         node = Node(value)
-        if self.tail is None:
-            self.head = self.tail = node
+        if self.head is None:
+            self.head = node
         else:
-            self.tail.next = node
-            self.tail = node
+            curr = self.head
+            while curr.next is not None:
+                curr = curr.next
+            curr.next = node
         self._size += 1
 
-    def get(self, index):
-        if index < 0 or index >= self._size:
-            raise IndexError(f"index {index} out of range")
+    def contains(self, value):
         curr = self.head
-        steps = 1
-        for _ in range(index):
+        while curr is not None:
+            if curr.value == value:
+                return True
             curr = curr.next
-            steps += 1
-        return curr.value, steps
+        return False
 
-    def insert_after(self, target, new_value):
+    def pop_head(self):
+        if self.head is None:
+            return None
+        val = self.head.value
+        self.head = self.head.next
+        self._size -= 1
+        return val
+
+    def delete(self, value):
+        prev = None
+        curr = self.head
+        while curr is not None:
+            if curr.value == value:
+                if prev is None:
+                    self.head = curr.next
+                else:
+                    prev.next = curr.next
+                self._size -= 1
+                return True
+            prev = curr
+            curr = curr.next
+        return False
+
+    def delete_all(self, value):
+        removed = 0
+        while self.head is not None and self.head.value == value:
+            self.head = self.head.next
+            self._size -= 1
+            removed += 1
+        curr = self.head
+        while curr is not None and curr.next is not None:
+            if curr.next.value == value:
+                curr.next = curr.next.next
+                self._size -= 1
+                removed += 1
+            else:
+                curr = curr.next
+        return removed
+
+    def insert_after(self, target, value):
         curr = self.head
         while curr is not None:
             if curr.value == target:
-                node = Node(new_value, curr.next)
-                curr.next = node
-                if curr is self.tail:
-                    self.tail = node
+                curr.next = Node(value, curr.next)
                 self._size += 1
                 return True
             curr = curr.next
         return False
 
-    def delete_first(self):
-        if self.head is None:
-            raise IndexError("delete from empty LinkedList")
-        val = self.head.value
-        self.head = self.head.next
-        if self.head is None:
-            self.tail = None
-        self._size -= 1
-        return val
-
-    def delete_value(self, target):
+    def reverse(self):
         prev = None
         curr = self.head
         while curr is not None:
-            if curr.value == target:
-                if prev is None:
-                    self.head = curr.next
-                else:
-                    prev.next = curr.next
-                if curr is self.tail:
-                    self.tail = prev
-                self._size -= 1
-                return True
-            prev, curr = curr, curr.next
-        return False
+            nxt = curr.next
+            curr.next = prev
+            prev = curr
+            curr = nxt
+        self.head = prev
 
     def to_list(self):
         out = []
@@ -372,121 +448,158 @@ class LinkedList:
             curr = curr.next
         return out
 
-    def __repr__(self):
-        return " -> ".join(repr(v) for v in self.to_list()) + " -> None"
 
-
+# --- Tests with assert ---
 ll = LinkedList()
+assert len(ll) == 0 and ll.pop_head() is None and ll.delete("X") is False
+
 ll.append("A")
 ll.append("C")
 ll.prepend("START")
-ll.insert_after("A", "B")
-print("After inserts:", ll, "| len =", len(ll))
-val, steps = ll.get(2)
-print(f"get(2) returned {val!r} in {steps} node visits")
-ll.delete_value("C")
-print("After delete C:", ll, "| tail =", ll.tail)
-assert ll.to_list() == ["START", "A", "B"] and ll.tail.value == "B"
-print("All LinkedList assertions passed.")
+assert ll.insert_after("A", "B") is True
+assert ll.insert_after("MISSING", "Z") is False
+assert ll.to_list() == ["START", "A", "B", "C"] and len(ll) == 4
+assert ll.contains("B") is True and ll.contains("Z") is False
+
+assert ll.pop_head() == "START" and len(ll) == 3
+assert ll.delete("C") is True and ll.to_list() == ["A", "B"]
+
+ll.reverse()
+assert ll.to_list() == ["B", "A"]
+
+# Consecutive head &amp; interior matches in delete_all
+dups = LinkedList()
+for x in [7, 7, 10, 7, 7, 20, 7]:
+    dups.append(x)
+assert dups.delete_all(7) == 5
+assert dups.to_list() == [10, 20] and len(dups) == 2
+
+# All-match list becomes empty cleanly
+all_same = LinkedList()
+for _ in range(3):
+    all_same.prepend(0)
+assert all_same.delete_all(0) == 3 and all_same.to_list() == [] and len(all_same) == 0
+
+print("Lab 3.1: all canonical LinkedList assert tests passed!")
+print("  final ll:", ll.to_list(), "| after delete_all(7):", dups.to_list())
 </code></pre>
       </div>
+    </section>
 
-      <div class="py-cell" data-py-cell data-title="Lab 3.2: RobotUndoTrail built on Node">
-        <pre><code>class PoseNode:
-    def __init__(self, label, coords, gripper_closed, prev_pose=None):
-        self.label = label
-        self.coords = coords  # (x_mm, y_mm, z_mm)
-        self.gripper_closed = gripper_closed
-        self.next = prev_pose  # points to previous pose in history
+    <!-- SECTION 04: COST / COMPLEXITY + REAL INSTRUMENTED OPCOUNT -->
+    <section id="cost" aria-labelledby="h-cost">
+      <h2 id="h-cost"><span class="sec-num">04</span>Cost, Complexity &amp; Honest Measurement</h2>
 
-    def __repr__(self):
-        grip = "CLOSED" if self.gripper_closed else "OPEN"
-        return f"{self.label}{self.coords}[{grip}]"
-
-
-class RobotUndoTrail:
-    def __init__(self):
-        self.head = None
-        self._size = 0
-
-    def record(self, label, x, y, z, gripper_closed=False):
-        self.head = PoseNode(label, (x, y, z), gripper_closed, self.head)
-        self._size += 1
-
-    def current_pose(self):
-        return self.head
-
-    def undo(self):
-        if self.head is None:
-            return None
-        removed = self.head
-        self.head = self.head.next
-        self._size -= 1
-        return removed
-
-    def history(self):
-        out = []
-        curr = self.head
-        while curr is not None:
-            out.append(repr(curr))
-            curr = curr.next
-        return out
-
-
-trail = RobotUndoTrail()
-trail.record("HOME", 0, 0, 250, False)
-trail.record("APPROACH", 120, 40, 150, False)
-trail.record("GRASP", 120, 40, 80, True)
-trail.record("LIFT", 120, 40, 180, True)
-
-print("Current:", trail.current_pose())
-print("Undo 1:", trail.undo())
-print("Undo 2:", trail.undo())
-trail.record("GRASP_FIX", 122, 39, 80, True)
-print("Updated trail (newest -> oldest):")
-for step in trail.history():
-    print("  ", step)
-assert trail.current_pose().label == "GRASP_FIX" and trail._size == 3
-print("Robot undo trail verified.")
-</code></pre>
+      <h3>4.1 Dynamic Array vs Singly Linked List Trade-Offs</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th><code>DynamicArray</code> / <code>list</code></th>
+              <th><code>LinkedList</code> (head-only)</th>
+              <th><code>LinkedList</code> (+ optional <code>tail</code>)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Index access <code>get(i)</code></td>
+              <td>$O(1)$</td>
+              <td>$O(n)$ (walk $i$ links)</td>
+              <td>$O(n)$ (walk $i$ links)</td>
+            </tr>
+            <tr>
+              <td>Front insert <code>prepend(x)</code></td>
+              <td>$O(n)$ (shift all)</td>
+              <td>$O(1)$ worst-case</td>
+              <td>$O(1)$ worst-case</td>
+            </tr>
+            <tr>
+              <td>Front remove <code>pop_head()</code></td>
+              <td>$O(n)$ (shift all)</td>
+              <td>$O(1)$ worst-case</td>
+              <td>$O(1)$ worst-case</td>
+            </tr>
+            <tr>
+              <td>Back insert <code>append(x)</code></td>
+              <td>$O(1)$ amortized ($O(n)$ resize)</td>
+              <td>$O(n)$ (walk to end)</td>
+              <td>$O(1)$ worst-case</td>
+            </tr>
+            <tr>
+              <td>Delete last item</td>
+              <td>$O(1)$ amortized</td>
+              <td>$O(n)$ (find predecessor)</td>
+              <td>$O(n)$ (singly linked has no <code>prev</code>!)</td>
+            </tr>
+            <tr>
+              <td>Search <code>contains(x)</code> / <code>delete(x)</code></td>
+              <td>$O(n)$</td>
+              <td>$O(n)$</td>
+              <td>$O(n)$</td>
+            </tr>
+            <tr>
+              <td>In-place <code>reverse()</code></td>
+              <td>$O(n)$ time, $O(1)$ space</td>
+              <td>$O(n)$ time, $O(1)$ space</td>
+              <td>$O(n)$ time, $O(1)$ space</td>
+            </tr>
+            <tr>
+              <td>Memory per item</td>
+              <td>1 ref (+ spare capacity)</td>
+              <td>1 <code>Node</code> object + value + <code>next</code></td>
+              <td>1 <code>Node</code> object + value + <code>next</code></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
-      <h3>Operation-Counting Experiment: Front Insert vs Middle Index Access</h3>
-      <p>Run the widget below to measure a <strong>single operation</strong> on a container already holding $n$ items: (1) inserting at index 0 of an array ($n + 1$ writes, $O(n)$), (2) walking to the middle node <code>n // 2</code> of a linked list ($O(n)$), and (3) prepending to a linked list ($2$ pointer updates, $O(1)$). Toggle <strong>Log-Log</strong> to compare the slopes.</p>
+      <p><strong>Real-time embedded nuance:</strong> In Python, creating a <code>Node(value)</code> allocates an object on Python's heap (fast in CPython's allocator, $O(1)$ amortized). On bare-metal microcontrollers without dynamic heap allocation, embedded engineers either use a pre-allocated static node pool or a fixed-capacity <code>RingBuffer</code> (Week 4).</p>
+
+      <h3>4.2 Real Instrumented Operation-Counting Experiment</h3>
+      <p>Every counter below increments inside the real loops performing the actual array shifts, pointer hops, and node-link updates (no hardcoded formulas!). Run the widget for a single operation on a structure holding $n$ items and verify empirically how <code>array_insert_front</code> and <code>linked_get_mid</code> grow linearly ($O(n)$) while <code>linked_prepend</code> stays flat at 2 pointer updates ($O(1)$).</p>
 
       <div class="opcount-widget" data-opcount
-           data-title="Week 03 Op-Count: Array front insert vs LinkedList get(mid) vs prepend"
+           data-title="Week 03 Op-Count: Array front shift vs LinkedList get(mid) vs prepend"
            data-fn="count_ops"
            data-sizes="16, 32, 64, 128, 256, 512"
-           data-default-refs="1,logn,n,nlogn,n2"
+           data-default-refs="1,n,n2"
            data-preview='{"sizes":[16,32,64,128,256,512],"series":{"array_insert_front":[17,33,65,129,257,513],"linked_get_mid":[9,17,33,65,129,257],"linked_prepend":[2,2,2,2,2,2]}}'>
         <pre><code>class Node:
-    def __init__(self, val, nxt=None):
-        self.val = val
-        self.next = nxt
+    def __init__(self, value, next_node=None):
+        self.value = value
+        self.next = next_node
 
 
 def count_ops(n):
-    # Build an n-node linked list
+    # Build an n-element array (with 1 spare slot) and an n-node linked list
+    arr = list(range(n)) + [None]
     head = None
     for i in range(n - 1, -1, -1):
         head = Node(i, head)
 
-    # 1. Array insert at index 0: shift n items right + write slot 0
-    array_front = n + 1
+    # 1. Real instrumented array insert at index 0: shift every element right
+    array_front = 0
+    for i in range(n, 0, -1):
+        arr[i] = arr[i - 1]
+        array_front += 1
+    arr[0] = -1
+    array_front += 1
 
-    # 2. LinkedList get(n // 2): walk pointers from head
+    # 2. Real instrumented LinkedList walk to middle index (n // 2)
     curr = head
-    linked_mid = 1
+    linked_mid = 1  # visited head
     for _ in range(n // 2):
         curr = curr.next
         linked_mid += 1
 
-    # 3. LinkedList prepend: link new.next = head; head = new
+    # 3. Real instrumented LinkedList prepend (2 actual reference writes)
+    linked_prepend = 0
     new_node = Node(-1)
     new_node.next = head
+    linked_prepend += 1
     head = new_node
-    linked_prepend = 2
+    linked_prepend += 1
 
     return {
         "array_insert_front": array_front,
@@ -497,9 +610,151 @@ def count_ops(n):
       </div>
     </section>
 
-    <!-- SECTION 7 -->
-    <section id="exercises" aria-labelledby="h-exercises">
-      <h2 id="h-exercises"><span class="sec-num">07</span>Exercises</h2>
+    <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
+    <section id="engineering" aria-labelledby="h-engineering">
+      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: <code>RobotTrail</code> Undo History</h2>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Applied Scenario &mdash; Teach-Pendant Waypoint Trail</span>
+        <p>While jogging a 6-DOF robot arm through a pick-and-place sequence, each saved pose is prepended onto a <code>RobotTrail</code> backed by our <code>LinkedList</code>. Recording a new pose or pressing <strong>Undo</strong> updates only the head pointer in $O(1)$ time with zero shifting, while <code>delete_waypoint(pose)</code> removes a mistaught intermediate pose anywhere in the trail.</p>
+      </div>
+
+      <div class="py-cell" data-py-cell data-title="Lab 3.2: Canonical RobotTrail built on LinkedList + Tests with assert">
+        <pre><code>class Node:
+    def __init__(self, value, next_node=None):
+        self.value = value
+        self.next = next_node
+
+
+class LinkedList:
+    def __init__(self):
+        self.head = None
+        self._size = 0
+
+    def __len__(self):
+        return self._size
+
+    def prepend(self, value):
+        self.head = Node(value, self.head)
+        self._size += 1
+
+    def pop_head(self):
+        if self.head is None:
+            return None
+        val = self.head.value
+        self.head = self.head.next
+        self._size -= 1
+        return val
+
+    def delete(self, value):
+        prev = None
+        curr = self.head
+        while curr is not None:
+            if curr.value == value:
+                if prev is None:
+                    self.head = curr.next
+                else:
+                    prev.next = curr.next
+                self._size -= 1
+                return True
+            prev = curr
+            curr = curr.next
+        return False
+
+    def to_list(self):
+        out = []
+        curr = self.head
+        while curr is not None:
+            out.append(curr.value)
+            curr = curr.next
+        return out
+
+
+class RobotTrail:
+    """Stores taught robot waypoints newest-first using a LinkedList."""
+
+    def __init__(self):
+        self._chain = LinkedList()
+
+    def record(self, pose):
+        self._chain.prepend(pose)
+
+    def undo(self):
+        return self._chain.pop_head()
+
+    def delete_waypoint(self, pose):
+        return self._chain.delete(pose)
+
+    def to_list(self):
+        return self._chain.to_list()
+
+    def __len__(self):
+        return len(self._chain)
+
+
+# --- Tests with assert ---
+trail = RobotTrail()
+assert trail.undo() is None and len(trail) == 0
+
+for pose in ["HOME", "APPROACH", "GRASP", "LIFT"]:
+    trail.record(pose)
+assert trail.to_list() == ["LIFT", "GRASP", "APPROACH", "HOME"]
+assert trail.undo() == "LIFT"
+assert trail.undo() == "GRASP"
+
+trail.record("GRASP_FIX")
+assert trail.delete_waypoint("APPROACH") is True
+assert trail.delete_waypoint("UNKNOWN") is False
+assert trail.to_list() == ["GRASP_FIX", "HOME"] and len(trail) == 2
+
+print("Lab 3.2: all RobotTrail assert tests passed!")
+print("  active trail (newest -&gt; oldest):", trail.to_list())
+</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
+    <section id="pyquest" aria-labelledby="h-pyquest">
+      <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
+      <p>Complete the 4 <strong>CORE</strong> missions during the 1-hour in-class PyQuest lab (50 minutes total), then work through <strong>PRACTICE</strong> and <strong>CHALLENGE</strong> outside class.</p>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
+          <div class="value">Finish in lab</div>
+          <ul>
+            <li><code>dsa-w03-build-linked-list</code>: <code>Node</code> &amp; <code>LinkedList</code> core (15 min)</li>
+            <li><code>dsa-w03-trace-pointers</code>: Watch &amp; fix broken head rewire (10 min)</li>
+            <li><code>dsa-w03-build-robot-trail</code>: Build <code>RobotTrail</code> (15 min)</li>
+            <li><code>dsa-w03-predict-lost-pointer</code>: Self-cycle vs clean splice (10 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#world-w3">Open Week 3 CORE &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 30 min)</span>
+          <div class="value">Reinforce edge cases</div>
+          <ul>
+            <li><code>dsa-w03-prac-edge-delete</code>: <code>pop_head()</code> &amp; <code>delete_all()</code> (10 min)</li>
+            <li><code>dsa-w03-prac-insert-after</code>: <code>insert_after(target, value)</code> (10 min)</li>
+            <li><code>dsa-w03-prac-trace-delete-head</code>: Head vs middle deletion trace (10 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#trace-it">Open Trace It &rarr;</a>
+        </div>
+
+        <div class="info-card">
+          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 35 min)</span>
+          <div class="value">Pointer mastery</div>
+          <ul>
+            <li><code>dsa-w03-chal-beat-prepend</code>: $O(1)$ <code>prepend</code> vs <code>list.insert(0)</code> (15 min)</li>
+            <li><code>dsa-w03-chal-reverse-inplace</code>: 3-pointer in-place <code>reverse()</code> (20 min)</li>
+          </ul>
+          <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
+        </div>
+      </div>
+
+      <h3>Written &amp; Coding Exercises</h3>
+      <p>Filter by difficulty while studying. All difficulty levels appear automatically when you print this page.</p>
 
       <section class="exercise-bank" aria-label="Week 03 exercises">
         <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
@@ -515,12 +770,12 @@ def count_ops(n):
             <span class="level-badge level-basic">Basic</span>
             <h3 class="exercise-title">Exercise 1: Trace a 3-node deletion by hand</h3>
           </div>
-          <p>Draw the chain <code>head -&gt; [5] -&gt; [10] -&gt; [15 | None] &lt;- tail</code>. Show the exact pointer updates to delete (a) <code>5</code> and (b) <code>15</code> from the original chain.</p>
+          <p>Draw <code>head -&gt; [5] -&gt; [10] -&gt; [15 | None]</code>. Show the exact pointer updates to delete (a) <code>5</code> and (b) <code>15</code> from the original chain.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <ul>
-              <li>(a) Deleting <code>5</code> (head): set <code>head = head.next</code> (now points to <code>10</code>); <code>tail</code> remains <code>15</code>. Result: <code>[10] -&gt; [15 | None]</code>.</li>
-              <li>(b) Deleting <code>15</code> (tail): walk to predecessor <code>prev = [10]</code>, set <code>prev.next = None</code>, and update <code>tail = prev</code>. Result: <code>[5] -&gt; [10 | None]</code>.</li>
+              <li>(a) Deleting <code>5</code> (head): update <code>self.head = self.head.next</code> (now points to <code>[10]</code>). Chain becomes <code>[10] -&gt; [15 | None]</code>.</li>
+              <li>(b) Deleting <code>15</code> (last node): walk with <code>prev</code> to <code>[10]</code> and set <code>prev.next = None</code>. Chain becomes <code>[5] -&gt; [10 | None]</code>.</li>
             </ul>
           </details>
         </article>
@@ -528,203 +783,226 @@ def count_ops(n):
         <article class="exercise" data-level="basic">
           <div class="exercise-head">
             <span class="level-badge level-basic">Basic</span>
-            <h3 class="exercise-title">Exercise 2: Count nodes matching a threshold</h3>
+            <h3 class="exercise-title">Exercise 2: Count nodes above a threshold</h3>
           </div>
-          <p>Write a method <code>count_above(self, limit)</code> on <code>LinkedList</code> that traverses the chain once and returns how many node values exceed <code>limit</code>. What is its Big-O time and extra space?</p>
+          <p>Write a method <code>count_above(self, limit)</code> on <code>LinkedList</code> that traverses the chain once and returns how many node values exceed <code>limit</code>. What are its time and extra-space bounds?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def count_above(self, limit):
     count = 0
     curr = self.head
     while curr is not None:
-        if curr.value > limit:
+        if curr.value &gt; limit:
             count += 1
         curr = curr.next
     return count</code></pre>
-            <p>Time complexity: $O(n)$ (visits every node once). Extra space: $O(1)$ (only <code>count</code> and <code>curr</code>).</p>
+            <p>Time: $O(n)$ (visits every node once). Extra space: $O(1)$ (only <code>count</code> and <code>curr</code>).</p>
           </details>
         </article>
 
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 3: Reverse a singly linked list in place</h3>
+            <h3 class="exercise-title">Exercise 3: Add optional <code>self.tail</code> to <code>LinkedList</code></h3>
           </div>
-          <p>Write a method <code>reverse(self)</code> that reverses all <code>.next</code> pointers in a single pass with $O(1)$ extra space (no Python list copy) and updates both <code>head</code> and <code>tail</code>.</p>
+          <p>Suppose you extend <code>LinkedList</code> with <code>self.tail = None</code> so <code>append(value)</code> runs in $O(1)$. List the three edge cases in <code>prepend</code>, <code>pop_head</code>, and <code>delete</code> where forgetting to update <code>self.tail</code> causes a bug.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <pre><code>def reverse(self):
-    prev = None
-    curr = self.head
-    self.tail = self.head
-    while curr is not None:
-        nxt = curr.next   # save next node before breaking link
-        curr.next = prev  # reverse arrow
-        prev = curr
-        curr = nxt
-    self.head = prev</code></pre>
-            <p>Each node's <code>next</code> pointer is updated once: $O(n)$ time and $O(1)$ extra space.</p>
+            <ol>
+              <li><code>prepend</code> into an empty list: must also set <code>self.tail = new_node</code>.</li>
+              <li><code>pop_head</code> removing the only remaining node (<code>self.head</code> becomes <code>None</code>): must reset <code>self.tail = None</code>.</li>
+              <li><code>delete</code> removing the current tail node (<code>curr is self.tail</code>): must set <code>self.tail = prev</code>.</li>
+            </ol>
           </details>
         </article>
 
         <article class="exercise" data-level="standard">
           <div class="exercise-head">
             <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 4: Add a <code>redo</code> chain to <code>RobotUndoTrail</code></h3>
+            <h3 class="exercise-title">Exercise 4: Add an $O(1)$ <code>redo</code> chain to <code>RobotTrail</code></h3>
           </div>
-          <p>Extend <code>RobotUndoTrail</code> with a second head pointer <code>self.redo_head</code>. When <code>undo()</code> removes a node from <code>head</code>, push it onto <code>redo_head</code>. Calling <code>redo()</code> moves it back; calling <code>record()</code> clears <code>redo_head = None</code>.</p>
+          <p>Extend <code>RobotTrail</code> with a second head pointer <code>self._redo = LinkedList()</code>. When <code>undo()</code> pops a pose from <code>self._chain</code>, prepend it onto <code>self._redo</code>; calling <code>redo()</code> moves it back; calling <code>record()</code> clears <code>self._redo</code>.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def undo(self):
-    if self.head is None:
-        return None
-    node = self.head
-    self.head = node.next
-    node.next = self.redo_head
-    self.redo_head = node
-    self._size -= 1
-    return node
+    pose = self._chain.pop_head()
+    if pose is not None:
+        self._redo.prepend(pose)
+    return pose
 
 def redo(self):
-    if self.redo_head is None:
-        return None
-    node = self.redo_head
-    self.redo_head = node.next
-    node.next = self.head
-    self.head = node
-    self._size += 1
-    return node</code></pre>
-            <p>Both <code>undo()</code> and <code>redo()</code> reuse the exact same <code>PoseNode</code> objects in $O(1)$ with zero memory allocation!</p>
+    pose = self._redo.pop_head()
+    if pose is not None:
+        self._chain.prepend(pose)
+    return pose</code></pre>
+            <p>Both <code>undo()</code> and <code>redo()</code> run in $O(1)$ worst-case time.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 5: Detect a corrupted pointer cycle</h3>
+            <h3 class="exercise-title">Exercise 5 (Challenge): Detect a corrupted pointer cycle (Floyd's two-pointer check)</h3>
           </div>
-          <p>Suppose a bug accidentally sets <code>tail.next = some_earlier_node</code>, forming a loop. Write a function <code>has_cycle(head)</code> using Floyd's slow-and-fast pointer method (<code>slow</code> moves 1 step, <code>fast</code> moves 2 steps) in $O(n)$ time and $O(1)$ extra space.</p>
+          <p><em>Optional challenge:</em> Suppose a bug accidentally links a node back to an earlier node, creating a loop so <code>while curr is not None:</code> runs forever. Write <code>has_cycle(head)</code> using two pointers (<code>slow</code> advances 1 link per step, <code>fast</code> advances 2 links per step) in $O(n)$ time and $O(1)$ extra space.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def has_cycle(head):
-    slow = fast = head
+    slow = head
+    fast = head
     while fast is not None and fast.next is not None:
         slow = slow.next
         fast = fast.next.next
         if slow is fast:
             return True
     return False</code></pre>
-            <p>If there is no cycle, <code>fast</code> reaches <code>None</code>. If there is a cycle, <code>fast</code> closes the gap on <code>slow</code> by 1 node per iteration, guaranteeing a meeting inside the loop in $O(n)$ steps.</p>
+            <p>If there is no cycle, <code>fast</code> reaches <code>None</code>. If there is a cycle, <code>fast</code> closes the distance to <code>slow</code> by 1 node each iteration, guaranteeing they point to the same object (<code>slow is fast</code>) in $O(n)$ steps.</p>
           </details>
         </article>
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head">
             <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 6: Why does a singly linked list still need $O(n)$ for <code>delete_last()</code>?</h3>
+            <h3 class="exercise-title">Exercise 6: Why does a singly linked list still need $O(n)$ to delete the last node?</h3>
           </div>
-          <p>Even when <code>LinkedList</code> stores a <code>self.tail</code> pointer, explain why removing the last node cannot be done in $O(1)$, and specify what single extra attribute in <code>Node</code> makes it $O(1)$.</p>
+          <p>Even if <code>LinkedList</code> stores <code>self.tail</code>, explain why removing the last node cannot be done in $O(1)$ &mdash; and name the single extra pointer per <code>Node</code> that makes it $O(1)$.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Removing <code>tail</code> requires updating the second-to-last node's <code>.next</code> pointer to <code>None</code> and setting <code>self.tail</code> to that predecessor. In a singly linked list, links point forward only, so finding the predecessor requires walking $n - 1$ links from <code>head</code> ($O(n)$). Adding a <code>self.prev</code> reference on each <code>Node</code> (a doubly linked list) lets you reach <code>self.tail.prev</code> directly in $O(1)$.</p>
+            <p>Unlinking <code>tail</code> requires setting the second-to-last node's <code>.next</code> to <code>None</code> and updating <code>self.tail</code> to that predecessor. In a singly linked list, links point forward only, so finding the predecessor takes $n - 1$ hops from <code>head</code> ($O(n)$). Adding a backward <code>self.prev</code> reference on every <code>Node</code> (a <strong>doubly linked list</strong>) reaches <code>self.tail.prev</code> in $O(1)$.</p>
           </details>
         </article>
       </section>
+
+      <!-- 16. COMMON MISTAKES -->
+      <div class="callout callout-warn">
+        <span class="callout-label">Common Mistakes to Avoid</span>
+        <ul>
+          <li><strong>Reversing prepend assignments:</strong> Writing <code>self.head = new_node</code> <em>before</em> <code>new_node.next = self.head</code> drops the rest of the list and points <code>new_node.next</code> back to itself (an infinite self-cycle!). Always link <code>new_node.next = self.head</code> first.</li>
+          <li><strong>Using <code>if</code> instead of <code>while</code> for head matches in <code>delete_all</code>:</strong> If two or more matching values sit at the front of the list (<code>[7, 7, 10]</code>), an <code>if</code> removes only the first one. Strip consecutive head matches with a <code>while</code> loop first.</li>
+          <li><strong>Dereferencing <code>None</code> on empty or 1-node lists:</strong> Always check <code>if self.head is None:</code> before touching <code>self.head.value</code> or <code>self.head.next</code>, and remember our contract: <code>pop_head()</code> returns <code>None</code> on an empty list.</li>
+          <li><strong>Forgetting to decrement <code>self._size</code> on deletions:</strong> Every successful <code>pop_head</code>, <code>delete</code>, or <code>delete_all</code> unlink must decrement <code>self._size</code> so <code>len(ll)</code> stays accurate.</li>
+        </ul>
+      </div>
     </section>
 
-    <!-- SECTION 8 -->
-    <section id="self-check" aria-labelledby="h-self-check">
-      <h2 id="h-self-check"><span class="sec-num">08</span>Self-Check</h2>
+    <!-- SECTION 07: WEEK SUMMARY -->
+    <section id="summary" aria-labelledby="h-summary">
+      <h2 id="h-summary"><span class="sec-num">07</span>Week Summary</h2>
+      <div class="objectives">
+        <span class="box-label">5 Key Takeaways</span>
+        <ul>
+          <li>A singly linked list chains <code>Node(value, next_node=None)</code> objects through references (<code>a.next -&gt; b</code>) instead of storing items in contiguous array slots.</li>
+          <li>Pointer assignment order is sacred: save or attach outgoing links <em>before</em> overwriting <code>self.head</code> or <code>curr.next</code>.</li>
+          <li>Our canonical <code>LinkedList</code> returns <code>None</code> from <code>pop_head()</code> on empty lists, strips consecutive head matches in <code>delete_all()</code> with a <code>while</code> loop, and reverses all links in place in $O(n)$ time and $O(1)$ space.</li>
+          <li>Linked lists beat dynamic arrays on front insert/remove ($O(1)$ vs $O(n)$ shifts), while arrays beat linked lists on indexed access ($O(1)$ vs $O(n)$ pointer hops) and compact memory.</li>
+          <li>Adding an optional <code>self.tail</code> pointer gives $O(1)$ <code>append</code>, provided every empty-insert and tail-delete edge case keeps <code>self.tail</code> synchronized.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 08: EXIT QUESTION + SELF-CHECK + HONEST PROJECT STUDIO BOX -->
+    <section id="exit-check" aria-labelledby="h-exit-check">
+      <h2 id="h-exit-check"><span class="sec-num">08</span>Exit Question &amp; Self-Check</h2>
+
+      <div class="callout callout-tip">
+        <span class="callout-label">Exit Question (No Python Syntax Required)</span>
+        <p>A teammate wants to store $50{,}000$ recorded temperature samples inside a singly linked list so they can jump straight to sample #25,000 by index, arguing: <em>&ldquo;Linked lists are faster than arrays because they never have to resize.&rdquo;</em></p>
+        <p>In 2&ndash;3 plain sentences, explain why a dynamic array is the better choice for indexed lookups here &mdash; and describe one workload where a linked list <em>does</em> beat a dynamic array.</p>
+        <details class="solution-toggle">
+          <summary>Show rubric &amp; sample answer</summary>
+          <p><strong>Sample answer:</strong> A singly linked list has no contiguous index formula, so reaching sample #25,000 requires walking 25,000 pointer links ($O(n)$), whereas a dynamic array computes the address in one step ($O(1)$) and uses less memory per item. A linked list beats a dynamic array when the workload repeatedly inserts or deletes at the front (or right after a known node), where pointer rewiring takes strict $O(1)$ worst-case time instead of shifting $O(n)$ array elements.</p>
+        </details>
+      </div>
 
       <section class="self-check" data-self-check aria-labelledby="sc-w3-heading">
         <div class="sc-head">
           <h3 id="sc-w3-heading">Week 03 Self-Check</h3>
-          <p>Check each answer individually or click Check all at the bottom.</p>
+          <p>Answer each question and click Check (or Check all at the bottom) to reveal the worked explanation.</p>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="b">
-          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which sequence of statements correctly prepends <code>new_node</code> to a non-empty singly linked list without losing the existing nodes?</p>
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> Which order of statements correctly prepends <code>new_node</code> to a non-empty singly linked list without losing existing nodes?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w3_q1" value="a"> <code>self.head = new_node; new_node.next = self.head</code></label>
             <label class="sc-choice"><input type="radio" name="w3_q1" value="b"> <code>new_node.next = self.head; self.head = new_node</code></label>
             <label class="sc-choice"><input type="radio" name="w3_q1" value="c"> <code>self.head.next = new_node; self.head = new_node</code></label>
           </div>
           <div class="sc-solution">
-            <p>Point <code>new_node.next</code> to the current <code>self.head</code> first, then move <code>self.head</code> to <code>new_node</code>. Reversing the two lines overwrites <code>self.head</code> and creates a self-loop.</p>
+            <p>Link <code>new_node.next</code> to the existing <code>self.head</code> first, then move <code>self.head</code> to <code>new_node</code>. Reversing those lines creates a self-loop and drops the rest of the chain.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="400" data-tol="0" data-unit="hops">
-          <p class="sc-prompt"><span class="sc-num">Q2.</span> A singly linked list stores $n = 1{,}000$ nodes indexed $0$ to $999$. Starting at <code>head</code> (index $0$), how many <code>.next</code> pointer hops are needed to reach index $400$?</p>
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> A singly linked list stores $n = 1{,}000$ nodes indexed $0$ through $999$. Starting at <code>self.head</code> (index $0$), how many <code>.next</code> pointer hops are needed to reach index $400$?</p>
           <div class="sc-solution">
-            <p>Starting at index $0$, each <code>curr = curr.next</code> advances the index by $1$, so reaching index $400$ takes exactly $400$ pointer hops ($O(n)$).</p>
+            <p>Each <code>curr = curr.next</code> advances the index by $1$, so reaching index $400$ requires exactly $400$ pointer hops ($O(n)$).</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="c">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> Which operation is asymptotically faster on a singly linked list (with <code>head</code> and <code>tail</code>) than on a Python <code>list</code>?</p>
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> In our canonical Week 3 <code>LinkedList</code>, what does <code>pop_head()</code> return when called on an empty list?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w3_q3" value="a"> Reading element at index $i$.</label>
-            <label class="sc-choice"><input type="radio" name="w3_q3" value="b"> Searching for an unsorted target value.</label>
-            <label class="sc-choice"><input type="radio" name="w3_q3" value="c"> Deleting the first element at the front.</label>
+            <label class="sc-choice"><input type="radio" name="w3_q3" value="a"> It raises <code>IndexError</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w3_q3" value="b"> It returns <code>0</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w3_q3" value="c"> It returns <code>None</code>.</label>
           </div>
           <div class="sc-solution">
-            <p>Deleting the first element in a linked list updates <code>head = head.next</code> in $O(1)$, while <code>list.pop(0)</code> shifts all $n - 1$ remaining elements in $O(n)$.</p>
+            <p>Our canonical Week 3 contract unifies <code>pop_head()</code> to return <code>None</code> on an empty list (matching <code>RobotTrail.undo()</code> and PyQuest Week 3).</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="O(1)|1">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the time complexity of <code>append(value)</code> on a singly linked list that maintains both <code>self.head</code> and <code>self.tail</code> pointers?</p>
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the worst-case time complexity of <code>prepend(value)</code> on a singly linked list of length $n$?</p>
           <div class="sc-solution">
-            <p>With a <code>self.tail</code> pointer, appending attaches <code>self.tail.next = new_node</code> and updates <code>self.tail = new_node</code> in $O(1)$ without traversing the list.</p>
+            <p>Prepending allocates one <code>Node</code> and updates two references (<code>new_node.next</code> and <code>self.head</code>): strict $O(1)$ worst-case regardless of $n$.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="mcq" data-answer="a">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> In a singly linked list storing <code>head</code> and <code>tail</code>, you delete the only node in a 1-node list. What must <code>self.tail</code> become?</p>
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> In a head-only <code>LinkedList</code> (without <code>self.tail</code>), what is the time complexity of <code>append(value)</code>, and how does adding <code>self.tail</code> change it?</p>
           <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w3_q5" value="a"> <code>None</code></label>
-            <label class="sc-choice"><input type="radio" name="w3_q5" value="b"> Unchanged (it still points to the deleted node)</label>
-            <label class="sc-choice"><input type="radio" name="w3_q5" value="c"> <code>0</code></label>
+            <label class="sc-choice"><input type="radio" name="w3_q5" value="a"> $O(n)$ head-only; drops to $O(1)$ worst-case with <code>self.tail</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w3_q5" value="b"> $O(1)$ head-only; becomes $O(n)$ with <code>self.tail</code>.</label>
+            <label class="sc-choice"><input type="radio" name="w3_q5" value="c"> $O(n)$ in both cases.</label>
           </div>
           <div class="sc-solution">
-            <p>When the list becomes empty (<code>self.head is None</code>), <code>self.tail</code> must also be reset to <code>None</code>; otherwise the next <code>append()</code> attaches to a deleted node.</p>
+            <p>Without <code>self.tail</code>, <code>append</code> walks all $n$ nodes to reach the end ($O(n)$). Storing <code>self.tail</code> attaches directly to <code>self.tail.next</code> in $O(1)$.</p>
           </div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="O(n)|n">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the time complexity of removing the <em>last</em> node from a singly linked list of length $n$ (even if <code>self.tail</code> is stored)?</p>
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> What is the time complexity of removing the <em>last</em> node of a singly linked list of length $n$ (even if <code>self.tail</code> is stored)?</p>
           <div class="sc-solution">
-            <p>Because a singly linked list has no backward links, finding the node before <code>self.tail</code> requires traversing $n - 1$ nodes from <code>head</code>: $O(n)$.</p>
+            <p>Singly linked nodes have no backward <code>prev</code> pointer, so locating the second-to-last node takes $n - 1$ hops from <code>head</code>: $O(n)$.</p>
           </div>
         </div>
       </section>
+
+      <section class="project-step-box" aria-labelledby="project-step-heading">
+        <div class="project-step-head">
+          <span class="project-step-tag">Project Studio &middot; Week 03</span>
+          <span class="project-step-due">Project Studio (No PyQuest Submission This Week)</span>
+        </div>
+        <h3 id="project-step-heading">Finalize linear interfaces &amp; edge-case tests before Milestone 1</h3>
+        <p>Use this week's 1-hour supervised studio to finish preparing for <strong>Milestone 1 (<code>w04_naive</code>, due next week in Week 4)</strong>:</p>
+        <ul>
+          <li>Check whether any undo history or front-removal step in your project maps cleanly to a linked list vs a dynamic array.</li>
+          <li>Write 4&ndash;6 small <code>assert</code> checks (empty input, single record, duplicate/missing keys) against your public project sample.</li>
+          <li>Confirm your naive baseline methods match the exact <code>run_step(dataset)</code> return keys in your project specification.</li>
+        </ul>
+        <div class="project-step-actions">
+          <a class="btn btn-sm" href="../projects/">Open project specifications</a>
+          <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Open Project Lab in PyQuest</a>
+        </div>
+        <p class="project-step-note">Semester project milestones are submitted in PyQuest across 5 checkpoints (Weeks 4, 8, 11, 13, and 14), alongside random 3&ndash;4 minute studio demos and your Week 14 live presentation.</p>
+      </section>
+
+      <nav class="week-nav" aria-label="Lesson navigation">
+        <a href="../w2/">&larr; Week 02: Python Object Model &amp; Dynamic Arrays</a>
+        <a href="../">Course home</a>
+        <a href="../w4/">Week 04: Stack, Queue, Deque &amp; Ring Buffer &rarr;</a>
+      </nav>
     </section>
-
-
-    <section class="project-step-box" aria-labelledby="project-step-heading">
-      <div class="project-step-head">
-        <span class="project-step-tag">Project step &middot; Week 03</span>
-        <span class="project-step-due">Due before next class in PyQuest</span>
-      </div>
-      <h3 id="project-step-heading">Finalize linear container interfaces &amp; sample test cases</h3>
-      <p>Prepare your project's API before implementing the full naive baseline next week:</p>
-      <ul>
-        <li>Verify whether any part of your project (such as undo/redo history or front removals) benefits from a <code>Node</code>-based linked trail.</li>
-        <li>Write 4&ndash;6 small edge-case checks (empty input, single record, duplicate/missing key) for your public sample.</li>
-      </ul>
-      <div class="project-step-actions">
-        <a class="btn btn-sm" href="../projects/">Open project specifications</a>
-        <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
-      </div>
-      <p class="project-step-note">No solutions are posted here. Your step is checked in PyQuest on your own dataset, and you may be drawn at random for a 3&ndash;4 minute live code check.</p>
-    </section>
-
-    <nav class="week-nav" aria-label="Lesson navigation">
-      <a href="../w2/">&larr; Week 02: Arrays &amp; Built-in Costs</a>
-      <a href="../">Course home</a>
-      <a href="../w4/">Week 04: Stack, Queue &amp; Deque &rarr;</a>
-    </nav>
   </main>
 
   <footer class="site-footer">

@@ -27,11 +27,12 @@
     <div class="topbar-inner">
       <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 10</span></span></a>
       <nav class="topbar-nav" aria-label="Project navigation">
-        <a class="nav-link" href="index.html">All Projects</a>
-        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../index.html">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
-        <a class="nav-link" href="?print=1">Print view</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="../print.html">Print packet</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#projects">PyQuest</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
       </nav>
@@ -49,7 +50,7 @@
         <span class="chip">Graded in PyQuest</span>
       </div>
       <div class="btn-row">
-        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn" href="/courses/pyquest/dsa/#projects">Submit step in PyQuest</a>
         <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
         <a class="btn btn-ghost" href="../index.html">DSA Home</a>
       </div>
@@ -75,7 +76,7 @@
     <section id="goal" aria-labelledby="h-goal">
       <h2 id="h-goal"><span class="sec-num">01</span>Goal &amp; Complexity Trajectory</h2>
       <p>An automated robotic welding cell receives chassis frames, brackets, and urgent rework assemblies. Each job specifies a priority (<code>1</code> = urgent rework .. <code>4</code> = standard batch), arrival time, required weld temperature (<code>&deg;C</code>), fixture ID, and cycle duration. In addition to priority dispatching, the cell controller checks thermal cooldown sequences (using a monotonic stack for "next hotter pass") and routes parts through cell handoff stations.</p>
-      <p>You will measure how plain Python list shifts and linear scans degrade to <code>O(n&sup2;)</code>, then prove <code>O(1)</code> deque/hash lookups and <code>O(log n)</code> binary min-heap dispatching across growing shift sizes <code>n</code>.</p>
+      <p>You will measure how plain Python list shifts and linear scans degrade to <code>O(n&sup2;)</code>, then justify empirically <code>O(1)</code> deque and <code>O(1)</code> expected hash lookups plus <code>O(log n)</code> binary min-heap dispatching across growing shift sizes <code>n</code>.</p>
 
       <div class="table-wrap">
         <table>
@@ -106,9 +107,9 @@
             <tr>
               <td>Lookup job / fixture status</td>
               <td><code>O(n)</code> linear scan</td>
-              <td><code>O(1)</code> average hash map</td>
-              <td><code>O(1)</code> average hash map</td>
-              <td><code>O(1)</code></td>
+              <td><code>O(1)</code> expected hash map</td>
+              <td><code>O(1)</code> expected hash map</td>
+              <td><code>O(1)</code> expected</td>
             </tr>
             <tr>
               <td>Jobs in temperature band <code>[T1, T2]</code></td>
@@ -138,7 +139,7 @@
 
     <section id="steps" aria-labelledby="h-steps">
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
-      <p>Complete each step and verify it on your private dataset in <a href="/courses/pyquest/dsa/">PyQuest</a> before the next class.</p>
+      <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
       <ol class="step-timeline">
         <li class="step-item">
@@ -150,7 +151,7 @@
         <li class="step-item">
           <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Deque, Monotonic Stack &amp; Hash Job Registry</div>
           <div class="step-body">
-            <p>Upgrade FIFO to <code>collections.deque</code> (<a href="../w4/">W04</a>) and "next hotter pass" to a single-pass monotonic <code>Stack</code> (<code>O(n)</code>). Add a hash table (<a href="../w8/">Week 08</a>) indexed by <code>job_id</code> and <code>fixture_id</code> for <code>O(1)</code> status lookup and cancellation, and compare merge-sort batch schedules (<a href="../w7/">Week 07</a>) against naive lists.</p>
+            <p>Upgrade FIFO to <code>collections.deque</code> (<a href="../w4/">W04</a>) and "next hotter pass" to a single-pass monotonic <code>Stack</code> (<code>O(n)</code>). Add a hash table (<a href="../w8/">Week 08</a>) indexed by <code>job_id</code> and <code>fixture_id</code> for <code>O(1)</code> expected status lookup and cancellation, and compare merge-sort batch schedules (<a href="../w7/">Week 07</a>) against naive lists.</p>
           </div>
         </li>
         <li class="step-item">
@@ -172,6 +173,23 @@
           </div>
         </li>
       </ol>
+      <div class="callout callout-tip">
+        <span class="callout-label">Pattern Hint &mdash; Monotonic Stack for Next Hotter Weld Pass (10-Line Sketch)</span>
+        <p>Keep a <code>Stack</code> (Python <code>list</code>) of indices still waiting for a strictly hotter future weld pass. Whenever a hotter temperature arrives, pop every cooler waiting index and record the current index as its answer; each index is pushed once and popped at most once, giving <code>O(n)</code> total work:</p>
+        <pre><code>def next_hotter_hint(temps):
+    ans = [-1] * len(temps)
+    waiting = []                      # monotonic decreasing stack of indices
+    for i, t in enumerate(temps):
+        while waiting and temps[waiting[-1]] &lt; t:
+            prev = waiting.pop()      # i is the first hotter pass after prev
+            ans[prev] = i
+        waiting.append(i)
+    return ans</code></pre>
+      </div>
+      <div class="callout callout-prereq">
+        <span class="callout-label">Scope Boundary &mdash; Unweighted Graphs Only (Year 3 AA Handoff)</span>
+        <p>All graph tasks in DSA use <strong>unweighted BFS and DFS</strong> (every edge or grid move has unit cost <code>1</code>, measuring fewest hops, reachability, cycles, or connected components). Weighted travel times, edge weights, Dijkstra's algorithm, A* search, minimum spanning trees, and dynamic programming belong to third-year <a href="../../../aa/">Algorithm Analysis (AA)</a>.</p>
+      </div>
     </section>
 
     <section id="data-format" aria-labelledby="h-data">
@@ -310,12 +328,12 @@ class HeapWeldingScheduler:
         raise NotImplementedError
 
     def enqueue(self, job):
-        """O(1) hash insert + O(log n) min-heap push + BST insert."""
+        """O(1) expected hash insert + O(log n) min-heap push + BST insert."""
         # TODO (Weeks 8, 9, 11): insert job cleanly
         raise NotImplementedError
 
     def cancel(self, job_id):
-        """O(1) lazy cancellation via self.by_id."""
+        """O(1) expected lazy cancellation via self.by_id."""
         # TODO (Week 8): mark job.cancelled = True
         raise NotImplementedError
 
@@ -330,7 +348,7 @@ class HeapWeldingScheduler:
         raise NotImplementedError
 
     def jobs_in_temp_band(self, t_lo, t_hi):
-        """Pruned BST range query returning jobs with t_lo <= weld_temp_c <= t_hi."""
+        """Pruned BST range query returning jobs with t_lo &lt;= weld_temp_c &lt;= t_hi."""
         # TODO (Week 11): pruned in-order BST walk
         raise NotImplementedError
 

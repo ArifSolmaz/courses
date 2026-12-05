@@ -27,11 +27,12 @@
     <div class="topbar-inner">
       <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Project 09</span></span></a>
       <nav class="topbar-nav" aria-label="Project navigation">
-        <a class="nav-link" href="index.html">All Projects</a>
-        <a class="nav-link" href="../index.html">Course Home</a>
+        <a class="nav-link" href="../index.html">Home</a>
         <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/">PyQuest</a>
-        <a class="nav-link" href="?print=1">Print view</a>
+        <a class="nav-link" href="index.html">Projects</a>
+        <a class="nav-link" href="../exam-prep/">Exam prep</a>
+        <a class="nav-link" href="../print.html">Print packet</a>
+        <a class="nav-link" href="/courses/pyquest/dsa/#projects">PyQuest</a>
         <button class="nav-btn" type="button" data-print-page>Print</button>
         <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
       </nav>
@@ -49,7 +50,7 @@
         <span class="chip">Graded in PyQuest</span>
       </div>
       <div class="btn-row">
-        <a class="btn" href="/courses/pyquest/dsa/">Submit step in PyQuest</a>
+        <a class="btn" href="/courses/pyquest/dsa/#projects">Submit step in PyQuest</a>
         <a class="btn btn-secondary" href="index.html">All 12 DSA Projects</a>
         <a class="btn btn-ghost" href="../index.html">DSA Home</a>
       </div>
@@ -92,8 +93,8 @@
             <tr>
               <td>Submit floor call (dedup)</td>
               <td><code>O(n)</code> scan for duplicate</td>
-              <td><code>O(1)</code> set + <code>O(n)</code> insert</td>
-              <td><code>O(1)</code> set + <code>O(log n)</code> push</td>
+              <td><code>O(1)</code> expected set + <code>O(n)</code> insert</td>
+              <td><code>O(1)</code> expected set + <code>O(log n)</code> push</td>
               <td><code>O(log n)</code></td>
             </tr>
             <tr>
@@ -106,9 +107,9 @@
             <tr>
               <td>Cancel pending floor call</td>
               <td><code>O(n)</code> scan + shift</td>
-              <td><code>O(1)</code> active set check</td>
-              <td><code>O(1)</code> lazy cancel set</td>
-              <td><code>O(1)</code></td>
+              <td><code>O(1)</code> expected active set</td>
+              <td><code>O(1)</code> expected lazy cancel</td>
+              <td><code>O(1)</code> expected</td>
             </tr>
             <tr>
               <td>Floors served in window <code>[f1, f2]</code></td>
@@ -131,7 +132,7 @@
 
     <section id="steps" aria-labelledby="h-steps">
       <h2 id="h-steps"><span class="sec-num">02</span>Weekly Steps</h2>
-      <p>Complete each weekly step and test on your private dataset in <a href="/courses/pyquest/dsa/">PyQuest</a> before the next class.</p>
+      <p>Complete the 5 PyQuest project milestones (Week 4, Weeks 7&ndash;8, Weeks 9&ndash;11, Weeks 12&ndash;13, and Week 14) on your personal dataset in <a href="/courses/pyquest/dsa/#projects">PyQuest</a>, supported by weekly studio sessions and random 3&ndash;4 minute in-class demos. No solutions are posted.</p>
 
       <ol class="step-timeline">
         <li class="step-item">
@@ -143,7 +144,7 @@
         <li class="step-item">
           <div class="step-week"><a href="../w7/">Week 07</a> &ndash; <a href="../w8/">Week 08</a> &middot; Hash Deduplication &amp; Sorted Floor Search</div>
           <div class="step-body">
-            <p>Add a hash <code>set</code> / <code>dict</code> (<a href="../w8/">Week 08</a>) for <code>O(1)</code> duplicate-button suppression and <code>O(1)</code> cancellation. Compare a sorted floor list with binary search (<a href="../w6/">W06</a>/<a href="../w7/">W07</a>) to locate the successor/predecessor floor against the Week 4 scan, explicitly counting the <code>O(n)</code> list-shift cost on insert and remove.</p>
+            <p>Add a hash <code>set</code> / <code>dict</code> (<a href="../w8/">Week 08</a>) for <code>O(1)</code> expected duplicate-button suppression and <code>O(1)</code> expected cancellation. Compare a sorted floor list with binary search (<a href="../w6/">W06</a>/<a href="../w7/">W07</a>) to locate the successor/predecessor floor against the Week 4 scan, explicitly counting the <code>O(n)</code> list-shift cost on insert and remove.</p>
           </div>
         </li>
         <li class="step-item">
@@ -165,6 +166,10 @@
           </div>
         </li>
       </ol>
+      <div class="callout callout-prereq">
+        <span class="callout-label">Scope Boundary &mdash; Unweighted Graphs Only (Year 3 AA Handoff)</span>
+        <p>All graph tasks in DSA use <strong>unweighted BFS and DFS</strong> (every edge or grid move has unit cost <code>1</code>, measuring fewest hops, reachability, cycles, or connected components). Weighted travel times, edge weights, Dijkstra's algorithm, A* search, minimum spanning trees, and dynamic programming belong to third-year <a href="../../../aa/">Algorithm Analysis (AA)</a>.</p>
+      </div>
     </section>
 
     <section id="data-format" aria-labelledby="h-data">
@@ -277,7 +282,7 @@ class PriorityElevatorController:
         self.max_floor = int(max_floor)
         self.direction = "UP"
         self.by_id = {}           # req_id -> FloorRequest
-        self.active_floors = set()# (floor, kind) for O(1) dedup
+        self.active_floors = set()# (floor, kind) for O(1) expected dedup
         self.emerg_heap = []      # Min-heap keyed by (tick, req_id)
         self.up_heap = []         # Min-heap keyed by (floor, tick, req_id)
         self.down_heap = []       # Min-heap keyed by (-floor, tick, req_id)
@@ -289,12 +294,12 @@ class PriorityElevatorController:
         self.ops = 0
 
     def add_request(self, req):
-        """O(1) dedup + O(log n) push into emerg_heap, up_heap, or down_heap."""
+        """O(1) expected dedup + O(log n) push into emerg_heap, up_heap, or down_heap."""
         # TODO (Weeks 8-9): validate, dedup, route to correct min-heap
         raise NotImplementedError
 
     def cancel_request(self, req_id):
-        """O(1) lazy cancellation via self.by_id and self.active_floors."""
+        """O(1) expected lazy cancellation via self.by_id and self.active_floors."""
         # TODO (Week 8): mark req.active = False without scanning heaps
         raise NotImplementedError
 

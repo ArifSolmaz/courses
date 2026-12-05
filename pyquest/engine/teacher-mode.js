@@ -313,10 +313,17 @@
     }
     const active = getActivePack();
     if (active && active.course_id) return [active];
+    const fallbackStatus = (cid) => {
+      if (reg && typeof reg.get === "function") {
+        const entry = reg.get(cid);
+        if (entry && entry.status) return String(entry.status);
+      }
+      return "ready";
+    };
     return [
-      { course_id: "cp1", course_key: "CP1", shortTitle: "CP1", title: "Computer Programming I", status: "ready" },
-      { course_id: "cp2", course_key: "CP2", shortTitle: "CP2", title: "Computer Programming II", status: "coming_soon" },
-      { course_id: "dsa", course_key: "DSA", shortTitle: "DSA", title: "Data Structures and Algorithms", status: "coming_soon" }
+      { course_id: "cp1", course_key: "CP1", shortTitle: "CP1", title: "Computer Programming I", status: fallbackStatus("cp1") },
+      { course_id: "cp2", course_key: "CP2", shortTitle: "CP2", title: "Computer Programming II", status: fallbackStatus("cp2") },
+      { course_id: "dsa", course_key: "DSA", shortTitle: "DSA", title: "Data Structures and Algorithms", status: fallbackStatus("dsa") }
     ];
   }
 
