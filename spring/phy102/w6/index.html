@@ -70,7 +70,7 @@
 
     <div class="core-skill-box">
       <span class="skill-label">Core skill link</span>
-      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Write KVL around the RC loop with $I = dq/dt$ &rarr; solve the first-order ODE using the initial condition at $t = 0^+$ (remember: capacitor voltage $V_C$ cannot jump instantaneously!) &rarr; predict $V_C(t)$, $I(t)$, or filter attenuation &rarr; check $t = 0$, $t = \tau$, and $t \to \infty$ limits.</p>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Write KVL around the RC loop with $I = dq/dt$ &rarr; solve the first-order ODE using the initial condition at $t = 0^+$ (remember: ideal capacitor voltage $V_C$ is continuous for finite current) &rarr; predict $V_C(t)$, $I(t)$, or filter attenuation &rarr; check $t = 0$, $t = \tau$, and $t \to \infty$ limits.</p>
     </div>
 
     <nav class="toc" aria-label="Week 06 sections">
@@ -89,7 +89,7 @@
 
     <section id="sec-charging">
       <h2><span class="sec-num">6.1</span>Charging RC Circuit &amp; Time Constant</h2>
-      <p>Consider a battery $\mathcal{E}$, resistor $R$, and initially uncharged capacitor $C$ ($q(0) = 0$) in series. Closing the switch at $t = 0$ gives KVL:</p>
+      <p>Consider an ideal constant-voltage source $\mathcal{E}$, linear resistor $R>0$, and initially uncharged capacitor $C$ ($q(0) = 0$) in series. Closing the switch at $t = 0$ gives KVL:</p>
       <p>$$\mathcal{E} - I R - \frac{q}{C} = 0 \implies R\frac{dq}{dt} + \frac{q}{C} = \mathcal{E}$$</p>
       <p>Separating variables and integrating from $q(0) = 0$ to $q(t)$ yields the charging response, governed by the <strong>RC time constant</strong> $\tau = RC$ (units: $\Omega\cdot\mathrm{F} = (\mathrm{V/A})(\mathrm{C/V}) = \mathrm{s}$):</p>
       <div class="key-eq">
@@ -125,7 +125,7 @@
           </tbody>
         </table>
       </div>
-      <p><strong>Experimental verification via semi-log plot:</strong> Taking the natural logarithm of the discharge curve gives $\ln V_C(t) = \ln V_0 - \frac{t}{\tau}$. Plotting $\ln V_C$ vs. $t$ turns the exponential into a <strong>straight line of slope $-1/\tau$</strong>, allowing you to measure $RC$ directly from oscilloscope data and verify whether a circuit truly follows a single-pole exponential model.</p>
+      <p><strong>Experimental verification via semi-log plot:</strong> For nonzero initial voltage and the ideal discharge, taking the logarithm of the dimensionless ratio gives $\ln(|V_C(t)|/|V_0|) = -\frac{t}{\tau}$. Plotting this logarithm vs. $t$ turns the exponential into a <strong>straight line of slope $-1/\tau$</strong>, allowing you to measure $RC$ directly from oscilloscope data and verify whether a circuit truly follows a single-pole exponential model.</p>
     </section>
 
     <section id="sec-energy">
@@ -137,12 +137,12 @@
         <li><strong>Total heat dissipated in resistor $R$:</strong>
           $$U_R = \int_0^\infty I(t)^2 R\,dt = \frac{\mathcal{E}^2}{R}\int_0^\infty e^{-2t/RC}\,dt = \frac{\mathcal{E}^2}{R}\cdot\frac{RC}{2} = \frac{1}{2}C\mathcal{E}^2$$</li>
       </ul>
-      <p>Remarkably, $R$ cancels completely! Choosing a smaller resistor charges the capacitor faster with a higher peak current, while a larger resistor charges it slower with a lower current—yet <strong>exactly 50% of the battery's energy is always lost in $R$</strong> during step charging from a constant DC source.</p>
+      <p>Remarkably, $R$ cancels completely! Choosing a smaller resistor charges the capacitor faster with a higher peak current, while a larger resistor charges it slower with a lower current—yet <strong>exactly 50% of the energy supplied by the ideal constant-voltage source is dissipated in the series resistance</strong> during step charging from a constant DC source.</p>
     </section>
 
     <section id="sec-filters">
       <h2><span class="sec-num">6.4</span>Low-Pass vs. High-Pass RC Filters</h2>
-      <p>When a sinusoidal signal of frequency $f$ ($\omega = 2\pi f$) drives a series RC divider, the capacitor's opposition to AC current (capacitive reactance $X_C = \frac{1}{\omega C}$) is huge at low frequencies and tiny at high frequencies. Choosing where you tap $V_{\text{out}}$ selects which frequencies pass:</p>
+      <p>In sinusoidal steady state with an ideal source, linear components and negligible output loading, when a signal of frequency $f$ ($\omega = 2\pi f$) drives a series RC divider, the capacitor's opposition to AC current (capacitive reactance $X_C = \frac{1}{\omega C}$) is huge at low frequencies and tiny at high frequencies. Choosing where you tap $V_{\text{out}}$ selects which frequencies pass:</p>
       <div class="key-eq">
         <div class="key-eq-head">Cutoff Frequency &amp; RC Filter Magnitude Response</div>
         <div class="key-eq-body">$$f_c = \frac{1}{2\pi R C}, \qquad |H_{\text{LPF}}(f)| = \frac{1}{\sqrt{1 + (f/f_c)^2}}, \qquad |H_{\text{HPF}}(f)| = \frac{f/f_c}{\sqrt{1 + (f/f_c)^2}}$$</div>
@@ -155,7 +155,7 @@
 
       <div class="callout callout-mech">
         <span class="callout-label">Mechatronics example &middot; Limit-switch debouncing &amp; anti-aliasing</span>
-        <p>Mechanical limit switches bounce for $2\text{--}10\ \mathrm{ms}$ on contact, sending false edges to a microcontroller interrupt pin. Adding a small RC low-pass filter ($\tau \approx 10\text{--}20\ \mathrm{ms}$) smooths out the rapid bounce while still responding crisply to real machine stops. The same RC LPF in front of an ADC removes $20\ \mathrm{kHz}$ PWM motor-driver noise from a $50\ \mathrm{Hz}$ force sensor.</p>
+        <p>Mechanical limit switches bounce for $2\text{--}10\ \mathrm{ms}$ on contact, sending false edges to a microcontroller interrupt pin. An RC low-pass filter can attenuate bounce and PWM noise, but adds delay and does not guarantee a single clean logic transition. Choose the time constant with measured bounce duration, input thresholds, hysteresis and response requirements in mind. Safety-related machine-stop circuits require independently validated safety designs.</p>
       </div>
     </section>
 
@@ -190,7 +190,7 @@
           <h3>High-Voltage DC Bus Safety Bleeder Resistor</h3>
         </div>
         <div class="wex-body">
-          <p><strong>Problem.</strong> A servo drive's $C = 1000\ \mu\mathrm{F}$ DC bus capacitor holds $V_0 = 400\ \mathrm{V}$ when mains power is shut off. A permanent bleeder resistor $R = 20.0\ \mathrm{k\Omega}$ sits in parallel with $C$. Find (a) the discharge time constant $\tau$, (b) the time required for the bus to drop to a safe touch threshold of $50.0\ \mathrm{V}$, and (c) the peak power dissipated in the resistor right at shutoff.</p>
+          <p><strong>Problem.</strong> A servo drive's $C = 1000\ \mu\mathrm{F}$ DC bus capacitor holds $V_0 = 400\ \mathrm{V}$ when mains power is shut off. A permanent bleeder resistor $R = 20.0\ \mathrm{k\Omega}$ sits in parallel with $C$. Find (a) the discharge time constant $\tau$, (b) the time required for the bus to drop to a specified calculation target of $50.0\ \mathrm{V}$ (not a declaration of touch safety), and (c) the peak power dissipated in the resistor right at shutoff.</p>
           <details class="wex-steps" open>
             <summary>Worked steps</summary>
             <p><strong>1. Configuration.</strong> Discharging RC loop with $V_0 = 400\ \mathrm{V}$, $C = 1.00 \times 10^{-3}\ \mathrm{F}$, $R = 20.0 \times 10^3\ \Omega$.</p>
@@ -199,7 +199,7 @@
             <p><strong>4. Prediction with SI units.</strong></p>
             <p>$$\tau = (20.0 \times 10^3)(1.00 \times 10^{-3}) = 20.0\ \mathrm{s}$$
             $$t = (20.0\ \mathrm{s})\ln(8) = 41.6\ \mathrm{s}, \qquad P(0) = \frac{(400\ \mathrm{V})^2}{20.0 \times 10^3\ \Omega} = 8.00\ \mathrm{W}$$</p>
-            <p><strong>5. Verify.</strong> Technicians must wait nearly a full minute after disconnect before opening this enclosure, and the bleeder resistor must be rated well above $8\ \mathrm{W}$ (typically a $15\text{--}20\ \mathrm{W}$ wirewound resistor).</p>
+            <p><strong>5. Verify.</strong> The ideal model predicts 41.6 s to the specified 50 V target. This is not a safe waiting time or permission to open equipment. Stored hazardous voltage may persist if discharge components fail or other sources remain connected. Follow the manufacturer's isolation and discharge procedure and have qualified personnel verify absence of hazardous voltage before access. Resistor selection requires voltage, continuous and pulse power, energy, thermal and failure-mode ratings; the initial ideal dissipation of 8 W alone is insufficient.</p>
           </details>
         </div>
       </section>
@@ -220,7 +220,7 @@
             <p>$$f_c = \frac{1}{2\pi(1.59 \times 10^3)(1.00 \times 10^{-6})} = 100\ \mathrm{Hz}$$
             $$|H(20\ \mathrm{Hz})| = \frac{1}{\sqrt{1 + (20/100)^2}} = 0.981 \quad (\text{passes } 98.1\% \text{ of signal})$$
             $$|H(1000\ \mathrm{Hz})| = \frac{1}{\sqrt{1 + (1000/100)^2}} = 0.0995 \implies 20\log_{10}(0.0995) = -20.0\ \mathrm{dB}$$</p>
-            <p><strong>5. Verify.</strong> The filter keeps $98\%$ of the $20\ \mathrm{Hz}$ sensor waveform while cutting $1\ \mathrm{kHz}$ noise by a factor of 10.</p>
+            <p><strong>5. Verify.</strong> The filter retains about 98% of the 20 Hz sinusoidal voltage amplitude and about 10% of the 1 kHz amplitude. These are amplitude ratios, not power fractions; phase shift and residual noise also matter.</p>
           </details>
         </div>
       </section>
@@ -257,7 +257,7 @@
           <a class="sim-embed-open" href="../sims/rc-filter-debounce.html" target="_blank" rel="noopener">Open full-screen</a>
         </div>
         <div class="predict-first">
-          <p><strong>Predict first</strong> When a noisy mechanical switch bounces at $f \gg f_c = 1/(2\pi RC)$, how does a low-pass RC filter respond compared to a slow press at $f \ll f_c$? Predict the exact gain $|H(f_c)|$ and phase lag right at $f = f_c$.</p>
+          <p><strong>Predict first</strong> When a noisy mechanical switch bounces at $f \gg f_c = 1/(2\pi RC)$, how does a low-pass RC filter respond compared to a slow press at $f \ll f_c$? Predict the exact gain $|H(f_c)|$ and phase shift of the low-pass output right at $f = f_c$.</p>
         </div>
         <div class="sim-iframe-wrap">
           <iframe class="sim-iframe" src="../sims/rc-filter-debounce.html" title="RC Low-Pass / High-Pass Filter & Switch Debounce interactive simulation" sandbox="allow-scripts" loading="lazy"></iframe>
@@ -467,7 +467,7 @@
           <p>A $15.0\ \mathrm{V}$ power supply charges an uncharged $100\ \mu\mathrm{F}$ capacitor through a $3.00\ \mathrm{k\Omega}$ resistor. Find the current immediately after closing the switch ($t = 0^+$) and after $t = 10\ \mathrm{s}$.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>At $t = 0^+$, $V_C = 0$, so $I(0^+) = \mathcal{E}/R = 15.0 / 3000 = 5.00\ \mathrm{mA}$. Since $\tau = (3.00\ \mathrm{k\Omega})(100\ \mu\mathrm{F}) = 0.300\ \mathrm{s}$, $t = 10\ \mathrm{s} = 33.3\,\tau$, so $I(10\ \mathrm{s}) \approx 0$ (open circuit).</p>
+            <p>At $t = 0^+$, $V_C = 0$, so $I(0^+) = \mathcal{E}/R = 15.0 / 3000 = 5.00\ \mathrm{mA}$. Since $\tau = (3.00\ \mathrm{k\Omega})(100\ \mu\mathrm{F}) = 0.300\ \mathrm{s}$, $t = 10\ \mathrm{s} = 33.3\,\tau$, so $I(10\ \mathrm{s}) = 5.00\times10^{-3}e^{-10/0.300}\ \mathrm{A}\approx 1.67\times10^{-17}\ \mathrm{A}$, negligible in this ideal model (not exactly zero at finite time).</p>
           </details>
         </article>
 
@@ -479,7 +479,7 @@
           <p>You have a $0.47\ \mu\mathrm{F}$ film capacitor and need an RC low-pass filter with cutoff $f_c = 500\ \mathrm{Hz}$. What resistor value $R$ should you select?</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>$$R = \frac{1}{2\pi f_c C} = \frac{1}{2\pi(500)(0.47 \times 10^{-6})} = 677\ \Omega \quad (\text{nearest standard 1\% resistor: } 680\ \Omega)$$</p>
+            <p>$$R = \frac{1}{2\pi f_c C} = \frac{1}{2\pi(500)(0.47 \times 10^{-6})} = 677\ \Omega \quad (\text{nearby standard E24 nominal value: } 680\ \Omega)$$</p>
           </details>
         </article>
 
@@ -503,7 +503,7 @@
           <p>A student discharges an unknown capacitor through a $50.0\ \mathrm{k\Omega}$ resistor and measures $V_C(0) = 10.0\ \mathrm{V}$ and $V_C(0.40\ \mathrm{s}) = 3.68\ \mathrm{V}$. Find $\tau$ and $C$.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
-            <p>Slope of $\ln V_C$ vs. $t$ is $\frac{\ln(3.68) - \ln(10.0)}{0.40 - 0} = \frac{-1.00}{0.40} = -2.50\ \mathrm{s^{-1}} = -1/\tau$, so $\tau = 0.400\ \mathrm{s}$ and $C = \tau / R = 0.400 / (50.0 \times 10^3) = 8.00\ \mu\mathrm{F}$.</p>
+            <p>Slope of $\ln(V_C/V_0)$ vs. $t$ is $\frac{\ln(3.68/10.0)}{0.40 - 0} = \frac{-1.00}{0.40} = -2.50\ \mathrm{s^{-1}} = -1/\tau$, so $\tau = 0.400\ \mathrm{s}$ and $C = \tau / R = 0.400 / (50.0 \times 10^3) = 8.00\ \mu\mathrm{F}$.</p>
           </details>
         </article>
 
@@ -512,7 +512,7 @@
             <span class="level-badge level-standard">Standard</span>
             <h3 class="exercise-title">Exercise 6.6: High-Pass DC-Blocking Coupling Capacitor</h3>
           </div>
-          <p>An audio/vibration sensor outputs a $100\ \mathrm{Hz}$ AC signal riding on a $2.5\ \mathrm{V}$ DC offset. It feeds a high-pass RC filter ($C = 1.0\ \mu\mathrm{F}$, $R = 10.0\ \mathrm{k\Omega}$). Find $f_c$, the DC output voltage, and the AC gain at $100\ \mathrm{Hz}$.</p>
+          <p>An audio/vibration sensor outputs a $100\ \mathrm{Hz}$ AC signal riding on a $2.5\ \mathrm{V}$ DC offset. It feeds a high-pass RC filter ($C = 1.0\ \mu\mathrm{F}$, $R = 10.0\ \mathrm{k\Omega}$). Find $f_c$, the steady-state DC output voltage, and the sinusoidal voltage-amplitude gain at $100\ \mathrm{Hz}$.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <p>$$f_c = \frac{1}{2\pi(10^4)(10^{-6})} = 15.9\ \mathrm{Hz}$$
@@ -596,12 +596,12 @@
             <label class="sc-choice"><input type="radio" name="w6q5" value="c"> It stays unchanged at $\frac{1}{2}C\mathcal{E}^2$.</label>
             <label class="sc-choice"><input type="radio" name="w6q5" value="d"> It drops to zero.</label>
           </div>
-          <div class="sc-solution"><p>The total energy dissipated in $R$ is always $U_R = \frac{1}{2}C\mathcal{E}^2$ (50% of battery work), completely independent of $R$. Doubling $R$ cuts the power in half but doubles the charging duration.</p></div>
+          <div class="sc-solution"><p>The total energy dissipated in $R$ is always $U_R = \frac{1}{2}C\mathcal{E}^2$ (50% of battery work), completely independent of $R$. Doubling $R$ halves the initial power and doubles the time constant; the total heat over complete charging is unchanged.</p></div>
         </div>
 
         <div class="sc-item" data-type="text" data-answer="-1/tau|-1/RC|-1/(RC)|negative 1/tau">
           <p class="sc-prompt"><span class="sc-num">Q6.</span> When plotting $\ln V_C(t)$ versus $t$ for a discharging RC circuit, what is the slope of the straight line in terms of $\tau$ (or $R$ and $C$)?</p>
-          <div class="sc-solution"><p><strong>$-1/\tau = -1/(RC)$</strong>, directly from $\ln V_C(t) = \ln V_0 - (1/\tau)\,t$.</p></div>
+          <div class="sc-solution"><p><strong>$-1/\tau = -1/(RC)$</strong>, directly from $\ln(|V_C(t)|/|V_0|) = -(1/\tau)\,t$ for nonzero initial voltage.</p></div>
         </div>
       </section>
     </section>
