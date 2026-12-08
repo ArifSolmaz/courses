@@ -301,8 +301,8 @@
         var w = SpringPhy.createWidget("viz-w5-divider", {
           tag: "Interactive lab 5.1",
           title: "Sensor Voltage Divider & Load Impedance Explorer",
-          description: "Adjust R1, sensor resistance R2, and ADC load resistance R_L to see how loading bends V_out below the ideal divider.",
-          caption: "Dashed horizontal line marks the ideal unloaded voltage; solid curve shows V_out as a function of load resistance R_L."
+          description: "Adjust R1, sensor resistance R2, and static ADC load resistance R_L to see how resistive loading reduces V_out below the unloaded divider value.",
+          caption: "Dashed horizontal line marks the ideal unloaded voltage; solid curve shows V_out as a function of load resistance R_L. This is a DC resistive model, not a sampled-ADC settling model."
         });
         var slVin = w.slider({ label: "V_in", min: 3, max: 24, step: 1, value: 5, unit: "V", digits: 0 });
         var slR1  = w.slider({ label: "R1", min: 1, max: 50, step: 1, value: 10, unit: "k\u03a9", digits: 0 });
@@ -312,8 +312,9 @@
 
         var roIdeal = w.readout("Unloaded V_out", "");
         var roLoad  = w.readout("Loaded V_out", "");
-        var roErr   = w.readout("Loading error", "");
+        var roErr   = w.readout("Relative voltage error (signed)", "");
         var roI     = w.readout("Supply I", "");
+        var roMin = w.readout("Load R_L for error < 1%", "");
 
         var sc = w.canvas({ height: 260, alt: "Loaded voltage divider output voltage versus load resistance" });
         sc.onDraw(function (s) {
@@ -332,6 +333,8 @@
           roLoad.set(SpringPhy.fmt(Vc, 2) + " V");
           roErr.set(SpringPhy.fmt(errPct, 1) + "%");
           roI.set(SpringPhy.fmtSI(I, "A", 3));
+          var Rth = R1 * R2 / (R1 + R2);
+          roMin.set("> " + SpringPhy.fmt(99 * Rth, 2) + " kΩ (ideal DC)");
 
           var p = s.plot({
             xlim: [0, 200], ylim: [0, Vin * 1.05],
@@ -341,7 +344,7 @@
             title: "Divider output V_out vs. connected load R_L"
           });
           p.frame();
-          var pts = SpringPhy.linspace(2, 200, 120).map(function (rl) { return [rl, Vload(rl)]; });
+          var pts = SpringPhy.linspace(0, 200, 121).map(function (rl) { return [rl, Vload(rl)]; });
           p.fillUnder(pts);
           p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
           p.hline(Videal, { color: s.col("--muted", "#57534d") });
@@ -362,7 +365,7 @@
           tag: "Interactive lab 5.2",
           title: "Real Battery: Load Power & Efficiency vs. Load Resistance",
           description: "Explore how internal resistance r limits delivered power P_L(R) and causes terminal voltage sag.",
-          caption: "Delivered load power peaks sharply at R = r (50% efficiency). Operating at R >> r maximizes efficiency."
+          caption: "In the constant-EMF, constant-internal-resistance model, load power peaks at R = r (50% efficiency). As R/r increases without bound, efficiency approaches 100% while delivered power approaches zero. This is not a battery safety or operating-limit model."
         });
         var slE = w.slider({ label: "EMF \u03b5", min: 6, max: 36, step: 2, value: 24, unit: "V", digits: 0 });
         var slr = w.slider({ label: "Internal r", min: 0.2, max: 3.0, step: 0.2, value: 0.4, unit: "\u03a9", digits: 1 });
@@ -372,8 +375,9 @@
         var roVt   = w.readout("V_term", "");
         var roI    = w.readout("Current I", "");
         var roPL   = w.readout("Load P_L", "");
-        var roPmax = w.readout("P_max (R=r)", "");
+        var roPmax = w.readout("Ideal P_max (R=r)", "");
         var roEta  = w.readout("Efficiency \u03b7", "");
+        var roLoss = w.readout("Internal dissipation", "");
 
         var sc = w.canvas({ height: 260, alt: "Load power versus load resistance showing maximum power transfer at R equals r" });
         sc.onDraw(function (s) {
@@ -389,6 +393,7 @@
           roPL.set(SpringPhy.fmt(PL, 1) + " W");
           roPmax.set(SpringPhy.fmt(Pmax, 1) + " W");
           roEta.set(SpringPhy.fmt(eta, 1) + "%");
+          roLoss.set(SpringPhy.fmt(I * I * r, 1) + " W");
 
           var yTop = Math.max(20, Pmax * 1.18);
           var p = s.plot({
@@ -399,7 +404,7 @@
             title: "Delivered load power P_L(R) = \u03b5\u00b2 R / (R + r)\u00b2"
           });
           p.frame();
-          var pts = SpringPhy.linspace(0, 10, 150).map(function (rv) {
+          var pts = SpringPhy.linspace(0, 10, 150).concat([r]).sort(function(a,b){return a-b;}).map(function (rv) {
             return [rv, (E * E * rv) / Math.pow(rv + r, 2)];
           });
           p.fillUnder(pts);
