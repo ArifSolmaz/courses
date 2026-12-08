@@ -273,8 +273,8 @@
         var w = SpringPhy.createWidget("viz-w6-transient", {
           tag: "Interactive lab 6.1",
           title: "RC Charging, Discharging & Semi-Log Verification Lab",
-          description: "Switch between charging, discharging, and semi-log ln(V_C) view; move the time probe t to verify tau = RC.",
-          caption: "In semi-log mode, discharging V_C(t) forms a straight line of slope -1/tau."
+          description: "Switch between charging, discharging, and semi-log ln(V_C/V0) view; move the time probe t to verify tau = RC.",
+          caption: "In semi-log mode, ln(V_C/V0) versus time forms a straight line. Its slope is -1/tau when time is measured in seconds."
         });
         var segMode = w.segmented({
           label: "Mode",
@@ -282,7 +282,7 @@
           options: [
             ["charge", "Charging"],
             ["discharge", "Discharging"],
-            ["semilog", "Semi-log ln(V)"]
+            ["semilog", "Semi-log ln(V/V0)"]
           ]
         });
         var slR  = w.slider({ label: "R", min: 1, max: 20, step: 0.5, value: 10, unit: "k\u03a9", digits: 1 });
@@ -306,7 +306,7 @@
           var tNorm = slT.value();
           var tSec = tNorm * tau;
 
-          var Vc = mode === "charge" ? V0 * (1 - Math.exp(-tNorm)) : V0 * Math.exp(-tNorm);
+          var Vc = mode === "charge" ? -V0 * Math.expm1(-tNorm) : V0 * Math.exp(-tNorm);
           var I = (V0 / R) * Math.exp(-tNorm);
           var Uc = 0.5 * C * Vc * Vc;
 
@@ -318,20 +318,20 @@
           var tMaxMs = 5 * tau * 1e3;
           var xs = SpringPhy.linspace(0, tMaxMs, 140);
           if (mode === "semilog") {
-            var yTop = Math.log(V0) + 0.5;
-            var yBot = Math.log(V0) - 5.2;
+            var yTop = 0.5;
+            var yBot = -5.2;
             var pS = s.plot({
               xlim: [0, tMaxMs], ylim: [yBot, yTop],
               xticks: [0, Number((tMaxMs * 0.2).toFixed(0)), Number((tMaxMs * 0.4).toFixed(0)), Number((tMaxMs * 0.6).toFixed(0)), Number((tMaxMs * 0.8).toFixed(0)), Number(tMaxMs.toFixed(0))],
               yticks: [Number(yBot.toFixed(1)), Number(((yBot + yTop) / 2).toFixed(1)), Number(yTop.toFixed(1))],
-              xlabel: "Time t (ms)", ylabel: "ln(V_C / 1 V)",
-              title: "Semi-log discharge: slope = -1/\u03c4 = " + SpringPhy.fmt(-1 / tau, 2) + " s\u207b\u00b9"
+              xlabel: "Time t (ms)", ylabel: "ln(V_C / V0)",
+              title: "Semi-log discharge: slope (per second) = " + SpringPhy.fmt(-1 / tau, 2) + " s\u207b\u00b9"
             });
             pS.frame();
-            var lpts = xs.map(function (tms) { return [tms, Math.log(V0) - (tms * 1e-3) / tau]; });
+            var lpts = xs.map(function (tms) { return [tms, -(tms * 1e-3) / tau]; });
             pS.curve(lpts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
             pS.vline(tau * 1e3, { color: s.col("--muted", "#57534d") });
-            pS.dot(tSec * 1e3, Math.log(V0) - tNorm, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "t" });
+            pS.dot(tSec * 1e3, -tNorm, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "t" });
             return;
           }
 
@@ -345,7 +345,7 @@
           p.frame();
           var vcPts = xs.map(function (tms) {
             var tn = (tms * 1e-3) / tau;
-            return [tms, mode === "charge" ? V0 * (1 - Math.exp(-tn)) : V0 * Math.exp(-tn)];
+            return [tms, mode === "charge" ? -V0 * Math.expm1(-tn) : V0 * Math.exp(-tn)];
           });
           p.fillUnder(vcPts);
           p.curve(vcPts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
@@ -372,7 +372,7 @@
           tag: "Interactive lab 6.2",
           title: "RC Low-Pass vs. High-Pass Frequency Response (Bode Plot)",
           description: "Compare LPF and HPF gain across 4 decades of frequency (log10 f) and inspect attenuation at your test frequency.",
-          caption: "Vertical dashed line marks cutoff f_c = 1/(2 pi R C), where gain is 0.707 (-3 dB)."
+          caption: "Ideal unloaded sinusoidal response. Cutoff f_c = 1/(2 pi R C): voltage gain 0.707 (-3.010 dB), phase -45° (LPF) or +45° (HPF)."
         });
         var segType = w.segmented({
           label: "Filter",
@@ -391,6 +391,7 @@
         var roF    = w.readout("Test f", "");
         var roGain = w.readout("Gain |H(f)|", "");
         var roDb   = w.readout("Gain (dB)", "");
+        var roPhase = w.readout("Phase shift", "");
 
         var sc = w.canvas({ height: 250, alt: "RC low-pass and high-pass filter Bode gain plot" });
         sc.onDraw(function (s) {
@@ -404,12 +405,14 @@
             return kind === "lpf" ? 1 / Math.sqrt(1 + ratio * ratio) : ratio / Math.sqrt(1 + ratio * ratio);
           }
           var gCur = gain(fTest);
-          var dbCur = 20 * Math.log10(Math.max(gCur, 1e-6));
+          var dbCur = 20 * Math.log10(gCur);
+          var phaseDeg = (kind === 'lpf' ? -Math.atan(fTest / fc) : Math.atan(fc / fTest)) * 180 / Math.PI;
 
           roFc.set(SpringPhy.fmtSI(fc, "Hz", 3));
           roF.set(SpringPhy.fmtSI(fTest, "Hz", 3));
           roGain.set(SpringPhy.fmt(gCur, 3));
           roDb.set(SpringPhy.fmt(dbCur, 1) + " dB");
+          roPhase.set(SpringPhy.fmt(phaseDeg, 1) + "°");
 
           var p = s.plot({
             xlim: [0, 4], ylim: [0, 1.12],
