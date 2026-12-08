@@ -340,7 +340,7 @@
     </section>
 
     <section class="readouts" aria-label="Field profile readouts">
-      <div class="ro"><span class="ro-k">Field E(r)</span><span class="ro-v" id="roE">—</span></div>
+      <div class="ro"><span class="ro-k">Field magnitude |E(r)|</span><span class="ro-v" id="roE">—</span></div>
       <div class="ro"><span class="ro-k">Probe r</span><span class="ro-v" id="roR">—</span></div>
       <div class="ro"><span class="ro-k">Region</span><span class="ro-v" id="roReg">—</span></div>
       <div class="ro"><span class="ro-k">Scaling Law</span><span class="ro-v" id="roLaw">—</span></div>
@@ -527,14 +527,14 @@
               <p><strong>Setup:</strong> Click <strong>Coax Cable</strong> with <math><mrow><msub><mi>R</mi><mn>1</mn></msub><mo>=</mo><mn>2</mn><mspace width="0.2em"/><mtext>cm</mtext></mrow></math>, <math><mrow><msub><mi>R</mi><mn>2</mn></msub><mo>=</mo><mn>9</mn><mspace width="0.2em"/><mtext>cm</mtext></mrow></math>.</p>
               <div class="exp-pred"><strong>Predict first:</strong> Inside the coaxial dielectric (<math><mrow><msub><mi>R</mi><mn>1</mn></msub><mo>&lt;</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub></mrow></math>), is the electric stress highest near the thin inner core or near the outer shield? And what is <em>E</em> outside <math><msub><mi>R</mi><mn>2</mn></msub></math>?</div>
               <p><strong>Try it:</strong> Sweep <strong>Probe Radius r</strong> across <math><msub><mi>R</mi><mn>1</mn></msub></math> and <math><msub><mi>R</mi><mn>2</mn></msub></math>, then shrink <math><msub><mi>R</mi><mn>1</mn></msub></math> to 1 cm.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Field peaks sharply at the inner conductor (<math><mrow><mi>E</mi><mo>∝</mo><mn>1</mn><mo>/</mo><mi>r</mi></mrow></math>), which is where high-voltage cable insulation fails first! Outside <math><msub><mi>R</mi><mn>2</mn></msub></math>, <math><mrow><msub><mi>Q</mi><mtext>enc</mtext></msub><mo>=</mo><mo>+</mo><mi>λ</mi><mi>L</mi><mo>−</mo><mi>λ</mi><mi>L</mi><mo>=</mo><mn>0</mn></mrow></math>, confining the field completely.</p></details>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Field peaks sharply at the inner conductor (<math><mrow><mi>E</mi><mo>∝</mo><mn>1</mn><mo>/</mo><mi>r</mi></mrow></math>), where ideal field stress is greatest in a homogeneous gap; actual insulation failure depends on material, defects and geometry. Outside <math><msub><mi>R</mi><mn>2</mn></msub></math>, <math><mrow><msub><mi>Q</mi><mtext>enc</mtext></msub><mo>=</mo><mo>+</mo><mi>λ</mi><mi>L</mi><mo>−</mo><mi>λ</mi><mi>L</mi><mo>=</mo><mn>0</mn></mrow></math>, confining the field completely.</p></details>
             </div>
 
             <div class="exp-card">
               <div class="exp-title">3. Parallel-Plate Field Independence of Gap Spacing</div>
               <p><strong>Setup:</strong> Click <strong>Plates</strong> and place <strong>Probe Radius r</strong> = 2.0 cm (between plates).</p>
               <div class="exp-pred"><strong>Predict first:</strong> At fixed surface charge density <math><mi>σ</mi></math>, if you double the plate separation <math><msub><mi>R</mi><mn>1</mn></msub></math> from 5 cm to 10 cm, does the electric field between the plates halve or stay constant?</div>
-              <p><strong>Try it:</strong> Slide <strong>Plate Gap R<sub>1</sub></strong> from 5 cm to 10 cm while watching <strong>Field E(r)</strong>.</p>
+              <p><strong>Try it:</strong> Place the probe at 2 cm, then slide <strong>Plate Gap R<sub>1</sub></strong> from 5 cm to 10 cm while watching <strong>Field E(r)</strong>.</p>
               <details class="exp-ans"><summary>Reveal expected observation</summary><p><strong>Field E(r)</strong> stays strictly constant at <math><mrow><mi>σ</mi><mo>/</mo><msub><mi>ε</mi><mn>0</mn></msub></mrow></math>! Widening the gap at fixed <math><mi>σ</mi></math> increases the voltage <math><mrow><mi>Δ</mi><mi>V</mi><mo>=</mo><mi>E</mi><msub><mi>R</mi><mn>1</mn></msub></mrow></math> rather than weakening the field.</p></details>
             </div>
           </div>
@@ -549,7 +549,7 @@
 
           <div class="rich-card">
             <h3>Mechatronics &amp; Engineering Link</h3>
-            <p><strong>Shielded coaxial sensor cables</strong> (for encoder signals, strain gauges, and RF antennas) and <strong>aluminum Faraday enclosures</strong> around motor drives directly exploit Gauss's Law to trap noisy fields inside the coax gap or keep external EMI strictly outside the shielded cavity.</p>
+            <p><strong>Shielded coaxial sensor cables</strong> (for encoder signals, strain gauges, and RF antennas) and <strong>aluminum Faraday enclosures</strong> around motor drives directly exploit Gauss's Law to trap noisy fields inside the coax gap or reduce coupling into shielded cavities. Real EMI shielding depends on frequency, apertures and termination; the model treats electrostatics only.</p>
           </div>
         </div>
       </div>
@@ -831,6 +831,7 @@
   }
 
   function evalE(geom, Q, R1, R2, rv) {
+    Q = Math.abs(Q);
     const r1 = Math.max(1e-9, R1);
     const r2 = Math.max(r1, R2);
     const r = Math.max(0, rv);
@@ -860,7 +861,7 @@
     } else if (state.geometry === "coax_cylinder") {
       if (r < r1) return { reg: "Inner Core", law: "E = 0 (core)", shield: "Conductor" };
       if (r < r2) return { reg: "Dielectric", law: "E ∝ 1/r", shield: "Confined" };
-      return { reg: "Outside Coax", law: "E = 0 (coax)", shield: "EMI shielded" };
+      return { reg: "Outside Coax", law: "E = 0 (coax)", shield: "Ideal exterior E = 0" };
     } else {
       if (r > 0 && r < r1) return { reg: "Plate Gap", law: "E = σ/ε₀", shield: "Confined" };
       return { reg: "Outside Gap", law: "E = 0 (outer)", shield: "Zero ext." };
@@ -884,10 +885,12 @@
     const R2 = Math.max(R1, overrides.R2 !== undefined ? Number(overrides.R2) : state.R2);
     const r  = Math.max(0, overrides.r !== undefined ? Number(overrides.r)
              : (overrides.probeR !== undefined ? Number(overrides.probeR) : state.r));
-    const E = evalE(geometry, Q, R1, R2, r);
+    const boundary = Q !== 0 && ((geometry === "conducting_shell" && Math.abs(r-R2)<1e-10) || (geometry === "coax_cylinder" && (Math.abs(r-R1)<1e-10 || Math.abs(r-R2)<1e-10)) || (geometry === "parallel_plates" && (r<1e-10 || Math.abs(r-R1)<1e-10)));
+    const invalid = geometry === "coax_cylinder" && R2 <= R1;
+    const E = boundary || invalid ? NaN : evalE(geometry, Q, R1, R2, r);
     const peakE = peakField(geometry, Q, R1, R2);
     const ratioR1 = R1 > 0 ? r / R1 : 0;
-    return { E, peakE, ratioR1 };
+    return { E, peakE: invalid ? NaN : peakE, ratioR1, boundary, invalid };
   }
 
   let activeTab = "controls";
@@ -936,11 +939,11 @@
   function updateReadouts() {
     const info = regionInfo();
     const pk = peakField(state.geometry, state.Q, state.R1, state.R2);
-    document.getElementById("roE").textContent = fmtSI(state.E, "V/m", { sig: 3 });
+    document.getElementById("roE").textContent = lastModelOut.invalid ? "Require R₂ > R₁" : lastModelOut.boundary ? "Use one-sided limits" : fmtSI(state.E, "V/m", { sig: 3 });
     document.getElementById("roR").textContent = (state.r * 100).toFixed(2) + " cm";
     document.getElementById("roReg").textContent = info.reg;
     document.getElementById("roLaw").textContent = info.law;
-    document.getElementById("roPeak").textContent = fmtSI(pk, "V/m", { sig: 3 });
+    document.getElementById("roPeak").textContent = lastModelOut.invalid ? "Undefined" : fmtSI(pk, "V/m", { sig: 3 });
     document.getElementById("roShield").textContent = info.shield;
   }
 
@@ -1327,20 +1330,25 @@
     markDrawn("er_plot");
 
     function plotProfile(geom, Q, R1v, R2v, color, dashed, fill) {
+      if(geom === "coax_cylinder" && R2v <= R1v) return;
       const N = 240;
       ctx.save();
       ctx.strokeStyle = color;
       ctx.lineWidth = dashed ? 1.8 : 2.6;
       if (dashed) ctx.setLineDash([5, 4]);
       ctx.beginPath();
-      for (let i = 0; i <= N; i++) {
-        const rv = (i / N) * rMax;
-        const ev = evalE(geom, Q, R1v, R2v, rv);
-        const gx = rToPx(rv), gy = eToPx(ev);
-        if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+      const cuts = geom === "conducting_shell" ? [R2v] : geom === "coax_cylinder" ? [R1v,R2v] : geom === "parallel_plates" ? [R1v] : [];
+      const edges = [0,...cuts.filter(v=>v>0&&v<rMax),rMax].sort((a,b)=>a-b);
+      for(let j=0;j<edges.length-1;j++){
+        const lo=edges[j], hi=edges[j+1], tiny=(hi-lo)*1e-8;
+        for(let i=0;i<=N;i++){
+          const rv=lo+tiny+(hi-lo-2*tiny)*i/N;
+          const gx=rToPx(rv),gy=eToPx(evalE(geom,Q,R1v,R2v,rv));
+          if(i===0)ctx.moveTo(gx,gy);else ctx.lineTo(gx,gy);
+        }
       }
       ctx.stroke();
-      if (fill) {
+      if (fill && !cuts.length) {
         ctx.lineTo(pR, pB); ctx.lineTo(pL, pB); ctx.closePath();
         ctx.fillStyle = "rgba(3, 105, 161, 0.11)";
         ctx.fill();
@@ -1384,7 +1392,7 @@
     ctx.fillStyle = "#c2410c";
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.arc(prPx, pePx, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (Number.isFinite(pePx)) { ctx.beginPath(); ctx.arc(prPx, pePx, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     if (inBounds(prPx, pePx, w, h)) markDrawn("probe_marker");
 
     // Y-axis ticks (always inside pL margin; omit mid tick if plot height is short)
@@ -1475,7 +1483,7 @@
     } else if (g === "coax_cylinder") {
       lblQ.textContent = "Linear Density λ"; uQ.textContent = "nC/m";
       lblR1.innerHTML = "Core Radius R<sub>1</sub>"; lblR2.innerHTML = "Shield Radius R<sub>2</sub>";
-      note.innerHTML = `<span class="note-title">Coaxial Cable</span><math display="block"><mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mi>λ</mi><mrow><mn>2</mn><mi>π</mi><msub><mi>ε</mi><mn>0</mn></msub><mi>r</mi></mrow></mfrac><mspace width="0.4em"/><mo>(</mo><msub><mi>R</mi><mn>1</mn></msub><mo>&lt;</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub><mo>)</mo></mrow></math><p class="note-sub">Field is confined to the dielectric gap and vanishes (<math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math>) outside <math><msub><mi>R</mi><mn>2</mn></msub></math>.</p>`;
+      note.innerHTML = `<span class="note-title">Coaxial Cable</span><math display="block"><mrow><mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mfrac><mi>λ</mi><mrow><mn>2</mn><mi>π</mi><msub><mi>ε</mi><mn>0</mn></msub><mi>r</mi></mrow></mfrac><mspace width="0.4em"/><mo>(</mo><msub><mi>R</mi><mn>1</mn></msub><mo>&lt;</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub><mo>)</mo></mrow></math><p class="note-sub">For a vacuum-filled ideal coax with balanced charges, field is confined to the gap and vanishes (<math><mrow><mi>E</mi><mo>=</mo><mn>0</mn></mrow></math>) outside <math><msub><mi>R</mi><mn>2</mn></msub></math>.</p>`;
     } else {
       lblQ.textContent = "Surface Density σ"; uQ.textContent = "nC/m²";
       lblR1.innerHTML = "Plate Gap R<sub>1</sub>"; lblR2.innerHTML = "Ref Span R<sub>2</sub>";
@@ -1532,6 +1540,7 @@
     const mount = document.getElementById("formulasMount");
     if (!mount) return;
     const out = lastModelOut || computeModel();
+    if(out.invalid || out.boundary){mount.innerHTML = `<p>${out.invalid ? "A coaxial gap requires R₂ > R₁." : "At an ideal charged surface, use one-sided field limits."}</p>`; return;}
     const g = state.geometry;
     const r1 = Math.max(1e-9, state.R1), r2 = Math.max(r1, state.R2), r = state.r;
     const rS = (r * 100).toFixed(2) + " cm";
@@ -1546,7 +1555,7 @@
     const r2B = mBaseSI(r2, "m");
     let eqMain = "", syms = "", subMain = "", eqPeak = "", subPeak = "";
     if (g === "insulating_sphere") {
-      const qB = mBaseSI(state.Q, "C");
+      const qB = mBaseSI(Math.abs(state.Q), "C");
       eqMain = mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + (r < r1 ? mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi><mi>r</mi>`, `<msubsup><mi>R</mi><mn>1</mn><mn>3</mn></msubsup>`) : mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi>`, `<msup><mi>r</mi><mn>2</mn></msup>`)));
       syms = `<dt>Q</dt><dd>Total uniform sphere charge (C)</dd><dt>R<sub>1</sub></dt><dd>Sphere radius (m)</dd><dt>r</dt><dd>Probe radial distance (m)</dd>`;
       subMain = r < r1
@@ -1565,7 +1574,7 @@
         ["", `<mo>=</mo>${mVal(pkS)}`]
       ]);
     } else if (g === "conducting_shell") {
-      const qB = mBaseSI(state.Q, "C");
+      const qB = mBaseSI(Math.abs(state.Q), "C");
       eqMain = r < r2
         ? mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mn>0</mn><mspace width="0.6em"/><mo>(</mo><mi>r</mi><mo>&lt;</mo><msub><mi>R</mi><mn>2</mn></msub><mo>)</mo>`)
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mi>Q</mi>`, `<msup><mi>r</mi><mn>2</mn></msup>`));
@@ -1585,7 +1594,7 @@
         ["", `<mo>=</mo>${mVal(pkS)}`]
       ]);
     } else if (g === "coax_cylinder") {
-      const lamB = mBaseSI(state.Q, "C/m");
+      const lamB = mBaseSI(Math.abs(state.Q), "C/m");
       eqMain = (r >= r1 && r < r2)
         ? mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + mFrac(`<mi>λ</mi>`, `<mn>2</mn><mi>π</mi><msub><mi>ε</mi><mn>0</mn></msub><mi>r</mi>`))
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mn>0</mn><mspace width="0.6em"/><mo>(</mo><mtext>${r < r1 ? "inside core" : "outside shield"}</mtext><mo>)</mo>`);
@@ -1607,7 +1616,7 @@
         ["", `<mo>=</mo>${mVal(pkS)}`]
       ]);
     } else {
-      const sigB = mBaseSI(state.Q, "C/m²");
+      const sigB = mBaseSI(Math.abs(state.Q), "C/m²");
       eqMain = (r > 0 && r < r1)
         ? mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo>` + mFrac(`<mi>σ</mi>`, `<msub><mi>ε</mi><mn>0</mn></msub>`))
         : mBlock(`<mi>E</mi><mo>(</mo><mi>r</mi><mo>)</mo><mo>=</mo><mn>0</mn><mspace width="0.6em"/><mo>(</mo><mi>r</mi><mo>≥</mo><msub><mi>R</mi><mn>1</mn></msub><mo>)</mo>`);
