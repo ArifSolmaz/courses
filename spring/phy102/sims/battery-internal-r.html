@@ -493,7 +493,7 @@
         <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
           <div class="rich-card">
             <h3>What This Simulation Shows</h3>
-            <p>The top schematic models a real battery (dashed blue box containing <math><mi>ε</mi></math> and glowing internal resistor <math><msub><mi>r</mi><mtext>int</mtext></msub></math>) driving an external load <math><msub><mi>R</mi><mi>L</mi></msub></math>. The graph plots delivered load power <math><msub><mi>P</mi><mi>L</mi></msub></math> (blue curve, left axis) alongside normalized terminal voltage <math><msub><mi>V</mi><mtext>term</mtext></msub><mo>/</mo><mi>ε</mi></math> and efficiency <math><mi>η</mi></math> (orange/green curve, right axis).</p>
+            <p>The top schematic models a battery using a simplified constant-EMF, constant-internal-resistance equivalent circuit (dashed blue box containing <math><mi>ε</mi></math> and glowing internal resistor <math><msub><mi>r</mi><mtext>int</mtext></msub></math>) driving an external load <math><msub><mi>R</mi><mi>L</mi></msub></math>. The graph plots delivered load power <math><msub><mi>P</mi><mi>L</mi></msub></math> (blue curve, left axis) alongside normalized terminal voltage <math><msub><mi>V</mi><mtext>term</mtext></msub><mo>/</mo><mi>ε</mi></math> and efficiency <math><mi>η</mi></math> (orange/green curve, right axis).</p>
           </div>
           <div class="rich-card">
             <h3>Controls at a Glance</h3>
@@ -507,7 +507,7 @@
           </div>
           <div class="rich-card">
             <h3>What to Look at First</h3>
-            <p>Start on <em>Efficient (4r)</em>: notice the operating dots sit well to the right of the blue power peak—efficiency is a healthy 80% while still delivering 64% of peak power with modest internal heat.</p>
+            <p>Start on <em>Efficient (4r)</em>: notice the operating dots sit well to the right of the blue power peak—model efficiency is 80% while delivering 64% of peak load power. Actual allowable power and temperature depend on the battery specifications.</p>
           </div>
           <div class="rich-card">
             <h3>3 Guided Experiments</h3>
@@ -516,7 +516,7 @@
               <p><strong>Setup:</strong> Click <em>Efficient (4r)</em> (<math><mi>ε</mi><mo>=</mo><mn>12</mn><mspace width="0.2em"/><mtext>V</mtext></math>, <math><msub><mi>r</mi><mtext>int</mtext></msub><mo>=</mo><mn>1.5</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>).</p>
               <div class="exp-pred"><strong>Predict first:</strong> When you tune <math><msub><mi>R</mi><mi>L</mi></msub></math> down to hit the exact peak of <math><msub><mi>P</mi><mi>L</mi></msub></math>, what will the efficiency <math><mi>η</mi></math> and terminal voltage <math><msub><mi>V</mi><mtext>term</mtext></msub></math> be?</div>
               <p><strong>Try it:</strong> Click <em>Max P (R=r)</em> or slide <math><msub><mi>R</mi><mi>L</mi></msub></math> to <math><mn>1.5</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p><math><msub><mi>P</mi><mi>L</mi></msub></math> peaks at <math><mn>24.0</mn><mspace width="0.2em"/><mtext>W</mtext></math>, but <math><msub><mi>V</mi><mtext>term</mtext></msub></math> drops in half to <math><mn>6.00</mn><mspace width="0.2em"/><mtext>V</mtext></math> and efficiency falls to exactly <strong>50.0%</strong>—half the battery's chemical energy (<math><mn>24.0</mn><mspace width="0.2em"/><mtext>W</mtext></math>) turns into internal heat!</p></details>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p><math><msub><mi>P</mi><mi>L</mi></msub></math> peaks at <math><mn>24.0</mn><mspace width="0.2em"/><mtext>W</mtext></math>, but <math><msub><mi>V</mi><mtext>term</mtext></msub></math> drops in half to <math><mn>6.00</mn><mspace width="0.2em"/><mtext>V</mtext></math> and efficiency falls to exactly <strong>50.0%</strong>—half the ideal source power (<math><mn>24.0</mn><mspace width="0.2em"/><mtext>W</mtext></math>) turns into internal heat!</p></details>
             </div>
             <div class="exp-card">
               <div class="exp-title">2. Heavy-Load Brownout Below <math><msub><mi>r</mi><mtext>int</mtext></msub></math></div>
@@ -837,7 +837,7 @@
     const ri = Math.max(1e-6, rInt);
     const rl = Math.max(0, rLoad);
     const I = emf / (ri + rl);
-    const Vterm = emf - I * ri;
+    const Vterm = I * rl;
     const Pload = I * I * rl;
     const Pint = I * I * ri;
     const Pmax = (emf * emf) / (4 * ri);
