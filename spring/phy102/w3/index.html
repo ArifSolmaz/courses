@@ -308,7 +308,7 @@
           tag: "Interactive lab 3.1",
           title: "2D Equipotential Contours & Work/Field Probe",
           description: "Adjust q1, q2, separation a, and probe location P(xp, yp) to inspect V, equipotentials, perpendicular E vectors, and work W.",
-          caption: "Heatmap: red = positive V, blue = negative V. Contours are lines of constant V; arrows show E = -grad V."
+          caption: "Heatmap: red = positive V, blue = negative V. Contours are lines of constant V; arrows show E = -grad V. The map is visually regularized near source markers; probe calculations use the ideal point-charge law."
         });
         var slQ1 = w.slider({ label: "q1", min: -5, max: 5, step: 0.5, value: 3, unit: "nC", digits: 1 });
         var slQ2 = w.slider({ label: "q2", min: -5, max: 5, step: 0.5, value: -3, unit: "nC", digits: 1 });
@@ -336,8 +336,9 @@
             var r1 = Math.hypot(x + a, y);
             var r2 = Math.hypot(x - a, y);
             var v = 0;
-            v += K * q1 / Math.max(r1, 0.035);
-            v += K * q2 / Math.max(r2, 0.035);
+            if ((q1 !== 0 && r1 < 1e-12) || (q2 !== 0 && r2 < 1e-12)) return NaN;
+            if (q1 !== 0) v += K * q1 / r1;
+            if (q2 !== 0) v += K * q2 / r2;
             return v;
           }
           function fieldAt(x, y) {
@@ -346,7 +347,8 @@
             for (var i = 0; i < charges.length; i++) {
               var dx = x - charges[i][0], dy = y - charges[i][1];
               var r2 = dx * dx + dy * dy;
-              if (r2 < 1.8e-3) return [NaN, NaN];
+              if (charges[i][2] === 0) continue;
+              if (r2 < 1e-24) return [NaN, NaN];
               var r = Math.sqrt(r2);
               ex += K * charges[i][2] * dx / (r2 * r);
               ey += K * charges[i][2] * dy / (r2 * r);
@@ -356,16 +358,17 @@
 
           var vp = potAt(xp, yp);
           var ep = fieldAt(xp, yp);
-          var ex = isFinite(ep[0]) ? ep[0] : 0;
-          var ey = isFinite(ep[1]) ? ep[1] : 0;
+          var singular = !Number.isFinite(vp) || !Number.isFinite(ep[0]) || !Number.isFinite(ep[1]);
+          var ex = singular ? 0 : ep[0];
+          var ey = singular ? 0 : ep[1];
           var emag = Math.hypot(ex, ey);
           var U = q0 * vp;
           var Welec = -U; // W_elec from infinity (V=0) to P is -q0*(V(P) - 0)
 
-          roV.set(SpringPhy.fmtSI(vp, "V", 3));
-          roE.set(SpringPhy.fmtSI(emag, "V/m", 3));
-          roU.set(SpringPhy.fmtSI(U, "J", 3));
-          roW.set(SpringPhy.fmtSI(Welec, "J", 3));
+          roV.set(singular ? "Undefined" : SpringPhy.fmtSI(vp, "V", 3));
+          roE.set(singular ? "Undefined" : SpringPhy.fmtSI(emag, "V/m", 3));
+          roU.set(singular ? "Undefined at source" : SpringPhy.fmtSI(U, "J", 3));
+          roW.set(singular ? "Undefined at source" : SpringPhy.fmtSI(Welec, "J", 3));
 
           var p = s.plot({
             xlim: [-0.5, 0.5], ylim: [-0.35, 0.35],
@@ -374,9 +377,15 @@
             xlabel: "x (m)", ylabel: "y (m)",
             title: "Equipotential contours V(x, y) and field arrows E = -\u2207V"
           });
-          p.heatmap(potAt, { nx: 56, ny: 40, min: -250, max: 250, alpha: 0.42, palette: "diverging" });
-          p.contours(potAt, [-200, -120, -60, -25, 0, 25, 60, 120, 200], { nx: 48, ny: 34, color: s.col("--fig-ink", "#2c2925"), width: 1.0 });
-          p.vectorField(fieldAt, { nx: 13, ny: 9, color: s.col("--accent", "#0369a1") });
+          function plotPot(x,y) {
+            return K*q1/Math.max(Math.hypot(x+a,y),0.035) + K*q2/Math.max(Math.hypot(x-a,y),0.035);
+          }
+          p.heatmap(plotPot, { nx: 56, ny: 40, min: -250, max: 250, alpha: 0.42, palette: "diverging" });
+          p.contours(plotPot, [-200, -120, -60, -25, 0, 25, 60, 120, 200], { nx: 48, ny: 34, color: s.col("--fig-ink", "#2c2925"), width: 1.0 });
+          p.vectorField(function(x,y){
+            if ((q1!==0 && (x+a)*(x+a)+y*y<1.8e-3) || (q2!==0 && (x-a)*(x-a)+y*y<1.8e-3)) return [NaN,NaN];
+            return fieldAt(x,y);
+          }, { nx: 13, ny: 9, color: s.col("--accent", "#0369a1") });
           p.frame();
           if (Math.abs(q1) > 1e-12) p.charge(-a, 0, q1, { label: "q1" });
           if (Math.abs(q2) > 1e-12) p.charge(a, 0, q2, { label: "q2" });
@@ -397,7 +406,7 @@
           tag: "Interactive lab 3.2",
           title: "Electric Potential V(r) Inside & Outside a Charged Sphere",
           description: "Compare a conducting sphere (constant V inside) with a uniformly charged insulating sphere (parabolic V inside).",
-          caption: "Both curves join smoothly at r = R with V(R) = k_e Q / R and fall as 1/r outside."
+          caption: "Both potentials are continuous at r = R and fall as 1/r outside. Only the insulating sphere has a continuous radial derivative there; the conducting sphere has a kink."
         });
         var segType = w.segmented({
           label: "Sphere type",
@@ -439,7 +448,7 @@
           roVr.set(SpringPhy.fmtSI(Vcur, "V", 3));
           roV0.set(SpringPhy.fmtSI(V0, "V", 3));
           roVR.set(SpringPhy.fmtSI(VR, "V", 3));
-          roEr.set(SpringPhy.fmtSI(Ecur, "V/m", 3));
+          roEr.set(kind === "conductor" && Math.abs(r-R)<1e-12 ? "Use one-sided limits" : SpringPhy.fmtSI(Ecur, "V/m", 3));
 
           var yMax = Math.max(500, V0 * 1.18);
           var p = s.plot({
