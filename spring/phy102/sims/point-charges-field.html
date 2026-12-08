@@ -415,7 +415,7 @@
             <math display="block">
               <mrow><mi mathvariant="bold">E</mi><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><mrow><msub><mi>k</mi><mi>e</mi></msub><msub><mi>q</mi><mi>i</mi></msub></mrow><msubsup><mi>r</mi><mi>i</mi><mn>2</mn></msubsup></mfrac><msub><mover><mi mathvariant="bold">r</mi><mo>^</mo></mover><mi>i</mi></msub></mrow>
             </math>
-            <p class="note-sub">Drag probe <strong>P</strong> or charges; dry air breaks down near 3 MV/m.</p>
+            <p class="note-sub">Drag probe <strong>P</strong> or charges; 3 MV/m is a rough reference field for dry air, not a universal breakdown threshold.</p>
           </div>
         </div>
 
@@ -442,7 +442,7 @@
             <h3>Validity Limits</h3>
             <ul>
               <li><strong>Point singularity (<math><mrow><msub><mi>r</mi><mi>i</mi></msub><mo>→</mo><mn>0</mn></mrow></math>):</strong> The point-charge field diverges as <math><mrow><mn>1</mn><mo>/</mo><msup><mi>r</mi><mn>2</mn></msup></mrow></math>; finite electrode geometry regulates real fields at millimeter scales.</li>
-              <li><strong>Dielectric breakdown (<math><mrow><mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo><mo>&gt;</mo><mn>3</mn><mspace width="0.2em"/><mtext>MV/m</mtext></mrow></math>):</strong> Dry air ionizes into conductive plasma (an ESD spark), collapsing the electrostatic field.</li>
+              <li><strong>Dielectric breakdown (<math><mrow><mo>|</mo><mi mathvariant="bold">E</mi><mo>|</mo><mo>&gt;</mo><mn>3</mn><mspace width="0.2em"/><mtext>MV/m</mtext></mrow></math>):</strong> This exceeds a nominal dry-air reference field. Actual breakdown depends on pressure, gap, geometry, humidity and other conditions; this electrostatic model does not simulate a discharge.</li>
               <li><strong>Far-field dipole limit:</strong> The compact dipole formula <math><mrow><mi>E</mi><mo>≈</mo><msub><mi>k</mi><mi>e</mi></msub><mi>p</mi><mo>/</mo><msup><mi>y</mi><mn>3</mn></msup></mrow></math> loses accuracy closer than <math><mrow><mi>y</mi><mo>≈</mo><mn>2.7</mn><mi>d</mi></mrow></math> (&gt;5% error).</li>
             </ul>
           </div>
@@ -537,8 +537,8 @@
             <div class="exp-card">
               <div class="exp-title">3. Triggering Air Breakdown (ESD Threshold)</div>
               <p><strong>Setup:</strong> Click <strong>4-Charge ESD</strong> and watch the <strong>Air Breakdown</strong> readout.</p>
-              <div class="exp-pred"><strong>Predict first:</strong> How close to a 3 &mu;C charge must the probe come before the local field exceeds 3 MV/m and arcs?</div>
-              <p><strong>Try it:</strong> Drag probe <strong>P</strong> closer to <math><msub><mi>q</mi><mn>1</mn></msub></math> until <strong>Air Breakdown</strong> turns red (<code>ARC</code>).</p>
+              <div class="exp-pred"><strong>Predict first:</strong> How close to a 3 &mu;C charge must the probe come before the local field exceeds the nominal 3 MV/m reference?</div>
+              <p><strong>Try it:</strong> Drag probe <strong>P</strong> closer to <math><msub><mi>q</mi><mn>1</mn></msub></math> until <strong>Air Breakdown</strong> turns red (<code>Above ref.</code>).</p>
               <details class="exp-ans"><summary>Reveal expected observation</summary><p>Within roughly <math><mrow><mi>r</mi><mo>≈</mo><mn>9.5</mn><mspace width="0.2em"/><mtext>cm</mtext></mrow></math> of a 3 &mu;C point charge, <math><mrow><msub><mi>k</mi><mi>e</mi></msub><mo>|</mo><mi>q</mi><mo>|</mo><mo>/</mo><msup><mi>r</mi><mn>2</mn></msup></mrow></math> crosses 3.0 MV/m, ionizing air. Real PCB traces avoid sharp corners and tightly spaced high-voltage pins to prevent ESD arcing.</p></details>
             </div>
           </div>
@@ -553,7 +553,7 @@
 
           <div class="rich-card">
             <h3>Mechatronics &amp; Engineering Link</h3>
-            <p>High-voltage power electronics and robotic end-effectors rely on 2D/3D electric field mapping to enforce <strong>PCB creepage and clearance rules</strong> (IEC 60664) so high-gradient edges stay safely below the 3 MV/m air breakdown limit, preventing microcontroller latch-up and ESD damage.</p>
+            <p>High-voltage power electronics and robotic end-effectors rely on 2D/3D electric field mapping to enforce <strong>PCB creepage and clearance rules</strong> (IEC 60664) to reduce insulation and discharge risks. A nominal field threshold alone cannot establish compliance or electrical safety.</p>
           </div>
         </div>
       </div>
@@ -1022,11 +1022,11 @@
   }
 
   function updateReadouts() {
-    document.getElementById("roEmag").textContent = fmtSI(state.Emag, "V/m", { sig: 3 });
-    document.getElementById("roEx").textContent = fmtSI(state.Ex, "V/m", { sig: 3 });
-    document.getElementById("roEy").textContent = fmtSI(state.Ey, "V/m", { sig: 3 });
+    document.getElementById("roEmag").textContent = state.singular ? "Undefined" : fmtSI(state.Emag, "V/m", { sig: 3 });
+    document.getElementById("roEx").textContent = state.singular ? "Undefined" : fmtSI(state.Ex, "V/m", { sig: 3 });
+    document.getElementById("roEy").textContent = state.singular ? "Undefined" : fmtSI(state.Ey, "V/m", { sig: 3 });
     const ang = state.Emag > 1e-12 ? Math.atan2(state.Ey, state.Ex) * 180 / Math.PI : 0;
-    document.getElementById("roAng").textContent = ang.toFixed(1) + "°";
+    document.getElementById("roAng").textContent = state.singular || state.Emag <= 1e-12 ? "Undefined" : ang.toFixed(1) + "°";
     const fmtCoord = v => {
       const clean = Math.abs(v) < 5e-4 ? 0 : v;
       return (clean < 0 ? "−" : "") + Math.abs(clean).toFixed(2);
@@ -1038,7 +1038,7 @@
       roEsd.textContent = "On charge";
       roEsd.style.color = "#b91c1c";
     } else if (pct >= 100) {
-      roEsd.textContent = pct >= 1e4 ? "ARC (>10⁴%)" : "ARC (" + fmtSig(pct, 3) + "%)";
+      roEsd.textContent = pct >= 1e4 ? "Above ref. (>10⁴%)" : "Above ref. (" + fmtSig(pct, 3) + "%)";
       roEsd.style.color = "#b91c1c";
     } else {
       roEsd.textContent = pct.toFixed(1) + "% air";
@@ -1610,7 +1610,7 @@
           ["", `<mo>=</mo>${mVal(eyS)}`]
         ]);
 
-    const subAng = mAlign([
+    const subAng = out.singular || out.Emag <= 1e-12 ? mBlock(`<mtext>Direction undefined</mtext>`) : mAlign([
       [`<mi>φ</mi>`, `<mo>=</mo><mi>atan2</mi><mo>(</mo>${eyB}<mo>,</mo>`],
       ["", `<mspace width="2.4em"/>${exB}<mo>)</mo>`],
       ["", `<mo>=</mo>${mVal(angS)}`]
@@ -1870,7 +1870,8 @@
       exs.push(ratio);
       eys.push(errPct);
     }
-    const curRatio = state.sep > 1e-6 ? Math.hypot(state.x, state.y) / state.sep : NaN;
+    const validBisector = state.charges[0].active && state.charges[1].active && !state.charges.slice(2).some(c => c.active && c.q !== 0) && Math.abs(q1) > 0 && Math.abs(Math.abs(q1) - Math.abs(q2)) <= 1e-12 && Math.abs(state.charges[0].x + state.sep/2) < 1e-9 && Math.abs(state.charges[1].x - state.sep/2) < 1e-9 && Math.abs(state.charges[0].y) < 1e-9 && Math.abs(state.charges[1].y) < 1e-9 && Math.abs(state.x) < 1e-9;
+    const curRatio = validBisector && state.sep > 1e-6 ? Math.abs(state.y) / state.sep : NaN;
     const curFactor = Number.isFinite(curRatio) && curRatio >= 0.6 && curRatio <= 5.0
       ? Math.pow(1 + 1 / (4 * curRatio * curRatio), 1.5)
       : NaN;
@@ -1878,7 +1879,7 @@
       xs: exs, ys: eys,
       curX: Number.isFinite(curFactor) ? curRatio : NaN,
       curY: Number.isFinite(curFactor) ? Math.abs(curFactor - 1) * 100 : NaN,
-      xLabel: "Ratio r/d", yLabel: isDipoleLike ? "Dipole err" : "Monopole err", xUnit: "", yUnit: "%",
+      xLabel: "Bisector |y|/d", yLabel: "Equal-charge pair error", xUnit: "", yUnit: "%",
       logX: false, logY: false, threshY: 5, threshLabel: "5% limit"
     });
   }
