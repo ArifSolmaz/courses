@@ -345,7 +345,7 @@
       <div class="ro"><span class="ro-k">V(A)</span><span class="ro-v" id="roVA">—</span></div>
       <div class="ro"><span class="ro-k">V(B)</span><span class="ro-v" id="roVB">—</span></div>
       <div class="ro"><span class="ro-k">&Delta;V = V<sub>B</sub>&minus;V<sub>A</sub></span><span class="ro-v" id="roDV">—</span></div>
-      <div class="ro"><span class="ro-k">Work W = q<sub>test</sub>&Delta;V</span><span class="ro-v" id="roW">—</span></div>
+      <div class="ro"><span class="ro-k">External work W = q<sub>test</sub>&Delta;V</span><span class="ro-v" id="roW">—</span></div>
       <div class="ro"><span class="ro-k">|E(A)| = |&minus;&nabla;V|</span><span class="ro-v" id="roEA">—</span></div>
       <div class="ro"><span class="ro-k">Path 1 vs Path 2</span><span class="ro-v" id="roPathDiff">—</span></div>
     </section>
@@ -523,7 +523,7 @@
         <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
           <div class="rich-card">
             <h3>What This Simulation Shows</h3>
-            <p>A color heatmap (warm red = positive <em>V</em>, cool blue = negative <em>V</em>) and Marching-Squares equipotential contours display the potential landscape of two charges. Green dashed Path 1 and purple curved Path 2 both connect Probe A to Probe B, numerically integrating work to prove path independence.</p>
+            <p>A color heatmap (warm red = positive <em>V</em>, cool blue = negative <em>V</em>) and Marching-Squares equipotential contours display the potential landscape of two charges. Green dashed Path 1 and purple curved Path 2 both connect Probe A to Probe B, numerically approximating external work to illustrate path independence for nonsingular paths.</p>
           </div>
 
           <div class="rich-card">
@@ -886,45 +886,10 @@
     });
   }
 
-  function potAt(x, y) {
-    const a = state.sep * 0.5;
-    const r1 = Math.max(1e-12, Math.hypot(x + a, y));
-    const r2 = Math.max(1e-12, Math.hypot(x - a, y));
-    return K_E * (state.q1 / r1 + state.q2 / r2);
-  }
-
-  function fieldAt(x, y) {
-    const a = state.sep * 0.5;
-    const dx1 = x + a, dy1 = y;
-    const dx2 = x - a, dy2 = y;
-    const r1sq = dx1 * dx1 + dy1 * dy1;
-    const r2sq = dx2 * dx2 + dy2 * dy2;
-    let ex = 0, ey = 0;
-    if (r1sq > 1e-18) {
-      const f1 = (K_E * state.q1) / (r1sq * Math.sqrt(r1sq));
-      ex += f1 * dx1; ey += f1 * dy1;
-    }
-    if (r2sq > 1e-18) {
-      const f2 = (K_E * state.q2) / (r2sq * Math.sqrt(r2sq));
-      ex += f2 * dx2; ey += f2 * dy2;
-    }
-    return { ex: ex, ey: ey };
-  }
-
-  function integrateWork(curveFn, steps) {
-    let sum = 0;
-    let pPrev = curveFn(0);
-    for (let i = 1; i <= steps; i++) {
-      const pCur = curveFn(i / steps);
-      const xm = 0.5 * (pPrev[0] + pCur[0]);
-      const ym = 0.5 * (pPrev[1] + pCur[1]);
-      const dlx = pCur[0] - pPrev[0];
-      const dly = pCur[1] - pPrev[1];
-      const f = fieldAt(xm, ym);
-      sum += f.ex * dlx + f.ey * dly;
-      pPrev = pCur;
-    }
-    return -state.qTest * sum;
+  function potAt(x,y) { return potAtPure(state.q1,state.q2,state.sep,x,y); }
+  function fieldAt(x,y) { return fieldAtPure(state.q1,state.q2,state.sep,x,y); }
+  function integrateWork(curveFn,steps) {
+    return integrateWorkPure(state.q1,state.q2,state.sep,state.qTest,curveFn,steps);
   }
 
   function path1Fn(t) {
@@ -938,45 +903,41 @@
     ];
   }
 
-  function potAtPure(q1, q2, sep, x, y) {
-    const a = sep * 0.5;
-    const r1 = Math.max(1e-12, Math.hypot(x + a, y));
-    const r2 = Math.max(1e-12, Math.hypot(x - a, y));
-    return K_E * (q1 / r1 + q2 / r2);
+  function potAtPure(q1,q2,sep,x,y) {
+    let v=0;
+    for(const [q,cx] of [[q1,-sep/2],[q2,sep/2]]) {
+      if(q===0) continue;
+      const r=Math.hypot(x-cx,y);
+      if(r<1e-12) return NaN;
+      v+=K_E*q/r;
+    }
+    return v;
   }
-
-  function fieldAtPure(q1, q2, sep, x, y) {
-    const a = sep * 0.5;
-    const dx1 = x + a, dy1 = y;
-    const dx2 = x - a, dy2 = y;
-    const r1sq = dx1 * dx1 + dy1 * dy1;
-    const r2sq = dx2 * dx2 + dy2 * dy2;
-    let ex = 0, ey = 0;
-    if (r1sq > 1e-18) {
-      const f1 = (K_E * q1) / (r1sq * Math.sqrt(r1sq));
-      ex += f1 * dx1; ey += f1 * dy1;
+  function fieldAtPure(q1,q2,sep,x,y) {
+    let ex=0,ey=0;
+    for(const [q,cx] of [[q1,-sep/2],[q2,sep/2]]) {
+      if(q===0) continue;
+      const dx=x-cx,r=Math.hypot(dx,y);
+      if(r<1e-12) return {ex:NaN,ey:NaN};
+      const f=K_E*q/(r*r*r);
+      ex+=f*dx;ey+=f*y;
     }
-    if (r2sq > 1e-18) {
-      const f2 = (K_E * q2) / (r2sq * Math.sqrt(r2sq));
-      ex += f2 * dx2; ey += f2 * dy2;
-    }
-    return { ex: ex, ey: ey };
+    return {ex,ey};
   }
-
-  function integrateWorkPure(q1, q2, sep, qTest, curveFn, steps) {
-    let sum = 0;
-    let pPrev = curveFn(0);
-    for (let i = 1; i <= steps; i++) {
-      const pCur = curveFn(i / steps);
-      const xm = 0.5 * (pPrev[0] + pCur[0]);
-      const ym = 0.5 * (pPrev[1] + pCur[1]);
-      const dlx = pCur[0] - pPrev[0];
-      const dly = pCur[1] - pPrev[1];
-      const f = fieldAtPure(q1, q2, sep, xm, ym);
-      sum += f.ex * dlx + f.ey * dly;
-      pPrev = pCur;
+  function integrateWorkPure(q1,q2,sep,qTest,curveFn,steps) {
+    let sum=0,pPrev=curveFn(0);
+    for(let i=1;i<=steps;i++){
+      const pCur=curveFn(i/steps),dx=pCur[0]-pPrev[0],dy=pCur[1]-pPrev[1];
+      const len2=dx*dx+dy*dy;
+      for(const [q,cx] of [[q1,-sep/2],[q2,sep/2]]) {
+        if(q===0) continue;
+        const t=len2 ? Math.max(0,Math.min(1,((cx-pPrev[0])*dx-pPrev[1]*dy)/len2)):0;
+        if(Math.hypot(pPrev[0]+t*dx-cx,pPrev[1]+t*dy)<1e-10) return NaN;
+      }
+      const f=fieldAtPure(q1,q2,sep,(pPrev[0]+pCur[0])/2,(pPrev[1]+pCur[1])/2);
+      sum+=f.ex*dx+f.ey*dy;pPrev=pCur;
     }
-    return -qTest * sum;
+    return -qTest*sum;
   }
 
   function computeModel(overrides = {}) {
@@ -1076,10 +1037,10 @@
     document.getElementById("roEA").textContent = fmtSI(Math.hypot(state.ExA, state.EyA), "V/m", { sig: 3 });
     const diff = Math.abs(state.workPath1 - state.workPath2);
     const denom = Math.max(1e-18, Math.abs(state.workAB));
-    const ok = diff / denom < 0.02;
+    const ok = Number.isFinite(state.workAB) && Number.isFinite(diff) && Math.max(Math.abs(state.workPath1-state.workAB),Math.abs(state.workPath2-state.workAB)) <= Math.max(1e-15,0.02*denom);
     const el = document.getElementById("roPathDiff");
     const w2Str = fmtSI(state.workPath2, "J", { sig: 3, zeroPrefix: "n" });
-    el.textContent = ok ? "= " + w2Str : w2Str;
+    el.textContent = !Number.isFinite(diff) ? "Invalid path / source" : ok ? "Agree within tolerance" : "Quadrature mismatch";
     el.style.color = ok ? "#15803d" : "#c2410c";
   }
 
@@ -1680,6 +1641,7 @@
     const mount = document.getElementById("formulasMount");
     if (!mount) return;
     const out = lastModelOut || computeModel();
+    if(!Number.isFinite(out.VA)||!Number.isFinite(out.VB)){mount.innerHTML="<p>Probe coincides with a nonzero point charge. Potential and work are undefined there.</p>";return;}
     const a = state.sep * 0.5;
     const r1A = Math.hypot(state.xA + a, state.yA), r2A = Math.hypot(state.xA - a, state.yA);
     const r1B = Math.hypot(state.xB + a, state.yB), r2B = Math.hypot(state.xB - a, state.yB);
@@ -1981,7 +1943,7 @@
     const exs = [], eys = [];
     for (let steps = 2; steps <= 40; steps++) {
       const wNum = integrateWorkPure(eq1, eq2, esep, eqt, curveP, steps);
-      const err = Math.min(100, Math.abs(wNum - exactW) / Math.max(1e-18, Math.abs(exactW)) * 100);
+      const err = Math.abs(wNum - exactW) / Math.max(1e-18, Math.abs(exactW)) * 100;
       exs.push(steps);
       eys.push(err);
     }
