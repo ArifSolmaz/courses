@@ -430,7 +430,7 @@
               <mspace width="0.5em"/>
               <msub><mi>I</mi><mi>k</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>ε</mi><mi>k</mi></msub><mo>−</mo><msub><mi>V</mi><mi>A</mi></msub></mrow><msub><mi>R</mi><mi>k</mi></msub></mfrac>
             </math>
-            <p class="note-sub">When <math><msub><mi>V</mi><mi>A</mi></msub><mo>&gt;</mo><msub><mi>ε</mi><mn>2</mn></msub></math>, current <math><msub><mi>I</mi><mn>2</mn></msub><mo>&lt;</mo><mn>0</mn></math> flows backward into <math><msub><mi>ε</mi><mn>2</mn></msub></math> (trickle-charging a backup battery).</p>
+            <p class="note-sub">When <math><msub><mi>V</mi><mi>A</mi></msub><mo>&gt;</mo><msub><mi>ε</mi><mn>2</mn></msub></math>, current <math><msub><mi>I</mi><mn>2</mn></msub><mo>&lt;</mo><mn>0</mn></math> flows backward into <math><msub><mi>ε</mi><mn>2</mn></msub></math> (the ideal source absorbs power; a real rechargeable battery requires appropriate charge control).</p>
           </div>
         </div>
 
@@ -451,7 +451,7 @@
               <li><strong>Ideal voltage sources:</strong> <math><msub><mi>ε</mi><mn>1</mn></msub></math> and <math><msub><mi>ε</mi><mn>2</mn></msub></math> hold constant EMF; any internal source resistance is lumped into <math><msub><mi>R</mi><mn>1</mn></msub></math> and <math><msub><mi>R</mi><mn>2</mn></msub></math>.</li>
               <li><strong>Linear ohmic resistors:</strong> <math><msub><mi>R</mi><mn>1</mn></msub></math>, <math><msub><mi>R</mi><mn>2</mn></msub></math>, and <math><msub><mi>R</mi><mn>3</mn></msub></math> stay constant regardless of temperature or current.</li>
               <li><strong>Steady-state DC:</strong> Wire resistance, parasitic inductance, and switching transients are neglected.</li>
-              <li><strong>Bidirectional sources:</strong> Negative branch power (<math><msub><mi>ε</mi><mi>k</mi></msub><msub><mi>I</mi><mi>k</mi></msub><mo>&lt;</mo><mn>0</mn></math>) models ideal energy absorption (battery charging).</li>
+              <li><strong>Bidirectional sources:</strong> Negative branch power (<math><msub><mi>ε</mi><mi>k</mi></msub><msub><mi>I</mi><mi>k</mi></msub><mo>&lt;</mo><mn>0</mn></math>) models ideal energy absorption; battery charging is only one possible interpretation.</li>
             </ul>
           </div>
           <div class="rich-card">
@@ -526,7 +526,7 @@
           </div>
           <div class="rich-card">
             <h3>What to Look at First</h3>
-            <p>On initial load (<math><msub><mi>ε</mi><mn>1</mn></msub><mo>=</mo><mn>12</mn><mspace width="0.2em"/><mtext>V</mtext></math>, <math><msub><mi>ε</mi><mn>2</mn></msub><mo>=</mo><mn>6</mn><mspace width="0.2em"/><mtext>V</mtext></math>), notice node voltage <math><msub><mi>V</mi><mi>A</mi></msub><mo>=</mo><mn>6.92</mn><mspace width="0.2em"/><mtext>V</mtext></math> sits <em>above</em> <math><msub><mi>ε</mi><mn>2</mn></msub></math>, pushing <math><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><mo>−</mo><mn>46.2</mn><mspace width="0.2em"/><mtext>mA</mtext></math> backward into <math><msub><mi>ε</mi><mn>2</mn></msub></math> (labeled <em>charging</em>).</p>
+            <p>On initial load (<math><msub><mi>ε</mi><mn>1</mn></msub><mo>=</mo><mn>12</mn><mspace width="0.2em"/><mtext>V</mtext></math>, <math><msub><mi>ε</mi><mn>2</mn></msub><mo>=</mo><mn>6</mn><mspace width="0.2em"/><mtext>V</mtext></math>), notice node voltage <math><msub><mi>V</mi><mi>A</mi></msub><mo>=</mo><mn>6.92</mn><mspace width="0.2em"/><mtext>V</mtext></math> sits <em>above</em> <math><msub><mi>ε</mi><mn>2</mn></msub></math>, pushing <math><msub><mi>I</mi><mn>2</mn></msub><mo>=</mo><mo>−</mo><mn>46.2</mn><mspace width="0.2em"/><mtext>mA</mtext></math> backward into <math><msub><mi>ε</mi><mn>2</mn></msub></math> (labeled <em>absorbing</em>).</p>
           </div>
           <div class="rich-card">
             <h3>3 Guided Experiments</h3>
@@ -1033,7 +1033,7 @@
       offsets: [[0, 0], [0, -18], [0, 18]]
     });
     if (charging || isRev) {
-      const badgeTxt = (charging && isRev) ? "rev · charging" : (charging ? "charging" : "reversed");
+      const badgeTxt = (charging && isRev) ? "rev · absorbing" : (charging ? "absorbing" : "reversed");
       const badgeCol = charging ? "#c2410c" : "#6d28d9";
       const badgeBg = charging ? "rgba(255,247,237,0.92)" : "rgba(243,232,255,0.92)";
       placer.place(badgeTxt, ax, mid + 19, {
@@ -1523,9 +1523,9 @@
       R3: Math.max(1e-6, Number(inp.R3))
     });
     const I1_open = (r.E1 - r.E2) / (r.R1 + r.R2);
-    const approxErrPct = Math.abs(r.I1) > 1e-6
-      ? Math.min(100, (Math.abs(r.I1 - I1_open) / Math.abs(r.I1)) * 100)
-      : (Math.abs(I1_open) < 1e-6 ? 0 : 100);
+    const approxErrPct = Math.abs(r.I1) > 1e-12
+      ? (Math.abs(r.I1 - I1_open) / Math.abs(r.I1)) * 100
+      : NaN;
     return { ...r, I1_open, approxErrPct };
   }
 
@@ -1778,7 +1778,7 @@
         <h3>Right Branch Current</h3>
         ${mBlock(`${mSub("I", "2")}<mo>=</mo>${mFrac(`${mSub("ε", "2")}<mo>−</mo>${mSub("V", "A")}`, mSub("R", "2"))}`)}
         <dl class="sym-list">
-          <dt>I₂</dt><dd>Current leaving source 2 toward node A; negative means charging (A)</dd>
+          <dt>I₂</dt><dd>Current leaving source 2 toward node A; negative means current enters the nominal positive terminal (A)</dd>
         </dl>
         <div class="work-sub">${mAlign([
           [mSub("I", "2"), `<mo>=</mo>${mFrac(`${bE2}<mo>−</mo><mrow><mo>(</mo>${bVA}<mo>)</mo></mrow>`, bR2)}`],
