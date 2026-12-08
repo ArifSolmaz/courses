@@ -343,7 +343,7 @@
 
     <section class="readouts" aria-label="Network equivalent and branch readouts">
       <div class="ro"><span class="ro-k">Equivalent C<sub>eq</sub></span><span class="ro-v" id="roCeq">—</span></div>
-      <div class="ro"><span class="ro-k">Total Q<sub>tot</sub></span><span class="ro-v" id="roQtot">—</span></div>
+      <div class="ro"><span class="ro-k">Source charge |Q|</span><span class="ro-v" id="roQtot">—</span></div>
       <div class="ro"><span class="ro-k">Total U<sub>tot</sub></span><span class="ro-v" id="roUtot">—</span></div>
       <div class="ro"><span class="ro-k">C<sub>1</sub>: V<sub>1</sub> / Q<sub>1</sub></span><span class="ro-v ro-pair" id="roC1">—</span></div>
       <div class="ro"><span class="ro-k">C<sub>2</sub>: V<sub>2</sub> / Q<sub>2</sub></span><span class="ro-v ro-pair" id="roC2">—</span></div>
@@ -510,7 +510,7 @@
               <p><strong>Setup:</strong> Click <strong>Series</strong> and set <math><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>=</mo><mn>2</mn><mspace width="0.2em"/><mtext>µF</mtext></mrow></math>, <math><mrow><msub><mi>C</mi><mn>2</mn></msub><mo>=</mo><mn>20</mn><mspace width="0.2em"/><mtext>µF</mtext></mrow></math>, <math><mrow><msub><mi>C</mi><mn>3</mn></msub><mo>=</mo><mn>20</mn><mspace width="0.2em"/><mtext>µF</mtext></mrow></math>, <math><mrow><mi>V</mi><mo>=</mo><mn>24</mn><mspace width="0.2em"/><mtext>V</mtext></mrow></math>.</p>
               <div class="exp-pred"><strong>Predict first:</strong> Which capacitor holds the largest voltage drop AND the most stored energy in Series: the smallest (<math><mrow><mn>2</mn><mspace width="0.2em"/><mtext>µF</mtext></mrow></math>) or largest (<math><mrow><mn>20</mn><mspace width="0.2em"/><mtext>µF</mtext></mrow></math>)?</div>
               <p><strong>Try it:</strong> Inspect the Voltage, Charge, and Energy bar strips on the right.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p>The <em>smallest</em> capacitor <math><msub><mi>C</mi><mn>1</mn></msub></math> takes <strong>20.0 V</strong> (83% of the supply!) AND stores 83% of the total energy! Because all three hold the same charge <em>Q</em>, both <math><mrow><msub><mi>V</mi><mi>i</mi></msub><mo>=</mo><mi>Q</mi><mo>/</mo><msub><mi>C</mi><mi>i</mi></msub></mrow></math> and <math><mrow><msub><mi>U</mi><mi>i</mi></msub><mo>=</mo><msup><mi>Q</mi><mn>2</mn></msup><mo>/</mo><mo>(</mo><mn>2</mn><msub><mi>C</mi><mi>i</mi></msub><mo>)</mo></mrow></math> are inversely proportional to <math><msub><mi>C</mi><mi>i</mi></msub></math>.</p></details>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>The <em>smallest</em> capacitor <math><msub><mi>C</mi><mn>1</mn></msub></math> takes <strong>20.0 V</strong> (83% of the supply!) AND stores 83% of the total energy! For initially neutral floating nodes, all three hold the same charge magnitude. Thus <em>Q</em>, both <math><mrow><msub><mi>V</mi><mi>i</mi></msub><mo>=</mo><mi>Q</mi><mo>/</mo><msub><mi>C</mi><mi>i</mi></msub></mrow></math> and <math><mrow><msub><mi>U</mi><mi>i</mi></msub><mo>=</mo><msup><mi>Q</mi><mn>2</mn></msup><mo>/</mo><mo>(</mo><mn>2</mn><msub><mi>C</mi><mi>i</mi></msub><mo>)</mo></mrow></math> are inversely proportional to <math><msub><mi>C</mi><mi>i</mi></msub></math>.</p></details>
             </div>
 
             <div class="exp-card">
@@ -540,7 +540,7 @@
 
           <div class="rich-card">
             <h3>Mechatronics &amp; Engineering Link</h3>
-            <p><strong>DC-link supercapacitor banks</strong> in electric vehicles and industrial robot inverters stack identical cells in <em>series</em> to reach 400–800 V bus ratings and wire strings in <em>parallel</em> for energy capacity, using active balancing circuits to prevent any low-capacitance cell from exceeding its 2.7 V breakdown limit.</p>
+            <p><strong>DC-link supercapacitor banks</strong> in electric vehicles and industrial robot inverters stack identical cells in <em>series</em> to reach 400–800 V bus ratings and wire strings in <em>parallel</em> for energy capacity, using appropriate balancing and monitoring to keep each cell within its manufacturer-rated voltage (for example, 2.7 V for some cells). Capacitance tolerance, leakage and transient conditions affect voltage sharing; the rated voltage is not a breakdown threshold.</p>
           </div>
         </div>
       </div>
@@ -1359,7 +1359,7 @@
       `<div class="rich-card"><h3>1. Equivalent Capacitance (C<sub>eq</sub>)</h3>` + eqCeq +
         `<dl class="sym-list"><dt>Topology</dt><dd>${mEsc(state.topology)}</dd></dl>` +
         `<div class="work-sub">${subCeq}</div></div>`,
-      `<div class="rich-card"><h3>2. Total Charge Drawn (Q<sub>tot</sub>)</h3>` +
+      `<div class="rich-card"><h3>2. Charge supplied to one terminal (Q<sub>tot</sub>)</h3>` +
         mBlock(`<msub><mi>Q</mi><mtext>tot</mtext></msub><mo>=</mo><msub><mi>C</mi><mtext>eq</mtext></msub><mi>V</mi>`) +
         `<dl class="sym-list"><dt>V</dt><dd>Supply voltage (V)</dd></dl>` +
         `<div class="work-sub">` + mAlign([
@@ -1517,7 +1517,7 @@
   ];
   const EX_OUTPUTS = [
     { key: "Ceq",  label: "C_{eq}",  html: "C<sub>eq</sub>",  full: "Equivalent C (F)",   unit: "F", fmt: v => fmtSI(v, "F", { sig: 3 }) },
-    { key: "Qtot", label: "Q_{tot}", html: "Q<sub>tot</sub>", full: "Total Charge (C)",   unit: "C", fmt: v => fmtSI(v, "C", { sig: 3 }) },
+    { key: "Qtot", label: "Q_{tot}", html: "Q<sub>tot</sub>", full: "Source charge magnitude (C)",   unit: "C", fmt: v => fmtSI(v, "C", { sig: 3 }) },
     { key: "Utot", label: "U_{tot}", html: "U<sub>tot</sub>", full: "Total Energy (J)",   unit: "J", fmt: v => fmtSI(v, "J", { sig: 3 }) },
     { key: "V1",   label: "V_{1}",   html: "V<sub>1</sub>",   full: "Voltage V₁ (V)",     unit: "V", fmt: v => fmtSig(v, 3) + " V" },
     { key: "V2",   label: "V_{2}",   html: "V<sub>2</sub>",   full: "Voltage V₂ (V)",     unit: "V", fmt: v => fmtSig(v, 3) + " V" },
