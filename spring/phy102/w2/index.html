@@ -311,7 +311,7 @@
           tag: "Interactive lab 2.1",
           title: "Gaussian Symmetry & Radial E(r) Explorer",
           description: "Choose a geometry and slide the Gaussian probe radius r (or position x for plates) to track Q_enc, flux, and E.",
-          caption: "Left: cross-section with dashed orange Gaussian surface. Right: electric field profile with live marker."
+          caption: "Sphere/shell: enclosed charge in C. Coax: charge and flux per unit length. Plates: pillbox of cap area 0.01 m² extending from outside the positive plate to the probe. Dashed orange denotes the probe boundary; use one-sided limits at charged surfaces."
         });
         var segGeom = w.segmented({
           label: "Geometry",
@@ -323,8 +323,8 @@
             ["plates", "Parallel plates"]
           ]
         });
-        var slQ = w.slider({ label: "Charge / density", min: 2, max: 20, step: 1, value: 8, unit: "(nC or nC/m)", digits: 0 });
-        var slR = w.slider({ label: "Radius R / gap d", min: 2, max: 8, step: 0.5, value: 5, unit: "cm", digits: 1 });
+        var slQ = w.slider({ label: "Charge / density", min: 2, max: 20, step: 1, value: 8, unit: "nC / nC/m / 0.1 µC/m²", digits: 0 });
+        var slR = w.slider({ label: "Radius R / gap d (coax a=0.4R)", min: 2, max: 8, step: 0.5, value: 5, unit: "cm", digits: 1 });
         var slProbe = w.slider({ label: "Probe r (or x)", min: 0.5, max: 14, step: 0.25, value: 3, unit: "cm", digits: 2 });
         w.button("Reset", function () { w.reset(); });
 
@@ -353,6 +353,8 @@
           var Qenc = 0, flux = 0, Ecur = 0, region = "";
           var bOut = Math.min(11.5, Rcm + 4.5); // outer radius for coax/shell in cm
           var bOutM = bOut * 1e-2;
+          var boundaries = geom === "shell" ? [Rcm] : geom === "coax" ? [Rcm * 0.4, bOut] : geom === "plates" ? [7-Rcm/2,7+Rcm/2] : [];
+          var onBoundary = boundaries.some(function (v) { return Math.abs(rcm-v)<1e-9; });
 
           function evalE(rCmVal) {
             var rv = rCmVal * 1e-2;
@@ -420,10 +422,10 @@
             flux = Qenc / EPS0;
           }
 
-          roQenc.set(geom === "coax" ? SpringPhy.fmtSI(Qenc, "C/m", 3) : SpringPhy.fmtSI(Qenc, "C", 3));
-          roFlux.set(geom === "coax" ? SpringPhy.fmtSI(flux, "V\u00b7m/m", 3) : SpringPhy.fmtSI(flux, "V\u00b7m", 3));
-          roE.set(SpringPhy.fmtSI(Ecur, "N/C", 3));
-          roReg.set(region);
+          roQenc.set(onBoundary ? "Use one-sided limits" : geom === "coax" ? SpringPhy.fmtSI(Qenc, "C/m", 3) : SpringPhy.fmtSI(Qenc, "C", 3));
+          roFlux.set(onBoundary ? "Use one-sided limits" : geom === "coax" ? SpringPhy.fmtSI(flux, "V·m per m", 3) : SpringPhy.fmtSI(flux, "V\u00b7m", 3));
+          roE.set(onBoundary ? "Discontinuous: use limits" : SpringPhy.fmtSI(Ecur, "N/C", 3));
+          roReg.set(onBoundary ? "Ideal charged surface" : region);
 
           // Left diagram
           var pL = s.plot({
@@ -449,14 +451,15 @@
               var yy = cy + k * (plateH / 6);
               ctx.strokeStyle = s.col("--accent", "#0369a1");
               ctx.lineWidth = 1.4;
-              ctx.beginPath(); ctx.moveTo(leftX + 4, yy); ctx.lineTo(rightX - 4, yy); ctx.stroke();
+              ctx.beginPath(); ctx.moveTo(leftX + 4, yy); ctx.lineTo(rightX - 4, yy); ctx.moveTo(rightX - 10, yy - 4); ctx.lineTo(rightX - 4, yy); ctx.lineTo(rightX - 10, yy + 4); ctx.stroke();
             }
             // Probe vertical marker mapped from [0.5..14] around center 7
             var probeX = cx + (rcm - 7) * pxPerCm;
             ctx.setLineDash([5, 4]);
             ctx.strokeStyle = s.col("--accent-2", "#c2410c");
             ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.moveTo(probeX, cy - plateH * 0.55); ctx.lineTo(probeX, cy + plateH * 0.55); ctx.stroke();
+            var pillLeft = Math.min(leftX - 12, probeX - 8);
+            ctx.strokeRect(pillLeft, cy - plateH * 0.27, probeX - pillLeft, plateH * 0.54);
             ctx.setLineDash([]);
           } else {
             if (geom === "sphere") {
@@ -488,11 +491,11 @@
           pL.text(-14, 14, geom === "plates" ? "+\u03c3  \u2192  -\u03c3" : "Dashed = Gaussian r", { size: 10, color: s.col("--muted", "#57534d") });
 
           // Right E(r) graph
-          var rs = SpringPhy.linspace(0.3, 14, 180);
-          var ys = rs.map(function (rv) { return evalE(rv) / 1e3; });
+          var rs = SpringPhy.linspace(0, 14, 180).concat(boundaries.flatMap(function (b) { return [b-1e-6,b,b+1e-6]; })).sort(function(a,b){return a-b;});
+          var ys = rs.map(function (rv) { return boundaries.some(function(b){return Math.abs(rv-b)<1e-9;}) ? NaN : evalE(rv) / 1e3; });
           var ymax = 10;
           ys.forEach(function (v) { if (isFinite(v) && v > ymax) ymax = v; });
-          ymax = Math.min(ymax * 1.2, 500);
+          ymax = ymax * 1.2;
           if (ymax < 5) ymax = 5;
 
           var pR = s.plot({
@@ -510,14 +513,15 @@
             var v = ys[idx];
             return [rv, v > ymax * 1.3 ? NaN : v];
           });
-          pR.fillUnder(pts);
+          if (!boundaries.length) pR.fillUnder(pts);
           pR.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
           if (geom === "sphere" || geom === "shell") pR.vline(Rcm, { color: s.col("--muted", "#57534d") });
+          if (geom === "plates") boundaries.forEach(function(b){pR.vline(b,{color:s.col("--muted","#57534d")});});
           if (geom === "coax") {
             pR.vline(Rcm * 0.4, { color: s.col("--red", "#b91c1c") });
             pR.vline(bOut, { color: s.col("--blue", "#1d4ed8") });
           }
-          pR.dot(rcm, Math.min(ymax, Ecur / 1e3), { color: s.col("--accent-2", "#c2410c"), r: 5, label: "probe" });
+          if (!onBoundary) pR.dot(rcm, Ecur / 1e3, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "probe" });
         });
         w.update();
       });
