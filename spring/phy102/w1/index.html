@@ -371,7 +371,7 @@
         var K = SpringPhy.constants.K_E;
         var w = SpringPhy.createWidget("viz-w1-field", {
           tag: "Interactive lab 1.1",
-          title: "2D Electric Field & Force Explorer (Two Point Charges)",
+          title: "2D Electric Field & Force Magnitude Explorer (Two Point Charges)",
           description: "Set q1 and q2 (in microcoulombs) and move the probe point P(xp, yp) to inspect superposition.",
           caption: "Red = positive charge, blue = negative charge. Orange arrow at P shows the net electric field direction."
         });
@@ -403,7 +403,8 @@
               var dx = x - charges[i][0];
               var dy = y - charges[i][1];
               var r2 = dx * dx + dy * dy;
-              if (r2 < 1.6e-3) return [NaN, NaN];
+              if (charges[i][2] === 0) continue;
+              if (r2 < 1e-24) return [NaN, NaN];
               var r = Math.sqrt(r2);
               var fac = K * charges[i][2] / (r2 * r);
               ex += fac * dx;
@@ -413,16 +414,17 @@
           }
 
           var ep = fieldAt(xp, yp);
-          var ex = isFinite(ep[0]) ? ep[0] : 0;
-          var ey = isFinite(ep[1]) ? ep[1] : 0;
+          var singular = !Number.isFinite(ep[0]) || !Number.isFinite(ep[1]);
+          var ex = singular ? 0 : ep[0];
+          var ey = singular ? 0 : ep[1];
           var emag = Math.hypot(ex, ey);
           var ang = emag > 1e-6 ? Math.atan2(ey, ex) * 180 / Math.PI : 0;
 
-          roEx.set(SpringPhy.fmtSI(ex, "N/C", 3));
-          roEy.set(SpringPhy.fmtSI(ey, "N/C", 3));
-          roEm.set(SpringPhy.fmtSI(emag, "N/C", 3));
-          roAng.set(SpringPhy.fmt(ang, 1) + "\u00b0");
-          roF.set(SpringPhy.fmtSI(emag * 1e-9, "N", 3));
+          roEx.set(singular ? "Undefined" : SpringPhy.fmtSI(ex, "N/C", 3));
+          roEy.set(singular ? "Undefined" : SpringPhy.fmtSI(ey, "N/C", 3));
+          roEm.set(singular ? "Undefined" : SpringPhy.fmtSI(emag, "N/C", 3));
+          roAng.set(singular || emag <= 1e-6 ? "Undefined" : SpringPhy.fmt(ang, 1) + "\u00b0");
+          roF.set(singular ? "Undefined" : SpringPhy.fmtSI(emag * 1e-9, "N", 3));
 
           var p = s.plot({
             xlim: [-0.5, 0.5], ylim: [-0.35, 0.35],
@@ -432,7 +434,10 @@
             title: "Electric field E(x, y) of q1 at (-a, 0) and q2 at (+a, 0)"
           });
           p.frame();
-          p.vectorField(fieldAt, { nx: 15, ny: 9, color: s.col("--accent", "#0369a1") });
+          p.vectorField(function (x, y) {
+            if ((q1 !== 0 && (x+a)*(x+a)+y*y < 1.6e-3) || (q2 !== 0 && (x-a)*(x-a)+y*y < 1.6e-3)) return [NaN, NaN];
+            return fieldAt(x, y);
+          }, { nx: 15, ny: 9, color: s.col("--accent", "#0369a1") });
           if (Math.abs(q1) > 1e-9) p.charge(-a, 0, q1, { label: "q1" });
           if (Math.abs(q2) > 1e-9) p.charge(a, 0, q2, { label: "q2" });
 
@@ -481,7 +486,7 @@
           roE.set(SpringPhy.fmtSI(eCur, "N/C", 3));
           roXmax.set(SpringPhy.fmt(xMax * 100, 2) + " cm");
           roEmax.set(SpringPhy.fmtSI(ePeak, "N/C", 3));
-          roPt.set(isFinite(ePt) ? SpringPhy.fmtSI(ePt, "N/C", 3) : "\u221e");
+          roPt.set(isFinite(ePt) ? SpringPhy.fmtSI(ePt, "N/C", 3) : "Undefined at x = 0");
 
           var yTop = Math.max(1e6, ePeak * 1.35) / 1e6;
           var p = s.plot({
