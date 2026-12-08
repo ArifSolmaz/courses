@@ -441,9 +441,9 @@
             <h3>Validity Limits</h3>
             <ul>
               <li><strong>Opposite or zero charges (<math><mrow><msub><mi>q</mi><mn>1</mn></msub><msub><mi>q</mi><mn>2</mn></msub><mo>≤</mo><mn>0</mn></mrow></math>):</strong> Balls come into insulating contact at <math><mrow><mi>r</mi><mo>=</mo><mn>2</mn><mi>a</mi><mo>=</mo><mn>1.2</mn><mspace width="0.2em"/><mtext>cm</mtext></mrow></math>, where a normal contact force <math><mrow><mi>N</mi><mo>=</mo><msub><mi>F</mi><mi>e</mi></msub><mo>+</mo><mi>m</mi><mi>g</mi><mi>tan</mi><mi>θ</mi></mrow></math> balances electrostatic attraction and string tension. (Conducting balls would share charge upon touching.)</li>
-              <li><strong>Small-angle breakdown (<math><mrow><mi>θ</mi><mo>&gt;</mo><mn>26</mn><mo>°</mo></mrow></math>):</strong> Replacing <math><mrow><mi>sin</mi><mi>θ</mi><mo>≈</mo><mi>tan</mi><mi>θ</mi><mo>≈</mo><mi>θ</mi></mrow></math> produces over 5% error once <math><mi>θ</mi></math> exceeds 26.2°.</li>
+              <li><strong>Small-angle breakdown (<math><mrow><mi>θ</mi><mo>&gt;</mo><mn>62</mn><mo>°</mo></mrow></math>):</strong> Replacing <math><mrow><mi>sin</mi><mi>θ</mi><mo>≈</mo><mi>tan</mi><mi>θ</mi><mo>≈</mo><mi>θ</mi></mrow></math> produces over 5% error once <math><mi>θ</mi></math> exceeds 62.0°.</li>
               <li><strong>Extreme repulsion (<math><mrow><mi>θ</mi><mo>→</mo><mn>90</mn><mo>°</mo></mrow></math>):</strong> Tension diverges as <math><mrow><mi>m</mi><mi>g</mi><mo>/</mo><mi>cos</mi><mi>θ</mi></mrow></math> and strings cannot actually become horizontal while supporting finite weight.</li>
-              <li><strong>Air breakdown:</strong> Surface fields above 3 MV/m cause corona discharge, bleeding charge off real pith balls.</li>
+              <li><strong>Air breakdown:</strong> Surface fields near or above the nominal dry-air reference of 3 MV/m may cause discharge; the actual onset depends on geometry, pressure and other conditions. The model assumes fixed charges and does not simulate discharge.</li>
             </ul>
           </div>
           <div class="rich-card">
@@ -489,7 +489,7 @@
 
           <div class="rich-card">
             <h3>Approximation Error: Small-Angle vs Exact</h3>
-            <p>Relative error of <math><mrow><msub><mi>θ</mi><mtext>small</mtext></msub><mo>=</mo><msup><mi>α</mi><mrow><mn>1</mn><mo>/</mo><mn>3</mn></mrow></msup></mrow></math> against the exact root crosses 5% near <math><mrow><mi>θ</mi><mo>≈</mo><mn>26.2</mn><mo>°</mo></mrow></math>.</p>
+            <p>Relative error of <math><mrow><msub><mi>θ</mi><mtext>small</mtext></msub><mo>=</mo><msup><mi>α</mi><mrow><mn>1</mn><mo>/</mo><mn>3</mn></mrow></msup></mrow></math> against the exact root crosses 5% near <math><mrow><mi>θ</mi><mo>≈</mo><mn>62.0</mn><mo>°</mo></mrow></math>.</p>
             <canvas id="errCv" class="ex-cv err" width="300" height="165"></canvas>
           </div>
         </div>
@@ -539,7 +539,7 @@
               <p><strong>Setup:</strong> Reset and toggle <strong>Small-Angle</strong> on (green dashed lines).</p>
               <div class="exp-pred"><strong>Predict first:</strong> As you lower ball mass <em>m</em> to swing the balls wider, will the small-angle approximation overestimate or underestimate the true angle?</div>
               <p><strong>Try it:</strong> Lower <strong>Ball mass m</strong> from 10 g down to 2 g and watch the green dashed lines separate from the solid strings.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p>The small-angle formula <strong>overestimates</strong> <math><mi>θ</mi></math> (and can even exceed 90° for huge <math><mi>α</mi></math>). Because <math><mrow><mi>cos</mi><mi>θ</mi></mrow></math> drops toward zero at large angles, real <math><mrow><mi>tan</mi><mi>θ</mi></mrow></math> grows much faster than <math><mi>θ</mi></math>, pulling the true equilibrium angle back down.</p></details>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>For freely separated repelling balls, the small-angle formula <strong>overestimates</strong> <math><mi>θ</mi></math> (and can even exceed 90° for huge <math><mi>α</mi></math>). Because <math><mrow><mi>cos</mi><mi>θ</mi></mrow></math> drops toward zero at large angles, real <math><mrow><mi>tan</mi><mi>θ</mi></mrow></math> grows much faster than <math><mi>θ</mi></math>, pulling the true equilibrium angle back down.</p></details>
             </div>
           </div>
 
@@ -1010,7 +1010,7 @@
     const mg = Math.max(0, m * g);
     const ratio = mg > 0 ? res.Fe / mg : 0;
     let alpha = 0, thetaSmallDeg = 0, approxErrPct = 0;
-    if (q1 * q2 > 0 && mg > 0 && L > 0) {
+    if (q1 * q2 > 0 && mg > 0 && L > 0 && !res.inContact) {
       alpha = (K_E * Math.abs(q1 * q2)) / (4 * mg * L * L);
       thetaSmallDeg = Math.cbrt(alpha) * 180 / Math.PI;
       approxErrPct = res.thetaDeg > 1e-9 ? (Math.abs(thetaSmallDeg - res.thetaDeg) / res.thetaDeg) * 100 : 0;
@@ -2236,7 +2236,7 @@
 
     mount.innerHTML = [
       `<div class="rich-card"><h3>1. Equilibrium Angle (&theta;)</h3>` +
-        mBlock(`<msup><mi>sin</mi><mn>3</mn></msup><mi>θ</mi><mo>=</mo><mi>α</mi><mi>cos</mi><mi>θ</mi>`) +
+        mBlock(inContact ? `<mi>θ</mi><mo>=</mo><mi>arcsin</mi><mo>(</mo><mi>a</mi><mo>/</mo><mi>L</mi><mo>)</mo>` : `<msup><mi>sin</mi><mn>3</mn></msup><mi>θ</mi><mo>=</mo><mi>α</mi><mi>cos</mi><mi>θ</mi>`) +
         mBlock(`<mi>α</mi><mo>=</mo>` + mFrac(`<msub><mi>k</mi><mi>e</mi></msub><mo>|</mo><msub><mi>q</mi><mn>1</mn></msub><msub><mi>q</mi><mn>2</mn></msub><mo>|</mo>`, `<mn>4</mn><mi>m</mi><mi>g</mi><msup><mi>L</mi><mn>2</mn></msup>`)) +
         `<dl class="sym-list"><dt>&theta;</dt><dd>String angle from vertical (deg / rad)</dd><dt>&alpha;</dt><dd>Dimensionless electric-to-weight ratio</dd><dt>k<sub>e</sub></dt><dd>Coulomb constant, 8.99 &times; 10<sup>9</sup> N&middot;m&sup2;/C&sup2;</dd></dl>` +
         `<div class="work-sub">${subTheta}</div></div>`,
@@ -2258,7 +2258,7 @@
         `<div class="work-sub">${subMg}</div></div>`,
       inContact
         ? `<div class="rich-card"><h3>6. Normal Contact Force (N)</h3>` +
-            mBlock(`<mi>N</mi><mo>=</mo><msub><mi>F</mi><mi>e</mi></msub><mo>+</mo><mi>m</mi><mi>g</mi><mi>tan</mi><mi>θ</mi><mspace width="0.4em"/><mtext>(contact)</mtext>`) +
+            mBlock(state.q1 * state.q2 <= 0 ? `<mi>N</mi><mo>=</mo><msub><mi>F</mi><mi>e</mi></msub><mo>+</mo><mi>m</mi><mi>g</mi><mi>tan</mi><mi>θ</mi>` : `<mi>N</mi><mo>=</mo><mi>m</mi><mi>g</mi><mi>tan</mi><mi>θ</mi><mo>−</mo><msub><mi>F</mi><mi>e</mi></msub>`) +
             `<dl class="sym-list"><dt>N</dt><dd>Outward normal force between touching balls at r = 2a (N)</dd></dl>` +
             `<div class="work-sub">${subRat}</div></div>`
         : `<div class="rich-card"><h3>6. Force Ratio (F<sub>e</sub> / mg = tan&theta;)</h3>` +
@@ -2476,7 +2476,7 @@
       exs.push(deg);
       eys.push(Math.abs(thSmDeg - deg) / deg * 100);
     }
-    const curErrValid = state.q1 * state.q2 > 0 && out.thetaDeg >= 2 && out.thetaDeg <= 65;
+    const curErrValid = state.q1 * state.q2 > 0 && !out.inContact && out.thetaDeg >= 2 && out.thetaDeg <= 65;
     drawExplorePlot(document.getElementById("errCv"), {
       xs: exs, ys: eys,
       curX: curErrValid ? out.thetaDeg : NaN,
