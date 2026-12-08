@@ -346,7 +346,7 @@
       <div class="ro"><span class="ro-k">Voltage V</span><span class="ro-v" id="roV">—</span></div>
       <div class="ro"><span class="ro-k">Field E</span><span class="ro-v" id="roE">—</span></div>
       <div class="ro"><span class="ro-k">Stored Energy U</span><span class="ro-v" id="roU">—</span></div>
-      <div class="ro" id="roBrkCard"><span class="ro-k wrap" id="roBrkKey">Air Breakdown</span><span class="ro-v" id="roBrk">—</span></div>
+      <div class="ro" id="roBrkCard"><span class="ro-k wrap" id="roBrkKey">Nominal air-field ratio</span><span class="ro-v" id="roBrk">—</span></div>
     </section>
 
     <aside class="ctrl" aria-label="Capacitor controls and learning tabs">
@@ -437,7 +437,7 @@
             <h3>Validity Limits</h3>
             <ul>
               <li><strong>Edge-fringing error (<math><mrow><mi>d</mi><mo>/</mo><msqrt><mi>A</mi></msqrt><mo>&gt;</mo><mn>0.024</mn></mrow></math>):</strong> Kirchhoff's fringing correction exceeds 5% once the gap exceeds ~2.4% of plate width.</li>
-              <li><strong>Dielectric breakdown (<math><mrow><mi>E</mi><mo>&gt;</mo><mn>3</mn><mspace width="0.2em"/><mtext>MV/m</mtext></mrow></math> in air):</strong> High voltage across a tiny air gap arcs; solid dielectrics raise breakdown strength to 15–100 MV/m.</li>
+              <li><strong>Dielectric breakdown (<math><mrow><mi>E</mi><mo>&gt;</mo><mn>3</mn><mspace width="0.2em"/><mtext>MV/m</mtext></mrow></math> in air):</strong> The 3 MV/m value is a nominal air-field reference, not a universal breakdown criterion. Breakdown depends on material, pressure, gap, electrode geometry and test conditions.</li>
               <li><strong>High-frequency dispersion:</strong> Real dielectrics exhibit frequency-dependent <math><mrow><mi>κ</mi><mo>(</mo><mi>ω</mi><mo>)</mo></mrow></math> and dielectric loss (<math><mrow><mi>tan</mi><mi>δ</mi></mrow></math>).</li>
             </ul>
           </div>
@@ -534,8 +534,8 @@
               <div class="exp-title">3. Dielectric Breakdown When Shrinking Gap d</div>
               <p><strong>Setup:</strong> Click Reset (Battery ON, <math><mrow><msub><mi>V</mi><mn>0</mn></msub><mo>=</mo><mn>100</mn><mspace width="0.2em"/><mtext>V</mtext></mrow></math>), then raise <math><msub><mi>V</mi><mn>0</mn></msub></math> to 500 V.</p>
               <div class="exp-pred"><strong>Predict first:</strong> Shrinking gap <em>d</em> increases capacitance <math><mrow><mi>C</mi><mo>∝</mo><mn>1</mn><mo>/</mo><mi>d</mi></mrow></math>. What physical limit stops engineers from making <em>d</em> arbitrarily thin at 500 V?</div>
-              <p><strong>Try it:</strong> Slide <strong>Plate Gap d</strong> down from 1.0 mm to 0.2 mm and watch <strong>Air Breakdown</strong>.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p>At <math><mrow><mi>V</mi><mo>=</mo><mn>500</mn><mspace width="0.2em"/><mtext>V</mtext></mrow></math> and <math><mrow><mi>d</mi><mo>=</mo><mn>0.2</mn><mspace width="0.2em"/><mtext>mm</mtext></mrow></math>, <math><mrow><mi>E</mi><mo>=</mo><mn>2.50</mn><mspace width="0.2em"/><mtext>MV/m</mtext></mrow></math> (83% of dry air breakdown!). Any thinner gap would spark through air unless filled with a high-dielectric-strength polymer or ceramic film.</p></details>
+              <p><strong>Try it:</strong> Slide <strong>Plate Gap d</strong> down from 1.0 mm to 0.2 mm and watch <strong>Nominal air-field ratio</strong>.</p>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>At <math><mrow><mi>V</mi><mo>=</mo><mn>500</mn><mspace width="0.2em"/><mtext>V</mtext></mrow></math> and <math><mrow><mi>d</mi><mo>=</mo><mn>0.2</mn><mspace width="0.2em"/><mtext>mm</mtext></mrow></math>, <math><mrow><mi>E</mi><mo>=</mo><mn>2.50</mn><mspace width="0.2em"/><mtext>MV/m</mtext></mrow></math> (83% of the nominal dry-air reference, in fixed-voltage mode). Smaller gaps increase the ideal field; this alone does not predict sparking or establish a safe gap.</p></details>
             </div>
           </div>
 
@@ -549,7 +549,7 @@
 
           <div class="rich-card">
             <h3>Mechatronics &amp; Engineering Link</h3>
-            <p><strong>Capacitive liquid-level gauges</strong>, <strong>humidity sensors</strong>, and <strong>differential MEMS displacement transducers</strong> measure physical position or fluid height directly via linear capacitance shifts <math><mrow><mi>C</mi><mo>(</mo><mi>f</mi><mo>)</mo><mo>=</mo><msub><mi>C</mi><mn>0</mn></msub><mo>[</mo><mn>1</mn><mo>+</mo><mo>(</mo><mi>κ</mi><mo>−</mo><mn>1</mn><mo>)</mo><mi>f</mi><mo>]</mo></mrow></math> with sub-femtofarad resolution.</p>
+            <p><strong>Capacitive liquid-level gauges</strong>, <strong>humidity sensors</strong>, and <strong>differential MEMS displacement transducers</strong> measure physical position or fluid height directly via linear capacitance shifts <math><mrow><mi>C</mi><mo>(</mo><mi>f</mi><mo>)</mo><mo>=</mo><msub><mi>C</mi><mn>0</mn></msub><mo>[</mo><mn>1</mn><mo>+</mo><mo>(</mo><mi>κ</mi><mo>−</mo><mn>1</mn><mo>)</mo><mi>f</mi><mo>]</mo></mrow></math> in the ideal partial-area model; actual measurement resolution depends on readout electronics, noise and calibration. Variable-gap sensors instead have a nonlinear 1/d response.</p>
           </div>
         </div>
       </div>
@@ -857,7 +857,7 @@
       E = V / d;
       U = C > 0 ? (Q0 * Q0) / (2 * C) : 0;
     }
-    const airPct = (E / E_AIR_BREAK) * 100;
+    const airPct = f >= 1 ? NaN : (E / E_AIR_BREAK) * 100;
     return { C0, Q0, E0, U0, C, Q, V, E, U, airPct };
   }
 
@@ -870,6 +870,7 @@
     if (!a || !b) return true;
     for (let i = 0; i < SENS_KEYS.length; i++) {
       const k = SENS_KEYS[i];
+      if (Number.isFinite(a[k]) !== Number.isFinite(b[k])) return true;
       if (Math.abs((a[k] || 0) - (b[k] || 0)) > 1e-12 * Math.max(1, Math.abs(a[k] || 0), Math.abs(b[k] || 0))) return true;
     }
     return false;
@@ -931,19 +932,12 @@
     document.getElementById("roV").textContent = fmtSI(state.V, "V", { sig: 3 });
     document.getElementById("roE").textContent = fmtSI(state.E, "V/m", { sig: 3 });
     document.getElementById("roU").textContent = fmtSI(state.U, "J", { sig: 3 });
-    const pct = (state.E / E_AIR_BREAK) * 100;
-    const hasDiel = state.kappa > 1.001 && state.f > 1e-4;
+    const pct = lastModelOut.airPct;
     const keyEl = document.getElementById("roBrkKey");
     const el = document.getElementById("roBrk");
-    if (hasDiel) {
-      if (keyEl) keyEl.innerHTML = "E / E<sub>breakdown</sub>(air)";
-      el.textContent = pct >= 100 ? fmtSig(pct, 3) + "%" : pct.toFixed(1) + "%";
-      el.style.color = pct >= 100 ? "#b45309" : (pct >= 50 ? "#c2410c" : "#15803d");
-    } else {
-      if (keyEl) keyEl.textContent = "Air Breakdown";
-      el.textContent = pct >= 100 ? "BREAK (" + fmtSig(pct, 3) + "%)" : pct.toFixed(1) + "% air";
-      el.style.color = pct >= 100 ? "#b91c1c" : (pct >= 50 ? "#c2410c" : "#15803d");
-    }
+    if(keyEl) keyEl.textContent = "Nominal air-field ratio";
+    el.textContent = Number.isFinite(pct) ? pct.toFixed(1)+"%" : "N/A: no air";
+    el.style.color = Number.isFinite(pct) && pct >= 100 ? "#b45309" : "var(--ink)";
   }
 
   const cv = document.getElementById("cv");
@@ -1544,7 +1538,7 @@
     const uS  = fmtSI(out.U, "J", { sig: 3 });
     const dS  = fmtSI(state.d, "m", { sig: 3 });
     const fac = (1 - state.f) + state.kappa * state.f;
-    const pctS = out.airPct >= 100 ? fmtSig(out.airPct, 3) + "%" : out.airPct.toFixed(1) + "%";
+    const pctS = Number.isFinite(out.airPct) ? out.airPct.toFixed(1) + "%" : "N/A: no air";
 
     const c0B = mBaseSI(out.C0, "F");
     const cB  = mBaseSI(out.C, "F");
@@ -1591,9 +1585,9 @@
           ["", `<mspace width="0.6em"/><mo>⋅</mo>${mSup(`<mo>(</mo>${vB}<mo>)</mo>`, `<mn>2</mn>`)}`],
           ["", `<mo>=</mo>${mVal(uS)}`]
         ]) + `</div></div>`,
-      `<div class="rich-card"><h3>6. ${(state.kappa > 1.001 && state.f > 1e-4) ? "Field vs. Air Breakdown Reference" : "Air Breakdown Margin"}</h3>` +
+      `<div class="rich-card"><h3>6. Nominal air-field ratio</h3>` +
         mBlock(mFrac(`<mi>E</mi>`, `<msub><mi>E</mi><mtext>breakdown</mtext></msub>`) + `<mo>×</mo><mn>100</mn><mo>%</mo>`) +
-        `<dl class="sym-list"><dt>E<sub>breakdown</sub></dt><dd>Dry air reference = 3.00 MV/m${(state.kappa > 1.001 && state.f > 1e-4) ? " (dielectrics withstand higher fields)" : ""}</dd></dl>` +
+        `<dl class="sym-list"><dt>E<sub>breakdown</sub></dt><dd>Dry air reference = 3.00 MV/m; applicable only to the remaining air region, not a safety rating</dd></dl>` +
         `<div class="work-sub">` + mAlign([
           [`<mtext>Ratio</mtext>`, `<mo>=</mo>` + mFrac(eB, mBaseSI(3e6, "V/m")) + `<mo>×</mo><mn>100</mn><mo>%</mo>`],
           ["", `<mo>=</mo>${mVal(pctS)}`]
@@ -1741,7 +1735,7 @@
     { key: "V",      label: "Volt V", full: "Voltage V (V)",       unit: "V",   fmt: v => fmtSI(v, "V", { sig: 3 }) },
     { key: "E",      label: "Field E",full: "Field E (V/m)",       unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) },
     { key: "U",      label: "Energy U",full: "Stored Energy U (J)",unit: "J",   fmt: v => fmtSI(v, "J", { sig: 3 }) },
-    { key: "airPct", label: "Air %",  full: "Air Breakdown (%)",   unit: "%",   fmt: v => v >= 100 ? fmtSig(v, 3) + "%" : v.toFixed(1) + "%" }
+    { key: "airPct", label: "Air %",  full: "Nominal air-field ratio (%)",   unit: "%",   fmt: v => Number.isFinite(v) ? v.toFixed(1) + "%" : "N/A" }
   ];
 
   const exXSel = document.getElementById("exX");
@@ -1762,7 +1756,7 @@
       tbody.innerHTML = EX_OUTPUTS.map(o => {
         const curV = out[o.key], prevV = prev[o.key];
         const delta = curV - prevV;
-        let cls = "dir-eq", sym = "—", pctStr = "0%";
+        let cls = "dir-eq", sym = "—", pctStr = Number.isFinite(curV) && Number.isFinite(prevV) ? "0%" : "N/A";
         if (Math.abs(delta) > 1e-12 * Math.max(1, Math.abs(prevV))) {
           cls = delta > 0 ? "dir-up" : "dir-dn";
           sym = delta > 0 ? "↑" : "↓";
