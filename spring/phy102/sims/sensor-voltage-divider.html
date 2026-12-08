@@ -446,14 +446,14 @@
             <h3>Assumptions &amp; Idealizations</h3>
             <ul>
               <li><strong>Ratiometric ADC reference:</strong> The ADC full-scale reference equals <math><msub><mi>V</mi><mtext>in</mtext></msub></math>, so supply drift cancels out of the digital code.</li>
-              <li><strong>Resistive ADC model:</strong> Sample-and-hold capacitor charging dynamics are summarized by an effective static input load <math><msub><mi>R</mi><mi>L</mi></msub></math>.</li>
+              <li><strong>Resistive ADC model:</strong> Only static input loading is represented by a resistance <math><msub><mi>R</mi><mi>L</mi></msub></math>.</li>
               <li><strong>Empirical sensor curves:</strong> LDR uses a standard CdS power law (<math><mn>10</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math> at <math><mn>100</mn><mspace width="0.2em"/><mtext>lux</mtext></math>, <math><mi>γ</mi><mo>=</mo><mn>0.7</mn></math>); NTC uses a <math><mn>10</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math> (<math><mn>25</mn><mspace width="0.15em"/><mtext>°C</mtext></math>) thermistor with <math><mi>β</mi><mo>=</mo><mn>3950</mn><mspace width="0.2em"/><mtext>K</mtext></math>.</li>
             </ul>
           </div>
           <div class="rich-card">
             <h3>Validity Limits</h3>
             <ul>
-              <li><strong>Fast multiplexed sampling:</strong> When source impedance <math><msub><mi>R</mi><mtext>th</mtext></msub><mo>=</mo><msub><mi>R</mi><mtext>top</mtext></msub><mo>∥</mo><msub><mi>R</mi><mi>s</mi></msub></math> exceeds <math><mn>10</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>, real SAR ADCs exhibit crosstalk between channels unless buffered or sampled slowly.</li>
+              <li><strong>Fast multiplexed sampling:</strong> When source impedance <math><msub><mi>R</mi><mtext>th</mtext></msub><mo>=</mo><msub><mi>R</mi><mtext>top</mtext></msub><mo>∥</mo><msub><mi>R</mi><mi>s</mi></msub></math> is large relative to the ADC's acquisition-time and input-capacitance requirements, incomplete settling and channel crosstalk may occur. Consult the actual ADC specifications.</li>
               <li><strong>Self-heating:</strong> Small <math><msub><mi>R</mi><mtext>top</mtext></msub></math> and high <math><msub><mi>V</mi><mtext>in</mtext></msub></math> dissipate noticeable power in an NTC thermistor, biasing temperature readings upward.</li>
               <li><strong>Quantization floor:</strong> Changes smaller than <math><mn>0.5</mn><mspace width="0.2em"/><mtext>LSB</mtext></math> (<math><msub><mi>V</mi><mtext>in</mtext></msub><mo>/</mo><msup><mn>2</mn><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msup></math>) cannot be resolved by an <math><mi>N</mi></math>-bit ADC.</li>
             </ul>
@@ -501,7 +501,7 @@
 
           <div class="rich-card">
             <h3>Approximation Error: Unloaded Divider vs ADC Load</h3>
-            <p>Assuming an infinite-impedance ADC (<math><msub><mi>V</mi><mtext>out</mtext></msub><mo>≈</mo><msub><mi>V</mi><mtext>ideal</mtext></msub></math>) causes voltage error <math><msub><mi>R</mi><mtext>th</mtext></msub><mo>/</mo><mo>(</mo><msub><mi>R</mi><mtext>th</mtext></msub><mo>+</mo><msub><mi>R</mi><mi>L</mi></msub><mo>)</mo></math>, dropping below 5% once <math><msub><mi>R</mi><mi>L</mi></msub><mo>≥</mo><mn>19</mn><mspace width="0.15em"/><msub><mi>R</mi><mtext>th</mtext></msub></math>:</p>
+            <p>Assuming an infinite-impedance ADC (<math><msub><mi>V</mi><mtext>out</mtext></msub><mo>≈</mo><msub><mi>V</mi><mtext>ideal</mtext></msub></math>) causes voltage error <math><msub><mi>R</mi><mtext>th</mtext></msub><mo>/</mo><mo>(</mo><msub><mi>R</mi><mtext>th</mtext></msub><mo>+</mo><msub><mi>R</mi><mi>L</mi></msub><mo>)</mo></math>, at or below 5% once <math><msub><mi>R</mi><mi>L</mi></msub><mo>≥</mo><mn>19</mn><mspace width="0.15em"/><msub><mi>R</mi><mtext>th</mtext></msub></math>:</p>
             <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="ADC loading approximation error plot"></canvas>
           </div>
         </div>
@@ -538,7 +538,7 @@
               <p><strong>Setup:</strong> Reset to defaults with <em>Compare R<sub>top</sub></em> ON.</p>
               <div class="exp-pred"><strong>Predict first:</strong> Compare the slope of the solid curve (<math><msub><mi>R</mi><mtext>top</mtext></msub><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>) vs the dashed purple curve (<math><mn>40</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>) near <math><msub><mi>R</mi><mi>s</mi></msub><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math> vs <math><mn>40</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>. Where is each steepest?</div>
               <p><strong>Try it:</strong> Sweep <math><msub><mi>R</mi><mtext>top</mtext></msub></math> to <math><mn>40</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math> and observe how the steepest region shifts horizontally along log <math><msub><mi>R</mi><mi>s</mi></msub></math>.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p>The divider's fractional sensitivity peaks right where <math><msub><mi>R</mi><mtext>top</mtext></msub><mo>=</mo><msub><mi>R</mi><mi>s</mi></msub></math>. Choosing <math><msub><mi>R</mi><mtext>top</mtext></msub></math> near the middle of your sensor's target range maximizes ADC counts per decade of light or temperature.</p></details>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>For the unloaded divider, the absolute voltage sensitivity per logarithmic resistance interval peaks where <math><msub><mi>R</mi><mtext>top</mtext></msub><mo>=</mo><msub><mi>R</mi><mi>s</mi></msub></math>. Choosing <math><msub><mi>R</mi><mtext>top</mtext></msub></math> near the middle of your sensor's target range maximizes ADC counts per decade of light or temperature.</p></details>
             </div>
             <div class="exp-card">
               <div class="exp-title">3. Ratiometric Immunity to Supply Drift</div>
@@ -551,13 +551,13 @@
           <div class="rich-card">
             <h3>Common Misconceptions</h3>
             <ul>
-              <li><strong>Myth:</strong> Connecting a meter or ADC never changes the voltage of a divider.<br><strong>Reality:</strong> Any instrument draws current through <math><msub><mi>R</mi><mi>L</mi></msub></math>; error stays under 5% only if <math><msub><mi>R</mi><mi>L</mi></msub><mo>≥</mo><mn>19</mn><mo>(</mo><msub><mi>R</mi><mtext>top</mtext></msub><mo>∥</mo><msub><mi>R</mi><mi>s</mi></msub><mo>)</mo></math>.</li>
+              <li><strong>Myth:</strong> Connecting a meter or ADC never changes the voltage of a divider.<br><strong>Reality:</strong> Any instrument draws current through <math><msub><mi>R</mi><mi>L</mi></msub></math>; error is at or below 5% if <math><msub><mi>R</mi><mi>L</mi></msub><mo>≥</mo><mn>19</mn><mo>(</mo><msub><mi>R</mi><mtext>top</mtext></msub><mo>∥</mo><msub><mi>R</mi><mi>s</mi></msub><mo>)</mo></math>.</li>
               <li><strong>Myth:</strong> A voltage divider is a good way to power a <math><mn>3.3</mn><mspace width="0.2em"/><mtext>V</mtext></math> sensor from a <math><mn>5</mn><mspace width="0.2em"/><mtext>V</mtext></math> rail.<br><strong>Reality:</strong> Load current fluctuations cause massive voltage sag—use a linear or buck regulator for power, and dividers only for high-impedance signals.</li>
             </ul>
           </div>
           <div class="rich-card">
             <h3>Mechatronics &amp; Engineering Link</h3>
-            <p>Line-following robots, 3D-printer hot-end NTC thermistors, and ambient-light dimmers all read resistive sensors through voltage dividers wired to microcontroller ADC pins. When high-resistance sensors (<math><mo>&gt;</mo><mn>50</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>) are needed to save battery power, engineers place a unity-gain op-amp buffer between the divider tap and the ADC so <math><msub><mi>R</mi><mi>L</mi></msub><mo>&gt;</mo><mn>10</mn><mspace width="0.2em"/><mtext>MΩ</mtext></math> and loading sag vanishes.</p>
+            <p>Line-following robots, 3D-printer hot-end NTC thermistors, and ambient-light dimmers all read resistive sensors through voltage dividers wired to microcontroller ADC pins. When high-resistance sensors (<math><mo>&gt;</mo><mn>50</mn><mspace width="0.2em"/><mtext>kΩ</mtext></math>) are needed to save battery power, engineers place a unity-gain op-amp buffer between the divider tap and the ADC so <math><msub><mi>R</mi><mi>L</mi></msub><mo>&gt;</mo><mn>10</mn><mspace width="0.2em"/><mtext>MΩ</mtext></math> and static loading can become negligible; settling, input bias and buffer limitations still matter.</p>
           </div>
         </div>
       </div>
