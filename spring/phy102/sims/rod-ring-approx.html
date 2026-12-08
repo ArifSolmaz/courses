@@ -430,7 +430,7 @@
             <h3>Validity Limits</h3>
             <ul>
               <li><strong>Inside the finite rod (<math><mrow><mi>x</mi><mo>≤</mo><mi>L</mi><mo>/</mo><mn>2</mn></mrow></math>):</strong> The axial rod integral diverges at the rod tip <math><mrow><mi>x</mi><mo>=</mo><mi>L</mi><mo>/</mo><mn>2</mn></mrow></math>; real finite-radius rods remain bounded.</li>
-              <li><strong>Ring near-field (<math><mrow><mi>x</mi><mo>&lt;</mo><mn>5.48</mn><mi>R</mi></mrow></math>):</strong> Point-charge approximation overestimates the ring field by more than 5% (and diverges at <math><mrow><mi>x</mi><mo>=</mo><mn>0</mn></mrow></math>, whereas the real ring field is zero).</li>
+              <li><strong>Ring near-field (<math><mrow><mi>x</mi><mo>&lt;</mo><mn>5.50</mn><mi>R</mi></mrow></math>):</strong> Point-charge approximation overestimates the ring field by more than 5% (and diverges at <math><mrow><mi>x</mi><mo>=</mo><mn>0</mn></mrow></math>, whereas the real ring field is zero).</li>
               <li><strong>Rod near-field (<math><mrow><mi>x</mi><mo>&lt;</mo><mn>2.24</mn><mi>L</mi></mrow></math>):</strong> Point-charge approximation underestimates the rod field by more than 5%.</li>
             </ul>
           </div>
@@ -847,10 +847,10 @@
     const xv   = overrides.x    !== undefined ? Number(overrides.x)    : state.x;
     const E_ex = evalExact(mode, Q, size, xv);
     const E_pt = evalPoint(Q, xv);
-    const relErr = Math.abs(E_ex) > 1e-18 ? Math.abs(E_pt - E_ex) / Math.abs(E_ex) : 0;
+    const relErr = Math.abs(E_ex) > 1e-18 && (mode === "ring" || xv > size/2) ? Math.abs(E_pt - E_ex) / Math.abs(E_ex) : NaN;
     const ratio = size > 0 ? xv / size : 0;
     const isRing = mode === "ring";
-    const x5pct = (isRing ? 5.475 : 2.236) * size;
+    const x5pct = (isRing ? 5.499691990313016 : 2.236) * size;
     const feature = isRing ? size / Math.SQRT2 : size * 0.5;
     return {
       E_exact: E_ex,
@@ -930,19 +930,19 @@
   function updateReadouts() {
     const isRing = state.mode === "ring";
     const ratio = state.size > 0 ? state.x / state.size : 0;
-    const threshMult = isRing ? 5.475 : 2.236;
+    const threshMult = isRing ? 5.499691990313016 : 2.236;
     const x5pct = threshMult * state.size;
 
-    document.getElementById("roExact").textContent = fmtSI(state.E_exact, "N/C", { sig: 3 });
+    document.getElementById("roExact").textContent = !isRing && state.x <= state.size/2 && state.Q !== 0 ? "Undefined" : fmtSI(state.E_exact, "N/C", { sig: 3 });
     document.getElementById("roPoint").textContent = fmtSI(state.E_point, "N/C", { sig: 3 });
     const errPct = state.relError * 100;
     const roErr = document.getElementById("roErr");
     roErr.textContent = (!isRing && state.x <= state.size * 0.5)
       ? "Inside rod"
-      : (errPct >= 1000 ? fmtSig(errPct, 3) + "%" : errPct.toFixed(2) + "%");
+      : !Number.isFinite(errPct) ? "N/A" : (errPct >= 1000 ? fmtSig(errPct, 3) + "%" : errPct.toFixed(2) + "%");
     roErr.style.color = (!isRing && state.x <= state.size * 0.5)
       ? "#b91c1c"
-      : (errPct <= 5 ? "#15803d" : (errPct <= 20 ? "#c2410c" : "#b91c1c"));
+      : (!Number.isFinite(errPct) ? "inherit" : errPct <= 5 ? "#15803d" : (errPct <= 20 ? "#c2410c" : "#b91c1c"));
 
     document.getElementById("lblRatio").textContent = isRing ? "Ratio x / R" : "Ratio x / L";
     document.getElementById("roRatio").textContent = ratio.toFixed(2) + "×";
@@ -976,7 +976,7 @@
     const short = h < 310;
     const isRing = state.mode === "ring";
     const Qabs = Math.abs(state.Q);
-    const x5 = (isRing ? 5.475 : 2.236) * state.size;
+    const x5 = (isRing ? 5.499691990313016 : 2.236) * state.size;
     const xMax = Math.max(0.60, state.x * 1.25, x5 * 1.12);
 
     // Determine Y range and measure tick labels BEFORE choosing padL (prevents left cutoff on phone!)
@@ -1755,7 +1755,7 @@
     const xS = fmtSI(state.x, "m", { sig: 3 });
     const exS = fmtSI(out.E_exact, "N/C", { sig: 3 });
     const ptS = fmtSI(out.E_point, "N/C", { sig: 3 });
-    const errS = insideRod ? "Inside rod" : (out.errPct >= 1000 ? fmtSig(out.errPct, 3) + "%" : out.errPct.toFixed(2) + "%");
+    const errS = insideRod ? "Inside rod" : !Number.isFinite(out.errPct) ? "N/A" : (out.errPct >= 1000 ? fmtSig(out.errPct, 3) + "%" : out.errPct.toFixed(2) + "%");
     const ratS = out.ratio.toFixed(2) + "×";
     const x5S = (out.x5pct * 100).toFixed(1) + " cm";
     const featS = (out.feature * 100).toFixed(2) + " cm";
@@ -1796,8 +1796,8 @@
     ]);
     const subErr = insideRod
       ? mBlock(`<mtext>Inside rod — N/A</mtext>`)
-      : (Math.abs(state.Q) < 1e-12
-        ? mBlock(`<mi>Q</mi><mo>=</mo><mn>0</mn><mo>⇒</mo><mi>ε</mi><mo>=</mo><mn>0.00</mn><mo>%</mo>`)
+      : (!Number.isFinite(out.errPct)
+        ? mBlock(`<mi>Q</mi><mo>=</mo><mn>0</mn><mo>⇒</mo><mtext>Relative error undefined (0/0)</mtext>`)
         : mAlign([
             [`<mi>Δ</mi><mi>E</mi>`, `<mo>=</mo>${ptB}`],
             ["", `<mrow></mrow><mo>−</mo>${exSubTerm}`],
@@ -1810,7 +1810,7 @@
       ["", `<mo>=</mo>${mVal(ratS)}`]
     ]);
     const subThr = mAlign([
-      [`<msub><mi>x</mi><mrow><mn>5</mn><mo>%</mo></mrow></msub>`, `<mo>=</mo><mn>${isRing ? "5.48" : "2.24"}</mn><mo>⋅</mo>${sB}`],
+      [`<msub><mi>x</mi><mrow><mn>5</mn><mo>%</mo></mrow></msub>`, `<mo>=</mo><mn>${isRing ? "5.50" : "2.24"}</mn><mo>⋅</mo>${sB}`],
       ["", `<mo>=</mo>${mVal(x5S)}`]
     ]);
     const subFeat = isRing
@@ -1841,7 +1841,7 @@
         `<div class="work-sub">${subRat}</div></div>`,
       `<div class="rich-card"><h3>5. 5% Far-Field Threshold</h3>` +
         (isRing
-          ? mBlock(`<msub><mi>x</mi><mrow><mn>5</mn><mo>%</mo></mrow></msub><mo>≈</mo><mn>5.48</mn><mi>R</mi>`)
+          ? mBlock(`<msub><mi>x</mi><mrow><mn>5</mn><mo>%</mo></mrow></msub><mo>≈</mo><mn>5.50</mn><mi>R</mi>`)
           : mBlock(`<msub><mi>x</mi><mrow><mn>5</mn><mo>%</mo></mrow></msub><mo>=</mo>` + mSqrt(`<mn>5</mn>`) + `<mi>L</mi><mo>≈</mo><mn>2.24</mn><mi>L</mi>`)) +
         `<dl class="sym-list"><dt>x<sub>5%</sub></dt><dd>Minimum axial distance for &le; 5% point-charge error (m)</dd></dl>` +
         `<div class="work-sub">${subThr}</div></div>`,
@@ -1988,7 +1988,7 @@
   const EX_OUTPUTS = [
     { key: "E_exact", label: "E_{exact}", html: "E<sub>exact</sub>", full: "Exact E(x) (N/C)",   unit: "N/C", fmt: v => fmtSI(v, "N/C", { sig: 3 }) },
     { key: "E_point", label: "E_{pt}",    html: "E<sub>pt</sub>",    full: "Point kₑQ/x² (N/C)", unit: "N/C", fmt: v => fmtSI(v, "N/C", { sig: 3 }) },
-    { key: "errPct",  label: "Error %",   html: "Error %",           full: "Approx Error (%)",   unit: "%",   fmt: v => v >= 1000 ? fmtSig(v, 3) + "%" : v.toFixed(2) + "%" },
+    { key: "errPct",  label: "Error %",   html: "Error %",           full: "Approx Error (%)",   unit: "%",   fmt: v => !Number.isFinite(v) ? "N/A" : v >= 1000 ? fmtSig(v, 3) + "%" : v.toFixed(2) + "%" },
     { key: "ratio",   label: "x/size",    html: "x / size",          full: "Distance Ratio",     unit: "",    fmt: v => v.toFixed(2) + "×" }
   ];
 
