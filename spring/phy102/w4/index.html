@@ -320,7 +320,7 @@
           tag: "Interactive lab 4.1",
           title: "Parallel-Plate Capacitor & Partial Dielectric Insertion Lab",
           description: "Switch between constant-V (battery connected) and constant-Q (isolated) modes, then slide the dielectric slab into the gap.",
-          caption: "Left: plate cross-section with dielectric fill fraction f. Right: stored energy U(f) across insertion fraction."
+          caption: "Left: plate cross-section with dielectric fill fraction f. Right: stored energy U(f) across insertion fraction. Ideal linear dielectric, negligible fringing. In fixed-Q mode, Q is set by the empty capacitor at V0; changing geometry or V0 defines a new initial state. The air-field ratio is not a safety rating."
         });
         var segMode = w.segmented({
           label: "Mode",
@@ -342,7 +342,7 @@
         var roQ = w.readout("Charge Q", "");
         var roE = w.readout("Field E", "");
         var roU = w.readout("Energy U", "");
-        var roBr = w.readout("Air gap margin", "");
+        var roBr = w.readout("Nominal air-field ratio", "");
 
         var sc = w.canvas({
           height: 270,
@@ -379,7 +379,7 @@
           roQ.set(SpringPhy.fmtSI(Q, "C", 3));
           roE.set(SpringPhy.fmtSI(E, "V/m", 3));
           roU.set(SpringPhy.fmtSI(U, "J", 3));
-          roBr.set(pctBreak >= 100 ? "BREAKDOWN (" + Math.round(pctBreak) + "%)" : SpringPhy.fmt(pctBreak, 1) + "% of air limit");
+          roBr.set(f >= 1 ? "N/A: no air region" : SpringPhy.fmt(pctBreak, 1) + "% of nominal reference");
 
           var stacked = s.w < 540;
           var leftBox = stacked ? { x: 0, y: 0, w: s.w, h: 205 } : { x: 0, y: 0, w: s.w * 0.44, h: s.h };
@@ -418,7 +418,7 @@
             var ax = xL + (i + 0.5) * (pw / 6);
             ctx.strokeStyle = s.col("--accent", "#0369a1");
             ctx.lineWidth = 1.4;
-            ctx.beginPath(); ctx.moveTo(ax, yTop + 5); ctx.lineTo(ax, yBot - 5); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(ax, yTop + 5); ctx.lineTo(ax, yBot - 5); ctx.moveTo(ax-4,yBot-11); ctx.lineTo(ax,yBot-5); ctx.lineTo(ax+4,yBot-11); ctx.stroke();
           }
           ctx.restore();
           pL.text(5, 8.8, "+Q (top)   /   -Q (bottom)", { align: "center", size: 10, color: s.col("--muted", "#57534d") });
@@ -457,8 +457,8 @@
         var w = SpringPhy.createWidget("viz-w4-sensor", {
           tag: "Interactive lab 4.2",
           title: "Capacitive Displacement Sensor: Variable Gap vs. Variable Overlap",
-          description: "Compare the nonlinear 1/d response of a gap sensor with the strictly linear response of a sliding-overlap encoder.",
-          caption: "Variable-gap sensors have highest sensitivity at tiny gaps but require linearization; overlap sensors have constant sensitivity."
+          description: "Compare the nonlinear 1/d response of a gap sensor with the ideal linear response of a sliding-overlap encoder.",
+          caption: "In the ideal model, variable-gap sensors have higher sensitivity at smaller gaps; overlap sensors have constant sensitivity. Real sensors require calibration for fringing and parasitic capacitance."
         });
         var segKind = w.segmented({
           label: "Sensor type",
