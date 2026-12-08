@@ -446,7 +446,7 @@
           </div>
           <div class="rich-card">
             <h3>Computation Method</h3>
-            <p>Closed-form Gauss flux is computed directly as <math><mrow><msub><mi>Q</mi><mtext>enc</mtext></msub><mo>/</mo><msub><mi>ε</mi><mn>0</mn></msub></mrow></math>. Independently, the <strong>Direct &oint; E&middot;dA</strong> readout evaluates the 3D spherical surface integral numerically using a 160-panel singularity-clustered midpoint quadrature (<math><mrow><mi>u</mi><mo>=</mo><mn>1</mn><mo>−</mo><mn>2</mn><msup><mi>t</mi><mn>2</mn></msup></mrow></math>) over polar angle for each charge, confirming <math><mrow><mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi><mo>=</mo><msub><mi>Q</mi><mtext>enc</mtext></msub><mo>/</mo><msub><mi>ε</mi><mn>0</mn></msub></mrow></math> even for off-center external charges.</p>
+            <p>Closed-form Gauss flux is computed directly as <math><mrow><msub><mi>Q</mi><mtext>enc</mtext></msub><mo>/</mo><msub><mi>ε</mi><mn>0</mn></msub></mrow></math>. Independently, the <strong>Direct &oint; E&middot;dA</strong> readout evaluates the selected 3D surface integral: for a cube, the analytical Coulomb flux through its six rectangular faces; for a sphere, a 160-panel clustered midpoint quadrature (<math><mrow><mi>u</mi><mo>=</mo><mn>1</mn><mo>−</mo><mn>2</mn><msup><mi>t</mi><mn>2</mn></msup></mrow></math>) over polar angle for each charge, allowing comparison with <math><mrow><mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi><mo>=</mo><msub><mi>Q</mi><mtext>enc</mtext></msub><mo>/</mo><msub><mi>ε</mi><mn>0</mn></msub></mrow></math> even for off-center external charges.</p>
           </div>
         </div>
 
@@ -498,7 +498,7 @@
         <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
           <div class="rich-card">
             <h3>What This Simulation Shows</h3>
-            <p>Three point charges sit along the x-axis inside a 2D electric field map. A movable orange dashed Gaussian surface (sphere or box) counts every outward (green) and inward (red) field-line crossing in the top HUD while comparing exact <math><mrow><msub><mi>Q</mi><mtext>enc</mtext></msub><mo>/</mo><msub><mi>ε</mi><mn>0</mn></msub></mrow></math> against the direct 3D numerical flux integral <math><mrow><mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi></mrow></math>.</p>
+            <p>Three point charges sit along the x-axis inside a 2D electric field map. A movable orange dashed Gaussian surface (sphere or box) counts every outward (green) and inward (red) field-line crossing in the top HUD while comparing exact <math><mrow><msub><mi>Q</mi><mtext>enc</mtext></msub><mo>/</mo><msub><mi>ε</mi><mn>0</mn></msub></mrow></math> against the direct 3D Coulomb flux integral <math><mrow><mo>∮</mo><mi mathvariant="bold">E</mi><mo>⋅</mo><mi>d</mi><mi mathvariant="bold">A</mi></mrow></math>.</p>
           </div>
 
           <div class="rich-card">
@@ -920,6 +920,32 @@
     return total;
   }
 
+  // Solid angle of a rectangular face as seen from a point charge.
+  // This is the analytical evaluation of the direct Coulomb surface integral,
+  // independent of the inside/outside classification.
+  function cubeFaceFlux(R, cx, charges) {
+    let total = 0;
+    for (const c of charges) {
+      if (c.q === 0) continue;
+      const x = c.x-cx, y = c.y, z = 0;
+      const p = [x,y,z];
+      for(let axis=0;axis<3;axis++){
+        const u=(axis+1)%3, v=(axis+2)%3;
+        for(const sign of [-1,1]){
+          const h=R-sign*p[axis];
+          if(Math.abs(h)<1e-14) continue;
+          let omega=0;
+          for(const a of [-1,1]) for(const b of [-1,1]){
+            const U=a*R-p[u], V=b*R-p[v];
+            omega+=a*b*Math.atan(U*V/(h*Math.hypot(h,U,V)));
+          }
+          total+=K_E*c.q*omega;
+        }
+      }
+    }
+    return total;
+  }
+
   function computeModel(overrides = {}) {
     const radius = Math.max(1e-6, overrides.radius !== undefined ? Number(overrides.radius) : state.radius);
     const cx = overrides.cx !== undefined ? Number(overrides.cx)
@@ -938,11 +964,13 @@
         : (Math.hypot(c.x - cx, c.y) < radius);
       if (inside) qEnc += c.q;
     }
+    const boundary = charges.some(c => c.q !== 0 && Math.abs((shape === "box" ? Math.max(Math.abs(c.x-cx),Math.abs(c.y)) : Math.hypot(c.x-cx,c.y))-radius)<1e-10);
+    if (boundary) qEnc = NaN;
     const flux = qEnc / EPS0;
-    const fluxIntegral = computeNumericalFluxPure(radius, cx, charges);
+    const fluxIntegral = boundary ? NaN : shape === "box" ? cubeFaceFlux(radius,cx,charges) : computeNumericalFluxPure(radius, cx, charges);
     const area = shape === "box" ? 24 * radius * radius : 4 * Math.PI * radius * radius;
-    const avgE = area > 0 ? Math.abs(flux) / area : 0;
-    return { qEnc, flux, fluxIntegral, area, avgE, radius, cx };
+    const avgE = flux / area;
+    return { qEnc, flux, fluxIntegral, area, avgE, radius, cx, boundary };
   }
 
   let activeTab = "controls";
@@ -1010,9 +1038,9 @@
   }
 
   function updateReadouts() {
-    document.getElementById("roQenc").textContent = fmtSI(state.qEnc, "C", { sig: 3, zeroPrefix: "n" });
-    document.getElementById("roFlux").textContent = fmtSI(state.flux, "V·m", { sig: 3 });
-    document.getElementById("roNum").textContent = fmtSI(state.fluxIntegral, "V·m", { sig: 3 });
+    document.getElementById("roQenc").textContent = lastModelOut?.boundary ? "Boundary charge" : fmtSI(state.qEnc, "C", { sig: 3, zeroPrefix: "n" });
+    document.getElementById("roFlux").textContent = lastModelOut?.boundary ? "Undefined" : fmtSI(state.flux, "V·m", { sig: 3 });
+    document.getElementById("roNum").textContent = lastModelOut?.boundary ? "Undefined" : fmtSI(state.fluxIntegral, "V·m", { sig: 3 });
     document.getElementById("roCx").textContent = state.cx.toFixed(2) + " m";
     document.getElementById("roR").textContent = state.radius.toFixed(2) + " m";
     const encCharges = state.charges.filter(c => isEnclosed(c) && Math.abs(c.q) > 1e-18);
@@ -1587,6 +1615,7 @@
     const mount = document.getElementById("formulasMount");
     if (!mount) return;
     const out = lastModelOut || computeModel();
+    if(out.boundary){mount.innerHTML = `<p>Nonzero point charge on the Gaussian boundary: flux and enclosed charge require a one-sided limiting surface. Move the surface away from the charge.</p>`;return;}
     const encList = state.charges.filter(c => isEnclosed(c));
     const qEncS = fmtSI(out.qEnc, "C", { sig: 3, zeroPrefix: "n" });
     const fluxS = fmtSI(out.flux, "V·m", { sig: 3 });
@@ -1626,7 +1655,7 @@
       ["", `<mo>=</mo>${mVal(areaS)}`]
     ]);
     const subAvgE = mAlign([
-      [`<mover><mi>E</mi><mo>¯</mo></mover>`, `<mo>=</mo>` + mFrac(`<mo>|</mo>${mBaseSI(Math.abs(out.flux), "V·m")}<mo>|</mo>`, mBaseSI(out.area, "m²"))],
+      [`<mover><mi>E</mi><mo>¯</mo></mover>`, `<mo>=</mo>` + mFrac(mBaseSI(out.flux, "V·m"), mBaseSI(out.area, "m²"))],
       ["", `<mo>=</mo>${mVal(avgES)}`]
     ]);
     const insideMath = encList.length
@@ -1661,8 +1690,8 @@
         `<dl class="sym-list"><dt>A</dt><dd>Total closed 3D surface area (m&sup2;)</dd></dl>` +
         `<div class="work-sub">${subArea}</div></div>`,
       `<div class="rich-card"><h3>6. Area-Averaged Normal Field</h3>` +
-        mBlock(`<mover><mi>E</mi><mo>¯</mo></mover><mo>=</mo>` + mFrac(`<mo>|</mo><msub><mi>Φ</mi><mi>E</mi></msub><mo>|</mo>`, `<mi>A</mi>`)) +
-        `<dl class="sym-list"><dt>E&#772;</dt><dd>Mean outward field magnitude over surface (V/m)</dd></dl>` +
+        mBlock(`<mover><mi>E</mi><mo>¯</mo></mover><mo>=</mo>` + mFrac(`<msub><mi>Φ</mi><mi>E</mi></msub>`, `<mi>A</mi>`)) +
+        `<dl class="sym-list"><dt>E&#772;</dt><dd>Mean signed outward normal component over surface (V/m); not the mean field magnitude</dd></dl>` +
         `<div class="work-sub">${subAvgE}</div></div>`
     ].join("");
   }
@@ -1805,7 +1834,7 @@
     { key: "qEnc",         label: "Q_{enc}",  html: "Q<sub>enc</sub>",   full: "Enclosed Charge (C)",     unit: "C",   fmt: v => fmtSI(v, "C", { sig: 3, zeroPrefix: "n" }) },
     { key: "fluxIntegral", label: "∮ E·dA",   html: "∮ E·dA",            full: "Direct Integral (V·m)",   unit: "V·m", fmt: v => fmtSI(v, "V·m", { sig: 3 }) },
     { key: "area",         label: "Area A",   html: "Area A",            full: "Surface Area A (m²)",     unit: "m²",  fmt: v => fmtSI(v, "m²", { sig: 3 }) },
-    { key: "avgE",         label: "Mean |E|", html: "Mean |E|",          full: "Area-Mean |E| (V/m)",     unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) }
+    { key: "avgE",         label: "Mean Eₙ", html: "Mean E<sub>n</sub>",          full: "Mean signed normal field (V/m)",     unit: "V/m", fmt: v => fmtSI(v, "V/m", { sig: 3 }) }
   ];
 
   const exXSel = document.getElementById("exX");
