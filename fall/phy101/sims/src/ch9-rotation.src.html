@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHY101 · Chapter 9 simulations — Rotation of rigid bodies</title>
+<!-- Self-contained: no fonts, scripts or styles are loaded from the internet.
+     KaTeX (MIT licence, katex.org) and its fonts are embedded below, so every
+     formula is typeset offline. Built by sims/src/build_sims.py; edit the .src.html. -->
+<!--KATEX-->
+<style>
+:root{--bg:#f7f9fa;--card:#fff;--ink:#17324a;--mute:#4a5a68;--teal:#006d77;--line:#d6e1e6;--red:#d7263d;--green:#2e8b57;--blue:#1f77b4;--orange:#e07a1f;--purple:#7b4bb7;--panel:#edf5f6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.katex{font-size:1.1em}
+header{background:var(--teal);color:#fff;padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:650}
+header .sub{opacity:.85;font-size:13px}
+header .lang{margin-left:auto;display:flex;gap:6px}
+header button{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:3px 10px;cursor:pointer;font-size:13px}
+header button.on{background:#fff;color:var(--teal)}
+.wrap{display:flex;min-height:calc(100vh - 52px)}
+nav{width:280px;flex:none;background:#fff;border-right:1px solid var(--line);padding:8px 0;overflow-y:auto;max-height:calc(100vh - 52px);position:sticky;top:0}
+nav .grp{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);padding:10px 14px 4px}
+nav a{display:block;padding:6px 14px;color:var(--ink);text-decoration:none;font-size:13.5px;border-left:3px solid transparent}
+nav a:hover{background:var(--panel)}
+nav a.on{border-left-color:var(--teal);background:var(--panel);font-weight:600}
+nav a small{display:block;color:var(--mute);font-weight:400;font-size:11.5px}
+nav .katex{font-size:1.02em}
+main{flex:1;padding:14px 20px 40px;min-width:0}
+h2{margin:2px 0 2px;font-size:20px;font-weight:650}
+.tr{color:var(--mute);font-style:italic;margin:0 0 6px}
+.task{background:var(--panel);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:14.5px;line-height:1.7}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:14px;align-items:start}
+@media (max-width:1400px){.grid{grid-template-columns:1fr}}
+@media (max-width:980px){nav{width:220px}}
+@media (max-width:760px){.ctrl{grid-template-columns:120px 1fr 96px}.wrap{display:block}nav{width:auto;max-height:none;position:static;border-right:0;border-bottom:1px solid var(--line)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+canvas{width:100%;display:block;border-radius:6px;background:#fff;touch-action:none}
+.ctrl{display:grid;grid-template-columns:170px 1fr 112px;align-items:center;gap:8px;font-size:13.5px;min-height:30px}
+.ctrl input[type=range]{width:100%}
+.ctrl output{text-align:right;white-space:nowrap}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.btns button{border:1px solid var(--teal);background:#fff;color:var(--teal);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:13px}
+.btns button.on,.btns button:active{background:var(--teal);color:#fff}
+table.ro{border-collapse:collapse;width:100%;font-size:14px}
+table.ro td{padding:5px 4px;border-bottom:1px solid #eef3f5;vertical-align:middle}
+table.ro td:last-child{text-align:right;white-space:nowrap;padding-left:10px}
+table.ro tr.book td:last-child{color:var(--teal);white-space:normal}
+table.ro tr.book td:first-child{white-space:nowrap;color:var(--teal)}
+@media (max-width:760px){table.ro td:last-child{white-space:normal}table.ro tr.book td:first-child{white-space:normal}}
+.ok{color:var(--green);font-weight:650}
+.foot{font-size:12.5px;color:var(--mute);margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>PHY101 · Chapter 9 simulations</h1>
+  <span class="sub">Rotation of rigid bodies — every worked example and problem of the Chapter 9 notes · works offline</span>
+  <div class="lang"><button id="bEN" class="on">EN</button><button id="bTR">TR</button></div>
+</header>
+<div class="wrap">
+<nav id="nav"></nav>
+<main id="main"></main>
+</div>
+<script>
+"use strict";
+/* ================= helpers ================= */
+const $=s=>document.querySelector(s);
+const R=String.raw;
+let LANG='en';
+const T=(en,tr)=>LANG==='tr'&&tr?tr:en;
+
+/* ---- typeset maths with the embedded KaTeX ---- */
+const KC=new Map();
+function K(tex){let h=KC.get(tex);if(h===undefined){try{h=katex.renderToString(tex,{throwOnError:false,strict:'ignore',output:'html'});}catch(e){h=tex;}if(KC.size>5000)KC.clear();KC.set(tex,h);}return h;}
+/* text with $…$ pieces → HTML */
+const md=s=>String(s).replace(/\$([^$]+)\$/g,(m,t)=>K(t));
+/* a number as TeX */
+const fx=(x,d=3)=>{if(!isFinite(x))return R`\text{—}`;const a=Math.abs(x);
+  if(a!==0&&(a>=1e5||a<1e-3)){const [m,e]=x.toExponential(2).split('e');return `${m}\\times 10^{${+e}}`;}
+  return (+x.toPrecision(d)).toLocaleString('en-US',{maximumFractionDigits:6}).replace(/,/g,'{,}');};
+/* a unit as TeX (upright, thin space before) */
+const U=u=>{if(!u)return '';if(u==='°')return R`^\circ`;if(u==='%')return R`\,\%`;if(u==='×')return R`\times`;
+  return R`\,\mathrm{`+u.replace(/·/g,R`{\cdot}`).replace(/²/g,'^2').replace(/³/g,'^3')+'}';};
+/* a quantity: number + unit, already wrapped in $…$ */
+const q=(x,u,d)=>'$'+fx(x,d)+U(u)+'$';
+/* book answers: TeX items joined by dots */
+const B=(...items)=>items.map(t=>'$'+t+'$').join(' · ');
+
+function el(tag,attrs={},html=''){const e=document.createElement(tag);for(const k in attrs)e.setAttribute(k,attrs[k]);e.innerHTML=html;return e;}
+const LW=640; /* every drawing uses a fixed 640-unit-wide coordinate system, scaled to the real canvas width */
+function makeCanvas(parent,h=360){
+  const c=el('canvas');parent.appendChild(c);const ctx=c.getContext('2d');
+  const fit=()=>{const w=Math.max(200,c.clientWidth||parent.clientWidth||LW);const s=w/LW;const dpr=window.devicePixelRatio||1;
+    c.width=Math.round(w*dpr);c.height=Math.round(h*s*dpr);c.style.height=(h*s)+'px';ctx.setTransform(dpr*s,0,0,dpr*s,0,0);c.W=LW;c.H=h;c._w=w;};
+  fit();c.fit=fit;
+  if(window.ResizeObserver){new ResizeObserver(()=>{if(Math.abs((c.clientWidth||0)-c._w)>0.5)fit();}).observe(c);}
+  return [c,ctx];
+}
+/* label: text with $…$; unit: shown after the value */
+function slider(parent,label,min,max,step,val,unit,cb,dec){
+  const d=el('div',{class:'ctrl'});
+  const l=el('label',{},md(label));const r=el('input',{type:'range',min,max,step,value:val});const o=el('output');
+  const show=()=>{const v=+r.value;o.innerHTML=K((dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4))+U(unit));};
+  r.addEventListener('input',()=>{show();cb&&cb(+r.value);});show();
+  d.append(l,r,o);parent.appendChild(d);
+  return {get v(){return +r.value},set v(x){r.value=x;show();},el:r};
+}
+function buttons(parent,list){const b=el('div',{class:'btns'});list.forEach(([t,f,on])=>{const x=el('button',{},md(t));if(on)x.classList.add('on');x.onclick=()=>f(x,b);b.appendChild(x);});parent.appendChild(b);return b;}
+function radio(parent,list,cb){const b=el('div',{class:'btns'});list.forEach(([t,v],i)=>{const x=el('button',{},md(t));if(i===0)x.classList.add('on');x.onclick=()=>{b.querySelectorAll('button').forEach(y=>y.classList.remove('on'));x.classList.add('on');cb(v);};b.appendChild(x);});parent.appendChild(b);return b;}
+/* readout rows: [label, value, 'book'?]; both cells may hold $…$ */
+function readout(parent){const t=el('table',{class:'ro'});parent.appendChild(t);let prev='';
+  return rows=>{const h=rows.map(r=>`<tr class="${r[2]||''}"><td>${md(r[0])}</td><td>${md(r[1])}</td></tr>`).join('');if(h!==prev){t.innerHTML=h;prev=h;}};}
+
+/* ---- maths on the canvas: a small TeX layout engine using KaTeX's own fonts ----
+   supports letters (italic), digits, operators, \greek, \cdot \times \approx …,
+   _ and ^ (with {} groups), \frac / \tfrac, \mathrm / \text, \, \; spacing      */
+const GK={alpha:'α',beta:'β',gamma:'γ',delta:'δ',theta:'θ',omega:'ω',rho:'ρ',tau:'τ',phi:'φ',pi:'π',mu:'μ',Delta:'Δ',Sigma:'Σ',Omega:'Ω'};
+const SYM={cdot:'·',times:'×',approx:'≈',to:'→',perp:'⊥',infty:'∞',ll:'≪',gg:'≫',ne:'≠',neq:'≠',le:'≤',ge:'≥',pm:'±',circ:'°',propto:'∝'};
+const RELS='=≈→≪≫≠≤≥∝<>',BINS='+−×·±';
+function mparse(s){let i=0;
+  const cmd=()=>{i++;let nm='';while(i<s.length&&/[a-zA-Z]/.test(s[i]))nm+=s[i++];if(!nm)nm=s[i++];return nm;};
+  const braced=()=>{while(s[i]===' ')i++;if(s[i]!=='{')return s[i++]||'';i++;let dep=1,o='';while(i<s.length){const c=s[i++];if(c==='{')dep++;else if(c==='}'&&--dep===0)break;o+=c;}return o;};
+  function one(out){const ch=s[i];
+    if(ch==='{'){i++;out.push({t:'g',c:seq('}')});return;}
+    if(ch==='\\'){const nm=cmd();
+      if(nm===',')return out.push({t:'sp',w:.17});if(nm===';'||nm===' '||nm===':')return out.push({t:'sp',w:.28});if(nm==='!')return out.push({t:'sp',w:-.12});if(nm==='quad')return out.push({t:'sp',w:1});
+      if(nm==='frac'||nm==='tfrac'||nm==='dfrac'){const n=atom(),d=atom();return out.push({t:'fr',n,d});}
+      if(nm==='text')return out.push({t:'s',v:braced(),f:'r'});
+      if(nm==='mathrm'){const c=mparse(braced());upright(c);return out.push({t:'g',c});}
+      if(nm==='left'||nm==='right'){const c=s[i++];return out.push({t:'s',v:c==='.'?'':c,f:'r'});}
+      if(GK[nm])return out.push({t:'s',v:GK[nm],f:/^[a-z]/.test(nm)?'i':'r'});
+      if(SYM[nm])return out.push({t:'op',v:SYM[nm]});
+      return out.push({t:'s',v:nm,f:'r'});}
+    i++;
+    if(ch===' ')return;
+    if(/[a-zA-Z]/.test(ch))return out.push({t:'s',v:ch,f:'i'});
+    if(ch==="'")return out.push({t:'s',v:'′',f:'r'});
+    if(RELS.includes(ch)||BINS.includes(ch)||ch==='-')return out.push({t:'op',v:ch==='-'?'−':ch});
+    out.push({t:'s',v:ch,f:'r'});}
+  function atom(){while(s[i]===' ')i++;const o=[];if(i<s.length)one(o);return o;}
+  function seq(end){const out=[];while(i<s.length){if(s[i]===end){i++;break;}
+      if(s[i]==='_'||s[i]==='^'){const k=s[i++]==='_'?'sub':'sup';const arg=atom();let b=out[out.length-1];if(!b||b.t!=='ss'||b[k]){b={t:'ss',b:b?out.pop():{t:'s',v:'',f:'r'}};out.push(b);}b[k]=arg;continue;}
+      one(out);}
+    return out;}
+  return seq(null);}
+function upright(ns){ns.forEach(n=>{if(n.t==='s'&&n.f==='i')n.f='r';if(n.c)upright(n.c);if(n.b)upright([n.b]);if(n.sub)upright(n.sub);if(n.sup)upright(n.sup);if(n.n)upright(n.n);if(n.d)upright(n.d);});}
+const FONT={i:s=>`italic ${s}px KaTeX_Math, "Times New Roman", serif`,r:s=>`${s}px KaTeX_Main, "Times New Roman", serif`};
+function mlay(ctx,nodes,sz,script){const items=[];let x=0;
+  nodes.forEach((n,k)=>{
+    if(n.t==='sp'){x+=n.w*sz;return;}
+    if(n.t==='s'||n.t==='op'){let pre=0,post=0;const prev=nodes[k-1];
+      if(n.t==='op'&&!script){const unary=!prev||prev.t==='op'||(prev.t==='s'&&'(['.includes(prev.v));
+        if(!unary){const w=RELS.includes(n.v)?.28:.22;pre=post=w*sz;}}
+      ctx.font=FONT[n.f||'r'](sz);const w=ctx.measureText(n.v).width;
+      items.push({x:x+pre,dy:0,str:n.v,font:ctx.font});x+=pre+w+post+(n.f==='i'?.03*sz:0);return;}
+    let box;
+    if(n.t==='g')box=mlay(ctx,n.c,sz,script);
+    else if(n.t==='ss'){const b=mlay(ctx,[n.b],sz,script);const ss=sz*.7;const sb=n.sub?mlay(ctx,n.sub,ss,true):null,sp=n.sup?mlay(ctx,n.sup,ss,true):null;
+      const it=[...b.items];const bw=b.w;let w=0;
+      if(sb){sb.items.forEach(o=>it.push({...o,x:o.x+bw,dy:o.dy+.24*sz}));w=Math.max(w,sb.w);}
+      if(sp){sp.items.forEach(o=>it.push({...o,x:o.x+bw+(sb?0:.02*sz),dy:o.dy-.42*sz}));w=Math.max(w,sp.w);}
+      box={items:it,w:bw+w+.04*sz};}
+    else if(n.t==='fr'){const fs=sz*.74;const a=mlay(ctx,n.n,fs,true),b=mlay(ctx,n.d,fs,true);const W=Math.max(a.w,b.w)+.24*sz;const it=[];
+      a.items.forEach(o=>it.push({...o,x:o.x+(W-a.w)/2,dy:o.dy-.42*sz}));b.items.forEach(o=>it.push({...o,x:o.x+(W-b.w)/2,dy:o.dy+.52*sz}));
+      it.push({x:.06*sz,dy:-.27*sz,rule:W-.12*sz,th:Math.max(.8,sz*.055)});box={items:it,w:W+.08*sz};x+=.04*sz;}
+    box.items.forEach(o=>items.push({...o,x:o.x+x}));x+=box.w;});
+  return {items,w:x};}
+const PLAIN=s=>`${s}px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif`;
+/* text on the canvas; pieces inside $…$ are typeset as maths */
+function text(ctx,s,x,y,col='#17324a',size=13,align='left',base='middle',font){
+  s=String(s);ctx.save();ctx.fillStyle=col;ctx.strokeStyle=col;ctx.textBaseline='alphabetic';ctx.textAlign='left';
+  const parts=s.split('$');const items=[];let w=0;const msz=size*1.12;
+  parts.forEach((p,k)=>{if(!p)return;
+    if(k%2){const b=mlay(ctx,mparse(p.replace(/\^\{?\\circ\}?/g,'°')),msz,false);b.items.forEach(o=>items.push({...o,x:o.x+w}));w+=b.w;}
+    else{ctx.font=font?`${size}px ${font}`:PLAIN(size);items.push({x:w,dy:0,str:p,font:ctx.font});w+=ctx.measureText(p).width;}});
+  const x0=align==='center'?x-w/2:align==='right'?x-w:x;
+  const yb=base==='middle'?y+.34*size:base==='top'?y+.86*size:y;
+  items.forEach(o=>{if(o.rule){ctx.fillRect(x0+o.x,yb+o.dy-o.th/2,o.rule,o.th);}else{ctx.font=o.font;ctx.fillText(o.str,x0+o.x,yb+o.dy);}});
+  ctx.restore();}
+/* tick values at steps of 1, 2, 2.5 or 5 × 10^k */
+function nice(a,b,n){const raw=(b-a)/n,p=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(m=>m*p).find(x=>x>=raw*0.999);const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+1e-9*st;v+=st)out.push(+v.toPrecision(10));return out;}
+const NUM=v=>{const s=(+v.toPrecision(3))+'';return s.replace('-','−');};
+function arrow(ctx,x0,y0,x1,y1,col,w=2.5,head=10){const a=Math.atan2(y1-y0,x1-x0),L=Math.hypot(x1-x0,y1-y0);if(L<1)return;ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1-Math.cos(a)*head*.8,y1-Math.sin(a)*head*.8);ctx.stroke();ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-head*Math.cos(a-.4),y1-head*Math.sin(a-.4));ctx.lineTo(x1-head*Math.cos(a+.4),y1-head*Math.sin(a+.4));ctx.closePath();ctx.fill();ctx.restore();}
+function circle(ctx,x,y,r,fill,stroke,lw=1.5){ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}}
+function line(ctx,x0,y0,x1,y1,col,w=1.5,dash){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w;if(dash)ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.restore();}
+/* small plot: region {x,y,w,h}, ranges, axis labels (may hold $…$) */
+const TICKF='KaTeX_Main, "Times New Roman", serif';
+function plot(ctx,Rg,xr,yr,opt={}){
+  const X=x=>Rg.x+(x-xr[0])/(xr[1]-xr[0])*Rg.w, Y=y=>Rg.y+Rg.h-(y-yr[0])/(yr[1]-yr[0])*Rg.h;
+  ctx.save();ctx.strokeStyle='#9fb3bf';ctx.lineWidth=1;ctx.strokeRect(Rg.x,Rg.y,Rg.w,Rg.h);
+  if(yr[0]<0&&yr[1]>0)line(ctx,Rg.x,Y(0),Rg.x+Rg.w,Y(0),'#c3d0d7',1);
+  if(opt.ticks!==false){nice(xr[0],xr[1],opt.nx||5).forEach(xv=>{if(opt.xl&&X(xv)>Rg.x+Rg.w-40)return;text(ctx,NUM(xv),X(xv),Rg.y+Rg.h+5,'#4a5a68',11,'center','top',TICKF);});
+   nice(yr[0],yr[1],opt.ny||4).forEach(yv=>text(ctx,NUM(yv),Rg.x-5,Y(yv),'#4a5a68',11,'right','middle',TICKF));}
+  /* the x label sits at the right end of the tick row; the y label sits just above the box */
+  if(opt.xl){text(ctx,opt.xl,Rg.x+Rg.w+4,Rg.y+Rg.h+5,'#4a5a68',12,'right','top');}
+  if(opt.yl){text(ctx,opt.yl,Rg.x,Rg.y-11,'#4a5a68',12,'left');}
+  ctx.restore();
+  return {X,Y,curve(f,col,w=2,a=xr[0],b=xr[1],n=200){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;const y=f(x);i?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y));}ctx.stroke();ctx.restore();},
+    fill(f,col,a,b,n=120){ctx.save();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(X(a),Y(0));for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;ctx.lineTo(X(x),Y(f(x)));}ctx.lineTo(X(b),Y(0));ctx.closePath();ctx.fill();ctx.restore();},
+    dot(x,y,col,r=4){circle(ctx,X(x),Y(y),r,col);}};
+}
+function bar(ctx,x,y,w,h,frac,col,label,val){ctx.fillStyle='#eef3f5';ctx.fillRect(x,y,w,h);ctx.fillStyle=col;const f=Math.max(0,Math.min(1,frac));ctx.fillRect(x,y+h*(1-f),w,h*f);ctx.strokeStyle='#9fb3bf';ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);if(label)text(ctx,label,x+w/2,y+h+16,'#17324a',12.5,'center');if(val)text(ctx,val,x+w/2,y+h*(1-f)-9,col,11.5,'center');}
+const Q=(x,u,d)=>q(x,u,d); /* canvas quantities use the same TeX */
+
+/* ================= simulation registry ================= */
+const SIMS=[];
+function sim(o){SIMS.push(o);}
+
+/* ---------- 9.1 + 9.2 flywheel ---------- */
+sim({id:'ex91',grp:'Examples 9.1–9.5 · kinematics',title:R`Ex 9.1 & 9.2 · Flywheel $\theta=(2.0\,\mathrm{rad/s^3})\,t^3$`,
+ tr:'Örnek 9.1–9.2 · Volan: açısal konum, hız ve ivme',
+ task:()=>T(R`$\theta(t)=(2.0\ \mathrm{rad/s^3})\,t^3$, diameter $d=0.36\ \mathrm{m}$. Drag $t_1$, $t_2$ and the playhead $t$. The slope of the secant on the $\theta$–$t$ graph is the <b>average</b> angular velocity $\omega_\mathrm{av}$; the slope of the tangent is the <b>instantaneous</b> $\omega$. The same idea one level down gives $\alpha$.`,
+ R`$\theta(t)=(2{,}0\ \mathrm{rad/s^3})\,t^3$, çap $d=0{,}36\ \mathrm{m}$. $t_1$, $t_2$ ve $t$'yi kaydırın. $\theta$–$t$ grafiğindeki kirişin eğimi <b>ortalama</b> açısal hız $\omega_\mathrm{ort}$, teğetin eğimi <b>anlık</b> $\omega$'dır. Aynı fikir bir alt düzeyde $\alpha$'yı verir.`),
+ build(box){
+  const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);
+  const [c,ctx]=makeCanvas(L,440);
+  let tNow=0,play=false;
+  const s1=slider(L,'$t_1$',0,6,0.1,2,'s',null,1),s2=slider(L,'$t_2$',0,6,0.1,5,'s',null,1),st=slider(L,T('playhead $t$','anlık $t$'),0,6,0.01,0,'s',v=>{tNow=v;},2),sp=slider(L,T('playback speed','oynatma hızı'),0.05,1,0.05,0.25,'×',null,2);
+  buttons(L,[[T('▶ play / ❚❚ pause','▶ oynat / ❚❚ durdur'),b=>{play=!play;if(play&&tNow>=6)tNow=0;b.classList.toggle('on',play);}],[T('Book values','Kitap değerleri'),()=>{s1.v=2;s2.v=5;tNow=2;st.v=2;}]]);
+  const ro=readout(Rt);const r=0.18,th=t=>2*t**3,w=t=>6*t*t,al=t=>12*t;
+  return {step(dt){if(play){tNow+=dt*sp.v;if(tNow>6)tNow=0;st.v=tNow;}
+   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const t=tNow,t1=Math.min(s1.v,s2.v),t2=Math.max(s1.v,s2.v);
+   const cx=105,cy=110,Rw=78;circle(ctx,cx,cy,Rw,'#f6c38e','#17324a',2);circle(ctx,cx,cy,8,'#fff','#17324a');
+   const a=-th(t);for(let k=0;k<6;k++){const b=a+k*Math.PI/3;line(ctx,cx,cy,cx+Rw*Math.cos(b),cy+Rw*Math.sin(b),'#c98b4a',1.2);}
+   line(ctx,cx,cy,cx+Rw*Math.cos(a),cy+Rw*Math.sin(a),'#d7263d',3);circle(ctx,cx+Rw*Math.cos(a),cy+Rw*Math.sin(a),6,'#17324a');
+   line(ctx,cx,cy,cx+Rw+18,cy,'#4a5a68',1,[4,4]);
+   text(ctx,'$t='+t.toFixed(2)+R`\,\mathrm{s}$`,cx,cy+Rw+24,'#17324a',13,'center');
+   text(ctx,'$\\theta='+fx(th(t))+R`\,\mathrm{rad}$`,cx,cy+Rw+46,'#006d77',13,'center');
+   text(ctx,'$\\omega='+fx(w(t))+R`\,\mathrm{rad/s}$`,cx,cy+Rw+68,'#1f77b4',13,'center');
+   text(ctx,'$\\alpha='+fx(al(t))+R`\,\mathrm{rad/s^2}$`,cx,cy+Rw+90,'#7b4bb7',13,'center');
+   const x0=232,pw=W-x0-16;const R1={x:x0,y:24,w:pw,h:104},R2={x:x0,y:166,w:pw,h:100},R3={x:x0,y:304,w:pw,h:104};
+   let p=plot(ctx,R1,[0,6],[0,450],{xl:R`$t\ (\mathrm{s})$`,yl:R`$\theta\ (\mathrm{rad})$`,nx:6});p.curve(th,'#006d77');
+   p.dot(t1,th(t1),'#d7263d');p.dot(t2,th(t2),'#d7263d');line(ctx,p.X(t1),p.Y(th(t1)),p.X(t2),p.Y(th(t2)),'#d7263d',2);
+   const sl=w(t);line(ctx,p.X(Math.max(0,t-1)),p.Y(th(t)-sl*Math.min(1,t)),p.X(Math.min(6,t+1)),p.Y(th(t)+sl*Math.min(1,6-t)),'#1f77b4',2,[5,3]);p.dot(t,th(t),'#1f77b4');
+   p=plot(ctx,R2,[0,6],[0,220],{xl:R`$t\ (\mathrm{s})$`,yl:R`$\omega\ (\mathrm{rad/s})$`,nx:6});p.curve(w,'#1f77b4');
+   const same=t2-t1<1e-9;const wav=same?w(t1):(th(t2)-th(t1))/(t2-t1);line(ctx,p.X(t1),p.Y(wav),p.X(t2),p.Y(wav),'#d7263d',2);p.dot(t1,w(t1),'#d7263d');p.dot(t2,w(t2),'#d7263d');
+   p.fill(w,'rgba(0,109,119,.12)',t1,t2);p.dot(t,w(t),'#1f77b4');
+   p=plot(ctx,R3,[0,6],[0,80],{xl:R`$t\ (\mathrm{s})$`,yl:R`$\alpha\ (\mathrm{rad/s^2})$`,nx:6});p.curve(al,'#7b4bb7');const aav=same?al(t1):(w(t2)-w(t1))/(t2-t1);line(ctx,p.X(t1),p.Y(aav),p.X(t2),p.Y(aav),'#d7263d',2);p.dot(t,al(t),'#7b4bb7');
+   const dth=th(t2)-th(t1),deg=x=>fx(x*180/Math.PI);
+   ro([[R`$\theta_1=(2.0\,\mathrm{rad/s^3})\,t_1^{\,3}$`,'$'+fx(th(t1))+R`\,\mathrm{rad}=`+deg(th(t1))+R`^\circ$`],
+    [R`$\theta_2=(2.0\,\mathrm{rad/s^3})\,t_2^{\,3}$`,'$'+fx(th(t2))+R`\,\mathrm{rad}=`+deg(th(t2))+R`^\circ$`],
+    [R`$\Delta\theta=\theta_2-\theta_1$`,q(dth,'rad')],
+    [R`$s=r\,\Delta\theta\quad (r=0.18\,\mathrm{m})$`,q(r*dth,'m')],
+    [R`$\omega_\mathrm{av}=\dfrac{\Delta\theta}{\Delta t}$ `+T('<span style="color:#d7263d">(red secant)</span>','<span style="color:#d7263d">(kırmızı kiriş)</span>'),'$'+fx(wav)+R`\,\mathrm{rad/s}=`+fx(wav*60/(2*Math.PI))+R`\,\mathrm{rev/min}$`],
+    [R`$\omega=\dfrac{d\theta}{dt}=(6.0\,\mathrm{rad/s^3})\,t^2$`,'$\\omega_1='+fx(w(t1))+R`\,\mathrm{rad/s},\ \omega_2=`+fx(w(t2))+R`\,\mathrm{rad/s}$`],
+    [R`$\alpha_\mathrm{av}=\dfrac{\omega_2-\omega_1}{t_2-t_1}$`,q(aav,'rad/s²')],
+    [R`$\alpha=\dfrac{d\omega}{dt}=(12\,\mathrm{rad/s^3})\,t$`,'$\\alpha_1='+fx(al(t1))+R`\,\mathrm{rad/s^2},\ \alpha_2=`+fx(al(t2))+R`\,\mathrm{rad/s^2}$`],
+    [T(R`Book ($t_1=2.0\,\mathrm{s}$, $t_2=5.0\,\mathrm{s}$)`,R`Kitap ($t_1=2{,}0\,\mathrm{s}$, $t_2=5{,}0\,\mathrm{s}$)`),B(R`\theta_{1,2}=16\,\mathrm{rad},\ 250\,\mathrm{rad}`,R`s=42\,\mathrm{m}`,R`\omega_\mathrm{av}=78\,\mathrm{rad/s}`,R`\omega_{1,2}=24\,\mathrm{rad/s},\ 150\,\mathrm{rad/s}`,R`\alpha_\mathrm{av}=42\,\mathrm{rad/s^2}`,R`\alpha_{1,2}=24\,\mathrm{rad/s^2},\ 60\,\mathrm{rad/s^2}`),'book']]);
+  }};
+ }});
+
+/* ---------- 9.3 Blu-ray ---------- */
+sim({id:'ex93',grp:'Examples 9.1–9.5 · kinematics',title:'Ex 9.3 · Blu-ray disc slowing down',tr:'Örnek 9.3 · Yavaşlayan Blu-ray disk',
+ task:()=>T(R`$\omega_0=27.5\ \mathrm{rad/s}$, $\alpha=-10.0\ \mathrm{rad/s^2}$ (constant). Line $PQ$ starts on the $+x$-axis. Run the time to $t=0.300\ \mathrm{s}$: the disc turns $\theta=7.80\ \mathrm{rad}=1.24\ \mathrm{rev}$ and $PQ$ ends $87^\circ$ from $+x$. The shaded area under $\omega(t)$ is the angle turned.`,
+  R`$\omega_0=27{,}5\ \mathrm{rad/s}$, $\alpha=-10{,}0\ \mathrm{rad/s^2}$ (sabit). $PQ$ çizgisi $+x$ ekseni üzerinde başlar. Zamanı $t=0{,}300\ \mathrm{s}$'ye getirin: disk $\theta=7{,}80\ \mathrm{rad}=1{,}24\ \text{tur}$ döner, $PQ$ ile $+x$ arasındaki açı $87^\circ$ olur. $\omega(t)$ altındaki taralı alan dönülen açıdır.`),
+ build(box){
+  const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,360);
+  let tNow=0.3,play=false,pb=null;
+  const w0=slider(L,'$\\omega_0$',0,40,0.5,27.5,'rad/s'),al=slider(L,'$\\alpha$',-30,10,0.5,-10,'rad/s²'),tt=slider(L,'$t$',0,3,0.001,0.3,'s',v=>{tNow=v;},3),sp=slider(L,T('playback speed','oynatma hızı'),0.01,1,0.01,0.1,'×',null,2);
+  buttons(L,[[T('▶ play / ❚❚ pause','▶ oynat / ❚❚ durdur'),b=>{pb=b;play=!play;if(play){const a=al.v,ts=a<0?-w0.v/a:Infinity;if(tNow>=Math.min(3,ts)-1e-6)tNow=0;}b.classList.toggle('on',play);}],[T(R`Book values ($t=0.300\,\mathrm{s}$)`,R`Kitap değerleri ($t=0{,}300\,\mathrm{s}$)`),()=>{w0.v=27.5;al.v=-10;tNow=0.3;tt.v=0.3;}]]);
+  const ro=readout(Rt);
+  return {step(dt){const a=al.v,W0=w0.v;const tstop=a<0?-W0/a:Infinity;
+   if(play){tNow+=dt*sp.v;if(tNow>Math.min(3,tstop)){tNow=Math.min(3,tstop);play=false;pb&&pb.classList.remove('on');}tt.v=tNow;}
+   const t=Math.min(tNow,tstop),th=W0*t+0.5*a*t*t,w=W0+a*t;
+   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const cx=150,cy=170,Rd=120;
+   circle(ctx,cx,cy,Rd,'#e9c66b','#17324a',2);circle(ctx,cx,cy,Rd*0.18,'#999','#555');circle(ctx,cx,cy,Rd*0.09,'#fff','#555');
+   line(ctx,cx-Rd-15,cy,cx+Rd+25,cy,'#9fb3bf',1);text(ctx,'$+x$',cx+Rd+14,cy-13,'#4a5a68',13);
+   const ang=-th;line(ctx,cx+Rd*0.18*Math.cos(ang),cy+Rd*0.18*Math.sin(ang),cx+Rd*Math.cos(ang),cy+Rd*Math.sin(ang),'#d7263d',4);
+   text(ctx,'$P$',cx+Rd*0.24*Math.cos(ang)+8,cy+Rd*0.24*Math.sin(ang)+10,'#d7263d',13);text(ctx,'$Q$',cx+(Rd+14)*Math.cos(ang),cy+(Rd+14)*Math.sin(ang),'#d7263d',13,'center');
+   const phi=((th%(2*Math.PI))+2*Math.PI)%(2*Math.PI);ctx.strokeStyle='#006d77';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,Rd*0.45,0,-phi,true);ctx.stroke();
+   text(ctx,'$'+(phi*180/Math.PI).toFixed(1)+R`^\circ$`,cx+Rd*0.6*Math.cos(-phi/2),cy+Rd*0.6*Math.sin(-phi/2),'#006d77',13,'center');
+   const p=plot(ctx,{x:340,y:28,w:W-356,h:H-80},[0,Math.min(3,isFinite(tstop)?tstop*1.05:3)],[Math.min(0,W0+a*3),Math.max(40,W0)],{xl:R`$t\ (\mathrm{s})$`,yl:R`$\omega\ (\mathrm{rad/s})$`});
+   p.curve(x=>Math.max(a<0?0:-1e9,W0+a*x),'#1f77b4',2,0,Math.min(3,tstop));p.fill(x=>W0+a*x,'rgba(0,109,119,.18)',0,t);p.dot(t,w,'#1f77b4',5);
+   if(t>0.02)text(ctx,T(R`area $=\theta$`,R`alan $=\theta$`),p.X(t/2),p.Y((W0+w)/4),'#006d77',12.5,'center');
+   ro([[R`$\omega=\omega_0+\alpha t$`,q(w,'rad/s')],
+     [R`$\theta=\omega_0 t+\tfrac{1}{2}\alpha t^2$`,q(th,'rad')],
+     [R`$\theta\times\dfrac{1\ \mathrm{rev}}{2\pi\ \mathrm{rad}}$`,q(th/(2*Math.PI),'rev')],
+     [T(R`angle of $PQ$ from $+x$`,R`$PQ$'nun $+x$ ile açısı`),'$'+(phi*180/Math.PI).toFixed(1)+R`^\circ$`],
+     [R`$\omega^2=\omega_0^{\,2}+2\alpha\theta$ `+T('(check)','(kontrol)'),'$'+fx(W0*W0+2*a*th)+'='+fx(w*w)+'$ <span class="ok">✓</span>'],
+     [T('time to stop','durma süresi')+R` $t=\dfrac{-\omega_0}{\alpha}$`,isFinite(tstop)?q(tstop,'s'):'—'],
+     [T(R`Book ($t=0.300\,\mathrm{s}$)`,R`Kitap ($t=0{,}300\,\mathrm{s}$)`),B(R`24.5\,\mathrm{rad/s}`,R`7.80\,\mathrm{rad}`,R`1.24\,\mathrm{rev}`,R`86.9^\circ`),'book']]);
+  }};}});
+
+/* ---------- 9.4 discus ---------- */
+sim({id:'ex94',grp:'Examples 9.1–9.5 · kinematics',title:'Ex 9.4 · Throwing a discus',tr:'Örnek 9.4 · Disk atma: teğetsel ve radyal ivme',
+ task:()=>T(R`$r=0.800\ \mathrm{m}$, $\omega=10.0\ \mathrm{rad/s}$, $\alpha=50.0\ \mathrm{rad/s^2}$. The radial part $a_\mathrm{rad}=\omega^2 r$ points to the center and turns the velocity; the tangential part $a_\mathrm{tan}=r\alpha$ changes the speed. Set $\alpha=0$ to see a purely radial acceleration; make $\alpha$ negative to see $a_\mathrm{tan}$ reverse.`,
+  R`$r=0{,}800\ \mathrm{m}$, $\omega=10{,}0\ \mathrm{rad/s}$, $\alpha=50{,}0\ \mathrm{rad/s^2}$. Radyal bileşen $a_\mathrm{rad}=\omega^2 r$ merkeze yönelir ve hızın yönünü çevirir; teğetsel bileşen $a_\text{teğ}=r\alpha$ sürati değiştirir. $\alpha=0$ yapın: ivme yalnızca radyal kalır; $\alpha$'yı negatif yapın: $a_\text{teğ}$ yön değiştirir.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,380);
+  const rr=slider(L,'$r$',0.2,1.2,0.01,0.8,'m'),ww=slider(L,'$\\omega$',0,20,0.1,10,'rad/s'),aa=slider(L,'$\\alpha$',-80,80,1,50,'rad/s²');
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{rr.v=0.8;ww.v=10;aa.v=50;}]]);const ro=readout(Rt);let ph=0;
+  return {step(dt){ph+=dt*1.2;const r=rr.v,w=ww.v,a=aa.v,at=r*a,ar=w*w*r,A=Math.hypot(at,ar);
+   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const cx=W*0.36,cy=H/2,S=140/1.2;
+   circle(ctx,cx,cy,r*S,null,'#9fb3bf',1.5);circle(ctx,cx,cy,4,'#17324a');
+   const x=cx+r*S*Math.cos(-ph),y=cy+r*S*Math.sin(-ph);line(ctx,cx,cy,x,y,'#c98b4a',2);circle(ctx,x,y,11,'#e07a1f','#17324a');
+   const k=1.15;const ux=Math.cos(-ph),uy=Math.sin(-ph),tx=Math.sin(-ph),ty=-Math.cos(-ph);
+   arrow(ctx,x,y,x-ux*ar*k,y-uy*ar*k,'#d7263d',3);arrow(ctx,x,y,x+tx*at*k,y+ty*at*k,'#2e8b57',3);arrow(ctx,x,y,x-ux*ar*k+tx*at*k,y-uy*ar*k+ty*at*k,'#7b4bb7',3);
+   arrow(ctx,x,y,x+tx*r*w*6,y+ty*r*w*6,'#1f77b4',2);
+   const lx=W*0.70;text(ctx,R`$a_\mathrm{rad}=\omega^2 r$`,lx,40,'#d7263d',14);text(ctx,R`$a_\mathrm{tan}=r\alpha$`,lx,66,'#2e8b57',14);text(ctx,T(R`$a$ (total)`,R`$a$ (toplam)`),lx,92,'#7b4bb7',14);text(ctx,R`$v=r\omega$`,lx,118,'#1f77b4',14);
+   text(ctx,T('angle between $a$ and the radius: ','$a$ ile yarıçap arasındaki açı: ')+'$'+(Math.atan2(Math.abs(at),ar)*180/Math.PI).toFixed(1)+R`^\circ$`,W-14,H-20,'#4a5a68',12.5,'right');
+   ro([[R`$a_\mathrm{tan}=r\alpha$`,q(at,'m/s²')],[R`$a_\mathrm{rad}=\omega^2 r$`,q(ar,'m/s²')],
+     [R`$a=\sqrt{a_\mathrm{tan}^{\,2}+a_\mathrm{rad}^{\,2}}$`,'$'+fx(A)+R`\,\mathrm{m/s^2}=`+fx(A/9.8)+R`\,g$`],[R`$v=r\omega$`,q(r*w,'m/s')],
+     [T('Book','Kitap'),B(R`40.0\,\mathrm{m/s^2}`,R`80.0\,\mathrm{m/s^2}`,R`89.4\,\mathrm{m/s^2}`),'book']]);}};}});
+
+/* ---------- 9.5 propeller ---------- */
+sim({id:'ex95',grp:'Examples 9.1–9.5 · kinematics',title:'Ex 9.5 · Designing a propeller',tr:'Örnek 9.5 · Pervane tasarımı',
+ task:()=>T(R`$2400\ \mathrm{rev/min}$, forward speed $v_\mathrm{plane}=75.0\ \mathrm{m/s}$, tip speed through the air $v_\mathrm{tip}\le 270\ \mathrm{m/s}$. The tip velocity is the vector sum of $r\omega$ (in the plane of the propeller) and the plane's forward velocity, so the tip traces a helix. Find the largest radius $r$.`,
+  R`$2400\ \text{dev/dk}$, ileri hız $v_\text{uçak}=75{,}0\ \mathrm{m/s}$, uç sürati $v_\text{uç}\le 270\ \mathrm{m/s}$. Uç hızı, dönme düzlemindeki $r\omega$ ile uçağın ileri hızının vektör toplamıdır; uç bir helis çizer. En büyük yarıçap $r$'yi bulun.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,380);
+  const rpm=slider(L,T('rotation rate','dönme hızı'),500,4000,10,2400,'rev/min',null,0),vp=slider(L,T(R`plane speed $v_\mathrm{plane}$`,R`uçak hızı $v_\text{uçak}$`),0,200,1,75,'m/s',null,0),vt=slider(L,T(R`max tip speed $v_\mathrm{tip}$`,R`en büyük uç sürati $v_\text{uç}$`),100,340,1,270,'m/s',null,0);
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{rpm.v=2400;vp.v=75;vt.v=270;}]]);const ro=readout(Rt);let ph=0;
+  return {step(dt){const w=rpm.v*2*Math.PI/60,ok=vt.v>vp.v,r=ok?Math.sqrt(vt.v**2-vp.v**2)/w:0,vtan=r*w,ar=w*w*r;ph+=dt*2;
+   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);
+   const cx=130,cy=170,S=110/1.6;text(ctx,T('front view','önden görünüm'),cx,22,'#4a5a68',12.5,'center');circle(ctx,cx,cy,r*S,'rgba(31,119,180,.08)','#9fb3bf',1);
+   for(let k=0;k<3;k++){const b=ph+k*2*Math.PI/3;ctx.save();ctx.translate(cx,cy);ctx.rotate(b);ctx.fillStyle='#e07a1f';ctx.beginPath();ctx.ellipse(r*S/2,0,r*S/2,7,0,0,2*Math.PI);ctx.fill();ctx.restore();}
+   circle(ctx,cx,cy,9,'#17324a');text(ctx,'$r='+fx(r)+R`\,\mathrm{m}$`,cx,cy+r*S+20,'#17324a',13,'center');
+   const ox=300,oy=330,k=0.9;text(ctx,T('tip velocity (vectors to scale)','uç hızı (ölçekli vektörler)'),ox,178,'#4a5a68',12.5);
+   arrow(ctx,ox,oy,ox+vtan*k*0.8,oy,'#2e8b57',3);text(ctx,R`$r\omega$`,ox+vtan*k*0.4,oy+16,'#2e8b57',13,'center');
+   arrow(ctx,ox+vtan*k*0.8,oy,ox+vtan*k*0.8,oy-vp.v*k*0.8,'#1f77b4',3);text(ctx,T(R`$v_\mathrm{plane}$`,R`$v_\text{uçak}$`),ox+vtan*k*0.8+8,oy-vp.v*k*0.4,'#1f77b4',13);
+   arrow(ctx,ox,oy,ox+vtan*k*0.8,oy-vp.v*k*0.8,'#d7263d',3);text(ctx,T(R`$v_\mathrm{tip}$`,R`$v_\text{uç}$`),ox+vtan*k*0.3,oy-vp.v*k*0.5-12,'#d7263d',13);
+   const hx=300,hy=72;text(ctx,T('side view: helix traced by a tip','yandan: ucun çizdiği helis'),hx,22,'#4a5a68',12.5);ctx.strokeStyle='#e07a1f';ctx.lineWidth=1.5;ctx.beginPath();const pitch=vp.v/(rpm.v/60);
+   for(let i=0;i<=300;i++){const s=i/300*3;const X=hx+s*pitch*55,Y=hy-25*Math.cos(2*Math.PI*s);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);}ctx.stroke();
+   text(ctx,T('advance per turn','tur başına ilerleme')+' $='+fx(pitch)+R`\,\mathrm{m}$`,hx,hy+46,'#4a5a68',12);
+   ro([[R`$\omega=(\mathrm{rev/min})\times\dfrac{2\pi\ \mathrm{rad}}{60\ \mathrm{s}}$`,q(w,'rad/s')],[R`$v_\mathrm{tip}^{\,2}=v_\mathrm{plane}^{\,2}+r^2\omega^2$`,''],
+    [R`$r=\dfrac{\sqrt{v_\mathrm{tip}^{\,2}-v_\mathrm{plane}^{\,2}}}{\omega}$`,ok?q(r,'m'):T('impossible','olanaksız')],
+    [R`$a_\mathrm{rad}=\omega^2 r$`,'$'+fx(ar)+R`\,\mathrm{m/s^2}\approx `+fx(ar/9.8)+R`\,g$`],[T('Book','Kitap'),B(R`251\,\mathrm{rad/s}`,R`1.03\,\mathrm{m}`,R`6.5\times10^{4}\,\mathrm{m/s^2}`),'book']]);}};}});
+
+/* ---------- 9.6 three disks ---------- */
+sim({id:'ex96',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.6 · Same body, two axes',tr:'Örnek 9.6 · Aynı cisim, iki eksen',
+ task:()=>T(R`Disks $A$ ($0.30\ \mathrm{kg}$), $B$ ($0.10\ \mathrm{kg}$), $C$ ($0.20\ \mathrm{kg}$); $AB=0.50\ \mathrm{m}$, $AC=0.40\ \mathrm{m}$, $BC=0.30\ \mathrm{m}$. Axis 1 passes through $A$ perpendicular to the plane; axis 2 runs through $B$ and $C$. Only the perpendicular distance $r_i$ to the axis counts in $I=\sum m_i r_i^2$.`,
+  R`$A$ ($0{,}30\ \mathrm{kg}$), $B$ ($0{,}10\ \mathrm{kg}$), $C$ ($0{,}20\ \mathrm{kg}$) diskleri; $AB=0{,}50\ \mathrm{m}$, $AC=0{,}40\ \mathrm{m}$, $BC=0{,}30\ \mathrm{m}$. 1. eksen $A$'dan düzleme dik geçer; 2. eksen $B$ ve $C$'den geçer. $I=\sum m_i r_i^2$'de yalnızca eksene dik uzaklık $r_i$ önemlidir.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,370);
+  let ax=1;radio(L,[[T(R`Axis 1 (through $A$, $\perp$ plane)`,R`1. eksen ($A$'dan, düzleme dik)`),1],[T(R`Axis 2 (through $B$ and $C$)`,R`2. eksen ($B$ ve $C$'den)`),2]],v=>ax=v);
+  const mA=slider(L,'$m_A$',0.05,1,0.01,0.3,'kg'),mB=slider(L,'$m_B$',0.05,1,0.01,0.1,'kg'),mC=slider(L,'$m_C$',0.05,1,0.01,0.2,'kg'),ww=slider(L,'$\\omega$',0,10,0.1,4,'rad/s');
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{mA.v=.3;mB.v=.1;mC.v=.2;ww.v=4;}]]);const ro=readout(Rt);let ph=0;
+  const P={A:[-0.4,0],C:[0,0],B:[0,0.3]};
+  return {step(dt){ph+=dt*ww.v*0.25;const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const S=300,ox=ax===1?355:W*0.42,oy=ax===1?190:H*0.62;
+   const rA=ax===1?0:0.4,rB=ax===1?0.5:0,rC=ax===1?0.4:0,I=mA.v*rA**2+mB.v*rB**2+mC.v*rC**2;
+   let pts;if(ax===1){pts=Object.fromEntries(Object.entries(P).map(([k,[x,y]])=>{const dx=x-P.A[0],dy=y-P.A[1];const c_=Math.cos(ph),s_=Math.sin(ph);return [k,[P.A[0]+dx*c_-dy*s_,P.A[1]+dx*s_+dy*c_]];}));}
+   else{pts={A:[-0.4*Math.cos(ph),0],B:P.B,C:P.C};}
+   const X=p=>ox+p[0]*S,Y=p=>oy-p[1]*S;
+   if(ax===2){line(ctx,X([0,-0.2]),Y([0,-0.2]),X([0,0.5]),Y([0,0.5]),'#006d77',2,[6,4]);ctx.strokeStyle='rgba(0,109,119,.35)';ctx.beginPath();ctx.ellipse(X([0,0]),Y([0,0]),0.4*S,0.06*S,0,0,2*Math.PI);ctx.stroke();text(ctx,T('axis 2','2. eksen'),X([0,0.5])+6,Y([0,0.5]),'#006d77',13);}
+   else{circle(ctx,X(pts.A),Y(pts.A),0.5*S,null,'rgba(31,119,180,.25)',1);circle(ctx,X(pts.A),Y(pts.A),0.4*S,null,'rgba(46,139,87,.25)',1);text(ctx,T(R`axis 1 ($\perp$ screen)`,R`1. eksen (ekrana dik)`),X(pts.A)-10,Y(pts.A)+26,'#006d77',13,'center');}
+   const seg=(a,b)=>line(ctx,X(pts[a]),Y(pts[a]),X(pts[b]),Y(pts[b]),'#9aa8b2',4);seg('A','B');seg('A','C');seg('B','C');
+   const dep=ax===2?0.6+0.4*Math.abs(Math.cos(ph)):1;
+   [['A',mA.v,'#e07a1f'],['B',mB.v,'#1f77b4'],['C',mC.v,'#2e8b57']].forEach(([k,m,col])=>{circle(ctx,X(pts[k]),Y(pts[k]),(8+18*m)*(k==='A'?dep:1),col,'#17324a');text(ctx,'$'+k+'$',X(pts[k]),Y(pts[k])-28,'#17324a',14,'center');});
+   const bx=W-180,mx=Math.max(0.12,I);[['A',mA.v*rA**2,'#e07a1f'],['B',mB.v*rB**2,'#1f77b4'],['C',mC.v*rC**2,'#2e8b57']].forEach(([k,v,col],i)=>bar(ctx,bx+i*55,40,38,240,v/mx,col,`$m_${k}r_${k}^2$`,'$'+fx(v)+'$'));
+   ro([[R`$r_A,\ r_B,\ r_C$`,'$'+rA+',\\ '+rB+',\\ '+rC+R`\,\mathrm{m}$`],[R`$I=\sum m_i r_i^2$`,q(I,'kg·m²')],
+     [R`$K=\tfrac{1}{2}I\omega^2$`,q(0.5*I*ww.v**2,'J')],[T('Book','Kitap'),B(R`I_1=0.057\,\mathrm{kg{\cdot}m^2}`,R`I_2=0.048\,\mathrm{kg{\cdot}m^2}`,R`K_1=0.46\,\mathrm{J}`),'book']]);}};}});
+
+/* ---------- 9.7 unwinding cable ---------- */
+sim({id:'ex97',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.7 · Unwinding cable I',tr:'Örnek 9.7 · Çözülen kablo I',
+ task:()=>T(R`A pull $F=9.0\ \mathrm{N}$ on a cable wrapped round a $50\ \mathrm{kg}$ solid cylinder ($R=0.060\ \mathrm{m}$), for $s=2.0\ \mathrm{m}$. All the work $W=Fs$ goes into $K=\tfrac12 I\omega^2$. Watch the two energy bars stay equal while the cylinder spins up.`,
+  R`Kütlesi $50\ \mathrm{kg}$ ($R=0{,}060\ \mathrm{m}$) dolu silindire sarılı kablo $s=2{,}0\ \mathrm{m}$ boyunca $F=9{,}0\ \mathrm{N}$ ile çekilir. $W=Fs$ işinin tamamı $K=\tfrac12 I\omega^2$'ye gider. Silindir hızlanırken iki enerji çubuğunun eşit kaldığını izleyin.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,360);
+  const FF=slider(L,'$F$',1,30,0.5,9,'N'),ss=slider(L,'$s$',0.5,5,0.1,2,'m'),MM=slider(L,'$M$',5,100,1,50,'kg'),RR=slider(L,'$R$',0.02,0.2,0.005,0.06,'m');
+  let x=0,w=0,th=0,run=false;const reset=()=>{x=0;w=0;th=0;};
+  buttons(L,[[T('▶ pull','▶ çek'),b=>{run=true;}],[T('↺ reset','↺ sıfırla'),()=>{run=false;reset();}],[T('Book values','Kitap değerleri'),()=>{FF.v=9;ss.v=2;MM.v=50;RR.v=0.06;run=false;reset();}]]);const ro=readout(Rt);
+  return {step(dt){const I=0.5*MM.v*RR.v**2,al=FF.v*RR.v/I;if(run&&x<ss.v){const h=Math.min(dt,0.05);w+=al*h;x+=RR.v*w*h;th+=w*h;if(x>=ss.v){x=ss.v;run=false;w=Math.sqrt(2*FF.v*ss.v/I);}}
+   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const cx=W*0.55,cy=150,Rc=70;
+   ctx.fillStyle='#bbb';ctx.fillRect(cx-30,cy+Rc,60,60);circle(ctx,cx,cy,Rc,'#f6a04d','#17324a',2);
+   for(let k=0;k<8;k++){const b=-th+k*Math.PI/4;line(ctx,cx+12*Math.cos(b),cy+12*Math.sin(b),cx+Rc*0.9*Math.cos(b),cy+Rc*0.9*Math.sin(b),'#c56a16',1.5);}circle(ctx,cx,cy,10,'#ddd','#17324a');
+   const sc=Math.min(60,(cx-30-70-170)/ss.v);line(ctx,cx,cy-Rc,cx-30-x*sc,cy-Rc,'#17324a',2);arrow(ctx,cx-30-x*sc,cy-Rc,cx-30-x*sc-60,cy-Rc,'#d7263d',3);text(ctx,'$F='+fx(FF.v)+R`\,\mathrm{N}$`,cx-30-x*sc-30,cy-Rc-16,'#d7263d',13,'center');
+   text(ctx,T('pulled','çekilen')+' $'+x.toFixed(2)+R`\,\mathrm{m}$ / $`+fx(ss.v)+R`\,\mathrm{m}$`,cx,cy+Rc+82,'#17324a',13,'center');
+   const E=FF.v*ss.v;bar(ctx,40,40,40,220,FF.v*x/E,'#d7263d','$W=Fx$','$'+fx(FF.v*x)+R`\,\mathrm{J}$`);bar(ctx,110,40,40,220,0.5*I*w*w/E,'#2e8b57',R`$\frac{1}{2}I\omega^2$`,'$'+fx(0.5*I*w*w)+R`\,\mathrm{J}$`);
+   ro([[R`$I=\tfrac{1}{2}MR^2$`,q(I,'kg·m²')],[R`$W=Fs$`,q(FF.v*ss.v,'J')],
+     [R`$\omega=\sqrt{\dfrac{2W}{I}}$`,q(Math.sqrt(2*FF.v*ss.v/I),'rad/s')],[R`$v=R\omega$`,q(RR.v*Math.sqrt(2*FF.v*ss.v/I),'m/s')],
+     [T(R`now: $\omega$, $v$`,R`şimdi: $\omega$, $v$`),'$'+fx(w)+R`\,\mathrm{rad/s},\ `+fx(RR.v*w)+R`\,\mathrm{m/s}$`],[T('Book','Kitap'),B(R`18\,\mathrm{J}`,R`0.090\,\mathrm{kg{\cdot}m^2}`,R`20\,\mathrm{rad/s}`,R`1.2\,\mathrm{m/s}`),'book']]);}};}});
+
+/* ---------- 9.8 falling block ---------- */
+sim({id:'ex98',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.8 · Unwinding cable II (falling block)',tr:'Örnek 9.8 · Çözülen kablo II (düşen blok)',
+ task:()=>T(R`A block of mass $m$ hangs from a cable wound on a solid cylinder of mass $M$. The lost $mgh$ is shared between the block's $\tfrac12 mv^2$ and the cylinder's $\tfrac12 I\omega^2$, so the block lands slower than the grey free-fall copy: $v=\sqrt{\dfrac{2gh}{1+M/2m}}$.`,
+  R`$m$ kütleli blok, $M$ kütleli dolu silindire sarılı kabloya asılı. Kaybedilen $mgh$, bloğun $\tfrac12 mv^2$'si ile silindirin $\tfrac12 I\omega^2$'si arasında paylaşılır; blok gri serbest düşen kopyasından yavaş iner: $v=\sqrt{\dfrac{2gh}{1+M/2m}}$.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,400);
+  const mm=slider(L,'$m$',0.1,10,0.1,1,'kg'),MM=slider(L,'$M$',0.1,20,0.1,4,'kg'),RR=slider(L,'$R$',0.05,0.3,0.01,0.15,'m'),hh=slider(L,'$h$',0.5,3,0.1,2,'m');
+  let y=0,yf=0,v=0,vf=0,th=0,run=false,t=0;const reset=()=>{y=yf=v=vf=th=t=0;};
+  buttons(L,[[T('▶ release','▶ bırak'),()=>{reset();run=true;}],[T('↺ reset','↺ sıfırla'),()=>{run=false;reset();}]]);const ro=readout(Rt);const g=9.8;
+  return {step(dt){const a=g/(1+MM.v/(2*mm.v));if(run){const h=Math.min(dt,0.04);t+=h;y=Math.min(hh.v,0.5*a*t*t);v=a*t;yf=Math.min(hh.v,0.5*g*t*t);vf=g*t;th=y/RR.v;if(y>=hh.v){v=Math.sqrt(2*a*hh.v);run=false;}}
+   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const cx=W*0.3,cy=60,Rc=20+RR.v*150,S=(H-150)/hh.v;
+   circle(ctx,cx,cy,Rc,'#f6a04d','#17324a',2);for(let k=0;k<6;k++){const b=th+k*Math.PI/3;line(ctx,cx,cy,cx+Rc*Math.cos(b),cy+Rc*Math.sin(b),'#c56a16',1.5);}circle(ctx,cx,cy,5,'#17324a');
+   const bx=cx+Rc,by=cy+30+y*S;line(ctx,bx,cy,bx,by,'#17324a',2);ctx.fillStyle='#1f77b4';ctx.fillRect(bx-18,by,36,30);text(ctx,'$m$',bx,by+15,'#fff',14,'center');
+   const gx=bx+70,gy=cy+30+yf*S;ctx.fillStyle='rgba(120,120,120,.45)';ctx.fillRect(gx-18,gy,36,30);text(ctx,T('free fall','serbest düşme'),gx,cy+18,'#777',12,'center');
+   line(ctx,cx-60,cy+60+hh.v*S,gx+60,cy+60+hh.v*S,'#17324a',2);
+   const E=mm.v*g*hh.v,Kb=0.5*mm.v*v*v,Kc=0.25*MM.v*v*v,Up=mm.v*g*(hh.v-y);
+   const ex=W-260;bar(ctx,ex,40,40,240,Up/E,'#7b4bb7','$U$','$'+fx(Up)+R`\,\mathrm{J}$`);bar(ctx,ex+70,40,40,240,Kb/E,'#1f77b4',R`$\frac{1}{2}mv^2$`,'$'+fx(Kb)+R`\,\mathrm{J}$`);bar(ctx,ex+140,40,40,240,Kc/E,'#e07a1f',R`$\frac{1}{2}I\omega^2$`,'$'+fx(Kc)+R`\,\mathrm{J}$`);
+   const vend=Math.sqrt(2*g*hh.v/(1+MM.v/(2*mm.v)));
+   ro([[R`$mgh=\tfrac{1}{2}\left(m+\tfrac{1}{2}M\right)v^2$`,''],[R`$v=\sqrt{\dfrac{2gh}{1+M/2m}}$`,q(vend,'m/s')],
+     [R`$v_\mathrm{free}=\sqrt{2gh}$`,q(Math.sqrt(2*g*hh.v),'m/s')],[R`$\omega=\dfrac{v}{R}$`,q(vend/RR.v,'rad/s')],
+     [T(R`share of $mgh$ in the cylinder $\dfrac{M/2}{m+M/2}$`,R`silindirin payı $\dfrac{M/2}{m+M/2}$`),q(100*(MM.v/2)/(mm.v+MM.v/2),'%')],[T('Limits','Sınırlar'),R`$M\gg m:\ v\to 0;\quad M\ll m:\ v\to\sqrt{2gh}$`,'book']]);}};}});
+
+/* ---------- 9.9 parallel axis ---------- */
+sim({id:'ex99',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.9 · Parallel-axis theorem',tr:'Örnek 9.9 · Paralel eksen teoremi',
+ task:()=>T(R`A $3.6\ \mathrm{kg}$ linkage has $I_P=0.132\ \mathrm{kg{\cdot}m^2}$ about an axis $d=0.15\ \mathrm{m}$ from its center of mass. Slide the axis: $I_P=I_\mathrm{cm}+Md^2$ is a parabola whose lowest point is the axis through the center of mass.`,
+  R`$3{,}6\ \mathrm{kg}$'lık bağlantı parçasının, kütle merkezinden $d=0{,}15\ \mathrm{m}$ uzaktaki eksene göre $I_P=0{,}132\ \mathrm{kg{\cdot}m^2}$. Ekseni kaydırın: $I_P=I_\mathrm{km}+Md^2$ bir paraboldür ve en küçük değeri kütle merkezinden geçen eksendedir.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,370);
+  const dd=slider(L,'$d$',-0.3,0.3,0.005,0.15,'m'),MM=slider(L,'$M$',1,8,0.1,3.6,'kg'),IP0=slider(L,T(R`$I_P$ at $d=0.15\,\mathrm{m}$`,R`$d=0{,}15\,\mathrm{m}$'de $I_P$`),0.09,0.3,0.001,0.132,'kg·m²');
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{dd.v=0.15;MM.v=3.6;IP0.v=0.132;}]]);const ro=readout(Rt);let ph=0;
+  return {step(dt){ph+=dt*1.5;const M=MM.v,Icm=IP0.v-M*0.15**2,d=dd.v,I=Icm+M*d*d;const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);
+   const cx=W*0.25,cy=170,S=500;ctx.save();ctx.translate(cx+d*S,cy);ctx.rotate(Math.sin(ph)*0.5);ctx.translate(-d*S,0);ctx.fillStyle='#f2b64a';ctx.strokeStyle='#17324a';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(-0.25*S/2-20,-22,0.25*S+40,44,22);ctx.fill();ctx.stroke();circle(ctx,0,0,6,'#d7263d');text(ctx,T('cm','km'),0,-34,'#d7263d',13,'center');ctx.restore();
+   circle(ctx,cx+d*S,cy,7,'#006d77');text(ctx,T('axis $P$','$P$ ekseni'),cx+d*S,cy+44,'#006d77',13,'center');
+   const p=plot(ctx,{x:W*0.54,y:24,w:W*0.42,h:H-76},[-0.3,0.3],[0,Math.max(0.4,Icm+M*0.09)],{xl:R`$d\ (\mathrm{m})$`,yl:R`$I_P\ (\mathrm{kg{\cdot}m^2})$`,nx:6});p.curve(x=>Icm+M*x*x,'#006d77');p.dot(d,I,'#d7263d',5);p.dot(0,Icm,'#17324a',4);
+   ro([[R`$I_\mathrm{cm}=I_P-Md^2\quad(d=0.15\,\mathrm{m})$`,q(Icm,'kg·m²')],[R`$I_P=I_\mathrm{cm}+Md^2$`,q(I,'kg·m²')],[T('Book','Kitap'),B(R`I_\mathrm{cm}=0.051\,\mathrm{kg{\cdot}m^2}`),'book']]);}};}});
+
+/* ---------- 9.10 hollow cylinder ---------- */
+sim({id:'ex910',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.10 · Hollow or solid cylinder',tr:'Örnek 9.10 · İçi boş ya da dolu silindir',
+ task:()=>T(R`Build $I$ by adding thin shells of radius $r$: $dI=r^2\,dm$. Change $R_1/R_2$ and the number of shells. The sum approaches $I=\tfrac12 M(R_1^2+R_2^2)$: $\tfrac12 MR^2$ for a solid cylinder ($R_1=0$), $MR^2$ for a thin wall ($R_1\to R_2$).`,
+  R`$I$'yı $r$ yarıçaplı ince kabukları toplayarak kurun: $dI=r^2\,dm$. $R_1/R_2$'yi ve kabuk sayısını değiştirin. Toplam $I=\tfrac12 M(R_1^2+R_2^2)$'ye yaklaşır: dolu silindirde ($R_1=0$) $\tfrac12 MR^2$, ince cidarda ($R_1\to R_2$) $MR^2$.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,360);
+  const r1=slider(L,'$R_1/R_2$',0,0.99,0.01,0.5,'',null,2),nn=slider(L,T('number of shells $N$','kabuk sayısı $N$'),1,40,1,6,'',null,0);const ro=readout(Rt);
+  return {step(){const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const R2=1,R1=r1.v,N=nn.v,cx=W*0.27,cy=H/2,S=140;
+   const M=1,rho=M/(Math.PI*(R2*R2-R1*R1));let Isum=0;
+   for(let k=0;k<N;k++){const a=R1+(R2-R1)*k/N,b=R1+(R2-R1)*(k+1)/N,rm=(a+b)/2,dm=rho*Math.PI*(b*b-a*a);Isum+=dm*rm*rm;
+     ctx.beginPath();ctx.arc(cx,cy,b*S,0,2*Math.PI);ctx.arc(cx,cy,a*S,0,2*Math.PI,true);ctx.fillStyle=`hsl(${15+30*k/N},85%,${70-25*k/N}%)`;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();}
+   circle(ctx,cx,cy,R2*S,null,'#17324a',2);if(R1>0)circle(ctx,cx,cy,R1*S,'#fff','#17324a',2);circle(ctx,cx,cy,3,'#17324a');
+   const ex=0.5*(R1*R1+1);const p=plot(ctx,{x:W*0.57,y:30,w:W*0.38,h:H-96},[0,1],[0.4,1.05],{xl:'$R_1/R_2$',yl:R`$I/(MR_2^2)$`,nx:5});p.curve(x=>0.5*(x*x+1),'#006d77');p.dot(R1,ex,'#d7263d',5);p.dot(R1,Isum,'#e07a1f',4);
+   text(ctx,T(R`solid: $\frac{1}{2}$`,R`dolu: $\frac{1}{2}$`),p.X(0)+6,p.Y(0.5)+22,'#4a5a68',11.5);text(ctx,T('thin wall: $1$','ince cidar: $1$'),p.X(0.72),p.Y(1)+2,'#4a5a68',11.5,'right');
+   ro([[R`$\sum r^2\,\Delta m$ `+T(`($N=${N}$ shells)`,`($N=${N}$ kabuk)`),'$'+fx(Isum,4)+R`\,MR_2^2$`],[R`$I=\tfrac{1}{2}M\left(R_1^2+R_2^2\right)$`,'$'+fx(ex,4)+R`\,MR_2^2$`],
+    [T('error of the sum','toplamın hatası'),q(100*(Isum-ex)/ex,'%',2)],[T('Book','Kitap'),B(R`I=\tfrac{1}{2}M\left(R_1^2+R_2^2\right)`),'book']]);}};}});
+
+/* ---------- 9.11 sphere ---------- */
+sim({id:'ex911',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.11 · Uniform sphere sliced into disks',tr:'Örnek 9.11 · İnce disklere bölünmüş küre',
+ task:()=>T(R`Slice the sphere into thin disks perpendicular to the axis. Each disk adds $dI=\tfrac12 r^2\,dm$ with $r^2=R^2-x^2$. Increase the number of slices: the sum converges to $I=\tfrac25 MR^2=0.400\,MR^2$.`,
+  R`Küreyi eksene dik ince disklere bölün. Her disk $dI=\tfrac12 r^2\,dm$ ekler; $r^2=R^2-x^2$. Dilim sayısını artırın: toplam $I=\tfrac25 MR^2=0{,}400\,MR^2$'ye yakınsar.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,360);
+  const nn=slider(L,T('number of slices $N$','dilim sayısı $N$'),2,60,1,8,'',null,0);const ro=readout(Rt);
+  const sumI=N=>{let I=0,Mt=0;for(let k=0;k<N;k++){const x=-1+(2*k+1)/N,r2=1-x*x,dm=Math.PI*r2*(2/N);I+=0.5*r2*dm;Mt+=dm;}return [I,Mt];};
+  return {step(){const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const N=nn.v,cx=W*0.25,cy=H/2,S=130;
+   for(let k=0;k<N;k++){const x0=-1+2*k/N,x1=-1+2*(k+1)/N,xm=(x0+x1)/2,r=Math.sqrt(Math.max(0,1-xm*xm));ctx.fillStyle=k%2?'#f2b64a':'#e9963a';ctx.fillRect(cx-r*S,cy-x1*S,2*r*S,(x1-x0)*S);}
+   circle(ctx,cx,cy,S,null,'#17324a',2);line(ctx,cx,cy-S-20,cx,cy+S+20,'#006d77',2,[6,4]);text(ctx,T('axis','eksen'),cx+6,cy-S-14,'#006d77',13);
+   const [I,Mt]=sumI(N);const rat=I/Mt;
+   const p=plot(ctx,{x:W*0.54,y:30,w:W*0.42,h:H-96},[2,60],[0.3,0.55],{xl:T('slices $N$','dilim $N$'),yl:R`$I/(MR^2)$`,nx:5});p.curve(n=>{const [a,b]=sumI(Math.round(n));return a/b;},'#e07a1f',2,2,60,58);line(ctx,p.X(2),p.Y(0.4),p.X(60),p.Y(0.4),'#006d77',1.5,[5,4]);p.dot(N,rat,'#d7263d',5);
+   text(ctx,R`$\frac{2}{5}=0.4$`,p.X(60)-6,p.Y(0.4)-16,'#006d77',11.5,'right');
+   ro([[R`$\dfrac{\sum \tfrac{1}{2}r^2\,\Delta m}{MR^2}$`,'$'+fx(rat,4)+'$'],[R`$I=\dfrac{8\pi\rho R^5}{15}=\dfrac{2}{5}MR^2$`,R`$0.4000\,MR^2$`],[T('error','hata'),q(100*(rat-0.4)/0.4,'%',2)],[T('compare: solid cylinder','karşılaştırın: dolu silindir'),R`$0.500\,MR^2$`]]);}};}});
+
+/* ---------- P9.5 merry-go-round ---------- */
+sim({id:'p95',grp:'End-of-chapter problems',title:R`Problem 9.5 · Merry-go-round $\theta=\gamma t+\beta t^3$`,tr:'Problem 9.5 · Atlıkarınca: değişen açısal ivme',
+ task:()=>T(R`$\gamma=0.400\ \mathrm{rad/s}$, $\beta=0.0120\ \mathrm{rad/s^3}$. $\omega_z=\gamma+3\beta t^2$ grows like $t^2$, so the time average of $\omega$ over $0$–$T$ (the height of the rectangle with the same area) is not the mean of the end values. They agree only if $\beta=0$ (constant $\alpha$).`,
+  R`$\gamma=0{,}400\ \mathrm{rad/s}$, $\beta=0{,}0120\ \mathrm{rad/s^3}$. $\omega_z=\gamma+3\beta t^2$, $t^2$ ile büyür; $0$–$T$ aralığındaki zaman ortalaması (aynı alanlı dikdörtgenin yüksekliği) uç değerlerin ortalamasına eşit değildir. Yalnızca $\beta=0$ (sabit $\alpha$) iken eşittir.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,360);
+  const gg=slider(L,'$\\gamma$',0,1,0.01,0.4,'rad/s'),bb=slider(L,'$\\beta$',0,0.05,0.0005,0.012,'rad/s³'),TT=slider(L,'$T$',1,10,0.1,5,'s');
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{gg.v=0.4;bb.v=0.012;TT.v=5;}]]);const ro=readout(Rt);let tt=0;
+  return {step(dt){const g=gg.v,b=bb.v,Tm=TT.v;tt=(tt+dt)%Tm;const th=t=>g*t+b*t**3,w=t=>g+3*b*t*t;const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);
+   const cx=120,cy=150,Rw=95;circle(ctx,cx,cy,Rw,'#9cc9e3','#17324a',2);const a=-th(tt);for(let k=0;k<6;k++){const qq=a+k*Math.PI/3;line(ctx,cx,cy,cx+Rw*Math.cos(qq),cy+Rw*Math.sin(qq),'#17324a',1);}circle(ctx,cx+Rw*0.8*Math.cos(a),cy+Rw*0.8*Math.sin(a),8,'#e07a1f');
+   text(ctx,'$t='+tt.toFixed(2)+R`\,\mathrm{s}$`,cx,cy+Rw+24,'#17324a',13,'center');text(ctx,'$\\omega='+fx(w(tt))+R`\,\mathrm{rad/s}$`,cx,cy+Rw+46,'#1f77b4',13,'center');
+   const wav=th(Tm)/Tm,mean=(w(0)+w(Tm))/2;const p=plot(ctx,{x:262,y:24,w:W-280,h:H-76},[0,Tm],[0,Math.max(w(Tm),mean)*1.15],{xl:R`$t\ (\mathrm{s})$`,yl:R`$\omega\ (\mathrm{rad/s})$`});
+   p.fill(w,'rgba(0,109,119,.16)',0,Tm);ctx.fillStyle='rgba(215,38,61,.10)';ctx.fillRect(p.X(0),p.Y(wav),p.X(Tm)-p.X(0),p.Y(0)-p.Y(wav));
+   p.curve(w,'#1f77b4');line(ctx,p.X(0),p.Y(wav),p.X(Tm),p.Y(wav),'#d7263d',2);line(ctx,p.X(0),p.Y(mean),p.X(Tm),p.Y(mean),'#7b4bb7',2,[6,4]);p.dot(tt,w(tt),'#1f77b4');
+   const lo=Math.min(wav,mean),hi=Math.max(wav,mean),close=p.Y(lo)-p.Y(hi)<26;
+   text(ctx,R`$\omega_\mathrm{av}=\Delta\theta/\Delta t=`+fx(wav)+'$',p.X(0)+6,p.Y(wav)+(close&&wav<mean?12:-11),'#d7263d',12.5);text(ctx,R`$(\omega_0+\omega)/2=`+fx(mean)+'$',p.X(0)+6,p.Y(mean)+(close&&mean<wav?12:-11),'#7b4bb7',12.5);
+   ro([[R`$\omega(t)=\dfrac{d\theta}{dt}=\gamma+3\beta t^2$`,'$'+fx(w(Tm))+R`\,\mathrm{rad/s}$ `+T('at $T$','($T$ anında)')],[R`$\omega_0=\gamma$`,q(g,'rad/s')],
+    [R`$\omega_\mathrm{av}=\dfrac{\theta(T)}{T}$`,q(wav,'rad/s')],[R`$\dfrac{\omega_0+\omega(T)}{2}$`,q(mean,'rad/s')],[R`$\alpha=\dfrac{d\omega}{dt}=6\beta t$`,T('not constant','sabit değil')],[T(R`Book ($T=5.00\,\mathrm{s}$)`,R`Kitap ($T=5{,}00\,\mathrm{s}$)`),B(R`1.30\,\mathrm{rad/s}`,R`0.700\,\mathrm{rad/s}\ne 0.850\,\mathrm{rad/s}`),'book']]);}};}});
+
+/* ---------- P9.10 fan ---------- */
+sim({id:'p910',grp:'End-of-chapter problems',title:'Problem 9.10 · A fan slows down',tr:'Problem 9.10 · Yavaşlayan vantilatör',
+ task:()=>T(R`$\omega$ falls uniformly from $500$ to $200\ \mathrm{rev/min}$ in $t_1=4.00\ \mathrm{s}$, so $\alpha$ is constant. The area under $\omega(t)$ counts revolutions: $23.3\ \mathrm{rev}$ in the first $4.00\ \mathrm{s}$, and the fan stops $2.67\ \mathrm{s}$ later. The counter shows the turns as the fan runs (slowed down $10\times$).`,
+  R`$\omega$, $t_1=4{,}00\ \mathrm{s}$'de $500$'den $200\ \text{dev/dk}$'ya düzgün azalır, yani $\alpha$ sabittir. $\omega(t)$ altındaki alan devir sayısıdır: ilk $4{,}00\ \mathrm{s}$'de $23{,}3\ \text{dev}$; vantilatör $2{,}67\ \mathrm{s}$ sonra durur. Sayaç turları sayar ($10$ kat ağır çekim).`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,360);
+  const w0=slider(L,'$\\omega_0$',100,1000,10,500,'rev/min',null,0),w1=slider(L,T('$\\omega$ after $t_1$','$t_1$ sonrası $\\omega$'),0,900,10,200,'rev/min',null,0),t1=slider(L,'$t_1$',1,10,0.1,4,'s',null,1);
+  let t=0,run=false;buttons(L,[[T('▶ switch off','▶ kapat'),()=>{t=0;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=0;run=false;}],[T('Book values','Kitap değerleri'),()=>{w0.v=500;w1.v=200;t1.v=4;t=0;run=false;}]]);const ro=readout(Rt);
+  return {step(dt){const W0=w0.v/60,W1=Math.min(w1.v,w0.v-10)/60,a=(W1-W0)/t1.v,ts=-W0/a;if(run){t+=dt*0.1;if(t>=ts){t=ts;run=false;}}
+   const w=W0+a*t,rev=W0*t+0.5*a*t*t;const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const cx=115,cy=150;const ang=-2*Math.PI*rev;
+   for(let k=0;k<3;k++){ctx.save();ctx.translate(cx,cy);ctx.rotate(ang+k*2*Math.PI/3);ctx.fillStyle='#9cc9e3';ctx.strokeStyle='#17324a';ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(85,-24);ctx.lineTo(90,18);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}circle(ctx,cx,cy,13,'#4a5a68','#17324a');
+   text(ctx,'$t='+t.toFixed(2)+R`\,\mathrm{s}$`,cx,cy+115,'#17324a',13,'center');text(ctx,T('turns: ','tur: ')+'$'+rev.toFixed(2)+'$',cx,cy+137,'#d7263d',14,'center');
+   const p=plot(ctx,{x:252,y:24,w:W-270,h:H-76},[0,ts*1.05],[0,W0*1.1],{xl:R`$t\ (\mathrm{s})$`,yl:R`$\omega\ (\mathrm{rev/s})$`});p.fill(x=>W0+a*x,'rgba(0,109,119,.12)',0,Math.min(t1.v,ts));p.fill(x=>W0+a*x,'rgba(215,38,61,.12)',t1.v,ts);p.curve(x=>W0+a*x,'#1f77b4',2,0,ts);p.dot(t,w,'#d7263d',5);
+   text(ctx,'$'+fx(W0*t1.v+0.5*a*t1.v**2)+R`\ \mathrm{rev}$`,p.X(t1.v/2),p.Y(W0*0.3),'#006d77',13,'center');text(ctx,'$'+fx(-(W1*W1)/(2*a))+R`\ \mathrm{rev}$`,p.X((t1.v+ts)/2),p.Y(W1*0.25),'#d7263d',12,'center');
+   ro([[R`$\alpha=\dfrac{\omega-\omega_0}{t}$`,q(a,'rev/s²')],[R`$\theta-\theta_0=\tfrac{1}{2}(\omega_0+\omega)\,t$`,q(W0*t1.v+0.5*a*t1.v**2,'rev')],
+    [R`$t_\mathrm{stop}=\dfrac{0-\omega}{\alpha}$ `+T('(extra)','(ek süre)'),q(ts-t1.v,'s')],[T('total turns until it stops','durana kadar toplam tur')+R` $\dfrac{-\omega_0^{\,2}}{2\alpha}$`,q(-(W0*W0)/(2*a),'rev')],[T('Book','Kitap'),B(R`-1.25\,\mathrm{rev/s^2}`,R`23.3\,\mathrm{rev}`,R`2.67\,\mathrm{s}`),'book']]);}};}});
+
+/* ---------- P9.30 four-particle rotor ---------- */
+sim({id:'p930',grp:'End-of-chapter problems',title:'Problem 9.30 · Four-particle rotor',tr:'Problem 9.30 · Dört parçacıklı rotor',
+ task:()=>T(R`Four $0.200\ \mathrm{kg}$ spheres at the corners of a square of side $a=0.400\ \mathrm{m}$. Spin the rotor about (a) the axis through $O$ perpendicular to the square, (b) the line $AB$ through the midpoints of two opposite sides, (c) a diagonal. The perpendicular-axis theorem checks the result: two perpendicular in-plane axes add up to the axis normal to the plane, $I_a=I_b+I_{b'}=I_c+I_{c'}$, where $b'$ and $c'$ are the other side bisector and the other diagonal.`,
+  R`Kenarı $a=0{,}400\ \mathrm{m}$ olan karenin köşelerinde $0{,}200\ \mathrm{kg}$'lık dört küre. Rotoru (a) $O$'dan geçen, kareye dik eksen, (b) karşılıklı iki kenarın ortasından geçen $AB$ doğrusu, (c) köşegen etrafında döndürün. Dik eksen teoremi sonucu doğrular: düzlemdeki birbirine dik iki eksenin toplamı düzleme dik eksene eşittir, $I_a=I_b+I_{b'}=I_c+I_{c'}$; burada $b'$ öbür kenar ortayı, $c'$ öbür köşegendir.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,370);
+  let ax='a';radio(L,[[T(R`(a) through $O$, $\perp$ square`,R`(a) $O$'dan, kareye dik`),'a'],[T('(b) line $AB$','(b) $AB$ doğrusu'),'b'],[T('(c) diagonal','(c) köşegen'),'c']],v=>ax=v);
+  const mm=slider(L,'$m$',0.05,1,0.005,0.2,'kg'),aa=slider(L,'$a$',0.1,0.8,0.01,0.4,'m');buttons(L,[[T('Book values','Kitap değerleri'),()=>{mm.v=0.2;aa.v=0.4;}]]);const ro=readout(Rt);let ph=0;
+  return {step(dt){ph+=dt*1.4;const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const a=aa.v/2,cx=W*0.33,cy=H/2,S=230/0.4*0.4;const sc=S/aa.v;
+   const P=[[-a,a],[a,a],[-a,-a],[a,-a]];let rot;
+   if(ax==='a')rot=p=>{const c_=Math.cos(ph),s_=Math.sin(ph);return [p[0]*c_-p[1]*s_,p[1]*c_+p[0]*s_,0];};
+   if(ax==='b')rot=p=>[p[0],p[1]*Math.cos(ph),p[1]*Math.sin(ph)];
+   if(ax==='c')rot=p=>{const u=[Math.SQRT1_2,-Math.SQRT1_2];const par=p[0]*u[0]+p[1]*u[1],perp=[p[0]-par*u[0],p[1]-par*u[1]];const pl=Math.hypot(...perp);const n=pl?[perp[0]/pl,perp[1]/pl]:[0,0];const sgn=Math.sign(p[0]*u[1]-p[1]*u[0])||1;return [par*u[0]+n[0]*pl*Math.cos(ph),par*u[1]+n[1]*pl*Math.cos(ph),sgn*pl*Math.sin(ph)];};
+   const Qp=P.map(rot);const X=q_=>cx+q_[0]*sc+q_[2]*sc*0.25,Y=q_=>cy-q_[1]*sc+q_[2]*sc*0.25;
+   if(ax==='b'){line(ctx,cx-a*sc-50,cy,cx+a*sc+50,cy,'#006d77',2,[6,4]);text(ctx,'$A$',cx-a*sc-62,cy,'#17324a',14,'center');text(ctx,'$B$',cx+a*sc+62,cy,'#17324a',14,'center');}
+   if(ax==='c'){line(ctx,cx-(a+0.1)*sc,cy-(a+0.1)*sc,cx+(a+0.1)*sc,cy+(a+0.1)*sc,'#006d77',2,[6,4]);}
+   if(ax==='a'){circle(ctx,cx,cy,5,'#006d77');text(ctx,'$O$',cx+8,cy+12,'#006d77',13);text(ctx,T(R`axis through $O$, $\perp$ screen`,R`$O$'dan geçen eksen, ekrana dik`),cx,H-12,'#006d77',12.5,'center');}
+   [[0,1],[1,3],[3,2],[2,0]].forEach(([i,j])=>line(ctx,X(Qp[i]),Y(Qp[i]),X(Qp[j]),Y(Qp[j]),'#9aa8b2',5));Qp.forEach(q_=>circle(ctx,X(q_),Y(q_),12+q_[2]*20,'#e07a1f','#17324a'));
+   const m=mm.v,Ia=4*m*2*a*a,Ib=4*m*a*a,Ic=2*m*2*a*a;
+   const bx=W-200;[['a',Ia],['b',Ib],['c',Ic]].forEach(([k,v],i)=>bar(ctx,bx+i*55,40,38,240,v/Ia,k===ax?'#d7263d':'#9fb3bf',`$I_${k}$`,'$'+fx(v)+'$'));
+   ro([[R`$r=\dfrac{a}{\sqrt{2}}$ `+T('(corner to center)','(köşeden merkeze)'),q(a*Math.SQRT2,'m')],[R`$I_a=4m\left(\dfrac{a}{\sqrt{2}}\right)^{2}$`,q(Ia,'kg·m²')],
+    [R`$I_b=4m\left(\dfrac{a}{2}\right)^{2}$`,q(Ib,'kg·m²')],[R`$I_c=2m\left(\dfrac{a}{\sqrt{2}}\right)^{2}+2m\,(0)^2$`,q(Ic,'kg·m²')],
+    [R`$I_b+I_{b'}=2I_b=I_a$`,'$'+fx(2*Ib)+'='+fx(Ia)+'$ <span class="ok">✓</span>'],[R`$I_c+I_{c'}=2I_c=I_a$`,'$'+fx(2*Ic)+'='+fx(Ia)+'$ <span class="ok">✓</span>'],
+    [T('Book','Kitap'),B(R`0.0640\,\mathrm{kg{\cdot}m^2}`,R`0.0320\,\mathrm{kg{\cdot}m^2}`,R`0.0320\,\mathrm{kg{\cdot}m^2}`),'book']]);}};}});
+
+/* ---------- P9.57 nonuniform rod ---------- */
+sim({id:'p957',grp:'End-of-chapter problems',title:'Problem 9.57 · A nonuniform rod',tr:'Problem 9.57 · Düzgün olmayan çubuk',
+ task:()=>T(R`$dm/dx=\gamma x$ makes the right end heavy. Move the axis along the rod (or beyond it): $I(x_0)$ is smallest at the center of mass ($x_\mathrm{cm}=\tfrac23 L$), equals $\tfrac12 ML^2$ at the light end and $\tfrac16 ML^2$ at the heavy end. Beyond the book: try other density laws $dm/dx\propto x^n$.`,
+  R`$dm/dx=\gamma x$ sağ ucu ağırlaştırır. Ekseni çubuk boyunca (ya da dışına) kaydırın: $I(x_0)$ kütle merkezinde ($x_\mathrm{km}=\tfrac23 L$) en küçüktür; hafif uçta $\tfrac12 ML^2$, ağır uçta $\tfrac16 ML^2$'dir. Kitabın ötesi: başka yoğunluk yasaları $dm/dx\propto x^n$ deneyin.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,420);
+  const x0=slider(L,T('axis position $x_0/L$','eksen konumu $x_0/L$'),-0.5,1.5,0.01,0,'',null,2),nn=slider(L,T(R`density law $n$ in $\frac{dm}{dx}\propto x^n$`,R`yoğunluk yasası $n$: $\frac{dm}{dx}\propto x^n$`),0,4,0.5,1,'',null,1);
+  buttons(L,[[T('left end','sol uç'),()=>x0.v=0],[T('right end','sağ uç'),()=>x0.v=1],[T('center of mass','kütle merkezi'),()=>x0.v=(nn.v+1)/(nn.v+2)],[T('Book ($n=1$)','Kitap ($n=1$)'),()=>{nn.v=1;x0.v=0;}]]);const ro=readout(Rt);let ph=0;
+  return {step(dt){ph+=dt;const n=nn.v,xc=(n+1)/(n+2),I=s=>(n+1)*(1/(n+3)-2*s/(n+2)+s*s/(n+1)),X0=x0.v;const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);
+   const lx=W*0.12,lw=W*0.5,ly=80,S=lw;ctx.save();ctx.translate(lx+X0*S,ly);ctx.rotate(0.12*Math.sin(ph*1.5));ctx.translate(-X0*S,0);
+   for(let i=0;i<80;i++){const u=(i+0.5)/80;ctx.fillStyle=`rgba(200,80,10,${0.1+0.85*Math.min(1,u**n)})`;ctx.fillRect(i/80*S,-12,S/80+0.5,24);}ctx.strokeStyle='#17324a';ctx.strokeRect(0,-12,S,24);circle(ctx,xc*S,0,5,'#d7263d');ctx.restore();
+   circle(ctx,lx+X0*S,ly,7,'#006d77');line(ctx,lx+X0*S,ly-50,lx+X0*S,ly+50,'#006d77',2,[5,4]);text(ctx,'$x=0$',lx,ly+66,'#4a5a68',12,'center');text(ctx,'$x=L$',lx+S,ly+30,'#4a5a68',12,'center');
+   const p=plot(ctx,{x:lx,y:200,w:lw,h:H-246},[-0.5,1.5],[0,Math.max(I(-0.5),I(1.5))],{xl:'$x_0/L$',yl:R`$I/(ML^2)$`,nx:4});p.curve(I,'#006d77');p.curve(s=>1/12+(s-0.5)**2,'#9fb3bf',1.5);p.dot(X0,I(X0),'#d7263d',5);
+   text(ctx,T('grey: uniform rod','gri: düzgün çubuk'),lx+lw-4,216,'#6b7a86',11.5,'right');
+   const n1=Math.abs(n-1)<1e-9;
+   ro([[R`$M=\int_0^L \gamma x\,dx=\dfrac{\gamma L^2}{2}$`,n1?'$n=1$':T('book case $n=1$','kitaptaki durum $n=1$')],[R`$x_\mathrm{cm}=\dfrac{1}{M}\int_0^L x\,dm=\dfrac{n+1}{n+2}\,L$`,'$'+fx(xc,4)+R`\,L$`],
+    [R`$I(x_0)=\int (x-x_0)^2\,dm$`,'$'+fx(I(X0),4)+R`\,ML^2$`],[T('left end','sol uç')+R` ($x_0=0$)`,'$'+fx(I(0),4)+R`\,ML^2$`],[T('right end','sağ uç')+R` ($x_0=L$)`,'$'+fx(I(1),4)+R`\,ML^2$`],
+    [R`$I_\mathrm{cm}=I_\mathrm{left}-Mx_\mathrm{cm}^{\,2}$`,'$'+fx(I(xc),4)+R`\,ML^2$`],[T('Book ($n=1$)','Kitap ($n=1$)'),B(R`\tfrac{1}{2}ML^2`,R`\tfrac{1}{6}ML^2`,R`\tfrac{1}{18}ML^2`),'book']]);}};}});
+
+/* ---------- P9.73 meter stick ---------- */
+sim({id:'p973',grp:'End-of-chapter problems',title:'Problem 9.73 · Meter stick released from rest',tr:'Problem 9.73 · Ucundan eksenli metre çubuğu',
+ task:()=>T(R`A $0.180\ \mathrm{kg}$, $1.00\ \mathrm{m}$ stick pivoted at one end swings down from horizontal. The center of mass falls only $L/2$, yet the far end reaches $\sqrt{3gL}=5.42\ \mathrm{m/s}$, faster than a ball dropped $1.00\ \mathrm{m}$ ($\sqrt{2gL}=4.43\ \mathrm{m/s}$): the stick forces the tip to keep up with the whole rotating body.`,
+  R`$0{,}180\ \mathrm{kg}$, $1{,}00\ \mathrm{m}$'lik ucundan eksenli çubuk yataydan bırakılır. Kütle merkezi yalnızca $L/2$ iner, ama serbest uç $\sqrt{3gL}=5{,}42\ \mathrm{m/s}$'ye ulaşır; $1{,}00\ \mathrm{m}$ düşen topun $\sqrt{2gL}=4{,}43\ \mathrm{m/s}$'sinden hızlıdır: çubuk, ucu bütün cisimle birlikte dönmeye zorlar.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,400);
+  const LL=slider(L,'$L$',0.3,2,0.01,1,'m'),mm=slider(L,'$m$',0.05,1,0.005,0.18,'kg'),sp=slider(L,T('slow motion','ağır çekim'),0.05,1,0.05,0.3,'×',null,2);
+  let phi=0,om=0,yb=0,vb=0,run=false;const reset=()=>{phi=om=yb=vb=0;};buttons(L,[[T('▶ release','▶ bırak'),()=>{reset();run=true;}],[T('↺ reset','↺ sıfırla'),()=>{reset();run=false;}]]);const ro=readout(Rt);const g=9.8;
+  return {step(dt){const Lm=LL.v;if(run){let h=dt*sp.v;const n=20;for(let i=0;i<n;i++){const hh=h/n;if(phi<Math.PI/2){const a=1.5*g/Lm*Math.cos(phi);om+=a*hh;phi+=om*hh;}if(yb<Lm){vb+=g*hh;yb+=vb*hh;}}
+     if(phi>=Math.PI/2){phi=Math.PI/2;om=Math.sqrt(3*g/Lm);} if(yb>=Lm){yb=Lm;vb=Math.sqrt(2*g*Lm);} if(phi>=Math.PI/2&&yb>=Lm){run=false;}}
+   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const px=120,py=60,S=(H-110)/Lm;
+   line(ctx,px,py,px+Lm*S*Math.cos(phi),py+Lm*S*Math.sin(phi),'#e9a54a',10);circle(ctx,px,py,7,'#17324a');circle(ctx,px+Lm*S/2*Math.cos(phi),py+Lm*S/2*Math.sin(phi),5,'#d7263d');
+   ctx.strokeStyle='rgba(46,139,87,.4)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(px,py,Lm*S,0,Math.PI/2);ctx.stroke();ctx.setLineDash([]);
+   const bx=Math.min(px+Lm*S+60,W-90);circle(ctx,bx,py+yb*S,9,'#1f77b4');text(ctx,T('ball dropped from rest','durgun bırakılan top'),bx,py-18,'#1f77b4',12,'center');line(ctx,40,py+Lm*S+10,bx+80,py+Lm*S+10,'#17324a',1.5);
+   const vt=Lm*om;text(ctx,T('tip: ','uç: ')+'$v='+vt.toFixed(2)+R`\,\mathrm{m/s}$`,W-20,py+30,'#e07a1f',14,'right');text(ctx,T('ball: ','top: ')+'$v='+vb.toFixed(2)+R`\,\mathrm{m/s}$`,W-20,py+56,'#1f77b4',14,'right');
+   const I=mm.v*Lm*Lm/3,dU=-mm.v*g*Lm/2;
+   ro([[R`$\Delta U=-mg\,\dfrac{L}{2}$`,q(dU,'J')],[R`$I=\tfrac{1}{3}mL^2$`,q(I,'kg·m²')],
+    [R`$\omega=\sqrt{\dfrac{2\,|\Delta U|}{I}}=\sqrt{\dfrac{3g}{L}}$`,q(Math.sqrt(3*g/Lm),'rad/s')],[R`$v_\mathrm{tip}=L\omega=\sqrt{3gL}$`,q(Math.sqrt(3*g*Lm),'m/s')],
+    [R`$v_\mathrm{free}=\sqrt{2gL}$`,q(Math.sqrt(2*g*Lm),'m/s')],[T('$m$ cancels','$m$ sadeleşir'),T('change $m$: $\\omega$ does not move','$m$\'yi değiştirin: $\\omega$ değişmez')],[T('Book','Kitap'),B(R`-0.882\,\mathrm{J}`,R`5.42\,\mathrm{rad/s}`,R`5.42\,\mathrm{m/s}`,R`4.43\,\mathrm{m/s}`),'book']]);}};}});
+
+/* ---------- beyond: shapes spun by equal torque ---------- */
+sim({id:'race',grp:'Beyond the examples',title:'Same mass, same torque: which spins up fastest?',tr:'Ötesi · Aynı kütle, aynı tork: hangisi en hızlı döner?',
+ task:()=>T(R`A ring ($MR^2$), a solid cylinder ($\tfrac12 MR^2$), a solid sphere ($\tfrac25 MR^2$), a rod about its center ($\tfrac1{12}ML^2$ with $L=2R$) and a rod about its end ($\tfrac13 ML^2$) get the same torque $\tau$. Since $\alpha=\tau/I$, after the same time $\omega$ is inversely proportional to $I$. Predict the order first.`,
+  R`Halka ($MR^2$), dolu silindir ($\tfrac12 MR^2$), dolu küre ($\tfrac25 MR^2$), merkezinden dönen çubuk ($L=2R$ ile $\tfrac1{12}ML^2$) ve ucundan dönen çubuk ($\tfrac13 ML^2$) aynı $\tau$ torkunu alır. $\alpha=\tau/I$ olduğundan aynı sürede $\omega$, $I$ ile ters orantılıdır. Önce sırayı tahmin edin.`),
+ build(box){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,340);
+  const tq=slider(L,'$\\tau$',0.1,2,0.05,0.5,'N·m'),MM=slider(L,'$M$',0.5,5,0.1,2,'kg'),RR=slider(L,'$R$',0.1,0.5,0.01,0.25,'m');
+  const TRN={'ring':'halka','cylinder':'silindir','sphere':'küre','rod (center)':'çubuk (merkez)','rod (end)':'çubuk (uç)'};
+  const sh=[['ring',1,'#d7263d',R`MR^2`],['cylinder',0.5,'#e07a1f',R`\tfrac{1}{2}MR^2`],['sphere',0.4,'#2e8b57',R`\tfrac{2}{5}MR^2`],['rod (center)',1/3,'#1f77b4',R`\tfrac{1}{12}M(2R)^2=\tfrac{1}{3}MR^2`],['rod (end)',4/3,'#7b4bb7',R`\tfrac{1}{3}M(2R)^2=\tfrac{4}{3}MR^2`]];
+  let t=0,run=false;buttons(L,[[T('▶ apply torque','▶ tork uygula'),()=>{t=0;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=0;run=false;}]]);const ro=readout(Rt);
+  return {step(dt){if(run){t+=dt;if(t>6)run=false;}const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const n=sh.length,cw=W/n;
+   sh.forEach(([nm,k,col],i)=>{const I=k*MM.v*RR.v**2,a=tq.v/I,th=0.5*a*t*t,w=a*t;const cx=cw*(i+0.5),cy=110,Rr=48;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(-th);ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3;
+    if(nm==='ring'){ctx.beginPath();ctx.arc(0,0,Rr,0,7);ctx.lineWidth=8;ctx.stroke();}else if(nm==='cylinder'){ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(0,0,Rr,0,7);ctx.fill();}
+    else if(nm==='sphere'){const g_=ctx.createRadialGradient(-15,-15,5,0,0,Rr);g_.addColorStop(0,'#bff0cf');g_.addColorStop(1,col);ctx.fillStyle=g_;ctx.beginPath();ctx.arc(0,0,Rr,0,7);ctx.fill();}
+    else if(nm==='rod (center)'){ctx.fillRect(-Rr,-6,2*Rr,12);}else{ctx.fillRect(0,-6,2*Rr*0.75,12);}
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(nm==='rod (end)'?0:Rr*0.7,0,4,0,7);ctx.fill();ctx.restore();circle(ctx,cx,cy,3,'#17324a');
+    text(ctx,T(nm,TRN[nm]),cx,cy+Rr+30,'#17324a',13,'center');
+    bar(ctx,cx-16,cy+Rr+50,32,100,w/(tq.v/(0.4/3*MM.v*RR.v**2)*6),col,'','$'+w.toFixed(1)+'$');});
+   text(ctx,'$t='+t.toFixed(2)+R`\,\mathrm{s}$  `+T(R`(bars: $\omega$ in $\mathrm{rad/s}$)`,R`(çubuklar: $\omega$, $\mathrm{rad/s}$)`),10,16,'#4a5a68',12.5);
+   ro(sh.map(([nm,k,,Itex])=>[T(nm,TRN[nm])+': $I='+Itex+'$',R`$\alpha=\dfrac{\tau}{I}=`+fx(tq.v/(k*MM.v*RR.v**2))+R`\,\mathrm{rad/s^2}$`]));}};}});
+
+/* ================= app ================= */
+let cur=null,last=0;
+function buildNav(){const nav=$('#nav');nav.innerHTML='';let g='';SIMS.forEach(s=>{if(s.grp!==g){g=s.grp;nav.appendChild(el('div',{class:'grp'},g));}const a=el('a',{href:'#'+s.id},`${md(s.title)}<small>${md(s.tr)}</small>`);nav.appendChild(a);});}
+function open(id){const s=SIMS.find(x=>x.id===id)||SIMS[0];document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+s.id));
+ const m=$('#main');m.innerHTML='';m.appendChild(el('h2',{},md(s.title)));m.appendChild(el('p',{class:'tr'},md(s.tr)));m.appendChild(el('div',{class:'task'},md(s.task())));
+ const g=el('div',{class:'grid'});m.appendChild(g);cur=s.build(g);
+ m.appendChild(el('div',{class:'foot'},md(T(R`Values in <span style="color:#006d77;font-weight:650">teal</span> are the textbook answers (Young &amp; Freedman, Chapter 9). Every slider can be moved beyond them. $g=9.80\ \mathrm{m/s^2}$. This page is a single file with its maths fonts inside: save it (Ctrl/Cmd + S) and it runs without internet.`,
+  R`<span style="color:#006d77;font-weight:650">Yeşil-mavi</span> değerler kitabın cevaplarıdır (Young &amp; Freedman, Bölüm 9). Kaydırıcılarla bu değerlerin ötesine geçebilirsiniz. $g=9{,}80\ \mathrm{m/s^2}$. Bu sayfa matematik yazı tipleriyle birlikte tek bir dosyadır: kaydedin (Ctrl/Cmd + S), internetsiz çalışır.`))));
+ window.scrollTo(0,0);}
+function loop(ts){const dt=Math.min(0.05,(ts-last)/1000||0);last=ts;if(cur&&cur.step)try{cur.step(dt);}catch(e){console.error(e);}requestAnimationFrame(loop);}
+window.addEventListener('hashchange',()=>open(location.hash.slice(1)));
+window.addEventListener('resize',()=>document.querySelectorAll('canvas').forEach(c=>c.fit&&c.fit()));
+function setLang(l){LANG=l;$('#bEN').classList.toggle('on',l==='en');$('#bTR').classList.toggle('on',l==='tr');open(location.hash.slice(1));}
+$('#bEN').onclick=()=>setLang('en');$('#bTR').onclick=()=>setLang('tr');
+/* load the maths fonts for the canvas before the first frames */
+if(document.fonts&&document.fonts.load)['14px KaTeX_Main','italic 14px KaTeX_Math','italic 14px KaTeX_Main'].forEach(f=>document.fonts.load(f).catch(()=>{}));
+buildNav();open(location.hash.slice(1));requestAnimationFrame(loop);
+</script>
+</body>
+</html>
