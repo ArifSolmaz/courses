@@ -27,9 +27,10 @@ main{flex:1;padding:14px 20px 40px;min-width:0}
 h2{margin:2px 0 2px;font-size:20px}
 .tr{color:var(--mute);font-style:italic;margin:0 0 6px}
 .task{background:var(--panel);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:14px}
-.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);gap:14px;align-items:start}
-@media (max-width:980px){.grid{grid-template-columns:1fr}nav{width:200px}}
-@media (max-width:700px){.wrap{display:block}nav{width:auto;max-height:none;position:static;border-right:0;border-bottom:1px solid var(--line)}}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:14px;align-items:start}
+@media (max-width:1400px){.grid{grid-template-columns:1fr}}
+@media (max-width:980px){nav{width:210px}}
+@media (max-width:760px){.ctrl{grid-template-columns:110px 1fr 80px}.wrap{display:block}nav{width:auto;max-height:none;position:static;border-right:0;border-bottom:1px solid var(--line)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 canvas{width:100%;display:block;border-radius:6px;background:#fff;touch-action:none}
 .ctrls{display:grid;grid-template-columns:1fr;gap:6px;margin-top:4px}
@@ -42,6 +43,7 @@ canvas{width:100%;display:block;border-radius:6px;background:#fff;touch-action:n
 table.ro{border-collapse:collapse;width:100%;font-size:14px}
 table.ro td{padding:3px 4px;border-bottom:1px solid #eef3f5;vertical-align:middle}
 table.ro td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
+@media (max-width:760px){table.ro td:last-child{white-space:normal}table.ro{font-size:13px}table.ro tr.book td:first-child{white-space:normal}}
 table.ro tr.book td:last-child{color:var(--teal);white-space:normal;font-size:13px}
 table.ro tr.book td:first-child{white-space:nowrap}
 .f{font-family:"Times New Roman",Times,serif;font-size:1.08em;white-space:nowrap}
@@ -79,10 +81,14 @@ const F=(n,d)=>`<span class="fr"><span>${n}</span><span>${d}</span></span>`;
 const SQ=x=>`<span class="sq">√<span>${x}</span></span>`;
 const half=F('1','2');
 function el(tag,attrs={},html=''){const e=document.createElement(tag);for(const k in attrs)e.setAttribute(k,attrs[k]);e.innerHTML=html;return e;}
+const LW=640; /* every drawing uses a fixed 640-unit-wide coordinate system, scaled to the real canvas width */
 function makeCanvas(parent,h=360){
   const c=el('canvas');parent.appendChild(c);const ctx=c.getContext('2d');
-  const fit=()=>{const w=c.clientWidth||600;const dpr=window.devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;c.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);c.W=w;c.H=h;};
-  fit();c.fit=fit;return [c,ctx];
+  const fit=()=>{const w=Math.max(200,c.clientWidth||parent.clientWidth||LW);const s=w/LW;const dpr=window.devicePixelRatio||1;
+    c.width=Math.round(w*dpr);c.height=Math.round(h*s*dpr);c.style.height=(h*s)+'px';ctx.setTransform(dpr*s,0,0,dpr*s,0,0);c.W=LW;c.H=h;c._w=w;};
+  fit();c.fit=fit;
+  if(window.ResizeObserver){new ResizeObserver(()=>{if(Math.abs((c.clientWidth||0)-c._w)>0.5)fit();}).observe(c);}
+  return [c,ctx];
 }
 function slider(parent,label,min,max,step,val,unit,cb,dec){
   const d=el('div',{class:'ctrl'});
@@ -127,11 +133,12 @@ sim({id:'ex91',grp:'Examples 9.1–9.5 · kinematics',title:'Ex 9.1 & 9.2 · Fly
  build(box){
   const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);
   const [c,ctx]=makeCanvas(L,430);
-  const s1=slider(L,'t₁ (s)',0,6,0.1,2,'s',null,1),s2=slider(L,'t₂ (s)',0,6,0.1,5,'s',null,1),st=slider(L,T('playhead t (s)','anlık t (s)'),0,6,0.01,2,'s',null,2),sp=slider(L,T('slow motion','ağır çekim'),0.002,0.2,0.002,0.02,'×',null,3);
-  let play=false;buttons(L,[[T('▶ play / ❚❚ pause','▶ oynat / ❚❚ durdur'),b=>{play=!play;b.classList.toggle('on',play);}],[T('Book values','Kitap değerleri'),()=>{s1.v=2;s2.v=5;st.v=2;}]]);
+  let tNow=0,play=false;
+  const s1=slider(L,'t₁ (s)',0,6,0.1,2,'s',null,1),s2=slider(L,'t₂ (s)',0,6,0.1,5,'s',null,1),st=slider(L,T('playhead t (s)','anlık t (s)'),0,6,0.01,0,'s',v=>{tNow=v;},2),sp=slider(L,T('playback speed','oynatma hızı'),0.05,1,0.05,0.25,'×',null,2);
+  buttons(L,[[T('▶ play / ❚❚ pause','▶ oynat / ❚❚ durdur'),b=>{play=!play;if(play&&tNow>=6)tNow=0;b.classList.toggle('on',play);}],[T('Book values','Kitap değerleri'),()=>{s1.v=2;s2.v=5;tNow=2;st.v=2;}]]);
   const ro=readout(Rt);const r=0.18,th=t=>2*t**3,w=t=>6*t*t,al=t=>12*t;
-  return {step(dt){if(play){let t=st.v+dt*sp.v;if(t>6)t=0;st.v=t;}
-   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const t=st.v,t1=Math.min(s1.v,s2.v),t2=Math.max(s1.v,s2.v);
+  return {step(dt){if(play){tNow+=dt*sp.v;if(tNow>6)tNow=0;st.v=tNow;}
+   const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const t=tNow,t1=Math.min(s1.v,s2.v),t2=Math.max(s1.v,s2.v);
    // wheel
    const cx=105,cy=110,R=78;circle(ctx,cx,cy,R,'#f6c38e','#17324a',2);circle(ctx,cx,cy,8,'#fff','#17324a');
    const a=-th(t);for(let k=0;k<6;k++){const b=a+k*Math.PI/3;line(ctx,cx,cy,cx+R*Math.cos(b),cy+R*Math.sin(b),'#c98b4a',1.2);}
@@ -147,9 +154,9 @@ sim({id:'ex91',grp:'Examples 9.1–9.5 · kinematics',title:'Ex 9.1 & 9.2 · Fly
    p.dot(t1,th(t1),'#d7263d');p.dot(t2,th(t2),'#d7263d');line(ctx,p.X(t1),p.Y(th(t1)),p.X(t2),p.Y(th(t2)),'#d7263d',2);
    const sl=w(t);line(ctx,p.X(Math.max(0,t-1)),p.Y(th(t)-sl*Math.min(1,t)),p.X(Math.min(6,t+1)),p.Y(th(t)+sl*Math.min(1,6-t)),'#1f77b4',2,[5,3]);p.dot(t,th(t),'#1f77b4');
    p=plot(ctx,R2,[0,6],[0,220],{xl:'t (s)',yl:'ω (rad/s)',nx:6});p.curve(w,'#1f77b4');
-   const wav=(th(t2)-th(t1))/(t2-t1||1);line(ctx,p.X(t1),p.Y(wav),p.X(t2),p.Y(wav),'#d7263d',2);p.dot(t1,w(t1),'#d7263d');p.dot(t2,w(t2),'#d7263d');
+   const same=t2-t1<1e-9;const wav=same?w(t1):(th(t2)-th(t1))/(t2-t1);line(ctx,p.X(t1),p.Y(wav),p.X(t2),p.Y(wav),'#d7263d',2);p.dot(t1,w(t1),'#d7263d');p.dot(t2,w(t2),'#d7263d');
    p.fill(w,'rgba(0,109,119,.12)',t1,t2);p.dot(t,w(t),'#1f77b4');
-   p=plot(ctx,R3,[0,6],[0,80],{xl:'t (s)',yl:'α (rad/s²)',nx:6});p.curve(al,'#7b4bb7');const aav=(w(t2)-w(t1))/(t2-t1||1);line(ctx,p.X(t1),p.Y(aav),p.X(t2),p.Y(aav),'#d7263d',2);p.dot(t,al(t),'#7b4bb7');
+   p=plot(ctx,R3,[0,6],[0,80],{xl:'t (s)',yl:'α (rad/s²)',nx:6});p.curve(al,'#7b4bb7');const aav=same?al(t1):(w(t2)-w(t1))/(t2-t1);line(ctx,p.X(t1),p.Y(aav),p.X(t2),p.Y(aav),'#d7263d',2);p.dot(t,al(t),'#7b4bb7');
    const dth=th(t2)-th(t1);
    ro([[`<span class="f"><i>θ</i><sub>1</sub> = 2.0<i>t</i><sub>1</sub><sup>3</sup></span>`,`${fmt(th(t1))} rad = ${fmt(th(t1)*180/Math.PI)}°`],
     [`<span class="f"><i>θ</i><sub>2</sub> = 2.0<i>t</i><sub>2</sub><sup>3</sup></span>`,`${fmt(th(t2))} rad = ${fmt(th(t2)*180/Math.PI)}°`],
@@ -169,12 +176,13 @@ sim({id:'ex93',grp:'Examples 9.1–9.5 · kinematics',title:'Ex 9.3 · Blu-ray d
   'ω₀ = 27,5 rad/s, α = −10,0 rad/s² (sabit). PQ çizgisi +x üzerinde başlar. Zamanı 0,300 s\'ye getirin: disk 7,80 rad = 1,24 tur döner, PQ +x ile 87° yapar. ω(t) altındaki taralı alan dönülen açıdır.'),
  build(box){
   const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,360);
-  const w0=slider(L,'ω₀ (rad/s)',0,40,0.5,27.5,'rad/s'),al=slider(L,'α (rad/s²)',-30,10,0.5,-10,'rad/s²'),tt=slider(L,'t (s)',0,3,0.001,0.3,'s',null,3),sp=slider(L,T('slow motion','ağır çekim'),0.01,1,0.01,0.1,'×',null,2);
-  let play=false;buttons(L,[[T('▶ play / ❚❚ pause','▶ oynat / ❚❚ durdur'),b=>{play=!play;b.classList.toggle('on',play);}],[T('Book values (t = 0.300 s)','Kitap değerleri (t = 0,300 s)'),()=>{w0.v=27.5;al.v=-10;tt.v=0.3;}]]);
+  let tNow=0.3,play=false,pb=null;
+  const w0=slider(L,'ω₀ (rad/s)',0,40,0.5,27.5,'rad/s'),al=slider(L,'α (rad/s²)',-30,10,0.5,-10,'rad/s²'),tt=slider(L,'t (s)',0,3,0.001,0.3,'s',v=>{tNow=v;},3),sp=slider(L,T('playback speed','oynatma hızı'),0.01,1,0.01,0.1,'×',null,2);
+  buttons(L,[[T('▶ play / ❚❚ pause','▶ oynat / ❚❚ durdur'),b=>{pb=b;play=!play;if(play){const a=al.v,ts=a<0?-w0.v/a:Infinity;if(tNow>=Math.min(3,ts)-1e-6)tNow=0;}b.classList.toggle('on',play);}],[T('Book values (t = 0.300 s)','Kitap değerleri (t = 0,300 s)'),()=>{w0.v=27.5;al.v=-10;tNow=0.3;tt.v=0.3;}]]);
   const ro=readout(Rt);
   return {step(dt){const a=al.v,W0=w0.v;const tstop=a<0?-W0/a:Infinity;
-   if(play){let t=tt.v+dt*sp.v;if(t>Math.min(3,tstop)){t=Math.min(3,tstop);play=false;}tt.v=t;}
-   const t=Math.min(tt.v,tstop),th=W0*t+0.5*a*t*t,w=W0+a*t;
+   if(play){tNow+=dt*sp.v;if(tNow>Math.min(3,tstop)){tNow=Math.min(3,tstop);play=false;pb&&pb.classList.remove('on');}tt.v=tNow;}
+   const t=Math.min(tNow,tstop),th=W0*t+0.5*a*t*t,w=W0+a*t;
    const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const cx=150,cy=170,R=120;
    circle(ctx,cx,cy,R,'#e9c66b','#17324a',2);circle(ctx,cx,cy,R*0.18,'#999','#555');circle(ctx,cx,cy,R*0.09,'#fff','#555');
    line(ctx,cx-R-15,cy,cx+R+25,cy,'#9fb3bf',1);text(ctx,'+x',cx+R+28,cy,'#4a5a68',13);
@@ -249,7 +257,7 @@ sim({id:'ex96',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.6 · S
   const mA=slider(L,'m_A (kg)',0.05,1,0.01,0.3,'kg'),mB=slider(L,'m_B (kg)',0.05,1,0.01,0.1,'kg'),mC=slider(L,'m_C (kg)',0.05,1,0.01,0.2,'kg'),ww=slider(L,'ω (rad/s)',0,10,0.1,4,'rad/s');
   buttons(L,[[T('Book values','Kitap değerleri'),()=>{mA.v=.3;mB.v=.1;mC.v=.2;ww.v=4;}]]);const ro=readout(Rt);let ph=0;
   const P={A:[-0.4,0],C:[0,0],B:[0,0.3]};
-  return {step(dt){ph+=dt*ww.v*0.25;const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const S=420,ox=W*0.45,oy=H*0.66;
+  return {step(dt){ph+=dt*ww.v*0.25;const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const S=300,ox=ax===1?355:W*0.42,oy=ax===1?190:H*0.62;
    const rA=ax===1?0:0.4,rB=ax===1?0.5:0,rC=ax===1?0.4:0,I=mA.v*rA**2+mB.v*rB**2+mC.v*rC**2;
    let pts;if(ax===1){pts=Object.fromEntries(Object.entries(P).map(([k,[x,y]])=>{const dx=x-P.A[0],dy=y-P.A[1];const c_=Math.cos(ph),s_=Math.sin(ph);return [k,[P.A[0]+dx*c_-dy*s_,P.A[1]+dx*s_+dy*c_]];}));}
    else{pts={A:[-0.4*Math.cos(ph),0],B:P.B,C:P.C};}
@@ -260,7 +268,7 @@ sim({id:'ex96',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.6 · S
    const dep=ax===2?0.6+0.4*Math.abs(Math.cos(ph)):1;
    [['A',mA.v,'#e07a1f'],['B',mB.v,'#1f77b4'],['C',mC.v,'#2e8b57']].forEach(([k,m,col])=>{circle(ctx,X(pts[k]),Y(pts[k]),(8+18*m)*(k==='A'?dep:1),col,'#17324a');text(ctx,k,X(pts[k]),Y(pts[k])-26,'#17324a',14,'center');});
    // bars
-   const bx=W-200,mx=Math.max(0.12,I);[['A',mA.v*rA**2,'#e07a1f'],['B',mB.v*rB**2,'#1f77b4'],['C',mC.v*rC**2,'#2e8b57']].forEach(([k,v,col],i)=>bar(ctx,bx+i*55,40,38,240,v/mx,col,'m'+k+'r²',fmt(v)));
+   const bx=W-180,mx=Math.max(0.12,I);[['A',mA.v*rA**2,'#e07a1f'],['B',mB.v*rB**2,'#1f77b4'],['C',mC.v*rC**2,'#2e8b57']].forEach(([k,v,col],i)=>bar(ctx,bx+i*55,40,38,240,v/mx,col,'m'+k+'r²',fmt(v)));
    ro([[`<span class="f"><i>r</i><sub>A</sub>, <i>r</i><sub>B</sub>, <i>r</i><sub>C</sub></span>`,`${rA}, ${rB}, ${rC} m`],[`<span class="f"><i>I</i> = Σ<i>m<sub>i</sub>r<sub>i</sub></i><sup>2</sup></span>`,`${fmt(I)} kg·m²`],
      [`<span class="f"><i>K</i> = ${half}<i>Iω</i><sup>2</sup></span>`,`${fmt(0.5*I*ww.v**2)} J`],[T('Book','Kitap'),'I₁ = 0.057, I₂ = 0.048 kg·m² · K₁ = 0.46 J','book']]);}};}});
 
@@ -276,7 +284,7 @@ sim({id:'ex97',grp:'Examples 9.6–9.11 · moment of inertia',title:'Ex 9.7 · U
    const W=c.W,H=c.H;ctx.clearRect(0,0,W,H);const cx=W*0.55,cy=150,R=70;
    ctx.fillStyle='#bbb';ctx.fillRect(cx-30,cy+R,60,60);circle(ctx,cx,cy,R,'#f6a04d','#17324a',2);
    for(let k=0;k<8;k++){const b=-th+k*Math.PI/4;line(ctx,cx+12*Math.cos(b),cy+12*Math.sin(b),cx+R*0.9*Math.cos(b),cy+R*0.9*Math.sin(b),'#c56a16',1.5);}circle(ctx,cx,cy,10,'#ddd','#17324a');
-   const sc=Math.min(60,(W*0.5-30)/ss.v);line(ctx,cx,cy-R,cx-30-x*sc,cy-R,'#17324a',2);arrow(ctx,cx-30-x*sc,cy-R,cx-30-x*sc-60,cy-R,'#d7263d',3);text(ctx,`F = ${FF.v} N`,cx-30-x*sc-30,cy-R-14,'#d7263d',13,'center');
+   const sc=Math.min(60,(cx-30-70-170)/ss.v);line(ctx,cx,cy-R,cx-30-x*sc,cy-R,'#17324a',2);arrow(ctx,cx-30-x*sc,cy-R,cx-30-x*sc-60,cy-R,'#d7263d',3);text(ctx,`F = ${FF.v} N`,cx-30-x*sc-30,cy-R-14,'#d7263d',13,'center');
    text(ctx,`${T('pulled','çekilen')} ${x.toFixed(2)} m / ${ss.v} m`,cx,cy+R+80,'#17324a',13,'center');
    const E=FF.v*ss.v;bar(ctx,40,40,40,220,FF.v*x/E,'#d7263d','W = Fx',fmt(FF.v*x)+' J');bar(ctx,110,40,40,220,0.5*I*w*w/E,'#2e8b57','½Iω²',fmt(0.5*I*w*w)+' J');
    ro([[`<span class="f"><i>I</i> = ${half}<i>MR</i><sup>2</sup></span>`,`${fmt(I)} kg·m²`],[`<span class="f"><i>W</i> = <i>Fs</i></span>`,`${fmt(FF.v*ss.v)} J`],
