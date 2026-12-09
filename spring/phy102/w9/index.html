@@ -280,18 +280,20 @@
           tag: "Interactive lab 9.1",
           title: "AC Generator: Flux Linkage vs. Induced EMF",
           description: "Adjust coil turns N, magnetic field B, frequency f, and time marker t to see why EMF peaks when flux crosses zero.",
-          caption: "Solid blue = induced EMF E(t); dashed curve = scaled flux linkage N Phi_B(t), leading by 90 degrees."
+          caption: "Dimensionless waveforms over two complete periods: solid = EMF / peak EMF; dashed = flux linkage / peak flux linkage. Flux linkage leads EMF by 90°. Physical values are shown separately."
         });
         var slN = w.slider({ label: "Turns N", min: 50, max: 400, step: 25, value: 200, unit: "", digits: 0 });
         var slB = w.slider({ label: "Field B", min: 0.05, max: 0.60, step: 0.05, value: 0.30, unit: "T", digits: 2 });
         var slF = w.slider({ label: "Freq f", min: 10, max: 100, step: 5, value: 50, unit: "Hz", digits: 0 });
-        var slT = w.slider({ label: "Time t", min: 0, max: 40, step: 0.5, value: 5, unit: "ms", digits: 1 });
+        var slT = w.slider({ label: "Time t/T", min: 0, max: 2, step: 0.025, value: 0.25, unit: "", digits: 3 });
         w.button("Reset", function () { w.reset(); });
 
         var roPhi  = w.readout("Peak N\u03a6_max", "");
         var roEmf0 = w.readout("Peak \u03b50", "");
         var roRms  = w.readout("\u03b5_rms", "");
         var roCur  = w.readout("\u03b5(t)", "");
+        var roFlux = w.readout("Flux linkage Λ(t)", "");
+        var roTime = w.readout("Time t", "");
 
         var sc = w.canvas({ height: 260, alt: "AC generator induced EMF and magnetic flux linkage waveforms" });
         sc.onDraw(function (s) {
@@ -300,31 +302,35 @@
           var omega = 2 * Math.PI * f;
           var NphiMax = N * B * A;
           var emf0 = NphiMax * omega;
-          var tSec = slT.value() * 1e-3;
+          var tSec = slT.value() / f;
+          var tms = tSec * 1000;
+          var endMs = 2000/f;
           var emfNow = emf0 * Math.sin(omega * tSec);
 
           roPhi.set(SpringPhy.fmt(NphiMax, 3) + " Wb");
           roEmf0.set(SpringPhy.fmt(emf0, 1) + " V");
           roRms.set(SpringPhy.fmt(emf0 / Math.SQRT2, 1) + " V");
-          roCur.set(SpringPhy.fmt(emfNow, 1) + " V");
+          roCur.set(SpringPhy.fmtSI(emfNow, "V", 3));
+          roFlux.set(SpringPhy.fmtSI(NphiMax * Math.cos(omega*tSec), "Wb", 3));
+          roTime.set(SpringPhy.fmt(tms, 2) + " ms");
 
-          var lim = Math.max(20, emf0 * 1.18);
+          var lim = 1.18;
           var p = s.plot({
-            xlim: [0, 40], ylim: [-lim, lim],
-            xticks: [0, 10, 20, 30, 40],
-            yticks: [Number((-emf0).toFixed(0)), 0, Number(emf0.toFixed(0))],
-            xlabel: "Time t (ms)", ylabel: "Induced EMF \u03b5 (V)",
+            xlim: [0, endMs], ylim: [-lim, lim],
+            xticks: [0, 500/f, 1000/f, 1500/f, endMs],
+            yticks: [-1, -0.5, 0, 0.5, 1],
+            xlabel: "Time t (ms)", ylabel: "Normalized amplitude",
             title: "Generator output \u03b5(t) = N B A \u03c9 sin(\u03c9t)  (A = 50 cm\u00b2)"
           });
           p.frame();
-          var ts = SpringPhy.linspace(0, 40, 200);
-          p.curve(ts.map(function (tms) { return [tms, emf0 * Math.sin(omega * tms * 1e-3)]; }), { color: s.col("--accent", "#0369a1"), width: 2.4 });
-          p.curve(ts.map(function (tms) { return [tms, emf0 * 0.7 * Math.cos(omega * tms * 1e-3)]; }), { color: s.col("--muted", "#57534d"), width: 1.6, dash: [5, 4] });
-          p.vline(slT.value(), { color: s.col("--accent-2", "#c2410c") });
-          p.dot(slT.value(), emfNow, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03b5(t)" });
+          var ts = SpringPhy.linspace(0, endMs, 201);
+          p.curve(ts.map(function (tms) { return [tms, Math.sin(omega * tms * 1e-3)]; }), { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.curve(ts.map(function (tms) { return [tms, Math.cos(omega * tms * 1e-3)]; }), { color: s.col("--muted", "#57534d"), width: 1.6, dash: [5, 4] });
+          p.vline(tms, { color: s.col("--accent-2", "#c2410c") });
+          p.dot(tms, emfNow/emf0, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03b5(t)" });
           p.legend([
-            { label: "Induced EMF \u03b5(t)", color: s.col("--accent", "#0369a1") },
-            { label: "Flux linkage N\u03a6_B(t) (scaled)", color: s.col("--muted", "#57534d"), dash: [5, 4] }
+            { label: "EMF / peak EMF", color: s.col("--accent", "#0369a1") },
+            { label: "Flux linkage / peak flux linkage", color: s.col("--muted", "#57534d"), dash: [5, 4] }
           ]);
         });
         w.update();
@@ -338,7 +344,7 @@
           tag: "Interactive lab 9.2",
           title: "Motional EMF & Electromagnetic Braking Explorer",
           description: "Vary magnetic field B, bar length L, resistor R, and bar speed v to see linear braking force F ~ v and quadratic power P ~ v^2.",
-          caption: "Lower circuit resistance R increases induced current and makes electromagnetic braking much stronger."
+          caption: "Prescribed constant speed, uniform perpendicular field, negligible circuit inductance and rail/bar resistance. Lower total resistance increases braking force at fixed speed."
         });
         var slB = w.slider({ label: "Field B", min: 0.2, max: 1.5, step: 0.1, value: 0.8, unit: "T", digits: 1 });
         var slL = w.slider({ label: "Bar L", min: 0.10, max: 0.50, step: 0.05, value: 0.25, unit: "m", digits: 2 });
@@ -359,10 +365,10 @@
           var F = B * I * L;
           var P = F * v;
 
-          roEmf.set(SpringPhy.fmt(emf, 2) + " V");
-          roI.set(SpringPhy.fmt(I, 2) + " A");
-          roF.set(SpringPhy.fmt(F, 3) + " N");
-          roP.set(SpringPhy.fmt(P, 2) + " W");
+          roEmf.set(SpringPhy.fmtSI(emf, "V", 3));
+          roI.set(SpringPhy.fmtSI(I, "A", 3));
+          roF.set(SpringPhy.fmtSI(F, "N", 3));
+          roP.set(SpringPhy.fmtSI(P, "W", 3));
 
           var pMax = (B * B * L * L * 100) / R;
           var yTop = Math.max(1, pMax * 1.15);
@@ -508,7 +514,8 @@
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <p>$$I_{\text{stall}} = \frac{24.0}{1.20} = 20.0\ \mathrm{A}, \qquad I_{\text{run}} = \frac{24.0 - 19.2}{1.20} = 4.00\ \mathrm{A}$$
-            $$P_{\text{mech}} = \mathcal{E}_b I_{\text{run}} = (19.2)(4.00) = 76.8\ \mathrm{W}\quad (\text{efficiency } 76.8 / 96.0 = 80.0\%)$$</p>
+            $$P_{\text{mech}} = \mathcal{E}_b I_{\text{run}} = (19.2)(4.00) = 76.8\ \mathrm{W}\quad (\text{electromagnetic conversion fraction } 76.8 / 96.0 = 80.0\%)$</p>
+            <p>Actual shaft efficiency is lower when mechanical and other losses are present.</p>
           </details>
         </article>
       </section>
