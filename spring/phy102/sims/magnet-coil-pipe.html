@@ -434,7 +434,7 @@
             <math display="block">
               <mi>ε</mi><mo>=</mo><mo>−</mo><mi>N</mi><mfrac><mrow><mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac>
             </math>
-            <p class="note-sub">Induced EMF reverses polarity on exit; a copper pipe brakes toward terminal speed <math><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mi>m</mi><mi>g</mi><mo>/</mo><msub><mi>b</mi><mtext>em</mtext></msub></math>.</p>
+            <p class="note-sub">For a falling aligned point dipole, induced EMF reverses polarity across the coil center; the ideal long thin-wall copper pipe model brakes toward terminal speed <math><msub><mi>v</mi><mi>t</mi></msub><mo>=</mo><mi>m</mi><mi>g</mi><mo>/</mo><msub><mi>b</mi><mtext>em</mtext></msub></math>.</p>
           </div>
         </div>
 
@@ -463,7 +463,7 @@
             <h3>Validity Limits</h3>
             <ul>
               <li><strong>Finite magnet length:</strong> When the magnet's physical length approaches or exceeds coil radius <math><mi>a</mi></math>, the point-dipole flux <math><msub><mi>Φ</mi><mi>B</mi></msub><mo>(</mo><mi>z</mi><mo>)</mo></math> overestimates peak <math><mo>|</mo><mi>d</mi><msub><mi>Φ</mi><mi>B</mi></msub><mo>/</mo><mi>d</mi><mi>z</mi><mo>|</mo></math>; a finite-solenoid pole model is then needed.</li>
-              <li><strong>Inductive lag:</strong> If a tightly wound coil has large inductance <math><mi>L</mi></math> such that <math><mi>L</mi><mo>/</mo><mi>R</mi><mo>≳</mo><mi>a</mi><mo>/</mo><mo>|</mo><mi>v</mi><mo>|</mo></math>, induced current lags EMF and shifts peak braking downward.</li>
+              <li><strong>Inductive lag:</strong> If a tightly wound coil has large inductance <math><mi>L</mi></math> such that <math><mi>L</mi><mo>/</mo><mi>R</mi><mo>≳</mo><mi>a</mi><mo>/</mo><mo>|</mo><mi>v</mi><mo>|</mo></math>, induced current lags EMF and can shift the position and timing of peak braking.</li>
               <li><strong>Stiff high-damping regime:</strong> Very small <math><mi>R</mi></math> or large <math><mi>N</mi><mi>μ</mi></math> creates large damping rates <math><msub><mi>γ</mi><mo>max</mo></msub></math>, requiring smaller RK4 steps to maintain numerical stability.</li>
             </ul>
           </div>
@@ -472,7 +472,7 @@
             <p>The coupled nonlinear equations <math><mi>d</mi><mi>z</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mi>v</mi></math> and <math><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mo>−</mo><mi>g</mi><mo>+</mo><msub><mi>F</mi><mtext>brake</mtext></msub><mo>(</mo><mi>z</mi><mo>,</mo><mi>v</mi><mo>)</mo><mo>/</mo><mi>m</mi></math> have no closed-form solution for the single coil and are solved with a <strong>4th-order Runge-Kutta (RK4)</strong> integrator.</p>
             <p>The step size scales automatically with peak magnetic damping at <math><mi>z</mi><mo>=</mo><mo>±</mo><mi>a</mi><mo>/</mo><mn>2</mn></math>:</p>
             <math display="block"><mtable class="eq-align" displaystyle="true"><mtr><mtd><mi>Δ</mi><mi>t</mi></mtd><mtd><mo>=</mo><mo>min</mo><mo>(</mo><mn>0.5</mn><mspace width="0.2em"/><mtext>ms</mtext><mo>,</mo></mtd></mtr><mtr><mtd></mtd><mtd><mspace width="1.6em"/><mn>0.04</mn><mo>/</mo><mo>max</mo><mo>(</mo><mn>10</mn><mo>,</mo><msub><mi>γ</mi><mo>max</mo></msub><mo>)</mo><mo>)</mo></mtd></mtr></mtable></math>
-            <p>RK4 achieves <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global truncation error, verified to converge within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>). The copper-pipe comparison evaluates the exact analytic terminal-speed exponential.</p>
+            <p>RK4 achieves <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global truncation error, whose accuracy should be checked under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>). The copper-pipe comparison evaluates the exact analytic terminal-speed exponential.</p>
           </div>
         </div>
 
@@ -681,8 +681,10 @@
   function pipePosVel(t) {
     const { vt, tauPipe } = copperPipeDrag();
     const expT = Math.exp(-t / tauPipe);
-    const vPipe = -vt * (1 - expT);
-    const zPipe = Z0 - vt * (t - tauPipe * (1 - expT));
+    const vPipe = -vt * (-Math.expm1(-t/tauPipe));
+    const u=t/tauPipe;
+    const displacementFactor = u < 1e-3 ? u*u*(0.5-u/6+u*u/24-u*u*u/120) : u+Math.expm1(-u);
+    const zPipe = Z0 - vt*tauPipe*displacementFactor;
     return { zPipe, vPipe, vt };
   }
 
