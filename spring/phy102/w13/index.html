@@ -285,7 +285,7 @@
           tag: "Interactive lab 13.1",
           title: "Double-Slit, Single-Slit & N-Slit Grating Intensity Explorer",
           description: "Compare single-slit diffraction, combined double-slit + diffraction envelope, and N-slit grating sharpness.",
-          caption: "Dashed envelope shows the single-slit diffraction limit controlling where missing interference orders occur."
+          caption: "Dashed envelope shows single-slit diffraction. For multiple slits, effective width is limited to 90% of center spacing to keep apertures separate; the effective width is displayed. Curves show normalized Fraunhofer angular intensity evaluated at screen positions, not absolute irradiance."
         });
         var segMode = w.segmented({
           label: "Pattern",
@@ -297,35 +297,38 @@
           ]
         });
         var slLam = w.slider({ label: "Wavelength \u03bb", min: 400, max: 700, step: 10, value: 630, unit: "nm", digits: 0 });
-        var slD   = w.slider({ label: "Slit gap d", min: 0.08, max: 0.35, step: 0.01, value: 0.25, unit: "mm", digits: 2 });
+        var slD   = w.slider({ label: "Center spacing d", min: 0.08, max: 0.35, step: 0.01, value: 0.25, unit: "mm", digits: 2 });
         var slA   = w.slider({ label: "Slit width a", min: 0.02, max: 0.12, step: 0.01, value: 0.05, unit: "mm", digits: 2 });
         w.button("Reset", function () { w.reset(); });
 
         var roDy   = w.readout("Fringe \u0394y (L=1.5m)", "");
         var roW0   = w.readout("Central width 2y1", "");
         var roMiss = w.readout("Ratio d / a", "");
+        var roA = w.readout("Effective width a", "");
 
         var sc = w.canvas({ height: 255, alt: "Optical interference and diffraction intensity curve I(y)" });
         sc.onDraw(function (s) {
           var mode = segMode.value();
           var lam = slLam.value() * 1e-9;
           var d = slD.value() * 1e-3;
-          var a = Math.min(slA.value() * 1e-3, d * 0.9);
+          var requestedA=slA.value()*1e-3;
+          var a=mode==="single"?requestedA:Math.min(requestedA,d*0.9);
           var L = 1.50;
 
           var dy = (lam * L / d) * 1e3; // mm
-          var w0 = (2 * lam * L / a) * 1e3; // mm
-          roDy.set(SpringPhy.fmt(dy, 2) + " mm");
+          var w0 = 2*L*Math.tan(Math.asin(lam/a))*1e3; // mm
+          roDy.set(mode==="single"?"Not applicable":SpringPhy.fmt(dy,2)+" mm (near axis)");
           roW0.set(SpringPhy.fmt(w0, 1) + " mm");
-          roMiss.set(SpringPhy.fmt(d / a, 2));
+          roMiss.set(mode==="single"?"Not applicable":SpringPhy.fmt(d/a,2));
+          roA.set(SpringPhy.fmt(a*1e3,3)+" mm"+(a<requestedA?" (limited)":""));
 
           function sinc2(x) {
-            if (Math.abs(x) < 1e-6) return 1;
+            if (Math.abs(x) < 1e-8) return 1;
             var v = Math.sin(x) / x;
             return v * v;
           }
           function evalI(yMm) {
-            var sinT = (yMm * 1e-3) / L;
+            var sinT = (yMm*1e-3)/Math.hypot(L,yMm*1e-3);
             var env = sinc2(Math.PI * a * sinT / lam);
             if (mode === "single") return env;
             if (mode === "double") {
@@ -334,8 +337,8 @@
             }
             var N = 6;
             var phi2 = Math.PI * d * sinT / lam;
-            var denom = Math.sin(phi2);
-            var g = Math.abs(denom) < 1e-5 ? 1 : Math.pow(Math.sin(N * phi2) / (N * denom), 2);
+            var delta=phi2-Math.PI*Math.round(phi2/Math.PI);
+            var g=sinc2(N*delta)/sinc2(delta);
             return env * g;
           }
 
@@ -344,17 +347,21 @@
             xticks: [-25, -15, -5, 0, 5, 15, 25],
             yticks: [0, 0.5, 1.0],
             xlabel: "Screen position y (mm) at L = 1.50 m",
-            ylabel: "Normalized I / I0",
+            ylabel: "I / I(0)",
             title: "Intensity pattern I(y) for \u03bb = " + slLam.value() + " nm"
           });
           p.frame();
-          var ys = SpringPhy.linspace(-25, 25, 360);
+          var ys = SpringPhy.linspace(-25,25,Math.max(1201,Math.ceil(50/dy*6*40)+1));
+          // Sample exact interference orders and diffraction zeros, including central peak.
+          var yAt=function(q){return Math.abs(q)<1?L*q/Math.sqrt(1-q*q)*1e3:Infinity;};
+          [d,a].forEach(function(spacing){var kmax=Math.floor(spacing*25e-3/(lam*Math.hypot(L,25e-3)));for(var k=-kmax;k<=kmax;k++){var yy=yAt(k*lam/spacing);if(Math.abs(yy)<=25)ys.push(yy);}});
+          ys.sort(function(x,y){return x-y;});
           var pts = ys.map(function (ym) { return [ym, evalI(ym)]; });
           p.fillUnder(pts);
           p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.1 });
           if (mode !== "single") {
             var envPts = ys.map(function (ym) {
-              var sinT = (ym * 1e-3) / L;
+              var sinT = (ym*1e-3)/Math.hypot(L,ym*1e-3);
               return [ym, sinc2(Math.PI * a * sinT / lam)];
             });
             p.curve(envPts, { color: s.col("--accent-2", "#c2410c"), width: 1.5, dash: [5, 4] });
@@ -371,7 +378,7 @@
           tag: "Interactive lab 13.2",
           title: "Thin-Film Interference: Anti-Reflective Coating vs. Soap Film",
           description: "Compare 2-shift AR coating (air < film < glass) with 1-shift soap film (air < film > air) across visible wavelengths 400-700 nm.",
-          caption: "Reflectance oscillates with 2 n_f t / lambda; notice how 1 shift vs 2 shifts flips bright peaks and dark valleys!"
+          caption: "Actual power reflectance for a single lossless film at normal incidence, including multiple internal reflections. Quarter-wave thickness gives a minimum for the coating and a maximum for the soap film; zero reflection requires amplitude matching."
         });
         var segFilm = w.segmented({
           label: "System",
@@ -387,37 +394,38 @@
         w.button("Reset", function () { w.reset(); });
 
         var roOpt  = w.readout("Optical path 2n_f t", "");
-        var roRef  = w.readout("Rel. reflection at \u03bb", "");
+        var roRef  = w.readout("Reflectance at \u03bb", "");
         var roTmin = w.readout("Quarter-wave \u03bb/(4n_f)", "");
 
-        var sc = w.canvas({ height: 240, alt: "Thin-film relative reflectance versus visible wavelength" });
+        var sc = w.canvas({ height: 240, alt: "Thin-film power reflectance versus visible wavelength" });
         sc.onDraw(function (s) {
           var isAR = segFilm.value() === "ar";
           var nf = slNf.value(), t = slT.value(), lam = slL.value();
-          function relRef(l) {
-            // Total phase diff = 4*pi*nf*t/l + (isAR ? 0 : pi)
-            var dphi = (4 * Math.PI * nf * t) / l + (isAR ? 0 : Math.PI);
-            return Math.pow(Math.cos(dphi / 2), 2);
+          var n1=1, n3=isAR?1.52:1;
+          var r12=(n1-nf)/(n1+nf),r23=(nf-n3)/(nf+n3);
+          function relRef(l){
+            var c=Math.cos(4*Math.PI*nf*t/l),p=r12*r23;
+            return (r12*r12+r23*r23+2*p*c)/(1+p*p+2*p*c);
           }
           var rNow = relRef(lam);
           roOpt.set(SpringPhy.fmt(2 * nf * t, 0) + " nm");
-          roRef.set(SpringPhy.fmt(rNow * 100, 1) + "% (" + (rNow < 0.15 ? "destructive" : (rNow > 0.85 ? "constructive" : "partial")) + ")");
+          roRef.set(SpringPhy.fmt(rNow*100,3)+"%");
           roTmin.set(SpringPhy.fmt(lam / (4 * nf), 1) + " nm");
 
           var p = s.plot({
-            xlim: [400, 700], ylim: [0, 1.12],
+            xlim: [400, 700], ylim: [0, 20],
             xticks: [400, 450, 500, 550, 600, 650, 700],
-            yticks: [0, 0.5, 1.0],
-            xlabel: "Vacuum wavelength \u03bb (nm)", ylabel: "Relative reflectance",
-            title: isAR ? "AR coating (2 shifts): 0 = anti-reflective minimum" : "Soap film (1 shift): 1 = bright reflection peak"
+            yticks: [0,5,10,15,20],
+            xlabel: "Vacuum wavelength \u03bb (nm)", ylabel: "Power reflectance (%)",
+            title: isAR ? "Coating: reflectance minima" : "Soap film: reflectance maxima"
           });
           p.frame();
           var ls = SpringPhy.linspace(400, 700, 180);
-          var pts = ls.map(function (l) { return [l, relRef(l)]; });
+          var pts = ls.map(function (l) { return [l,100*relRef(l)]; });
           p.fillUnder(pts);
           p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
           p.vline(lam, { color: s.col("--accent-2", "#c2410c") });
-          p.dot(lam, rNow, { color: s.col("--accent-2", "#c2410c"), r: 5, label: lam + " nm" });
+          p.dot(lam,100*rNow, { color: s.col("--accent-2", "#c2410c"), r: 5, label: lam + " nm" });
         });
         w.update();
       });
@@ -454,7 +462,7 @@
         </article>
 
         <article class="exercise" data-level="standard">
-          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 13.4: Human Eye &amp; Drone Camera Rayleigh Limit</h3></div>
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 13.4: Drone Camera Rayleigh Criterion</h3></div>
           <p>An ideal diffraction-limited drone camera with a $D = 8.0\ \mathrm{mm}$ aperture flies at altitude $H = 100\ \mathrm{m}$ viewing directly below in $\lambda=520\ \mathrm{nm}$ light, with a circular entrance pupil and mutually incoherent point features. What is the smallest ground feature separation it can resolve by the Rayleigh criterion?</p>
           <details class="solution-toggle"><summary>Show solution</summary><p>$$s_{\min} = 1.22\frac{\lambda H}{D} = 1.22\frac{(520 \times 10^{-9})(100)}{8.0 \times 10^{-3}} = 7.93\ \mathrm{mm}$$</p></details>
         </article>
@@ -510,8 +518,8 @@
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="100" data-tol="2" data-unit="nm">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> An anti-reflective coating ($n_f = 1.40$) is deposited on glass ($n_3 = 1.55$) in air ($n_1 = 1.00$). What is the minimum coating thickness (in nm) to eliminate reflection of $\lambda = 560\ \mathrm{nm}$ light?</p>
-          <div class="sc-solution"><p>Since $1.00 < 1.40 < 1.55$, both reflections have $\pi$ phase shifts (2 shifts), so minimum reflectance occurs at $t_{\min} = \lambda/(4n_f) = 560 / (4 \times 1.40) = 100\ \mathrm{nm}$.</p></div>
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> An anti-reflective coating ($n_f = 1.40$) is deposited on glass ($n_3 = 1.55$) in air ($n_1 = 1.00$). At normal incidence, what is the smallest positive coating thickness (in nm) to minimize reflection of $\lambda = 560\ \mathrm{nm}$ light?</p>
+          <div class="sc-solution"><p>Since $1.00 < 1.40 < 1.55$, both reflections have $\pi$ phase shifts (2 shifts), so minimum reflectance occurs at $t_{\min} = \lambda/(4n_f) = 560 / (4 \times 1.40) = 100\ \mathrm{nm}$. Reflection is not eliminated because $n_f^2\ne n_1n_3$.</p></div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="61.0" data-tol="1.0" data-unit="µrad">
@@ -531,7 +539,7 @@
         </div>
 
         <div class="sc-item" data-type="text" data-answer="pi|180|180 degrees|half wavelength|lambda/2">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> What phase shift (in radians, degrees, or fraction of $\lambda$) occurs when light reflects off a boundary into a medium of <strong>higher</strong> refractive index?</p>
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> At normal incidence on lossless nonmagnetic media, what phase shift (in radians, degrees, or fraction of $\lambda$) occurs when light reflects off a boundary into a medium of <strong>higher</strong> refractive index?</p>
           <div class="sc-solution"><p><strong>$\pi$ radians</strong> ($180^\circ$, equivalent to a $\lambda/2$ path difference).</p></div>
         </div>
       </section>
