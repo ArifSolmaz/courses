@@ -440,7 +440,7 @@
             <h3>4. Assumptions &amp; Real-World Limits</h3>
             <ul>
               <li>Lumped ideal <math><mi>R</mi></math> and <math><mi>C</mi></math>: ignores capacitor equivalent series resistance (ESR), leakage current, and wire inductance.</li>
-              <li>Constant voltage supply: switched-mode converters or current-controlled chargers ramp supply voltage gradually to beat the 50% resistive-charging loss.</li>
+              <li>The 50% result assumes an initially uncharged capacitor and a fixed ideal voltage step through a resistor. Other charging protocols can change the energy balance.</li>
               <li>Explicit RK4 stays numerically stable only while <math><mi>Δ</mi><mi>t</mi><mo>/</mo><mi>τ</mi><mo>≲</mo><mn>2.78</mn></math>.</li>
             </ul>
           </div>
@@ -1658,7 +1658,7 @@
     if (!narrow) {
       placer.place(
         state.mode === "charge"
-          ? "Energy Accounting: E_{bat} = U_{C} + E_{R} (50% stored, 50% heat)"
+          ? "Energy Accounting: E_{bat} = U_{C} + E_{R} (50% stored, 50% heat as t → ∞)"
           : "Energy Accounting: U_{C}(0) = U_{C}(t) + E_{R} (100% converts to heat)",
         ex + 12, ey + 17,
         { font: "700 12.5px system-ui, sans-serif", color: "#1e1c1a", align: "left", bg: null, padX: 0, padY: 0, offsets: [[0, 0]] }
@@ -1755,24 +1755,25 @@
     const t = Math.max(0, overrides.t !== undefined ? Number(overrides.t) : state.t);
     const e = Math.exp(-t / tau);
     const isCharge = mode === "charge";
-    const Vc = isCharge ? V0 * (1 - e) : V0 * e;
+    const Vc = isCharge ? -V0 * Math.expm1(-t / tau) : V0 * e;
     const vSrc = isCharge ? V0 : 0;
-    const I = (vSrc - Vc) / R;
+    const I = (isCharge ? 1 : -1) * V0 * e / R;
     const I0 = V0 / R;
     const Uc = 0.5 * C * Vc * Vc;
     const Umax = 0.5 * C * V0 * V0;
-    const Er = Umax * (1 - e * e);
+    const Er = -Umax * Math.expm1(-2 * t / tau);
     const Ebat = isCharge ? C * V0 * Vc : 0;
     return { mode, R, C, V0, tau, t, Vc, VcAnalytic: Vc, I, I0, Uc, Umax, Er, Ebat };
   }
 
   function rk4ErrorAtTauPct(r) {
     if (!(r > 0)) return 0;
-    const Rfac = 1 - r + (r * r) / 2 - (r * r * r) / 6 + (r * r * r * r) / 24;
-    if (Rfac <= 0) return 100;
-    const exact = 1 - Math.exp(-1);
-    const approx = 1 - Math.pow(Rfac, 1 / r);
-    return (Math.abs(approx - exact) / exact) * 100;
+    const factor = h => 1-h+h*h/2-h*h*h/6+h*h*h*h/24;
+    const n = Math.floor(1/r);
+    const rem = Math.max(0,1-n*r);
+    const approx = 1-Math.pow(factor(r),n)*factor(rem);
+    const exact = -Math.expm1(-1);
+    return Math.abs(approx-exact)/exact*100;
   }
 
   function drawExplorePlot(cvEl, cfg) {
@@ -1915,7 +1916,7 @@
   const SENS_SPECS = [
     { key: "tau", label: "Time const τ", html: "Time const τ", unit: "s" },
     { key: "I0", label: "Peak I₀", html: "Peak I<sub>0</sub>", unit: "A" },
-    { key: "Vc", label: "Capacitor V", html: "V<sub>C</sub> (RK4)", unit: "V" },
+    { key: "Vc", label: "Capacitor V", html: "V<sub>C</sub> (analytic)", unit: "V" },
     { key: "I", label: "Current I", html: "Current I", unit: "A" },
     { key: "Uc", label: "Stored energy", html: "Stored U<sub>C</sub>", unit: "J" },
     { key: "Er", label: "Resistor heat", html: "Heat E<sub>R</sub>", unit: "J" }
