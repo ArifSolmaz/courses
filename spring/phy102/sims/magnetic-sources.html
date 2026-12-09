@@ -442,7 +442,7 @@
           <div class="rich-card">
             <h3>1. Physical Model</h3>
             <p>Steady currents create magnetic fields governed by the Biot-Savart law and, for high-symmetry conductors (long wire, ideal solenoid, toroid), by Ampère's law <math><mo>∮</mo><mi>B</mi><mo>⋅</mo><mi>d</mi><mi>l</mi><mo>=</mo><msub><mi>κ</mi><mi>m</mi></msub><msub><mi>μ</mi><mn>0</mn></msub><msub><mi>I</mi><mtext>enc</mtext></msub></math>.</p>
-            <p>Inserting a linear ferromagnetic or ferrite core aligns microscopic magnetic domains along the applied field, scaling internal flux density by the relative permeability <math><msub><mi>κ</mi><mi>m</mi></msub></math>.</p>
+            <p>The following constant-permeability model assumes homogeneous linear isotropic material; it scales the ideal flux density by the prescribed relative permeability <math><msub><mi>κ</mi><mi>m</mi></msub></math>.</p>
           </div>
           <div class="rich-card">
             <h3>2. Assumptions &amp; Idealizations</h3>
@@ -456,7 +456,7 @@
           <div class="rich-card">
             <h3>3. Validity Limits</h3>
             <ul>
-              <li><strong>Finite solenoid end effects:</strong> Ideal <math><mi>B</mi><mo>=</mo><msub><mi>κ</mi><mi>m</mi></msub><msub><mi>μ</mi><mn>0</mn></msub><mi>n</mi><mi>I</mi></math> overpredicts the center field by more than 5% when aspect ratio <math><mi>L</mi><mo>/</mo><mi>R</mi><mo>&lt;</mo><mn>6.1</mn></math>, and falls to 50% right at the coil mouths (<math><mi>z</mi><mo>=</mo><mo>±</mo><mi>L</mi><mo>/</mo><mn>2</mn></math>).</li>
+              <li><strong>Finite solenoid end effects:</strong> Ideal <math><mi>B</mi><mo>=</mo><msub><mi>κ</mi><mi>m</mi></msub><msub><mi>μ</mi><mn>0</mn></msub><mi>n</mi><mi>I</mi></math> has a center-field deficit exceeding 5% of the ideal prediction when aspect ratio <math><mi>L</mi><mo>/</mo><mi>R</mi><mo>&lt;</mo><mn>6.1</mn></math>, and the finite air-core field approaches 50% of the infinite-solenoid value at the coil mouths in the long-coil limit (<math><mi>z</mi><mo>=</mo><mo>±</mo><mi>L</mi><mo>/</mo><mn>2</mn></math>).</li>
               <li><strong>Wire core &amp; toroid walls:</strong> Inside a real wire of radius <math><mi>a</mi></math>, <math><mi>B</mi><mo>∝</mo><mi>r</mi></math> rather than diverging at <math><mi>r</mi><mo>→</mo><mn>0</mn></math>. For a toroid, the <math><mn>1</mn><mo>/</mo><mi>r</mi></math> law applies only inside the ring-shaped core cavity; outside and inside the central hole, <math><mi>B</mi><mo>≈</mo><mn>0</mn></math>.</li>
               <li><strong>Core saturation:</strong> Real ferrites saturate near 0.3–0.5 T and silicon steel near 1.5–2.0 T, limiting linear amplification at high <math><mi>n</mi><mi>I</mi></math>.</li>
             </ul>
@@ -486,7 +486,7 @@
                 <label for="exY">Y-axis Output</label>
                 <select id="exY">
                   <option value="B" selected>Field B (T)</option>
-                  <option value="B_finite">Finite Solenoid B</option>
+                  <option value="B_finite">Finite Solenoid B (solenoid only)</option>
                   <option value="B_air">Air-core field (T)</option>
                   <option value="B_ref">Ref Overlay B</option>
                 </select>
@@ -549,7 +549,7 @@
               <div class="exp-title">1. Solenoid End-Fringing Drop</div>
               <p><strong>Setup:</strong> Reset to defaults (<em>Solenoid</em>, <math><mi>I</mi><mo>=</mo><mn>5</mn><mtext> A</mtext></math>, <math><mi>R</mi><mo>=</mo><mn>5</mn><mtext> cm</mtext></math>, <math><mi>n</mi><mo>=</mo><mn>400</mn><mtext> /m</mtext></math>, <math><msub><mi>κ</mi><mi>m</mi></msub><mo>=</mo><mn>1</mn></math>; coil length <math><mi>L</mi><mo>=</mo><mn>30</mn><mtext> cm</mtext></math>).</p>
               <div class="exp-pred"><strong>Predict first:</strong> How does the finite solenoid field at the mouth (<math><mi>z</mi><mo>=</mo><mn>15</mn><mtext> cm</mtext></math>) compare with the center (<math><mi>z</mi><mo>=</mo><mn>0</mn><mtext> cm</mtext></math>)?</div>
-              <p><strong>Try it:</strong> Move <em>Axial Probe z</em> to <math><mn>0</mn><mtext> cm</mtext></math>, record <em>Finite B(z)</em>, then slide to <math><mn>15</mn><mtext> cm</mtext></math>.</p>
+              <p><strong>Try it:</strong> Move <em>Axial Probe z</em> to <math><mn>0</mn><mtext> cm</mtext></math>, record <em>Finite geometry estimate B(z)</em>, then slide to <math><mn>15</mn><mtext> cm</mtext></math>.</p>
               <details class="exp-ans"><summary>Reveal expected observation</summary><p>At the center <math><mi>z</mi><mo>=</mo><mn>0</mn></math>, <math><msub><mi>B</mi><mtext>fin</mtext></msub><mo>=</mo><mn>2.39</mn><mtext> mT</mtext></math> (about 95% of ideal <math><mn>2.51</mn><mtext> mT</mtext></math>). At the mouth <math><mi>z</mi><mo>=</mo><mn>15</mn><mtext> cm</mtext></math>, only half of the solenoid extends to one side, so <math><msub><mi>B</mi><mtext>fin</mtext></msub></math> drops by half to <math><mn>1.24</mn><mtext> mT</mtext></math>.</p></details>
             </div>
 
@@ -613,7 +613,7 @@
     const mu = kappaM * MU0;
     const r = Math.abs(pos);
     if (src === "wire") {
-      return r > 1e-6 ? (mu * I) / (2 * Math.PI * r) : 0;
+      return I === 0 ? 0 : r > 1e-12 ? (mu * I) / (2 * Math.PI * r) : NaN;
     }
     if (src === "loop") {
       return (mu * N * I * R * R) / (2 * Math.pow(R * R + pos * pos, 1.5));
@@ -623,12 +623,16 @@
       return mu * N * I;
     }
     if (src === "toroid") {
-      return r > 1e-6 ? (mu * N * I) / (2 * Math.PI * r) : 0;
+      // Ideal surface windings; radii match the schematic (inner/outer = 0.48).
+      const a=R*0.96/1.48, b=R*2/1.48;
+      if(I===0 || N===0) return 0;
+      if(Math.abs(r-a)<1e-12 || Math.abs(r-b)<1e-12) return NaN;
+      return r>a && r<b ? mu*N*I/(2*Math.PI*r) : 0;
     }
     return 0;
   }
 
-  // Exact Biot-Savart finite solenoid (length L = 6*R centered at z = 0)
+  // Exact continuous thin-winding air-core axial formula; permeability scaling is a heuristic for a finite material core.
   function finiteSolenoidAt(I, R, n, kappaM, z) {
     const L = Math.max(0.20, 6 * R);
     const half = L * 0.5;
@@ -649,7 +653,7 @@
     const B = fieldAt(source, I, R, turnVal, kappaM, probe);
     const B_air = fieldAt(source, I, R, turnVal, 1, probe);
     const L_sol = Math.max(0.20, 6 * R);
-    const B_finite = finiteSolenoidAt(I, R, turnVal, kappaM, probe);
+    const B_finite = source === "solenoid" ? finiteSolenoidAt(I, R, turnVal, kappaM, probe) : NaN;
     const B_ref = source === "solenoid" ? B_finite : B_air;
     return { B, B_finite, B_air, B_ref, L_sol };
   }
@@ -1429,7 +1433,7 @@
 
     const src = state.source;
     const Lsol = Math.max(0.20, 6 * state.R);
-    const xMin = src === "solenoid" ? -Lsol : (src === "wire" || src === "toroid" ? 0.01 : 0);
+    const xMin = src === "solenoid" ? -Lsol : (src === "wire" ? 0.01 : 0);
     const xMax = src === "solenoid" ? Lsol : Math.max(0.25, state.probe * 1.15, state.R * 2.5);
 
     const Npts = 160;
@@ -1438,7 +1442,7 @@
     const refVals = [];
     for (let i = 0; i <= Npts; i++) {
       const xv = xMin + (i / Npts) * (xMax - xMin);
-      // In Solenoid mode, ALWAYS plot physical finite Biot-Savart as primary and Ideal mu0*n*I as toggleable ref!
+      // In Solenoid mode, ALWAYS plot finite-geometry estimate as primary and Ideal mu0*n*I as toggleable ref!
       const bv = src === "solenoid"
         ? finiteSolenoidAt(state.I, state.R, state.N, state.kappaM, xv)
         : fieldAt(src, state.I, state.R, state.N, state.kappaM, xv);
@@ -1536,8 +1540,10 @@
     ctx.lineWidth = 2.8;
     ctx.beginPath();
     vals.forEach((p, i) => {
+      if(!Number.isFinite(p.b)) return;
       const px = xOf(p.x), py = yOf(p.b);
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      const prev=vals[i-1];
+      if(i===0 || !Number.isFinite(prev.b) || (src==='toroid' && (prev.b===0)!==(p.b===0))) ctx.moveTo(px,py); else ctx.lineTo(px,py);
     });
     ctx.stroke();
     ctx.restore();
@@ -1555,8 +1561,9 @@
         ctx.lineTo(gx0 + pw, yIdeal);
       } else {
         refVals.forEach((p, i) => {
-          const px = xOf(p.x), py = yOf(p.b);
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          if(!Number.isFinite(p.b)) return;
+          const px=xOf(p.x), py=yOf(p.b), prev=refVals[i-1];
+          if(i===0 || !Number.isFinite(prev.b) || (src==='toroid' && (prev.b===0)!==(p.b===0))) ctx.moveTo(px,py); else ctx.lineTo(px,py);
         });
       }
       ctx.stroke();
@@ -1572,7 +1579,7 @@
     ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(px, gt); ctx.lineTo(px, gt + ph); ctx.stroke();
     ctx.fillStyle = "#15803d";
-    ctx.beginPath(); ctx.arc(px, yOf(bPrimaryNow), 5, 0, Math.PI * 2); ctx.fill();
+    if(Number.isFinite(bPrimaryNow)){ctx.beginPath(); ctx.arc(px, yOf(bPrimaryNow), 5, 0, Math.PI * 2); ctx.fill();}
 
     if (src === "solenoid" && showRef) {
       ctx.fillStyle = "#c2410c";
