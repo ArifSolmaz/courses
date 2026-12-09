@@ -288,9 +288,9 @@
         var MU0 = SpringPhy.constants.MU0;
         var w = SpringPhy.createWidget("viz-w11-wave", {
           tag: "Interactive lab 11.1",
-          title: "Plane Electromagnetic Wave: In-Phase E & B Fields & Intensity",
+          title: "Plane EM Wave: Normalized Field Components & Intensity",
           description: "Vary electric field amplitude E0, frequency (log10 f), and phase shift to explore wavelength, B0 = E0/c, and Poynting intensity.",
-          caption: "E_y (blue, vertical) and B_z (orange dashed, shown projected) oscillate in phase with E x B pointing along +x."
+          caption: "The normalized signed components E_y/E0 and B_z/B0 coincide. Blue arrows represent E along y; B is along z, perpendicular to the plot plane. This is a component plot, not a 3D projection. E × B points along +x wherever the fields are nonzero."
         });
         var slE0 = w.slider({ label: "E0", min: 50, max: 2000, step: 50, value: 600, unit: "V/m", digits: 0 });
         var slLF = w.slider({ label: "log10(f / Hz)", min: 6, max: 15, step: 0.5, value: 9.0, unit: "", digits: 1 });
@@ -310,7 +310,7 @@
           var B0 = E0 / C0;
           var I = (E0 * E0) / (2 * MU0 * C0);
           var ph = slPh.value() * Math.PI / 180;
-          var band = f < 3e8 ? "Radio" : (f < 3e11 ? "Microwave / Wi-Fi" : (f < 4.3e14 ? "Infrared" : (f < 7.5e14 ? "Visible light" : "UV / X-ray")));
+          var band = f < 3e8 ? "Radio" : (f < 3e11 ? "Microwave (radio)" : (lam > 750e-9 ? "Infrared" : (lam >= 380e-9 ? "Visible (approx.)" : "Ultraviolet")));
 
           roBand.set(band);
           roLam.set(SpringPhy.fmtSI(lam, "m", 3));
@@ -323,14 +323,14 @@
             yticks: [-1, 0, 1],
             xlabel: "Position x / \u03bb (wavelengths)",
             ylabel: "Normalized E/E0 & B/B0",
-            title: "Transverse EM wave propagating along +x (E \u22a5 B, in phase)"
+            title: "In-phase normalized components (propagation +x)"
           });
           p.frame();
           var xs = SpringPhy.linspace(0, 2, 160);
           var ePts = xs.map(function (u) { return [u, Math.cos(2 * Math.PI * u - ph)]; });
-          var bPts = xs.map(function (u) { return [u, 0.72 * Math.cos(2 * Math.PI * u - ph)]; });
-          p.curve(ePts, { color: s.col("--accent", "#0369a1"), width: 2.5 });
-          p.curve(bPts, { color: s.col("--accent-2", "#c2410c"), width: 2.0, dash: [5, 4] });
+          var bPts = xs.map(function (u) { return [u, Math.cos(2 * Math.PI * u - ph)]; });
+          p.curve(ePts, { color: s.col("--accent", "#0369a1"), width: 3.8 });
+          p.curve(bPts, { color: s.col("--accent-2", "#c2410c"), width: 1.8, dash: [5, 4] });
           // Draw E vertical field vectors at discrete points
           for (var i = 0; i <= 16; i++) {
             var u = i * 0.125;
@@ -340,8 +340,8 @@
             }
           }
           p.legend([
-            { label: "E_y (along y)", color: s.col("--accent", "#0369a1") },
-            { label: "B_z (along z, scaled)", color: s.col("--accent-2", "#c2410c"), dash: [5, 4] }
+            { label: "E_y/E0 (y component)", color: s.col("--accent", "#0369a1") },
+            { label: "B_z/B0 (z component)", color: s.col("--accent-2", "#c2410c"), dash: [5, 4] }
           ]);
         });
         w.update();
@@ -355,7 +355,7 @@
           tag: "Interactive lab 11.2",
           title: "Three-Polarizer Stack & Malus's Law Explorer",
           description: "Unpolarized light I0 enters vertical Polarizer 1 (0 deg), then middle Polarizer 2 at angle theta2, then Polarizer 3 at angle theta3.",
-          caption: "Curve plots final transmitted intensity I3 vs. middle polarizer angle theta2 (keeping theta3 fixed)."
+          caption: "Ideal polarizers project the electric field onto their transmission axes. Angles are measured relative to P1; the axes repeat every 180 degrees. The curve shows final intensity versus the middle axis."
         });
         var slI0 = w.slider({ label: "Unpolarized I0", min: 20, max: 200, step: 10, value: 80, unit: "W/m\u00b2", digits: 0 });
         var slT2 = w.slider({ label: "Middle \u03b82", min: 0, max: 180, step: 5, value: 30, unit: "\u00b0", digits: 0 });
@@ -370,31 +370,38 @@
         sc.onDraw(function (s) {
           var I0 = slI0.value(), t2 = slT2.value(), t3 = slT3.value();
           var I1 = 0.5 * I0;
-          function calcI3(a2) {
-            var c1 = Math.cos(a2 * Math.PI / 180);
-            var c2 = Math.cos((t3 - a2) * Math.PI / 180);
-            return I1 * c1 * c1 * c2 * c2;
+          function cosSq(deg) {
+            var c = Math.cos(deg * Math.PI / 180);
+            return Math.abs(c) < 1e-14 ? 0 : c*c;
           }
-          var I2 = I1 * Math.pow(Math.cos(t2 * Math.PI / 180), 2);
+          function calcI3(a2) { return I1*cosSq(a2)*cosSq(t3-a2); }
+          var I2 = I1*cosSq(t2);
           var I3 = calcI3(t2);
+          // Both bisectors are stationary points; choose the larger transmission.
+          var bestA = t3/2, bestB = (bestA+90)%180;
+          var optimum = calcI3(bestA)>=calcI3(bestB)?bestA:bestB;
+          var Ibest = calcI3(optimum);
 
           roI1.set(SpringPhy.fmt(I1, 1) + " W/m\u00b2");
           roI2.set(SpringPhy.fmt(I2, 1) + " W/m\u00b2");
           roI3.set(SpringPhy.fmt(I3, 2) + " W/m\u00b2 (" + SpringPhy.fmt((I3 / I0) * 100, 1) + "%)");
 
           var p = s.plot({
-            xlim: [0, 180], ylim: [0, I1 * 1.1],
+            xlim: [0, 180], ylim: [0, Ibest * 1.15],
             xticks: [0, 45, 90, 135, 180],
-            yticks: [0, Number((I1 * 0.5).toFixed(0)), Number(I1.toFixed(0))],
+            yticks: [0, Number((Ibest/2).toPrecision(3)), Number(Ibest.toPrecision(3))],
             xlabel: "Middle polarizer angle \u03b82 (deg)",
             ylabel: "Output I3 (W/m\u00b2)",
             title: "Final output I3(\u03b82) for P1=0\u00b0 and P3=" + t3 + "\u00b0"
           });
           p.frame();
-          var pts = SpringPhy.linspace(0, 180, 180).map(function (a) { return [a, calcI3(a)]; });
+          var angles = SpringPhy.linspace(0,180,181).concat([t2,bestA,bestB]).sort(function(a,b){return a-b;});
+          var pts = angles.map(function (a) { return [a, calcI3(a)]; });
           p.fillUnder(pts);
           p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
           p.vline(t2, { color: s.col("--accent-2", "#c2410c") });
+          p.dot(optimum, Ibest, { color: s.col("--muted", "#57534d"), r: 4, label: "Max" });
+          if (Math.abs(calcI3(bestA)-calcI3(bestB))<=1e-12*I1) p.dot(bestB,Ibest,{color:s.col("--muted","#57534d"),r:4});
           p.dot(t2, I3, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03b82=" + t2 + "\u00b0" });
         });
         w.update();
@@ -446,7 +453,7 @@
         <article class="exercise" data-level="standard">
           <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 11.6: Optimal Middle Polarizer Angle</h3></div>
           <p>Two outer polarizers are crossed at $0^\circ$ and $90^\circ$. Show that placing a middle polarizer at $\theta_2 = 45^\circ$ maximizes transmitted intensity through the three-polarizer stack, and find $I_3/I_0$ for unpolarized input light.</p>
-          <details class="solution-toggle"><summary>Show solution</summary><p>$I_3 = \frac{1}{2}I_0 \cos^2\theta_2 \sin^2\theta_2 = \frac{1}{8}I_0 \sin^2(2\theta_2)$, which reaches its maximum when $\sin(2\theta_2) = 1 \implies \theta_2 = 45^\circ$, yielding $I_3/I_0 = 1/8 = 12.5\%$.</p></details>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$I_3 = \frac{1}{2}I_0 \cos^2\theta_2 \sin^2\theta_2 = \frac{1}{8}I_0 \sin^2(2\theta_2)$, which reaches its maximum when $|\sin(2\theta_2)|=1$, for example at $\theta_2=45^\circ$ (also $135^\circ$ modulo $180^\circ$), yielding $I_3/I_0 = 1/8 = 12.5\%$.</p></details>
         </article>
 
         <article class="exercise" data-level="challenge">
@@ -457,8 +464,8 @@
 
         <article class="exercise" data-level="challenge">
           <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 11.8: Plane Wave Equation Components</h3></div>
-          <p>An EM wave in vacuum has $E_z(x,t) = (150\ \mathrm{V/m})\cos(2.0 \times 10^7 x - \omega t)$. Find its wavelength $\lambda$, frequency $f$, angular frequency $\omega$, and the complete expression (magnitude + direction) for $\vec{B}(x,t)$.</p>
-          <details class="solution-toggle"><summary>Show solution</summary><p>$k = 2.0 \times 10^7\ \mathrm{m^{-1}} \implies \lambda = 2\pi/k = 314\ \mathrm{nm}$ (UV), $\omega = ck = 6.00 \times 10^{15}\ \mathrm{rad/s}$, $f = \omega/(2\pi) = 9.55 \times 10^{14}\ \mathrm{Hz}$. Propagation is $+\hat{\imath}$ and the electric field is along the $z$ axis, with positive peak along $+\hat{k}$, so $\hat{k}\times(-\hat{\jmath}) = +\hat{\imath} \implies \vec{B}$ points along $-\hat{\jmath}$ with $B_0 = 150/c = 500\ \mathrm{nT}$: $B_y(x,t) = -(500\ \mathrm{nT})\cos(2.0\times 10^7 x - 6.0\times 10^{15} t)$.</p></details>
+          <p>A linearly polarized traveling plane wave in vacuum has $E_z(x,t) = (150\ \mathrm{V/m})\cos(2.0 \times 10^7 x - \omega t)$. Find its wavelength $\lambda$, frequency $f$, angular frequency $\omega$, and the complete expression (magnitude + direction) for $\vec{B}(x,t)$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$k = 2.0 \times 10^7\ \mathrm{m^{-1}} \implies \lambda = 2\pi/k = 314\ \mathrm{nm}$ (UV), $\omega = ck = 6.00 \times 10^{15}\ \mathrm{rad/s}$, $f = \omega/(2\pi) = 9.55 \times 10^{14}\ \mathrm{Hz}$. Propagation is $+\hat{\imath}$ and the electric field is along the $z$ axis, with positive peak along $+\hat{k}$, so $\hat{k}\times(-\hat{\jmath}) = +\hat{\imath} \implies$ the magnetic field oscillates along the $y$ axis with negative peak direction $-\hat{\jmath}$ and $B_0 = 150/c = 500\ \mathrm{nT}$: $B_y(x,t) = -(500\ \mathrm{nT})\cos(2.0\times 10^7 x - 6.0\times 10^{15} t)$.</p></details>
         </article>
 
         <article class="exercise" data-level="challenge">
@@ -488,12 +495,12 @@
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="119.4" data-tol="2.0" data-unit="W/m²">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> Compute the average intensity $I$ (in $\mathrm{W/m^2}$) of a vacuum EM wave with $E_0 = 300\ \mathrm{V/m}$.</p>
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Compute the average intensity $I$ (in $\mathrm{W/m^2}$) of a sinusoidal traveling plane wave in vacuum with $E_0 = 300\ \mathrm{V/m}$.</p>
           <div class="sc-solution"><p>$$I = \frac{E_0^2}{2\mu_0 c} = \frac{300^2}{2(4\pi \times 10^{-7})(2.998 \times 10^8)} = 119.4\ \mathrm{W/m^2}$$</p></div>
         </div>
 
         <div class="sc-item" data-type="numeric" data-answer="12.5" data-tol="0.3" data-unit="W/m²">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> Unpolarized light of intensity $I_0 = 100\ \mathrm{W/m^2}$ passes through two linear polarizers whose transmission axes make an angle of $60^\circ$ with each other. What is the final transmitted intensity?</p>
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Unpolarized light of intensity $I_0 = 100\ \mathrm{W/m^2}$ passes through two linear polarizers (ideal) whose transmission axes make an angle of $60^\circ$ with each other. What is the final transmitted intensity?</p>
           <div class="sc-solution"><p>First polarizer halves unpolarized light: $I_1 = 50.0\ \mathrm{W/m^2}$. Second polarizer follows Malus's law: $I_2 = 50.0\cos^2 60^\circ = (50.0)(0.25) = 12.5\ \mathrm{W/m^2}$.</p></div>
         </div>
 
@@ -501,7 +508,7 @@
           <p class="sc-prompt"><span class="sc-num">Q5.</span> Which term did Maxwell add to Amp&egrave;re's law to make it consistent inside a charging capacitor and predict electromagnetic waves?</p>
           <div class="sc-choices">
             <label class="sc-choice"><input type="radio" name="w11q5" value="a"> Magnetic monopole density $\rho_m$.</label>
-            <label class="sc-choice"><input type="radio" name="w11q5" value="b"> Displacement current $\mu_0\varepsilon_0\,d\Phi_E/dt$.</label>
+            <label class="sc-choice"><input type="radio" name="w11q5" value="b"> Displacement-current contribution $\mu_0\varepsilon_0\,d\Phi_E/dt$ to magnetic circulation.</label>
             <label class="sc-choice"><input type="radio" name="w11q5" value="c"> Hall electric field $E_H$.</label>
             <label class="sc-choice"><input type="radio" name="w11q5" value="d"> Inductive reactance $\omega L$.</label>
           </div>
@@ -509,7 +516,7 @@
         </div>
 
         <div class="sc-item" data-type="text" data-answer="2|twice|double|2x">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> Compared to a completely black absorbing surface, by what factor is the radiation pressure larger on a perfectly reflecting mirror under the same light intensity $I$?</p>
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Compared to a completely black absorbing surface, by what factor is the radiation pressure larger on a perfectly reflecting mirror under the same light intensity $I$ at normal incidence?</p>
           <div class="sc-solution"><p><strong>$2$ (twice as large):</strong> $P_{\text{ref}} = 2I/c$ vs. $P_{\text{abs}} = I/c$, because reflection reverses the wave's momentum.</p></div>
         </div>
       </section>
