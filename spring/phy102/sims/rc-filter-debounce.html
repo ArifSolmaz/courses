@@ -428,11 +428,11 @@
           </div>
           <div class="rich-card">
             <h3>2. Time-Domain RK4 ODE Solver</h3>
-            <p>The top oscilloscope integrates the real-time capacitor ODE <math><mfrac><mrow><mi>d</mi><msub><mi>V</mi><mi>C</mi></msub></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mtext>in</mtext></msub><mo>(</mo><mi>t</mi><mo>)</mo><mo>−</mo><msub><mi>V</mi><mi>C</mi></msub></mrow><mrow><mi>R</mi><mi>C</mi></mrow></mfrac></math> with classical 4th-order Runge–Kutta (RK4) using four weighted slopes per step. The default step size <math><mi>d</mi><mi>t</mi><mo>=</mo><mi>min</mi><mo>(</mo><mi>T</mi><mo>/</mo><mn>600</mn><mo>,</mo><mi>τ</mi><mo>/</mo><mn>200</mn><mo>)</mo></math> resolves both fast contact chatter and slow exponential envelopes to well below 0.5% error, switching to an A-stable exponential integrator in the extreme stiff preview regime (<math><mi>τ</mi><mo>≪</mo><mi>T</mi></math>).</p>
+            <p>The top oscilloscope integrates the real-time capacitor ODE <math><mfrac><mrow><mi>d</mi><msub><mi>V</mi><mi>C</mi></msub></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mtext>in</mtext></msub><mo>(</mo><mi>t</mi><mo>)</mo><mo>−</mo><msub><mi>V</mi><mi>C</mi></msub></mrow><mrow><mi>R</mi><mi>C</mi></mrow></mfrac></math> with classical 4th-order Runge–Kutta (RK4) using four weighted slopes per step. The default step size <math><mi>d</mi><mi>t</mi><mo>=</mo><mi>min</mi><mo>(</mo><mi>T</mi><mo>/</mo><mn>600</mn><mo>,</mo><mi>τ</mi><mo>/</mo><mn>200</mn><mo>)</mo></math> resolves both fast contact chatter and slow exponential envelopes with accuracy depending on the input waveform and step size, switching to an A-stable exponential integrator in the extreme stiff preview regime (<math><mi>τ</mi><mo>≪</mo><mi>T</mi></math>).</p>
           </div>
           <div class="rich-card">
             <h3>3. Cutoff Frequency &amp; −20 dB/decade Roll-Off</h3>
-            <p>At the cutoff frequency <math><msub><mi>f</mi><mi>c</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><mi>R</mi><mi>C</mi></mrow></mfrac></math>, capacitive reactance equals resistance (<math><msub><mi>X</mi><mi>C</mi></msub><mo>=</mo><mi>R</mi></math>), so both LPF and HPF have gain <math><mo>|</mo><mi>H</mi><mo>|</mo><mo>=</mo><mn>1</mn><mo>/</mo><msqrt><mn>2</mn></msqrt><mo>≈</mo><mn>0.707</mn></math> (−3.01 dB, half power) and phase shift <math><mo>∓</mo><mn>45</mn><mo>°</mo></math>. Each decade into the stopband cuts amplitude by <math><mn>10</mn><mo>×</mo></math> (−20 dB/decade).</p>
+            <p>At the cutoff frequency <math><msub><mi>f</mi><mi>c</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><mi>R</mi><mi>C</mi></mrow></mfrac></math>, capacitive reactance equals resistance (<math><msub><mi>X</mi><mi>C</mi></msub><mo>=</mo><mi>R</mi></math>), so both LPF and HPF have gain <math><mo>|</mo><mi>H</mi><mo>|</mo><mo>=</mo><mn>1</mn><mo>/</mo><msqrt><mn>2</mn></msqrt><mo>≈</mo><mn>0.707</mn></math> (−3.01 dB, squared voltage gain 1/2; a power ratio only for equal reference impedances) and phase shift <math><mo>∓</mo><mn>45</mn><mo>°</mo></math>. Far into the stopband, each decade cuts amplitude approximately by <math><mn>10</mn><mo>×</mo></math> (−20 dB/decade).</p>
           </div>
           <div class="rich-card">
             <h3>4. Assumptions, Validity &amp; Hardware Limits</h3>
@@ -940,7 +940,7 @@
       for (let i = 0; i < N; i++) {
         const tMid = state.t + 0.5 * h;
         const vMid = vInAt(tMid);
-        state.Vc = state.Vc * decay + vMid * (1 - decay);
+        state.Vc += (vMid - state.Vc) * (-Math.expm1(-h / tau));
         state.t += h;
         if ((i + 1) % stride === 0 || i === N - 1) {
           trace.push({ t: state.t, vin: vInAt(state.t), vout: vOutOf(state.t, state.Vc) });
@@ -1782,12 +1782,12 @@
     const u = freq / fc;
     const isLPF = filter === "lpf";
     const gain = isLPF ? (1 / Math.sqrt(1 + u * u)) : (u / Math.sqrt(1 + u * u));
-    const gainDb = 20 * Math.log10(Math.max(1e-9, gain));
+    const gainDb = 20 * Math.log10(gain);
     const phaseDeg = isLPF
       ? (-Math.atan(u) * (180 / Math.PI))
-      : (Math.atan(1 / Math.max(1e-12, u)) * (180 / Math.PI));
+      : (Math.atan2(1, u) * (180 / Math.PI));
     const uMin = Math.min(u, 1 / Math.max(1e-12, u));
-    const asympErrPct = (Math.sqrt(1 + uMin * uMin) - 1) * 100;
+    const asympErrPct = 100 * uMin * uMin / (Math.sqrt(1 + uMin * uMin) + 1);
     return { filter, R, C, freq, tau, fc, gain, gainDb, phaseDeg, asympErrPct };
   }
 
