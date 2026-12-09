@@ -282,15 +282,15 @@
         var w = SpringPhy.createWidget("viz-w10-rl", {
           tag: "Interactive lab 10.1",
           title: "RL Transient Lab: Current Rise & Inductive Decay",
-          description: "Compare RL current buildup and flyback-diode decay; inspect tau = L/R and stored magnetic energy 1/2 L I^2.",
-          caption: "Larger inductance L slows the transient; larger resistance R speeds up the time constant tau = L/R."
+          description: "Compare RL current buildup and resistive discharge (also the ideal zero-drop diode limit); inspect tau = L/R and stored magnetic energy 1/2 L I^2.",
+          caption: "Same total resistance in both paths. Larger L increases tau; larger R decreases tau and the initial or final current V0/R. A real diode with forward drop is not modeled here."
         });
         var segMode = w.segmented({
           label: "Mode",
           value: "rise",
           options: [
             ["rise", "Switch-on rise"],
-            ["decay", "Flyback decay"]
+            ["decay", "Resistive decay"]
           ]
         });
         var slL = w.slider({ label: "L", min: 5, max: 100, step: 5, value: 40, unit: "mH", digits: 0 });
@@ -309,12 +309,12 @@
           var mode = segMode.value();
           var L = slL.value() * 1e-3, R = slR.value(), V0 = slV.value();
           var tau = L / R, Imax = V0 / R, tn = slT.value();
-          var Icur = mode === "rise" ? Imax * (1 - Math.exp(-tn)) : Imax * Math.exp(-tn);
+          var Icur = mode === "rise" ? Imax * (-Math.expm1(-tn)) : Imax * Math.exp(-tn);
           var VL = V0 * Math.exp(-tn);
           var UL = 0.5 * L * Icur * Icur;
 
           roTau.set(SpringPhy.fmtSI(tau, "s", 3));
-          roI.set(SpringPhy.fmt(Icur, 2) + " A (I_max=" + SpringPhy.fmt(Imax, 2) + " A)");
+          roI.set(SpringPhy.fmtSI(Icur, "A", 3) + " (V0/R=" + SpringPhy.fmtSI(Imax, "A", 3) + ")");
           roVL.set(SpringPhy.fmt(VL, 2) + " V");
           roU.set(SpringPhy.fmtSI(UL, "J", 3));
 
@@ -329,7 +329,7 @@
           p.frame();
           var pts = SpringPhy.linspace(0, tMaxMs, 120).map(function (tms) {
             var u = (tms * 1e-3) / tau;
-            return [tms, mode === "rise" ? Imax * (1 - Math.exp(-u)) : Imax * Math.exp(-u)];
+            return [tms, mode === "rise" ? Imax * (-Math.expm1(-u)) : Imax * Math.exp(-u)];
           });
           p.fillUnder(pts);
           p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
@@ -347,7 +347,7 @@
           tag: "Interactive lab 10.2",
           title: "Series RLC Resonance, Q Factor & Damped Free Response",
           description: "Toggle between driven AC resonance curve I_rms(f) and free damped transient q(t); vary R to watch Q sharpen or damp.",
-          caption: "Lower R sharpens the AC resonance peak (higher Q) and prolongs underdamped ringing."
+          caption: "Lower R sharpens driven current resonance and can prolong free ringing. Dots mark half-power frequencies; free response uses exact source-free solutions for all damping regimes."
         });
         var segView = w.segmented({
           label: "View",
@@ -375,7 +375,8 @@
           var w0 = 1 / Math.sqrt(L * C);
           var f0 = w0 / (2 * Math.PI);
           var Q = (w0 * L) / R;
-          var regime = Q > 0.505 ? "Underdamped" : (Q < 0.495 ? "Overdamped" : "Critical");
+          var alpha = R/(2*L), disc = w0*w0-alpha*alpha;
+          var regime = Math.abs(disc) <= 1e-12*w0*w0 ? "Critical" : (disc>0 ? "Underdamped" : "Overdamped");
           var wf = 2 * Math.PI * f;
           var XL = wf * L, XC = 1 / (wf * C);
           var Z = Math.hypot(R, XL - XC);
@@ -383,46 +384,60 @@
           var pf = R / Z;
 
           roF0.set(SpringPhy.fmt(f0, 1) + " Hz");
-          roQ.set("Q=" + SpringPhy.fmt(Q, 2) + " (" + regime + ")");
+          roQ.set("Q=" + SpringPhy.fmt(Q, 3) + " (" + regime + ")");
           roZ.set(SpringPhy.fmt(Z, 1) + " \u03a9");
           roPhi.set(SpringPhy.fmt(phiDeg, 1) + "\u00b0 (pf=" + SpringPhy.fmt(pf, 2) + ")");
 
           if (view === "ac") {
             var Vrms = 10; // 10 V drive
             var Ipeak = Vrms / R;
+            var bw = R/(2*Math.PI*L);
+            var fHigh = (Math.hypot(bw,2*f0)+bw)/2;
+            var fLow = f0*f0/fHigh;
+            var fEnd = Math.max(300,1.15*fHigh,1.2*f0,f);
             var p = s.plot({
-              xlim: [20, 300], ylim: [0, Ipeak * 1.15],
-              xticks: [20, 60, 100, 150, 200, 250, 300],
+              xlim: [0, fEnd], ylim: [0, Ipeak * 1.15],
+              xticks: [0,1,2,3,4].map(function(k){return Number((fEnd*k/4).toPrecision(3));}),
               yticks: [0, Number((Ipeak * 0.5).toFixed(2)), Number(Ipeak.toFixed(2))],
               xlabel: "Driving frequency f (Hz)", ylabel: "I_rms (A) for 10 V",
               title: "Driven RLC resonance curve (peak at f0 = " + SpringPhy.fmt(f0, 1) + " Hz)"
             });
             p.frame();
-            var pts = SpringPhy.linspace(20, 300, 180).map(function (fv) {
+            var frequencies = SpringPhy.linspace(0,fEnd,300).concat(SpringPhy.linspace(fLow,fHigh,120),[f0,f,fLow,fHigh]).sort(function(a,b){return a-b;});
+            var pts = frequencies.map(function (fv) {
+              if(fv===0) return [0,0];
               var ww = 2 * Math.PI * fv;
               var zv = Math.hypot(R, ww * L - 1 / (ww * C));
               return [fv, Vrms / zv];
             });
             p.fillUnder(pts);
             p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
-            if (f0 >= 20 && f0 <= 300) p.vline(f0, { color: s.col("--muted", "#57534d") });
+            p.vline(f0, { color: s.col("--muted", "#57534d") });
+            p.dot(fLow,Ipeak/Math.SQRT2,{color:s.col("--muted","#57534d"),r:3});
+            p.dot(fHigh,Ipeak/Math.SQRT2,{color:s.col("--muted","#57534d"),r:3});
             p.dot(f, Vrms / Z, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "f" });
           } else {
-            // Free damped RK4 for normalized q(0)=1, i(0)=0
-            var T0 = 1 / f0;
-            var tEnd = Math.min(0.15, Math.max(0.03, 5 * T0));
-            var sol = SpringPhy.rk4(function (t, y) {
-              return [y[1], -(R / L) * y[1] - (1 / (L * C)) * y[0]];
-            }, [1, 0], 0, tEnd, 260);
+            // Exact normalized free response q(0)/Q_initial=1, i(0)=0.
+            var T0 = 1/f0;
+            var slowRate = disc<0 ? w0*w0/(alpha+Math.sqrt(-disc)) : alpha;
+            var tEnd = Math.max(5*T0,5/slowRate);
+            if(disc>0 && regime!=="Critical") tEnd=Math.max(tEnd,3*2*Math.PI/Math.sqrt(disc));
+            function qNorm(t){
+              if(regime==="Critical") return Math.exp(-alpha*t)*(1+alpha*t);
+              if(disc>0){var wd=Math.sqrt(disc);return Math.exp(-alpha*t)*(Math.cos(wd*t)+alpha*t*(Math.abs(wd*t)<1e-7?1:Math.sin(wd*t)/(wd*t)));}
+              var beta=Math.sqrt(-disc), slow=-w0*w0/(alpha+beta), fast=-alpha-beta;
+              return Math.exp(slow*t)*(1+slow*Math.expm1((fast-slow)*t)/(slow-fast));
+            }
+            var qpts=SpringPhy.linspace(0,tEnd,Math.max(300,Math.ceil(tEnd*f0*40))).map(function(t){return [t*1000,qNorm(t)];});
             var pF = s.plot({
               xlim: [0, tEnd * 1e3], ylim: [-1.1, 1.1],
               xticks: [0, Number((tEnd * 500).toFixed(1)), Number((tEnd * 1e3).toFixed(1))],
               yticks: [-1, 0, 1],
-              xlabel: "Time t (ms)", ylabel: "q(t) / Q0",
+              xlabel: "Time t (ms)", ylabel: "q(t) / initial charge",
               title: "Free RLC response (" + regime + ", R_crit = " + SpringPhy.fmt(2 * Math.sqrt(L / C), 1) + " \u03a9)"
             });
             pF.frame();
-            var qpts = sol.map(function (st) { return [st.t * 1e3, st.y[0]]; });
+            
             pF.curve(qpts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
           }
         });
