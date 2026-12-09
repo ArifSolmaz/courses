@@ -155,7 +155,7 @@
             <p><strong>1. Configuration &amp; Law.</strong> Light enters the flat fiber end at the acceptance half-angle $\theta_{\text{acc}}$ measured from the fiber axis, refracts to $\theta_r$ inside the core, and hits the core-cladding wall at $90^\circ - \theta_r \ge \theta_c$.</p>
             <p><strong>2. Symbolic derivation.</strong> $\sin\theta_c = n_2/n_1$, so $\cos\theta_c = \sqrt{1 - (n_2/n_1)^2}$. At the air-core end face, $n_0\sin\theta_{\text{acc}} = n_1\sin(90^\circ - \theta_c) = n_1\cos\theta_c = \sqrt{n_1^2 - n_2^2} = \mathrm{NA}$.</p>
             <p><strong>3. Prediction with SI units.</strong></p>
-            <p>$$\theta_c = \arcsin\!\left(\frac{1.44}{1.48}\right) = 76.7^\circ$$
+            <p>$$\theta_c = \arcsin\!\left(\frac{1.44}{1.48}\right) \approx 76.6^\circ$$
             $$\mathrm{NA} = \sqrt{1.48^2 - 1.44^2} = 0.342, \qquad \theta_{\text{acc}} = \arcsin(0.342) = 20.0^\circ$$</p>
             <p><strong>4. Verify.</strong> For meridional rays, the acceptance cone has a half-angle of about $20.0^\circ$ and a full angle of about $40.0^\circ$. The limiting ray reaches the critical angle; rays strictly inside the cone satisfy TIR at the ideal core-cladding interface. The numerical aperture is dimensionless, not an angle.</p>
           </details>
@@ -251,8 +251,8 @@
         var w = SpringPhy.createWidget("viz-w12-lens", {
           tag: "Interactive lab 12.1",
           title: "Thin Lens Ray-Tracing & Image Formation Lab",
-          description: "Switch between converging and diverging lenses and move object distance d_o across 2f and f to watch the principal rays and image flip.",
-          caption: "Green arrow = object; blue/orange rays = principal rays (dashed = virtual back-extensions); orange arrow = image."
+          description: "Switch between converging and diverging lenses and vary signed object distance s (positive for this real object) to explore finite images and the focal-plane limit.",
+          caption: "Green arrow = object; blue, purple and muted rays = principal rays; dashed lines = backward extensions; orange arrow = image. The diagram uses paraxial optics; steep rays illustrate the ideal model rather than real lens aberrations."
         });
         var segType = w.segmented({
           label: "Lens",
@@ -263,11 +263,11 @@
           ]
         });
         var slF  = w.slider({ label: "|f|", min: 4, max: 14, step: 1, value: 8, unit: "cm", digits: 0 });
-        var slDo = w.slider({ label: "Object d_o", min: 3, max: 28, step: 0.5, value: 16, unit: "cm", digits: 1 });
+        var slDo = w.slider({ label: "Object s", min: 3, max: 28, step: 0.5, value: 16, unit: "cm", digits: 1 });
         var slHo = w.slider({ label: "Height h_o", min: 2, max: 6, step: 0.5, value: 4, unit: "cm", digits: 1 });
         w.button("Reset", function () { w.reset(); });
 
-        var roDi   = w.readout("Image d_i", "");
+        var roDi   = w.readout("Image s′", "");
         var roM    = w.readout("Mag m", "");
         var roHi   = w.readout("Height h_i", "");
         var roKind = w.readout("Image type", "");
@@ -278,15 +278,15 @@
           var d0 = slDo.value();
           var h0 = slHo.value();
           var denom = (1 / f) - (1 / d0);
-          var atFocus = Math.abs(denom) < 1e-4;
+          var atFocus = f>0 && Math.abs(d0-f)<=1e-12*Math.max(d0,Math.abs(f));
           var di = atFocus ? Infinity : 1 / denom;
           var m = atFocus ? Infinity : -di / d0;
           var hi = atFocus ? Infinity : m * h0;
 
           if (atFocus) {
             roDi.set("\u221e (at focus)");
-            roM.set("\u221e");
-            roHi.set("\u221e");
+            roM.set("Undefined (no finite image)");
+            roHi.set("No finite height");
             roKind.set("Parallel rays — no finite image");
           } else {
             roDi.set(SpringPhy.fmt(di, 2) + " cm");
@@ -305,8 +305,8 @@
           p.frame();
           p.drawLens(0, 0, 16, f);
           // Focal points
-          p.dot(-Math.abs(f), 0, { r: 3.5, color: s.col("--muted", "#57534d"), label: "F" });
-          p.dot( Math.abs(f), 0, { r: 3.5, color: s.col("--muted", "#57534d"), label: "F'" });
+          p.dot(-f, 0, { r: 3.5, color: s.col("--muted", "#57534d"), label: "F" });
+          p.dot(f, 0, { r: 3.5, color: s.col("--muted", "#57534d"), label: "F′" });
 
           // Object arrow at x = -d0
           p.arrow(-d0, 0, -d0, h0, { color: s.col("--green", "#15803d"), width: 3, head: 9 });
@@ -326,6 +326,18 @@
             p.ray([[0, 0], [di, hi]], { color: s.col("--purple", "#6d28d9"), width: 1.3, dash: [4, 4] });
           }
 
+          // Ray 3: incoming line through (or aimed at) the object-side focal point x=-f.
+          if (!atFocus) {
+            var yLens = h0*f/(f-d0);
+            if (Math.abs(yLens)<=8) {
+              var opt={color:s.col("--muted","#57534d"),width:1.4};
+              p.ray([[-d0,h0],[0,yLens],[30,yLens]],opt);
+              if(di<0) p.ray([[0,yLens],[di,hi]],{color:s.col("--muted","#57534d"),width:1.2,dash:[4,4]});
+            }
+          }
+          if (!atFocus && (Math.abs(di)>30 || Math.abs(hi)>10)) {
+            p.text(0,-8.8,"Image outside diagram; see readouts",{align:"center",weight:600});
+          }
           // Draw image arrow if within view
           if (isFinite(di) && Math.abs(di) <= 30 && Math.abs(hi) <= 10) {
             p.arrow(di, 0, di, hi, { color: s.col("--accent-2", "#c2410c"), width: 3, head: 9 });
@@ -343,7 +355,7 @@
           tag: "Interactive lab 12.2",
           title: "Snell's Law & Total Internal Reflection (TIR) Explorer",
           description: "Set refractive indices n1 (top medium) and n2 (bottom medium) and sweep incident angle theta1 past the critical angle.",
-          caption: "When n1 > n2 and theta1 >= theta_c, the refracted ray disappears and 100% of the light reflects (TIR)."
+          caption: "At the critical angle the limiting refracted ray is tangent to the interface; above it there is no propagating transmitted ray. Ray lengths and widths do not encode Fresnel power."
         });
         var slN1 = w.slider({ label: "n1 (top)", min: 1.00, max: 2.00, step: 0.02, value: 1.50, unit: "", digits: 2 });
         var slN2 = w.slider({ label: "n2 (bottom)", min: 1.00, max: 2.00, step: 0.02, value: 1.00, unit: "", digits: 2 });
@@ -361,16 +373,18 @@
           var sin2 = (n1 / n2) * Math.sin(t1);
           var hasTc = n1 > n2;
           var tcDeg = hasTc ? Math.asin(n2 / n1) * 180 / Math.PI : NaN;
-          var isTIR = sin2 > 1;
+          var isTIR = sin2 > 1+1e-12;
+          var critical = hasTc && Math.abs(sin2-1)<=1e-12;
+          var t2 = isTIR ? NaN : Math.asin(Math.min(1,Math.max(-1,sin2)));
 
           roTc.set(hasTc ? SpringPhy.fmt(tcDeg, 1) + "\u00b0" : "None (n1 \u2264 n2)");
           if (isTIR) {
             roT2.set("None (TIR)");
             roSt.set("Total internal reflection");
           } else {
-            var t2Deg = Math.asin(sin2) * 180 / Math.PI;
+            var t2Deg = t2 * 180 / Math.PI;
             roT2.set(SpringPhy.fmt(t2Deg, 1) + "\u00b0");
-            roSt.set(n2 > n1 ? "Bends toward normal" : "Bends away from normal");
+            roSt.set(critical ? "Critical: tangent ray" : (t1Deg===0 || n1===n2 ? "No angular deviation" : (n2>n1?"Bends toward normal":"Bends away from normal")));
           }
 
           var p = s.plot({
@@ -379,7 +393,7 @@
             grid: false, xlabel: "Interface (y = 0)", ylabel: "Normal (x = 0)",
             title: "Ray refraction at n1 = " + SpringPhy.fmt(n1, 2) + " \u2192 n2 = " + SpringPhy.fmt(n2, 2)
           });
-          // Tint denser medium subtly
+          // Tint higher-index medium subtly
           var ctx = s.ctx;
           ctx.save();
           ctx.fillStyle = "rgba(3,105,161,0.08)";
@@ -394,10 +408,9 @@
           var L = 0.92;
           p.arrow(-L * Math.sin(t1), L * Math.cos(t1), 0, 0, { color: s.col("--accent", "#0369a1"), width: 2.5 });
           // Reflected ray to top-right
-          p.arrow(0, 0, L * Math.sin(t1), L * Math.cos(t1), { color: isTIR ? s.col("--accent-2", "#c2410c") : s.col("--muted", "#777"), width: isTIR ? 2.8 : 1.5 });
+          if(n1!==n2) p.arrow(0, 0, L * Math.sin(t1), L * Math.cos(t1), { color: isTIR ? s.col("--accent-2", "#c2410c") : s.col("--muted", "#777"), width: isTIR ? 2.8 : 1.5 });
           // Refracted ray to bottom-right
           if (!isTIR) {
-            var t2 = Math.asin(sin2);
             p.arrow(0, 0, L * Math.sin(t2), -L * Math.cos(t2), { color: s.col("--accent-2", "#c2410c"), width: 2.5 });
           }
           p.text(-1.25, 0.82, "n1 = " + SpringPhy.fmt(n1, 2), { weight: 600 });
