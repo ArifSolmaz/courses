@@ -467,7 +467,7 @@
           </div>
           <div class="rich-card">
             <h3>Computation Method</h3>
-            <p>Steady-state AC impedance, current, phase, and average power are evaluated analytically in pure function <code>computeModel(inputs)</code>. The free-damping capacitor voltage <math><msub><mi>V</mi><mi>C</mi></msub><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><mi>q</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>/</mo><mi>C</mi></math> is integrated numerically with <strong>4th-order Runge-Kutta (RK4)</strong> on <math><mo>(</mo><mi>q</mi><mo>,</mo><mi>I</mi><mo>)</mo></math> using adaptive step <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mi>min</mi><mo>(</mo><mfrac><msub><mi>T</mi><mn>0</mn></msub><mn>120</mn></mfrac><mo>,</mo><mfrac><mi>L</mi><mrow><mn>40</mn><mi>R</mi></mrow></mfrac><mo>)</mo></math>, achieving well under 0.5% error under step halving.</p>
+            <p>Steady-state AC impedance, current, phase, and average power are evaluated analytically in pure function <code>computeModel(inputs)</code>. The free-damping capacitor voltage <math><msub><mi>V</mi><mi>C</mi></msub><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><mi>q</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>/</mo><mi>C</mi></math> is integrated numerically with <strong>4th-order Runge-Kutta (RK4)</strong> on <math><mo>(</mo><mi>q</mi><mo>,</mo><mi>I</mi><mo>)</mo></math> using a parameter-dependent default step <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mi>min</mi><mo>(</mo><mfrac><msub><mi>T</mi><mn>0</mn></msub><mn>120</mn></mfrac><mo>,</mo><mfrac><mi>L</mi><mrow><mn>40</mn><mi>R</mi></mrow></mfrac><mo>)</mo></math>. Accuracy depends on the selected step size and damping; compare with the analytical reference and repeat with smaller steps.</p>
           </div>
         </div>
 
@@ -509,7 +509,7 @@
 
           <div class="rich-card">
             <h3>Approximation Error: RK4 Step Convergence</h3>
-            <p>Percent error between RK4 free-response <math><msub><mi>V</mi><mi>C</mi></msub><mo>(</mo><msub><mi>T</mi><mn>0</mn></msub><mo>)</mo></math> and the exact analytical solution versus step ratio <math><mi>Δ</mi><mi>t</mi><mo>/</mo><msub><mi>T</mi><mn>0</mn></msub></math> (log X; 5% error threshold marked).</p>
+            <p>Absolute voltage error normalized by the initial voltage, comparing RK4 free-response <math><msub><mi>V</mi><mi>C</mi></msub><mo>(</mo><msub><mi>T</mi><mn>0</mn></msub><mo>)</mo></math> and the exact analytical solution versus step ratio <math><mi>Δ</mi><mi>t</mi><mo>/</mo><msub><mi>T</mi><mn>0</mn></msub></math> (log X; 5% error threshold marked).</p>
             <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="RK4 free RLC convergence error versus time step"></canvas>
           </div>
         </div>
@@ -546,7 +546,7 @@
               <p><strong>Setup:</strong> Defaults (<math><mi>L</mi><mo>=</mo><mn>50</mn><mspace width="0.2em"/><mtext>mH</mtext></math>, <math><mi>C</mi><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>µF</mtext></math> so <math><msub><mi>R</mi><mtext>crit</mtext></msub><mo>=</mo><mn>141</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>).</p>
               <div class="exp-pred"><strong>Predict first:</strong> As you raise <math><mi>R</mi></math> past 141 Ω, what happens to the zero-crossings of the blue free-response curve <math><msub><mi>V</mi><mi>C</mi></msub><mo>(</mo><mi>t</mi><mo>)</mo></math>?</div>
               <p><strong>Try it:</strong> Increase Resistance <math><mi>R</mi></math> smoothly to 142 Ω and then to 260 Ω, watching the <em>Free Regime</em> readout.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p>At <math><mi>R</mi><mo>≈</mo><mn>141</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> (<math><mi>Q</mi><mo>=</mo><mn>0.5</mn></math>), the blue curve aligns with the dashed green critically damped curve and decays to zero as fast as possible with zero overshoot. Above 141 Ω it turns sluggishly overdamped.</p></details>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Near <math><mi>R</mi><mo>≈</mo><mn>141</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> (<math><mi>Q</mi><mo>=</mo><mn>0.5</mn></math>), the blue curve approaches the dashed green critically damped reference. Exact critical damping is at R = 2√(L/C); for the stated initial conditions it is the boundary between oscillatory and nonoscillatory relaxation. Above the exact critical resistance, the free response is overdamped.</p></details>
             </div>
             <div class="exp-card">
               <div class="exp-title">3. Phase Sign &amp; Power Factor Off Resonance</div>
@@ -565,7 +565,7 @@
           </div>
           <div class="rich-card">
             <h3>Mechatronics &amp; Engineering Link</h3>
-            <p>Series RLC resonance powers wireless inductive chargers for mobile robots and RFID tags by canceling coil reactance at <math><msub><mi>f</mi><mn>0</mn></msub></math>, while the exact same second-order ODE governs mass-spring-damper actuators and PID servo tuning around critical damping (<math><mi>Q</mi><mo>=</mo><mn>0.5</mn></math>).</p>
+            <p>Series RLC resonance powers wireless inductive chargers for mobile robots and RFID tags by canceling coil reactance at <math><msub><mi>f</mi><mn>0</mn></msub></math>, while an analogous linear second-order ODE describes ideal mass-spring-damper systems and can approximate some closed-loop servo responses near critical damping (<math><mi>Q</mi><mo>=</mo><mn>0.5</mn></math>).</p>
           </div>
         </div>
       </div>
@@ -616,8 +616,10 @@
     const phaseDeg = Math.atan2(XL - XC, R) * (180 / Math.PI);
     const powerFactor = R / Z;
     const Pavg = Irms * Vrms * powerFactor;
-    const bw = f0 / Math.max(Q, 1e-9);
-    return { omega0, f0, Q, Rcrit, XL, XC, Z, Irms, phaseDeg, powerFactor, Pavg, bw };
+    const bw = R/(2*Math.PI*L);
+    const fHigh=(Math.hypot(bw,2*f0)+bw)/2;
+    const fLow=f0*f0/fHigh;
+    return { omega0, f0, Q, Rcrit, XL, XC, Z, Irms, phaseDeg, powerFactor, Pavg, bw, fLow, fHigh };
   }
 
   function evalAC(f = state.freq, R = state.R) {
@@ -648,19 +650,21 @@
     state.t += dt;
   }
 
-  function freeAnalyticVc(t, R) {
+  function freeAnalyticVc(t, R, initialV=state.Vrms) {
     // Exact free response Vc(t) = q(t)/C starting from Vc(0) = Vrms, I(0) = 0
     const alpha = R / (2 * state.L);
     const w0 = 1 / Math.sqrt(state.L * state.C);
     const disc = w0 * w0 - alpha * alpha;
-    if (disc > 1e-6 * w0 * w0) {
+    if (disc > 1e-12 * w0 * w0) {
       const wd = Math.sqrt(disc);
-      return state.Vrms * Math.exp(-alpha * t) * (Math.cos(wd * t) + (alpha / wd) * Math.sin(wd * t));
-    } else if (disc < -1e-6 * w0 * w0) {
+      const u=wd*t;
+      return initialV*Math.exp(-alpha*t)*(Math.cos(u)+alpha*t*(Math.abs(u)<1e-7?1:Math.sin(u)/u));
+    } else if (disc < -1e-12 * w0 * w0) {
       const b = Math.sqrt(-disc);
-      return state.Vrms * Math.exp(-alpha * t) * (Math.cosh(b * t) + (alpha / b) * Math.sinh(b * t));
+      const slow=-w0*w0/(alpha+b), fast=-alpha-b;
+      return initialV*Math.exp(slow*t)*(1+slow*Math.expm1((fast-slow)*t)/(slow-fast));
     }
-    return state.Vrms * (1 + alpha * t) * Math.exp(-alpha * t);
+    return initialV * (1 + alpha * t) * Math.exp(-alpha * t);
   }
 
   function freeSpan() {
@@ -1039,8 +1043,8 @@
   }
 
   function bodeFreqAxis(m, x0, pw) {
-    const fMin = Math.max(1, Math.min(m.f0 / 5, state.freq * 0.75));
-    const fMax = Math.max(m.f0 * 5, state.freq * 1.35, fMin * 10);
+    const fMin = Math.max(1e-9, Math.min(m.fLow*0.8,m.f0/5,state.freq*0.75));
+    const fMax = Math.max(m.fHigh*1.2,m.f0*5,state.freq*1.35,fMin*10);
     const logMin = Math.log10(fMin);
     const logMax = Math.log10(fMax);
     const span = Math.max(1e-6, logMax - logMin);
@@ -1052,7 +1056,8 @@
       pts.push(Math.pow(10, logMin + (i / Np) * span));
     }
     // Adaptive multi-scale sampling around f0 covering both main BW and 2Q (--R/2) peak
-    const bw = m.f0 / Math.max(0.5, m.Q);
+    const bw = m.bw;
+    pts.push(m.fLow,m.fHigh);
     const bwCmp = bw * 0.5;
     if (m.f0 > fMin && m.f0 < fMax) pts.push(m.f0);
     if (state.freq > fMin && state.freq < fMax) pts.push(state.freq);
@@ -1593,7 +1598,7 @@
     const mount = document.getElementById("formulasMount");
     if (!mount) return;
     const m = computeModel();
-    const regime = Math.abs(state.R - m.Rcrit) / m.Rcrit < 0.03
+    const regime = Math.abs(state.R - m.Rcrit) / m.Rcrit <= 1e-12
       ? "Critical"
       : (state.R < m.Rcrit ? "Underdamped" : "Overdamped");
     const phiSign = m.phaseDeg > 0.05 ? "+" : m.phaseDeg < -0.05 ? "−" : "";
@@ -1662,7 +1667,7 @@
       {
         title: "Critical Damping Resistance (R<sub>crit</sub>)",
         formula: mBlock(`${mSubT("R","crit")}<mo>=</mo><mn>2</mn>${mSqrt(mFrac(`<mi>L</mi>`, `<mi>C</mi>`))}`),
-        syms: `<dt>Regime</dt><dd>Current free-decay state: ${regime} (R ${state.R < m.Rcrit ? "&lt;" : "&gt;"} R<sub>crit</sub>)</dd>`,
+        syms: `<dt>Regime</dt><dd>Current free-decay state: ${regime} (R ${regime==="Critical" ? "=" : (state.R < m.Rcrit ? "&lt;" : "&gt;")} R<sub>crit</sub>)</dd>`,
         sub: mAlign([
           [mSubT("R","crit"), `<mo>=</mo><mn>2</mn>${mSqrt(mFrac(mBaseSI(state.L,"H"), mBaseSI(state.C,"F")))}`],
           ["", `<mo>=</mo>${mVal(fmtSI(m.Rcrit,"Ω"))}`]
@@ -1856,11 +1861,14 @@
 
   function rk4RlcErrPct(dtFrac) {
     const T0 = 2 * Math.PI * Math.sqrt(state.L * state.C);
-    const nSteps = Math.max(2, Math.round(1 / dtFrac));
-    const h = T0 / nSteps;
-    let q = state.C * Math.max(1, state.Vrms), I = 0;
+    if (!(dtFrac>0)) return NaN;
+    const nSteps=Math.floor(1/dtFrac);
+    const rem=Math.max(0,1-nSteps*dtFrac);
+    const initialV=1;
+    let q=state.C*initialV,I=0;
     const R = state.R, L = state.L, C = state.C;
-    for (let i = 0; i < nSteps; i++) {
+    for (let i=0;i<nSteps+(rem>0?1:0);i++) {
+      const h=T0*(i<nSteps?dtFrac:rem);
       const k1q = I, k1I = -(R / L) * I - q / (L * C);
       const q2 = q + 0.5 * h * k1q, I2 = I + 0.5 * h * k1I;
       const k2q = I2, k2I = -(R / L) * I2 - q2 / (L * C);
@@ -1872,9 +1880,8 @@
       I += (h / 6) * (k1I + 2 * k2I + 2 * k3I + k4I);
     }
     const vcNum = q / C;
-    const vcEx = freeAnalyticVc(T0, R);
-    const vRef = Math.max(1, state.Vrms);
-    return Math.min(100, (Math.abs(vcNum - vcEx) / vRef) * 100);
+    const vcEx=freeAnalyticVc(T0,R,initialV);
+    return 100*Math.abs(vcNum-vcEx)/initialV;
   }
 
   function computeAutoLogY(ys, logXOn) {
@@ -2001,7 +2008,7 @@
   function updateUI() {
     const m = evalAC();
     recordSensitivity(m);
-    const regime = Math.abs(state.R - m.Rcrit) / m.Rcrit < 0.03
+    const regime = Math.abs(state.R - m.Rcrit) / m.Rcrit <= 1e-12
       ? "Critical"
       : (state.R < m.Rcrit ? "Underdamped" : "Overdamped");
     document.getElementById("roF0Q").textContent = fmtSI(m.f0, "Hz") + "/" + fmtSig(m.Q, 3);
