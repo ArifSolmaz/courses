@@ -482,7 +482,7 @@
                   <option value="theta2Deg" selected>Refracted θ₂ (°)</option>
                   <option value="reflectancePct">Reflectance R (%)</option>
                   <option value="thetaCritDeg">Critical angle (°)</option>
-                  <option value="naDisplay">Fiber NA</option>
+                  <option value="naDisplay">Intrinsic fiber NA</option>
                   <option value="acceptDeg">Acceptance angle (°)</option>
                 </select>
               </div>
@@ -504,7 +504,7 @@
               <mi>sin</mi><msub><mi>θ</mi><mi>c</mi></msub><mo>=</mo><mfrac><msub><mi>n</mi><mn>2</mn></msub><msub><mi>n</mi><mn>1</mn></msub></mfrac>
             </math>
             <math display="block">
-              <mtext>NA</mtext><mo>∝</mo><msqrt><msubsup><mi>n</mi><mn>1</mn><mn>2</mn></msubsup><mo>−</mo><msubsup><mi>n</mi><mn>2</mn><mn>2</mn></msubsup></msqrt>
+              <mtext>NA</mtext><mo>=</mo><msqrt><msubsup><mi>n</mi><mn>1</mn><mn>2</mn></msubsup><mo>−</mo><msubsup><mi>n</mi><mn>2</mn><mn>2</mn></msubsup></msqrt>
             </math>
           </div>
 
@@ -886,7 +886,7 @@
     const thetaCritDeg = canTir ? Math.asin(n2 / n1) * RAD : NaN;
     const NA = canTir ? Math.sqrt(Math.max(0, n1 * n1 - n2 * n2)) : 0.0;
     const naDisplay = Math.min(1.0, NA);
-    const naLimited = canTir && NA > 1.0 + 1e-9;
+    const naLimited = canTir && NA > 1.0;
     const acceptDeg = Math.asin(naDisplay) * RAD;
 
     let theta2Deg = 0;
@@ -915,7 +915,7 @@
       wallAngleDeg = 90.0 - theta2Deg;
       axial = theta1Deg===0;
       critical = !axial && canTir && Math.abs(wallAngleDeg-thetaCritDeg)<=1e-10;
-      const guided = canTir && (wallAngleDeg >= thetaCritDeg - 1e-10);
+      const guided = canTir && (wallAngleDeg >= thetaCritDeg - 1e-10); // axial case never reaches wall
       tir = guided ? 1 : 0;
       if (guided) {
         reflectance = 1.0;
@@ -1254,8 +1254,8 @@
       markDrawn("tir_badge");
     } else {
       const txt = narrow
-        ? `REFRACT R=${(ph.reflectance * 100).toFixed(1)}%`
-        : `REFRACTED (R=${(ph.reflectance * 100).toFixed(1)}%, T=${((1 - ph.reflectance) * 100).toFixed(1)}%)`;
+        ? `${ph.critical?"CRITICAL":"REFRACT"} R=${(ph.reflectance * 100).toFixed(1)}%`
+        : `${ph.critical?"TANGENT LIMIT":"REFRACTED"} (R=${(ph.reflectance * 100).toFixed(1)}%, T=${((1 - ph.reflectance) * 100).toFixed(1)}%)`;
       placer.place(txt, 10, 18, {
         font: "700 12px ui-monospace, monospace", color: "#0369a1", bg: "#e0f2fe", border: "#0369a1",
         align: "left", padX: 8, padY: 4, offsets: [[0, 0]]
@@ -1471,7 +1471,9 @@
 
     // --- PLACE LABELS VIA LabelPlacer (all >= 12px) ---
     // 1. Top status badge
-    if (ph.tir) {
+    if (ph.axial || ph.critical) {
+      placer.place(ph.axial?"AXIAL RAY — NO WALL HIT":"CRITICAL-ANGLE LIMIT",10,18,{font:"700 12px system-ui",align:"left",color:"#475569",bg:"#f1f5f9"});
+    } else if (ph.tir) {
       const txt = narrow
         ? `GUIDED (θ_{wall}=${ph.wallAngleDeg.toFixed(0)}° ≥ θ_{c}=${ph.thetaCritDeg.toFixed(0)}°)`
         : `GUIDED BY TIR (θ_{wall}=${ph.wallAngleDeg.toFixed(1)}° ≥ θ_{c}=${ph.thetaCritDeg.toFixed(1)}°)`;
@@ -1769,7 +1771,7 @@
 
     const naSub = ph.n1 > ph.n2
       ? mAlign([
-          [`<mtext>NA</mtext>`, `<mo>=</mo><mi>min</mi><mo>(</mo><mn>1</mn><mo>,</mo>` + mSqrt(`<msup><mn>${ph.n1.toFixed(2)}</mn><mn>2</mn></msup><mo>−</mo><msup><mn>${ph.n2.toFixed(2)}</mn><mn>2</mn></msup>`) + `<mo>)</mo>`],
+          [`<mtext>NA</mtext>`, `<mo>=</mo>` + mSqrt(`<msup><mn>${ph.n1.toFixed(2)}</mn><mn>2</mn></msup><mo>−</mo><msup><mn>${ph.n2.toFixed(2)}</mn><mn>2</mn></msup>`)],
           ["", `<mo>=</mo>${mVal(ph.NA.toFixed(3))}`]
         ]) +
         mAlign([
@@ -1786,8 +1788,10 @@
       `<div class="work-sub">${naSub}</div></div>`;
 
     let reflSub;
-    if (ph.tir) {
-      reflSub = mBlock(`<mi>R</mi><mo>=</mo><mn>100</mn><mo>%</mo>`) + mBlock(`<mtext>(Total Internal Reflection)</mtext>`);
+    if (isFiber && ph.axial) {
+      reflSub=mBlock(`<mtext>Not applicable: axial ray does not meet the wall.</mtext>`);
+    } else if (ph.tir || ph.critical) {
+      reflSub = mBlock(`<mi>R</mi><mo>=</mo><mn>100</mn><mo>%</mo>`) + mBlock(`<mtext>${ph.critical?"Critical-angle limit":"Total Internal Reflection"}</mtext>`);
     } else {
       const a1 = isFiber ? ph.wallAngleDeg * DEG : ph.theta1Deg * DEG;
       const a2 = isFiber ? Math.asin(Math.min(1, (ph.n1 / ph.n2) * Math.sin(a1))) : ph.theta2Deg * DEG;
@@ -1975,7 +1979,7 @@
       roTir.textContent = ph.axial ? (ph.n1>ph.n2?"AXIAL (no wall hit)":"AXIAL (not confined)") : ph.critical ? "LIMITING RAY" : ph.tir ? "GUIDED" : "NOT TIR-GUIDED";
       roTir.className = "ro-v " + (ph.tir ? "good" : "warn");
       roNA.textContent = ph.NA.toFixed(3);
-      roAcc.textContent = ph.naLimited ? "90.0° (all)" : `${fmtSig(ph.acceptDeg, 3)}°`;
+      roAcc.textContent = ph.n1<=ph.n2 ? "None (no TIR cone)" : ph.naLimited ? "90° (limiting)" : `${fmtSig(ph.acceptDeg, 3)}°`;
       const fKey = ph.naLimited ? "fiber-lim" : (ph.n1 > ph.n2 ? "fiber-ok" : "fiber-no");
       if (lastNoteKey !== fKey) {
         if (ph.naLimited) {
