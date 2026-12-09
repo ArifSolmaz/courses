@@ -417,7 +417,7 @@
             <math display="block">
               <msub><mi>V</mi><mi>L</mi></msub><mo>=</mo><mo>−</mo><msub><mi>I</mi><mn>0</mn></msub><mrow><mo>(</mo><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>)</mo></mrow>
             </math>
-            <p class="note-sub">A flyback diode (<math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>→</mo><mn>0</mn></math>) clamps <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo><mo>≤</mo><msub><mi>V</mi><mn>0</mn></msub></math> while safely draining magnetic energy <math><msub><mi>U</mi><mi>B</mi></msub></math>.</p>
+            <p class="note-sub">An ideal zero-drop flyback diode (<math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>→</mo><mn>0</mn></math>) clamps <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo><mo>≤</mo><msub><mi>V</mi><mn>0</mn></msub></math> in this ideal model while dissipating magnetic energy <math><msub><mi>U</mi><mi>B</mi></msub></math>.</p>
           </div>
         </div>
 
@@ -445,15 +445,15 @@
           <div class="rich-card">
             <h3>Validity Limits</h3>
             <ul>
-              <li><strong>Open-switch breakdown (<math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>→</mo><mi>∞</mi></math>):</strong> In real hardware without a flyback path, stray capacitance <math><msub><mi>C</mi><mi>p</mi></msub></math> caps the voltage spike at <math><msub><mi>I</mi><mn>0</mn></msub><msqrt><mrow><mi>L</mi><mo>/</mo><msub><mi>C</mi><mi>p</mi></msub></mrow></msqrt></math> until air arcs or the switching transistor avalanches.</li>
-              <li><strong>Diode forward drop:</strong> For low-voltage supplies (<math><msub><mi>V</mi><mn>0</mn></msub><mo>≤</mo><mn>5</mn><mspace width="0.2em"/><mtext>V</mtext></math>), a real <math><mn>0.7</mn><mspace width="0.2em"/><mtext>V</mtext></math> diode drop noticeably accelerates decay compared to the ideal <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> model.</li>
-              <li><strong>Core saturation:</strong> Iron-core solenoids driven above rated current lose inductance <math><mi>L</mi></math>, shortening <math><mi>τ</mi></math> and raising peak <math><mi>d</mi><mi>I</mi><mo>/</mo><mi>d</mi><mi>t</mi></math>.</li>
+              <li><strong>Open-switch breakdown (<math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>→</mo><mi>∞</mi></math>):</strong> In real hardware without a flyback path, stray capacitance <math><msub><mi>C</mi><mi>p</mi></msub></math> can produce a characteristic lossless LC voltage scale of <math><msub><mi>I</mi><mn>0</mn></msub><msqrt><mrow><mi>L</mi><mo>/</mo><msub><mi>C</mi><mi>p</mi></msub></mrow></msqrt></math> if the initial capacitor voltage is negligible. This is not a guaranteed upper bound on switch voltage; source voltage, capacitance, losses and breakdown behavior matter.</li>
+              <li><strong>Diode forward drop:</strong> For example, for low-voltage supplies (<math><msub><mi>V</mi><mn>0</mn></msub><mo>≤</mo><mn>5</mn><mspace width="0.2em"/><mtext>V</mtext></math>), a real <math><mn>0.7</mn><mspace width="0.2em"/><mtext>V</mtext></math> diode drop noticeably accelerates decay compared to the ideal <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> model.</li>
+              <li><strong>Core saturation:</strong> Iron-core solenoids approaching magnetic saturation may have reduced differential inductance <math><mi>L</mi></math>, shortening <math><mi>τ</mi></math> and raising peak <math><mi>d</mi><mi>I</mi><mo>/</mo><mi>d</mi><mi>t</mi></math>.</li>
             </ul>
           </div>
           <div class="rich-card">
             <h3>Computation Method (RK4 ODE Integrator)</h3>
             <p>The linear first-order differential equation <math><mi>d</mi><mi>I</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mo>(</mo><msub><mi>V</mi><mn>0</mn></msub><mo>−</mo><mi>I</mi><mi>R</mi><mo>)</mo><mo>/</mo><mi>L</mi></math> (rise) or <math><mi>d</mi><mi>I</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mo>−</mo><mi>I</mi><mo>(</mo><mi>R</mi><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>)</mo><mo>/</mo><mi>L</mi></math> (decay) is stepped forward using a <strong>4th-order Runge-Kutta (RK4)</strong> solver.</p>
-            <p>The time step adapts automatically to the active loop time constant: <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mo>max</mo><mo>(</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>8</mn></mrow></msup><mspace width="0.2em"/><mtext>s</mtext><mo>,</mo><mspace width="0.2em"/><mi>τ</mi><mo>/</mo><mn>100</mn><mo>)</mo></math>. RK4 achieves <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global truncation error, verified to converge within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>) and matching the displayed <math><msub><mi>I</mi><mtext>analytic</mtext></msub></math> readout to better than one part in <math><msup><mn>10</mn><mn>8</mn></msup></math>.</p>
+            <p>The time step adapts automatically to the active loop time constant: <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mo>max</mo><mo>(</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>8</mn></mrow></msup><mspace width="0.2em"/><mtext>s</mtext><mo>,</mo><mspace width="0.2em"/><mi>τ</mi><mo>/</mo><mn>100</mn><mo>)</mo></math>. RK4 achieves <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global truncation error, whose accuracy can be examined by step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>); compare the numerical current with the analytical readout.</p>
           </div>
         </div>
 
@@ -504,7 +504,7 @@
 
           <div class="rich-card">
             <h3>RK4 Accuracy: Error vs Step Ratio Δt / τ</h3>
-            <p>Relative error between RK4 numerical <math><mi>I</mi><mo>(</mo><mi>τ</mi><mo>)</mo></math> and exact analytic <math><mi>I</mi><mo>(</mo><mi>τ</mi><mo>)</mo></math> as <math><mi>Δ</mi><mi>t</mi><mo>/</mo><mi>τ</mi></math> increases.</p>
+            <p>Absolute error normalized by the initial-to-final current difference between RK4 numerical <math><mi>I</mi><mo>(</mo><mi>τ</mi><mo>)</mo></math> and exact analytic <math><mi>I</mi><mo>(</mo><mi>τ</mi><mo>)</mo></math> as <math><mi>Δ</mi><mi>t</mi><mo>/</mo><mi>τ</mi></math> increases.</p>
             <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="RK4 numerical error versus step ratio"></canvas>
           </div>
         </div>
@@ -513,7 +513,7 @@
         <div class="tab-panel tab-rich" role="tabpanel" id="tp-guide" aria-labelledby="tab-guide" data-tab="guide" hidden>
           <div class="rich-card">
             <h3>What This Simulation Shows</h3>
-            <p>The top schematic depicts a DC supply <math><msub><mi>V</mi><mn>0</mn></msub></math>, switch <math><mi>S</mi></math>, solenoid coil (<math><mi>R</mi><mo>,</mo><mi>L</mi></math>), and a parallel flyback diode / snubber branch (<math><msub><mi>R</mi><mtext>snub</mtext></msub></math>). Animated current dots trace the active loop while an orange spark across the open switch warns of dangerous inductive voltage spikes.</p>
+            <p>The top schematic depicts a DC supply <math><msub><mi>V</mi><mn>0</mn></msub></math>, switch <math><mi>S</mi></math>, solenoid coil (<math><mi>R</mi><mo>,</mo><mi>L</mi></math>), and a parallel flyback diode / snubber branch (<math><msub><mi>R</mi><mtext>snub</mtext></msub></math>). Animated current dots trace the active loop while an orange warning symbol indicates elevated modeled switch voltage, not simulated arcing.</p>
             <p>The lower plots compare current <math><mi>I</mi><mo>(</mo><mi>t</mi><mo>)</mo></math> and inductor voltage <math><msub><mi>V</mi><mi>L</mi></msub><mo>(</mo><mi>t</mi><mo>)</mo></math> for the active snubber (solid blue/red) versus an ideal flyback diode (dashed green), showing both decay speed and peak spike clamping.</p>
           </div>
 
@@ -522,7 +522,7 @@
             <ul>
               <li><strong>Switch ON (Rise) / Switch OFF (Decay):</strong> Toggles between energizing the inductor from <math><mi>I</mi><mo>=</mo><mn>0</mn></math> and switching it off from <math><msub><mi>I</mi><mn>0</mn></msub><mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mo>/</mo><mi>R</mi></math>.</li>
               <li><strong>Supply V₀, coil R, inductance L:</strong> Sets steady current <math><msub><mi>I</mi><mn>0</mn></msub></math>, stored energy <math><msub><mi>U</mi><mi>B</mi></msub></math>, and rise time constant <math><mi>L</mi><mo>/</mo><mi>R</mi></math>.</li>
-              <li><strong>Snubber R<sub>snub</sub>:</strong> Models the turn-off dissipation path (<math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> = ideal flyback diode; large <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> = unprotected arc/snubber).</li>
+              <li><strong>Snubber R<sub>snub</sub>:</strong> Models the turn-off dissipation path (<math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> = ideal flyback diode; large <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> = larger resistive discharge path, not an open circuit).</li>
               <li><strong>Probe time t / τ &amp; Play / Compare Diode:</strong> Scrubs across <math><mn>0</mn><mtext>–</mtext><mn>5</mn><mi>τ</mi></math> and overlays the ideal flyback curve.</li>
             </ul>
           </div>
@@ -537,8 +537,8 @@
             <div class="exp-card">
               <div class="exp-title">Experiment 1: Flyback Diode Clamping</div>
               <p><strong>Setup:</strong> Switch OFF (Decay), <math><msub><mi>V</mi><mn>0</mn></msub><mo>=</mo><mn>12</mn><mspace width="0.2em"/><mtext>V</mtext></math>, <math><mi>R</mi><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><mi>L</mi><mo>=</mo><mn>50</mn><mspace width="0.2em"/><mtext>mH</mtext></math>, <math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>=</mo><mn>90</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>.</p>
-              <div class="exp-pred"><strong>Predict first:</strong> When you drop <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> to <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> (adding a flyback diode), what happens to BOTH Peak <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> AND decay time <math><mi>τ</mi></math>?</div>
-              <p><strong>Try it:</strong> Drag <em>Snubber R<sub>snub</sub></em> down to <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and compare both lower plots and the spark indicator.</p>
+              <div class="exp-pred"><strong>Predict first:</strong> When you drop <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> to <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> (ideal zero-drop diode limit), what happens to BOTH Peak <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> AND decay time <math><mi>τ</mi></math>?</div>
+              <p><strong>Try it:</strong> Drag <em>Snubber R<sub>snub</sub></em> down to <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and compare both lower plots and the voltage warning indicator.</p>
               <details class="exp-ans">
                 <summary>Reveal expected observation</summary>
                 <p>Peak <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> drops 10× from <math><mn>120</mn><mspace width="0.2em"/><mtext>V</mtext></math> down to <math><mn>12</mn><mspace width="0.2em"/><mtext>V</mtext></math> and the switch arc disappears—but decay time <math><mi>τ</mi></math> increases 10× from <math><mn>0.50</mn><mspace width="0.2em"/><mtext>ms</mtext></math> to <math><mn>5.0</mn><mspace width="0.2em"/><mtext>ms</mtext></math>! Lower voltage means slower extraction of the same stored energy <math><msub><mi>U</mi><mi>B</mi></msub></math>.</p>
@@ -548,11 +548,11 @@
             <div class="exp-card">
               <div class="exp-title">Experiment 2: Fast Solenoid Release Trade-off</div>
               <p><strong>Setup:</strong> Decay mode, <math><msub><mi>V</mi><mn>0</mn></msub><mo>=</mo><mn>24</mn><mspace width="0.2em"/><mtext>V</mtext></math>, <math><mi>R</mi><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><mi>L</mi><mo>=</mo><mn>100</mn><mspace width="0.2em"/><mtext>mH</mtext></math>.</p>
-              <div class="exp-pred"><strong>Predict first:</strong> If a <math><mn>60</mn><mspace width="0.2em"/><mtext>V</mtext></math> MOSFET drives this <math><mn>24</mn><mspace width="0.2em"/><mtext>V</mtext></math> coil, how large can <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> be before <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> plus <math><msub><mi>V</mi><mn>0</mn></msub></math> exceeds the transistor rating?</div>
+              <div class="exp-pred"><strong>Predict first:</strong> If a <math><mn>60</mn><mspace width="0.2em"/><mtext>V</mtext></math> MOSFET drives this <math><mn>24</mn><mspace width="0.2em"/><mtext>V</mtext></math> coil, how large can <math><msub><mi>R</mi><mtext>snub</mtext></msub></math> be before the modeled low-side switch voltage <math><msub><mi>V</mi><mn>0</mn></msub><mo>+</mo><msub><mi>I</mi><mn>0</mn></msub><msub><mi>R</mi><mtext>snub</mtext></msub></math> exceeds the transistor rating?</div>
               <p><strong>Try it:</strong> Increase <em>Snubber R<sub>snub</sub></em> from <math><mn>0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> to <math><mn>15</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and check Peak <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> and <math><mi>τ</mi></math>.</p>
               <details class="exp-ans">
                 <summary>Reveal expected observation</summary>
-                <p>At <math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo><mo>=</mo><mn>48</mn><mspace width="0.2em"/><mtext>V</mtext></math> (so transistor drain reaches <math><msub><mi>V</mi><mn>0</mn></msub><mo>+</mo><msub><mi>I</mi><mn>0</mn></msub><msub><mi>R</mi><mtext>snub</mtext></msub><mo>=</mo><mn>48</mn><mspace width="0.2em"/><mtext>V</mtext></math>), cutting <math><mi>τ</mi></math> in half from <math><mn>10</mn><mspace width="0.2em"/><mtext>ms</mtext></math> to <math><mn>5.0</mn><mspace width="0.2em"/><mtext>ms</mtext></math>. Engineers routinely add a series Zener or snubber resistor in relay drivers to achieve faster drop-out while staying safely below transistor breakdown.</p>
+                <p>At <math><msub><mi>R</mi><mtext>snub</mtext></msub><mo>=</mo><mn>10</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo><mo>=</mo><mn>48</mn><mspace width="0.2em"/><mtext>V</mtext></math> (so transistor drain reaches <math><msub><mi>V</mi><mn>0</mn></msub><mo>+</mo><msub><mi>I</mi><mn>0</mn></msub><msub><mi>R</mi><mtext>snub</mtext></msub><mo>=</mo><mn>48</mn><mspace width="0.2em"/><mtext>V</mtext></math>), cutting <math><mi>τ</mi></math> in half from <math><mn>10</mn><mspace width="0.2em"/><mtext>ms</mtext></math> to <math><mn>5.0</mn><mspace width="0.2em"/><mtext>ms</mtext></math>. The ideal 60 V boundary occurs at 15 Ω (I₀ = 2.4 A). This is not a safe design limit: allow voltage margin and account for parasitic overshoot, tolerance, pulse energy and device ratings. A diode must block reverse current during energization; a plain parallel resistor instead draws additional supply current.</p>
               </details>
             </div>
 
@@ -573,13 +573,13 @@
             <ul>
               <li><strong>Myth:</strong> Opening a switch stops inductor current instantly because the circuit is broken. → <strong>Reality:</strong> An inductor resists abrupt <math><mi>d</mi><mi>I</mi><mo>/</mo><mi>d</mi><mi>t</mi></math> by generating as high a voltage <math><msub><mi>V</mi><mi>L</mi></msub></math> as needed to keep current flowing—arcing across contacts or destroying transistors unless a flyback path is provided.</li>
               <li><strong>Myth:</strong> The inductor voltage can never exceed the battery voltage <math><msub><mi>V</mi><mn>0</mn></msub></math>. → <strong>Reality:</strong> During switch-off, <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo><mo>=</mo><msub><mi>V</mi><mn>0</mn></msub><mo>(</mo><mn>1</mn><mo>+</mo><msub><mi>R</mi><mtext>snub</mtext></msub><mo>/</mo><mi>R</mi><mo>)</mo></math> can easily reach hundreds of volts from a <math><mn>12</mn><mspace width="0.2em"/><mtext>V</mtext></math> supply—the same principle behind automotive ignition coils and boost converters!</li>
-              <li><strong>Myth:</strong> A flyback diode makes a relay or solenoid turn off faster. → <strong>Reality:</strong> A bare diode gives the <em>slowest</em> decay (<math><mi>τ</mi><mo>=</mo><mi>L</mi><mo>/</mo><mi>R</mi></math>) because clamping <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> low slows the rate at which magnetic energy leaves the coil.</li>
+              <li><strong>Myth:</strong> A flyback diode makes a relay or solenoid turn off faster. → <strong>Reality:</strong> Among these modeled resistive discharge paths, the ideal zero-drop diode gives the slowest decay (<math><mi>τ</mi><mo>=</mo><mi>L</mi><mo>/</mo><mi>R</mi></math>) because clamping <math><mo>|</mo><msub><mi>V</mi><mi>L</mi></msub><mo>|</mo></math> low slows the rate at which magnetic energy leaves the coil.</li>
             </ul>
           </div>
 
           <div class="rich-card">
             <h3>Mechatronics &amp; Engineering Link</h3>
-            <p>Every microcontroller-driven <strong>relay, solenoid valve, fuel injector, or DC motor H-bridge</strong> requires flyback diodes (or TVS/Zener clamps) across its inductive load: without them, the inductive turn-off spike instantly destroys low-voltage MOSFET switches. In precision robotics and automotive injectors, engineers deliberately choose a Zener-assisted flyback clamp to balance MOSFET voltage margin against fast mechanical valve closing time.</p>
+            <p>Inductive loads such as relays, solenoid valves and motor drives require a suitable current commutation or energy absorption strategy. Depending on topology, this may use diodes, active switches, clamps or rated snubbers. Without suitable protection, switching transients can damage devices. In precision robotics and automotive injectors, engineers deliberately choose a Zener-assisted flyback clamp to balance MOSFET voltage margin against fast mechanical valve closing time.</p>
           </div>
         </div>
       </div>
@@ -680,7 +680,7 @@
       : (-state.I * (state.R + state.Rsnub));
     const Ub = 0.5 * state.L * state.I * state.I;
     const Ianalytic = state.mode === "rise"
-      ? I0 * (1 - Math.exp(-state.t / tau))
+      ? I0 * (-Math.expm1(-state.t / tau))
       : I0 * Math.exp(-state.t / tau);
     const Vpeak = state.mode === "rise" ? state.V0 : I0 * (state.R + state.Rsnub);
     return { tau, I0, Vl, Ub, Ianalytic, Vpeak };
@@ -1105,8 +1105,8 @@
     ctx.beginPath(); ctx.arc(swR, cyTop, narrow ? 3 : 4, 0, Math.PI * 2); ctx.fill();
     markDrawn("switch");
 
-    // Inductive arcing across open switch contacts when decay + unprotected (high Rsnub & active current)
-    if (state.mode === "decay" && !diodeProtected && Math.abs(m.Vl) > state.V0 * 1.35 && Math.abs(state.I) > 1e-4) {
+    // Schematic elevated switch-voltage warning; not an arc model.
+    if (state.mode === "decay" && !diodeProtected && state.V0 + state.I*state.Rsnub > state.V0 * 1.35 && Math.abs(state.I) > 1e-4) {
       const sparkAlpha = Math.min(1, Math.abs(state.I) / Math.max(1e-6, m.I0));
       ctx.save();
       ctx.globalAlpha = 0.35 + 0.65 * sparkAlpha;
@@ -1260,7 +1260,7 @@
     if (!narrow && splitY - cyBot >= 22) {
       const loopStatus = state.mode === "rise"
         ? "Battery \u2192 R,L (Rise)"
-        : (diodeProtected ? "Flyback Loop Clamped" : "Snubber / Arc Decay");
+        : (diodeProtected ? "Flyback Loop Clamped" : "Resistive Discharge");
       placer.place(loopStatus, (midX + rightX) / 2, cyBot + 12, {
         align: "center", font: FONT_MONO, color: state.mode === "rise" ? "#0369a1" : diodeColor,
         fallback: false
@@ -1346,7 +1346,7 @@
     for (let i = 0; i <= Np; i++) {
       const tt = (i / Np) * tSpan;
       const iv = state.mode === "rise"
-        ? m.I0 * (1 - Math.exp(-tt / m.tau))
+        ? m.I0 * (-Math.expm1(-tt / m.tau))
         : m.I0 * Math.exp(-tt / m.tau);
       const px = tToX(tt), py = iToY(iv);
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
@@ -1368,7 +1368,7 @@
     });
     if (state.mode === "decay" && state.compare) {
       const legFly = narrow ? "--Flyback" : "--With flyback";
-      const legSnub = narrow ? "\u2014Snub" : "\u2014No diode (R_{snub})";
+      const legSnub = narrow ? "\u2014Snub" : "\u2014Resistive path (R_{snub})";
       const wFly = measureRich(ctx, legFly, FONT_MONO);
       placer.place(legFly, lx1, pTop1 - 11, {
         align: "right", font: FONT_MONO, color: "#15803d", bg: null, offsets: [[0, 0]], fallback: false
@@ -1543,13 +1543,13 @@
       : (overrides.tOverTau !== undefined ? Math.max(0, Number(overrides.tOverTau)) * tau : state.t);
     const I0 = V0 / R;
     const Ianalytic = mode === "rise"
-      ? I0 * (1 - Math.exp(-t / tau))
+      ? I0 * (-Math.expm1(-t / tau))
       : I0 * Math.exp(-t / tau);
     const I = overrides.I !== undefined ? Number(overrides.I) : Ianalytic;
     const Vl = mode === "rise" ? (V0 - I * R) : (-I * (R + Rsnub));
     const Vpeak = mode === "rise" ? V0 : I0 * (R + Rsnub);
     const Ub = 0.5 * L * I * I;
-    return { mode, V0, R, L, Rsnub, Reff, tau, t, I0, I, Ianalytic, Vl, VlAbs: Math.abs(Vl), Vpeak, Ub };
+    return { mode, V0, R, L, Rsnub, Reff, tau, t, I0, I, Ianalytic, Vl, VlAbs: Math.abs(Vl), Vpeak, Ub, Vcoil: mode==="rise"?V0:-I*Rsnub, Vswitch: mode==="rise"?0:V0+I*Rsnub };
   }
 
   // --- Rich 5-Tab MathML Helpers & Explore Engine ---
@@ -2001,23 +2001,12 @@
   }
 
   function rk4RlErrPct(hRatio) {
-    const tau = tauVal();
-    const I0 = Math.max(1e-9, state.V0 / state.R);
-    const nSteps = hRatio <= 1.0 ? Math.max(1, Math.round(1.0 / hRatio)) : 1;
-    const dt = hRatio * tau;
-    const tEnd = nSteps * dt;
-    let I = state.mode === "rise" ? 0 : I0;
-    for (let i = 0; i < nSteps; i++) {
-      const k1 = dIdt(I);
-      const k2 = dIdt(I + 0.5 * dt * k1);
-      const k3 = dIdt(I + 0.5 * dt * k2);
-      const k4 = dIdt(I + dt * k3);
-      I += (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
-    }
-    const Iexact = state.mode === "rise"
-      ? I0 * (1 - Math.exp(-tEnd / tau))
-      : I0 * Math.exp(-tEnd / tau);
-    return Math.min(100, (Math.abs(I - Iexact) / I0) * 100);
+    // Normalized relaxation, same evaluation time t/tau=1 for every step ratio.
+    if (!(hRatio>0)) return NaN;
+    const factor = h => 1-h+h*h/2-h*h*h/6+h*h*h*h/24;
+    const n = Math.floor(1/hRatio);
+    const rem = Math.max(0,1-n*hRatio);
+    return 100*Math.abs(Math.pow(factor(hRatio),n)*factor(rem)-Math.exp(-1));
   }
 
   function computeAutoLogY(ys, logXOn) {
